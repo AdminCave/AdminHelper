@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -205,6 +206,7 @@ func TestHandlerRefusesOtherRequests(t *testing.T) {
 		{"Login in the query, NewProxy in the body", http.MethodPost, pluginPath + "?op=Login", string(fixtureRequest(t)), http.StatusBadRequest},
 		{"no op in the query", http.MethodPost, pluginPath, string(fixtureRequest(t)), http.StatusBadRequest},
 		{"another op in the body", http.MethodPost, pluginPath + "?op=NewProxy", login, http.StatusBadRequest},
+		{"NewUserConn in the query, NewProxy in the body", http.MethodPost, pluginPath + "?op=NewUserConn", string(fixtureRequest(t)), http.StatusBadRequest},
 		{"no JSON", http.MethodPost, pluginPath + "?op=NewProxy", "op=NewProxy", http.StatusBadRequest},
 		{"an empty body", http.MethodPost, pluginPath + "?op=NewProxy", "", http.StatusBadRequest},
 		{"a body too large", http.MethodPost, pluginPath + "?op=NewProxy", tooLarge, http.StatusRequestEntityTooLarge},
@@ -472,6 +474,7 @@ func TestHandlerAdmitsALoginBoundToItsUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	delete(want.Content["metas"].(map[string]any), KeyMeta)
+	want.Content["metas"].(map[string]any)[KeyTagMeta] = KeyTag(sha256Hex(keyA))
 	want.Content["run_id"] = runID
 	if !reflect.DeepEqual(content, want.Content) {
 		t.Errorf("content = %v, want the request's content without the key and with the run ID: %v", content, want.Content)
@@ -538,6 +541,138 @@ func TestHandlerLogsTheLoginWithoutSecrets(t *testing.T) {
 		}
 	}
 	for _, secret := range []string{keyA, keyB, "privilege-key-placeholder", content["run_id"].(string)} {
+		if strings.Contains(text, secret) {
+			t.Errorf("log holds %q:\n%s", secret, text)
+		}
+	}
+}
+
+// userConnRequest is frps' NewUserConn request for a connection to the proxy name of user,
+// whose login carried metas.
+func userConnRequest(t *testing.T, user string, metas map[string]any, name, typ string) []byte {
+	t.Helper()
+	content := map[string]any{
+		"user":       map[string]any{"user": user, "metas": metas, "run_id": runIDPrefix(user) + strings.Repeat("0", 32)},
+		"proxy_name": name, "proxy_type": typ, "remote_addr": "198.51.100.7:40000",
+	}
+	data, err := json.Marshal(map[string]any{"version": "0.1.0", "op": "NewUserConn", "content": content})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func userConnAnswer(t *testing.T, h http.Handler, body []byte) map[string]any {
+	t.Helper()
+	return answer(t, do(h, http.MethodPost, pluginPath+"?version=0.1.0&op=NewUserConn", body))
+}
+
+// replacePolicy puts data at path as the server does, as a new file renamed over the old one.
+func replacePolicy(t *testing.T, path string, data []byte) {
+	t.Helper()
+	writeFile(t, path+".new", data)
+	if err := os.Rename(path+".new", path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// changedPolicy is the fixture policy with change applied to its decoded JSON.
+func changedPolicy(t *testing.T, change func(servers map[string]any)) []byte {
+	t.Helper()
+	var p map[string]any
+	if err := json.Unmarshal(fixturePolicy(t), &p); err != nil {
+		t.Fatal(err)
+	}
+	change(p["servers"].(map[string]any))
+	data, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+// A user connection follows the policy as it is now: a tunnel taken out of it, a new key of its
+// host or no policy refuse the next connection to a proxy frps registered before.
+func TestHandlerChecksEachUserConnAgainstThePolicy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "frps-policy.json")
+	writeFile(t, path, fixturePolicy(t))
+	h := NewHandler(NewSource(path), pluginPath, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	_, login := loginAnswer(t, h, loginRequest(t, serverA, keyA, ""))
+	metas := login["metas"].(map[string]any)
+	if metas[KeyTagMeta] != KeyTag(sha256Hex(keyA)) {
+		t.Fatalf("login metas = %v, want the tag of A's key", metas)
+	}
+	conn := userConnRequest(t, serverA, metas, serverA+".t-ssh", "stcp")
+	if got := userConnAnswer(t, h, conn); len(got) != 2 || got["reject"] != false || got["unchange"] != true {
+		t.Fatalf("held proxy: answer = %v, want reject false and unchange true only", got)
+	}
+	refused := func(name string) {
+		t.Helper()
+		got := userConnAnswer(t, h, conn)
+		if got["reject"] != true || got["reject_reason"] != userConnRejectReason {
+			t.Errorf("%s: answer = %v, want a refusal", name, got)
+		}
+	}
+	replacePolicy(t, path, changedPolicy(t, func(servers map[string]any) {
+		delete(servers[serverA].(map[string]any)["proxies"].(map[string]any), "t-ssh")
+	}))
+	refused("tunnel taken out")
+	replacePolicy(t, path, changedPolicy(t, func(servers map[string]any) {
+		servers[serverA].(map[string]any)["keyHash"] = sha256Hex("a new key")
+	}))
+	refused("new key of the host")
+	replacePolicy(t, path, changedPolicy(t, func(servers map[string]any) { delete(servers, serverA) }))
+	refused("host taken out")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	refused("no policy")
+	replacePolicy(t, path, fixturePolicy(t))
+	if got := userConnAnswer(t, h, conn); got["reject"] != false {
+		t.Errorf("policy back: answer = %v, want the connection admitted", got)
+	}
+}
+
+// Only the plugin sets the tag: a login that is no host's loses one it sent, a host's gets its own.
+func TestHandlerTagsOnlyAHostsLogin(t *testing.T) {
+	h, _ := newTestHandler(t, fixturePolicy(t))
+	forged := func(user, key string) []byte {
+		var req map[string]any
+		if err := json.Unmarshal(loginRequest(t, user, key, ""), &req); err != nil {
+			t.Fatal(err)
+		}
+		req["content"].(map[string]any)["metas"].(map[string]any)[KeyTagMeta] = "0123456789abcdef"
+		data, err := json.Marshal(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	_, visitor := loginAnswer(t, h, forged("ops-admin", ""))
+	if _, has := visitor["metas"].(map[string]any)[KeyTagMeta]; has {
+		t.Errorf("visitor login metas = %v, want no tag", visitor["metas"])
+	}
+	_, host := loginAnswer(t, h, forged(serverA, keyA))
+	if got := host["metas"].(map[string]any)[KeyTagMeta]; got != KeyTag(sha256Hex(keyA)) {
+		t.Errorf("host login tag = %v, want the tag of A's key", got)
+	}
+}
+
+func TestHandlerLogsTheUserConnWithoutSecrets(t *testing.T) {
+	h, log := newTestHandler(t, fixturePolicy(t))
+	tag := KeyTag(sha256Hex(keyA))
+	userConnAnswer(t, h, userConnRequest(t, serverA, map[string]any{KeyTagMeta: tag}, serverA+".t-ssh", "stcp"))
+	userConnAnswer(t, h, userConnRequest(t, serverA, map[string]any{KeyTagMeta: tag}, serverA+".t-gone", "stcp"))
+	text := log.String()
+	want := `level=WARN msg="user connection refused" user=` + serverA + ` proxy=` + serverA + `.t-gone reason="no tunnel of this user"`
+	if !strings.Contains(text, want) {
+		t.Errorf("log lacks %q:\n%s", want, text)
+	}
+	// An admitted connection logs at debug level only: one line per connection is too many.
+	if strings.Contains(text, "user connection admitted") {
+		t.Errorf("log holds an admitted connection at info level:\n%s", text)
+	}
+	for _, secret := range []string{tag, runIDPrefix(serverA), "198.51.100.7"} {
 		if strings.Contains(text, secret) {
 			t.Errorf("log holds %q:\n%s", secret, text)
 		}

@@ -22,10 +22,12 @@ const MaxBody = 64 << 10
 // HealthPath answers GET with 200 while the plugin serves.
 const HealthPath = "/healthz"
 
-// rejectReason and loginRejectReason are all frpc learns about a refused proxy or login.
+// rejectReason and loginRejectReason are all frpc learns about a refused proxy or login,
+// userConnRejectReason all frps logs about a refused user connection.
 const (
-	rejectReason      = "proxy not allowed by the server's tunnel policy"
-	loginRejectReason = "login not allowed by the server's tunnel policy"
+	rejectReason         = "proxy not allowed by the server's tunnel policy"
+	loginRejectReason    = "login not allowed by the server's tunnel policy"
+	userConnRejectReason = "connection not allowed by the server's tunnel policy"
 )
 
 // Timeouts of the plugin's HTTP server. frps calls the plugin without a timeout of its
@@ -55,9 +57,11 @@ type response struct {
 	Content      map[string]any `json:"content,omitempty"`
 }
 
-// NewHandler serves frps' plugin requests for NewProxy and Login at path and GET HealthPath.
-// A refusal leaves the content unchanged; an admitted proxy or login comes back whole without
-// the host's key (WithoutKey), a login with its run ID bound to its user (BoundRunID).
+// NewHandler serves frps' plugin requests for NewProxy, Login and NewUserConn at path and GET
+// HealthPath. A refusal leaves the content unchanged; an admitted proxy or login comes back
+// whole without the host's key (WithoutKey), a login with its run ID bound to its user
+// (BoundRunID) and a host's login with the tag of its key (KeyTagMeta). An admitted user
+// connection leaves its content unchanged.
 func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc(HealthPath, func(w http.ResponseWriter, r *http.Request) {
@@ -75,8 +79,8 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 			return
 		}
 		op := r.URL.Query().Get("op")
-		if op != "NewProxy" && op != "Login" {
-			http.Error(w, "only the ops NewProxy and Login", http.StatusBadRequest)
+		if op != "NewProxy" && op != "Login" && op != "NewUserConn" {
+			http.Error(w, "only the ops NewProxy, Login and NewUserConn", http.StatusBadRequest)
 			return
 		}
 		var req request
@@ -104,9 +108,13 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 		}
 		var np NewProxy
 		var login Login
+		var uc UserConn
 		fields := any(&np)
-		if op == "Login" {
+		switch op {
+		case "Login":
 			fields = &login
+		case "NewUserConn":
+			fields = &uc
 		}
 		if json.Unmarshal(req.Content, fields) != nil {
 			http.Error(w, "no plugin request", http.StatusBadRequest)
@@ -116,17 +124,29 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 		policy, err := src.Current()
 		if err != nil {
 			log.Error("policy unavailable, refusing everything", "err", err)
-		} else if op == "Login" {
-			reason = policy.DecideLogin(&login)
 		} else {
-			reason = policy.Decide(&np)
+			switch op {
+			case "Login":
+				reason = policy.DecideLogin(&login)
+			case "NewUserConn":
+				reason = policy.DecideUserConn(&uc)
+			default:
+				reason = policy.Decide(&np)
+			}
 		}
 		refused := response{Reject: true, RejectReason: rejectReason, Unchange: true}
-		if op == "Login" {
+		switch op {
+		case "Login":
 			refused.RejectReason = loginRejectReason
+		case "NewUserConn":
+			refused.RejectReason = userConnRejectReason
 		}
 		resp := refused
-		if reason == "" {
+		switch {
+		case reason != "":
+		case op == "NewUserConn":
+			resp = response{Unchange: true}
+		default:
 			resp = response{Content: WithoutKey(content)}
 		}
 		if op == "Login" && !resp.Reject {
@@ -136,6 +156,7 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 				resp = refused
 			} else {
 				resp.Content["run_id"] = runID
+				tagKey(resp.Content, policy, login.User)
 			}
 		}
 		// Only the user and the proxy name: the request also carries the host's key, the
@@ -145,6 +166,10 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 			log.Info("login admitted", "user", login.User)
 		case op == "Login":
 			log.Warn("login refused", "user", login.User, "reason", reason)
+		case op == "NewUserConn" && !resp.Reject:
+			log.Debug("user connection admitted", "user", uc.User.User, "proxy", uc.ProxyName)
+		case op == "NewUserConn":
+			log.Warn("user connection refused", "user", uc.User.User, "proxy", uc.ProxyName, "reason", reason)
 		case !resp.Reject:
 			log.Info("proxy admitted", "user", np.User.User, "proxy", np.ProxyName)
 		default:
@@ -154,6 +179,22 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 		_ = json.NewEncoder(w).Encode(resp)
 	})
 	return mux
+}
+
+// tagKey sets KeyTagMeta in the metas of an admitted login's content to the tag of the host's
+// key, and takes it out of a login that is no host's: only the plugin sets it.
+func tagKey(content map[string]any, policy *Policy, user string) {
+	metas, _ := content["metas"].(map[string]any)
+	srv, isHost := policy.Servers[user]
+	if !isHost {
+		delete(metas, KeyTagMeta)
+		return
+	}
+	if metas == nil {
+		metas = map[string]any{}
+		content["metas"] = metas
+	}
+	metas[KeyTagMeta] = KeyTag(srv.KeyHash)
 }
 
 // CheckListen accepts only an address on a loopback IP: frps reaches the plugin in its

@@ -10,8 +10,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 - Schluessel-Pruefung je Verbindung ueber eine Marke in den Login-Metas statt eines Zustands im Plugin: ein Neustart
   des Plugins verliert nichts, frps behaelt die Metas je Control.
 
-### T1 — Plugin: Op NewUserConn und Schluessel-Marke beim Login  [ ]
+### T1 — Plugin: Op NewUserConn und Schluessel-Marke beim Login  [x]
 Komponente: agent · Dateien: apps/agent/internal/frpspolicy/handler.go, apps/agent/internal/frpspolicy/policy.go, apps/agent/internal/frpspolicy/handler_test.go, apps/agent/internal/frpspolicy/policy_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @5b0a2d3c8 2026-11-27T10:22:26+01:00
+Review: approve (.ah-out/review/kern-frp-11/T1.verdict.json)
 Änderung: Der Handler nimmt die Op `NewUserConn` an. `Policy.DecideUserConn` laesst eine Verbindung nur zu, wenn der
 Benutzer ein Host ist, der Tunnel (Name ohne Benutzer-Praefix) mit demselben Typ bei ihm steht und `ahKeyTag` in den
 Metas zur Marke seines aktuellen `keyHash` passt; die Antwort ist `unchange`. Ein zugelassener Host-Login bekommt die
