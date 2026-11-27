@@ -1,5 +1,5 @@
 # FRP: frps prueft auch jede neue Benutzerverbindung gegen die Policy — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-11 · Review: pro Task
+Status: bereit · Branch: feature/kern-frp-11 · Review: pro Task
 Spec: docs/features/kern-frp-11.md (Roadmap R-1317)
 Heavy: scenario --tunnel — FRP-Tunnel-Datenpfad ueber Hosts (jede Benutzerverbindung laeuft ueber das Plugin); ask-first
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -34,8 +34,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor
 Doku: → T3
 Abhängt von: T1
 
-### T3 — Doku: Pruefung je Verbindung, CHANGELOG  [ ]
-Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-11.md
+### T3 — Doku: Pruefung je Verbindung, CHANGELOG  [x]
+Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-11.md, apps/agent/cmd/frps-policy/main.go
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @37b07dd37 2026-11-27T11:08:45+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Betrieb DE+EN: das Plugin prueft auch jede neue Verbindung, ein Ausfall des Plugins sperrt neue
 Verbindungen. Entwickler-Doku DE+EN: die drei Ops und die Marke in den Login-Metas. CHANGELOG-Fragment neutral.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
