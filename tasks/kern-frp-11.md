@@ -1,5 +1,5 @@
 # FRP: frps prueft auch jede neue Benutzerverbindung gegen die Policy — Task-Ledger
-Status: geplant · Branch: feature/kern-frp-11 · Review: pro Task
+Status: aktiv · Branch: feature/kern-frp-11 · Review: pro Task
 Spec: docs/features/kern-frp-11.md (Roadmap R-1317)
 Heavy: scenario --tunnel — FRP-Tunnel-Datenpfad ueber Hosts (jede Benutzerverbindung laeuft ueber das Plugin); ask-first
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
