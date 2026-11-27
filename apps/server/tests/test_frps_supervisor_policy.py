@@ -193,7 +193,7 @@ def test_the_plugin_goes_up_to_65535_from_the_highest_port_allowed(box):
 
 
 # A [[httpPlugins]] block the input brings along, for the port of the plugin: one of its own,
-# the very one the supervisor appends and that one with ops beyond Login and NewProxy.
+# the very one the supervisor appends and that one with ops beyond its three.
 INBOUND = {
     "foreign": lambda port: (
         f'\n[[httpPlugins]]\nname = "own"\naddr = "127.0.0.1:{port}"\npath = "/h"\n'
@@ -201,7 +201,8 @@ INBOUND = {
     ),
     "as the supervisor appends it": _plugin_block,
     "with more ops": lambda port: _plugin_block(port).replace(
-        'ops = ["Login", "NewProxy"]', 'ops = ["Login", "NewProxy", "NewUserConn"]'
+        'ops = ["Login", "NewProxy", "NewUserConn"]',
+        'ops = ["Login", "NewProxy", "NewUserConn", "Ping"]',
     ),
 }
 
@@ -244,25 +245,42 @@ def _block_twice(box: Box):
 
 def _no_ops(box: Box):
     copy = box.current / "frps.toml"
-    copy.write_text(copy.read_text().replace('ops = ["Login", "NewProxy"]\n', ""))
+    copy.write_text(copy.read_text().replace('ops = ["Login", "NewProxy", "NewUserConn"]\n', ""))
 
 
 def _block_without_login(box: Box):
     copy = box.current / "frps.toml"
     text = copy.read_text()
-    assert text.count('ops = ["Login", "NewProxy"]\n') == 1
-    copy.write_text(text.replace('ops = ["Login", "NewProxy"]\n', 'ops = ["NewProxy"]\n'))
+    assert text.count('ops = ["Login", "NewProxy", "NewUserConn"]\n') == 1
+    copy.write_text(
+        text.replace(
+            'ops = ["Login", "NewProxy", "NewUserConn"]\n', 'ops = ["NewProxy", "NewUserConn"]\n'
+        )
+    )
+
+
+def _block_without_user_conn(box: Box):
+    copy = box.current / "frps.toml"
+    text = copy.read_text()
+    assert text.count('ops = ["Login", "NewProxy", "NewUserConn"]\n') == 1
+    copy.write_text(
+        text.replace(
+            'ops = ["Login", "NewProxy", "NewUserConn"]\n', 'ops = ["Login", "NewProxy"]\n'
+        )
+    )
 
 
 # Copies an earlier run left: one from before the plugin, one whose block names another port
 # (FRPS_POLICY_PORT changed since), one with the block twice, one with the block cut short,
-# one from a version whose block let frps admit a login without asking the plugin.
+# one from a version whose block let frps admit a login without asking the plugin, one from a
+# version whose block let frps admit a user connection without asking it.
 OLD_COPIES = {
     "without the block": _strip_block,
     "the block at another port": _block_elsewhere,
     "the block twice": _block_twice,
     "the block without ops": _no_ops,
     "the block without Login": _block_without_login,
+    "the block without NewUserConn": _block_without_user_conn,
 }
 
 
@@ -567,7 +585,7 @@ def test_in_the_frps_image_the_plugin_runs_as_its_user_before_frps_starts(
         assert "does not answer" not in logs
         copy = box.exec("cat", f"{ACTIVE_DIR}/current/frps.toml")
         assert copy.stdout.endswith(
-            'addr = "127.0.0.1:7480"\npath = "/handler"\nops = ["Login", "NewProxy"]\n'
+            'addr = "127.0.0.1:7480"\npath = "/handler"\nops = ["Login", "NewProxy", "NewUserConn"]\n'
         )
 
 

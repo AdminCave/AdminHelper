@@ -7,6 +7,7 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Entscheidungen
 - Kevin 2026-11-27 (Notiz R-1317): angenommen, frps schliesst aktiv (empfohlene Variante).
+- Kevin 2026-11-27: Heavy scenario --tunnel vor dem Merge: ja.
 - Schluessel-Pruefung je Verbindung ueber eine Marke in den Login-Metas statt eines Zustands im Plugin: ein Neustart
   des Plugins verliert nichts, frps behaelt die Metas je Control.
 
@@ -22,8 +23,10 @@ gewechselter Schluessel, fehlende Marke, Nicht-Host, keine Policy, Log ohne Gehe
 Verify: bash scripts/dev/verify.sh agent --strict -- -run 'TestDecide|TestHandler|TestKeyTag'
 Doku: → T3
 
-### T2 — Supervisor: Plugin auch fuer NewUserConn, Live-Test  [ ]
+### T2 — Supervisor: Plugin auch fuer NewUserConn, Live-Test  [x]
 Komponente: server · Dateien: apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, apps/server/tests/test_frps_supervisor_policy.py, apps/server/tests/test_frps_policy_live.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @97cd07d95 2026-11-27T11:03:55+01:00
+Review: approve (.ah-out/review/kern-frp-11/T2.verdict.json)
 Änderung: `plugin_block` nennt `ops = ["Login", "NewProxy", "NewUserConn"]`. Die Supervisor-Tests ziehen den Block
 nach. Der Live-Test: Host mit Tunnel angemeldet, Verbindung geht; der Tunnel verschwindet aus der Policy, die
 naechste Verbindung scheitert, waehrend der Proxy registriert bleibt.

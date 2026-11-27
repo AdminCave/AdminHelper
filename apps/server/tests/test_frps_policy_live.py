@@ -12,13 +12,15 @@ without a key or with a wrong one, the tunnel of another host under the own user
 another host with the own key, a domain the tunnel does not have, a tcp proxy with a remotePort,
 a group the tunnel does not have, other allowed users and another secret key; without the policy
 file no proxy comes up. Each refusal is the plugin's, for its reason. frps' dashboard shows an
-admitted proxy without the host's key.
+admitted proxy without the host's key. A tunnel taken out of the policy takes no new user
+connection, while its proxy stays registered.
 
 frpc runs in the network namespace of the frps container, which has no other network, and
 reaches frps on 127.0.0.1. The tests skip when Docker, a pinned base image of frps or the frpc
 image is not at hand."""
 
 import contextlib
+import json
 import re
 import subprocess
 import time
@@ -436,3 +438,106 @@ def test_the_dashboard_shows_an_admitted_proxy_without_the_host_key(
     assert f"{SERVER_A}.t-ssh" in answers["stcp"] and f"{SERVER_A}.t-web" in answers["https"]
     for answer in answers.values():
         assert proxy_key(SERVER_A, 0) not in answer and PROXY_KEY_META not in answer
+
+
+# frpc's word on a user connection frps handed it: nothing listens at the local port of the
+# tunnel (client/proxy/proxy.go).
+_LOCAL_DIALED = "] [t-web] connect to local service [127.0.0.1:443] error: "
+# The plugin's refusal of a user connection, as it logs it (frpspolicy/handler.go).
+_USER_CONN_REFUSED = (
+    f'msg="user connection refused" user={SERVER_A} proxy={SERVER_A}.t-web '
+    'reason="no tunnel of this user"'
+)
+
+
+def _connect_web(frps: Container):
+    """One user connection to t-web through frps' vhost https port; it fails either way."""
+    url = f"https://web.example:{CONFIG['vhost_https_port']}/"
+    resolve = f"web.example:{CONFIG['vhost_https_port']}:127.0.0.1"
+    frps.exec("curl", "-q", "--silent", "--insecure", "--max-time", "5", "--resolve", resolve, url)
+
+
+def _https_proxies(frps: Container) -> dict[str, str]:
+    credentials = f"{CONFIG['dashboard_user']}:{CONFIG['dashboard_password']}"
+    url = f"http://127.0.0.1:{CONFIG['dashboard_port']}/api/proxy/https"
+    result = frps.exec("curl", "-q", "--silent", "--fail", "-u", credentials, url)
+    assert result.returncode == 0, result.stderr
+    return {p["name"]: p["status"] for p in json.loads(result.stdout)["proxies"]}
+
+
+def test_a_tunnel_taken_out_of_the_policy_takes_no_new_connection(
+    docker, frps, tmp_path, pki, frpc_toml, db_session
+):
+    # frps asks the plugin about every new user connection (NewUserConn): a tunnel the policy no
+    # longer holds takes none, though its proxy stays registered until its frpc reconnects.
+    with _frpc(docker, frps, tmp_path, pki, frpc_toml) as frpc:
+        deadline = time.monotonic() + WAIT * 3
+        while not all(_STARTED.format(name) in frpc.logs() for name in ("t-ssh", "t-web")):
+            assert time.monotonic() < deadline, frpc.logs()
+            time.sleep(0.2)
+
+        _connect_web(frps)
+        deadline = time.monotonic() + WAIT * 3
+        while _LOCAL_DIALED not in frpc.logs():
+            assert time.monotonic() < deadline, f"{frps.logs()}\n{frpc.logs()}"
+            time.sleep(0.2)
+        dialed = frpc.logs().count(_LOCAL_DIALED)
+
+        db_session.delete(db_session.get(FrpTunnel, "t-web"))
+        db_session.commit()
+        policy.sync_policy(db_session)
+        seen = len(frps.logs())
+        _connect_web(frps)
+        deadline = time.monotonic() + WAIT * 3
+        while _USER_CONN_REFUSED not in frps.logs()[seen:]:
+            assert time.monotonic() < deadline, f"{frps.logs()[seen:]}\n{frpc.logs()}"
+            time.sleep(0.2)
+        assert frpc.logs().count(_LOCAL_DIALED) == dialed, frpc.logs()
+        assert _https_proxies(frps) == {f"{SERVER_A}.t-web": "online"}
+
+
+# The visitor side of an STCP tunnel as the desktop writes it (frpc.rs), on a port of its own in
+# the network namespace of frps.
+_VISITOR_PORT = 6000
+_VISITOR_BLOCK = f"""
+[[visitors]]
+name = "v-ssh"
+type = "stcp"
+serverName = "t-ssh"
+serverUser = "{SERVER_A}"
+secretKey = "stcp-secret-placeholder"
+bindAddr = "127.0.0.1"
+bindPort = {_VISITOR_PORT}
+"""
+_SSH_DIALED = "] [t-ssh] connect to local service [127.0.0.1:22] error: "
+
+
+def test_a_visitor_connection_to_a_tunnel_the_policy_holds_reaches_the_host(
+    docker, frps, tmp_path, pki, frpc_toml
+):
+    # An STCP user connection reaches frps through the visitor, not a vhost: the plugin admits it
+    # for the host's tunnel, and the host's frpc dials its local service.
+    host_root, visitor_root = tmp_path / "host", tmp_path / "visitor"
+    host_root.mkdir()
+    visitor_root.mkdir()
+    visitor_toml = _visitor(frpc_toml) + _VISITOR_BLOCK
+    seen = len(frps.logs())
+    with _frpc(docker, frps, host_root, pki, frpc_toml) as host:
+        deadline = time.monotonic() + WAIT * 3
+        while _STARTED.format("t-ssh") not in host.logs():
+            assert time.monotonic() < deadline, host.logs()
+            time.sleep(0.2)
+        with _frpc(docker, frps, visitor_root, pki, visitor_toml) as visitor:
+            deadline = time.monotonic() + WAIT * 3
+            while _SSH_DIALED not in host.logs():
+                assert time.monotonic() < deadline, f"{frps.logs()}\n{visitor.logs()}"
+                frps.exec(
+                    "curl",
+                    "-q",
+                    "--silent",
+                    "--max-time",
+                    "2",
+                    f"telnet://127.0.0.1:{_VISITOR_PORT}",
+                )
+                time.sleep(0.2)
+    assert "user connection refused" not in frps.logs()[seen:], frps.logs()[seen:]
