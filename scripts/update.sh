@@ -1153,11 +1153,20 @@ rollback_after_deploy() {
         log "Alembic revisions before: $(tr '\n' ' ' <<<"$REVS_BEFORE")now: $(tr '\n' ' ' <<<"$revs_after")" >&2
         docker compose stop \
             || { log "WARN: Stoppen des Stacks fehlgeschlagen — bitte manuell pruefen."; incomplete=1; }
-        local restore="./scripts/restore.sh ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
+        # The database is on ${TARGET_VER} now: the restore.sh of that version knows its
+        # tables, the one of ${INSTALLED_LABEL} the snapshot put back may fail to empty
+        # them (R-1846). Kept as a file of its own, the rest stays on ${INSTALLED_LABEL}.
+        local rs="./scripts/restore.sh" keep="scripts/restore-${TARGET_VER}.sh"
+        if rm -f "$keep" && cp "${EXTRACT}/scripts/restore.sh" "$keep" && chmod 0755 "$keep"; then
+            rs="./${keep}"
+        else
+            log "WARN: could not keep the restore.sh of ${TARGET_VER} as ${keep}; ./scripts/restore.sh is the one of ${INSTALLED_LABEL}"
+        fi
+        local restore="${rs} ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
         if [ "$SKIP_BACKUP" = 1 ]; then
             local last=""; local f
             for f in backups/adminhelper-backup-*.tar.gz; do [ -e "$f" ] && last="$f"; done
-            restore="./scripts/restore.sh ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
+            restore="${rs} ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
         fi
         [ "$incomplete" = 0 ] || die "$1 — Rollback auf ${INSTALLED_LABEL} UNVOLLSTAENDIG (siehe WARN), bitte manuell pruefen. The database may already be migrated by ${TARGET_VER}. Back: ${restore}; forward again: ./scripts/update.sh --ref ${TARGET}"
         die "$1. The database was already migrated by ${TARGET_VER} (or its revision is unreadable or unconfirmed); the images of ${INSTALLED_LABEL} do not start on it. Runtime files and image pins are back on ${INSTALLED_LABEL}, the stack is stopped. Back: ${restore} (restores the state before the update and starts ${INSTALLED_LABEL}); forward again: ./scripts/update.sh --ref ${TARGET}"

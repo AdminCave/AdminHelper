@@ -350,6 +350,7 @@ make_src() {
   # stub the two scripts update.sh invokes, so the flow stays hermetic
   printf '#!/usr/bin/env bash\nmkdir -p backups; : > backups/adminhelper-backup-test.tar.gz\necho "[backup] OK -> backups/adminhelper-backup-test.tar.gz (0)"\n' > "$dir/scripts/backup.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/scripts/init-secrets.sh"
+  printf '# fixture restore of %s\n' "$ver" >> "$dir/scripts/restore.sh"
   chmod +x "$dir"/scripts/*.sh
   printf '# fixture-compose marker: %s\nservices: {}\n' "$ver" > "$dir/docker-compose.yml"
   {
@@ -1891,8 +1892,14 @@ failed_update "$INST" --
 INST="$WORK/inst45b"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 --
 assert_stopped "server database migrated" "$INST"
-grep 'FEHLER: ' <<<"$out" | grep -qF './scripts/restore.sh backups/adminhelper-backup-test.tar.gz' \
+grep 'FEHLER: ' <<<"$out" | grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' \
   && ok "server database migrated: names this run's backup for restore.sh" || bad "migrated: $out"
+# The database is on 0.34.0: the restore.sh of 0.34.0 stays as its own file (R-1846),
+# executable, next to the one of 0.33.0 the rollback put back.
+{ [ -x "$INST/scripts/restore-0.34.0.sh" ] && cmp -s "$INST/scripts/restore-0.34.0.sh" "$SRC_NEW/scripts/restore.sh" \
+    && grep -q '^# fixture restore of 0.33.0$' "$INST/scripts/restore.sh"; } \
+  && ok "the restore.sh of the target stays as scripts/restore-0.34.0.sh" \
+  || bad "kept restore.sh: $(ls -l "$INST/scripts" | tr '\n' ' ')"
 # A migration still running behind a failed `up --wait` shows the old revision until
 # it commits: the services that migrate stop before the second revision query.
 stop_at=$(grep -nE '^compose stop server scheduler monitoring$' "$INST.docker" | cut -d: -f1)
@@ -1920,7 +1927,7 @@ failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 -- --skip-backup
 assert_stopped "--skip-backup, database migrated" "$INST"
 msg=$(grep 'FEHLER: ' <<<"$out")
 { grep -q -- '--skip-backup' <<<"$msg" && ! grep -q 'adminhelper-backup-test' <<<"$msg" \
-    && grep -qF './scripts/restore.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
+    && grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
   && ok "--skip-backup: no archive of this run, names the last backup before it" || bad "--skip-backup migrated: $msg"
 # Migrated, and a part of the rollback fails: the message says incomplete and
 # still names both ways, back with restore.sh and forward with --ref.
@@ -1929,7 +1936,7 @@ failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_TAR_FAIL=1 --
 msg=$(grep 'FEHLER: ' <<<"$out")
 { [ $rc -ne 0 ] && grep -q 'WARN: Snapshot-Restore fehlgeschlagen' <<<"$out" \
     && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -q 'may already be migrated by 0\.34\.0' <<<"$msg" \
-    && grep -qF 'Back: ./scripts/restore.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
+    && grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
     && grep -q -- 'forward again: \./scripts/update\.sh --ref v0\.34\.0' <<<"$msg" \
     && grep -q '^compose stop$' "$INST.docker" && ! grep -q zurueckgerollt <<<"$msg"; } \
   && ok "migrated, snapshot restore fails: incomplete, stack stopped, restore and --ref named" \
@@ -1938,7 +1945,7 @@ INST="$WORK/inst45j"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_STACK_STOP_FAIL=1 --
 msg=$(grep 'FEHLER: ' <<<"$out")
 { [ $rc -ne 0 ] && grep -q 'WARN: Stoppen des Stacks fehlgeschlagen' <<<"$out" \
-    && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -qF 'Back: ./scripts/restore.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
+    && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
     && grep -q 'marker: 0.33.0' "$INST/docker-compose.yml" && pinned_on "$INST" 0.33.0 \
     && [ "$(grep -cE '^compose up -d' "$INST.docker")" = 1 ]; } \
   && ok "migrated, the stack does not stop: incomplete, not restarted, files and pins on 0.33.0" \

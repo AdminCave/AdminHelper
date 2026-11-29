@@ -22,8 +22,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T6
 Abhängt von: T1
 
-### T3 — update.sh: Rollback nach Migration behält die restore.sh der Zielversion (R-1846)  [ ]
+### T3 — update.sh: Rollback nach Migration behält die restore.sh der Zielversion (R-1846)  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/tests/update_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @0c559de4f 2026-11-29T20:21:18+01:00
+Review: approve (.ah-out/review/ops-19/T3.verdict.json)
 Änderung: Der Zweig „Datenbank schon migriert“ kopiert `${EXTRACT}/scripts/restore.sh` nach `scripts/restore-<ziel>.sh` (0755) und nennt diese Datei unter `Back:`. Gilt auch für den Zweig UNVOLLSTAENDIG. Test: erst rot (Hinweis nennt `./scripts/restore.sh`), dann die Datei vorhanden und gleich der des Ziels.
 Beweis: arch-monitoring-neu-p1c T13 2026-11-27, Probe postgres:18-alpine: v0.47.0-restore.sh rc=1 (cannot drop constraint checks_pkey); main scripts/update.sh, Zweig „already migrated“
 Dedup-Key: bug:update:scripts/update.sh:rollback_restore_hint
