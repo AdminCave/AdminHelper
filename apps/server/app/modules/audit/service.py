@@ -7,10 +7,12 @@
 record() appends one immutable row for the given actor. Best-effort by design:
 failing to write an audit row must never break the action being audited, so
 write errors are rolled back and logged, not raised. Call it AFTER the audited
-operation has committed. The actor is resolved by the caller via
+operation has committed. Each entry also goes to the log first, as one line
+without its detail: whoever can write the database can delete rows, not the log. The actor is resolved by the caller via
 app.core.request_context.actor_from_request(); it defaults to a system actor.
 """
 
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 
@@ -35,6 +37,19 @@ def record(
 ) -> None:
     """Append one audit row. ``actor`` defaults to a system actor."""
     who = actor or Actor()
+    line = {
+        "action": action,
+        "status": status,
+        "actor_type": who.actor_type,
+        "actor_id": who.actor_id,
+        "actor_label": who.actor_label,
+        "source_ip": who.source_ip,
+        "object_type": object_type,
+        "object_id": None if object_id is None else str(object_id),
+        "object_label": object_label,
+    }
+    # ASCII escapes keep a label with a line break or a control character on one line.
+    logger.info("audit %s", json.dumps(line))
     try:
         db.add(
             AuditLog(
