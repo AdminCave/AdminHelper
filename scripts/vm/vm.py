@@ -35,6 +35,7 @@ Exit codes: 0 ok · 1 the thing you ran failed (a remote command's own exit) ·
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import lzma
@@ -228,7 +229,7 @@ class Config:
         self.values = values
 
     @classmethod
-    def load(cls, root: str = ROOT, environ=None) -> "Config":
+    def load(cls, root: str = ROOT, environ=None) -> Config:
         environ = os.environ if environ is None else environ
         values = dict(DEFAULTS)
         values.update(file_values(root))
@@ -460,10 +461,9 @@ def _unwrap(text: str):
 
 def _http_error(exc: urllib.error.HTTPError, method: str, url: str) -> VmError:
     raw = ""
-    try:
+    # A body we cannot read must not mask the status.
+    with contextlib.suppress(Exception):
         raw = exc.read().decode(errors="replace")
-    except Exception:  # noqa: BLE001 - a body we cannot read must not mask the status
-        pass
     message = raw
     try:
         message = json.loads(raw).get("message") or raw
@@ -1208,7 +1208,7 @@ def vm_ipv4(api: Api, node: str, vmid: int) -> str:
             ip = address.get("ip-address", "")
             if address.get("ip-address-type") != "ipv4":
                 continue
-            if ip.startswith("127.") or ip.startswith("169.254."):
+            if ip.startswith(("127.", "169.254.")):
                 continue
             return ip
     return ""
@@ -1407,7 +1407,7 @@ def verb_sync(cfg: Config, api: Api, args) -> int:
     return 0
 
 
-def _sync(cfg: Config, target: "Target", delete: bool) -> None:
+def _sync(cfg: Config, target: Target, delete: bool) -> None:
     argv = ["--exclude-from", RSYNC_EXCLUDE]
     if delete:
         argv.append("--delete")
@@ -1484,7 +1484,7 @@ def verb_pull(cfg: Config, api: Api, args) -> int:
     return 0
 
 
-def extend_lease(cfg: Config, api: Api, target: "Target", duration: str) -> None:
+def extend_lease(cfg: Config, api: Api, target: Target, duration: str) -> None:
     """Move the ttl- tag, keeping every other tag as it was.
 
     Read fresh, for the same reason `destroy` and `reap` do: this writes the
@@ -2334,11 +2334,13 @@ def cached_image(image: dict) -> str:
     fd, part = tempfile.mkstemp(dir=cache, suffix=".part")
     try:
         digest = hashlib.sha256()
-        with os.fdopen(fd, "wb") as out:
-            with urllib.request.urlopen(urllib.request.Request(url), timeout=HTTP_TIMEOUT) as resp:
-                while chunk := resp.read(UPLOAD_CHUNK):
-                    digest.update(chunk)
-                    out.write(chunk)
+        with (
+            os.fdopen(fd, "wb") as out,
+            urllib.request.urlopen(urllib.request.Request(url), timeout=HTTP_TIMEOUT) as resp,
+        ):
+            while chunk := resp.read(UPLOAD_CHUNK):
+                digest.update(chunk)
+                out.write(chunk)
         if digest.hexdigest() != image["sha256"]:
             raise Infra(
                 "%s has sha256 %s, the profile pins %s" % (url, digest.hexdigest(), image["sha256"])

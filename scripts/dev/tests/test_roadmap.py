@@ -159,7 +159,7 @@ def test_rows_are_the_table_rows_and_nothing_else() -> None:
 
 
 def test_the_status_is_the_first_word_and_the_rest_a_note() -> None:
-    rows = dict((r.id, r) for _, r in roadmap.Roadmap(CLEAN).rows())
+    rows = {r.id: r for _, r in roadmap.Roadmap(CLEAN).rows()}
     assert rows["R-0004"].status == "aktiv"
     assert rows["R-0002"].status == "abgeschlossen"
 

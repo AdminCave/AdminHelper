@@ -63,7 +63,7 @@ _CONFIGS = (
     "apps/ca-issuer/app/config.py",
 )
 _ENV_IN_CODE = re.compile(r'os\.environ(?:\.get)?\(?\[?\s*["\']([A-Z][A-Z0-9_]*)["\']')
-_ENV_IN_EXAMPLE = re.compile(r"^\s*#?\s*([A-Z][A-Z0-9_]*)=", re.M)
+_ENV_IN_EXAMPLE = re.compile(r"^\s*#?\s*([A-Z][A-Z0-9_]*)=", re.MULTILINE)
 # The rest of the repository (R-0044): every ALL_CAPS word of a tracked file, but not
 # the documentation itself, nor the changelog and the ledgers, which keep removed
 # names as history, nor any other Markdown: README, DEVELOPMENT.md, AUTONOMOUS.md and

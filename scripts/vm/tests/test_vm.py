@@ -2947,7 +2947,7 @@ def test_an_opnsense_bake_starts_from_base_freebsd_with_its_user(
 ):
     opnsense_bakeable(http)
     assert verb("bake", keyed, api, "--profile", "base-opnsense") == 0
-    assert [c for c in http.calls if "/clone" in c.path][0].path.endswith("/qemu/3901/clone")
+    assert next(c for c in http.calls if "/clone" in c.path).path.endswith("/qemu/3901/clone")
     lease = next(c for c in http.calls if c.method == "PUT").body
     # config.xml brings `adminhelper`; nuageinit creating one of its own on the
     # first boot would be a second account of that name before the firewall's.
@@ -3071,8 +3071,8 @@ def test_the_opnsense_bootstrap_runs_a_pinned_script():
     # It runs as root in every bake: a commit and its hash, never a branch.
     with open(os.path.join(vm.ROOT, "scripts/vm/opnsense/bootstrap.sh")) as fh:
         script = fh.read()
-    assert re.search(r"^BOOTSTRAP_COMMIT=[0-9a-f]{40}$", script, re.M)
-    assert re.search(r"^BOOTSTRAP_SHA256=[0-9a-f]{64}$", script, re.M)
+    assert re.search(r"^BOOTSTRAP_COMMIT=[0-9a-f]{40}$", script, re.MULTILINE)
+    assert re.search(r"^BOOTSTRAP_SHA256=[0-9a-f]{64}$", script, re.MULTILINE)
     assert "/opnsense/update/${BOOTSTRAP_COMMIT}/" in script
     assert '[ "$(sha256 -q "$work/opnsense-bootstrap.sh")" = "$BOOTSTRAP_SHA256" ]' in script
     # vm.py finds the box's address through the guest agent
@@ -3106,13 +3106,13 @@ def test_an_unknown_profile_is_refused_before_anything_is_cloned(keyed, api, htt
 def test_bake_clones_the_base_image_by_default(keyed, api, http, clock, shell):
     bakeable(http, template_vmid=9400)
     verb("bake", keyed, api, "--profile", "linux-full")
-    assert [c for c in http.calls if "/clone" in c.path][0].path.endswith("/qemu/9400/clone")
+    assert next(c for c in http.calls if "/clone" in c.path).path.endswith("/qemu/9400/clone")
 
 
 def test_bake_can_be_pointed_at_another_source(keyed, api, http, clock, shell):
     bakeable(http, template_vmid=9401)
     verb("bake", keyed, api, "--profile", "linux-full", "--from", "ah-tpl-base-debian")
-    assert [c for c in http.calls if "/clone" in c.path][0].path.endswith("/qemu/9401/clone")
+    assert next(c for c in http.calls if "/clone" in c.path).path.endswith("/qemu/9401/clone")
 
 
 def test_a_missing_source_template_is_infrastructure(keyed, api, http, clock):
