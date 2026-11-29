@@ -52,20 +52,20 @@ def _config():
 
 
 def _tunnel(**over):
-    base = dict(
-        id="t-ssh",
-        name="ssh",
-        tunnel_type="stcp",
-        protocol="ssh",
-        local_ip="127.0.0.1",
-        local_port=22,
-        secret_key="tunnel-secret",
-        custom_domains=None,
-        visitor_port=6001,
-        enabled=True,
-        extra_config=None,
-        server_id=SERVER_A,
-    )
+    base = {
+        "id": "t-ssh",
+        "name": "ssh",
+        "tunnel_type": "stcp",
+        "protocol": "ssh",
+        "local_ip": "127.0.0.1",
+        "local_port": 22,
+        "secret_key": "tunnel-secret",
+        "custom_domains": None,
+        "visitor_port": 6001,
+        "enabled": True,
+        "extra_config": None,
+        "server_id": SERVER_A,
+    }
     base.update(over)
     return SimpleNamespace(**base)
 

@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Optional
 
 from pydantic import BaseModel, Field
 
@@ -34,11 +33,11 @@ class TokenResponse(BaseModel):
 class RefreshRequest(RequestModel):
     # Optional: browser clients send the refresh token via the HttpOnly cookie
     # instead of the body; non-browser clients (desktop, CLI) still send it here.
-    refresh_token: Optional[str] = None
+    refresh_token: str | None = None
 
 
 class LogoutRequest(RequestModel):
-    refresh_token: Optional[str] = None
+    refresh_token: str | None = None
 
 
 class BootstrapRequest(RequestModel):
@@ -66,9 +65,9 @@ class UserCreate(RequestModel):
 
 
 class UserUpdate(RequestModel):
-    password: Optional[str] = Field(default=None, min_length=8, max_length=PASSWORD_MAX_LEN)
-    is_admin: Optional[bool] = None
-    server_ids: Optional[list[str]] = None
+    password: str | None = Field(default=None, min_length=8, max_length=PASSWORD_MAX_LEN)
+    is_admin: bool | None = None
+    server_ids: list[str] | None = None
 
 
 class LogoutOut(BaseModel):
@@ -90,7 +89,7 @@ class UserResponse(BaseModel):
     server_ids: list[str]
     # A string, not a datetime: the builder hands out iso_utc() (UTC with Z) without
     # promising `format: date-time` in the schema (R-0064).
-    created_at: Optional[str]
+    created_at: str | None
 
 
 class DeviceResponse(BaseModel):
@@ -100,8 +99,8 @@ class DeviceResponse(BaseModel):
     kind: str  # desktop | browser
     legacy: bool  # taken over from before the certificate register
     created_at: UtcDatetime
-    revoked_at: Optional[UtcDatetime] = None
-    revoked_reason: Optional[str] = None  # replaced | self | admin
+    revoked_at: UtcDatetime | None = None
+    revoked_reason: str | None = None  # replaced | self | admin
     # Of the newest certificate on the line.
-    fingerprint: Optional[str] = None
-    not_after: Optional[UtcDatetime] = None
+    fingerprint: str | None = None
+    not_after: UtcDatetime | None = None

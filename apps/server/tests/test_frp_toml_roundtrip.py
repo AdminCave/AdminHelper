@@ -97,19 +97,19 @@ SECRET = st.text(
 
 def _config(**kw) -> FrpServerConfig:
     """An unattached ORM instance — the generators only read attributes."""
-    defaults = dict(
-        name="frps",
-        server_addr="frps.example.test",
-        bind_port=7000,
-        vhost_https_port=None,
-        auth_token="0123456789abcdef",
-        subdomain_host=None,
-        max_ports_per_client=None,
-        dashboard_port=None,
-        dashboard_user=None,
-        dashboard_password=None,
-        extra_config=None,
-    )
+    defaults = {
+        "name": "frps",
+        "server_addr": "frps.example.test",
+        "bind_port": 7000,
+        "vhost_https_port": None,
+        "auth_token": "0123456789abcdef",
+        "subdomain_host": None,
+        "max_ports_per_client": None,
+        "dashboard_port": None,
+        "dashboard_user": None,
+        "dashboard_password": None,
+        "extra_config": None,
+    }
     defaults.update(kw)
     return FrpServerConfig(**defaults)
 
@@ -178,19 +178,19 @@ def _tunnel(**kw) -> FrpTunnel:
     # stcp, not tcp: the schema allows exactly Literal["stcp", "https"], and a type
     # outside it would send every test down the plain branch — past secretKey,
     # allowUsers and customDomains, which are the interpolations that matter here.
-    defaults = dict(
-        id="0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f",
-        server_id="9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
-        name="tunnel",
-        tunnel_type="stcp",
-        local_ip="127.0.0.1",
-        local_port=22,
-        secret_key="0123456789abcdef",
-        enabled=True,
-        custom_domains=None,
-        extra_config=None,
-        visitor_port=None,
-    )
+    defaults = {
+        "id": "0b1c2d3e-4f50-4617-8829-3a4b5c6d7e8f",
+        "server_id": "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+        "name": "tunnel",
+        "tunnel_type": "stcp",
+        "local_ip": "127.0.0.1",
+        "local_port": 22,
+        "secret_key": "0123456789abcdef",
+        "enabled": True,
+        "custom_domains": None,
+        "extra_config": None,
+        "visitor_port": None,
+    }
     defaults.update(kw)
     return FrpTunnel(**defaults)
 

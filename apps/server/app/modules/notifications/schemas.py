@@ -5,9 +5,9 @@
 import base64
 import binascii
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import cache
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 from zoneinfo import available_timezones
 
@@ -43,7 +43,7 @@ MUTED_CATEGORIES_MAX = 32
 CATEGORY_MAX = 64
 
 
-def _check_target_url(v: Optional[str]) -> Optional[str]:
+def _check_target_url(v: str | None) -> str | None:
     """The form of an ntfy or webhook URL: http(s) with a host, no credentials in the
     userinfo (ntfy takes its token as ?auth=). Where it points is checked on every send
     (ah_common.ssrf), not here: DNS may change in between."""
@@ -82,27 +82,27 @@ class IncomingEvent(RequestModel):
     severity: Severity
     category: str = Field(min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=512)
-    body: Optional[str] = None
-    source_type: Optional[str] = Field(default=None, max_length=64)
-    source_id: Optional[str] = Field(default=None, max_length=256)
+    body: str | None = None
+    source_type: str | None = Field(default=None, max_length=64)
+    source_id: str | None = Field(default=None, max_length=256)
     # A bundled monitoring alert (several agents at once) names its servers
     # here instead of in source_id; the hub routes it per user, to the servers
     # each one may see (service.resolve_recipients).
-    source_ids: Optional[list[Annotated[str, Field(min_length=1, max_length=256)]]] = Field(
+    source_ids: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
         default=None, min_length=1, max_length=500
     )
     # Monitoring transitions only: the status the check moved TO. severity is
     # the worse of old/new (so recoveries reach warning subscribers) — this
     # field lets the ingest tell an actual alert from a recovery.
-    new_status: Optional[str] = Field(default=None, max_length=32)
+    new_status: str | None = Field(default=None, max_length=32)
     # The incident the event belongs to (monitoring: check:<check_id>): events of one
     # key fold into one incident of the bell (incidents.py). Without one, a warning or
     # critical event is an incident of its own.
-    incident_key: Optional[IncidentKey] = None
+    incident_key: IncidentKey | None = None
     # A bundle's keys, one per entry of source_ids and in the same order.
-    incident_keys: Optional[list[IncidentKey]] = Field(default=None, min_length=1, max_length=500)
+    incident_keys: list[IncidentKey] | None = Field(default=None, min_length=1, max_length=500)
     # The alert rules of the check and whether each one sent (shown on the incident).
-    rules: Optional[list[IncidentRule]] = Field(default=None, max_length=50)
+    rules: list[IncidentRule] | None = Field(default=None, max_length=50)
 
     @model_validator(mode="after")
     def _check_single_or_bundle(self) -> "IncomingEvent":
@@ -125,7 +125,7 @@ class MarkReadRequest(RequestModel):
 
     # notification.id is Column(BigInteger): unbounded, an id past BIGINT reached
     # Notification.id.in_() and Postgres rejected the parameter, uncaught.
-    ids: Optional[list[BigIntPk]] = None
+    ids: list[BigIntPk] | None = None
 
 
 class IdsRequest(RequestModel):
@@ -154,7 +154,7 @@ class MuteRequest(RequestModel):
     @field_validator("until")
     @classmethod
     def _check_until(cls, v: datetime) -> datetime:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         if v <= now:
             raise ValueError("until must lie in the future")
         if v > now + MUTE_MAX:
@@ -166,9 +166,9 @@ class SubscriptionInput(RequestModel):
     """One per-user notification rule as submitted from the settings UI."""
 
     scope_type: ScopeType = "all"
-    scope_ref: Optional[str] = Field(default=None, max_length=256)
+    scope_ref: str | None = Field(default=None, max_length=256)
     min_severity: Severity = "warning"
-    categories: Optional[list[str]] = None
+    categories: list[str] | None = None
     enabled: bool = True
 
     @model_validator(mode="after")
@@ -197,7 +197,7 @@ class EscalationInput(RequestModel):
     enabled: bool
     # The enum alone carries no maximum, which test_openapi_integer_bounds demands.
     minutes: Annotated[Literal[5, 10, 30], Field(json_schema_extra={"minimum": 5, "maximum": 30})]
-    channel: Optional[EscalationChannel] = None
+    channel: EscalationChannel | None = None
 
     @model_validator(mode="after")
     def _channel_when_on(self) -> "EscalationInput":
@@ -213,28 +213,29 @@ class NotificationPrefsUpdate(RequestModel):
     not sent keeps its stored value, so a caller that sends rules only keeps the
     matrix; sent as null, a URL is cleared."""
 
-    email: Optional[str] = None
-    telegram_chat_id: Optional[str] = None
+    email: str | None = None
+    telegram_chat_id: str | None = None
     subscriptions: list[SubscriptionInput]
-    ntfy_url: Optional[str] = None
-    webhook_url: Optional[str] = None
-    matrix: Optional[dict[MatrixRow, list[Channel]]] = None
-    disabled_channels: Optional[list[Channel]] = None
-    muted_categories: Optional[
+    ntfy_url: str | None = None
+    webhook_url: str | None = None
+    matrix: dict[MatrixRow, list[Channel]] | None = None
+    disabled_channels: list[Channel] | None = None
+    muted_categories: (
         Annotated[
             list[Annotated[str, Field(min_length=1, max_length=CATEGORY_MAX)]],
             Field(max_length=MUTED_CATEGORIES_MAX),
         ]
-    ] = None
-    timezone: Optional[Annotated[str, Field(max_length=TIMEZONE_MAX)]] = None
-    quiet: Optional[QuietInput] = None
-    escalation: Optional[EscalationInput] = None
-    digest: Optional[Digest] = None
-    sound_critical: Optional[bool] = None
+        | None
+    ) = None
+    timezone: Annotated[str, Field(max_length=TIMEZONE_MAX)] | None = None
+    quiet: QuietInput | None = None
+    escalation: EscalationInput | None = None
+    digest: Digest | None = None
+    sound_critical: bool | None = None
 
     @field_validator("email")
     @classmethod
-    def _check_email(cls, v: Optional[str]) -> Optional[str]:
+    def _check_email(cls, v: str | None) -> str | None:
         if v is None or v == "":
             return None
         if not re.match(_EMAIL_PATTERN, v):
@@ -243,12 +244,12 @@ class NotificationPrefsUpdate(RequestModel):
 
     @field_validator("ntfy_url", "webhook_url")
     @classmethod
-    def _check_url(cls, v: Optional[str]) -> Optional[str]:
+    def _check_url(cls, v: str | None) -> str | None:
         return _check_target_url(v)
 
     @field_validator("timezone")
     @classmethod
-    def _check_timezone(cls, v: Optional[str]) -> Optional[str]:
+    def _check_timezone(cls, v: str | None) -> str | None:
         if v is None:
             return None
         if v not in _ZONES():
@@ -271,33 +272,33 @@ class NotificationOut(BaseModel):
     a row without an incident and for one whose incident the reader no longer sees."""
 
     id: int
-    createdAt: Optional[str]
+    createdAt: str | None
     severity: str
     category: str
     eventType: str
     title: str
-    body: Optional[str]
-    sourceType: Optional[str]
-    sourceId: Optional[str]
+    body: str | None
+    sourceType: str | None
+    sourceId: str | None
     read: bool
-    readAt: Optional[str]
-    incidentId: Optional[int]
-    state: Optional[IncidentState]
-    count: Optional[int]
+    readAt: str | None
+    incidentId: int | None
+    state: IncidentState | None
+    count: int | None
     # The username; NULL: automatic (resolvedBy), not acknowledged, or a deleted user.
-    ackedBy: Optional[str]
-    resolvedBy: Optional[str]
-    notifiedAt: Optional[str]
+    ackedBy: str | None
+    resolvedBy: str | None
+    notifiedAt: str | None
     muted: bool
-    mutedUntil: Optional[str]
-    muteSource: Optional[Literal["incident", "server"]]
+    mutedUntil: str | None
+    muteSource: Literal["incident", "server"] | None
 
 
 class IncidentServerOut(BaseModel):
     id: str
     name: str
     # A bundle member's recovery; NULL while it is down, and for a single incident.
-    recoveredAt: Optional[str]
+    recoveredAt: str | None
 
 
 class IncidentRuleOut(BaseModel):
@@ -311,10 +312,10 @@ class IncidentEntryOut(BaseModel):
     at: str
     kind: Literal["triggered", "notified", "escalated", "acked", "resolved", "reopened", "note"]
     # The username; NULL: done by the hub itself, or a deleted user.
-    actor: Optional[str]
-    text: Optional[str]
-    severity: Optional[str]
-    serverId: Optional[str]
+    actor: str | None
+    text: str | None
+    severity: str | None
+    serverId: str | None
 
 
 class IncidentDetailOut(BaseModel):
@@ -326,19 +327,19 @@ class IncidentDetailOut(BaseModel):
     category: str
     eventType: str
     title: str
-    body: Optional[str]
-    sourceType: Optional[str]
-    sourceId: Optional[str]
+    body: str | None
+    sourceType: str | None
+    sourceId: str | None
     count: int
     firstAt: str
     lastAt: str
-    ackedBy: Optional[str]
-    ackedAt: Optional[str]
-    resolvedBy: Optional[str]
-    resolvedAt: Optional[str]
+    ackedBy: str | None
+    ackedAt: str | None
+    resolvedBy: str | None
+    resolvedAt: str | None
     bundle: bool
     servers: list[IncidentServerOut]
-    rules: Optional[list[IncidentRuleOut]]
+    rules: list[IncidentRuleOut] | None
     channels: list[Literal["bell", "email", "ntfy", "telegram", "webhook"]]
     history: list[IncidentEntryOut]
     # The reader sees every server of the incident: acknowledge, resolve, reopen, note.
@@ -363,10 +364,10 @@ class NotificationSubscriptionOut(BaseModel):
     id: int
     userId: int
     scopeType: str
-    scopeRef: Optional[str]
+    scopeRef: str | None
     minSeverity: str
     # The stored JSON text of the category list, as written, not parsed.
-    categories: Optional[str]
+    categories: str | None
     enabled: bool
 
 
@@ -391,14 +392,14 @@ class QuietOut(BaseModel):
 class EscalationOut(BaseModel):
     enabled: bool
     minutes: int
-    channel: Optional[EscalationChannel]
+    channel: EscalationChannel | None
 
 
 class NotificationPrefsOut(BaseModel):
-    email: Optional[str]
-    telegramChatId: Optional[str]
-    ntfyUrl: Optional[str]
-    webhookUrl: Optional[str]
+    email: str | None
+    telegramChatId: str | None
+    ntfyUrl: str | None
+    webhookUrl: str | None
     matrix: dict[MatrixRow, list[Channel]]
     disabledChannels: list[Channel]
     mutedCategories: list[str]
@@ -439,39 +440,39 @@ class NotifyChannelsIn(RequestModel):
     """The settings the panel keeps. A plain field null or "" falls back to .env; the
     password and the token missing or null stay as stored, "" deletes them."""
 
-    smtpHost: Optional[str] = Field(None, max_length=255)
-    smtpPort: Optional[int] = Field(None, ge=1, le=65535)
-    smtpUser: Optional[str] = Field(None, max_length=255, pattern=_NO_LINE_BREAK)
-    smtpPassword: Optional[str] = Field(None, max_length=255, pattern=_NO_LINE_BREAK)
-    smtpFrom: Optional[str] = Field(None, max_length=255)
-    telegramToken: Optional[str] = Field(None, max_length=128)
+    smtpHost: str | None = Field(None, max_length=255)
+    smtpPort: int | None = Field(None, ge=1, le=65535)
+    smtpUser: str | None = Field(None, max_length=255, pattern=_NO_LINE_BREAK)
+    smtpPassword: str | None = Field(None, max_length=255, pattern=_NO_LINE_BREAK)
+    smtpFrom: str | None = Field(None, max_length=255)
+    telegramToken: str | None = Field(None, max_length=128)
     # Comma-separated CIDR, as NOTIFY_PRIVATE_TARGETS.
-    privateTargets: Optional[str] = Field(None, max_length=2048)
+    privateTargets: str | None = Field(None, max_length=2048)
 
     @field_validator("smtpHost")
     @classmethod
-    def _check_host(cls, v: Optional[str]) -> Optional[str]:
+    def _check_host(cls, v: str | None) -> str | None:
         if v and not re.fullmatch(_SMTP_HOST, v):
             raise ValueError("SMTP host: a host name or an address")
         return v
 
     @field_validator("smtpFrom")
     @classmethod
-    def _check_from(cls, v: Optional[str]) -> Optional[str]:
+    def _check_from(cls, v: str | None) -> str | None:
         if v and not re.fullmatch(_EMAIL_PATTERN, v):
             raise ValueError("sender: an e-mail address")
         return v
 
     @field_validator("telegramToken")
     @classmethod
-    def _check_token(cls, v: Optional[str]) -> Optional[str]:
+    def _check_token(cls, v: str | None) -> str | None:
         if v and not re.fullmatch(_BOT_TOKEN, v):
             raise ValueError("bot token: <bot id>:<secret> as BotFather hands it out")
         return v
 
     @field_validator("privateTargets")
     @classmethod
-    def _check_targets(cls, v: Optional[str]) -> Optional[str]:
+    def _check_targets(cls, v: str | None) -> str | None:
         from app.core.config import _private_targets
 
         # Its ValueError names the wrong entry. A list without a network is no list:
@@ -495,11 +496,11 @@ class NotifyChannelsOut(BaseModel):
     """The panel row (null = not set there) and what is in effect. Password and token
     leave the server never: only whether the panel holds one."""
 
-    smtpHost: Optional[str]
-    smtpPort: Optional[int]
-    smtpUser: Optional[str]
-    smtpFrom: Optional[str]
-    privateTargets: Optional[str]
+    smtpHost: str | None
+    smtpPort: int | None
+    smtpUser: str | None
+    smtpFrom: str | None
+    privateTargets: str | None
     passwordSet: bool
     tokenSet: bool
     # Field -> "panel" | "env" | "none".
@@ -507,8 +508,8 @@ class NotifyChannelsOut(BaseModel):
     # Secrets of the panel that do not open with this SECRET_KEY: enter them again.
     unreadable: list[str]
     effective: NotifyChannelsEffective
-    updatedAt: Optional[str]
-    updatedBy: Optional[str]
+    updatedAt: str | None
+    updatedBy: str | None
 
 
 class NotifyChannelTestRequest(RequestModel):
@@ -533,7 +534,7 @@ LOGO_MAX_BYTES = 200 * 1024
 _LOGO_MAGIC = {b"\x89PNG\r\n\x1a\n": "image/png", b"\xff\xd8\xff": "image/jpeg"}
 
 
-def logo_type(data: bytes) -> Optional[str]:
+def logo_type(data: bytes) -> str | None:
     """image/png or image/jpeg by the first bytes, None for anything else."""
     for magic, kind in _LOGO_MAGIC.items():
         if data.startswith(magic):
@@ -574,10 +575,10 @@ class NotifyTemplateOut(BaseModel):
     html: str
     text: str
     logoSet: bool
-    logoType: Optional[str]
+    logoType: str | None
     placeholders: list[str]
-    updatedAt: Optional[str]
-    updatedBy: Optional[str]
+    updatedAt: str | None
+    updatedBy: str | None
 
 
 class NotifyTemplatePreviewOut(BaseModel):
@@ -586,7 +587,7 @@ class NotifyTemplatePreviewOut(BaseModel):
     subject: str
     fromName: str
     text: str
-    html: Optional[str]
+    html: str | None
 
 
 class NotifyTemplateTestRequest(RequestModel):
@@ -644,12 +645,12 @@ class NotifyConfigTemplate(BaseModel):
     html: str
     text: str
     # base64, null without a logo.
-    logo: Optional[str]
-    logoType: Optional[str]
+    logo: str | None
+    logoType: str | None
 
 
 class NotifyConfigOut(BaseModel):
     """What the monitoring sends its rule mails with; template null = the default."""
 
     smtp: NotifyConfigSmtp
-    template: Optional[NotifyConfigTemplate]
+    template: NotifyConfigTemplate | None

@@ -114,8 +114,8 @@ def test_headers_from_the_gateway_count(dns):
 @pytest.mark.parametrize(
     ("not_before", "days"),
     [
-        (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=2), 1),
-        (datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1), 1),
+        (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2), 1),
+        (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1), 1),
     ],
     ids=["expired", "not-yet-valid"],
 )
@@ -396,8 +396,8 @@ def test_the_binding_to_the_user_sees_the_clock_of_the_scope_guard(
 def test_the_app_starts_the_name_lookups_before_the_first_request(test_client, monkeypatch):
     import httpx
 
-    import app.core.events as events
     import app.main as m
+    from app.core import events
     from app.modules.monitoring_proxy import router as proxy
     from app.modules.notifications import stream_hub
 

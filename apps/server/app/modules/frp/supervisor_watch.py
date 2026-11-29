@@ -21,7 +21,7 @@ notification the retention job has pruned since).
 """
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -134,7 +134,7 @@ def notify_supervisor_events(db: Session, *, now: datetime | None = None) -> int
     """Notify the events of the status file nobody has been told about yet; returns the
     number of bell rows written. now (aware UTC) defaults to the clock."""
     global _last_skipped
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     status = read_supervisor_status(STATUS_FILE, now=now)
     if status.boot is None:  # missing or unreadable
         return 0

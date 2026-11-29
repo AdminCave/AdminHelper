@@ -65,7 +65,7 @@ def test_web_hook_picker_matches_valid_events():
     the raw API. Pin both lists to exact equality and require the labels."""
     web_root = Path(__file__).resolve().parents[3] / "apps" / "web" / "src" / "lib"
     hooks_ts = (web_root / "utils" / "hooks.ts").read_text(encoding="utf-8")
-    m = re.search(r"HOOK_EVENTS = \[(.*?)\] as const", hooks_ts, re.S)
+    m = re.search(r"HOOK_EVENTS = \[(.*?)\] as const", hooks_ts, re.DOTALL)
     assert m, "HOOK_EVENTS array not found in apps/web/src/lib/utils/hooks.ts"
     web_events = set(re.findall(r"'([^']+)'", m.group(1)))
     assert web_events == set(VALID_EVENTS), (

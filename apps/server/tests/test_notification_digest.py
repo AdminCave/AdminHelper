@@ -12,7 +12,7 @@ person's zone, daily or on Mondays, once per window, not without entries, at the
 run once it is turned off, and retries a failed send up to the cutoff."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -32,7 +32,7 @@ NTFY = "https://ntfy.example/alerts"
 
 
 def _utc(*args) -> datetime:
-    return datetime(*args, tzinfo=timezone.utc)
+    return datetime(*args, tzinfo=UTC)
 
 
 # 2026-11-05 is a Thursday; Europe/Berlin is UTC+1 then.
@@ -66,13 +66,13 @@ def wire(monkeypatch):
 
 def _person(db, **settings):
     user = _admin(db)
-    values = dict(
-        matrix=json.dumps(
+    values = {
+        "matrix": json.dumps(
             {row: ["email", "ntfy"] for row in ("critical", "warning", "info", "ok")}
         ),
-        ntfy_url=NTFY,
-        timezone="Europe/Berlin",
-    )
+        "ntfy_url": NTFY,
+        "timezone": "Europe/Berlin",
+    }
     values.update(settings)
     row = db.get(NotificationSettings, user.id)
     if row is None:

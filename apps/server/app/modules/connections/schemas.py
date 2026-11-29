@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     AfterValidator,
@@ -93,9 +93,9 @@ class SshForward(_Options):
 
     type: Literal["L", "R", "D"]
     listen: Annotated[str, Field(max_length=300), _matching(_LISTEN_RE, "listen address")]
-    target: Optional[
-        Annotated[str, Field(max_length=300), _matching(_TARGET_RE, "target host:port")]
-    ] = None
+    target: (
+        Annotated[str, Field(max_length=300), _matching(_TARGET_RE, "target host:port")] | None
+    ) = None
 
     @model_validator(mode="after")
     def _target_matches_type(self) -> "SshForward":
@@ -107,57 +107,55 @@ class SshForward(_Options):
 
 
 class SshOptions(_Options):
-    jumpHost: Optional[Annotated[str, Field(max_length=1000), _matching(_JUMP_RE, "jump host")]] = (
-        None
-    )
-    forwards: Optional[list[SshForward]] = Field(None, max_length=32)
-    agentForwarding: Optional[bool] = None
-    compression: Optional[bool] = None
+    jumpHost: Annotated[str, Field(max_length=1000), _matching(_JUMP_RE, "jump host")] | None = None
+    forwards: list[SshForward] | None = Field(None, max_length=32)
+    agentForwarding: bool | None = None
+    compression: bool | None = None
     # Seconds, for ServerAliveInterval.
-    keepalive: Optional[int] = Field(None, ge=1, le=3600)
-    authMethod: Optional[Literal["key", "agent", "password"]] = None
+    keepalive: int | None = Field(None, ge=1, le=3600)
+    authMethod: Literal["key", "agent", "password"] | None = None
 
 
 class RdpOptions(_Options):
-    scalingMode: Optional[Literal["auto", "normal", "hdpi"]] = None
-    windowMode: Optional[Literal["fit", "fullscreen", "multimon", "custom"]] = None
-    customSize: Optional[Annotated[str, AfterValidator(_screen_size)]] = None
-    performanceProfile: Optional[Literal["auto", "lan", "broadband", "low"]] = None
-    drives: Optional[bool] = None
-    audio: Optional[Literal["local", "remote", "off"]] = None
-    printers: Optional[bool] = None
-    gateway: Optional[
-        Annotated[str, Field(max_length=300), _matching(_GATEWAY_RE, "gateway host[:port]")]
-    ] = None
-    nla: Optional[bool] = None
+    scalingMode: Literal["auto", "normal", "hdpi"] | None = None
+    windowMode: Literal["fit", "fullscreen", "multimon", "custom"] | None = None
+    customSize: Annotated[str, AfterValidator(_screen_size)] | None = None
+    performanceProfile: Literal["auto", "lan", "broadband", "low"] | None = None
+    drives: bool | None = None
+    audio: Literal["local", "remote", "off"] | None = None
+    printers: bool | None = None
+    gateway: (
+        Annotated[str, Field(max_length=300), _matching(_GATEWAY_RE, "gateway host[:port]")] | None
+    ) = None
+    nla: bool | None = None
 
 
 class ConnectionOptions(_Options):
-    ssh: Optional[SshOptions] = None
-    rdp: Optional[RdpOptions] = None
+    ssh: SshOptions | None = None
+    rdp: RdpOptions | None = None
 
 
 class ConnectionCreate(RequestModel):
     # With a server both are optional: the display name derives from the server's name
     # (R-1210), `label` is the own text in it; `name` is what a client from before sends.
     # Without a server one of them is the name and must not be blank.
-    name: Optional[str] = Field(None, max_length=255)
-    label: Optional[str] = Field(None, max_length=255)
+    name: str | None = Field(None, max_length=255)
+    label: str | None = Field(None, max_length=255)
     # The desktop/web clients only render ssh/rdp/web; reject anything else at
     # the boundary instead of persisting a kind no consumer can handle.
     kind: Literal["ssh", "rdp", "web"]
-    host: Optional[str] = ""
-    port: Optional[int] = Field(None, ge=1, le=65535)
-    username: Optional[str] = ""
-    domain: Optional[str] = ""
-    keyPath: Optional[str] = ""
-    url: Optional[str] = ""
-    notes: Optional[str] = ""
-    tags: Optional[list[str]] = []
-    trustCert: Optional[bool] = False
-    lastUsed: Optional[str] = None
-    serverId: Optional[str] = None
-    options: Optional[ConnectionOptions] = None
+    host: str | None = ""
+    port: int | None = Field(None, ge=1, le=65535)
+    username: str | None = ""
+    domain: str | None = ""
+    keyPath: str | None = ""
+    url: str | None = ""
+    notes: str | None = ""
+    tags: list[str] | None = []
+    trustCert: bool | None = False
+    lastUsed: str | None = None
+    serverId: str | None = None
+    options: ConnectionOptions | None = None
 
     model_config = {"extra": "allow"}
 
@@ -180,25 +178,25 @@ class ConnectionCreate(RequestModel):
 
 
 class ConnectionUpdate(RequestModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
+    name: str | None = Field(None, min_length=1, max_length=255)
     # The own text of the display name of a connection with a server; '' takes it away.
-    label: Optional[str] = Field(None, max_length=255)
+    label: str | None = Field(None, max_length=255)
     # Same gate as ConnectionCreate: no client renders anything but ssh/rdp/web,
     # so reject others here too — otherwise PUT could persist a kind that Create
     # rejects and no consumer (launcher, hub) can handle.
-    kind: Optional[Literal["ssh", "rdp", "web"]] = None
-    host: Optional[str] = None
-    port: Optional[int] = Field(None, ge=1, le=65535)
-    username: Optional[str] = None
-    domain: Optional[str] = None
-    keyPath: Optional[str] = None
-    url: Optional[str] = None
-    notes: Optional[str] = None
-    tags: Optional[list[str]] = None
-    trustCert: Optional[bool] = None
-    lastUsed: Optional[str] = None
-    serverId: Optional[str] = None
-    options: Optional[ConnectionOptions] = None
+    kind: Literal["ssh", "rdp", "web"] | None = None
+    host: str | None = None
+    port: int | None = Field(None, ge=1, le=65535)
+    username: str | None = None
+    domain: str | None = None
+    keyPath: str | None = None
+    url: str | None = None
+    notes: str | None = None
+    tags: list[str] | None = None
+    trustCert: bool | None = None
+    lastUsed: str | None = None
+    serverId: str | None = None
+    options: ConnectionOptions | None = None
 
     model_config = {"extra": "allow"}
 
@@ -218,9 +216,7 @@ class ConnectionUpdate(RequestModel):
 class TouchRequest(RequestModel):
     # The client's hostname, the device of the session. No control characters: it is shown
     # as text in the history.
-    device: Optional[str] = Field(
-        None, min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$"
-    )
+    device: str | None = Field(None, min_length=1, max_length=255, pattern=r"^[^\x00-\x1f\x7f]+$")
 
 
 class ImportRequest(RequestModel):
@@ -246,7 +242,7 @@ class ConnectionOut(BaseModel):
     # (v0.36.0) can hold another kind.
     kind: str
     host: str
-    port: Optional[int]
+    port: int | None
     username: str
     domain: str
     keyPath: str
@@ -256,12 +252,12 @@ class ConnectionOut(BaseModel):
     # must not turn the whole list into a 500.
     tags: Any
     trustCert: bool
-    lastUsed: Optional[str]
+    lastUsed: str | None
     # Only set when the connection belongs to a server; the routes leave it out otherwise.
-    serverId: Optional[str] = None
+    serverId: str | None = None
     # Only set when the connection has options of its own (ConnectionOptions). A dict, not the
     # model: a row must not turn the whole list into a 500 should the schema ever get stricter.
-    options: Optional[dict[str, Any]] = None
+    options: dict[str, Any] | None = None
 
 
 class ConnectionTouchOut(ConnectionOut):
@@ -271,9 +267,9 @@ class ConnectionTouchOut(ConnectionOut):
 
 class ConnectionSessionOut(BaseModel):
     id: str
-    device: Optional[str]
+    device: str | None
     startedAt: str
-    endedAt: Optional[str]
+    endedAt: str | None
 
 
 class ConnectionImportResult(BaseModel):

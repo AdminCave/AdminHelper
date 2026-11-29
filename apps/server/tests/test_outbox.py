@@ -5,7 +5,7 @@
 """Phase D: the notification outbox drain delivers pending e-mail entries out of
 the request path, with retry/backoff and a permanent-failure cutoff."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.modules.notifications import outbox as outbox_mod
 from app.modules.notifications.models import Notification, NotificationOutbox
@@ -30,14 +30,14 @@ def _notif(db, user, title="CPU critical on web01", body="Port 22: refused"):
 
 
 def _outbox(db, notif, user, **kw):
-    defaults = dict(
-        notification_id=notif.id,
-        user_id=user.id,
-        channel="email",
-        address="alice@example.com",
-        status="pending",
-        attempts=0,
-    )
+    defaults = {
+        "notification_id": notif.id,
+        "user_id": user.id,
+        "channel": "email",
+        "address": "alice@example.com",
+        "status": "pending",
+        "attempts": 0,
+    }
     defaults.update(kw)
     o = NotificationOutbox(**defaults)
     db.add(o)
@@ -127,7 +127,7 @@ class TestDrain:
         calls = []
         monkeypatch.setattr(outbox_mod, "send_email", lambda *a, **k: calls.append(a))
         user = _user(db_session, "alice", email="alice@example.com")
-        future = datetime.now(timezone.utc) + timedelta(minutes=10)
+        future = datetime.now(UTC) + timedelta(minutes=10)
         _outbox(db_session, _notif(db_session, user), user, next_attempt_at=future)
 
         sent, failed = drain_outbox(db_session)

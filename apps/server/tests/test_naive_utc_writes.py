@@ -42,7 +42,7 @@ def tz_session(request, db_session):
 
 
 def _naive_utc_now() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 def _raw(db, sql: str, **params) -> datetime.datetime:
@@ -120,7 +120,7 @@ def test_token_blacklist_row_stores_naive_utc(tz_session, test_client, admin_use
         f"SELECT expires_at FROM {TokenBlacklist.__tablename__} WHERE jti = :j",
         j=payload["jti"],
     )
-    expected = datetime.datetime.fromtimestamp(payload["exp"], tz=datetime.timezone.utc)
+    expected = datetime.datetime.fromtimestamp(payload["exp"], tz=datetime.UTC)
     _assert_naive_utc(stored, expected.replace(tzinfo=None))
 
 

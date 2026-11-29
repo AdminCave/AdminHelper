@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -17,7 +17,7 @@ class EnrollmentGrantOut(BaseModel):
     scope: str
     browser: bool
     enrollPort: int
-    expiresAt: Optional[str]
+    expiresAt: str | None
 
 
 ExpiryStatus = Literal["ok", "warning", "critical"]
@@ -38,7 +38,7 @@ class AgentCertificateOut(BaseModel):
     """The newest certificate of an agent line that is not revoked."""
 
     server_id: str
-    server_name: Optional[str] = None  # None once the server is deleted
+    server_name: str | None = None  # None once the server is deleted
     fingerprint: str
     not_after: UtcDatetime
     days_left: int

@@ -16,15 +16,15 @@ and outer whitespace aside; every other name stays. The downgrade gives every em
 pattern back and makes names unique again by appending the ID to each one used more than once.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d3e5f7a9b1c3"
-down_revision: Union[str, Sequence[str], None] = "c2d4e6f8a0b2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c2d4e6f8a0b2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

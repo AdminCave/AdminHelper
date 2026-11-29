@@ -32,7 +32,7 @@ def make_ca(
 ) -> tuple[x509.Certificate, ec.EllipticCurvePrivateKey]:
     """A CA certificate, self-signed without ``issuer``/``signer``."""
     key = ec.generate_private_key(ec.SECP256R1())
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)
@@ -76,7 +76,7 @@ def leaf(
     key = ec.generate_private_key(ec.SECP256R1())
     if issuer is None and ou in SCOPES:
         issuer = intermediate(ou)
-    start = not_before or datetime.datetime.now(datetime.timezone.utc)
+    start = not_before or datetime.datetime.now(datetime.UTC)
     subject = _name(cn, ou)
     builder = (
         x509.CertificateBuilder()

@@ -40,10 +40,10 @@ class ProvisionToken(Base):
 
     def is_valid(self) -> bool:
         """Token is valid if not expired and not consumed."""
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         expires = self.expires_at
         if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=datetime.timezone.utc)
+            expires = expires.replace(tzinfo=datetime.UTC)
         return self.used_at is None and now < expires
 
     def to_dict(self) -> dict[str, Any]:

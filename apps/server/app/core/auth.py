@@ -7,8 +7,7 @@ import hashlib
 import logging
 import secrets
 import uuid as _uuid
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta
 
 import bcrypt
 import jwt
@@ -72,9 +71,9 @@ def token_claims(user: User) -> dict:
     return {"sub": user.username, "uid": user.id}
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -> str:
+def create_access_token(data: dict, expires_delta: timedelta | None = None) -> str:
     to_encode = data.copy()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     to_encode.update({"exp": expire, "iat": now, "type": "access", "jti": str(_uuid.uuid4())})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
@@ -82,13 +81,13 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
 
 def create_refresh_token(data: dict) -> str:
     to_encode = data.copy()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     expire = now + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     to_encode.update({"exp": expire, "iat": now, "type": "refresh", "jti": str(_uuid.uuid4())})
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def _get_user_from_token(token: str, db: Session, expected_type: str = "access") -> Optional[User]:
+def _get_user_from_token(token: str, db: Session, expected_type: str = "access") -> User | None:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         if payload.get("type", "access") != expected_type:
@@ -123,7 +122,7 @@ def _get_user_from_token(token: str, db: Session, expected_type: str = "access")
         # sub-second forced-reauth window after a password reset, which is
         # unreachable in practice (admin reset and the user's re-login are seconds
         # apart). Do NOT floor this without re-checking refresh containment.
-        watermark_ts = user.tokens_valid_after.replace(tzinfo=timezone.utc).timestamp()
+        watermark_ts = user.tokens_valid_after.replace(tzinfo=UTC).timestamp()
         if iat < watermark_ts:
             return None
     return user
@@ -141,7 +140,7 @@ def blacklist_token(token: str, db: Session) -> bool:
     exp = payload.get("exp")
     if not jti or not exp:
         return False
-    expires_at = datetime.fromtimestamp(exp, tz=timezone.utc).replace(tzinfo=None)
+    expires_at = datetime.fromtimestamp(exp, tz=UTC).replace(tzinfo=None)
     db.add(TokenBlacklist(jti=jti, expires_at=expires_at))
     try:
         db.commit()
@@ -174,7 +173,7 @@ def is_token_blacklisted(token: str, db: Session) -> bool:
     return db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first() is not None
 
 
-def user_id_from_token_unverified(token: str) -> Optional[int]:
+def user_id_from_token_unverified(token: str) -> int | None:
     """Decode a token's account id ignoring expiry and the validity watermark, None
     without one. Used for refresh-reuse containment, like username_from_token_unverified."""
     try:
@@ -187,7 +186,7 @@ def user_id_from_token_unverified(token: str) -> Optional[int]:
     return uid if isinstance(uid, int) and not isinstance(uid, bool) else None
 
 
-def web_session_start(token: str, from_cookie: bool) -> Optional[int]:
+def web_session_start(token: str, from_cookie: bool) -> int | None:
     """Sign-in time of the browser session a valid refresh token belongs to, None for a
     desktop, CLI or script token. A cookie token without the `web` claim was issued before
     R-0887; its own `iat` stands in for the sign-in."""
@@ -199,7 +198,7 @@ def web_session_start(token: str, from_cookie: bool) -> Optional[int]:
     return int(payload["iat"]) if from_cookie else None
 
 
-def username_from_token_unverified(token: str) -> Optional[str]:
+def username_from_token_unverified(token: str) -> str | None:
     """Decode a token's subject ignoring expiry and the validity watermark.
 
     Used for refresh-reuse containment: when an already-revoked refresh token is
@@ -225,11 +224,11 @@ def cleanup_expired_blacklist(db: Session) -> int:
     return count
 
 
-def get_user_from_refresh_token(token: str, db: Session) -> Optional[User]:
+def get_user_from_refresh_token(token: str, db: Session) -> User | None:
     return _get_user_from_token(token, db, expected_type="refresh")
 
 
-def _get_api_key(db: Session, key: str, from_query: bool = False) -> Optional[ApiKey]:
+def _get_api_key(db: Session, key: str, from_query: bool = False) -> ApiKey | None:
     # Header is the safe path. The query-param fallback (documented for sync URLs)
     # lands the key in nginx/uvicorn access logs, so audit any key that arrives that
     # way — naming it so the operator can rotate the exposed one (3.87). Dropping the
@@ -247,7 +246,7 @@ def _get_api_key(db: Session, key: str, from_query: bool = False) -> Optional[Ap
 
 def get_current_user(
     request: Request,
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
     user = None
@@ -300,8 +299,8 @@ class ApiKeyOrUser:
     def __call__(
         self,
         request: Request,
-        credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-        header_key: Optional[str] = Depends(api_key_scheme),
+        credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+        header_key: str | None = Depends(api_key_scheme),
         db: Session = Depends(get_db),
     ):
         # Every credential the request presents has to hold, so all of them are checked

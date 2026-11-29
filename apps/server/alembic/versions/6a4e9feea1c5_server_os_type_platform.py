@@ -15,16 +15,16 @@ downgrade leaves the platform values in place: the free text is gone.
 """
 
 import re
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "6a4e9feea1c5"
-down_revision: Union[str, Sequence[str], None] = "d7b2e4c6a8f0"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "d7b2e4c6a8f0"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # Matched against the first word of the text (letters only), so "Archive box" or
 # "Debianish" do not count; distributions whose name carries "linux" match on that.

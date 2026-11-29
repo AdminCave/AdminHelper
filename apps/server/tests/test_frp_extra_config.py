@@ -83,7 +83,7 @@ def _script() -> str:
 
 
 def _top_keys() -> set[str]:
-    match = re.search(r'^TOP_KEYS="([^"]*)"', _script(), re.M)
+    match = re.search(r'^TOP_KEYS="([^"]*)"', _script(), re.MULTILINE)
     assert match, "TOP_KEYS not found in the supervisor"
     return set(match[1].split())
 
@@ -92,7 +92,7 @@ def _passes_check_config_lines(toml: str) -> bool:
     """check_config's rules for the lines of a file: no byte but newline, printable ASCII and
     0x80-0xff; every line empty, the table, or `key = value` in its pattern without a brace or
     a backslash. Lines split at newline only, as awk splits them."""
-    match = re.search(r"\$0 !~ /(.+)/ \{$", _script(), re.M)
+    match = re.search(r"\$0 !~ /(.+)/ \{$", _script(), re.MULTILINE)
     assert match, "the line pattern of check_config not found in the supervisor"
     pattern = re.compile(match[1])
     if any(b != 0x0A and (b < 0x20 or b == 0x7F) for b in toml.encode()):

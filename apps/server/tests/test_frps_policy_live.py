@@ -29,7 +29,7 @@ import struct
 import subprocess
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from ipaddress import IPv4Address
 from pathlib import Path
 
@@ -90,7 +90,7 @@ def test_frpc_is_the_version_of_frps():
 
 
 def _cert(key, name: str, issuer_key, issuer: str, *, ca: bool, ip: str | None = None) -> bytes:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     builder = (
         x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
@@ -235,8 +235,8 @@ def _register(docker, frps, root, pki, toml: str) -> dict[str, str]:
     """Runs frpc on toml until frps answered on each of its proxies; returns the plugin's
     reason by proxy name, ADMITTED for a proxy it let through, and checks that frpc got the
     same answer."""
-    names = re.findall(r'^name = "([^"]+)"$', toml, re.M)
-    user = re.search(r'^user = "([^"]+)"$', toml, re.M)[1]
+    names = re.findall(r'^name = "([^"]+)"$', toml, re.MULTILINE)
+    user = re.search(r'^user = "([^"]+)"$', toml, re.MULTILINE)[1]
     seen = len(frps.logs())
     decisions: dict[str, str] = {}
     with _frpc(docker, frps, root, pki, toml) as frpc:
@@ -280,7 +280,7 @@ def _login(docker, frps, root, pki, toml: str) -> str:
     """Runs frpc on toml until frps answered its login; returns the plugin's reason, ADMITTED
     for a login it let through, and checks that frpc got the same answer and that the plugin
     heard of no proxy of a refused login."""
-    user = re.search(r'^user = "([^"]+)"$', toml, re.M)[1]
+    user = re.search(r'^user = "([^"]+)"$', toml, re.MULTILINE)[1]
     seen = len(frps.logs())
     with _frpc(docker, frps, root, pki, toml) as frpc:
 

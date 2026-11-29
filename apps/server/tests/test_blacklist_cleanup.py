@@ -18,7 +18,7 @@ from app.modules.users.models import TokenBlacklist
 
 
 def test_cleanup_removes_expired_keeps_valid(db_session):
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     db_session.add(TokenBlacklist(jti="expired-1", expires_at=now - datetime.timedelta(hours=13)))
     db_session.add(TokenBlacklist(jti="expired-2", expires_at=now - datetime.timedelta(days=2)))
     db_session.add(TokenBlacklist(jti="valid-1", expires_at=now + datetime.timedelta(hours=1)))
@@ -53,7 +53,7 @@ class _FakeSession:
 def test_run_in_session_logs_work_message_and_closes(monkeypatch):
     # 2.49: _run_in_session runs work(db), logs its returned success message, and
     # always closes the session — the shared skeleton of every system cleanup job.
-    import app.core.database as database
+    from app.core import database
 
     closed = []
     monkeypatch.setattr(database, "SessionLocal", lambda: _FakeSession(closed))
@@ -69,7 +69,7 @@ def test_run_in_session_logs_work_message_and_closes(monkeypatch):
 def test_run_in_session_swallows_exception_still_closes(monkeypatch):
     # A failing job must not propagate (it would kill the scheduler thread) and the
     # session is still closed. The failure is logged under the job's label.
-    import app.core.database as database
+    from app.core import database
 
     closed = []
     monkeypatch.setattr(database, "SessionLocal", lambda: _FakeSession(closed))

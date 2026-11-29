@@ -14,16 +14,16 @@ upgrade changes no host's key. The downgrade drops the column: every host falls 
 key of generation 0 and fetches it with its next frpc.toml.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b7c9d1e3f5a7"
-down_revision: Union[str, Sequence[str], None] = "d3e5f7a9b1c3"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "d3e5f7a9b1c3"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

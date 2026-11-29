@@ -12,7 +12,7 @@ Two real connections each: the rows are removed at the end."""
 
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import delete, text
@@ -30,7 +30,7 @@ from .test_identity_revocation import _a_session_waits_for
 from .test_notification_incidents import _check
 from .test_notifications import _sub, _user
 
-T0 = datetime(2026, 11, 5, 8, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 11, 5, 8, 0, tzinfo=UTC)
 
 
 def _at(minutes: float) -> datetime:

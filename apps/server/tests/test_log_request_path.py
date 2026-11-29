@@ -13,10 +13,11 @@ import asyncio
 import logging
 
 import pytest
+from fastapi import HTTPException
 from starlette.requests import Request
 
-import app.core.identity as identity
 import app.core.middleware as mw
+from app.core import identity
 
 # Decoded, as request.url.path hands it over: an ESC sequence and a BEL.
 FORGED = "/api/x\x1b[2Jfake\x07"
@@ -73,8 +74,10 @@ def test_permissive_scope_check_escapes_the_path(monkeypatch, caplog, verified):
 def test_refused_certificate_escapes_the_path(caplog):
     client = identity.ClientIdentity(verified=True, cn="x", scope="admin")
 
-    with caplog.at_level(logging.WARNING, logger=identity.logger.name):
-        with pytest.raises(Exception):
-            identity._deny_refused(_request(), client)
+    with (
+        caplog.at_level(logging.WARNING, logger=identity.logger.name),
+        pytest.raises(HTTPException),
+    ):
+        identity._deny_refused(_request(), client)
 
     _assert_escaped(caplog)

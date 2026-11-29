@@ -47,8 +47,10 @@ def _docker() -> str:
 def _plugin() -> tuple[str, str]:
     """Name of the plugin's user and the plugin's place in the image, as in the Dockerfile."""
     dockerfile = _DOCKERFILE.read_text()
-    target = re.search(r"^COPY --from=plugin \S+ \S+ /out/frps-policy (\S+)$", dockerfile, re.M)
-    user = re.search(r"\badduser\b.* -G (frps-policy) (frps-policy)$", dockerfile, re.M)
+    target = re.search(
+        r"^COPY --from=plugin \S+ \S+ /out/frps-policy (\S+)$", dockerfile, re.MULTILINE
+    )
+    user = re.search(r"\badduser\b.* -G (frps-policy) (frps-policy)$", dockerfile, re.MULTILINE)
     assert target and user, dockerfile
     return user[2], target[1]
 
@@ -89,10 +91,10 @@ def test_the_plugin_builds_with_a_pinned_go_no_older_than_the_toolchain_of_the_a
     stage = re.search(
         r"^FROM golang:(\d+)\.(\d+)\.(\d+)-alpine@sha256:[0-9a-f]{64} AS plugin$",
         _DOCKERFILE.read_text(),
-        re.M,
+        re.MULTILINE,
     )
     toolchain = re.search(
-        r"^toolchain go(\d+)\.(\d+)\.(\d+)$", (_AGENT / "go.mod").read_text(), re.M
+        r"^toolchain go(\d+)\.(\d+)\.(\d+)$", (_AGENT / "go.mod").read_text(), re.MULTILINE
     )
     assert stage and toolchain
     assert tuple(map(int, stage.groups())) >= tuple(map(int, toolchain.groups()))

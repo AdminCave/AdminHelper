@@ -820,8 +820,10 @@ def test_a_certificate_for_another_name_fails_the_handshake(tls_server):
     url = f"https://pinned.test:{port}/x"
     target = Target(UrlVerdict.ALLOWED, "pinned.test", ("127.0.0.1",))
 
-    with pinned_client(url, target, verify=client_ctx) as client:
-        with pytest.raises(httpx.ConnectError, match="Hostname mismatch"):
-            client.get(url, timeout=5)
+    with (
+        pinned_client(url, target, verify=client_ctx) as client,
+        pytest.raises(httpx.ConnectError, match="Hostname mismatch"),
+    ):
+        client.get(url, timeout=5)
 
     assert server.hosts == []

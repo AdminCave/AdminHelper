@@ -564,7 +564,7 @@ def test_a_wildcard_or_subdomain_over_a_name_of_another_server_is_409(
     r = test_client.post("/api/frp/tunnels", json=wildcard, headers=h)
     assert r.status_code == 409, r.text
     assert "of another server" in r.json()["detail"]
-    subdomain = _body(name="web", local_port=443, extra_config={"subdomain": "shop"}, **{**_HTTPS})
+    subdomain = _body(name="web", local_port=443, extra_config={"subdomain": "shop"}, **_HTTPS)
     subdomain.pop("custom_domains")
     r = test_client.post("/api/frp/tunnels", json=subdomain, headers=h)
     assert r.status_code == 409, r.text

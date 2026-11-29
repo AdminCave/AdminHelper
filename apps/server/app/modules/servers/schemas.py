@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel, field_validator
 
@@ -14,7 +14,7 @@ from app.modules.frp.schemas import FrpTunnelOut, _reject_toml_breakers, _valida
 Platform = Literal["linux", "windows", "freebsd", "opnsense", "other"]
 
 
-def _validate_server_name(v: Optional[str]) -> Optional[str]:
+def _validate_server_name(v: str | None) -> str | None:
     """The server name is a path component in the bulk-ZIP
     (`clients/{name}/frpc.toml`; frpc and the visitor know the server by its ID) —
     reject TOML breakers and path separators/traversal at the boundary, same
@@ -54,7 +54,7 @@ def reject_windows_unsafe_server_name(v: str) -> None:
         )
 
 
-def stored_hostname(name: str, hostname: Optional[str]) -> Optional[str]:
+def stored_hostname(name: str, hostname: str | None) -> str | None:
     """The hostname to store: None when the address follows the name (R-1210) — none given,
     blank, or the name itself (case and outer whitespace aside, as an older client sends the
     address it was shown); else the address without outer whitespace."""
@@ -67,21 +67,21 @@ def stored_hostname(name: str, hostname: Optional[str]) -> Optional[str]:
 class ServerCreate(RequestModel):
     name: str
     # None or blank: the address follows the name.
-    hostname: Optional[str] = None
-    os_type: Optional[Platform] = None
+    hostname: str | None = None
+    os_type: Platform | None = None
     tags: list[str] = []
-    notes: Optional[str] = ""
+    notes: str | None = ""
 
     _clean_name = field_validator("name")(_validate_server_name)
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 
 
 class ServerUpdate(RequestModel):
-    name: Optional[str] = None
-    hostname: Optional[str] = None
-    os_type: Optional[Platform] = None
-    tags: Optional[list[str]] = None
-    notes: Optional[str] = None
+    name: str | None = None
+    hostname: str | None = None
+    os_type: Platform | None = None
+    tags: list[str] | None = None
+    notes: str | None = None
 
     _clean_name = field_validator("name")(_validate_server_name)
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
@@ -102,10 +102,10 @@ class ServerOut(BaseModel):
     hostname: str
     # True when an own hostname is stored, False when the address follows the name.
     customHostname: bool
-    osType: Optional[Platform]
+    osType: Platform | None
     tags: list[str]
     notes: str
-    createdAt: Optional[str]
+    createdAt: str | None
     connections: list[ConnectionOut]
     frpTunnels: list[FrpTunnelOut]
 

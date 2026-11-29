@@ -129,7 +129,7 @@ def _step(path: str) -> str:
 def _command(run: str) -> str:
     """The shell command of a RUN in shell form, its lines joined as Docker joins them."""
     lines = run.split("\n")
-    joined = "".join(line[:-1] if line.endswith("\\") else line for line in lines)
+    joined = "".join(line.removesuffix("\\") for line in lines)
     keyword, command = joined.split(None, 1)
     assert keyword == "RUN" and not command.startswith("["), run
     return command

@@ -3,7 +3,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
-from typing import Optional
 
 from pydantic import BaseModel, field_validator
 
@@ -14,7 +13,7 @@ from app.modules.frp.schemas import _validate_tags
 class PlaybookCreate(RequestModel):
     name: str
     filename: str
-    description: Optional[str] = ""
+    description: str | None = ""
     tags: list[str] = []
     content: str
 
@@ -32,11 +31,11 @@ class PlaybookCreate(RequestModel):
 
 
 class PlaybookUpdate(RequestModel):
-    name: Optional[str] = None
-    filename: Optional[str] = None
-    description: Optional[str] = None
-    tags: Optional[list[str]] = None
-    content: Optional[str] = None
+    name: str | None = None
+    filename: str | None = None
+    description: str | None = None
+    tags: list[str] | None = None
+    content: str | None = None
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 
@@ -61,8 +60,8 @@ class PlaybookOut(BaseModel):
     filename: str
     description: str
     tags: list[str]
-    createdAt: Optional[str]
-    updatedAt: Optional[str]
+    createdAt: str | None
+    updatedAt: str | None
 
 
 class PlaybookContentOut(BaseModel):

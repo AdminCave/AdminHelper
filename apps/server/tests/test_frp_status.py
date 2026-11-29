@@ -28,7 +28,13 @@ def _login(test_client):
 
 
 def _config(db, **over):
-    fields = dict(id="c1", name="c1", server_addr="frps.example", bind_port=7000, auth_token="tok")
+    fields = {
+        "id": "c1",
+        "name": "c1",
+        "server_addr": "frps.example",
+        "bind_port": 7000,
+        "auth_token": "tok",
+    }
     fields.update(over)
     db.add(FrpServerConfig(**fields))
     db.commit()

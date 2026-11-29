@@ -16,16 +16,16 @@ half-feature. Remove it everywhere (schema, models, TS types) and drop the
 column (8.14 -> tracked as 2.85).
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "e5f7a1b3c9d0"
-down_revision: Union[str, Sequence[str], None] = "c4d8e2f1a6b9"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c4d8e2f1a6b9"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

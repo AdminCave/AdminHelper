@@ -53,7 +53,7 @@ def test_a_device_revokes_itself_with_its_certificate(test_client, db_session, a
 def test_a_device_from_before_the_register_is_taken_over_and_revoked(
     test_client, db_session, admin_user
 ):
-    headers, cert = _leaf("admin")
+    headers, _cert = _leaf("admin")
     assert test_client.post("/api/enrollment/self/revoke", headers=headers).status_code == 204
 
     line = db_session.query(DeviceLine).filter(DeviceLine.subject_id == "admin").one()

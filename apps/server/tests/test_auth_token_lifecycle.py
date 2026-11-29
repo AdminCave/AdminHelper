@@ -5,7 +5,7 @@
 """Auth lifecycle hardening (audit #3 refresh-reuse containment, #4 fail-closed)."""
 
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
@@ -134,7 +134,7 @@ def test_refresh_pair_predates_the_watermark_of_a_concurrent_reuse(
 def test_refresh_token_without_jti_or_exp_is_reuse(test_client, db_session, admin_user, missing):
     # A signed, otherwise valid refresh token that cannot be blacklisted (no jti or no exp)
     # fails at the rotation step; that counts as reuse, so the account's watermark moves up.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     claims = {
         **token_claims(admin_user),
         "type": "refresh",

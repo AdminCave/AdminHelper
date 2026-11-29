@@ -30,7 +30,7 @@ import os
 import re
 import stat
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from app.core.config import FRPS_STATE_DIR
@@ -112,7 +112,7 @@ def read_supervisor_status(path: Path, *, now: datetime | None = None) -> Superv
         doc = json.loads(
             raw.decode("utf-8"), object_pairs_hook=_object, parse_constant=_no_constant
         )
-        return _parse(doc, now or datetime.now(timezone.utc))
+        return _parse(doc, now or datetime.now(UTC))
     # ValueError covers _Invalid, JSONDecodeError, UnicodeDecodeError and impossible dates;
     # RecursionError a deeply nested document.
     except (ValueError, RecursionError) as exc:
@@ -128,7 +128,7 @@ def _read_bounded(path: Path) -> bytes:
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise _Invalid("not a regular file")
-        f = open(fd, "rb")
+        f = open(fd, "rb")  # noqa: SIM115
     except BaseException:
         os.close(fd)
         raise
@@ -214,4 +214,4 @@ def _matching(value: object, pattern: re.Pattern[str], what: str) -> str:
 def _time(value: object, what: str) -> datetime:
     if not isinstance(value, str) or not _TIME.fullmatch(value):
         raise _Invalid(what)
-    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)

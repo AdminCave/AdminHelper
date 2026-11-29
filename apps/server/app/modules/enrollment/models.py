@@ -60,10 +60,10 @@ class EnrollmentToken(Base):
     created_at = Column(DateTime, server_default=utc_now_sql())
 
     def is_valid(self) -> bool:
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         expires = self.expires_at
         if expires.tzinfo is None:
-            expires = expires.replace(tzinfo=datetime.timezone.utc)
+            expires = expires.replace(tzinfo=datetime.UTC)
         return self.used_at is None and now < expires
 
 

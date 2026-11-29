@@ -66,7 +66,7 @@ def _make_token(db, *, server_id: str) -> str:
         id=str(uuid.uuid4()),
         server_id=server_id,
         hashed_token=hash_api_key(raw),
-        expires_at=datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=24),
+        expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=24),
     )
     db.add(token)
     db.commit()
@@ -463,7 +463,7 @@ class TestProvisionActivateConcurrency:
                 db_session.query(ProvisionToken)
                 .filter(ProvisionToken.id == token.id, ProvisionToken.used_at.is_(None))
                 .update(
-                    {ProvisionToken.used_at: datetime.datetime.now(datetime.timezone.utc)},
+                    {ProvisionToken.used_at: datetime.datetime.now(datetime.UTC)},
                     synchronize_session=False,
                 )
             )
@@ -479,7 +479,7 @@ class TestProvisionActivateConcurrency:
         # Simulate: a concurrent request has already consumed the token while
         # this request still saw used_at=None in is_valid().
         token = db_session.query(ProvisionToken).filter(ProvisionToken.server_id == srv.id).first()
-        token.used_at = datetime.datetime.now(datetime.timezone.utc)
+        token.used_at = datetime.datetime.now(datetime.UTC)
         db_session.commit()
         monkeypatch.setattr(ProvisionToken, "is_valid", lambda self: True)
 

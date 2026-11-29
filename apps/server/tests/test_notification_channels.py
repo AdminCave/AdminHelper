@@ -14,7 +14,7 @@ import socket
 import threading
 import time
 import types
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.header import decode_header
 
 import httpx
@@ -155,7 +155,7 @@ def test_webhook_posts_the_ping_as_json(wire):
         "severity": "ok",
         "category": "monitoring",
     }
-    assert abs(datetime.fromisoformat(sent_at) - datetime.now(timezone.utc)) < timedelta(minutes=1)
+    assert abs(datetime.fromisoformat(sent_at) - datetime.now(UTC)) < timedelta(minutes=1)
 
 
 # --- SSRF guard, redirects, errors ----------------------------------------------------

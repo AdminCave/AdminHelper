@@ -8,7 +8,7 @@ timestamp format (``iso_utc``). Which columns are tz-naive says each service's o
 ``app.core.time``.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.sql.functions import FunctionElement
@@ -17,7 +17,7 @@ from sqlalchemy.sql.functions import FunctionElement
 def utcnow_naive() -> datetime:
     """Current UTC time as a tz-naive datetime — the storage convention of the
     tz-naive DateTime columns."""
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def iso_utc(dt: datetime | None) -> str | None:
@@ -29,8 +29,8 @@ def iso_utc(dt: datetime | None) -> str | None:
     if dt is None:
         return None
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc).isoformat().removesuffix("+00:00") + "Z"
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC).isoformat().removesuffix("+00:00") + "Z"
 
 
 class utc_now_sql(FunctionElement):

@@ -4,8 +4,8 @@
 
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
-from typing import Annotated, Any, Optional
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
@@ -292,7 +292,7 @@ def update_connection(
     _require_login_to_move(_auth, conn, connection)
     _reject_unknown_server(db, connection.serverId)
     data = connection.model_dump(exclude_unset=True)
-    server_id = data["serverId"] if "serverId" in data else conn.server_id
+    server_id = data.get("serverId", conn.server_id)
     server = db.get(Server, server_id) if server_id else None
     label = data.pop("label", None)
     if (
@@ -310,7 +310,7 @@ def update_connection(
     elif conn.server_id and server is None:
         # Taken off its server: the name it showed keeps it nameable.
         data["label"] = conn.display_name()
-    name = data["label"] if "label" in data else conn.name
+    name = data.get("label", conn.name)
     if server is None and not name:
         # The 422 the OpenAPI declares (HTTPValidationError, R-1494).
         raise RequestValidationError(
@@ -346,7 +346,7 @@ def update_connection(
 def touch_connection(
     conn_id: str,
     request: Request,
-    body: Optional[TouchRequest] = None,
+    body: TouchRequest | None = None,
     db: Session = Depends(get_db),
     auth=Depends(read_dep),
 ):
@@ -359,7 +359,7 @@ def touch_connection(
             status_code=status.HTTP_404_NOT_FOUND, detail="Verbindung nicht gefunden"
         )
     now = utcnow_naive()
-    conn.last_used = datetime.now(timezone.utc).isoformat()
+    conn.last_used = datetime.now(UTC).isoformat()
     user, _ = auth
     session = ConnectionSession(
         id=str(uuid.uuid4()),

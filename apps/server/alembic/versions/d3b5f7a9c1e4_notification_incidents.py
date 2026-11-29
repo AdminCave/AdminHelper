@@ -20,16 +20,16 @@ tables and the four columns; the incidents, their history and every mute are los
 the bell rows themselves stay.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d3b5f7a9c1e4"
-down_revision: Union[str, Sequence[str], None] = "c1a7e3f5b9d2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c1a7e3f5b9d2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _NOW = sa.text("now()")
 

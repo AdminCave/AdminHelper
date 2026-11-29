@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Optional
 
 from pydantic import BaseModel
 
@@ -11,14 +10,14 @@ class AuditLogOut(BaseModel):
     """One audit entry, as AuditLog.to_dict writes it."""
 
     id: int
-    timestamp: Optional[str]
+    timestamp: str | None
     actorType: str
-    actorId: Optional[str]
-    actorLabel: Optional[str]
+    actorId: str | None
+    actorLabel: str | None
     action: str
-    objectType: Optional[str]
-    objectId: Optional[str]
-    objectLabel: Optional[str]
-    sourceIp: Optional[str]
+    objectType: str | None
+    objectId: str | None
+    objectLabel: str | None
+    sourceIp: str | None
     status: str
-    detail: Optional[str]
+    detail: str | None

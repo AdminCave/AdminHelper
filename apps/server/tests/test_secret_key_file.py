@@ -51,7 +51,7 @@ def test_the_file_is_0600_from_the_start(tmp_path, umask_zero, no_chmod):
     target = tmp_path / ".secret_key"
     config.write_private_file(target, "s3cr3t-key-ä")
     assert _mode(target) == 0o600
-    assert target.read_bytes() == "s3cr3t-key-ä".encode("utf-8")
+    assert target.read_bytes() == "s3cr3t-key-ä".encode()
     assert _names(tmp_path) == [".secret_key"], "no temp file may stay behind"
 
 

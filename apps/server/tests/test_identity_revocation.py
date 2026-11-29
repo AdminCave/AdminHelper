@@ -16,7 +16,7 @@ import ast
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import delete, text
@@ -268,7 +268,7 @@ def test_a_deletion_waits_for_a_renewal_that_holds_the_line_and_revokes_its_succ
     subject = f"race-{uuid.uuid4().hex[:8]}"
     new_session = sessionmaker(bind=pg_engine)
     _, first = _leaf(subject)
-    _, successor = _leaf(subject, not_before=datetime.now(timezone.utc) + timedelta(minutes=5))
+    _, successor = _leaf(subject, not_before=datetime.now(UTC) + timedelta(minutes=5))
     with new_session() as setup:
         line_id = _record(setup, first, subject).id
 

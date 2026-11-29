@@ -11,7 +11,7 @@ value that itself reads {{title}} stays as it is. The hub loads the template fro
 import html
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 PLACEHOLDERS = ("title", "body", "severity", "category", "time", "source", "logo")
 _TOKEN = re.compile(r"\{\{\s*([A-Za-z_]+)\s*\}\}")
@@ -45,7 +45,7 @@ class Mail:
 
 def format_time(when: datetime) -> str:
     """{{time}}: UTC to the minute, the same in the hub and the monitoring."""
-    return when.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return when.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def unknown(template_text: str) -> list[str]:

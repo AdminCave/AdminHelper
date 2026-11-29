@@ -9,6 +9,7 @@ matching hook (and only that one)?" is worth pinning down."""
 
 import json
 import logging
+from datetime import UTC
 
 import pytest
 
@@ -79,8 +80,8 @@ class TestHookTimestamps:
 
         from sqlalchemy.orm import sessionmaker
 
-        import app.core.database as database
-        import app.modules.hooks.script_runner as script_runner
+        from app.core import database
+        from app.modules.hooks import script_runner
         from app.modules.hooks.models import Hook
         from app.modules.hooks.scheduler import _execute_scheduled_hook
 
@@ -302,9 +303,9 @@ class TestEventDispatch:
     def test_runs_only_matching_enabled_event_hooks(self, db_session, monkeypatch):
         from sqlalchemy.orm import sessionmaker
 
-        import app.core.database as database
-        import app.modules.hooks.script_runner as script_runner
+        from app.core import database
         from app.core.events import _run_event
+        from app.modules.hooks import script_runner
         from app.modules.hooks.models import Hook
 
         def hook(name, triggers, enabled=True):
@@ -357,8 +358,8 @@ class TestFailedRunsAreLogged:
     def _stand_in(db_session, monkeypatch, outcome):
         from sqlalchemy.orm import sessionmaker
 
-        import app.core.database as database
-        import app.modules.hooks.script_runner as script_runner
+        from app.core import database
+        from app.modules.hooks import script_runner
 
         monkeypatch.setattr(script_runner, "run_hook_script", lambda **kw: outcome)
         # Both open their own SessionLocal; bind it to the test connection.
@@ -555,7 +556,7 @@ class TestFailedRunsRingTheBell:
     def _bind(db_session, monkeypatch):
         from sqlalchemy.orm import sessionmaker
 
-        import app.core.database as database
+        from app.core import database
 
         monkeypatch.setattr(
             database, "SessionLocal", sessionmaker(bind=db_session.connection(), autoflush=False)
@@ -604,7 +605,7 @@ class TestFailedRunsRingTheBell:
     def test_failed_run_rings_once_per_window(
         self, db_session, admin_user, normal_user, monkeypatch, hook_type
     ):
-        import app.modules.hooks.script_runner as script_runner
+        from app.modules.hooks import script_runner
 
         self._add(db_session, hook_type)
         self._bind(db_session, monkeypatch)
@@ -621,9 +622,9 @@ class TestFailedRunsRingTheBell:
         assert "Timeout nach 30s" in (rows[0].body or "")
 
     def test_rings_again_after_the_window(self, db_session, admin_user, monkeypatch):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        import app.modules.hooks.script_runner as script_runner
+        from app.modules.hooks import script_runner
 
         self._add(db_session, "schedule")
         self._bind(db_session, monkeypatch)
@@ -632,14 +633,14 @@ class TestFailedRunsRingTheBell:
         self._run("schedule")
         first = self._notices(db_session)
         assert len(first) == 1
-        first[0].notified_at = datetime.now(timezone.utc) - timedelta(hours=13)
+        first[0].notified_at = datetime.now(UTC) - timedelta(hours=13)
         db_session.flush()
         self._run("schedule")
 
         assert len(self._notices(db_session)) == 2
 
     def test_successful_run_rings_nothing(self, db_session, admin_user, monkeypatch):
-        import app.modules.hooks.script_runner as script_runner
+        from app.modules.hooks import script_runner
 
         self._add(db_session, "schedule")
         self._bind(db_session, monkeypatch)
@@ -652,7 +653,7 @@ class TestFailedRunsRingTheBell:
     def test_full_hook_semaphore_rings_the_bell(self, db_session, admin_user, monkeypatch):
         import threading
 
-        import app.modules.hooks.script_runner as script_runner
+        from app.modules.hooks import script_runner
 
         self._add(db_session, "schedule")
         self._bind(db_session, monkeypatch)
@@ -666,7 +667,7 @@ class TestFailedRunsRingTheBell:
 
     @pytest.mark.parametrize("hook_type", ["schedule", "event"])
     def test_raising_run_rings_the_bell(self, db_session, admin_user, monkeypatch, hook_type):
-        import app.modules.hooks.script_runner as script_runner
+        from app.modules.hooks import script_runner
 
         def boom(**kw):
             raise RuntimeError("runner broke")
@@ -726,8 +727,8 @@ class TestFailedRunsRingTheBell:
         that arrives while the first one writes must find that notice, not ring again."""
         import threading
 
-        import app.modules.notifications.service as service
         from app.modules.hooks.script_runner import notify_hook_failure
+        from app.modules.notifications import service
 
         written: list[str] = []
         first_writes = threading.Event()

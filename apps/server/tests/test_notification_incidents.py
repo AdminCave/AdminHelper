@@ -11,7 +11,7 @@ showed and at that level, nothing caught up); bundles with fixed members and the
 least privilege of their texts; keyless notices; muting; the history cap; the
 retention of incidents; the ingress fields and alert.triggered."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
@@ -31,7 +31,7 @@ from app.modules.notifications.service import cleanup_old_notifications, notify_
 
 from .test_notifications import _event, _server, _sub, _user
 
-T0 = datetime(2026, 11, 5, 8, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 11, 5, 8, 0, tzinfo=UTC)
 
 
 def _at(minutes: float) -> datetime:
@@ -657,7 +657,7 @@ class TestHistory:
 class TestRetention:
     def test_old_resolved_and_keyless_incidents_go_open_checks_stay(self, db_session, web01):
         admin = _admin(db_session)
-        old = datetime.now(timezone.utc) - timedelta(days=100)
+        old = datetime.now(UTC) - timedelta(days=100)
         ingest(db_session, _check("critical", key="check:open"), now=old)
         ingest(db_session, _check("critical", key="check:done"), now=old)
         ingest(db_session, _check("ok", key="check:done"), now=old + timedelta(minutes=1))

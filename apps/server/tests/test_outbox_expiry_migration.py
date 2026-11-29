@@ -16,7 +16,7 @@ upgraded. pg_engine falls back to testcontainers, so this does not skip.
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -70,7 +70,7 @@ def _rows(engine, table: str) -> dict:
 
 def test_only_pending_entries_older_than_seven_days_expire(before_expiry):
     cfg, engine = before_expiry
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     week = timedelta(days=7)
     # id: (status, attempts, created_at, last_error, sent_at)
     seed = {

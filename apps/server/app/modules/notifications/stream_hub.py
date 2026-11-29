@@ -19,6 +19,7 @@ thread, only from the async reader on the event loop.
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections import defaultdict
@@ -165,10 +166,9 @@ async def _reader(pubsub) -> None:
                 _RECONNECT_DELAY,
             )
             await asyncio.sleep(_RECONNECT_DELAY)
-            try:
+            # A failed resubscribe surfaces as the next lost connection, logged above.
+            with contextlib.suppress(Exception):
                 await pubsub.subscribe(CHANNEL)
-            except Exception:
-                pass
             continue
         if msg is None:
             continue

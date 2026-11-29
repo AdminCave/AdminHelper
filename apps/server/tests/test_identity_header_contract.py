@@ -28,14 +28,14 @@ _CA_CONFIG = _ROOT / "apps" / "ca-issuer" / "app" / "config.py"
 
 # Only the cert-derived headers are part of the identity contract; the same file
 # also forwards Host/X-Forwarded-*, which carry no identity.
-_SET_FROM_CERT = re.compile(r"^\s*proxy_set_header\s+(\S+)\s+\$ssl_client_\w+\s*;", re.M)
-_BLANKED = re.compile(r'^\s*proxy_set_header\s+(\S+)\s+""\s*;', re.M)
+_SET_FROM_CERT = re.compile(r"^\s*proxy_set_header\s+(\S+)\s+\$ssl_client_\w+\s*;", re.MULTILINE)
+_BLANKED = re.compile(r'^\s*proxy_set_header\s+(\S+)\s+""\s*;', re.MULTILINE)
 # Only client-identity headers are part of this contract. Without the filter a
 # later `proxy_set_header Connection "";` on the enrollment plane (a plausible
 # keepalive tweak) would join the set and turn the test red for no drift. The
 # filter can only ever produce a false red, never a false green: a rename OUT of
 # the namespace still fails, just worded as "not blanked" rather than as a rename.
-_IDENTITY_NAME = re.compile(r"^x-client-", re.I)
+_IDENTITY_NAME = re.compile(r"^x-client-", re.IGNORECASE)
 
 
 def _enroll_plane_block() -> str:
@@ -46,7 +46,7 @@ def _enroll_plane_block() -> str:
     there.
     """
     text = (_GATEWAY / "nginx.conf").read_text(encoding="utf-8")
-    for match in re.finditer(r"^\s*server\s*\{", text, re.M):
+    for match in re.finditer(r"^\s*server\s*\{", text, re.MULTILINE):
         start = text.index("{", match.start())
         depth, i = 0, start
         while i < len(text):
@@ -58,7 +58,7 @@ def _enroll_plane_block() -> str:
                     break
             i += 1
         block = text[start : i + 1]
-        if re.search(r"^\s*listen\s+8444\b", block, re.M):
+        if re.search(r"^\s*listen\s+8444\b", block, re.MULTILINE):
             return block
     raise AssertionError("no `server` block listening on 8444 found in nginx.conf")
 
@@ -101,7 +101,7 @@ def test_server_and_issuer_read_the_headers_the_gateway_sets():
     ca_text = _CA_CONFIG.read_text(encoding="utf-8")
     issuer: dict[str, str] = {}
     for name in ("HEADER_VERIFY", "HEADER_CERT"):
-        m = re.search(rf'^{name}\s*=\s*"([^"]+)"', ca_text, re.M)
+        m = re.search(rf'^{name}\s*=\s*"([^"]+)"', ca_text, re.MULTILINE)
         assert m, f"{name} not found in {_CA_CONFIG.relative_to(_ROOT)}"
         issuer[name] = m.group(1).lower()
 

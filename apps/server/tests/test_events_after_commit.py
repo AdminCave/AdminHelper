@@ -11,7 +11,7 @@ import logging
 import threading
 from collections import Counter
 from concurrent.futures import Future
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -199,7 +199,7 @@ def test_a_bell_notice_older_than_a_quarter_hour_lets_the_next_one_through(
     db_session, admin_user, scope_session_on_test_db
 ):
     events._notify_dropped(5, f"{EVENT} x5")
-    old = datetime.now(timezone.utc) - events.DROP_NOTICE_EVERY - timedelta(seconds=1)
+    old = datetime.now(UTC) - events.DROP_NOTICE_EVERY - timedelta(seconds=1)
     db_session.query(Notification).filter_by(event_type=events.DROPPED_EVENT).update(
         {"notified_at": old}
     )

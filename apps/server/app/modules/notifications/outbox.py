@@ -19,7 +19,7 @@ workers would need SELECT ... FOR UPDATE SKIP LOCKED here.
 
 import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -59,7 +59,7 @@ def drain_outbox(
 def _drain(
     db: Session, settings: Channels, batch_size: int, now: datetime | None
 ) -> tuple[int, int]:
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     channels = ["email", "ntfy", "webhook"]
     if settings.telegram_token:
         channels.append("telegram")

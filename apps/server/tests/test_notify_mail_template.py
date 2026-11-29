@@ -13,7 +13,7 @@ hub and the monitoring share.
 
 import json
 import smtplib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email import message_from_bytes
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -74,7 +74,7 @@ def test_unknown_names_each_unknown_placeholder_once():
 
 
 def test_the_time_is_utc_to_the_minute():
-    when = datetime(2026, 11, 18, 13, 5, 59, tzinfo=timezone.utc)
+    when = datetime(2026, 11, 18, 13, 5, 59, tzinfo=UTC)
     assert mail_template.format_time(when) == "2026-11-18 13:05 UTC"
 
 
@@ -180,7 +180,7 @@ class TestUse:
         notif = _notif(db_session, user)
         _outbox(db_session, notif, user, status="digest", severity="warning", title="w")
         _outbox(db_session, notif, user, status="digest", severity="critical", title="c")
-        sent, _failed = send_digests(db_session, datetime.now(timezone.utc))
+        sent, _failed = send_digests(db_session, datetime.now(UTC))
         assert sent == 1
         (msg,) = smtp
         assert msg["Subject"].startswith("[Hub] AdminHelper digest: 2")

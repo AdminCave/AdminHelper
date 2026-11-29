@@ -55,7 +55,7 @@ import subprocess
 import sys
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -394,7 +394,7 @@ def notify_hook_failure(db: "Session", hook: "Hook", error: str) -> None:
     hook_id, hook_name = hook.id, hook.name
     try:
         with _failure_notice_lock(hook_id):
-            since = datetime.now(timezone.utc) - _FAILURE_NOTICE_EVERY
+            since = datetime.now(UTC) - _FAILURE_NOTICE_EVERY
             recent = (
                 db.query(Notification.id)
                 .filter(

@@ -14,16 +14,16 @@ hostname that only repeats the name (or is empty) becomes NULL, so a later renam
 address along. The downgrade writes the name back into every NULL.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b1c3d5e7f9a1"
-down_revision: Union[str, Sequence[str], None] = "a4b6c8d0e2f4"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "a4b6c8d0e2f4"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

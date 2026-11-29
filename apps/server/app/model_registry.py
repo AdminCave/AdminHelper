@@ -17,14 +17,14 @@ Base.metadata knows only the tables of the models imported by then, so alembic/e
 A new models.py belongs here (tests/test_model_registry.py, tests/test_conftest_models.py).
 """
 
-import app.modules.ansible.models  # noqa: F401
-import app.modules.api_keys.models  # noqa: F401
-import app.modules.audit.models  # noqa: F401
-import app.modules.connections.models  # noqa: F401
-import app.modules.enrollment.models  # noqa: F401
-import app.modules.frp.models  # noqa: F401
-import app.modules.hooks.models  # noqa: F401
-import app.modules.notifications.models  # noqa: F401
-import app.modules.provisioning.models  # noqa: F401
-import app.modules.servers.models  # noqa: F401
+import app.modules.ansible.models
+import app.modules.api_keys.models
+import app.modules.audit.models
+import app.modules.connections.models
+import app.modules.enrollment.models
+import app.modules.frp.models
+import app.modules.hooks.models
+import app.modules.notifications.models
+import app.modules.provisioning.models
+import app.modules.servers.models
 import app.modules.users.models  # noqa: F401

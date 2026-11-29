@@ -498,8 +498,7 @@ class TestProvisioningShape:
                 id=str(uuid.uuid4()),
                 server_id=server_id,
                 hashed_token=hash_api_key(raw),
-                expires_at=datetime.datetime.now(datetime.timezone.utc)
-                + datetime.timedelta(hours=24),
+                expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=24),
             )
         )
         db.commit()
@@ -577,7 +576,7 @@ class TestProvisioningShape:
 
 
 def _incident(db, **fields) -> NotificationIncident:
-    at = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    at = datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC)
     incident = NotificationIncident(
         **{
             "key": "check:1",
@@ -601,7 +600,7 @@ def _incident(db, **fields) -> NotificationIncident:
 class TestNotificationShape:
     def test_feed_rows_equal_to_feed_rows(self, test_client, db_session, admin_user):
         """The feed is incidents.feed_rows: to_dict plus the incident and mute fields."""
-        far = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=1)
+        far = datetime.datetime.now(datetime.UTC) + datetime.timedelta(days=1)
         acked = _incident(db_session, state="acked", acked_by=admin_user.id, event_count=3)
         full = Notification(
             user_id=admin_user.id,
@@ -612,7 +611,7 @@ class TestNotificationShape:
             body="CPU critical",
             source_type="server",
             source_id="srv-1",
-            read_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+            read_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.UTC),
             incident_id=acked.id,
             muted_until=far,
         )
@@ -629,7 +628,7 @@ class TestNotificationShape:
         assert res.status_code == 200, res.text
         rows = {n["id"]: n for n in res.json()}
         assert len(rows) == 2
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         for row in (full, sparse):
             db_session.refresh(row)
             (expected,) = incidents.feed_rows(db_session, admin_user, [row], now)
@@ -685,7 +684,7 @@ class TestNotificationShape:
         )
         assert test_client.post(f"{base}/resolve", headers=h).status_code == 200
 
-        now = datetime.datetime.now(datetime.timezone.utc)
+        now = datetime.datetime.now(datetime.UTC)
         for incident in (full, sparse):
             res = test_client.get(f"/api/notifications/incidents/{incident.id}", headers=h)
             assert res.status_code == 200, res.text
@@ -706,7 +705,7 @@ class TestNotificationShape:
         db_session.add(Server(id="srv-1", name="web01", hostname="web01.local"))
         db_session.commit()
         h = _login(test_client)
-        until = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=1)
+        until = datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1)
         put = test_client.put(
             "/api/notifications/server-mutes/srv-1", headers=h, json={"until": until.isoformat()}
         )

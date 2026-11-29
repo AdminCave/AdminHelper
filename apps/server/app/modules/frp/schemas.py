@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
-from typing import Annotated, Any, Literal, Optional
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
 
@@ -24,7 +24,7 @@ from app.modules.frp.extra_config import ALLOWED_KEYS, value_allowed
 _TOML_BREAKERS = set('"\\\n\r')
 
 
-def check_auto_path(v: Optional[str]) -> Optional[str]:
+def check_auto_path(v: str | None) -> str | None:
     """The path the auto-connection of a web tunnel opens (R-1540); empty means none."""
     if not v:
         return None
@@ -35,7 +35,7 @@ def check_auto_path(v: Optional[str]) -> Optional[str]:
     return v
 
 
-def _reject_toml_breakers(v: Optional[str]) -> Optional[str]:
+def _reject_toml_breakers(v: str | None) -> str | None:
     if v is None:
         return v
     if any(c in _TOML_BREAKERS for c in v) or any(
@@ -52,7 +52,7 @@ def _reject_toml_breakers(v: Optional[str]) -> Optional[str]:
     return v
 
 
-def _check_secret(v: Optional[str]) -> Optional[str]:
+def _check_secret(v: str | None) -> str | None:
     """secret_key / auth_token: if the client supplies one, require a minimum
     entropy floor (empty -> the server auto-generates a strong value)."""
     if v is None or v == "":
@@ -87,7 +87,7 @@ _GENERATOR_PROXY_KEYS = (
 )
 
 
-def _check_extra_config(v: Optional[dict]) -> Optional[dict]:
+def _check_extra_config(v: dict | None) -> dict | None:
     """extra_config keys/values are emitted as TOML — same injection guard.
 
     Values are limited to scalars the generator can emit safely (str/bool/
@@ -106,9 +106,12 @@ def _check_extra_config(v: Optional[dict]) -> Optional[dict]:
             _reject_toml_breakers(value)
         elif not isinstance(value, (bool, int, float)):
             raise ValueError(f"extra_config-Wert für '{key}' muss str, bool, int oder float sein")
-        elif isinstance(value, int) and not isinstance(value, bool):
-            if not _TOML_INT_MIN <= value <= _TOML_INT_MAX:
-                raise ValueError(f"extra_config value for '{key}' is no 64-bit integer")
+        elif (
+            isinstance(value, int)
+            and not isinstance(value, bool)
+            and not _TOML_INT_MIN <= value <= _TOML_INT_MAX
+        ):
+            raise ValueError(f"extra_config value for '{key}' is no 64-bit integer")
     return v
 
 
@@ -122,7 +125,7 @@ def is_plugin_key(key: str) -> bool:
     return key.split(".", 1)[0].lower() == "plugin"
 
 
-def _take_key_path(root: dict, key: str) -> Optional[str]:
+def _take_key_path(root: dict, key: str) -> str | None:
     """Enter key into the trie of a proxy's key paths; return the key it clashes with, if any."""
     node = root
     segments = key.lower().split(".")
@@ -141,7 +144,7 @@ def _take_key_path(root: dict, key: str) -> Optional[str]:
     return taken
 
 
-def _check_tunnel_extra_config(v: Optional[dict]) -> Optional[dict]:
+def _check_tunnel_extra_config(v: dict | None) -> dict | None:
     v = _check_extra_config(v)
     for key in v or {}:
         if is_plugin_key(key):
@@ -165,7 +168,7 @@ def _check_tunnel_extra_config(v: Optional[dict]) -> Optional[dict]:
     return v
 
 
-def _check_frps_extra_config(v: Optional[dict]) -> Optional[dict]:
+def _check_frps_extra_config(v: dict | None) -> dict | None:
     """The server config's extra_config goes into frps.toml, and the frps supervisor starts
     frps only with the keys and values of frp/extra_config.py (R-0411)."""
     v = _check_extra_config(v)
@@ -184,7 +187,7 @@ def _check_frps_extra_config(v: Optional[dict]) -> Optional[dict]:
     return v
 
 
-def _check_frps_string(v: Optional[str]) -> Optional[str]:
+def _check_frps_string(v: str | None) -> str | None:
     """A string field the generator writes into frps.toml (STRING_FIELDS of
     frp/extra_config.py): on top of _reject_toml_breakers no brace, which the frps
     supervisor refuses anywhere in a line."""
@@ -236,14 +239,14 @@ Port = Annotated[int, Field(ge=PORT_MIN, le=PORT_MAX)]
 PortCount = Annotated[IntColumn, Field(ge=0)]
 
 
-def dashboard_port_refused(dashboard_port: int, bind_port: Optional[int], published: int) -> bool:
+def dashboard_port_refused(dashboard_port: int, bind_port: int | None, published: int) -> bool:
     """Whether frps is not started with this webServer.port: check_config of
     apps/frps/frps-supervisor.sh refuses 443, the bindPort and FRP_BIND_PORT (published), the
     host port compose publishes for frps. A bind port of None matches nothing."""
     return dashboard_port in (443, bind_port, published)
 
 
-def check_dashboard_port(dashboard_port: Optional[int], bind_port: Optional[int]) -> None:
+def check_dashboard_port(dashboard_port: int | None, bind_port: int | None) -> None:
     """dashboard_port_refused for the API (create schema, update route) with this server's
     FRP_BIND_PORT: a 422 before the frps supervisor refuses the config."""
     if dashboard_port is not None and dashboard_port_refused(
@@ -255,7 +258,7 @@ def check_dashboard_port(dashboard_port: Optional[int], bind_port: Optional[int]
         )
 
 
-def _check_create_dashboard_port(v: Optional[int], info: ValidationInfo) -> Optional[int]:
+def _check_create_dashboard_port(v: int | None, info: ValidationInfo) -> int | None:
     # bind_port comes first, so info.data holds it as sent or as its default; it is
     # missing only when it failed its own check, which is a 422 already.
     check_dashboard_port(v, info.data.get("bind_port"))
@@ -266,14 +269,14 @@ class FrpServerConfigCreate(RequestModel):
     name: str
     server_addr: str  # e.g. "frps.example.net"
     bind_port: Port = 7000
-    vhost_https_port: Optional[Port] = None
-    auth_token: Optional[str] = None  # auto-generated if empty
-    subdomain_host: Optional[str] = None
-    max_ports_per_client: Optional[PortCount] = None
-    dashboard_port: Optional[Port] = None
-    dashboard_user: Optional[str] = None
-    dashboard_password: Optional[str] = None
-    extra_config: Optional[dict] = None
+    vhost_https_port: Port | None = None
+    auth_token: str | None = None  # auto-generated if empty
+    subdomain_host: str | None = None
+    max_ports_per_client: PortCount | None = None
+    dashboard_port: Port | None = None
+    dashboard_user: str | None = None
+    dashboard_password: str | None = None
+    extra_config: dict | None = None
 
     _v_str = field_validator("name", "server_addr", "subdomain_host", "dashboard_user")(
         _reject_toml_breakers
@@ -292,21 +295,21 @@ class FrpServerConfigCreate(RequestModel):
 class FrpServerConfigUpdate(RequestModel):
     # The route checks the dashboard port (check_dashboard_port): it needs the bind port
     # the row has after the update.
-    name: Optional[str] = None
-    server_addr: Optional[str] = None
+    name: str | None = None
+    server_addr: str | None = None
     # Not Optional: an explicit null is a 422, else the row stores NULL and frps
     # gets the generator's fallback. The None default only marks "not sent" —
     # pydantic does not validate defaults, and the router applies only the fields
     # that were sent.
     bind_port: Port = None
-    vhost_https_port: Optional[Port] = None
-    auth_token: Optional[str] = None
-    subdomain_host: Optional[str] = None
-    max_ports_per_client: Optional[PortCount] = None
-    dashboard_port: Optional[Port] = None
-    dashboard_user: Optional[str] = None
-    dashboard_password: Optional[str] = None
-    extra_config: Optional[dict] = None
+    vhost_https_port: Port | None = None
+    auth_token: str | None = None
+    subdomain_host: str | None = None
+    max_ports_per_client: PortCount | None = None
+    dashboard_port: Port | None = None
+    dashboard_user: str | None = None
+    dashboard_password: str | None = None
+    extra_config: dict | None = None
 
     _v_str = field_validator("name", "server_addr", "subdomain_host", "dashboard_user")(
         _reject_toml_breakers
@@ -329,24 +332,24 @@ class FrpTunnelCreate(RequestModel):
     frp_config_id: str
     # The display name derives from the server's name (R-1210): `label` is the own text in it,
     # `name` what a client from before sends; both optional. Not the proxy name (the ID).
-    name: Optional[str] = None
-    label: Optional[str] = Field(None, max_length=255)
+    name: str | None = None
+    label: str | None = Field(None, max_length=255)
     tunnel_type: Literal["stcp", "https"]
     protocol: str  # "ssh", "rdp", "web"
     local_ip: str = "127.0.0.1"
     local_port: IntColumn
-    secret_key: Optional[str] = None  # auto-generated for STCP if empty
-    custom_domains: Optional[str] = None  # HTTPS only
-    visitor_port: Optional[Port] = None  # STCP only
-    connection_id: Optional[str] = None
+    secret_key: str | None = None  # auto-generated for STCP if empty
+    custom_domains: str | None = None  # HTTPS only
+    visitor_port: Port | None = None  # STCP only
+    connection_id: str | None = None
     enabled: bool = True
-    extra_config: Optional[dict] = None
+    extra_config: dict | None = None
     tags: list[str] = []
     auto_create_connection: bool = False  # automatically create a matching connection
-    auto_connection_username: Optional[str] = None  # username for the auto-created connection
+    auto_connection_username: str | None = None  # username for the auto-created connection
     # A web tunnel's auto-connection: <scheme>://127.0.0.1:<visitor port><path> (R-1540).
-    auto_connection_scheme: Optional[Literal["http", "https"]] = None
-    auto_connection_path: Optional[str] = Field(None, max_length=255)
+    auto_connection_scheme: Literal["http", "https"] | None = None
+    auto_connection_path: str | None = Field(None, max_length=255)
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
     _v_str = field_validator(
@@ -358,25 +361,25 @@ class FrpTunnelCreate(RequestModel):
 
 
 class FrpTunnelUpdate(RequestModel):
-    name: Optional[str] = None
+    name: str | None = None
     # The own text of the display name; '' takes it away.
-    label: Optional[str] = Field(None, max_length=255)
-    tunnel_type: Optional[Literal["stcp", "https"]] = None
-    protocol: Optional[str] = None
-    local_ip: Optional[str] = None
-    local_port: Optional[IntColumn] = None
-    secret_key: Optional[str] = None
-    custom_domains: Optional[str] = None
-    visitor_port: Optional[Port] = None
-    connection_id: Optional[str] = None
-    enabled: Optional[bool] = None
-    extra_config: Optional[dict] = None
-    tags: Optional[list[str]] = None
+    label: str | None = Field(None, max_length=255)
+    tunnel_type: Literal["stcp", "https"] | None = None
+    protocol: str | None = None
+    local_ip: str | None = None
+    local_port: IntColumn | None = None
+    secret_key: str | None = None
+    custom_domains: str | None = None
+    visitor_port: Port | None = None
+    connection_id: str | None = None
+    enabled: bool | None = None
+    extra_config: dict | None = None
+    tags: list[str] | None = None
     auto_create_connection: bool = False
-    auto_connection_username: Optional[str] = None
+    auto_connection_username: str | None = None
     # Also for the linked connection when protocol or type change.
-    auto_connection_scheme: Optional[Literal["http", "https"]] = None
-    auto_connection_path: Optional[str] = Field(None, max_length=255)
+    auto_connection_scheme: Literal["http", "https"] | None = None
+    auto_connection_path: str | None = Field(None, max_length=255)
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
     _v_str = field_validator(
@@ -398,17 +401,17 @@ class FrpServerConfigOut(BaseModel):
     id: str
     name: str
     serverAddr: str
-    bindPort: Optional[int]
-    vhostHttpsPort: Optional[int]
-    authToken: Optional[str]
-    subdomainHost: Optional[str]
-    maxPortsPerClient: Optional[int]
-    dashboardPort: Optional[int]
-    dashboardUser: Optional[str]
-    dashboardPassword: Optional[str]
-    extraConfig: Optional[dict[str, Any]]
-    createdAt: Optional[str]
-    updatedAt: Optional[str]
+    bindPort: int | None
+    vhostHttpsPort: int | None
+    authToken: str | None
+    subdomainHost: str | None
+    maxPortsPerClient: int | None
+    dashboardPort: int | None
+    dashboardUser: str | None
+    dashboardPassword: str | None
+    extraConfig: dict[str, Any] | None
+    createdAt: str | None
+    updatedAt: str | None
 
 
 class FrpTunnelOut(BaseModel):
@@ -421,16 +424,16 @@ class FrpTunnelOut(BaseModel):
     label: str
     tunnelType: str
     protocol: str
-    localIp: Optional[str]
+    localIp: str | None
     localPort: int
-    secretKey: Optional[str]
-    customDomains: Optional[str]
-    visitorPort: Optional[int]
-    connectionId: Optional[str]
-    enabled: Optional[bool]
-    extraConfig: Optional[dict[str, Any]]
+    secretKey: str | None
+    customDomains: str | None
+    visitorPort: int | None
+    connectionId: str | None
+    enabled: bool | None
+    extraConfig: dict[str, Any] | None
     tags: list[str]
-    createdAt: Optional[str]
+    createdAt: str | None
 
 
 class TunnelMappingOut(BaseModel):
@@ -441,10 +444,10 @@ class TunnelMappingOut(BaseModel):
     tunnelType: str
     protocol: str
     localPort: int
-    visitorPort: Optional[int]
-    customDomains: Optional[str]
-    connectionId: Optional[str]
-    enabled: Optional[bool]
+    visitorPort: int | None
+    customDomains: str | None
+    connectionId: str | None
+    enabled: bool | None
     name: str
 
 
@@ -471,25 +474,25 @@ class FrpStatusProxy(BaseModel):
     lastCloseTime: str
     # An open object on purpose: which tunnel keys the status view promises is a
     # decision of its own, not a by-product of typing this route.
-    tunnel: Optional[dict[str, Any]]
+    tunnel: dict[str, Any] | None
 
 
 class FrpStatus(BaseModel):
     proxies: list[FrpStatusProxy]
     total: int
     # Only on the answer for an unreachable dashboard; the route drops it when unset.
-    error: Optional[str] = None
+    error: str | None = None
 
 
 class FrpSupervisorStatus(BaseModel):
     # Codes, times and a flag only, as supervisor_status.py hands them out. reason and
     # since are null for "missing"/"unreadable", lastEvent/lastEventAt without an event.
     state: str
-    reason: Optional[str]
-    since: Optional[UtcDatetime]
+    reason: str | None
+    since: UtcDatetime | None
     stale: bool
-    lastEvent: Optional[str]
-    lastEventAt: Optional[UtcDatetime]
+    lastEvent: str | None
+    lastEventAt: UtcDatetime | None
     publishedBindPort: int
 
 
@@ -501,9 +504,9 @@ class VisitorBundleOut(BaseModel):
     # The name only the frps leaf carries (R-1121): the desktop sets it as
     # transport.tls.serverName when it is there. Optional, so an older server's bundle
     # still passes the desktop.
-    frps_tls_name: Optional[str] = None
+    frps_tls_name: str | None = None
 
 
 class ConfigHashOut(BaseModel):
     # null without an FRP config: nothing to sync (R-0398).
-    hash: Optional[str]
+    hash: str | None

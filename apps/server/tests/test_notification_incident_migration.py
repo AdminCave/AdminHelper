@@ -12,7 +12,7 @@ revision before, seeded, then upgraded.
 """
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -90,7 +90,7 @@ def _rows(engine, columns: str = "*") -> dict:
 
 def test_old_rows_keep_their_content_and_their_order(before_incidents):
     cfg, engine = before_incidents
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     created = {1: now - timedelta(days=3), 2: now - timedelta(days=1), 3: now - timedelta(hours=1)}
     _seed(engine, created)
     before = _rows(engine)
@@ -145,7 +145,7 @@ def test_a_new_row_is_notified_now_and_one_row_per_person_and_incident(before_in
 
 def test_downgrade_drops_what_the_upgrade_added_and_keeps_the_rows(before_incidents):
     cfg, engine = before_incidents
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     _seed(engine, {1: now - timedelta(days=2), 2: now - timedelta(minutes=5)})
     before = _rows(engine)
     command.upgrade(cfg, REVISION)

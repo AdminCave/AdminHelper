@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -19,7 +19,7 @@ class ApiKeyResponse(BaseModel):
     id: int
     name: str
     permission: str
-    created_at: Optional[UtcDatetime] = None
+    created_at: UtcDatetime | None = None
 
     model_config = {"from_attributes": True}
 

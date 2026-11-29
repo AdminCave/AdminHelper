@@ -361,9 +361,9 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
     from sqlalchemy import text
     from sqlalchemy.orm import sessionmaker
 
-    import app.modules.users.auth_router as auth_router
     from app.core.database import get_db
     from app.main import app
+    from app.modules.users import auth_router
 
     raw = secrets.token_urlsafe(32)
     BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key(raw))

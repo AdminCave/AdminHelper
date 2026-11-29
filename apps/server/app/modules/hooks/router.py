@@ -5,7 +5,7 @@
 import json
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
@@ -492,7 +492,7 @@ def run_hook_manually(
     if not hook:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hook nicht gefunden")
 
-    now = iso_utc(datetime.now(timezone.utc))
+    now = iso_utc(datetime.now(UTC))
     context = {
         # Webhook
         "payload": {},

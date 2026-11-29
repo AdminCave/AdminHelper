@@ -13,16 +13,16 @@ every value still comes from .env until an admin sets one. The downgrade drops t
 table: the panel values are gone and .env holds again.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c4e8a1f2b3d5"
-down_revision: Union[str, Sequence[str], None] = "b7c9d1e3f5a7"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b7c9d1e3f5a7"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal, Optional
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -11,7 +11,7 @@ class ProvisionTokenCreatedOut(BaseModel):
     """A new provision token; token is the raw value, handed out only here."""
 
     token: str
-    expiresAt: Optional[str]
+    expiresAt: str | None
     serverId: str
     serverName: str
 
@@ -21,10 +21,10 @@ class ProvisionTokenOut(BaseModel):
 
     id: str
     serverId: str
-    expiresAt: Optional[str]
-    usedAt: Optional[str]
+    expiresAt: str | None
+    usedAt: str | None
     isValid: bool
-    createdAt: Optional[str]
+    createdAt: str | None
 
 
 class FrpBundleOut(BaseModel):
@@ -42,9 +42,9 @@ class ActivateEnrollmentOut(BaseModel):
 class ActivateOut(BaseModel):
     serverName: str
     apiKey: str
-    monitorApiKey: Optional[str]
-    monitorUrl: Optional[str]
-    frp: Optional[FrpBundleOut]
+    monitorApiKey: str | None
+    monitorUrl: str | None
+    frp: FrpBundleOut | None
     enrollment: ActivateEnrollmentOut
 
 
@@ -57,7 +57,7 @@ class ProvisionCommandArgOut(BaseModel):
     flag: str
     value: Literal["serverUrl", "serverId", "caFp", "token", "tokenStdin", "flag", "insecure"]
     optional: bool
-    mode: Optional[Literal["interactive", "automation"]]
+    mode: Literal["interactive", "automation"] | None
 
 
 class ProvisionCommandOut(BaseModel):
@@ -86,7 +86,7 @@ class ProvisionDocOut(BaseModel):
 class ProvisionPlatformOut(BaseModel):
     id: Literal["linux", "windows", "freebsd", "opnsense"]
     available: bool
-    reason: Optional[Literal["noRepo", "notYet"]]
+    reason: Literal["noRepo", "notYet"] | None
     versions: list[str]
     arch: list[str]
     abis: list[str]
@@ -103,36 +103,36 @@ class ProvisionPlatformsOut(BaseModel):
 
 
 class ProgressTokenOut(BaseModel):
-    createdAt: Optional[str]
-    usedAt: Optional[str]
-    expiresAt: Optional[str]
+    createdAt: str | None
+    usedAt: str | None
+    expiresAt: str | None
 
 
 class ProgressCertificateOut(BaseModel):
-    issuedAt: Optional[str]
+    issuedAt: str | None
 
 
 class ProgressHostFactsOut(BaseModel):
-    os: Optional[str]
-    platform: Optional[str]
-    platformVersion: Optional[str]
+    os: str | None
+    platform: str | None
+    platformVersion: str | None
 
 
 class ProgressReportOut(BaseModel):
-    lastReportAt: Optional[str]
-    hostFacts: Optional[ProgressHostFactsOut]
+    lastReportAt: str | None
+    hostFacts: ProgressHostFactsOut | None
 
 
 class ProgressTunnelOut(BaseModel):
     configured: bool
-    connected: Optional[bool]
+    connected: bool | None
 
 
 class ProvisionProgressOut(BaseModel):
-    token: Optional[ProgressTokenOut]
-    certificate: Optional[ProgressCertificateOut]
-    report: Optional[ProgressReportOut]
+    token: ProgressTokenOut | None
+    certificate: ProgressCertificateOut | None
+    report: ProgressReportOut | None
     monitoringReachable: bool
     tunnel: ProgressTunnelOut
-    reportedPlatform: Optional[Literal["linux", "windows", "freebsd", "opnsense", "other"]]
+    reportedPlatform: Literal["linux", "windows", "freebsd", "opnsense", "other"] | None
     platformMismatch: bool

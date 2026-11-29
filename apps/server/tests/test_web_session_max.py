@@ -156,7 +156,7 @@ class TestOtherClients:
     def test_browser_bootstrap_marks_the_refresh_token_as_web(
         self, test_client, tmp_path, monkeypatch
     ):
-        import app.modules.users.auth_router as auth_router
+        from app.modules.users import auth_router
 
         token_file = tmp_path / ".bootstrap_token"
         token_file.write_text(hash_api_key("setup-token"))

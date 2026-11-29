@@ -10,7 +10,7 @@ Uses APScheduler's BackgroundScheduler (its own thread pool).
 
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -98,7 +98,7 @@ def _parse_trigger(interval: str):
         # Cron expressions are documented as UTC. A trigger built without a timezone takes
         # tzlocal.get_localzone(), i.e. TZ (Europe/Berlin in Compose), not the scheduler's
         # timezone="UTC": that one only applies to triggers the scheduler builds from an alias.
-        return CronTrigger.from_crontab(" ".join(parts), timezone=timezone.utc)
+        return CronTrigger.from_crontab(" ".join(parts), timezone=UTC)
     raise ValueError(
         f"Ungültiges Intervall: {interval!r}. Erlaubt: {', '.join(INTERVAL_MAP)} oder Cron (5 Felder)"
     )
@@ -108,7 +108,7 @@ def _naive_utc(dt: datetime) -> datetime:
     """A job's next_run_time as naive UTC, the storage convention of hooks.next_run
     (app.core.time). It carries the trigger's zone, which for an interval is still TZ:
     dropping the tzinfo without converting stored the local wall time as UTC."""
-    return dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt.astimezone(UTC).replace(tzinfo=None)
 
 
 def _execute_scheduled_hook(hook_id: str) -> None:
@@ -124,15 +124,11 @@ def _execute_scheduled_hook(hook_id: str) -> None:
 
     db = SessionLocal()
     try:
-        hook = (
-            db.query(Hook)
-            .filter(Hook.id == hook_id, Hook.enabled == True)  # noqa: E712
-            .first()
-        )
+        hook = db.query(Hook).filter(Hook.id == hook_id, Hook.enabled.is_(True)).first()
         if not hook:
             return
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         last_run_str = iso_utc(hook.last_run)
 
         hook.last_run = now.replace(tzinfo=None)
@@ -215,11 +211,7 @@ def reconcile_scheduled_hooks(db=None) -> None:
 
         db = SessionLocal()
     try:
-        hooks = (
-            db.query(Hook)
-            .filter(Hook.hook_type == "schedule", Hook.enabled == True)  # noqa: E712
-            .all()
-        )
+        hooks = db.query(Hook).filter(Hook.hook_type == "schedule", Hook.enabled.is_(True)).all()
         active_ids: set[str] = set()
         for hook in hooks:
             if not hook.schedule_interval:
@@ -274,7 +266,7 @@ def schedule_hook_reconcile(seconds: int = 30) -> None:
         trigger=IntervalTrigger(seconds=seconds),
         id=_HOOK_RECONCILE_JOB_ID,
         replace_existing=True,
-        next_run_time=datetime.now(timezone.utc),
+        next_run_time=datetime.now(UTC),
     )
 
 
@@ -309,7 +301,7 @@ def _register_system_job(runner, job_id: str, **trigger_kw) -> None:
         trigger=IntervalTrigger(**trigger_kw),
         id=job_id,
         replace_existing=True,
-        next_run_time=datetime.now(timezone.utc),
+        next_run_time=datetime.now(UTC),
     )
 
 
@@ -463,7 +455,7 @@ def _run_notification_escalation() -> None:
     from app.modules.notifications.escalation import escalate_due
 
     def work(db):
-        sent = escalate_due(db, datetime.now(timezone.utc))
+        sent = escalate_due(db, datetime.now(UTC))
         return f"Notification escalation: {sent} sent" if sent else None
 
     _run_in_session("Notification escalation", work)
@@ -483,7 +475,7 @@ def _run_notification_digest() -> None:
     from app.modules.notifications.digest import send_digests
 
     def work(db):
-        sent, failed = send_digests(db, datetime.now(timezone.utc))
+        sent, failed = send_digests(db, datetime.now(UTC))
         if sent or failed:
             return f"Notification digest: {sent} sent, {failed} failed for good"
         return None

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-import app.cli as cli
+from app import cli
 from app.cli import create_admin, mint_enroll_token, reset_admin
 from app.core import events
 from app.core.auth import (
