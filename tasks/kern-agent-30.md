@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-30 — Agent: ein systemctl-Weg mit Ausgabe und Timeout — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-30 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-30 · Review: am Ende
 Spec: docs/features/kern-agent-30.md (Roadmap R-0705)
 Heavy: linux-full — apps/agent (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -30,3 +30,16 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/agent-deployment.html DE+EN · changelog.d/kern-agent-30.md
 Task-Review: am Ende
 Abhängt von: T1
+
+### T3 — Branch-Review: Fristen der systemd-Tests  [ ]
+Komponente: agent · Dateien: apps/agent/internal/systemd/systemd_test.go
+Änderung: Die drei Tests, die die Frist nicht selbst prüfen, geben `Run` 30 s statt 1 s (Fund der Abschlussprüfung, wichtig: Wackler auf belasteter CI).
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (Test)
+
+### T4 — Branch-Review: Doku-Beispiel der Meldung  [ ]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/kern-agent-30.md
+Änderung: Das Beispiel nennt die Meldung von `enable --now` (`Failed to enable unit: Unit /etc/systemd/system/frpc.service is masked`), den häufigeren Fall nach `systemctl mask frpc` (Nit der Abschlussprüfung).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/agent-deployment.html DE+EN · changelog.d/kern-agent-30.md
+Task-Review: am Ende
