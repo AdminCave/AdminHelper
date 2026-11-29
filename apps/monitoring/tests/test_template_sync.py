@@ -366,8 +366,8 @@ def test_cleanup_server_removes_everything_for_server(db):
         )
     )
     # T42: server-scoped maintenance + liveness must go with the server; a
-    # GLOBAL window (server_id NULL) must survive. R-1636: so do the server's exceptions,
-    # an ended one too; the frozen maintenance rows of the server still go.
+    # GLOBAL window (server_id NULL) must survive. R-1636: the server's exceptions go
+    # with it too, an ended one as well; the frozen maintenance rows of the server still go.
     db.add(maintenance_window(id="m1", server_id="srv-1"))
     db.add(maintenance_window(id="m-global"))
     db.add(maintenance_window(id="m-ended", server_id="srv-1", ended_at=datetime(2026, 1, 1)))
