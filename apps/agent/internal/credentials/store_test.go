@@ -266,7 +266,7 @@ func TestASetThatFailsLeavesTheFileAsItWas(t *testing.T) {
 	if after["db"] != before["db"] {
 		t.Fatalf("after failed changes: %+v, before %+v", after["db"], before["db"])
 	}
-	entries, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".credentials-*.tmp"))
+	entries, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".*.tmp"))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("temp files left: %v, %v", entries, err)
 	}

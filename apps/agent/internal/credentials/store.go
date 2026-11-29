@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -25,6 +24,7 @@ import (
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/enroll"
 	"adminhelper-agent/internal/logging"
+	"adminhelper-agent/internal/securefs"
 )
 
 var logger = logging.For("credentials")
@@ -185,41 +185,13 @@ func update(ctx context.Context, path string, change func(map[string]Credential)
 	return write(path, creds)
 }
 
-// write replaces the file at path with creds: a temp file of the agent's account alone (0600; on
-// Windows the directory's protected ACL and the Administrators as owner), synced, then renamed over
-// the file, so a crash leaves the old file or the new one.
+// write replaces the file at path with creds through securefs.WriteFileAtomic: 0600, on Windows the
+// directory's protected ACL and the Administrators as owner, so a crash leaves the old file or the
+// new one.
 func write(path string, creds map[string]Credential) error {
 	data, err := json.MarshalIndent(file{Version: fileVersion, Credentials: creds}, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".credentials-*.tmp")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	done := false
-	defer func() {
-		if !done {
-			_ = tmp.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	if _, err := tmp.Write(data); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := config.OwnByAdministrators(name); err != nil {
-		return err
-	}
-	if err := replace(name, path); err != nil {
-		return err
-	}
-	done = true
-	return nil
+	return securefs.WriteFileAtomic(path, data, 0o600)
 }

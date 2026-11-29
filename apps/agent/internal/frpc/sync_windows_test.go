@@ -38,10 +38,13 @@ func TestSyncFailsWhenTheDataRootCannotBeSecured(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), frpDir) {
 		t.Fatalf("Sync = %v, want the failure to secure %s, naming it", err, frpDir)
 	}
-	for _, path := range []string{config.FrpConfigFile(), config.FrpConfigFile() + ".tmp", adminConfFile()} {
+	for _, path := range []string{config.FrpConfigFile(), adminConfFile()} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
 			t.Errorf("%s was written (Stat: %v)", path, err)
 		}
+	}
+	if tmps, _ := filepath.Glob(filepath.Join(frpDir, ".*.tmp")); len(tmps) != 0 {
+		t.Errorf("temp files were written: %v", tmps)
 	}
 	if calls.enables+calls.restarts+calls.reloads+calls.disables != 0 {
 		t.Errorf("enables = %d, restarts = %d, reloads = %d, disables = %d, want none",

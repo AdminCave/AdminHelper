@@ -256,3 +256,26 @@ func TestWriteKeyValueRejectsControlChars(t *testing.T) {
 		t.Fatalf("round-trip falsch: %#v", kv)
 	}
 }
+
+// WriteFile replaces the file instead of writing into it, so a crash cannot leave half a file
+// behind: a hard link to the old file still holds the old content afterwards.
+func TestWriteFileReplacesInsteadOfOverwriting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "adminhelper.conf")
+	if err := os.WriteFile(path, []byte("old"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(dir, "alias")
+	if err := os.Link(path, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteFile(path, []byte("new"), 0600); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "new" {
+		t.Fatalf("path holds %q, want %q", got, "new")
+	}
+	if got, _ := os.ReadFile(alias); string(got) != "old" {
+		t.Fatalf("the old file was written in place: alias holds %q", got)
+	}
+}

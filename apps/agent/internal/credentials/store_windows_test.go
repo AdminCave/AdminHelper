@@ -157,10 +157,7 @@ func TestSetReplacesAFileThatIsOpenForReading(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer windows.CloseHandle(h)
-	// No waiting: the reader's handle alone must not hold up the rename.
-	old := replaceWait
-	replaceWait = 0
-	defer func() { replaceWait = old }()
+	// The reader's handle stays open throughout: the rename must replace the file it holds.
 	if err := Set(ctx, path, "b", "secret"); err != nil {
 		t.Fatalf("Set while the file is open for reading: %v", err)
 	}

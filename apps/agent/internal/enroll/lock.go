@@ -28,12 +28,6 @@ var identityLockWait = 60 * time.Second
 // pauses are short: a Store under the lock takes about a millisecond.
 const maxLockPause = 100 * time.Millisecond
 
-// The well-known SIDs of LocalSystem and of the built-in Administrators group.
-const (
-	systemSID         = "S-1-5-18"
-	administratorsSID = "S-1-5-32-544"
-)
-
 // LockIdentity waits for the exclusive lock on the identity in dir and returns the
 // function that releases it. An operation that replaces the identity holds it from
 // its first read of the identity to the commit of the new one: Store renames key,
@@ -96,12 +90,4 @@ func waitForLock(ctx context.Context, f *os.File, path string, wait time.Duratio
 		}
 		pause = min(2*pause, maxLockPause)
 	}
-}
-
-// lockOwnerAllowed reports whether LockFile takes a lock file whose owner is the
-// SID sid (string form). Only Windows asks: the agent creates the lock file owned by
-// the Administrators there, and one whose owner is neither SYSTEM nor the
-// Administrators is not a lock file the agent created.
-func lockOwnerAllowed(sid string) bool {
-	return sid == systemSID || sid == administratorsSID
 }

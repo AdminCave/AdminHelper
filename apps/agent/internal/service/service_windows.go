@@ -23,9 +23,9 @@ import (
 	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 
-	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/frpc"
 	"adminhelper-agent/internal/logging"
+	"adminhelper-agent/internal/securefs"
 )
 
 const serviceName = "AdminHelper-Agent"
@@ -35,7 +35,7 @@ const serviceDisplayName = "AdminHelper Agent — FRPC Sync + Monitoring"
 // protected DACL of the data directory: the service runs its binaries from there as
 // LocalSystem, so only SYSTEM and the Administrators may write to it.
 func prepareInstallDir(dir string) error {
-	return config.EnsureSecureDir(dir)
+	return securefs.EnsureSecureDir(dir)
 }
 
 // programDirName is the agent's own folder under Program Files. "AdminHelper" is the MSI folder of
@@ -251,7 +251,7 @@ func placeFile(dest string, data []byte) error {
 	}
 	deadline := time.Now().Add(lockedFileWait)
 	for {
-		err := config.WriteFileOwnedByAdministrators(dest, data)
+		err := securefs.WriteFileOwnedByAdministrators(dest, data)
 		if err == nil {
 			return nil
 		}
@@ -420,7 +420,7 @@ func purge(dirs []string, self string) error {
 			errs = append(errs, err)
 			continue
 		}
-		// The agent's folders belong to the Administrators (config.EnsureSecureDir); another owner
+		// The agent's folders belong to the Administrators (securefs.EnsureSecureDir); another owner
 		// means a folder the agent did not set up.
 		if !owned {
 			errs = append(errs, fmt.Errorf("%s does not belong to the Administrators or SYSTEM; left in place", dir))

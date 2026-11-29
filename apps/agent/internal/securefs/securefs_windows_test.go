@@ -4,7 +4,7 @@
 
 //go:build windows
 
-package config
+package securefs
 
 import (
 	"errors"
@@ -991,8 +991,8 @@ func TestOwnByAdministratorsDoesNotFollowAJunction(t *testing.T) {
 	requireOwner(t, target, user.String())
 }
 
-// WriteFile hands the file it wrote to the Administrators, also an existing one the
-// test account owns.
+// WriteFileAtomic (config.WriteFile) hands the file it wrote to the Administrators, also when it
+// replaces one the test account owns.
 func TestWriteFileHandsTheFileToTheAdministrators(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.conf")
 	writeFile(t, path, "x")
@@ -1000,8 +1000,8 @@ func TestWriteFileHandsTheFileToTheAdministrators(t *testing.T) {
 	setOwner(t, path, user)
 	requireOwner(t, path, user.String())
 
-	if err := WriteFile(path, []byte("y"), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+	if err := WriteFileAtomic(path, []byte("y"), 0o600); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
 	}
 	requireOwner(t, path, administratorsSID)
 	if got, err := os.ReadFile(path); err != nil || string(got) != "y" {
@@ -1017,10 +1017,10 @@ func TestEnsureDataDirSecuresTheRootFirst(t *testing.T) {
 	cases := []struct {
 		name   string
 		sub    string
-		secure func(dir string) error
+		secure func(root, dir string) error
 	}{
 		{"EnsureDataDir", "frp", EnsureDataDir},
-		{"EnsureLogDir", "logs", func(string) error { return EnsureLogDir() }},
+		{"EnsureLogDir", "logs", EnsureLogDir},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1034,10 +1034,7 @@ func TestEnsureDataDirSecuresTheRootFirst(t *testing.T) {
 			root := filepath.Join(base, "root")
 			junction(t, root, target)
 			dir := filepath.Join(root, c.sub)
-			t.Setenv("ADMINHELPER_MONITOR_DIR", root)
-			t.Setenv("ADMINHELPER_LOG_DIR", dir)
-
-			if err := c.secure(dir); err != nil {
+			if err := c.secure(root, dir); err != nil {
 				t.Fatalf("%s: %v", c.name, err)
 			}
 			requireRealDir(t, root)
