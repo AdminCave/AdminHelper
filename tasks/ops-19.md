@@ -1,5 +1,5 @@
 # ops-19 — Backup-Ordner, Rollback-Restore, Upgrade-Pfad-Test — Task-Ledger
-Status: aktiv · Branch: feature/ops-19 · Review: pro Task
+Status: bereit · Branch: feature/ops-19 · Review: pro Task
 Spec: docs/features/ops-19.md (Roadmap R-1841, R-1846, R-1849, R-1847)
 Heavy: linux-full — docker-compose.yml (pg-backup), install/update/restore; die Ebene all fährt upgrade-path (v0.47.0 → HEAD) und backup-restore auf der VM
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -50,8 +50,10 @@ Review: approve (.ah-out/review/ops-19/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Test-Harness)
 
-### T6 — Doku: Ort der Dumps, Backup-Check, Rollback-Hinweis, Changelog (R-1841, R-1846)  [ ]
+### T6 — Doku: Ort der Dumps, Backup-Check, Rollback-Hinweis, Changelog (R-1841, R-1846)  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/admin/installation.html, docs/en/admin/installation.html, changelog.d/ops-19.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @7fbecce42 2026-11-29T20:52:43+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Dumps unter `backups/pg/`, Rechte und Anlegen durch `update.sh`; Backup-Check mit Hostpfad; Rollback nach Migration nennt `scripts/restore-<ziel>.sh`. Changelog ohne Umlaute.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
