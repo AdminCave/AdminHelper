@@ -19,7 +19,7 @@ means "all servers the user may see", not the whole inventory.
 import json
 import logging
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -257,7 +257,7 @@ def cleanup_old_notifications(db: Session, retention_days: int) -> int:
     go too. ``retention_days <= 0`` keeps everything."""
     if retention_days <= 0:
         return 0
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cutoff = now - timedelta(days=retention_days)
     removed = (
         db.query(Notification)

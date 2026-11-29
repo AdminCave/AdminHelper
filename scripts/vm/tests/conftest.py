@@ -25,7 +25,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-import vm  # noqa: E402  (the path has to exist before the import)
+import vm  # the path has to exist before the import
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 

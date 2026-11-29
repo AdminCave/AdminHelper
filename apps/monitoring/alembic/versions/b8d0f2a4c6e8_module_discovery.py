@@ -22,16 +22,16 @@ R-1223 (docs/features/arch-monitoring-module.md):
 Purely additive; the downgrade drops both tables and the four columns.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b8d0f2a4c6e8"
-down_revision: Union[str, Sequence[str], None] = "3c66308d11a7"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "3c66308d11a7"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _UTC_NOW = sa.text("timezone('UTC', now())")
 

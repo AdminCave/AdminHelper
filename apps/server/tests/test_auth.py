@@ -4,7 +4,7 @@
 
 """Tests for auth functions: password hashing, token creation, token validation."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 import pytest
 
@@ -144,19 +144,19 @@ class TestPasswordResetRevocation:
         assert "iat" in payload
 
     def test_token_before_watermark_rejected(self, db_session, admin_user):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         token = create_access_token(claims_for(admin_user.username))
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = datetime.now(UTC).replace(tzinfo=None)
         # Watermark set AFTER the token was issued -> token is stale.
         admin_user.tokens_valid_after = now + timedelta(hours=1)
         db_session.commit()
         assert _get_user_from_token(token, db_session) is None
 
     def test_token_after_watermark_accepted(self, db_session, admin_user):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
-        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        now = datetime.now(UTC).replace(tzinfo=None)
         # Watermark in the past -> a freshly issued token is still valid.
         admin_user.tokens_valid_after = now - timedelta(hours=1)
         db_session.commit()
@@ -165,13 +165,13 @@ class TestPasswordResetRevocation:
         assert user is not None and user.username == "admin"
 
     def test_token_without_iat_rejected_when_watermark_set(self, db_session, admin_user):
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timedelta
 
         import jwt
 
         from app.core.config import ALGORITHM, SECRET_KEY
 
-        admin_user.tokens_valid_after = datetime.now(timezone.utc).replace(tzinfo=None)
+        admin_user.tokens_valid_after = datetime.now(UTC).replace(tzinfo=None)
         db_session.commit()
         # A pre-fix token shape without an iat claim.
         legacy = jwt.encode(
@@ -179,7 +179,7 @@ class TestPasswordResetRevocation:
                 "sub": admin_user.username,
                 "uid": admin_user.id,
                 "type": "access",
-                "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+                "exp": datetime.now(UTC) + timedelta(minutes=5),
                 "jti": "legacy-no-iat",
             },
             SECRET_KEY,

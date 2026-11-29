@@ -12,16 +12,16 @@ The session history of a connection (R-1068). A table of its own rather than the
 the audit log knows no end of a session and has a retention of its own.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c8e2f4a6b0d1"
-down_revision: Union[str, Sequence[str], None] = "a7c3e9d1f5b2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "a7c3e9d1f5b2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

@@ -335,7 +335,7 @@ class TestWebhookSsrf:
         )
         sent = _requests_below_the_pin(monkeypatch)
 
-        success, error = alerter._send_webhook(
+        success, _error = alerter._send_webhook(
             {"url": "http://169.254.169.254/latest/meta-data"},
             make_rule(),
             make_check(),
@@ -354,7 +354,7 @@ class TestWebhookSsrf:
         )
         sent = _requests_below_the_pin(monkeypatch)
 
-        success, error = alerter._send_webhook(
+        success, _error = alerter._send_webhook(
             {"url": "https://hooks.example.com/x"},
             make_rule(),
             make_check(),
@@ -860,7 +860,7 @@ class TestUnknownNeverNotifies:
         # F2: the caller's new_status is a snapshot; the CURRENT row status
         # wins — an out-of-order older task must not report a phantom
         # improvement or move notified backwards.
-        dispatched, emitted = self._spies(monkeypatch)
+        dispatched, _emitted = self._spies(monkeypatch)
         captured = {}
         monkeypatch.setattr(
             alerter,
@@ -878,18 +878,13 @@ class TestUnknownNeverNotifies:
         # The dispatch spy records whether the claim was committed BEFORE the
         # channel I/O ran — the core of claim-then-dispatch (F1/F5).
         committed_at_dispatch = []
-        monkeypatch.setattr(
-            alerter,
-            "_dispatch",
-            lambda rule, check, msg: (
-                (
-                    committed_at_dispatch.append(db.committed),
-                    dispatched.__setitem__("n", dispatched["n"] + 1),
-                )
-                and None
-                or (True, None)
-            ),
-        )
+
+        def spy_dispatch(rule, check, msg):
+            committed_at_dispatch.append(db.committed)
+            dispatched["n"] += 1
+            return True, None
+
+        monkeypatch.setattr(alerter, "_dispatch", spy_dispatch)
         # Stale caller snapshot says "warning" — the row says critical.
         process_alert(db, make_check(), old_status="ok", new_status="warning")
         assert dispatched["n"] == 1
@@ -1226,14 +1221,14 @@ class TestMaintenanceSuppression:
         from datetime import datetime, timedelta
 
         now = datetime(2026, 7, 19, 12, 0)
-        defaults = dict(
-            id="mw-1",
-            server_id=None,
-            kind="once",
-            starts_at=now - timedelta(hours=1),
-            ends_at=now + timedelta(hours=1),
-            enabled=True,
-        )
+        defaults = {
+            "id": "mw-1",
+            "server_id": None,
+            "kind": "once",
+            "starts_at": now - timedelta(hours=1),
+            "ends_at": now + timedelta(hours=1),
+            "enabled": True,
+        }
         defaults.update(kw)
         return maintenance_window(**defaults)
 

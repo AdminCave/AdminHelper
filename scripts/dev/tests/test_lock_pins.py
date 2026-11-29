@@ -159,8 +159,8 @@ def _locked_images() -> dict[str, str]:
         text = dockerfile.read_text(encoding="utf-8")
         if "--require-hashes -r requirements.txt" not in text:
             continue
-        pythons = re.findall(r"^FROM python:(\d+\.\d+)", text, re.M)
-        lock = re.search(r"^COPY (\S*requirements\.txt) ", text, re.M)
+        pythons = re.findall(r"^FROM python:(\d+\.\d+)", text, re.MULTILINE)
+        lock = re.search(r"^COPY (\S*requirements\.txt) ", text, re.MULTILINE)
         assert len(pythons) == 1 and lock, (
             f"{dockerfile}: no single FROM python:X or COPY of the lock"
         )
@@ -178,7 +178,11 @@ def _ci_job(job_id: str) -> str:
     under a line that mentions lock-pins.py — is exactly the job this test exists to catch.
     """
     text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-    m = re.search(rf"^  {re.escape(job_id)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", text, re.M | re.S)
+    m = re.search(
+        rf"^  {re.escape(job_id)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
     if not m:
         return ""
     lines = (re.sub(r"(^|\s)#.*$", "", line) for line in m.group(1).splitlines())

@@ -29,7 +29,7 @@ from app.db import infra_certificates
 
 
 def _naive_utc(at: datetime.datetime) -> datetime.datetime:
-    return at.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return at.astimezone(datetime.UTC).replace(tzinfo=None)
 
 
 def collect(

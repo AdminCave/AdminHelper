@@ -13,7 +13,7 @@ outbox drain turns that into a retry with backoff, a BlockedTarget into a failur
 import base64
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -58,7 +58,7 @@ def send_email(
         body=body,
         severity=severity,
         category=category,
-        time=mail_template.format_time(when or datetime.now(timezone.utc)),
+        time=mail_template.format_time(when or datetime.now(UTC)),
     )
     message = _mime(mail)
     message["Subject"] = mail.subject.translate(_SUBJECT_TO_SPACE)
@@ -259,7 +259,7 @@ def send_webhook(url: str, title: str, body: str, level: str, category: str) -> 
         "body": body,
         "severity": level,
         "category": category,
-        "sent_at": iso_utc(datetime.now(timezone.utc)),
+        "sent_at": iso_utc(datetime.now(UTC)),
     }
     _post(
         "webhook",

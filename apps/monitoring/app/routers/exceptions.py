@@ -50,9 +50,12 @@ def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
         owner = OBJECT_KINDS[data.object_kind].check_type
         if check.check_type != owner:
             raise HTTPException(422, f"Objects of kind {data.object_kind} belong to {owner} checks")
-    if data.effect == "skip" and data.enabled:
-        if any(skip.id != row.id for skip in check_skips(db, check.id)):
-            raise HTTPException(409, "The check has a skip in force")
+    if (
+        data.effect == "skip"
+        and data.enabled
+        and any(skip.id != row.id for skip in check_skips(db, check.id))
+    ):
+        raise HTTPException(409, "The check has a skip in force")
     row.scope_kind = data.scope_kind
     row.check_id = None
     row.check_type = None

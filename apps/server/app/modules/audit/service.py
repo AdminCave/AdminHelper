@@ -14,7 +14,7 @@ app.core.request_context.actor_from_request(); it defaults to a system actor.
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session
 
@@ -79,7 +79,7 @@ def cleanup_old_entries(db: Session, retention_days: int) -> int:
     """
     if retention_days <= 0:
         return 0
-    cutoff = datetime.now(timezone.utc) - timedelta(days=retention_days)
+    cutoff = datetime.now(UTC) - timedelta(days=retention_days)
     removed = (
         db.query(AuditLog).filter(AuditLog.timestamp < cutoff).delete(synchronize_session=False)
     )

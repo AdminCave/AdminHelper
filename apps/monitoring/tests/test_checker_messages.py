@@ -610,7 +610,7 @@ PULL_CASES = [
         id="tcp-open",
     ),
     pytest.param(
-        lambda mp: _tcp(mp, _raise(socket.timeout("timed out"))),
+        lambda mp: _tcp(mp, _raise(TimeoutError("timed out"))),
         "critical",
         "Port 5432: timeout after 5s",
         id="tcp-timeout",

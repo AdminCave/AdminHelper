@@ -5,7 +5,7 @@
 """A new user holds only tokens issued from his creation on (users.tokens_valid_after)."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 
@@ -24,7 +24,7 @@ def _token(username: str, token_type: str, issued_at: datetime) -> str:
         {
             **claims_for(username),
             "type": token_type,
-            "exp": datetime.now(timezone.utc) + timedelta(minutes=5),
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
             "iat": issued_at,
             "jti": str(uuid.uuid4()),
         },
@@ -46,7 +46,7 @@ def _login(client, username: str, password: str) -> dict:
 def test_tokens_issued_before_a_user_exists_do_not_hold_for_him(test_client, admin_user):
     # Tokens carrying the new user's name and id, issued a minute before he exists: only
     # the watermark tells them apart from his own.
-    earlier = datetime.now(timezone.utc) - timedelta(seconds=60)
+    earlier = datetime.now(UTC) - timedelta(seconds=60)
 
     admin = _login(test_client, "admin", "adminpass")["access_token"]
     created = test_client.post(
@@ -76,7 +76,7 @@ def test_a_new_user_holds_tokens_from_the_whole_second_of_his_creation(db_sessio
     assert watermark.microsecond == 0
     assert before <= watermark <= utcnow_naive()
 
-    issued = watermark.replace(tzinfo=timezone.utc)
+    issued = watermark.replace(tzinfo=UTC)
     assert _get_user_from_token(_token("dave", "access", issued), db_session) is not None
     a_second_earlier = issued - timedelta(seconds=1)
     assert _get_user_from_token(_token("dave", "access", a_second_earlier), db_session) is None
@@ -121,7 +121,7 @@ def test_the_admin_from_admin_password_holds_tokens_from_the_second_of_its_creat
     assert watermark is not None
     assert watermark.microsecond == 0
 
-    issued = watermark.replace(tzinfo=timezone.utc)
+    issued = watermark.replace(tzinfo=UTC)
     assert _get_user_from_token(_token("admin", "access", issued), db_session) is not None
     a_second_earlier = issued - timedelta(seconds=1)
     assert _get_user_from_token(_token("admin", "access", a_second_earlier), db_session) is None

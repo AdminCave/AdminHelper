@@ -10,15 +10,15 @@ Create Date: 2026-05-02 18:29:13.806123
 
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "0494a8f377ef"
-down_revision: Union[str, Sequence[str], None] = "1d8276d3aa26"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "1d8276d3aa26"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

@@ -188,7 +188,7 @@ def test_opening_the_stream_with_another_users_certificate_is_refused(monkeypatc
 
 @pytest.fixture()
 def bootstrap_token(tmp_path, monkeypatch):
-    import app.modules.users.auth_router as auth_router
+    from app.modules.users import auth_router
 
     raw = "bootstrap-token-for-binding"
     token_file = tmp_path / ".bootstrap_token"

@@ -10,7 +10,7 @@ session's Postgres, migrated up to the revision before, seeded, then upgraded.""
 
 import uuid
 import zoneinfo
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -41,7 +41,7 @@ def _settings(start="22:00", end="07:00", tz=None, enabled=True, digest="daily")
 
 
 def _utc(*args) -> datetime:
-    return datetime(*args, tzinfo=timezone.utc)
+    return datetime(*args, tzinfo=UTC)
 
 
 class TestQuietHours:

@@ -106,7 +106,6 @@ def test_start_without_confirmation_warns_and_starts_the_reader(monkeypatch, cap
 
         async def get_message(self, ignore_subscribe_messages=True, timeout=None):
             await asyncio.sleep(min(timeout or 0.05, 0.05))
-            return None
 
     with caplog.at_level(logging.WARNING, logger=stream_hub.logger.name):
         _start_with(monkeypatch, _SilentPubSub())
@@ -150,7 +149,7 @@ def test_reader_reconnect_logs_only_the_error_type(monkeypatch, caplog):
 
 
 def test_publish_failure_logs_only_the_error_type(monkeypatch, caplog):
-    import app.core.config as config
+    from app.core import config
 
     monkeypatch.setattr(config, "REDIS_URL", _SECRET)
 

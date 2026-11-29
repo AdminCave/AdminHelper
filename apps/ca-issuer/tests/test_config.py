@@ -80,7 +80,7 @@ def test_root_passphrase_unreadable_path_still_raises(monkeypatch, tmp_path):
 def test_make_engine_bounds_connect_and_statement(monkeypatch):
     # 4.14: the engine must cap the pool wait, the connect, and any single statement so a
     # wedged Postgres fails fast instead of blocking the sync threadpool into a restart loop.
-    import app.db as db
+    from app import db
 
     captured = {}
 

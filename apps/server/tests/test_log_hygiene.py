@@ -14,9 +14,8 @@ from app.core.auth import hash_api_key
 
 
 def test_a_failed_sse_start_logs_only_the_error_type(monkeypatch, caplog):
-    import app.core.events as events
     import app.main as m
-    from app.core import config
+    from app.core import config, events
     from app.modules.notifications import stream_hub
 
     monkeypatch.setattr(m, "_run_startup_tasks", lambda: None)
@@ -52,7 +51,7 @@ def test_a_failed_sse_start_logs_only_the_error_type(monkeypatch, caplog):
 def test_a_failed_bootstrap_file_removal_logs_only_the_error_type(
     test_client, tmp_path, monkeypatch, caplog
 ):
-    import app.modules.users.auth_router as auth_router
+    from app.modules.users import auth_router
 
     token_file = tmp_path / ".bootstrap_token"
     setup_file = tmp_path / ".bootstrap_setup"

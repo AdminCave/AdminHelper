@@ -555,12 +555,12 @@ def test_the_plugin_runs_as_its_user_through_su_exec(box):
 def _default_policy_user() -> tuple[str, int]:
     """Name and UID of the user the plugin runs as by default, as the image creates it."""
     default = re.search(
-        r'^FRPS_POLICY_USER="\$\{FRPS_POLICY_USER-(\S+)\}"$', SCRIPT.read_text(), re.M
+        r'^FRPS_POLICY_USER="\$\{FRPS_POLICY_USER-(\S+)\}"$', SCRIPT.read_text(), re.MULTILINE
     )
     assert default, "no default for FRPS_POLICY_USER"
     dockerfile = (FRPS_DIR / "Dockerfile").read_text()
     name = re.escape(default[1])
-    found = re.search(rf"\badduser\b.* -u (\d+) -G {name} {name}(?: |$)", dockerfile, re.M)
+    found = re.search(rf"\badduser\b.* -u (\d+) -G {name} {name}(?: |$)", dockerfile, re.MULTILINE)
     assert found, dockerfile
     return default[1], int(found[1])
 

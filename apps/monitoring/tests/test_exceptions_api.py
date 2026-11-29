@@ -249,7 +249,7 @@ def test_once_without_start_starts_now(client_db):
         json=_payload(duration_kind="once", ends_at=(before + timedelta(hours=2)).isoformat()),
     ).json()
     after = utcnow_naive()
-    starts = datetime.fromisoformat(body["startsAt"].replace("Z", "+00:00")).replace(tzinfo=None)
+    starts = datetime.fromisoformat(body["startsAt"]).replace(tzinfo=None)
     assert before <= starts <= after
 
 

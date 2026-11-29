@@ -16,16 +16,16 @@ first contact during the transition. Nothing is backfilled, because no issued
 certificate was recorded before this revision.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "3f9c2a7e5b1d"
-down_revision: Union[str, Sequence[str], None] = "8bdf9641a51f"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "8bdf9641a51f"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _UTC_NOW = sa.text("timezone('UTC', now())")
 

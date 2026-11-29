@@ -74,9 +74,9 @@ def _stream_reauth_ok(
             return False
         if identity is not None:
             identity = recheck_issuer(identity)
-        if verified and _is_revoked(db, cn, scope, not_before=not_before, identity=identity):
-            return False
-        return True
+        return not (
+            verified and _is_revoked(db, cn, scope, not_before=not_before, identity=identity)
+        )
     finally:
         db.close()
 
@@ -148,7 +148,7 @@ async def notification_stream(
                         break
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_SECS)
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     yield ": ping\n\n"  # heartbeat against proxy_read_timeout
                     continue
                 yield f"event: notification\ndata: {payload}\n\n"

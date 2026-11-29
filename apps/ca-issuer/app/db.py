@@ -145,7 +145,7 @@ def _lock_identity(conn: Connection, subject_id: str, scope: str) -> None:
 def _now_naive() -> datetime.datetime:
     # The DB columns are timezone-naive (DateTime) and store UTC, matching the
     # server's provision-token convention.
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 def make_engine(url: str) -> Engine:

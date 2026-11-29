@@ -26,7 +26,7 @@ def _server(db) -> None:
 
 
 def _token(*, used: bool = False, expired: bool = False) -> ProvisionToken:
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     return ProvisionToken(
         id=str(uuid.uuid4()),
         server_id="srv-1",

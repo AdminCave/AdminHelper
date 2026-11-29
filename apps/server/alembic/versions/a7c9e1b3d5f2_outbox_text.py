@@ -15,16 +15,16 @@ therefore carries its own title and body; NULL keeps the text of the
 notification row, as for every entry written before this revision.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "a7c9e1b3d5f2"
-down_revision: Union[str, Sequence[str], None] = "c3e5a7b9d1f2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c3e5a7b9d1f2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

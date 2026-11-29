@@ -20,16 +20,16 @@ R-1264 (docs/features/kern-monitoring-20.md):
 Purely additive; the downgrade drops the table and the column.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "a7c9e1f3b5d7"
-down_revision: Union[str, Sequence[str], None] = "c1e3a5b7d9f0"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c1e3a5b7d9f0"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _UTC_NOW = sa.text("timezone('UTC', now())")
 

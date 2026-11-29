@@ -6,8 +6,8 @@
 
 import httpx
 
-import app.core.events as events
 import app.main as m
+from app.core import events
 from app.modules.monitoring_proxy import router as proxy
 from app.modules.notifications import stream_hub
 

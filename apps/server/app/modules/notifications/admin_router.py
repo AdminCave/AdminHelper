@@ -9,9 +9,9 @@ value. And the mail template (R-1533): prefix, sender name, HTML and text part, 
 with a preview and a test mail."""
 
 import base64
+from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime, timezone
-from typing import Iterator
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func
@@ -322,7 +322,7 @@ def preview_template(
     mail = mail_template.compose(
         template,
         **_SAMPLE,
-        time=mail_template.format_time(datetime.now(timezone.utc)),
+        time=mail_template.format_time(datetime.now(UTC)),
         logo_src=src,
     )
     return {

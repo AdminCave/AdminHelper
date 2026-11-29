@@ -79,17 +79,17 @@ def _frp_config(db) -> FrpServerConfig:
 
 def _add_tunnel(db, cfg: FrpServerConfig, name: str, **kw) -> None:
     """An stcp tunnel of srv-sync under cfg, active unless kw says otherwise."""
-    fields = dict(
-        id=f"t-{name}",
-        server_id="srv-sync",
-        frp_config_id=cfg.id,
-        name=name,
-        tunnel_type="stcp",
-        protocol="ssh",
-        local_port=22,
-        secret_key=f"{name}-stcp-secret",
-        enabled=True,
-    )
+    fields = {
+        "id": f"t-{name}",
+        "server_id": "srv-sync",
+        "frp_config_id": cfg.id,
+        "name": name,
+        "tunnel_type": "stcp",
+        "protocol": "ssh",
+        "local_port": 22,
+        "secret_key": f"{name}-stcp-secret",
+        "enabled": True,
+    }
     fields.update(kw)
     db.add(FrpTunnel(**fields))
     db.commit()
@@ -351,19 +351,19 @@ def _config() -> FrpServerConfig:
 
 
 def _tunnel(name: str, tunnel_type: str = "stcp", **kw) -> FrpTunnel:
-    fields = dict(
-        id=f"t-{name}",
-        server_id="srv-host",
-        name=name,
-        tunnel_type=tunnel_type,
-        protocol="ssh" if tunnel_type == "stcp" else "web",
-        local_ip="127.0.0.1",
-        local_port=22 if tunnel_type == "stcp" else 443,
-        secret_key="stcp-secret-0123" if tunnel_type == "stcp" else None,
-        custom_domains="host.example.test" if tunnel_type == "https" else None,
-        enabled=True,
-        extra_config=None,
-    )
+    fields = {
+        "id": f"t-{name}",
+        "server_id": "srv-host",
+        "name": name,
+        "tunnel_type": tunnel_type,
+        "protocol": "ssh" if tunnel_type == "stcp" else "web",
+        "local_ip": "127.0.0.1",
+        "local_port": 22 if tunnel_type == "stcp" else 443,
+        "secret_key": "stcp-secret-0123" if tunnel_type == "stcp" else None,
+        "custom_domains": "host.example.test" if tunnel_type == "https" else None,
+        "enabled": True,
+        "extra_config": None,
+    }
     fields.update(kw)
     return FrpTunnel(**fields)
 

@@ -84,8 +84,7 @@ class TestWiring:
     def test_run_event_invokes_bridge(self, db_session, monkeypatch):
         from sqlalchemy.orm import sessionmaker
 
-        import app.core.database as database
-        import app.core.events as events
+        from app.core import database, events
 
         seen = {}
         monkeypatch.setattr(

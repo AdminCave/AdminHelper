@@ -4,6 +4,8 @@
 
 """Read-only audit API: admin-gated, filterable, paginated."""
 
+from datetime import UTC
+
 CONN = {"name": "api-conn", "kind": "ssh"}
 
 
@@ -92,7 +94,7 @@ def test_audit_default_caps_at_200(test_client, db_session, admin_user):
 def test_timestamp_is_utc_with_z_under_a_non_utc_session(test_client, db_session, admin_user):
     # timestamptz comes back in the session zone; the API writes the same instant in
     # UTC with Z (R-0064), whatever zone the connection runs in.
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
     from sqlalchemy import text
 
@@ -100,7 +102,7 @@ def test_timestamp_is_utc_with_z_under_a_non_utc_session(test_client, db_session
 
     db_session.execute(text("SET LOCAL TIME ZONE 'Europe/Berlin'"))
     row = AuditLog(
-        timestamp=datetime(2026, 10, 5, 12, 0, 0, tzinfo=timezone.utc),
+        timestamp=datetime(2026, 10, 5, 12, 0, 0, tzinfo=UTC),
         actor_type="system",
         action="tz.probe",
         status="success",

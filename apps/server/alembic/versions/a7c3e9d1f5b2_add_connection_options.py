@@ -13,16 +13,16 @@ than extra_data: extra_data keeps whatever an unknown client sends, unchecked, w
 options become command-line arguments on the desktop and are validated at the API.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "a7c3e9d1f5b2"
-down_revision: Union[str, Sequence[str], None] = "d3b5f7a9c1e4"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "d3b5f7a9c1e4"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

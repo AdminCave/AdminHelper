@@ -27,7 +27,7 @@ import email.utils
 import json
 import threading
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from cryptography import x509
 from cryptography.x509.oid import NameOID
@@ -46,7 +46,7 @@ BACKOFF_TRIES = 3
 DIRECTORY_TTL = timedelta(days=1)
 MAX_TEXT = 200
 MAX_REMEMBERED = 1024
-_LONG_AGO = datetime.min.replace(tzinfo=timezone.utc)
+_LONG_AGO = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -277,7 +277,7 @@ def _parse_time(value: object) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(value)
         # In UTC here, so that iso_utc and comparisons cannot overflow later.
-        return parsed.astimezone(timezone.utc) if parsed.tzinfo is not None else None
+        return parsed.astimezone(UTC) if parsed.tzinfo is not None else None
     except (ValueError, OverflowError):
         return None
 

@@ -13,8 +13,8 @@ import types
 
 import pytest
 
-import app.core.config as config
 import app.core.rate_limit as rl
+from app.core import config
 from app.core.rate_limit import InMemoryBackend
 
 # Credentials in the netloc and as a query parameter (redis-py passes unknown query names on
@@ -79,8 +79,8 @@ def test_redis_fallback_retries_after_cooldown(monkeypatch):
     import sys
     import types
 
-    import app.core.config as config
     import app.core.rate_limit as rl
+    from app.core import config
     from app.core.rate_limit import InMemoryBackend, RedisBackend
 
     rl.reset_backend_for_tests()

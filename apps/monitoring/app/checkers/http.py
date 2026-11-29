@@ -228,7 +228,11 @@ def _read_head(resp: httpx.Response, deadline: float) -> tuple[str, bool] | None
     """The first _MAX_BODY_BYTES of the body as text and whether the body went on;
     None once the deadline passed while reading."""
     data = bytearray()
-    for chunk in _decoded(resp, lambda: _MAX_BODY_BYTES + 1 - len(data)):
+
+    def room() -> int:
+        return _MAX_BODY_BYTES + 1 - len(data)
+
+    for chunk in _decoded(resp, room):
         data += chunk
         if deadline - _now() <= 0:
             return None

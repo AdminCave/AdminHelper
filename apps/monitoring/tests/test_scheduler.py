@@ -5,7 +5,7 @@
 """Scheduler logic (audit gap): trigger parsing, push-only skip behavior, the
 alert-log retention cleanup and the agent alert bundle job."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from apscheduler.schedulers.background import BackgroundScheduler
@@ -50,23 +50,19 @@ def test_parse_trigger_random_phase_moves_only_the_first_run(monkeypatch):
     # R-1224: central checks start at a random point of their first period, then
     # run at the exact period.
     monkeypatch.setattr(sched.random, "random", lambda: 0.25)
-    before = datetime.now(timezone.utc)
+    before = datetime.now(UTC)
 
     trigger = sched._parse_trigger("1h", random_phase=True)
 
     assert trigger.interval == timedelta(hours=1)
     start = trigger.start_date
-    assert (
-        before + timedelta(minutes=15)
-        <= start
-        <= datetime.now(timezone.utc) + timedelta(minutes=15)
-    )
+    assert before + timedelta(minutes=15) <= start <= datetime.now(UTC) + timedelta(minutes=15)
 
 
 def test_add_check_gives_central_checks_a_random_phase(monkeypatch):
     monkeypatch.setattr(sched.random, "random", lambda: 0.0)
     try:
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         sched.add_check("t-central", "1h", "central")
         sched.add_check("t-ping", "1h", "ping")
         central_start = sched.scheduler.get_job("mon_t-central").trigger.start_date
@@ -128,7 +124,7 @@ def test_load_all_checks_schedules_only_the_checks_that_run(monkeypatch, db_engi
         db.add(standing_skip("skipped"))
         db.commit()
 
-    import app.core.database as database
+    from app.core import database
 
     monkeypatch.setattr(database, "SessionLocal", factory)
     # load_all_checks stamps its start in a module global the lag tests read.
@@ -147,7 +143,7 @@ def test_load_all_checks_schedules_only_the_checks_that_run(monkeypatch, db_engi
 def test_alert_log_cleanup_removes_only_old_entries(monkeypatch, db_engine):
     factory = sessionmaker(bind=db_engine)
 
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = datetime.now(UTC).replace(tzinfo=None)
     with factory() as db:
         # The rows the log points at: Postgres checks the foreign keys.
         db.add(MonitorCheck(id="c1", name="c", check_type="ping", config="{}"))
@@ -183,7 +179,7 @@ def test_alert_log_cleanup_removes_only_old_entries(monkeypatch, db_engine):
         )
         db.commit()
 
-    import app.core.database as database
+    from app.core import database
 
     monkeypatch.setattr(database, "SessionLocal", factory)
 
@@ -278,28 +274,28 @@ def test_add_check_takes_a_changed_period(paused_scheduler):
 
     job = paused_scheduler.get_job("mon_t-change")
     assert job.trigger.interval == timedelta(minutes=5)
-    assert job.next_run_time - datetime.now(timezone.utc) <= timedelta(minutes=5)
+    assert job.next_run_time - datetime.now(UTC) <= timedelta(minutes=5)
 
 
 def test_add_check_resumes_the_phase_of_the_last_run(paused_scheduler):
-    last = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=20)
+    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=20)
 
     sched.add_check("t-resume", "24h", "ping", last)
 
     nxt = paused_scheduler.get_job("mon_t-resume").next_run_time
-    want = (last + timedelta(hours=24)).replace(tzinfo=timezone.utc)
+    want = (last + timedelta(hours=24)).replace(tzinfo=UTC)
     assert abs(nxt - want) < timedelta(seconds=1)
 
 
 def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler):
     # A host restarting more often than the period: the check must still run.
     monkeypatch.setattr(sched.random, "random", lambda: 0.0)
-    last = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=30)
+    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=30)
 
     sched.add_check("t-due", "24h", "ping", last)
 
     job = paused_scheduler.get_job("mon_t-due")
-    assert job.next_run_time - datetime.now(timezone.utc) < timedelta(seconds=5)
+    assert job.next_run_time - datetime.now(UTC) < timedelta(seconds=5)
     # The period after that first run is the full one.
     second = job.trigger.get_next_fire_time(job.next_run_time, job.next_run_time)
     assert second - job.next_run_time == timedelta(hours=24)
@@ -307,16 +303,14 @@ def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler):
 
 def test_add_check_spreads_overdue_checks_over_a_minute(monkeypatch, paused_scheduler):
     monkeypatch.setattr(sched.random, "random", lambda: 0.5)
-    last = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=2)
+    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=2)
 
     # Every type: after a long stop they would all fire at once, and a run left in
     # the pool past misfire_grace_time is dropped for a full period.
     for check_id, check_type in (("t-central-due", "central"), ("t-ping-due", "ping")):
         sched.add_check(check_id, "1h", check_type, last)
 
-        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - datetime.now(
-            timezone.utc
-        )
+        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - datetime.now(UTC)
         assert timedelta(seconds=25) < delay <= timedelta(seconds=30), check_type
 
 
@@ -331,7 +325,7 @@ def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):
         db.add(MonitorState(check_id="never", status="pending"))
         db.commit()
 
-    import app.core.database as database
+    from app.core import database
 
     monkeypatch.setattr(database, "SessionLocal", factory)
     monkeypatch.setattr(sched, "loaded_at", None)

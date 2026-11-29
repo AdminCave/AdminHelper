@@ -18,7 +18,7 @@ def reload_config(monkeypatch):
     """Reload app.core.config under a mutated env, then restore the module to
     its clean-env state so the process-wide singleton doesn't leak into other
     tests."""
-    import app.core.config as config
+    from app.core import config
 
     yield lambda: importlib.reload(config)
     monkeypatch.undo()

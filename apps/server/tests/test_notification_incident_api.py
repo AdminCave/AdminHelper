@@ -11,7 +11,7 @@ transitions and their conflicts, ack in bulk, personal mutes and their bounds,
 hide and unread on own rows only, the badge, the feed order and fields, and whom
 each action nudges over SSE."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -38,7 +38,7 @@ def _auth(user) -> dict:
 
 
 def _soon(**delta) -> str:
-    return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
+    return (datetime.now(UTC) + timedelta(**delta)).isoformat()
 
 
 def _incidents(db):
@@ -487,8 +487,8 @@ class TestPersonal:
     @pytest.mark.parametrize(
         "until",
         [
-            (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(),
-            (datetime.now(timezone.utc) + timedelta(days=7, hours=1)).isoformat(),
+            (datetime.now(UTC) - timedelta(minutes=1)).isoformat(),
+            (datetime.now(UTC) + timedelta(days=7, hours=1)).isoformat(),
             "2026-11-05T12:00:00",
         ],
         ids=["past", "beyond-7-days", "naive"],

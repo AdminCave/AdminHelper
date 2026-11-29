@@ -9,7 +9,7 @@ The resolver is the security-critical part — least privilege (a user is only
 notified about servers they may see) is pinned here."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import text
@@ -646,8 +646,8 @@ class TestFeedApi:
         alice = _user(db_session, "alice", is_admin=True)
         row = Notification(
             user_id=alice.id,
-            created_at=datetime(2026, 10, 5, 12, 0, 0, tzinfo=timezone.utc),
-            read_at=datetime(2026, 10, 5, 12, 30, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 10, 5, 12, 0, 0, tzinfo=UTC),
+            read_at=datetime(2026, 10, 5, 12, 30, 0, tzinfo=UTC),
             severity="info",
             category="lifecycle",
             event_type="tz.probe",
@@ -1070,8 +1070,8 @@ class TestRetention:
             category="monitoring",
             event_type="x",
             title="old",
-            created_at=datetime.now(timezone.utc) - timedelta(days=100),
-            notified_at=datetime.now(timezone.utc) - timedelta(days=100),
+            created_at=datetime.now(UTC) - timedelta(days=100),
+            notified_at=datetime.now(UTC) - timedelta(days=100),
         )
         recent = Notification(
             user_id=admin.id,

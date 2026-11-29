@@ -5,7 +5,7 @@
 """GET /status/server/{server_id}/history (R-1076): the agent series of one server on
 one grid, the previous period and the thresholds of its agent_resources check."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -288,7 +288,7 @@ def test_history_needs_the_internal_key(client_db, monkeypatch):
 
 
 def _at(ts):
-    return datetime.fromtimestamp(ts, timezone.utc).replace(tzinfo=None)
+    return datetime.fromtimestamp(ts, UTC).replace(tzinfo=None)
 
 
 def _seed_log(factory, rows, origin="state"):
@@ -441,8 +441,8 @@ def engine_change(history, monkeypatch):
     """Runs a ping check srv-1/c1 through execute_check from ok to critical, the alert
     dispatch included (synchronously, no hub), and points the history's clock at 30 s
     after the change. Returns the history and the change's unix time."""
-    import app.alerter as alerter
     import app.check_engine as ce
+    from app import alerter
     from app.models import MonitorState
     from app.routers import checks as checks_mod
 
@@ -472,7 +472,7 @@ def engine_change(history, monkeypatch):
         with history.factory() as db:
             at = db.query(MonitorStatusChange).filter_by(check_id="c1").one().at
             assert db.query(MonitorAlertLog).count() == 0  # nobody was notified
-        changed = int(at.replace(tzinfo=timezone.utc).timestamp())
+        changed = int(at.replace(tzinfo=UTC).timestamp())
         monkeypatch.setattr(checks_mod, "time", SimpleNamespace(time=lambda: changed + 30))
         return changed
 
@@ -565,7 +565,7 @@ def test_maintenance_bands_cover_this_server_and_all_servers(history):
 
 
 def test_weekly_bands_arrive_in_unix_seconds(history):
-    end_utc = datetime.fromtimestamp(END, timezone.utc)
+    end_utc = datetime.fromtimestamp(END, UTC)
     weekday = (end_utc - timedelta(hours=3)).weekday()
     begin = (end_utc - timedelta(hours=3)).strftime("%H:%M")
     with history.factory() as db:

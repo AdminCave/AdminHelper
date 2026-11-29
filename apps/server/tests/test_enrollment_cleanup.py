@@ -19,7 +19,7 @@ from app.modules.enrollment.models import (
 
 
 def _token(*, used: bool = False, expired: bool = False) -> EnrollmentToken:
-    now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     return EnrollmentToken(
         id=str(uuid.uuid4()),
         hashed_token=str(uuid.uuid4()),

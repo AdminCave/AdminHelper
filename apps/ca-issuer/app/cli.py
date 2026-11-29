@@ -391,12 +391,15 @@ def _finish(pki_dir: Path, force: bool) -> None:
     if renewal.phase not in ("switched", "finishing"):
         raise _Refused(rotation.refusal(renewal.phase, "finish"))
     # A finish that stopped part way has already taken the old root out of some bundles.
-    if renewal.phase == "switched" and not force:
-        if reason := _finish_lock(pki_dir, renewal, pki._now()):
-            raise _Refused(
-                f"cannot finish: {reason}; finish --force goes ahead anyway, and the devices "
-                "still under the old root lose the server"
-            )
+    if (
+        renewal.phase == "switched"
+        and not force
+        and (reason := _finish_lock(pki_dir, renewal, pki._now()))
+    ):
+        raise _Refused(
+            f"cannot finish: {reason}; finish --force goes ahead anyway, and the devices "
+            "still under the old root lose the server"
+        )
     rotation.finish_root(pki_dir)
     print("the root renewal is finished: the old root, the cross certificate and the")
     print("intermediates under the old root are in no bundle any more")
@@ -562,7 +565,7 @@ def _query_register(conn: Connection, now: datetime.datetime) -> _Register:
 
 
 def _aware(at: datetime.datetime) -> datetime.datetime:
-    return at.replace(tzinfo=datetime.timezone.utc)  # the register stores naive UTC
+    return at.replace(tzinfo=datetime.UTC)  # the register stores naive UTC
 
 
 @dataclass(frozen=True)

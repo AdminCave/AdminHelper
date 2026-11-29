@@ -13,16 +13,16 @@ the mails stay plain text with the bare title as subject until an admin sets a
 template. The downgrade drops the table and with it the template and the logo.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d7b2e4c6a8f0"
-down_revision: Union[str, Sequence[str], None] = "c4e8a1f2b3d5"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "c4e8a1f2b3d5"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

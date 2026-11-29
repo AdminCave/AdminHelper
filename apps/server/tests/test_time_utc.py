@@ -7,8 +7,7 @@ with ``Z`` (R-0064). A naive value is UTC by the storage convention (F7); an awa
 one is converted, whatever zone it came in."""
 
 import json
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+from datetime import UTC, datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
@@ -22,7 +21,7 @@ def test_naive_is_taken_as_utc():
 
 
 def test_aware_utc_keeps_its_time():
-    assert iso_utc(NAIVE.replace(tzinfo=timezone.utc)) == "2026-10-05T12:00:00Z"
+    assert iso_utc(NAIVE.replace(tzinfo=UTC)) == "2026-10-05T12:00:00Z"
 
 
 def test_aware_other_zone_is_converted():
@@ -40,7 +39,7 @@ def test_none_stays_none():
 
 class _Model(BaseModel):
     at: UtcDatetime
-    maybe: Optional[UtcDatetime] = None
+    maybe: UtcDatetime | None = None
 
 
 def test_model_json_writes_z():

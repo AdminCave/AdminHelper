@@ -14,7 +14,7 @@ import http.server
 import ssl
 import threading
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -297,7 +297,7 @@ def test_an_error_message_is_bounded(rule, transport):
 
 
 def _issue(cn, issuer, key, *, ca, san=None):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)])
     builder = (
         x509.CertificateBuilder()
@@ -339,7 +339,7 @@ def _issue(cn, issuer, key, *, ca, san=None):
 class _Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def do_GET(self):  # noqa: N802 (the name http.server calls)
+    def do_GET(self):
         self.server.seen.append((self.path, self.headers.get("Host")))
         body = b'{"renewalInfo": "https://acme.example.test/ari"}'
         self.send_response(200)
@@ -444,7 +444,7 @@ class _Drip(http.server.BaseHTTPRequestHandler):
     head = b""
     drip = b""
 
-    def do_GET(self):  # noqa: N802 (the name http.server calls)
+    def do_GET(self):
         self.server.seen.append((self.path, self.headers.get("Host")))
         try:
             self.wfile.write(self.head)

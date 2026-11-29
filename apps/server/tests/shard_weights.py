@@ -12,8 +12,8 @@ In apps/server, with the XML of every shard of one leg (artifacts junit-server-p
 """
 
 import sys
-import xml.etree.ElementTree as ElementTree
 from collections import defaultdict
+from xml.etree import ElementTree
 
 
 def file_of(classname: str) -> str:

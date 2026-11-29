@@ -15,7 +15,7 @@ Three surfaces:
 import base64
 import json
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -122,9 +122,7 @@ def mark_read(
         if not data.ids:
             return {"updated": 0}
         query = query.filter(Notification.id.in_(data.ids))
-    updated = query.update(
-        {Notification.read_at: datetime.now(timezone.utc)}, synchronize_session=False
-    )
+    updated = query.update({Notification.read_at: datetime.now(UTC)}, synchronize_session=False)
     db.commit()
     return {"updated": updated}
 
@@ -179,7 +177,7 @@ def _update_own(db: Session, user: User, ids: list[int], condition, **values) ->
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def _held(db: Session, user: User, incident_id: int, *, team: bool) -> incidents.Access:

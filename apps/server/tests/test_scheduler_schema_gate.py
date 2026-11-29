@@ -60,8 +60,7 @@ def test_scheduler_fires_server_startup_once_and_drains_events_on_stop(monkeypat
     the stop waits for running events (R-0689)."""
     import types
 
-    import app.core.events as events
-    import app.core.logging_config as logging_config
+    from app.core import events, logging_config
     from app.modules.hooks import scheduler as hooks_scheduler
 
     calls = []
@@ -108,8 +107,8 @@ def test_the_web_lifespan_fires_no_server_startup(monkeypatch):
     """WEB_CONCURRENCY workers each run the lifespan; none of them fires server.startup."""
     import asyncio
 
-    import app.core.events as events
     import app.main as m
+    from app.core import events
     from app.modules.notifications import stream_hub
 
     fired = []

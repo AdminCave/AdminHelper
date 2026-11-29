@@ -30,7 +30,7 @@ _UI_MODEL = (
     / "models"
     / "monitoring.ts"
 )
-_LIST = re.compile(r"const PUSH_ONLY_CHECK_TYPES = \[(.*?)\]", re.S)
+_LIST = re.compile(r"const PUSH_ONLY_CHECK_TYPES = \[(.*?)\]", re.DOTALL)
 
 
 def test_ui_push_only_list_matches_backend():

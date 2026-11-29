@@ -4,7 +4,7 @@
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
@@ -276,7 +276,7 @@ def _label_as_name(
 
 
 def _iso_utc(value: datetime | None) -> str | None:
-    return value.replace(tzinfo=timezone.utc).isoformat() if value is not None else None
+    return value.replace(tzinfo=UTC).isoformat() if value is not None else None
 
 
 class ConnectionSession(Base):

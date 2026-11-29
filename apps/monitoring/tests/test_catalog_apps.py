@@ -199,7 +199,7 @@ def test_a_module_that_keeps_the_rules_passes_them():
         params={"path": "/healthcheck"},
         test_object=True,
     )
-    assert {rule: check(module) for rule, check in RULES.items()} == dict.fromkeys(RULES, [])
+    assert {rule: check(module) for rule, check in RULES.items()} == {rule: [] for rule in RULES}
 
 
 def test_the_service_modules_detect_only_their_own_service():

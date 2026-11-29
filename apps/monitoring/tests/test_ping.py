@@ -66,6 +66,6 @@ class TestPingTargetHardening:
             return subprocess.CompletedProcess(cmd, 0, "1 packets transmitted, 1 received", "")
 
         monkeypatch.setattr(subprocess, "run", fake_run)
-        status, msg, _ = PingChecker().run({"target": target})
+        _status, msg, _ = PingChecker().run({"target": target})
         assert "SSRF" not in msg
         assert seen["cmd"][-1] == target  # the probe really ran against it

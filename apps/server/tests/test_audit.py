@@ -5,7 +5,7 @@
 import json
 import logging
 import types
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from app.core.request_context import Actor, actor_from_request, bind_actor
 from app.modules.audit import service
@@ -17,7 +17,7 @@ def _entry(days_ago: int) -> AuditLog:
         actor_type="system",
         action="connection.created",
         status="success",
-        timestamp=datetime.now(timezone.utc) - timedelta(days=days_ago),
+        timestamp=datetime.now(UTC) - timedelta(days=days_ago),
     )
 
 

@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-import roadmap  # noqa: E402  (the path has to exist before the import)
+import roadmap  # the path has to exist before the import
 
 TODAY = dt.date(2026, 9, 25)
 HEAD = "| ID | Klasse | Titel | Status | Quelle / Beweis | Ledger | Hängt ab von | PR | Ablauf | Kevin-min |"
@@ -159,7 +159,7 @@ def test_rows_are_the_table_rows_and_nothing_else() -> None:
 
 
 def test_the_status_is_the_first_word_and_the_rest_a_note() -> None:
-    rows = dict((r.id, r) for _, r in roadmap.Roadmap(CLEAN).rows())
+    rows = {r.id: r for _, r in roadmap.Roadmap(CLEAN).rows()}
     assert rows["R-0004"].status == "aktiv"
     assert rows["R-0002"].status == "abgeschlossen"
 

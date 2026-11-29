@@ -5,7 +5,7 @@
 """Tokens name their account by its id (`uid`); the name in `sub` decides nothing."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
 
@@ -29,7 +29,7 @@ def _claims(token: str) -> dict:
 
 def _token(token_type: str, **claims) -> str:
     # The shape create_access_token/create_refresh_token write, with the identity claims chosen.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     payload = {
         "type": token_type,
         "exp": now + timedelta(minutes=5),

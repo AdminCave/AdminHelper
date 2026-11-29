@@ -21,31 +21,31 @@ from types import SimpleNamespace
 
 def make_rule(**kw):
     """Minimal MonitorAlertRule stub with the fields read by the logic."""
-    defaults = dict(
-        id="rule-1",
-        name="r",
-        match_severity=None,
-        match_server_id=None,
-        channel="webhook",
-        channel_config="{}",
-        cooldown_minutes=30,
-        enabled=True,
-    )
+    defaults = {
+        "id": "rule-1",
+        "name": "r",
+        "match_severity": None,
+        "match_server_id": None,
+        "channel": "webhook",
+        "channel_config": "{}",
+        "cooldown_minutes": 30,
+        "enabled": True,
+    }
     defaults.update(kw)
     return SimpleNamespace(**defaults)
 
 
 def make_check(**kw):
     """Minimal MonitorCheck stub."""
-    defaults = dict(
-        id="check-1",
-        name="c",
-        check_type="ping",
-        server_id="srv-1",
-        severity="critical",
-        template_def_id=None,
-        silent=False,
-    )
+    defaults = {
+        "id": "check-1",
+        "name": "c",
+        "check_type": "ping",
+        "server_id": "srv-1",
+        "severity": "critical",
+        "template_def_id": None,
+        "silent": False,
+    }
     defaults.update(kw)
     return SimpleNamespace(**defaults)
 
@@ -53,18 +53,18 @@ def make_check(**kw):
 def make_msg(**kw):
     """Fake build_message() result — built once per transition in process_alert
     now (2.30) and passed to _dispatch / _send_* / emit_to_hub."""
-    defaults = dict(
-        check_name="c",
-        check_type="ping",
-        server_id="srv-1",
-        severity="critical",
-        old_status="ok",
-        new_status="critical",
-        is_recovery=False,
-        icon="",
-        subject="S",
-        text="T",
-    )
+    defaults = {
+        "check_name": "c",
+        "check_type": "ping",
+        "server_id": "srv-1",
+        "severity": "critical",
+        "old_status": "ok",
+        "new_status": "critical",
+        "is_recovery": False,
+        "icon": "",
+        "subject": "S",
+        "text": "T",
+    }
     defaults.update(kw)
     return defaults
 

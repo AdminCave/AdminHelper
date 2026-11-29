@@ -113,7 +113,7 @@ def _environment(service: dict) -> dict[str, str]:
 
 def _script_default(name: str) -> str:
     """The default the supervisor gives one of its settings."""
-    found = re.search(rf'^{name}="\$\{{{name}:-(.+)\}}"$', SCRIPT.read_text(), re.M)
+    found = re.search(rf'^{name}="\$\{{{name}:-(.+)\}}"$', SCRIPT.read_text(), re.MULTILINE)
     assert found, name
     return found[1]
 
@@ -209,7 +209,7 @@ def test_the_supervisor_runs_as_root_and_server_and_scheduler_as_their_app_user(
     readers are neither."""
     services = _services()
     assert "user" not in services["frps"]
-    assert not re.search(r"^USER\b", (_ROOT / "apps/frps/Dockerfile").read_text(), re.M)
+    assert not re.search(r"^USER\b", (_ROOT / "apps/frps/Dockerfile").read_text(), re.MULTILINE)
 
     dockerfile = (_ROOT / "Dockerfile").read_text()
     entrypoint = (_ROOT / "apps/server/docker-entrypoint.sh").read_text()

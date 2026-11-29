@@ -15,7 +15,7 @@ older than an hour is no news."""
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +40,7 @@ AGENT_HINT = "Agent-Tunnel verbinden sich innerhalb von bis zu ~5 Minuten neu."
 
 def _now() -> datetime:
     # The rows get created_at from the database clock, so the job runs on the real one.
-    return datetime.now(timezone.utc).replace(microsecond=0)
+    return datetime.now(UTC).replace(microsecond=0)
 
 
 def _iso(when: datetime) -> str:
@@ -496,7 +496,7 @@ def test_the_watch_runs_every_15_seconds_as_a_system_job():
 
 
 def test_the_job_hands_its_own_session_to_the_watch_and_closes_it(monkeypatch):
-    import app.core.database as database
+    from app.core import database
 
     closed, seen = [], []
 

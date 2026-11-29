@@ -13,16 +13,16 @@ windows as weekday/start_time/duration evaluated in an IANA timezone
 (DST-correct via zoneinfo). server_id NULL = all servers.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "b7d9f1a3c5e7"
-down_revision: Union[str, Sequence[str], None] = "a5c7e9b1d3f5"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "a5c7e9b1d3f5"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

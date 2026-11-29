@@ -9,14 +9,14 @@ itself is test_central_fetch.py.
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.central import fetch, rdap
 from app.central.fetch import FetchError, HttpAnswer
 
-NOW = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 12, 12, tzinfo=UTC)
 HOST = "www.example.test"
 NIC = "https://rdap.nic.test/"
 SERVICES = [
@@ -705,7 +705,7 @@ def test_redirects_share_the_deadline_of_the_query(slow_registry):
 
 
 def test_the_parent_domains_share_the_deadline_of_the_query(slow_registry, monkeypatch):
-    registry, clock = slow_registry
+    registry, _clock = slow_registry
     monkeypatch.setattr(rdap, "QUERY_DEADLINE_S", 2 * fetch.DEADLINE_S)
     registry.domains = {}
 

@@ -28,7 +28,7 @@ servers, and a team action checks those.
 import json
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, func, not_, or_, select, text
 from sqlalchemy.orm import Session
@@ -110,7 +110,7 @@ def level_of(event: IncomingEvent) -> int:
 
 def ingest(db: Session, event: IncomingEvent, *, now: datetime | None = None) -> Ingested:
     """Fold one event into the incidents, ping whom its rule says, commit once."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     done = Ingested()
     keyed = event.incident_key is not None or event.incident_keys is not None
     recovery = event.new_status == "ok"
@@ -135,7 +135,7 @@ def notify(
 ) -> int:
     """The bell rows of a notice whose recipients the caller chose (service.notify_users):
     keyless, no outbox. Commits only when there is a row to write."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     unique: dict[int, User] = {}
     for user in users:
         unique.setdefault(user.id, user)

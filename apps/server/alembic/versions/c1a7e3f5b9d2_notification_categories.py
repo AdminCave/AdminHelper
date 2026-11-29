@@ -23,16 +23,16 @@ no filter.
 """
 
 import json
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c1a7e3f5b9d2"
-down_revision: Union[str, Sequence[str], None] = "b4d6f8a0c2e1"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b4d6f8a0c2e1"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def _rewrite_subscriptions(mapping: dict[str, list[str]]) -> None:

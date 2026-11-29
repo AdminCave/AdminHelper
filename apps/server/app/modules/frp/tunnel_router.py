@@ -309,11 +309,15 @@ def update_tunnel(
     old_shape = (tunnel.tunnel_type, tunnel.protocol)
     ends_stcp = (data.tunnel_type if "tunnel_type" in sent else tunnel.tunnel_type) == "stcp"
 
-    if ends_stcp and "visitor_port" in sent and data.visitor_port:
-        if _port_taken(db, data.visitor_port, tunnel_id):
-            raise HTTPException(
-                status_code=409, detail=f"Visitor-Port {data.visitor_port} ist bereits belegt"
-            )
+    if (
+        ends_stcp
+        and "visitor_port" in sent
+        and data.visitor_port
+        and _port_taken(db, data.visitor_port, tunnel_id)
+    ):
+        raise HTTPException(
+            status_code=409, detail=f"Visitor-Port {data.visitor_port} ist bereits belegt"
+        )
 
     for field in [
         "tunnel_type",

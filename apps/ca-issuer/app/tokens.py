@@ -80,7 +80,7 @@ class RenewalRefused(Exception):
 
 
 def _now_naive() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 def legacy_admitted(
@@ -192,7 +192,7 @@ class InMemoryTokenStore:
     ) -> None:
         self._tokens[token] = _Entry(
             grant=grant,
-            expires_at=datetime.datetime.now(datetime.timezone.utc) + ttl,
+            expires_at=datetime.datetime.now(datetime.UTC) + ttl,
             minted_at=_now_naive(),
         )
 
@@ -205,7 +205,7 @@ class InMemoryTokenStore:
             entry = self._tokens.pop(token, None)  # atomic one-time consume; also frees the entry
         if entry is None:
             return None
-        if datetime.datetime.now(datetime.timezone.utc) >= entry.expires_at:
+        if datetime.datetime.now(datetime.UTC) >= entry.expires_at:
             return None
         return entry.grant
 
@@ -214,7 +214,7 @@ class InMemoryTokenStore:
     ) -> dict[str, str] | None:
         with self._lock:
             entry = self._tokens.pop(token, None)
-        if entry is None or datetime.datetime.now(datetime.timezone.utc) >= entry.expires_at:
+        if entry is None or datetime.datetime.now(datetime.UTC) >= entry.expires_at:
             return None
         grant = entry.grant
         with self._lock:

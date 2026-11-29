@@ -47,7 +47,7 @@ def read_lock(text: str) -> dict[str, str]:
     pins: dict[str, str] = {}
     for n, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if not line or line.startswith("#") or line.startswith("--hash"):
+        if not line or line.startswith(("#", "--hash")):
             continue
         m = _PIN.match(line)
         if not m:

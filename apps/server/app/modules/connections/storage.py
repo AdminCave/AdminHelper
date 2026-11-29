@@ -51,9 +51,9 @@ def save_connections(connections: list[dict[str, Any]]) -> None:
         existing = {c.id: c for c in db.query(Connection).all()}
 
         # Delete: IDs no longer in the new list
-        for eid in existing:
+        for eid, conn in existing.items():
             if eid not in incoming_ids:
-                db.delete(existing[eid])
+                db.delete(conn)
 
         # Upsert: update or insert
         for data in connections:

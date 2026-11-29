@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.jobstores.base import JobLookupError
@@ -72,8 +72,8 @@ def _parse_trigger(interval: str, *, random_phase: bool = False, last_run: datet
         )
     period = _INTERVAL_MAP[interval]
     if last_run is not None:
-        now = datetime.now(timezone.utc)
-        due = last_run.replace(tzinfo=timezone.utc) + timedelta(**period)
+        now = datetime.now(UTC)
+        due = last_run.replace(tzinfo=UTC) + timedelta(**period)
         if due <= now:
             # After a long stop every overdue check would fire at the same moment; a run
             # that waits in the pool past misfire_grace_time is dropped, and the next one
@@ -86,7 +86,7 @@ def _parse_trigger(interval: str, *, random_phase: bool = False, last_run: datet
     # fire at once, and app.central.limits would skip most of them. APScheduler's
     # jitter moves every single run, so two runs of a mail check could come closer
     # than the mail spacing; a random phase spreads the checks and keeps each period.
-    start = datetime.now(timezone.utc) + timedelta(**period) * random.random()
+    start = datetime.now(UTC) + timedelta(**period) * random.random()
     return IntervalTrigger(**period, start_date=start)
 
 
@@ -233,7 +233,7 @@ def schedule_alert_log_cleanup(hours: int = 24) -> None:
         trigger=IntervalTrigger(hours=hours),
         id=_ALERT_LOG_CLEANUP_JOB_ID,
         replace_existing=True,
-        next_run_time=datetime.now(timezone.utc),
+        next_run_time=datetime.now(UTC),
     )
 
 
@@ -323,7 +323,7 @@ def schedule_history_cleanup(hours: int = 24) -> None:
         trigger=IntervalTrigger(hours=hours),
         id=_HISTORY_CLEANUP_JOB_ID,
         replace_existing=True,
-        next_run_time=datetime.now(timezone.utc),
+        next_run_time=datetime.now(UTC),
     )
 
 

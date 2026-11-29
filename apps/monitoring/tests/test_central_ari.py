@@ -8,7 +8,7 @@ The CA is a stand-in for fetch.get; the HTTPS path itself is test_central_fetch.
 """
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography import x509
@@ -19,7 +19,7 @@ from cryptography.x509.oid import NameOID
 from app.central import ari, fetch
 from app.central.fetch import FetchError, HttpAnswer
 
-NOW = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 3, 1, 12, tzinfo=UTC)
 DIRECTORY = "https://acme-v02.api.letsencrypt.org/directory"
 RENEWAL = "https://acme-v02.api.letsencrypt.org/acme/renewal-info"
 KEY = ec.generate_private_key(ec.SECP256R1())

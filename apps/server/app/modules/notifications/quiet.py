@@ -12,7 +12,7 @@ the hour the autumn change repeats is the pass still ahead of now. A window whos
 equals its end is empty.
 """
 
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.modules.notifications.models import NotificationSettings
@@ -24,11 +24,11 @@ _MONDAY = 0
 def zone(settings: NotificationSettings | None) -> ZoneInfo | timezone:
     name = settings.timezone if settings is not None else None
     if not name:
-        return timezone.utc
+        return UTC
     try:
         return ZoneInfo(name)
     except (ZoneInfoNotFoundError, ValueError):
-        return timezone.utc
+        return UTC
 
 
 def _hhmm(value: str) -> time:
@@ -37,14 +37,14 @@ def _hhmm(value: str) -> time:
 
 
 def _at(day: date, at: time, tz: ZoneInfo | timezone) -> datetime:
-    return datetime.combine(day, at, tzinfo=tz).astimezone(timezone.utc)
+    return datetime.combine(day, at, tzinfo=tz).astimezone(UTC)
 
 
 def _end_after(day: date, at: time, tz: ZoneInfo | timezone, now: datetime) -> datetime | None:
     # In the repeated autumn hour the first pass (fold=0) can lie behind now: 02:10 CET on
     # the second pass with an end of 02:30 means the 02:30 of the second pass.
     for fold in (0, 1):
-        end = datetime.combine(day, at, tzinfo=tz).replace(fold=fold).astimezone(timezone.utc)
+        end = datetime.combine(day, at, tzinfo=tz).replace(fold=fold).astimezone(UTC)
         if end > now:
             return end
     return None

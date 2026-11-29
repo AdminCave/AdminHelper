@@ -7,7 +7,7 @@
 for, as in Vixie cron (entry.c). APScheduler 3.x counts from Monday in from_crontab, so
 "1-5" used to run Tuesday to Saturday."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -15,7 +15,7 @@ from app.modules.hooks.scheduler import _parse_trigger
 
 # A Friday. Two weeks of fire times cover every weekday a trigger runs on, in the
 # trigger's own time zone.
-START = datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc)
+START = datetime(2026, 10, 9, 12, 0, tzinfo=UTC)
 
 
 def _weekdays(expr: str) -> set[str]:

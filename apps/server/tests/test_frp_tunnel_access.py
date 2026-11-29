@@ -238,12 +238,14 @@ def test_mapping_fields_match_the_desktop_tunnel_mapping():
     # out that the struct requires fails it for every non-admin.
     src = _TUNNEL_RS.read_text(encoding="utf-8")
     m = re.search(
-        r'#\[serde\(rename_all = "camelCase"\)\]\s*pub struct TunnelMapping \{(.*?)\n\}', src, re.S
+        r'#\[serde\(rename_all = "camelCase"\)\]\s*pub struct TunnelMapping \{(.*?)\n\}',
+        src,
+        re.DOTALL,
     )
     assert m, f"camelCase struct TunnelMapping not found in {_TUNNEL_RS}"
     body = m.group(1)
     # A per-field serde attribute would change the wire name this test derives.
     assert "#[serde" not in body
-    rust_fields = {_camel(f) for f in re.findall(r"^\s*pub (\w+):", body, re.M)}
+    rust_fields = {_camel(f) for f in re.findall(r"^\s*pub (\w+):", body, re.MULTILINE)}
     assert "localPort" in rust_fields
     assert rust_fields == set(tunnel_router._MAPPING_FIELDS)

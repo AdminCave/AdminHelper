@@ -20,10 +20,9 @@ import httpx
 import pytest
 from sqlalchemy.orm import sessionmaker
 
-import app.core.events as events
 import app.main as m
 from app.core import config as app_config
-from app.core import database
+from app.core import database, events
 from app.modules.frp import docker_manager, policy
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.proxy_key import proxy_key, proxy_key_hash

@@ -55,7 +55,7 @@ _SUPERVISOR = "apps/frps/frps-supervisor.sh"
 _GHCR = re.compile(r"ghcr\.io/admincave/adminhelper/([a-z-]+):")
 # snowdreamtech tags newer releases only as <version>-alpine or <version>-debian (no plain 0.72.0).
 _FRPS_BASE = re.compile(
-    r"^FROM (snowdreamtech/frps:(\d+\.\d+\.\d+)(?:-alpine)?@sha256:[0-9a-f]{64})$", re.M
+    r"^FROM (snowdreamtech/frps:(\d+\.\d+\.\d+)(?:-alpine)?@sha256:[0-9a-f]{64})$", re.MULTILINE
 )
 # What the lockstep step of frp-consistency reads.
 _PINNED = (
@@ -168,7 +168,7 @@ def test_ci_builds_every_image_docker_yml_publishes_frps_among_them():
 def _pin_pairs() -> list[tuple[str, str]]:
     """The (env key, image) pairs image-pins.sh resolves and writes into IMAGES."""
     script = (_ROOT / "scripts" / "release" / "image-pins.sh").read_text(encoding="utf-8")
-    loop = re.search(r"^for pair in ([A-Z_a-z: \\\n-]+?); do$", script, re.M)
+    loop = re.search(r"^for pair in ([A-Z_a-z: \\\n-]+?); do$", script, re.MULTILINE)
     assert loop, "image-pins.sh: no `for pair in ...; do` loop"
     return [tuple(pair.split(":")) for pair in loop[1].replace("\\", " ").split()]
 
@@ -506,7 +506,7 @@ def _gateway_base() -> str:
     """The base image of the gateway, the first FROM of its Dockerfile, as the tests that run
     the gateway image look it up."""
     dockerfile = (_ROOT / _GATEWAY_DOCKERFILE).read_text(encoding="utf-8")
-    base = re.search(r"^FROM (\S+)$", dockerfile, re.M)
+    base = re.search(r"^FROM (\S+)$", dockerfile, re.MULTILINE)
     assert base, f"{_GATEWAY_DOCKERFILE}: FROM <image>"
     return base[1]
 

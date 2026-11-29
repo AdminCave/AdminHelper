@@ -178,6 +178,12 @@ ruff check apps/server apps/monitoring apps/ca-issuer scripts    # Lint (--fix b
 ruff format apps/server apps/monitoring apps/ca-issuer scripts   # Formatieren
 ```
 
+Regelsatz ist ruffs Standard (seit 0.16, mit 0.17.4 rund 400 Regeln) ohne eigenes `select`;
+`ruff.toml` schaltet nur sechs Regeln ab (`UP031`, `PLW1510`, `BLE001`, `ISC004`,
+`RUF012`, `TRY004`), je mit Grund daneben, und erlaubt `fastapi.Depends` und die
+Scope-Prüfer als Default-Argument (`lint.flake8-bugbear.extend-immutable-calls`, B008).
+Eine neue Regel stellt man dort ab, nicht per `per-file-ignores`.
+
 `scripts/tests/run.sh` lintet dieselben Pfade — die drei Komponenten im Schritt
 `ruff`, ganz `scripts/` im Schritt `ruff-vm` (Key `scripts`; die Id stammt aus der
 Zeit, als er nur `scripts/vm` abdeckte) — und findet ruff auch dann, wenn es nicht

@@ -38,14 +38,14 @@ from app.modules.servers.schemas import ServerCreate, ServerUpdate
 
 
 def _tunnel(**over):
-    base = dict(
-        server_id="s",
-        frp_config_id="c",
-        name="ok-name",
-        tunnel_type="stcp",
-        protocol="ssh",
-        local_port=22,
-    )
+    base = {
+        "server_id": "s",
+        "frp_config_id": "c",
+        "name": "ok-name",
+        "tunnel_type": "stcp",
+        "protocol": "ssh",
+        "local_port": 22,
+    }
     base.update(over)
     return FrpTunnelCreate(**base)
 
@@ -313,7 +313,7 @@ INT_COLUMN_MIN = -2147483648
 
 
 def _config(**over):
-    base = dict(name="c", server_addr="frps.example")
+    base = {"name": "c", "server_addr": "frps.example"}
     base.update(over)
     return FrpServerConfigCreate(**base)
 
@@ -878,13 +878,13 @@ _DASH_PASSWORD = "stored-dash-" + "y" * 16
 
 def _legacy_row(**over):
     """A FrpServerConfig as the DB may still hold it — the schema never saw it."""
-    base = dict(
-        id="legacy",
-        name="legacy",
-        server_addr="frps.example.net",
-        bind_port=7000,
-        auth_token=_TOKEN,
-    )
+    base = {
+        "id": "legacy",
+        "name": "legacy",
+        "server_addr": "frps.example.net",
+        "bind_port": 7000,
+        "auth_token": _TOKEN,
+    }
     base.update(over)
     return FrpServerConfig(**base)
 
@@ -981,19 +981,19 @@ _PLUGIN_SECRET = "p" * 32
 
 def _stored_tunnel(**over):
     """A FrpTunnel as the DB may still hold it — the schema never saw its extra_config."""
-    base = dict(
-        id="t-n",
-        server_id="srv1",
-        frp_config_id="legacy",
-        name="n-ssh",
-        tunnel_type="stcp",
-        protocol="ssh",
-        local_ip="127.0.0.1",
-        local_port=22,
-        secret_key="n" * 32,
-        visitor_port=6001,
-        enabled=True,
-    )
+    base = {
+        "id": "t-n",
+        "server_id": "srv1",
+        "frp_config_id": "legacy",
+        "name": "n-ssh",
+        "tunnel_type": "stcp",
+        "protocol": "ssh",
+        "local_ip": "127.0.0.1",
+        "local_port": 22,
+        "secret_key": "n" * 32,
+        "visitor_port": 6001,
+        "enabled": True,
+    }
     base.update(over)
     return FrpTunnel(**base)
 

@@ -30,7 +30,7 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple, TypeVar
+from typing import NamedTuple
 
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
@@ -38,8 +38,6 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from app import pki, root_rollover, rotation
-
-_T = TypeVar("_T")
 
 logger = logging.getLogger("ca-issuer.storage")
 
@@ -77,9 +75,7 @@ def _leaf_needs_remint(fullchain_path: Path, fraction: float = LEAF_REMINT_FRACT
     total = (leaf.not_valid_after_utc - leaf.not_valid_before_utc).total_seconds()
     if total <= 0:
         return True
-    elapsed = (
-        datetime.datetime.now(datetime.timezone.utc) - leaf.not_valid_before_utc
-    ).total_seconds()
+    elapsed = (datetime.datetime.now(datetime.UTC) - leaf.not_valid_before_utc).total_seconds()
     return elapsed >= total * fraction
 
 
@@ -367,7 +363,7 @@ def _write_atomic(path: Path, data: bytes) -> None:
         raise
 
 
-def _read_pem(path: Path, load: Callable[[bytes], _T], what: str, scope: str = "") -> _T:
+def _read_pem[T](path: Path, load: Callable[[bytes], T], what: str, scope: str = "") -> T:
     try:
         return load(path.read_bytes())
     # TypeError: an encrypted key; UnsupportedAlgorithm: a curve or key type cryptography lacks.

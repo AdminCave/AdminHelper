@@ -55,9 +55,12 @@ def _imports_a_pipeline_helper(source: str) -> bool:
     except SyntaxError:
         return False
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module == "app.check_engine":
-            if any(alias.name in _PIPELINE_NAMES for alias in node.names):
-                return True
+        if (
+            isinstance(node, ast.ImportFrom)
+            and node.module == "app.check_engine"
+            and any(alias.name in _PIPELINE_NAMES for alias in node.names)
+        ):
+            return True
     return False
 
 
@@ -106,7 +109,7 @@ def test_alert_dispatch_is_defined_once():
     definitions = [
         str(path.relative_to(_APP.parent))
         for path, source in _app_sources().items()
-        if re.search(r"^def dispatch_alert_bg\(", source, re.M)
+        if re.search(r"^def dispatch_alert_bg\(", source, re.MULTILINE)
     ]
     assert definitions == ["app/check_engine.py"], (
         f"dispatch_alert_bg must exist exactly once, found in: {definitions}"

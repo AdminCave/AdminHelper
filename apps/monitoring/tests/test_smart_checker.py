@@ -10,7 +10,7 @@ temperature threshold depends on the disk kind, and an ignored device is
 skipped. (ATA/SATA disks only, to stay clear of the NVMe-spare specifics.)"""
 
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.orm import sessionmaker
@@ -31,7 +31,7 @@ CHECKER = SmartHealthChecker()
 @pytest.fixture(autouse=True)
 def _fixed_clock(monkeypatch):
     # read_at is the evaluation time: two evaluations compared here read at the same moment.
-    monkeypatch.setattr(smart, "_now", lambda: datetime(2026, 11, 19, 4, 0, 0, tzinfo=timezone.utc))
+    monkeypatch.setattr(smart, "_now", lambda: datetime(2026, 11, 19, 4, 0, 0, tzinfo=UTC))
 
 
 def _disk(**kw):
@@ -607,7 +607,7 @@ def test_a_sleeping_disk_without_a_last_state_is_ok_not_unreadable():
 
 def test_a_disk_asleep_twice_keeps_the_first_read(monkeypatch):
     _, _, first = CHECKER.evaluate({}, _report(_disk(smart_passed=False)))
-    monkeypatch.setattr(smart, "_now", lambda: datetime(2026, 11, 19, 5, 0, 0, tzinfo=timezone.utc))
+    monkeypatch.setattr(smart, "_now", lambda: datetime(2026, 11, 19, 5, 0, 0, tzinfo=UTC))
     _, _, second = CHECKER.evaluate({}, _report(_asleep()), first["_details"])
     status, _, third = CHECKER.evaluate({}, _report(_asleep()), second["_details"])
     assert status == "critical"

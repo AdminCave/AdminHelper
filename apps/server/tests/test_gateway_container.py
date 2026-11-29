@@ -42,7 +42,7 @@ import subprocess
 import time
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -246,7 +246,7 @@ def _tls_material(directory: Path) -> None:
     fullchain of :8444."""
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "gateway test")])
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()
         .subject_name(name)
@@ -287,7 +287,7 @@ def gateway_setup(tmp_path_factory):
     it, the volume of TLS material and the package repo (the probe and a large file); removes
     them again. Skips when Docker or the pinned base image is not at hand."""
     dockerfile = (_GATEWAY_DIR / "Dockerfile").read_text()
-    base = re.search(r"^FROM (\S+)$", dockerfile, re.M)
+    base = re.search(r"^FROM (\S+)$", dockerfile, re.MULTILINE)
     assert base, dockerfile
     docker = shutil.which("docker")
     if docker is None:
@@ -615,17 +615,19 @@ def test_on_the_repo_plane_a_connection_without_a_request_is_closed_within_15_se
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        with socket.create_connection((box.address(), 8445), timeout=WAIT) as raw:
-            with context.wrap_socket(raw) as tls:
-                opened = time.monotonic()
-                tls.settimeout(IDLE_LIMIT + 5)
-                try:
-                    closed = tls.recv(1) == b""
-                except TimeoutError:
-                    closed = False
-                except (ssl.SSLEOFError, ConnectionResetError):
-                    closed = True
-                elapsed = time.monotonic() - opened
+        with (
+            socket.create_connection((box.address(), 8445), timeout=WAIT) as raw,
+            context.wrap_socket(raw) as tls,
+        ):
+            opened = time.monotonic()
+            tls.settimeout(IDLE_LIMIT + 5)
+            try:
+                closed = tls.recv(1) == b""
+            except TimeoutError:
+                closed = False
+            except (ssl.SSLEOFError, ConnectionResetError):
+                closed = True
+            elapsed = time.monotonic() - opened
         assert closed and elapsed <= IDLE_LIMIT, elapsed
 
 

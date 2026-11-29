@@ -18,7 +18,7 @@ from __future__ import annotations
 import ipaddress
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import dns.exception
 import dns.flags
@@ -130,7 +130,7 @@ def probe(
     resolvers: tuple[str, ...] | None = None,
 ) -> SensorResult:
     """The verdict on `host`, which the rule found public; `prev` holds the previous details."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     prev = prev or {}
     resolvers = resolvers or config.PUBLIC_RESOLVERS
     findings: list[tuple[str, str]] = []
@@ -507,7 +507,7 @@ def _names(servers: list[dict]) -> str:
 
 
 def _from_epoch(seconds: int) -> datetime:
-    return datetime.fromtimestamp(seconds, timezone.utc)
+    return datetime.fromtimestamp(seconds, UTC)
 
 
 def _parse_time(value: object) -> datetime | None:
@@ -515,6 +515,6 @@ def _parse_time(value: object) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(value)
-        return parsed.astimezone(timezone.utc) if parsed.tzinfo is not None else None
+        return parsed.astimezone(UTC) if parsed.tzinfo is not None else None
     except (ValueError, OverflowError):
         return None

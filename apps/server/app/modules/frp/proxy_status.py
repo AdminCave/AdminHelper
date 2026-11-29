@@ -28,7 +28,7 @@ import json
 import logging
 import os
 import stat
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from app.modules.frp.supervisor_status import STALE_AFTER
@@ -67,7 +67,7 @@ def read_proxy_list(
     except (OSError, _Invalid) as exc:
         logger.debug("frps proxy list %s unreadable: %s", path.name, exc)
         return None
-    if (now or datetime.now(timezone.utc)) - mtime > STALE_AFTER:
+    if (now or datetime.now(UTC)) - mtime > STALE_AFTER:
         logger.debug("frps proxy list %s stale", path.name)
         return None
     try:
@@ -91,7 +91,7 @@ def _read_bounded(path: Path) -> tuple[bytes, datetime]:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             raise _Invalid("not a regular file")
-        f = open(fd, "rb")
+        f = open(fd, "rb")  # noqa: SIM115
     except BaseException:
         os.close(fd)
         raise
@@ -99,7 +99,7 @@ def _read_bounded(path: Path) -> tuple[bytes, datetime]:
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise _Invalid(f"larger than {MAX_BYTES} bytes")
-    return data, datetime.fromtimestamp(st.st_mtime, timezone.utc)
+    return data, datetime.fromtimestamp(st.st_mtime, UTC)
 
 
 def _object(pairs: list[tuple[str, object]]) -> dict:

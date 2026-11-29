@@ -8,7 +8,7 @@ First `diagnose.explain` on its own, then through the dispatcher with a stand-in
 """
 
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -24,7 +24,7 @@ from app.core.time import utcnow_naive
 
 NOW = datetime(2026, 11, 12, 10, 0, 0)  # naive UTC, like MonitorState.last_check
 DELIVERED = "2026-12-01T00:00:00Z"
-DELIVERED_TS = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
+DELIVERED_TS = datetime(2026, 12, 1, tzinfo=UTC).timestamp()
 HOST = "www.example.test"
 ADDRESSES = ("192.0.2.10", "2001:db8::10")
 
@@ -168,7 +168,7 @@ def _certfile_from_the_probe(fields):
         "timestamp": "2026-11-12T10:00:00Z",
         "probes": {
             "p-1": {
-                "ts": int(NOW.replace(tzinfo=timezone.utc).timestamp()),
+                "ts": int(NOW.replace(tzinfo=UTC).timestamp()),
                 "status": "ok",
                 "values": {"not_after": int(DELIVERED_TS) + 86400 * 60, "days_left": 79},
                 "error": "",
@@ -385,7 +385,7 @@ def test_a_registry_sensor_gets_no_diagnosis(world):
 
 
 def test_an_unknown_sensor_with_a_partner_stays_unknown(world):
-    status, message, result = _run(_fresh(status="ok"), config={"sensor": ["tls"], "host": HOST})
+    status, _message, result = _run(_fresh(status="ok"), config={"sensor": ["tls"], "host": HOST})
     assert status == "unknown" and result is None
 
 

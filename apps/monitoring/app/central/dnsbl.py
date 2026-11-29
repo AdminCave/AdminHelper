@@ -25,7 +25,7 @@ from __future__ import annotations
 import ipaddress
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import dns.exception
 import dns.name
@@ -140,7 +140,7 @@ def probe(
     resolvers: tuple[str, ...] | None = None,
 ) -> SensorResult:
     """Whether the IPv4 addresses of the MX hosts of `host` are on the chosen lists."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     domain = host.lower().rstrip(".")
     names, hints = _chosen(params)
     details: dict = {"domain": domain, "lists": names}

@@ -29,7 +29,7 @@ _UI_SECTION = (
     / "section"
     / "SecServices.svelte"
 )
-_LIST = re.compile(r"const UNIT_TYPES = \[(.*?)\]", re.S)
+_LIST = re.compile(r"const UNIT_TYPES = \[(.*?)\]", re.DOTALL)
 
 
 def test_ui_unit_types_match_checker():

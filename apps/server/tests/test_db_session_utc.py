@@ -51,7 +51,7 @@ def test_the_session_runs_in_utc_although_the_client_asks_for_berlin(berlin_clie
 
 
 def test_an_aware_value_lands_as_naive_utc(berlin_client):
-    noon = datetime.datetime(2026, 10, 7, 12, 0, tzinfo=datetime.timezone.utc)
+    noon = datetime.datetime(2026, 10, 7, 12, 0, tzinfo=datetime.UTC)
     with berlin_client.connect() as conn:
         conn.execute(text("CREATE TEMP TABLE tz_probe (ts timestamp)"))
         conn.execute(text("INSERT INTO tz_probe VALUES (:v)"), {"v": noon})

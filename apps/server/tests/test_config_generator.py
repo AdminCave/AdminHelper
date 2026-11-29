@@ -33,37 +33,37 @@ AGENT_FIXTURE = (
 
 def _make_config(**overrides):
     """Creates a FrpServerConfig-like object for tests."""
-    defaults = dict(
-        server_addr="frps.example.net",
-        bind_port=7000,
-        auth_token="secret-token",
-        vhost_https_port=None,
-        subdomain_host=None,
-        max_ports_per_client=None,
-        dashboard_port=None,
-        dashboard_user=None,
-        dashboard_password=None,
-        extra_config=None,
-    )
+    defaults = {
+        "server_addr": "frps.example.net",
+        "bind_port": 7000,
+        "auth_token": "secret-token",
+        "vhost_https_port": None,
+        "subdomain_host": None,
+        "max_ports_per_client": None,
+        "dashboard_port": None,
+        "dashboard_user": None,
+        "dashboard_password": None,
+        "extra_config": None,
+    }
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
 
 
 def _make_tunnel(**overrides):
     """Creates a FrpTunnel-like object for tests."""
-    defaults = dict(
-        name="srv1-ssh",
-        tunnel_type="stcp",
-        protocol="ssh",
-        local_ip="127.0.0.1",
-        local_port=22,
-        secret_key="tunnel-secret",
-        custom_domains=None,
-        visitor_port=6001,
-        enabled=True,
-        extra_config=None,
-        server_id="srv1",
-    )
+    defaults = {
+        "name": "srv1-ssh",
+        "tunnel_type": "stcp",
+        "protocol": "ssh",
+        "local_ip": "127.0.0.1",
+        "local_port": 22,
+        "secret_key": "tunnel-secret",
+        "custom_domains": None,
+        "visitor_port": 6001,
+        "enabled": True,
+        "extra_config": None,
+        "server_id": "srv1",
+    }
     defaults.update(overrides)
     # The generator knows a tunnel by its ID; a test that does not care names both alike.
     defaults.setdefault("id", defaults["name"])

@@ -59,12 +59,12 @@ def _assignee(db, server, username="ops"):
 
 
 def _escalating(db, user, **settings):
-    values = dict(
-        escalation_enabled=True,
-        escalation_minutes=10,
-        escalation_channel="ntfy",
-        ntfy_url=NTFY,
-    )
+    values = {
+        "escalation_enabled": True,
+        "escalation_minutes": 10,
+        "escalation_channel": "ntfy",
+        "ntfy_url": NTFY,
+    }
     values.update(settings)
     row = db.get(NotificationSettings, user.id)
     if row is None:

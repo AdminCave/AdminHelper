@@ -54,7 +54,7 @@ import sys
 import threading
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -179,7 +179,7 @@ def _key_pem(key: ec.EllipticCurvePrivateKey) -> bytes:
 
 
 def _cert_pem(key, name: str, issuer_key, issuer: str, *, days: tuple[int, int], ca: bool):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cert = (
         x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)]))
@@ -819,7 +819,7 @@ EXTRA = {
 
 def test_the_full_output_of_the_generator_is_accepted(box):
     toml = _toml(box.pki, **FULL, extra_config=json.dumps(EXTRA))
-    top_keys = re.search(r'^TOP_KEYS="([^"]*)"', SCRIPT.read_text(), re.M)
+    top_keys = re.search(r'^TOP_KEYS="([^"]*)"', SCRIPT.read_text(), re.MULTILINE)
     assert top_keys
     keys = [line.split(" = ")[0] for line in toml.split(TABLE)[0].splitlines() if line]
     assert sorted(keys) == sorted(top_keys[1].split())
@@ -2141,12 +2141,12 @@ def _fetch_user() -> tuple[str, int]:
     """Name and UID of the user the requests to the dashboard run as by default, as the image
     creates it."""
     default = re.search(
-        r'^FRPS_FETCH_USER="\$\{FRPS_FETCH_USER-(\S+)\}"$', SCRIPT.read_text(), re.M
+        r'^FRPS_FETCH_USER="\$\{FRPS_FETCH_USER-(\S+)\}"$', SCRIPT.read_text(), re.MULTILINE
     )
     assert default, "no default for FRPS_FETCH_USER"
     dockerfile = (FRPS_DIR / "Dockerfile").read_text()
     name = re.escape(default[1])
-    found = re.search(rf"\badduser\b.* -u (\d+) -G {name} {name}(?: |$)", dockerfile, re.M)
+    found = re.search(rf"\badduser\b.* -u (\d+) -G {name} {name}(?: |$)", dockerfile, re.MULTILINE)
     assert found, dockerfile
     return default[1], int(found[1])
 
@@ -2159,7 +2159,7 @@ def test_the_supervisor_asks_the_dashboard_as_a_user_of_its_own_the_image_create
 
 def _bases() -> list[str]:
     """The image of each FROM in the Dockerfile, without the name of its stage."""
-    bases = re.findall(r"^FROM (\S+)", (FRPS_DIR / "Dockerfile").read_text(), re.M)
+    bases = re.findall(r"^FROM (\S+)", (FRPS_DIR / "Dockerfile").read_text(), re.MULTILINE)
     assert bases, "no FROM in the frps Dockerfile"
     return bases
 
@@ -2168,8 +2168,8 @@ def _image() -> tuple[str, str, list[str]]:
     """Base image of the last stage, the script's place in the image and the entrypoint, as in
     the Dockerfile."""
     dockerfile = (FRPS_DIR / "Dockerfile").read_text()
-    target = re.search(r"^COPY apps/frps/frps-supervisor\.sh (\S+)$", dockerfile, re.M)
-    entrypoint = re.search(r"^ENTRYPOINT (\[.*\])$", dockerfile, re.M)
+    target = re.search(r"^COPY apps/frps/frps-supervisor\.sh (\S+)$", dockerfile, re.MULTILINE)
+    entrypoint = re.search(r"^ENTRYPOINT (\[.*\])$", dockerfile, re.MULTILINE)
     assert target and entrypoint, dockerfile
     return _bases()[-1], target[1], json.loads(entrypoint[1])
 

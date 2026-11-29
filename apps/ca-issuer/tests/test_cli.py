@@ -398,7 +398,7 @@ def _start(engine, d: Path) -> None:
 
 
 def _naive(at: datetime.datetime) -> datetime.datetime:
-    return at.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return at.astimezone(datetime.UTC).replace(tzinfo=None)
 
 
 def _line(engine, subject: str, *, revoked: bool = False) -> str:
@@ -461,7 +461,7 @@ def _started_at(engine) -> datetime.datetime:
     c = db.infra_certificates.c
     with engine.connect() as conn:
         at = conn.execute(select(c.recorded_at).where(c.name == "root")).scalar_one()
-    return at.replace(tzinfo=datetime.timezone.utc)
+    return at.replace(tzinfo=datetime.UTC)
 
 
 def _switched(monkeypatch, d: Path, engine, **register) -> tuple:

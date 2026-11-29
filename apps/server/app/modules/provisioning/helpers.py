@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import base64
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from sqlalchemy.orm import Session
@@ -30,7 +30,7 @@ from app.modules.frp.config_generator import generate_frpc_toml
 logger = logging.getLogger("adminhelper.provisioning")
 
 
-def fetch_or_skip_monitor_key(server_id: str, timeout: float = 5.0) -> Optional[str]:
+def fetch_or_skip_monitor_key(server_id: str, timeout: float = 5.0) -> str | None:
     """Requests a new monitor agent key from the monitoring service.
 
     Note: creates a NEW key — if one already existed, it is invalidated
@@ -74,7 +74,7 @@ def fetch_or_skip_monitor_key(server_id: str, timeout: float = 5.0) -> Optional[
         return None
 
 
-def build_frp_bundle(server_id: str, db: Session) -> Optional[dict[str, Any]]:
+def build_frp_bundle(server_id: str, db: Session) -> dict[str, Any] | None:
     """Builds frpc.toml + PKI bundle for a server. Optional — if no FRP
     config exists, None is returned.
 

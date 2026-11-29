@@ -17,7 +17,7 @@ none, and the agent could not ask in its place either.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.central import diagnose, dnsbl, mail, maildns, rdap, resolve, tls
 from app.central import dns as dns_sensor
@@ -150,7 +150,7 @@ class CentralChecker:
                 return "critical", result.message, found, False
             message = f"{resolve.NOT_PUBLIC_MESSAGE} ({result.message})"
             return "unknown", message, _with(details, None, result.metrics), False
-        since = public_since or iso_utc(datetime.now(timezone.utc))
+        since = public_since or iso_utc(datetime.now(UTC))
         return result.status, result.message, _with(details, since, result.metrics), True
 
 

@@ -10,7 +10,7 @@ dnsbl.list_query. 198.51.100.0/24 stands for addresses that are not global.
 
 import ipaddress
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import get_args
 
@@ -26,7 +26,7 @@ from app.check_configs import DnsblList
 from app.core import config
 from app.core.time import iso_utc
 
-NOW = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 12, 12, tzinfo=UTC)
 R1, R2 = "192.0.2.53", "198.51.100.53"
 RESOLVERS = (R1, R2)
 D = "example.test"

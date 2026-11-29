@@ -15,7 +15,7 @@ import os
 import signal
 import subprocess
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -30,7 +30,7 @@ from app.modules.frp.supervisor_status import (
     read_supervisor_status,
 )
 
-NOW = datetime(2026, 5, 4, 12, 0, 30, tzinfo=timezone.utc)
+NOW = datetime(2026, 5, 4, 12, 0, 30, tzinfo=UTC)
 BOOT = "0123456789abcdef"
 
 
@@ -81,21 +81,21 @@ def test_a_valid_file_yields_its_state_reason_and_events(tmp_path):
     assert status == SupervisorStatus(
         state="running",
         reason="none",
-        since=datetime(2026, 5, 4, 11, 58, tzinfo=timezone.utc),
+        since=datetime(2026, 5, 4, 11, 58, tzinfo=UTC),
         stale=False,
         boot=BOOT,
         events=(
             SupervisorEvent(
                 seq=1,
                 event="started",
-                at=datetime(2026, 5, 4, 11, 50, tzinfo=timezone.utc),
+                at=datetime(2026, 5, 4, 11, 50, tzinfo=UTC),
                 reason="none",
                 token_changed=False,
             ),
             SupervisorEvent(
                 seq=2,
                 event="applied",
-                at=datetime(2026, 5, 4, 11, 58, tzinfo=timezone.utc),
+                at=datetime(2026, 5, 4, 11, 58, tzinfo=UTC),
                 reason="none",
                 token_changed=True,
             ),
@@ -398,7 +398,7 @@ def test_a_heartbeat_older_than_60_seconds_is_stale(tmp_path, age, stale):
 
 def test_without_now_the_clock_decides_staleness(tmp_path):
     path = tmp_path / "status.json"
-    fresh = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fresh = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     path.write_text(json.dumps(_doc(heartbeat=fresh)))
     assert read_supervisor_status(path).stale is False
     path.write_text(json.dumps(_doc(heartbeat="2020-01-01T00:00:00Z")))
@@ -426,7 +426,7 @@ def route(tmp_path, monkeypatch):
 
 
 def _fresh() -> str:
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def test_an_admin_sees_the_state_and_the_newest_event(test_client, admin_user, route, monkeypatch):

@@ -109,7 +109,7 @@ def test_a_row_keeps_the_start_that_first_recorded_its_certificate(
     # R-1021: rotate-root finish counts a device from the first start under the root on.
     pki_dir, gateway_dir, frps_dir = pki_tree
     engine = db_engine
-    first = datetime.datetime(2026, 3, 1, tzinfo=datetime.timezone.utc)
+    first = datetime.datetime(2026, 3, 1, tzinfo=datetime.UTC)
     later = first + datetime.timedelta(days=1)
     monkeypatch.setattr(pki, "_now", lambda: first)
     inventory.record(engine, inventory.collect(pki_dir, gateway_dir, frps_dir))

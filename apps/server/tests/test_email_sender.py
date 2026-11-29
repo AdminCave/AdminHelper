@@ -26,7 +26,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 import app.core.config as app_config
-import app.modules.notifications.sender as sender
+from app.modules.notifications import sender
 
 
 def _configure(monkeypatch, port):

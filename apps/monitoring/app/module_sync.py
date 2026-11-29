@@ -630,16 +630,19 @@ def _adopt(
             if by_key[row.module_check_key].instance not in (None, finding.instance_key):
                 kept.append(row)
                 continue  # the check names another instance now: stays as it is
-            if row.module_check_key in tagged and fitting is not None:
-                if row.module_check_key not in fitting:
-                    # The image moved to a tag the check does not fit (Wiki.js 2 -> 3). Deleted
-                    # without a tombstone, not switched off: a switched-off row looks like the
-                    # admin's own choice, and only a missing one is created again on the way back.
-                    if check_runs(db, row):
-                        result.disabled.append(row.id)
-                        actions.append(("remove", row.id, None, None))
-                    db.delete(row)
-                    continue
+            if (
+                row.module_check_key in tagged
+                and fitting is not None
+                and row.module_check_key not in fitting
+            ):
+                # The image moved to a tag the check does not fit (Wiki.js 2 -> 3). Deleted
+                # without a tombstone, not switched off: a switched-off row looks like the
+                # admin's own choice, and only a missing one is created again on the way back.
+                if check_runs(db, row):
+                    result.disabled.append(row.id)
+                    actions.append(("remove", row.id, None, None))
+                db.delete(row)
+                continue
             kept.append(row)
             if row.id in updatable:
                 key = row.module_check_key

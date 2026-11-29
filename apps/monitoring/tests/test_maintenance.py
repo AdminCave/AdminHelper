@@ -14,13 +14,13 @@ from app.models import MonitorMaintenance
 
 
 def once(start: datetime, end: datetime, **kw) -> MonitorMaintenance:
-    defaults = dict(id="w1", server_id=None, kind="once", enabled=True)
+    defaults = {"id": "w1", "server_id": None, "kind": "once", "enabled": True}
     defaults.update(kw)
     return MonitorMaintenance(starts_at=start, ends_at=end, **defaults)
 
 
 def weekly(weekdays: list[int], start_time: str, minutes: int, tz: str, **kw) -> MonitorMaintenance:
-    defaults = dict(id="w1", server_id=None, kind="weekly", enabled=True)
+    defaults = {"id": "w1", "server_id": None, "kind": "weekly", "enabled": True}
     defaults.update(kw)
     return MonitorMaintenance(
         weekdays=json.dumps(weekdays),

@@ -17,17 +17,17 @@ younger ones go out as usual. attempts stays as it is, and the bell feed
 (notification) is not touched.
 """
 
-from datetime import datetime, timedelta, timezone
-from typing import Sequence, Union
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c3e5a7b9d1f2"
-down_revision: Union[str, Sequence[str], None] = "3f9c2a7e5b1d"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "3f9c2a7e5b1d"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 _MAX_AGE = timedelta(days=7)
 
@@ -42,7 +42,7 @@ def upgrade() -> None:
     # An aware cutoff: created_at is TIMESTAMPTZ, and the migration's session runs
     # in the database's own zone (Europe/Berlin in the stack), which would read a
     # naive value as local time.
-    cutoff = datetime.now(timezone.utc) - _MAX_AGE
+    cutoff = datetime.now(UTC) - _MAX_AGE
     op.execute(
         outbox.update()
         .where(outbox.c.status == "pending", outbox.c.created_at < cutoff)

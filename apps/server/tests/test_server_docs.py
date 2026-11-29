@@ -51,9 +51,8 @@ def test_schema_stays_available_in_process_when_off(monkeypatch):
 
 def _run_lifespan(monkeypatch, key):
     # Same isolation as test_bootstrap's lifespan tests: no startup DB work, no Redis.
-    import app.core.events as events
     import app.main as m
-    from app.core import config
+    from app.core import config, events
     from app.modules.notifications import stream_hub
 
     async def _noop(*_a, **_k):

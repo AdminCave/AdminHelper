@@ -16,7 +16,7 @@ import threading
 from collections import Counter
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import wait as wait_futures
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import event
@@ -58,11 +58,7 @@ def _run_event(event_type: str, event_data: Any) -> None:
 
     db = SessionLocal()
     try:
-        hooks = (
-            db.query(Hook)
-            .filter(Hook.hook_type == "event", Hook.enabled == True)  # noqa: E712
-            .all()
-        )
+        hooks = db.query(Hook).filter(Hook.hook_type == "event", Hook.enabled.is_(True)).all()
         for hook in hooks:
             try:
                 # Parse inside the per-hook guard: a single hook row with invalid event_triggers
@@ -166,7 +162,7 @@ def _notify_dropped(total: int, types: str) -> None:
 
     db = SessionLocal()
     try:
-        since = datetime.now(timezone.utc) - DROP_NOTICE_EVERY
+        since = datetime.now(UTC) - DROP_NOTICE_EVERY
         recent = (
             db.query(Notification.id)
             .filter(Notification.event_type == DROPPED_EVENT, Notification.notified_at >= since)

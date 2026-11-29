@@ -374,7 +374,7 @@ def test_hold_keeps_the_reported_warning_not_a_muted_critical(scenario):
 
 
 def test_f7_unknown_flapping_produces_zero_notifications(scenario):
-    client, factory, dispatched = scenario
+    client, _factory, dispatched = scenario
     _push(client, cpu=5)
     for _ in range(3):
         _push(client)  # no resources block -> unknown
@@ -383,7 +383,7 @@ def test_f7_unknown_flapping_produces_zero_notifications(scenario):
 
 
 def test_f7_recovery_after_reported_problem_survives_unknown_phase(scenario):
-    client, factory, dispatched = scenario
+    client, _factory, dispatched = scenario
     _push(client, cpu=99)  # reported alert
     _push(client)  # unknown: silent
     _push(client, cpu=5)  # ok: exactly one recovery
