@@ -34,8 +34,10 @@ Review: approve (.ah-out/review/klein-nachlese-27/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_server_entrypoint.py
 Doku: keine (Testkonstante)
 
-### T4 — Agent: Kommentarbreite in store_windows.go (R-1863)  [ ]
+### T4 — Agent: Kommentarbreite in store_windows.go (R-1863)  [x]
 Komponente: agent · Dateien: apps/agent/internal/credentials/store_windows.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @4baf8de83 2026-11-29T19:43:27+01:00
+Review: approve (.ah-out/review/klein-nachlese-27/T4.verdict.json)
 Änderung: der Kommentar ueber `openWhenFree` wird auf hoechstens 100 Zeichen je Zeile umbrochen, Wortlaut bleibt.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Kommentar)
