@@ -581,6 +581,32 @@ def test_on_the_enrollment_plane_only_the_webhook_triggers_reach_the_server(gate
         assert got == dict.fromkeys(refused, "404"), box.logs()
 
 
+def test_on_the_enrollment_plane_only_the_literal_bootstrap_paths_reach_the_server(gateway_setup):
+    # R-1831: nginx picks the location by the normalized URI but forwards the request URI as
+    # sent, so a spelling that only normalizes to a bootstrap path stays on the gateway.
+    forwarded = [
+        "/api/servers/0b6f-4a_1/provision/activate",
+        "/api/hooks/trigger",
+        "/api/hooks/trigger?x=1",
+        "/api/hooks/trigger/some_To-ken9",
+        "/api/hooks/trigger/some-token?x=1",
+    ]
+    spellings = [
+        "/api/servers/x/..%2F..%2F..%2Fapi/hooks/trigger/some-token",
+        "/api/hooks/a/..%2F..%2F..%2Fapi/servers/s1/provision/activate",
+        "/api/hooks/./trigger",
+        "/api//hooks/trigger",
+        "/api/hooks/trigger/some%2Dtoken",
+        "/api/servers/s%31/provision/activate",
+    ]
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        got = {path: box.fetch(path, port=8444, method="POST") for path in forwarded}
+        assert got == dict.fromkeys(forwarded, "502"), box.logs()
+        got = {path: box.fetch(path, port=8444, method="POST") for path in spellings}
+        assert got == dict.fromkeys(spellings, "404"), box.logs()
+
+
 def test_on_the_repo_plane_one_address_gets_429_beyond_its_cap_while_its_downloads_go_on(
     gateway_setup,
 ):
