@@ -286,12 +286,27 @@ infra_marker() {  # infra_marker <logfile> [capstone] -> prints the line, or not
   local base='no warm box|warm pond not ready|FAIL server lease|strict-failed: no step ran|strict-failed: .*\(SKIP\)'
   base="$base"'|^vm\.py: (capacity|privilege)'
   local pat="$base"'|^vm\.py: (no ip|no ssh|timeout|sync failed|clone .*failed)'
-  # A full box (R-1284): docker and runc could not write, and every step after that
-  # failed for it. Anchored on the two writers: the bare words are in test
-  # fixtures (a PVE backup error, nginx's errno 28) that a failing test prints.
-  pat="$pat"'|^[[:space:]]*(OCI runtime [a-z]+ failed|Error response from daemon): .*[Nn]o space left on device'
   [ "${2:-}" = capstone ] && pat="$base"
-  grep -aE "$pat" "$1" 2>/dev/null | head -1 | sed 's/^[[:space:]]*//'
+  local line; line="$(grep -aE "$pat" "$1" 2>/dev/null | head -1)"
+  [ -n "$line" ] || [ "${2:-}" = capstone ] || line="$(full_box_line "$1")"
+  printf '%s' "$line" | sed 's/^[[:space:]]*//'
+}
+
+# A full box (R-1284): docker and runc could not write, and every step after that
+# failed for it. Anchored on the two writers: the bare words are in test
+# fixtures (a PVE backup error, nginx's errno 28) that a failing test prints.
+# run.sh passes a step's output through unfiltered, so a test can print the
+# writers' words too (R-1816): they count outside every step's "### " block (the
+# wrappers' own output) or in two blocks, as a full disk fails every later step.
+full_box_line() {  # full_box_line <logfile> -> prints the line, or nothing
+  awk -v re='^[[:space:]]*(OCI runtime [a-z]+ failed|Error response from daemon): .*[Nn]o space left on device' '
+    { l = $0; gsub(/\033\[[0-9;]*m/, "", l) }
+    l ~ /^### / { blk++; next }
+    l ~ re {
+      if (!blk) { print l; exit }
+      if (!(blk in seen)) { seen[blk] = 1; n++; if (n == 1) first = l }
+      if (n >= 2) { print first; exit }
+    }' "$1" 2>/dev/null
 }
 
 # last-all.json is written by run.sh ON THE BOX and pulled back by iter.sh.
@@ -888,13 +903,14 @@ settle_gui_box() {
 CANDIDATES=()
 # The first Node error code in a log: the signature R-1127 compares. Not the
 # marker: ten GUI specs broken by one dependency report ten different markers.
-# Only Node's own codes: an errno (ECONNREFUSED …) has too many unrelated causes
-# to stand for another step, and ERR_ASSERTION/ERR_TEST_FAILURE name any failed
-# test. A green `ok` line may quote a code it expected (ERR_CERT_REVOKED).
+# Only Node's network codes (undici's UND_ERR_*, sockets, TLS, HTTP): they point
+# at something outside the code. A generic one (ERR_MODULE_NOT_FOUND,
+# ERR_ASSERTION) names any broken step and would let one extern counter-check
+# hide a second regression (R-1816); an errno (ECONNREFUSED …) has too many
+# unrelated causes. A green `ok` line may quote a code it expected (ERR_TLS_CERT_ALTNAME_INVALID).
 error_code() {  # error_code <logfile>
   grep -av '^[[:space:]]*ok[[:space:]]' "$1" 2>/dev/null \
-    | grep -oE '\b(UND_ERR_[A-Z_]+|ERR_[A-Z][A-Z0-9_]+)\b' \
-    | grep -vxE 'ERR_(ASSERTION|TEST_FAILURE)' | head -1
+    | grep -oE '\b(UND_ERR_[A-Z_]+|ERR_(SOCKET|TLS|SSL|HTTP|HTTP2)_[A-Z0-9_]+)\b' | head -1
 }
 
 judge_candidates() {

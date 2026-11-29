@@ -729,12 +729,29 @@ out=$(bash "$HEAVY" all 2>&1); rc=$?
   || bad "errno: $(cat "$SHIM_STATE/w2.args" 2>/dev/null)"
 # A code quoted by a green line is no signature.
 two_candidates_case
-export SHIM_ITER_OUT="  ok   the replaced cert is refused (403 ERR_CERT_REVOKED)
+export SHIM_ITER_OUT="  ok   the wrong host name is refused (ERR_TLS_CERT_ALTNAME_INVALID)
   FAIL  spec"
 out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$(grep -c 'w2 warm shim' "$SHIM_STATE/w2.args" 2>/dev/null)" = 2 ] \
   && ok "a code only in an ok line -> still a second box each" \
   || bad "ok line: $(cat "$SHIM_STATE/w2.args" 2>/dev/null)"
+# A generic code names any broken step (R-1816): it stands for no other step.
+two_candidates_case
+export SHIM_ITER_OUT="  FAIL  spec
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/x/y.js'"
+out=$(bash "$HEAVY" all 2>&1); rc=$?
+[ "$(grep -c 'w2 warm shim' "$SHIM_STATE/w2.args" 2>/dev/null)" = 2 ] \
+  && ok "the same generic code (ERR_MODULE_NOT_FOUND) -> still a second box each" \
+  || bad "generic code: $(cat "$SHIM_STATE/w2.args" 2>/dev/null)"
+# A network code of Node stands for the other step as UND_ERR_* does.
+two_candidates_case
+export SHIM_ITER_OUT="  FAIL  spec
+Error: Hostname/IP does not match certificate's altnames [code: ERR_TLS_CERT_ALTNAME_INVALID]"
+out=$(bash "$HEAVY" all 2>&1); rc=$?
+[ "$(grep -c 'w2 warm shim' "$SHIM_STATE/w2.args" 2>/dev/null)" = 1 ] \
+  && history_of | grep -q ',all,scripts (hermetic),extern,' \
+  && ok "the same network code (ERR_TLS_*) -> extern, one second box" \
+  || bad "network code: $(cat "$SHIM_STATE/w2.args" 2>/dev/null) $(history_of)"
 
 # The second box is warmed from HEAD's bootstrap: a base whose
 # bootstrap_linux.sh differs ran on a box it was never built for (R-1126).
@@ -1941,7 +1958,7 @@ history_of | grep -q ',all,desktop_e2e_misc,unbestaetigt,' \
 mk_case
 artifact "ruff check:pass:3"
 artifact_for gui "desktop-e2e smoke:pass:7" "desktop_e2e_misc:strict-failed:0"
-export SHIM_ITER_RC_GUI=1
+export SHIM_ITER_SEQ_GUI="1 1 1 1"
 out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$rc" = 74 ] \
   && report_of | head -1 | grep -qxF 'UNVERIFIED (required step(s) could not run on the box (strict-failed): desktop_e2e_misc (gui))' \
@@ -1977,7 +1994,7 @@ h="$(report_of | head -1)"
 mk_case
 artifact "ruff check:pass:3"
 artifact_for gui "desktop_e2e_misc:fail:300"
-export SHIM_ITER_RC_GUI=1
+export SHIM_ITER_SEQ_GUI="1 1 1 1"
 export SHIM_ITER_OUT_GUI="OCI runtime exec failed: write /tmp/runc-process1: no space left on device
   FAIL  desktop_e2e_misc
   run.sh[all]: 0 passed, 1 failed, 0 skipped, 0 test-skips, 0 reruns"
@@ -1985,19 +2002,51 @@ out=$(bash "$HEAVY" all --no-second-vm 2>&1); rc=$?
 h="$(report_of | head -1)"
 [ "$rc" = 74 ] && grep -qF 'no space left on device (gui))' <<<"$h" \
   && ok "a full box (runc: no space left on device) -> UNVERIFIED, not FAIL" || bad "full box -> rc=$rc head '$h'"
+ESC=$'\033'  # run.sh's step header is bold: \033[1m### <step>\033[0m
 # Counter-check: the same words inside a test's own output (a fixture of a backup
 # error) are no full box; the red step stays FAIL.
 mk_case
 artifact "ruff check:pass:3"
 artifact_for gui "desktop_e2e_misc:fail:300"
 export SHIM_ITER_SEQ_GUI="1 1 1 1"
-export SHIM_ITER_OUT_GUI="    expected: ERROR: Backup of VM 102 failed - no space left on device
+export SHIM_ITER_OUT_GUI="${ESC}[1m### desktop_e2e_misc${ESC}[0m
+    expected: ERROR: Backup of VM 102 failed - no space left on device
   FAIL  desktop_e2e_misc
   run.sh[all]: 0 passed, 1 failed, 0 skipped, 0 test-skips, 0 reruns"
 out=$(bash "$HEAVY" all --no-second-vm 2>&1); rc=$?
 h="$(report_of | head -1)"
 [ "$rc" != 74 ] && [ "$rc" != 0 ] && grep -q '^FAIL' <<<"$h" \
   && ok "the words in a test fixture are no full box -> FAIL stays" || bad "fixture enospc -> rc=$rc head '$h'"
+# The writers' own words, printed by one test inside its step (R-1816): no full box
+# either, a full disk would fail the steps after it as well.
+mk_case
+artifact "ruff check:pass:3"
+artifact_for gui "desktop_e2e_misc:fail:300"
+export SHIM_ITER_SEQ_GUI="1 1 1 1"
+export SHIM_ITER_OUT_GUI="${ESC}[1m### desktop_e2e_misc${ESC}[0m
+Error response from daemon: failed to create task: no space left on device
+  FAIL  desktop_e2e_misc
+  run.sh[all]: 0 passed, 1 failed, 0 skipped, 0 test-skips, 0 reruns"
+out=$(bash "$HEAVY" all --no-second-vm 2>&1); rc=$?
+h="$(report_of | head -1)"
+[ "$rc" != 74 ] && [ "$rc" != 0 ] && grep -q '^FAIL' <<<"$h" \
+  && ok "a daemon ENOSPC line in one step only -> FAIL stays" || bad "one-step enospc -> rc=$rc head '$h'"
+# Counter-check: the same line in two steps is a full box.
+mk_case
+artifact "ruff check:pass:3"
+artifact_for gui "desktop_e2e_misc:fail:300" "desktop_e2e_tabs:fail:300"
+export SHIM_ITER_SEQ_GUI="1 1 1 1"
+export SHIM_ITER_OUT_GUI="${ESC}[1m### desktop_e2e_misc${ESC}[0m
+Error response from daemon: failed to create task: no space left on device
+  FAIL  desktop_e2e_misc
+${ESC}[1m### desktop_e2e_tabs${ESC}[0m
+Error response from daemon: failed to create task: no space left on device
+  FAIL  desktop_e2e_tabs
+  run.sh[all]: 0 passed, 2 failed, 0 skipped, 0 test-skips, 0 reruns"
+out=$(bash "$HEAVY" all --no-second-vm 2>&1); rc=$?
+h="$(report_of | head -1)"
+[ "$rc" = 74 ] && grep -qF 'no space left on device (gui))' <<<"$h" \
+  && ok "the daemon ENOSPC line in two steps -> UNVERIFIED" || bad "two-step enospc -> rc=$rc head '$h'"
 
 # ── 11d: no GUI box -> part gui runs after part rest, on the desktop box ─────
 # Kevin 2026-10-21: when warm.sh gui fails on its retry too, part gui runs after
@@ -2370,7 +2419,7 @@ mk_case
 artifact "ruff check:pass:3"
 printf 'desktop=3001\ngui=3002\n' > "$AH_VM_STATE_DIR/warm.env"
 artifact_for gui "desktop-e2e smoke:pass:7" "desktop_e2e_misc:strict-failed:0"
-export SHIM_ITER_RC_GUI=1
+export SHIM_ITER_SEQ_GUI="1 1 1 1"
 out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$rc" = 74 ] && [ ! -e "$SHIM_STATE/reap.args" ] \
   && report_of | grep -qF -- '- gui box 3002 kept for inspection (part gui: infra): python3 scripts/vm/vm.py ssh 3002 ' \
