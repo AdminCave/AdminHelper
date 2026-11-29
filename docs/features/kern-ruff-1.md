@@ -21,7 +21,7 @@ der Standard rund 400 Regeln; mit 0.17.4 treffen sie 1732 Stellen in 41 Regeln (
 ## Bewertung je Regel (Treffer 2026-11-29)
 Übernommen, sicherer Autofix: UP045 (341), UP017 (201), UP007 (144), FURB167 (57), PLR0402 (50), UP035 (49),
 RUF100 (25), UP041 (4), UP037 (3), PYI041, FURB188, PIE804, UP012, RET501, PLR1711 (je 1).
-Übernommen, von Hand: RUF059 (22), C408 (25), SIM102 (7), TRY004 (5), SIM117 (4), PIE810 (3), RUF015 (3), SIM401,
+Übernommen, von Hand: RUF059 (22), C408 (25), SIM102 (7), SIM117 (4), PIE810 (3), RUF015 (3), SIM401,
 SIM103, SIM115, S110 (je 2), B017, PLC0206, SIM223, FURB162, B023, RUF024, UP047, EXE001, C402 (je 1).
 B008 (305) übernommen mit `lint.flake8-bugbear.extend-immutable-calls` für `fastapi.Depends`,
 `fastapi.params.Depends`, `app.core.identity.require_scope` und `app.core.identity.require_scope_brief`: das ist das
@@ -35,12 +35,13 @@ Nicht übernommen (`ignore`, je mit Grund in `ruff.toml`):
   Fehler melden statt den Lauf zu beenden.
 - ISC004 (33): implizite String-Verkettung in Listen ist bei uns gewollter Zeilenumbruch langer Texte.
 - RUF012 (30): Klassen-Attribute in Pydantic- und SQLAlchemy-Modellen; die Frameworks kopieren die Defaults.
+- TRY004 (5): Pydantic-Validatoren müssen `ValueError` werfen; ein `TypeError` würde zum 500 statt zum 422.
 
 ## Prüfbefehl während des Baus
 Bis T5 gilt im Repo der alte Satz. Je Task ist der Pfad sauber unter dem Zielsatz:
 `ruff check --isolated --config "line-length=100" --config "target-version='py313'" --config
 "lint.isort.known-first-party=['app','ah_common']" --config "lint.flake8-bugbear.extend-immutable-calls=['fastapi.Depends','fastapi.params.Depends','app.core.identity.require_scope','app.core.identity.require_scope_brief']"
---extend-ignore UP031,PLW1510,BLE001,ISC004,RUF012 --exclude docs,data <pfad>`, danach `ruff format --check`.
+--extend-ignore UP031,PLW1510,BLE001,ISC004,RUF012,TRY004 --exclude docs,data <pfad>`, danach `ruff format --check`.
 
 ## Betroffene Komponenten & Dateien
 Python unter `apps/server` (mit `apps/pycommon`), `apps/monitoring`, `apps/ca-issuer`, `scripts` (ohne Harness), dazu

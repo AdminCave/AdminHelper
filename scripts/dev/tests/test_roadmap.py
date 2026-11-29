@@ -24,7 +24,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
-import roadmap  # noqa: E402  (the path has to exist before the import)
+import roadmap  # the path has to exist before the import
 
 TODAY = dt.date(2026, 9, 25)
 HEAD = "| ID | Klasse | Titel | Status | Quelle / Beweis | Ledger | Hängt ab von | PR | Ablauf | Kevin-min |"

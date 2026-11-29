@@ -356,11 +356,7 @@ def normalize(path):
                 else:
                     rows.append(line)
                 continue
-            if (
-                not line.strip()
-                or line.startswith("--")
-                or line.startswith(("\\restrict", "\\unrestrict"))
-            ):
+            if not line.strip() or line.startswith(("--", "\\restrict", "\\unrestrict")):
                 continue
             out.append(line)
             if line.startswith("COPY ") and line.endswith("FROM stdin;"):

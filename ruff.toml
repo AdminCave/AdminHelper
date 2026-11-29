@@ -20,10 +20,24 @@ target-version = "py313"
 extend-exclude = ["docs", "data"]
 
 [lint]
-# Pyflakes + pycodestyle-Kern plus Import-Sortierung. Ausdrücklich, nicht als
-# extend-select auf den Default: ruff 0.16 hat den Default von 59 auf 413 Regeln
-# erweitert (mit 0.17.4 hier 1317 Treffer); das ist der Default bis 0.15.
-select = ["E4", "E7", "E9", "F", "I"]
+# Ruffs Standardsatz (seit 0.16). Nicht übernommen, je mit Grund:
+ignore = [
+    "UP031",   # %-Formatierung ist in den Skripten durchgängiger Stil, ohne Fehlerschutz-Gewinn
+    "PLW1510", # subprocess.run ohne check= ist Absicht: die Aufrufer werten returncode aus
+    "BLE001",  # breite except Exception stehen an Grenzen, die einen Fehler melden statt abzubrechen
+    "ISC004",  # implizite String-Verkettung in Listen ist gewollter Zeilenumbruch langer Texte
+    "RUF012",  # Klassen-Attribute in Pydantic- und SQLAlchemy-Modellen; die Frameworks kopieren sie
+    "TRY004",  # Pydantic-Validatoren müssen ValueError werfen: ein TypeError wird ein 500 statt 422
+]
+
+[lint.flake8-bugbear]
+# Das FastAPI-Muster: Abhängigkeiten als Default-Argument.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.params.Depends",
+    "app.core.identity.require_scope",
+    "app.core.identity.require_scope_brief",
+]
 
 [lint.isort]
 known-first-party = ["app", "ah_common"]

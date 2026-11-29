@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-ruff-1 — ruff: die Standardregeln seit 0.16 übernehmen — Task-Ledger
-Status: aktiv · Branch: feature/kern-ruff-1 · Review: pro Task
+Status: bereit · Branch: feature/kern-ruff-1 · Review: pro Task
 Spec: docs/features/kern-ruff-1.md (Roadmap R-1189)
 Heavy: linux-full — Server, Monitoring und CA-Issuer geändert (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -50,9 +50,11 @@ Review: approve (.ah-out/review/kern-ruff-1/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (intern)
 
-### T5 — R-1189: ruff.toml auf den Standard, Doku  [ ]
-Komponente: scripts · Dateien: ruff.toml, DEVELOPMENT.md, scripts/tests/upgrade_exceptions.py, scripts/dev/tests/test_roadmap.py, scripts/vm/tests/conftest.py
-Änderung: `select` entfällt; `ignore` mit den fünf Regeln und je einem Grund, `lint.flake8-bugbear.extend-immutable-calls`; ohne T4 `per-file-ignores` für `scripts/dev/**` und `scripts/vm/**` mit den dort treffenden Regeln. PIE810 in `upgrade_exceptions.py`. `DEVELOPMENT.md` nennt den Regelsatz. `ruff check` über alle fünf Pfade ist sauber.
+### T5 — R-1189: ruff.toml auf den Standard, Doku  [x]
+Komponente: scripts · Dateien: ruff.toml, DEVELOPMENT.md, scripts/tests/upgrade_exceptions.py, scripts/dev/tests/test_roadmap.py, scripts/vm/tests/conftest.py, docs/features/kern-ruff-1.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @f52272054 2026-11-29T16:28:03+01:00
+Review: approve (.ah-out/review/kern-ruff-1/T5.verdict.json)
+Änderung: `select` entfällt; `ignore` mit den sechs Regeln und je einem Grund, `lint.flake8-bugbear.extend-immutable-calls`; ohne T4 `per-file-ignores` für `scripts/dev/**` und `scripts/vm/**` mit den dort treffenden Regeln. PIE810 in `upgrade_exceptions.py`. `DEVELOPMENT.md` nennt den Regelsatz. `ruff check` über alle fünf Pfade ist sauber.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: DEVELOPMENT.md
 Abhängt von: T1, T2, T3
