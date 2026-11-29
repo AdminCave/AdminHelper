@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"adminhelper-agent/internal/config"
+	"adminhelper-agent/internal/systemd"
 )
 
 // reloadTimeout bounds `frpc reload`: frpc answers on loopback at once, a hang counts as a failed
@@ -27,19 +28,10 @@ const reloadTimeout = 15 * time.Second
 // can shorten it.
 var systemctlTimeout = 15 * time.Second
 
-// systemctl runs one systemctl call under systemctlTimeout and ctx. A call that one of them ended
-// returns the context's error (context.DeadlineExceeded or context.Canceled): exec itself reports
-// it as the ExitError "signal: killed", which would pass a hung systemctl off as a failing one.
+// systemctl runs one systemctl call under systemctlTimeout and ctx (systemd.Run): a call that one
+// of them ended returns the context's error, a failed one carries the message of systemctl.
 func systemctl(ctx context.Context, args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, systemctlTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "systemctl", args...)
-	cmd.WaitDelay = 2 * time.Second
-	err := cmd.Run()
-	if err != nil && ctx.Err() != nil {
-		return ctx.Err()
-	}
-	return err
+	return systemd.Run(ctx, systemctlTimeout, args...)
 }
 
 // enableFrpcService enables and starts frpc via systemd. It leaves adminhelper-agent.timer alone:

@@ -50,9 +50,9 @@ func TestEnableTimerEnablesTheAgentTimer(t *testing.T) {
 // ends with context.DeadlineExceeded, not with the "signal: killed" of the kill.
 func TestEnableTimerTimesOut(t *testing.T) {
 	fakeSystemctl(t, "exec /bin/sleep 30")
-	old := timerTimeout
-	timerTimeout = 200 * time.Millisecond
-	t.Cleanup(func() { timerTimeout = old })
+	old := systemctlTimeout
+	systemctlTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { systemctlTimeout = old })
 
 	res := make(chan error, 1)
 	go func() { res <- EnableTimer() }()
@@ -63,6 +63,16 @@ func TestEnableTimerTimesOut(t *testing.T) {
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("EnableTimer did not return within 3s")
+	}
+}
+
+// R-0705: a setup whose timer systemd refuses says why, not only "exit status 1".
+func TestEnableTimerCarriesTheSystemctlMessage(t *testing.T) {
+	fakeSystemctl(t, `echo "Failed to enable unit: Unit file adminhelper-agent.timer is masked." >&2; exit 1`)
+
+	err := EnableTimer()
+	if err == nil || !strings.Contains(err.Error(), "adminhelper-agent.timer is masked.") {
+		t.Errorf("EnableTimer = %v, want the message of systemctl in the error", err)
 	}
 }
 

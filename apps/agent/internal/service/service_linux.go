@@ -10,32 +10,31 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"adminhelper-agent/internal/systemd"
 )
 
 const serviceName = "adminhelper-agent"
 
-// timerTimeout caps enabling the timer: a hung systemd or D-Bus would otherwise hold the setup
-// command for good. A var only so tests can shorten it.
-var timerTimeout = 30 * time.Second
+// systemctlTimeout caps every systemctl call of the setup: a hung systemd or D-Bus would otherwise
+// hold the setup command for good. A var only so tests can shorten it.
+var systemctlTimeout = 30 * time.Second
+
+// systemctl runs one systemctl call of the setup under systemctlTimeout (systemd.Run): a call the
+// cap ended returns context.DeadlineExceeded, not the "signal: killed" of the kill, and a failed one
+// carries the message of systemctl.
+func systemctl(args ...string) error {
+	return systemd.Run(context.Background(), systemctlTimeout, args...)
+}
 
 // EnableTimer enables and starts adminhelper-agent.timer. Only the setup calls it (provision,
 // monitor init, service install), never a run: beside a `run` without --once an enabled timer
-// would run each cycle twice (R-0641). A call that the cap ended returns
-// context.DeadlineExceeded, not the "signal: killed" of the kill.
+// would run each cycle twice (R-0641).
 func EnableTimer() error {
-	ctx, cancel := context.WithTimeout(context.Background(), timerTimeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "systemctl", "enable", "--now", serviceName+".timer")
-	cmd.WaitDelay = 2 * time.Second
-	err := cmd.Run()
-	if err != nil && ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	if err != nil {
+	if err := systemctl("enable", "--now", serviceName+".timer"); err != nil {
 		return fmt.Errorf("systemctl enable --now %s.timer: %w", serviceName, err)
 	}
 	return nil
@@ -94,7 +93,7 @@ WantedBy=timers.target
 		return fmt.Errorf("Timer-Unit schreiben: %w", err)
 	}
 
-	if err := exec.Command("systemctl", "daemon-reload").Run(); err != nil {
+	if err := systemctl("daemon-reload"); err != nil {
 		return fmt.Errorf("daemon-reload: %w", err)
 	}
 	if err := EnableTimer(); err != nil {
@@ -115,7 +114,7 @@ func Uninstall() error {
 		{"stop", serviceName + ".service"},
 		{"disable", serviceName + ".service"},
 	} {
-		if err := exec.Command("systemctl", args...).Run(); err != nil {
+		if err := systemctl(args...); err != nil {
 			fmt.Printf("WARNUNG: systemctl %s: %v\n", strings.Join(args, " "), err)
 		}
 	}
@@ -127,7 +126,7 @@ func Uninstall() error {
 		}
 	}
 
-	if err := exec.Command("systemctl", "daemon-reload").Run(); err != nil {
+	if err := systemctl("daemon-reload"); err != nil {
 		fmt.Printf("WARNUNG: systemctl daemon-reload: %v\n", err)
 	}
 	fmt.Println("Service deinstalliert.")
