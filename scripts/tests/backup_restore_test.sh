@@ -62,7 +62,7 @@ set -a
 # shellcheck disable=SC1091
 . "$E2E_WORK/.env" # POSTGRES_PASSWORD etc. for docker compose ${VAR} interpolation
 set +a
-mkdir -p "$E2E_WORK/bk"
+mkdir -m 700 "$E2E_WORK/bk" # restore.sh refuses a folder the group may write to (umask 002)
 if (cd "$E2E_REPO_ROOT" && ./scripts/backup.sh --output "$E2E_WORK/bk") >"$E2E_WORK/backup.log" 2>&1; then
     ok "backup.sh completed"
 else
@@ -172,7 +172,7 @@ in_inst() {
         ${DOCKER_HOST:+DOCKER_HOST="$DOCKER_HOST"} \
         ${DOCKER_CONTEXT:+DOCKER_CONTEXT="$DOCKER_CONTEXT"} "$@")
 }
-mkdir -p "$E2E_WORK/bk2"
+mkdir -m 700 "$E2E_WORK/bk2"
 in_inst ./scripts/backup.sh --output "$E2E_WORK/bk2" >"$E2E_WORK/backup2.log" 2>&1 \
     && ok "empty host: backup.sh from the install directory completed" \
     || { bad "empty host: backup.sh failed"; tail -15 "$E2E_WORK/backup2.log" >&2; }
