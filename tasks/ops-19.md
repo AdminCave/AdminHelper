@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/ops-19/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_env_parity.py
 Doku: → T6
 
-### T2 — install.sh und update.sh legen backups/pg an und ziehen alte Dumps um (R-1841)  [ ]
+### T2 — install.sh und update.sh legen backups/pg an und ziehen alte Dumps um (R-1841)  [x]
 Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh, scripts/tests/backup_restore_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @3b3017bc6 2026-11-29T20:05:07+01:00
+Review: approve (.ah-out/review/ops-19/T2.verdict.json)
 Änderung: Beide legen `backups/pg` (0700, uid postgres des Images) in einem Wegwerf-Container an, ohne Symlinks zu folgen. `update.sh` verschiebt `backups/*.dump` dorthin (ersetzt die chmod-Schleife von R-1761, owner-only bleibt). Scheitert es: Warnung, kein Abbruch. Tests: Ordner, Rechte, Umzug, Symlink nicht gefolgt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T6

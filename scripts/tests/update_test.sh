@@ -134,11 +134,13 @@ case "$*" in
   "compose rm -f -s postgres") [ -z "${AH_TEST_VOLS:-}" ] || rm -f "$AH_TEST_VOLS/.pg18-up"; exit 0 ;;
   "exec "*" psql "*) echo "${AH_TEST_PG_SIZE:-1000}"; exit 0 ;;
   "info -f "*) pwd; exit 0 ;;
-  # The owner-only pass over backups/*.dump: the stub runs the same find on the host
-  # directory the -v maps to /b (R-1761).
-  "run --rm --network none -v "*":/b --entrypoint find "*)
+  # backups/pg/ for pg-backup and the move of older dumps (R-1841): the stub runs the same
+  # script on the host directory the -v maps to /b, as this user instead of the ids the
+  # call names, which it logs with the mode.
+  "run --rm --network none -v "*":/b --entrypoint sh "*)
     [ -z "${AH_TEST_CHMOD_FAIL:-}" ] || exit 125
-    src=${6%:/b}; shift 10; exec find "$src" "$@" ;;
+    [ -z "${AH_TEST_PGDIR_LOG:-}" ] || printf '%s %s\n' "${14}" "${15}" >> "$AH_TEST_PGDIR_LOG"
+    exec sh -c "${11}" sh "${6%:/b}" "$(id -u):$(id -g)" "${15}" ;;
   "run --rm --network container:"*)
     [ "${AH_TEST_DUMP_FAIL:-}" != 1 ] || { echo "stub: pg_dumpall failed" >&2; exit 1; }
     printf '%s\n' '-- PostgreSQL database cluster dump' 'CREATE ROLE adminhelper;' \
@@ -556,32 +558,67 @@ left=$(cd "$INST/backups" && find . -maxdepth 1 -name 'runtime-prev-*' -printf '
   && grep -q 'runtime-prev-20990103T' <<<"$left" && grep -qE 'runtime-prev-20[0-8]' <<<"$left"; } \
   && ok "this run's snapshot stays even when older ones carry newer names" || bad "future-dated snapshots: rc=$rc $left"
 
-# Dumps an older pg-backup left readable beyond their owner become owner-only (R-1761);
-# a dump that is owner-only already stays as it is.
+# pg-backup writes only to backups/pg/ (R-1841): the update makes it owner-only for the
+# image's postgres and moves the dumps an older pg-backup left in backups/ there,
+# owner-only (R-1761). A dump whose name pg/ holds already stays where it is, owner-only.
 INST="$WORK/inst7d"; make_install 0.33.0 "$SRC_OLD" "$INST"
-mkdir -p "$INST/backups"
-: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"; chmod 644 "$INST/backups/adminhelper-2026-01-01_00-00.dump"
-: > "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump"; chmod 600 "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump"
-out=$(run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
-  && [ "$(stat -c %a "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump")" = 600 ]; } \
-  && ok "older dumps in backups/ become owner-only" \
-  || bad "dump modes: rc=$rc $(stat -c '%n %a' "$INST"/backups/*.dump | tr '\n' ' ')"
-# The owner-only pass that cannot run (no image, docker run fails) warns, the update goes on.
+mkdir -p "$INST/backups/pg"; B="$INST/backups"
+: > "$B/adminhelper-2026-01-01_00-00.dump"; chmod 644 "$B/adminhelper-2026-01-01_00-00.dump"
+: > "$B/adminhelper_monitor-2026-01-01_00-00.dump"; chmod 600 "$B/adminhelper_monitor-2026-01-01_00-00.dump"
+echo old > "$B/adminhelper-2026-01-02_00-00.dump"; chmod 644 "$B/adminhelper-2026-01-02_00-00.dump"
+echo new > "$B/pg/adminhelper-2026-01-02_00-00.dump"
+: > "$B/adminhelper-backup-20260101T000000Z.tar.gz"
+out=$(AH_TEST_PGDIR_LOG="$WORK/pgdir7d.log" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$B/pg")" = 700 ] \
+  && [ "$(stat -c %a "$B/pg/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
+  && [ "$(stat -c %a "$B/pg/adminhelper_monitor-2026-01-01_00-00.dump")" = 600 ] \
+  && [ ! -e "$B/adminhelper-2026-01-01_00-00.dump" ] && [ ! -e "$B/adminhelper_monitor-2026-01-01_00-00.dump" ] \
+  && [ "$(cat "$B/pg/adminhelper-2026-01-02_00-00.dump")" = new ] \
+  && [ "$(cat "$B/adminhelper-2026-01-02_00-00.dump")" = old ] \
+  && [ "$(stat -c %a "$B/adminhelper-2026-01-02_00-00.dump")" = 600 ] \
+  && [ -e "$B/adminhelper-backup-20260101T000000Z.tar.gz" ] \
+  && [ "$(cat "$WORK/pgdir7d.log")" = "70:70 move" ]; } \
+  && ok "older dumps move to backups/pg/ (0700, uid of postgres), owner-only; the archives stay" \
+  || bad "dump move: rc=$rc $(ls -la "$B" "$B/pg" | tr '\n' ' ') log=$(cat "$WORK/pgdir7d.log" 2>/dev/null)"
+# The pass that cannot run (no image, docker run fails) warns, the update goes on.
 INST="$WORK/inst7f"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
 out=$(AH_TEST_CHMOD_FAIL=1 run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && grep -q 'could not make the dumps in backups/ owner-only' <<<"$out"; } \
-  && ok "a failed owner-only pass warns and the update goes on" || bad "owner-only pass failure: rc=$rc"
-# A link named like a dump is no dump: its target keeps its mode (the pass touches
-# regular files only).
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out"; } \
+  && ok "a failed pass over backups/pg/ warns and the update goes on" || bad "pg dir pass failure: rc=$rc"
+# A link named like a dump is no dump: it stays, and its target keeps its mode.
 INST="$WORK/inst7e"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups"; : > "$WORK/outside-7e"; chmod 644 "$WORK/outside-7e"
 ln -s "$WORK/outside-7e" "$INST/backups/link.dump"
 out=$(run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && [ "$(stat -c %a "$WORK/outside-7e")" = 644 ]; } \
-  && ok "a link in backups/ named like a dump leaves its target alone" \
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$WORK/outside-7e")" = 644 ] && [ -L "$INST/backups/link.dump" ] \
+  && [ ! -e "$INST/backups/pg/link.dump" ]; } \
+  && ok "a link in backups/ named like a dump stays and leaves its target alone" \
   || bad "link target: rc=$rc mode $(stat -c %a "$WORK/outside-7e")"
+# backups/pg as a link or a file: refused with a warning, nothing reaches the target.
+INST="$WORK/inst7g"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups" "$WORK/outside-7g"; chmod 755 "$WORK/outside-7g"
+ln -s "$WORK/outside-7g" "$INST/backups/pg"
+: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
+  && [ "$(stat -c %a "$WORK/outside-7g")" = 755 ] && [ -z "$(ls -A "$WORK/outside-7g")" ] \
+  && [ -e "$INST/backups/adminhelper-2026-01-01_00-00.dump" ]; } \
+  && ok "backups/pg as a link: warned, the link's target untouched" \
+  || bad "pg link: rc=$rc $(ls -la "$WORK/outside-7g" | tr '\n' ' ')"
+INST="$WORK/inst7h"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups"; echo keep > "$INST/backups/pg"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
+  && [ "$(cat "$INST/backups/pg")" = keep ]; } \
+  && ok "backups/pg as a file: warned, the file stays" || bad "pg file: rc=$rc"
+# --redeploy prepares backups/pg/ as well: the way back the docs name for it.
+INST="$WORK/inst7i"; make_install 0.34.0 "$SRC_NEW" "$INST"
+mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+out=$(run_update "$INST" --redeploy --skip-backup 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/pg" 2>/dev/null)" = 700 ] \
+  && [ -e "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump" ]; } \
+  && ok "--redeploy prepares backups/pg/ and moves older dumps" || bad "--redeploy pg dir: rc=$rc $out"
 
 # ── 8. self-update: on-disk update.sh differs → re-exec into the release's one ─
 INST="$WORK/inst8"; make_install 0.33.0 "$SRC_OLD" "$INST"

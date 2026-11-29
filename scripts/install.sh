@@ -263,6 +263,34 @@ if [ ! -f docker-compose.yml ]; then
 fi
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
+# pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
+# writes only to backups/pg/, which must exist for that uid first: compose would create it
+# as root, 0755, and the service could not write there. A throwaway container of the
+# postgres image makes it, so no root is needed here. It refuses a link or a file in its
+# place and follows no link; with "move" it also moves the dumps an older pg-backup left in
+# backups/ into it and makes every dump owner-only (R-1761).
+PG_BACKUP_IDS=70:70
+# shellcheck disable=SC2016 # expands in the container's sh
+PG_DIR_SH='set -eu
+b=$1 ids=$2 d=$1/pg
+if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+    echo "backups/pg is a link or no directory" >&2; exit 3
+fi
+mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
+[ "$3" = move ] || exit 0
+for f in "$b"/*.dump; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    t="$d/${f##*/}"
+    [ -e "$t" ] || [ -L "$t" ] || mv "$f" "$t"
+done
+find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown "$ids" {} +'
+pg_dump_dir() {  # create | move
+    local img
+    img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
+    docker run --rm --network none -v "$(pwd)/backups:/b" --entrypoint sh "$img" \
+        -c "$PG_DIR_SH" sh /b "$PG_BACKUP_IDS" "$1" </dev/null
+}
 
 # A restart after an aborted attempt (from the directory, without --ref) installs the
 # version the bundle brought, not compose's :latest (R-1712). The classes are spelled
@@ -730,6 +758,7 @@ fetch_repo_into
 # backups/ owner-only before anything writes there, as backup.sh and update.sh create
 # it: a service that mounts it would otherwise have Docker create it as root, 0755.
 ( umask 077; mkdir -p backups ) || die "could not create backups/ in $(pwd)."
+pg_dump_dir create || echo "[install] WARNING: could not prepare backups/pg/ for pg-backup; check it (ls -la backups/), ./scripts/update.sh --redeploy prepares it again" >&2
 
 # --- Stack hoch (enforced per Default) --------------------------------------
 # Pull first so a stale locally-cached :latest (or a pinned tag) is refreshed —
