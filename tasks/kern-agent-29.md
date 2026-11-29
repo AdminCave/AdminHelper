@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-29 — Agent: Paket securefs, ein atomarer Schreibweg — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-29 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-29 · Review: pro Task
 Spec: docs/features/kern-agent-29.md (Roadmap R-0704)
 Heavy: linux-full, windows — apps/agent (Sammellauf); Windows-ACL- und Ersetzungscode, Beweis über die Windows-Jobs der PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -43,8 +43,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/agent.html DE+EN · changelog.d/kern-agent-29.md
 Task-Review: am Ende
 
-### T4 — Branch-Review: config.WriteFile-Delegation im Test, Doku-Drift  [ ]
+### T4 — Branch-Review: config.WriteFile-Delegation im Test, Doku-Drift  [x]
 Komponente: agent · Dateien: apps/agent/internal/config/config_test.go, docs/developer/agent.html, docs/en/developer/agent.html
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @455cfcfd3 2026-11-29T11:25:52+01:00
+Review: approve (.ah-out/review/kern-agent-29/T4.verdict.json)
 Änderung: Ein Test in `config` hält fest, dass `WriteFile` ersetzt statt überschreibt (ein Hardlink auf die alte Datei behält den alten Inhalt); die FreeBSD-Zeile nennt `internal/securefs/securefs_unix.go`, der neue DE-Absatz nutzt HTML-Entities wie der Rest der Seite.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: docs/developer/agent.html DE+EN
