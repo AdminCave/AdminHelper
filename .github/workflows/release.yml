@@ -41,6 +41,8 @@ jobs:
     # The shipped binary needs the glibc it was built against: built on 26.04 it would no
     # longer start on 24.04 or Debian 12. Pinned, so it does not move with ubuntu-latest.
     runs-on: ubuntu-24.04
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -85,6 +87,13 @@ jobs:
           cp apps/desktop/src-tauri/target/release/bundle/deb/*.deb dist/
           cp apps/desktop/src-tauri/target/release/bundle/rpm/*.rpm dist/
           cp apps/desktop/src-tauri/target/release/adminhelper dist/adminhelper-desktop-linux-x86_64
+      # The release job checks the download against this digest before it signs (R-1839).
+      - name: Digest of the upload
+        id: digest
+        run: |
+          set -euo pipefail
+          sum="$(bash scripts/release/tree-digest.sh dist)"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: desktop-linux
@@ -99,6 +108,8 @@ jobs:
     timeout-minutes: 30
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-26.04
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -219,6 +230,13 @@ jobs:
             fi
             echo "ok: $deb members: $(printf '%s' "$members" | tr '\n' ' ')"
           done
+      # The release job checks the download against this digest before it signs (R-1839).
+      - name: Digest of the upload
+        id: digest
+        run: |
+          set -euo pipefail
+          sum="$(bash scripts/release/tree-digest.sh dist)"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: agent
@@ -276,6 +294,8 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     runs-on: windows-latest
     continue-on-error: true
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -374,6 +394,20 @@ jobs:
           name: desktop-windows-msi-log
           path: msi.log
           if-no-files-found: ignore
+      # The release job checks the download against this digest before it signs (R-1839), and
+      # takes the MSI only when there is one: no files, no digest.
+      - name: Digest of the upload
+        id: digest
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The Windows checkout turns LF into CRLF, which bash refuses in a script; as stdin
+          # without the CRs it is the same script the release job runs on Linux.
+          if compgen -G 'dist/*' > /dev/null; then
+            sum="$(tr -d '\r' < scripts/release/tree-digest.sh | bash -s -- dist)"
+            echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -391,6 +425,8 @@ jobs:
   image-pins:
     name: Pin the signed tag images
     timeout-minutes: 15
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
     needs: [desktop-linux, agent, agent-windows-smoke, desktop-windows]
     if: ${{ !cancelled() && needs.desktop-linux.result == 'success' && needs.agent.result == 'success' && needs.agent-windows-smoke.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-26.04
@@ -416,6 +452,13 @@ jobs:
           set -euo pipefail
           mkdir -p pins
           bash scripts/release/image-pins.sh "${GITHUB_REF_NAME}" pins/IMAGES
+      # The release job checks the download against this digest before it signs (R-1839).
+      - name: Digest of the upload
+        id: digest
+        run: |
+          set -euo pipefail
+          sum="$(bash scripts/release/tree-digest.sh pins)"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image-pins
@@ -519,9 +562,51 @@ jobs:
       # run before tagging, so a red release here is never a surprise.
       - name: Verify every hand-maintained version matches the tag
         run: bash scripts/release/check-versions.sh "${GITHUB_REF_NAME#v}"
+      # Each artifact by name into a directory of its own: a download without a name would take
+      # whatever any job of the run uploaded. Each is checked against the digest its job reported
+      # before anything here signs (R-1839); the pkg tool has its own check below.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: artifacts
+          name: desktop-linux
+          path: artifacts/desktop-linux
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent
+          path: artifacts/agent
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.desktop-windows.outputs.sha256 != '' }}
+        with:
+          name: desktop-windows
+          path: artifacts/desktop-windows
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image-pins
+          path: artifacts/image-pins
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: freebsd-pkg-tool
+          path: artifacts/freebsd-pkg-tool
+      - name: Check every artifact against the digest of its job
+        env:
+          DESKTOP_LINUX_SHA256: ${{ needs.desktop-linux.outputs.sha256 }}
+          AGENT_SHA256: ${{ needs.agent.outputs.sha256 }}
+          DESKTOP_WINDOWS_SHA256: ${{ needs.desktop-windows.outputs.sha256 }}
+          IMAGE_PINS_SHA256: ${{ needs.image-pins.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          check() {
+            [ -n "$2" ] || { echo "::error::job $1 reported no digest"; exit 1; }
+            got="$(bash scripts/release/tree-digest.sh "artifacts/$1")"
+            [ "$got" = "$2" ] || { echo "::error::artifact $1 ($got) is not what its job uploaded ($2)"; exit 1; }
+            echo "ok: $1 $got"
+          }
+          check desktop-linux "$DESKTOP_LINUX_SHA256"
+          check agent "$AGENT_SHA256"
+          check image-pins "$IMAGE_PINS_SHA256"
+          # Best-effort: without an MSI the job reports no digest and the draft has none.
+          if [ -n "$DESKTOP_WINDOWS_SHA256" ]; then
+            check desktop-windows "$DESKTOP_WINDOWS_SHA256"
+          fi
       # IMAGES from the image-pins job (it holds the cosign-checked digests). Moved out
       # of artifacts/, or "Flatten and checksum" would publish it as an asset of its own.
       - name: Take the image pins
@@ -673,15 +758,22 @@ jobs:
           echo "=== agent repo bundle ==="; tar tzf "release/adminhelper-agent-repo-${TAG}.tar.gz" | sed -n '1,10p'
       - name: Flatten and checksum
         run: |
-          # download-artifact above has no `name`, so it pulls EVERY artifact of the
-          # run, one directory each. Only PAYLOAD artifacts belong in release/:
-          # desktop-windows-msi-log is diagnostics (verbose MSI log, runner paths)
-          # and must not end up checksummed, minisign-signed and published.
-          # Two filters on purpose — the directory name couples this line to the
-          # upload step, the *.log name survives a rename or a second diagnostic
-          # artifact. No release asset has ever been a .log.
-          find artifacts -type f -not -path 'artifacts/desktop-windows-msi-log/*' \
-            -not -name '*.log' -exec cp {} release/ \;
+          set -euo pipefail
+          # artifacts/ holds only the checked payload downloads above (image pins and pkg
+          # tool moved out); the MSI install log is never downloaded. No release asset has
+          # ever been a .log, so the filter stays as a second guard.
+          # A job vouches only for its own upload: a name that is already in release/ (the
+          # bundles built above, or a file of another artifact) is refused, never overwritten,
+          # and the best-effort Windows job adds nothing but its MSI.
+          while IFS= read -r -d '' f; do
+            name="$(basename "$f")"
+            case "$f" in
+              artifacts/desktop-windows/*.msi) ;;
+              artifacts/desktop-windows/*) echo "::error::desktop-windows may only add an MSI: $f"; exit 1 ;;
+            esac
+            [ ! -e "release/$name" ] || { echo "::error::$f would replace release/$name"; exit 1; }
+            cp "$f" "release/$name"
+          done < <(find artifacts -type f -not -name '*.log' -print0)
           cd release
           sha256sum * > SHA256SUMS
           echo "=== Release assets ==="

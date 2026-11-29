@@ -182,7 +182,9 @@ def test_the_release_pins_every_published_image_before_the_bundle():
         'scripts/release/image-pins.sh "${GITHUB_REF_NAME}" pins/IMAGES'
         in _step("release.yml", "image-pins", pin)["run"]
     )
-    upload = jobs["image-pins"]["steps"][pins.index(pin) + 1]
+    # Between the two only the digest the release job checks the download against (R-1839).
+    assert pins[pins.index(pin) + 1] == "Digest of the upload", pins
+    upload = jobs["image-pins"]["steps"][pins.index(pin) + 2]
     assert upload["uses"].startswith("actions/upload-artifact@"), upload
     assert upload["with"] == {
         "name": "image-pins",

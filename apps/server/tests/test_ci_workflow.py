@@ -471,6 +471,211 @@ def test_only_the_signing_step_of_the_release_sees_the_pkg_signing_key():
     assert names.index("Take the pkg tool") < names.index(holders[0]["name"])
 
 
+_TREE_DIGEST = _CI.parents[2] / "scripts" / "release" / "tree-digest.sh"
+_DIGESTED = {
+    "desktop-linux": "dist",
+    "agent": "dist",
+    "desktop-windows": "dist",
+    "image-pins": "pins",
+}
+
+
+def _tree_digest(path: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["bash", str(_TREE_DIGEST), str(path)], capture_output=True, text=True, check=False
+    )
+
+
+def test_the_tree_digest_follows_names_and_bytes_and_refuses_an_empty_tree(tmp_path):
+    tree = tmp_path / "a"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "x.deb").write_bytes(b"deb")
+    (tree / "sub" / "IMAGES").write_bytes(b"pins\n")
+    first = _tree_digest(tree)
+    assert first.returncode == 0, first.stderr
+    digest = first.stdout.strip()
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+
+    # The same files elsewhere give the same digest: the release job recomputes it over the
+    # download, under another directory than the upload.
+    copy = tmp_path / "b"
+    (copy / "sub").mkdir(parents=True)
+    (copy / "sub" / "IMAGES").write_bytes(b"pins\n")
+    (copy / "x.deb").write_bytes(b"deb")
+    assert _tree_digest(copy).stdout.strip() == digest
+
+    (copy / "x.deb").write_bytes(b"deb!")
+    assert _tree_digest(copy).stdout.strip() != digest
+    (copy / "x.deb").write_bytes(b"deb")
+    (copy / "x.deb").rename(copy / "y.deb")
+    assert _tree_digest(copy).stdout.strip() != digest
+    (copy / "y.deb").rename(copy / "x.deb")
+    (copy / "extra").write_bytes(b"")
+    assert _tree_digest(copy).stdout.strip() != digest
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for refused in (empty, tmp_path / "missing"):
+        run = _tree_digest(refused)
+        assert run.returncode != 0 and run.stdout == "", refused
+
+
+def test_each_payload_job_reports_the_digest_of_what_it_uploads():
+    """The release job signs what it downloads; each artifact it takes carries the digest its
+    own job computed over the upload directory, so a replaced artifact fails the check (R-1839)."""
+    jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+    for name, folder in _DIGESTED.items():
+        job = jobs[name]
+        assert job["outputs"] == {"sha256": "${{ steps.digest.outputs.sha256 }}"}, name
+        steps = job["steps"]
+        ids = [s.get("id") for s in steps]
+        digest = steps[ids.index("digest")]
+        assert f"tree-digest.sh | bash -s -- {folder})" in digest["run"] or (
+            f'sum="$(bash scripts/release/tree-digest.sh {folder})"' in digest["run"]
+        ), name
+        # A failing digest must fail the step, not write an empty output.
+        assert 'echo "sha256=$sum" >> "$GITHUB_OUTPUT"' in digest["run"], name
+        assert "set -euo pipefail" in digest["run"], name
+        [upload] = [
+            i
+            for i, s in enumerate(steps)
+            if s.get("uses", "").startswith("actions/upload-artifact@")
+            and s["with"]["name"] == name
+        ]
+        assert ids.index("digest") < upload, name
+        assert steps[upload]["with"]["path"].rstrip("/").split("/")[0] == folder, name
+    windows = jobs["desktop-windows"]["steps"]
+    digest = next(s for s in windows if s.get("id") == "digest")
+    # Best-effort job: the digest runs after a failed install check too, CRLF-safe, and only
+    # when there is an MSI to vouch for.
+    assert digest["if"] == "always()" and digest["shell"] == "bash"
+    assert "tr -d '\\r' < scripts/release/tree-digest.sh" in digest["run"]
+    assert "compgen -G 'dist/*'" in digest["run"]
+
+
+def test_the_release_downloads_each_artifact_by_name_and_checks_it_before_it_signs():
+    jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["release"]["steps"]
+    downloads = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    # No download without a name: it would take any artifact of the run, the MSI log included.
+    assert all("name" in s["with"] for _, s in downloads)
+    by_name = {s["with"]["name"]: (i, s) for i, s in downloads}
+    assert set(by_name) == {*_DIGESTED, "freebsd-pkg-tool"}
+    for name, (_, step) in by_name.items():
+        assert step["with"]["path"] == f"artifacts/{name}", name
+    assert (
+        by_name["desktop-windows"][1]["if"] == "${{ needs.desktop-windows.outputs.sha256 != '' }}"
+    )
+    assert all("if" not in s for n, (_, s) in by_name.items() if n != "desktop-windows")
+
+    names = [s.get("name") for s in steps]
+    at = names.index("Check every artifact against the digest of its job")
+    check = steps[at]
+    assert check["env"] == {
+        f"{name.upper().replace('-', '_')}_SHA256": f"${{{{ needs.{name}.outputs.sha256 }}}}"
+        for name in _DIGESTED
+    }
+    run = check["run"]
+    assert 'bash scripts/release/tree-digest.sh "artifacts/$1"' in run
+    for name in ("desktop-linux", "agent", "image-pins"):
+        assert f'\n{"check " + name} "$' in run, name
+    # The best-effort MSI is checked whenever its job reported one.
+    assert 'if [ -n "$DESKTOP_WINDOWS_SHA256" ]; then\n  check desktop-windows' in run
+    assert max(i for i, _ in downloads) < at
+    for later in (
+        "Take the image pins",
+        "Flatten and checksum",
+        "Build signed FreeBSD pkg repo (agent + OPNsense plugin)",
+        "Build signed Windows update set",
+        "Build signed agent repo (apt + rpm)",
+        "Sign SHA256SUMS (minisign)",
+    ):
+        assert at < names.index(later), later
+    flatten = steps[names.index("Flatten and checksum")]["run"]
+    assert "desktop-windows-msi-log" not in flatten and "-not -name '*.log'" in flatten
+
+
+def test_the_digest_check_fails_on_a_replaced_artifact(tmp_path):
+    # The check step itself, run on a download that differs from what the job reported.
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    run = next(
+        s for s in steps if s.get("name") == "Check every artifact against the digest of its job"
+    )["run"]
+    for name in _DIGESTED:
+        (tmp_path / "artifacts" / name).mkdir(parents=True)
+        (tmp_path / "artifacts" / name / "f").write_bytes(name.encode())
+    (tmp_path / "scripts" / "release").mkdir(parents=True)
+    (tmp_path / "scripts" / "release" / "tree-digest.sh").write_bytes(_TREE_DIGEST.read_bytes())
+
+    def digest(name: str) -> str:
+        return _tree_digest(tmp_path / "artifacts" / name).stdout.strip()
+
+    env = {f"{n.upper().replace('-', '_')}_SHA256": digest(n) for n in _DIGESTED}
+
+    def check(**override: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", "-c", run],
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin:/bin", **env, **override},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    ok = check()
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert ok.stdout.count("ok: ") == 4
+    assert check(DESKTOP_WINDOWS_SHA256="").returncode == 0
+    assert check(AGENT_SHA256="").returncode != 0
+    (tmp_path / "artifacts" / "agent" / "f").write_bytes(b"replaced")
+    bad = check()
+    assert bad.returncode != 0 and "artifact agent" in bad.stdout
+
+
+def test_flatten_refuses_to_replace_an_asset(tmp_path):
+    # A job vouches only for its own upload: a file named like a bundle built in the release
+    # job, or like a file of another artifact, must fail the draft instead of replacing it, and
+    # the best-effort Windows job may add nothing but its MSI.
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    run = next(s for s in steps if s.get("name") == "Flatten and checksum")["run"]
+
+    def flatten(files: dict[str, bytes]) -> subprocess.CompletedProcess:
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        (root / "release").mkdir(parents=True)
+        (root / "release" / "adminhelper-runtime-v1.0.0.tar.gz").write_bytes(b"bundle")
+        for rel, data in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(data)
+        return subprocess.run(
+            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+        )
+
+    ok = flatten(
+        {
+            "artifacts/agent/adminhelper-agent_1.0.0_amd64.deb": b"deb",
+            "artifacts/desktop-windows/AdminHelper_1.0.0_x64_en-US.msi": b"msi",
+        }
+    )
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert "adminhelper-agent_1.0.0_amd64.deb" in (ok.stdout)
+    for refused in (
+        {"artifacts/desktop-windows/adminhelper-runtime-v1.0.0.tar.gz": b"other"},
+        {"artifacts/agent/sub/adminhelper-runtime-v1.0.0.tar.gz": b"other"},
+        {"artifacts/agent/a.bin": b"1", "artifacts/desktop-linux/a.bin": b"2"},
+        {"artifacts/desktop-windows/extra.exe": b"exe"},
+    ):
+        bad = flatten(refused)
+        assert bad.returncode != 0, refused
+
+
 def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():
     # The release job installs nothing, so the bundle must carry every library pkg loads (R-1787).
     steps = _workflow()["jobs"]["pkg-repo"]["steps"]
