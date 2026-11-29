@@ -182,7 +182,9 @@ def test_the_release_pins_every_published_image_before_the_bundle():
         'scripts/release/image-pins.sh "${GITHUB_REF_NAME}" pins/IMAGES'
         in _step("release.yml", "image-pins", pin)["run"]
     )
-    upload = jobs["image-pins"]["steps"][pins.index(pin) + 1]
+    # Between the two only the digest the release job checks the download against (R-1839).
+    assert pins[pins.index(pin) + 1] == "Digest of the upload", pins
+    upload = jobs["image-pins"]["steps"][pins.index(pin) + 2]
     assert upload["uses"].startswith("actions/upload-artifact@"), upload
     assert upload["with"] == {
         "name": "image-pins",
@@ -218,12 +220,15 @@ def test_the_pin_job_runs_read_only_and_without_secrets():
     assert job["permissions"] == {"contents": "read"}
     assert "secrets." not in yaml.safe_dump(job), job
     # Polls as late as before the split: after the builds the release job waits for. The
-    # pkg tool is no image build: the release job waits for it, the pin job does not.
-    others = ("image-pins", "freebsd-pkg-tool")
+    # pkg tool and the signing tools image are no image builds: the release job waits for them,
+    # the pin job does not.
+    others = ("image-pins", "freebsd-pkg-tool", "signing-tools")
     assert job["needs"] == [n for n in jobs["release"]["needs"] if n not in others]
     assert job["if"] == jobs["release"]["if"].replace(
         " && needs.image-pins.result == 'success'", ""
-    ).replace(" && needs.freebsd-pkg-tool.result == 'success'", "")
+    ).replace(" && needs.freebsd-pkg-tool.result == 'success'", "").replace(
+        " && needs.signing-tools.result == 'success'", ""
+    )
     checkout = job["steps"][0]
     assert checkout["uses"].startswith("actions/checkout@")
     assert checkout["with"]["persist-credentials"] is False

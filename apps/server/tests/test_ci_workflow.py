@@ -11,7 +11,9 @@ group brings on top of main. Which suites a pull request runs, the job changes d
 paths (test_ci_changes.py); here the expressions that read its outputs.
 """
 
+import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -457,9 +459,9 @@ def test_only_the_signing_step_of_the_release_sees_the_pkg_signing_key():
     assert 'LD_LIBRARY_PATH="$RUNNER_TEMP/pkg-tool/lib"' in signer
     assert "$RUNNER_TEMP/pkg-tool/sbin" in signer and 'FRP_DIR="$RUNNER_TEMP/frp-freebsd"' in signer
     names = [s.get("name") for s in steps]
-    signs_at = names.index(holders[0]["name"])
-    # Nothing is installed before pkg signs; later steps install their own tools (minisign, rpm).
-    assert [s for s in steps[: signs_at + 1] if "apt-get" in s.get("run", "")] == []
+    # Nothing is installed before pkg signs, nor after: the other signing steps run in the image of
+    # the job signing-tools (R-1836).
+    assert [s for s in steps if "apt-get" in s.get("run", "")] == []
     take = steps[names.index("Take the pkg tool")]
     assert take["env"] == {"PKG_TOOL_SHA256": "${{ needs.freebsd-pkg-tool.outputs.sha256 }}"}
     run = take["run"]
@@ -469,6 +471,275 @@ def test_only_the_signing_step_of_the_release_sees_the_pkg_signing_key():
     )
     assert names.index("Take the pkg tool") < names.index("Flatten and checksum")
     assert names.index("Take the pkg tool") < names.index(holders[0]["name"])
+
+
+_TREE_DIGEST = _CI.parents[2] / "scripts" / "release" / "tree-digest.sh"
+_DIGESTED = {
+    "desktop-linux": "dist",
+    "agent": "dist",
+    "desktop-windows": "dist",
+    "image-pins": "pins",
+}
+
+
+def _tree_digest(path: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["bash", str(_TREE_DIGEST), str(path)], capture_output=True, text=True, check=False
+    )
+
+
+def test_the_tree_digest_follows_names_and_bytes_and_refuses_an_empty_tree(tmp_path):
+    tree = tmp_path / "a"
+    (tree / "sub").mkdir(parents=True)
+    (tree / "x.deb").write_bytes(b"deb")
+    (tree / "sub" / "IMAGES").write_bytes(b"pins\n")
+    first = _tree_digest(tree)
+    assert first.returncode == 0, first.stderr
+    digest = first.stdout.strip()
+    assert re.fullmatch(r"[0-9a-f]{64}", digest)
+
+    # The same files elsewhere give the same digest: the release job recomputes it over the
+    # download, under another directory than the upload.
+    copy = tmp_path / "b"
+    (copy / "sub").mkdir(parents=True)
+    (copy / "sub" / "IMAGES").write_bytes(b"pins\n")
+    (copy / "x.deb").write_bytes(b"deb")
+    assert _tree_digest(copy).stdout.strip() == digest
+
+    (copy / "x.deb").write_bytes(b"deb!")
+    assert _tree_digest(copy).stdout.strip() != digest
+    (copy / "x.deb").write_bytes(b"deb")
+    (copy / "x.deb").rename(copy / "y.deb")
+    assert _tree_digest(copy).stdout.strip() != digest
+    (copy / "y.deb").rename(copy / "x.deb")
+    (copy / "extra").write_bytes(b"")
+    assert _tree_digest(copy).stdout.strip() != digest
+
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    for refused in (empty, tmp_path / "missing"):
+        run = _tree_digest(refused)
+        assert run.returncode != 0 and run.stdout == "", refused
+
+
+def test_the_tree_digest_refuses_a_path_its_list_cannot_hold(tmp_path):
+    """One line per file is only unambiguous while no path holds a line break: a name could
+    otherwise carry the lines of other files, and another tree would give the same digest."""
+    honest = tmp_path / "honest"
+    honest.mkdir()
+    (honest / "agent.exe").write_bytes(b"A")
+    (honest / "frpc.exe").write_bytes(b"F")
+    assert _tree_digest(honest).returncode == 0
+    f_sum = hashlib.sha256(b"F").hexdigest()
+    forged = tmp_path / "forged"
+    (forged / f"agent.exe\n{f_sum}  .").mkdir(parents=True)
+    (forged / f"agent.exe\n{f_sum}  ." / "frpc.exe").write_bytes(b"A")
+    for name in ("a\nb", "a\rb"):
+        tree = tmp_path / f"t{len(name)}{ord(name[1])}"
+        tree.mkdir()
+        (tree / name).write_bytes(b"x")
+        run = _tree_digest(tree)
+        assert run.returncode != 0 and run.stdout == "", repr(name)
+    run = _tree_digest(forged)
+    assert run.returncode != 0 and run.stdout == "", run.stdout
+
+
+def test_the_tree_digest_checks_line_breaks_with_values_set_outside_its_list():
+    """Git Bash (Cygwin bash 5.3) reads $'\\r' inside a command substitution as an empty
+    string: *$'\\r'* then matches every path, and the Windows job refused its own fixture
+    (probe runs on the runner). The check uses variables set before the substitution."""
+    text = _TREE_DIGEST.read_text()
+    start = text.index('list="$(')
+    end = text.index('done)"', start)
+    assert "$'" not in text[start:end], text[start:end]
+    assert "nl=$'\\n'" in text[:start] and "cr=$'\\r'" in text[:start]
+    assert '*"$nl"* | *"$cr"*' in text[start:end]
+
+
+def test_the_windows_job_computes_the_tree_digest_the_linux_side_does(tmp_path):
+    """desktop-windows digests its upload under Git Bash (release.yml); agent-windows runs the
+    same script there over a fixed tree and compares it with the digest Linux gives, which is
+    this test running that step here."""
+    steps = _workflow()["jobs"]["agent-windows"]["steps"]
+    (step,) = [s for s in steps if s.get("name") == "Tree digest as the release computes it"]
+    assert step["shell"] == "bash"
+    assert "tr -d '\\r' < scripts/release/tree-digest.sh | bash -s --" in step["run"]
+    expected = step["env"]["TREE_DIGEST_EXPECTED"]
+    assert re.fullmatch(r"[0-9a-f]{64}", expected)
+    root = _CI.parents[2]
+    for value, ok in ((expected, True), ("0" * 64, False)):
+        env = {
+            **os.environ,
+            "RUNNER_TEMP": str(tmp_path / value[:4]),
+            "TREE_DIGEST_EXPECTED": value,
+        }
+        run = subprocess.run(
+            ["bash", "-c", step["run"]],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (run.returncode == 0) is ok, run.stderr
+
+
+def test_each_payload_job_reports_the_digest_of_what_it_uploads():
+    """The release job signs what it downloads; each artifact it takes carries the digest its
+    own job computed over the upload directory, so a replaced artifact fails the check (R-1839)."""
+    jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+    for name, folder in _DIGESTED.items():
+        job = jobs[name]
+        assert job["outputs"] == {"sha256": "${{ steps.digest.outputs.sha256 }}"}, name
+        steps = job["steps"]
+        ids = [s.get("id") for s in steps]
+        digest = steps[ids.index("digest")]
+        assert f"tree-digest.sh | bash -s -- {folder})" in digest["run"] or (
+            f'sum="$(bash scripts/release/tree-digest.sh {folder})"' in digest["run"]
+        ), name
+        # A failing digest must fail the step, not write an empty output.
+        assert 'echo "sha256=$sum" >> "$GITHUB_OUTPUT"' in digest["run"], name
+        assert "set -euo pipefail" in digest["run"], name
+        [upload] = [
+            i
+            for i, s in enumerate(steps)
+            if s.get("uses", "").startswith("actions/upload-artifact@")
+            and s["with"]["name"] == name
+        ]
+        assert ids.index("digest") < upload, name
+        assert steps[upload]["with"]["path"].rstrip("/").split("/")[0] == folder, name
+    windows = jobs["desktop-windows"]["steps"]
+    digest = next(s for s in windows if s.get("id") == "digest")
+    # Best-effort job: the digest runs after a failed install check too, CRLF-safe, and only
+    # when there is an MSI to vouch for.
+    assert digest["if"] == "always()" and digest["shell"] == "bash"
+    assert "tr -d '\\r' < scripts/release/tree-digest.sh" in digest["run"]
+    assert "compgen -G 'dist/*'" in digest["run"]
+
+
+def test_the_release_downloads_each_artifact_by_name_and_checks_it_before_it_signs():
+    jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+    steps = jobs["release"]["steps"]
+    downloads = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if s.get("uses", "").startswith("actions/download-artifact@")
+    ]
+    # No download without a name: it would take any artifact of the run, the MSI log included.
+    assert all("name" in s["with"] for _, s in downloads)
+    by_name = {s["with"]["name"]: (i, s) for i, s in downloads}
+    assert set(by_name) == {*_DIGESTED, "freebsd-pkg-tool", "signing-tools"}
+    # The signing tools image is no asset and lands outside artifacts/ (its own test).
+    for name, (_, step) in by_name.items():
+        if name != "signing-tools":
+            assert step["with"]["path"] == f"artifacts/{name}", name
+    assert (
+        by_name["desktop-windows"][1]["if"] == "${{ needs.desktop-windows.outputs.sha256 != '' }}"
+    )
+    assert all("if" not in s for n, (_, s) in by_name.items() if n != "desktop-windows")
+
+    names = [s.get("name") for s in steps]
+    at = names.index("Check every artifact against the digest of its job")
+    check = steps[at]
+    assert check["env"] == {
+        f"{name.upper().replace('-', '_')}_SHA256": f"${{{{ needs.{name}.outputs.sha256 }}}}"
+        for name in _DIGESTED
+    }
+    run = check["run"]
+    assert 'bash scripts/release/tree-digest.sh "artifacts/$1"' in run
+    for name in ("desktop-linux", "agent", "image-pins"):
+        assert f'\n{"check " + name} "$' in run, name
+    # The best-effort MSI is checked whenever its job reported one.
+    assert 'if [ -n "$DESKTOP_WINDOWS_SHA256" ]; then\n  check desktop-windows' in run
+    assert max(i for i, _ in downloads) < at
+    for later in (
+        "Take the image pins",
+        "Flatten and checksum",
+        "Build signed FreeBSD pkg repo (agent + OPNsense plugin)",
+        "Build signed Windows update set",
+        "Build signed agent repo (apt + rpm)",
+        "Sign SHA256SUMS (minisign)",
+    ):
+        assert at < names.index(later), later
+    flatten = steps[names.index("Flatten and checksum")]["run"]
+    assert "desktop-windows-msi-log" not in flatten and "-not -name '*.log'" in flatten
+
+
+def test_the_digest_check_fails_on_a_replaced_artifact(tmp_path):
+    # The check step itself, run on a download that differs from what the job reported.
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    run = next(
+        s for s in steps if s.get("name") == "Check every artifact against the digest of its job"
+    )["run"]
+    for name in _DIGESTED:
+        (tmp_path / "artifacts" / name).mkdir(parents=True)
+        (tmp_path / "artifacts" / name / "f").write_bytes(name.encode())
+    (tmp_path / "scripts" / "release").mkdir(parents=True)
+    (tmp_path / "scripts" / "release" / "tree-digest.sh").write_bytes(_TREE_DIGEST.read_bytes())
+
+    def digest(name: str) -> str:
+        return _tree_digest(tmp_path / "artifacts" / name).stdout.strip()
+
+    env = {f"{n.upper().replace('-', '_')}_SHA256": digest(n) for n in _DIGESTED}
+
+    def check(**override: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            ["bash", "-c", run],
+            cwd=tmp_path,
+            env={"PATH": "/usr/bin:/bin", **env, **override},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    ok = check()
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert ok.stdout.count("ok: ") == 4
+    assert check(DESKTOP_WINDOWS_SHA256="").returncode == 0
+    assert check(AGENT_SHA256="").returncode != 0
+    (tmp_path / "artifacts" / "agent" / "f").write_bytes(b"replaced")
+    bad = check()
+    assert bad.returncode != 0 and "artifact agent" in bad.stdout
+
+
+def test_flatten_refuses_to_replace_an_asset(tmp_path):
+    # A job vouches only for its own upload: a file named like a bundle built in the release
+    # job, or like a file of another artifact, must fail the draft instead of replacing it, and
+    # the best-effort Windows job may add nothing but its MSI.
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    run = next(s for s in steps if s.get("name") == "Flatten and checksum")["run"]
+
+    def flatten(files: dict[str, bytes]) -> subprocess.CompletedProcess:
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        (root / "release").mkdir(parents=True)
+        (root / "release" / "adminhelper-runtime-v1.0.0.tar.gz").write_bytes(b"bundle")
+        for rel, data in files.items():
+            (root / rel).parent.mkdir(parents=True, exist_ok=True)
+            (root / rel).write_bytes(data)
+        return subprocess.run(
+            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+        )
+
+    ok = flatten(
+        {
+            "artifacts/agent/adminhelper-agent_1.0.0_amd64.deb": b"deb",
+            "artifacts/desktop-windows/AdminHelper_1.0.0_x64_en-US.msi": b"msi",
+        }
+    )
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    assert "adminhelper-agent_1.0.0_amd64.deb" in (ok.stdout)
+    for refused in (
+        {"artifacts/desktop-windows/adminhelper-runtime-v1.0.0.tar.gz": b"other"},
+        {"artifacts/agent/sub/adminhelper-runtime-v1.0.0.tar.gz": b"other"},
+        {"artifacts/agent/a.bin": b"1", "artifacts/desktop-linux/a.bin": b"2"},
+        {"artifacts/desktop-windows/extra.exe": b"exe"},
+    ):
+        bad = flatten(refused)
+        assert bad.returncode != 0, refused
 
 
 def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():
@@ -482,6 +753,117 @@ def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():
     assert names.index("Build pkg from source") < names.index(
         "Run the bundled pkg without its build dependencies"
     )
+
+
+_SIGNING_TOOLS = _CI.parents[2] / "scripts" / "release" / "signing-tools.Dockerfile"
+_BUILD_IMAGE = (
+    "docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile"
+)
+_CONFINED = "--network none --cap-drop ALL --security-opt no-new-privileges"
+# The steps of the release job that sign in the image, and the keys each of them gets.
+_SIGNED_IN_IMAGE = {
+    "Build signed Windows update set": {"MINISIGN_SECRET_KEY"},
+    "Build signed agent repo (apt + rpm)": {"REPO_GPG_PRIVATE_KEY"},
+    "Sign SHA256SUMS (minisign)": {"MINISIGN_SECRET_KEY"},
+}
+
+
+def _release_jobs() -> dict:
+    return yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+
+
+def test_the_signing_tools_image_is_built_without_a_secret_and_checked_before_it_loads():
+    """The job that holds the signing keys installs nothing (R-1836): its tools come as an image
+    from a job that names no secret, and the archive must match that job's SHA-256 before docker
+    loads it."""
+    jobs = _release_jobs()
+    job = jobs["signing-tools"]
+    assert job["permissions"] == {"contents": "read"}
+    assert "secrets." not in yaml.safe_dump(job), job
+    assert job["outputs"] == {"sha256": "${{ steps.pack.outputs.sha256 }}"}
+    # release.yml restores no cache (R-1288): cache_settings.sh checks build-push-action steps
+    # only, a docker build in a run: step fails the ops job.
+    (build,) = [
+        s for s in job["steps"] if s.get("uses", "").startswith("docker/build-push-action@")
+    ]
+    assert build["with"] == {
+        "context": "${{ runner.temp }}/empty",
+        "file": "scripts/release/signing-tools.Dockerfile",
+        "tags": "adminhelper-signing-tools",
+        "load": True,
+        "push": False,
+        "no-cache": True,
+    }
+    pack = next(s for s in job["steps"] if s.get("id") == "pack")["run"]
+    assert "docker build" not in pack
+    assert job["steps"].index(build) < [s.get("id") for s in job["steps"]].index("pack")
+    assert pack.index("docker save -o image/signing-tools.tar") < pack.index("$GITHUB_OUTPUT")
+    (upload,) = [
+        s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert upload["with"]["name"] == "signing-tools"
+    assert upload["with"]["path"] == "image/signing-tools.tar"
+
+    release = jobs["release"]
+    assert "signing-tools" in release["needs"]
+    assert "needs.signing-tools.result == 'success'" in release["if"]
+    steps = release["steps"]
+    names = [s.get("name") for s in steps]
+    (download,) = [s for s in steps if (s.get("with") or {}).get("name") == "signing-tools"]
+    # Outside artifacts/: "Flatten and checksum" would publish the image as an asset.
+    assert download["with"]["path"] == "${{ runner.temp }}/signing-tools"
+    take = steps[names.index("Take the signing tools image")]
+    assert take["env"] == {"SIGNING_TOOLS_SHA256": "${{ needs.signing-tools.outputs.sha256 }}"}
+    run = take["run"]
+    assert '[ -n "$SIGNING_TOOLS_SHA256" ]' in run
+    assert run.index("sha256sum -c") < run.index("docker load")
+    assert names.index("Take the signing tools image") < min(map(names.index, _SIGNED_IN_IMAGE))
+    assert [s.get("name") for s in steps if "apt-get" in s.get("run", "")] == []
+
+
+def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_to_its_step():
+    steps = _release_jobs()["release"]["steps"]
+    for secret in ("MINISIGN_SECRET_KEY", "REPO_GPG_PRIVATE_KEY"):
+        holders = {s["name"] for s in steps if secret in yaml.safe_dump(s)}
+        assert holders == {n for n, keys in _SIGNED_IN_IMAGE.items() if secret in keys}, secret
+    for name, keys in _SIGNED_IN_IMAGE.items():
+        step = next(s for s in steps if s.get("name") == name)
+        assert set(step["env"]) == keys, name
+        head, body = step["run"].split("bash -s <<'SIGN'\n")
+        # One container, fed the step's script on stdin: no network, no capabilities, no setuid,
+        # the runner's user, and each key only as a variable of its own.
+        assert head.count("docker run") == 1, name
+        assert f"docker run --rm -i {_CONFINED}" in head, name
+        assert '--user "$(id -u):$(id -g)" -e HOME=/tmp' in head, name
+        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools' in head, name
+        for key in keys:
+            assert f"-e {key} " in head, name
+            # The empty-key check runs outside, before the container starts.
+            assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
+        assert body.startswith("set -euo pipefail\n") and body.endswith("\nSIGN\n"), name
+        assert "docker" not in body and "sudo" not in body, name
+        # A key file only below a fresh mktemp directory, which is in the container's /tmp.
+        assert 'KEYDIR="$(mktemp -d)"' in body or 'GNUPGHOME="$(mktemp -d)"' in body, name
+        assert "> minisign.key" not in body, name
+
+
+def test_the_pr_ci_signs_in_the_same_image_under_the_same_flags():
+    """A tool missing from the image fails on the PR, not at the tag (R-1836)."""
+    dockerfile = _SIGNING_TOOLS.read_text(encoding="utf-8")
+    (base,) = re.findall(r"^FROM (\S+)$", dockerfile, re.MULTILINE)
+    assert re.fullmatch(r"ubuntu:26\.04@sha256:[0-9a-f]{64}", base), base
+    for package in ("minisign", "dpkg-dev", "apt-utils", "createrepo-c", "rpm", "gnupg"):
+        assert re.search(rf"\s{re.escape(package)}\s", dockerfile), package
+    steps = _workflow()["jobs"]["pkg-repo"]["steps"]
+    names = [s.get("name") for s in steps]
+    # The same pinned Ubuntu the bundled pkg is proven in.
+    assert base in steps[names.index("Run the bundled pkg without its build dependencies")]["run"]
+    sign = steps[names.index("Sign in the signing tools image, as the release does")]["run"]
+    assert _BUILD_IMAGE in sign and f"docker run --rm {_CONFINED}" in sign
+    assert '--user "$(id -u):$(id -g)" -e HOME=/tmp -e AH_REPO_TEST_NATIVE=1' in sign
+    assert (
+        "bash scripts/tests/repo_build_test.sh && bash scripts/tests/windows_update_set_test.sh"
+    ) in sign
 
 
 def test_every_workflow_is_seen():

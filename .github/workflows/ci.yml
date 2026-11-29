@@ -744,6 +744,17 @@ jobs:
       - name: Build and verify the signed pkg repo
         # As root: pkg update refuses a database directory not owned by root (0/0) or group-writable.
         run: sudo env PKG_TOOL_PREFIX="$HOME/pkg-tool" bash scripts/tests/pkg_repo_build_test.sh
+      # The release signs the Windows update set, the agent repo and SHA256SUMS in this image,
+      # without network or capabilities, as the runner's user (R-1836): the tests of both, natively
+      # in it and under the same flags, so a tool missing from the image fails here, not at a tag.
+      - name: Sign in the signing tools image, as the release does
+        run: |
+          set -euo pipefail
+          docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e AH_REPO_TEST_NATIVE=1 \
+            -v "$GITHUB_WORKSPACE:/work:ro" -w /work adminhelper-signing-tools \
+            bash -c 'bash scripts/tests/repo_build_test.sh && bash scripts/tests/windows_update_set_test.sh'
 
   agent-windows:
     name: Go Agent (test, Windows)
@@ -773,6 +784,25 @@ jobs:
       - name: Smoke the built binary
         working-directory: apps/agent
         run: .\adminhelper-agent.exe version
+      # desktop-windows digests its upload with this script under Git Bash (release.yml, R-1839):
+      # the same fixed tree must give the digest it gives on Linux (test_ci_workflow.py runs this
+      # step there), or the release would drop the MSI as unchecked.
+      - name: Tree digest as the release computes it
+        shell: bash
+        env:
+          TREE_DIGEST_EXPECTED: 60a0b40e4889ba6b2fbf4a0e8d9cdb3eb94fff908d20d1a59abd9239a37625a0
+        run: |
+          set -euo pipefail
+          t="$RUNNER_TEMP/digest-fixture"
+          mkdir -p "$t/sub"
+          printf 'agent\r\n' > "$t/B.exe"
+          printf 'frpc\000x' > "$t/a.exe"
+          printf 'pins\n' > "$t/sub/IMAGES"
+          got="$(tr -d '\r' < scripts/release/tree-digest.sh | bash -s -- "$t")"
+          [ "$got" = "$TREE_DIGEST_EXPECTED" ] || {
+            echo "tree-digest here: $got, on Linux: $TREE_DIGEST_EXPECTED" >&2
+            exit 1
+          }
       # scripts/agent-install.ps1 end to end (R-1578; Kevin 2026-11-19: this job is the
       # scenario run of the installer): a release built here, served on the loopback address
       # the script accepts plain http on, installed as a real service by Windows PowerShell 5.1.
