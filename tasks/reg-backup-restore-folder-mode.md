@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # reg-backup-restore-folder-mode — Task-Ledger
-Status: geplant · Branch: feature/reg-backup-restore-folder-mode · Review: am Ende
+Status: aktiv · Branch: feature/reg-backup-restore-folder-mode · Review: am Ende
 Spec: Roadmap R-1859
 Heavy: linux-full — der Schritt backup_restore ist im Sammellauf rot; der Fix beweist sich vor dem Merge mit `bash scripts/tests/run.sh all --strict --step backup-restore` auf einer Pool-Box
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
