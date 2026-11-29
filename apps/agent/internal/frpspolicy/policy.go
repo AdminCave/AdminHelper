@@ -2,12 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package frpspolicy is frps' server plugin for the ops NewProxy and Login: it admits a proxy
-// only if the policy file the AdminHelper server writes (apps/server/app/modules/frp/policy.py)
-// holds it for the host that registers it, with the fields the server's frpc.toml
-// generator writes for that tunnel, and a login only for a host of the policy with its key.
-// Everything else is refused, and so is everything while the policy file is missing or
-// broken. An admitted proxy or login goes on without the host's key, so frps does not keep it.
+// Package frpspolicy is frps' server plugin for the ops NewProxy, Login and NewUserConn: it
+// admits a proxy only if the policy file the AdminHelper server writes
+// (apps/server/app/modules/frp/policy.py) holds it for the host that registers it, with the
+// fields the server's frpc.toml generator writes for that tunnel, a login only for a host of
+// the policy with its key, and a user connection only to a proxy the policy still holds for
+// its host under the key of the host's login. Everything else is refused, and so is everything
+// while the policy file is missing or broken. An admitted proxy or login goes on without the
+// host's key, so frps does not keep it.
 package frpspolicy
 
 import (
@@ -32,6 +34,11 @@ const Version = 2
 // KeyMeta is the metadatas field of a proxy and of a login that carries the host's key
 // (proxy_key.py).
 const KeyMeta = "ahProxyKey"
+
+// KeyTagMeta is the metadatas field the plugin adds to a host's login (KeyTag of its key's
+// hash): frps keeps a login's metadatas for its proxies, so a user connection tells whether
+// the host's key changed since the login, without the key itself.
+const KeyTagMeta = "ahKeyTag"
 
 // MaxPolicySize bounds the policy file; a few hundred bytes per tunnel leave room for
 // tens of thousands.
@@ -87,6 +94,18 @@ type Login struct {
 	User  string            `json:"user"`
 	RunID string            `json:"run_id"`
 	Metas map[string]string `json:"metas"`
+}
+
+// UserConn holds the fields of frps' NewUserConn content (frp v0.72.0,
+// pkg/plugin/server/types.go NewUserConnContent) the decision reads: the user and metadatas
+// of the login of the proxy's control, as the plugin answered it.
+type UserConn struct {
+	User struct {
+		User  string            `json:"user"`
+		Metas map[string]string `json:"metas"`
+	} `json:"user"`
+	ProxyName string `json:"proxy_name"`
+	ProxyType string `json:"proxy_type"`
 }
 
 // Parse reads a policy and holds it to the format: version 2, no unknown field, hashes
@@ -227,6 +246,44 @@ func (p *Policy) Decide(np *NewProxy) string {
 		return "remote port"
 	}
 	return ""
+}
+
+// DecideUserConn returns "" if the policy admits a new user connection to a proxy: the proxy's
+// user is still a host, its key is the one of the login (KeyTagMeta) and the tunnel is still
+// the host's with the same type. Otherwise why not, for the plugin's log only. The proxy's
+// other fields were held to the policy by Decide when it registered.
+func (p *Policy) DecideUserConn(uc *UserConn) string {
+	user := uc.User.User
+	srv, ok := p.Servers[user]
+	if user == "" || !ok {
+		return "unknown user"
+	}
+	tag := uc.User.Metas[KeyTagMeta]
+	if tag == "" {
+		return "no key tag"
+	}
+	if subtle.ConstantTimeCompare([]byte(tag), []byte(KeyTag(srv.KeyHash))) != 1 {
+		return "other key"
+	}
+	tunnel, ok := strings.CutPrefix(uc.ProxyName, user+".")
+	if !ok {
+		return "name without the user prefix"
+	}
+	want, ok := srv.Proxies[tunnel]
+	if !ok {
+		return "no tunnel of this user"
+	}
+	if uc.ProxyType != want.Type {
+		return "other type"
+	}
+	return ""
+}
+
+// KeyTag returns the tag of a host's key hash a login carries in KeyTagMeta: 16 hex digits,
+// derived so that it is neither the key nor the hash in the policy file.
+func KeyTag(keyHash string) string {
+	sum := sha256.Sum256([]byte("frps-key-tag:" + keyHash))
+	return hex.EncodeToString(sum[:8])
 }
 
 // runIDRandom is the number of random bytes of a run ID BoundRunID hands out.

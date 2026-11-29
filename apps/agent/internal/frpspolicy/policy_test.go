@@ -397,3 +397,56 @@ func TestBoundRunID(t *testing.T) {
 		t.Error("two users share a run ID prefix")
 	}
 }
+
+func TestDecideUserConn(t *testing.T) {
+	p := parsedFixture(t)
+	tagA, tagB := KeyTag(p.Servers[serverA].KeyHash), KeyTag(p.Servers[serverB].KeyHash)
+	conn := func(user, tag, name, typ string) *UserConn {
+		uc := &UserConn{ProxyName: name, ProxyType: typ}
+		uc.User.User = user
+		if tag != "" {
+			uc.User.Metas = map[string]string{KeyTagMeta: tag, "owner": "ops"}
+		}
+		return uc
+	}
+	cases := []struct {
+		name string
+		uc   *UserConn
+		want string
+	}{
+		{"an stcp proxy the policy holds", conn(serverA, tagA, serverA+".t-ssh", "stcp"), ""},
+		{"an https proxy the policy holds", conn(serverA, tagA, serverA+".t-web", "https"), ""},
+		{"another host's proxy", conn(serverB, tagB, serverB+".t-db", "stcp"), ""},
+		{"a tunnel the host no longer has", conn(serverA, tagA, serverA+".t-db", "stcp"), "no tunnel of this user"},
+		{"another type", conn(serverA, tagA, serverA+".t-ssh", "https"), "other type"},
+		{"a login under another key", conn(serverA, tagB, serverA+".t-ssh", "stcp"), "other key"},
+		{"a login without the tag", conn(serverA, "", serverA+".t-ssh", "stcp"), "no key tag"},
+		{"the key hash as tag", conn(serverA, p.Servers[serverA].KeyHash, serverA+".t-ssh", "stcp"), "other key"},
+		{"a name without the user prefix", conn(serverA, tagA, "t-ssh", "stcp"), "name without the user prefix"},
+		{"another host's name", conn(serverA, tagA, serverB+".t-db", "stcp"), "name without the user prefix"},
+		{"a visitor's user, no host", conn("ops-admin", tagA, "ops-admin.t-ssh", "stcp"), "unknown user"},
+		{"no user", conn("", tagA, ".t-ssh", "stcp"), "unknown user"},
+	}
+	for _, c := range cases {
+		if got := p.DecideUserConn(c.uc); got != c.want {
+			t.Errorf("%s: DecideUserConn = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestKeyTag(t *testing.T) {
+	hashA, hashB := sha256Hex(keyA), sha256Hex(keyB)
+	tag := KeyTag(hashA)
+	if len(tag) != 16 || !isHex(tag) {
+		t.Fatalf("KeyTag = %q, want 16 lowercase hex digits", tag)
+	}
+	if KeyTag(hashA) != tag {
+		t.Errorf("KeyTag differs for the same hash")
+	}
+	if KeyTag(hashB) == tag {
+		t.Errorf("KeyTag is the same for two hashes: %q", tag)
+	}
+	if strings.Contains(hashA, tag) || strings.Contains(keyA, tag) {
+		t.Errorf("KeyTag %q is a part of the hash or the key", tag)
+	}
+}
