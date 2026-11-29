@@ -228,7 +228,7 @@ var frpDirSecured atomic.Bool
 var frpcLockWait = 60 * time.Second
 
 // frpcLockFile is the file in the FRP directory whose exclusive lock serializes the changes to
-// frpc's state: frpc.toml (staged under the fixed name frpc.toml.tmp), the hashes, admin.conf,
+// frpc's state: frpc.toml, the hashes, admin.conf,
 // adminhelper.conf and the frpc service. A run of the agent (Sync) and a provisioning (Apply)
 // would otherwise change them at the same time.
 func frpcLockFile() string { return filepath.Join(config.FrpDir(), "frpc.lock") }
@@ -296,16 +296,10 @@ func applyConfig(ctx context.Context, serverToml []byte, mayReload bool) error {
 	}
 	frpcToml := frpcTomlFor(api, serverToml)
 
-	// Write the config atomically (0600: contains the frp auth token). A plain in-place WriteFile
-	// truncates first, so a crash/kill between truncate and write would leave a partial frpc.toml
-	// that frpc.service crash-loops on (Restart=on-failure) until the next sync ~5 min later. Stage
-	// to a temp file + rename, like enroll.stageIdentity (4.82).
-	tmp := config.FrpConfigFile() + ".tmp"
-	if err := config.WriteFile(tmp, frpcToml, 0600); err != nil {
+	// 0600: contains the frp auth token. The write is atomic: a partial frpc.toml would make
+	// frpc.service crash-loop (Restart=on-failure) until the next sync ~5 min later (4.82).
+	if err := writeFrpcToml(frpcToml); err != nil {
 		return fmt.Errorf("frpc.toml schreiben: %w", err)
-	}
-	if err := os.Rename(tmp, config.FrpConfigFile()); err != nil {
-		return fmt.Errorf("frpc.toml aktivieren: %w", err)
 	}
 	// German like before, logged before frpc starts: the desktop tunnel E2E greps the
 	// provisioning output for it, and its container has no systemctl to start frpc.
@@ -327,6 +321,11 @@ func applyConfig(ctx context.Context, serverToml []byte, mayReload bool) error {
 	}
 	logger.Infof("frpc.toml updated, frpc %s.", started)
 	return nil
+}
+
+// writeFrpcToml replaces frpc.toml (0600) atomically; tests make it fail.
+var writeFrpcToml = func(data []byte) error {
+	return config.WriteFile(config.FrpConfigFile(), data, 0600)
 }
 
 // frpcTomlFor is the frpc.toml the agent writes for the server's text.
@@ -547,12 +546,8 @@ func dropTunnels(ctx context.Context) error {
 		return errors.New("frpc does not listen on its admin port")
 	}
 	if hasProxies(current) {
-		tmp := config.FrpConfigFile() + ".tmp"
-		if err := config.WriteFile(tmp, commonPart(current), 0600); err != nil {
+		if err := writeFrpcToml(commonPart(current)); err != nil {
 			return fmt.Errorf("write frpc.toml without tunnels: %w", err)
-		}
-		if err := os.Rename(tmp, config.FrpConfigFile()); err != nil {
-			return fmt.Errorf("activate frpc.toml without tunnels: %w", err)
 		}
 	}
 	if err := frpcService.reload(ctx); err != nil {

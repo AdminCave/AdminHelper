@@ -81,14 +81,10 @@ func WriteKeyValue(path string, entries []KeyValue) error {
 	return WriteFile(path, []byte(b.String()), 0600)
 }
 
-// WriteFile is os.WriteFile for a file of the agent's data: afterwards the
-// Administrators own it (securefs.OwnByAdministrators, without effect on Linux), whoever
-// wrote it.
+// WriteFile writes a file of the agent's data through securefs.WriteFileAtomic: a crash leaves the
+// old file or the new one, and the Administrators own it (without effect on Linux), whoever wrote it.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
-	if err := os.WriteFile(path, data, perm); err != nil {
-		return err
-	}
-	return securefs.OwnByAdministrators(path)
+	return securefs.WriteFileAtomic(path, data, perm)
 }
 
 // KeyValue is a single config entry.

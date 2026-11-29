@@ -47,8 +47,3 @@ func readPrivate(path string) ([]byte, error) {
 	}
 	return data, nil
 }
-
-// replace moves the file from to path, replacing what is there.
-func replace(from, path string) error {
-	return os.Rename(from, path)
-}

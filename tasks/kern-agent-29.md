@@ -13,6 +13,7 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 ## Entscheidungen
 - Kevin 2026-11-28 R-0704: angenommen, eigener Zug nach kern-agent-26 (Heavy linux-full + windows).
 - Kevin 2026-11-28: angenommen, die Testdateien apps/agent/internal/config/securedir_unix_test.go und apps/agent/internal/config/securedir_windows_test.go ziehen per git mv nach internal/securefs (Test-Löschung-Zeile in T1).
+- T2: frpc bekommt die Naht `writeFrpcToml`, damit `TestReprovisionFailsWhenWritingTheConfigFails` den Schreibfehler ohne festen Temp-Namen erzwingt; der Fall „alte Datei bleibt“ steht in `securefs` (Naht `replaceFile`). Der optionale Verdrahtungstest in `config` (security-Nit T1) entfällt: ein vertauschtes Wurzel/Verzeichnis-Paar sichert beide Ordner ebenso, nur die Reihenfolge unterscheidet es, und die prüfen `logging_windows_test.go` und `frpc/sync_windows_test.go` über `config.EnsureLogDir`/`EnsureDataDir`.
 - Ein Paket `securefs` ohne Unterpaket `winacl`; `EnsureDataDir`/`EnsureLogDir` bleiben in `config` (Pfad-Politik, kein Import-Zyklus); `enroll.stageIdentity` bleibt (gemeinsame Aktivierung von drei Dateien).
 
 ### T1 — R-0704: ACL-Engine nach internal/securefs, ein TrustedOwner  [x]
@@ -24,8 +25,10 @@ Verify: bash scripts/dev/verify.sh agent --strict
 Doku: → T3
 Test-Löschung: apps/agent/internal/config/securedir_unix_test.go::* — verschoben nach apps/agent/internal/securefs/securefs_unix_test.go, alle Tests bleiben; apps/agent/internal/config/securedir_windows_test.go::* — verschoben nach apps/agent/internal/securefs/securefs_windows_test.go, alle Tests bleiben
 
-### T2 — R-0704: securefs.WriteFileAtomic als einziger Einzeldatei-Schreibweg  [ ]
-Komponente: agent · Dateien: apps/agent/internal/securefs/atomic.go, apps/agent/internal/securefs/replace_unix.go, apps/agent/internal/securefs/replace_windows.go, apps/agent/internal/securefs/atomic_test.go, apps/agent/internal/config/config.go, apps/agent/internal/frpc/sync.go, apps/agent/internal/frpc/apply_test.go, apps/agent/internal/credentials/store.go, apps/agent/internal/credentials/store_unix.go, apps/agent/internal/credentials/store_windows.go, apps/agent/internal/credentials/store_windows_test.go
+### T2 — R-0704: securefs.WriteFileAtomic als einziger Einzeldatei-Schreibweg  [x]
+Komponente: agent · Dateien: apps/agent/internal/securefs/atomic.go, apps/agent/internal/securefs/replace_unix.go, apps/agent/internal/securefs/replace_windows.go, apps/agent/internal/securefs/atomic_test.go, apps/agent/internal/config/config.go, apps/agent/internal/frpc/sync.go, apps/agent/internal/frpc/apply_test.go, apps/agent/internal/credentials/store.go, apps/agent/internal/credentials/store_unix.go, apps/agent/internal/credentials/store_windows.go, apps/agent/internal/credentials/store_windows_test.go, apps/agent/internal/securefs/securefs_windows_test.go, apps/agent/internal/frpc/sync_windows_test.go, apps/agent/internal/credentials/store_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @4669c62fc 2026-11-29T11:05:22+01:00
+Review: approve (.ah-out/review/kern-agent-29/T2.verdict.json)
 Änderung: `WriteFileAtomic`: eigene Temp-Datei im Zielordner anlegen, schreiben, fsync, chmod, `OwnByAdministrators`, ersetzen, Ordner fsyncen (tolerant). Das Ersetzen (`replace` mit Windows-Retry) zieht aus `credentials` um. `config.WriteFile` delegiert dorthin; `applyConfig`, das Leeren der Tunnel und `credentials.write` verlieren ihren eigenen Temp-Weg. Tests: Rechte, Ersetzen, kein Rest nach einem Fehler, die alte Datei bleibt bei einem Fehler; `TestReprovisionFailsWhenWritingTheConfigFails` provoziert den Schreibfehler ohne festen `.tmp`-Namen.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: → T3

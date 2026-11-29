@@ -332,10 +332,9 @@ func TestReprovisionFailsWhenWritingTheConfigFails(t *testing.T) {
 	calls.active = true
 	oldConfig, _ := os.ReadFile(config.FrpConfigFile())
 	oldHash, _ := os.ReadFile(config.FrpHashFile())
-	// A directory where the staged file goes makes the write fail on every platform.
-	if err := os.Mkdir(config.FrpConfigFile()+".tmp", 0o700); err != nil {
-		t.Fatal(err)
-	}
+	old := writeFrpcToml
+	writeFrpcToml = func([]byte) error { return errors.New("disk full") }
+	t.Cleanup(func() { writeFrpcToml = old })
 
 	err := applyBundle(bundleToml)
 	if err == nil || errors.Is(err, errFrpcService) {

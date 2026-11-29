@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 	"unsafe"
 
@@ -58,8 +57,8 @@ func readPrivate(path string) ([]byte, error) {
 
 // openWhenFree opens path for reading. Just after a replace, a virus scanner or an indexer may hold
 // the file without sharing read access (ERROR_SHARING_VIOLATION), or the file it replaced may still
-// be pending deletion (ERROR_ACCESS_DENIED); it tries again until replaceWait has passed, as replace
-// does and as the Go toolchain's robustio does for reads. A missing file is reported at once.
+// be pending deletion (ERROR_ACCESS_DENIED); it tries again until replaceWait has passed, as
+// securefs.WriteFileAtomic does for the rename and as the Go toolchain's robustio does for reads. A missing file is reported at once.
 func openWhenFree(path string) (windows.Handle, error) {
 	deadline := time.Now().Add(replaceWait)
 	pause := time.Millisecond
@@ -136,31 +135,5 @@ func daclPrivate(dacl *windows.ACL) bool {
 	return true
 }
 
-// replaceWait is how long replace and openWhenFree keep trying; tests shorten it.
+// replaceWait is how long openWhenFree keeps trying; tests shorten it.
 var replaceWait = 2 * time.Second
-
-// replace moves the file from, in the directory of path, to path, replacing what is there. os.Rename
-// (MoveFileEx) cannot replace a file another handle holds open, even one that shares delete access;
-// os.Root.Rename asks for POSIX semantics (FILE_RENAME_POSIX_SEMANTICS), which can, and falls back
-// on file systems without them. A process that holds path open without sharing delete access, a
-// virus scanner or an indexer, still makes it fail with ERROR_ACCESS_DENIED or
-// ERROR_SHARING_VIOLATION until it lets go; replace tries again until replaceWait has passed, the
-// way the Go toolchain's robustio does.
-func replace(from, path string) error {
-	root, err := os.OpenRoot(filepath.Dir(path))
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	deadline := time.Now().Add(replaceWait)
-	pause := time.Millisecond
-	for {
-		err = root.Rename(filepath.Base(from), filepath.Base(path))
-		if err == nil || !transient(err) ||
-			!time.Now().Add(pause).Before(deadline) {
-			return err
-		}
-		time.Sleep(pause)
-		pause = min(2*pause, 100*time.Millisecond)
-	}
-}

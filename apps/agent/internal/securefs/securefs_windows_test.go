@@ -991,8 +991,8 @@ func TestOwnByAdministratorsDoesNotFollowAJunction(t *testing.T) {
 	requireOwner(t, target, user.String())
 }
 
-// WriteFile hands the file it wrote to the Administrators, also an existing one the
-// test account owns.
+// WriteFileAtomic (config.WriteFile) hands the file it wrote to the Administrators, also when it
+// replaces one the test account owns.
 func TestWriteFileHandsTheFileToTheAdministrators(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.conf")
 	writeFile(t, path, "x")
@@ -1000,12 +1000,8 @@ func TestWriteFileHandsTheFileToTheAdministrators(t *testing.T) {
 	setOwner(t, path, user)
 	requireOwner(t, path, user.String())
 
-	// What config.WriteFile does.
-	if err := os.WriteFile(path, []byte("y"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := OwnByAdministrators(path); err != nil {
-		t.Fatalf("OwnByAdministrators: %v", err)
+	if err := WriteFileAtomic(path, []byte("y"), 0o600); err != nil {
+		t.Fatalf("WriteFileAtomic: %v", err)
 	}
 	requireOwner(t, path, administratorsSID)
 	if got, err := os.ReadFile(path); err != nil || string(got) != "y" {
