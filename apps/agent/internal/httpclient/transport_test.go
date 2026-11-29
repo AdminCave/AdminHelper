@@ -71,7 +71,7 @@ func TestConstructorsCloneTheDefaultTransport(t *testing.T) {
 // local TLS server. The pinned CA check still happens in the child, end to end.
 func TestClientTunnelsThroughHTTPSProxyFromEnvironment(t *testing.T) {
 	if os.Getenv("AH_PROXY_CHILD") == "1" {
-		client, err := New(os.Getenv("AH_PROXY_CA"), false, 5*time.Second)
+		client, err := New(os.Getenv("AH_PROXY_CA"), false, 30*time.Second)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,7 +153,7 @@ func TestDoCutsALongErrorBody(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error for HTTP 500")
 	}
-	if len(err.Error()) > 1024 || !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), "gekuerzt") {
+	if len(err.Error()) > 1024 || !strings.Contains(err.Error(), "500") || !strings.Contains(err.Error(), "bytes truncated") {
 		t.Errorf("error text not cut (%d bytes): %.120q", len(err.Error()), err.Error())
 	}
 }

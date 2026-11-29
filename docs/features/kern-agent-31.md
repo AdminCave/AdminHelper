@@ -39,7 +39,7 @@ Keine. Kein Wire-Format ändert sich; mTLS läuft über einen Proxy per `CONNECT
 
 ## Externe Integrationen
 Go `net/http` (https://pkg.go.dev/net/http#ProxyFromEnvironment): `ProxyFromEnvironment` liest `HTTP_PROXY`,
-`HTTPS_PROXY`, `NO_PROXY` (auch klein, klein hat Vorrang), je nach Schema der URL; `localhost` wird nie über den Proxy
+`HTTPS_PROXY`, `NO_PROXY` (auch klein; die große Schreibweise hat Vorrang, `getEnvAny`), je nach Schema der URL; `localhost` wird nie über den Proxy
 geleitet; `NO_PROXY` nimmt IP-Präfixe, CIDR, Domains (mit Subdomains) und `*`
 (https://pkg.go.dev/golang.org/x/net/http/httpproxy#Config). `DefaultTransport` setzt `Proxy: ProxyFromEnvironment`,
 `ForceAttemptHTTP2: true` und die Timeouts oben. Hinweis: `net/http` liest die Umgebung einmal je Prozess; ein

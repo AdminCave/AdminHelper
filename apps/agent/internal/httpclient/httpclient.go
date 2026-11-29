@@ -306,7 +306,7 @@ func ErrorBody(body []byte) string {
 	if len(body) <= maxErrorBody {
 		return string(body)
 	}
-	return fmt.Sprintf("%s... (%d Bytes gekuerzt)", strings.ToValidUTF8(string(body[:maxErrorBody]), ""), len(body)-maxErrorBody)
+	return fmt.Sprintf("%s... (%d bytes truncated)", strings.ToValidUTF8(string(body[:maxErrorBody]), ""), len(body)-maxErrorBody)
 }
 
 // Do executes req, reads the full body (capped at MaxResponseBytes), and maps a
