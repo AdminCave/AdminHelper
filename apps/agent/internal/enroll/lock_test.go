@@ -18,6 +18,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/securefs"
 )
 
 // R-0384: LockIdentity serializes the operations that replace the identity.
@@ -155,7 +157,8 @@ func TestLockIdentityFailsWhenTheLockFileCannotBeOpened(t *testing.T) {
 	}
 }
 
-// On Windows LockIdentity takes only a lock file that SYSTEM or the Administrators own.
+// On Windows LockIdentity takes only a lock file that SYSTEM or the Administrators own
+// (securefs.TrustedOwner).
 func TestLockOwnerAllowed(t *testing.T) {
 	cases := []struct {
 		name string
@@ -172,8 +175,8 @@ func TestLockOwnerAllowed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := lockOwnerAllowed(tc.sid); got != tc.want {
-				t.Fatalf("lockOwnerAllowed(%q) = %v, want %v", tc.sid, got, tc.want)
+			if got := securefs.TrustedOwner(tc.sid); got != tc.want {
+				t.Fatalf("TrustedOwner(%q) = %v, want %v", tc.sid, got, tc.want)
 			}
 		})
 	}

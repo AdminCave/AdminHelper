@@ -33,6 +33,7 @@ import (
 
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/httpclient"
+	"adminhelper-agent/internal/securefs"
 )
 
 // File layout inside the agent identity directory.
@@ -253,7 +254,7 @@ func stageIdentity(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) (func
 		// On Windows a new file can belong to the account that writes it (local
 		// policy); EnsureSecureDir expects the agent's files to be the Administrators'.
 		if err == nil {
-			if err = config.OwnByAdministrators(tmp); err != nil {
+			if err = securefs.OwnByAdministrators(tmp); err != nil {
 				_ = os.Remove(tmp)
 			}
 		}

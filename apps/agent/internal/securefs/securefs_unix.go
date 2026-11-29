@@ -4,7 +4,7 @@
 
 //go:build linux || freebsd
 
-package config
+package securefs
 
 import "os"
 
@@ -21,13 +21,13 @@ func EnsureSecureDir(dir string) error {
 // EnsureDataDir is EnsureSecureDir on Linux and FreeBSD: the agent's directories there
 // (/etc/adminhelper, /etc/frp, /var/log/adminhelper; under /usr/local/etc on FreeBSD)
 // share no root of the agent's own, and the directories above them belong to root.
-func EnsureDataDir(dir string) error {
+func EnsureDataDir(_, dir string) error {
 	return EnsureSecureDir(dir)
 }
 
 // EnsureLogDir does nothing on Linux and FreeBSD: the logger creates the log directory
 // itself, as before.
-func EnsureLogDir() error {
+func EnsureLogDir(_, _ string) error {
 	return nil
 }
 

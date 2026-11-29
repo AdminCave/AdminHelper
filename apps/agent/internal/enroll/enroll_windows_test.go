@@ -18,6 +18,9 @@ import (
 	"adminhelper-agent/internal/config"
 )
 
+// administratorsSID is the well-known SID of the built-in Administrators group.
+const administratorsSID = "S-1-5-32-544"
+
 // descriptorOf returns the owner and the DACL of path as an SDDL string.
 func descriptorOf(t *testing.T, path string) string {
 	t.Helper()

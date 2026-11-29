@@ -4,7 +4,7 @@
 
 //go:build windows
 
-package config
+package securefs
 
 import (
 	"errors"
@@ -1000,8 +1000,12 @@ func TestWriteFileHandsTheFileToTheAdministrators(t *testing.T) {
 	setOwner(t, path, user)
 	requireOwner(t, path, user.String())
 
-	if err := WriteFile(path, []byte("y"), 0o600); err != nil {
-		t.Fatalf("WriteFile: %v", err)
+	// What config.WriteFile does.
+	if err := os.WriteFile(path, []byte("y"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := OwnByAdministrators(path); err != nil {
+		t.Fatalf("OwnByAdministrators: %v", err)
 	}
 	requireOwner(t, path, administratorsSID)
 	if got, err := os.ReadFile(path); err != nil || string(got) != "y" {
@@ -1017,10 +1021,10 @@ func TestEnsureDataDirSecuresTheRootFirst(t *testing.T) {
 	cases := []struct {
 		name   string
 		sub    string
-		secure func(dir string) error
+		secure func(root, dir string) error
 	}{
 		{"EnsureDataDir", "frp", EnsureDataDir},
-		{"EnsureLogDir", "logs", func(string) error { return EnsureLogDir() }},
+		{"EnsureLogDir", "logs", EnsureLogDir},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -1034,10 +1038,7 @@ func TestEnsureDataDirSecuresTheRootFirst(t *testing.T) {
 			root := filepath.Join(base, "root")
 			junction(t, root, target)
 			dir := filepath.Join(root, c.sub)
-			t.Setenv("ADMINHELPER_MONITOR_DIR", root)
-			t.Setenv("ADMINHELPER_LOG_DIR", dir)
-
-			if err := c.secure(dir); err != nil {
+			if err := c.secure(root, dir); err != nil {
 				t.Fatalf("%s: %v", c.name, err)
 			}
 			requireRealDir(t, root)

@@ -25,6 +25,7 @@ import (
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/enroll"
 	"adminhelper-agent/internal/logging"
+	"adminhelper-agent/internal/securefs"
 )
 
 var logger = logging.For("credentials")
@@ -214,7 +215,7 @@ func write(path string, creds map[string]Credential) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := config.OwnByAdministrators(name); err != nil {
+	if err := securefs.OwnByAdministrators(name); err != nil {
 		return err
 	}
 	if err := replace(name, path); err != nil {

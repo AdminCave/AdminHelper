@@ -12,6 +12,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"adminhelper-agent/internal/securefs"
 )
 
 // allBytes is the length of the locked range, low and high word: the whole file.
@@ -57,7 +59,7 @@ func checkLockOwner(h windows.Handle, path string) error {
 	if err != nil {
 		return fmt.Errorf("read the owner of %s: %w", path, err)
 	}
-	if sid := owner.String(); !lockOwnerAllowed(sid) {
+	if sid := owner.String(); !securefs.TrustedOwner(sid) {
 		return fmt.Errorf("%s is owned by %q, not by SYSTEM or the Administrators", path, sid)
 	}
 	return nil

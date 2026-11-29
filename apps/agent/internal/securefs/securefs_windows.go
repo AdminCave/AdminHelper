@@ -4,7 +4,7 @@
 
 //go:build windows
 
-package config
+package securefs
 
 import (
 	"errors"
@@ -121,14 +121,13 @@ func EnsureSecureDir(dir string) error {
 	return ensureSecureDir(dir, handleOwner)
 }
 
-// EnsureDataDir is EnsureSecureDir for a directory of the agent's data. EnsureSecureDir
-// opens the directory above dir by path, so a dir below the data root (MonitorDir,
-// which holds frp, logs and identity) is secured only after the root, in the same run:
+// EnsureDataDir is EnsureSecureDir for a directory of the agent's data below root, the data
+// root (config.MonitorDir). EnsureSecureDir opens the directory above dir by path, so a dir
+// below root (which holds frp, logs and identity) is secured only after root, in the same run:
 // the root's tree is clean then, and only SYSTEM and the Administrators can add to it.
 // A dir outside the root (an ADMINHELPER_*_DIR override, which only a test run reads) is
 // secured alone.
-func EnsureDataDir(dir string) error {
-	root := MonitorDir()
+func EnsureDataDir(root, dir string) error {
 	if rel, err := filepath.Rel(root, dir); err == nil && rel != "." && filepath.IsLocal(rel) {
 		if err := EnsureSecureDir(root); err != nil {
 			return err
@@ -137,11 +136,11 @@ func EnsureDataDir(dir string) error {
 	return EnsureSecureDir(dir)
 }
 
-// EnsureLogDir creates the log directory with EnsureDataDir before the logger opens
-// it: the logger would create it, and the data root above it, with the inherited
-// %ProgramData% ACL.
-func EnsureLogDir() error {
-	return EnsureDataDir(LogDir())
+// EnsureLogDir creates the log directory dir below the data root root with EnsureDataDir
+// before the logger opens it: the logger would create it, and the data root above it, with
+// the inherited %ProgramData% ACL.
+func EnsureLogDir(root, dir string) error {
+	return EnsureDataDir(root, dir)
 }
 
 // ensureSecureDir is EnsureSecureDir with the owner lookup as a parameter, so that a
@@ -536,7 +535,7 @@ func classifyAt(parent windows.Handle, name, path string, ownerOf ownerLookup) (
 		// The owner is unreadable, so this is not an entry the agent made.
 		return e, nil
 	}
-	e.trusted = trustedOwner(sid)
+	e.trusted = TrustedOwner(sid)
 	if e.trusted && e.isDir && hasReadControl {
 		if dacl, err := handleDACL(h); err == nil {
 			e.closed = aclClosed(dacl)

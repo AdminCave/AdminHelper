@@ -4,7 +4,7 @@
 
 //go:build linux || freebsd
 
-package config
+package securefs
 
 import (
 	"os"
@@ -77,8 +77,8 @@ func TestTrustedOwner(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := trustedOwner(tc.sid); got != tc.want {
-				t.Fatalf("trustedOwner(%q) = %v, want %v", tc.sid, got, tc.want)
+			if got := TrustedOwner(tc.sid); got != tc.want {
+				t.Fatalf("TrustedOwner(%q) = %v, want %v", tc.sid, got, tc.want)
 			}
 		})
 	}

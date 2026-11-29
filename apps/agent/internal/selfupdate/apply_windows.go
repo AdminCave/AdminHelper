@@ -22,6 +22,7 @@ import (
 
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/logging"
+	"adminhelper-agent/internal/securefs"
 	"adminhelper-agent/internal/service"
 )
 
@@ -93,7 +94,7 @@ func tick(ctx context.Context, current string, now time.Time) {
 		logger.Warnf("self-update: %v", err)
 		return
 	}
-	if err := config.EnsureSecureDir(dir); err != nil {
+	if err := securefs.EnsureSecureDir(dir); err != nil {
 		logger.Warnf("self-update: create %s: %v", dir, err)
 		return
 	}

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"os"
 	"strings"
+
+	"adminhelper-agent/internal/securefs"
 )
 
 // FrpcConfig holds the configuration for the FRPC sync agent.
@@ -80,13 +82,13 @@ func WriteKeyValue(path string, entries []KeyValue) error {
 }
 
 // WriteFile is os.WriteFile for a file of the agent's data: afterwards the
-// Administrators own it (OwnByAdministrators, without effect on Linux), whoever
+// Administrators own it (securefs.OwnByAdministrators, without effect on Linux), whoever
 // wrote it.
 func WriteFile(path string, data []byte, perm os.FileMode) error {
 	if err := os.WriteFile(path, data, perm); err != nil {
 		return err
 	}
-	return OwnByAdministrators(path)
+	return securefs.OwnByAdministrators(path)
 }
 
 // KeyValue is a single config entry.
