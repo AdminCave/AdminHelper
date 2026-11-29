@@ -743,6 +743,15 @@ out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$(grep -c 'w2 warm shim' "$SHIM_STATE/w2.args" 2>/dev/null)" = 2 ] \
   && ok "the same generic code (ERR_MODULE_NOT_FOUND) -> still a second box each" \
   || bad "generic code: $(cat "$SHIM_STATE/w2.args" 2>/dev/null)"
+# A network code of Node stands for the other step as UND_ERR_* does.
+two_candidates_case
+export SHIM_ITER_OUT="  FAIL  spec
+Error: Hostname/IP does not match certificate's altnames [code: ERR_TLS_CERT_ALTNAME_INVALID]"
+out=$(bash "$HEAVY" all 2>&1); rc=$?
+[ "$(grep -c 'w2 warm shim' "$SHIM_STATE/w2.args" 2>/dev/null)" = 1 ] \
+  && history_of | grep -q ',all,scripts (hermetic),extern,' \
+  && ok "the same network code (ERR_TLS_*) -> extern, one second box" \
+  || bad "network code: $(cat "$SHIM_STATE/w2.args" 2>/dev/null) $(history_of)"
 
 # The second box is warmed from HEAD's bootstrap: a base whose
 # bootstrap_linux.sh differs ran on a box it was never built for (R-1126).

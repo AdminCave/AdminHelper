@@ -20,3 +20,12 @@ Review: am Ende (Branch-Review)
 Änderung: `infra_marker` wertet die Spur einer vollen Box nur außerhalb der `### `-Blöcke von `run.sh` oder in mindestens zwei davon; `error_code` nimmt nur `UND_ERR_*`, `ERR_SOCKET_*`, `ERR_TLS_*`, `ERR_SSL_*`, `ERR_HTTP_*`, `ERR_HTTP2_*`. Tests: volle Box in zwei Schritten → UNVERIFIED; Fixture in einem Schritt → FAIL; zweimal `ERR_MODULE_NOT_FOUND` → je eine eigene Box.
 Verify: bash scripts/dev/verify.sh scripts --strict -- heavy_test
 Doku: keine (interne Einstufung, Report unverändert)
+
+### T2 — Branch-Review: Doku cicd DE+EN und test-Skill nachziehen, Positivfall Netz-Code  [x]
+Komponente: scripts · Dateien: docs/developer/cicd.html, docs/en/developer/cicd.html, .claude/skills/test/SKILL.md, scripts/tests/heavy_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @bf80acd21 2026-11-29T12:29:48+01:00
+Review: am Ende (Branch-Review)
+Änderung: Die Tabelle der Ergebnisse in `cicd.html` (DE+EN) und im test-Skill nennt als Signatur nur noch `UND_ERR_*` und die Netz-Codes `ERR_SOCKET|TLS|SSL|HTTP|HTTP2_*` und die volle Platte nur außerhalb der `###`-Blöcke oder in zwei Schritten; `heavy_test.sh` belegt den Positivfall: derselbe `ERR_TLS_*` in zwei Kandidaten → extern mit nur einer zweiten Box.
+Verify: bash scripts/dev/verify.sh scripts --strict -- heavy_test
+Doku: docs/developer/cicd.html DE+EN · .claude/skills/test/SKILL.md
+Abhängt von: T1
