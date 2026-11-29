@@ -544,6 +544,18 @@ def test_the_tree_digest_refuses_a_path_its_list_cannot_hold(tmp_path):
     assert run.returncode != 0 and run.stdout == "", run.stdout
 
 
+def test_the_tree_digest_checks_line_breaks_with_values_set_outside_its_list():
+    """Git Bash (Cygwin bash 5.3) reads $'\\r' inside a command substitution as an empty
+    string: *$'\\r'* then matches every path, and the Windows job refused its own fixture
+    (probe runs on the runner). The check uses variables set before the substitution."""
+    text = _TREE_DIGEST.read_text()
+    start = text.index('list="$(')
+    end = text.index('done)"', start)
+    assert "$'" not in text[start:end], text[start:end]
+    assert "nl=$'\\n'" in text[:start] and "cr=$'\\r'" in text[:start]
+    assert '*"$nl"* | *"$cr"*' in text[start:end]
+
+
 def test_the_windows_job_computes_the_tree_digest_the_linux_side_does(tmp_path):
     """desktop-windows digests its upload under Git Bash (release.yml); agent-windows runs the
     same script there over a fixed tree and compares it with the digest Linux gives, which is

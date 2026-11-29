@@ -17,8 +17,11 @@ shopt -s inherit_errexit
 dir="${1:?usage: tree-digest.sh <dir>}"
 [ -d "$dir" ] || { echo "tree-digest: $dir is no directory" >&2; exit 1; }
 cd "$dir"
+# Set here, not inside the substitution below: Git Bash (Cygwin bash) reads $'\r' there as an
+# empty string, and *$'\r'* matched every path (probe runs on the Windows runner).
+nl=$'\n' cr=$'\r'
 list="$(find . -type f -print0 | LC_ALL=C sort -z | while IFS= read -r -d '' f; do
-    case "$f" in *$'\n'* | *$'\r'*) echo "tree-digest: line break in a path below $dir" >&2; exit 1 ;; esac
+    case "$f" in *"$nl"* | *"$cr"*) echo "tree-digest: line break in a path below $dir" >&2; exit 1 ;; esac
     printf '%s  %s\n' "$(sha256sum < "$f" | cut -d' ' -f1)" "$f"
 done)"
 [ -n "$list" ] || { echo "tree-digest: $dir holds no file" >&2; exit 1; }
