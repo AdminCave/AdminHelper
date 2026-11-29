@@ -161,8 +161,8 @@ if not DATABASE_URL:
 # ADMIN_PASSWORD: optional. If empty OR set to 'admin', NO default user is
 # created on first start; instead the server writes a one-time setup token
 # to DATA_DIR/.bootstrap_setup (DATA_DIR/.bootstrap_token holds only its hash), which
-# must be used to create the admin via POST /api/auth/bootstrap. If a different value is set, the server creates an
-# admin user directly (CI / test / explicit power-user configuration).
+# must be used to create the admin via POST /api/auth/bootstrap. If a different value is set,
+# the server creates an admin user directly (CI / test / explicit power-user configuration).
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "").strip()
 
 BOOTSTRAP_TOKEN_FILE = DATA_DIR / ".bootstrap_token"

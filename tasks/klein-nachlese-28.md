@@ -5,8 +5,10 @@ Heavy: none — Testhelfer und Kommentar
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Server: curl-Aufrufe an Verkettungen trennen, config.py-Kommentar umbrechen (R-1844)  [ ]
+### T1 — Server: curl-Aufrufe an Verkettungen trennen, config.py-Kommentar umbrechen (R-1844)  [x]
 Komponente: server · Dateien: apps/server/tests/test_ci_workflow.py, apps/server/app/core/config.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @954b862fa 2026-11-29T21:29:45+01:00
+Review: am Ende (Branch-Review)
 Beweis: reviewer klein-doku-12 2026-11-27 (apps/server/tests/test_ci_workflow.py:955, apps/server/app/core/config.py:164)
 Dedup-Key: ref:server:test_ci_workflow.py:curl-chain
 Änderung: `_curl_calls` teilt jede Zeile an `&&`, `||`, `;` und `|` und liefert je curl-Segment einen Aufruf; der Selbsttest prueft `curl -fsSL --retry 5 ... && curl u` als einen Treffer ohne Flags. Der Kommentar in `config.py` bricht bei etwa 100 Zeichen um.
