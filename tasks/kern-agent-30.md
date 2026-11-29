@@ -31,8 +31,10 @@ Doku: docs/admin/agent-deployment.html DE+EN · changelog.d/kern-agent-30.md
 Task-Review: am Ende
 Abhängt von: T1
 
-### T3 — Branch-Review: Fristen der systemd-Tests  [ ]
+### T3 — Branch-Review: Fristen der systemd-Tests  [x]
 Komponente: agent · Dateien: apps/agent/internal/systemd/systemd_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @d88508291 2026-11-29T13:43:53+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die drei Tests, die die Frist nicht selbst prüfen, geben `Run` 30 s statt 1 s (Fund der Abschlussprüfung, wichtig: Wackler auf belasteter CI).
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Test)

@@ -33,7 +33,7 @@ func fakeSystemctl(t *testing.T, script string) {
 func TestRunCarriesTheSystemctlMessage(t *testing.T) {
 	fakeSystemctl(t, `echo "Failed to restart frpc.service: Unit frpc.service is masked." >&2; exit 1`)
 
-	err := Run(context.Background(), time.Second, "restart", "frpc.service")
+	err := Run(context.Background(), 30*time.Second, "restart", "frpc.service")
 	if err == nil || !strings.Contains(err.Error(), "Unit frpc.service is masked.") {
 		t.Fatalf("Run = %v, want the message of systemctl in the error", err)
 	}
@@ -47,12 +47,12 @@ func TestRunCarriesTheSystemctlMessage(t *testing.T) {
 // log line.
 func TestRunMessageShape(t *testing.T) {
 	fakeSystemctl(t, "exit 3")
-	if err := Run(context.Background(), time.Second, "is-active", "--quiet", "frpc.service"); err == nil || err.Error() != "exit status 3" {
+	if err := Run(context.Background(), 30*time.Second, "is-active", "--quiet", "frpc.service"); err == nil || err.Error() != "exit status 3" {
 		t.Errorf("Run without stderr = %v, want exit status 3", err)
 	}
 
 	fakeSystemctl(t, `i=0; while [ $i -lt 100 ]; do printf 'line %s\n' $i >&2; i=$((i+1)); done; exit 1`)
-	err := Run(context.Background(), time.Second, "daemon-reload")
+	err := Run(context.Background(), 30*time.Second, "daemon-reload")
 	if err == nil || strings.Contains(err.Error(), "\n") || len([]rune(err.Error())) > maxMessage+len("exit status 1: …") {
 		t.Errorf("Run with a long stderr = %q, want one line of at most %d runes of systemctl text", err, maxMessage)
 	}
@@ -61,7 +61,7 @@ func TestRunMessageShape(t *testing.T) {
 // A call that succeeds is nil, also when systemctl wrote to stderr (a warning).
 func TestRunSucceeds(t *testing.T) {
 	fakeSystemctl(t, `echo "Created symlink." >&2; exit 0`)
-	if err := Run(context.Background(), time.Second, "enable", "--now", "frpc.service"); err != nil {
+	if err := Run(context.Background(), 30*time.Second, "enable", "--now", "frpc.service"); err != nil {
 		t.Errorf("Run = %v, want nil", err)
 	}
 }
