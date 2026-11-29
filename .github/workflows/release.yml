@@ -549,11 +549,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Build and save the image
+      # The Dockerfile copies nothing: an empty context, as `docker build -` had.
+      - name: Empty build context
+        run: mkdir -p "$RUNNER_TEMP/empty"
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ runner.temp }}/empty
+          file: scripts/release/signing-tools.Dockerfile
+          tags: adminhelper-signing-tools
+          load: true
+          push: false
+          no-cache: true
+      - name: Save the image
         id: pack
         run: |
           set -euo pipefail
-          docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile
           mkdir -p image
           docker save -o image/signing-tools.tar adminhelper-signing-tools
           sum="$(sha256sum image/signing-tools.tar | cut -d' ' -f1)"

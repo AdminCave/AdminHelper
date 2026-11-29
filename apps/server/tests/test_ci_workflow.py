@@ -781,8 +781,22 @@ def test_the_signing_tools_image_is_built_without_a_secret_and_checked_before_it
     assert job["permissions"] == {"contents": "read"}
     assert "secrets." not in yaml.safe_dump(job), job
     assert job["outputs"] == {"sha256": "${{ steps.pack.outputs.sha256 }}"}
+    # release.yml restores no cache (R-1288): cache_settings.sh checks build-push-action steps
+    # only, a docker build in a run: step fails the ops job.
+    (build,) = [
+        s for s in job["steps"] if s.get("uses", "").startswith("docker/build-push-action@")
+    ]
+    assert build["with"] == {
+        "context": "${{ runner.temp }}/empty",
+        "file": "scripts/release/signing-tools.Dockerfile",
+        "tags": "adminhelper-signing-tools",
+        "load": True,
+        "push": False,
+        "no-cache": True,
+    }
     pack = next(s for s in job["steps"] if s.get("id") == "pack")["run"]
-    assert _BUILD_IMAGE in pack
+    assert "docker build" not in pack
+    assert job["steps"].index(build) < [s.get("id") for s in job["steps"]].index("pack")
     assert pack.index("docker save -o image/signing-tools.tar") < pack.index("$GITHUB_OUTPUT")
     (upload,) = [
         s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")
