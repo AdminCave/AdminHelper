@@ -936,6 +936,25 @@ wait_plane 10 200; rc=$?
 [ "$rc" = 0 ] && [ "$(wc -l < "$STUB_LOG/wait.calls")" = 1 ] \
   && ok "enroll plane: an issuer that answers at once costs one call" || bad "enroll plane: 200 gave rc=$rc, $(wc -l < "$STUB_LOG/wait.calls") calls"
 
+# ── e2e_release_pins_off ─────────────────────────────────────────────────────
+# upgrade_path_test.sh starts the last release with every service of ours pinned to
+# it; one left out runs the release file's default, server:latest (db-init, R-1849).
+# Fed the JSON of `docker compose config`; prints each service that is off.
+pins() { bash -c '. "$1/scripts/tests/lib_e2e_stack.sh"; e2e_release_pins_off g/adminhelper 0.47.0' _ "$REPO_ROOT" <<<"$1" 2>&1; }
+G=g/adminhelper
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"db-init":{"image":"'$G'/server:latest"},"postgres":{"image":"postgres:18-alpine@sha256:00"}}}'); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "db-init=$G/server:latest" ] \
+  && ok "pins: a service of ours on another tag is named, a foreign image is not" || bad "pins: unpinned db-init gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"gateway":{"image":"'$G'/gateway:0.47.0"},"ca-issuer":{"image":"'$G'/ca-issuer:0.47.0"},"monitoring":{"image":"'$G'/monitoring:0.47.0"}}}'); rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ] && ok "pins: all four on the release print nothing" || bad "pins: all pinned gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0@sha256:ab"}}}'); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "server=$G/server:0.47.0@sha256:ab" ] && ok "pins: a digest on top is not the pin either" || bad "pins: digest gave rc=$rc: $out"
+out=$(pins '{"services":{"postgres":{"image":"postgres:18"}}}'); rc=$?
+[ "$rc" = 0 ] && grep -q 'no service of the release runs one of our images' <<<"$out" \
+  && ok "pins: a file without our images is a finding, not a pass" || bad "pins: no image of ours gave rc=$rc: $out"
+out=$(pins 'not json'); rc=$?
+[ "$rc" != 0 ] && ok "pins: unreadable config is an error (rc=$rc)" || bad "pins: bad JSON gave rc=0: $out"
+
 echo ""
 echo "lib_e2e_stack_test: $PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" -eq 0 ] || exit 1

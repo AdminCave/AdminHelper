@@ -32,12 +32,14 @@ Dedup-Key: bug:update:scripts/update.sh:rollback_restore_hint
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
 Doku: → T6
 
-### T4 — upgrade_path_test: db-init des Release-Stacks auf die Vorversion pinnen (R-1849)  [ ]
-Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh
+### T4 — upgrade_path_test: db-init des Release-Stacks auf die Vorversion pinnen (R-1849)  [x]
+Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh, scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @9663167de 2026-11-29T20:34:25+01:00
+Review: approve (.ah-out/review/ops-19/T4.verdict.json)
 Änderung: `compose.prev.yml` setzt `db-init: image: $GHCR/server:$PREV_VER`. Ein Selbsttest im Skript prüft, dass jeder Dienst des Release-Compose mit `server`-, `gateway`-, `ca-issuer`- oder `monitoring`-Image einen Pin bekommt.
 Beweis: origin/main@5d59fe5bf scripts/tests/upgrade_path_test.sh compose.prev.yml ohne db-init; v0.47.0 docker-compose.yml db-init `${SERVER_IMAGE:-…/server:latest}`
 Dedup-Key: bug:upgrade-path:db-init-latest
-Verify: bash scripts/dev/verify.sh scripts --strict -- upgrade_path_test
+Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Test-Harness)
 
 ### T5 — Token per Umgebung an upgrade_exceptions.py und e2e_api.py (R-1847)  [ ]
@@ -56,3 +58,4 @@ Task-Review: am Ende
 ## Entscheidungen
 - Kevin 2026-11-29: R-1841 als eigener Dump-Ordner `backups/pg`, pg-backup als uid postgres ohne Capabilities.
 - Kevin 2026-11-29: R-1846: der Rollback behält die restore.sh der Zielversion als eigene Datei.
+- T4: upgrade_path_test ist ein schwerer Schritt (VM, AH_ALLOW_REAL) und läuft nicht über verify.sh scripts. Die Pin-Prüfung ist darum `e2e_release_pins_off` in lib_e2e_stack.sh; lib_e2e_stack_test beweist sie hermetisch, upgrade_path_test ruft sie vor dem Start des Release-Stacks (Sammellauf). Gegenprobe mit der docker-compose.yml von v0.47.0: ohne Pin meldet sie db-init=…/server:latest, mit Pin nichts.
