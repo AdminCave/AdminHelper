@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-harness-15 — Sammellauf: Infra-Marker und Fehlercode-Abkürzung enger — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-15 · Review: am Ende
+Status: erledigt · Branch: feature/kern-harness-15 · Review: am Ende
 Spec: docs/features/kern-harness-15.md (Roadmap R-1816)
 Heavy: none — heavy.sh wird über seine hermetische Suite heavy_test.sh mit Shims geprüft, kein Stack-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
