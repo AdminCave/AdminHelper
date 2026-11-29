@@ -1,0 +1,44 @@
+# klein-nachlese-27 — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-27 · Review: pro Task
+Spec: docs/features/klein-nachlese-27.md (Roadmap R-1832, R-1833, R-1842, R-1845, R-1863)
+Heavy: none — Web-Test und -Hinweis, Doku, Testfrist, Kommentar
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Web: Seitentest trigger_port, CA-Hinweis im Webhook-Dialog (R-1833, R-1832)  [ ]
+Komponente: web · Dateien: apps/web/src/pages/Hooks.test.ts, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Beweis: reviewer kern-gateway-2 2026-11-27 (Nit); security kern-gateway-2 2026-11-27 (Einordnung)
+Dedup-Key: ref:web:hooks-trigger-port-test
+Änderung: `Hooks.test.ts` bekommt Fälle, in denen Rotieren (und Anlegen, soweit ohne grosse Formularmechanik machbar) den `trigger_port` der Antwort in das curl-Beispiel des Token-Dialogs bringt; der Dialog zeigt unter dem Beispiel einen Hinweis (DE+EN, `hook.webhookToken.caHint`): der Port zeichnet mit der internen CA, eine externe CI pinnt sie mit `--cacert`, statt `-k` zu nehmen; ein Test im Dialogtest pinnt den Hinweis.
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Hooks.test.ts src/modals/WebhookTokenModal.test.ts
+Doku: keine (UI-Hinweistext; der Changelog-Eintrag steht in T5)
+
+### T2 — Betriebsdoku: Log-Dienst der server.startup-Hooks (R-1842)  [ ]
+Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html
+Task-Review: am Ende
+Beweis: reviewer klein-nachlese-24 2026-11-27
+Dedup-Key: ref:docs:betrieb.html:hook-log-service
+Änderung: die Zeile zu `app.core.events` nennt die Ausnahme: Hooks auf `server.startup` loggen im `scheduler`-Dienst (Wortlaut wie `docs/developer/hooks.html:100`); DE und EN.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die Dateien selbst
+
+### T3 — Server-Entrypoint-Test: Startfrist 30 s (R-1845)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_server_entrypoint.py
+Änderung: Frist und Meldung von 15 s auf 30 s, wie `testing.md` und der ca-issuer-Test.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_server_entrypoint.py
+Doku: keine (Testkonstante)
+
+### T4 — Agent: Kommentarbreite in store_windows.go (R-1863)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/credentials/store_windows.go
+Änderung: der Kommentar ueber `openWhenFree` wird auf hoechstens 100 Zeichen je Zeile umbrochen, Wortlaut bleibt.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (Kommentar)
+
+### T5 — Changelog  [ ]
+Komponente: scripts · Dateien: changelog.d/klein-nachlese-27.md
+Task-Review: am Ende
+Änderung: Fragment: `### Changed` (Hinweis im Webhook-Dialog zur CA, interne Nachlese).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die Datei selbst
+
+## Entscheidungen
