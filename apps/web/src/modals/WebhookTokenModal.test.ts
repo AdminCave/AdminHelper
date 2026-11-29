@@ -29,6 +29,18 @@ describe('WebhookTokenModal', () => {
     );
   });
 
+  it('tells an external CI to pin the internal CA, only where the port names it', () => {
+    const named = render(WebhookTokenModal, {
+      props: { open: true, token: 'tok-placeholder', triggerPort: 9444, onClose: () => {} },
+    });
+    expect(named.container.textContent).toContain('--cacert');
+    cleanup();
+    const plain = render(WebhookTokenModal, {
+      props: { open: true, token: 'tok-placeholder', triggerPort: null, onClose: () => {} },
+    });
+    expect(plain.container.textContent).not.toContain('--cacert');
+  });
+
   it('falls back to the origin of the page without a port', () => {
     const { origin } = window.location;
     for (const port of [undefined, null]) {

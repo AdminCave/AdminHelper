@@ -5,8 +5,10 @@ Heavy: none — Web-Test und -Hinweis, Doku, Testfrist, Kommentar
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Web: Seitentest trigger_port, CA-Hinweis im Webhook-Dialog (R-1833, R-1832)  [ ]
+### T1 — Web: Seitentest trigger_port, CA-Hinweis im Webhook-Dialog (R-1833, R-1832)  [x]
 Komponente: web · Dateien: apps/web/src/pages/Hooks.test.ts, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @3b2c384a1 2026-11-29T19:37:26+01:00
+Review: approve (.ah-out/review/klein-nachlese-27/T1.verdict.json)
 Beweis: reviewer kern-gateway-2 2026-11-27 (Nit); security kern-gateway-2 2026-11-27 (Einordnung)
 Dedup-Key: ref:web:hooks-trigger-port-test
 Änderung: `Hooks.test.ts` bekommt Fälle, in denen Rotieren (und Anlegen, soweit ohne grosse Formularmechanik machbar) den `trigger_port` der Antwort in das curl-Beispiel des Token-Dialogs bringt; der Dialog zeigt unter dem Beispiel einen Hinweis (DE+EN, `hook.webhookToken.caHint`): der Port zeichnet mit der internen CA, eine externe CI pinnt sie mit `--cacert`, statt `-k` zu nehmen; ein Test im Dialogtest pinnt den Hinweis.
