@@ -26,8 +26,10 @@ Dedup-Key: ref:docs:betrieb.html:hook-log-service
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien selbst
 
-### T3 — Server-Entrypoint-Test: Startfrist 30 s (R-1845)  [ ]
+### T3 — Server-Entrypoint-Test: Startfrist 30 s (R-1845)  [x]
 Komponente: server · Dateien: apps/server/tests/test_server_entrypoint.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @805f31195 2026-11-29T19:40:42+01:00
+Review: approve (.ah-out/review/klein-nachlese-27/T3.verdict.json)
 Änderung: Frist und Meldung von 15 s auf 30 s, wie `testing.md` und der ca-issuer-Test.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_server_entrypoint.py
 Doku: keine (Testkonstante)
