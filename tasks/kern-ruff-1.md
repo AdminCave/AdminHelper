@@ -33,8 +33,10 @@ Review: approve (.ah-out/review/kern-ruff-1/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict
 Doku: → T5
 
-### T3 — R-1189: apps/ca-issuer und scripts ohne Harness unter dem Zielsatz  [ ]
-Komponente: ca-issuer · Dateien: apps/ca-issuer
+### T3 — R-1189: apps/ca-issuer und scripts ohne Harness unter dem Zielsatz  [x]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/app/cli.py, apps/ca-issuer/app/db.py, apps/ca-issuer/app/inventory.py, apps/ca-issuer/app/pki.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/app/tokens.py, apps/ca-issuer/tests/test_cli.py, apps/ca-issuer/tests/test_config.py, apps/ca-issuer/tests/test_db_token_store.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_frps_cert.py, apps/ca-issuer/tests/test_gateway_cert.py, apps/ca-issuer/tests/test_inventory.py, apps/ca-issuer/tests/test_trust_generation.py
+Evidenz: run.sh[quick] ca-issuer: 4 passed, 0 failed, 14 skipped @449a0f8b6 2026-11-29T15:42:53+01:00
+Review: approve (.ah-out/review/kern-ruff-1/T3.verdict.json)
 Änderung: wie T1 für `apps/ca-issuer`. Unter `scripts/` trifft außerhalb des Harness nur `scripts/tests/upgrade_exceptions.py` (PIE810); das fixt T5 mit.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: → T5

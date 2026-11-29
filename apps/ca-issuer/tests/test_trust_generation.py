@@ -60,7 +60,9 @@ def _client_generation(pem: str | bytes) -> str:
     """The generation as a client computes it from the PEM it stores."""
     if isinstance(pem, str):
         pem = pem.encode()
-    bodies = re.findall(rb"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", pem, re.S)
+    bodies = re.findall(
+        rb"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----", pem, re.DOTALL
+    )
     return hashlib.sha256(
         b"".join(base64.b64decode(b"".join(b.split())) for b in bodies)
     ).hexdigest()

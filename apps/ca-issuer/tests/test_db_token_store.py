@@ -23,9 +23,9 @@ def engine(db_engine):
 
 
 def _mint(engine, raw_token, subject_id, scope, *, browser=False, ttl_minutes=15):
-    expires = datetime.datetime.now(datetime.timezone.utc).replace(
-        tzinfo=None
-    ) + datetime.timedelta(minutes=ttl_minutes)
+    expires = datetime.datetime.now(datetime.UTC).replace(tzinfo=None) + datetime.timedelta(
+        minutes=ttl_minutes
+    )
     with engine.begin() as conn:
         conn.execute(
             db.enrollment_tokens.insert().values(
@@ -132,7 +132,7 @@ def _self_signed(cn: str, scope: str):
             x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, scope),
         ]
     )
-    now = datetime.datetime.now(datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.UTC)
     return (
         x509.CertificateBuilder()
         .subject_name(name)

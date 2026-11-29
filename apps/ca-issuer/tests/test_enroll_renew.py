@@ -462,7 +462,7 @@ def _db_store(eng):
 
 
 def _now_naive() -> datetime.datetime:
-    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+    return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
 
 @pytest.fixture(params=["memory", "db"])
@@ -480,9 +480,9 @@ def _mint(client, token: str, grant: EnrollmentGrant) -> None:
     if isinstance(store, InMemoryTokenStore):
         store.mint(token, grant)
         return
-    expires = datetime.datetime.now(datetime.timezone.utc).replace(
-        tzinfo=None
-    ) + datetime.timedelta(minutes=15)
+    expires = datetime.datetime.now(datetime.UTC).replace(tzinfo=None) + datetime.timedelta(
+        minutes=15
+    )
     with store._engine.begin() as conn:
         conn.execute(
             db.enrollment_tokens.insert().values(
@@ -636,7 +636,7 @@ def _signed_leaf(
             x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, scope),
         ]
     )
-    start = not_before.replace(tzinfo=datetime.timezone.utc)
+    start = not_before.replace(tzinfo=datetime.UTC)
     cert = (
         x509.CertificateBuilder()
         .subject_name(subject)

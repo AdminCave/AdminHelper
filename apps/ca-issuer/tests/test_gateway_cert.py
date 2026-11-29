@@ -201,7 +201,7 @@ def test_remints_leaf_once_past_half_life(tmp_path, monkeypatch):
     # has no client-side auto-renew, so without F4 it would simply expire and take
     # the gateway down with it. The hierarchy is minted on the same past clock: an
     # intermediate younger than the leaf would be not yet valid and refuse to sign.
-    past = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=300)
+    past = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=300)
     monkeypatch.setattr(pki, "_now", lambda: past)
     access, _ = _access_intermediate()
     ensure_gateway_cert(tmp_path, access, "localhost")
