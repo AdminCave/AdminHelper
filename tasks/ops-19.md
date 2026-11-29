@@ -1,5 +1,5 @@
 # ops-19 — Backup-Ordner, Rollback-Restore, Upgrade-Pfad-Test — Task-Ledger
-Status: geplant · Branch: feature/ops-19 · Review: pro Task
+Status: aktiv · Branch: feature/ops-19 · Review: pro Task
 Spec: docs/features/ops-19.md (Roadmap R-1841, R-1846, R-1849, R-1847)
 Heavy: linux-full — docker-compose.yml (pg-backup), install/update/restore; die Ebene all fährt upgrade-path (v0.47.0 → HEAD) und backup-restore auf der VM
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
