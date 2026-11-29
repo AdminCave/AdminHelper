@@ -6,7 +6,9 @@
 self-signed test gateway (cert verification is intentionally skipped — this only
 ever talks to a throwaway local stack). Used via lib_e2e_stack.sh's e2e_api().
 
-    e2e_api.py <base_url> <token> <op> [args...]
+    AH_E2E_TOKEN=<token> e2e_api.py <base_url> <op> [args...]
+
+The admin token comes from the environment: an argument shows up in ps (R-1847).
 
 ops:
     server <name> <hostname>                       -> prints the new server id
@@ -23,6 +25,7 @@ ops:
 """
 
 import json
+import os
 import ssl
 import sys
 import urllib.parse
@@ -184,4 +187,9 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    if len(sys.argv) < 3:
+        raise SystemExit(__doc__)
+    token = os.environ.get("AH_E2E_TOKEN")
+    if not token:
+        raise SystemExit("e2e_api.py: AH_E2E_TOKEN is not set")
+    main([sys.argv[1], token, *sys.argv[2:]])

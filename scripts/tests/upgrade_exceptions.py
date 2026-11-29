@@ -5,12 +5,15 @@
 """The monitoring part of upgrade_path_test.sh (R-1637): switched-off checks and ignore
 lists of the previous release become exceptions on the upgrade, without a visible change.
 
-    upgrade_exceptions.py seed <base> <token> <server_id> <state.json>
-    upgrade_exceptions.py checks <base> <token> <server_id> <out.json>
+    upgrade_exceptions.py seed <base> <server_id> <state.json>
+    upgrade_exceptions.py checks <base> <server_id> <out.json>
     upgrade_exceptions.py dry-run <state.json> <report.json>
-    upgrade_exceptions.py after <base> <token> <server_id> <state.json> <checks.json>
-    upgrade_exceptions.py restored <base> <token> <server_id> <state.json> <checks.json>
+    upgrade_exceptions.py after <base> <server_id> <state.json> <checks.json>
+    upgrade_exceptions.py restored <base> <server_id> <state.json> <checks.json>
     upgrade_exceptions.py normalize <dump.sql>
+
+The commands with <base> take the admin token from AH_E2E_TOKEN: an argument shows up
+in ps (R-1847).
 
 Every assertion is one line, "ok <what>" or "FAIL <what>", which the shell counts. Exit
 0 means every assertion ran; anything else (an HTTP error, a missing file) means the
@@ -22,6 +25,7 @@ in the config.
 """
 
 import json
+import os
 import sys
 import time
 import urllib.error
@@ -367,16 +371,28 @@ def normalize(path):
 
 
 COMMANDS = {
-    "seed": (seed, 4),
-    "checks": (checks, 4),
-    "dry-run": (dry_run, 2),
-    "after": (after, 5),
-    "restored": (restored, 5),
-    "normalize": (normalize, 1),
+    # name: (function, arguments on the command line, takes the token after <base>)
+    "seed": (seed, 3, True),
+    "checks": (checks, 3, True),
+    "dry-run": (dry_run, 2, False),
+    "after": (after, 4, True),
+    "restored": (restored, 4, True),
+    "normalize": (normalize, 1, False),
 }
 
-if __name__ == "__main__":
-    cmd, args = (sys.argv[1], sys.argv[2:]) if len(sys.argv) > 1 else ("", [])
+
+def main(argv):
+    cmd, args = (argv[0], argv[1:]) if argv else ("", [])
     if cmd not in COMMANDS or len(args) != COMMANDS[cmd][1]:
         raise SystemExit(__doc__)
-    COMMANDS[cmd][0](*args)
+    fn, _, with_token = COMMANDS[cmd]
+    if with_token:
+        token = os.environ.get("AH_E2E_TOKEN")
+        if not token:
+            raise SystemExit("upgrade_exceptions.py: AH_E2E_TOKEN is not set")
+        args = [args[0], token, *args[1:]]
+    fn(*args)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -42,10 +42,12 @@ Dedup-Key: bug:upgrade-path:db-init-latest
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Test-Harness)
 
-### T5 — Token per Umgebung an upgrade_exceptions.py und e2e_api.py (R-1847)  [ ]
-Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh, scripts/tests/upgrade_exceptions.py, scripts/tests/e2e_api.py, scripts/tests/lib_e2e_stack.sh
+### T5 — Token per Umgebung an upgrade_exceptions.py und e2e_api.py (R-1847)  [x]
+Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh, scripts/tests/upgrade_exceptions.py, scripts/tests/e2e_api.py, scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @e7b748151 2026-11-29T20:47:46+01:00
+Review: approve (.ah-out/review/ops-19/T5.verdict.json)
 Änderung: Beide Helfer lesen das Token aus `AH_E2E_TOKEN`, kein Argument mehr; die Aufrufer setzen die Variable nur für den Aufruf.
-Verify: bash scripts/dev/verify.sh scripts --strict -- upgrade_path_test
+Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Test-Harness)
 
 ### T6 — Doku: Ort der Dumps, Backup-Check, Rollback-Hinweis, Changelog (R-1841, R-1846)  [ ]
@@ -59,3 +61,4 @@ Task-Review: am Ende
 - Kevin 2026-11-29: R-1841 als eigener Dump-Ordner `backups/pg`, pg-backup als uid postgres ohne Capabilities.
 - Kevin 2026-11-29: R-1846: der Rollback behält die restore.sh der Zielversion als eigene Datei.
 - T4: upgrade_path_test ist ein schwerer Schritt (VM, AH_ALLOW_REAL) und läuft nicht über verify.sh scripts. Die Pin-Prüfung ist darum `e2e_release_pins_off` in lib_e2e_stack.sh; lib_e2e_stack_test beweist sie hermetisch, upgrade_path_test ruft sie vor dem Start des Release-Stacks (Sammellauf). Gegenprobe mit der docker-compose.yml von v0.47.0: ohne Pin meldet sie db-init=…/server:latest, mit Pin nichts.
+- T5: Der Wrapper `e2e_api <token> <op>` behält seine Form und reicht das Token als `AH_E2E_TOKEN` weiter, damit die rund 50 Aufrufer in den Desktop-E2E-Skripten unverändert bleiben. In beiden Helfern liest nur der Kommandozeilen-Einstieg die Variable; `e2e_api.main(argv)` bleibt intern gleich, damit `scripts/dev/tests/test_e2e_api.py` (Harness-Pfad) unberührt bleibt. `upgrade_exceptions.py` bekommt ein `main(argv)`, das das Token für die API-Befehle nach `<base>` einsetzt; ohne Variable bricht es ab. Alle Fälle hermetisch in lib_e2e_stack_test.

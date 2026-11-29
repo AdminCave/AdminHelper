@@ -30,8 +30,9 @@ _E2E_API="$_E2E_LIB_DIR/e2e_api.py"
 # e2e_api <token> <op> [args...] — admin-API seed/query over the test gateway.
 # Ops: server | config | tunnel | count-tunnels | count-connections | tunnel-conn |
 #      visitor-port | provision-token | connection | web-connection — see e2e_api.py for the
-#      args (2.122).
-e2e_api() { python3 "$_E2E_API" "$E2E_SERVER_URL" "$@"; }
+#      args (2.122). The token goes to it in the environment, never as an argument: that
+#      one shows up in ps on the host (R-1847).
+e2e_api() { local t=$1; shift; AH_E2E_TOKEN="$t" python3 "$_E2E_API" "$E2E_SERVER_URL" "$@"; }
 
 # Headless WebKit: disable GPU paths xvfb can't provide (else the webview may fail to
 # render). box_desktopbox set these inline; exporting them here — every desktop_e2e_*

@@ -216,7 +216,7 @@ BEFORE=$(e2e_api "$TOKEN" count-tunnels "$SERVER_ID" 2>/dev/null || echo 0)
 HELPER="$E2E_REPO_ROOT/scripts/tests/upgrade_exceptions.py"
 py_asserts() {
     local out rc=0 line
-    out=$(python3 "$HELPER" "$@" 2>"$E2E_WORK/helper.err") || rc=$?
+    out=$(AH_E2E_TOKEN="$TOKEN" python3 "$HELPER" "$@" 2>"$E2E_WORK/helper.err") || rc=$?
     while IFS= read -r line; do
         if [[ $line =~ ^ok\ +(.*)$ ]]; then ok "${BASH_REMATCH[1]}"
         elif [[ $line =~ ^FAIL\ (.*)$ ]]; then bad "${BASH_REMATCH[1]}"
@@ -228,8 +228,8 @@ py_asserts() {
 }
 MON_STATE="$E2E_WORK/mon-state.json"
 CHECKS_BEFORE="$E2E_WORK/checks-before.json"
-py_asserts seed "$E2E_SERVER_URL" "$TOKEN" "$SERVER_ID" "$MON_STATE" || exit 1
-py_asserts checks "$E2E_SERVER_URL" "$TOKEN" "$SERVER_ID" "$CHECKS_BEFORE" || exit 1
+py_asserts seed "$E2E_SERVER_URL" "$SERVER_ID" "$MON_STATE" || exit 1
+py_asserts checks "$E2E_SERVER_URL" "$SERVER_ID" "$CHECKS_BEFORE" || exit 1
 
 # An install directory of the release, as a host has one: its compose files, .env
 # and scripts/backup.sh, with the checkout's scripts/restore.sh, because the
@@ -378,7 +378,7 @@ CONNS_AFTER=$(e2e_api "$TOKEN" count-connections "$SERVER_ID" 2>/dev/null || ech
     || bad "connection count changed across the upgrade ($CONNS_BEFORE -> ${CONNS_AFTER:-0})"
 # The checkout's monitoring service migrated at its start: the exceptions are there,
 # the checks read as before, the switched-off ones are still off.
-py_asserts after "$E2E_SERVER_URL" "$TOKEN" "$SERVER_ID" "$MON_STATE" "$CHECKS_BEFORE"
+py_asserts after "$E2E_SERVER_URL" "$SERVER_ID" "$MON_STATE" "$CHECKS_BEFORE"
 
 # A migrated database must still ACCEPT writes, not merely answer reads: a real
 # agent enrolls against the upgraded stack and pushes one report.
@@ -406,7 +406,7 @@ if [ "$rrc" != 0 ]; then
 else
     ok "restore.sh put the $PREV backup back onto the $PREV images"
     if wait_gateway && TOKEN=$(e2e_admin_token) && [ -n "$TOKEN" ]; then
-        py_asserts restored "$E2E_SERVER_URL" "$TOKEN" "$SERVER_ID" "$MON_STATE" "$CHECKS_BEFORE"
+        py_asserts restored "$E2E_SERVER_URL" "$SERVER_ID" "$MON_STATE" "$CHECKS_BEFORE"
     else
         bad "no admin login on the restored $PREV stack"
     fi
