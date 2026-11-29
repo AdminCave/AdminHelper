@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 from zoneinfo import ZoneInfo
 
@@ -301,7 +301,7 @@ def _to_naive_utc(v: datetime | None) -> datetime | None:
     # converted instead of rejected (the desktop client sends UTC ISO).
     if v is not None and v.tzinfo is not None:
         try:
-            return v.astimezone(timezone.utc).replace(tzinfo=None)
+            return v.astimezone(UTC).replace(tzinfo=None)
         except OverflowError:
             # Pydantic turns only ValueError/AssertionError into a 422; an offset
             # at the calendar edge would otherwise reach the client as a 500.

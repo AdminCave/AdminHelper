@@ -31,6 +31,7 @@ from app.models import (  # noqa: F401
     MonitorTemplate,
     MonitorTemplateAssignment,
 )
+from app.routers import all_routers
 
 logger = logging.getLogger("monitor")
 
@@ -150,8 +151,6 @@ app.add_exception_handler(RequestValidationError, validation_error)
 # between it and the route would turn its 413 from reading the body into a 400.
 app.add_middleware(ReportBodyLimitMiddleware)
 app.add_middleware(NulByteMiddleware)
-
-from app.routers import all_routers  # noqa: E402
 
 for _router in all_routers:
     app.include_router(_router)

@@ -32,7 +32,7 @@ import ipaddress
 import re
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import dns.exception
 import dns.name
@@ -70,14 +70,14 @@ _WSP = " \t"
 _MACRO_EXPAND = r"%\{[slodiphcrtvSLODIPHCRTV][0-9]*[rR]?[.\-+,/_=]*\}|%[%_-]"
 _MACRO_STRING = re.compile(rf"(?:{_MACRO_EXPAND}|[\x21-\x24\x26-\x7e])*")
 _MACRO_TOKEN = re.compile(rf"{_MACRO_EXPAND}|[^%]")
-_MODIFIER = re.compile(r"([A-Za-z][A-Za-z0-9_.-]*)=(.*)", re.S)
-_DIRECTIVE = re.compile(r"([+?~-]?)([A-Za-z][A-Za-z0-9_.-]*)(.*)", re.S)
+_MODIFIER = re.compile(r"([A-Za-z][A-Za-z0-9_.-]*)=(.*)", re.DOTALL)
+_DIRECTIVE = re.compile(r"([+?~-]?)([A-Za-z][A-Za-z0-9_.-]*)(.*)", re.DOTALL)
 _DUAL_CIDR = re.compile(r"(?:/(0|[1-9][0-9]?))?(?://(0|[1-9][0-9]{0,2}))?\Z")
-_SPF_VERSION = re.compile(r"v=spf1(?: |\Z)", re.I)
+_SPF_VERSION = re.compile(r"v=spf1(?: |\Z)", re.IGNORECASE)
 _LOOKUP_TERMS = ("include", "a", "mx", "ptr", "exists")
 
 _DMARC_VERSION = re.compile(r"[vV][ \t]*=[ \t]*DMARC1[ \t]*(?:;|\Z)")
-_DMARC_TAG = re.compile(r"([A-Za-z]+)[ \t]*=(.*)", re.S)
+_DMARC_TAG = re.compile(r"([A-Za-z]+)[ \t]*=(.*)", re.DOTALL)
 _DMARC_VALUE = re.compile(r"[\x20-\x3a\x3c-\x7e]+")
 _DMARC_POLICIES = ("none", "quarantine", "reject")
 # RFC 3986 URI characters without the comma and "!" DMARC wants encoded.
@@ -193,7 +193,7 @@ def probe(
     resolvers: tuple[str, ...] | None = None,
 ) -> SensorResult:
     """The verdict on the mail records of the domain `host`; the sensor keeps no state."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     domain = host.lower().rstrip(".")
     ask = _Asker(resolvers or config.PUBLIC_RESOLVERS)
     try:

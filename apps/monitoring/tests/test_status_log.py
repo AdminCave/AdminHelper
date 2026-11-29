@@ -16,11 +16,11 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
-import app.alerter as alerter
 import app.check_engine as ce
 import app.core.database as database_mod
 import app.objects as objects_mod
 import app.routers.agent as agent_router
+from app import alerter
 from app import scheduler as sched
 from app.central.limits import RunSkipped
 from app.core.time import utcnow_naive

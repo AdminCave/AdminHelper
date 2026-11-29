@@ -122,7 +122,7 @@ class _InlinePool:
 
 
 def _seed_failing_check(factory, *, fail_count: int) -> str:
-    from app.models import MonitorAlertRule, MonitorCheck, MonitorState  # noqa: F811
+    from app.models import MonitorAlertRule, MonitorCheck, MonitorState
 
     check_id = f"chk-{uuid.uuid4().hex[:8]}"
     session = factory()
@@ -219,7 +219,7 @@ def test_two_writers_do_not_lose_an_increment_or_double_alert(pg_sessionmaker, m
         try:
             barrier.wait(timeout=30)
             check_engine.execute_check(check_id)
-        except BaseException as exc:  # noqa: BLE001 - reported below, not swallowed
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=_run, name=f"writer-{i}") for i in range(2)]
@@ -305,7 +305,7 @@ def test_two_writers_damp_an_object_once_each(pg_sessionmaker, monkeypatch):
         try:
             barrier.wait(timeout=30)
             check_engine.execute_check(check_id)
-        except BaseException as exc:  # noqa: BLE001 - reported below, not swallowed
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=_run, name=f"writer-{i}") for i in range(2)]
@@ -385,7 +385,7 @@ def test_two_first_results_of_a_check_are_serialized(pg_sessionmaker, monkeypatc
         try:
             barrier.wait(timeout=30)
             check_engine.execute_check(check_id)
-        except BaseException as exc:  # noqa: BLE001 - reported below, not swallowed
+        except BaseException as exc:
             errors.append(exc)
 
     threads = [threading.Thread(target=_run, name=f"first-{i}") for i in range(2)]
@@ -483,7 +483,7 @@ def test_cleanup_waits_for_a_writer_bringing_an_object_back(pg_sessionmaker):
         def _cleanup():
             try:
                 sched._run_history_cleanup()
-            except BaseException as exc:  # noqa: BLE001 - reported below, not swallowed
+            except BaseException as exc:
                 errors.append(exc)
             finally:
                 done.set()
@@ -583,7 +583,7 @@ def test_two_dispatches_claim_the_same_alert_only_once(pg_sessionmaker, monkeypa
             barrier.wait(timeout=30)
             alerter.process_alert(db, check, "ok", "critical")
             db.commit()
-        except BaseException as exc:  # noqa: BLE001 - reported below
+        except BaseException as exc:
             db.rollback()
             errors.append(exc)
         finally:

@@ -16,7 +16,7 @@ import ssl
 import threading
 import warnings
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography import x509
@@ -33,8 +33,9 @@ from app.central.resolve import AnswerStatus, Classification, Reach
 from app.checkers.central import CentralChecker
 from app.checkers.context import CheckContext
 
-T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
+T0 = datetime(2026, 1, 1, tzinfo=UTC)
 HOST = "www.example.test"
+HOST_SANS = (x509.DNSName(HOST),)
 
 
 @dataclass
@@ -95,7 +96,7 @@ def pki():
     return root, inter
 
 
-def _leaf(inter, sans=(x509.DNSName(HOST),), *, not_before=T0, days=100) -> Issued:
+def _leaf(inter, sans=HOST_SANS, *, not_before=T0, days=100) -> Issued:
     return _issue(
         "leaf",
         inter,
@@ -198,7 +199,7 @@ def _probe(
 
 
 def test_a_valid_certificate_is_ok_with_its_details(serve, pki):
-    root, inter = pki
+    _root, inter = pki
     leaf = _leaf(inter)
     server = serve(leaf, [inter.cert])
 
@@ -259,7 +260,7 @@ def test_a_wildcard_covers_only_the_whole_leftmost_label(serve, pki, san, host, 
 
 def test_the_common_name_alone_names_nothing(serve, pki):
     # RFC 9525: the CN is no identity; a leaf naming the host only there fails.
-    root, inter = pki
+    _root, inter = pki
     leaf = _issue(
         HOST,
         inter,
@@ -654,7 +655,7 @@ def test_without_a_valid_certificate_neither_ca_nor_resolvers_are_asked(
 
 
 def test_the_central_checker_hands_expiry_to_the_sensor(serve, pki, monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     # 5 of 90 days left: a critical with expiry, ok without.
     server = serve(_leaf(pki[1], not_before=now - timedelta(days=85), days=90), [pki[1].cert])
     monkeypatch.setattr(
@@ -674,7 +675,7 @@ def test_the_central_checker_hands_expiry_to_the_sensor(serve, pki, monkeypatch)
 
 def test_the_central_checker_runs_the_sensor_on_the_public_addresses(serve, pki, monkeypatch):
     # Real time here: the leaf is valid around now.
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     server = serve(_leaf(pki[1], not_before=now - timedelta(days=10), days=90), [pki[1].cert])
     monkeypatch.setattr(
         resolve, "classify", lambda host: Classification(Reach.PUBLIC, ("127.0.0.1",))

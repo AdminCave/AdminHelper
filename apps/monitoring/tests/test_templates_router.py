@@ -421,7 +421,7 @@ def test_restore_without_the_assignment_is_404(client):
 
 
 def test_deleted_template_checks_are_counted_and_restored(client):
-    c, factory = client
+    c, _factory = client
     tid = _template(c, _PING_DEF, _HEARTBEAT_DEF)
     other = _template(c, {**_PING_DEF, "def_id": "def-other"})
     _assign(c, tid)

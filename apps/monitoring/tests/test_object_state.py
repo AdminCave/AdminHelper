@@ -17,10 +17,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
-import app.alerter as alerter
 import app.check_engine as ce
 import app.core.database as database_mod
 import app.objects as objects_mod
+from app import alerter
 from app import scheduler as sched
 from app.central.limits import RunSkipped
 from app.check_engine import MAX_MESSAGE

@@ -7,7 +7,7 @@
 promise: this test runs each ``to_dict`` with every DateTime column set to a naive
 UTC value and catches a new field that skips ``iso_utc``."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import DateTime, String
@@ -88,7 +88,7 @@ def _timestamps(out: dict) -> dict:
 def test_every_timestamp_ends_in_z(cls):
     for key, value in _timestamps(_dict(cls)).items():
         assert value.endswith("Z"), f"{cls.__name__}.{key} = {value!r}"
-        assert datetime.fromisoformat(value) == NAIVE.replace(tzinfo=timezone.utc)
+        assert datetime.fromisoformat(value) == NAIVE.replace(tzinfo=UTC)
 
 
 def test_all_known_timestamp_fields_are_checked():

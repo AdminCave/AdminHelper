@@ -448,7 +448,7 @@ def test_a_report_without_host_facts_rates_the_load_as_before():
 
 
 _AGENT_SYSTEM = Path(__file__).resolve().parents[3] / "apps/agent/internal/monitor/hostfacts.go"
-_GO_CONTAINER_SYSTEMS = re.compile(r"var containerSystems = map\[string\]bool\{(.*?)\}", re.S)
+_GO_CONTAINER_SYSTEMS = re.compile(r"var containerSystems = map\[string\]bool\{(.*?)\}", re.DOTALL)
 
 
 def test_container_systems_match_the_agent():

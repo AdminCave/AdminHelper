@@ -34,7 +34,12 @@ NOW = datetime(2026, 11, 25, 13, 0)  # a Wednesday, 13:00 UTC
 
 
 def exc(id="e1", scope_kind="all", **kw) -> MonitorException:
-    defaults = dict(effect="no_notify", duration_kind="permanent", enabled=True, origin="api")
+    defaults = {
+        "effect": "no_notify",
+        "duration_kind": "permanent",
+        "enabled": True,
+        "origin": "api",
+    }
     defaults.update(kw)
     return MonitorException(id=id, scope_kind=scope_kind, **defaults)
 
@@ -316,7 +321,7 @@ def test_load_no_rating(db_engine):
                     severity="critical",
                 )
             )
-        disk = dict(effect="no_rating", object_kind="disk")
+        disk = {"effect": "no_rating", "object_kind": "disk"}
         db.add_all(
             [
                 exc("b", "object", check_id="c1", object_pattern="/dev/sdb", **disk),

@@ -26,16 +26,16 @@ R-0424 (docs/features/monitoring-alert-quality.md):
 The downgrade drops the four columns; ``consecutive_oks`` is then implicitly 1 again.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "3c66308d11a7"
-down_revision: Union[str, Sequence[str], None] = "b9d1f3a5c7e9"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b9d1f3a5c7e9"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

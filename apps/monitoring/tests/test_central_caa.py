@@ -5,7 +5,7 @@
 """CAA (RFC 8659) for the sensor tls (R-1224), with a fake resolver: no network."""
 
 import ipaddress
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import dns.exception
@@ -22,7 +22,7 @@ from app.central import ari, caa
 from app.central.caa import CaaAnswer, Record
 from app.central.resolve import AnswerStatus
 
-NOW = datetime(2026, 3, 1, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 3, 1, 12, tzinfo=UTC)
 R1 = "192.0.2.53"
 R2 = "198.51.100.53"
 RESOLVERS = (R1, R2)

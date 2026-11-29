@@ -460,24 +460,24 @@ def test_object_state_upgrades_and_downgrades(monkeypatch):
 
 # arch-monitoring-neu-p1b T1 (R-1636): every maintenance window, of every form.
 def _window(id, server_id, kind, **kw):
-    row = dict(
-        id=id,
-        server_id=server_id,
-        kind=kind,
-        starts_at=None,
-        ends_at=None,
-        weekdays=None,
-        start_time=None,
-        duration_minutes=None,
-        timezone="UTC",
-        note=None,
-        enabled=True,
-    )
+    row = {
+        "id": id,
+        "server_id": server_id,
+        "kind": kind,
+        "starts_at": None,
+        "ends_at": None,
+        "weekdays": None,
+        "start_time": None,
+        "duration_minutes": None,
+        "timezone": "UTC",
+        "note": None,
+        "enabled": True,
+    }
     row.update(kw)
     return row
 
 
-_MARCH_29 = dict(starts_at="2026-03-29 00:00", ends_at="2026-03-29 03:00")
+_MARCH_29 = {"starts_at": "2026-03-29 00:00", "ends_at": "2026-03-29 03:00"}
 _WINDOWS = [
     _window("once-srv1", "srv-1", "once", note="Patch", **_MARCH_29),
     _window("once-all", None, "once", starts_at="2026-10-25 00:30", ends_at="2026-10-25 01:15"),

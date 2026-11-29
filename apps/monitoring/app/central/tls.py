@@ -25,7 +25,7 @@ import socket
 import ssl
 import warnings
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import certifi
@@ -94,7 +94,7 @@ def probe(
     contacted yet.
     """
     limits = limits or LIMITS
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     failures: list[str] = []
     for address in addresses[:MAX_ADDRESSES]:
         if not limits.address_turn(address):

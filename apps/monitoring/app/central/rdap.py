@@ -26,7 +26,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from pydantic import ValidationError
@@ -66,7 +66,7 @@ CRITICAL_STATUS = {
     "pendingdelete": "pending delete",
 }
 _SEPARATORS = re.compile(r"[\s_-]+")
-_LONG_AGO = datetime.min.replace(tzinfo=timezone.utc)
+_LONG_AGO = datetime.min.replace(tzinfo=UTC)
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,7 @@ def probe(
     host: str, params: dict, prev: dict | None = None, *, now: datetime | None = None
 ) -> SensorResult:
     """The verdict on the domain of `host`; `prev` holds the previous details."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     host = host.lower().rstrip(".")
     old = (prev or {}).get("rdap")
     known = old.get("domain") if isinstance(old, dict) else None
@@ -332,6 +332,6 @@ def _parse_time(value: object) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(value)
-        return parsed.astimezone(timezone.utc) if parsed.tzinfo is not None else None
+        return parsed.astimezone(UTC) if parsed.tzinfo is not None else None
     except (ValueError, OverflowError):
         return None

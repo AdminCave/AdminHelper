@@ -186,7 +186,7 @@ def test_builtin_update_comparison_shows_null(client_db, token):
     body = _strict_loads(resp.text)
     [current] = body["current"]["checkDefinitions"]
     assert current["config"] == {"capacity_warn": None, "capacity_crit": 90}
-    shipped_checks, shipped_alerts = canonical_definitions(
+    shipped_checks, _shipped_alerts = canonical_definitions(
         shipped["check_definitions"], shipped["alert_definitions"]
     )
     assert body["shipped"] == {"checkDefinitions": shipped_checks, "alertDefinitions": []}

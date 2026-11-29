@@ -71,7 +71,7 @@ _INT64_MIN = -(2**63)
 _INT64_MAX = 2**63 - 1
 
 
-def _finite(value: int | float) -> bool:
+def _finite(value: float) -> bool:
     """math.isfinite, but False for an int beyond the float range instead of OverflowError."""
     try:
         return math.isfinite(value)

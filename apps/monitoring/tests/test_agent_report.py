@@ -155,7 +155,7 @@ def test_report_holds_the_recovery_for_consecutive_oks(client_db, monkeypatch):
 
 
 def test_report_rejects_foreign_server_key(client_db):
-    client, factory = client_db
+    client, _factory = client_db
     # The dependency override authenticates as srv-1; pushing for another
     # server id must be rejected (key/server binding).
     r = client.post("/agent/srv-2/report", json=_report(cpu=5))

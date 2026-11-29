@@ -122,7 +122,7 @@ def test_the_sanoid_marker_makes_one_instance_and_its_host_check_binds():
         None,
         3600,
     )
-    config, why = probe_config(module, check, "sanoid", seen[("sanoid", "sanoid")], [])
+    _config, why = probe_config(module, check, "sanoid", seen[("sanoid", "sanoid")], [])
     assert why is None, why
 
 

@@ -99,7 +99,7 @@ def test_http_checker_follows_public_redirect(monkeypatch):
         return httpx.Response(200, content=iter([b"hello"]), request=request)
 
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", fake_send)
-    status, msg, metrics = http_mod.HttpChecker().run(
+    status, _msg, _metrics = http_mod.HttpChecker().run(
         {"url": "http://93.184.216.34/", "search_string": "hello"}
     )
     assert status == "ok"
@@ -1043,7 +1043,7 @@ def _expected_cert(pki, name: str) -> dict:
 
 
 class _Reply(http.server.BaseHTTPRequestHandler):
-    def do_GET(self):  # noqa: N802 (BaseHTTPRequestHandler's name)
+    def do_GET(self):
         status, location = self.server.reply
         self.send_response(status)
         if location:

@@ -245,12 +245,14 @@ def _rating(
         if isinstance(unless, dict) and _same(values.get(unless.get("field")), unless.get("value")):
             continue
         when = rule.get("when")
-        if isinstance(when, dict):
-            # Only a condition that is told and fails rests the rule: missing or old data
-            # never silences it.
-            if _condition_holds(when, values, siblings, report_ts, factor) is False:
-                resting.append({"key": key, "when": when})
-                continue
+        # Only a condition that is told and fails rests the rule: missing or old data
+        # never silences it.
+        if (
+            isinstance(when, dict)
+            and _condition_holds(when, values, siblings, report_ts, factor) is False
+        ):
+            resting.append({"key": key, "when": when})
+            continue
         before = (baseline or {}).get(field)
         holds = _rule_holds(rule, value, before, ts)
         clears = rule.get("clear")

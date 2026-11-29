@@ -5,7 +5,7 @@
 """utcnow_naive (2.29): the tz-naive UTC storage convention, centralized.
 iso_utc (R-0202): the API writes those values as RFC 3339 in UTC with ``Z``."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy.dialects import postgresql, sqlite
 
@@ -17,7 +17,7 @@ def test_utcnow_naive_is_naive_and_utc():
     # Convention: tz-naive (comparing with an aware datetime would raise).
     assert now.tzinfo is None
     # And it is UTC "now": within a few seconds of aware-UTC stripped of tzinfo.
-    delta = abs((datetime.now(timezone.utc).replace(tzinfo=None) - now).total_seconds())
+    delta = abs((datetime.now(UTC).replace(tzinfo=None) - now).total_seconds())
     assert delta < 5
 
 
@@ -31,7 +31,7 @@ def test_iso_utc_takes_a_naive_value_as_utc():
 def test_iso_utc_converts_an_aware_value():
     berlin_summer = timezone(timedelta(hours=2))
     assert iso_utc(datetime(2026, 10, 9, 10, 15, 0, tzinfo=berlin_summer)) == "2026-10-09T08:15:00Z"
-    assert iso_utc(NAIVE.replace(tzinfo=timezone.utc)) == "2026-10-09T08:15:00Z"
+    assert iso_utc(NAIVE.replace(tzinfo=UTC)) == "2026-10-09T08:15:00Z"
 
 
 def test_iso_utc_keeps_microseconds():

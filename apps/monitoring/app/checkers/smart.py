@@ -15,7 +15,7 @@ without a SMART verdict) is unknown; neither is an error.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.checkers.agent import (
     NOT_COLLECTED,
@@ -200,7 +200,7 @@ def _smart_result(
 
 def _now() -> datetime:
     """When the values of this report were read; whole seconds, as the desktop shows them."""
-    return datetime.now(timezone.utc).replace(microsecond=0)
+    return datetime.now(UTC).replace(microsecond=0)
 
 
 def _prev_disks(prev_details: dict | None) -> dict[str, dict]:

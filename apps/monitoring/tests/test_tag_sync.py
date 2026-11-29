@@ -376,8 +376,7 @@ def test_orphan_cleanup_does_not_wait_for_the_hub(db, monkeypatch):
     import threading
     from types import SimpleNamespace
 
-    import app.alerter as alerter
-    import app.server_cleanup as server_cleanup
+    from app import alerter, server_cleanup
 
     tid = _template(db, defs=[PING_DEF])
     _apply(db, tid, "srv-9", "old.example", "Old")

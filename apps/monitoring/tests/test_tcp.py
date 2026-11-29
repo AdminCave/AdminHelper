@@ -21,7 +21,6 @@ def test_private_targets_are_allowed(target, monkeypatch):
     # Checking an internal service port is what this check is for — no
     # private/reserved block (see the checker's comment). Pinned against a
     # copy-paste reintroduction from http.py.
-    import socket
 
     class _Sock:
         def close(self):
@@ -34,7 +33,7 @@ def test_private_targets_are_allowed(target, monkeypatch):
         return _Sock()
 
     monkeypatch.setattr(socket, "create_connection", fake_conn)
-    status, msg, _metrics = TcpChecker().run({"target": target, "port": 8428})
+    _status, msg, _metrics = TcpChecker().run({"target": target, "port": 8428})
     assert "SSRF" not in msg
     assert seen["addr"] == (target, 8428)
 
@@ -63,7 +62,7 @@ def test_successful_connect_is_ok(monkeypatch):
 
 def test_timeout_is_critical(monkeypatch):
     def boom(*a, **k):
-        raise socket.timeout()
+        raise TimeoutError()
 
     monkeypatch.setattr("app.checkers.tcp.socket.create_connection", boom)
     assert TcpChecker().run({"target": "example.com", "port": 80})[0] == "critical"

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.models import MonitorException, MonitorMaintenance
@@ -56,7 +56,7 @@ def _weekly_parts(window: Window):
         # Unknown zone name (e.g. removed from tzdata): degrade to UTC instead
         # of never muting — the window stays roughly where the user put it.
         logger.warning("Unknown timezone %r on maintenance window %s", window.timezone, window.id)
-        tz = timezone.utc  # type: ignore[assignment]
+        tz = UTC  # type: ignore[assignment]
     return weekdays, hour, minute, tz, timedelta(minutes=window.duration_minutes)
 
 
@@ -65,7 +65,7 @@ def _weekly_active(window: Window, now_utc: datetime) -> bool:
     if parts is None:
         return False
     weekdays, hour, minute, tz, duration = parts
-    local_now = now_utc.replace(tzinfo=timezone.utc).astimezone(tz)
+    local_now = now_utc.replace(tzinfo=UTC).astimezone(tz)
 
     # Check today's and yesterday's occurrence: a window that started before
     # midnight can still be running (duration is capped at 24h by the API).
@@ -92,7 +92,7 @@ def duration_active(window: Window, now_utc: datetime) -> bool:
 
 
 def _naive_utc(local: datetime) -> datetime:
-    return local.astimezone(timezone.utc).replace(tzinfo=None)
+    return local.astimezone(UTC).replace(tzinfo=None)
 
 
 def maintenance_intervals(
@@ -120,8 +120,8 @@ def maintenance_intervals(
             if parts is None:
                 continue
             weekdays, hour, minute, tz, duration = parts
-            first = start.replace(tzinfo=timezone.utc).astimezone(tz).date() - timedelta(days=1)
-            last = end.replace(tzinfo=timezone.utc).astimezone(tz).date()
+            first = start.replace(tzinfo=UTC).astimezone(tz).date() - timedelta(days=1)
+            last = end.replace(tzinfo=UTC).astimezone(tz).date()
             day = first
             while day <= last:
                 if day.weekday() in weekdays:

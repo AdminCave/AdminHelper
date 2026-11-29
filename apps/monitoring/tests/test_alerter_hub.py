@@ -490,10 +490,10 @@ def test_hub_title_max_matches_the_server_schema():
     # R-0637: HUB_TITLE_MAX mirrors IncomingEvent.title on the server; a drift
     # would bring the 422 for long titles back without anything turning red.
     src = _SERVER_SCHEMAS.read_text(encoding="utf-8")
-    cls = re.search(r"^class IncomingEvent\(.*?(?=^class |\Z)", src, re.M | re.S)
+    cls = re.search(r"^class IncomingEvent\(.*?(?=^class |\Z)", src, re.MULTILINE | re.DOTALL)
     assert cls, f"class IncomingEvent not found in {_SERVER_SCHEMAS}"
     field = re.search(
-        r"^\s+title: str = Field\(min_length=1, max_length=(\d+)\)$", cls.group(0), re.M
+        r"^\s+title: str = Field\(min_length=1, max_length=(\d+)\)$", cls.group(0), re.MULTILINE
     )
     assert field, f"IncomingEvent.title with max_length not found in {_SERVER_SCHEMAS}"
     assert int(field.group(1)) == alerter.HUB_TITLE_MAX
@@ -503,16 +503,16 @@ def test_hub_rule_bounds_match_the_server_schema():
     # R-1079: HUB_RULES_MAX and HUB_RULE_NAME_MAX mirror IncomingEvent.rules and
     # IncidentRule.name; a drift turns every event past them into a 422.
     src = _SERVER_SCHEMAS.read_text(encoding="utf-8")
-    event = re.search(r"^class IncomingEvent\(.*?(?=^class |\Z)", src, re.M | re.S)
-    rule = re.search(r"^class IncidentRule\(.*?(?=^class |\Z)", src, re.M | re.S)
+    event = re.search(r"^class IncomingEvent\(.*?(?=^class |\Z)", src, re.MULTILINE | re.DOTALL)
+    rule = re.search(r"^class IncidentRule\(.*?(?=^class |\Z)", src, re.MULTILINE | re.DOTALL)
     assert event and rule, f"IncomingEvent or IncidentRule not found in {_SERVER_SCHEMAS}"
     rules = re.search(
-        r"^\s+rules: Optional\[list\[IncidentRule\]\] = Field\(default=None, max_length=(\d+)\)$",
+        r"^\s+rules: list\[IncidentRule\] \| None = Field\(default=None, max_length=(\d+)\)$",
         event.group(0),
-        re.M,
+        re.MULTILINE,
     )
     name = re.search(
-        r"^\s+name: str = Field\(min_length=1, max_length=(\d+)\)$", rule.group(0), re.M
+        r"^\s+name: str = Field\(min_length=1, max_length=(\d+)\)$", rule.group(0), re.MULTILINE
     )
     assert rules and name, f"the bounds of IncomingEvent.rules not found in {_SERVER_SCHEMAS}"
     assert int(rules.group(1)) == HUB_RULES_MAX
@@ -1051,13 +1051,14 @@ def test_the_all_clear_goes_after_the_answer(bell_api, route):
         factory, status="critical", notified_status="critical", hub_status="critical",
         hub_sent_at=_EARLIER,
     )  # fmt: skip
-    if route == "toggle":
-        call = lambda tasks, db: checks_router.toggle_check("chk-bell", tasks, db, Actor())  # noqa: E731
-    elif route == "put":
-        off = CheckUpdate(enabled=False)
-        call = lambda tasks, db: checks_router.update_check("chk-bell", off, tasks, db, Actor())  # noqa: E731
-    else:
-        call = lambda tasks, db: checks_router.delete_check("chk-bell", tasks, db)  # noqa: E731
+
+    def call(tasks, db):
+        if route == "toggle":
+            return checks_router.toggle_check("chk-bell", tasks, db, Actor())
+        if route == "put":
+            off = CheckUpdate(enabled=False)
+            return checks_router.update_check("chk-bell", off, tasks, db, Actor())
+        return checks_router.delete_check("chk-bell", tasks, db)
 
     _, tasks = _route_then_tasks(factory, call)
 
@@ -1072,7 +1073,7 @@ def test_a_refused_all_clear_after_the_answer_gives_the_slot_back(bell_api, monk
     from app.core.actor import Actor
     from app.routers import checks as checks_router
 
-    _, factory, posts = bell_api
+    _, factory, _posts = bell_api
     monkeypatch.setattr("app.alerter.post_hub_event", lambda payload, label: False)
     seed_bell_check(
         factory, status="critical", notified_status="critical", hub_status="critical",
@@ -1093,7 +1094,7 @@ def test_a_refused_all_clear_after_the_answer_gives_the_slot_back(bell_api, monk
 
 
 def test_a_refused_all_clear_on_delete_is_logged(bell_api, monkeypatch, caplog):
-    client, factory, posts = bell_api
+    client, factory, _posts = bell_api
     monkeypatch.setattr("app.alerter.post_hub_event", lambda payload, label: False)
     seed_bell_check(factory, status="critical", notified_status="critical", hub_status="critical")
 

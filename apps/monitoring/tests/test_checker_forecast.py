@@ -66,7 +66,7 @@ def test_critical_when_full_within_crit_hours(monkeypatch):
 def test_warning_when_full_within_warn_hours(monkeypatch):
     # 76% at 1pp/h -> full in ~24h (<= warn 24, > crit 8).
     patch_query(monkeypatch, [rising("/", 52.0, 1.0)])  # ends at 76%
-    status, msg, _metrics = DiskForecastChecker().run(CFG)
+    status, _msg, _metrics = DiskForecastChecker().run(CFG)
     assert status == "warning"
 
 
@@ -99,7 +99,7 @@ def test_worst_mount_wins(monkeypatch):
 
 def test_short_history_is_unknown(monkeypatch):
     patch_query(monkeypatch, [rising("/", 50.0, 2.0, hours=2)])  # < min 6h span
-    status, msg, _metrics = DiskForecastChecker().run(CFG)
+    status, _msg, _metrics = DiskForecastChecker().run(CFG)
     assert status == "unknown"
 
 

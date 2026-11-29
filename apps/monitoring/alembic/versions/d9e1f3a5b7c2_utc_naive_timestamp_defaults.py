@@ -18,16 +18,16 @@ yields the UTC wall-clock as a naive timestamp regardless of session TZ. Existin
 rows keep their historical value; only new inserts are affected.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d9e1f3a5b7c2"
-down_revision: Union[str, Sequence[str], None] = "e7f8a9b0c1d2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "e7f8a9b0c1d2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # The tz-naive DateTime columns with a now()-based server_default.
 _COLUMNS: Sequence[tuple[str, str]] = (

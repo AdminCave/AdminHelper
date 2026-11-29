@@ -20,16 +20,16 @@ swallowed (resolve_notification treats notified='unknown' as unreported).
 Unknown rows without a log entry keep 'unknown' — no phantom recovery.
 """
 
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c1d3e5f7a9b1"
-down_revision: Union[str, Sequence[str], None] = "b7d9f1a3c5e7"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b7d9f1a3c5e7"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

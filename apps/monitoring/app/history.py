@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, not_
 from sqlalchemy.orm import Session
@@ -222,11 +222,11 @@ def server_thresholds(db: Session, server_id: str) -> dict:
 
 
 def _naive_utc(ts: int) -> datetime:
-    return datetime.fromtimestamp(ts, timezone.utc).replace(tzinfo=None)
+    return datetime.fromtimestamp(ts, UTC).replace(tzinfo=None)
 
 
 def _epoch(value: datetime) -> int:
-    return int(value.replace(tzinfo=timezone.utc).timestamp())
+    return int(value.replace(tzinfo=UTC).timestamp())
 
 
 def server_events(db: Session, server_id: str, start: int, end: int) -> list[dict]:

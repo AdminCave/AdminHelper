@@ -10,7 +10,7 @@ two public resolvers and the zone's name servers; the rule public/internal for t
 name servers and the spacing limits are stand-ins as well.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import dns.exception
 import dns.flags
@@ -32,7 +32,7 @@ RESOLVERS = (R1, R2)
 HOST = "www.example.test"
 ZONE = "example.test"
 V4, V6 = "192.0.2.10", "2001:db8::10"
-NOW = datetime(2026, 11, 12, 12, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 12, 12, 0, tzinfo=UTC)
 NAME_SERVERS = {"ns1.example.test": ("192.0.2.1",), "ns2.example.net": ("198.51.100.2",)}
 
 

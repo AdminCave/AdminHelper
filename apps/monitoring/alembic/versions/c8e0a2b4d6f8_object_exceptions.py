@@ -21,16 +21,16 @@ upgrade after it moves the lists again.
 
 import json
 import re
-from typing import Sequence, Union
+from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c8e0a2b4d6f8"
-down_revision: Union[str, Sequence[str], None] = "b6d8f0a2c4e6"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b6d8f0a2c4e6"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # Frozen here as the lists were when this revision was written (app/exception_scope.py).
 _LIST_KEYS = {

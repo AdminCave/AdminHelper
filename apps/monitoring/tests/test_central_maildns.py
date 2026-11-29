@@ -11,7 +11,7 @@ for addresses that are not global.
 
 import ipaddress
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import dns.resolver
@@ -23,7 +23,7 @@ from app.central import fetch, maildns, resolve
 from app.central.fetch import FetchError, HttpAnswer
 from app.central.resolve import AnswerStatus
 
-NOW = datetime(2026, 11, 12, 12, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 12, 12, tzinfo=UTC)
 R1, R2 = "192.0.2.53", "198.51.100.53"
 RESOLVERS = (R1, R2)
 D = "example.test"

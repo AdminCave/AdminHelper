@@ -36,7 +36,7 @@ class TcpChecker:
                 f"Port {port} open ({duration:.1f} ms)",
                 {"tcp_connect_ms": round(duration, 2)},
             )
-        except socket.timeout:
+        except TimeoutError:
             return "critical", f"Port {port}: timeout after {timeout}s", None
         except ConnectionRefusedError:
             return "critical", f"Port {port}: connection refused", None

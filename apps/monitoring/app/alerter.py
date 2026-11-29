@@ -17,7 +17,7 @@ import logging
 import smtplib
 import ssl
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
@@ -122,7 +122,7 @@ def resolve_notification(notified_status: str | None, new_status: str) -> str:
 
 
 def enabled_rules(db: Session) -> list[MonitorAlertRule]:
-    return db.query(MonitorAlertRule).filter(MonitorAlertRule.enabled == True).all()  # noqa: E712
+    return db.query(MonitorAlertRule).filter(MonitorAlertRule.enabled.is_(True)).all()
 
 
 def reported_status(notified: str | None) -> str:
@@ -673,9 +673,7 @@ def _rule_matches(rule: MonitorAlertRule, check: MonitorCheck) -> bool:
     """Checks whether an alert rule matches the check."""
     if rule.match_severity and rule.match_severity != check.severity:
         return False
-    if rule.match_server_id and rule.match_server_id != check.server_id:
-        return False
-    return True
+    return not (rule.match_server_id and rule.match_server_id != check.server_id)
 
 
 def _is_in_cooldown(db: Session, rule: MonitorAlertRule, check: MonitorCheck) -> bool:
@@ -695,7 +693,7 @@ def _is_in_cooldown(db: Session, rule: MonitorAlertRule, check: MonitorCheck) ->
             MonitorAlertLog.alert_rule_id == rule.id,
             MonitorAlertLog.check_id == check.id,
             MonitorAlertLog.sent_at >= cutoff,
-            MonitorAlertLog.success == True,  # noqa: E712
+            MonitorAlertLog.success.is_(True),
             # A recovery is not an alert (R-1690): counting it held back a second
             # failure shortly after the all-clear on every channel of the rule.
             MonitorAlertLog.new_status != "ok",
@@ -898,7 +896,7 @@ def _mime(template: mail_template.Template | None, msg: dict) -> MIMEMultipart:
         body=msg["text"],
         severity="ok" if msg.get("is_recovery") else str(msg.get("severity") or ""),
         category="monitoring",
-        time=mail_template.format_time(datetime.now(timezone.utc)),
+        time=mail_template.format_time(datetime.now(UTC)),
         source="AdminHelper Monitor",
     )
     alternative = MIMEMultipart("alternative")

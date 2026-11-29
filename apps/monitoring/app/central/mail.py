@@ -23,7 +23,7 @@ import socket
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from cryptography.x509.verification import Store
 
@@ -333,7 +333,7 @@ def probe(
     if protocol is None:
         return SensorResult("unknown", f"no mail protocol on port {port}", False)
     limits = limits or LIMITS
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     failures: list[str] = []
     for address in addresses[: tls.MAX_ADDRESSES]:
         if not limits.address_turn(address) or not limits.mail_turn(address, port):
