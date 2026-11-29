@@ -10,8 +10,9 @@ frpc.toml of the server's generators.
 A host's own stcp and https proxy, as the generator writes them, come up. Refused are a proxy
 without a key or with a wrong one, the tunnel of another host under the own user, the user of
 another host with the own key, a domain the tunnel does not have, a tcp proxy with a remotePort,
-a group the tunnel does not have, other allowed users and another secret key; without the policy
-file no proxy comes up. Each refusal is the plugin's, for its reason. frps' dashboard shows an
+a group the tunnel does not have, other allowed users and another secret key; a login naming the
+run id of a connected host does not replace its control; without the policy file no proxy comes
+up. Each refusal is the plugin's, for its reason. frps' dashboard shows an
 admitted proxy without the host's key. A tunnel taken out of the policy takes no new user
 connection, while its proxy stays registered.
 
@@ -273,6 +274,7 @@ _LOGIN = re.compile(
 # frpc's word on its login (client/service.go); with loginFailExit, as by default, a refused
 # frpc ends.
 _LOGGED_IN = "login to server success"
+_REPLACED = "replaced by client"
 _LOGIN_FAILED = "login to the server failed: "
 
 
@@ -634,13 +636,15 @@ def test_a_login_naming_the_run_id_of_a_connected_host_does_not_replace_it(
             time.sleep(0.2)
         run_id = match[1]
         assert run_id.startswith(_run_id_prefix(SERVER_A)), run_id
-        seen = len(host.logs())
+        seen, frps_seen = len(host.logs()), len(frps.logs())
 
         answer = _raw_login(docker, frps, probe_root, pki, "ops-admin", run_id)
         assert not answer.get("error"), answer
         assert answer["run_id"].startswith(_run_id_prefix("ops-admin")), answer
 
-        # A replaced control ends at once and its frpc logs in again within a second or two.
+        # frps logs "replaced by client" when a login takes over a run id, so a replaced
+        # control is visible there; the host's own frpc logging in again follows within a second or two.
+        assert _REPLACED not in frps.logs()[frps_seen:], frps.logs()[frps_seen:]
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             assert _LOGGED_IN not in host.logs()[seen:], host.logs()[seen:]

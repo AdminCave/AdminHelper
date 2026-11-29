@@ -15,7 +15,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// replaceWait is how long replace keeps trying; tests shorten it.
+// replaceWait is how long replace keeps trying.
 var replaceWait = 2 * time.Second
 
 // replace moves the file from, in the directory of path, to path, replacing what is there. os.Rename
