@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-31 — Agent: HTTP-Transport mit Proxy aus der Umgebung — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-31 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-31 · Review: am Ende
 Spec: docs/features/kern-agent-31.md (Roadmap R-0706)
 Heavy: linux-full — apps/agent (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -31,3 +31,9 @@ Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T1
+
+### T3 — Funde der Abschlussprüfung: Vorrang der Variablen, englischer Kürzungstext, Test-Timeout, Doku-Grenzen  [ ]
+Komponente: agent · Dateien: apps/agent/internal/httpclient/httpclient.go, apps/agent/internal/httpclient/transport_test.go, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/features/kern-agent-31.md
+Änderung: Doku und Spec: die großgeschriebene Variable hat Vorrang (`getEnvAny("HTTPS_PROXY","https_proxy")` in Gos httpproxy), die kleine gilt nur, wenn die große leer ist; Ende-zu-Ende-Prüfung nur mit gepinnter CA (`--cacert`/`--ca-fingerprint` oder nach dem Enrollment), sonst gelten die Systemwurzeln; Windows liest nur Umgebungsvariablen, nicht die Proxy-Einstellung von Windows; `sudo` verwirft die Variablen (`--preserve-env`). Kürzungstext englisch (`(N bytes truncated)`). Kind-Prozess im Proxy-Test mit 30 s Obergrenze (testing.md).
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: diese Task
