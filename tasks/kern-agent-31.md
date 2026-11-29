@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-31 — Agent: HTTP-Transport mit Proxy aus der Umgebung — Task-Ledger
-Status: geplant · Branch: feature/kern-agent-31 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-31 · Review: am Ende
 Spec: docs/features/kern-agent-31.md (Roadmap R-0706)
 Heavy: linux-full — apps/agent (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
