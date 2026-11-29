@@ -190,8 +190,8 @@ def _reportable(db: Session, check: MonitorCheck, state: MonitorState, now: date
 def _awaits_check(db: Session, check: MonitorCheck, state: MonitorState) -> bool:
     """True while the status of a heartbeat not muted now may still be the one it
     was checked with under a muting that is over: its last evaluation fell under a
-    no_notify exception over it (a maintenance window of its server, say), or a Host Ping of its server changed its
-    status after it (T19, branch review). Reported from it, a host back after an
+    no_notify exception over it (a maintenance window of its server, say), or a Host Ping of its
+    server changed its status after it (T19, branch review). Reported from it, a host back after an
     outage, or an agent back at the end of a window, got a CRITICAL, and the
     all-clear only after the hold. The next evaluation decides instead: still
     silent, the heartbeat is reported; back, a problem never reported ends in

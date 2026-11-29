@@ -208,13 +208,17 @@ def test_an_object_names_the_narrowest_exception_in_force_over_its_check(client_
         _check(db, "c2", server_id="srv-2")
         _check(db, "c3", server_id="srv-2", check_type="smart")
         _check(db, "c4", server_id=None)
+        _check(db, "c5", server_id="srv-3")
         db.flush()
         _object(db, "c1", "sda")
         _object(db, "c2", "sdb", server="srv-2")
         _object(db, "c3", "sdc", server="srv-2")
         _object(db, "c4", "example.org", kind="dns", server=None)
+        _object(db, "c5", "sdd", server="srv-3")
         _exception(db, "e-all", "all")
         _exception(db, "e-srv1", "server", server_id="srv-1")
+        # The narrowest in force over c5: nothing is scoped to its check.
+        _exception(db, "e-srv3", "server", server_id="srv-3")
         _exception(db, "e-c1", "check", check_id="c1", server_id="srv-1", reason="disk swap")
         _exception(db, "e-smart", "check_type", check_type="smart")
         # Narrower over c2, but none of them is in force.
@@ -229,6 +233,7 @@ def test_an_object_names_the_narrowest_exception_in_force_over_its_check(client_
         ("srv-1/disk/sda", _from_exception("e-c1", "check", "disk swap")),
         ("srv-2/disk/sdb", _from_exception("e-all", "all")),
         ("srv-2/disk/sdc", _from_exception("e-smart", "check_type")),
+        ("srv-3/disk/sdd", _from_exception("e-srv3", "server")),
     ]
 
 
