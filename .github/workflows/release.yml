@@ -533,6 +533,37 @@ jobs:
           path: pkg-tool.tar.gz
           if-no-files-found: error
 
+  # The tools the release signs with (minisign, dpkg, createrepo_c, rpm, gpg) as an image, built
+  # here without any secret: the job that holds the signing keys installs nothing and loads this
+  # image instead (R-1836). The archive's SHA-256 is the output the release job checks it against.
+  signing-tools:
+    name: Build the signing tools image
+    timeout-minutes: 15
+    if: ${{ startsWith(github.ref, 'refs/tags/') }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.pack.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and save the image
+        id: pack
+        run: |
+          set -euo pipefail
+          docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile
+          mkdir -p image
+          docker save -o image/signing-tools.tar adminhelper-signing-tools
+          sum="$(sha256sum image/signing-tools.tar | cut -d' ' -f1)"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signing-tools
+          path: image/signing-tools.tar
+          if-no-files-found: error
+
   # ─────────────────────────────────────────────────────────────────────────
   # Gather every artifact, build SHA256SUMS, publish a DRAFT release.
   # draft: true -> nothing is public until a human presses "Publish".
@@ -540,13 +571,13 @@ jobs:
   release:
     name: Draft GitHub Release
     timeout-minutes: 30
-    needs: [desktop-linux, agent, agent-windows-smoke, desktop-windows, image-pins, freebsd-pkg-tool]
+    needs: [desktop-linux, agent, agent-windows-smoke, desktop-windows, image-pins, freebsd-pkg-tool, signing-tools]
     # Gate on the MANDATORY builds. desktop-windows is best-effort
     # (continue-on-error), so its failure must not block the draft — but a
     # failed desktop-linux, agent or agent-windows-smoke must, to avoid a
     # partial-asset draft that looks complete while missing core assets, or one
     # whose Windows agent does not start.
-    if: ${{ !cancelled() && needs.desktop-linux.result == 'success' && needs.agent.result == 'success' && needs.agent-windows-smoke.result == 'success' && needs.image-pins.result == 'success' && needs.freebsd-pkg-tool.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    if: ${{ !cancelled() && needs.desktop-linux.result == 'success' && needs.agent.result == 'success' && needs.agent-windows-smoke.result == 'success' && needs.image-pins.result == 'success' && needs.freebsd-pkg-tool.result == 'success' && needs.signing-tools.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-26.04
     permissions:
       contents: write
@@ -564,7 +595,8 @@ jobs:
         run: bash scripts/release/check-versions.sh "${GITHUB_REF_NAME#v}"
       # Each artifact by name into a directory of its own: a download without a name would take
       # whatever any job of the run uploaded. Each is checked against the digest its job reported
-      # before anything here signs (R-1839); the pkg tool has its own check below.
+      # before anything here signs (R-1839); the pkg tool and the signing tools image have their own
+      # checks below.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: desktop-linux
@@ -586,6 +618,10 @@ jobs:
         with:
           name: freebsd-pkg-tool
           path: artifacts/freebsd-pkg-tool
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signing-tools
+          path: ${{ runner.temp }}/signing-tools
       - name: Check every artifact against the digest of its job
         env:
           DESKTOP_LINUX_SHA256: ${{ needs.desktop-linux.outputs.sha256 }}
@@ -629,6 +665,18 @@ jobs:
           rm -- artifacts/freebsd-pkg-tool/pkg-tool.tar.gz
           rmdir artifacts/freebsd-pkg-tool
           LD_LIBRARY_PATH="$RUNNER_TEMP/pkg-tool/lib" "$RUNNER_TEMP/pkg-tool/sbin/pkg" --version
+      # The image the Windows update set, the agent repo and SHA256SUMS are signed in (R-1836),
+      # from the job signing-tools, which never sees a key. The archive must match the SHA-256
+      # that job reported before docker loads it.
+      - name: Take the signing tools image
+        env:
+          SIGNING_TOOLS_SHA256: ${{ needs.signing-tools.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          [ -n "$SIGNING_TOOLS_SHA256" ] || { echo "::error::signing-tools reported no SHA-256"; exit 1; }
+          echo "${SIGNING_TOOLS_SHA256}  $RUNNER_TEMP/signing-tools/signing-tools.tar" | sha256sum -c -
+          docker load -i "$RUNNER_TEMP/signing-tools/signing-tools.tar"
+          rm -- "$RUNNER_TEMP/signing-tools/signing-tools.tar"
       # The release-bound updater (scripts/update.sh) consumes ONE versioned asset:
       # the runtime bundle. Its MANIFEST.sha256 + VERSION let the host verify and
       # atomically swap exactly this release's runtime files (compose + ops scripts);
@@ -687,7 +735,9 @@ jobs:
       # The Windows agent updates itself from :8445/windows/ (R-1581): the agent and the frpc it
       # pins, VERSION and a minisign-signed SHA256SUMS whose trusted comment binds the version.
       # Same key as SHA256SUMS of the release, verified against the pin in scripts/update.sh,
-      # which the agent carries too; the key file lives only for this step.
+      # which the agent carries too. Signed in the signing tools image without network or
+      # capabilities, as the runner's user (R-1836): the key reaches only the container, and its
+      # file lives in the container's /tmp, gone with it.
       - name: Build signed Windows update set
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -697,7 +747,10 @@ jobs:
             echo "::error::MINISIGN_SECRET_KEY missing - the Windows update set must be signed."
             exit 1
           fi
-          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e MINISIGN_SECRET_KEY -e GITHUB_REF_NAME \
+            -v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools bash -s <<'SIGN'
+          set -euo pipefail
           KEYDIR="$(mktemp -d)"; chmod 700 "$KEYDIR"
           trap 'rm -rf "$KEYDIR"' EXIT
           printf '%s' "$MINISIGN_SECRET_KEY" | base64 -d > "$KEYDIR/minisign.key" 2>/dev/null \
@@ -706,13 +759,16 @@ jobs:
             AGENT_EXE=artifacts/agent/adminhelper-agent-windows-x86_64.exe \
             FRPC_EXE=artifacts/agent/frpc-windows-x86_64.exe \
             bash apps/agent/build-windows-update.sh
+          SIGN
       # The agent package repo (GPG-signed apt + rpm, plus the FreeBSD pkg repo of the
       # step before) as ONE asset the updater drops into the gateway's ./repo. Built
       # BEFORE "Flatten and checksum" so it lands in SHA256SUMS (and thus the minisign
       # signature). Mandatory: a missing REPO_GPG_PRIVATE_KEY or one whose fingerprint is
       # not the pinned one fails the release. Generate a PASSPHRASE-LESS key once, store
       # `gpg --export-secret-keys --armor <KEYID> | base64 -w0` as the secret, and
-      # pin the public key in the docs + client setup snippet (docs/.../cicd).
+      # pin the public key in the docs + client setup snippet (docs/.../cicd). Built in the
+      # signing tools image like the update set before (R-1836); GNUPGHOME and gpg-agent live in
+      # the container's /tmp and end with it.
       - name: Build signed agent repo (apt + rpm)
         env:
           REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
@@ -722,10 +778,12 @@ jobs:
             echo "::error::REPO_GPG_PRIVATE_KEY not set — the signed agent repo is mandatory (its fingerprint is pinned in the docs + client setup). A release without it silently leaves the fleet on the old repo — no new version, no error, no staleness signal (4.23)."
             exit 1
           fi
-          TAG="${GITHUB_REF_NAME}"; VER="${TAG#v}"
           mkdir -p release
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq dpkg-dev apt-utils createrepo-c rpm gnupg
+          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e REPO_GPG_PRIVATE_KEY -e GITHUB_REF_NAME \
+            -v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools bash -s <<'SIGN'
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"; VER="${TAG#v}"
           export GNUPGHOME="$(mktemp -d)"; chmod 700 "$GNUPGHOME"
           # The decrypted repo signing key lives here — drop it when the step ends (even
           # on failure) so it isn't on disk while later third-party steps run (3.53).
@@ -756,6 +814,7 @@ jobs:
           # sed (not head) reads the whole stream, so tar never gets SIGPIPE — `tar | head`
           # under `set -o pipefail` fails the step with exit 2 once the listing exceeds 10 lines.
           echo "=== agent repo bundle ==="; tar tzf "release/adminhelper-agent-repo-${TAG}.tar.gz" | sed -n '1,10p'
+          SIGN
       - name: Flatten and checksum
         run: |
           set -euo pipefail
@@ -785,7 +844,8 @@ jobs:
       # would break every install/update in the field. Generate a passwordless CI key
       # once with `minisign -G -W`, store its secret-key file as the
       # MINISIGN_SECRET_KEY secret, and pin the matching public key in
-      # scripts/install.sh + scripts/update.sh to arm it.
+      # scripts/install.sh + scripts/update.sh to arm it. Signed and verified in the signing
+      # tools image like the update set (R-1836); the key file lives in the container's /tmp.
       - name: Sign SHA256SUMS (minisign)
         env:
           MINISIGN_SECRET_KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
@@ -795,14 +855,19 @@ jobs:
             echo "::error::MINISIGN_SECRET_KEY missing — install.sh/update.sh are armed and reject unsigned releases."
             exit 1
           fi
-          sudo apt-get update -qq && sudo apt-get install -y -qq minisign
+          docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e MINISIGN_SECRET_KEY \
+            -v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools bash -s <<'SIGN'
+          set -euo pipefail
+          KEYDIR="$(mktemp -d)"; chmod 700 "$KEYDIR"
+          trap 'rm -rf "$KEYDIR"' EXIT
           # The secret is the base64 of the minisign.key FILE (`base64 -w0 minisign.key`),
           # which is paste-safe — a raw multi-line key easily gets its base64 line mangled
           # in the secret store ("base64 conversion failed" at sign time).
-          printf '%s' "$MINISIGN_SECRET_KEY" | base64 -d > minisign.key 2>/dev/null \
+          printf '%s' "$MINISIGN_SECRET_KEY" | base64 -d > "$KEYDIR/minisign.key" 2>/dev/null \
             || { echo "::error::MINISIGN_SECRET_KEY must be the base64 of the key file: base64 -w0 minisign.key"; exit 1; }
-          minisign -S -s minisign.key -m release/SHA256SUMS -x release/SHA256SUMS.minisig < /dev/null
-          rm -f minisign.key
+          minisign -S -s "$KEYDIR/minisign.key" -m release/SHA256SUMS -x release/SHA256SUMS.minisig < /dev/null
+          rm -f "$KEYDIR/minisign.key"
           # Verify against the key the FLEET pins, not against the secret we just
           # signed with: a rotated or wrong MINISIGN_SECRET_KEY produces a
           # perfectly valid signature that install.sh/update.sh reject — and that
@@ -817,6 +882,7 @@ jobs:
           minisign -V -P "$PUB" -m release/SHA256SUMS -x release/SHA256SUMS.minisig \
             || { echo "::error::SHA256SUMS.minisig does not verify against the public key pinned in scripts/update.sh — MINISIGN_SECRET_KEY is the wrong key; every install/update in the field would reject this release"; exit 1; }
           echo "Signed release/SHA256SUMS -> release/SHA256SUMS.minisig (verified against the pinned public key)"
+          SIGN
       - name: Create draft release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:

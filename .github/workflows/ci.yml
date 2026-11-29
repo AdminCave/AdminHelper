@@ -744,6 +744,17 @@ jobs:
       - name: Build and verify the signed pkg repo
         # As root: pkg update refuses a database directory not owned by root (0/0) or group-writable.
         run: sudo env PKG_TOOL_PREFIX="$HOME/pkg-tool" bash scripts/tests/pkg_repo_build_test.sh
+      # The release signs the Windows update set, the agent repo and SHA256SUMS in this image,
+      # without network or capabilities, as the runner's user (R-1836): the tests of both, natively
+      # in it and under the same flags, so a tool missing from the image fails here, not at a tag.
+      - name: Sign in the signing tools image, as the release does
+        run: |
+          set -euo pipefail
+          docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" -e HOME=/tmp -e AH_REPO_TEST_NATIVE=1 \
+            -v "$GITHUB_WORKSPACE:/work:ro" -w /work adminhelper-signing-tools \
+            bash -c 'bash scripts/tests/repo_build_test.sh && bash scripts/tests/windows_update_set_test.sh'
 
   agent-windows:
     name: Go Agent (test, Windows)

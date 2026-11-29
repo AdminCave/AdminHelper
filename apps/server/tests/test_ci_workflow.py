@@ -457,9 +457,9 @@ def test_only_the_signing_step_of_the_release_sees_the_pkg_signing_key():
     assert 'LD_LIBRARY_PATH="$RUNNER_TEMP/pkg-tool/lib"' in signer
     assert "$RUNNER_TEMP/pkg-tool/sbin" in signer and 'FRP_DIR="$RUNNER_TEMP/frp-freebsd"' in signer
     names = [s.get("name") for s in steps]
-    signs_at = names.index(holders[0]["name"])
-    # Nothing is installed before pkg signs; later steps install their own tools (minisign, rpm).
-    assert [s for s in steps[: signs_at + 1] if "apt-get" in s.get("run", "")] == []
+    # Nothing is installed before pkg signs, nor after: the other signing steps run in the image of
+    # the job signing-tools (R-1836).
+    assert [s for s in steps if "apt-get" in s.get("run", "")] == []
     take = steps[names.index("Take the pkg tool")]
     assert take["env"] == {"PKG_TOOL_SHA256": "${{ needs.freebsd-pkg-tool.outputs.sha256 }}"}
     run = take["run"]
@@ -564,9 +564,11 @@ def test_the_release_downloads_each_artifact_by_name_and_checks_it_before_it_sig
     # No download without a name: it would take any artifact of the run, the MSI log included.
     assert all("name" in s["with"] for _, s in downloads)
     by_name = {s["with"]["name"]: (i, s) for i, s in downloads}
-    assert set(by_name) == {*_DIGESTED, "freebsd-pkg-tool"}
+    assert set(by_name) == {*_DIGESTED, "freebsd-pkg-tool", "signing-tools"}
+    # The signing tools image is no asset and lands outside artifacts/ (its own test).
     for name, (_, step) in by_name.items():
-        assert step["with"]["path"] == f"artifacts/{name}", name
+        if name != "signing-tools":
+            assert step["with"]["path"] == f"artifacts/{name}", name
     assert (
         by_name["desktop-windows"][1]["if"] == "${{ needs.desktop-windows.outputs.sha256 != '' }}"
     )
@@ -687,6 +689,103 @@ def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():
     assert names.index("Build pkg from source") < names.index(
         "Run the bundled pkg without its build dependencies"
     )
+
+
+_SIGNING_TOOLS = _CI.parents[2] / "scripts" / "release" / "signing-tools.Dockerfile"
+_BUILD_IMAGE = (
+    "docker build -t adminhelper-signing-tools - < scripts/release/signing-tools.Dockerfile"
+)
+_CONFINED = "--network none --cap-drop ALL --security-opt no-new-privileges"
+# The steps of the release job that sign in the image, and the keys each of them gets.
+_SIGNED_IN_IMAGE = {
+    "Build signed Windows update set": {"MINISIGN_SECRET_KEY"},
+    "Build signed agent repo (apt + rpm)": {"REPO_GPG_PRIVATE_KEY"},
+    "Sign SHA256SUMS (minisign)": {"MINISIGN_SECRET_KEY"},
+}
+
+
+def _release_jobs() -> dict:
+    return yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
+
+
+def test_the_signing_tools_image_is_built_without_a_secret_and_checked_before_it_loads():
+    """The job that holds the signing keys installs nothing (R-1836): its tools come as an image
+    from a job that names no secret, and the archive must match that job's SHA-256 before docker
+    loads it."""
+    jobs = _release_jobs()
+    job = jobs["signing-tools"]
+    assert job["permissions"] == {"contents": "read"}
+    assert "secrets." not in yaml.safe_dump(job), job
+    assert job["outputs"] == {"sha256": "${{ steps.pack.outputs.sha256 }}"}
+    pack = next(s for s in job["steps"] if s.get("id") == "pack")["run"]
+    assert _BUILD_IMAGE in pack
+    assert pack.index("docker save -o image/signing-tools.tar") < pack.index("$GITHUB_OUTPUT")
+    (upload,) = [
+        s for s in job["steps"] if s.get("uses", "").startswith("actions/upload-artifact@")
+    ]
+    assert upload["with"]["name"] == "signing-tools"
+    assert upload["with"]["path"] == "image/signing-tools.tar"
+
+    release = jobs["release"]
+    assert "signing-tools" in release["needs"]
+    assert "needs.signing-tools.result == 'success'" in release["if"]
+    steps = release["steps"]
+    names = [s.get("name") for s in steps]
+    (download,) = [s for s in steps if (s.get("with") or {}).get("name") == "signing-tools"]
+    # Outside artifacts/: "Flatten and checksum" would publish the image as an asset.
+    assert download["with"]["path"] == "${{ runner.temp }}/signing-tools"
+    take = steps[names.index("Take the signing tools image")]
+    assert take["env"] == {"SIGNING_TOOLS_SHA256": "${{ needs.signing-tools.outputs.sha256 }}"}
+    run = take["run"]
+    assert '[ -n "$SIGNING_TOOLS_SHA256" ]' in run
+    assert run.index("sha256sum -c") < run.index("docker load")
+    assert names.index("Take the signing tools image") < min(map(names.index, _SIGNED_IN_IMAGE))
+    assert [s.get("name") for s in steps if "apt-get" in s.get("run", "")] == []
+
+
+def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_to_its_step():
+    steps = _release_jobs()["release"]["steps"]
+    for secret in ("MINISIGN_SECRET_KEY", "REPO_GPG_PRIVATE_KEY"):
+        holders = {s["name"] for s in steps if secret in yaml.safe_dump(s)}
+        assert holders == {n for n, keys in _SIGNED_IN_IMAGE.items() if secret in keys}, secret
+    for name, keys in _SIGNED_IN_IMAGE.items():
+        step = next(s for s in steps if s.get("name") == name)
+        assert set(step["env"]) == keys, name
+        head, body = step["run"].split("bash -s <<'SIGN'\n")
+        # One container, fed the step's script on stdin: no network, no capabilities, no setuid,
+        # the runner's user, and each key only as a variable of its own.
+        assert head.count("docker run") == 1, name
+        assert f"docker run --rm -i {_CONFINED}" in head, name
+        assert '--user "$(id -u):$(id -g)" -e HOME=/tmp' in head, name
+        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools' in head, name
+        for key in keys:
+            assert f"-e {key} " in head, name
+            # The empty-key check runs outside, before the container starts.
+            assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
+        assert body.startswith("set -euo pipefail\n") and body.endswith("\nSIGN\n"), name
+        assert "docker" not in body and "sudo" not in body, name
+        # A key file only below a fresh mktemp directory, which is in the container's /tmp.
+        assert 'KEYDIR="$(mktemp -d)"' in body or 'GNUPGHOME="$(mktemp -d)"' in body, name
+        assert "> minisign.key" not in body, name
+
+
+def test_the_pr_ci_signs_in_the_same_image_under_the_same_flags():
+    """A tool missing from the image fails on the PR, not at the tag (R-1836)."""
+    dockerfile = _SIGNING_TOOLS.read_text(encoding="utf-8")
+    (base,) = re.findall(r"^FROM (\S+)$", dockerfile, re.MULTILINE)
+    assert re.fullmatch(r"ubuntu:26\.04@sha256:[0-9a-f]{64}", base), base
+    for package in ("minisign", "dpkg-dev", "apt-utils", "createrepo-c", "rpm", "gnupg"):
+        assert re.search(rf"\s{re.escape(package)}\s", dockerfile), package
+    steps = _workflow()["jobs"]["pkg-repo"]["steps"]
+    names = [s.get("name") for s in steps]
+    # The same pinned Ubuntu the bundled pkg is proven in.
+    assert base in steps[names.index("Run the bundled pkg without its build dependencies")]["run"]
+    sign = steps[names.index("Sign in the signing tools image, as the release does")]["run"]
+    assert _BUILD_IMAGE in sign and f"docker run --rm {_CONFINED}" in sign
+    assert '--user "$(id -u):$(id -g)" -e HOME=/tmp -e AH_REPO_TEST_NATIVE=1' in sign
+    assert (
+        "bash scripts/tests/repo_build_test.sh && bash scripts/tests/windows_update_set_test.sh"
+    ) in sign
 
 
 def test_every_workflow_is_seen():
