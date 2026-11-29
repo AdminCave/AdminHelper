@@ -15,8 +15,10 @@ Dedup-Key: ref:web:hooks-trigger-port-test
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Hooks.test.ts src/modals/WebhookTokenModal.test.ts
 Doku: keine (UI-Hinweistext; der Changelog-Eintrag steht in T5)
 
-### T2 — Betriebsdoku: Log-Dienst der server.startup-Hooks (R-1842)  [ ]
+### T2 — Betriebsdoku: Log-Dienst der server.startup-Hooks (R-1842)  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @cee9f3faa 2026-11-29T19:39:50+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Task-Review: am Ende
 Beweis: reviewer klein-nachlese-24 2026-11-27
 Dedup-Key: ref:docs:betrieb.html:hook-log-service
