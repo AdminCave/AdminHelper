@@ -8,7 +8,7 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 ### T1 — Monitoring: Kommentar, Docstring, Testfall (R-1791)  [ ]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_template_sync.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_objects_api.py
 Beweis: reviewer arch-monitoring-neu-p1b 2026-11-25 (feature/arch-monitoring-neu-p1b@4208ad2bd)
-Dedup-Key: REF:monitoring:arch-monitoring-neu-p1b:nachlese
+Dedup-Key: ref:monitoring:arch-monitoring-neu-p1b:nachlese
 Änderung: der Kommentar in `test_template_sync.py` sagt, die Ausnahmen des Servers gehen mit ihm; der Docstring von `_awaits_check` wird auf höchstens 100 Zeichen je Zeile umbrochen (Wortlaut bleibt); `test_objects_api.py` bekommt einen Fall, in dem eine Server-Ausnahme die engste in Kraft ist (Objekt unter einem Server, für den es keine Check-Ausnahme gibt), neben der weiteren `all`-Ausnahme.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_sync.py tests/test_objects_api.py
 Doku: keine (Kommentar, Docstring, Test)
