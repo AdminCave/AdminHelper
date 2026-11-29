@@ -15,8 +15,9 @@ Dedup-Key: ref:agent:securefs/replace_windows.go:replaceWait
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Kommentar)
 
-### T2 — Server: Live-Test run_id, Docstring umbrechen (R-1864, R-1865)  [ ]
+### T2 — Server: Live-Test run_id, Docstring umbrechen (R-1864, R-1865)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py, apps/server/app/modules/audit/service.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @100aa5e1a 2026-11-29T18:39:15+01:00
 Review: am Ende (Branch-Review)
 Beweis: reviewer kern-frp-13 und kern-server-18 2026-11-29 (nit)
 Änderung: der Test prueft zusaetzlich, dass frps' Log (`frps.logs()`) kein "replaced by client" nach dem Probe-Login traegt, und der Modul-Docstring nennt den Fall; die 125-Zeichen-Zeile in `audit/service.py` wird auf etwa 80 umbrochen (Wortlaut bleibt).

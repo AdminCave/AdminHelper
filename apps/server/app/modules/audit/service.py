@@ -8,8 +8,9 @@ record() appends one immutable row for the given actor. Best-effort by design:
 failing to write an audit row must never break the action being audited, so
 write errors are rolled back and logged, not raised. Call it AFTER the audited
 operation has committed. Each entry also goes to the log first, as one line
-without its detail: whoever can write the database can delete rows, not the log. The actor is resolved by the caller via
-app.core.request_context.actor_from_request(); it defaults to a system actor.
+without its detail: whoever can write the database can delete rows, not the log. The actor is
+resolved by the caller via app.core.request_context.actor_from_request(); it defaults to a
+system actor.
 """
 
 import json
