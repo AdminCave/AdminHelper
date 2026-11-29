@@ -1,5 +1,5 @@
 # klein-nachlese-27 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-27 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-27 · Review: pro Task
 Spec: docs/features/klein-nachlese-27.md (Roadmap R-1832, R-1833, R-1842, R-1845, R-1863)
 Heavy: none — Web-Test und -Hinweis, Doku, Testfrist, Kommentar
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -42,8 +42,10 @@ Review: approve (.ah-out/review/klein-nachlese-27/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Kommentar)
 
-### T5 — Changelog  [ ]
+### T5 — Changelog  [x]
 Komponente: scripts · Dateien: changelog.d/klein-nachlese-27.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @5ce612036 2026-11-29T19:45:49+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Task-Review: am Ende
 Änderung: Fragment: `### Changed` (Hinweis im Webhook-Dialog zur CA, interne Nachlese).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
