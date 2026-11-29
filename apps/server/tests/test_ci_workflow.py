@@ -11,7 +11,9 @@ group brings on top of main. Which suites a pull request runs, the job changes d
 paths (test_ci_changes.py); here the expressions that read its outputs.
 """
 
+import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -518,6 +520,56 @@ def test_the_tree_digest_follows_names_and_bytes_and_refuses_an_empty_tree(tmp_p
     for refused in (empty, tmp_path / "missing"):
         run = _tree_digest(refused)
         assert run.returncode != 0 and run.stdout == "", refused
+
+
+def test_the_tree_digest_refuses_a_path_its_list_cannot_hold(tmp_path):
+    """One line per file is only unambiguous while no path holds a line break: a name could
+    otherwise carry the lines of other files, and another tree would give the same digest."""
+    honest = tmp_path / "honest"
+    honest.mkdir()
+    (honest / "agent.exe").write_bytes(b"A")
+    (honest / "frpc.exe").write_bytes(b"F")
+    assert _tree_digest(honest).returncode == 0
+    f_sum = hashlib.sha256(b"F").hexdigest()
+    forged = tmp_path / "forged"
+    (forged / f"agent.exe\n{f_sum}  .").mkdir(parents=True)
+    (forged / f"agent.exe\n{f_sum}  ." / "frpc.exe").write_bytes(b"A")
+    for name in ("a\nb", "a\rb"):
+        tree = tmp_path / f"t{len(name)}{ord(name[1])}"
+        tree.mkdir()
+        (tree / name).write_bytes(b"x")
+        run = _tree_digest(tree)
+        assert run.returncode != 0 and run.stdout == "", repr(name)
+    run = _tree_digest(forged)
+    assert run.returncode != 0 and run.stdout == "", run.stdout
+
+
+def test_the_windows_job_computes_the_tree_digest_the_linux_side_does(tmp_path):
+    """desktop-windows digests its upload under Git Bash (release.yml); agent-windows runs the
+    same script there over a fixed tree and compares it with the digest Linux gives, which is
+    this test running that step here."""
+    steps = _workflow()["jobs"]["agent-windows"]["steps"]
+    (step,) = [s for s in steps if s.get("name") == "Tree digest as the release computes it"]
+    assert step["shell"] == "bash"
+    assert "tr -d '\\r' < scripts/release/tree-digest.sh | bash -s --" in step["run"]
+    expected = step["env"]["TREE_DIGEST_EXPECTED"]
+    assert re.fullmatch(r"[0-9a-f]{64}", expected)
+    root = _CI.parents[2]
+    for value, ok in ((expected, True), ("0" * 64, False)):
+        env = {
+            **os.environ,
+            "RUNNER_TEMP": str(tmp_path / value[:4]),
+            "TREE_DIGEST_EXPECTED": value,
+        }
+        run = subprocess.run(
+            ["bash", "-c", step["run"]],
+            cwd=root,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert (run.returncode == 0) is ok, run.stderr
 
 
 def test_each_payload_job_reports_the_digest_of_what_it_uploads():
