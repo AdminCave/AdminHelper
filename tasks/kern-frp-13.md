@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-frp-13 — FRP-Live-Test: die run_id des Plugins hält — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-13 · Review: am Ende
+Status: erledigt · Branch: feature/kern-frp-13 · Review: am Ende
 Spec: docs/features/kern-frp-13.md (Roadmap R-1811)
 Heavy: none — nur ein Live-Test der Server-Suite gegen das frps-Image, den die PR-CI mit Docker fährt; kein Produktpfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
