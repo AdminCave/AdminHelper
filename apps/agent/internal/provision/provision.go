@@ -485,7 +485,7 @@ func callActivate(adminHelperURL, token, serverID, cacert string, insecure bool,
 		return nil, nil, fmt.Errorf("activate response exceeds %d bytes", httpclient.MaxResponseBytes)
 	}
 	if httpResp.StatusCode >= 300 {
-		return nil, nil, fmt.Errorf("activate failed (HTTP %d): %s", httpResp.StatusCode, string(body))
+		return nil, nil, fmt.Errorf("activate failed (HTTP %d): %s", httpResp.StatusCode, httpclient.ErrorBody(body))
 	}
 
 	var resp activateResponse
