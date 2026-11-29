@@ -1,0 +1,29 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-agent-31 — Agent: HTTP-Transport mit Proxy aus der Umgebung — Task-Ledger
+Status: geplant · Branch: feature/kern-agent-31 · Review: am Ende
+Spec: docs/features/kern-agent-31.md (Roadmap R-0706)
+Heavy: linux-full — apps/agent (Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+## Entscheidungen
+- Kevin 2026-11-29 R-0706: angenommen, der Agent beachtet HTTPS_PROXY/NO_PROXY aus der Umgebung.
+- Der Teilbefund „Fehler doppelt geloggt“ besteht auf main nicht mehr (monitor loggt den Push-Fehler nicht selbst); entfällt.
+
+### T1 — R-0706: gemeinsamer Transport auf DefaultTransport.Clone(), Fehler-Body gekappt  [ ]
+Komponente: agent · Dateien: apps/agent/internal/httpclient/httpclient.go, apps/agent/internal/httpclient/httpclient_test.go, apps/agent/internal/enroll/trust.go, apps/agent/internal/provision/provision.go
+Änderung: `newTransport(tlsCfg)` klont `http.DefaultTransport` und setzt die `TLSClientConfig`; `New`, `NewMTLS`, `NewGateway`, `NewCAFingerprint` nutzen ihn. Ein Helfer kappt den Body im Fehlertext auf 512 Bytes (`Do`, `trust.go`, `provision.go`). Tests: jeder Konstruktor hat `Proxy` gesetzt und `ForceAttemptHTTP2`; ein Request über einen Test-Proxy (CONNECT) erreicht einen TLS-Server mit gepinnter CA; ein 500 mit 10 KiB Body ergibt einen Fehler unter 1 KiB.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: → T2
+
+### T2 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-31.md
+Änderung: Agent-Installation DE+EN: Abschnitt Proxy (systemd-Drop-in mit `Environment=HTTPS_PROXY=…` und `NO_PROXY`, Neustart nötig). Entwickler-Doku DE+EN: ein gemeinsamer Transport. Changelog-Fragment (umlautfrei).
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T1
