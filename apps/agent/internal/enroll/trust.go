@@ -94,7 +94,7 @@ func FetchTrustGeneration(ctx context.Context, dir, baseURL string, timeout time
 		return "", nil
 	}
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, body)
+		return "", fmt.Errorf("HTTP %d: %s", resp.StatusCode, httpclient.ErrorBody(body))
 	}
 	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType != "application/json" {
 		return "", nil

@@ -45,6 +45,16 @@ func noRedirect(req *http.Request, via []*http.Request) error {
 	return http.ErrUseLastResponse
 }
 
+// newTransport clones http.DefaultTransport and sets tlsCfg on it. A bare
+// &http.Transport{} has no Proxy func, no dial/TLS-handshake/idle timeouts, and with a
+// custom TLSClientConfig it does not attempt HTTP/2; the clone keeps all three, so the
+// agent honours HTTPS_PROXY/NO_PROXY from its service environment (R-0706).
+func newTransport(tlsCfg *tls.Config) *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.TLSClientConfig = tlsCfg
+	return t
+}
+
 // New creates an HTTP client with optional TLS settings: a pinned CA
 // certificate (cacert, PEM file path) or disabled verification (insecure).
 func New(cacert string, insecure bool, timeout time.Duration) (*http.Client, error) {
@@ -64,7 +74,7 @@ func New(cacert string, insecure bool, timeout time.Duration) (*http.Client, err
 	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     &http.Transport{TLSClientConfig: tlsCfg},
+		Transport:     newTransport(tlsCfg),
 		CheckRedirect: noRedirect,
 	}, nil
 }
@@ -87,7 +97,7 @@ func NewMTLS(certPath, keyPath, caPath string, timeout time.Duration) (*http.Cli
 	tlsCfg.Certificates = []tls.Certificate{cert}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     &http.Transport{TLSClientConfig: tlsCfg},
+		Transport:     newTransport(tlsCfg),
 		CheckRedirect: noRedirect,
 	}, nil
 }
@@ -102,7 +112,7 @@ func NewGateway(caPath string, timeout time.Duration) (*http.Client, error) {
 	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     &http.Transport{TLSClientConfig: tlsCfg},
+		Transport:     newTransport(tlsCfg),
 		CheckRedirect: noRedirect,
 	}, nil
 }
@@ -184,7 +194,7 @@ func NewCAFingerprint(fp [sha256.Size]byte, host string, timeout time.Duration) 
 	}
 	return &http.Client{
 		Timeout:       timeout,
-		Transport:     &http.Transport{TLSClientConfig: tlsCfg},
+		Transport:     newTransport(tlsCfg),
 		CheckRedirect: noRedirect,
 	}
 }
@@ -285,8 +295,22 @@ func verifyLeafNamesHost(leaf *x509.Certificate, host string) error {
 // few MB. Exported so hand-rolled reads (provision.callActivate) share the same cap.
 const MaxResponseBytes int64 = 10 << 20 // 10 MiB
 
+// maxErrorBody caps how much of an error response goes into the error text: the text
+// ends up in the journal on every failed run, and a server error page can be megabytes.
+// The first bytes (FastAPI's {"detail": ...}) are what helps the operator.
+const maxErrorBody = 512
+
+// ErrorBody renders an error response body for an error message, cut to maxErrorBody
+// bytes with a marker naming the full length.
+func ErrorBody(body []byte) string {
+	if len(body) <= maxErrorBody {
+		return string(body)
+	}
+	return fmt.Sprintf("%s... (%d Bytes gekuerzt)", strings.ToValidUTF8(string(body[:maxErrorBody]), ""), len(body)-maxErrorBody)
+}
+
 // Do executes req, reads the full body (capped at MaxResponseBytes), and maps a
-// >=300 status to an error (with the body for context). Consolidates the
+// >=300 status to an error (with the start of the body for context, ErrorBody). Consolidates the
 // request/do/read/status pattern that was hand-rolled across the GET/POST helpers so
 // behaviour (size, error text) lives in one place. Callers that need the raw
 // *http.Response (e.g. the TLS peer certs for TOFU pinning) keep doing client.Do
@@ -306,9 +330,9 @@ func Do(client *http.Client, req *http.Request) ([]byte, error) {
 	}
 	if resp.StatusCode >= 300 {
 		if isPermanentStatus(resp.StatusCode) {
-			return nil, fmt.Errorf("%w: HTTP %d: %s", ErrPermanent, resp.StatusCode, body)
+			return nil, fmt.Errorf("%w: HTTP %d: %s", ErrPermanent, resp.StatusCode, ErrorBody(body))
 		}
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, body)
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, ErrorBody(body))
 	}
 	return body, nil
 }
