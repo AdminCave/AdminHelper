@@ -228,6 +228,23 @@ def test_pg_backup_runs_only_in_the_backup_profile():
     assert _services()["pg-backup"].get("profiles") == ["backup"]
 
 
+def test_pg_backup_reaches_only_its_own_dump_directory():
+    """backups/ holds the archives of backup.sh, which restore.sh and update.sh take as the host's
+    own (R-1841): the container gets only backups/pg, as the image's postgres (70:70, which
+    install.sh and update.sh hand that directory to) and without capabilities."""
+    services = _services()
+    pg_backup = services["pg-backup"]
+    assert "./backups/pg:/backups" in pg_backup["volumes"]
+    assert pg_backup.get("user") == "70:70"
+    assert pg_backup.get("cap_drop") == ["ALL"]
+    for name, service in services.items():
+        for volume in service.get("volumes", []):
+            source = (
+                volume.split(":", 1)[0] if isinstance(volume, str) else volume.get("source", "")
+            )
+            assert source.rstrip("/") not in ("./backups", "backups"), name
+
+
 def test_pg_backup_writes_owner_only_files():
     """The dumps hold the whole database: the script the service runs sets umask 077 before
     its first pg_dump, as backup.sh keeps its archives owner-only."""

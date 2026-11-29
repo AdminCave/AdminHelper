@@ -5,8 +5,10 @@ Heavy: linux-full — docker-compose.yml (pg-backup), install/update/restore; di
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — pg-backup: eigener Ordner backups/pg, uid postgres ohne Capabilities (R-1841)  [ ]
+### T1 — pg-backup: eigener Ordner backups/pg, uid postgres ohne Capabilities (R-1841)  [x]
 Komponente: server · Dateien: docker-compose.yml, scripts/pg-backup.sh, scripts/pg-restore.sh, apps/server/tests/test_compose_hardening.py, apps/server/tests/test_env_parity.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @0c6203d9a 2026-11-29T19:41:12+01:00
+Review: approve (.ah-out/review/ops-19/T1.verdict.json)
 Änderung: `pg-backup` mountet `./backups/pg:/backups`, läuft mit `user:` der uid/gid `postgres` des Images und `cap_drop: [ALL]`. Hinweise in `pg-backup.sh`/`pg-restore.sh` auf den neuen Hostpfad. Test: Mount, user und cap_drop im Compose.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_env_parity.py
 Doku: → T6

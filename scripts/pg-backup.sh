@@ -2,7 +2,8 @@
 # pg-backup.sh — sichert beide AdminHelper-Datenbanken im Custom-Format.
 #
 # Laeuft als Dienst pg-backup (Profil backup, docker-compose.yml): PGHOST plus
-# BACKUP_DB_PASSWORD aus der Umgebung, /backups/ als Volume. Beide Datenbanken liest
+# BACKUP_DB_PASSWORD aus der Umgebung, /backups/ als Volume (auf dem Host ./backups/pg/,
+# als uid 70 ohne Capabilities, R-1841). Beide Datenbanken liest
 # die Rolle ah_backup, die nur lesen darf (R-1783); weder der Superuser noch eine
 # Dienst-Rolle mit Schreib- und Schema-Rechten.
 #
