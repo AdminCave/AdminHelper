@@ -1,5 +1,5 @@
 # klein-nachlese-27 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-27 · Review: pro Task
+Status: erledigt · Branch: feature/klein-nachlese-27 · Review: pro Task
 Spec: docs/features/klein-nachlese-27.md (Roadmap R-1832, R-1833, R-1842, R-1845, R-1863)
 Heavy: none — Web-Test und -Hinweis, Doku, Testfrist, Kommentar
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
