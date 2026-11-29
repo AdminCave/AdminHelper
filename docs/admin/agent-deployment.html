@@ -414,6 +414,16 @@ service adminhelper_frpc status            # FreeBSD – nur bei aktivem FRP-Tun
 MemoryMax=512M
 CPUQuota=100%</code></pre>
 
+          <h3 id="proxy">Proxy</h3>
+          <p>Muss der Host über einen HTTP-Proxy ins Netz, nimmt der Agent ihn aus der Umgebung: <code>HTTPS_PROXY</code> für den Server und den Monitoring-Dienst (beide <code>https://</code>), <code>HTTP_PROXY</code> für <code>http://</code>-Ziele, <code>NO_PROXY</code> für Ziele ohne Proxy (auch kleingeschrieben; die kleine Schreibweise hat Vorrang). <code>NO_PROXY</code> nimmt Domains (mit ihren Subdomains), IP-Adressen, Netze in CIDR-Form und <code>*</code> (nie über den Proxy), durch Kommas getrennt; <code>localhost</code> geht nie über den Proxy. Der Agent tunnelt per <code>CONNECT</code>, die TLS-Verbindung samt Prüfung gegen die eigene CA und dem Client-Zertifikat endet weiter im Agent. Die Sensoren, die lokale Dienste abfragen, nutzen den Proxy nie. Der FRP-Tunnel ist ein eigener Dienst (<code>frpc.service</code>); das Override unten betrifft ihn nicht.</p>
+          <p>Ein systemd-Dienst erbt <code>/etc/environment</code> und die Umgebung einer Login-Shell nicht; die Variablen gehören in ein Override der Unit. Liegt der Server im eigenen Netz, gehört er in <code>NO_PROXY</code>, sonst läuft auch diese Verbindung über den Proxy. Der Override wirkt ab dem nächsten Lauf des Timers:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>sudo systemctl edit adminhelper-agent.service
+# im Editor eintragen:
+[Service]
+Environment=HTTPS_PROXY=http://proxy.example.com:3128
+Environment=NO_PROXY=adminhelper.example.com,10.0.0.0/8</code></pre>
+
           <h2 id="upgrade">Upgrade</h2>
           <p>Mit eingerichtetem Paket-Repo reicht auf allen Servern <code>apt upgrade</code> bzw. <code>dnf upgrade</code> (FreeBSD: <code>pkg upgrade</code>, siehe <a href="#freebsd">FreeBSD</a>; OPNsense siehe <a href="#opnsense">OPNsense</a>). Beim Provisionieren schreibt der Agent <code>/etc/adminhelper/monitor.conf</code>, <code>/etc/adminhelper/identity/</code>, <code>/etc/frp/adminhelper.conf</code> und <code>/etc/frp/frpc.toml</code>; das Paket liefert diese Dateien nicht aus, bei einem Upgrade bleiben sie erhalten. Bei jeder Installation und jedem Upgrade aktiviert das Paket <code>adminhelper-agent.timer</code> neu, <code>frpc.service</code> nur, wenn <code>/etc/frp/frpc.toml</code> vorhanden ist.</p>
 
