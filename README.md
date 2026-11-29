@@ -500,7 +500,7 @@ cargo tauri build
 │  │  │  ├─ main.py
 │  │  │  ├─ models.py            # Checks, States, Templates, AlertRules, AgentKeys
 │  │  │  ├─ checkers/            # agent, smart, central, http, ping, tcp, plugins, forecast
-│  │  │  ├─ routers/             # admin, agent, alerts, checks, maintenance, templates
+│  │  │  ├─ routers/             # admin, agent, alerts, checks, exceptions, findings, maintenance, objects, templates
 │  │  │  ├─ core/                # auth, config, database, victoria
 │  │  │  └─ scheduler.py         # APScheduler for pull checks
 │  │  └─ Dockerfile             # built by docker.yml (own context)
