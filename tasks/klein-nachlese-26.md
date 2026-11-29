@@ -1,5 +1,5 @@
 # klein-nachlese-26 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-26 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-26 · Review: am Ende
 Spec: docs/features/klein-nachlese-26.md (Roadmap R-1862, R-1864, R-1865)
 Heavy: none — Kommentar, Docstring, eine Testassertion
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -24,8 +24,9 @@ Beweis: reviewer kern-frp-13 und kern-server-18 2026-11-29 (nit)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py tests/test_audit.py
 Doku: keine (Test, Docstring)
 
-### T3 — Changelog  [ ]
+### T3 — Changelog  [x]
 Komponente: scripts · Dateien: changelog.d/klein-nachlese-26.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @1c1795b1d 2026-11-29T18:43:39+01:00
 Review: am Ende (Branch-Review)
 Änderung: Fragment unter `### Changed`: interne Nachlese (ein Kommentar, ein Docstring, eine Test-Assertion).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
