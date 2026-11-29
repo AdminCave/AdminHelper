@@ -318,6 +318,8 @@ export const translations: Translations = {
     'hook.webhookToken.title': 'Webhook-Token',
     'hook.webhookToken.hint': 'Dieser Token wird nur einmal angezeigt. Kopiere ihn jetzt.',
     'hook.webhookToken.triggerCmd': 'Aufruf (Token im Header, nicht in der URL):',
+    'hook.webhookToken.caHint':
+      'Der Port zeichnet mit der internen CA des Servers. Eine externe CI pinnt sie mit --cacert, statt -k zu nehmen.',
 
     // ── FRP Page ──────────────────────────────────────────────────────
     'page.frp.title': 'FRP Tunnels',
@@ -709,6 +711,8 @@ export const translations: Translations = {
     'hook.webhookToken.title': 'Webhook token',
     'hook.webhookToken.hint': 'This token will only be shown once. Copy it now.',
     'hook.webhookToken.triggerCmd': 'Trigger command (token in header, not URL):',
+    'hook.webhookToken.caHint':
+      "The port is signed by the server's internal CA. An external CI pins it with --cacert instead of using -k.",
 
     // ── FRP Page ──────────────────────────────────────────────────────
     'page.frp.title': 'FRP Tunnels',

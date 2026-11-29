@@ -55,6 +55,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <code>
       {curlExample}
     </code>
+    {#if triggerPort}
+      <div class="cmd-label ca-hint">{$t('hook.webhookToken.caHint')}</div>
+    {/if}
   </div>
   {#snippet footer()}
     <Button variant="secondary" onclick={onClose}>{$t('action.close')}</Button>
@@ -74,6 +77,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     margin-bottom: var(--space-1);
     color: var(--text-muted);
     font-size: var(--text-xs);
+  }
+  .ca-hint {
+    margin-top: var(--space-1);
+    margin-bottom: 0;
   }
   code {
     display: block;

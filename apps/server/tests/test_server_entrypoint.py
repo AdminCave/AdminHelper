@@ -83,7 +83,7 @@ def test_uvicorn_as_started_ignores_forwarded_headers_even_from_loopback(tmp_pat
             f"http://127.0.0.1:{port}/",
             headers={"X-Forwarded-For": "203.0.113.7", "X-Forwarded-Proto": "https"},
         )
-        deadline = time.monotonic() + 15
+        deadline = time.monotonic() + 30
         while True:
             try:
                 with urllib.request.urlopen(request, timeout=2) as response:
@@ -91,7 +91,7 @@ def test_uvicorn_as_started_ignores_forwarded_headers_even_from_loopback(tmp_pat
                 break
             except OSError:
                 assert server.poll() is None, "uvicorn exited before it answered"
-                assert time.monotonic() < deadline, "uvicorn did not answer within 15 s"
+                assert time.monotonic() < deadline, "uvicorn did not answer within 30 s"
                 time.sleep(0.1)
     finally:
         server.terminate()

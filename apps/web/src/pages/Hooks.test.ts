@@ -7,6 +7,9 @@
 // again. An empty list shows the empty state, and "+ Hook" opens the dialog.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const confirmMock = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confirmMock }));
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
@@ -28,7 +31,14 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input).split('?')[0];
-  if (path === '/api/hooks') return Promise.resolve(json(list));
+  if (path === '/api/hooks' && init?.method !== 'POST') return Promise.resolve(json(list));
+  if (path === '/api/hooks' && init?.method === 'POST')
+    return Promise.resolve(
+      json({ ...hook('new', 'webhook', true), token: 'tok-new', trigger_port: 9444 }),
+    );
+  const rotate = path.match(/^\/api\/hooks\/([^/]+)\/rotate$/);
+  if (rotate && init?.method === 'POST')
+    return Promise.resolve(json({ token: 'tok-rotated', trigger_port: 9444 }));
   const toggle = path.match(/^\/api\/hooks\/([^/]+)\/toggle$/);
   if (toggle && init?.method === 'POST') {
     if (!toggleOk) return Promise.resolve(json({ detail: 'nope' }, 400));
@@ -137,5 +147,40 @@ describe('Hooks page', () => {
     await fireEvent.click(view.getByRole('button', { name: '+ Hook' }));
     const dialog = await view.findByRole('dialog');
     expect(dialog.textContent).toContain('Neuer Hook');
+  });
+
+  // The trigger port of the answer reaches the example in the token dialog, for a hook just
+  // created and for a rotated token (R-1687).
+  it('shows the trigger port of a rotated token in the example', async () => {
+    list = [hook('a', 'webhook', true)];
+    const view = render(Hooks);
+    await view.findByText('hook-a');
+    await fireEvent.click(view.getByRole('button', { name: 'Token rotieren' }));
+    const dialog = await view.findByRole('dialog');
+    const { hostname } = window.location;
+    expect(dialog.querySelector('code')?.textContent).toContain(
+      `https://${hostname}:9444/api/hooks/trigger`,
+    );
+    expect(dialog.textContent).toContain('tok-rotated');
+  });
+
+  it('shows the trigger port of a created hook in the example', async () => {
+    list = [];
+    const view = render(Hooks);
+    await view.findByText('Keine Hooks vorhanden.');
+    await fireEvent.click(view.getByRole('button', { name: '+ Hook' }));
+    const form = await view.findByRole('dialog');
+    await fireEvent.input(within(form).getByRole('textbox', { name: /Name/ }), {
+      target: { value: 'new' },
+    });
+    await fireEvent.submit(form.querySelector('#hook-form') as HTMLFormElement);
+    const { hostname } = window.location;
+    await vi.waitFor(() => {
+      const code = [...document.body.querySelectorAll('code')].find((c) =>
+        c.textContent?.includes('curl'),
+      );
+      expect(code?.textContent).toContain(`https://${hostname}:9444/api/hooks/trigger`);
+    });
+    expect(document.body.textContent).toContain('tok-new');
   });
 });

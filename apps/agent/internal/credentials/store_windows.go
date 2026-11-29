@@ -58,7 +58,8 @@ func readPrivate(path string) ([]byte, error) {
 // openWhenFree opens path for reading. Just after a replace, a virus scanner or an indexer may hold
 // the file without sharing read access (ERROR_SHARING_VIOLATION), or the file it replaced may still
 // be pending deletion (ERROR_ACCESS_DENIED); it tries again until replaceWait has passed, as
-// securefs.WriteFileAtomic does for the rename and as the Go toolchain's robustio does for reads. A missing file is reported at once.
+// securefs.WriteFileAtomic does for the rename and as the Go toolchain's robustio does for reads.
+// A missing file is reported at once.
 func openWhenFree(path string) (windows.Handle, error) {
 	deadline := time.Now().Add(replaceWait)
 	pause := time.Millisecond
