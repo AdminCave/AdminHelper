@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-ruff-1 — ruff: die Standardregeln seit 0.16 übernehmen — Task-Ledger
-Status: bereit · Branch: feature/kern-ruff-1 · Review: pro Task
+Status: erledigt · Branch: feature/kern-ruff-1 · Review: pro Task
 Spec: docs/features/kern-ruff-1.md (Roadmap R-1189)
 Heavy: linux-full — Server, Monitoring und CA-Issuer geändert (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
