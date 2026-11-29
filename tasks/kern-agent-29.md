@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-29 — Agent: Paket securefs, ein atomarer Schreibweg — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-29 · Review: pro Task
+Status: erledigt · Branch: feature/kern-agent-29 · Review: pro Task
 Spec: docs/features/kern-agent-29.md (Roadmap R-0704)
 Heavy: linux-full, windows — apps/agent (Sammellauf); Windows-ACL- und Ersetzungscode, Beweis über die Windows-Jobs der PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
