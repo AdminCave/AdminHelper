@@ -5,8 +5,9 @@ Heavy: none — Kommentar, Docstring, eine Testassertion
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Agent: replaceWait-Kommentar (R-1862)  [ ]
+### T1 — Agent: replaceWait-Kommentar (R-1862)  [x]
 Komponente: agent · Dateien: apps/agent/internal/securefs/replace_windows.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @12f8cfedd 2026-11-29T18:36:31+01:00
 Review: am Ende (Branch-Review)
 Beweis: reviewer kern-agent-29 2026-11-29 (feature/kern-agent-29@d089e9e6d)
 Dedup-Key: ref:agent:securefs/replace_windows.go:replaceWait
