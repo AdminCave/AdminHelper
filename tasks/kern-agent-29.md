@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-29 — Agent: Paket securefs, ein atomarer Schreibweg — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-29 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-29 · Review: pro Task
 Spec: docs/features/kern-agent-29.md (Roadmap R-0704)
 Heavy: linux-full, windows — apps/agent (Sammellauf); Windows-ACL- und Ersetzungscode, Beweis über die Windows-Jobs der PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -34,8 +34,10 @@ Verify: bash scripts/dev/verify.sh agent --strict
 Doku: → T3
 Abhängt von: T1
 
-### T3 — Doku und Changelog  [ ]
+### T3 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-29.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @7f94f84b9 2026-11-29T11:12:21+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der Abschnitt zu den geschützten Verzeichnissen nennt `securefs.EnsureSecureDir` und den atomaren Schreibweg; ein Fragment unter `### Changed`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/agent.html DE+EN · changelog.d/kern-agent-29.md
