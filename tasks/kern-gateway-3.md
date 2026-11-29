@@ -1,5 +1,5 @@
 # kern-gateway-3 — Enrollment-Plane enger fassen — Task-Ledger
-Status: geplant · Branch: feature/kern-gateway-3 · Review: pro Task
+Status: aktiv · Branch: feature/kern-gateway-3 · Review: pro Task
 Spec: docs/features/kern-gateway-3.md (Roadmap R-1831)
 Heavy: linux-full — apps/gateway/nginx.conf (Gateway-Pfad); der Container-Test läuft in der PR-CI
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
