@@ -20,8 +20,12 @@ reaches frps on 127.0.0.1. The tests skip when Docker, a pinned base image of fr
 image is not at hand."""
 
 import contextlib
+import hashlib
 import json
 import re
+import socket
+import ssl
+import struct
 import subprocess
 import time
 import uuid
@@ -541,3 +545,104 @@ def test_a_visitor_connection_to_a_tunnel_the_policy_holds_reaches_the_host(
                 )
                 time.sleep(0.2)
     assert "user connection refused" not in frps.logs()[seen:], frps.logs()[seen:]
+
+
+# frpc's word on its login with the run ID frps gave it (client/service.go).
+_RUN_ID = re.compile(r"login to server success, get run id \[([^\]]+)\]")
+
+
+def _run_id_prefix(user: str) -> str:
+    # The plugin's prefix of the run IDs of a user (frpspolicy.runIDPrefix).
+    return hashlib.sha256(f"frps-run-id:{user}".encode()).hexdigest()[:16] + "-"
+
+
+def _yamux(kind: int, flags: int, stream: int, length: int, payload: bytes = b"") -> bytes:
+    # A yamux frame (fatedier/yamux v0.3.0 spec.md): version 0, type, flags, stream ID, length,
+    # big endian.
+    return struct.pack(">BBHII", 0, kind, flags, stream, length) + payload
+
+
+def _read(conn: ssl.SSLSocket, size: int) -> bytes:
+    data = b""
+    while len(data) < size:
+        chunk = conn.recv(size - len(data))
+        assert chunk, f"frps closed the connection after {data!r}"
+        data += chunk
+    return data
+
+
+def _raw_login(docker, frps: Container, root: Path, pki: dict[str, bytes], user: str, run_id: str):
+    """One login as frpc sends it, but naming run_id, which frpc takes only from its own last
+    login: TLS with the agent's identity, yamux, the Login message (wire protocol v1: type byte,
+    int64 length, JSON) on the first stream. Returns frps' LoginResp."""
+    for file in ("ca.crt", "agent.crt", "agent.key"):
+        (root / file).write_bytes(pki[file])
+    context = ssl.create_default_context(cafile=str(root / "ca.crt"))
+    context.load_cert_chain(root / "agent.crt", root / "agent.key")
+    # The test CA writes no Authority Key Identifier, which Go's verifier does not ask for and
+    # Python's strict mode (on since 3.13) does.
+    context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    # frps listens in its own network namespace only; nc in a container there relays the bytes.
+    name = f"frps-login-test-{uuid.uuid4().hex[:12]}"
+    ours, theirs = socket.socketpair()
+    run = [docker, "run", "-i", "--rm", "--name", name, "--network", f"container:{frps.name}"]
+    run += ["--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--entrypoint", "nc"]
+    run += [FRPC_IMAGE, "127.0.0.1", str(CONFIG["bind_port"])]
+    relay = subprocess.Popen(run, stdin=theirs, stdout=theirs, stderr=subprocess.DEVNULL)
+    theirs.close()
+    try:
+        ours.settimeout(WAIT)
+        with context.wrap_socket(ours, server_hostname="127.0.0.1") as conn:
+            timestamp = int(time.time())
+            key = hashlib.md5(f"{TOKEN}{timestamp}".encode()).hexdigest()
+            login = {"version": "0.72.0", "os": "linux", "arch": "amd64", "user": user}
+            login |= {"privilege_key": key, "timestamp": timestamp, "run_id": run_id}
+            body = json.dumps(login).encode()
+            message = b"o" + struct.pack(">q", len(body)) + body
+            conn.sendall(_yamux(0, 0x1, 1, len(message), message))
+            answer = b""
+            while len(answer) < 9 or len(answer) < 9 + struct.unpack(">q", answer[1:9])[0]:
+                _, kind, flags, stream, length = struct.unpack(">BBHII", _read(conn, 12))
+                payload = _read(conn, length) if kind == 0 else b""
+                if kind == 2 and flags & 0x1:
+                    conn.sendall(_yamux(2, 0x2, 0, length))
+                if kind == 0 and stream == 1:
+                    answer += payload
+            conn.sendall(_yamux(3, 0, 0, 0))
+    finally:
+        subprocess.run([docker, "rm", "-f", name], capture_output=True)
+        relay.wait(timeout=WAIT)
+    assert answer[:1] == b"1", answer
+    return json.loads(answer[9:])
+
+
+def test_a_login_naming_the_run_id_of_a_connected_host_does_not_replace_it(
+    docker, frps, tmp_path, pki, frpc_toml
+):
+    # frps keys a control by its run ID, and a login naming the run ID of a running control
+    # replaces that control. The plugin hands every admitted login a run ID under the prefix of
+    # its user (BoundRunID), and frps takes it, so a login can name only a control of its own.
+    host_root, probe_root = tmp_path / "host", tmp_path / "probe"
+    host_root.mkdir()
+    probe_root.mkdir()
+    with _frpc(docker, frps, host_root, pki, frpc_toml) as host:
+        deadline = time.monotonic() + WAIT * 3
+        while (match := _RUN_ID.search(host.logs())) is None or _STARTED.format(
+            "t-web"
+        ) not in host.logs():
+            assert time.monotonic() < deadline, host.logs()
+            time.sleep(0.2)
+        run_id = match[1]
+        assert run_id.startswith(_run_id_prefix(SERVER_A)), run_id
+        seen = len(host.logs())
+
+        answer = _raw_login(docker, frps, probe_root, pki, "ops-admin", run_id)
+        assert not answer.get("error"), answer
+        assert answer["run_id"].startswith(_run_id_prefix("ops-admin")), answer
+
+        # A replaced control ends at once and its frpc logs in again within a second or two.
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            assert _LOGGED_IN not in host.logs()[seen:], host.logs()[seen:]
+            time.sleep(0.2)
+        assert _https_proxies(frps) == {f"{SERVER_A}.t-web": "online"}
