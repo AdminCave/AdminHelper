@@ -955,7 +955,9 @@ _DOWNLOAD_FLAGS = ("--retry ", "--connect-timeout ", "--speed-time 30 ", "--spee
 def _curl_calls(script: str) -> list[str]:
     # A call wrapped with a trailing backslash is one command: its flags may sit on any line.
     joined = re.sub(r"\\\n\s*", " ", script)
-    return [line for line in joined.splitlines() if re.search(r"(^|[\s$(])curl(\s|$)", line)]
+    # Chained calls on one line are separate commands: the second must carry its own flags.
+    segments = [part for line in joined.splitlines() for part in re.split(r"&&|\|\||;|\|", line)]
+    return [part for part in segments if re.search(r"(^|[\s$(])curl(\s|$)", part)]
 
 
 def _curl_calls_missing_flags(script: str) -> list[str]:
@@ -971,6 +973,8 @@ def test_the_download_check_follows_wrapped_curl_calls_and_catches_a_bare_one():
     assert _curl_calls(wrapped) != [] and _curl_calls_missing_flags(wrapped) == []
     assert len(_curl_calls_missing_flags("echo hi\ncurl")) == 1
     assert len(_curl_calls_missing_flags("curl -fsSL --retry 5 -o x u")) == 1
+    chained = "curl -fsSL --retry 5 --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o x u && curl v"
+    assert len(_curl_calls(chained)) == 2 and len(_curl_calls_missing_flags(chained)) == 1
 
 
 def test_every_download_of_the_release_retries():
