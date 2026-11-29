@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-30 — Agent: ein systemctl-Weg mit Ausgabe und Timeout — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-30 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-30 · Review: am Ende
 Spec: docs/features/kern-agent-30.md (Roadmap R-0705)
 Heavy: linux-full — apps/agent (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,8 +21,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: → T2
 
-### T2 — Doku und Changelog  [ ]
+### T2 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/kern-agent-30.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @680479aa3 2026-11-29T13:34:29+01:00
+Review: am Ende (Branch-Review)
 Änderung: Beim Notaus `systemctl mask frpc` steht, dass das Agent-Log die Meldung von systemctl nennt; ein Fragment unter `### Changed`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/agent-deployment.html DE+EN · changelog.d/kern-agent-30.md
