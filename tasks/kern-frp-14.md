@@ -1,5 +1,5 @@
 # kern-frp-14 — frps-policy: abgelehnte Benutzerverbindungen gedrosselt loggen — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-14 · Review: am Ende
+Status: aktiv · Branch: feature/kern-frp-14 · Review: am Ende
 Spec: docs/features/kern-frp-14.md (Roadmap R-1861)
 Heavy: linux-full — apps/agent (frps-policy im Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,6 +21,13 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
+Abhängt von: T1
+
+### T3 — Test: die WARN-Zeile nach dem Fenster nennt suppressed, jede Verbindung bleibt abgelehnt (R-1861, aus der Branch-Prüfung)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/frpspolicy/handler.go, apps/agent/internal/frpspolicy/handler_test.go
+Änderung: `NewHandler` reicht `time.Now` an ein internes `newHandler(…, now)`; der Handler-Test stellt die Uhr nach dem Fenster vor und prüft `suppressed=2` in der zweiten Zeile sowie `reject` je Aufruf.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpspolicy/
+Doku: keine (Test, keine Verhaltensänderung)
 Abhängt von: T1
 
 ## Entscheidungen
