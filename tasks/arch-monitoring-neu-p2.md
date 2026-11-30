@@ -285,6 +285,21 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T14
 Abhängt von: T12
 
+### T15 — Monitoring: Verlauf des Ersatz-Objekts eines Checks (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/history.py, apps/monitoring/tests/test_objects_api.py
+Änderung:
+- Fund beim Schreiben von T14: `GET /objects/history` liest nur die Zeilen mit dem `object_key` des Objekts. Das
+  Ersatz-Objekt eines Checks ohne eigene Objekte (`<server>/check/<check>`, Art `check`) schreibt keine: seine
+  Wechsel sind die Zeilen des Checks (`object_key` NULL, `app.objects._apply_fallback`). Die Schublade zeigt bei
+  jedem solchen Check „Kein Statuswechsel“.
+- Für ein Objekt der Art `check` liest die Route die Zeilen des Checks. Die aus dem Alert-Log übernommenen Zeilen
+  eines Wechsels (eine je gemeldeter Regel) zählen einmal wie in den Ereignissen der Server-Seite; die Regel zieht
+  aus `server_events` in einen gemeinsamen Helfer.
+- Test zuerst rot; der Docstring der Route bleibt (OpenAPI-Snapshot unverändert).
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api.py tests/test_status_history.py tests/test_openapi_snapshot.py
+Doku: → T14
+Abhängt von: T3
+
 ### T14 — Doku DE+EN und CHANGELOG-Fragment (R-1560)  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2.md
 Task-Review: am Ende
