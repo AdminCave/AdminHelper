@@ -1,5 +1,5 @@
 # ops-20 — Dump-Ordner, behaltene restore-Datei, Upgrade-Pfad-Test — Task-Ledger
-Status: bereit · Branch: feature/ops-20 · Review: pro Task
+Status: erledigt · Branch: feature/ops-20 · Review: pro Task
 Spec: docs/features/ops-20.md (Roadmap R-1876, R-1877, R-1878, R-1879)
 Heavy: linux-full — install/update, die Ebene all fährt upgrade-path (v0.47.0 → HEAD) auf der VM
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
