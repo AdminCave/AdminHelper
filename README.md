@@ -386,8 +386,8 @@ sudo adminhelper-agent provision \
 # Start continuous operation (FRP sync + monitor push every 5 min):
 sudo adminhelper-agent run
 
-# Install as a systemd service:
-sudo adminhelper-agent service install
+# The systemd units come with the deb/rpm package or scripts/agent-install.sh;
+# provision enables the timer.
 ```
 
 The `provision` command redeems the token against `/api/servers/{id}/provision/activate`
@@ -413,7 +413,7 @@ via `adminhelper-agent monitor init --api-key-stdin ...`.
 | `adminhelper-agent frpc sync` | One-time FRP config sync |
 | `adminhelper-agent monitor init` | Monitoring initial setup (manual, without token) |
 | `adminhelper-agent monitor push` | One-time metrics push |
-| `adminhelper-agent service install` | Register OS service (systemd/Windows) |
+| `adminhelper-agent service install` | Register the Windows service (Linux: the deb/rpm package or `scripts/agent-install.sh`) |
 | `adminhelper-agent service uninstall` | Deregister OS service |
 | `adminhelper-agent diagnostics` | Write a redacted diagnostics report for a bug report |
 | `adminhelper-agent version` | Show version |

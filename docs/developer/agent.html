@@ -79,7 +79,7 @@
               <tr><td><code>monitor init</code></td><td>Monitor-Config-Datei anlegen (URL, API-Key, Service-Liste).</td></tr>
               <tr><td><code>monitor push</code></td><td>Einmaligen Metriken-Sammel- und -Push-Lauf ausf&uuml;hren.</td></tr>
               <tr><td><code>monitor credential set</code> / <code>delete</code> / <code>list</code></td><td>Zugangsdaten f&uuml;r Probes auf diesem Host speichern (von stdin, am Terminal ohne Echo), l&ouml;schen oder ihre Namen auflisten (siehe <a href="#probes">Probes</a>).</td></tr>
-              <tr><td><code>service install</code> / <code>uninstall</code></td><td>systemd-Unit (Linux) oder Windows-Dienst (SCM) installieren bzw. entfernen.</td></tr>
+              <tr><td><code>service install</code> / <code>uninstall</code></td><td>Windows-Dienst (SCM) installieren bzw. entfernen. Unter Linux richten das deb/rpm-Paket oder <code>scripts/agent-install.sh</code> die systemd-Units ein: <code>install</code> lehnt mit diesem Hinweis ab, <code>uninstall</code> entfernt sie.</td></tr>
               <tr><td><code>diagnostics</code></td><td>Redaktierten Diagnose-Bericht f&uuml;r einen Bug-Report schreiben (Version, Host, Config mit maskierten Geheimnissen, Log-Ende).</td></tr>
             </tbody>
           </table>
@@ -227,7 +227,7 @@
               </tr>
               <tr>
                 <td><code>service.EnableTimer()</code><br /><code>service_*.go</code></td>
-                <td><code>systemctl enable --now adminhelper-agent.timer</code> (Deckel 30&nbsp;s). Aufgerufen von <code>provision</code> (immer, am Ende, auch ohne Monitor und Tunnel), <code>monitor init</code> (nach der Einrichtung) und <code>service install</code>, nie von einem Lauf: Der FRP-Abgleich schaltet nur <code>frpc.service</code> ein, sodass <code>run</code> ohne <code>--once</code> nicht neben dem Timer l&auml;uft. Scheitert der Aufruf, melden <code>provision</code> und <code>monitor init</code> es und gelingen trotzdem; <code>service install</code> bricht ab.</td>
+                <td><code>systemctl enable --now adminhelper-agent.timer</code> (Deckel 30&nbsp;s). Aufgerufen von <code>provision</code> (immer, am Ende, auch ohne Monitor und Tunnel), <code>monitor init</code> (nach der Einrichtung), nie von einem Lauf: Der FRP-Abgleich schaltet nur <code>frpc.service</code> ein, sodass <code>run</code> ohne <code>--once</code> nicht neben dem Timer l&auml;uft. Scheitert der Aufruf, melden <code>provision</code> und <code>monitor init</code> es und gelingen trotzdem.</td>
                 <td>Kein Timer: gibt im Log den Hinweis aus, <code>adminhelper-agent service install</code> auszuf&uuml;hren.</td>
                 <td>Schreibt den cron-Eintrag <code>/usr/local/etc/cron.d/adminhelper</code> (&uuml;ber eine Punkt-Datei und <code>rename</code>, Modus 0644): alle 5&nbsp;min <code>run --once</code> als root (<code>cronentry.go</code>). Aufgerufen wie unter Linux; den Tunnel schaltet der Abgleich als rc.d-Dienst ein.</td>
               </tr>
@@ -260,7 +260,7 @@
 
           <h2>systemd-Timer mit Jitter</h2>
           <p>Statt <code>cron</code> nutzt der Agent systemd mit <code>OnBootSec=60</code>, <code>OnUnitActiveSec=300</code> (5&nbsp;min Intervall) und <code>RandomizedDelaySec=30</code>. Der Jitter verteilt die Last aller Agents auf das 5-Minuten-Fenster und verhindert Thundering-Herd-Requests am Server.</p>
-          <p>Die Unit l&auml;uft gedeckelt: <code>Nice=19</code>, <code>IOSchedulingClass=idle</code>, <code>CPUQuota=50%</code>, <code>MemoryMax=256M</code> und <code>OOMPolicy=continue</code>, damit ein Werkzeug &uuml;ber dem Speicher-Deckel nur sich selbst beendet und nicht den Lauf samt Push. Die ausgelieferte Unit (<code>systemd/adminhelper-agent.service</code>) und die von <code>service install</code> geschriebene (<code>serviceUnitText</code>) m&uuml;ssen gleich bleiben; <code>TestServiceUnitMatchesPackagedUnit</code> pr&uuml;ft das. Der Windows-Dienst setzt in <code>agentService.Execute</code> <code>IDLE_PRIORITY_CLASS</code>. Betrieb und Override: <a href="../admin/agent-deployment.html#ressourcen">Agent-Deployment &rarr; Ressourcen-Deckel</a>.</p>
+          <p>Die Unit l&auml;uft gedeckelt: <code>Nice=19</code>, <code>IOSchedulingClass=idle</code>, <code>CPUQuota=50%</code>, <code>MemoryMax=256M</code> und <code>OOMPolicy=continue</code>, damit ein Werkzeug &uuml;ber dem Speicher-Deckel nur sich selbst beendet und nicht den Lauf samt Push. Es gibt nur die ausgelieferte Unit (<code>systemd/adminhelper-agent.service</code>); <code>TestPackagedUnitKeepsTheResourceCaps</code> pr&uuml;ft ihre Deckel. Der Windows-Dienst setzt in <code>agentService.Execute</code> <code>IDLE_PRIORITY_CLASS</code>. Betrieb und Override: <a href="../admin/agent-deployment.html#ressourcen">Agent-Deployment &rarr; Ressourcen-Deckel</a>.</p>
           <p>Unter FreeBSD startet cron den Lauf zur vollen f&uuml;nften Minute, ohne Jitter, mit <code>nice -n 19</code> und dem Laufzeit-Deckel von <code>timeout(1)</code>; Speicher- und CPU-Deckel wie <code>MemoryMax</code> und <code>CPUQuota</code> gibt es dort nicht.</p>
 
           <h2>Build</h2>

@@ -374,7 +374,7 @@ sudo adminhelper-agent provision \
               <tr><td><code>monitor credential set &lt;ref&gt;</code></td><td>Zugangsdaten für Probes speichern, nur auf diesem Host (von stdin, am Terminal ohne Echo abgefragt; siehe <a href="./monitoring.html#zugangsdaten">Zugangsdaten für Probes</a>)</td><td>—</td></tr>
               <tr><td><code>monitor credential delete &lt;ref&gt;</code></td><td>Gespeicherte Zugangsdaten löschen</td><td>—</td></tr>
               <tr><td><code>monitor credential list</code></td><td>Namen der gespeicherten Zugangsdaten, nie ihre Werte</td><td>—</td></tr>
-              <tr><td><code>service install</code></td><td>OS-Service registrieren und starten (FreeBSD: Binary nach <code>/usr/local/bin</code> kopieren, Cron-Eintrag schreiben; Windows: zugleich das Update, siehe <a href="#windows">Windows</a>)</td><td>—</td></tr>
+              <tr><td><code>service install</code></td><td>OS-Service registrieren und starten (FreeBSD: Binary nach <code>/usr/local/bin</code> kopieren, Cron-Eintrag schreiben; Windows: zugleich das Update, siehe <a href="#windows">Windows</a>; Linux: nicht verfügbar, die Units richten das deb/rpm-Paket oder <code>scripts/agent-install.sh</code> ein)</td><td>—</td></tr>
               <tr><td><code>service uninstall</code></td><td>OS-Service deregistrieren (FreeBSD: Cron-Eintrag löschen)</td><td>—</td></tr>
               <tr><td><code>service uninstall --purge</code></td><td>Nur Windows: dazu Programm- und Datenordner löschen (siehe <a href="#windows">Windows</a>)</td><td>—</td></tr>
               <tr><td><code>diagnostics</code></td><td>Redaktierten Diagnose-Bericht für einen Bug-Report erstellen (siehe unten)</td><td>—</td></tr>

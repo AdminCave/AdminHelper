@@ -1,5 +1,5 @@
 # kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-33 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-33 · Review: am Ende
 Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
 Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,8 +14,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T2
 Test-Löschung: apps/agent/internal/service/service_linux_test.go::TestServiceUnitMatchesPackagedUnit — der Zwilling serviceUnitText entfällt, die Units liegen nur noch in apps/agent/systemd/
 
-### T2 — Doku: service install unter Linux, Changelog (R-0707)  [ ]
+### T2 — Doku: service install unter Linux, Changelog (R-0707)  [x]
 Komponente: scripts · Dateien: README.md, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-33.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @c664a3488 2026-11-30T02:21:24+01:00
+Review: am Ende (Branch-Review)
 Änderung: README ohne `service install` im Linux-Schnellstart, Befehlstabellen nennen „Windows und FreeBSD; unter Linux richten Paket bzw. agent-install.sh die Units ein“, Entwickler-Doku ohne `serviceUnitText`. Changelog ohne Umlaute.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
