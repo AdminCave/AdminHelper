@@ -64,7 +64,11 @@ type response struct {
 // (BoundRunID) and a host's login with the tag of its key (KeyTagMeta). An admitted user
 // connection leaves its content unchanged.
 func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
-	refusals := newRefusalLog(time.Now)
+	return newHandler(src, path, log, time.Now)
+}
+
+func newHandler(src *Source, path string, log *slog.Logger, now func() time.Time) http.Handler {
+	refusals := newRefusalLog(now)
 	mux := http.NewServeMux()
 	mux.HandleFunc(HealthPath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

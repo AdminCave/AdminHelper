@@ -681,13 +681,30 @@ func TestHandlerLogsTheUserConnWithoutSecrets(t *testing.T) {
 }
 
 func TestHandlerLogsARepeatedRefusalOfAUserConnOnce(t *testing.T) {
-	h, log := newTestHandler(t, fixturePolicy(t))
+	path := filepath.Join(t.TempDir(), "frps-policy.json")
+	writeFile(t, path, fixturePolicy(t))
+	at := time.Date(2026, 11, 30, 2, 0, 0, 0, time.UTC)
+	var log bytes.Buffer
+	h := newHandler(NewSource(path), pluginPath, slog.New(slog.NewTextHandler(&log, nil)), func() time.Time { return at })
 	tag := KeyTag(sha256Hex(keyA))
+	refuse := func() {
+		t.Helper()
+		// The log is throttled, the connection is not: each one is refused.
+		if got := userConnAnswer(t, h, userConnRequest(t, serverA, map[string]any{KeyTagMeta: tag}, serverA+".t-gone", "stcp")); got["reject"] != true {
+			t.Errorf("user connection answered %v, want a refusal", got)
+		}
+	}
 	for range 3 {
-		userConnAnswer(t, h, userConnRequest(t, serverA, map[string]any{KeyTagMeta: tag}, serverA+".t-gone", "stcp"))
+		refuse()
 	}
 	if n := strings.Count(log.String(), `msg="user connection refused"`); n != 1 {
 		t.Errorf("%d refusal lines for three refusals of one key, want 1:\n%s", n, log.String())
+	}
+	at = at.Add(refusalWindow)
+	refuse()
+	lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+	if n := strings.Count(log.String(), `msg="user connection refused"`); n != 2 || !strings.HasSuffix(lines[len(lines)-1], " suppressed=2") {
+		t.Errorf("after the window: %d refusal lines, want 2, the last with suppressed=2:\n%s", n, log.String())
 	}
 }
 
