@@ -33,12 +33,11 @@ var (
 	aioBackupMarker = aioConfigDir + "/daily_backup_running"
 )
 
-// nextcloudAIO counts the containers Nextcloud All-in-One keeps running beside its mastercontainer t
-// and those of them that do not run, and tells if a backup runs: the daily one stops the containers on
-// purpose, so stopped is 0 while it runs, and backup_age_s is how long it has run: since the marker of the
-// daily one or the start of borgbackup, whichever is older. It stats
-// the marker of the daily backup below the root of t and never reads it; no value and no error names a
-// container or a path.
+// nextcloudAIO counts the containers Nextcloud All-in-One keeps running beside its mastercontainer t and those of them
+// that do not run, and tells if a backup runs: the daily one stops the containers on purpose, so stopped is 0 while it
+// runs, and backup_age_s is how long it has run: since the marker of the daily one or the start of borgbackup,
+// whichever is older. It stats the marker of the daily backup below the root of t and never reads it; no value and no
+// error names a container or a path.
 func nextcloudAIO(ctx context.Context, t Target) (map[string]any, error) {
 	c, err := inspectContainer(ctx, t.Name)
 	if err != nil {
