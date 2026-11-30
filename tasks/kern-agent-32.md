@@ -1,5 +1,5 @@
 # kern-agent-32 — Alter eines Backups aus der Oberfläche von Nextcloud AIO — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-32 · Review: am Ende
+Status: erledigt · Branch: feature/kern-agent-32 · Review: am Ende
 Spec: docs/features/kern-agent-32.md (Roadmap R-1837)
 Heavy: linux-full — apps/agent (Sensor nextcloud_aio)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
