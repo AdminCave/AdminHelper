@@ -1,5 +1,5 @@
 # kern-monitoring-58 — Länge der Objektlisten einer Check-Config — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-58 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-58 · Review: pro Task
 Spec: docs/features/kern-monitoring-58.md (Roadmap R-1882)
 Heavy: none — Monitoring-Schema und eine Lesefunktion; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
