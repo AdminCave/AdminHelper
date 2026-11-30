@@ -131,8 +131,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_smart_check
 Doku: → T14
 Abhängt von: T2
 
-### T6 — Kennzahlen und Attribute: Pools, Container, Gast-Backups (R-1560)  [ ]
+### T6 — Kennzahlen und Attribute: Pools, Container, Gast-Backups (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @d1112b6f9 2026-11-30T12:23:53+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T6.verdict.json)
 Änderung:
 - `pool` (`plugins.py:441`): `used` % mit den Pool-Schwellen, `errors`; Attribute Zustand und Größe.
 - `_container_object` (`:570`): `state`, `restarts` (wenn gemeldet); Attribute Image und Compose-Projekt.
@@ -321,3 +323,14 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   ein anderes Protokoll nur `temp`/`hours`. Der Temperaturstatus folgt der ganzzahligen Bewertung, der Wert bleibt
   der gemeldete. Ausgenommene Platten und abgeschaltete Punkte zeigen den Wert ohne Schwelle und Status, schlafende
   Platten keine Werte.
+- T6 2026-11-30: Ein Pool zeigt `used` mit den Pool-Schwellen und dem Status derselben `>=`-Stufe; ein nicht als
+  Zahl gesendeter Füllstand (als 0 bewertet) ist keine Kennzahl. `errors` ist die Summe der read-, write- und
+  checksum-Zähler der gemeldeten vdevs (`warn` 1, Status wie die vdev-Bewertung), nur wenn `zpool status` die Details
+  gab (Scrub oder vdev-Fehler): ohne beides sendet der Agent einen Pool wie einen unlesbaren. Fehler des letzten Scrubs
+  bewerten den Pool weiter selbst, zählen aber nicht in `errors` (eine andere Größe als die Gerätezähler). Attribute
+  `health` und `size` (Text des Agenten). Ein Gast zeigt `age` in ganzen Stunden wie die Meldung, 0 für eine Zeit vor
+  der Server-Uhr, mit `warn` = `max_backup_age_hours` (der Check kennt kein crit); ohne Backup keine Kennzahl;
+  ausgenommen oder nicht laufend das Alter ohne Schwelle und Status. Attribute `vmid` und `cluster`, kein Knoten: der
+  Agent meldet ihn je Gast nicht. Ein Container zeigt `state` und `restarts` ohne Schwelle und Status (bewertet werden
+  Zustand, Exit-Code, Policy und Health zusammen bzw. der Anstieg des Zählers), ausgenommen ebenso; Attribute `image`
+  und `compose_project`.

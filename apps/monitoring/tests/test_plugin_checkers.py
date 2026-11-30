@@ -6,6 +6,7 @@
 alarms or swallowed alarms if they drift — e.g. a regression dropping DEGRADED from the critical set
 would never be noticed without a test (6.53)."""
 
+import json
 import math
 import time
 
@@ -172,10 +173,13 @@ def test_zfs_pool_without_name_is_named_by_a_question_mark():
 
 
 def _object_result(metrics: dict) -> tuple[bool, list[dict]]:
-    """complete and the items of the object block; app.objects must take each item."""
+    """complete and the items of the object block without their metrics and attributes (the
+    values are pinned at the end of this file, _values); app.objects must take each item."""
     block = metrics["_objects"]
     assert len(read_objects(block, "srv-1")[1]) == len(block["items"]), block
-    return block["complete"], block["items"]
+    values = ("metrics", "attributes")
+    items = [{k: v for k, v in item.items() if k not in values} for item in block["items"]]
+    return block["complete"], items
 
 
 def _pool_object(name, status, reason):
@@ -1581,6 +1585,24 @@ def _without_details(metrics):
     return {key: value for key, value in metrics.items() if key != "_details"}
 
 
+# Since R-1560 two of the new fields show in the object as well: the compose project as an
+# attribute, and the pool's details give its vdev error count as a metric.
+_NEW_VALUES = {
+    "docker": ("attributes", {"key": "compose_project", "value": "mailcow"}),
+    "proxmox": None,
+    "zfs": ("metrics", {"key": "errors", "value": 0, "warn": 1, "status": "ok"}),
+}
+
+
+def _with_new_values(kind, metrics):
+    """metrics with the object values the new fields of kind add."""
+    if _NEW_VALUES[kind] is None:
+        return metrics
+    field, value = _NEW_VALUES[kind]
+    items = [{**item, field: [*item[field], value]} for item in metrics["_objects"]["items"]]
+    return {**metrics, "_objects": {**metrics["_objects"], "items": items}}
+
+
 def _new_row(kind, **fields):
     """The detail row of the regular entry of kind with fields in place of the new ones."""
     return _detail_row(kind, _rate(kind, {**_PLAIN[kind], **fields})[2])
@@ -1609,7 +1631,7 @@ def test_the_new_fields_go_into_details_only(monkeypatch, kind, entry, shown):
     status, msg, metrics = _rate(kind, {**entry, **_NEW_FIELDS[kind]})
     plain_status, plain_msg, plain = _rate(kind, entry)
     assert (status, msg) == (plain_status, plain_msg)
-    assert _without_details(metrics) == _without_details(plain)
+    assert _without_details(metrics) == _without_details(_with_new_values(kind, plain))
     expected_row = {**_detail_row(kind, plain), **shown}
     assert metrics["_details"] == {**plain["_details"], _DETAIL_LISTS[kind]: [expected_row]}
     assert_every_reader_reads(metrics["_details"])
@@ -1951,3 +1973,255 @@ def test_docker_ignore_containers_takes_a_name_with_a_wildcard_exactly():
         ("cache", False, None),
     ]
     assert [row["name"] for row in _rows(metrics)] == ["web1", "cache"]
+
+
+# --- R-1560: the metrics and attributes of pools, guest backups and containers ---
+def _encoded(item: dict) -> str:
+    return json.dumps([item.get("metrics", []), item.get("attributes", [])], sort_keys=True)
+
+
+def _values(metrics: dict) -> list[tuple[list[dict], list[dict]]]:
+    """The metrics and attributes of each object in order; app.objects must take them as they
+    are."""
+    block = metrics["_objects"]
+    taken = read_objects(block, "srv-1")[1].values()
+    assert sorted(map(_encoded, block["items"])) == sorted(map(_encoded, taken)), block
+    return [(i["metrics"], i["attributes"]) for i in block["items"]]
+
+
+def _used(value, status, warn=80, crit=90):
+    return {
+        "key": "used",
+        "value": value,
+        "unit": "%",
+        "warn": warn,
+        "crit": crit,
+        "status": status,
+    }
+
+
+def _errors(value, status):
+    return {"key": "errors", "value": value, "warn": 1, "status": status}
+
+
+def _attrs(**values):
+    return [{"key": key, "value": value} for key, value in values.items()]
+
+
+@pytest.mark.parametrize(
+    ("capacity", "config", "metric"),
+    [
+        pytest.param(20, {}, _used(20, "ok"), id="ok"),
+        pytest.param(80, {}, _used(80, "warning"), id="at-warn"),
+        pytest.param(89.5, {}, _used(89.5, "warning"), id="below-crit"),
+        pytest.param(90, {}, _used(90, "critical"), id="at-crit"),
+        pytest.param(
+            72,
+            {"capacity_warn": 70, "capacity_crit": 95},
+            _used(72, "warning", 70, 95),
+            id="set-in-the-check",
+        ),
+    ],
+)
+def test_each_pool_shows_its_fill_level_against_the_pool_limits(capacity, config, metric):
+    pool = _pool(capacity_percent=capacity) | {"size": "3.62T"}
+    status, _, metrics = ZfsHealthChecker().evaluate(config, _zfs(pool))
+    assert status == metric["status"]
+    assert _values(metrics) == [([metric], _attrs(health="ONLINE", size="3.62T"))]
+
+
+@pytest.mark.parametrize("value", _NOT_NUMBERS)
+def test_a_fill_level_the_agent_sends_as_no_number_is_no_metric(value):
+    # The check rates it as 0; the pool shows no level rather than an invented one.
+    _, _, metrics = ZfsHealthChecker().evaluate({}, _zfs(_pool(capacity_percent=value)))
+    assert _values(metrics) == [([], _attrs(health="ONLINE"))]
+
+
+def test_a_pool_shows_health_and_size_only_as_text():
+    pool = _pool() | {"health": 7, "size": ["1T"]}
+    _, _, metrics = ZfsHealthChecker().evaluate({}, _zfs(pool))
+    assert _values(metrics) == [([_used(20, "ok")], [])]
+
+
+_FRESH_SCRUB = {"state": "FINISHED", "errors": 0, "end": int(_SCRUB_NOW - _DAY)}
+
+
+@pytest.mark.parametrize(
+    ("details", "pool_status", "errors"),
+    [
+        pytest.param({}, "ok", None, id="no-details"),
+        pytest.param({"scrub": _FRESH_SCRUB}, "ok", _errors(0, "ok"), id="scrub-only"),
+        pytest.param(
+            {
+                "vdev_errors": [
+                    {"name": "da0", "read": 1, "write": 0, "checksum": 2},
+                    {"name": "da1", "read": 0, "write": 3, "checksum": 0},
+                ]
+            },
+            "warning",
+            _errors(6, "warning"),
+            id="vdev-errors",
+        ),
+        pytest.param(
+            {"vdev_errors": [{"name": "da0", "read": 0, "write": 0, "checksum": 0}]},
+            "ok",
+            _errors(0, "ok"),
+            id="vdev-without-errors",
+        ),
+        pytest.param(
+            {"vdev_errors": [{"name": "da0", "read": "1", "write": 0, "checksum": 0}]},
+            "ok",
+            None,
+            id="unreadable-vdev",
+        ),
+        # Errors a scrub found rate the pool on their own; the count is that of the vdevs.
+        pytest.param(
+            {"scrub": {**_FRESH_SCRUB, "errors": 2}},
+            "warning",
+            _errors(0, "ok"),
+            id="scrub-errors",
+        ),
+    ],
+)
+def test_a_pool_shows_its_vdev_errors_only_with_its_details(
+    monkeypatch, details, pool_status, errors
+):
+    # Without a scrub and without vdev errors the agent sends a pool as one zpool status could
+    # not read: no count is known.
+    monkeypatch.setattr("app.checkers.plugins.time.time", lambda: _SCRUB_NOW)
+    _, _, metrics = ZfsHealthChecker().evaluate({}, _zfs(_pool() | details))
+    assert _object_result(metrics)[1][0]["status"] == pool_status
+    expected = [_used(20, "ok")] + ([errors] if errors else [])
+    assert _values(metrics) == [(expected, _attrs(health="ONLINE"))]
+
+
+def _age(value, status=None, warn=26):
+    metric = {"key": "age", "value": value, "unit": "h"}
+    if status:
+        metric |= {"warn": warn, "status": status}
+    return metric
+
+
+def _backed_up(vmid, hours_ago, **fields):
+    last = None if hours_ago is None else _NOW - hours_ago * 3600
+    return {"vmid": vmid, "name": f"g{vmid}", "status": "running", "last_backup_ts": last, **fields}
+
+
+def test_each_guest_shows_the_age_of_its_last_backup_against_the_limit(monkeypatch):
+    monkeypatch.setattr("app.checkers.plugins.time.time", lambda: _NOW)
+    vms = [
+        _backed_up(100, 3),
+        _backed_up(101, 2.6),  # whole hours, as the message names them
+        _backed_up(102, 30),
+        _backed_up(103, None),
+        _backed_up(104, -0.6),  # ahead of the server's clock
+    ]
+    _, msg, metrics = ProxmoxBackupChecker().evaluate({}, _proxmox(*vms, cluster_name="pve"))
+    assert "VM 102 (g102): 30h old" in msg
+    assert [i["status"] for i in _object_result(metrics)[1]] == [
+        "ok",
+        "ok",
+        "warning",
+        "critical",
+        "ok",
+    ]
+    assert _values(metrics) == [
+        ([_age(3, "ok")], _attrs(vmid="100", cluster="pve")),
+        ([_age(3, "ok")], _attrs(vmid="101", cluster="pve")),
+        ([_age(30, "warning")], _attrs(vmid="102", cluster="pve")),
+        ([], _attrs(vmid="103", cluster="pve")),
+        ([_age(0, "ok")], _attrs(vmid="104", cluster="pve")),
+    ]
+
+
+def test_the_backup_age_limit_is_the_one_set_in_the_check(monkeypatch):
+    monkeypatch.setattr("app.checkers.plugins.time.time", lambda: _NOW)
+    config = {"max_backup_age_hours": 48}
+    _, _, metrics = ProxmoxBackupChecker().evaluate(config, _proxmox(_backed_up(100, 30)))
+    # Without a cluster name the guest names only its VMID.
+    assert _values(metrics) == [([_age(30, "ok", warn=48)], _attrs(vmid="100"))]
+
+
+def test_an_unrated_guest_shows_the_age_of_its_backup_without_the_limit(monkeypatch):
+    monkeypatch.setattr("app.checkers.plugins.time.time", lambda: _NOW)
+    vms = [
+        _backed_up(100, 3),
+        _backed_up(200, 40),
+        _backed_up(300, 5, status="stopped"),
+        _backed_up(301, None, status="stopped"),
+    ]
+    config = {"exclude_vmids": [100], NO_RATING: [("2*", "exc-1")]}
+    _, _, metrics = ProxmoxBackupChecker().evaluate(config, _proxmox(*vms))
+    assert {i["status"] for i in _object_result(metrics)[1]} == {NOT_COLLECTED}
+    assert _values(metrics) == [
+        ([_age(3)], _attrs(vmid="100")),
+        ([_age(40)], _attrs(vmid="200")),
+        ([_age(5)], _attrs(vmid="300")),
+        ([], _attrs(vmid="301")),
+    ]
+
+
+def _state(value):
+    return {"key": "state", "value": value}
+
+
+def _restarts(value):
+    return {"key": "restarts", "value": value}
+
+
+def test_each_container_shows_its_state_and_restart_count():
+    containers = [
+        _ctr(),
+        _ctr(id="b2", name="db", state="Exited", exit_code=1, restart_count=4),
+        _ctr(id="c3", name="mail", compose_project="mailcow", image="postfix:3"),
+    ]
+    _, _, metrics = DockerHealthChecker().evaluate({}, _docker(*containers))
+    assert [i["status"] for i in _object_result(metrics)[1]] == ["ok", "critical", "ok"]
+    assert _values(metrics) == [
+        ([_state("running"), _restarts(0)], _attrs(image="nginx:1.27")),
+        ([_state("exited"), _restarts(4)], _attrs(image="nginx:1.27")),
+        (
+            [_state("running"), _restarts(0)],
+            _attrs(image="postfix:3", compose_project="mailcow"),
+        ),
+    ]
+
+
+def test_a_restarted_container_shows_its_count_without_a_status():
+    # The restart is a rise of the count since the last push, not a count over a limit.
+    prev = {"containers": [{"id": "abc123def456", "restart_count": 2}]}
+    report = _docker(_ctr(restart_count=3))
+    _, _, metrics = DockerHealthChecker().evaluate({}, report, prev)
+    assert _object_result(metrics)[1][0]["status"] == "warning"
+    assert _values(metrics) == [([_state("running"), _restarts(3)], _attrs(image="nginx:1.27"))]
+
+
+@pytest.mark.parametrize(
+    ("fields", "shown"),
+    [
+        pytest.param({"restart_count": None}, [_state("running")], id="no-count"),
+        pytest.param({"restart_count": "3"}, [_state("running")], id="count-as-text"),
+        pytest.param({"restart_count": 1.5}, [_state("running")], id="fraction"),
+        pytest.param({"restart_count": -1}, [_state("running")], id="negative"),
+        pytest.param({"state": None}, [_restarts(0)], id="no-state"),
+        pytest.param({"state": ["running"]}, [_restarts(0)], id="state-as-list"),
+    ],
+)
+def test_a_container_value_the_agent_does_not_report_is_no_metric(fields, shown):
+    entry = {**_ctr(image=None), **fields}
+    _, _, metrics = DockerHealthChecker().evaluate({}, _docker(entry))
+    assert _values(metrics) == [(shown, [])]
+
+
+def test_an_excluded_container_shows_its_values():
+    containers = [
+        _ctr(name="watchtower", state="exited", exit_code=1),
+        _ctr(id="b2", name="db1", restart_count=2, compose_project="app"),
+    ]
+    config = {"ignore_containers": ["watchtower"], NO_RATING: [("db*", "exc-1")]}
+    _, _, metrics = DockerHealthChecker().evaluate(config, _docker(*containers))
+    assert {i["status"] for i in _object_result(metrics)[1]} == {NOT_COLLECTED}
+    assert _values(metrics) == [
+        ([_state("exited"), _restarts(0)], _attrs(image="nginx:1.27")),
+        ([_state("running"), _restarts(2)], _attrs(image="nginx:1.27", compose_project="app")),
+    ]

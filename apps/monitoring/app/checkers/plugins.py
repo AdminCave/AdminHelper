@@ -101,14 +101,24 @@ def _backup_details(vm: dict) -> dict:
 
 
 def _guest_object(
-    vmid: int | None, label: str, status: str, reason: str, cluster: str | None
+    vmid: int | None,
+    label: str,
+    status: str,
+    reason: str,
+    cluster: str | None,
+    age: dict | None = None,
 ) -> dict | None:
     """The object of a guest's backup (R-1559); None for a guest without a VMID, which has no
     key. A VMID is unique only within its cluster (ADR 0004 §4): with the agent's cluster name
     the key is cluster and VMID and holds when the guest moves to another node; without it the
-    key is the VMID alone and not stable."""
+    key is the VMID alone and not stable. Its metric is the age of the last backup
+    (_backup_age), its attributes VMID and cluster: the agent names no node per guest."""
     if vmid is None:
         return None
+    attributes = [{"key": "vmid", "value": str(vmid)}]
+    shown_cluster = cap_agent_text(cluster)
+    if shown_cluster:
+        attributes.append({"key": "cluster", "value": shown_cluster})
     return {
         "kind": "guest-backup",
         "id": f"{cluster}/{vmid}" if cluster else str(vmid),
@@ -116,7 +126,27 @@ def _guest_object(
         "status": status,
         "reason": reason,
         "stable": cluster is not None,
+        "metrics": [] if age is None else [age],
+        "attributes": attributes,
     }
+
+
+def _backup_age(
+    last_ts: float | None,
+    now: float,
+    limit_hours: float | None = None,
+    status: str | None = None,
+) -> dict | None:
+    """The age of a guest's last backup in whole hours, as the message names it, 0 for a time
+    ahead of the server's clock; the check's limit and the guest's status only where the age was
+    rated (R-1560). None without a backup."""
+    if last_ts is None:
+        return None
+    metric = {"key": "age", "value": max(0, round((now - last_ts) / 3600)), "unit": "h"}
+    if status is not None:
+        metric["warn"] = limit_hours
+        metric["status"] = status
+    return metric
 
 
 def _key_text(value: object) -> str | None:
@@ -207,18 +237,20 @@ class ProxmoxBackupChecker:
             label = f"{vm_type.upper()} {vmid} ({name})"
             # A guest without a VMID has no name a pattern could match, "*" included.
             source = None if vmid is None else excluded_by(str(vmid), exclude_vmids)
+            last_ts = agent_number(vm.get("last_backup_ts"))
             if source is not None:
-                unrated = _guest_object(vmid, label, NOT_COLLECTED, "", cluster)
+                age = _backup_age(last_ts, now)
+                unrated = _guest_object(vmid, label, NOT_COLLECTED, "", cluster, age)
                 guests.append(excluded_object(unrated, source))
                 continue
             if exclude_stopped and vm.get("status") != "running":
                 # A rule, not an exception (ADR 0004 §10): the guest is there, its backup is
                 # not rated.
                 reason = "Not running, backup not rated"
-                guests.append(_guest_object(vmid, label, NOT_COLLECTED, reason, cluster))
+                age = _backup_age(last_ts, now)
+                guests.append(_guest_object(vmid, label, NOT_COLLECTED, reason, cluster, age))
                 continue
 
-            last_ts = agent_number(vm.get("last_backup_ts"))
             vm_status = "ok"
             age_hours = None
 
@@ -230,10 +262,14 @@ class ProxmoxBackupChecker:
                 vm_status = "outdated"
                 age_hours = round((now - last_ts) / 3600)
                 outdated.append(f"{label}: {age_hours}h old")
-                guests.append(_guest_object(vmid, label, "warning", f"{age_hours}h old", cluster))
+                age = _backup_age(last_ts, now, max_age_hours, "warning")
+                guests.append(
+                    _guest_object(vmid, label, "warning", f"{age_hours}h old", cluster, age)
+                )
             else:
                 ok_count += 1
-                guests.append(_guest_object(vmid, label, "ok", "Backup up to date", cluster))
+                age = _backup_age(last_ts, now, max_age_hours, "ok")
+                guests.append(_guest_object(vmid, label, "ok", "Backup up to date", cluster, age))
 
             vm_details.append(
                 {
@@ -329,6 +365,46 @@ def _zfs_details(pool: dict) -> dict:
     if vdevs:
         details["vdevErrors"] = vdevs
     return details
+
+
+def _pool_metrics(
+    pool: dict, details: dict, faulty: bool, cap_warn: float, cap_crit: float
+) -> list[dict]:
+    """Fill level and vdev errors of a pool as the check rated them (R-1560). The level only when
+    the agent sent a number (it is rated as 0 otherwise); the errors, the read, write and checksum
+    counts of the vdevs the agent names, only when zpool status gave the pool's details: the agent
+    sends a pool without a scrub and without vdev errors like one it could not read."""
+    metrics = []
+    used = agent_number(pool.get("capacity_percent"))
+    if used is not None:
+        level = "critical" if used >= cap_crit else "warning" if used >= cap_warn else "ok"
+        metrics.append(
+            {
+                "key": "used",
+                "value": used,
+                "unit": "%",
+                "warn": cap_warn,
+                "crit": cap_crit,
+                "status": level,
+            }
+        )
+    if "scrub" in details or "vdevErrors" in details:
+        errors = sum(v[k] for v in details.get("vdevErrors", []) for k in _VDEV_COUNTERS)
+        status = "warning" if faulty else "ok"
+        metrics.append({"key": "errors", "value": errors, "warn": 1, "status": status})
+    return metrics
+
+
+def _pool_attributes(pool: dict) -> list[dict]:
+    """Health and size of a pool as zpool list prints them."""
+    return [
+        {"key": key, "value": value}
+        for key, value in (
+            ("health", cap_agent_text(pool.get("health"))),
+            ("size", cap_agent_text(pool.get("size"))),
+        )
+        if value
+    ]
 
 
 class ZfsHealthChecker:
@@ -443,6 +519,8 @@ class ZfsHealthChecker:
                     "name": shown_name,
                     "status": pool_status,
                     "reason": reason,
+                    "metrics": _pool_metrics(pool, details, bool(faulty), cap_warn, cap_crit),
+                    "attributes": _pool_attributes(pool),
                 }
             )
 
@@ -568,11 +646,12 @@ def _compose_ident(c: dict) -> str | None:
 
 
 def _container_object(
-    name: str, category: str, reason: str | None, state: str, ident: str | None
+    name: str, category: str, reason: str | None, state: str, ident: str | None, c: dict
 ) -> dict:
     """The object of a rated container (R-1559). A compose container is keyed by its compose
     identity (stable); any other by its name, which a recreated container may change.
-    A container stopped on purpose is ok (ADR 0004 §6.3); an ok reason stays fixed."""
+    A container stopped on purpose is ok (ADR 0004 §6.3); an ok reason stays fixed. Its values
+    are those of _container_values."""
     if category in ("critical", "warning"):
         status, text = category, _problem_reason(reason or "", state)
     elif category == "stopped":
@@ -586,7 +665,31 @@ def _container_object(
         "status": status,
         "reason": text,
         "stable": ident is not None,
+        **_container_values(c),
     }
+
+
+def _container_values(c: dict) -> dict:
+    """State and restart count of a container as the agent reports them, image and compose
+    project as attributes (R-1560). No limit and no status: the state is rated together with
+    exit code, policy and health, a restart by a rising count, neither by a value over a limit."""
+    metrics = []
+    state = c.get("state")
+    shown_state = cap_agent_text(state.lower()) if isinstance(state, str) else None
+    if shown_state:
+        metrics.append({"key": "state", "value": shown_state})
+    restarts = _counter(c.get("restart_count"))
+    if restarts is not None:
+        metrics.append({"key": "restarts", "value": restarts})
+    attributes = [
+        {"key": key, "value": value}
+        for key, value in (
+            ("image", cap_agent_text(c.get("image"))),
+            ("compose_project", cap_agent_text(c.get("compose_project"))),
+        )
+        if value
+    ]
+    return {"metrics": metrics, "attributes": attributes}
 
 
 # The agent's limit on the published ports per container (maxDockerPorts).
@@ -685,7 +788,7 @@ class DockerHealthChecker:
             source = excluded_by(name, ignore)
             if source is not None:
                 unrated = _container_object(
-                    cap_agent_text(name) or "?", "ok", None, "", _compose_ident(c)
+                    cap_agent_text(name) or "?", "ok", None, "", _compose_ident(c), c
                 )
                 objects.append(excluded_object(unrated, source))
                 continue
@@ -728,7 +831,7 @@ class DockerHealthChecker:
             )
             objects.append(
                 _container_object(
-                    shown_name or "?", category, reason, shown_state, _compose_ident(c)
+                    shown_name or "?", category, reason, shown_state, _compose_ident(c), c
                 )
             )
 
