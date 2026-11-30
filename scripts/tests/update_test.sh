@@ -330,6 +330,19 @@ cat > "$BIN/getent" <<'EOF'
 "$AH_TEST_REAL_GREP" -E "^[^:]*:[^:]*:$2:" "$STUB_PASSWD" || exit 2
 EOF
 chmod +x "$BIN/getent"
+# gosu stand-in for the backups/pg pass: the image's gosu drops to the dump user; here the
+# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command. The
+# dump user may not search backups/ (0700, not its own), so an absolute path fails here
+# as it does in the image.
+cat > "$BIN/gosu" <<'EOF'
+#!/usr/bin/env bash
+[ -z "${AH_TEST_GOSU_LOG:-}" ] || printf '%s\n' "$*" >> "$AH_TEST_GOSU_LOG"
+for a in "${@:2}"; do
+    case $a in /*) echo "gosu stub: $a: Permission denied" >&2; exit 1 ;; esac
+done
+shift; exec "$@"
+EOF
+chmod +x "$BIN/gosu"
 export PATH="$BIN:$PATH"
 AH_TEST_STUB_STATE="$WORK/stub-state"; mkdir -p "$AH_TEST_STUB_STATE"; export AH_TEST_STUB_STATE
 
@@ -596,17 +609,20 @@ out=$(run_update "$INST" 2>&1); rc=$?
   && [ ! -e "$INST/backups/pg/link.dump" ]; } \
   && ok "a link in backups/ named like a dump stays and leaves its target alone" \
   || bad "link target: rc=$rc mode $(stat -c %a "$WORK/outside-7e")"
-# backups/pg as a link or a file: refused with a warning, nothing reaches the target.
+# backups/pg as a link: the link goes, a directory takes its place, and nothing reaches
+# the link's target (R-1877). A file there is refused with a warning.
 INST="$WORK/inst7g"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups" "$WORK/outside-7g"; chmod 755 "$WORK/outside-7g"
 ln -s "$WORK/outside-7g" "$INST/backups/pg"
 : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
 out=$(run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
-  && [ "$(stat -c %a "$WORK/outside-7g")" = 755 ] && [ -z "$(ls -A "$WORK/outside-7g")" ] \
-  && [ -e "$INST/backups/adminhelper-2026-01-01_00-00.dump" ]; } \
-  && ok "backups/pg as a link: warned, the link's target untouched" \
-  || bad "pg link: rc=$rc $(ls -la "$WORK/outside-7g" | tr '\n' ' ')"
+{ [ $rc -eq 0 ] && grep -q 'backups/pg was a link: replaced by a directory' <<<"$out" \
+  && ! grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
+  && [ ! -L "$INST/backups/pg" ] && [ "$(stat -c %a "$INST/backups/pg")" = 700 ] \
+  && [ -e "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump" ] \
+  && [ "$(stat -c %a "$WORK/outside-7g")" = 755 ] && [ -z "$(ls -A "$WORK/outside-7g")" ]; } \
+  && ok "backups/pg as a link: replaced by a directory (0700), the link's target untouched" \
+  || bad "pg link: rc=$rc $(ls -la "$INST/backups" "$WORK/outside-7g" | tr '\n' ' ')"
 INST="$WORK/inst7h"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups"; echo keep > "$INST/backups/pg"
 out=$(run_update "$INST" 2>&1); rc=$?
@@ -630,6 +646,20 @@ out=$(PATH="$WORK/chown7j:$PATH" run_update "$INST" 2>&1); rc=$?
   && [ -z "$(ls -A "$WORK/outside-7j")" ] && [ -e "$INST/backups/adminhelper-2026-01-02_00-00.dump" ]; } \
   && ok "the pass over the dumps follows no link (chown -h, the move leaves a link at the target alone)" \
   || bad "pg pass through links: rc=$rc log=$(tr '\n' ' ' < "$WORK/chown7j.log" 2>/dev/null) $(ls -A "$WORK/outside-7j")"
+# Inside backups/pg/, which pg-backup writes, the modes change as the dump user (gosu with
+# the ids of the call), never as root: no lchmod, so only that keeps a link from carrying
+# a mode change out of the directory (R-1876). It works inside the directory by relative
+# paths: it may not search backups/.
+INST="$WORK/inst7k"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups/pg"; : > "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump"
+chmod 644 "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump"
+out=$(AH_TEST_GOSU_LOG="$WORK/gosu7k.log" run_update "$INST" 2>&1); rc=$?
+ids="$(id -u):$(id -g)"
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
+  && grep -qx "$ids chmod 0700 \." "$WORK/gosu7k.log" \
+  && grep -qx "$ids find \. -maxdepth 1 -type f -name \\*.dump -exec chmod go= {} +" "$WORK/gosu7k.log"; } \
+  && ok "the modes inside backups/pg/ change as the dump user, not as root" \
+  || bad "pg modes as dump user: rc=$rc log=$(tr '\n' ' ' < "$WORK/gosu7k.log" 2>/dev/null)"
 # --redeploy prepares backups/pg/ as well: the way back the docs name for it.
 INST="$WORK/inst7i"; make_install 0.34.0 "$SRC_NEW" "$INST"
 mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
@@ -1924,6 +1954,17 @@ query_at=$(grep -n '^compose exec -T postgres psql ' "$INST.docker" | sed -n 3p 
 { [ -n "$stop_at" ] && [ -n "$query_at" ] && [ "$stop_at" -lt "$query_at" ]; } \
   && ok "the migrating services stop before the revisions are read again" \
   || bad "stop/query order: $(tr '\n' ';' < "$INST.docker")"
+# A --ref outside the release form names no file after it: the kept restore.sh is
+# scripts/restore-target.sh (R-1878).
+make_release 0.35 "$SRC_NEW" "$DL" "$API"
+INST="$WORK/inst45r"; make_install 0.33.0 "$SRC_OLD" "$INST"; : > "$INST.docker"
+out=$(AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_HEALTH=1 AH_TEST_DOCKER_LOG="$INST.docker" run_update "$INST" --ref v0.35 2>&1); rc=$?
+echo "$out" | sed 's/^/    │ /'
+{ [ $rc -ne 0 ] && [ -x "$INST/scripts/restore-target.sh" ] && [ ! -e "$INST/scripts/restore-0.35.sh" ] \
+    && cmp -s "$INST/scripts/restore-target.sh" "$SRC_NEW/scripts/restore.sh" \
+    && grep 'FEHLER: ' <<<"$out" | grep -qF 'Back: ./scripts/restore-target.sh backups/adminhelper-backup-test.tar.gz'; } \
+  && ok "a --ref outside the release form keeps restore.sh as scripts/restore-target.sh" \
+  || bad "kept restore.sh for v0.35: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ') $(grep 'FEHLER: ' <<<"$out")"
 INST="$WORK/inst45g"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_STOP_FAIL=1 --
 assert_stopped "unchanged revisions, but the migrating services did not stop" "$INST"

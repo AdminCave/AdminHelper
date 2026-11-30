@@ -93,25 +93,35 @@ die() { say "FEHLER: $*"; exit 1; }
 # pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
 # writes only to backups/pg/, which must exist for that uid first: compose would create it
 # as root, 0755, and the service could not write there. A throwaway container of the
-# postgres image makes it, so no root is needed here. It refuses a link or a file in its
-# place and follows no link; with "move" it also moves the dumps an older pg-backup left in
-# backups/ into it and makes every dump owner-only (R-1761).
+# postgres image makes it, so no root is needed here. A link in its place goes (its target
+# stays), a file there is refused; with "move" it also moves the dumps an older pg-backup
+# left in backups/ into it and makes every dump owner-only (R-1761). Inside backups/pg/,
+# which pg-backup writes, owner and modes change through no link: chown -h, and the
+# modes as the dump user, who can only change what it owns anyway (no lchmod on Linux).
 PG_BACKUP_IDS=70:70
 # shellcheck disable=SC2016 # expands in the container's sh
 PG_DIR_SH='set -eu
 b=$1 ids=$2 d=$1/pg
-if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+as_ids() { gosu "$ids" "$@"; }
+if [ -L "$d" ]; then
+    rm -f "$d"; echo "backups/pg was a link: replaced by a directory, its target untouched" >&2
+fi
+[ -e "$d" ] || mkdir "$d"
+if [ -L "$d" ] || [ ! -d "$d" ]; then
     echo "backups/pg is a link or no directory" >&2; exit 3
 fi
-mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
+chown -h "$ids" "$d"; cd "$d"
+# as the dump user by relative paths only: it may not search backups/ (0700, not its own)
+as_ids chmod 0700 .
 [ "$3" = move ] || exit 0
 for f in "$b"/*.dump; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     t="$d/${f##*/}"
     [ -e "$t" ] || [ -L "$t" ] || mv -n -T "$f" "$t"
 done
-find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
-find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +'
+find "$b" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +
+as_ids find . -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +'
 pg_dump_dir() {  # create | move
     local img
     img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
@@ -1156,7 +1166,11 @@ rollback_after_deploy() {
         # The database is on ${TARGET_VER} now: the restore.sh of that version knows its
         # tables, the one of ${INSTALLED_LABEL} the snapshot put back may fail to empty
         # them (R-1846). Kept as a file of its own, the rest stays on ${INSTALLED_LABEL}.
-        local rs="./scripts/restore.sh" keep="scripts/restore-${TARGET_VER}.sh"
+        # Its name takes the version only in release form: --ref is free text (R-1878).
+        # Classes spelled out, under de_DE.UTF-8 a range matches more than ASCII.
+        local rs="./scripts/restore.sh" keep="scripts/restore-target.sh" d='[0123456789]+'
+        [[ $TARGET_VER =~ ^${d}\.${d}\.${d}(-[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.]+)?$ ]] \
+            && keep="scripts/restore-${TARGET_VER}.sh"
         if rm -f "$keep" && cp "${EXTRACT}/scripts/restore.sh" "$keep" && chmod 0755 "$keep"; then
             rs="./${keep}"
         else
