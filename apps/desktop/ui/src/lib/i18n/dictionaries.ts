@@ -922,6 +922,8 @@ export const translations: Translations = {
       'Ein eingebauter Check bewertet nach den Schwellen seiner Kennzahlen.',
     'monitoring.objects.drawer.noThresholds': 'Dieses Objekt hat keine Schwellen.',
     'monitoring.objects.drawer.rulesError': 'Die Regeln konnten nicht geladen werden: {message}',
+    'monitoring.objects.drawer.exceptedError':
+      'Welche Regeln eine Ausnahme ausnimmt, konnte nicht geladen werden: {message}',
     'monitoring.objects.drawer.rulesFrozen':
       'Eigene Regeln von vor dem Katalog-Abgleich; ein Katalog-Update ändert sie nicht.',
     'monitoring.objects.drawer.noRules': 'Dieser Check hat keine Regeln.',
@@ -1112,6 +1114,7 @@ export const translations: Translations = {
     'monitoring.objects.rule.origin.changed': 'geändert',
     'monitoring.objects.rule.origin.off': 'abgeschaltet',
     'monitoring.objects.rule.origin.own': 'eigene',
+    'monitoring.objects.rule.excepted': 'ausgenommen',
     'monitoring.probe.ok': 'Fühler liefert Werte',
     'monitoring.probe.error': 'Fühler meldet einen Fehler',
     'monitoring.probe.denied': 'Zugriff verweigert, der Agent wartet auf neue Zugangsdaten',
@@ -2839,6 +2842,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.builtin': 'A built-in check rates by the thresholds of its metrics.',
     'monitoring.objects.drawer.noThresholds': 'This object has no thresholds.',
     'monitoring.objects.drawer.rulesError': 'The rules could not be loaded: {message}',
+    'monitoring.objects.drawer.exceptedError':
+      'Which rules an exception takes out could not be loaded: {message}',
     'monitoring.objects.drawer.rulesFrozen':
       'Own rules from before the catalog layer; a catalog update leaves them as they are.',
     'monitoring.objects.drawer.noRules': 'This check has no rules.',
@@ -3024,6 +3029,7 @@ export const translations: Translations = {
     'monitoring.objects.rule.origin.changed': 'changed',
     'monitoring.objects.rule.origin.off': 'switched off',
     'monitoring.objects.rule.origin.own': 'own',
+    'monitoring.objects.rule.excepted': 'excepted',
     'monitoring.probe.ok': 'Sensor reports values',
     'monitoring.probe.error': 'Sensor reports an error',
     'monitoring.probe.denied': 'Access denied, the agent waits for new credentials',

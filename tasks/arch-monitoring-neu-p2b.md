@@ -221,8 +221,10 @@ HEAD: 105362c7d
 Verify: bash scripts/dev/verify.sh desktop-ui desktop-e2e --strict
 Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten; CHANGELOG über T12)
 
-### T13 — Desktop: Marke „ausgenommen“ an der Regel in der Schublade (R-1826)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T13 — Desktop: Marke „ausgenommen“ an der Regel in der Schublade (R-1826)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e6f3b9b5e 2026-11-30T23:20:03+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T13.verdict.json)
 Änderung:
 - Die Schublade eines Katalog-Probe-Objekts lädt mit den Regeln die Ausnahmen; eine Regel, die eine geltende
   Regel-Ausnahme dieses Checks ausnimmt, trägt die Marke „ausgenommen“ (`data-excepted`). Eine ruhende, beendete
@@ -380,3 +382,6 @@ Abhängt von: T11
   nächste Scroll-Container der klebenden Serverliste; gescrollt wird `main.content-main`. Die drei Scroll-Eigenschaften
   fallen, die Flex-Spalte bleibt; sonst klebt in der Monitoring-Seite nichts. Fix in `app.css` statt in
   `MonitoringOverview.svelte` (dort unverändert, bleibt in `Dateien:`).
+- T13: Der Kopfkommentar von `MonitoringHidden.svelte` (T9) versprach vom System beendete gebundene Ausnahmen ohne
+  „Aufgehobene zeigen“; der Dienst setzt dort `ended_at`, die Liste holt sie nur auf Wunsch. Das Verhalten bleibt
+  (beendet ist Geschichte, das Bewerten meldet den Zustand nach), der Kommentar ist korrigiert.

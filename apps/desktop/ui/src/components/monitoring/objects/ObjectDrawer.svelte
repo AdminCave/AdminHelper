@@ -101,6 +101,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const loading = <T,>(): Section<T> => ({ loading: true, error: null, data: null });
   let history = $state<Section<MonitorObjectHistoryEvent[]>>(loading());
   let rules = $state<Section<MonitorCheckRules>>(loading());
+  // The exceptions, for the rules one keeps out of the rating (R-1826). Not a Section: a reload
+  // after the dialog keeps the marks until the answer, rather than blinking.
+  let exceptions = $state<MonitorException[]>([]);
+  let exceptionsError = $state<string | null>(null);
   let alive = true;
 
   async function fill<T>(
@@ -134,6 +138,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   }
 
+  async function loadExceptions(): Promise<void> {
+    const session = currentSession();
+    if (!session) return;
+    try {
+      const data = await monitoringApi.fetchExceptions(session);
+      if (!alive) return;
+      exceptions = data;
+      exceptionsError = null;
+    } catch (err) {
+      if (!alive) return;
+      exceptions = [];
+      exceptionsError = isSessionExpired(err) ? null : errMsg(err);
+    }
+  }
+
   onMount(() => {
     panel?.focus();
     void loadHistory();
@@ -147,7 +166,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   $effect(() => {
     if (!catalogRules || rulesAsked) return;
     rulesAsked = true;
-    untrack(() => void loadRules());
+    untrack(() => {
+      void loadRules();
+      void loadExceptions();
+    });
   });
 
   function onKeydown(e: KeyboardEvent): void {
@@ -224,6 +246,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       opening = false;
     }
+  }
+
+  /** The rules an exception of this check keeps out of the rating now: the probe skips a rule
+   *  only while its exception is active (load_rating_exceptions), so a resting one marks none. */
+  const exceptedRules = $derived(
+    new Set(
+      exceptions
+        .filter(
+          (e) => e.scopeKind === 'rule' && e.scopeValue === object.checkId && e.state === 'active',
+        )
+        .map((e) => e.ruleKey),
+    ),
+  );
+
+  function closeDialog(): void {
+    dialog = null;
+    // A saved or ended rule exception changes the marks.
+    if (catalogRules) void loadExceptions();
   }
 
   const dialogRules = $derived(
@@ -374,17 +414,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <table class="tbl">
           <tbody>
             {#each rows as r, i (i)}
-              <tr class:off={r.origin === 'off'} data-origin={r.origin}>
+              {@const out = exceptedRules.has(ruleKey(r.rule))}
+              <tr
+                class:off={r.origin === 'off'}
+                data-origin={r.origin}
+                data-excepted={out || undefined}
+              >
                 <td class="mono">{ruleText($t, r.rule)}</td>
                 <td class="level">
                   <Dot st={look(r.rule.level)} size={6} />
                   {statusLabel($t, r.rule.level)}
                 </td>
-                <td class="origin">{$t(ORIGIN_KEY[r.origin])}</td>
+                <td class="origin">
+                  {$t(ORIGIN_KEY[r.origin])}
+                  {#if out}<Badge>{$t('monitoring.objects.rule.excepted')}</Badge>{/if}
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
+      {/if}
+      {#if exceptionsError}
+        <p class="note">
+          {$t('monitoring.objects.drawer.exceptedError', { message: exceptionsError })}
+        </p>
       {/if}
     {/if}
   </section>
@@ -446,7 +499,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     rules={dialogRules}
     existing={dialog.existing}
     {now}
-    onClose={() => (dialog = null)}
+    onClose={closeDialog}
   />
 {/if}
 

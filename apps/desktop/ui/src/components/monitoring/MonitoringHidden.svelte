@@ -7,11 +7,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   // The list "Ausgeblendet" (R-1885; docs/features/arch-monitoring-neu-p2b.md): every exception
   // with what it does, where, why, who and how long; first those up for review, then those that
-  // apply, rest and have ended. The service ends some by itself (expired, the bound value
-  // changed) and lists them as long as nobody ended them; one a user ended comes only on
-  // request. The reader's own hub mutes ("only for me") stand among those that apply, though
-  // the hub keeps them (ADR §10: the list brings both together). The page is for admins only
-  // (AppShell), so the actions ask no role.
+  // apply, rest and have ended. One past its end stays listed until a user ends it; one ended
+  // for good, by a user or by the service once its bound value changed or went (ended_at set,
+  // routers/agent.py), comes only on request. The reader's own hub mutes ("only for me") stand
+  // among those that apply, though the hub keeps them (ADR §10: the list brings both together).
+  // The page is for admins only (AppShell), so the actions ask no role.
   import { onMount } from 'svelte';
   import Badge from '../ui/Badge.svelte';
   import Button from '../ui/Button.svelte';

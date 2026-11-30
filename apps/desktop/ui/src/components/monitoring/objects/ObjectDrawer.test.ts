@@ -10,6 +10,9 @@
 // arch-monitoring-neu-p2b T8 (R-1885): an admin gets one button more, which opens the exception
 // dialog to create one or loads the exception that holds to change it, says when that exception
 // is gone, and leaves the drawer open when Escape closes the dialog.
+// arch-monitoring-neu-p2b T13 (R-1826): a rule an active exception of the check keeps out of the
+// rating is marked "ausgenommen", a resting one or one of another check marks none, the marks
+// come again when the dialog closes, and a failed request says so beside the rules.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -207,8 +210,33 @@ beforeEach(() => {
   api.history.mockResolvedValue(HISTORY);
   api.rules.mockResolvedValue(RULES);
   api.objects.mockResolvedValue([]);
+  api.exceptions.mockResolvedValue([]);
 });
 afterEach(cleanup);
+
+/** A rule exception of the check `checkId` for the rule `key`, in the state `state`. */
+function ruleException(
+  id: string,
+  key: string,
+  state: MonitorException['state'] = 'active',
+  checkId = 'c-temp',
+): MonitorException {
+  return {
+    ...exception(id, 'Fühler defekt'),
+    scopeKind: 'rule',
+    scopeValue: checkId,
+    ruleKey: key,
+    effect: 'no_rating',
+    state,
+  };
+}
+
+/** The rows of the rules section once the rules are in, and which of them carry the mark. */
+async function ruleRowsShown(count = 4): Promise<HTMLElement[]> {
+  const rules = section('Regeln');
+  await waitFor(() => expect(rules.querySelectorAll('tr')).toHaveLength(count));
+  return [...rules.querySelectorAll<HTMLElement>('tr')];
+}
 
 describe('ObjectDrawer', () => {
   it('is a dialog named by the object, says what it is and takes the focus', () => {
@@ -377,6 +405,7 @@ describe('ObjectDrawer', () => {
     show();
     const rules = section('Regeln');
     expect(api.rules).not.toHaveBeenCalled();
+    expect(api.exceptions).not.toHaveBeenCalled();
     expect(rules.textContent).toContain('Ein eingebauter Check bewertet nach den Schwellen');
     const rows = [...rules.querySelectorAll<HTMLElement>('tr')];
     expect(rows.map((r) => r.dataset.metric)).toEqual(['temp']);
@@ -394,6 +423,59 @@ describe('ObjectDrawer', () => {
     expect(api.rules).toHaveBeenCalledTimes(1);
     // The history is not asked for again.
     expect(api.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the rule an active exception of the check keeps out, and no other', async () => {
+    api.exceptions.mockResolvedValue([
+      ruleException('e1', 'temp.critical'),
+      // Outside its window the probe rates the rule.
+      ruleException('e2', 'temp.warning', 'resting'),
+      ruleException('e3', 'state', 'ended'),
+      ruleException('e4', 'age.warning', 'active', 'c-other'),
+      // An exception of the object, not of a rule.
+      { ...exception('e5', 'andere'), scopeKind: 'object', scopeValue: 'c-temp' },
+    ]);
+    show({}, true);
+    expect(api.exceptions).toHaveBeenCalledWith(api.session);
+    const rows = await ruleRowsShown();
+    await waitFor(() => expect(rows[1].dataset.excepted).toBe('true'));
+    expect(rows.map((r) => r.dataset.excepted)).toEqual([undefined, 'true', undefined, undefined]);
+    expect(rows[1].querySelector('td.origin')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'geändert ausgenommen',
+    );
+    expect(section('Regeln').textContent?.match(/ausgenommen/g)).toHaveLength(1);
+  });
+
+  it('asks for the exceptions again when the dialog closes', async () => {
+    show({}, true);
+    let rows = await ruleRowsShown();
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
+    expect(rows.every((r) => r.dataset.excepted === undefined)).toBe(true);
+    // Saved in the dialog: the next list has the exception.
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.warning')]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme anlegen …' }));
+    const modal = await screen.findByRole('dialog', { name: 'Ausnahme anlegen' });
+    await fireEvent.click(within(modal).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(2));
+    rows = await ruleRowsShown();
+    await waitFor(() => expect(rows[0].dataset.excepted).toBe('true'));
+  });
+
+  it('says beside the rules when the exceptions could not be loaded, not once the session expired', async () => {
+    api.exceptions.mockRejectedValue(new Error('HTTP 502'));
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() =>
+      expect(section('Regeln').textContent).toContain(
+        'Welche Regeln eine Ausnahme ausnimmt, konnte nicht geladen werden: HTTP 502',
+      ),
+    );
+    cleanup();
+    api.exceptions.mockRejectedValue(new IpcError('Sitzung abgelaufen', SESSION_EXPIRED));
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(2));
+    expect(section('Regeln').querySelector('p.note')).toBeNull();
   });
 
   it('says which exception keeps the object out, for what and why', () => {
@@ -496,9 +578,11 @@ describe('ObjectDrawer', () => {
   it('opens the dialog to create an exception, and Escape closes the dialog alone', async () => {
     const { onClose } = show({}, true);
     await waitFor(() => expect(section('Regeln').querySelectorAll('tr')).toHaveLength(4));
+    // The drawer asks once for its marks; creating asks for no exception.
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
     await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme anlegen …' }));
     const modal = await screen.findByRole('dialog', { name: 'Ausnahme anlegen' });
-    expect(api.exceptions).not.toHaveBeenCalled();
+    expect(api.exceptions).toHaveBeenCalledTimes(1);
     // The rules of the check go along: the dialog offers one of them as a scope.
     const scopes = within(within(modal).getByRole('radiogroup', { name: 'Geltung' }))
       .getAllByRole('radio')
@@ -568,6 +652,13 @@ describe('ObjectDrawer', () => {
     await waitFor(() => expect(rules.querySelectorAll('tr')).toHaveLength(4));
     expect(rules.querySelector('tr td')?.textContent).toBe('temp > 55, clears at 50');
     expect(rules.querySelectorAll('tr')[3].textContent).toContain('switched off');
+    cleanup();
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.warning')]);
+    show({}, true);
+    const marked = section('Rules');
+    await waitFor(() =>
+      expect(marked.querySelector('tr td.origin')?.textContent).toContain('excepted'),
+    );
     expect(section('History (30 days)')).toBeTruthy();
     expect(section('Raw data').textContent).toContain('Last checked');
   });
