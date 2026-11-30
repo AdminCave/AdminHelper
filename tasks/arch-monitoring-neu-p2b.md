@@ -90,8 +90,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T12
 Abhängt von: T2
 
-### T4 — Engine: „nicht bewerten“ mit Dauer, Bedingung und Bindung; Regel ausnehmen im Probe-Pfad (R-1885, R-1826)  [ ]
+### T4 — Engine: „nicht bewerten“ mit Dauer, Bedingung und Bindung; Regel ausnehmen im Probe-Pfad (R-1885, R-1826)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_probe_checker.py, apps/monitoring/tests/test_check_engine_context.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @df07652b4 2026-11-30T19:30:17+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T4.verdict.json)
 Änderung:
 - `routers/agent.py:489` und `check_engine.py:455` setzen `config[NO_RATING]` aus `load_rating_exceptions`. Damit
   wirken Dauer, Fenster und Bedingung.
@@ -265,3 +267,18 @@ Abhängt von: T11
   Bedingung und zeigten es als ganzes Fenster stumm.
 - T3: Bündel und Objektliste lesen die Bedingung zum heutigen Stand, auch für einen früheren Zeitpunkt (Werte von
   damals sind nicht gespeichert).
+- T4: `bound_value` ist JSON (Kommentar im Modell); verglichen wird nach `json.loads` mit `==` gegen den Wert, wie
+  `read_objects` ihn normalisiert (`object_values`): 90 gleich 90.0, Text nur exakt, Zahl nie gleich Text. Ein
+  unlesbarer oder nicht skalarer `bound_value` gilt als geändert (endet, das Objekt wird wieder bewertet).
+- T4: Die Bindung urteilt nur über ein Objekt, das diese Ausnahme im Lauf ausschloss (`excluded == id`). Fehlt das
+  Objekt im Bericht oder schloss es eine Einstellung oder eine Ausnahme mit kleinerer id zuerst aus, bleibt sie
+  stehen: Das sagt nichts über den Wert, und bewertet wird das Objekt so oder so nicht.
+- T4: Ende durch das System: `ended_by = "system"`, `ended_by_id` leer, `ended_reason` `bound_changed|bound_missing`;
+  der Lauf bewertet danach ein zweites Mal ohne die beendeten (eine weitere Ausnahme kann das Objekt übernehmen).
+- T4: `load_rating_exceptions` auch für jeden Probe-Check (eine Abfrage mehr je Probe und Bericht); Regel-Ausnahmen
+  an den Check gehen als `EXCEPTED_RULES` hinein, Objekt-Ausnahmen als `NO_RATING`.
+- T4: `details.excepted` steht nur, wenn eine Regel ausgenommen ist: Die Details eines Checks ohne Ausnahme bleiben
+  unverändert (bestehende Tests). Eine ausgenommene Regel verliert ihre Hysterese (`firing`) und steht nicht in
+  `resting`.
+- T4: `objects.py` braucht keine neue Funktion (Entwurf `metric_values` verworfen): `read_objects` liefert die Werte
+  schon so normalisiert, wie `object_values` sie speichert.

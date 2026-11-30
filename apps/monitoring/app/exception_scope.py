@@ -13,6 +13,7 @@ the switch of the system (module and template sync), the skip is the admin's."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from fnmatch import fnmatchcase
@@ -461,6 +462,33 @@ def load_rating_exceptions(db: Session, check_id: str, now_utc: datetime) -> lis
     )
     observed = load_observed(db, rows)
     return [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
+
+
+def broken_binding(exc: MonitorException, items: Iterable[dict]) -> str | None:
+    """Why a result ends the bound exception ``exc`` (ADR 0004 §6.5): bound_changed when an
+    object it excluded reports another value of its metric, bound_missing when one reports
+    none. ``items``: the result's objects as app.objects.read_objects reads them, so a value
+    compares as object_values holds it. None while each holds the bound value, and when
+    the result names no object the exception excluded (not reported, or a setting of the
+    check or an exception with a lower id excluded it first): that tells nothing about the
+    value."""
+    try:
+        bound = json.loads(exc.bound_value)
+    except (TypeError, ValueError, RecursionError):
+        bound = None
+    if isinstance(bound, bool) or not isinstance(bound, int | float | str):
+        # Unreadable or not a value object_values keeps: no value matches it.
+        bound = None
+    for item in items:
+        if item.get("excluded") != exc.id:
+            continue
+        value = next((m["value"] for m in item["metrics"] if m["key"] == exc.bound_metric), None)
+        if value is None:
+            return "bound_missing"
+        # A number compares by its value (an agent may send 90 or 90.0), a text exactly.
+        if bound is None or value != bound:
+            return "bound_changed"
+    return None
 
 
 def load_list_exceptions(db: Session, check_ids: list[str]) -> dict[str, list[MonitorException]]:

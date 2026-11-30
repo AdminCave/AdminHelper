@@ -529,3 +529,31 @@ def test_disk_forecast_rules_take_the_exceptions_of_the_resources_check(monkeypa
     assert rules.ignore_mounts == frozenset({"/boot/efi", "/mnt/[[]x]", "/srv/*"})
     mounts = ("/boot/efi", "/mnt/[x]", "/mnt/x", "/srv/a", "/old", "/")
     assert [m for m in mounts if rules.ignores(m)] == ["/boot/efi", "/mnt/[x]", "/srv/a"]
+
+
+def test_disk_forecast_rules_take_the_exceptions_in_force_now(monkeypatch, db_engine):
+    # A timed no_rating exception within its window counts, one before its start does not
+    # (R-1885); a rule exception names no mount.
+    factory = _factory(db_engine)
+    _seed_forecast(factory)
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+    hour = datetime.timedelta(hours=1)
+    with factory() as db:
+        for exc_id, pattern, start in (
+            ("exc-1", "/now/*", now - hour),
+            ("exc-2", "/later/*", now + hour),
+        ):
+            exc = no_rating("r1", pattern, kind="mount", id=exc_id)
+            exc.duration_kind, exc.starts_at, exc.ends_at = "once", start, start + 2 * hour
+            db.add(exc)
+        rule = no_rating("r1", None, kind=None, id="exc-3")
+        rule.scope_kind, rule.rule_key = "rule", "disk.critical"
+        db.add(rule)
+        db.commit()
+    checker = _ContextChecker()
+    _wire(monkeypatch, factory, checker)
+
+    ce.execute_check("f1")
+
+    rules = checker.contexts[0].disk_rules
+    assert rules.ignore_mounts == frozenset({"/boot/efi", "/now/*"})
