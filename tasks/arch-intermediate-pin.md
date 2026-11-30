@@ -4,14 +4,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-intermediate-pin — Task-Ledger
-Status: aktiv · Branch: feature/arch-intermediate-pin · Review: am Ende
+Status: bereit · Branch: feature/arch-intermediate-pin · Review: am Ende
 Spec: docs/features/arch-intermediate-pin.md (Roadmap R-1055)
 Heavy: none — bei der Empfehlung nur Doku (ADR 0001), kein Code-, Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — ADR 0001: Intermediate-Anker verworfen (R-1055), Blast-Radius-Aussage ans Runbook angleichen  [ ]
+### T1 — ADR 0001: Intermediate-Anker verworfen (R-1055), Blast-Radius-Aussage ans Runbook angleichen  [x]
 Komponente: scripts · Dateien: docs/adr/0001-unified-pki-and-secure-deployment.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @288c0020e 2026-11-30T12:53:56+01:00
+Review: am Ende (Branch-Review)
 Änderung: Neuer Abschnitt in §3.3 „Intermediate-Anker (R-1055, 2026-11-30) — verworfen“: Kurzfassung der Bewertung aus der Spec (kein kürzeres Fenster als die Root-Erneuerung am selben Tag, Browser/apt/`--ca-fp` hängen an der Root, B/D machen jede Rotation zweiphasig, B bricht apt 3.0, C nur als eigene Zeile). D1 (Tabelle) und der Blast-Radius-Satz in §4 so, wie es das Runbook beschreibt: für die Server folgt das Vertrauen dem Scope, Agent, Desktop, apt und Browser verankern an der Root, ganz geschlossen ist ein Leck erst mit der Root-Erneuerung.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
