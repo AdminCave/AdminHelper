@@ -1,5 +1,5 @@
 # kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-33 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-33 · Review: am Ende
 Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
 Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,6 +23,19 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T1
+
+### T3 — Doku aus der Branch-Prüfung: Linux-Spalte von service.Install(), FreeBSD in Befehlstabelle und README (R-0707)  [ ]
+Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, README.md
+Änderung: Die Linux-Spalte der Zeile `service.Install()` beschreibt die Ablehnung statt Kopieren und Units; die Befehlstabelle und README nennen FreeBSD (Cron-Eintrag) neben Windows.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+### T4 — Hilfetext von service install nennt FreeBSD (R-0707, aus der Branch-Prüfung)  [ ]
+Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/main.go
+Änderung: `Short` nennt Windows und FreeBSD, Linux mit dem Hinweis auf Paket und agent-install.sh.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
+Doku: → T3
 
 ## Entscheidungen
 - Kevin 2026-11-30: R-0707 angenommen, `service install` unter Linux entfernen und auf Pakete/agent-install.sh verweisen; Windows bleibt.
