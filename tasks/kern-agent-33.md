@@ -1,5 +1,5 @@
 # kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-33 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-33 · Review: am Ende
 Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
 Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -33,8 +33,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T4 — Hilfetext von service install nennt FreeBSD (R-0707, aus der Branch-Prüfung)  [ ]
+### T4 — Hilfetext von service install nennt FreeBSD (R-0707, aus der Branch-Prüfung)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/main.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @2754b7630 2026-11-30T02:34:36+01:00
+Review: am Ende (Branch-Review)
 Änderung: `Short` nennt Windows und FreeBSD, Linux mit dem Hinweis auf Paket und agent-install.sh.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T3
