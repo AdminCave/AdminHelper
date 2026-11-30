@@ -909,6 +909,144 @@ def test_the_object_values_upgrade_empty_and_downgrade(monkeypatch):
             ).all() == [("c1", "ok", '{"cpu": 3}')]
 
 
+def test_the_exception_scopes_upgrade_empty_and_downgrade_drops_what_the_code_before_misreads(
+    monkeypatch,
+):
+    # arch-monitoring-neu-p2b T1 (R-1885, R-1826): the upgrade only adds; a row standing
+    # before keeps every value and reads NULL in the new columns. The downgrade drops the
+    # rows the code before would read wrongly (rule and tag scopes, a tag on a check type,
+    # a bound or conditional exception, a timed no_rating) and keeps every other.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    new = (
+        "rule_key",
+        "tag",
+        "bound_metric",
+        "bound_value",
+        "cond_check_id",
+        "cond_object_key",
+        "cond_field",
+        "cond_value",
+        "reviewed_at",
+        "reviewed_by",
+        "reviewed_by_id",
+    )
+
+    def insert(conn, id, scope, effect, duration="permanent", **extra):
+        cols = {
+            "id": id,
+            "scope_kind": scope,
+            "effect": effect,
+            "duration_kind": duration,
+            "origin": "api",
+            **extra,
+        }
+        conn.execute(
+            text(
+                f"INSERT INTO monitor_exceptions ({', '.join(cols)})"
+                f" VALUES ({', '.join(':' + c for c in cols)})"
+            ),
+            cols,
+        )
+
+    with scratch_db(monkeypatch, "excscopes") as (cfg, engine):
+        command.upgrade(cfg, "d0f2a4c6e8b0")  # just before the exception scopes
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'probe', '{}', '5m', 'critical')"
+                )
+            )
+            insert(conn, "old", "check", "no_notify", "once", check_id="c1")
+        before = None
+        with engine.connect() as conn:
+            before = conn.execute(text("SELECT * FROM monitor_exceptions")).mappings().one()
+
+        command.upgrade(cfg, "a2c4e6f8b0d2")
+        columns = {c["name"]: c for c in inspect(engine).get_columns("monitor_exceptions")}
+        assert all(columns[n]["nullable"] is True for n in new)
+        assert {c["name"] for c in inspect(engine).get_columns("monitor_server_tags")} == {
+            "server_id",
+            "tag",
+        }
+        assert inspect(engine).get_pk_constraint("monitor_server_tags")["constrained_columns"] == [
+            "server_id",
+            "tag",
+        ]
+        with engine.connect() as conn:
+            row = conn.execute(text("SELECT * FROM monitor_exceptions")).mappings().one()
+        assert {k: row[k] for k in before} == dict(before)
+        assert all(row[n] is None for n in new)
+
+        with engine.begin() as conn:
+            conn.execute(text("INSERT INTO monitor_server_tags VALUES ('s1', 'prod')"))
+            insert(conn, "rule", "rule", "no_rating", check_id="c1", rule_key="load")
+            insert(conn, "tag", "tag", "no_notify", tag="prod")
+            insert(conn, "typetag", "check_type", "no_notify", check_type="ping", tag="prod")
+            insert(
+                conn,
+                "bound",
+                "object",
+                "no_rating",
+                check_id="c1",
+                object_kind="disk",
+                object_pattern="sda",
+                bound_metric="serial",
+                bound_value='"X1"',
+            )
+            insert(
+                conn,
+                "cond",
+                "server",
+                "no_notify",
+                server_id="s1",
+                cond_check_id="c1",
+                cond_object_key="s1/service/x",
+                cond_field="status",
+                cond_value="critical",
+            )
+            insert(
+                conn,
+                "timed",
+                "object",
+                "no_rating",
+                "once",
+                check_id="c1",
+                object_kind="disk",
+                object_pattern="sdb",
+            )
+            insert(
+                conn,
+                "plain",
+                "object",
+                "no_rating",
+                check_id="c1",
+                object_kind="disk",
+                object_pattern="sdc",
+                reviewed_by="admin",
+            )
+            insert(conn, "type", "check_type", "no_notify", check_type="ping")
+
+        command.downgrade(cfg, "d0f2a4c6e8b0")
+        assert "monitor_server_tags" not in inspect(engine).get_table_names()
+        assert set(new).isdisjoint(
+            c["name"] for c in inspect(engine).get_columns("monitor_exceptions")
+        )
+        with engine.connect() as conn:
+            ids = conn.execute(text("SELECT id FROM monitor_exceptions ORDER BY id")).scalars()
+            assert ids.all() == ["old", "plain", "type"]
+            assert dict(
+                conn.execute(text("SELECT * FROM monitor_exceptions WHERE id = 'old'"))
+                .mappings()
+                .one()
+            ) == dict(before)
+
+        command.upgrade(cfg, "head")
+        assert set(new) <= {c["name"] for c in inspect(engine).get_columns("monitor_exceptions")}
+
+
 def test_the_exception_dry_run_migrates_in_a_transaction_it_rolls_back(monkeypatch):
     # arch-monitoring-neu-p1c T11 (R-1637): the dry run upgrades the schema and migrates
     # as the start does, in one transaction on the given database, and rolls it back:

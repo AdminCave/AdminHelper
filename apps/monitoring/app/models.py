@@ -514,6 +514,18 @@ class MonitorTemplateTagAssignment(Base):
         }
 
 
+class MonitorServerTag(Base):
+    """A tag a server carries in the inventory (R-1885), mirrored by app/tag_sync.py
+    with every read of it: the scope tag of an exception and check_type with a tag
+    read it. The server DB stays the source; a server the inventory no longer has
+    loses its rows with the orphan cleanup."""
+
+    __tablename__ = "monitor_server_tags"
+
+    server_id = Column(String, primary_key=True)
+    tag = Column(String(100), primary_key=True, index=True)
+
+
 class MonitorAgentKey(Base):
     __tablename__ = "monitor_agent_keys"
 
@@ -616,7 +628,15 @@ class MonitorException(Base):
     set) no longer applies and is kept for EXCEPTION_ENDED_RETENTION_DAYS. origin: api,
     maintenance (the /maintenance facade) or migration (taken over from
     monitor_maintenance). The API checks which columns belong to which scope; the
-    database does not."""
+    database does not.
+
+    P2b (R-1885, R-1826): scope_kind rule takes one rule (rule_key) of the probe check
+    check_id out of its rating; tag (and check_type with tag set) takes in the servers
+    carrying the tag (monitor_server_tags). bound_metric/bound_value bind an object
+    exception to the value the object had when it was made: when it changes the
+    exception ends. cond_* make it apply only while the object cond_object_key of the
+    check cond_check_id has cond_field == cond_value. reviewed_* mark it as checked in
+    the list of hidden things."""
 
     __tablename__ = "monitor_exceptions"
     # The engine loads the object exceptions in force of a check with every run.
@@ -659,16 +679,29 @@ class MonitorException(Base):
     ended_at = Column(DateTime, nullable=True)
     ended_by = Column(String, nullable=True)
     ended_by_id = Column(String, nullable=True)
+    rule_key = Column(String(100), nullable=True)
+    tag = Column(String(100), nullable=True)
+    bound_metric = Column(String(100), nullable=True)
+    bound_value = Column(Text, nullable=True)  # JSON value
+    cond_check_id = Column(String, nullable=True)
+    cond_object_key = Column(String(200), nullable=True)
+    cond_field = Column(String(100), nullable=True)
+    cond_value = Column(String(200), nullable=True)
+    reviewed_at = Column(DateTime, nullable=True)
+    reviewed_by = Column(String, nullable=True)
+    reviewed_by_id = Column(String, nullable=True)
 
     @property
     def scope_value(self) -> str | None:
-        """The one value the scope names: the check (also of an object), the check type or
-        the server."""
+        """The one value the scope names: the check (also of an object or a rule), the
+        check type, the server or the tag."""
         return {
             "check": self.check_id,
             "object": self.check_id,
+            "rule": self.check_id,
             "check_type": self.check_type,
             "server": self.server_id,
+            "tag": self.tag,
         }.get(self.scope_kind)
 
     def to_dict(self) -> dict:

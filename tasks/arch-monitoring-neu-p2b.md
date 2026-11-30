@@ -32,8 +32,10 @@ Regeln für den Bau:
   `d0f2a4c6e8b0` aufsetzt, hängt seine Revision um.
 - Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
 
-### T1 — Migration: Felder für Regel, Tag, Bindung, Bedingung, Prüfung; Tabelle der Server-Tags (R-1885, R-1826)  [ ]
+### T1 — Migration: Felder für Regel, Tag, Bindung, Bedingung, Prüfung; Tabelle der Server-Tags (R-1885, R-1826)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/a2c4e6f8b0d2_exception_scopes.py, apps/monitoring/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @04f7c6a94 2026-11-30T18:51:59+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T1.verdict.json)
 Änderung:
 - `MonitorException` (`models.py:604`) bekommt die Spalten `rule_key`, `tag`, `bound_metric`, `bound_value`,
   `cond_object_key`, `cond_field`, `cond_value`, `reviewed_at`, `reviewed_by` und `reviewed_by_id`, alle NULL
@@ -238,3 +240,7 @@ Abhängt von: T11
 - ADR 0004 §7: Geltung Regel nur mit „nicht bewerten“.
 - Kevin 2026-11-30 (Gate): Wirkungs-Matrix vervollständigen als eigene Zeile R-1903 direkt hinter P2b; T5 `[~]`.
   Bis dahin lehnt der Server die übrigen Kombinationen mit 422 ab, der Dialog bietet sie nicht an.
+- T1: Bedingung mit `cond_check_id` neben `cond_object_key` (Abweichung von der Spec). Ein Objekt ist erst über
+  Check und Schlüssel eindeutig (`monitor_object_state` PK `check_id, object_key`).
+- T1: Der Downgrade löscht, was der Code davor falsch läse: Geltungen rule/tag, Check-Typ mit Tag, gebundene und
+  bedingte Ausnahmen, zeitliche „nicht bewerten“. Gleiches Vorgehen wie der P1c-Downgrade (R-1637).
