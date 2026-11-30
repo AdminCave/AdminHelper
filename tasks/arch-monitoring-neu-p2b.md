@@ -61,8 +61,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_tag_sync.py
 Doku: → T12
 Abhängt von: T1
 
-### T3 — Geltung Regel und Tag, Zustand mit Fenster, Bedingung und Bindung; Melden und Objekt-Marken (R-1885, R-1826)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/exception_migration.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_checks_crud.py
+### T3 — Geltung Regel und Tag, Zustand mit Fenster, Bedingung und Bindung; Melden und Objekt-Marken (R-1885, R-1826)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/exception_migration.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/app/models.py, apps/monitoring/alembic/versions/a2c4e6f8b0d2_exception_scopes.py, apps/monitoring/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6ef70f2d8 2026-11-30T19:17:01+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T3.verdict.json)
 Änderung:
 - `SCOPE_RANK` (`exception_scope.py:29`) wird `object, rule, check, check_type, server, tag, all`. `covers`
   (`:104`) bekommt die Tags des Servers (ein Lesezugriff je Aufrufer, nicht je Ausnahme) und kennt `rule`,
@@ -84,7 +86,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/
   - Alerter: eine ruhende Ausnahme unterdrückt nicht, und nach dem Ende wird nachgemeldet.
   - Listen-Rundreise: Ein alter Desktop speichert die Liste, eine zeitliche Ausnahme bleibt bestehen
     (`test_checks_crud.py`).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_alerter.py tests/test_alert_bundle.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_exception_migration.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_alerter.py tests/test_alert_bundle.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_migrations_smoke.py tests/test_exceptions_api.py tests/test_maintenance_router.py tests/test_status_history.py tests/test_bell_catch_up.py tests/test_status_page_api.py
 Doku: → T12
 Abhängt von: T2
 
@@ -246,3 +248,20 @@ Abhängt von: T11
   Check und Schlüssel eindeutig (`monitor_object_state` PK `check_id, object_key`).
 - T1: Der Downgrade löscht, was der Code davor falsch läse: Geltungen rule/tag, Check-Typ mit Tag, gebundene und
   bedingte Ausnahmen, zeitliche „nicht bewerten“. Gleiches Vorgehen wie der P1c-Downgrade (R-1637).
+- T3: Neue Spalte `ended_reason` (in Modell und Migration a2c4e6f8b0d2): Den Grund eines Endes durch das System
+  (`bound_changed`, `bound_missing`) kann `exception_state` sonst nicht ableiten; ein Ende durch einen Nutzer lässt sie
+  leer und heißt `ended`.
+- T3: Zusätzlicher Ruhegrund `disabled` für eine ausgeschaltete Ausnahme; eine einmalige nach ihrem Ende ist `expired`,
+  auch ausgeschaltet.
+- T3: `load_no_notify` bleibt unverändert für `history.py` (Fenster über die Zeit). Neue Leser sind `load_muting(db,
+  now)` (aktive „nicht melden“ samt Tags, für Alerter, Bündel und Objekte) und `load_rating_exceptions` (Engine, T4);
+  Abweichung vom Task-Text, der `load_no_notify` selbst filtern ließ.
+- T3: ADR §15 zur Lesezeit: Hat die Ausnahme einen Server und liegt das Bedingungsobjekt auf einem anderen, gilt die
+  Bedingung als ohne Daten (ruht). Die Prüfung beim Anlegen folgt in T6; offen dort, ob Check-Typ/Tag (ohne eigenen
+  Server) eine Bedingung tragen dürfen.
+- T3: Die Objekt-Marke (`_mark`) bekommt kein Feld `state`: Sie entsteht nur aus aktiven Ausnahmen oder aus der
+  Ausschluss-Marke des letzten Laufs; den Zustand liefert `ExceptionOut` (T6).
+- T3: Ein bedingtes Fenster ist nicht `is_maintenance_shaped`: Fassade /maintenance und History-Bänder kennen keine
+  Bedingung und zeigten es als ganzes Fenster stumm.
+- T3: Bündel und Objektliste lesen die Bedingung zum heutigen Stand, auch für einen früheren Zeitpunkt (Werte von
+  damals sind nicht gespeichert).

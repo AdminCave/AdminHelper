@@ -9,9 +9,10 @@ Revises: d0f2a4c6e8b0
 Create Date: 2026-11-30
 
 The columns of the scopes rule and tag, of exceptions bound to a value or applying under
-a condition, and of the review mark, plus the tags of each server as the inventory has
-them (docs/features/arch-monitoring-neu-p2b.md, R-1885, R-1826). The upgrade only adds:
-every row keeps what it had and the next tag sync fills monitor_server_tags.
+a condition, of the review mark and of the reason the system ended one, plus the tags of
+each server as the inventory has them (docs/features/arch-monitoring-neu-p2b.md, R-1885,
+R-1826). The upgrade only adds: every row keeps what it had and the next tag sync fills
+monitor_server_tags.
 """
 
 from collections.abc import Sequence
@@ -37,6 +38,7 @@ _COLUMNS = (
     ("reviewed_at", sa.DateTime()),
     ("reviewed_by", sa.String()),
     ("reviewed_by_id", sa.String()),
+    ("ended_reason", sa.String(40)),
 )
 
 

@@ -931,6 +931,7 @@ def test_the_exception_scopes_upgrade_empty_and_downgrade_drops_what_the_code_be
         "reviewed_at",
         "reviewed_by",
         "reviewed_by_id",
+        "ended_reason",
     )
 
     def insert(conn, id, scope, effect, duration="permanent", **extra):

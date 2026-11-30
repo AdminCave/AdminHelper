@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app import alerter, check_engine
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import load_no_notify, narrowest, runs
+from app.exception_scope import load_muting, runs
 from app.models import (
     MonitorCheck,
     MonitorState,
@@ -200,12 +200,12 @@ def _awaits_check(db: Session, check: MonitorCheck, state: MonitorState) -> bool
     A Host Ping's since is the time of its last change, back to ok after its hold
     when it muted the heartbeat. What it changed from is not stored, so any change
     after the heartbeat's last check holds it back, for one evaluation at most. An
-    exception ended or disabled is not seen."""
+    exception ended or disabled is not seen; a condition reads its object as it is now."""
     # last_check is empty only on a row no evaluation wrote. since is never later
     # than it, so counting from since holds back at least as much.
     checked = state.last_check or state.since
-    exceptions = load_no_notify(db)
-    if narrowest(exceptions, check.id, check.check_type, check.server_id, checked) is not None:
+    muting = load_muting(db, checked)
+    if muting.over(check.id, check.check_type, check.server_id, checked) is not None:
         return True
     if not check.server_id:
         return False

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""When an exception applies and which one wins (ADR 0004 §7, R-1636).
+"""When an exception applies and which one wins (ADR 0004 §7, R-1636; P2b R-1885).
 
 Pure logic on MonitorException rows, like app.maintenance, and the queries the readers
 share. The time logic of once and weekly is app.maintenance's, so a window taken over
@@ -13,7 +13,7 @@ the switch of the system (module and template sync), the skip is the admin's."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime
 from fnmatch import fnmatchcase
 from typing import NamedTuple
@@ -22,11 +22,26 @@ from sqlalchemy import and_, exists
 from sqlalchemy.orm import Session
 
 from app.maintenance import duration_active
-from app.models import MonitorCheck, MonitorException
+from app.models import (
+    MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
+    MonitorServerTag,
+    MonitorState,
+    loads_readable,
+)
 
-# Narrowest first (ADR 0004 §7: object > check > check type > server); all is the global
-# window.
-SCOPE_RANK = {"object": 0, "check": 1, "check_type": 2, "server": 3, "all": 4}
+# Narrowest first (ADR 0004 §7: object > rule > check > check type > server > tag); all
+# is the global window.
+SCOPE_RANK = {
+    "object": 0,
+    "rule": 1,
+    "check": 2,
+    "check_type": 3,
+    "server": 4,
+    "tag": 5,
+    "all": 6,
+}
 
 
 class ObjectKind(NamedTuple):
@@ -58,6 +73,16 @@ _STANDING = (
     MonitorException.ended_at.is_(None),
 )
 _SKIP = (MonitorException.scope_kind == "check", MonitorException.effect == "skip", *_STANDING)
+# The no_rating rows the lists of old desktops show and send back (composed_config,
+# split_list): standing, without a binding or a condition. A timed, bound or conditional
+# one is not in the list, so a list sent back without it does not end it.
+_PLAIN_NO_RATING = (
+    MonitorException.scope_kind == "object",
+    MonitorException.effect == "no_rating",
+    MonitorException.bound_metric.is_(None),
+    MonitorException.cond_object_key.is_(None),
+    *_STANDING,
+)
 
 # The SQL condition of a check a skip in force keeps from running, and the filter of the
 # checks that run; check_runs answers the latter for one loaded row.
@@ -107,9 +132,12 @@ def covers(
     check_type: str | None,
     server_id: str | None,
     obj: tuple[str, str] | None = None,
+    tags: frozenset[str] = frozenset(),
 ) -> bool:
     """True when the scope of the exception takes in this check, or with ``obj`` (kind,
-    name) this object of it. An object exception takes in no whole check."""
+    name) this object of it; ``tags`` are those of the check's server. An object exception
+    takes in no whole check. A rule exception takes in neither: it takes one rule out of
+    the rating, which the engine reads itself (load_rating_exceptions)."""
     if exc.scope_kind == "object":
         return (
             obj is not None
@@ -122,22 +150,186 @@ def covers(
     if exc.scope_kind == "check":
         return exc.check_id is not None and exc.check_id == check_id
     if exc.scope_kind == "check_type":
-        return exc.check_type is not None and exc.check_type == check_type
+        return (
+            exc.check_type is not None
+            and exc.check_type == check_type
+            and (exc.tag is None or exc.tag in tags)
+        )
     if exc.scope_kind == "server":
         return exc.server_id is not None and exc.server_id == server_id
+    if exc.scope_kind == "tag":
+        return exc.tag is not None and exc.tag in tags
     return exc.scope_kind == "all"
 
 
 def is_maintenance_shaped(exc: MonitorException) -> bool:
     """The rows the /maintenance facade shows: server (with one) or all, no_notify, once
-    or weekly, not ended. A server exception without a server is none: as a window it
-    would read as one of all servers."""
+    or weekly, without a condition, not ended. A server exception without a server is
+    none: as a window it would read as one of all servers. A conditional one is none
+    either: the facade and the history bands know no condition and would show it as
+    muting all the window long."""
     return (
         (exc.scope_kind == "all" or (exc.scope_kind == "server" and exc.server_id is not None))
         and exc.effect == "no_notify"
         and exc.duration_kind in ("once", "weekly")
+        and exc.cond_object_key is None
         and exc.ended_at is None
     )
+
+
+class Observed(NamedTuple):
+    """An object a condition reads, as the last run of its check saw it."""
+
+    server_id: str | None
+    status: str
+    # Metric key -> value as text (value_text).
+    metrics: dict[str, str]
+
+
+def value_text(value: object) -> str | None:
+    """A value as the desktop writes it into a condition (String() in JavaScript): text as
+    it is, a whole number without a point. None for no value."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, float):
+        # From 1e21 on String() writes an exponent, as repr does.
+        if value.is_integer() and abs(value) < 1e21:
+            return str(int(value))
+        return repr(value)
+    return None
+
+
+def condition_met(
+    exc: MonitorException, observed: Mapping[tuple[str, str], Observed]
+) -> bool | None:
+    """Whether the object of the exception's condition reports its value in its field
+    (status or a metric key); None without data: its check does not run, the object is
+    gone or names no such field, or it lies on another server than the exception (ADR 0004
+    §15: a condition reads its own server only)."""
+    seen = observed.get((exc.cond_check_id, exc.cond_object_key))
+    if seen is None:
+        return None
+    if exc.server_id is not None and seen.server_id != exc.server_id:
+        return None
+    value = seen.status if exc.cond_field == "status" else seen.metrics.get(exc.cond_field)
+    if value is None:
+        return None
+    return value == exc.cond_value
+
+
+def exception_state(
+    exc: MonitorException,
+    now_utc: datetime,
+    observed: Mapping[tuple[str, str], Observed] | None = None,
+) -> tuple[str, str | None]:
+    """Whether the exception applies at ``now_utc`` (naive UTC), with the reason it does
+    not (docs/features/arch-monitoring-neu-p2b.md):
+
+    - ended, for good: ended (by a user), bound_changed or bound_missing (ended_reason, by
+      the system), expired (once, past its end);
+    - resting, it may apply again: disabled, not_started (once, before its start),
+      outside_window (weekly), condition_unmet, condition_no_data;
+    - active.
+
+    ``observed`` holds the objects the conditions read (load_observed); a condition whose
+    object it lacks rests, so without data the object is rated and reported (ADR 0004
+    §6.4)."""
+    if exc.ended_at is not None:
+        return "ended", exc.ended_reason or "ended"
+    once = exc.duration_kind == "once"
+    if once and exc.ends_at is not None and now_utc >= exc.ends_at:
+        return "ended", "expired"
+    if not exc.enabled:
+        return "resting", "disabled"
+    if exc.duration_kind != "permanent" and not duration_active(exc, now_utc):
+        return "resting", "not_started" if once else "outside_window"
+    if exc.cond_object_key is not None:
+        met = condition_met(exc, observed or {})
+        if met is None:
+            return "resting", "condition_no_data"
+        if not met:
+            return "resting", "condition_unmet"
+    return "active", None
+
+
+def _metric_texts(values: dict, object_key: str) -> dict[str, str]:
+    entry = values.get(object_key)
+    if not isinstance(entry, dict):
+        return {}
+    texts: dict[str, str] = {}
+    for metric in entry.get("metrics") or []:
+        text = value_text(metric.get("value"))
+        if text is not None:
+            texts.setdefault(metric["key"], text)
+    return texts
+
+
+def load_observed(
+    db: Session, exceptions: Iterable[MonitorException]
+) -> dict[tuple[str, str], Observed]:
+    """The objects the conditions of ``exceptions`` read, by (check id, object key): those
+    present of a check that runs, with the metrics its last result named for them
+    (MonitorState.object_values). No query while none has a condition."""
+    wanted = {
+        (e.cond_check_id, e.cond_object_key)
+        for e in exceptions
+        if e.cond_check_id is not None and e.cond_object_key is not None
+    }
+    if not wanted:
+        return {}
+    rows = [
+        row
+        for row in db.query(
+            MonitorObjectState.check_id,
+            MonitorObjectState.object_key,
+            MonitorObjectState.status,
+            MonitorCheck.server_id,
+        )
+        .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
+        .filter(
+            MonitorObjectState.check_id.in_({check_id for check_id, _ in wanted}),
+            MonitorObjectState.object_key.in_({key for _, key in wanted}),
+            MonitorObjectState.gone_at.is_(None),
+            runs,
+        )
+        if (row.check_id, row.object_key) in wanted
+    ]
+    if not rows:
+        return {}
+    stored: dict[str, dict] = {}
+    for check_id, text in db.query(MonitorState.check_id, MonitorState.object_values).filter(
+        MonitorState.check_id.in_({row.check_id for row in rows})
+    ):
+        try:
+            values = loads_readable(text) if text else {}
+        except (ValueError, TypeError):
+            values = {}
+        stored[check_id] = values if isinstance(values, dict) else {}
+    return {
+        (row.check_id, row.object_key): Observed(
+            row.server_id, row.status, _metric_texts(stored.get(row.check_id, {}), row.object_key)
+        )
+        for row in rows
+    }
+
+
+def load_tags(db: Session, exceptions: Iterable[MonitorException]) -> dict[str, frozenset[str]]:
+    """The tags ``exceptions`` name, by server that carries them (monitor_server_tags). No
+    query while none names a tag. A server without a row carries none, so before the
+    first tag sync an exception takes in too little rather than too much."""
+    named = {e.tag for e in exceptions if e.tag is not None}
+    if not named:
+        return {}
+    tags: dict[str, set[str]] = {}
+    for server_id, tag in db.query(MonitorServerTag.server_id, MonitorServerTag.tag).filter(
+        MonitorServerTag.tag.in_(named)
+    ):
+        tags.setdefault(server_id, set()).add(tag)
+    return {server_id: frozenset(names) for server_id, names in tags.items()}
 
 
 def narrowest(
@@ -147,9 +339,10 @@ def narrowest(
     server_id: str | None,
     now_utc: datetime,
     obj: tuple[str, str] | None = None,
+    tags: frozenset[str] = frozenset(),
 ) -> MonitorException | None:
     """The narrowest exception in force that covers the check, or with ``obj`` (kind,
-    name) this object of it, or None.
+    name) this object of it, or None; ``tags`` are those of the check's server.
 
     On the same scope a maintenance window wins over another exception, so the muted
     reason of a server in its window stays "maintenance window"; the id settles the
@@ -158,7 +351,7 @@ def narrowest(
         e
         for e in exceptions
         if e.scope_kind in SCOPE_RANK
-        and covers(e, check_id, check_type, server_id, obj)
+        and covers(e, check_id, check_type, server_id, obj, tags)
         and in_force(e, now_utc)
     ]
     if not applying:
@@ -171,7 +364,8 @@ def narrowest(
 
 def load_no_notify(db: Session) -> list[MonitorException]:
     """The no_notify exceptions that can be in force: enabled and not ended. Whether
-    their duration runs is the caller's question (in_force, narrowest)."""
+    they apply is the caller's question: load_muting reads their state now, the
+    history draws the windows over time."""
     return (
         db.query(MonitorException)
         .filter(
@@ -181,6 +375,35 @@ def load_no_notify(db: Session) -> list[MonitorException]:
         )
         .all()
     )
+
+
+class Muting(NamedTuple):
+    """The no_notify exceptions active at one time and, by server, the tags they name."""
+
+    exceptions: list[MonitorException]
+    tags: dict[str, frozenset[str]]
+
+    def over(
+        self,
+        check_id: str | None,
+        check_type: str | None,
+        server_id: str | None,
+        now_utc: datetime,
+    ) -> MonitorException | None:
+        """The narrowest of them that covers the check."""
+        tags = self.tags.get(server_id, frozenset()) if server_id else frozenset()
+        return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, tags=tags)
+
+
+def load_muting(db: Session, now_utc: datetime) -> Muting:
+    """The no_notify exceptions whose state at ``now_utc`` is active (exception_state),
+    for the alerter and the readers that name what mutes a check. A condition reads its
+    object as it is now, also for an earlier ``now_utc``: what the object reported then
+    is not kept."""
+    rows = load_no_notify(db)
+    observed = load_observed(db, rows)
+    active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
+    return Muting(active, load_tags(db, active))
 
 
 def check_runs(db: Session, check: MonitorCheck) -> bool:
@@ -210,18 +433,34 @@ def load_skips(db: Session) -> dict[str, MonitorException]:
 
 
 def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:
-    """The no_rating exceptions in force on the objects of a check, by id."""
+    """The plain no_rating exceptions standing on the objects of a check, by id: permanent,
+    without a binding or a condition. They are the ones the config lists show and take
+    back (composed_config, split_list); the engine rates with load_rating_exceptions."""
     return (
+        db.query(MonitorException)
+        .filter(MonitorException.check_id == check_id, *_PLAIN_NO_RATING)
+        .order_by(MonitorException.id)
+        .all()
+    )
+
+
+def load_rating_exceptions(db: Session, check_id: str, now_utc: datetime) -> list[MonitorException]:
+    """The no_rating exceptions of a check's objects and rules whose state at ``now_utc``
+    is active, by id: timed, bound and conditional ones too, unlike load_no_rating."""
+    rows = (
         db.query(MonitorException)
         .filter(
             MonitorException.check_id == check_id,
-            MonitorException.scope_kind == "object",
+            MonitorException.scope_kind.in_(("object", "rule")),
             MonitorException.effect == "no_rating",
-            *_STANDING,
+            MonitorException.enabled.is_(True),
+            MonitorException.ended_at.is_(None),
         )
         .order_by(MonitorException.id)
         .all()
     )
+    observed = load_observed(db, rows)
+    return [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
 
 
 def load_list_exceptions(db: Session, check_ids: list[str]) -> dict[str, list[MonitorException]]:
@@ -231,12 +470,7 @@ def load_list_exceptions(db: Session, check_ids: list[str]) -> dict[str, list[Mo
     rows: dict[str, list[MonitorException]] = {}
     for row in (
         db.query(MonitorException)
-        .filter(
-            MonitorException.check_id.in_(check_ids),
-            MonitorException.scope_kind == "object",
-            MonitorException.effect == "no_rating",
-            *_STANDING,
-        )
+        .filter(MonitorException.check_id.in_(check_ids), *_PLAIN_NO_RATING)
         .order_by(MonitorException.id)
     ):
         rows.setdefault(row.check_id, []).append(row)

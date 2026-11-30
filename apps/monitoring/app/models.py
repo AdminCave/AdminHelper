@@ -636,7 +636,8 @@ class MonitorException(Base):
     exception to the value the object had when it was made: when it changes the
     exception ends. cond_* make it apply only while the object cond_object_key of the
     check cond_check_id has cond_field == cond_value. reviewed_* mark it as checked in
-    the list of hidden things."""
+    the list of hidden things. ended_reason says why the system ended it (its binding
+    let go: bound_changed, bound_missing); an end by a user leaves it empty."""
 
     __tablename__ = "monitor_exceptions"
     # The engine loads the object exceptions in force of a check with every run.
@@ -690,6 +691,7 @@ class MonitorException(Base):
     reviewed_at = Column(DateTime, nullable=True)
     reviewed_by = Column(String, nullable=True)
     reviewed_by_id = Column(String, nullable=True)
+    ended_reason = Column(String(40), nullable=True)
 
     @property
     def scope_value(self) -> str | None:

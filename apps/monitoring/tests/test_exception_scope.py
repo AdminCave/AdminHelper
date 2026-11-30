@@ -3,8 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """When an exception applies and which one wins (R-1636, ADR 0004 §7): the duration
-kinds, ended and disabled rows, the scopes, and the rank object > check > check type >
-server > all. Object patterns and whether a check runs (R-1637)."""
+kinds, ended and disabled rows, the scopes, and the rank object > rule > check > check
+type > server > tag > all. Object patterns and whether a check runs (R-1637). The state
+of an exception with its window, condition and end, and the readers built on it (P2b,
+R-1885)."""
 
 import json
 from datetime import datetime
@@ -16,21 +18,37 @@ from sqlalchemy.orm import sessionmaker
 from app.check_configs import CONFIG_MODELS
 from app.exception_scope import (
     OBJECT_KINDS,
+    SCOPE_RANK,
+    Observed,
     check_runs,
     composed_config,
+    condition_met,
     covers,
+    exception_state,
     in_force,
     is_maintenance_shaped,
     list_entries,
+    load_list_exceptions,
+    load_muting,
     load_no_notify,
     load_no_rating,
+    load_observed,
+    load_rating_exceptions,
     load_skips,
+    load_tags,
     mask,
     narrowest,
     runs,
     unmask,
+    value_text,
 )
-from app.models import MonitorCheck, MonitorException
+from app.models import (
+    MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
+    MonitorServerTag,
+    MonitorState,
+)
 
 NOW = datetime(2026, 11, 25, 13, 0)  # a Wednesday, 13:00 UTC
 
@@ -58,6 +76,49 @@ def weekly(weekdays: list[int], start_time: str, minutes: int, tz: str = "UTC", 
         duration_minutes=minutes,
         timezone=tz,
         **kw,
+    )
+
+
+def when(check_id: str, key: str, field: str, value: str) -> dict:
+    """The columns of a condition: the exception applies while the object ``key`` of
+    ``check_id`` reports ``value`` in ``field``."""
+    return {
+        "cond_check_id": check_id,
+        "cond_object_key": key,
+        "cond_field": field,
+        "cond_value": value,
+    }
+
+
+def _check(db, id, server_id="srv-1", check_type="ping", enabled=True):
+    db.add(
+        MonitorCheck(
+            id=id,
+            server_id=server_id,
+            name=id,
+            check_type=check_type,
+            config="{}",
+            interval="5m",
+            severity="critical",
+            enabled=enabled,
+        )
+    )
+
+
+def _object(db, check_id, key, status="ok", gone_at=None):
+    db.add(
+        MonitorObjectState(
+            check_id=check_id,
+            object_key=key,
+            kind="service",
+            name=key,
+            status=status,
+            reason="",
+            since=NOW,
+            fail_count=0,
+            stable=True,
+            gone_at=gone_at,
+        )
     )
 
 
@@ -138,9 +199,69 @@ class TestCovers:
         assert not covers(exc(scope_kind="server", server_id=None), "c1", "ping", None)
         assert not covers(exc(scope_kind="check", check_id=None), None, "ping", "srv-1")
         assert not covers(exc(scope_kind="check_type", check_type=None), "c1", None, "srv-1")
+        assert not covers(exc(scope_kind="tag", tag=None), "c1", "ping", "srv-1", tags={"db"})
+
+    @pytest.mark.parametrize(
+        ("e", "tags", "hit"),
+        [
+            (exc(scope_kind="tag", tag="db"), {"db", "web"}, True),
+            (exc(scope_kind="tag", tag="db"), {"web"}, False),
+            (exc(scope_kind="tag", tag="db"), set(), False),
+            (exc(scope_kind="check_type", check_type="ping", tag="db"), {"db"}, True),
+            (exc(scope_kind="check_type", check_type="ping", tag="db"), {"web"}, False),
+            (exc(scope_kind="check_type", check_type="ping", tag="db"), set(), False),
+            (exc(scope_kind="check_type", check_type="http", tag="db"), {"db"}, False),
+            # Without a tag a check type exception takes in every server, as before.
+            (exc(scope_kind="check_type", check_type="ping"), set(), True),
+        ],
+        ids=[
+            "tag",
+            "tag_other",
+            "tag_none",
+            "type_tag",
+            "type_tag_other",
+            "type_tag_none",
+            "type_other_tag",
+            "type_without_tag",
+        ],
+    )
+    def test_tags_of_the_server(self, e, tags, hit):
+        assert covers(e, "c1", "ping", "srv-1", tags=frozenset(tags)) is hit
+
+    def test_a_rule_exception_takes_in_neither_check_nor_object(self):
+        e = exc(scope_kind="rule", check_id="c1", rule_key="cpu", effect="no_rating")
+        assert not covers(e, "c1", "probe", "srv-1")
+        assert not covers(e, "c1", "probe", "srv-1", ("disk", "x"))
 
 
 class TestNarrowest:
+    def test_rank_of_the_seven_scopes(self):
+        assert sorted(SCOPE_RANK, key=SCOPE_RANK.__getitem__) == [
+            "object",
+            "rule",
+            "check",
+            "check_type",
+            "server",
+            "tag",
+            "all",
+        ]
+        # A rule exception never covers a check (it is the engine's), so the six others
+        # fall away one by one, narrowest first.
+        rows = [
+            exc("a", "all"),
+            exc("g", "tag", tag="db"),
+            exc("s", "server", server_id="srv-1"),
+            exc("t", "check_type", check_type="ping", tag="db"),
+            exc("c", "check", check_id="c1"),
+            exc("r", "rule", check_id="c1", rule_key="cpu"),
+            exc("o", "object", check_id="c1", object_kind="disk", object_pattern="sd*"),
+        ]
+        obj, tags = ("disk", "sdb"), frozenset({"db"})
+        for expected in ("o", "c", "t", "s", "g", "a"):
+            assert narrowest(rows, "c1", "ping", "srv-1", NOW, obj, tags).id == expected
+            rows = [r for r in rows if r.id != expected]
+        assert narrowest(rows, "c1", "ping", "srv-1", NOW, obj, tags) is None
+
     def test_rank_check_type_server_all(self):
         rows = [
             exc("a", "all"),
@@ -209,8 +330,19 @@ class TestMaintenanceShaped:
             once(NOW, NOW, scope_kind="all", effect="skip"),
             once(NOW, NOW, scope_kind="all", ended_at=NOW),
             once(NOW, NOW, scope_kind="server", server_id=None),
+            once(
+                NOW, NOW, scope_kind="server", server_id="srv-1", **when("c9", "k", "status", "ok")
+            ),
         ],
-        ids=["permanent", "check", "check_type", "other_effect", "ended", "server_without_server"],
+        ids=[
+            "permanent",
+            "check",
+            "check_type",
+            "other_effect",
+            "ended",
+            "server_without_server",
+            "conditional",
+        ],
     )
     def test_not(self, e):
         assert not is_maintenance_shaped(e)
@@ -218,6 +350,120 @@ class TestMaintenanceShaped:
     def test_disabled_is_still_a_window(self):
         # The facade lists switched-off windows too; enabled is in_force's question.
         assert is_maintenance_shaped(once(NOW, NOW, scope_kind="all", enabled=False))
+
+
+@pytest.mark.parametrize(
+    ("value", "text"),
+    [
+        (True, "true"),
+        (False, "false"),
+        ("running", "running"),
+        ("", ""),
+        (3, "3"),
+        (3.0, "3"),
+        (-0.0, "0"),
+        (2.5, "2.5"),
+        (0.1, "0.1"),
+        (1e21, "1e+21"),
+        (None, None),
+        ([1], None),
+        ({"a": 1}, None),
+    ],
+)
+def test_value_text_writes_a_value_as_the_desktop_does(value, text):
+    assert value_text(value) == text
+
+
+SEEN = {
+    ("c9", "srv-1/service/backup"): Observed("srv-1", "critical", {"state": "running"}),
+}
+
+
+class TestCondition:
+    @pytest.mark.parametrize(
+        ("field", "value", "met"),
+        [
+            ("status", "critical", True),
+            ("status", "ok", False),
+            ("state", "running", True),
+            ("state", "stopped", False),
+            ("load", "1", None),  # the object names no such metric
+        ],
+    )
+    def test_status_or_a_metric(self, field, value, met):
+        e = exc(server_id="srv-1", **when("c9", "srv-1/service/backup", field, value))
+        assert condition_met(e, SEEN) is met
+
+    def test_without_the_object_no_data(self):
+        assert condition_met(exc(**when("c9", "srv-1/service/other", "status", "ok")), SEEN) is None
+        assert (
+            condition_met(exc(**when("c8", "srv-1/service/backup", "status", "ok")), SEEN) is None
+        )
+
+    def test_an_object_of_another_server_counts_as_no_data(self):
+        # ADR 0004 §15: a condition reads the exception's own server only.
+        e = exc(server_id="srv-2", **when("c9", "srv-1/service/backup", "status", "critical"))
+        assert condition_met(e, SEEN) is None
+        # Without a server of its own (a check type, a tag) the exception reads any.
+        e.server_id = None
+        assert condition_met(e, SEEN) is True
+
+
+class TestState:
+    @pytest.mark.parametrize(
+        ("e", "state"),
+        [
+            (exc(), ("active", None)),
+            (exc(ended_at=NOW), ("ended", "ended")),
+            (exc(ended_at=NOW, ended_reason="bound_changed"), ("ended", "bound_changed")),
+            (exc(ended_at=NOW, ended_reason="bound_missing"), ("ended", "bound_missing")),
+            (once(datetime(2026, 11, 25), NOW), ("ended", "expired")),  # end exclusive
+            # Past its end it is over, switched off or not.
+            (once(datetime(2026, 11, 25), NOW, enabled=False), ("ended", "expired")),
+            (exc(enabled=False), ("resting", "disabled")),
+            (once(datetime(2026, 11, 26), datetime(2026, 11, 27)), ("resting", "not_started")),
+            (once(datetime(2026, 11, 25), datetime(2026, 11, 26)), ("active", None)),
+            (weekly([0], "02:00", 60), ("resting", "outside_window")),
+            (weekly([2], "12:00", 120), ("active", None)),
+            (exc(**when("c9", "srv-1/service/backup", "status", "critical")), ("active", None)),
+            (
+                exc(**when("c9", "srv-1/service/backup", "status", "ok")),
+                ("resting", "condition_unmet"),
+            ),
+            (
+                exc(**when("c9", "srv-1/service/gone", "status", "ok")),
+                ("resting", "condition_no_data"),
+            ),
+            # The window first: outside it the condition is not read.
+            (
+                weekly([0], "02:00", 60, **when("c9", "srv-1/service/backup", "status", "ok")),
+                ("resting", "outside_window"),
+            ),
+        ],
+        ids=[
+            "permanent",
+            "ended",
+            "bound_changed",
+            "bound_missing",
+            "expired",
+            "expired_disabled",
+            "disabled",
+            "not_started",
+            "once_running",
+            "outside_window",
+            "weekly_running",
+            "condition_met",
+            "condition_unmet",
+            "condition_no_data",
+            "window_before_condition",
+        ],
+    )
+    def test_state_and_reason(self, e, state):
+        assert exception_state(e, NOW, SEEN) == state
+
+    def test_a_condition_without_observed_objects_rests(self):
+        e = exc(**when("c9", "srv-1/service/backup", "status", "critical"))
+        assert exception_state(e, NOW) == ("resting", "condition_no_data")
 
 
 NAMES = [
@@ -374,10 +620,43 @@ def test_load_no_rating(db_engine):
                 exc("off", "object", check_id="c1", object_pattern="y", enabled=False, **disk),
                 exc("other", "object", check_id="c2", object_pattern="/dev/sda", **disk),
                 exc("mute", "check", check_id="c1"),
+                # Not in the lists: an old desktop that sends a list back must not end them.
+                once(
+                    NOW,
+                    datetime(2099, 1, 1),
+                    id="timed",
+                    scope_kind="object",
+                    check_id="c1",
+                    object_pattern="/dev/sdc",
+                    **disk,
+                ),
+                exc(
+                    "bound",
+                    "object",
+                    check_id="c1",
+                    object_pattern="/dev/sdd",
+                    bound_metric="state",
+                    bound_value='"failed"',
+                    **disk,
+                ),
+                exc(
+                    "cond",
+                    "object",
+                    check_id="c1",
+                    object_pattern="/dev/sde",
+                    **when("c2", "srv-1/disk/sda", "status", "ok"),
+                    **disk,
+                ),
+                exc("rule", "rule", check_id="c1", rule_key="cpu", effect="no_rating"),
             ]
         )
         db.commit()
         assert [e.id for e in load_no_rating(db, "c1")] == ["a", "b"]
+        lists = load_list_exceptions(db, ["c1", "c2"])
+        assert {cid: [e.id for e in rows] for cid, rows in lists.items()} == {
+            "c1": ["a", "b"],
+            "c2": ["other"],
+        }
     finally:
         db.close()
 
@@ -406,5 +685,194 @@ def test_load_no_notify(db_engine):
         )
         db.commit()
         assert sorted(e.id for e in load_no_notify(db)) == ["keep-1", "keep-2"]
+    finally:
+        db.close()
+
+
+def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        _check(db, "c2", server_id="srv-2")
+        _check(db, "off", enabled=False)
+        db.flush()
+        _object(db, "c1", "k1", "warning")
+        _object(db, "c1", "k2")  # asked for of c2 only: not read for c1
+        _object(db, "c1", "gone", gone_at=NOW)
+        _object(db, "c2", "k2")
+        _object(db, "off", "k1")
+        metrics = [
+            {"key": "state", "value": "running"},
+            {"key": "load", "value": 2.0},
+            {"key": "none", "value": None},
+            {"key": "state", "value": "second"},  # the first of a key counts
+        ]
+        db.add(
+            MonitorState(
+                check_id="c1",
+                status="warning",
+                object_values=json.dumps({"k1": {"metrics": metrics, "attributes": []}}),
+            )
+        )
+        # Unreadable values leave the object its status, without metrics.
+        db.add(MonitorState(check_id="c2", status="ok", object_values="{not json"))
+        db.commit()
+        rows = [
+            exc("e1", **when("c1", "k1", "status", "ok")),
+            exc("e2", **when("c2", "k2", "status", "ok")),
+            exc("e3", **when("c1", "gone", "status", "ok")),
+            exc("e4", **when("off", "k1", "status", "ok")),
+            exc("e5", **when("c1", "missing", "status", "ok")),
+            exc("plain"),
+        ]
+
+        assert load_observed(db, rows) == {
+            ("c1", "k1"): Observed("srv-1", "warning", {"state": "running", "load": "2"}),
+            ("c2", "k2"): Observed("srv-2", "ok", {}),
+        }
+    finally:
+        db.close()
+
+
+def test_without_a_condition_or_a_tag_nothing_is_queried():
+    # No session at all: a query would fail.
+    assert load_observed(None, [exc(), exc("t", "tag", tag=None)]) == {}
+    assert load_tags(None, [exc(), exc("c", **when("c1", "k", "status", "ok"))]) == {}
+
+
+def test_load_tags_reads_the_tags_the_exceptions_name(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        db.add_all(
+            [
+                MonitorServerTag(server_id="srv-1", tag="db"),
+                MonitorServerTag(server_id="srv-1", tag="web"),
+                MonitorServerTag(server_id="srv-2", tag="web"),
+                MonitorServerTag(server_id="srv-3", tag="other"),
+            ]
+        )
+        db.commit()
+        rows = [exc("g", "tag", tag="db"), exc("t", "check_type", check_type="ping", tag="web")]
+
+        assert load_tags(db, rows) == {
+            "srv-1": frozenset({"db", "web"}),
+            "srv-2": frozenset({"web"}),
+        }
+    finally:
+        db.close()
+
+
+def test_load_muting_keeps_the_active_ones_and_reads_the_tags(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        _check(db, "c2", server_id="srv-2")
+        _check(db, "svc")
+        _check(db, "svc2", server_id="srv-2")
+        db.flush()
+        _object(db, "svc", "srv-1/service/backup", "critical")
+        _object(db, "svc2", "srv-2/service/backup", "ok")
+        db.add(MonitorServerTag(server_id="srv-1", tag="db"))
+        backup = "srv-1/service/backup"
+        db.add_all(
+            [
+                exc("tag-db", "tag", tag="db"),
+                exc(
+                    "met",
+                    "check",
+                    check_id="c1",
+                    server_id="srv-1",
+                    **when("svc", backup, "status", "critical"),
+                ),
+                exc(
+                    "unmet",
+                    "server",
+                    server_id="srv-2",
+                    **when("svc2", "srv-2/service/backup", "status", "critical"),
+                ),
+                # Its object lies on srv-1: no data for an exception of srv-2.
+                exc(
+                    "foreign",
+                    "check",
+                    check_id="c2",
+                    server_id="srv-2",
+                    **when("svc", backup, "status", "critical"),
+                ),
+                once(datetime(2099, 1, 1), datetime(2099, 1, 2), id="later", scope_kind="all"),
+                exc("skip", "check", check_id="c2", effect="skip"),
+            ]
+        )
+        db.commit()
+
+        muting = load_muting(db, NOW)
+
+        assert sorted(e.id for e in muting.exceptions) == ["met", "tag-db"]
+        assert muting.tags == {"srv-1": frozenset({"db"})}
+        assert muting.over("c1", "ping", "srv-1", NOW).id == "met"  # check before tag
+        assert muting.over("c3", "ping", "srv-1", NOW).id == "tag-db"
+        assert muting.over("c2", "ping", "srv-2", NOW) is None
+        assert muting.over("c4", "ping", None, NOW) is None
+    finally:
+        db.close()
+
+
+def test_load_rating_exceptions_takes_the_active_ones_of_objects_and_rules(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1", check_type="probe")
+        _check(db, "c2", check_type="probe")
+        _check(db, "svc")
+        db.flush()
+        _object(db, "svc", "srv-1/service/backup", "ok")
+        rating = {"effect": "no_rating"}
+        disk = {"object_kind": "disk", **rating}
+        db.add_all(
+            [
+                exc("a", "object", check_id="c1", object_pattern="/dev/sda", **disk),
+                exc("r", "rule", check_id="c1", rule_key="cpu", **rating),
+                once(
+                    datetime(2026, 11, 25),
+                    datetime(2026, 11, 26),
+                    id="t-in",
+                    scope_kind="object",
+                    check_id="c1",
+                    object_pattern="/dev/sdb",
+                    **disk,
+                ),
+                once(
+                    datetime(2026, 11, 26),
+                    datetime(2026, 11, 27),
+                    id="t-out",
+                    scope_kind="object",
+                    check_id="c1",
+                    object_pattern="/dev/sdc",
+                    **disk,
+                ),
+                exc(
+                    "cond",
+                    "rule",
+                    check_id="c1",
+                    server_id="srv-1",
+                    rule_key="mem",
+                    **when("svc", "srv-1/service/backup", "status", "ok"),
+                    **rating,
+                ),
+                exc(
+                    "cond-unmet",
+                    "rule",
+                    check_id="c1",
+                    rule_key="disk",
+                    **when("svc", "srv-1/service/backup", "status", "critical"),
+                    **rating,
+                ),
+                exc("ended", "rule", check_id="c1", rule_key="x", ended_at=NOW, **rating),
+                exc("off", "rule", check_id="c1", rule_key="y", enabled=False, **rating),
+                exc("mute", "check", check_id="c1"),
+                exc("other", "rule", check_id="c2", rule_key="cpu", **rating),
+            ]
+        )
+        db.commit()
+
+        assert [e.id for e in load_rating_exceptions(db, "c1", NOW)] == ["a", "cond", "r", "t-in"]
     finally:
         db.close()

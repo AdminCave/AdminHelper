@@ -8,6 +8,7 @@ tested. A regression (e.g. dropping the interval check on update) would let an i
 DB that throws an unhandled ValueError at the next add_check. Uses the shared client_db fixture."""
 
 import json
+from datetime import datetime
 
 import pytest
 
@@ -925,6 +926,70 @@ def test_a_check_moved_to_another_server_keeps_its_exceptions_when_the_old_one_g
         ("no_rating", "/b", True),
         ("skip", None, True),
     ]
+
+
+def test_a_timed_bound_or_conditional_exception_stays_out_of_the_list_and_stays(
+    client_db, monkeypatch
+):
+    # P2b (R-1885): the list shows the plain exceptions only. An older desktop sends the
+    # list back as it read it, so one the list does not show must not end with it.
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    cid = _post_check(client, "agent_resources", {"ignore_mounts": ["/a"]})["id"]
+    mount = {
+        "check_id": cid,
+        "scope_kind": "object",
+        "object_kind": "mount",
+        "effect": "no_rating",
+        "origin": "api",
+    }
+    condition = {
+        "cond_check_id": cid,
+        "cond_object_key": "srv-1/mount/x",
+        "cond_field": "status",
+        "cond_value": "ok",
+    }
+    with factory() as db:
+        db.add_all(
+            [
+                MonitorException(
+                    id="timed",
+                    object_pattern="/t",
+                    duration_kind="once",
+                    starts_at=datetime(2020, 1, 1),
+                    ends_at=datetime(2099, 1, 1),
+                    **mount,
+                ),
+                MonitorException(
+                    id="bound",
+                    object_pattern="/b",
+                    duration_kind="permanent",
+                    bound_metric="used_pct",
+                    bound_value="90",
+                    **mount,
+                ),
+                MonitorException(
+                    id="cond",
+                    object_pattern="/c",
+                    duration_kind="permanent",
+                    **condition,
+                    **mount,
+                ),
+            ]
+        )
+        db.commit()
+    shown = client.get(f"/checks/{cid}").json()["config"]
+    assert shown == {"ignore_mounts": ["/a"]}
+
+    r = client.put(f"/checks/{cid}", json={"config": {"ignore_mounts": []}})
+
+    assert r.status_code == 200, r.text
+    with factory() as db:
+        ended = {
+            row.object_pattern: row.ended_at is not None
+            for row in db.query(MonitorException).filter_by(check_id=cid, effect="no_rating")
+        }
+    assert ended == {"/a": True, "/t": False, "/b": False, "/c": False}
 
 
 def test_a_service_list_reads_back_as_an_older_desktop_sends_it(client_db, monkeypatch):

@@ -18,6 +18,7 @@ from app.models import (
     MonitorCheck,
     MonitorException,
     MonitorObjectState,
+    MonitorServerTag,
     MonitorState,
     MonitorStatusChange,
 )
@@ -245,6 +246,49 @@ def test_an_object_names_the_narrowest_exception_in_force_over_its_check(client_
         ("srv-2/disk/sdb", _from_exception("e-all", "all")),
         ("srv-2/disk/sdc", _from_exception("e-smart", "check_type")),
         ("srv-3/disk/sdd", _from_exception("e-srv3", "server")),
+    ]
+
+
+def test_an_object_names_an_active_tag_or_conditional_exception_only(client_db):
+    # P2b (R-1885): a tag takes in the servers that carry it, a check type with a tag
+    # those of its type among them; a conditional one marks while its condition holds.
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2", server_id="srv-2")
+        _check(db, "c3", server_id="srv-3", check_type="smart")
+        _check(db, "c4", server_id="srv-4")
+        db.flush()
+        _object(db, "c1", "sda")
+        _object(db, "c2", "sdb", server="srv-2")
+        _object(db, "c3", "sdc", server="srv-3")
+        _object(db, "c4", "sdd", server="srv-4")
+        db.add(MonitorServerTag(server_id="srv-1", tag="db"))
+        db.add(MonitorServerTag(server_id="srv-3", tag="db"))
+        _exception(db, "e-tag", "tag", tag="db")
+        _exception(db, "e-smart-db", "check_type", check_type="smart", tag="db")
+        _exception(db, "e-ping-web", "check_type", check_type="ping", tag="web")
+
+        def when(check_id, key):
+            return {
+                "cond_check_id": check_id,
+                "cond_object_key": key,
+                "cond_field": "status",
+                "cond_value": "ok",
+            }
+
+        # Its object is not there: the exception rests and marks nothing.
+        _exception(db, "e-rests", "check", check_id="c2", server_id="srv-2", **when("c2", "x"))
+        _exception(
+            db, "e-holds", "check", check_id="c4", server_id="srv-4", **when("c4", "srv-4/disk/sdd")
+        )
+        db.commit()
+
+    assert sorted(_marks(client.get("/objects")), key=lambda mark: mark[0]) == [
+        ("srv-1/disk/sda", _from_exception("e-tag", "tag")),
+        ("srv-2/disk/sdb", None),
+        ("srv-3/disk/sdc", _from_exception("e-smart-db", "check_type")),
+        ("srv-4/disk/sdd", _from_exception("e-holds", "check")),
     ]
 
 
