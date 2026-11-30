@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2b — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2b.md (Roadmap R-1885, R-1826, R-1892)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions`, `monitor_server_tags`), erweiterte Monitoring-API hinter dem Server-Proxy, geänderter Push-Bewertungspfad und eine neue Desktop-Journey; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T10, T11); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -250,8 +250,10 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T12
 Abhängt von: T9, T13
 
-### T12 — Doku DE+EN und CHANGELOG-Fragment (R-1885, R-1826, R-1892)  [ ]
+### T12 — Doku DE+EN und CHANGELOG-Fragment (R-1885, R-1826, R-1892)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2b.md, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @38b14d463 2026-12-01T00:07:54+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Task-Review: am Ende
 Änderung:
 - Admin-Doku: Dialog, Geltungen samt Rang, Wirkungen, Dauern, Bindung, Bedingung, „nur für mich“, Ansicht
