@@ -1,5 +1,5 @@
 # kern-frp-14 — frps-policy: abgelehnte Benutzerverbindungen gedrosselt loggen — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-14 · Review: am Ende
+Status: bereit · Branch: feature/kern-frp-14 · Review: am Ende
 Spec: docs/features/kern-frp-14.md (Roadmap R-1861)
 Heavy: linux-full — apps/agent (frps-policy im Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpspolicy/
 Doku: → T2
 
-### T2 — Doku: gedrosselte Ablehnungen im frps-Log, Changelog (R-1861)  [ ]
+### T2 — Doku: gedrosselte Ablehnungen im frps-Log, Changelog (R-1861)  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-frp-14.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @e974113c5 2026-11-30T02:09:40+01:00
+Review: am Ende (Branch-Review)
 Änderung: Im Log-Absatz zu frps ein Satz zu `user connection refused` (einmal je Minute und Schlüssel, `suppressed`). Vorher origin/main hineinmergen, sobald ops-19 (#726) gemergt ist (dieselben Seiten, anderer Absatz).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
