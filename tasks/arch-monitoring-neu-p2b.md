@@ -165,8 +165,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring
 Doku: keine (interne Client-Typen; die API dokumentiert T12)
 Abhängt von: T6
 
-### T8 — Desktop: Ausnahme-Dialog aus der Schublade (R-1885, R-1826)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T8 — Desktop: Ausnahme-Dialog aus der Schublade (R-1885, R-1826)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a4298d4ba 2026-11-30T21:22:12+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T8.verdict.json)
 Änderung:
 - Den Dialog aus `mockups/monitoring-neu/views/ExceptionDialog.svelte` portieren:
   - Geltungen rund um das Objekt: Objekt, Regel nur bei Regeln, Check, Check-Typ mit Tag-Wahl, Server, Tag des
@@ -179,7 +181,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/Exc
 - `ObjectDrawer.svelte` (`:372`): Der Knopf „Ausnahme anlegen …“ bzw. „ändern …“ erscheint nur für Admins.
 - Tests: Matrix im Dialog, Bindung nur an Objekt, Fenster über Mitternacht, Bestätigungsschritt, Fehler 409/422
   sichtbar, kein Knopf für Nicht-Admins.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/ExceptionDialog.test.ts src/lib/models/monitorExceptions.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts src/mockups/monitoring-neu/isolation.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/ExceptionDialog.test.ts src/lib/models/monitorExceptions.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/api/monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts src/mockups/monitoring-neu/isolation.test.ts
 Doku: → T12
 Abhängt von: T7
 
@@ -319,3 +321,25 @@ Abhängt von: T11
 - T7: `MonitorExceptionInput` hat jedes Feld ohne `?`, wie `MaintenanceInput`: `PUT` ersetzt die ganze Ausnahme, ein
   vergessenes Feld fiele sonst still auf den Server-Default. `fetchExceptions` filtert nur nach `include_ended`; die
   Filter `server_id`/`check_id` braucht die Oberfläche aus T8/T9 nicht.
+- T8: Die Vorschau „betrifft N Objekte“ zählt im Client: Geltungen über den eigenen Server hinaus (Check-Typ, Tag, alle)
+  über `fetchObjects` ohne Server (dazu bekommt `fetchObjects` den Server optional), nur vorhandene Objekte wie `affected`
+  des Dienstes; solange die Liste lädt „… Objekte“, nach einem Fehler „? Objekte“. Maßgeblich bleibt `affected` des
+  Dienstes nach dem Speichern.
+- T8: Die Geltung Objekt nimmt das Muster des Objekts wie `fnmatchcase` des Dienstes: `fnmatchcase` ist im Modell
+  portiert, die Testfälle tragen die Antworten von Python 3.13.
+- T8: „Nur für mich still“ gibt es nur beim Anlegen und nur an der Geltung Server; es ist ein Hub-Server-Mute
+  (`muteServer`), keine Ausnahme des Dienstes. Lehnt der Hub ab, bleibt der Dialog offen.
+- T8: Beim Ändern bleibt die Wirkung fest, wie `PUT` es verlangt (422, `routers/exceptions.py`); angeboten werden nur
+  Geltungen, die diese Wirkung tragen, „alle“ nur, wenn die Ausnahme sie hat.
+- T8: Zeitzone zur Wahl: die der Ausnahme, die des Rechners und UTC. „Bis einschließlich“ ist ein `datetime-local` in
+  Ortszeit, gesendet als UTC; `starts_at` einer bestehenden Ausnahme bleibt.
+- T8: Eine Bindung behält `existing.boundValue`, solange die Kennzahl gleich bleibt (der Dienst antwortet sonst 409);
+  eine neue liest den Wert von jetzt.
+- T8: Die Check-Typ-Geltung trägt „alle Server“ im Select als `\u0000` (kein gültiges Tag), gesendet als `tag: null`.
+- T8: Die Schublade lädt die geltende Ausnahme per `fetchExceptions` und sucht sie nach `id`; fehlt sie (inzwischen
+  beendet), sagt sie das und lädt die Objekte neu. Escape schließt nur den Dialog (`Modal` hält das Ereignis an).
+- T8: Die Vorschau folgt der Reihenfolge von `exception_state` (abgelaufen vor abgeschaltet, dann Beginn, Fenster,
+  Bedingung); eine Bedingung bietet nur vorhandene Objekte desselben Servers, nicht das Objekt selbst.
+- T8: Der Modelltest liest Matrix, Bedingungs-Geltungen und `BINDABLE_KINDS` aus dem Quelltext des Dienstes
+  (`schemas.py`, `exception_scope.py`): driftet eine Seite, wird er rot.
+- T8: Verify nimmt `src/lib/api/monitoring.test.ts` auf (`fetchObjects` ohne Server).

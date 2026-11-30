@@ -481,6 +481,14 @@ describe('monitoringApi', () => {
       }
     });
 
+    it("without a server it reads every server's objects", async () => {
+      proxy.mockResolvedValueOnce(page(2));
+      expect(await monitoringApi.fetchObjects(session)).toHaveLength(2);
+      expect(proxy.mock.calls).toEqual([
+        ['GET', `/api/monitoring/objects?limit=${OBJECT_PAGE}&offset=0`, undefined],
+      ]);
+    });
+
     it('a failing page fails the load', async () => {
       proxy.mockResolvedValueOnce(page(OBJECT_PAGE)).mockRejectedValueOnce(new Error('HTTP 502'));
       await expect(monitoringApi.fetchObjects(session, 's/1')).rejects.toThrow('HTTP 502');

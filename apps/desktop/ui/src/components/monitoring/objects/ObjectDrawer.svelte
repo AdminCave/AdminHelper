@@ -6,7 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
-  // service knows of it, read only; editing comes with P2b (exceptions) and P2d (rules).
+  // service knows of it, read only; an admin opens the exception dialog from here (R-1885),
+  // editing rules comes with P2d.
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
@@ -20,10 +21,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MetaList from '../../ui/MetaList.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Meter from './Meter.svelte';
+  import ExceptionDialog from '../ExceptionDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
     MonitorCheckRule,
     MonitorCheckRules,
+    MonitorException,
     MonitorObject,
     MonitorObjectException,
     MonitorObjectHistoryEvent,
@@ -46,6 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
+  import { reloadObjects } from '$lib/stores/monitorObjects';
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
@@ -80,9 +84,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const SCOPE_KEY = new Map<string, string>([
     ['object', 'monitoring.objects.drawer.scope.object'],
+    ['rule', 'monitoring.objects.drawer.scope.rule'],
     ['check', 'monitoring.objects.drawer.scope.check'],
     ['check_type', 'monitoring.objects.drawer.scope.checkType'],
     ['server', 'monitoring.objects.drawer.scope.server'],
+    ['tag', 'monitoring.objects.drawer.scope.tag'],
     ['all', 'monitoring.objects.drawer.scope.all'],
   ]);
 
@@ -209,6 +215,49 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ? [{ key: $t('monitoring.objects.drawer.scope'), value: $t(scope), mono: false }]
       : [];
   }
+
+  const admin = currentSession()?.isAdmin ?? false;
+  const ownException = $derived(
+    object.exception?.source === 'exception' ? object.exception.id : null,
+  );
+  // The exception dialog: open with the exception to change, or none to create one.
+  let dialog = $state<{ existing: MonitorException | null } | null>(null);
+  let opening = $state(false);
+  let exceptionError = $state<string | null>(null);
+
+  /** The object names its exception by id only; the dialog needs all of it. */
+  async function openException(): Promise<void> {
+    exceptionError = null;
+    const id = ownException;
+    if (id === null) {
+      dialog = { existing: null };
+      return;
+    }
+    const session = currentSession();
+    if (!session) return;
+    opening = true;
+    try {
+      const existing = (await monitoringApi.fetchExceptions(session)).find((e) => e.id === id);
+      if (!alive) return;
+      if (existing) {
+        dialog = { existing };
+      } else {
+        // Ended since the page loaded: the next load shows the object without it.
+        exceptionError = $t('monitoring.objects.drawer.exceptionGone');
+        void reloadObjects();
+      }
+    } catch (err) {
+      if (alive && !isSessionExpired(err)) {
+        exceptionError = $t('monitoring.objects.drawer.exceptionError', { message: errMsg(err) });
+      }
+    } finally {
+      opening = false;
+    }
+  }
+
+  const dialogRules = $derived(
+    (rules.data?.effective ?? []).map((r) => ({ key: ruleKey(r), text: ruleText(r) })),
+  );
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -380,6 +429,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else}
       <p class="muted">{$t('monitoring.objects.drawer.noException')}</p>
     {/if}
+    {#if exceptionError}
+      <Callout tone="danger">{exceptionError}</Callout>
+    {/if}
+    {#if admin}
+      <div>
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={opening}
+          onclick={() => void openException()}
+        >
+          {$t(
+            ownException
+              ? 'monitoring.objects.drawer.exceptionChange'
+              : 'monitoring.objects.drawer.exceptionNew',
+          )}
+        </Button>
+      </div>
+    {/if}
   </section>
 
   <section class="raw" aria-labelledby="{uid}-raw">
@@ -400,6 +468,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     />
   </section>
 </div>
+
+{#if dialog}
+  <ExceptionDialog
+    anchor={object}
+    rules={dialogRules}
+    existing={dialog.existing}
+    {now}
+    onClose={() => (dialog = null)}
+  />
+{/if}
 
 <style>
   .drawer {

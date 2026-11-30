@@ -1,0 +1,736 @@
+// SPDX-FileCopyrightText: 2026 Kevin Stenzel
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// arch-monitoring-neu-p2b T8 (R-1885, R-1826): the exception dialog. Pins the scopes and effects
+// the matrix offers from an object, what each scope takes in (present objects only, the other
+// servers once they are loaded), the binding and the condition, the confirm step, the bodies of
+// create and change, that a refusal of the service stays in the dialog, that "only for me" is a
+// hub mute and no exception, and that ending asks first.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import type { Writable } from 'svelte/store';
+import type { MonitorException, MonitorObject } from '$lib/api/types';
+import { setLanguage } from '$lib/i18n';
+import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
+
+const h = vi.hoisted(() => ({
+  fetchObjects: vi.fn(),
+  createException: vi.fn(),
+  updateException: vi.fn(),
+  endException: vi.fn(),
+  muteServer: vi.fn(),
+  reloadObjects: vi.fn(),
+  showStatus: vi.fn(),
+  confirmDialog: vi.fn(),
+  session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
+  stores: {} as {
+    monitoring?: Writable<{ checks: unknown[]; servers: unknown[] }>;
+    objects?: Writable<{ objects: MonitorObject[] }>;
+  },
+}));
+
+vi.mock('$lib/api/monitoring', () => ({
+  monitoringApi: {
+    fetchObjects: h.fetchObjects,
+    createException: h.createException,
+    updateException: h.updateException,
+    endException: h.endException,
+  },
+}));
+vi.mock('$lib/stores/monitoring', async () => {
+  const { derived, writable } = await import('svelte/store');
+  const monitoring = writable<{ checks: unknown[]; servers: unknown[] }>({
+    checks: [],
+    servers: [],
+  });
+  h.stores.monitoring = monitoring;
+  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+});
+vi.mock('$lib/stores/monitorObjects', async () => {
+  const { writable } = await import('svelte/store');
+  const objects = writable<{ objects: MonitorObject[] }>({ objects: [] });
+  h.stores.objects = objects;
+  return { monitorObjects: objects, reloadObjects: h.reloadObjects };
+});
+vi.mock('$lib/stores/notifications', () => ({ muteServer: h.muteServer }));
+vi.mock('$lib/stores/session', () => ({ currentSession: () => h.session }));
+vi.mock('$lib/stores/statusBar', () => ({ showStatus: h.showStatus, reportError: vi.fn() }));
+vi.mock('../ui/ConfirmDialog.svelte', () => ({ confirmDialog: h.confirmDialog }));
+
+import ExceptionDialog from './ExceptionDialog.svelte';
+
+const NOW = new Date('2026-11-30T12:00:00Z');
+
+function obj(over: Partial<MonitorObject>): MonitorObject {
+  return {
+    checkId: 'c-mount',
+    checkName: 'Platten',
+    serverId: 's1',
+    key: 'k',
+    kind: 'mount',
+    name: 'n',
+    status: 'ok',
+    reason: '',
+    since: '2026-11-30T10:00:00Z',
+    badSince: null,
+    stable: true,
+    goneAt: null,
+    lastCheck: '2026-11-30T11:59:00Z',
+    exception: null,
+    metrics: [],
+    attributes: [],
+    pattern: null,
+    ...over,
+  };
+}
+
+const VAR = obj({
+  key: 'var',
+  name: '/var',
+  pattern: '/var',
+  status: 'warning',
+  metrics: [
+    { key: 'used_pct', value: 91, unit: '%', warn: 85, crit: 95, below: false, status: 'warning' },
+  ],
+});
+const HOME = obj({ key: 'home', name: '/home', pattern: '/home' });
+const NGINX = obj({
+  checkId: 'c-svc',
+  checkName: 'Dienste',
+  key: 'nginx',
+  kind: 'service',
+  name: 'nginx',
+  pattern: 'nginx',
+  metrics: [
+    { key: 'restarts', value: 3, unit: null, warn: null, crit: null, below: null, status: null },
+  ],
+});
+const CRON = obj({
+  checkId: 'c-svc',
+  checkName: 'Dienste',
+  key: 'cron',
+  kind: 'service',
+  name: 'cron',
+  pattern: 'cron',
+  goneAt: '2026-11-29T00:00:00Z',
+});
+// The objects of the server page; the dialog loads those of every server on its own.
+const PAGE = [VAR, HOME, NGINX, CRON];
+const ALL = [...PAGE, obj({ checkId: 'c-mount-2', serverId: 's2', key: 'var', name: '/var' })];
+
+const CHECKS = [
+  { id: 'c-mount', checkType: 'disk' },
+  { id: 'c-svc', checkType: 'service' },
+  { id: 'c-mount-2', checkType: 'disk' },
+  { id: 'c-http', checkType: 'http' },
+];
+const SERVERS = [
+  { id: 's1', name: 'db1', hostname: 'db1.example.org', tags: ['db'] },
+  { id: 's2', name: 'web1', hostname: 'web1.example.org', tags: ['web'] },
+];
+const RULES = [{ key: 'used_pct.warning', text: 'used_pct ≥ 85' }];
+
+function exception(over: Partial<MonitorException>): MonitorException {
+  return {
+    id: 'e1',
+    scopeKind: 'check',
+    scopeValue: 'c-mount',
+    serverId: 's1',
+    objectKind: null,
+    objectPattern: null,
+    unstable: false,
+    effect: 'no_notify',
+    durationKind: 'permanent',
+    startsAt: null,
+    endsAt: null,
+    weekdays: [],
+    startTime: null,
+    durationMinutes: null,
+    timezone: 'UTC',
+    reason: 'Umzug',
+    enabled: true,
+    origin: 'api',
+    createdAt: '2026-11-01T00:00:00Z',
+    createdBy: 'admin',
+    createdById: 'u1',
+    updatedAt: null,
+    updatedBy: null,
+    updatedById: null,
+    endedAt: null,
+    endedBy: null,
+    endedById: null,
+    ruleKey: null,
+    tag: null,
+    boundMetric: null,
+    boundValue: null,
+    condition: null,
+    reviewedAt: null,
+    reviewedBy: null,
+    reviewedById: null,
+    state: 'active',
+    stateReason: null,
+    affected: 2,
+    reviewReason: null,
+    ...over,
+  };
+}
+
+function pending<T>() {
+  let resolve!: (v: T) => void;
+  let reject!: (e: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+function open(
+  anchor: MonitorObject = VAR,
+  over: { existing?: MonitorException; rules?: typeof RULES } = {},
+) {
+  const onClose = vi.fn();
+  // `anchor` is also a mount option of Svelte: the props go under `props`.
+  const view = render(ExceptionDialog, {
+    props: {
+      anchor,
+      rules: over.rules ?? [],
+      existing: over.existing ?? null,
+      now: NOW,
+      onClose,
+    },
+  });
+  return { ...view, onClose };
+}
+
+/** The choices of a radio group, by their label, with what each says below it. */
+function choices(group: string): { label: string; desc: string; checked: boolean }[] {
+  return within(screen.getByRole('radiogroup', { name: group }))
+    .getAllByRole('radio')
+    .map((r) => {
+      const label = r.closest('label');
+      return {
+        label: label?.querySelector('.label')?.textContent?.trim() ?? r.textContent?.trim() ?? '',
+        desc: label?.querySelector('.desc')?.textContent?.trim() ?? '',
+        checked: (r as HTMLInputElement).checked || r.getAttribute('aria-checked') === 'true',
+      };
+    });
+}
+
+/** What a scope says it takes in, by its label. */
+function takesIn(label: string): string {
+  const choice = choices('Geltung').find((c) => c.label === label);
+  if (!choice) throw new Error(`no scope ${label}`);
+  return choice.desc;
+}
+
+function labels(group: string): string[] {
+  return choices(group).map((c) => c.label);
+}
+
+async function pick(group: string, label: string): Promise<void> {
+  const radio = within(screen.getByRole('radiogroup', { name: group }))
+    .getAllByRole('radio')
+    .find(
+      (r) => (r.closest('label')?.querySelector('.label')?.textContent ?? r.textContent) === label,
+    );
+  if (!radio) throw new Error(`no choice ${label} in ${group}`);
+  await fireEvent.click(radio);
+}
+
+async function choose(label: string, value: string): Promise<void> {
+  await fireEvent.change(screen.getByLabelText(label), { target: { value } });
+}
+
+async function type(label: string, value: string): Promise<void> {
+  await fireEvent.input(screen.getByLabelText(label), { target: { value } });
+}
+
+// A checkbox is named by its label and its description: match the label at the start, so a
+// query for an absent one cannot miss it by a changed description.
+const BIND = /^An den aktuellen Wert binden/;
+const CONDITION = /^Nur solange ein anderes Objekt dieses Servers einen Wert meldet/;
+
+function button(name: string): HTMLButtonElement {
+  return screen.getByRole('button', { name }) as HTMLButtonElement;
+}
+
+function preview(): string {
+  return document.querySelector('.preview')?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+function summary(): Record<string, string> {
+  const dl = document.querySelector('dl.summary');
+  if (!dl) throw new Error('not on the confirm step');
+  const keys = [...dl.querySelectorAll('dt')].map((d) => d.textContent?.trim() ?? '');
+  const values = [...dl.querySelectorAll('dd')].map((d) => d.textContent?.trim() ?? '');
+  return Object.fromEntries(keys.map((k, i) => [k, values[i]]));
+}
+
+beforeEach(() => {
+  setLanguage('de');
+  h.stores.monitoring?.set({ checks: CHECKS, servers: SERVERS });
+  h.stores.objects?.set({ objects: PAGE });
+  h.fetchObjects.mockResolvedValue(ALL);
+  h.createException.mockResolvedValue({});
+  h.updateException.mockResolvedValue({});
+  h.endException.mockResolvedValue({});
+  h.muteServer.mockResolvedValue(true);
+  h.reloadObjects.mockResolvedValue(undefined);
+  h.confirmDialog.mockResolvedValue(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+describe('ExceptionDialog', () => {
+  it('offers from an object the scopes the matrix allows, narrowest first, with what each takes in', async () => {
+    const load = pending<MonitorObject[]>();
+    h.fetchObjects.mockReturnValue(load.promise);
+    open(VAR, { rules: RULES });
+    expect(screen.getByRole('dialog', { name: 'Ausnahme anlegen' })).toBeTruthy();
+    // The objects of every server, not of this one alone.
+    expect(h.fetchObjects).toHaveBeenCalledWith(h.session);
+    expect(choices('Geltung')).toEqual([
+      {
+        label: 'Dieses Objekt',
+        desc: 'Die übrigen Objekte des Checks melden weiter · betrifft 1 Objekt',
+        checked: true,
+      },
+      {
+        label: 'Eine Regel dieses Objekts',
+        desc: 'Die übrigen Regeln bewerten weiter · betrifft 2 Objekte',
+        checked: false,
+      },
+      {
+        label: 'Check Platten',
+        desc: 'Alle Objekte, die dieser Check meldet · betrifft 2 Objekte',
+        checked: false,
+      },
+      {
+        label: 'Alle Checks disk',
+        desc: 'Auf allen Servern oder nur auf Servern mit einem Tag · betrifft … Objekte',
+        checked: false,
+      },
+      // The gone cron is counted by no scope.
+      {
+        label: 'Server db1',
+        desc: 'Alles, was dieser Server meldet · betrifft 3 Objekte',
+        checked: false,
+      },
+      {
+        label: 'Ein Tag des Servers',
+        desc: 'Alle Server mit diesem Tag · betrifft … Objekte',
+        checked: false,
+      },
+    ]);
+    expect(labels('Wirkung')).toEqual(['prüfen, nicht bewerten']);
+    expect(labels('Dauer')).toEqual(['dauerhaft', 'bis', 'wiederkehrend']);
+    expect(preview()).toBe('betrifft 1 Objekt, gilt sofort');
+
+    load.resolve(ALL);
+    await waitFor(() =>
+      expect(takesIn('Alle Checks disk')).toBe(
+        'Auf allen Servern oder nur auf Servern mit einem Tag · betrifft 3 Objekte',
+      ),
+    );
+    expect(takesIn('Ein Tag des Servers')).toBe('Alle Server mit diesem Tag · betrifft 3 Objekte');
+  });
+
+  it('says it cannot count the other servers when they do not load', async () => {
+    h.fetchObjects.mockRejectedValue(new Error('HTTP 502'));
+    open();
+    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft ? Objekte'));
+    await pick('Geltung', 'Ein Tag des Servers');
+    expect(preview()).toBe('betrifft ? Objekte, gilt sofort');
+  });
+
+  it('offers no object, rule or server scope where there is none, and never all', () => {
+    open(obj({ checkId: 'c-http', checkName: 'Web', serverId: null, kind: 'http', name: 'web' }));
+    expect(labels('Geltung')).toEqual(['Check Web', 'Alle Checks http']);
+    expect(choices('Geltung')[0].checked).toBe(true);
+    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden', 'nicht prüfen']);
+  });
+
+  it('lists per scope the effects it takes; a skip is permanent, neither it nor a wide scope takes a condition', async () => {
+    open();
+    await pick('Geltung', 'Check Platten');
+    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden', 'nicht prüfen']);
+    expect(screen.getByLabelText(CONDITION)).toBeTruthy();
+    await pick('Wirkung', 'nicht prüfen');
+    expect(labels('Dauer')).toEqual(['dauerhaft']);
+    expect(screen.queryByLabelText(CONDITION)).toBeNull();
+    // The server scope does not take a skip: the dialog falls back to its first effect.
+    await pick('Geltung', 'Server db1');
+    expect(choices('Wirkung')).toEqual([
+      expect.objectContaining({ label: 'bewerten, nicht melden', checked: true }),
+      expect.objectContaining({ label: 'nur für mich still', checked: false }),
+    ]);
+    expect(labels('Dauer')).toEqual(['dauerhaft', 'bis', 'wiederkehrend']);
+    await pick('Geltung', 'Alle Checks disk');
+    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden']);
+    expect(screen.queryByLabelText(CONDITION)).toBeNull();
+  });
+
+  it('binds an object exception to the value of now and creates it after the confirm step', async () => {
+    const { onClose } = open();
+    await fireEvent.click(screen.getByLabelText(BIND));
+    await type('Grund', 'Tausch beim nächsten Wartungsfenster');
+    await fireEvent.click(button('Weiter'));
+    const rows = summary();
+    expect(Object.keys(rows)).toEqual([
+      'Wirkung',
+      'Geltung',
+      'Dauer',
+      'Gebunden an',
+      'Grund',
+      'Betrifft',
+    ]);
+    expect(rows['Wirkung']).toBe('prüfen, nicht bewerten');
+    expect(rows['Geltung']).toBe('Dieses Objekt');
+    expect(rows['Dauer']).toBe('dauerhaft');
+    expect(rows['Gebunden an']).toContain('91');
+    expect(rows['Gebunden an']).toContain('erlischt, sobald sich der Wert ändert');
+    expect(rows['Betrifft']).toBe('1 Objekt, gilt sofort');
+    expect(h.createException).not.toHaveBeenCalled();
+
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.createException).toHaveBeenCalledWith(h.session, {
+      scope_kind: 'object',
+      scope_value: 'c-mount',
+      object_kind: 'mount',
+      object_pattern: '/var',
+      effect: 'no_rating',
+      duration_kind: 'permanent',
+      starts_at: null,
+      ends_at: null,
+      weekdays: [],
+      start_time: null,
+      duration_minutes: null,
+      timezone: 'UTC',
+      reason: 'Tausch beim nächsten Wartungsfenster',
+      enabled: true,
+      rule_key: null,
+      tag: null,
+      bound_metric: 'used_pct',
+      bound_value: 91,
+      condition: null,
+    });
+    expect(h.showStatus).toHaveBeenCalledWith('Ausnahme angelegt.');
+    expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+  });
+
+  it('binds no kind the service does not bind, and no scope but the object', async () => {
+    open(NGINX);
+    expect(choices('Geltung')[0]).toMatchObject({ label: 'Dieses Objekt', checked: true });
+    expect(screen.queryByLabelText(BIND)).toBeNull();
+    cleanup();
+    open();
+    await pick('Geltung', 'Check Platten');
+    expect(screen.queryByLabelText(BIND)).toBeNull();
+  });
+
+  it('keeps Next shut while something is missing and says what', async () => {
+    const { onClose } = open();
+    await pick('Geltung', 'Check Platten');
+    await fireEvent.click(screen.getByRole('radio', { name: 'bis' }));
+    expect(button('Weiter').disabled).toBe(true);
+    expect(document.querySelector('.problem')?.textContent).toBe('Bis wann?');
+    await type('Bis einschließlich', '2020-01-01T00:00');
+    expect(document.querySelector('.problem')?.textContent).toBe(
+      'Das Ende muss nach dem Beginn liegen.',
+    );
+    expect(button('Weiter').disabled).toBe(true);
+    await type('Bis einschließlich', '2026-12-24T12:00');
+    expect(document.querySelector('.problem')).toBeNull();
+    expect(button('Weiter').disabled).toBe(false);
+    expect(preview()).toBe('betrifft 2 Objekte, gilt sofort');
+
+    await fireEvent.click(screen.getByRole('radio', { name: 'wiederkehrend' }));
+    expect(document.querySelector('.problem')?.textContent).toBe('An welchen Tagen?');
+    await fireEvent.click(screen.getByLabelText('Mo'));
+    await choose('Zeitzone', 'UTC');
+    expect(button('Weiter').disabled).toBe(false);
+    // Monday 12:00 UTC lies outside 22:00-02:00.
+    expect(preview()).toBe('betrifft 2 Objekte, ruht jetzt: außerhalb des Zeitfensters');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Dauer']).toBe('Mo, 22:00–02:00 (UTC)');
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.createException).toHaveBeenCalledWith(
+      h.session,
+      expect.objectContaining({
+        scope_kind: 'check',
+        scope_value: 'c-mount',
+        effect: 'no_notify',
+        duration_kind: 'weekly',
+        weekdays: [0],
+        start_time: '22:00',
+        duration_minutes: 240,
+        timezone: 'UTC',
+        ends_at: null,
+        reason: null,
+      }),
+    );
+  });
+
+  it('sends the end of a once as UTC', async () => {
+    open();
+    await pick('Geltung', 'Check Platten');
+    await fireEvent.click(screen.getByRole('radio', { name: 'bis' }));
+    await type('Bis einschließlich', '2026-12-24T12:00');
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() =>
+      expect(h.createException).toHaveBeenCalledWith(
+        h.session,
+        expect.objectContaining({
+          duration_kind: 'once',
+          starts_at: null,
+          ends_at: new Date('2026-12-24T12:00').toISOString(),
+        }),
+      ),
+    );
+  });
+
+  it('keeps the dialog open with what the service refused', async () => {
+    h.createException.mockRejectedValue(new Error('the bound value has changed'));
+    const { onClose } = open();
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(document.querySelector('.error')).not.toBeNull());
+    const error = document.querySelector('.error') as HTMLElement;
+    expect(error.textContent).toContain('Nicht gespeichert');
+    expect(error.textContent).toContain('the bound value has changed');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(h.showStatus).not.toHaveBeenCalled();
+    expect(h.reloadObjects).not.toHaveBeenCalled();
+    // Back to the form, the error stays until the next try.
+    await fireEvent.click(button('Zurück'));
+    expect(document.querySelector('.error')).not.toBeNull();
+    await fireEvent.click(button('Weiter'));
+    expect(document.querySelector('.error')).toBeNull();
+  });
+
+  it('closes without a word when the session expired', async () => {
+    h.createException.mockRejectedValue(new IpcError('Sitzung abgelaufen', SESSION_EXPIRED));
+    const { onClose } = open();
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(document.querySelector('.error')).toBeNull();
+  });
+
+  it('changes an exception: its effect stays, only the scopes that take it, sent as PUT', async () => {
+    const { onClose } = open(VAR, { existing: exception({}), rules: RULES });
+    expect(screen.getByRole('dialog', { name: 'Ausnahme ändern' })).toBeTruthy();
+    expect(labels('Geltung')).toEqual([
+      'Check Platten',
+      'Alle Checks disk',
+      'Server db1',
+      'Ein Tag des Servers',
+    ]);
+    expect(choices('Geltung')[0].checked).toBe(true);
+    expect(labels('Wirkung')).toEqual(['bewerten, nicht melden']);
+    expect((screen.getByLabelText('Grund') as HTMLInputElement).value).toBe('Umzug');
+    await pick('Geltung', 'Server db1');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Geltung']).toBe('Server db1');
+    await fireEvent.click(button('Speichern'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.createException).not.toHaveBeenCalled();
+    expect(h.updateException).toHaveBeenCalledWith(
+      h.session,
+      'e1',
+      expect.objectContaining({
+        scope_kind: 'server',
+        scope_value: 's1',
+        effect: 'no_notify',
+        reason: 'Umzug',
+        enabled: true,
+      }),
+    );
+    expect(h.showStatus).toHaveBeenCalledWith('Ausnahme geändert.');
+  });
+
+  it('keeps the start and the bound value of the exception it changes', async () => {
+    const existing = exception({
+      scopeKind: 'object',
+      objectKind: 'mount',
+      objectPattern: '/var',
+      effect: 'no_rating',
+      durationKind: 'once',
+      startsAt: '2026-11-20T00:00:00Z',
+      endsAt: '2026-12-24T12:00:00Z',
+      boundMetric: 'used_pct',
+      boundValue: 88,
+    });
+    open(VAR, { existing });
+    expect(labels('Geltung')).toEqual(['Dieses Objekt']);
+    expect((screen.getByLabelText(BIND) as HTMLInputElement).checked).toBe(true);
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Speichern'));
+    await waitFor(() =>
+      expect(h.updateException).toHaveBeenCalledWith(
+        h.session,
+        'e1',
+        expect.objectContaining({
+          starts_at: '2026-11-20T00:00:00Z',
+          ends_at: '2026-12-24T12:00:00.000Z',
+          bound_metric: 'used_pct',
+          bound_value: 88,
+        }),
+      ),
+    );
+  });
+
+  it('says which objects a change leaves out', async () => {
+    open(VAR, { existing: exception({ scopeKind: 'tag', scopeValue: 'db' }) });
+    await waitFor(() => expect(takesIn('Ein Tag des Servers')).toContain('betrifft 3 Objekte'));
+    await pick('Geltung', 'Check Platten');
+    await fireEvent.click(button('Weiter'));
+    // The tag took in /var, /home and nginx of db1; the check keeps the two mounts.
+    expect(summary()['Nicht mehr betroffen']).toBe(
+      '1 Objekt; für sie gilt die Ausnahme nicht mehr',
+    );
+  });
+
+  it('ends an exception only after asking', async () => {
+    h.confirmDialog.mockResolvedValueOnce(false);
+    const { onClose } = open(VAR, { existing: exception({}) });
+    await fireEvent.click(button('Aufheben'));
+    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(1));
+    expect(h.confirmDialog).toHaveBeenCalledWith(
+      'Diese Ausnahme aufheben? Die betroffenen Objekte werden wieder wie sonst geprüft, bewertet und gemeldet.',
+      { confirmLabel: 'Aufheben' },
+    );
+    expect(h.endException).not.toHaveBeenCalled();
+    await fireEvent.click(button('Aufheben'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.endException).toHaveBeenCalledWith(h.session, 'e1');
+    expect(h.showStatus).toHaveBeenCalledWith('Ausnahme aufgehoben.');
+    expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers no end for a new exception', () => {
+    open();
+    expect(screen.queryByRole('button', { name: 'Aufheben' })).toBeNull();
+  });
+
+  it('mutes the server for me alone as a hub mute, without an exception', async () => {
+    const { onClose } = open();
+    await pick('Geltung', 'Server db1');
+    await pick('Wirkung', 'nur für mich still');
+    expect(choices('Dauer')).toEqual([{ label: 'bis', desc: '', checked: true }]);
+    expect(screen.queryByLabelText('Grund')).toBeNull();
+    expect(screen.queryByLabelText(CONDITION)).toBeNull();
+    await type('Bis einschließlich', '2026-12-24T12:00');
+    await fireEvent.click(button('Weiter'));
+    expect(Object.keys(summary())).toEqual(['Wirkung', 'Geltung', 'Dauer']);
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.muteServer).toHaveBeenCalledWith('s1', new Date('2026-12-24T12:00').toISOString());
+    expect(h.createException).not.toHaveBeenCalled();
+    expect(h.showStatus).toHaveBeenCalledWith('Deine Benachrichtigungen zu db1 schweigen.');
+  });
+
+  it('stays open when the hub refuses the mute', async () => {
+    h.muteServer.mockResolvedValue(false);
+    const { onClose } = open();
+    await pick('Geltung', 'Server db1');
+    await pick('Wirkung', 'nur für mich still');
+    await type('Bis einschließlich', '2026-12-24T12:00');
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(h.muteServer).toHaveBeenCalledTimes(1));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(h.showStatus).not.toHaveBeenCalled();
+    expect(button('Anlegen').disabled).toBe(false);
+  });
+
+  it('takes a check type on every server, or with a tag only where the tag is', async () => {
+    const { onClose } = open();
+    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft 3 Objekte'));
+    await pick('Geltung', 'Alle Checks disk');
+    expect((screen.getByLabelText('Nur auf Servern mit Tag') as HTMLSelectElement).value).toBe(
+      '\u0000',
+    );
+    expect(preview()).toBe('betrifft 3 Objekte, gilt sofort');
+    await choose('Nur auf Servern mit Tag', 'db');
+    expect(preview()).toBe('betrifft 2 Objekte, gilt sofort');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Geltung']).toBe('Alle Checks disk, nur auf Servern mit Tag db');
+    await fireEvent.click(button('Zurück'));
+    await choose('Nur auf Servern mit Tag', '\u0000');
+    expect(preview()).toBe('betrifft 3 Objekte, gilt sofort');
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.createException).toHaveBeenCalledWith(
+      h.session,
+      expect.objectContaining({ scope_kind: 'check_type', scope_value: 'disk', tag: null }),
+    );
+  });
+
+  it('takes a rule of the object by its key', async () => {
+    open(VAR, { rules: RULES });
+    await pick('Geltung', 'Eine Regel dieses Objekts');
+    expect((screen.getByLabelText('Regel') as HTMLSelectElement).value).toBe('used_pct.warning');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Geltung']).toBe('Eine Regel dieses Objekts: used_pct ≥ 85');
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() =>
+      expect(h.createException).toHaveBeenCalledWith(
+        h.session,
+        expect.objectContaining({
+          scope_kind: 'rule',
+          scope_value: 'c-mount',
+          rule_key: 'used_pct.warning',
+          effect: 'no_rating',
+          object_pattern: null,
+        }),
+      ),
+    );
+  });
+
+  it('hangs a condition on a present object of the same server', async () => {
+    const { onClose } = open();
+    await pick('Geltung', 'Check Platten');
+    await fireEvent.click(screen.getByLabelText(CONDITION));
+    const objects = screen.getByLabelText('Objekt') as HTMLSelectElement;
+    // Not the object itself, not the gone cron.
+    expect([...objects.options].map((o) => o.textContent)).toEqual([
+      'Platten · /home',
+      'Dienste · nginx',
+    ]);
+    expect(preview()).toBe('betrifft 2 Objekte, gilt sofort');
+    await choose('Objekt', 'c-svc\u0000nginx');
+    await choose('Feld', 'restarts');
+    expect((screen.getByLabelText('meldet') as HTMLInputElement).value).toBe('3');
+    expect(preview()).toBe('betrifft 2 Objekte, gilt sofort');
+    await type('meldet', '4');
+    expect(preview()).toBe('betrifft 2 Objekte, ruht jetzt: die Bedingung ist nicht erfüllt');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Bedingung']).toBe('nur solange Dienste · nginx „Neustarts: 4“ meldet');
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(h.createException).toHaveBeenCalledWith(
+      h.session,
+      expect.objectContaining({
+        condition: { check_id: 'c-svc', object_key: 'nginx', field: 'restarts', value: '4' },
+      }),
+    );
+  });
+
+  it('speaks English with the English dictionary', () => {
+    setLanguage('en');
+    open();
+    expect(screen.getByRole('dialog', { name: 'Create exception' })).toBeTruthy();
+    expect(labels('Applies to')[0]).toBe('This object');
+    expect(button('Next')).toBeTruthy();
+  });
+});

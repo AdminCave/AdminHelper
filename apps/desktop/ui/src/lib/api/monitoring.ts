@@ -73,16 +73,16 @@ export const monitoringApi = {
     );
   },
 
-  /** The objects of a server, worst first: page by page until one comes back short, at most
-   *  OBJECT_PAGES_MAX pages. */
-  async fetchObjects(session: AuthSession, serverId: string): Promise<MonitorObject[]> {
+  /** The objects of a server, or of every server without one, worst first: page by page until
+   *  one comes back short, at most OBJECT_PAGES_MAX pages. */
+  async fetchObjects(session: AuthSession, serverId?: string): Promise<MonitorObject[]> {
     const objects: MonitorObject[] = [];
+    const server = serverId === undefined ? '' : `server_id=${encodeURIComponent(serverId)}&`;
     for (let page = 0; page < OBJECT_PAGES_MAX; page++) {
       const batch = await apiRequest<MonitorObject[]>(
         session,
         'GET',
-        `/api/monitoring/objects?server_id=${encodeURIComponent(serverId)}` +
-          `&limit=${OBJECT_PAGE}&offset=${page * OBJECT_PAGE}`,
+        `/api/monitoring/objects?${server}limit=${OBJECT_PAGE}&offset=${page * OBJECT_PAGE}`,
       );
       objects.push(...batch);
       if (batch.length < OBJECT_PAGE) break;
