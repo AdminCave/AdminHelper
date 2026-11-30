@@ -1208,3 +1208,30 @@ def test_the_list_says_state_objects_and_review_of_each(client_db):
         data: ("active", None, 1, None),
         whole: ("active", None, 1, None),
     }
+
+
+def test_the_list_rests_a_condition_whose_value_is_too_old(client_db):
+    # arch-monitoring-neu-p2b T14 (ADR 0004 §6.4): the list reads a condition as the alerter
+    # does; a value older than two runs of its check plus an agent run counts as none.
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _present(factory, "c1", "service", "k1", key="k1")
+
+    def ran(ago):
+        with factory() as db:
+            db.get(MonitorState, "c1").last_check = utcnow_naive() - ago
+            db.commit()
+
+    def listed():
+        (row,) = client.get("/exceptions").json()
+        return row["state"], row["stateReason"]
+
+    ran(timedelta(0))
+    cond = {"check_id": "c1", "object_key": "k1", "field": "status", "value": "ok"}
+    made = client.post(
+        "/exceptions", json=_payload(scope_kind="check", scope_value="c1", condition=cond)
+    )
+    assert made.status_code == 201, made.text
+    assert listed() == ("active", None)
+    ran(timedelta(minutes=2 * 5 + 5, seconds=1))
+    assert listed() == ("resting", "condition_no_data")

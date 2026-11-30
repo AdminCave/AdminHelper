@@ -1671,7 +1671,7 @@ def test_a_timed_no_rating_exception_excludes_the_object_only_within_its_window(
 
 def _add_condition_object(factory, status: str) -> None:
     """The object a condition reads: a service of another check of srv-1 (not a push type,
-    so the report does not rate it)."""
+    so the report does not rate it) that ran just now."""
     with factory() as db:
         db.add(
             MonitorCheck(
@@ -1696,6 +1696,8 @@ def _add_condition_object(factory, status: str) -> None:
                 stable=True,
             )
         )
+        # The check ran just now: the condition reads a fresh value.
+        db.add(MonitorState(check_id="chk-web", status="ok", last_check=utcnow_naive()))
         db.commit()
 
 

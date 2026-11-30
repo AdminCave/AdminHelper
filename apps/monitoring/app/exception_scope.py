@@ -22,8 +22,10 @@ from typing import NamedTuple
 from sqlalchemy import and_, exists, func
 from sqlalchemy.orm import Session
 
+from app.check_types import PUSH_ONLY_TYPES
 from app.maintenance import duration_active
 from app.models import (
+    MonitorAgentLiveness,
     MonitorCheck,
     MonitorException,
     MonitorObjectState,
@@ -225,9 +227,9 @@ def condition_met(
     exc: MonitorException, observed: Mapping[tuple[str, str], Observed]
 ) -> bool | None:
     """Whether the object of the exception's condition reports its value in its field
-    (status or a metric key); None without data: its check does not run, the object is
-    gone or names no such field, or it lies on another server than the exception (ADR 0004
-    §15: a condition reads its own server only). An exception without a server (a check
+    (status or a metric key); None without data: its check does not run or its last result
+    is too old (load_observed), the object is gone or names no such field, or it lies on
+    another server than the exception (ADR 0004 §15: a condition reads its own server only). An exception without a server (a check
     type, a tag, a central check) has no server of its own to read: None too."""
     seen = observed.get((exc.cond_check_id, exc.cond_object_key))
     if seen is None:
@@ -255,8 +257,8 @@ def exception_state(
     - active.
 
     ``observed`` holds the objects the conditions read (load_observed); a condition whose
-    object it lacks rests, so without data the object is rated and reported (ADR 0004
-    §6.4)."""
+    object it lacks rests, so without data, a value too old included, the object is rated
+    and reported (ADR 0004 §6.4)."""
     if exc.ended_at is not None:
         return "ended", exc.ended_reason or "ended"
     once = exc.duration_kind == "once"
@@ -302,12 +304,41 @@ def _stored_values(db: Session, check_ids: set[str]) -> dict[str, dict]:
     return stored
 
 
+def _fresh(
+    check_type: str,
+    interval: str,
+    last_check: datetime | None,
+    last_report_at: datetime | None,
+    now_utc: datetime,
+) -> bool:
+    """Whether a condition may read the last result of its check at ``now_utc`` (ADR 0004
+    §6.4: a value too old counts as none). Fresh means two runs plus an agent run, as for a
+    rule's condition (checkers.probe._stale_after). A scheduled check runs at its interval.
+    A push check runs with each report of its agent: its agent must have reported within two
+    of its runs plus one, and the check's result be no older than two runs of a collector the
+    agent throttles at most (MAX_PROBE_FACTOR), plus one."""
+    # Imported here: the scheduler (through check_engine) and checkers.agent, which
+    # checkers.probe imports, import this module.
+    from app.checkers.probe import AGENT_RUN_S, MAX_PROBE_FACTOR
+    from app.scheduler import interval_timedelta
+
+    if last_check is None:
+        return False
+    run = timedelta(seconds=AGENT_RUN_S)
+    if check_type in PUSH_ONLY_TYPES:
+        if last_report_at is None or now_utc - last_report_at > 3 * run:
+            return False
+        return now_utc - last_check <= 2 * run * MAX_PROBE_FACTOR + run
+    return now_utc - last_check <= 2 * (interval_timedelta(interval) or run) + run
+
+
 def load_observed(
-    db: Session, exceptions: Iterable[MonitorException]
+    db: Session, exceptions: Iterable[MonitorException], now_utc: datetime
 ) -> dict[tuple[str, str], Observed]:
     """The objects the conditions of ``exceptions`` read, by (check id, object key): those
-    present of a check that runs, with the metrics its last result named for them
-    (MonitorState.object_values). No query while none has a condition."""
+    present of a check that runs and whose last result is fresh at ``now_utc`` (_fresh),
+    with the metrics that result named for them (MonitorState.object_values). No query
+    while none has a condition."""
     wanted = {
         (e.cond_check_id, e.cond_object_key)
         for e in exceptions
@@ -322,8 +353,14 @@ def load_observed(
             MonitorObjectState.object_key,
             MonitorObjectState.status,
             MonitorCheck.server_id,
+            MonitorCheck.check_type,
+            MonitorCheck.interval,
+            MonitorState.last_check,
+            MonitorAgentLiveness.last_report_at,
         )
         .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
+        .outerjoin(MonitorState, MonitorState.check_id == MonitorObjectState.check_id)
+        .outerjoin(MonitorAgentLiveness, MonitorAgentLiveness.server_id == MonitorCheck.server_id)
         .filter(
             MonitorObjectState.check_id.in_({check_id for check_id, _ in wanted}),
             MonitorObjectState.object_key.in_({key for _, key in wanted}),
@@ -331,6 +368,7 @@ def load_observed(
             runs,
         )
         if (row.check_id, row.object_key) in wanted
+        and _fresh(row.check_type, row.interval, row.last_check, row.last_report_at, now_utc)
     ]
     if not rows:
         return {}
@@ -568,9 +606,9 @@ def load_muting(db: Session, now_utc: datetime) -> Muting:
     """The no_notify exceptions whose state at ``now_utc`` is active (exception_state),
     for the alerter and the readers that name what mutes a check. A condition reads its
     object as it is now, also for an earlier ``now_utc``: what the object reported then
-    is not kept."""
+    is not kept. Whether that is fresh counts from ``now_utc``."""
     rows = load_no_notify(db)
-    observed = load_observed(db, rows)
+    observed = load_observed(db, rows, now_utc)
     active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
     return Muting(active, load_tags(db, active))
 
@@ -628,7 +666,7 @@ def load_rating_exceptions(db: Session, check_id: str, now_utc: datetime) -> lis
         .order_by(MonitorException.id)
         .all()
     )
-    observed = load_observed(db, rows)
+    observed = load_observed(db, rows, now_utc)
     return [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
 
 

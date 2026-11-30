@@ -47,6 +47,7 @@ from app.exception_scope import (
     value_text,
 )
 from app.models import (
+    MonitorAgentLiveness,
     MonitorCheck,
     MonitorException,
     MonitorObjectState,
@@ -94,7 +95,7 @@ def when(check_id: str, key: str, field: str, value: str) -> dict:
     }
 
 
-def _check(db, id, server_id="srv-1", check_type="ping", enabled=True):
+def _check(db, id, server_id="srv-1", check_type="ping", enabled=True, interval="5m"):
     db.add(
         MonitorCheck(
             id=id,
@@ -102,7 +103,7 @@ def _check(db, id, server_id="srv-1", check_type="ping", enabled=True):
             name=id,
             check_type=check_type,
             config="{}",
-            interval="5m",
+            interval=interval,
             severity="critical",
             enabled=enabled,
         )
@@ -722,11 +723,12 @@ def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
             MonitorState(
                 check_id="c1",
                 status="warning",
+                last_check=NOW,
                 object_values=json.dumps({"k1": {"metrics": metrics, "attributes": []}}),
             )
         )
         # Unreadable values leave the object its status, without metrics.
-        db.add(MonitorState(check_id="c2", status="ok", object_values="{not json"))
+        db.add(MonitorState(check_id="c2", status="ok", last_check=NOW, object_values="{not json"))
         db.commit()
         rows = [
             exc("e1", **when("c1", "k1", "status", "ok")),
@@ -737,7 +739,7 @@ def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
             exc("plain"),
         ]
 
-        assert load_observed(db, rows) == {
+        assert load_observed(db, rows, NOW) == {
             ("c1", "k1"): Observed("srv-1", "warning", {"state": "running", "load": "2"}),
             ("c2", "k2"): Observed("srv-2", "ok", {}),
         }
@@ -745,9 +747,63 @@ def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
         db.close()
 
 
+def test_load_observed_reads_an_object_only_while_its_value_is_fresh(db_engine):
+    # ADR 0004 §6.4: a value too old counts as none, so the exception rests and the problem
+    # is reported. Fresh is two runs plus an agent run, as for a rule's condition. A
+    # scheduled check runs at its interval. A push check runs with each report of its agent:
+    # fresh while the agent reported within its two runs plus one, and while the check's
+    # result is no older than two runs of a collector the agent throttles 8 times, plus one.
+    db = sessionmaker(bind=db_engine)()
+    run = timedelta(seconds=300)
+    try:
+        # Scheduled, every hour, on a server without an agent: its liveness plays no part.
+        _check(db, "ping", server_id="srv-9", interval="1h")
+        _check(db, "ping-late", server_id="srv-9", interval="1h")
+        _check(db, "never", server_id="srv-9")
+        _check(db, "no-state", server_id="srv-9")
+        # Push: the interval plays no part.
+        _check(db, "svc", check_type="service_process", interval="1h")
+        _check(db, "svc-old", check_type="service_process", interval="1h")
+        _check(db, "svc-quiet", server_id="srv-2", check_type="service_process")
+        _check(db, "svc-no-agent", server_id="srv-3", check_type="service_process")
+        db.flush()
+        last = {
+            "ping": NOW - 2 * timedelta(hours=1) - run,
+            "ping-late": NOW - 2 * timedelta(hours=1) - run - timedelta(seconds=1),
+            "never": None,
+            "svc": NOW - 2 * 8 * run - run,
+            "svc-old": NOW - 2 * 8 * run - run - timedelta(seconds=1),
+            "svc-quiet": NOW - 3 * run - timedelta(seconds=1),
+            "svc-no-agent": NOW,
+        }
+        for check_id in (*last, "no-state"):
+            _object(db, check_id, "k")
+        for check_id, at in last.items():
+            db.add(MonitorState(check_id=check_id, status="ok", last_check=at))
+        db.add(MonitorAgentLiveness(server_id="srv-1", last_report_at=NOW - 3 * run))
+        db.add(
+            MonitorAgentLiveness(
+                server_id="srv-2", last_report_at=NOW - 3 * run - timedelta(seconds=1)
+            )
+        )
+        db.commit()
+        rows = [exc(c, **when(c, "k", "status", "ok")) for c in (*last, "no-state")]
+
+        observed = load_observed(db, rows, NOW)
+
+        assert observed == {
+            ("ping", "k"): Observed("srv-9", "ok", {}),
+            ("svc", "k"): Observed("srv-1", "ok", {}),
+        }
+        stale = exc(server_id="srv-1", **when("svc-old", "k", "status", "ok"))
+        assert exception_state(stale, NOW, observed) == ("resting", "condition_no_data")
+    finally:
+        db.close()
+
+
 def test_without_a_condition_or_a_tag_nothing_is_queried():
     # No session at all: a query would fail.
-    assert load_observed(None, [exc(), exc("t", "tag", tag=None)]) == {}
+    assert load_observed(None, [exc(), exc("t", "tag", tag=None)], NOW) == {}
     assert load_tags(None, [exc(), exc("c", **when("c1", "k", "status", "ok"))]) == {}
 
 
@@ -783,6 +839,8 @@ def test_load_muting_keeps_the_active_ones_and_reads_the_tags(db_engine):
         db.flush()
         _object(db, "svc", "srv-1/service/backup", "critical")
         _object(db, "svc2", "srv-2/service/backup", "ok")
+        # Both conditions read a fresh value.
+        db.add_all(MonitorState(check_id=c, status="ok", last_check=NOW) for c in ("svc", "svc2"))
         db.add(MonitorServerTag(server_id="srv-1", tag="db"))
         backup = "srv-1/service/backup"
         db.add_all(
@@ -835,6 +893,7 @@ def test_load_rating_exceptions_takes_the_active_ones_of_objects_and_rules(db_en
         _check(db, "svc")
         db.flush()
         _object(db, "svc", "srv-1/service/backup", "ok")
+        db.add(MonitorState(check_id="svc", status="ok", last_check=NOW))
         rating = {"effect": "no_rating"}
         disk = {"object_kind": "disk", **rating}
         db.add_all(

@@ -35,6 +35,7 @@ from app import alerter
 from app.alerter import _is_in_cooldown, _rule_matches, process_alert
 from app.core.logging_config import configure_logging
 from app.models import (
+    MonitorAgentLiveness,
     MonitorAlertLog,
     MonitorAlertRule,
     MonitorCheck,
@@ -1362,7 +1363,8 @@ class TestSilentModuleCheck:
 
 class TestExceptionState:
     """P2b (R-1885): only an active exception mutes. One that rests (before or outside its
-    window, its condition unmet or without data) mutes nothing; when an active one ends
+    window, its condition unmet or without data, a value too old counting as none) mutes
+    nothing; when an active one ends
     (its condition lost, ended by a user, past its end) the next evaluation reports what
     it held back, as notified_status stayed where it was."""
 
@@ -1385,6 +1387,9 @@ class TestExceptionState:
             )
         db.flush()
         db.add(MonitorState(check_id="c1", status="critical", notified_status="ok"))
+        # The backup's check is a push check: its agent has just reported.
+        db.add(MonitorState(check_id="svc", status="ok", last_check=_NOW))
+        db.add(MonitorAgentLiveness(server_id="srv-1", last_report_at=_NOW))
         db.add(
             MonitorAlertRule(
                 id="r1", name="r", channel="webhook", channel_config="{}", cooldown_minutes=30
@@ -1446,10 +1451,25 @@ class TestExceptionState:
         }
 
     @pytest.mark.parametrize(
-        "rests", ["condition_no_data", "condition_unmet", "not_started", "outside_window"]
+        "rests",
+        [
+            "condition_no_data",
+            "condition_too_old",
+            "condition_unmet",
+            "not_started",
+            "outside_window",
+        ],
     )
     def test_a_resting_exception_mutes_nothing(self, db, sent, rests):
         if rests == "condition_no_data":
+            self._exception(db, **self._when("critical"))
+        elif rests == "condition_too_old":
+            # The condition holds as last seen, but the agent fell silent 16 minutes ago:
+            # without a fresh value the problem is reported (ADR 0004 §6.4).
+            self._backup(db, "critical")
+            silent = _NOW - timedelta(minutes=16)
+            db.get(MonitorState, "svc").last_check = silent
+            db.get(MonitorAgentLiveness, "srv-1").last_report_at = silent
             self._exception(db, **self._when("critical"))
         elif rests == "condition_unmet":
             self._backup(db, "ok")

@@ -230,7 +230,7 @@ def _described(db: Session, rows: list[MonitorException]) -> list[dict]:
     """What ExceptionOut carries of each row: to_dict with its state (exception_state),
     the present objects it takes in (count_affected) and why it is up for review."""
     now = utcnow_naive()
-    observed = load_observed(db, rows)
+    observed = load_observed(db, rows, now)
     affected = count_affected(db, rows)
     described = []
     for row in rows:

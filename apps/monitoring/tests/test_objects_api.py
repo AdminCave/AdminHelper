@@ -279,6 +279,8 @@ def test_an_object_names_an_active_tag_or_conditional_exception_only(client_db):
                 "cond_value": "ok",
             }
 
+        # c4 ran just now: its condition reads a fresh value.
+        db.add(MonitorState(check_id="c4", status="ok", last_check=utcnow_naive()))
         # Its object is not there: the exception rests and marks nothing.
         _exception(db, "e-rests", "check", check_id="c2", server_id="srv-2", **when("c2", "x"))
         _exception(
