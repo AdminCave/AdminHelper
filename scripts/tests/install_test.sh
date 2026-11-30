@@ -84,7 +84,6 @@ case "$*" in
   # script on the host directory the -v maps to /b, as this user instead of the ids the
   # call names, which it logs with the mode.
   "run --rm --network none -v "*":/b --entrypoint sh "*)
-    [ -z "${AH_TEST_CHMOD_FAIL:-}" ] || exit 125
     [ -z "${AH_TEST_PGDIR_LOG:-}" ] || printf '%s %s\n' "${14}" "${15}" >> "$AH_TEST_PGDIR_LOG"
     exec sh -c "${11}" sh "${6%:/b}" "$(id -u):$(id -g)" "${15}" ;;
   "compose config"*)
@@ -853,6 +852,12 @@ blk_i=$(blk "$REAL_INSTALL"); blk_u=$(blk "$REPO_ROOT/scripts/update.sh")
 { grep -q '^check_env_templates() {' <<<"$blk_u" && grep -q '^# <<< env check$' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
   && ok "install.sh holds the .env check of update.sh byte for byte" \
   || bad "the .env check of install.sh differs from that of update.sh"
+# install.sh prepares backups/pg/ with the script of update.sh
+blk_d() { sed -n "/^PG_DIR_SH='set -eu$/,/{} +'$/p" "$1"; }
+blk_i=$(blk_d "$REAL_INSTALL"); blk_u=$(blk_d "$REPO_ROOT/scripts/update.sh")
+{ grep -q 'chown -h' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
+  && ok "install.sh holds the backups/pg script of update.sh byte for byte" \
+  || bad "the backups/pg script of install.sh differs from that of update.sh"
 blk_p() { sed -n '/^# >>> image pins/,/^# <<< image pins$/p' "$1"; }
 blk_i=$(blk_p "$REAL_INSTALL"); blk_u=$(blk_p "$REPO_ROOT/scripts/update.sh")
 { grep -q '^image_pins() {' <<<"$blk_u" && grep -q '^# <<< image pins$' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \

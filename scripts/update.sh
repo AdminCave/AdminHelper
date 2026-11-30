@@ -108,10 +108,10 @@ mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
 for f in "$b"/*.dump; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     t="$d/${f##*/}"
-    [ -e "$t" ] || [ -L "$t" ] || mv "$f" "$t"
+    [ -e "$t" ] || [ -L "$t" ] || mv -n -T "$f" "$t"
 done
 find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
-find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown "$ids" {} +'
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +'
 pg_dump_dir() {  # create | move
     local img
     img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
@@ -758,7 +758,7 @@ if [ "$REDEPLOY" = 1 ]; then
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
     pg_dump_dir move \
-        || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (ls -la backups/ backups/pg/)"
+        || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
     stack_up || die "stack start or health check failed (docker compose up --wait). Restore: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"
     log "Re-Deploy fertig (Version unveraendert: $(installed_label))."
     exit 0
@@ -926,7 +926,7 @@ if [ "${#OTHERS[@]}" -gt 2 ]; then
 fi
 # backups/pg/ for pg-backup, with the dumps an older one left in backups/ (R-1841).
 pg_dump_dir move \
-    || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (ls -la backups/ backups/pg/)"
+    || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
 # .env as it was, for both rollbacks below: all of it goes back while no container
 # has been touched, only its image pins once containers may have started. Kept in $TMP
 # (0700, removed on exit), not in the snapshot, which both restore in whole.

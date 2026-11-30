@@ -281,10 +281,10 @@ mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
 for f in "$b"/*.dump; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     t="$d/${f##*/}"
-    [ -e "$t" ] || [ -L "$t" ] || mv "$f" "$t"
+    [ -e "$t" ] || [ -L "$t" ] || mv -n -T "$f" "$t"
 done
 find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
-find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown "$ids" {} +'
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +'
 pg_dump_dir() {  # create | move
     local img
     img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
@@ -758,7 +758,7 @@ fetch_repo_into
 # backups/ owner-only before anything writes there, as backup.sh and update.sh create
 # it: a service that mounts it would otherwise have Docker create it as root, 0755.
 ( umask 077; mkdir -p backups ) || die "could not create backups/ in $(pwd)."
-pg_dump_dir create || echo "[install] WARNING: could not prepare backups/pg/ for pg-backup; check it (ls -la backups/), ./scripts/update.sh --redeploy prepares it again" >&2
+pg_dump_dir create || echo "[install] WARNING: could not prepare backups/pg/ for pg-backup; check it (sudo ls -la backups/ backups/pg/), ./scripts/update.sh --redeploy prepares it again" >&2
 
 # --- Stack hoch (enforced per Default) --------------------------------------
 # Pull first so a stale locally-cached :latest (or a pinned tag) is refreshed —

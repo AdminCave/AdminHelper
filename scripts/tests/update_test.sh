@@ -613,6 +613,23 @@ out=$(run_update "$INST" 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
   && [ "$(cat "$INST/backups/pg")" = keep ]; } \
   && ok "backups/pg as a file: warned, the file stays" || bad "pg file: rc=$rc"
+# The pass changes no owner or mode through a link: the chown of the dumps runs with -h,
+# and a dump whose name is taken at the target, a link included, stays where it is (a
+# BusyBox mv onto a directory fails, so the script checks first). A chown in front of the
+# real one logs its arguments.
+INST="$WORK/inst7j"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups/pg" "$WORK/outside-7j" "$WORK/chown7j"
+: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+: > "$INST/backups/adminhelper-2026-01-02_00-00.dump"
+ln -s "$WORK/outside-7j" "$INST/backups/pg/adminhelper-2026-01-02_00-00.dump"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$WORK/chown7j.log" "$(command -v chown)" \
+  > "$WORK/chown7j/chown"; chmod +x "$WORK/chown7j/chown"
+out=$(PATH="$WORK/chown7j:$PATH" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q -- '^-h [0-9]*:[0-9]* .*/pg/adminhelper-2026-01-01_00-00\.dump$' "$WORK/chown7j.log" \
+  && [ "$(grep -c '\.dump' "$WORK/chown7j.log")" = "$(grep -c '^-h .*\.dump' "$WORK/chown7j.log")" ] \
+  && [ -z "$(ls -A "$WORK/outside-7j")" ] && [ -e "$INST/backups/adminhelper-2026-01-02_00-00.dump" ]; } \
+  && ok "the pass over the dumps follows no link (chown -h, the move leaves a link at the target alone)" \
+  || bad "pg pass through links: rc=$rc log=$(tr '\n' ' ' < "$WORK/chown7j.log" 2>/dev/null) $(ls -A "$WORK/outside-7j")"
 # --redeploy prepares backups/pg/ as well: the way back the docs name for it.
 INST="$WORK/inst7i"; make_install 0.34.0 "$SRC_NEW" "$INST"
 mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"

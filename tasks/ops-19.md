@@ -1,5 +1,5 @@
 # ops-19 — Backup-Ordner, Rollback-Restore, Upgrade-Pfad-Test — Task-Ledger
-Status: aktiv · Branch: feature/ops-19 · Review: pro Task
+Status: bereit · Branch: feature/ops-19 · Review: pro Task
 Spec: docs/features/ops-19.md (Roadmap R-1841, R-1846, R-1849, R-1847)
 Heavy: linux-full — docker-compose.yml (pg-backup), install/update/restore; die Ebene all fährt upgrade-path (v0.47.0 → HEAD) und backup-restore auf der VM
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -59,8 +59,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T7 — Härtung des Dump-Ordners aus der Branch-Prüfung (R-1841)  [ ]
+### T7 — Härtung des Dump-Ordners aus der Branch-Prüfung (R-1841)  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/install.sh, scripts/tests/update_test.sh, scripts/tests/install_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @0fb5f1b92 2026-11-30T01:24:06+01:00
+Review: approve (.ah-out/review/ops-19/T7.verdict.json)
 Änderung: Der Durchgang über `backups/pg` folgt keinem Link mehr (chown und Umzug der Dumps). Dazu aus dem Review: Gleichheitstest des Skripts in install.sh und update.sh, toter Stub im install_test entfernt, Hinweis mit `sudo ls`. Test: Aufrufe ohne Link-Folgen, Link am Ziel bleibt unberührt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: keine (keine Verhaltensänderung für Nutzer)
