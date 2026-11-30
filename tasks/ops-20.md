@@ -19,8 +19,10 @@ Komponente: scripts · Dateien: scripts/update.sh, scripts/tests/update_test.sh
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
 Doku: keine (Rollback-Meldung nennt den Pfad selbst)
 
-### T3 — upgrade_path_test: frps auf die Vorversion pinnen (R-1879)  [ ]
+### T3 — upgrade_path_test: frps auf die Vorversion pinnen (R-1879)  [x]
 Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh, scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @2df3a599a 2026-11-30T16:25:27+01:00
+Review: approve (.ah-out/review/ops-20/T3.verdict.json)
 Beweis: v0.47.0 `docker-compose.yml:446` `${FRPS_IMAGE:-ghcr.io/admincave/adminhelper/frps:latest}`, `compose.prev.yml` pinnt frps nicht (reviewer ops-19 T4)
 Änderung: `compose.prev.yml` setzt `frps` auf `$GHCR/frps:$PREV_VER`; `e2e_release_pins_off` zählt `frps` zu unseren Images. Test in `lib_e2e_stack_test.sh`: ein `frps:latest` wird genannt (rot vor dem Fix).
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test

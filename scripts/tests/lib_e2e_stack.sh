@@ -122,15 +122,16 @@ E2E_LOGIN_ERR=""
 e2e_rand() { openssl rand -hex 16; }
 
 # e2e_release_pins_off <ghcr> <version> — reads the JSON of `docker compose config` and
-# prints "<service>=<image>" for each service that runs one of our four images on anything
+# prints "<service>=<image>" for each service that runs one of our five images on anything
 # but <ghcr>/<image>:<version>; a file without one of them is a line too. Empty output:
 # every service of ours is pinned. upgrade_path_test.sh starts the last release this way,
-# and a service left out runs the release file's default, server:latest (db-init, R-1849).
+# and a service left out runs the release file's default, server:latest (db-init, R-1849)
+# or frps:latest (R-1879).
 e2e_release_pins_off() {
     python3 -c '
 import json, re, sys
 ghcr, ver = sys.argv[1], sys.argv[2]
-ours = re.compile(r"(^|/)adminhelper/(server|gateway|ca-issuer|monitoring)([:@]|$)")
+ours = re.compile(r"(^|/)adminhelper/(server|gateway|ca-issuer|monitoring|frps)([:@]|$)")
 seen = 0
 for name, svc in sorted(json.load(sys.stdin)["services"].items()):
     m = ours.search(svc.get("image", ""))

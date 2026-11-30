@@ -945,8 +945,11 @@ G=g/adminhelper
 out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"db-init":{"image":"'$G'/server:latest"},"postgres":{"image":"postgres:18-alpine@sha256:00"}}}'); rc=$?
 [ "$rc" = 0 ] && [ "$out" = "db-init=$G/server:latest" ] \
   && ok "pins: a service of ours on another tag is named, a foreign image is not" || bad "pins: unpinned db-init gave rc=$rc: $out"
-out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"gateway":{"image":"'$G'/gateway:0.47.0"},"ca-issuer":{"image":"'$G'/ca-issuer:0.47.0"},"monitoring":{"image":"'$G'/monitoring:0.47.0"}}}'); rc=$?
-[ "$rc" = 0 ] && [ -z "$out" ] && ok "pins: all four on the release print nothing" || bad "pins: all pinned gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"gateway":{"image":"'$G'/gateway:0.47.0"},"ca-issuer":{"image":"'$G'/ca-issuer:0.47.0"},"monitoring":{"image":"'$G'/monitoring:0.47.0"},"frps":{"image":"'$G'/frps:0.47.0"}}}'); rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ] && ok "pins: all five on the release print nothing" || bad "pins: all pinned gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"frps":{"image":"'$G'/frps:latest"}}}'); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "frps=$G/frps:latest" ] \
+  && ok "pins: frps on another tag is named (R-1879)" || bad "pins: unpinned frps gave rc=$rc: $out"
 out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0@sha256:ab"}}}'); rc=$?
 [ "$rc" = 0 ] && [ "$out" = "server=$G/server:0.47.0@sha256:ab" ] && ok "pins: a digest on top is not the pin either" || bad "pins: digest gave rc=$rc: $out"
 out=$(pins '{"services":{"postgres":{"image":"postgres:18"}}}'); rc=$?

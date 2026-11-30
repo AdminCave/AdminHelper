@@ -153,6 +153,8 @@ services:
     image: $GHCR/ca-issuer:$PREV_VER
   monitoring:
     image: $GHCR/monitoring:$PREV_VER
+  frps:
+    image: $GHCR/frps:$PREV_VER
 volumes:
   test-data:
 YAML
