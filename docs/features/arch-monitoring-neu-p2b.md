@@ -61,10 +61,10 @@ gelöst) laufen über denselben Pfad.
 
 ## Nicht-Ziele
 
-- **Vervollständigung der Wirkungs-Matrix** (T5, offene Frage an Kevin): „nicht prüfen“ mit Dauer oder auf
-  Objekt/Check-Typ/Server/Tag, „nicht bewerten“ auf ganzen Checks/Check-Typen/Servern/Tags, „nicht melden“ auf
-  Objekt oder Regel. Diese Kombinationen bietet der Dialog nicht an, und der Server lehnt sie mit 422 ab, bis Kevin
-  entscheidet.
+- **Vervollständigung der Wirkungs-Matrix** (Kevin 2026-11-30: eigene Zeile R-1903 direkt hinter P2b): „nicht
+  prüfen“ mit Dauer oder auf Objekt/Check-Typ/Server/Tag, „nicht bewerten“ auf ganzen Checks/Check-Typen/Servern/Tags,
+  „nicht melden“ auf Objekt oder Regel. Diese Kombinationen bietet der Dialog in P2b nicht an, und der Server lehnt
+  sie mit 422 ab.
 - „Nur für mich“ mit Fenster, dauerhaft oder auf anderen Geltungen als Server: Der Hub speichert nur Server- und
   Vorfall-Mutes mit Endzeit. Daran ändert P2b nichts (kein Hub-Backend).
 - Ein eigenes Cluster-Modell (ADR §14 Frage 10: Tag als Ersatz).
@@ -179,7 +179,7 @@ Keine neuen. Zeitzonen der Fenster laufen über `zoneinfo` (Server) und `Intl` (
 - **Regel ausnehmen: Regel gar nicht auswerten oder auswerten und das Ergebnis verwerfen.** Gar nicht auswerten ist
   einfacher und spart Werte-Historie. Die Schublade zeigt „ausgenommen“ statt „feuert/ruht“. Empfehlung: gar nicht
   auswerten.
-- **Wirkungs-Matrix ganz oder teilweise in P2b**: siehe T5 und die offene Frage.
+- **Wirkungs-Matrix ganz oder teilweise in P2b**: entschieden, eigene Zeile R-1903 (Offene Fragen, 1).
 
 ## Risiken & Rollback
 
@@ -213,3 +213,5 @@ Keine neuen. Zeitzonen der Fenster laufen über `zoneinfo` (Server) und `Intl` (
    Das sind drei eigene Engine-Pfade, zusammen etwa drei Tasks. **Empfehlung:** eine eigene Zeile direkt hinter
    P2b. So bleibt dieser PR prüfbar, und der Dialog bekommt die neuen Kombinationen später additiv. Alternative:
    in P2b mitnehmen (Ledger wächst auf 14 Tasks).
+
+   **Entschieden (Kevin 2026-11-30):** eigene Zeile R-1903 direkt hinter P2b; T5 ist `[~]`.

@@ -104,7 +104,7 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_repor
 Doku: → T12
 Abhängt von: T3
 
-### T5 — Wirkungs-Matrix vervollständigen (R-1885)  [?] (Wirkungs-Matrix vervollständigen: in P2b oder eigene Zeile?)
+### T5 — Wirkungs-Matrix vervollständigen (R-1885)  [~] (Kevin 2026-11-30: eigene Zeile R-1903 direkt hinter P2b)
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/scheduler.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_exceptions_api.py
 Änderung:
 - „nicht prüfen“ mit Dauer und auf Objekt, Check-Typ (+Tag), Server und Tag: Scheduler und Push-Pfad lassen die
@@ -112,7 +112,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/
 - „nicht bewerten“ auf Check, Check-Typ (+Tag), Server und Tag: Der ganze Check steht grau.
 - „nicht melden“ auf Objekt und Regel.
 - Der Dialog (T8) bekommt die Kombinationen additiv.
-- Nur nach Kevins Entscheidung (Spec, offene Frage 1).
+- Kevin 2026-11-30: nicht in P2b, sondern eigene Zeile R-1903 (Spec, offene Frage 1).
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_agent_report.py
 Doku: → T12
 Abhängt von: T6
@@ -236,3 +236,5 @@ Abhängt von: T11
 - ADR 0004 §10: „nur für mich“ bleibt im Hub gespeichert; die Liste „Ausgeblendet“ führt beides zusammen. Daraus:
   kein Hub-Backend in P2b, nur Server-Mutes mit Endzeit.
 - ADR 0004 §7: Geltung Regel nur mit „nicht bewerten“.
+- Kevin 2026-11-30 (Gate): Wirkungs-Matrix vervollständigen als eigene Zeile R-1903 direkt hinter P2b; T5 `[~]`.
+  Bis dahin lehnt der Server die übrigen Kombinationen mit 422 ab, der Dialog bietet sie nicht an.
