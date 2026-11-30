@@ -9,7 +9,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // state and what is watched, its vital objects as tiles, its open problems, then every object
   // grouped by kind. It shows the objects of the server selected in the overview; the store
   // reloads them with the overview's refresh while the page is mounted.
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Skeleton from '../../ui/Skeleton.svelte';
   import KindGroups from './KindGroups.svelte';
   import Meter from './Meter.svelte';
+  import ObjectDrawer from './ObjectDrawer.svelte';
   import ObjectRow from './ObjectRow.svelte';
   import StatusBar from './StatusBar.svelte';
   import { t } from '$lib/i18n';
@@ -42,7 +43,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     reloadObjects,
     setObjectsChoice,
   } from '$lib/stores/monitorObjects';
-  import { monitoringServers } from '$lib/stores/monitoring';
+  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
 
   interface Props {
     /** The time "seit" counts from; by default the moment the objects came in. */
@@ -88,10 +89,39 @@ SPDX-License-Identifier: GPL-3.0-or-later
     selected = key;
   }
 
+  // The drawer shows the selected object while the server has it.
+  const opened = $derived(selected === null ? undefined : objects.find((o) => o.key === selected));
+  const catalogRules = $derived.by(() => {
+    const check = opened && $monitoring.checks.find((c) => c.id === opened.checkId);
+    return !!check?.moduleId && check.checkType === 'probe';
+  });
+
+  // A row hands only its key to the page; the click tells which element opened the drawer,
+  // so the focus can go back to it.
+  let root: HTMLElement | undefined = $state();
+  let opener: HTMLElement | null = null;
+  function remember(e: MouseEvent): void {
+    const el = (e.target as Element | null)?.closest<HTMLElement>('[data-key]');
+    if (el) opener = el;
+  }
+  $effect(() => {
+    const el = root;
+    if (!el) return;
+    el.addEventListener('click', remember, true);
+    return () => el.removeEventListener('click', remember, true);
+  });
+
+  async function close(): Promise<void> {
+    selected = null;
+    await tick();
+    if (opener?.isConnected) opener.focus();
+    opener = null;
+  }
+
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
 </script>
 
-<div class="page-objects">
+<div class="page-objects" bind:this={root}>
   <header class="head" data-worst={st.loaded && objects.length ? worst : undefined}>
     <div class="title">
       {#if st.loaded && objects.length}
@@ -148,6 +178,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             class="vital"
             data-status={look(v.status)}
             data-vital={v.kind}
+            data-key={v.key}
             style:--i={i}
             class:selected={selected === v.key}
             aria-haspopup="dialog"
@@ -222,6 +253,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </section>
   {/if}
 </div>
+
+{#if opened}
+  {#key opened.key}
+    <ObjectDrawer object={opened} now={clock} {catalogRules} onClose={() => void close()} />
+  {/key}
+{/if}
 
 <style>
   .head {

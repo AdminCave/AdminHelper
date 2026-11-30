@@ -6,11 +6,13 @@
 // the selected server while it is mounted, says who the server is and what is watched, shows
 // the vital objects as tiles and the open problems, and offers the load error with a retry; the
 // stores are replaced, so the page is seen with exactly the state a load leaves behind.
+// T11: a row or a tile opens the drawer of its object, which asks for catalog rules only for a
+// module's probe check, and closing it gives the focus back to what opened it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
-import type { MonitorObject, Server } from '$lib/api/types';
+import type { MonitorCheck, MonitorObject, Server } from '$lib/api/types';
 import type { Writable } from 'svelte/store';
 import {
   monitorObjects,
@@ -18,13 +20,24 @@ import {
   type MonitorObjectsState,
   type ObjectsChoice,
 } from '$lib/stores/monitorObjects';
-import { monitoringServers } from '$lib/stores/monitoring';
+import { monitoring, monitoringServers } from '$lib/stores/monitoring';
 import ServerObjectsPage from './ServerObjectsPage.svelte';
 
 const mocks = vi.hoisted(() => ({
   activate: vi.fn(),
   deactivate: vi.fn(),
   reload: vi.fn(() => Promise.resolve()),
+  history: vi.fn(() => Promise.resolve([])),
+  rules: vi.fn(() =>
+    Promise.resolve({
+      checkId: 'c1',
+      frozen: false,
+      catalog: [],
+      overrides: {},
+      effective: [],
+      conflicts: [],
+    }),
+  ),
 }));
 
 vi.mock('$lib/stores/monitorObjects', async () => {
@@ -49,13 +62,28 @@ vi.mock('$lib/stores/monitorObjects', async () => {
 
 vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
-  return { monitoringServers: writable<Server[]>([]) };
+  return {
+    monitoringServers: writable<Server[]>([]),
+    monitoring: writable<{ checks: MonitorCheck[] }>({ checks: [] }),
+  };
 });
+
+vi.mock('$lib/api/monitoring', () => ({
+  monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
+}));
+vi.mock('$lib/stores/session', () => ({
+  currentSession: () => ({
+    serverUrl: 'https://monitor.example.org',
+    username: 'a',
+    isAdmin: true,
+  }),
+}));
 
 // The mocks above are writables; the page only reads them.
 const state = monitorObjects as unknown as Writable<MonitorObjectsState>;
 const choice = objectsChoice as unknown as Writable<ObjectsChoice>;
 const servers = monitoringServers as unknown as Writable<Server[]>;
+const checks = monitoring as unknown as Writable<{ checks: MonitorCheck[] }>;
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -121,6 +149,9 @@ beforeEach(() => {
   mocks.activate.mockClear();
   mocks.deactivate.mockClear();
   mocks.reload.mockClear();
+  mocks.history.mockClear();
+  mocks.rules.mockClear();
+  checks.set({ checks: [] });
   servers.set([
     {
       id: 's1',
@@ -270,5 +301,68 @@ describe('ServerObjectsPage', () => {
         .querySelector('.list-box .row[data-key="mount:/srv"]')
         ?.classList.contains('selected'),
     ).toBe(false);
+  });
+
+  it('opens the drawer of a row and gives the focus back to the row on Escape', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const row = container.querySelector('.list-box .row[data-key="mount:/srv"]') as HTMLElement;
+    await fireEvent.click(row);
+    const dialog = await screen.findByRole('dialog', { name: '/srv' });
+    expect(document.activeElement).toBe(dialog);
+    expect(mocks.history).toHaveBeenCalledWith(expect.anything(), 'c1', 'mount:/srv');
+    // A check that is not a module's: no rules to ask for.
+    expect(mocks.rules).not.toHaveBeenCalled();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(row);
+    expect(row.classList.contains('selected')).toBe(false);
+  });
+
+  it('opens the drawer of a tile and gives the focus back to it when it closes', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    const cpu = container.querySelector('.vital[data-vital="cpu"]') as HTMLElement;
+    await fireEvent.click(cpu);
+    const dialog = await screen.findByRole('dialog', { name: 'cpu' });
+    await fireEvent.click(within(dialog).getByRole('button', { name: 'Schließen' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(cpu);
+  });
+
+  it('swaps the drawer when another object opens', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    await fireEvent.click(container.querySelector('.vital[data-vital="cpu"]') as HTMLElement);
+    await screen.findByRole('dialog', { name: 'cpu' });
+    await fireEvent.click(
+      container.querySelector('.list-box .row[data-key="mount:/srv"]') as HTMLElement,
+    );
+    await screen.findByRole('dialog', { name: '/srv' });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(mocks.history.mock.calls.map((c) => (c as unknown[])[2])).toEqual(['cpu', 'mount:/srv']);
+  });
+
+  it('asks for the catalog rules of a module probe check', async () => {
+    checks.set({
+      checks: [
+        { id: 'c1', name: 'Agent', checkType: 'probe', moduleId: 'm-linux' } as MonitorCheck,
+      ],
+    });
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    await fireEvent.click(container.querySelector('.vital[data-vital="cpu"]') as HTMLElement);
+    await screen.findByRole('dialog', { name: 'cpu' });
+    await waitFor(() => expect(mocks.rules).toHaveBeenCalledWith(expect.anything(), 'c1'));
+  });
+
+  it('closes the drawer when its object leaves the server', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    await fireEvent.click(container.querySelector('.vital[data-vital="cpu"]') as HTMLElement);
+    await screen.findByRole('dialog', { name: 'cpu' });
+    loaded(OBJECTS.filter((o) => o.key !== 'cpu'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 });

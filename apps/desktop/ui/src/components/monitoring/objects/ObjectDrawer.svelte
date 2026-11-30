@@ -1,0 +1,547 @@
+<!--
+SPDX-FileCopyrightText: 2026 Kevin Stenzel
+
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+<script lang="ts">
+  // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
+  // service knows of it, read only; editing comes with P2b (exceptions) and P2d (rules).
+  // History and rules come by their own requests, each section with its own loading and error
+  // state. The page mounts one drawer per object, so a late answer only has to be dropped
+  // once the drawer is gone.
+  import { onMount, untrack } from 'svelte';
+  import X from '@lucide/svelte/icons/x';
+  import Badge from '../../ui/Badge.svelte';
+  import Button from '../../ui/Button.svelte';
+  import Callout from '../../ui/Callout.svelte';
+  import Dot from '../../ui/Dot.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
+  import MetaList from '../../ui/MetaList.svelte';
+  import Skeleton from '../../ui/Skeleton.svelte';
+  import Meter from './Meter.svelte';
+  import { monitoringApi } from '$lib/api/monitoring';
+  import type {
+    MonitorCheckRule,
+    MonitorCheckRules,
+    MonitorObject,
+    MonitorObjectException,
+    MonitorObjectHistoryEvent,
+    MonitorRuleScalar,
+  } from '$lib/api/types';
+  import type { AuthSession } from '$lib/bridge/types';
+  import { t } from '$lib/i18n';
+  import { formatCheckTime } from '$lib/models/monitoring';
+  import {
+    STATUS_ORDER,
+    attributeLabel,
+    badSinceText,
+    exceptionMark,
+    formatValue,
+    isHidden,
+    kindLabel,
+    metricLabel,
+    sinceText,
+    statusLabel,
+    statusRank,
+    thresholdText,
+  } from '$lib/models/monitorObjects';
+  import { currentSession } from '$lib/stores/session';
+  import { errMsg, isSessionExpired } from '$lib/utils/errors';
+
+  type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
+  const TONE: Record<string, Tone> = {
+    critical: 'danger',
+    warning: 'warning',
+    info: 'info',
+    ok: 'success',
+  };
+
+  const OP_KEY = new Map<string, string>([
+    ['eq', 'monitoring.objects.rule.op.eq'],
+    ['ne', 'monitoring.objects.rule.op.ne'],
+    ['lt', 'monitoring.objects.rule.op.lt'],
+    ['le', 'monitoring.objects.rule.op.le'],
+    ['gt', 'monitoring.objects.rule.op.gt'],
+    ['ge', 'monitoring.objects.rule.op.ge'],
+    ['in', 'monitoring.objects.rule.op.in'],
+    ['max_age', 'monitoring.objects.rule.op.maxAge'],
+    ['delta_gt', 'monitoring.objects.rule.op.deltaGt'],
+    ['drop_pct_gt', 'monitoring.objects.rule.op.dropPctGt'],
+  ]);
+
+  type Origin = 'catalog' | 'changed' | 'off' | 'own';
+  const ORIGIN_KEY: Record<Origin, string> = {
+    catalog: 'monitoring.objects.rule.origin.catalog',
+    changed: 'monitoring.objects.rule.origin.changed',
+    off: 'monitoring.objects.rule.origin.off',
+    own: 'monitoring.objects.rule.origin.own',
+  };
+
+  const SCOPE_KEY = new Map<string, string>([
+    ['object', 'monitoring.objects.drawer.scope.object'],
+    ['check', 'monitoring.objects.drawer.scope.check'],
+    ['check_type', 'monitoring.objects.drawer.scope.checkType'],
+    ['server', 'monitoring.objects.drawer.scope.server'],
+    ['all', 'monitoring.objects.drawer.scope.all'],
+  ]);
+
+  interface Props {
+    object: MonitorObject;
+    now: Date;
+    /** A module's probe check: its rules come from the catalog (GET /checks/{id}/rules). */
+    catalogRules: boolean;
+    onClose: () => void;
+  }
+
+  let { object, now, catalogRules, onClose }: Props = $props();
+
+  const uid = $props.id();
+  let panel: HTMLElement | undefined = $state();
+
+  interface Section<T> {
+    loading: boolean;
+    error: string | null;
+    data: T | null;
+  }
+  const loading = <T,>(): Section<T> => ({ loading: true, error: null, data: null });
+  let history = $state<Section<MonitorObjectHistoryEvent[]>>(loading());
+  let rules = $state<Section<MonitorCheckRules>>(loading());
+  let alive = true;
+
+  async function fill<T>(
+    set: (s: Section<T>) => void,
+    request: (session: AuthSession) => Promise<T>,
+  ): Promise<void> {
+    const session = currentSession();
+    if (!session) return;
+    set(loading());
+    try {
+      const data = await request(session);
+      if (alive) set({ loading: false, error: null, data });
+    } catch (err) {
+      // An expired session sends the app to the login; the section has nothing to say then.
+      if (alive)
+        set({ loading: false, error: isSessionExpired(err) ? null : errMsg(err), data: null });
+    }
+  }
+
+  function loadHistory(): Promise<void> {
+    return fill<MonitorObjectHistoryEvent[]>(
+      (s) => (history = s),
+      (session) => monitoringApi.fetchObjectHistory(session, object.checkId, object.key),
+    );
+  }
+
+  function loadRules(): Promise<void> {
+    return fill<MonitorCheckRules>(
+      (s) => (rules = s),
+      (session) => monitoringApi.fetchCheckRules(session, object.checkId),
+    );
+  }
+
+  onMount(() => {
+    panel?.focus();
+    void loadHistory();
+    return () => {
+      alive = false;
+    };
+  });
+
+  // The checks of the overview may come in after the drawer opened.
+  let rulesAsked = false;
+  $effect(() => {
+    if (!catalogRules || rulesAsked) return;
+    rulesAsked = true;
+    untrack(() => void loadRules());
+  });
+
+  function onKeydown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    e.preventDefault();
+    onClose();
+  }
+
+  const look = (s: string) => STATUS_ORDER[statusRank(s)];
+  const hidden = $derived(isHidden(object));
+  const badSince = $derived(badSinceText($t, object, now));
+  const thresholds = $derived(object.metrics.filter((m) => m.warn !== null || m.crit !== null));
+
+  function scalar(v: MonitorRuleScalar): string {
+    const value = typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
+    return formatValue($t, { value, unit: null });
+  }
+
+  /** "temp > 55, zurück bei 50"; an operator this page does not know as the catalog names it. */
+  function ruleText(r: MonitorCheckRule): string {
+    const value = Array.isArray(r.value) ? r.value.map(scalar).join(', ') : scalar(r.value);
+    const key = OP_KEY.get(r.op);
+    const text = key ? $t(key, { field: r.field, value }) : `${r.field} ${r.op} ${value}`;
+    return typeof r.clear !== 'number'
+      ? text
+      : `${text}, ${$t('monitoring.objects.rule.clear', { value: scalar(r.clear) })}`;
+  }
+
+  const ruleKey = (r: MonitorCheckRule) => r.key ?? `${r.field}.${r.level}`;
+
+  /** The catalog's rules in its order, each as the check rates with it and where that comes
+   *  from; a frozen check has only its own rules. A rule whose level the admin changed keeps
+   *  the key of its catalog rule in `effective` (rule_layer.effective). */
+  function ruleRows(d: MonitorCheckRules): { rule: MonitorCheckRule; origin: Origin }[] {
+    if (d.frozen) return d.effective.map((rule) => ({ rule, origin: 'own' }));
+    const effective = new Map(d.effective.map((r) => [ruleKey(r), r]));
+    return d.catalog.map((c) => {
+      const key = ruleKey(c);
+      const override = d.overrides[key];
+      if (override?.enabled === false) return { rule: c, origin: 'off' };
+      const changed = override !== undefined && Object.keys(override).length > 0;
+      return { rule: effective.get(key) ?? c, origin: changed ? 'changed' : 'catalog' };
+    });
+  }
+
+  function exceptionRows(
+    e: MonitorObjectException,
+  ): { key: string; value: string; mono?: boolean }[] {
+    if (e.source === 'setting')
+      return e.setting ? [{ key: $t('monitoring.objects.drawer.setting'), value: e.setting }] : [];
+    const scope = e.scopeKind ? SCOPE_KEY.get(e.scopeKind) : undefined;
+    return scope
+      ? [{ key: $t('monitoring.objects.drawer.scope'), value: $t(scope), mono: false }]
+      : [];
+  }
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div
+  class="drawer"
+  role="dialog"
+  aria-modal="false"
+  aria-labelledby="{uid}-title"
+  tabindex="-1"
+  bind:this={panel}
+>
+  <header class="head">
+    <div class="title">
+      {#if hidden}
+        <Badge>{$t('monitoring.objects.hidden')}</Badge>
+      {:else}
+        <Badge tone={TONE[look(object.status)] ?? 'neutral'} dot
+          >{statusLabel($t, object.status)}</Badge
+        >
+      {/if}
+      <h2 id="{uid}-title">{object.name}</h2>
+      <IconButton icon={X} size="sm" label={$t('action.close')} onclick={onClose} />
+    </div>
+    <p class="identity">{kindLabel($t, object.kind)} · {object.checkName}</p>
+    <p class="reason">
+      {object.reason}
+      <span class="since"
+        >{sinceText($t, object.since, now)}{#if badSince}{` · ${badSince}`}{/if}</span
+      >
+    </p>
+  </header>
+
+  <section class="metrics" aria-labelledby="{uid}-metrics">
+    <h3 id="{uid}-metrics">{$t('monitoring.objects.drawer.metrics')}</h3>
+    {#if object.metrics.length === 0}
+      <p class="muted">{$t('monitoring.objects.drawer.noMetrics')}</p>
+    {:else}
+      <table class="tbl">
+        <tbody>
+          {#each object.metrics as m (m.key)}
+            <tr data-metric={m.key}>
+              <th scope="row">{metricLabel($t, m.key)}</th>
+              <td class="value">
+                {#if m.status}<Dot
+                    st={look(m.status)}
+                    size={6}
+                    label={statusLabel($t, m.status)}
+                  />{/if}
+                {formatValue($t, m)}
+              </td>
+              <td class="meter"><Meter metric={m} width={96} /></td>
+              <td class="threshold"
+                >{thresholdText($t, m) || $t('monitoring.objects.drawer.noThreshold')}</td
+              >
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </section>
+
+  {#if object.attributes.length > 0}
+    <section class="attributes" aria-labelledby="{uid}-attributes">
+      <h3 id="{uid}-attributes">{$t('monitoring.objects.drawer.attributes')}</h3>
+      <MetaList
+        rows={object.attributes.map((a) => ({
+          key: attributeLabel($t, a.key),
+          value: a.value,
+          mono: false,
+        }))}
+      />
+    </section>
+  {/if}
+
+  <section class="history-block" aria-labelledby="{uid}-history" aria-busy={history.loading}>
+    <h3 id="{uid}-history">{$t('monitoring.objects.drawer.history')}</h3>
+    {#if history.loading}
+      <Skeleton height={18} count={3} gap={6} />
+    {:else if history.error}
+      <Callout tone="danger">
+        {$t('monitoring.objects.drawer.historyError', { message: history.error })}
+        {#snippet action()}
+          <Button size="sm" variant="secondary" onclick={() => void loadHistory()}
+            >{$t('action.retry')}</Button
+          >
+        {/snippet}
+      </Callout>
+    {:else if history.data && history.data.length === 0}
+      <p class="muted">{$t('monitoring.objects.drawer.noHistory')}</p>
+    {:else if history.data}
+      <ol class="history">
+        {#each history.data as e, i (i)}
+          <li data-status={look(e.newStatus)}>
+            <Dot st={look(e.newStatus)} size={8} />
+            <time datetime={e.at}>{formatCheckTime(e.at)}</time>
+            <span class="change"
+              >{statusLabel($t, e.oldStatus)} → {statusLabel($t, e.newStatus)}</span
+            >
+          </li>
+        {/each}
+      </ol>
+    {/if}
+  </section>
+
+  <section class="rules" aria-labelledby="{uid}-rules" aria-busy={catalogRules && rules.loading}>
+    <h3 id="{uid}-rules">{$t('monitoring.objects.drawer.rules')}</h3>
+    {#if !catalogRules}
+      {#if thresholds.length === 0}
+        <p class="muted">{$t('monitoring.objects.drawer.noThresholds')}</p>
+      {:else}
+        <p class="note">{$t('monitoring.objects.drawer.builtin')}</p>
+        <table class="tbl">
+          <tbody>
+            {#each thresholds as m (m.key)}
+              <tr data-metric={m.key}>
+                <th scope="row">{metricLabel($t, m.key)}</th>
+                <td>{thresholdText($t, m)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    {:else if rules.loading}
+      <Skeleton height={18} count={3} gap={6} />
+    {:else if rules.error}
+      <Callout tone="danger">
+        {$t('monitoring.objects.drawer.rulesError', { message: rules.error })}
+        {#snippet action()}
+          <Button size="sm" variant="secondary" onclick={() => void loadRules()}
+            >{$t('action.retry')}</Button
+          >
+        {/snippet}
+      </Callout>
+    {:else if rules.data}
+      {@const rows = ruleRows(rules.data)}
+      {#if rules.data.frozen}
+        <p class="note">{$t('monitoring.objects.drawer.rulesFrozen')}</p>
+      {/if}
+      {#if rows.length === 0}
+        <p class="muted">{$t('monitoring.objects.drawer.noRules')}</p>
+      {:else}
+        <table class="tbl">
+          <tbody>
+            {#each rows as r, i (i)}
+              <tr class:off={r.origin === 'off'} data-origin={r.origin}>
+                <td class="mono">{ruleText(r.rule)}</td>
+                <td class="level">
+                  <Dot st={look(r.rule.level)} size={6} />
+                  {statusLabel($t, r.rule.level)}
+                </td>
+                <td class="origin">{$t(ORIGIN_KEY[r.origin])}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+    {/if}
+  </section>
+
+  <section class="exception" aria-labelledby="{uid}-exception">
+    <h3 id="{uid}-exception">{$t('monitoring.objects.drawer.exception')}</h3>
+    {#if object.exception}
+      <p class="mark">{exceptionMark($t, object.exception)}</p>
+      <MetaList rows={exceptionRows(object.exception)} />
+      {#if object.exception.unstable}
+        <p class="note">{$t('monitoring.objects.drawer.unstable')}</p>
+      {/if}
+    {:else}
+      <p class="muted">{$t('monitoring.objects.drawer.noException')}</p>
+    {/if}
+  </section>
+
+  <section class="raw" aria-labelledby="{uid}-raw">
+    <h3 id="{uid}-raw">{$t('monitoring.objects.drawer.raw')}</h3>
+    <MetaList
+      rows={[
+        { key: $t('monitoring.objects.drawer.key'), value: object.key },
+        {
+          key: $t('monitoring.objects.drawer.check'),
+          value: `${object.checkName} (${object.checkId})`,
+        },
+        {
+          key: $t('monitoring.objects.drawer.lastCheck'),
+          value: formatCheckTime(object.lastCheck),
+          mono: false,
+        },
+      ]}
+    />
+  </section>
+</div>
+
+<style>
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: min(520px, 100vw);
+    overflow-y: auto;
+    padding: var(--space-5);
+    border-left: 1px solid var(--border);
+    background: var(--surface-raised);
+    box-shadow: var(--shadow-lg);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-5);
+    /* Above the page, below the dialogs (50). */
+    z-index: 40;
+    animation: drawer-in 320ms var(--ease-out);
+  }
+  .drawer:focus {
+    outline: none;
+  }
+  @keyframes drawer-in {
+    from {
+      opacity: 0.4;
+      transform: translateX(48px);
+    }
+  }
+  .title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--text-lg);
+    color: var(--text-strong);
+  }
+  h3 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .head p {
+    margin: var(--space-1) 0 0;
+  }
+  .identity,
+  .since,
+  .muted {
+    color: var(--text-subtle);
+  }
+  .identity {
+    font-size: var(--text-sm);
+  }
+  .reason {
+    color: var(--text);
+  }
+  .muted,
+  .note,
+  .mark {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+  .note {
+    margin-bottom: var(--space-2);
+    color: var(--text-muted);
+  }
+  .mark {
+    margin-bottom: var(--space-2);
+    color: var(--text);
+  }
+  .tbl {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--text-sm);
+  }
+  .tbl th,
+  .tbl td {
+    padding: var(--space-1) var(--space-2) var(--space-1) 0;
+    border-bottom: 1px solid var(--border-faint);
+    text-align: left;
+    vertical-align: middle;
+  }
+  .tbl th {
+    font-weight: 500;
+    color: var(--text-muted);
+  }
+  .value {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .threshold,
+  .origin {
+    color: var(--text-subtle);
+  }
+  .level {
+    white-space: nowrap;
+  }
+  .tbl tr.off td {
+    color: var(--text-subtle);
+    text-decoration: line-through;
+  }
+  .mono {
+    font-family: var(--font-mono);
+    overflow-wrap: anywhere;
+  }
+  .history {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .history li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .history time {
+    color: var(--text-subtle);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Phone: the drawer takes the screen, the metric bar gives way to the numbers. */
+  @media (max-width: 760px) {
+    .drawer {
+      padding: var(--space-4);
+      gap: var(--space-4);
+    }
+    .meter {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .drawer {
+      animation: none;
+    }
+  }
+</style>

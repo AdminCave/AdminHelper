@@ -226,8 +226,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T14
 Abhängt von: T9
 
-### T11 — Desktop: Schublade, nur lesend (R-1560)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T11 — Desktop: Schublade, nur lesend (R-1560)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a5ccb0e47 2026-11-30T13:48:38+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T11.verdict.json)
 Änderung:
 - `ObjectDrawer` (SPDX), nach `ObjectDrawer.svelte` des Mockups. Abschnitte:
   - Identität und Attribute;
@@ -368,3 +370,11 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   Seite wird für sie nicht gezeigt, das regelt T12. Gruppen sind native `<details>`; ihr Zustand und „Alle
   aufklappen“ gelten für den Server, auf dem sie gesetzt wurden (`{#key}` beim Serverwechsel). Die Auswahl hält die
   Seite, damit T11 die Schublade daran hängt; eine Kachel wählt wie eine Zeile.
+- T11 2026-11-30: Die Schublade ist nicht modal (`aria-modal="false"`): die Seite bleibt bedienbar, eine andere Zeile
+  tauscht die Schublade (`{#key}` je Objekt, frischer Verlauf), z-index 40 unter den Dialogen (50). Den Fokus gibt die
+  Seite an das Element zurück, dessen Klick sie geöffnet hat (Klick-Capture auf `[data-key]`; Kacheln tragen jetzt
+  `data-key`), denn die Zeile meldet nur ihren Schlüssel. Ob Katalog-Regeln geladen werden, entscheidet die Seite aus
+  `$monitoring.checks` (`moduleId` und `checkType` `probe`, wie die Route); kommen die Checks erst später, lädt die
+  Schublade die Regeln dann nach. Regeln stehen in Katalog-Reihenfolge mit Herkunft Katalog, geändert (Override mit
+  Teilen) oder abgeschaltet (`enabled` false, durchgestrichen); ein eingefrorener Check zeigt `effective` als „eigene“.
+  Konflikte zeigt erst P2d. Verschwindet das Objekt beim Aktualisieren, schließt die Schublade.
