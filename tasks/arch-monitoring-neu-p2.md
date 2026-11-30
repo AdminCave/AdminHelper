@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2 — Task-Ledger
-Status: geplant · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2.md (Roadmap R-1560)
 Heavy: linux-full — Monitoring-Migration (`monitor_states.object_values`), erweiterte Monitoring-API hinter dem Server-Proxy und eine neue Desktop-Journey; dazu vor dem Merge die Live-Spec auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T13); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
