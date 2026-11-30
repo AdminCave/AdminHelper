@@ -866,6 +866,69 @@ def test_the_pr_ci_signs_in_the_same_image_under_the_same_flags():
     ) in sign
 
 
+def _image_install(tmp_path: Path, failing_updates: int) -> tuple[subprocess.CompletedProcess, str]:
+    """The RUN of signing-tools.Dockerfile under stubs: apt-get update fails its first
+    failing_updates calls, as with an unreachable archive; sleep and rm only log."""
+    lines = _SIGNING_TOOLS.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("RUN "))
+    run = []
+    for line in lines[start:]:
+        run.append(line.removesuffix("\\"))
+        if not line.endswith("\\"):
+            break
+    # Docker joins the continued lines into one shell line.
+    script = " ".join(run).removeprefix("RUN ")
+    bin_dir, log = tmp_path / "bin", tmp_path / "calls.log"
+    bin_dir.mkdir(parents=True)
+    stubs = {
+        "apt-get": (
+            'echo "apt-get $*" >> "$LOG"\n'
+            'case " $* " in *" update "*)\n'
+            '  n=$(($(cat "$COUNT" 2>/dev/null || echo 0) + 1)); echo "$n" > "$COUNT"\n'
+            '  [ "$n" -gt "$FAILING" ] || exit 100 ;;\n'
+            "esac\n"
+        ),
+        "sleep": 'echo "sleep $*" >> "$LOG"\n',
+        "rm": 'echo "rm $*" >> "$LOG"\n',
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    done = subprocess.run(
+        # -f: the rm stub logs the glob instead of the host's apt lists.
+        ["sh", "-f", "-c", script],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "LOG": str(log),
+            "COUNT": str(tmp_path / "count"),
+            "FAILING": str(failing_updates),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done, log.read_text(encoding="utf-8") if log.exists() else ""
+
+
+def test_the_signing_tools_image_retries_the_whole_apt_run_after_an_outage(tmp_path):
+    """An unreachable archive left apt-get update with warnings and exit 0, and install found no
+    package (R-1891): update must fail on a missing index, and update plus install run again."""
+    done, calls = _image_install(tmp_path / "flaky", failing_updates=2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    updates = [c for c in calls.splitlines() if c.startswith("apt-get") and " update" in c]
+    installs = [c for c in calls.splitlines() if c.startswith("apt-get") and " install " in c]
+    assert len(updates) == 3 and len(installs) == 1, calls
+    assert all("--error-on=any" in c for c in updates), calls
+    sleeps = [c for c in calls.splitlines() if c.startswith("sleep")]
+    assert len(sleeps) == 2, calls
+    assert calls.rstrip().splitlines()[-1] == "rm -rf /var/lib/apt/lists/*", calls
+
+    done, calls = _image_install(tmp_path / "down", failing_updates=99)
+    assert done.returncode != 0, calls
+    assert sum(1 for c in calls.splitlines() if " update" in c) == 4, calls
+    assert " install " not in calls, calls
+
+
 def test_every_workflow_is_seen():
     assert {p.name for p in _WORKFLOWS} >= {
         "ci.yml",

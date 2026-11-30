@@ -9,7 +9,8 @@
 # Runs natively when all tools are present (dpkg-dev, apt-utils, createrepo-c,
 # rpm, gnupg). createrepo_c ships only on rpm distros / Debian universe, so when
 # it is missing the test re-execs itself inside an ubuntu container that installs
-# the toolchain — identical to what release.yml does in CI. Set AH_REPO_TEST_NATIVE=1
+# the toolchain. ci.yml runs it natively in the signing tools image the release signs
+# in (scripts/release/signing-tools.Dockerfile). Set AH_REPO_TEST_NATIVE=1
 # to force the native path (used by the container re-exec to avoid a loop).
 set -euo pipefail
 
