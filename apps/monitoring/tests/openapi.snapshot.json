@@ -2677,6 +2677,13 @@
       },
       "MonitorObjectOut": {
         "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectAttributeOut"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
           "badSince": {
             "anyOf": [
               {
@@ -2736,6 +2743,13 @@
             ],
             "title": "Lastcheck"
           },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ObjectMetricOut"
+            },
+            "title": "Metrics",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -2782,7 +2796,9 @@
           "stable",
           "goneAt",
           "lastCheck",
-          "exception"
+          "exception",
+          "metrics",
+          "attributes"
         ],
         "title": "MonitorObjectOut",
         "type": "object"
@@ -2869,6 +2885,24 @@
         "title": "MonitorStateOut",
         "type": "object"
       },
+      "ObjectAttributeOut": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "ObjectAttributeOut",
+        "type": "object"
+      },
       "ObjectExceptionOut": {
         "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind\nobject, R-1637); else the narrowest exception in force over its check (source\nexception, its id, scope kind, effect and reason). The fields of the other source are\nnull. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
         "properties": {
@@ -2946,6 +2980,125 @@
           "unstable"
         ],
         "title": "ObjectExceptionOut",
+        "type": "object"
+      },
+      "ObjectHistoryOut": {
+        "description": "A status change of an object, from the status log (R-1560).",
+        "properties": {
+          "at": {
+            "title": "At",
+            "type": "string"
+          },
+          "newStatus": {
+            "title": "Newstatus",
+            "type": "string"
+          },
+          "oldStatus": {
+            "title": "Oldstatus",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "oldStatus",
+          "newStatus"
+        ],
+        "title": "ObjectHistoryOut",
+        "type": "object"
+      },
+      "ObjectMetricOut": {
+        "description": "A metric the last result of the object's check named for it (R-1560): shown, not\nrated; status is what the checker rated it, if it did. below: warn and crit are lower\nbounds.",
+        "properties": {
+          "below": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Below"
+          },
+          "crit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crit"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Value"
+          },
+          "warn": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warn"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "unit",
+          "warn",
+          "crit",
+          "below",
+          "status"
+        ],
+        "title": "ObjectMetricOut",
         "type": "object"
       },
       "PlanCredentialOut": {
@@ -6077,7 +6230,7 @@
     },
     "/objects": {
       "get": {
-        "description": "The objects of the checks, worst first, then by name, the ones a setting or an\nexception excludes last; gone ones only on request. The objects of a check a skip keeps\nfrom running show not collected and come last. Each names the setting or exception\nthat keeps it out.",
+        "description": "The objects of the checks, worst first, then by name, the ones a setting or an\nexception excludes last; gone ones only on request. The objects of a check a skip keeps\nfrom running show not collected and come last. Each names the setting or exception\nthat keeps it out, and the metrics and attributes the last result of its check named\nfor it (R-1560).",
         "operationId": "list_objects_objects_get",
         "parameters": [
           {
@@ -6196,6 +6349,71 @@
           }
         },
         "summary": "List Objects"
+      }
+    },
+    "/objects/history": {
+      "get": {
+        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know.",
+        "operationId": "object_history_objects_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "check_id",
+            "required": true,
+            "schema": {
+              "title": "Check Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "maximum": 90,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ObjectHistoryOut"
+                  },
+                  "title": "Response Object History Objects History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Object History"
       }
     },
     "/servers/{server_id}/cleanup": {

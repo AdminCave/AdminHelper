@@ -65,8 +65,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_stat
 Doku: → T14
 Abhängt von: T1
 
-### T3 — Objekt-API: Kennzahlen, Attribute und Verlauf je Objekt (R-1560)  [ ]
+### T3 — Objekt-API: Kennzahlen, Attribute und Verlauf je Objekt (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_response_shapes.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @dc663e3e9 2026-11-30T11:57:06+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T3.verdict.json)
 Änderung:
 - `GET /objects` liest `MonitorState.object_values` in der bestehenden Abfrage mit, einmal je Check der Seite. Jeder
   Eintrag bekommt `metrics` und `attributes`, leere Listen ohne Werte. Unlesbares JSON gibt leere Listen, keinen 500.
@@ -295,3 +297,7 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   ihm), ein ungültiges optionales Feld (`unit`, `warn`, `crit`, `below`, `status`) fällt allein weg, die Kennzahl
   bleibt. Ganzzahlen nur bis 2^53 (JavaScript zeigt größere nicht genau), `bool` ist keine Zahl, leere Textwerte fallen
   weg.
+- T3 2026-11-30: `GET /objects` lässt die Werte weg, solange ein Skip den Check anhält: das Objekt zeigt dann „nicht
+  erhoben“, Werte des eingefrorenen Ergebnisses passten nicht dazu (wie Status und Grund, ADR 0004 §12.2). Eine
+  Kennzahl trägt alle sieben Felder, ein ungesetztes als `null` (ein fester Typ im Desktop). Der Verlauf nimmt jede
+  Zeile des Objekts unabhängig von `origin`; bei gleicher Zeit kommt die zuletzt geschriebene zuerst (`id`).
