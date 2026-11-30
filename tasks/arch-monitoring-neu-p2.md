@@ -186,8 +186,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: → T14
 Abhängt von: T7
 
-### T9 — Desktop: Bausteine Kennzahl-Balken, Objektzeile, Statusbalken (R-1560)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/Meter.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/StatusBar.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/Meter.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T9 — Desktop: Bausteine Kennzahl-Balken, Objektzeile, Statusbalken (R-1560)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/Meter.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/StatusBar.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/Meter.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/objects/StatusBar.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @b4580a4ba 2026-11-30T13:08:09+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T9.verdict.json)
 Änderung:
 - Drei Komponenten (SPDX), portiert aus `Meter.svelte`, `ObjectRow.svelte` und `views/StatusBar.svelte` des
   Mockups, auf API-Typen und i18n:
@@ -198,7 +200,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/obj
   (`tokens.test.ts`).
 - Schlüssel DE und EN.
 - Tests: Marken und Richtung, Text des Schwellen-Kontexts, Ausnahme-Marke, Tastatur.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectRow.test.ts src/components/monitoring/objects/Meter.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectRow.test.ts src/components/monitoring/objects/Meter.test.ts src/components/monitoring/objects/StatusBar.test.ts src/lib/models/monitorObjects.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T14
 Abhängt von: T8
 
@@ -352,3 +354,10 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   Server-Schlüssel, solange kein Wörterbucheintrag besteht (die Einträge zieht T9 nach). Der Store lädt erst nach
   dem ersten Status-Load der Übersicht und dann bei jeder neuen `checks`-Identität oder Serverwahl; die Sortierung
   der Serverliste selbst baut T12 (`groupChecksByServerWithSummary`).
+- T9 2026-11-30: Skala, „seit“ und Ausnahme-Marke sind reine Funktionen im Modell (`meterOf`, `sinceText`,
+  `badSinceText`, `exceptionMark`), damit Zeile und Schublade (T11) dieselben Texte zeigen; deshalb nimmt T9 das Modell,
+  seinen Test und einen eigenen Test des Statusbalkens in `Dateien:` und `Verify:` auf. Eine Prozent-Kennzahl läuft bis
+  100, jede andere bis 125 % des größten Werts aus Wert und Marken (Mockup); die getönte Zone zeigt die schlechte
+  Seite, bei `below` links. Die Zeile ist ein `<button>` (Tab, Enter, Leertaste); ein unbekannter Status sieht aus
+  wie der, als der er rangiert. Die Objektart `mount` heißt „Mount“, weil „Dateisystem“ schon das Attribut `fstype`
+  beschriftet.

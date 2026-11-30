@@ -7,7 +7,12 @@
 // a value: the status is the server's. The translator comes from the caller (`$t`), so a
 // language switch re-renders.
 
-import type { MonitorObject, MonitorObjectMetric, MonitorObjectStatus } from '$lib/api/types';
+import type {
+  MonitorObject,
+  MonitorObjectException,
+  MonitorObjectMetric,
+  MonitorObjectStatus,
+} from '$lib/api/types';
 import { currentLocale, type TranslateFn } from '$lib/i18n';
 
 export type ObjectOrder = 'state' | 'name';
@@ -309,4 +314,76 @@ export function metricText(t: TranslateFn, m: MonitorObjectMetric): string {
   const value = formatValue(t, m);
   const threshold = thresholdText(t, m);
   return threshold ? `${value} (${threshold})` : value;
+}
+
+export interface MeterScale {
+  /** Percent of the bar: the value, and where warning and critical start. */
+  fill: number;
+  warn: number | null;
+  crit: number | null;
+  /** The bad side of the bar: from the nearer limit to the end, or for a lower bound from the
+   *  start to the higher limit. */
+  zone: { from: number; to: number };
+}
+
+/** Where a numeric metric sits against its threshold; null for a value a bar cannot show. A
+ *  percentage runs to 100, anything else a quarter past the largest of value and limits. */
+export function meterOf(m: MonitorObjectMetric): MeterScale | null {
+  if (typeof m.value !== 'number' || (m.warn === null && m.crit === null)) return null;
+  const max = m.unit === '%' ? 100 : Math.max(m.value, m.warn ?? 0, m.crit ?? 0) * 1.25;
+  if (!(max > 0)) return null;
+  const at = (v: number) => Math.min(100, Math.max(0, (v / max) * 100));
+  const warn = m.warn === null ? null : at(m.warn);
+  const crit = m.crit === null ? null : at(m.crit);
+  const limits = [warn, crit].filter((v): v is number => v !== null);
+  const zone = m.below
+    ? { from: 0, to: Math.max(...limits) }
+    : { from: Math.min(...limits), to: 100 };
+  return { fill: at(m.value), warn, crit, zone };
+}
+
+const MINUTE = 60_000;
+
+/** "seit 3 h", "seit 2 Tagen", after 30 days the date; empty for a value that is no date. */
+export function sinceText(t: TranslateFn, iso: string, now: Date): string {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return '';
+  const diff = now.getTime() - at.getTime();
+  if (diff < MINUTE) return t('monitoring.objects.since.justNow');
+  if (diff < 60 * MINUTE)
+    return t('monitoring.objects.since.minutes', { count: Math.floor(diff / MINUTE) });
+  if (diff < 24 * 60 * MINUTE)
+    return t('monitoring.objects.since.hours', { count: Math.floor(diff / (60 * MINUTE)) });
+  const days = Math.floor(diff / (24 * 60 * MINUTE));
+  if (days === 1) return t('monitoring.objects.since.day');
+  if (days < 30) return t('monitoring.objects.since.days', { count: days });
+  return t('monitoring.objects.since.date', { date: at.toLocaleDateString(currentLocale()) });
+}
+
+/** "nicht ok seit 3 Tagen" when the object turned bad before its last status change. */
+export function badSinceText(
+  t: TranslateFn,
+  o: Pick<MonitorObject, 'since' | 'badSince'>,
+  now: Date,
+): string {
+  if (!o.badSince || o.badSince === o.since) return '';
+  return t('monitoring.objects.badSince', { since: sinceText(t, o.badSince, now) });
+}
+
+const EFFECT_KEY = new Map<string, string>([
+  ['skip', 'monitoring.objects.effect.skip'],
+  ['no_rating', 'monitoring.objects.effect.noRating'],
+  ['no_notify', 'monitoring.objects.effect.noNotify'],
+]);
+
+/** "Ausnahme: nicht bewerten · Wartung bis Freitag"; a check setting says so. */
+export function exceptionMark(t: TranslateFn, e: MonitorObjectException): string {
+  const effect = label(t, EFFECT_KEY.get(e.effect), e.effect);
+  const mark = t(
+    e.source === 'setting'
+      ? 'monitoring.objects.exception.setting'
+      : 'monitoring.objects.exception.mark',
+    { effect },
+  );
+  return e.reason ? `${mark} · ${e.reason}` : mark;
 }

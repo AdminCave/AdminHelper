@@ -14,15 +14,19 @@ import {
   KIND_ORDER,
   STATUS_ORDER,
   attributeLabel,
+  badSinceText,
   coverage,
+  exceptionMark,
   formatValue,
   groupObjects,
   isHidden,
   isProblem,
   kindLabel,
+  meterOf,
   metricLabel,
   metricText,
   problems,
+  sinceText,
   sortObjects,
   statusCounts,
   statusLabel,
@@ -90,6 +94,16 @@ const DICT: Record<string, string> = {
   'monitoring.objects.threshold.warnBelow': 'Warnung unter {value}',
   'monitoring.objects.threshold.crit': 'kritisch ab {value}',
   'monitoring.objects.threshold.critBelow': 'kritisch unter {value}',
+  'monitoring.objects.since.justNow': 'seit gerade eben',
+  'monitoring.objects.since.minutes': 'seit {count} min',
+  'monitoring.objects.since.hours': 'seit {count} h',
+  'monitoring.objects.since.day': 'seit 1 Tag',
+  'monitoring.objects.since.days': 'seit {count} Tagen',
+  'monitoring.objects.since.date': 'seit {date}',
+  'monitoring.objects.badSince': 'nicht ok {since}',
+  'monitoring.objects.effect.noRating': 'prüfen, nicht bewerten',
+  'monitoring.objects.exception.mark': 'Ausnahme: {effect}',
+  'monitoring.objects.exception.setting': 'Einstellung des Checks: {effect}',
 };
 
 // A dictionary with only some entries: a missing one comes back as its key, as translate does.
@@ -350,5 +364,108 @@ describe('values', () => {
     );
     expect(metricText(t, metric({}))).toBe('41 °C');
     expect(metricText(t, metric({ warn: 0, crit: null }))).toBe('41 °C (Warnung ab 0)');
+  });
+});
+
+describe('meterOf', () => {
+  it('runs a percentage to 100, the limits where they are', () => {
+    expect(meterOf(metric({ value: 72, unit: '%', warn: 80, crit: 90 }))).toEqual({
+      fill: 72,
+      warn: 80,
+      crit: 90,
+      zone: { from: 80, to: 100 },
+    });
+  });
+
+  it('runs anything else a quarter past the largest of value and limits', () => {
+    // 60 °C critical: the bar ends at 75.
+    const s = meterOf(metric({ value: 41, warn: 55, crit: 60 }));
+    expect(s?.fill).toBeCloseTo((41 / 75) * 100);
+    expect(s?.warn).toBeCloseTo((55 / 75) * 100);
+    expect(s?.crit).toBeCloseTo(80);
+    expect(s?.zone.from).toBeCloseTo((55 / 75) * 100);
+    expect(s?.zone.to).toBe(100);
+    // A value past the limits stretches the bar, and stays inside it.
+    expect(meterOf(metric({ value: 90, warn: 55, crit: 60 }))?.fill).toBeCloseTo(80);
+  });
+
+  it('puts the bad side left of the higher limit for a lower bound', () => {
+    // 8 GB free, warning under 20, critical under 10: the bar ends at 25.
+    expect(meterOf(metric({ value: 8, unit: 'GB', warn: 20, crit: 10, below: true }))).toEqual({
+      fill: 32,
+      warn: 80,
+      crit: 40,
+      zone: { from: 0, to: 80 },
+    });
+    expect(meterOf(metric({ value: 3, unit: null, crit: 5, below: true }))).toEqual({
+      fill: 48,
+      warn: null,
+      crit: 80,
+      zone: { from: 0, to: 80 },
+    });
+  });
+
+  it('keeps the fill inside the bar', () => {
+    expect(meterOf(metric({ value: 130, unit: '%', warn: 80, crit: 90 }))?.fill).toBe(100);
+    expect(meterOf(metric({ value: -4, unit: '%', warn: 80, crit: null }))?.fill).toBe(0);
+  });
+
+  it('has no bar without a threshold, for a word, or on an empty scale', () => {
+    expect(meterOf(metric({}))).toBeNull();
+    expect(meterOf(metric({ value: 'yes', unit: null, warn: 1, crit: null }))).toBeNull();
+    expect(meterOf(metric({ value: 0, unit: null, warn: 0, crit: 0 }))).toBeNull();
+  });
+});
+
+describe('since', () => {
+  const now = new Date('2026-11-30T12:00:00Z');
+  const ago = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  const MIN = 60_000;
+
+  it('words the age in steps, after 30 days the date', () => {
+    expect(sinceText(t, ago(30_000), now)).toBe('seit gerade eben');
+    expect(sinceText(t, ago(MIN), now)).toBe('seit 1 min');
+    expect(sinceText(t, ago(59 * MIN), now)).toBe('seit 59 min');
+    expect(sinceText(t, ago(60 * MIN), now)).toBe('seit 1 h');
+    expect(sinceText(t, ago(23 * 60 * MIN + 59 * MIN), now)).toBe('seit 23 h');
+    expect(sinceText(t, ago(24 * 60 * MIN), now)).toBe('seit 1 Tag');
+    expect(sinceText(t, ago(29 * 24 * 60 * MIN), now)).toBe('seit 29 Tagen');
+    expect(sinceText(t, '2026-10-01T12:00:00Z', now)).toBe('seit 1.10.2026');
+  });
+
+  it('is empty for a value that is no date', () => {
+    expect(sinceText(t, 'gestern', now)).toBe('');
+  });
+
+  it('names the turn to bad only when it came before the last change', () => {
+    const since = ago(2 * 60 * MIN);
+    expect(badSinceText(t, { since, badSince: ago(3 * 24 * 60 * MIN) }, now)).toBe(
+      'nicht ok seit 3 Tagen',
+    );
+    expect(badSinceText(t, { since, badSince: since }, now)).toBe('');
+    expect(badSinceText(t, { since, badSince: null }, now)).toBe('');
+  });
+});
+
+describe('exceptionMark', () => {
+  it('names the effect and the reason of an exception', () => {
+    expect(exceptionMark(t, exc('no_rating'))).toBe('Ausnahme: prüfen, nicht bewerten');
+    expect(exceptionMark(t, { ...exc('no_rating'), reason: 'Wartung' })).toBe(
+      'Ausnahme: prüfen, nicht bewerten · Wartung',
+    );
+  });
+
+  it('says a setting of the check, and an unknown effect as sent', () => {
+    const setting: MonitorObjectException = {
+      ...exc('skip'),
+      source: 'setting',
+      id: null,
+      scopeKind: null,
+      setting: 'exclude_fs',
+    };
+    expect(exceptionMark(t, setting)).toBe('Einstellung des Checks: skip');
+    expect(exceptionMark(t, exc('pause' as MonitorObjectException['effect']))).toBe(
+      'Ausnahme: pause',
+    );
   });
 });
