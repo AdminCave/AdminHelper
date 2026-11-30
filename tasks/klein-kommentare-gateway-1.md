@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-kommentare-gateway-1 — Task-Ledger
-Status: geplant · Branch: feature/klein-kommentare-gateway-1 · Review: am Ende
+Status: aktiv · Branch: feature/klein-kommentare-gateway-1 · Review: am Ende
 Spec: docs/features/klein-kommentare-gateway-1.md (Roadmap R-1880)
 Heavy: none — nur Kommentare, keine Direktive ändert sich
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
