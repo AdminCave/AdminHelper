@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-29 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-29 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-29 · Review: am Ende
 Spec: docs/features/klein-nachlese-29.md (Roadmap R-1884, R-1890)
 Heavy: none — nur Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
