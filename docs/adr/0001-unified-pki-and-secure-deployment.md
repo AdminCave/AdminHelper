@@ -77,7 +77,7 @@ Client-Identität trägt — als Fundament für mTLS-Pflicht über alle Zugänge
 
 | # | Entscheidung | Begründung |
 |---|---|---|
-| D1 | **Eigene interne PKI**: Root → gescopte Intermediates (`tunnel`, `access`, `internal`) | Blast-Radius eindämmen: Kompromittierung eines Intermediate rotiert nur dessen Scope, Root bleibt unberührt |
+| D1 | **Eigene interne PKI**: Root → gescopte Intermediates (`tunnel`, `access`, `internal`) | Blast-Radius eindämmen: Serverseitig folgt das Vertrauen dem Scope, ein Leck eines Intermediate rotiert dort nur dessen Scope. Agent, Desktop, apt und Browser verankern an der Root: ganz geschlossen ist ein Leck erst mit der Root-Erneuerung (§3.3, Intermediate-Anker R-1055 verworfen) |
 | D2 | **CA + TOFU kombiniert**: Clients **pinnen die CA** und validieren alle Leaves dagegen | Vereint Pinning-Härte (nur *diese* CA, selbst eine unterwanderte Public-CA prallt ab) mit freier Leaf-Rotation |
 | D3 | **mTLS-Pflicht auf der Datenebene `:443` — für ALLE, inkl. Browser** | Handshake-Tor: Scanner/Brute-Force/Probing prallen ab, bevor App-Code läuft; Geräte-Cert als zweiter Faktor neben Passwort/JWT. Nachtrag 2026-10 (R-0223): Der zweite Faktor gehört zum angemeldeten Benutzer: Bei verifizierter Identität müssen der Scope `access` und als CN der Username gelten (`require_cert_user`, `app/core/identity.py`). Gebunden sind Login, Refresh und Bootstrap (dort der neu anzulegende Username), die Anfragen, deren Benutzer aus dem JWT kommt (`get_current_user` und der Bearer-Zweig von `ApiKeyOrUser`, darunter die Zertifikats-Ausgabe), und das Öffnen des Benachrichtigungs-Streams; nicht gebunden sind Logout und Zugänge, bei denen der API-Key entscheidet (ein API-Key gehört keinem Benutzer) |
 | D4 | **Kurzlebige Certs** (native: 30–90 d, Auto-Renew) — **Revocation = Ablauf**, kein CRL | Einfachste robuste Sperre; frp-CRL-Support ohnehin unklar |
@@ -217,6 +217,25 @@ ca-issuer `/trust`), Runbook `docs/admin/betrieb.html#trust-generation`:
   im Stack-Test; nach `switch` endet seine Kette an N, die das laufende Gateway noch nicht kennt.
   Das Runbook macht den Gateway-Neustart deshalb zum Pflichtschritt direkt nach dem healthy Issuer.
 
+**Intermediate-Anker (R-1055, 2026-11-30) — verworfen.** Geprüft wurde, Agent und Desktop an den
+Intermediates statt an der Root zu verankern, damit ein geleaktes Intermediate ohne Root-Erneuerung
+aus dem Vertrauen fällt und ein Root-Wechsel ohne Vorverteilung auskommt. Bewertung:
+`docs/features/arch-intermediate-pin.md`.
+- Kein Zeitgewinn: Ein Client verwirft einen Anker erst mit seiner nächsten Erneuerung, über den
+  Kanal, dem er bis dahin vertraut. Das ist dasselbe Fenster, das `rotate-root stage` und
+  `switch --compromised` am selben Tag mit der Vertrauensgeneration (oben) schon liefern. Wer im
+  Netzpfad sitzt, kann diese Erneuerung in jedem Anker-Modell abfangen.
+- Den Root-Wechsel ohne Vorverteilung leistet für Agent und Desktop schon die Root-Erneuerung
+  (oben). Browser, die apt-Kopie (`/etc/apt/adminhelper-ca.crt`) und `--ca-fp` verankern in jeder
+  Variante an der Root; ein ganz geschlossenes Leck braucht also weiter die Root-Erneuerung.
+- Kosten: `chain` ohne Root macht jede `rotate-intermediates` zweiphasig (das neue Intermediate
+  erst verteilen, dann umschalten), sonst sperrt sie Geräte aus, die lange offline waren; apt 3.0
+  (OpenSSL) lehnt ein Intermediate als Anker ab; `/enroll`, `/renew` und die Generation ändern
+  ihren Vertrag. Kalte Reserve-Intermediates je Scope sparten nur die Zeremonie, bräuchten neues
+  Schlüsselmaterial und ließen Browser, apt und `--ca-fp` trotzdem an der alten Root.
+- Wieder aufzunehmen erst, wenn im Leck-Fall eine Root-Erneuerung nicht in Frage kommt; dann die
+  Reserve-Intermediates als eigenes Vorhaben.
+
 ### 3.4 Deprovisionierung ohne CRL (wichtige Präzisierung zu D4)
 
 „Revocation = Ablauf" wirkt auf der **TLS-Schicht**. Für *sofortiges* Kappen eines
@@ -264,8 +283,10 @@ der praktische Schnell-Widerruf ohne CRL-Maschinerie.
   Tor entwerten — deshalb die separate Schiene statt eines „Lochs".)
 - **Capability-Isolation (D6):** Der Signier-Schlüssel liegt nur im `ca-issuer`, und nur
   *er* löst Signaturen aus (nach eigener Prüfung). Server-Kompromittierung ⇏ Cert-Minting.
-- **Blast-Radius (D1/D7):** Root kalt+verschlüsselt; ein geleaktes Intermediate rotiert
-  nur seinen Scope.
+- **Blast-Radius (D1/D7):** Root kalt+verschlüsselt. Serverseitig folgt das Vertrauen dem
+  Scope: Nach `rotate-intermediates --compromised` und dem Neustart lehnen frps und Server die
+  Zertifikate des alten Intermediate ab. Agent, Desktop, apt und Browser verankern an der Root;
+  für sie schließt erst die Root-Erneuerung ein Leck (§3.3, R-1055).
 - **Pinning + Rotation (D2):** Selbst eine unterwanderte öffentliche CA wird nicht
   akzeptiert; gleichzeitig sind Server-Leaves frei tauschbar.
 
