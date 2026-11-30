@@ -838,6 +838,12 @@ _SIGNED_IN_IMAGE = {
     "Build signed agent repo (apt + rpm)": {"REPO_GPG_PRIVATE_KEY"},
     "Sign SHA256SUMS (minisign)": {"MINISIGN_SECRET_KEY"},
 }
+# The script each signing step runs in the image, a file of the checkout (R-1874).
+_SIGNING_SCRIPTS = {
+    "Build signed Windows update set": "sign-windows-update-set.sh",
+    "Build signed agent repo (apt + rpm)": "sign-agent-repo.sh",
+    "Sign SHA256SUMS (minisign)": "sign-sha256sums.sh",
+}
 
 
 def _release_jobs() -> dict:
@@ -901,18 +907,26 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
     for name, keys in _SIGNED_IN_IMAGE.items():
         step = next(s for s in steps if s.get("name") == name)
         assert set(step["env"]) == keys, name
-        head, body = step["run"].split("bash -s <<'SIGN'\n")
-        # One container, fed the step's script on stdin: no network, no capabilities, no setuid,
-        # the runner's user, and each key only as a variable of its own.
+        head = step["run"]
+        script = _SIGNING_SCRIPTS[name]
+        # One container running the step's script from the checkout: the loaded image only,
+        # no stdin, no network, no capabilities, no setuid, the runner's user, and each key
+        # only as a variable of its own.
         assert head.count("docker run") == 1, name
-        assert f"docker run --rm -i {_CONFINED}" in head, name
+        assert f"docker run --rm --pull never {_CONFINED}" in head, name
+        assert " -i " not in head and "bash -s" not in head and "<<" not in head, name
         assert '--user "$(id -u):$(id -g)" -e HOME=/tmp' in head, name
-        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools' in head, name
+        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools \\\n' in head, name
+        assert head.rstrip().endswith(f"bash scripts/release/{script}"), name
+        body = (_CI.parents[2] / "scripts" / "release" / script).read_text(encoding="utf-8")
         for key in keys:
             assert f"-e {key} " in head, name
             # The empty-key check runs outside, before the container starts.
             assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
-        assert body.startswith("set -euo pipefail\n") and body.endswith("\nSIGN\n"), name
+        assert body.startswith("#!/usr/bin/env bash\n"), name
+        assert "SPDX-License-Identifier: GPL-3.0-or-later" in body, name
+        code = [line for line in body.splitlines() if line and not line.startswith("#")]
+        assert code[0] == "set -euo pipefail", name
         assert "docker" not in body and "sudo" not in body, name
         # A key file only below a fresh mktemp directory, which is in the container's /tmp.
         assert 'KEYDIR="$(mktemp -d)"' in body or 'GNUPGHOME="$(mktemp -d)"' in body, name
