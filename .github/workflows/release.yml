@@ -295,7 +295,7 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     outputs:
-      sha256: ${{ steps.digest.outputs.sha256 }}
+      sha256: ${{ steps.report.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -409,11 +409,24 @@ jobs:
             echo "sha256=$sum" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
         if: always()
         with:
           name: desktop-windows
           path: dist/
           if-no-files-found: ignore
+      # The job vouches for its MSI only once the upload exists: a digest without one would
+      # make the release download a missing artifact, and the best-effort job would block
+      # the draft (R-1871).
+      - name: Report the digest of the upload
+        id: report
+        if: ${{ always() && steps.upload.outcome == 'success' }}
+        shell: bash
+        env:
+          SUM: ${{ steps.digest.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          if [ -n "$SUM" ]; then echo "sha256=$SUM" >> "$GITHUB_OUTPUT"; fi
 
   # ─────────────────────────────────────────────────────────────────────────
   # Resolve the digests of the tag images for the runtime bundle's IMAGES.

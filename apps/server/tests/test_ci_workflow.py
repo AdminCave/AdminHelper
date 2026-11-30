@@ -590,7 +590,9 @@ def test_each_payload_job_reports_the_digest_of_what_it_uploads():
     jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
     for name, folder in _DIGESTED.items():
         job = jobs[name]
-        assert job["outputs"] == {"sha256": "${{ steps.digest.outputs.sha256 }}"}, name
+        # The best-effort Windows job reports through a step after its upload (R-1871).
+        reporter = "report" if name == "desktop-windows" else "digest"
+        assert job["outputs"] == {"sha256": f"${{{{ steps.{reporter}.outputs.sha256 }}}}"}, name
         steps = job["steps"]
         ids = [s.get("id") for s in steps]
         digest = steps[ids.index("digest")]
@@ -615,6 +617,16 @@ def test_each_payload_job_reports_the_digest_of_what_it_uploads():
     assert digest["if"] == "always()" and digest["shell"] == "bash"
     assert "tr -d '\\r' < scripts/release/tree-digest.sh" in digest["run"]
     assert "compgen -G 'dist/*'" in digest["run"]
+    # A digest is reported only for an upload that exists, so a failed upload leaves the
+    # output empty and the release skips the MSI instead of failing on its download.
+    ids = [s.get("id") for s in windows]
+    upload, report = windows[ids.index("upload")], windows[ids.index("report")]
+    assert upload["with"]["name"] == "desktop-windows"
+    assert ids.index("digest") < ids.index("upload") < ids.index("report")
+    assert report["if"] == "${{ always() && steps.upload.outcome == 'success' }}"
+    assert report["env"] == {"SUM": "${{ steps.digest.outputs.sha256 }}"}
+    assert "${{" not in report["run"] and "set -euo pipefail" in report["run"]
+    assert 'echo "sha256=$SUM" >> "$GITHUB_OUTPUT"' in report["run"]
 
 
 def test_the_release_downloads_each_artifact_by_name_and_checks_it_before_it_signs():
@@ -721,7 +733,12 @@ def test_flatten_refuses_to_replace_an_asset(tmp_path):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_bytes(data)
         return subprocess.run(
-            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+            ["bash", "-c", run],
+            cwd=root,
+            env={**os.environ, "TMPDIR": str(root)},
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     ok = flatten(
@@ -744,7 +761,12 @@ def test_flatten_refuses_to_replace_an_asset(tmp_path):
     root = tmp_path / "no-artifacts"
     (root / "release").mkdir(parents=True)
     missing = subprocess.run(
-        ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+        ["bash", "-c", run],
+        cwd=root,
+        env={**os.environ, "TMPDIR": str(root)},
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert missing.returncode != 0, missing.stdout + missing.stderr
     assert not (root / "release" / "SHA256SUMS").exists()
@@ -771,7 +793,12 @@ def test_the_draft_gets_exactly_the_checksummed_assets(tmp_path):
         (release / "SHA256SUMS.minisig").write_bytes(b"sig")
         change(release)
         return subprocess.run(
-            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+            ["bash", "-c", run],
+            cwd=root,
+            env={**os.environ, "TMPDIR": str(root)},
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     ok = assets(lambda release: None)
