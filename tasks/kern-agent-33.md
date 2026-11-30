@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — service install unter Linux lehnt ab und verweist auf Pakete und agent-install.sh (R-0707)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/service/service_linux.go, apps/agent/internal/service/service_linux_test.go
+### T1 — service install unter Linux lehnt ab und verweist auf Pakete und agent-install.sh (R-0707)  [x]
+Komponente: agent · Dateien: apps/agent/internal/service/service_linux.go, apps/agent/internal/service/service_linux_test.go, apps/agent/cmd/adminhelper-agent/main.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @6c4c63b7d 2026-11-30T02:13:59+01:00
+Review: am Ende (Branch-Review)
 Änderung: `Install` unter Linux gibt einen Fehler zurück, der die Pakete (deb/rpm) und `scripts/agent-install.sh` nennt, ohne Datei oder systemctl anzufassen; `serviceUnitText` und der Kommentar in `EnableTimer` gehen mit. Test: Ablehnung mit Hinweis, kein systemctl-Aufruf (erst rot).
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T2
