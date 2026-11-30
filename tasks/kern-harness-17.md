@@ -1,5 +1,5 @@
 # kern-harness-17 — Signier- und Repo-Build-Skripte als Risikopfad und in Kevins Merge-Liste — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-17 · Review: pro Task
+Status: erledigt · Branch: feature/kern-harness-17 · Review: pro Task
 Spec: docs/features/kern-harness-17.md (Roadmap R-1900)
 Heavy: none — nur Harness-Liste, Harness-Text und ein hermetischer Skripttest
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
