@@ -1,0 +1,288 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# arch-monitoring-neu-p2 — Task-Ledger
+Status: geplant · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
+Spec: docs/features/arch-monitoring-neu-p2.md (Roadmap R-1560)
+Heavy: linux-full — Monitoring-Migration (`monitor_states.object_values`), erweiterte Monitoring-API hinter dem Server-Proxy und eine neue Desktop-Journey; dazu vor dem Merge die Live-Spec auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T13); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Stand `origin/main@b51e961fe`, Alembic-Kopf `c8e0a2b4d6f8`. P2a der Monitoring-Neuordnung (ADR 0004 §2, §3.1, §5,
+§15; Zuschnitt Kevin 2026-11-30 in der Spec). Gebaut wird die neue Server-Seite mit Kennzahlen und Attributen je
+Objekt, dazu eine Schublade, die nur liest.
+
+Invariante über alle Tasks: Status, Grund, Dämpfung und Benachrichtigung jedes Checks und Objekts bleiben Bit für Bit
+die heutigen. Kennzahlen sind Anzeige. `/status`, `MonitorStateOut` und die alte Server-Seite bleiben unverändert.
+
+Regeln für den Bau:
+- Neue Quelldateien bekommen den SPDX-Header (`reuse annotate --copyright "Kevin Stenzel" --license
+  GPL-3.0-or-later <datei>`).
+- Produktcode importiert nichts aus `src/mockups/` (`isolation.test.ts`). Bausteine werden portiert, das Mockup
+  bleibt unverändert.
+- Postgres-Tests (`tests/test_migrations_smoke.py`) laufen ohne Postgres in `DATABASE_URL` als test-skip. T1 fährt
+  sie zusätzlich gegen die Test-DB des Worktrees und nennt die Summary-Zeile im Commit-Body.
+- Risikopfade (`alembic/versions/*`, `app/schemas.py`, `apps/desktop/ui/src/lib/api/types.ts`): `security` je Task
+  dazu.
+- Alembic-Kopf: vor jedem Push `origin/main` hereinmergen und `scripts/dev/overlap.sh` fahren. Wer als Zweiter auf
+  `c8e0a2b4d6f8` aufsetzt, hängt seine Revision um.
+- Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
+
+### T1 — Spalte `monitor_states.object_values` mit Migration (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/d0f2a4c6e8b0_object_values.py, apps/monitoring/tests/test_migrations_smoke.py
+Änderung:
+- `MonitorState.object_values` (`models.py:189`): Text, NULL erlaubt, nicht in `to_dict`.
+- Revision `d0f2a4c6e8b0` (SPDX) nach `c8e0a2b4d6f8`: fügt nur die Spalte an und nimmt sie zurück.
+- Tests: Upgrade und Downgrade in `test_migrations_smoke.py`.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_models_timestamps.py tests/test_object_state.py
+Doku: → T14
+
+### T2 — Item-Format `metrics`/`attributes` lesen und je Lauf ablegen (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/tests/test_object_state.py
+Änderung:
+- `_entry` (`objects.py:114`) liest `metrics` (höchstens 4) und `attributes` (höchstens 8), Format wie in der Spec.
+  - Es kappt `key` auf 40 Zeichen, `unit` auf 12, Textwerte auf 200.
+  - Zahlen nur endlich, `status` nur aus `SEVERITY`, `below` nur als bool.
+  - Ein ungültiger Eintrag fällt einzeln weg und macht das Ergebnis nicht unvollständig.
+- `apply_objects` (`:163`) schreibt bei jedem Ergebnis `state.object_values`.
+  - Inhalt: JSON `{object_key: {"metrics", "attributes"}}` nur der Objekte mit Werten, sonst NULL.
+  - Über 256 KiB je Check fallen die Werte weg, mit Log-Warnung.
+  - Zustand, Dämpfung und Log-Zeilen bleiben unverändert. Ein unverändertes Objekt kostet weiter kein UPDATE an
+    `monitor_object_state`.
+- Tests:
+  - Kappen und Wegfallen je Feld; ein ungültiger Eintrag macht nichts unvollständig.
+  - Werte des letzten Ergebnisses; NULL ohne Werte.
+  - Obergrenze.
+  - Rückfall-Objekt ohne Werte.
+  - Ein Objekt ohne Statuswechsel schreibt keine Zeile in `monitor_object_state`.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_check_engine.py tests/test_agent_report.py
+Doku: → T14
+Abhängt von: T1
+
+### T3 — Objekt-API: Kennzahlen, Attribute und Verlauf je Objekt (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_response_shapes.py
+Änderung:
+- `GET /objects` liest `MonitorState.object_values` in der bestehenden Abfrage mit, einmal je Check der Seite. Jeder
+  Eintrag bekommt `metrics` und `attributes`, leere Listen ohne Werte. Unlesbares JSON gibt leere Listen, keinen 500.
+- Neu `GET /objects/history?check_id=&key=&days=`:
+  - `days` 1–90, Default 30; `require_internal`.
+  - Statuswechsel des Objekts aus `monitor_status_log`, neueste zuerst, höchstens 500: `[{at, oldStatus,
+    newStatus}]`.
+  - Ein unbekanntes Objekt liefert eine leere Liste.
+- Schemas `ObjectMetricOut`, `ObjectAttributeOut`, `ObjectHistoryOut`; `MonitorObjectOut` (`schemas.py:530`) um die
+  beiden Listen erweitert.
+- OpenAPI-Snapshot neu.
+- Tests:
+  - Werte je Objekt; leere Listen; unlesbares JSON.
+  - Verlauf mit Zeitraum, Grenze, Reihenfolge und fremdem Check.
+  - Antwortform.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api.py tests/test_openapi_snapshot.py tests/test_response_shapes.py tests/test_openapi_integer_bounds.py
+Doku: → T14
+Abhängt von: T2
+
+### T4 — Kennzahlen der Host-Objekte aus `agent_resources` (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_agent_resources_checker.py
+Änderung:
+- `_Grader.grade` (`agent.py:362`) merkt sich je bewerteter Größe Wert, Warn- und Kritisch-Schwelle und Einheit. Die
+  Hysterese wirkt nur auf die Bewertung, gemerkt wird die eingestellte Schwelle.
+- `_host_object` (`:584`) und `_resource_objects` (`:599`) geben mit, wobei jeder Wert nur erscheint, wenn der Agent
+  ihn meldet:
+  - `cpu`: `usage` %, `load` je CPU;
+  - `memory`: `used` %, `swap` %;
+  - `mount`: `used` %, `free` GB mit `below` bei `disk_free_gb`, `inodes` %; Attribute Dateisystem und Größe;
+  - `sensor`: `temp` °C.
+- Die Schwelle ist die, mit der bewertet wird, auch die Überschreibung je Mount und je Sensor. Ein ausgenommener
+  Mount trägt Werte ohne Schwelle.
+- Tests:
+  - Kennzahlen und Schwellen je Objektart.
+  - Überschreibung je Mount.
+  - Fehlende Agent-Werte.
+  - Hysterese ändert die gemeldete Schwelle nicht.
+  - Status und Grund unverändert.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_resources_checker.py tests/test_agent_report.py tests/test_checker_messages.py
+Doku: → T14
+Abhängt von: T2
+
+### T5 — Kennzahlen und Attribute: Platten (SMART) und Systemzustand (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/smart.py, apps/monitoring/app/checkers/system.py, apps/monitoring/tests/test_smart_checker.py, apps/monitoring/tests/test_system_state_checker.py
+Änderung:
+- `_disk_object` (`smart.py:235`):
+  - Kennzahlen, soweit gemeldet: `temp` °C mit den Temperatur-Schwellen der Klasse, `realloc`, `pending`, `hours`;
+    bei NVMe/SSD `wear` %.
+  - Attribute Modell, Seriennummer, Gerät, Kapazität.
+- `_system_objects` (`system.py:95`):
+  - `updates`: `pending`, `security` mit den Schwellen des Checks;
+  - `reboot`: `required`;
+  - `clock`: `offset` s mit Schwellen, Attribut Zeitquelle, wenn gemeldet.
+- Tests: Kennzahlen je Fall (ATA, NVMe, ohne Werte), Schwellen; Status und Grund unverändert.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_smart_checker.py tests/test_system_state_checker.py tests/test_checker_messages.py
+Doku: → T14
+Abhängt von: T2
+
+### T6 — Kennzahlen und Attribute: Pools, Container, Gast-Backups (R-1560)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py
+Änderung:
+- `pool` (`plugins.py:441`): `used` % mit den Pool-Schwellen, `errors`; Attribute Zustand und Größe.
+- `_container_object` (`:570`): `state`, `restarts` (wenn gemeldet); Attribute Image und Compose-Projekt.
+- `_guest_object` (`:103`): `age` h mit warn/crit des Checks; Attribute VMID, Cluster, Knoten.
+- Tests je Objektart, auch ohne Werte; Status und Grund unverändert.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_plugin_checkers.py tests/test_checker_messages.py
+Doku: → T14
+Abhängt von: T2
+
+### T7 — Desktop: Typen und API-Aufrufe der Objekt-API (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/api/types.contract.test.ts
+Änderung:
+- Neue Typen, im Contract-Test auf die Schemas des Monitoring-Snapshots abgebildet (`MAPPINGS` wächst
+  entsprechend):
+  - `MonitorObject`, `MonitorObjectMetric`, `MonitorObjectAttribute`, `MonitorObjectException`;
+  - `MonitorObjectHistoryEvent`;
+  - `MonitorCheckRules` mit `RuleConflict`, wenn nötig.
+- `monitoringApi`:
+  - `fetchObjects(serverId)`: Seiten zu 1000, bis eine Seite kürzer ist, höchstens zehn;
+  - `fetchObjectHistory(checkId, key, days)`;
+  - `fetchCheckRules(checkId)`.
+- Tests: Pfade, Parameter-Kodierung (Schlüssel mit `/`), Seiten-Schleife und ihre Grenze.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring.test.ts src/lib/api/types.contract.test.ts
+Doku: keine (interne Client-Typen; die API dokumentiert T14)
+Abhängt von: T3
+
+### T8 — Desktop: Objektmodell, Sortierung und Sitzungswahl (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
+Änderung:
+- `models/monitorObjects.ts` (SPDX), portiert aus `mockups/monitoring-neu/grammar.ts`, `views/sorting.ts`,
+  `views/lists.ts` und `views/servers.ts`:
+  - Statusrang nach ADR §2 mit den Statuswerten des Servers;
+  - feste Ordnung der Objektarten, Gruppen mit Problemen zuerst;
+  - Sortierung nach Zustand oder Name; Probleme; Abdeckung; Kacheln (`cpu`, `memory`, `updates`, `reboot`);
+  - Zählung für den Zustandsbalken;
+  - Formatierung von Wert und Schwellen-Kontext;
+  - i18n-Schlüssel je Kennzahl und Attribut, mit dem Server-Schlüssel als Rückfall.
+- `stores/monitorObjects.ts` (SPDX):
+  - Objekte des gewählten Servers, neu geladen mit der Auto-Aktualisierung der Übersicht;
+  - Ladefehler als Zustand;
+  - Sitzungswahl (im Speicher, nicht persistiert) für Server-Seite neu/bisherig, Sortierung der Serverliste und der
+    Gruppen.
+- Tests je Funktion, Store mit gestubbter API.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores/monitorObjects.test.ts
+Doku: → T14
+Abhängt von: T7
+
+### T9 — Desktop: Bausteine Kennzahl-Balken, Objektzeile, Statusbalken (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/Meter.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/StatusBar.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/Meter.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Drei Komponenten (SPDX), portiert aus `Meter.svelte`, `ObjectRow.svelte` und `views/StatusBar.svelte` des
+  Mockups, auf API-Typen und i18n:
+  - Balken mit Warn- und Kritisch-Marke, `below`;
+  - Objektzeile mit Zustand, Name, Grund, erster Kennzahl und Schwelle, Ausnahme-Marke, „seit“;
+  - Statusbalken.
+- `prefers-reduced-motion` schaltet die Animationen ab. Die CSS-Variablen kommen nur aus den Tokens
+  (`tokens.test.ts`).
+- Schlüssel DE und EN.
+- Tests: Marken und Richtung, Text des Schwellen-Kontexts, Ausnahme-Marke, Tastatur.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectRow.test.ts src/components/monitoring/objects/Meter.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T14
+Abhängt von: T8
+
+### T10 — Desktop: die neue Server-Seite (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- `ServerObjectsPage` (SPDX), nach `views/ServerView.svelte` des Mockups:
+  - Kopf mit Name, Identitätszeile aus den Server-Daten der heutigen Seite, Zustandsbalken und Abdeckung
+    (überwacht · ausgeblendet · nicht erhoben);
+  - Kacheln mit erster Kennzahl und Balken;
+  - offene Probleme;
+  - Lade- und Fehlerzustand.
+- `KindGroups` (SPDX), nach `views/KindGroups.svelte`:
+  - feste Ordnung, Gruppen mit Problemen zuerst;
+  - geschlossen als Punkte, ab mehr als 42 Objekten ein Statusbalken;
+  - Zeilen erst beim Öffnen gezeichnet, in Seiten zu 60 mit „N weitere anzeigen“;
+  - Sortierung nach Zustand oder Name, Sitzungswahl aus T8.
+- Eine Zeile öffnet die Schublade (Ereignis an die Seite).
+- Tests: Ordnung, Lazy-Zeichnen, Seiten, Grenze 42, Sortierung, Kacheln, leerer Server, Ladefehler.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ServerObjectsPage.test.ts src/components/monitoring/objects/KindGroups.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T14
+Abhängt von: T9
+
+### T11 — Desktop: Schublade, nur lesend (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- `ObjectDrawer` (SPDX), nach `ObjectDrawer.svelte` des Mockups. Abschnitte:
+  - Identität und Attribute;
+  - Kennzahlen mit Schwellen-Kontext und Balken;
+  - Verlauf: `fetchObjectHistory`, 30 Tage, Statuswechsel mit Zeit;
+  - Regeln: beim Modul-Check die wirksamen Regeln aus `fetchCheckRules` in Worten, mit Herkunft (Katalog, geändert);
+    beim eingebauten Check die Schwellen der Kennzahlen;
+  - Ausnahme aus `exception` (Quelle, Wirkung, Grund);
+  - Rohdaten: Schlüssel, Check, zuletzt geprüft.
+- Kein Bearbeiten, keine Fernaktion.
+- Escape schließt, der Fokus kehrt zur Zeile zurück. Lade- und Fehlerzustand je Abschnitt.
+- Einbau in `ServerObjectsPage`.
+- Tests: jeder Abschnitt, Modul- und eingebauter Check, Fehler je Abschnitt, Fokus, Escape; keine Schaltfläche, die
+  schreibt.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectDrawer.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T14
+Abhängt von: T10
+
+### T12 — Desktop: Einbau in die Übersicht mit Umschalter, sortierbarer Serverliste und Handy-Ansicht (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonServerList.svelte, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- In der Listen-Ansicht zeigt der Hauptbereich (`MonitoringOverview.svelte:169`) standardmäßig `ServerObjectsPage`.
+- Der Umschalter „Bisherige Ansicht“ zeigt `MonServerDashboard`, Wahl für die Sitzung (T8).
+- `MonServerList` sortiert nach Zustand oder Name, Sitzungswahl. Dafür bekommt
+  `groupChecksByServerWithSummary` einen Sortier-Parameter; der heutige Default bleibt.
+- Bis 760 px wird die Serverliste eine Schublade mit Knopf.
+- Die Kachel-Ansicht (`grid`) bleibt unverändert.
+- Bestehende Tests, die die alte Seite erwarten, wählen „bisherig“. Ihre Prüfungen bleiben, nichts wird gelöscht.
+- Neue Tests: Standard neu, Umschalter, Sortierung der Serverliste, schmale Ansicht.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringOverview.test.ts src/lib/models/monitoring.test.ts src/components/monitoring/MonServerDashboard.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T14
+Abhängt von: T11
+
+### T13 — Desktop-E2E: Live-Spec der neuen Server-Seite mit Screenshots (R-1560)  [ ]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js, scripts/tests/desktop_e2e_monitoring.sh
+Änderung:
+- Neue Spec (SPDX) gegen den Stack aus `desktop_e2e_monitoring.sh` mit dem Agenten und dem Fixture-Server der
+  bestehenden Specs:
+  - Server-Seite neu als Standard;
+  - Kacheln mit Kennzahl, Gruppen öffnen, „weitere anzeigen“;
+  - Schublade mit Attributen, Kennzahlen, Verlauf und Regeln; Escape;
+  - Umschalter zur bisherigen Ansicht und zurück;
+  - Serverliste nach Name.
+  - Je Schritt ein Bild hell und dunkel unter `.ah-out/screenshots/`.
+- Die bestehenden Specs, die die alte Server-Seite öffnen, schalten vorher auf „Bisherige Ansicht“. Ihre Prüfungen
+  bleiben.
+- Läuft auf der warmen Desktop-VM (`Heavy:`). Die Bilder gehen an Kevin.
+Verify: bash scripts/dev/verify.sh desktop-e2e --strict
+Doku: → T14
+Abhängt von: T12
+
+### T14 — Doku DE+EN und CHANGELOG-Fragment (R-1560)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2.md
+Task-Review: am Ende
+Änderung:
+- **Admin-Doku**, Abschnitt „Server-Seite“ (`#server-seite`):
+  - die neue Seite mit Kacheln, Problemen und Gruppen;
+  - Kennzahlen mit Schwelle;
+  - Schublade nur lesend;
+  - Sortierung, Umschalter „Bisherige Ansicht“ bis P2c, Handy.
+- **Entwickler-Doku:** Item-Format `metrics`/`attributes`, Spalte `object_values`, `GET /objects` (neue Felder),
+  `GET /objects/history`.
+- **Fragment** umlautfrei.
+- Lokal `doc-smoke` fahren.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2.md
+
+## Entscheidungen
+- Kevin 2026-11-30: P2 in sechs Schritte, UI zuerst. Dieses Ledger ist P2a. P2b bis P2f bekommen eigene Zeilen und
+  Ledger (Spec, Abschnitt Zuschnitt).
+- Kevin 2026-11-30: Die neue Server-Seite ist Standard. Der Umschalter „Bisherige Ansicht“ gilt bis zur Parität
+  (P2c), die Wahl für die Sitzung.
+- Kevin 2026-11-30: R-1826 fährt mit dem Ausnahme-Dialog (P2b), nicht hier.
+- Plan 2026-11-30: Die Werte liegen in `monitor_states.object_values`. Das ist eine additive Spalte ohne Umschreibung
+  gespeicherter Daten, wie bei P1, P1b und P1d. Nicht gewählt:
+  - `details`: ginge mit jedem `/status` an jeden Desktop.
+  - `monitor_object_state`: ein UPDATE je Objekt und Lauf, gegen ADR §5.
+  - Trade-off 1 der Spec.
