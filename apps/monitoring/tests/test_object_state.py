@@ -8,6 +8,7 @@ marks what a complete result no longer names gone, and lets a fallback object st
 a check without objects of its own; the daily history cleanup deletes objects gone for
 30 days."""
 
+import json
 import logging
 from datetime import datetime, timedelta
 from types import SimpleNamespace
@@ -403,6 +404,181 @@ def test_item_texts_are_capped_and_storable(factory):
     # A kind a host has once: no id in the key, the kind as its name.
     cpu = objs["srv-1/cpu"]
     assert (cpu.kind, cpu.name, cpu.reason, cpu.stable) == ("cpu", "cpu", "", False)
+
+
+# --- metrics and attributes (R-1560) --------------------------------------------
+
+USED = {"key": "used", "value": 91.5, "unit": "%", "warn": 80, "crit": 90, "status": "critical"}
+MODEL = {"key": "model", "value": "WDC WD40"}
+
+
+def _with(ident, metrics=None, attributes=None, status="ok"):
+    item = _item(ident, status)
+    if metrics is not None:
+        item["metrics"] = metrics
+    if attributes is not None:
+        item["attributes"] = attributes
+    return item
+
+
+def _read_one(item) -> tuple[bool, dict]:
+    complete, items = read_objects(_result(item), "srv-1")
+    return complete, items[SDA]
+
+
+def test_metrics_are_read_capped_and_a_bad_field_is_left_out_alone():
+    complete, sda = _read_one(
+        _with(
+            "sda",
+            metrics=[
+                USED,
+                {"key": "free", "value": 3, "unit": "GB", "below": True, "warn": float("inf")},
+                {"key": "k" * 50, "value": "v" * 300, "unit": "u" * 20, "below": "yes"},
+                {"key": "pending", "value": 0, "crit": "5", "status": "broken"},
+            ],
+        )
+    )
+
+    assert complete is True
+    assert sda["metrics"] == [
+        USED,
+        {"key": "free", "value": 3, "unit": "GB", "below": True},
+        {"key": "k" * 39 + "…", "value": "v" * 199 + "…", "unit": "u" * 11 + "…"},
+        {"key": "pending", "value": 0},
+    ]
+    assert sda["attributes"] == []
+
+
+def test_a_metric_without_a_key_or_a_value_is_left_out_and_the_result_stays_whole():
+    for bad in (
+        None,
+        "used",
+        {"value": 1},
+        {"key": "", "value": 1},
+        {"key": 5, "value": 1},
+        {"key": "used", "value": 2},  # the key is taken
+        {"key": "x"},
+        {"key": "x", "value": None},
+        {"key": "x", "value": True},
+        {"key": "x", "value": ""},
+        {"key": "x", "value": [1]},
+        {"key": "x", "value": float("nan")},
+        {"key": "x", "value": float("-inf")},
+        {"key": "x", "value": 2**53 + 1},
+    ):
+        complete, sda = _read_one(_with("sda", metrics=[USED, bad]))
+        assert (complete, sda["metrics"]) == (True, [USED]), bad
+    # Paired: the largest exact integer is taken, so is a negative one.
+    _, sda = _read_one(_with("sda", metrics=[{"key": "x", "value": -(2**53)}]))
+    assert sda["metrics"] == [{"key": "x", "value": -(2**53)}]
+    for raw in ("used", {"key": "used"}, None):
+        complete, sda = _read_one(_with("sda", metrics=raw))
+        assert (complete, sda["metrics"]) == (True, []), raw
+
+
+def test_only_the_first_entries_are_read():
+    metrics = [{"key": f"m{n}", "value": n} for n in range(objects_mod.MAX_METRICS + 1)]
+    attributes = [{"key": f"a{n}", "value": "x"} for n in range(objects_mod.MAX_ATTRIBUTES + 1)]
+    _, sda = _read_one(_with("sda", metrics, attributes))
+
+    assert [m["key"] for m in sda["metrics"]] == [f"m{n}" for n in range(objects_mod.MAX_METRICS)]
+    assert [a["key"] for a in sda["attributes"]] == [
+        f"a{n}" for n in range(objects_mod.MAX_ATTRIBUTES)
+    ]
+    # A bad entry among them takes its place: the entries past them are not read.
+    _, sda = _read_one(_with("sda", [None, *metrics]))
+    assert len(sda["metrics"]) == objects_mod.MAX_METRICS - 1
+
+
+def test_attributes_are_read_capped_and_a_bad_one_is_left_out_alone():
+    for bad in (
+        None,
+        {"key": "model"},
+        {"key": "model", "value": 5},
+        {"key": "model", "value": ""},
+        {"key": "", "value": "x"},
+        {"key": "model", "value": "other"},  # the key is taken
+    ):
+        complete, sda = _read_one(_with("sda", attributes=[MODEL, bad]))
+        assert (complete, sda["attributes"]) == (True, [MODEL]), bad
+    _, sda = _read_one(_with("sda", attributes=[{"key": "s\x00" * 30, "value": "v" * 300}]))
+    assert sda["attributes"] == [{"key": "s\ufffd" * 19 + "s…", "value": "v" * 199 + "…"}]
+
+
+def _values(factory) -> dict | None:
+    stored = _state(factory).object_values
+    return None if stored is None else json.loads(stored)
+
+
+def test_object_values_hold_the_last_result_of_the_objects_with_values(factory):
+    _seed_check(factory)
+    _apply(factory, _result(_with("sda", [USED], [MODEL]), _item("sdb")), T0)
+    assert _values(factory) == {SDA: {"metrics": [USED], "attributes": [MODEL]}}
+
+    free = {"key": "free", "value": 12, "unit": "GB", "below": True}
+    _apply(factory, _result(_item("sda"), _with("sdb", [free])), T0 + MIN)
+    assert _values(factory) == {SDB: {"metrics": [free], "attributes": []}}
+
+    # An object a result does not name has none: here sdb, which others_ok turns ok.
+    _apply(factory, _partial(_with("sda", [USED])), T0 + 2 * MIN)
+    assert _values(factory) == {SDA: {"metrics": [USED], "attributes": []}}
+    assert _objects(factory)[SDB].reason == "No problem reported"
+
+    # A result without values, and one without objects: no values.
+    _apply(factory, _result(_item("sda"), _item("sdb")), T0 + 3 * MIN)
+    assert _values(factory) is None
+    _apply(factory, _result(_with("sda", [USED])), T0 + 4 * MIN)
+    _apply(factory, None, T0 + 5 * MIN, status="critical")
+    assert _values(factory) is None
+
+
+def test_the_fallback_object_has_no_values(factory):
+    _seed_check(factory)
+    _apply(factory, _result(_with("c1", [USED]) | {"kind": "check"}), T0)
+
+    assert list(_objects(factory)) == [FALLBACK]
+    assert _values(factory) is None
+
+
+def test_object_values_above_the_limit_are_left_out(factory, monkeypatch, caplog):
+    _seed_check(factory)
+    result = _result(_with("sda", [USED], [MODEL], status="warning"))
+    encoded = json.dumps(
+        {SDA: {"metrics": [USED], "attributes": [MODEL]}}, ensure_ascii=False, separators=(",", ":")
+    )
+    monkeypatch.setattr(objects_mod, "VALUES_MAX_BYTES", len(encoded.encode()))
+    _apply(factory, result, T0)
+    assert _state(factory).object_values == encoded
+
+    monkeypatch.setattr(objects_mod, "VALUES_MAX_BYTES", len(encoded.encode()) - 1)
+    with caplog.at_level(logging.WARNING, logger="monitor.objects"):
+        _apply(factory, result, T0 + MIN)
+
+    assert _state(factory).object_values is None
+    assert "values of its objects are left out" in caplog.text
+    # The state does not depend on them.
+    assert _objects(factory)[SDA].status == "warning"
+
+
+def test_new_values_write_no_object_row(factory):
+    _seed_check(factory)
+    _apply(factory, _result(_with("sda", [USED])), T0)
+
+    engine = factory.kw["bind"]
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        _apply(factory, _result(_with("sda", [USED | {"value": 92.0}])), T0 + MIN)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert [s.split()[0] for s in statements if "monitor_object_state" in s] == ["SELECT"]
+    # Paired: the values went with the check's own state.
+    assert _values(factory) == {SDA: {"metrics": [USED | {"value": 92.0}], "attributes": []}}
 
 
 # --- others_ok ------------------------------------------------------------------

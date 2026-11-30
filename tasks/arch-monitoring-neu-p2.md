@@ -41,8 +41,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_models_timestamps.py tests/test_object_state.py
 Doku: → T14
 
-### T2 — Item-Format `metrics`/`attributes` lesen und je Lauf ablegen (R-1560)  [ ]
+### T2 — Item-Format `metrics`/`attributes` lesen und je Lauf ablegen (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/tests/test_object_state.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @171413f24 2026-11-30T11:50:57+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T2.verdict.json)
 Änderung:
 - `_entry` (`objects.py:114`) liest `metrics` (höchstens 4) und `attributes` (höchstens 8), Format wie in der Spec.
   - Es kappt `key` auf 40 Zeichen, `unit` auf 12, Textwerte auf 200.
@@ -288,3 +290,8 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   - `details`: ginge mit jedem `/status` an jeden Desktop.
   - `monitor_object_state`: ein UPDATE je Objekt und Lauf, gegen ADR §5.
   - Trade-off 1 der Spec.
+- T2 2026-11-30: `_entry` liest nur die ersten 4 Kennzahlen und 8 Attribute; ein schlechter Eintrag darunter belegt
+  seinen Platz (Arbeit begrenzt bei Agent-Daten). Ein schon vergebener `key` fällt weg (die UI unterscheidet nach
+  ihm), ein ungültiges optionales Feld (`unit`, `warn`, `crit`, `below`, `status`) fällt allein weg, die Kennzahl
+  bleibt. Ganzzahlen nur bis 2^53 (JavaScript zeigt größere nicht genau), `bool` ist keine Zahl, leere Textwerte fallen
+  weg.
