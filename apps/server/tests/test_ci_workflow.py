@@ -590,7 +590,9 @@ def test_each_payload_job_reports_the_digest_of_what_it_uploads():
     jobs = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"]
     for name, folder in _DIGESTED.items():
         job = jobs[name]
-        assert job["outputs"] == {"sha256": "${{ steps.digest.outputs.sha256 }}"}, name
+        # The best-effort Windows job reports through a step after its upload (R-1871).
+        reporter = "report" if name == "desktop-windows" else "digest"
+        assert job["outputs"] == {"sha256": f"${{{{ steps.{reporter}.outputs.sha256 }}}}"}, name
         steps = job["steps"]
         ids = [s.get("id") for s in steps]
         digest = steps[ids.index("digest")]
@@ -615,6 +617,16 @@ def test_each_payload_job_reports_the_digest_of_what_it_uploads():
     assert digest["if"] == "always()" and digest["shell"] == "bash"
     assert "tr -d '\\r' < scripts/release/tree-digest.sh" in digest["run"]
     assert "compgen -G 'dist/*'" in digest["run"]
+    # A digest is reported only for an upload that exists, so a failed upload leaves the
+    # output empty and the release skips the MSI instead of failing on its download.
+    ids = [s.get("id") for s in windows]
+    upload, report = windows[ids.index("upload")], windows[ids.index("report")]
+    assert upload["with"]["name"] == "desktop-windows"
+    assert ids.index("digest") < ids.index("upload") < ids.index("report")
+    assert report["if"] == "${{ always() && steps.upload.outcome == 'success' }}"
+    assert report["env"] == {"SUM": "${{ steps.digest.outputs.sha256 }}"}
+    assert "${{" not in report["run"] and "set -euo pipefail" in report["run"]
+    assert 'echo "sha256=$SUM" >> "$GITHUB_OUTPUT"' in report["run"]
 
 
 def test_the_release_downloads_each_artifact_by_name_and_checks_it_before_it_signs():
@@ -721,7 +733,12 @@ def test_flatten_refuses_to_replace_an_asset(tmp_path):
             (root / rel).parent.mkdir(parents=True, exist_ok=True)
             (root / rel).write_bytes(data)
         return subprocess.run(
-            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+            ["bash", "-c", run],
+            cwd=root,
+            env={**os.environ, "TMPDIR": str(root)},
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     ok = flatten(
@@ -740,6 +757,61 @@ def test_flatten_refuses_to_replace_an_asset(tmp_path):
     ):
         bad = flatten(refused)
         assert bad.returncode != 0, refused
+    # find fails without artifacts/: the step must stop, not checksum an empty set (R-1870).
+    root = tmp_path / "no-artifacts"
+    (root / "release").mkdir(parents=True)
+    missing = subprocess.run(
+        ["bash", "-c", run],
+        cwd=root,
+        env={**os.environ, "TMPDIR": str(root)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert missing.returncode != 0, missing.stdout + missing.stderr
+    assert not (root / "release" / "SHA256SUMS").exists()
+
+
+def test_the_draft_gets_exactly_the_checksummed_assets(tmp_path):
+    """files: release/* takes whatever lies in release/ (R-1873)."""
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    names = [s.get("name") for s in steps]
+    check = names.index("Check the release assets against SHA256SUMS")
+    assert names[check + 1] == "Create draft release"
+    assert names[check - 1] == "Sign SHA256SUMS (minisign)"
+    run = steps[check]["run"]
+
+    def assets(change) -> subprocess.CompletedProcess:
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        release = root / "release"
+        release.mkdir(parents=True)
+        for name in ("adminhelper-agent_1.0.0_amd64.deb", "AdminHelper 1.0.0.msi"):
+            (release / name).write_bytes(name.encode())
+        subprocess.run("sha256sum * > SHA256SUMS", shell=True, cwd=release, check=True)
+        (release / "SHA256SUMS.minisig").write_bytes(b"sig")
+        change(release)
+        return subprocess.run(
+            ["bash", "-c", run],
+            cwd=root,
+            env={**os.environ, "TMPDIR": str(root)},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    ok = assets(lambda release: None)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    for change in (
+        lambda release: (release / "late.txt").write_bytes(b"late"),
+        lambda release: (release / "AdminHelper 1.0.0.msi").unlink(),
+        lambda release: (release / "SHA256SUMS.minisig").unlink(),
+        lambda release: (release / "adminhelper-agent_1.0.0_amd64.deb").write_bytes(b"other"),
+        lambda release: (release / "sub").mkdir(),
+    ):
+        bad = assets(change)
+        assert bad.returncode != 0, bad.stdout + bad.stderr
 
 
 def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():
@@ -765,6 +837,12 @@ _SIGNED_IN_IMAGE = {
     "Build signed Windows update set": {"MINISIGN_SECRET_KEY"},
     "Build signed agent repo (apt + rpm)": {"REPO_GPG_PRIVATE_KEY"},
     "Sign SHA256SUMS (minisign)": {"MINISIGN_SECRET_KEY"},
+}
+# The script each signing step runs in the image, a file of the checkout (R-1874).
+_SIGNING_SCRIPTS = {
+    "Build signed Windows update set": "sign-windows-update-set.sh",
+    "Build signed agent repo (apt + rpm)": "sign-agent-repo.sh",
+    "Sign SHA256SUMS (minisign)": "sign-sha256sums.sh",
 }
 
 
@@ -829,18 +907,26 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
     for name, keys in _SIGNED_IN_IMAGE.items():
         step = next(s for s in steps if s.get("name") == name)
         assert set(step["env"]) == keys, name
-        head, body = step["run"].split("bash -s <<'SIGN'\n")
-        # One container, fed the step's script on stdin: no network, no capabilities, no setuid,
-        # the runner's user, and each key only as a variable of its own.
+        head = step["run"]
+        script = _SIGNING_SCRIPTS[name]
+        # One container running the step's script from the checkout: the loaded image only,
+        # no stdin, no network, no capabilities, no setuid, the runner's user, and each key
+        # only as a variable of its own.
         assert head.count("docker run") == 1, name
-        assert f"docker run --rm -i {_CONFINED}" in head, name
+        assert f"docker run --rm --pull never {_CONFINED}" in head, name
+        assert " -i " not in head and "bash -s" not in head and "<<" not in head, name
         assert '--user "$(id -u):$(id -g)" -e HOME=/tmp' in head, name
-        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools' in head, name
+        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools \\\n' in head, name
+        assert head.rstrip().endswith(f"bash scripts/release/{script}"), name
+        body = (_CI.parents[2] / "scripts" / "release" / script).read_text(encoding="utf-8")
         for key in keys:
             assert f"-e {key} " in head, name
             # The empty-key check runs outside, before the container starts.
             assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
-        assert body.startswith("set -euo pipefail\n") and body.endswith("\nSIGN\n"), name
+        assert body.startswith("#!/usr/bin/env bash\n"), name
+        assert "SPDX-License-Identifier: GPL-3.0-or-later" in body, name
+        code = [line for line in body.splitlines() if line and not line.startswith("#")]
+        assert code[0] == "set -euo pipefail", name
         assert "docker" not in body and "sudo" not in body, name
         # A key file only below a fresh mktemp directory, which is in the container's /tmp.
         assert 'KEYDIR="$(mktemp -d)"' in body or 'GNUPGHOME="$(mktemp -d)"' in body, name
@@ -864,6 +950,69 @@ def test_the_pr_ci_signs_in_the_same_image_under_the_same_flags():
     assert (
         "bash scripts/tests/repo_build_test.sh && bash scripts/tests/windows_update_set_test.sh"
     ) in sign
+
+
+def _image_install(tmp_path: Path, failing_updates: int) -> tuple[subprocess.CompletedProcess, str]:
+    """The RUN of signing-tools.Dockerfile under stubs: apt-get update fails its first
+    failing_updates calls, as with an unreachable archive; sleep and rm only log."""
+    lines = _SIGNING_TOOLS.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, line in enumerate(lines) if line.startswith("RUN "))
+    run = []
+    for line in lines[start:]:
+        run.append(line.removesuffix("\\"))
+        if not line.endswith("\\"):
+            break
+    # Docker joins the continued lines into one shell line.
+    script = " ".join(run).removeprefix("RUN ")
+    bin_dir, log = tmp_path / "bin", tmp_path / "calls.log"
+    bin_dir.mkdir(parents=True)
+    stubs = {
+        "apt-get": (
+            'echo "apt-get $*" >> "$LOG"\n'
+            'case " $* " in *" update "*)\n'
+            '  n=$(($(cat "$COUNT" 2>/dev/null || echo 0) + 1)); echo "$n" > "$COUNT"\n'
+            '  [ "$n" -gt "$FAILING" ] || exit 100 ;;\n'
+            "esac\n"
+        ),
+        "sleep": 'echo "sleep $*" >> "$LOG"\n',
+        "rm": 'echo "rm $*" >> "$LOG"\n',
+    }
+    for name, body in stubs.items():
+        (bin_dir / name).write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        (bin_dir / name).chmod(0o755)
+    done = subprocess.run(
+        # -f: the rm stub logs the glob instead of the host's apt lists.
+        ["sh", "-f", "-c", script],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "LOG": str(log),
+            "COUNT": str(tmp_path / "count"),
+            "FAILING": str(failing_updates),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done, log.read_text(encoding="utf-8") if log.exists() else ""
+
+
+def test_the_signing_tools_image_retries_the_whole_apt_run_after_an_outage(tmp_path):
+    """An unreachable archive left apt-get update with warnings and exit 0, and install found no
+    package (R-1891): update must fail on a missing index, and update plus install run again."""
+    done, calls = _image_install(tmp_path / "flaky", failing_updates=2)
+    assert done.returncode == 0, done.stdout + done.stderr
+    updates = [c for c in calls.splitlines() if c.startswith("apt-get") and " update" in c]
+    installs = [c for c in calls.splitlines() if c.startswith("apt-get") and " install " in c]
+    assert len(updates) == 3 and len(installs) == 1, calls
+    assert all("--error-on=any" in c for c in updates), calls
+    sleeps = [c for c in calls.splitlines() if c.startswith("sleep")]
+    assert len(sleeps) == 2, calls
+    assert calls.rstrip().splitlines()[-1] == "rm -rf /var/lib/apt/lists/*", calls
+
+    done, calls = _image_install(tmp_path / "down", failing_updates=99)
+    assert done.returncode != 0, calls
+    assert sum(1 for c in calls.splitlines() if " update" in c) == 4, calls
+    assert " install " not in calls, calls
 
 
 def test_every_workflow_is_seen():
