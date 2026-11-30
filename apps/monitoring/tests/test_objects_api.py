@@ -21,7 +21,7 @@ from app.models import (
     MonitorState,
     MonitorStatusChange,
 )
-from app.objects import NOT_COLLECTED, object_key, read_objects
+from app.objects import FALLBACK_KIND, NOT_COLLECTED, object_key, read_objects
 from app.routers.objects import HISTORY_MAX
 
 T0 = datetime(2026, 11, 19, 12, 0, 0)
@@ -673,7 +673,7 @@ def test_a_skip_in_force_leaves_the_values_out(client_db):
 SDA = "srv-1/disk/sda"
 
 
-def _change(db, check_id, key, at, old="ok", new="warning"):
+def _change(db, check_id, key, at, old="ok", new="warning", origin="state"):
     db.add(
         MonitorStatusChange(
             check_id=check_id,
@@ -681,7 +681,7 @@ def _change(db, check_id, key, at, old="ok", new="warning"):
             old_status=old,
             new_status=new,
             at=at,
-            origin="state",
+            origin=origin,
         )
     )
 
@@ -779,6 +779,52 @@ def test_an_unknown_object_has_no_history(history):
     assert _history(client, check_id="unknown") == []
     # Paired: the known object has one.
     assert len(_history(client)) == 1
+
+
+def test_the_history_of_the_object_of_a_check_without_objects_is_the_checks(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _object(db, "c1", "c1", "critical", kind=FALLBACK_KIND)
+        _change(db, "c1", None, now - timedelta(hours=1), "warning", "critical")
+        # One change taken over from the alert log: a row per notified rule.
+        for seconds in (0, 5, 30):
+            at = now - timedelta(days=1, seconds=seconds)
+            _change(db, "c1", None, at, "ok", "warning", origin="alert_log")
+        # The same change two minutes before is a change of its own.
+        at = now - timedelta(days=1, minutes=2)
+        _change(db, "c1", None, at, "ok", "warning", origin="alert_log")
+        # Not the check's own: an object of the check, another check, past the days.
+        _change(db, "c1", SDA, now - timedelta(hours=2))
+        _change(db, "c2", None, now - timedelta(hours=2))
+        _change(db, "c1", None, now - timedelta(days=31), "ok", "critical")
+        db.commit()
+
+    assert _history(client, key=object_key("srv-1", FALLBACK_KIND, "c1")) == [
+        {"at": iso_utc(now - timedelta(hours=1)), "oldStatus": "warning", "newStatus": "critical"},
+        {"at": iso_utc(now - timedelta(days=1)), "oldStatus": "ok", "newStatus": "warning"},
+        {
+            "at": iso_utc(now - timedelta(days=1, minutes=2)),
+            "oldStatus": "ok",
+            "newStatus": "warning",
+        },
+    ]
+    # Paired: the same key of a check without that object reads the rows under the key.
+    assert _history(client, check_id="c2", key=object_key("srv-1", FALLBACK_KIND, "c2")) == []
+
+
+def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _object(db, "c1", "c1", kind=FALLBACK_KIND)
+        for n in range(HISTORY_MAX + 1):
+            _change(db, "c1", None, now - timedelta(minutes=n), "ok", f"n{n}")
+        db.commit()
+
+    entries = _history(client, key=object_key("srv-1", FALLBACK_KIND, "c1"))
+    assert len(entries) == HISTORY_MAX
+    assert (entries[0]["newStatus"], entries[-1]["newStatus"]) == ("n0", f"n{HISTORY_MAX - 1}")
 
 
 @pytest.mark.parametrize(

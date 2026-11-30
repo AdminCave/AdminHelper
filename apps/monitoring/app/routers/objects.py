@@ -20,6 +20,7 @@ from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
 from app.exception_scope import OBJECT_KINDS, load_no_notify, load_skips, narrowest, skipped
+from app.history import repeated_alert_row
 from app.models import (
     UNSTABLE_OBJECT_KINDS,
     MonitorCheck,
@@ -29,7 +30,7 @@ from app.models import (
     MonitorStatusChange,
     loads_readable,
 )
-from app.objects import NOT_COLLECTED, SEVERITY
+from app.objects import FALLBACK_KIND, NOT_COLLECTED, SEVERITY
 from app.schemas import MonitorObjectOut, ObjectHistoryOut
 
 router = APIRouter()
@@ -253,17 +254,22 @@ def object_history(
 ):
     """The status changes of one object of a check in the last `days` days, newest first,
     at most 500; none for an object the check does not know."""
-    rows = (
-        db.query(MonitorStatusChange)
-        .filter(
-            MonitorStatusChange.check_id == check_id,
-            MonitorStatusChange.object_key == key,
-            MonitorStatusChange.at >= utcnow_naive() - timedelta(days=days),
-        )
-        .order_by(MonitorStatusChange.at.desc(), MonitorStatusChange.id.desc())
-        .limit(HISTORY_MAX)
-        .all()
+    log = MonitorStatusChange
+    query = (
+        db.query(log)
+        .filter(log.check_id == check_id, log.at >= utcnow_naive() - timedelta(days=days))
+        .order_by(log.at.desc(), log.id.desc())
     )
+    state = db.get(MonitorObjectState, (check_id, key))
+    if state is None or state.kind != FALLBACK_KIND:
+        rows = query.filter(log.object_key == key).limit(HISTORY_MAX).all()
+    else:
+        # The object of a check without objects of its own writes no rows: its changes are
+        # the check's (app.objects._apply_fallback), and those taken over from the alert log
+        # repeat one change once per notified rule, as in the server's events.
+        last_seen: dict[tuple, datetime] = {}
+        checks = query.filter(log.object_key.is_(None)).limit(HISTORY_MAX * 5).all()
+        rows = [row for row in checks if not repeated_alert_row(row, last_seen)][:HISTORY_MAX]
     return [
         {"at": iso_utc(row.at), "oldStatus": row.old_status, "newStatus": row.new_status}
         for row in rows

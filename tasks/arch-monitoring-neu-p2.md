@@ -285,8 +285,10 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T14
 Abhängt von: T12
 
-### T15 — Monitoring: Verlauf des Ersatz-Objekts eines Checks (R-1560)  [ ]
+### T15 — Monitoring: Verlauf des Ersatz-Objekts eines Checks (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/history.py, apps/monitoring/tests/test_objects_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @dec3a8254 2026-11-30T15:27:39+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T15.verdict.json)
 Änderung:
 - Fund beim Schreiben von T14: `GET /objects/history` liest nur die Zeilen mit dem `object_key` des Objekts. Das
   Ersatz-Objekt eines Checks ohne eigene Objekte (`<server>/check/<check>`, Art `check`) schreibt keine: seine
@@ -404,3 +406,8 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   gezeigten Server, Schließen (Escape, Hintergrund, Wahl) gibt ihn an den Knopf zurück. Escape nimmt die offene Liste
   vor der Objekt-Schublade: der Fenster-Listener der Übersicht ist zuerst registriert und setzt `preventDefault`.
   „Mit Problemen“ zählt Server mit schlechtestem Zustand unknown, warning oder critical; pending zählt nicht.
+- T15 2026-11-30: Fund beim Schreiben der Doku (T14), als eigene Task gebaut statt als Roadmap-Zeile: ohne ihn zeigt
+  die Schublade der neuen Seite bei jedem Check ohne eigene Objekte „Kein Statuswechsel“. Die Art steht im
+  `MonitorObjectState` (`check`, `FALLBACK_KIND`); ein Schlüssel ohne Zustand liest wie bisher nach Schlüssel. Vor dem
+  Filtern der Alert-Log-Wiederholungen liest die Route höchstens `HISTORY_MAX * 5` Zeilen, wie `server_events` mit
+  `EVENT_LIMIT * 5`.
