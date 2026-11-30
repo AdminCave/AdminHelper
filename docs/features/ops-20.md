@@ -36,8 +36,8 @@ Roadmap: R-1876, R-1877, R-1878, R-1879 (Nachlese aus ops-19).
 Keine. Kein Vertrag zwischen Komponenten berührt.
 
 ## Externe Integrationen
-Keine neuen. Das Postgres-Image (`postgres:18-alpine`) bringt `setpriv` (util-linux) und `gosu` mit, geprüft am
-gepinnten Digest am 2026-11-30.
+Keine neuen. Das Postgres-Image (`postgres:18-alpine`) bringt `gosu` mit (`/usr/local/bin/gosu`); `setpriv` ist dort
+nur das BusyBox-Applet ohne `--reuid`. Geprüft am gepinnten Digest am 2026-11-30.
 
 ## Trade-offs & Alternativen
 - Rechte ohne Linkfolge: Linux kennt kein `lchmod`; statt einer Prüfung vor dem `chmod` (bleibt ein Wettlauf) läuft

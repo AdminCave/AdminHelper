@@ -9,7 +9,7 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh
 Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @794ff43b7 2026-11-30T16:16:44+01:00
 Review: approve (.ah-out/review/ops-20/T1.verdict.json)
-Änderung: In `PG_DIR_SH` (beide Skripte, gleicher Text) läuft das `chmod go=` über `backups/pg/` als uid/gid aus `$ids` (`setpriv`), das über `backups/` bleibt root. Ein Link an Stelle von `backups/pg` wird entfernt (nicht sein Ziel) und durch den Ordner ersetzt, mit Meldung; eine Datei dort wird weiter verweigert. Tests: 7g neu (Link ersetzt, Ziel unberührt, Meldung), `chmod` in pg/ läuft nicht als root (Stub-Log), Blockvergleich install/update.
+Änderung: In `PG_DIR_SH` (beide Skripte, gleicher Text) läuft das `chmod go=` über `backups/pg/` als uid/gid aus `$ids` (`gosu`; `setpriv` ist im Image das BusyBox-Applet ohne `--reuid`), das über `backups/` bleibt root. Ein Link an Stelle von `backups/pg` wird entfernt (nicht sein Ziel) und durch den Ordner ersetzt, mit Meldung; eine Datei dort wird weiter verweigert. Tests: 7g neu (Link ersetzt, Ziel unberührt, Meldung), `chmod` in pg/ läuft nicht als root (Stub-Log), Blockvergleich install/update.
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T4
 
