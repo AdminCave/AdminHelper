@@ -5,8 +5,10 @@ Heavy: none — Monitoring-Schemas, eine Lesefunktion und eine Test-Fixture; kei
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Teardown der Unit-DB wiederholt den DROP bei einem fremden Backend (R-1850)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/tests/conftest.py, apps/monitoring/tests/test_conftest_teardown.py
+### T1 — Teardown der Unit-DB wiederholt den DROP bei einem fremden Backend (R-1850)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/tests/conftest.py, apps/monitoring/tests/test_conftest_teardown.py, apps/monitoring/tests/_helpers.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @ff2be4976 2026-11-30T01:27:07+01:00
+Review: am Ende (Branch-Review)
 Änderung: Der DROP der Unit-Datenbank steckt in einem Helfer, der bei `InsufficientPrivilege` oder `ObjectInUse` kurz wartet und es einige Male erneut versucht, danach den Fehler wirft. Test: Ein Stub-Verbindung scheitert einmal mit `InsufficientPrivilege` und gelingt danach; eine, die immer scheitert, endet mit dem Fehler. Neue Datei mit SPDX-Header.
 Beweis: kern 2026-11-27 kern-monitoring-56 T1 verify: Teardown-Fehler InsufficientPrivilege, Rerun grün
 Dedup-Key: bug:monitoring-tests:teardown-drop-force

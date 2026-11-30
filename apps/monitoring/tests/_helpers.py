@@ -12,11 +12,34 @@ real sessions; test_alerter_hub runs them on SQLite, test_check_engine_concurren
 assert_every_reader_reads is the one check of a checker's _details that the checker tests share.
 
 no_env_proxy keeps a proxy from the developer's shell off the webhook tests that mean the direct,
-pinned connection."""
+pinned connection.
+
+drop_database drops the unit database at the end of the run."""
 
 import json
 import math
+import time
 from types import SimpleNamespace
+
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
+
+# insufficient_privilege, object_in_use: FORCE ends only the backends the test user may
+# signal, an autovacuum worker of the superuser is not one and leaves on its own (R-1850).
+_DROP_AGAIN = {"42501", "55006"}
+
+
+def drop_database(conn, name, attempts=10, wait=0.5):
+    """DROP DATABASE ... WITH (FORCE) on an AUTOCOMMIT connection, again while a backend
+    the user may not end is still on it; the last failure is raised."""
+    for attempt in range(attempts):
+        try:
+            conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            return
+        except DBAPIError as exc:
+            if attempt == attempts - 1 or getattr(exc.orig, "sqlstate", None) not in _DROP_AGAIN:
+                raise
+            time.sleep(wait)
 
 
 def make_rule(**kw):
