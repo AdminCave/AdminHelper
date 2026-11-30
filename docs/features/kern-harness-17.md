@@ -8,14 +8,18 @@ Roadmap: R-1900 (Kevin 2026-11-30: angenommen, review-risk.txt und Merge-Liste).
 Seit ci-27 (R-1874) liegt der Code, der im Release die Signierschluessel entschluesselt und die Pins prueft, in
 `scripts/release/sign-windows-update-set.sh`, `sign-agent-repo.sh` und `sign-sha256sums.sh` statt im Heredoc von
 `.github/workflows/release.yml`. `release.yml` ist Risikopfad und Kevins Merge; die drei Skripte sind beides nicht.
-Dasselbe gilt schon vorher fuer `apps/agent/build-repo.sh` und `apps/agent/build-windows-update.sh`, die mit dem
-Schluessel laufen. Eine spaetere Aenderung daran liefe ohne `security` und koennte von einer Session gemergt werden.
+Dasselbe gilt schon vorher fuer `apps/agent/build-repo.sh`, `apps/agent/build-windows-update.sh` und
+`apps/agent/build-pkg.sh` (mit dem von ihm geladenen `build-common.sh`), die mit einem Schluessel laufen, und fuer
+`scripts/release/signing-tools.Dockerfile` und `build-pkg-tool.sh`, die die Werkzeuge bauen, die den Schluessel
+benutzen (Fund security T1). Eine spaetere Aenderung daran liefe ohne `security` und koennte von einer Session
+gemergt werden.
 
 ## Ziel & Nicht-Ziele
 
-- **Ziel:** `scripts/release/sign-*.sh`, `apps/agent/build-repo.sh` und `apps/agent/build-windows-update.sh` stehen
-  in `scripts/dev/review-risk.txt` (Abschnitt CI, release and install) und in der Merge-Liste aus CLAUDE.md §2 und
-  `/feature-build` §4.7; ein Test in `review_scripts_test.sh` haelt sie als Risikopfad fest.
+- **Ziel:** `scripts/release/sign-*.sh`, `signing-tools.Dockerfile`, `build-pkg-tool.sh` und
+  `apps/agent/build-{repo,windows-update,pkg,common}.sh` stehen in `scripts/dev/review-risk.txt` (Abschnitt CI,
+  release and install) und in der Merge-Liste aus CLAUDE.md §2 und `/feature-build` §4.7; ein Test in
+  `review_scripts_test.sh` haelt sie als Risikopfad fest.
 - **Nicht-Ziele:** keine Aenderung an den Skripten selbst; das read-only-Mounten (R-1901) bleibt eine eigene Zeile.
 
 ## Betroffene Komponenten & Dateien
