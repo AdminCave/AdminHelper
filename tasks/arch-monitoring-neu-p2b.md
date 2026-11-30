@@ -202,8 +202,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T12
 Abhängt von: T8
 
-### T10 — Serverliste bleibt beim Scrollen stehen (R-1892)  [ ]
-Komponente: desktop-ui desktop-e2e · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/e2e/test/specs/monitoring-server-page.live.js
+### T10 — Serverliste bleibt beim Scrollen stehen (R-1892)  [x]
+Komponente: desktop-ui desktop-e2e · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/ui/src/styles/app.css
+Evidenz: run.sh[quick] desktop-ui desktop-e2e: 2 passed, 0 failed, 16 skipped @a5af7e935 2026-11-30T23:07:03+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T10.verdict.json)
 Beweis: arch-monitoring-neu-p2 T13 2026-11-30, Box-Screenshots `server-page-12-fixture-zfs` und `objects-03-groups` (leere Listenspalte nach dem Scrollen); `.mon-split-sidebar` `position: sticky; top: 12px` (`MonitoringOverview.svelte:347`), Grid mit `align-items: start` (`:345`)
 Dedup-Key: bug:desktop-ui:MonitoringOverview.svelte:mon-split-sidebar
 HEAD: 105362c7d
@@ -373,3 +375,8 @@ Abhängt von: T11
 - T9: Gruppen- und Zustandsschlüssel stehen ausgeschrieben im Code, damit `i18n.test.ts` sie als benutzt findet.
 - T13: Spec Punkt 3 verspricht die Marke „ausgenommen“ in der Schublade, keine Task trug sie; nachgetragen vor
   T11, damit die Live-Spec sie prüft.
+- T10: Ursache R-1892: `.mon-tab-content` (`styles/app.css`) trug noch `overflow-y: auto` aus dem alten Client
+  (5e0dc4fe4, dort mit `flex: 1; min-height: 0` ein eigener Scroller). Ohne Höhengrenze scrollt es nie, war aber der
+  nächste Scroll-Container der klebenden Serverliste; gescrollt wird `main.content-main`. Die drei Scroll-Eigenschaften
+  fallen, die Flex-Spalte bleibt; sonst klebt in der Monitoring-Seite nichts. Fix in `app.css` statt in
+  `MonitoringOverview.svelte` (dort unverändert, bleibt in `Dateien:`).

@@ -1224,9 +1224,6 @@ body {
 .mon-tab-content {
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
 }
 
 /* Status Dots */
