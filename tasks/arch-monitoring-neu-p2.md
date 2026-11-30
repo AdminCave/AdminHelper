@@ -88,8 +88,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api
 Doku: → T14
 Abhängt von: T2
 
-### T4 — Kennzahlen der Host-Objekte aus `agent_resources` (R-1560)  [ ]
+### T4 — Kennzahlen der Host-Objekte aus `agent_resources` (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_agent_resources_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @13a593ecc 2026-11-30T12:05:39+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T4.verdict.json)
 Änderung:
 - `_Grader.grade` (`agent.py:362`) merkt sich je bewerteter Größe Wert, Warn- und Kritisch-Schwelle und Einheit. Die
   Hysterese wirkt nur auf die Bewertung, gemerkt wird die eingestellte Schwelle.
@@ -301,3 +303,10 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   erhoben“, Werte des eingefrorenen Ergebnisses passten nicht dazu (wie Status und Grund, ADR 0004 §12.2). Eine
   Kennzahl trägt alle sieben Felder, ein ungesetztes als `null` (ein fester Typ im Desktop). Der Verlauf nimmt jede
   Zeile des Objekts unabhängig von `origin`; bei gleicher Zeit kommt die zuletzt geschriebene zuerst (`id`).
+- T4 2026-11-30: Eine Kennzahl der Host-Objekte zeigt den bewerteten Wert mit den eingestellten Schwellen (nicht den
+  von der Hysterese verschobenen) und seinen Status; ohne Bewertung den gemeldeten Wert ohne Schwellen (Prozent über
+  dem Frei-Tor, ausgenommener Mount, Last im Container). `free` trägt das Tor als `warn` mit `below`, ohne eigenen
+  Status (es bewertet nicht selbst); Tor 0 zeigt keine Schwelle. `swap` nur bewertet: ein Host ohne Swap-Gerät meldet
+  0 %. Ein vom Agenten ausgelassener Wert, der als 0 bewertet wird, ist keine Kennzahl. Zwei Sensoren eines Namens
+  zeigen den schlechteren Wert, bei gleicher Stufe den höheren. Einheiten setzt der Checker; Attribute eines Mounts
+  sind `fstype` und `size` („<n> GB“).
