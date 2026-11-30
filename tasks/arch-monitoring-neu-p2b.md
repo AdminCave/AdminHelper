@@ -219,6 +219,19 @@ HEAD: 105362c7d
 Verify: bash scripts/dev/verify.sh desktop-ui desktop-e2e --strict
 Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten; CHANGELOG über T12)
 
+### T13 — Desktop: Marke „ausgenommen“ an der Regel in der Schublade (R-1826)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Die Schublade eines Katalog-Probe-Objekts lädt mit den Regeln die Ausnahmen; eine Regel, die eine geltende
+  Regel-Ausnahme dieses Checks ausnimmt, trägt die Marke „ausgenommen“ (`data-excepted`). Eine ruhende, beendete
+  oder fremde Ausnahme markiert keine.
+- Schließt der Dialog, lädt die Schublade die Ausnahmen neu; ein Fehler steht als Hinweis neben den Regeln, eine
+  abgelaufene Sitzung nicht.
+- Tests: Marke nur für die geltende Ausnahme des Checks, Neuladen nach dem Dialog, Fehlerhinweis, englischer Text.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T12
+Abhängt von: T8
+
 ### T11 — Desktop-E2E: Live-Spec der Ausnahmen mit Screenshots (R-1885, R-1826)  [ ]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, scripts/tests/desktop_e2e_monitoring.sh, apps/desktop/e2e/test/lib/monitoring-live.js
 Änderung:
@@ -229,7 +242,7 @@ Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-excep
 - Der Treiber nimmt die Spec auf.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T12
-Abhängt von: T9
+Abhängt von: T9, T13
 
 ### T12 — Doku DE+EN und CHANGELOG-Fragment (R-1885, R-1826, R-1892)  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2b.md, docs/developer/api-reference.html, docs/en/developer/api-reference.html
@@ -358,3 +371,5 @@ Abhängt von: T11
 - T9: Ein abgelehnter Aufruf (404/409: die Liste ist veraltet) geht an `reportError` und lädt die Liste neu. Kein
   eigenes Admin-Gate: die Monitoring-Seite ist admin-only (`AppShell`). Reiter nach „Templates“, vor „Log“ (Mockup).
 - T9: Gruppen- und Zustandsschlüssel stehen ausgeschrieben im Code, damit `i18n.test.ts` sie als benutzt findet.
+- T13: Spec Punkt 3 verspricht die Marke „ausgenommen“ in der Schublade, keine Task trug sie; nachgetragen vor
+  T11, damit die Live-Spec sie prüft.
