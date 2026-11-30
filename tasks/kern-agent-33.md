@@ -1,0 +1,24 @@
+# kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
+Status: geplant · Branch: feature/kern-agent-33 · Review: am Ende
+Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
+Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — service install unter Linux lehnt ab und verweist auf Pakete und agent-install.sh (R-0707)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/service/service_linux.go, apps/agent/internal/service/service_linux_test.go
+Änderung: `Install` unter Linux gibt einen Fehler zurück, der die Pakete (deb/rpm) und `scripts/agent-install.sh` nennt, ohne Datei oder systemctl anzufassen; `serviceUnitText` und der Kommentar in `EnableTimer` gehen mit. Test: Ablehnung mit Hinweis, kein systemctl-Aufruf (erst rot).
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
+Doku: → T2
+Test-Löschung: apps/agent/internal/service/service_linux_test.go::TestServiceUnitMatchesPackagedUnit — der Zwilling serviceUnitText entfällt, die Units liegen nur noch in apps/agent/systemd/
+
+### T2 — Doku: service install unter Linux, Changelog (R-0707)  [ ]
+Komponente: scripts · Dateien: README.md, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-33.md
+Änderung: README ohne `service install` im Linux-Schnellstart, Befehlstabellen nennen „Windows und FreeBSD; unter Linux richten Paket bzw. agent-install.sh die Units ein“, Entwickler-Doku ohne `serviceUnitText`. Changelog ohne Umlaute.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T1
+
+## Entscheidungen
+- Kevin 2026-11-30: R-0707 angenommen, `service install` unter Linux entfernen und auf Pakete/agent-install.sh verweisen; Windows bleibt.
