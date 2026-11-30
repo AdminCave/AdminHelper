@@ -1,5 +1,5 @@
 # kern-agent-34 — Fehlertexte des Agents aus Server-Antworten — Task-Ledger
-Status: geplant · Branch: feature/kern-agent-34 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-34 · Review: pro Task
 Spec: docs/features/kern-agent-34.md (Roadmap R-1868, R-1869)
 Heavy: linux-full — apps/agent (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
