@@ -144,8 +144,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_plugin_chec
 Doku: → T14
 Abhängt von: T2
 
-### T7 — Desktop: Typen und API-Aufrufe der Objekt-API (R-1560)  [ ]
+### T7 — Desktop: Typen und API-Aufrufe der Objekt-API (R-1560)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/api/types.contract.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @821cd027a 2026-11-30T12:34:50+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T7.verdict.json)
 Änderung:
 - Neue Typen, im Contract-Test auf die Schemas des Monitoring-Snapshots abgebildet (`MAPPINGS` wächst
   entsprechend):
@@ -334,3 +336,8 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   Agent meldet ihn je Gast nicht. Ein Container zeigt `state` und `restarts` ohne Schwelle und Status (bewertet werden
   Zustand, Exit-Code, Policy und Health zusammen bzw. der Anstieg des Zählers), ausgenommen ebenso; Attribute `image`
   und `compose_project`.
+- T7 2026-11-30: `fetchObjects` hängt die Seiten in Server-Reihenfolge an und bricht bei der ersten kürzeren Seite
+  ab; eine scheiternde Seite lässt den ganzen Abruf scheitern (keine halbe Objektliste). `MonitorCheckRule` und
+  `MonitorRuleOverride` stehen als freie Form in `EXEMPT` des Contract-Tests: `CheckRulesOut` beschreibt `catalog`,
+  `effective` und `overrides` nur als `dict`; `RuleConflict` und die übrigen Antworten sind abgebildet (`MAPPINGS`
+  75 → 82).

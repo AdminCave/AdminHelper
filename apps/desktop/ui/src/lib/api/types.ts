@@ -603,6 +603,107 @@ export interface MonitorCheck {
 
 export type MonitorMutedReason = 'silent check' | 'maintenance window' | 'host down';
 
+// ── Monitoring objects (R-1559, R-1560): GET /objects, /objects/history ──
+/** The object vocabulary of the monitoring service (app.objects.SEVERITY), worst first. */
+export type MonitorObjectStatus =
+  'critical' | 'warning' | 'unknown' | 'info' | 'not_collected' | 'ok';
+
+/** A value the object's check named for it at its last run: shown, not rated again. `below`:
+ *  warn and crit are lower bounds. `status` is what the check rated the value, if it did. */
+export interface MonitorObjectMetric {
+  key: string;
+  value: number | string;
+  unit: string | null;
+  warn: number | null;
+  crit: number | null;
+  below: boolean | null;
+  status: MonitorObjectStatus | null;
+}
+
+export interface MonitorObjectAttribute {
+  key: string;
+  value: string;
+}
+
+/** What keeps an object out: a setting of its check (`setting` names it) or an exception
+ *  (`id`, `scopeKind`, `reason`); the fields of the other source are null. */
+export interface MonitorObjectException {
+  source: 'setting' | 'exception';
+  effect: 'skip' | 'no_rating' | 'no_notify';
+  setting: string | null;
+  id: string | null;
+  scopeKind: 'object' | 'check' | 'check_type' | 'server' | 'all' | null;
+  reason: string | null;
+  /** Object exceptions only: the pattern names objects by a name another one can take. */
+  unstable: boolean | null;
+}
+
+export interface MonitorObject {
+  checkId: string;
+  checkName: string;
+  serverId: string | null;
+  key: string;
+  kind: string;
+  name: string;
+  status: MonitorObjectStatus;
+  reason: string;
+  since: string;
+  badSince: string | null;
+  stable: boolean;
+  goneAt: string | null;
+  lastCheck: string | null;
+  exception: MonitorObjectException | null;
+  /** Empty without values and while a skip keeps the check from running. */
+  metrics: MonitorObjectMetric[];
+  attributes: MonitorObjectAttribute[];
+}
+
+export interface MonitorObjectHistoryEvent {
+  at: string;
+  oldStatus: string;
+  newStatus: string;
+}
+
+export type MonitorRuleScalar = string | number | boolean;
+
+/** A catalog rule of a module's probe check as it rates (free form on the wire,
+ *  catalog.model.Rule): `key` names it in the overrides, else `<field>.<level>`. */
+export interface MonitorCheckRule {
+  field: string;
+  op: string;
+  value: MonitorRuleScalar | MonitorRuleScalar[];
+  level: string;
+  key?: string;
+  clear?: number;
+}
+
+/** The admin's parts of one catalog rule; a part left out is the catalog's. */
+export interface MonitorRuleOverride {
+  value?: MonitorRuleScalar | MonitorRuleScalar[];
+  clear?: number | null;
+  level?: string;
+  enabled?: boolean;
+}
+
+/** Where the last catalog update met an override. */
+export interface MonitorRuleConflict {
+  key: string;
+  kind: 'both_changed' | 'removed' | 'redefined' | 'clear_dropped';
+  part: 'value' | 'clear' | 'level' | null;
+  at: string;
+}
+
+/** GET /checks/{id}/rules. A frozen check keeps the rules from before the rule layer:
+ *  `effective` only, no catalog, no overrides. */
+export interface MonitorCheckRules {
+  checkId: string;
+  frozen: boolean;
+  catalog: MonitorCheckRule[];
+  overrides: Record<string, MonitorRuleOverride>;
+  effective: MonitorCheckRule[];
+  conflicts: MonitorRuleConflict[];
+}
+
 /** HTTP check over https with cert verification on: the first https hop's certificate. */
 export interface MonitorCertDetails {
   /** Unix seconds, like `not_after` of the agent's `tls` and `certfile` sensors. */
