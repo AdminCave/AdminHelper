@@ -147,6 +147,52 @@ func TestTheAIOViewTakesABackupFromTheInterfaceWithoutTheMarker(t *testing.T) {
 	}
 }
 
+// aioBorgAt is a running nextcloud-aio-borgbackup that docker started at started (RFC 3339 as docker
+// gives it, or any text).
+func aioBorgAt(t *testing.T, started string) string {
+	t.Helper()
+	var c map[string]any
+	if err := json.Unmarshal([]byte(aioInspect(t, aioBorg, "running", "no", 0)), &c); err != nil {
+		t.Fatal(err)
+	}
+	c["State"].(map[string]any)["StartedAt"] = started
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestTheAIOViewAgesABackupFromTheInterfaceByTheStartOfBorgbackup(t *testing.T) {
+	// R-1837: a backup started from the interface lays no marker; hung, it would rest the status check
+	// for good without an age.
+	for _, tc := range []struct {
+		name, started string
+		marker        time.Duration
+		want          int64
+	}{
+		{"from the interface", aioAt.Add(-40 * time.Minute).Format(time.RFC3339Nano), 0, 2400},
+		{"daily, the marker is older", aioAt.Add(-20 * time.Minute).Format(time.RFC3339Nano), 25 * time.Minute, 1500},
+		{"a start in the future", aioAt.Add(time.Hour).Format(time.RFC3339Nano), 0, 0},
+		{"a start docker never gave", "0001-01-01T00:00:00Z", 0, 0},
+		{"a start of another form", "yesterday", 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root, _ := aioHost(t, aioMaster(t, "running"), aioBorgAt(t, tc.started))
+			if tc.marker != 0 {
+				aioMark(t, root, tc.marker)
+			}
+			got, err := nextcloudAIO(context.Background(), aioTarget())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got["backup"] != true || got["backup_age_s"] != tc.want {
+				t.Errorf("got %v, want backup true and backup_age_s %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestTheAIOViewStatsOnlyAMarkerThatIsARegularFile(t *testing.T) {
 	cases := map[string]func(t *testing.T, root string){
 		"a directory": func(t *testing.T, root string) {

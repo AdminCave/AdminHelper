@@ -16,7 +16,9 @@ So every five minutes the agent's app sensor reads the view nextcloud_aio at the
 mastercontainer: it stats the marker below the container's root without reading it and
 counts the containers of AIO with unless-stopped beside the mastercontainer. It sends only
 containers, stopped (those of them not running, 0 while a backup runs), backup and
-backup_age_s (the age of the marker, 0 without one); no name and no path leaves the host. A
+backup_age_s (how long the backup runs: since the marker or the start of
+nextcloud-aio-borgbackup, whichever is older, so a backup from the interface ages too; 0
+without a backup, R-1837); no name and no path leaves the host. A
 stopped container outside a backup is critical, a backup running for more than six hours
 warns. configuration.json of the mastercontainer carries passwords and is never read.
 
