@@ -168,3 +168,54 @@ func TestErrorBodyKeepsShortBodiesAndValidUTF8(t *testing.T) {
 		t.Errorf("cut rune not dropped: %.40q", got[500:])
 	}
 }
+
+// A 422 from the server (FastAPI) echoes each rejected value in the field input; the
+// error text goes to the journal, so ErrorBody leaves that field out (R-1868).
+func TestErrorBodyDropsTheInputOfA422(t *testing.T) {
+	body := `{"detail":[{"type":"string_too_short","loc":["body","token"],"msg":"String should have at least 32 characters","input":"VALUE-FROM-THE-REQUEST","ctx":{"min_length":32}},` +
+		`{"type":"missing","loc":["body","server"],"msg":"Field required","input":{"token":"VALUE-FROM-THE-REQUEST"}}]}`
+	got := ErrorBody([]byte(body))
+	if strings.Contains(got, "VALUE-FROM-THE-REQUEST") || strings.Contains(got, `"input"`) {
+		t.Errorf("input kept: %s", got)
+	}
+	for _, want := range []string{`"loc":["body","token"]`, "String should have at least 32 characters", `"msg":"Field required"`, `"min_length":32`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s missing: %s", want, got)
+		}
+	}
+}
+
+func TestErrorBodyKeepsOtherBodies(t *testing.T) {
+	for _, body := range []string{
+		`{"detail":"nope"}`,
+		`{"detail":[{"msg":"no input here"}]}`,
+		`{"detail":[1,2]}`,
+		`not json {"input":"x"}`,
+		`<html>502</html>`,
+	} {
+		if got := ErrorBody([]byte(body)); got != body {
+			t.Errorf("%q changed: %q", body, got)
+		}
+	}
+}
+
+func TestDoDropsTheInputOfA422AndCuts(t *testing.T) {
+	long := strings.Repeat("m", 2<<10)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = fmt.Fprintf(w, `{"detail":[{"type":"value_error","loc":["body","code"],"msg":"bad","input":"VALUE-FROM-THE-REQUEST"},{"type":"value_error","loc":["body","x"],"msg":"%s","input":"VALUE-FROM-THE-REQUEST"}]}`, long)
+	}))
+	defer srv.Close()
+	req, _ := http.NewRequest("POST", srv.URL, nil)
+	_, err := Do(srv.Client(), req)
+	if err == nil {
+		t.Fatal("want an error for HTTP 422")
+	}
+	if !strings.Contains(err.Error(), "HTTP 422") {
+		t.Errorf("status not named: %v", err)
+	}
+	if strings.Contains(err.Error(), "VALUE-FROM-THE-REQUEST") || !strings.Contains(err.Error(), `"loc":["body","code"]`) || !strings.Contains(err.Error(), "bytes truncated") {
+		t.Errorf("422 text: %.300q", err.Error())
+	}
+}

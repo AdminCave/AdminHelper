@@ -11,6 +11,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -301,12 +302,48 @@ const MaxResponseBytes int64 = 10 << 20 // 10 MiB
 const maxErrorBody = 512
 
 // ErrorBody renders an error response body for an error message, cut to maxErrorBody
-// bytes with a marker naming the full length.
+// bytes with a marker naming the full length, without the rejected values of a 422.
 func ErrorBody(body []byte) string {
+	body = withoutInput(body)
 	if len(body) <= maxErrorBody {
 		return string(body)
 	}
 	return fmt.Sprintf("%s... (%d bytes truncated)", strings.ToValidUTF8(string(body[:maxErrorBody]), ""), len(body)-maxErrorBody)
+}
+
+// withoutInput leaves the field input out of every entry of a FastAPI 422
+// ({"detail": [{"loc", "msg", "type", "input", ...}]}): it holds the rejected value from
+// the request, which has no place in the journal (R-1868). Any other body is returned
+// as it is.
+func withoutInput(body []byte) []byte {
+	var doc map[string]json.RawMessage
+	if json.Unmarshal(body, &doc) != nil {
+		return body
+	}
+	var entries []map[string]json.RawMessage
+	if json.Unmarshal(doc["detail"], &entries) != nil {
+		return body
+	}
+	dropped := false
+	for _, e := range entries {
+		if _, ok := e["input"]; ok {
+			delete(e, "input")
+			dropped = true
+		}
+	}
+	if !dropped {
+		return body
+	}
+	detail, err := json.Marshal(entries)
+	if err != nil {
+		return body
+	}
+	doc["detail"] = detail
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 // Do executes req, reads the full body (capped at MaxResponseBytes), and maps a
