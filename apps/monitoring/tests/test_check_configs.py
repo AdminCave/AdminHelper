@@ -106,6 +106,18 @@ class TestValidateCheckConfig:
         with pytest.raises(ValueError, match=key):
             validate_check_config(check_type, {key: [entry(i) for i in range(CONFIG_LIST_MAX + 1)]})
 
+    @pytest.mark.parametrize("form", ["one entry", "text"])
+    def test_the_bound_of_ignore_counts_its_comma_parts(self, form):
+        # The checker and list_entries split each entry of ignore at commas: the bound
+        # counts what they read, not the list items.
+        def config(n: int) -> dict:
+            text = ",".join(f"u{i}" for i in range(n))
+            return {"ignore": [text] if form == "one entry" else text}
+
+        validate_check_config("service_process", config(CONFIG_LIST_MAX))
+        with pytest.raises(ValueError, match="ignore"):
+            validate_check_config("service_process", config(CONFIG_LIST_MAX + 1))
+
     def test_the_text_form_of_ignore_has_a_bound(self):
         validate_check_config("service_process", {"ignore": "a" * 16384})
         with pytest.raises(ValueError, match="ignore"):

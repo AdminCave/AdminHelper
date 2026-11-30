@@ -1,5 +1,5 @@
 # kern-monitoring-58 — Länge der Objektlisten einer Check-Config — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-58 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-58 · Review: pro Task
 Spec: docs/features/kern-monitoring-58.md (Roadmap R-1882)
 Heavy: none — Monitoring-Schema und eine Lesefunktion; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,8 +23,10 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/ker
 Task-Review: am Ende
 Abhängt von: T1
 
-### T3 — Grenze zählt die Einträge der Dienstliste wie der Leser (R-1882, Fund Abschlussprüfung)  [ ]
+### T3 — Grenze zählt die Einträge der Dienstliste wie der Leser (R-1882, Fund Abschlussprüfung)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_configs.py, apps/monitoring/tests/test_check_configs.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @e78acaa84 2026-11-30T17:30:19+01:00
+Review: approve (.ah-out/review/kern-monitoring-58/T3.verdict.json)
 Beweis: security branch @36173dc8e (Einzelheiten privat)
 Änderung: `ServiceProcessConfig` zählt die Einträge von `ignore` so, wie `list_entries` und der Checker sie lesen (durch Kommas getrennte Teile, Listen- und Textform), und lässt höchstens `CONFIG_LIST_MAX` zu. Tests: 500 Teile gehen, 501 abgelehnt, in einem Listeneintrag und in der Textform (rot vor dem Fix).
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py tests/test_exception_scope.py

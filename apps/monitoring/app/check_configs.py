@@ -121,6 +121,17 @@ class ServiceProcessConfig(_StrictConfig):
     ) = []
     services: list[str] = Field([], max_length=CONFIG_LIST_MAX)
 
+    @field_validator("ignore")
+    @classmethod
+    def _bound_ignore_entries(cls, value: list[str] | str) -> list[str] | str:
+        # The checker and list_entries split every entry at commas, so one item can
+        # carry any number of entries: count the parts they read.
+        items = [value] if isinstance(value, str) else value
+        parts = sum(1 for item in items for part in item.split(",") if part.strip())
+        if parts > CONFIG_LIST_MAX:
+            raise ValueError(f"at most {CONFIG_LIST_MAX} entries")
+        return value
+
 
 class SmartHealthConfig(_StrictConfig):
     ignore_devices: list[str] = Field([], max_length=CONFIG_LIST_MAX)
