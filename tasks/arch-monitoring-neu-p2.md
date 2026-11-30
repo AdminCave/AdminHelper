@@ -163,8 +163,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring
 Doku: keine (interne Client-Typen; die API dokumentiert T14)
 Abhängt von: T3
 
-### T8 — Desktop: Objektmodell, Sortierung und Sitzungswahl (R-1560)  [ ]
+### T8 — Desktop: Objektmodell, Sortierung und Sitzungswahl (R-1560)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @f245b7608 2026-11-30T12:53:10+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T8.verdict.json)
 Änderung:
 - `models/monitorObjects.ts` (SPDX), portiert aus `mockups/monitoring-neu/grammar.ts`, `views/sorting.ts`,
   `views/lists.ts` und `views/servers.ts`:
@@ -341,3 +343,12 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   `MonitorRuleOverride` stehen als freie Form in `EXEMPT` des Contract-Tests: `CheckRulesOut` beschreibt `catalog`,
   `effective` und `overrides` nur als `dict`; `RuleConflict` und die übrigen Antworten sind abgebildet (`MAPPINGS`
   75 → 82).
+- T8 2026-11-30: Ausgeblendet ist ein Objekt mit Ausnahme außer `no_notify` (wie `_EXCLUDED_LAST`): es zählt
+  weder in Probleme, Balken noch Kacheln und steht in jeder Liste am Ende; „nicht melden“ bewertet weiter und behält
+  seinen Platz. Ein unbekannter Status rangiert wie kritisch (`app.objects._rank`) und zählt im Balken als kritisch.
+  Der schlechteste Zustand einer Gruppe ist der ihres schlechtesten bewerteten Objekts (`not_collected` zählt mit,
+  wie im Mockup), „ok“, wenn alle ausgeblendet sind; Gleichstand nach der festen Artenfolge, unbekannte Arten
+  danach alphabetisch. Labels kommen aus ausgeschriebenen Maps (Wächter „no unused keys“) mit Rückfall auf den
+  Server-Schlüssel, solange kein Wörterbucheintrag besteht (die Einträge zieht T9 nach). Der Store lädt erst nach
+  dem ersten Status-Load der Übersicht und dann bei jeder neuen `checks`-Identität oder Serverwahl; die Sortierung
+  der Serverliste selbst baut T12 (`groupChecksByServerWithSummary`).
