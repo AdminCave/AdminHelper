@@ -55,6 +55,7 @@ const OBJECT: MonitorObject = {
     { key: 'fan', value: 'yes', unit: null, warn: null, crit: null, below: null, status: null },
   ],
   attributes: [{ key: 'fstype', value: 'ext4' }],
+  pattern: 'CPU-Temperatur',
 };
 
 const HISTORY: MonitorObjectHistoryEvent[] = [

@@ -632,7 +632,7 @@ export interface MonitorObjectException {
   effect: 'skip' | 'no_rating' | 'no_notify';
   setting: string | null;
   id: string | null;
-  scopeKind: 'object' | 'check' | 'check_type' | 'server' | 'all' | null;
+  scopeKind: MonitorExceptionScope | null;
   reason: string | null;
   /** Object exceptions only: the pattern names objects by a name another one can take. */
   unstable: boolean | null;
@@ -656,6 +656,121 @@ export interface MonitorObject {
   /** Empty without values and while a skip keeps the check from running. */
   metrics: MonitorObjectMetric[];
   attributes: MonitorObjectAttribute[];
+  /** The object exception pattern that names this object alone (its name, a disk's device
+   *  or a guest's VMID, wildcards escaped); null for a kind no exception takes. */
+  pattern: string | null;
+}
+
+// ── Monitoring exceptions (R-1885, R-1826): /exceptions ──
+/** Where an exception applies (schemas.EXCEPTION_SCOPES). */
+export type MonitorExceptionScope =
+  'object' | 'rule' | 'check' | 'check_type' | 'server' | 'tag' | 'all';
+export type MonitorExceptionEffect = 'skip' | 'no_rating' | 'no_notify';
+export type MonitorExceptionDuration = 'permanent' | 'once' | 'weekly';
+/** active: it applies now; resting: it may apply again; ended: for good. */
+export type MonitorExceptionState = 'active' | 'resting' | 'ended';
+/** Why an exception does not apply now (exception_scope.exception_state). Ended: by a user
+ *  (`ended`), by the system (`bound_changed`, `bound_missing`) or past its end (`expired`);
+ *  resting: the rest. */
+export type MonitorExceptionStateReason =
+  | 'ended'
+  | 'bound_changed'
+  | 'bound_missing'
+  | 'expired'
+  | 'disabled'
+  | 'not_started'
+  | 'outside_window'
+  | 'condition_unmet'
+  | 'condition_no_data';
+/** Why an exception is up for review: taken over from a check setting, permanent for long,
+ *  or no object it names is present. */
+export type MonitorExceptionReviewReason = 'migrated' | 'permanent_old' | 'no_object';
+
+/** The condition an exception applies under: `field` of the object `objectKey` of check
+ *  `checkId`, on the exception's server, has `value`. */
+export interface MonitorExceptionCondition {
+  checkId: string | null;
+  objectKey: string;
+  field: string | null;
+  value: string | null;
+}
+
+export interface MonitorException {
+  id: string;
+  scopeKind: MonitorExceptionScope;
+  /** The check id (object, rule, check), the check type, the server id or the tag. */
+  scopeValue: string | null;
+  serverId: string | null;
+  objectKind: string | null;
+  objectPattern: string | null;
+  unstable: boolean;
+  effect: MonitorExceptionEffect;
+  durationKind: MonitorExceptionDuration;
+  startsAt: string | null;
+  endsAt: string | null;
+  weekdays: number[];
+  startTime: string | null;
+  durationMinutes: number | null;
+  timezone: string;
+  reason: string | null;
+  enabled: boolean;
+  /** `maintenance`: written through the /maintenance facade; `migration`: taken over from a
+   *  check setting or a maintenance window, without createdBy. */
+  origin: 'api' | 'maintenance' | 'migration';
+  createdAt: string | null;
+  createdBy: string | null;
+  createdById: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  updatedById: string | null;
+  endedAt: string | null;
+  endedBy: string | null;
+  endedById: string | null;
+  ruleKey: string | null;
+  tag: string | null;
+  boundMetric: string | null;
+  /** The value the binding holds; null for one that cannot be read. */
+  boundValue: number | string | null;
+  condition: MonitorExceptionCondition | null;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  reviewedById: string | null;
+  state: MonitorExceptionState;
+  stateReason: MonitorExceptionStateReason | null;
+  /** The objects it takes in now. */
+  affected: number;
+  reviewReason: MonitorExceptionReviewReason | null;
+}
+
+export interface MonitorExceptionConditionInput {
+  check_id: string;
+  object_key: string;
+  field: string;
+  value: string;
+}
+
+/** Create and full update (PUT) of an exception. bound_value: the value the caller saw;
+ *  another one reported now is a 409, null takes the one reported now. */
+export interface MonitorExceptionInput {
+  scope_kind: MonitorExceptionScope;
+  scope_value: string | null;
+  object_kind: string | null;
+  object_pattern: string | null;
+  effect: MonitorExceptionEffect;
+  duration_kind: MonitorExceptionDuration;
+  starts_at: string | null;
+  ends_at: string | null;
+  weekdays: number[];
+  start_time: string | null;
+  duration_minutes: number | null;
+  timezone: string;
+  reason: string | null;
+  enabled: boolean;
+  rule_key: string | null;
+  tag: string | null;
+  bound_metric: string | null;
+  bound_value: number | string | null;
+  condition: MonitorExceptionConditionInput | null;
 }
 
 export interface MonitorObjectHistoryEvent {

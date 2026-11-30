@@ -423,6 +423,26 @@ const MAPPINGS: Mapping[] = [
     schema: 'ObjectExceptionOut',
     direction: 'response',
   },
+  // The exceptions (R-1885, R-1826).
+  { ts: 'MonitorException', snapshot: 'monitoring', schema: 'ExceptionOut', direction: 'response' },
+  {
+    ts: 'MonitorExceptionCondition',
+    snapshot: 'monitoring',
+    schema: 'ExceptionConditionOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorExceptionInput',
+    snapshot: 'monitoring',
+    schema: 'ExceptionInput',
+    direction: 'request',
+  },
+  {
+    ts: 'MonitorExceptionConditionInput',
+    snapshot: 'monitoring',
+    schema: 'ExceptionCondition',
+    direction: 'request',
+  },
   {
     ts: 'MonitorObjectHistoryEvent',
     snapshot: 'monitoring',
@@ -702,7 +722,7 @@ const names = (m: Mapping) => (Array.isArray(m.schema) ? m.schema : [m.schema]);
 describe('types.ts vs. the OpenAPI snapshots', () => {
   it('maps every interface, and every mapping names what exists', () => {
     // Pinned at the real number: a mapping quietly dropped is a failure, not a smaller green.
-    expect(MAPPINGS.length).toBe(82);
+    expect(MAPPINGS.length).toBe(86);
     expect(MAPPINGS.filter((m) => !INTERFACES.has(m.ts)).map((m) => m.ts)).toEqual([]);
     expect(MAPPINGS.flatMap((m) => names(m).filter((n) => !SCHEMAS[m.snapshot][n]))).toEqual([]);
     const classified = new Set([...MAPPINGS.map((m) => m.ts), ...Object.keys(EXEMPT)]);

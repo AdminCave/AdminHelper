@@ -28,6 +28,8 @@ import type {
   MonitorCatalog,
   MonitorCheckRules,
   MonitorDiscovery,
+  MonitorException,
+  MonitorExceptionInput,
   MonitorFinding,
   MonitorObject,
   MonitorObjectHistoryEvent,
@@ -439,6 +441,48 @@ export const monitoringApi = {
       session,
       'DELETE',
       `/api/monitoring/maintenance/${encodeURIComponent(id)}`,
+    );
+  },
+
+  // ── Exceptions (R-1885, R-1826) ────────────────────────────────────────────
+  /** Open exceptions; ended ones too with `includeEnded`. */
+  fetchExceptions(session: AuthSession, includeEnded = false): Promise<MonitorException[]> {
+    return apiRequest<MonitorException[]>(
+      session,
+      'GET',
+      `/api/monitoring/exceptions${includeEnded ? '?include_ended=true' : ''}`,
+    );
+  },
+  createException(session: AuthSession, data: MonitorExceptionInput): Promise<MonitorException> {
+    return apiRequest<MonitorException>(session, 'POST', '/api/monitoring/exceptions', data);
+  },
+  /** Full update; a bound exception keeps its bound value. */
+  updateException(
+    session: AuthSession,
+    id: string,
+    data: MonitorExceptionInput,
+  ): Promise<MonitorException> {
+    return apiRequest<MonitorException>(
+      session,
+      'PUT',
+      `/api/monitoring/exceptions/${encodeURIComponent(id)}`,
+      data,
+    );
+  },
+  /** Ends it for good; it stays readable with includeEnded. */
+  endException(session: AuthSession, id: string): Promise<void> {
+    return apiRequest<void>(
+      session,
+      'DELETE',
+      `/api/monitoring/exceptions/${encodeURIComponent(id)}`,
+    );
+  },
+  /** Marks it reviewed: not up for review for 90 days. */
+  reviewException(session: AuthSession, id: string): Promise<MonitorException> {
+    return apiRequest<MonitorException>(
+      session,
+      'POST',
+      `/api/monitoring/exceptions/${encodeURIComponent(id)}/review`,
     );
   },
 };

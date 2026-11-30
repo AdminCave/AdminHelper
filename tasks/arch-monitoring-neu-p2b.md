@@ -150,8 +150,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_
 Doku: → T12
 Abhängt von: T4
 
-### T7 — Desktop: Typen und Aufrufe der Ausnahme-API (R-1885, R-1826)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/api/types.contract.test.ts
+### T7 — Desktop: Typen und Aufrufe der Ausnahme-API (R-1885, R-1826)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/api/types.contract.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @ff1303b7c 2026-11-30T20:31:42+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T7.verdict.json)
 Änderung:
 - Typen `MonitorException`, `MonitorExceptionInput`, `MonitorExceptionState`; `MonitorObjectException.scopeKind` +
   `rule`/`tag` und `state`.
@@ -312,3 +314,8 @@ Abhängt von: T11
   ändert nichts an der Ausnahme.
 - T6: Die Objektliste liefert je Objekt `pattern` (`object_pattern`: `match_name` maskiert, `None` ohne Namen nach der
   Art); der Dialog aus T8 übernimmt es als Muster.
+- T7: `MonitorObjectException` bekommt kein `state`: `ObjectExceptionOut` trägt es nicht (T3), die Objektliste nennt
+  nur die gerade geltende Ausnahme. Nur `scopeKind` nimmt `rule` und `tag` auf (Union `MonitorExceptionScope`).
+- T7: `MonitorExceptionInput` hat jedes Feld ohne `?`, wie `MaintenanceInput`: `PUT` ersetzt die ganze Ausnahme, ein
+  vergessenes Feld fiele sonst still auf den Server-Default. `fetchExceptions` filtert nur nach `include_ended`; die
+  Filter `server_id`/`check_id` braucht die Oberfläche aus T8/T9 nicht.
