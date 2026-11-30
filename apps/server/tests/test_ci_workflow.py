@@ -740,6 +740,51 @@ def test_flatten_refuses_to_replace_an_asset(tmp_path):
     ):
         bad = flatten(refused)
         assert bad.returncode != 0, refused
+    # find fails without artifacts/: the step must stop, not checksum an empty set (R-1870).
+    root = tmp_path / "no-artifacts"
+    (root / "release").mkdir(parents=True)
+    missing = subprocess.run(
+        ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+    )
+    assert missing.returncode != 0, missing.stdout + missing.stderr
+    assert not (root / "release" / "SHA256SUMS").exists()
+
+
+def test_the_draft_gets_exactly_the_checksummed_assets(tmp_path):
+    """files: release/* takes whatever lies in release/ (R-1873)."""
+    steps = yaml.safe_load(_CI.with_name("release.yml").read_text(encoding="utf-8"))["jobs"][
+        "release"
+    ]["steps"]
+    names = [s.get("name") for s in steps]
+    check = names.index("Check the release assets against SHA256SUMS")
+    assert names[check + 1] == "Create draft release"
+    assert names[check - 1] == "Sign SHA256SUMS (minisign)"
+    run = steps[check]["run"]
+
+    def assets(change) -> subprocess.CompletedProcess:
+        root = tmp_path / str(len(list(tmp_path.iterdir())))
+        release = root / "release"
+        release.mkdir(parents=True)
+        for name in ("adminhelper-agent_1.0.0_amd64.deb", "AdminHelper 1.0.0.msi"):
+            (release / name).write_bytes(name.encode())
+        subprocess.run("sha256sum * > SHA256SUMS", shell=True, cwd=release, check=True)
+        (release / "SHA256SUMS.minisig").write_bytes(b"sig")
+        change(release)
+        return subprocess.run(
+            ["bash", "-c", run], cwd=root, capture_output=True, text=True, check=False
+        )
+
+    ok = assets(lambda release: None)
+    assert ok.returncode == 0, ok.stdout + ok.stderr
+    for change in (
+        lambda release: (release / "late.txt").write_bytes(b"late"),
+        lambda release: (release / "AdminHelper 1.0.0.msi").unlink(),
+        lambda release: (release / "SHA256SUMS.minisig").unlink(),
+        lambda release: (release / "adminhelper-agent_1.0.0_amd64.deb").write_bytes(b"other"),
+        lambda release: (release / "sub").mkdir(),
+    ):
+        bad = assets(change)
+        assert bad.returncode != 0, bad.stdout + bad.stderr
 
 
 def test_the_pr_ci_runs_the_bundled_pkg_in_a_bare_pinned_ubuntu():

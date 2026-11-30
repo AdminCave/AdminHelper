@@ -835,6 +835,10 @@ jobs:
           # A job vouches only for its own upload: a name that is already in release/ (the
           # bundles built above, or a file of another artifact) is refused, never overwritten,
           # and the best-effort Windows job adds nothing but its MSI.
+          # The list goes through a file: a failing find in a process substitution would
+          # not stop the step, and the loop would copy nothing (R-1870).
+          list="$(mktemp)"
+          find artifacts -type f -not -name '*.log' -print0 > "$list"
           while IFS= read -r -d '' f; do
             name="$(basename "$f")"
             case "$f" in
@@ -843,7 +847,7 @@ jobs:
             esac
             [ ! -e "release/$name" ] || { echo "::error::$f would replace release/$name"; exit 1; }
             cp "$f" "release/$name"
-          done < <(find artifacts -type f -not -name '*.log' -print0)
+          done < "$list"
           cd release
           sha256sum * > SHA256SUMS
           echo "=== Release assets ==="
@@ -894,6 +898,20 @@ jobs:
             || { echo "::error::SHA256SUMS.minisig does not verify against the public key pinned in scripts/update.sh — MINISIGN_SECRET_KEY is the wrong key; every install/update in the field would reject this release"; exit 1; }
           echo "Signed release/SHA256SUMS -> release/SHA256SUMS.minisig (verified against the pinned public key)"
           SIGN
+      # files: release/* publishes whatever lies there: the draft gets exactly the files
+      # SHA256SUMS lists, unchanged, plus SHA256SUMS and its signature (R-1873).
+      - name: Check the release assets against SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum --quiet --strict -c SHA256SUMS
+          expected="$(mktemp)"
+          actual="$(mktemp)"
+          { sed -e 's/^[0-9a-f]\{64\} [ *]//' SHA256SUMS; printf '%s\n' SHA256SUMS SHA256SUMS.minisig; } \
+            | LC_ALL=C sort > "$expected"
+          find . -mindepth 1 -maxdepth 1 -printf '%P\n' | LC_ALL=C sort > "$actual"
+          diff "$expected" "$actual" \
+            || { echo "::error::release/ differs from SHA256SUMS (< listed only, > present only)"; exit 1; }
       - name: Create draft release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
