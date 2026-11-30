@@ -1,5 +1,5 @@
 # kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-33 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-33 · Review: am Ende
 Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
 Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -41,8 +41,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T3
 
-### T5 — Doku: ExecStart-Pfad der ausgelieferten Unit in der Linux-Spalte von service.Install() (R-0707, Branch-Prüfung Runde 2)  [ ]
+### T5 — Doku: ExecStart-Pfad der ausgelieferten Unit in der Linux-Spalte von service.Install() (R-0707, Branch-Prüfung Runde 2)  [x]
 Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @992977a0f 2026-11-30T02:41:10+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die Linux-Spalte nennt `ExecStart=/usr/bin/adminhelper-agent run --once` wie `apps/agent/systemd/adminhelper-agent.service`, nicht den Pfad des entfernten Wegs.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
