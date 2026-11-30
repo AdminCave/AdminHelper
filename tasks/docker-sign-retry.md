@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # docker-sign-retry — Task-Ledger
-Status: bereit · Branch: feature/docker-sign-retry · Review: am Ende
+Status: aktiv · Branch: feature/docker-sign-retry · Review: am Ende
 Spec: Roadmap R-1902
 Heavy: none — nur der Schritt „Sign the image (keyless)“ von `docker.yml`, kein Stack-, Gateway-, PKI- oder Install-Pfad; `docker.yml` läuft nicht auf einem PR, der Test fährt den Schritt mit einem cosign-Stub, den echten Beweis liefert der erste `main`-Lauf nach dem Merge
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -25,3 +25,10 @@ HEAD: 105362c7d
 Semantik: docs/developer/cicd.html:600 — „<code>docker.yml</code> signiert jeden gepushten Image-Digest <em>schlüssellos</em> mit cosign (GitHub-OIDC, kein privater Schlüssel) […]; <code>docker.yml</code> prüft sie gleich nach dem Signieren gegen die Identität des eigenen Laufs.“
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py
 Doku: docs/developer/cicd.html + docs/en/developer/cicd.html (Absatz „Container-Images“: Wiederholung bei kurzem Ausfall des Token-Dienstes) · changelog.d/docker-sign-retry.md
+
+### T2 — R-1902: der zweite Test des Signierschritts wartet nicht auf die Pausen  [ ]
+Komponente: server · Dateien: apps/server/tests/test_release_images.py
+Änderung: Die Abschlussprüfung fand `test_release_images.py:324` (`test_the_push_fails_when_its_signature_does_not_verify`) rot auf 73933539f: der Test fährt denselben Schritt ohne sleep-Stub, der Retry aus T1 ruft das echte `sleep 30` und `_run_step` (`:158`, `timeout=30`) bricht ab. `_stubs` (`:279`) legt einen sleep-Stub dazu, der nur ins Aufruf-Log schreibt; der Test erwartet ein `sign` und vier `verify` mit 30/60/90 s Pause dazwischen.
+Beweis: Abschlussprüfung docker-sign-retry @73933539f: `tests/test_release_images.py` 1 failed, 44 passed (TimeoutExpired); mit `docker.yml` von origin/main grün.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_release_images.py tests/test_ci_workflow.py
+Doku: keine (nur Test)
