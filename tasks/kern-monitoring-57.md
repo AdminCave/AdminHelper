@@ -1,5 +1,5 @@
 # kern-monitoring-57 — Teardown der Unit-DB, Längengrenzen, Listenform der Check-Config — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-57 · Review: am Ende
+Status: aktiv · Branch: feature/kern-monitoring-57 · Review: am Ende
 Spec: docs/features/kern-monitoring-57.md (Roadmap R-1850, R-1852, R-1848)
 Heavy: none — Monitoring-Schemas, eine Lesefunktion und eine Test-Fixture; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
