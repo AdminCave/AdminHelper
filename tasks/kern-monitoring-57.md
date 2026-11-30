@@ -1,5 +1,5 @@
 # kern-monitoring-57 — Teardown der Unit-DB, Längengrenzen, Listenform der Check-Config — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-57 · Review: am Ende
+Status: bereit · Branch: feature/kern-monitoring-57 · Review: am Ende
 Spec: docs/features/kern-monitoring-57.md (Roadmap R-1850, R-1852, R-1848)
 Heavy: none — Monitoring-Schemas, eine Lesefunktion und eine Test-Fixture; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -40,8 +40,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_conftest_te
 Doku: keine (Test-Fixture)
 Abhängt von: T1
 
-### T5 — R-1852: die neuen Grenzen als benannte oasdiff-Ausnahmen (PR-CI)  [ ]
+### T5 — R-1852: die neuen Grenzen als benannte oasdiff-Ausnahmen (PR-CI)  [x]
 Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @27c071391 2026-11-30T02:03:49+01:00
+Review: am Ende (Branch-Review)
 Änderung: Harness-Task auf Kevins Wort: die zwei ERR-Funde von oasdiff am Monitoring-Snapshot (maxLength 255 an hostname und server_name von POST /templates/{template_id}/assign) je eine Zeile in oasdiff-err-ignore.txt, die geschlossene Liste im Test und der Absatz in cicd.html DE+EN nachgezogen.
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
