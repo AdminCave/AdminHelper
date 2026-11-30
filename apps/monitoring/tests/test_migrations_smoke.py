@@ -871,6 +871,44 @@ def test_object_exceptions_upgrade_and_downgrade_writes_back(monkeypatch):
         }
 
 
+def test_the_object_values_upgrade_empty_and_downgrade(monkeypatch):
+    # arch-monitoring-neu-p2 T1 (R-1560): the column starts NULL on every state (the next
+    # result of each check fills it); the downgrade drops only the column.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    with scratch_db(monkeypatch, "objvalues") as (cfg, engine):
+        command.upgrade(cfg, "c8e0a2b4d6f8")  # just before the object values
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'agent_resources', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_states (check_id, status, details)"
+                    " VALUES ('c1', 'ok', '{\"cpu\": 3}')"
+                )
+            )
+
+        command.upgrade(cfg, "d0f2a4c6e8b0")
+        columns = {c["name"]: c for c in inspect(engine).get_columns("monitor_states")}
+        assert columns["object_values"]["nullable"] is True
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT object_values FROM monitor_states")).all() == [(None,)]
+
+        command.downgrade(cfg, "c8e0a2b4d6f8")
+        assert "object_values" not in {
+            c["name"] for c in inspect(engine).get_columns("monitor_states")
+        }
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT check_id, status, details FROM monitor_states")
+            ).all() == [("c1", "ok", '{"cpu": 3}')]
+
+
 def test_the_exception_dry_run_migrates_in_a_transaction_it_rolls_back(monkeypatch):
     # arch-monitoring-neu-p1c T11 (R-1637): the dry run upgrades the schema and migrates
     # as the start does, in one transaction on the given database, and rolls it back:

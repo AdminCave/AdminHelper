@@ -30,8 +30,10 @@ Regeln für den Bau:
   `c8e0a2b4d6f8` aufsetzt, hängt seine Revision um.
 - Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
 
-### T1 — Spalte `monitor_states.object_values` mit Migration (R-1560)  [ ]
+### T1 — Spalte `monitor_states.object_values` mit Migration (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/d0f2a4c6e8b0_object_values.py, apps/monitoring/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @93d1a644f 2026-11-30T11:46:34+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T1.verdict.json)
 Änderung:
 - `MonitorState.object_values` (`models.py:189`): Text, NULL erlaubt, nicht in `to_dict`.
 - Revision `d0f2a4c6e8b0` (SPDX) nach `c8e0a2b4d6f8`: fügt nur die Spalte an und nimmt sie zurück.
