@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-agent-34/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: → T3
 
-### T2 — Kappung an enroll und provision getestet (R-1869)  [ ]
+### T2 — Kappung an enroll und provision getestet (R-1869)  [x]
 Komponente: agent · Dateien: apps/agent/internal/enroll/trust_test.go, apps/agent/internal/provision/provision_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @d3f47eb99 2026-11-30T16:57:54+01:00
+Review: approve (.ah-out/review/kern-agent-34/T2.verdict.json)
 Änderung: Je ein Test an `trust.go` (Abruf der Trust-Generation) und `callActivate`: eine lange Fehlerantwort ergibt einen gekappten Text mit Marker, eine 422 mit `input` keinen Wert daraus.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Tests)

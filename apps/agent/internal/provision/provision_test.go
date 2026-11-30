@@ -157,6 +157,36 @@ func TestCallActivateRejectsConsumedToken(t *testing.T) {
 	}
 }
 
+// The activate error goes to the journal: a long answer is cut, a 422 names no
+// rejected value such as the token (R-1868, R-1869).
+func TestCallActivateCutsTheErrorTextAndDropsTheInput(t *testing.T) {
+	for name, c := range map[string]struct {
+		status       int
+		body         string
+		want, absent string
+	}{
+		"a long answer": {http.StatusInternalServerError, strings.Repeat("x", 10<<10), "bytes truncated", strings.Repeat("x", 1024)},
+		"a 422": {http.StatusUnprocessableEntity,
+			`{"detail":[{"type":"string_too_short","loc":["body","token"],"msg":"String should have at least 32 characters","input":"VALUE-FROM-THE-REQUEST"}]}`,
+			`"loc":["body","token"]`, "VALUE-FROM-THE-REQUEST"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(c.status)
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer srv.Close()
+			u, _ := url.Parse(srv.URL)
+			port, _ := strconv.Atoi(u.Port())
+			_, _, err := callActivate(srv.URL, "VALUE-FROM-THE-REQUEST", "srv-1", "", true, nil, port)
+			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), c.absent) {
+				t.Fatalf("error = %.300v, want %q and not %.20q", err, c.want, c.absent)
+			}
+		})
+	}
+}
+
 func TestRunRejectsCAFPCombinedWithOtherTrust(t *testing.T) {
 	stubEnableTimer(t, nil)
 	// One trust source per call: --ca-fp must not be silently weakened by

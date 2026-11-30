@@ -219,6 +219,28 @@ func TestTrustFetchReportsEveryOtherAnswer(t *testing.T) {
 	}
 }
 
+// The error text goes to the journal: a long answer is cut, a 422 names no rejected
+// value (R-1868, R-1869).
+func TestTrustFetchCutsTheErrorTextAndDropsTheInput(t *testing.T) {
+	for name, c := range map[string]struct {
+		handler      http.HandlerFunc
+		want, absent string
+	}{
+		"a long answer": {answer(http.StatusInternalServerError, "text/plain", strings.Repeat("x", maxTrustAnswer)), "bytes truncated", strings.Repeat("x", 1024)},
+		"a 422": {answer(http.StatusUnprocessableEntity, "application/json",
+			`{"detail":[{"type":"missing","loc":["query","x"],"msg":"Field required","input":"VALUE-FROM-THE-REQUEST"}]}`),
+			`"msg":"Field required"`, "VALUE-FROM-THE-REQUEST"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, url := trustServer(t, c.handler)
+			_, err := FetchTrustGeneration(context.Background(), dir, url, 5*time.Second)
+			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), c.absent) {
+				t.Fatalf("error = %.300v, want %q and not %.20q", err, c.want, c.absent)
+			}
+		})
+	}
+}
+
 func TestTrustFetchReportsAnUnreachableServer(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	dir, _ := trustServer(t, answer(http.StatusNotFound, "", ""))
