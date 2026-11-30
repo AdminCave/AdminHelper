@@ -1,5 +1,5 @@
 # kern-monitoring-58 — Länge der Objektlisten einer Check-Config — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-58 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-58 · Review: pro Task
 Spec: docs/features/kern-monitoring-58.md (Roadmap R-1882)
 Heavy: none — Monitoring-Schema und eine Lesefunktion; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-monitoring-58/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py tests/test_exception_scope.py
 Doku: → T2
 
-### T2 — Doku und Changelog (R-1882)  [ ]
+### T2 — Doku und Changelog (R-1882)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-58.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @95eadcb29 2026-11-30T17:21:12+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Ein Satz DE+EN im Absatz zur strikten Validierung: die Objektlisten nehmen höchstens 500 Einträge. Changelog-Fragment neutral, umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-58.md
