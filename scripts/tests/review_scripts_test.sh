@@ -907,7 +907,8 @@ for p in apps/server/app/core/config.py scripts/agent-install.sh apps/monitoring
          scripts/backup.sh scripts/restore.sh scripts/diagnostics.sh \
          scripts/release/sign-sha256sums.sh apps/agent/build-repo.sh apps/agent/build-windows-update.sh \
          scripts/release/signing-tools.Dockerfile scripts/release/build-pkg-tool.sh \
-         apps/agent/build-pkg.sh apps/agent/build-common.sh; do
+         apps/agent/build-pkg.sh apps/agent/build-common.sh \
+         scripts/release/check-versions.sh scripts/release/tree-digest.sh; do
   rreset; put "$p"; r risk --staged
   [ $rc -eq 0 ] && [ "$(head -1 <<<"$OUT")" = xhigh ] && grep -qxF "  $p" <<<"$OUT" \
     && ok "$p is a risk path" || bad "$p: rc=$rc out=$OUT"

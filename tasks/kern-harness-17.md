@@ -1,5 +1,5 @@
 # kern-harness-17 — Signier- und Repo-Build-Skripte als Risikopfad und in Kevins Merge-Liste — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-17 · Review: pro Task
+Status: bereit · Branch: feature/kern-harness-17 · Review: pro Task
 Spec: docs/features/kern-harness-17.md (Roadmap R-1900)
 Heavy: none — nur Harness-Liste, Harness-Text und ein hermetischer Skripttest
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -22,8 +22,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- harness_consistency_test
 Doku: CLAUDE.md, .claude/skills/feature-build/SKILL.md
 
 
-### T3 — Release-Job-Skripte vor den Schlüssel-Schritten (R-1900)  [ ]
+### T3 — Release-Job-Skripte vor den Schlüssel-Schritten (R-1900)  [x]
 Komponente: scripts · Dateien: scripts/dev/review-risk.txt, scripts/tests/review_scripts_test.sh, CLAUDE.md, docs/features/kern-harness-17.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @9563aaff3 2026-11-30T19:29:20+01:00
+Review: approve (.ah-out/review/kern-harness-17/T3.verdict.json)
 Änderung: `scripts/release/check-versions.sh` und `scripts/release/tree-digest.sh` (laufen im Job `release` vor den Schlüssel-Schritten) in review-risk.txt, Testschleife (rot vor dem Fix) und Merge-Liste CLAUDE.md §2; Spec-Begründung auf „läuft im Job release“.
 Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test
 Doku: CLAUDE.md, docs/features/kern-harness-17.md

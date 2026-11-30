@@ -16,7 +16,8 @@ gemergt werden.
 
 ## Ziel & Nicht-Ziele
 
-- **Ziel:** `scripts/release/sign-*.sh`, `signing-tools.Dockerfile`, `build-pkg-tool.sh` und
+- **Ziel:** `scripts/release/sign-*.sh`, `signing-tools.Dockerfile`, `build-pkg-tool.sh`, `check-versions.sh`,
+  `tree-digest.sh` und
   `apps/agent/build-{repo,windows-update,pkg,common}.sh` stehen in `scripts/dev/review-risk.txt` (Abschnitt CI,
   release and install) und in der Merge-Liste aus CLAUDE.md §2 und `/feature-build` §4.7; ein Test in
   `review_scripts_test.sh` haelt sie als Risikopfad fest.
@@ -33,8 +34,10 @@ Keine.
 
 ## Trade-offs & Alternativen
 
-`scripts/release/*` als Ganzes waere einfacher, nimmt aber auch Werkzeuge ohne Schluessel auf (`tree-digest.sh`,
-`image-pins.sh`, Changelog). Empfehlung: nur die Skripte, die einen Schluessel bekommen, per Muster `sign-*.sh`.
+`scripts/release/*` als Ganzes waere einfacher, nimmt aber auch Werkzeuge auf, die nicht im Job `release` laufen
+(`image-pins.sh` in einem eigenen Job, `changelog-assemble.py`). Massstab ist daher: bekommt einen Schluessel, baut
+ein Werkzeug, das mit ihm laeuft, oder laeuft im Job `release` im selben Workspace vor den Schluessel-Schritten
+(`check-versions.sh`, `tree-digest.sh`; Fund der Abschlusspruefung). Die Signierskripte per Muster `sign-*.sh`.
 
 ## Risiken & Rollback
 

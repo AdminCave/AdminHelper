@@ -45,7 +45,8 @@ die Session selbst ein, auch zu `CLAUDE.md`, `.claude/`, `scripts/` (Kevin 2026-
 `/feature-build` §4.7 erfüllt sind (`gh pr merge`, nie `--admin`). Kevin merged fremde PRs und PRs, die
 `.github/workflows/`, `scripts/install.sh`, `scripts/agent-install.sh`, `scripts/update.sh` (sie wirken ohne Release
 auf Nutzer oder Secrets) oder Code ändern, der im Release die Signierschlüssel bekommt oder mit ihnen läuft
-(`scripts/release/sign-*.sh`, `scripts/release/signing-tools.Dockerfile`, `scripts/release/build-pkg-tool.sh`,
+oder vor ihnen im Job `release` läuft (`scripts/release/sign-*.sh`, `scripts/release/signing-tools.Dockerfile`,
+`scripts/release/build-pkg-tool.sh`, `scripts/release/check-versions.sh`, `scripts/release/tree-digest.sh`,
 `apps/agent/build-{repo,windows-update,pkg,common}.sh`; R-1900). Ist `main` rot, wird der letzte Merge revertiert,
 und bis `main` grün ist, wird nichts gemergt; flaky heißt Rerun plus Roadmap-Zeile.
 

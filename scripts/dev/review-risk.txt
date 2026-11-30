@@ -75,8 +75,9 @@ apps/monitoring/alembic/versions/*
 scripts/install.sh
 scripts/agent-install.sh
 scripts/update.sh
-# The release hands the signing keys to these scripts, or builds the tools that
-# run with them: the signing image and the pkg binary (R-1900)
+# The release hands the signing keys to these scripts, builds the tools that run
+# with them (the signing image, the pkg binary), or runs them in the same job and
+# workspace before the key steps (R-1900)
 scripts/release/sign-*.sh
 scripts/release/signing-tools.Dockerfile
 scripts/release/build-pkg-tool.sh
@@ -84,6 +85,8 @@ apps/agent/build-repo.sh
 apps/agent/build-windows-update.sh
 apps/agent/build-pkg.sh
 apps/agent/build-common.sh
+scripts/release/check-versions.sh
+scripts/release/tree-digest.sh
 # Backup, restore and the diagnostics bundle: they read and write the secrets and the database
 scripts/backup.sh
 scripts/restore.sh
