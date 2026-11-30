@@ -17,6 +17,7 @@ from app.check_configs import CONFIG_MODELS
 from app.exception_scope import (
     OBJECT_KINDS,
     check_runs,
+    composed_config,
     covers,
     in_force,
     is_maintenance_shaped,
@@ -250,6 +251,17 @@ class TestMask:
     @pytest.mark.parametrize("pattern", ["nginx*", "sd?", "/dev/sd[ab]", "[!a]", "[", "a[*"])
     def test_a_glob_has_no_name(self, pattern):
         assert unmask(pattern) is None
+
+
+def test_the_list_of_a_check_reads_as_a_list_without_an_exception_too():
+    # R-1848 (Kevin 2026-11-30): the form a client reads does not hang on the data.
+    config = {"mode": "auto", "ignore": "nginx.service, cron*"}
+    assert composed_config("service_process", config, []) == {
+        "mode": "auto",
+        "ignore": ["nginx.service", "cron*"],
+    }
+    assert composed_config("service_process", {"mode": "auto"}, []) == {"mode": "auto"}
+    assert composed_config("cpu", {"warn": 80}, []) == {"warn": 80}
 
 
 def test_object_kinds_name_a_list_of_their_check_type():

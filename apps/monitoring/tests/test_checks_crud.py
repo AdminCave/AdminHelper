@@ -947,6 +947,22 @@ def test_a_service_list_reads_back_as_an_older_desktop_sends_it(client_db, monke
     assert _stored_config(factory, cid) == {"mode": "auto", "ignore": []}
 
 
+def test_a_service_list_stored_as_csv_reads_as_a_list_without_an_exception(client_db, monkeypatch):
+    # A CSV left in the store (a template's, an entry no exception takes) reads as the
+    # list it holds, as one with exceptions does (R-1848).
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    cid = _post_check(client, "service_process", {"mode": "auto"})["id"]
+    with factory() as db:
+        db.get(MonitorCheck, cid).config = json.dumps({"mode": "auto", "ignore": "a.service, b*"})
+        db.commit()
+
+    assert client.get(f"/checks/{cid}").json()["config"] == {
+        "mode": "auto",
+        "ignore": ["a.service", "b*"],
+    }
+
+
 def test_vmids_read_back_as_numbers_and_one_given_as_a_string_stays_in_the_config(
     client_db, monkeypatch
 ):

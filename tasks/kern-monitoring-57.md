@@ -1,5 +1,5 @@
 # kern-monitoring-57 — Teardown der Unit-DB, Längengrenzen, Listenform der Check-Config — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-57 · Review: am Ende
+Status: bereit · Branch: feature/kern-monitoring-57 · Review: am Ende
 Spec: docs/features/kern-monitoring-57.md (Roadmap R-1850, R-1852, R-1848)
 Heavy: none — Monitoring-Schemas, eine Lesefunktion und eine Test-Fixture; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,8 +23,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py tests/test_openapi_snapshot.py
 Doku: changelog.d/kern-monitoring-57.md
 
-### T3 — composed_config liefert die Liste eines Checks immer als Liste (R-1848)  [ ]
+### T3 — composed_config liefert die Liste eines Checks immer als Liste (R-1848)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_response_shapes.py, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-57.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @79724c0ff 2026-11-30T01:33:39+01:00
+Review: am Ende (Branch-Review)
 Änderung: Hat der Check-Typ eine Objektart und die Config den Listenschlüssel, gibt `composed_config` ihn als Liste der Einträge zurück (`list_entries`), mit oder ohne Ausnahmen; ohne Schlüssel und ohne Ausnahme bleibt die Config unverändert. Test: Dienste-Check mit CSV-`ignore` ohne Ausnahme liest sich als Liste; mit Ausnahme wie bisher.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_checks_crud.py tests/test_response_shapes.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html (ein Satz zur Listenform beim Lesen), changelog.d/kern-monitoring-57.md
