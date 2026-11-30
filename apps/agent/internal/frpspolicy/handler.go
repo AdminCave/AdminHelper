@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -63,6 +64,11 @@ type response struct {
 // (BoundRunID) and a host's login with the tag of its key (KeyTagMeta). An admitted user
 // connection leaves its content unchanged.
 func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
+	return newHandler(src, path, log, time.Now)
+}
+
+func newHandler(src *Source, path string, log *slog.Logger, now func() time.Time) http.Handler {
+	refusals := newRefusalLog(now)
 	mux := http.NewServeMux()
 	mux.HandleFunc(HealthPath, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -169,7 +175,13 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 		case op == "NewUserConn" && !resp.Reject:
 			log.Debug("user connection admitted", "user", uc.User.User, "proxy", uc.ProxyName)
 		case op == "NewUserConn":
-			log.Warn("user connection refused", "user", uc.User.User, "proxy", uc.ProxyName, "reason", reason)
+			if ok, n := refusals.allow(refusalKey{uc.User.User, uc.ProxyName, reason}); ok {
+				args := []any{"user", uc.User.User, "proxy", uc.ProxyName, "reason", reason}
+				if n > 0 {
+					args = append(args, "suppressed", n)
+				}
+				log.Warn("user connection refused", args...)
+			}
 		case !resp.Reject:
 			log.Info("proxy admitted", "user", np.User.User, "proxy", np.ProxyName)
 		default:
@@ -179,6 +191,60 @@ func NewHandler(src *Source, path string, log *slog.Logger) http.Handler {
 		_ = json.NewEncoder(w).Encode(resp)
 	})
 	return mux
+}
+
+// Refused user connections log once per refusalWindow and key: a visitor whose tunnel left
+// the policy retries every connection until frpc reconnects (R-1861).
+const (
+	refusalWindow = time.Minute
+	refusalKeys   = 4096
+)
+
+type refusalKey struct{ user, proxy, reason string }
+
+type refusalEntry struct {
+	until      time.Time
+	suppressed int
+}
+
+type refusalLog struct {
+	mu      sync.Mutex
+	now     func() time.Time
+	entries map[refusalKey]*refusalEntry
+}
+
+func newRefusalLog(now func() time.Time) *refusalLog {
+	return &refusalLog{now: now, entries: map[refusalKey]*refusalEntry{}}
+}
+
+// allow reports whether a refusal under k is logged now and, if so, how many under k were
+// suppressed since the last one logged. With refusalKeys keys in their window it logs
+// every refusal of a new key: the bound keeps the memory, not the warnings, small.
+func (l *refusalLog) allow(k refusalKey) (bool, int) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	t := l.now()
+	e, ok := l.entries[k]
+	if ok && t.Before(e.until) {
+		e.suppressed++
+		return false, 0
+	}
+	if !ok && len(l.entries) >= refusalKeys {
+		for key, old := range l.entries {
+			if !t.Before(old.until) {
+				delete(l.entries, key)
+			}
+		}
+		if len(l.entries) >= refusalKeys {
+			return true, 0
+		}
+	}
+	n := 0
+	if ok {
+		n = e.suppressed
+	}
+	l.entries[k] = &refusalEntry{until: t.Add(refusalWindow)}
+	return true, n
 }
 
 // tagKey sets KeyTagMeta in the metas of an admitted login's content to the tag of the host's
