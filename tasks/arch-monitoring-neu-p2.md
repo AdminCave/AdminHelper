@@ -113,8 +113,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_resou
 Doku: → T14
 Abhängt von: T2
 
-### T5 — Kennzahlen und Attribute: Platten (SMART) und Systemzustand (R-1560)  [ ]
+### T5 — Kennzahlen und Attribute: Platten (SMART) und Systemzustand (R-1560)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/smart.py, apps/monitoring/app/checkers/system.py, apps/monitoring/tests/test_smart_checker.py, apps/monitoring/tests/test_system_state_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @3a2600195 2026-11-30T12:12:42+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T5.verdict.json)
 Änderung:
 - `_disk_object` (`smart.py:235`):
   - Kennzahlen, soweit gemeldet: `temp` °C mit den Temperatur-Schwellen der Klasse, `realloc`, `pending`, `hours`;
@@ -310,3 +312,12 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   0 %. Ein vom Agenten ausgelassener Wert, der als 0 bewertet wird, ist keine Kennzahl. Zwei Sensoren eines Namens
   zeigen den schlechteren Wert, bei gleicher Stufe den höheren. Einheiten setzt der Checker; Attribute eines Mounts
   sind `fstype` und `size` („<n> GB“).
+- T5 2026-11-30: Platten und Systemzustand zeigen nur, was der Agent meldet (Spec: „Eine Kennzahl, deren Wert der
+  Agent nicht meldet, fehlt“). Der Agent sendet keine Kapazität, keinen Zeitversatz, keine Zeitquelle und keine
+  Zahl aller Updates: es fehlen also das Attribut Kapazität, `offset`, die Zeitquelle und `pending`; die Uhr zeigt
+  `synced`, der Neustart `required`, je „yes“/„no“ (die UI übersetzt sie, T9). Sicherheitsupdates tragen `warn` 1
+  (`_SECURITY_UPDATES_WARN`, dieselbe Konstante bewertet). `temp` und `hours` nur über 0 (smartctl ohne Wert meldet
+  0); ATA zeigt `realloc`/`pending`, NVMe `wear`, eine SATA-SSD keinen `wear` (der Agent liest ihn nur für NVMe),
+  ein anderes Protokoll nur `temp`/`hours`. Der Temperaturstatus folgt der ganzzahligen Bewertung, der Wert bleibt
+  der gemeldete. Ausgenommene Platten und abgeschaltete Punkte zeigen den Wert ohne Schwelle und Status, schlafende
+  Platten keine Werte.
