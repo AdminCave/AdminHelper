@@ -4,7 +4,8 @@
 
 // Live (arch-monitoring-neu-p2 T13, R-1560): the server page of the new kind, the default of
 // the list view, with a screenshot of every step in both themes for the look before the merge.
-// desktop_e2e_monitoring.sh runs it last and passes the containers of both agents.
+// desktop_e2e_monitoring.sh runs it after the specs of the previous page and passes the
+// containers of both agents.
 //
 // The seeded server shows what the real agent reports of the test box: its tiles and the
 // drawer of a tile. The fixture server gets a fixed report through the real agent route with
@@ -18,7 +19,7 @@
 
 import { spawnSync } from "node:child_process";
 import { login, clickItemByName, textContentOf } from "../lib/live.js";
-import { makeShot, fixtureAgentConf, postReport } from "../lib/monitoring-live.js";
+import { makeShot, FIXTURE_VOLUMES, pushFixtureReport } from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
 const FIXTURE_AGENT = process.env.AH_E2E_FIXTURE_AGENT;
@@ -32,8 +33,7 @@ const PICK = ".mon-pick";
 const NAV = "#mon-server-nav";
 const MOUNTS_GROUP = 'details.group[data-kind="mount"]';
 // The mounts of the fixture report: the root, the EFI partition and a volume per container.
-const VOLUMES = 64;
-const MOUNTS = VOLUMES + 2;
+const MOUNTS = FIXTURE_VOLUMES + 2;
 // The rows a group shows before its "more" button (PAGE in KindGroups.svelte).
 const GROUP_PAGE = 60;
 // Below the 760 px at which the server list becomes a drawer (MonitoringOverview.svelte).
@@ -234,15 +234,7 @@ describe("Monitoring: the server page of objects (arch-monitoring-neu-p2 T13)", 
   });
 
   it("shows 60 rows of the fixture's 66 mounts, then the rest, and a mount's attributes", async () => {
-    const conf = fixtureAgentConf(FIXTURE_AGENT);
-    const url = `${conf.MONITOR_URL}/agent/${encodeURIComponent(conf.SERVER_ID)}/report`;
-    const res = await postReport(url, conf.API_KEY, fixtureReport());
-    if (res.status !== 200) throw new Error(`the fixture report was refused: ${res.status} ${res.text}`);
-    if (!(JSON.parse(res.text).checksUpdated > 0)) {
-      throw new Error(
-        "the fixture report updated no check: the earlier specs create the fixture server's checks",
-      );
-    }
+    await pushFixtureReport(FIXTURE_AGENT);
 
     // The page loads the objects when it opens, after the report.
     await clickItemByName(".mon-srv-item", ".mon-srv-name", FIXTURE_SERVER);
@@ -393,109 +385,3 @@ describe("Monitoring: the server page of objects (arch-monitoring-neu-p2 T13)", 
     expect(await $(NAV).isDisplayed()).toBe(true);
   });
 });
-
-// A fixed report in the agent's wire form, invented for the look of the page: a Proxmox host on
-// ZFS whose containers each have a volume mounted (one nearly full), two guests, an exporter
-// container, pending security updates and a busy CPU. Times are relative to the push.
-function fixtureReport() {
-  const now = Math.floor(Date.now() / 1000);
-  const hour = 3600;
-  const day = 24 * hour;
-  const mib = 1024 * 1024;
-  const volumes = Array.from({ length: VOLUMES }, (_, i) => {
-    const vmid = 200 + i;
-    const total = 8 + (i % 5) * 8;
-    const percent = vmid === 231 ? 96 : 12 + ((i * 7) % 61);
-    return {
-      mount: `/rpool/data/subvol-${vmid}-disk-0`,
-      percent,
-      total_gb: total,
-      used_gb: Math.round((total * percent) / 100),
-      free_gb: Math.round((total * (100 - percent)) / 100),
-      fstype: "zfs",
-    };
-  });
-  const guest = (vmid, name, size) => ({
-    vmid,
-    name,
-    type: "lxc",
-    status: "running",
-    last_backup_ts: now - 5 * hour,
-    backup_storage: "pbs-main",
-    backup_size: size * mib,
-    backup_verify: "ok",
-    backup_jobs: [{ id: "backup-nightly", schedule: "21:00", storage: "pbs-main" }],
-  });
-  return {
-    uptime_seconds: 41 * day,
-    resources: {
-      cpu_percent: 88.6,
-      memory_percent: 63.9,
-      memory_used_mb: 83755,
-      memory_total_mb: 131072,
-      swap_percent: 0,
-      swap_total_mb: 0,
-      swap_used_mb: 0,
-      load_1m: 21.4,
-      load_5m: 18.2,
-      load_15m: 15.9,
-      cpu_count: 32,
-      disks: [
-        { mount: "/", percent: 37, used_gb: 35, total_gb: 94, free_gb: 59, fstype: "zfs" },
-        { mount: "/boot/efi", percent: 1, used_gb: 0, total_gb: 1, free_gb: 1, fstype: "vfat" },
-        ...volumes,
-      ],
-    },
-    system_state: {
-      reboot_required: false,
-      time_synchronized: true,
-      security_updates: 3,
-      oom_kills: 0,
-      security_packages: ["openssl", "libssl3", "pve-qemu-kvm"],
-      reboot_packages: [],
-      oom_processes: [],
-    },
-    zfs: {
-      available: true,
-      pools: [
-        {
-          name: "rpool",
-          health: "ONLINE",
-          capacity_percent: 58,
-          fragmentation_percent: 21,
-          scrub: { state: "FINISHED", errors: 0, end: now - 6 * day },
-          vdev_errors: [],
-        },
-      ],
-    },
-    docker: {
-      available: true,
-      containers: [
-        {
-          id: "7c1e0a94d3b2",
-          name: "pbs-exporter",
-          image: "ghcr.io/example/pbs-exporter:0.6",
-          state: "running",
-          restart_count: 0,
-          exit_code: 0,
-          oom_killed: false,
-          restart_policy: "unless-stopped",
-          ports: ["127.0.0.1:9101->9101/tcp"],
-          started_at: now - 9 * day,
-        },
-      ],
-    },
-    proxmox: {
-      available: true,
-      vms: [guest(200, "dns", 1_200), guest(231, "nextcloud", 61_000)],
-    },
-    // Every unit runs: the services check of the fixture server rates OK.
-    systemd: {
-      all_services: [],
-      failed: [],
-      failed_details: [],
-      enabled_inactive: [],
-      failed_logs: {},
-    },
-  };
-}

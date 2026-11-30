@@ -236,8 +236,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T12
 Abhängt von: T8
 
-### T11 — Desktop-E2E: Live-Spec der Ausnahmen mit Screenshots (R-1885, R-1826)  [ ]
-Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, scripts/tests/desktop_e2e_monitoring.sh, apps/desktop/e2e/test/lib/monitoring-live.js
+### T11 — Desktop-E2E: Live-Spec der Ausnahmen mit Screenshots (R-1885, R-1826)  [x]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, scripts/tests/desktop_e2e_monitoring.sh, apps/desktop/e2e/test/lib/monitoring-live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped @85f5b1e93 2026-11-30T23:42:17+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T11.verdict.json)
 Änderung:
 - Neue Spec: Schublade → Dialog → Objekt „nicht bewerten“ bis morgen → Bestätigen → das Objekt steht grau mit
   Marke → „Ausgeblendet“ zeigt die Ausnahme als „gilt“ → Beenden → das Objekt wird wieder bewertet.
@@ -385,3 +387,9 @@ Abhängt von: T11
 - T13: Der Kopfkommentar von `MonitoringHidden.svelte` (T9) versprach vom System beendete gebundene Ausnahmen ohne
   „Aufgehobene zeigen“; der Dienst setzt dort `ended_at`, die Liste holt sie nur auf Wunsch. Das Verhalten bleibt
   (beendet ist Geschichte, das Bewerten meldet den Zustand nach), der Kommentar ist korrigiert.
+- T11: Die Regel-Ausnahme der Live-Spec nimmt die Port-Probe des e2e-Servers (Katalog-Probe, die der zweite Spec
+  übernimmt): Der Fixture-Server hat keinen Modul-Check. „Ruht im Tag“ heißt ein wöchentliches Fenster, das gerade
+  nicht gilt (ein Wochentag in drei Tagen); geprüft werden Zustand `resting` ohne Prüfgrund und die Gruppe „ruht“.
+- T11: Die warme Box behält, was ein abgebrochener Lauf anlegt: Die Spec beendet ihre Ausnahmen (Grund mit Präfix
+  `e2e T11`) und nimmt das Tag vom Fixture-Server vor und nach den Tests. `fixtureReport` wandert dafür mit
+  `pushFixtureReport` in `monitoring-live.js` (eine Objekt-Ausnahme gilt erst ab dem nächsten Lauf des Checks).
