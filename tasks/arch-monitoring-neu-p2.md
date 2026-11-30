@@ -248,8 +248,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T14
 Abhängt von: T10
 
-### T12 — Desktop: Einbau in die Übersicht mit Umschalter, sortierbarer Serverliste und Handy-Ansicht (R-1560)  [ ]
+### T12 — Desktop: Einbau in die Übersicht mit Umschalter, sortierbarer Serverliste und Handy-Ansicht (R-1560)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonServerList.svelte, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @715e7a3b7 2026-11-30T14:15:47+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T12.verdict.json)
 Änderung:
 - In der Listen-Ansicht zeigt der Hauptbereich (`MonitoringOverview.svelte:169`) standardmäßig `ServerObjectsPage`.
 - Der Umschalter „Bisherige Ansicht“ zeigt `MonServerDashboard`, Wahl für die Sitzung (T8).
@@ -378,3 +380,10 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   Schublade die Regeln dann nach. Regeln stehen in Katalog-Reihenfolge mit Herkunft Katalog, geändert (Override mit
   Teilen) oder abgeschaltet (`enabled` false, durchgestrichen); ein eingefrorener Check zeigt `effective` als „eigene“.
   Konflikte zeigt erst P2d. Verschwindet das Objekt beim Aktualisieren, schließt die Schublade.
+- T12 2026-11-30: Die neue Seite braucht einen Server: die Gruppe ohne Server (`__none`) und keine Auswahl zeigen
+  weiter `MonServerDashboard`, ohne Umschalter. Die Handy-Schublade ist reines CSS (bis 760 px; `visibility` hält die
+  geschlossene Liste nach dem Hinausgleiten aus der Tab-Reihenfolge) statt `MediaQuery` und `inert` wie im Mockup:
+  so braucht jsdom kein `matchMedia`, und die Breite selbst prüft die Live-Spec (T13). Öffnen setzt den Fokus auf den
+  gezeigten Server, Schließen (Escape, Hintergrund, Wahl) gibt ihn an den Knopf zurück. Escape nimmt die offene Liste
+  vor der Objekt-Schublade: der Fenster-Listener der Übersicht ist zuerst registriert und setzt `preventDefault`.
+  „Mit Problemen“ zählt Server mit schlechtestem Zustand unknown, warning oder critical; pending zählt nicht.

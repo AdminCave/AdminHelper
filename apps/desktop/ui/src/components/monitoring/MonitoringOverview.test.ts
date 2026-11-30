@@ -5,9 +5,11 @@
 // T19: the overview finally consumes the store's loading flag and the new
 // error state — first-load skeleton, inline error banner with retry, and an
 // EmptyState with a CTA to the templates tab instead of a blank split view.
+// R-1560: the list view shows the new server page by default, the previous page through the
+// switch; the server list orders by state or name and is a drawer on a phone.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor, screen } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, waitFor, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
@@ -21,6 +23,8 @@ const h = vi.hoisted(() => ({
   assignTemplate: vi.fn(),
   // The server page's costs card: left pending, so it never renders in these tests.
   fetchServerCosts: vi.fn(() => new Promise(() => {})),
+  // The new server page's objects: none unless a test says otherwise.
+  fetchObjects: vi.fn(async () => []),
 }));
 
 vi.mock('$lib/api/monitoring', () => ({
@@ -30,6 +34,7 @@ vi.mock('$lib/api/monitoring', () => ({
     fetchTemplates: h.fetchTemplates,
     assignTemplate: h.assignTemplate,
     fetchServerCosts: h.fetchServerCosts,
+    fetchObjects: h.fetchObjects,
   },
 }));
 vi.mock('$lib/stores/session', async () => {
@@ -48,10 +53,13 @@ import {
   loadServers,
   loadTemplates,
   monitoringTab,
+  selectedServerId,
   setOverviewView,
+  setSelectedServer,
   setServerSearch,
   setTab,
 } from '$lib/stores/monitoring';
+import { objectsChoice, setObjectsChoice } from '$lib/stores/monitorObjects';
 import MonitoringOverview from './MonitoringOverview.svelte';
 
 setLanguage('de');
@@ -83,6 +91,8 @@ afterEach(async () => {
   h.fetchStatus.mockReset();
   h.fetchServers.mockReset();
   h.fetchTemplates.mockReset();
+  h.fetchObjects.mockClear();
+  setObjectsChoice({ page: 'new', servers: 'state', groups: 'state' });
   setTab('overview');
 });
 
@@ -312,5 +322,171 @@ describe('MonitoringOverview design anchors (R-1064)', () => {
     await fireEvent.click(items[1]);
     expect(items[1].getAttribute('aria-current')).toBe('true');
     expect(items[0].getAttribute('aria-current')).toBeNull();
+  });
+});
+
+describe('MonitoringOverview with the new server page (R-1560)', () => {
+  const check = (id: string, serverId: string | null, status = 'ok') => ({
+    ..._check(id, serverId ?? ''),
+    serverId,
+    state: { status },
+  });
+
+  async function seed(extra: ReturnType<typeof check>[] = []) {
+    h.fetchServers.mockResolvedValueOnce([
+      { id: 'srv-1', name: 'alpha', hostname: 'alpha' },
+      { id: 'srv-2', name: 'zulu', hostname: 'zulu' },
+      { id: 'srv-3', name: 'mike', hostname: 'mike' },
+    ]);
+    await loadServers();
+    h.fetchStatus.mockResolvedValueOnce([
+      check('c1', 'srv-1'),
+      check('c2', 'srv-2', 'critical'),
+      check('c3', 'srv-3', 'warning'),
+      ...extra,
+    ]);
+    await loadMonitoring();
+  }
+
+  const names = (root: Element) =>
+    Array.from(root.querySelectorAll('.mon-srv-item .mon-srv-name')).map((e) =>
+      e.textContent?.trim(),
+    );
+
+  it('shows the new server page by default and the previous one through the switch', async () => {
+    await seed();
+    setSelectedServer('srv-1');
+    const { container } = render(MonitoringOverview);
+    await waitFor(() => expect(h.fetchObjects).toHaveBeenCalledWith(expect.anything(), 'srv-1'));
+    expect(container.querySelector('.page-objects')).toBeTruthy();
+    expect(container.querySelector('.mon-dashboard')).toBeNull();
+
+    const toggle = screen.getByRole('switch', { name: 'Bisherige Ansicht' });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    await fireEvent.click(toggle);
+    expect(get(objectsChoice).page).toBe('old');
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(container.querySelector('.page-objects')).toBeNull();
+    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
+
+    await fireEvent.click(toggle);
+    expect(get(objectsChoice).page).toBe('new');
+    expect(container.querySelector('.page-objects')).toBeTruthy();
+    expect(container.querySelector('.mon-dashboard')).toBeNull();
+  });
+
+  it('keeps the previous page for the session', async () => {
+    await seed();
+    setSelectedServer('srv-1');
+    setObjectsChoice({ page: 'old' });
+    const { container } = render(MonitoringOverview);
+    await tick();
+    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
+    expect(container.querySelector('.page-objects')).toBeNull();
+    expect(
+      screen.getByRole('switch', { name: 'Bisherige Ansicht' }).getAttribute('aria-checked'),
+    ).toBe('true');
+    expect(h.fetchObjects).not.toHaveBeenCalled();
+  });
+
+  it('keeps the previous page, without the switch, for the checks without a server', async () => {
+    await seed([check('c4', null, 'warning')]);
+    setSelectedServer('__none');
+    const { container } = render(MonitoringOverview);
+    await tick();
+    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
+    expect(container.querySelector('.page-objects')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Bisherige Ansicht' })).toBeNull();
+    expect(h.fetchObjects).not.toHaveBeenCalled();
+  });
+
+  it('orders the server list by state or by name, for the session', async () => {
+    await seed();
+    const first = render(MonitoringOverview);
+    await tick();
+    expect(names(first.container)).toEqual(['zulu', 'mike', 'alpha']);
+
+    const order = screen.getByRole('radiogroup', { name: 'Reihenfolge der Server' });
+    await fireEvent.click(within(order).getByRole('radio', { name: 'Name' }));
+    expect(get(objectsChoice).servers).toBe('name');
+    expect(names(first.container)).toEqual(['alpha', 'mike', 'zulu']);
+
+    first.unmount();
+    const again = render(MonitoringOverview);
+    await tick();
+    expect(names(again.container)).toEqual(['alpha', 'mike', 'zulu']);
+    const radio = within(screen.getByRole('radiogroup', { name: 'Reihenfolge der Server' }));
+    expect(radio.getByRole('radio', { name: 'Name' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('narrow view: the bar button opens the list as a drawer; Escape, scrim and a pick close it', async () => {
+    // A pending check is no problem yet: alpha counts as fine.
+    await seed([check('c5', 'srv-1', 'pending')]);
+    setSelectedServer('srv-1');
+    const { container } = render(MonitoringOverview);
+    await tick();
+    const pick = container.querySelector('.mon-pick') as HTMLButtonElement;
+    const nav = container.querySelector('#mon-server-nav') as HTMLElement;
+    expect(pick.getAttribute('aria-controls')).toBe('mon-server-nav');
+    expect(nav.getAttribute('aria-label')).toBe('Serverliste');
+    expect(pick.textContent).toContain('alpha');
+    expect(pick.textContent).toContain('2 von 3 mit Problemen');
+    expect(pick.getAttribute('aria-expanded')).toBe('false');
+    expect(nav.classList.contains('open')).toBe(false);
+
+    // Opening puts the focus on the server shown; Escape returns it to the button.
+    await fireEvent.click(pick);
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-current')).toBe('true'));
+    expect(nav.contains(document.activeElement)).toBe(true);
+    expect(pick.getAttribute('aria-expanded')).toBe('true');
+    expect(nav.classList.contains('open')).toBe(true);
+    await fireEvent.keyDown(document.activeElement as HTMLElement, { key: 'Escape' });
+    expect(pick.getAttribute('aria-expanded')).toBe('false');
+    expect(nav.classList.contains('open')).toBe(false);
+    expect(document.activeElement).toBe(pick);
+
+    await fireEvent.click(pick);
+    await fireEvent.click(screen.getByRole('button', { name: 'Serverliste schließen' }));
+    expect(nav.classList.contains('open')).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Serverliste schließen' })).toBeNull();
+    expect(document.activeElement).toBe(pick);
+
+    await fireEvent.click(pick);
+    const zulu = Array.from(nav.querySelectorAll<HTMLButtonElement>('.mon-srv-item')).find((b) =>
+      b.textContent?.includes('zulu'),
+    ) as HTMLButtonElement;
+    await fireEvent.click(zulu);
+    expect(get(selectedServerId)).toBe('srv-2');
+    expect(nav.classList.contains('open')).toBe(false);
+    expect(pick.textContent).toContain('zulu');
+    expect(document.activeElement).toBe(pick);
+  });
+
+  it('takes the Escape only while the list is open and nobody else took it', async () => {
+    await seed();
+    setSelectedServer('srv-1');
+    const { container } = render(MonitoringOverview);
+    await tick();
+    const pick = container.querySelector('.mon-pick') as HTMLButtonElement;
+    const escape = () => {
+      const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(escape()).toBe(false);
+
+    await fireEvent.click(pick);
+    const taken = (e: KeyboardEvent) => e.preventDefault();
+    document.addEventListener('keydown', taken);
+    try {
+      expect(escape()).toBe(true);
+      await tick();
+      expect(pick.getAttribute('aria-expanded')).toBe('true');
+    } finally {
+      document.removeEventListener('keydown', taken);
+    }
+    expect(escape()).toBe(true);
+    await tick();
+    expect(pick.getAttribute('aria-expanded')).toBe('false');
   });
 });

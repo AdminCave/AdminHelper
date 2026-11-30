@@ -62,10 +62,13 @@ export interface ServerGroupSummary extends ServerGroup {
   worst: MonStatus;
 }
 
+/** The server groups with their summary, worst first and then by name; `order` 'name' lists
+ *  them by name alone (the server list's choice, R-1560). */
 export function groupChecksByServerWithSummary(
   checks: MonitorCheck[],
   servers: Server[] = [],
   search = '',
+  order: 'state' | 'name' = 'state',
 ): ServerGroupSummary[] {
   const base = groupChecksByServer(checks, servers);
   const q = search.trim().toLowerCase();
@@ -79,8 +82,8 @@ export function groupChecksByServerWithSummary(
     ? withSummary.filter((g) => g.serverName.toLowerCase().includes(q))
     : withSummary;
   filtered.sort((a, b) => {
-    const pa = STATUS_PRIORITY[a.worst] ?? 0;
-    const pb = STATUS_PRIORITY[b.worst] ?? 0;
+    const pa = order === 'state' ? (STATUS_PRIORITY[a.worst] ?? 0) : 0;
+    const pb = order === 'state' ? (STATUS_PRIORITY[b.worst] ?? 0) : 0;
     if (pa !== pb) return pb - pa;
     return a.serverName.localeCompare(b.serverName);
   });

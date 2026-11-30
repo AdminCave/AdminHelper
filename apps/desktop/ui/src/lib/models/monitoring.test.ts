@@ -92,6 +92,50 @@ describe('groupChecksByServer', () => {
   });
 });
 
+describe('groupChecksByServerWithSummary order (R-1560)', () => {
+  const servers = [
+    { id: 's1', name: 'alpha' },
+    { id: 's2', name: 'bravo' },
+    { id: 's3', name: 'charlie' },
+  ] as Server[];
+  const checks = [
+    chk('1', 's1', 'ping', { status: 'ok' }),
+    chk('2', 's2', 'ping', { status: 'warning' }),
+    chk('3', 's3', 'ping', { status: 'critical' }),
+  ];
+  const names = (gs: { serverName: string }[]) => gs.map((g) => g.serverName);
+
+  it('puts the worst first by default, as before', () => {
+    expect(names(groupChecksByServerWithSummary(checks, servers))).toEqual([
+      'charlie',
+      'bravo',
+      'alpha',
+    ]);
+    expect(names(groupChecksByServerWithSummary(checks, servers, '', 'state'))).toEqual([
+      'charlie',
+      'bravo',
+      'alpha',
+    ]);
+  });
+
+  it('lists by name alone when asked to', () => {
+    expect(names(groupChecksByServerWithSummary(checks, servers, '', 'name'))).toEqual([
+      'alpha',
+      'bravo',
+      'charlie',
+    ]);
+  });
+
+  it('filters before it orders', () => {
+    expect(names(groupChecksByServerWithSummary(checks, servers, 'a', 'name'))).toEqual([
+      'alpha',
+      'bravo',
+      'charlie',
+    ]);
+    expect(names(groupChecksByServerWithSummary(checks, servers, 'br', 'name'))).toEqual(['bravo']);
+  });
+});
+
 describe('filterChecks', () => {
   const data = [
     chk('c1', 's1', 'ping', { status: 'ok' }),

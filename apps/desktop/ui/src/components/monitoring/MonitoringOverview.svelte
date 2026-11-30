@@ -5,12 +5,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { tick } from 'svelte';
   import {
     monitoringChecks,
     monitoringError,
     monitoringHasLoaded,
+    monitoringServers,
     monitoringTemplates,
     overviewView,
+    selectedServerId,
     serversWithoutChecks,
     assignTemplateToServers,
     loadMonitoring,
@@ -25,12 +28,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonServerList from './MonServerList.svelte';
   import MonServerGrid from './MonServerGrid.svelte';
   import MonServerDashboard from './MonServerDashboard.svelte';
+  import ServerObjectsPage from './objects/ServerObjectsPage.svelte';
+  import { objectsChoice, setObjectsChoice } from '$lib/stores/monitorObjects';
+  import { groupChecksByServerWithSummary, STATUS_PRIORITY } from '$lib/models/monitoring';
   import Button from '../ui/Button.svelte';
   import Callout from '../ui/Callout.svelte';
   import EmptyState from '../ui/EmptyState.svelte';
   import SearchField from '../ui/SearchField.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Modal from '../ui/Modal.svelte';
+  import Switch from '../ui/Switch.svelte';
   import { t } from '$lib/i18n';
 
   // Skeleton from the very first paint until the FIRST load resolved —
@@ -54,6 +61,44 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'grid', label: $t('monitoring.view.grid'), icon: LayoutGrid },
   ]);
   let missingNames = $derived($serversWithoutChecks.map((s) => s.name).join(', '));
+
+  // The new server page (R-1560) needs a server: the checks without one keep the previous
+  // page, and so does the switch until P2c shows parity.
+  let realServer = $derived(!!$selectedServerId && $selectedServerId !== '__none');
+  let showNew = $derived(realServer && $objectsChoice.page === 'new');
+
+  // Up to 760px (CSS) the server list is a drawer behind the bar's button.
+  let navOpen = $state(false);
+  let pickButton = $state<HTMLButtonElement>();
+  let nav = $state<HTMLElement>();
+  let allGroups = $derived(groupChecksByServerWithSummary($monitoringChecks, $monitoringServers));
+  let pickedName = $derived(
+    allGroups.find((g) => g.key === $selectedServerId)?.serverName ??
+      $t('monitoring.serverList.pick'),
+  );
+  let troubled = $derived(
+    allGroups.filter((g) => (STATUS_PRIORITY[g.worst] ?? 0) >= STATUS_PRIORITY.unknown).length,
+  );
+
+  async function openNav(): Promise<void> {
+    navOpen = true;
+    await tick();
+    const current = nav?.querySelector<HTMLElement>('[aria-current="true"]');
+    (current ?? nav?.querySelector<HTMLElement>('button'))?.focus();
+  }
+
+  function closeNav(): void {
+    if (!navOpen) return;
+    navOpen = false;
+    pickButton?.focus();
+  }
+
+  // Registered before any object drawer mounts, so an open list takes the Escape first.
+  function onKeydown(e: KeyboardEvent): void {
+    if (e.key !== 'Escape' || !navOpen || e.defaultPrevented) return;
+    e.preventDefault();
+    closeNav();
+  }
 
   let bulkOpen = $state(false);
   let bulkBusy = $state(false);
@@ -87,6 +132,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 </script>
+
+<svelte:window onkeydown={onKeydown} />
 
 <div class="mon-overview">
   {#if $monitoringError}
@@ -163,11 +210,55 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <MonServerGrid />
     {:else}
       <div class="mon-split">
-        <aside class="mon-split-sidebar">
-          <MonServerList />
+        <button
+          type="button"
+          class="mon-pick"
+          bind:this={pickButton}
+          aria-expanded={navOpen}
+          aria-controls="mon-server-nav"
+          onclick={() => void openNav()}
+        >
+          <PanelLeft size={16} aria-hidden="true" />
+          <span class="mon-pick-name">{pickedName}</span>
+          <span class="mon-pick-hint"
+            >{$t('monitoring.serverList.troubled', {
+              count: String(troubled),
+              total: String(allGroups.length),
+            })}</span
+          >
+        </button>
+        <aside
+          id="mon-server-nav"
+          class="mon-split-sidebar"
+          class:open={navOpen}
+          aria-label={$t('monitoring.serverList.label')}
+          bind:this={nav}
+        >
+          <MonServerList onPicked={closeNav} />
         </aside>
+        {#if navOpen}
+          <button
+            type="button"
+            class="mon-scrim"
+            aria-label={$t('monitoring.serverList.close')}
+            onclick={closeNav}
+          ></button>
+        {/if}
         <section class="mon-split-main">
-          <MonServerDashboard />
+          {#if realServer}
+            <div class="mon-main-head">
+              <Switch
+                checked={$objectsChoice.page === 'old'}
+                label={$t('monitoring.objects.previous')}
+                onChange={(on) => setObjectsChoice({ page: on ? 'old' : 'new' })}
+              />
+            </div>
+          {/if}
+          {#if showNew}
+            <ServerObjectsPage />
+          {:else}
+            <MonServerDashboard />
+          {/if}
         </section>
       </div>
     {/if}
@@ -274,6 +365,86 @@ SPDX-License-Identifier: GPL-3.0-or-later
     .mon-split-sidebar {
       position: static;
       max-height: none;
+    }
+  }
+  .mon-main-head {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: var(--sp-3);
+  }
+  .mon-pick,
+  .mon-scrim {
+    display: none;
+  }
+  /* Phone: the list slides in over the page; while it is closed, visibility keeps it out of
+     the tab order once the slide is over. */
+  @media (max-width: 760px) {
+    .mon-pick {
+      display: grid;
+      grid-template-columns: 16px minmax(0, 1fr) auto;
+      align-items: center;
+      gap: var(--sp-2);
+      width: 100%;
+      min-height: 40px;
+      padding: var(--sp-1) var(--sp-3);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--surface);
+      color: var(--text);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .mon-pick:focus-visible {
+      outline: none;
+      box-shadow: var(--ring-shadow);
+    }
+    .mon-pick-name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
+      color: var(--text-strong);
+    }
+    .mon-pick-hint {
+      font-size: var(--text-xs);
+      color: var(--text-subtle);
+    }
+    .mon-split-sidebar {
+      position: fixed;
+      inset: 0 auto 0 0;
+      z-index: 30;
+      width: min(320px, 86vw);
+      max-height: none;
+      padding: var(--sp-3);
+      background: var(--bg-sidebar);
+      box-shadow: var(--shadow-lg);
+      transform: translateX(-105%);
+      visibility: hidden;
+      transition:
+        transform 280ms var(--ease-out),
+        visibility 0s linear 280ms;
+    }
+    .mon-split-sidebar.open {
+      transform: none;
+      visibility: visible;
+      transition: transform 280ms var(--ease-out);
+    }
+    .mon-scrim {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 29;
+      padding: 0;
+      border: 0;
+      background: color-mix(in srgb, var(--bg) 60%, transparent);
+      backdrop-filter: blur(2px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .mon-split-sidebar,
+    .mon-split-sidebar.open {
+      transition: none;
     }
   }
   .mon-bulk-servers {
