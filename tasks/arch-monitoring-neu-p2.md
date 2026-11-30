@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2 — Task-Ledger
-Status: bereit · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2.md (Roadmap R-1560)
 Heavy: linux-full — Monitoring-Migration (`monitor_states.object_values`), erweiterte Monitoring-API hinter dem Server-Proxy und eine neue Desktop-Journey; dazu vor dem Merge die Live-Spec auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T13); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -319,6 +319,22 @@ Task-Review: am Ende
 - Lokal `doc-smoke` fahren.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2.md
+
+### T16 — Desktop: Zeilen der neuen Server-Seite nach Check und Schlüssel (R-1560)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Änderung:
+- Fund der Abschlussprüfung: der Objekt-Schlüssel `<server>/<kind>/<id>` trägt keine Check-ID. Zwei Checks derselben
+  Art auf einem Server liefern Objekte mit gleichem `key`; Kacheln, Probleme und Gruppen keyen ihr `each` danach
+  (Svelte `each_key_duplicate`), Auswahl und Schublade suchen danach (falsches Objekt). Dazu kann das Offset-Paging
+  von `fetchObjects` (sortiert nach Zustand) eine Zeile doppelt liefern.
+- Eine Zeile heißt im Modell nach Check und Schlüssel (`objectId`); `each`, Auswahl und Schublade nehmen sie, die
+  Zeile reicht sie an die Seite. Der Store behält je Zeile einen Eintrag (den späteren). `data-key` bleibt der
+  Schlüssel (Live-Spec).
+- Test zuerst rot: zwei Objekte mit gleichem `key` aus verschiedenen Checks. Zehn Dateien: ein Fund, der durch Modell,
+  Store und die drei Bausteine geht.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores/monitorObjects.test.ts src/components/monitoring/objects/ObjectRow.test.ts src/components/monitoring/objects/KindGroups.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts
+Doku: keine (Zeilenidentität im Client, kein dokumentiertes Verhalten)
+Abhängt von: T11
 
 ## Entscheidungen
 - Kevin 2026-11-30: P2 in sechs Schritte, UI zuerst. Dieses Ledger ist P2a. P2b bis P2f bekommen eigene Zeilen und
