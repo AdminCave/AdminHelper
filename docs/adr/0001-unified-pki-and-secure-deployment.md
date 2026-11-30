@@ -228,8 +228,9 @@ aus dem Vertrauen fällt und ein Root-Wechsel ohne Vorverteilung auskommt. Bewer
 - Den Root-Wechsel ohne Vorverteilung leistet für Agent und Desktop schon die Root-Erneuerung
   (oben). Browser, die apt-Kopie (`/etc/apt/adminhelper-ca.crt`) und `--ca-fp` verankern in jeder
   Variante an der Root; ein ganz geschlossenes Leck braucht also weiter die Root-Erneuerung.
-- Kosten: `chain` ohne Root macht jede `rotate-intermediates` zweiphasig (das neue Intermediate
-  erst verteilen, dann umschalten), sonst sperrt sie Geräte aus, die lange offline waren; apt 3.0
+- Kosten: `chain` ohne Root sperrt bei jeder `rotate-intermediates` jedes Gerät aus, das nach dem
+  Umschalten erneuert, ohne das neue Intermediate zu kennen. Eine zweite Phase (das neue
+  Intermediate erst verteilen, dann umschalten) begrenzt das auf Geräte, die lange offline waren; apt 3.0
   (OpenSSL) lehnt ein Intermediate als Anker ab; `/enroll`, `/renew` und die Generation ändern
   ihren Vertrag. Kalte Reserve-Intermediates je Scope sparten nur die Zeremonie, bräuchten neues
   Schlüsselmaterial und ließen Browser, apt und `--ca-fp` trotzdem an der alten Root.
