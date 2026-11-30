@@ -20,7 +20,13 @@
 
 import { spawnSync } from "node:child_process";
 import { login, clickItemByName, jsClick, textContentOf } from "../lib/live.js";
-import { makeShot, fixtureAgentConf, createCheck, postReport } from "../lib/monitoring-live.js";
+import {
+  makeShot,
+  fixtureAgentConf,
+  createCheck,
+  postReport,
+  previousServerPage,
+} from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
 const FINDING = process.env.AH_E2E_FINDING;
@@ -116,7 +122,8 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     // The list view, which holds the server page: the first option of the view switch.
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
-    await $(".mon-dashboard-name").waitForExist({ timeout: 15000 });
+    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
+    await previousServerPage(15000);
     expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(SERVER_NAME);
 
     // Concept §3.14: what is green is one line, a problem opens its card.
@@ -258,7 +265,7 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
       { timeout: REFRESH_WAIT, timeoutMsg: `the server list does not name ${FIXTURE_SERVER}` },
     );
     await clickItemByName(".mon-srv-item", ".mon-srv-name", FIXTURE_SERVER);
-    await $(".mon-dashboard-name").waitForExist({ timeout: 30000 });
+    await previousServerPage(30000);
     expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(FIXTURE_SERVER);
     await browser.waitUntil(
       async () => {

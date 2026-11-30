@@ -27,6 +27,7 @@ import {
   texts,
   textContentOf,
 } from "../lib/live.js";
+import { previousServerPage } from "../lib/monitoring-live.js";
 
 // The built-in linux-base (apps/monitoring/app/builtin_templates.py): its
 // checkbox in the suggestion carries the slug, its label the template name.
@@ -164,6 +165,8 @@ describe("Monitoring check via the GUI", () => {
     // The list view, which holds the dashboard: the first option of the view switch.
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
+    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
+    await previousServerPage(20000);
     await openSystemCard();
 
     await waitForChart(HISTORY);

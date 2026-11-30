@@ -24,6 +24,12 @@
 # server and "Mehr Log" of a unit. That needs an SSH connection of the fixture
 # server: an SSH target container whose journalctl is a stand-in that prints its
 # arguments, so the spec sees what the remote shell made of the fixed command.
+#
+# Since R-1560 the server page shows the objects of the server; the three specs
+# above switch to the previous page, which they were written for. The fourth
+# spec (arch-monitoring-neu-p2 T13) walks the new page: the agent's tiles, a
+# fixture report with more mounts than a group shows at first, the switch, the
+# order of the server list and the list as a drawer of a narrow window.
 
 # shellcheck disable=SC2015
 set -uo pipefail
@@ -186,6 +192,13 @@ for _ in $(seq 1 30); do
 done
 [ "$signed_in" = 1 ] && ok "sshd logged the sign-in of \"Mehr Log\"" \
     || { bad "sshd logged $signed_in sign-ins of e2e, expected 1"; docker logs --tail 25 "$SSH_CTR"; }
+
+echo "[mon] running the monitoring-objects spec under xvfb..."
+dbus-run-session -- bash -c '
+    e2e_keyring_start || exit 1
+    cd "$E2E_DIR" && xvfb-run -a npx wdio run wdio.conf.js \
+        --spec test/specs/monitoring-objects.live.js
+' && ok "monitoring-objects GUI spec passed" || bad "monitoring-objects GUI spec failed"
 
 echo ""
 echo "desktop_e2e_monitoring: $PASS passed, $FAIL failed"

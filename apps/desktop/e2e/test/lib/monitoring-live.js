@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the live monitoring specs (monitoring-server-page.live.js, monitoring-services.live.js)
-// share: the theme switch and the screenshot of a step in both themes, and the three helpers
-// that seed a fixture agent's server: its monitor.conf, a check through the app's API proxy and
-// the agent's push with its key.
+// What the live monitoring specs (monitoring-server-page.live.js, monitoring-services.live.js,
+// monitoring-objects.live.js) share: the theme switch and the screenshot of a step in both
+// themes, the switch to the previous server page, and the three helpers that seed a fixture
+// agent's server: its monitor.conf, a check through the app's API proxy and the agent's push
+// with its key.
 
 import path from "node:path";
 import https from "node:https";
@@ -33,6 +34,19 @@ async function dismissToasts() {
   await browser.waitUntil(async () => (await $$(".toast")).length === 0, {
     timeout: 30000,
     timeoutMsg: "the toasts did not close",
+  });
+}
+
+// The server page of the list view before the server page of objects (R-1560): the specs
+// written for it switch to it after they pick a server. The choice holds while the app runs, so
+// a later pick finds the switch on.
+export async function previousServerPage(timeout) {
+  const toggle = await $('.mon-main-head [role="switch"]');
+  await toggle.waitForExist({ timeout, timeoutMsg: "the switch of the server page is missing" });
+  if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
+  await $(".mon-dashboard-name").waitForExist({
+    timeout,
+    timeoutMsg: "the previous server page did not open",
   });
 }
 

@@ -265,8 +265,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T14
 Abhängt von: T11
 
-### T13 — Desktop-E2E: Live-Spec der neuen Server-Seite mit Screenshots (R-1560)  [ ]
-Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js, scripts/tests/desktop_e2e_monitoring.sh
+### T13 — Desktop-E2E: Live-Spec der neuen Server-Seite mit Screenshots (R-1560)  [x]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js, scripts/tests/desktop_e2e_monitoring.sh, apps/desktop/e2e/test/lib/monitoring-live.js
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped @9d29d2e0d 2026-11-30T15:24:22+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T13.verdict.json)
 Änderung:
 - Neue Spec (SPDX) gegen den Stack aus `desktop_e2e_monitoring.sh` mit dem Agenten und dem Fixture-Server der
   bestehenden Specs:
