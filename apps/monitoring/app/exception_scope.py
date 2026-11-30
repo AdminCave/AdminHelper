@@ -15,11 +15,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
-from sqlalchemy import and_, exists
+from sqlalchemy import and_, exists, func
 from sqlalchemy.orm import Session
 
 from app.maintenance import duration_active
@@ -63,11 +63,16 @@ KIND_OF_TYPE = {k.check_type: kind for kind, k in OBJECT_KINDS.items()}
 
 # The column object_pattern and ExceptionInput hold no longer pattern.
 PATTERN_MAX = 255
+# The kinds whose objects report their metrics while an exception excludes them, so a
+# binding can tell their value (an excluded disk its sectors, smart.py): an excluded
+# service reports none, a binding there would end with the first result (bound_missing).
+BINDABLE_KINDS = ("mount", "disk", "container", "guest-backup")
 # The VMIDs exclude_vmids takes as a number (check_configs, qm(1)).
 _VMIDS = range(100, 1_000_000_000)
 
-# The rows that apply for as long as they stand: skip and no_rating are permanent only
-# (the API refuses another duration), so a timed row of them applies never.
+# The rows that apply for as long as they stand: a skip is permanent only (the API
+# refuses another duration); a timed no_rating is not plain (_PLAIN_NO_RATING), the
+# engine reads it with load_rating_exceptions.
 _STANDING = (
     MonitorException.duration_kind == "permanent",
     MonitorException.enabled.is_(True),
@@ -116,6 +121,18 @@ def unmask(pattern: str) -> str | None:
             name.append(pattern[i])
             i += 1
     return "".join(name)
+
+
+def match_name(kind: str, name: str, attributes: Mapping[str, str]) -> str | None:
+    """The name of an object that an object exception's pattern is matched against, as
+    its checker matches it: the device of a disk (its object name adds the model), the
+    VMID of a guest's backup, else the object's name (a mount's path, a container's or a
+    service's name). None for an object that does not carry it."""
+    if kind == "disk":
+        return attributes.get("device")
+    if kind == "guest-backup":
+        return attributes.get("vmid")
+    return name
 
 
 def in_force(exc: MonitorException, now_utc: datetime) -> bool:
@@ -210,11 +227,12 @@ def condition_met(
     """Whether the object of the exception's condition reports its value in its field
     (status or a metric key); None without data: its check does not run, the object is
     gone or names no such field, or it lies on another server than the exception (ADR 0004
-    §15: a condition reads its own server only)."""
+    §15: a condition reads its own server only). An exception without a server (a check
+    type, a tag, a central check) has no server of its own to read: None too."""
     seen = observed.get((exc.cond_check_id, exc.cond_object_key))
     if seen is None:
         return None
-    if exc.server_id is not None and seen.server_id != exc.server_id:
+    if exc.server_id is None or seen.server_id != exc.server_id:
         return None
     value = seen.status if exc.cond_field == "status" else seen.metrics.get(exc.cond_field)
     if value is None:
@@ -269,6 +287,21 @@ def _metric_texts(values: dict, object_key: str) -> dict[str, str]:
     return texts
 
 
+def _stored_values(db: Session, check_ids: set[str]) -> dict[str, dict]:
+    """MonitorState.object_values of each of ``check_ids`` that has a state, by check id;
+    an unreadable one counts as none."""
+    stored: dict[str, dict] = {}
+    for check_id, text in db.query(MonitorState.check_id, MonitorState.object_values).filter(
+        MonitorState.check_id.in_(check_ids)
+    ):
+        try:
+            values = loads_readable(text) if text else {}
+        except (ValueError, TypeError):
+            values = {}
+        stored[check_id] = values if isinstance(values, dict) else {}
+    return stored
+
+
 def load_observed(
     db: Session, exceptions: Iterable[MonitorException]
 ) -> dict[tuple[str, str], Observed]:
@@ -301,15 +334,7 @@ def load_observed(
     ]
     if not rows:
         return {}
-    stored: dict[str, dict] = {}
-    for check_id, text in db.query(MonitorState.check_id, MonitorState.object_values).filter(
-        MonitorState.check_id.in_({row.check_id for row in rows})
-    ):
-        try:
-            values = loads_readable(text) if text else {}
-        except (ValueError, TypeError):
-            values = {}
-        stored[check_id] = values if isinstance(values, dict) else {}
+    stored = _stored_values(db, {row.check_id for row in rows})
     return {
         (row.check_id, row.object_key): Observed(
             row.server_id, row.status, _metric_texts(stored.get(row.check_id, {}), row.object_key)
@@ -331,6 +356,149 @@ def load_tags(db: Session, exceptions: Iterable[MonitorException]) -> dict[str, 
     ):
         tags.setdefault(server_id, set()).add(tag)
     return {server_id: frozenset(names) for server_id, names in tags.items()}
+
+
+class Present(NamedTuple):
+    """An object of a kind an object exception names, present on its check (not gone):
+    the name the patterns match (match_name) and its entry of MonitorState.object_values
+    (metrics, attributes; empty without one)."""
+
+    object_key: str
+    kind: str
+    match: str | None
+    entry: dict
+
+
+def _attributes(entry: dict) -> dict[str, str]:
+    return {
+        a["key"]: a["value"]
+        for a in entry.get("attributes") or []
+        if isinstance(a, dict) and isinstance(a.get("key"), str) and isinstance(a.get("value"), str)
+    }
+
+
+def object_pattern(kind: str, name: str, entry: object) -> str | None:
+    """The pattern that names this object alone to an object exception (mask of
+    match_name), ``entry`` its entry of MonitorState.object_values; None for a kind no
+    object exception names and for an object without the name its kind is matched by."""
+    if kind not in OBJECT_KINDS:
+        return None
+    match = match_name(kind, name, _attributes(entry if isinstance(entry, dict) else {}))
+    return None if match is None else mask(match)
+
+
+def load_present(db: Session, check_ids: Iterable[str]) -> dict[str, list[Present]]:
+    """The objects of the kinds in OBJECT_KINDS present on each of ``check_ids``, by check
+    id, in key order. No query without a check id."""
+    ids = set(check_ids)
+    if not ids:
+        return {}
+    stored = _stored_values(db, ids)
+    present: dict[str, list[Present]] = {}
+    for row in (
+        db.query(
+            MonitorObjectState.check_id,
+            MonitorObjectState.object_key,
+            MonitorObjectState.kind,
+            MonitorObjectState.name,
+        )
+        .filter(
+            MonitorObjectState.check_id.in_(ids),
+            MonitorObjectState.kind.in_(tuple(OBJECT_KINDS)),
+            MonitorObjectState.gone_at.is_(None),
+        )
+        .order_by(MonitorObjectState.check_id, MonitorObjectState.object_key)
+    ):
+        entry = stored.get(row.check_id, {}).get(row.object_key)
+        entry = entry if isinstance(entry, dict) else {}
+        match = match_name(row.kind, row.name, _attributes(entry))
+        present.setdefault(row.check_id, []).append(Present(row.object_key, row.kind, match, entry))
+    return present
+
+
+def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str, int]:
+    """How many present objects (not gone) each of ``exceptions`` takes in by its scope,
+    by id; a check without objects of its own counts as its one object (app.objects). An
+    object exception: those of its check and kind whose name (match_name) its pattern
+    matches; rule and check: those of its check; check type: those of the checks of the
+    type, with a tag only on servers carrying it; server: those on the server; tag: those
+    on the servers carrying it; all: every one. Whether the exception applies now does not
+    count: the number says what it is about."""
+    if not exceptions:
+        return {}
+    by_check: dict[str, int] = {}
+    by_type: dict[str, list[tuple[str | None, int]]] = {}
+    by_server: dict[str, int] = {}
+    total = 0
+    for check_id, server_id, check_type, count in (
+        db.query(MonitorCheck.id, MonitorCheck.server_id, MonitorCheck.check_type, func.count())
+        .join(MonitorObjectState, MonitorObjectState.check_id == MonitorCheck.id)
+        .filter(MonitorObjectState.gone_at.is_(None))
+        .group_by(MonitorCheck.id, MonitorCheck.server_id, MonitorCheck.check_type)
+    ):
+        by_check[check_id] = count
+        by_type.setdefault(check_type, []).append((server_id, count))
+        if server_id is not None:
+            by_server[server_id] = by_server.get(server_id, 0) + count
+        total += count
+    tags = load_tags(db, exceptions)
+    present = load_present(
+        db, {e.check_id for e in exceptions if e.scope_kind == "object" and e.check_id}
+    )
+
+    def tagged(server_id: str | None, tag: str | None) -> bool:
+        return server_id is not None and tag in tags.get(server_id, frozenset())
+
+    counts: dict[str, int] = {}
+    for e in exceptions:
+        if e.scope_kind == "object":
+            counts[e.id] = sum(
+                1
+                for p in present.get(e.check_id, [])
+                if p.kind == e.object_kind
+                and p.match is not None
+                and e.object_pattern is not None
+                and fnmatchcase(p.match, e.object_pattern)
+            )
+        elif e.scope_kind in ("check", "rule"):
+            counts[e.id] = by_check.get(e.check_id, 0) if e.check_id else 0
+        elif e.scope_kind == "check_type":
+            counts[e.id] = sum(
+                n for s, n in by_type.get(e.check_type, []) if e.tag is None or tagged(s, e.tag)
+            )
+        elif e.scope_kind == "server":
+            counts[e.id] = by_server.get(e.server_id, 0) if e.server_id else 0
+        elif e.scope_kind == "tag":
+            counts[e.id] = sum(n for s, n in by_server.items() if tagged(s, e.tag))
+        else:
+            counts[e.id] = total if e.scope_kind == "all" else 0
+    return counts
+
+
+# A permanent exception comes up for review this long after it was made or last reviewed.
+REVIEW_AFTER = timedelta(days=90)
+
+
+def review_reason(
+    exc: MonitorException, state: str, affected: int, now_utc: datetime
+) -> str | None:
+    """Why the list of hidden things puts the exception up for review: no_object when it
+    takes in no present object, migrated when it was taken over and nobody has reviewed
+    it, permanent_old when it stands permanently and was made or last reviewed
+    REVIEW_AFTER ago or longer. None for an ended one and within REVIEW_AFTER of a
+    review: reviewing settles each reason for that long."""
+    if state == "ended":
+        return None
+    if exc.reviewed_at is not None and now_utc - exc.reviewed_at < REVIEW_AFTER:
+        return None
+    if affected == 0:
+        return "no_object"
+    if exc.origin == "migration" and exc.reviewed_at is None:
+        return "migrated"
+    since = exc.reviewed_at or exc.created_at
+    if exc.duration_kind == "permanent" and since is not None and now_utc - since >= REVIEW_AFTER:
+        return "permanent_old"
+    return None
 
 
 def narrowest(

@@ -125,8 +125,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T12
 Abhängt von: T6
 
-### T6 — API: neue Felder, Matrix-Prüfung, Bindung beim Anlegen, Zustand, Betroffene, Prüfung (R-1885, R-1826)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_response_shapes.py
+### T6 — API: neue Felder, Matrix-Prüfung, Bindung beim Anlegen, Zustand, Betroffene, Prüfung (R-1885, R-1826)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_response_shapes.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/models.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_objects_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @a65057598 2026-11-30T20:10:27+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T6.verdict.json)
 Änderung:
 - `EXCEPTION_SCOPES` (`schemas.py:380`) + `rule`, `tag`.
 - `ExceptionInput` (`:388`) + `ruleKey`, `tag`, `boundMetric`, `boundValue`, `condition {objectKey, field, value}`.
@@ -144,7 +146,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitori
 - OpenAPI-Snapshot nachziehen.
 - Tests: jede Matrix-Zelle angenommen bzw. abgelehnt, Regel unbekannt, Bindung (fehlend, abweichend), Bedingung auf
   fremdem Server, Prüfung, Zustand und Betroffene in der Liste.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_openapi_snapshot.py tests/test_response_shapes.py tests/test_openapi_integer_bounds.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_objects_api.py tests/test_openapi_snapshot.py tests/test_response_shapes.py tests/test_openapi_integer_bounds.py
 Doku: → T12
 Abhängt von: T4
 
@@ -282,3 +284,31 @@ Abhängt von: T11
   `resting`.
 - T4: `objects.py` braucht keine neue Funktion (Entwurf `metric_values` verworfen): `read_objects` liefert die Werte
   schon so normalisiert, wie `object_values` sie speichert.
+- T6: Die Eingabe bleibt snake_case wie die übrigen Felder von `ExceptionInput` (`rule_key`, `tag`, `bound_metric`,
+  `bound_value`, `condition {check_id, object_key, field, value}`); die Ausgabe ist camelCase. Die Spec nennt camelCase
+  für die Eingabe, T12 zieht sie nach.
+- T6: Bedingungs-Matrix nach ADR §15: eine Bedingung nur an den Geltungen check, object, rule und server, und nur, wenn
+  die Ausnahme dadurch einen Server hat (zentraler Check ohne Server: 422). Das Bedingungsobjekt muss bestehen, darf nicht
+  gone sein und muss an einem Check desselben Servers hängen (sonst 422). Check-Typ, Tag und all tragen keine Bedingung
+  (Auflage der Sicherheitsprüfung aus T3).
+- T6: Härtung zur Lesezeit: `condition_met` liefert ohne `server_id` der Ausnahme `None` (ruht, `condition_no_data`),
+  nicht mehr „gilt“. Den Server aus `check_id` neu abzuleiten ist unnötig: `_apply` setzt `server_id` aus dem Check, und
+  `update_check` zieht `server_id` der Ausnahmen eines Checks beim Serverwechsel nach (`routers/checks.py`).
+- T6: Geltung tag trägt ihr Tag in `scope_value` wie die übrigen Geltungen, gespeichert in der Spalte `tag`; das Feld
+  `tag` engt allein `check_type` auf Server mit dem Tag ein (sonst 422).
+- T6: `STANDING_EFFECTS` aufgeteilt in `EFFECT_SCOPES` (Wirkung → erlaubte Geltungen) und `CHECK_BOUND_EFFECTS`
+  (Wirkungen, deren Ausnahme an einem Check hängt); `PUT` nutzt dieselben Mengen wie `POST`.
+- T6: Gebunden werden nur Objekte, die ausgenommen weiter Kennzahlen melden und deren Name sie über Läufe eindeutig
+  trifft: `BINDABLE_KINDS` = mount, disk (temp, realloc, pending, wear, hours auch ausgenommen, `smart.py`
+  `_disk_metrics_shown`), container, guest-backup; ein ausgenommener Dienst meldet keine (422). Muster ohne Platzhalter, `match_name` je Art: disk über das Attribut `device`, guest-backup über `vmid`,
+  sonst `name`. Treffen mehrere Objekte das Muster mit verschiedenen Werten: 422.
+- T6: `PUT` behält den gespeicherten Wert, solange Check, Art, Muster und Kennzahl gleich bleiben; ein mitgeschickter
+  abweichender Wert ist 409. Ändert sich eines davon, liest der Server neu, ohne Bindung wird sie gelöscht.
+- T6: `affected` zählt die vorhandenen Objekte (nicht gone) je Geltung, unabhängig davon, ob die Ausnahme gerade gilt;
+  ein Check ohne eigene Objekte zählt als ein Objekt (`app.objects`).
+- T6: `reviewReason` in der Reihenfolge `no_object`, `migrated`, `permanent_old` (90 Tage seit Anlage oder letzter
+  Prüfung); keine für eine beendete Ausnahme und 90 Tage nach einer Prüfung.
+- T6: Die Prüfung ist eine eigene Spur (`reviewed_*`, `POST /exceptions/{id}/review`), sie setzt `updated_*` nicht: Sie
+  ändert nichts an der Ausnahme.
+- T6: Die Objektliste liefert je Objekt `pattern` (`object_pattern`: `match_name` maskiert, `None` ohne Namen nach der
+  Art); der Dialog aus T8 übernimmt es als Muster.

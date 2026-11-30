@@ -94,6 +94,8 @@ def test_an_object_carries_its_state_its_check_and_the_last_run(objects):
         "key": "srv-1/disk/sda",
         "kind": "disk",
         "name": "sda",
+        # A disk is named by its device path, which its last result did not tell.
+        "pattern": None,
         "status": "critical",
         "reason": "critical reason",
         "since": "2026-11-19T12:00:00Z",
@@ -885,3 +887,38 @@ def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
 def test_bad_history_queries_are_refused(history, params):
     client, _ = history
     assert client.get("/objects/history", params=params).status_code == 422
+
+
+def test_an_object_carries_the_pattern_that_names_it_alone(client_db):
+    # What the desktop puts into an object exception (arch-monitoring-neu-p2b): the name
+    # its kind is matched by, with the wildcards masked.
+    client, factory = client_db
+    with factory() as db:
+        for ident, check_type in (
+            ("m1", "agent_resources"),
+            ("d1", "smart_health"),
+            ("b1", "proxmox_backup"),
+            ("p1", "ping"),
+        ):
+            _check(db, ident, check_type=check_type)
+        db.flush()
+        _object(db, "m1", "a", kind="mount", name="/srv/a*b")
+        _object(db, "d1", "sda", kind="disk", name="Samsung SSD")
+        _object(db, "d1", "sdb", kind="disk", name="Old HDD")
+        _object(db, "b1", "101", kind="guest-backup", name="web")
+        _object(db, "p1", "p1", kind=FALLBACK_KIND)
+        device = {"key": "device", "value": "/dev/sd[a]"}
+        _values(db, "d1", {"srv-1/disk/sda": {"metrics": [], "attributes": [device]}})
+        vmid = {"key": "vmid", "value": "101"}
+        _values(db, "b1", {"srv-1/guest-backup/101": {"metrics": [], "attributes": [vmid]}})
+        db.commit()
+
+    patterns = {e["key"]: e["pattern"] for e in client.get("/objects").json()}
+
+    assert patterns == {
+        "srv-1/mount/a": "/srv/a[*]b",
+        "srv-1/disk/sda": "/dev/sd[[]a]",
+        "srv-1/disk/sdb": None,  # no device known: no pattern that would name it
+        "srv-1/guest-backup/101": "101",
+        f"srv-1/{FALLBACK_KIND}/p1": None,
+    }

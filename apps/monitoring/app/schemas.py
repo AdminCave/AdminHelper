@@ -26,7 +26,7 @@ from app.check_configs import validate_check_config
 from app.check_types import VALID_CHECK_TYPES
 from app.core.bounds import IntColumn, RequestModel, Weekday, WindowMinutes
 from app.core.time import utcnow_naive
-from app.exception_scope import OBJECT_KINDS
+from app.exception_scope import BINDABLE_KINDS, OBJECT_KINDS, unmask
 
 # The recovery hold where nobody sets one: the default of the schemas below and,
 # for a stored template definition without the key, of template_sync. Has to match
@@ -375,23 +375,55 @@ class MaintenanceInput(RequestModel):
 
 
 # What an exception can be today (ADR 0004 §7, R-1636): any other scope or effect is a
-# 422, not a row that does nothing (Kevin 2026-11-25). The scopes rule, tag and cluster
-# follow later.
-EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object")
+# 422, not a row that does nothing (Kevin 2026-11-25). A cluster is a tag (ADR 0004 §14).
+EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object", "rule", "tag")
 EXCEPTION_EFFECTS = ("no_notify", "skip", "no_rating")
 EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
-# The effects that stand until they are ended (R-1637), each with its one scope: a skip
-# keeps a check from running, a no_rating keeps objects of a check from being rated.
-STANDING_EFFECTS = {"skip": "check", "no_rating": "object"}
+# The scopes each effect takes (docs/features/arch-monitoring-neu-p2b.md, matrix; the rest
+# follows with R-1903): a skip keeps a check from running, a no_rating keeps objects or a
+# rule of a check from being rated, a no_notify mutes what its scope takes in.
+EFFECT_SCOPES = {
+    "skip": ("check",),
+    "no_rating": ("object", "rule"),
+    "no_notify": ("check", "check_type", "server", "tag", "all"),
+}
+# The effects that keep their check on a full update: their scope names one.
+CHECK_BOUND_EFFECTS = ("skip", "no_rating")
+# The scopes a condition may hang on: those with a server of their own, whose objects the
+# condition reads (ADR 0004 §15). A check type, a tag and all have none.
+CONDITION_SCOPES = ("check", "object", "rule", "server")
+
+
+class ExceptionCondition(RequestModel):
+    """The condition an exception applies under: the field of an object (check id and
+    object key) must have that value. The object lies on the server of the exception
+    (the router checks it)."""
+
+    check_id: Annotated[str, Field(min_length=1, max_length=255)]
+    object_key: Annotated[str, Field(min_length=1, max_length=200)]
+    field: Annotated[str, Field(min_length=1, max_length=100)]
+    value: Annotated[str, Field(min_length=1, max_length=200)]
+
+
+# The value an exception expects its object to hold: a number or a text, as the object
+# values carry it. Strict: a bool is neither.
+BoundValue = (
+    Annotated[float, Field(strict=True, allow_inf_nan=False)]
+    | Annotated[StrictStr, Field(max_length=200)]
+)
 
 
 class ExceptionInput(RequestModel):
     """Create/full-update payload of an exception: where it applies (scope_kind with
-    scope_value: the check id, the check type or the server id; none for all; the check
-    id for object, whose objects of object_kind matching object_pattern it names, fnmatch
-    and case-sensitive), what it does, for how long. The time fields follow
-    MaintenanceInput, except that a once without starts_at starts now; permanent takes
-    none."""
+    scope_value: the check id, the check type, the server id or the tag; none for all;
+    the check id for object, whose objects of object_kind matching object_pattern it
+    names, fnmatch and case-sensitive, and for rule, whose rule rule_key it names; a
+    check type takes in only the servers carrying tag when one is given), what it does,
+    for how long. The time fields follow MaintenanceInput, except that a once without
+    starts_at starts now; permanent takes none. bound_metric binds an object exception
+    whose pattern names one object to the value that metric holds now (bound_value: the
+    value the caller expects; another one now is a 409); condition lets it apply only
+    while a field of an object on its server has a value."""
 
     scope_kind: str
     # A check id, a check type or a server id: the bound of ServerId fits all three (R-1792).
@@ -408,6 +440,11 @@ class ExceptionInput(RequestModel):
     timezone: str = "UTC"
     reason: Annotated[str, Field(max_length=500)] | None = None
     enabled: bool = True
+    rule_key: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    tag: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    bound_metric: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    bound_value: BoundValue | None = None
+    condition: ExceptionCondition | None = None
 
     @field_validator("scope_kind")
     @classmethod
@@ -462,6 +499,13 @@ class ExceptionInput(RequestModel):
             raise ValueError(f"scope {self.scope_kind} needs a scope_value")
         elif self.scope_kind == "check_type" and self.scope_value not in VALID_CHECK_TYPES:
             raise ValueError("Unknown check type")
+        elif self.scope_kind == "tag" and len(self.scope_value) > 100:
+            raise ValueError("A tag has at most 100 characters")
+        if (self.scope_kind == "rule") != (self.rule_key is not None):
+            raise ValueError("rule_key with scope rule and only there")
+        if self.tag is not None and self.scope_kind != "check_type":
+            # The scope tag names its tag in scope_value.
+            raise ValueError("tag only with scope check_type")
         # Whether a check of that id exists and has objects of that kind is the router's
         # question (it needs the database).
         if self.scope_kind == "object":
@@ -469,14 +513,24 @@ class ExceptionInput(RequestModel):
                 raise ValueError("scope object needs object_kind and object_pattern")
         elif self.object_kind is not None or self.object_pattern is not None:
             raise ValueError("object_kind and object_pattern only with scope object")
-        standing = STANDING_EFFECTS.get(self.effect)
-        if standing is not None and (
-            self.scope_kind != standing or self.duration_kind != "permanent"
+        scopes = EFFECT_SCOPES[self.effect]
+        if self.scope_kind not in scopes:
+            # The engine knows no other pair: it would be a row that does nothing.
+            raise ValueError(f"effect {self.effect} only with scope {', '.join(scopes)}")
+        if self.effect == "skip" and (
+            self.duration_kind != "permanent" or self.condition is not None
         ):
-            raise ValueError(f"effect {self.effect} only with scope {standing}, permanent")
-        if self.scope_kind == "object" and self.effect != "no_rating":
-            # The engine knows no other effect on an object: it would be a row that does nothing.
-            raise ValueError("scope object only with effect no_rating")
+            raise ValueError("effect skip only permanent and without a condition")
+        if self.bound_value is not None and self.bound_metric is None:
+            raise ValueError("bound_value only with bound_metric")
+        if self.bound_metric is not None and (
+            self.scope_kind != "object" or unmask(self.object_pattern or "") is None
+        ):
+            raise ValueError("bound_metric only with scope object and a pattern without wildcard")
+        if self.bound_metric is not None and self.object_kind not in BINDABLE_KINDS:
+            raise ValueError(f"bound_metric only on objects of kind {', '.join(BINDABLE_KINDS)}")
+        if self.condition is not None and self.scope_kind not in CONDITION_SCOPES:
+            raise ValueError(f"condition only with scope {', '.join(CONDITION_SCOPES)}")
         if self.duration_kind == "once":
             if self.starts_at is None:
                 self.starts_at = utcnow_naive()
@@ -561,6 +615,9 @@ class MonitorObjectOut(BaseModel):
     key: str
     kind: str
     name: str
+    # What an object exception names this object alone by (exception_scope.object_pattern);
+    # null for a kind no object exception names.
+    pattern: str | None
     # The object vocabulary (app.objects.SEVERITY), with not_collected.
     status: str
     reason: str
@@ -764,8 +821,16 @@ class MaintenanceOut(BaseModel):
     createdAt: str | None
 
 
+class ExceptionConditionOut(BaseModel):
+    checkId: str | None
+    objectKey: str
+    field: str | None
+    value: str | None
+
+
 class ExceptionOut(BaseModel):
-    """An exception as models.MonitorException.to_dict gives it. Data, not text: the
+    """An exception as routers.exceptions gives it: models.MonitorException.to_dict with
+    its state, the objects it takes in and why it is up for review. Data, not text: the
     interface makes "unknown (migrated)" of origin migration without createdBy."""
 
     id: str
@@ -795,6 +860,20 @@ class ExceptionOut(BaseModel):
     endedAt: str | None
     endedBy: str | None
     endedById: str | None
+    ruleKey: str | None
+    tag: str | None
+    boundMetric: str | None
+    # The JSON value the binding stored; null for one that cannot be read.
+    boundValue: int | float | str | None
+    condition: ExceptionConditionOut | None
+    reviewedAt: str | None
+    reviewedBy: str | None
+    reviewedById: str | None
+    # Computed, not stored (exception_scope.exception_state, count_affected, review_reason).
+    state: Literal["active", "resting", "ended"]
+    stateReason: str | None
+    affected: int
+    reviewReason: Literal["migrated", "permanent_old", "no_object"] | None
 
 
 class AgentKeyOut(BaseModel):

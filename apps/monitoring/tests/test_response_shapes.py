@@ -36,6 +36,7 @@ from app.models import (
 )
 from app.routers import objects as objects_router
 from app.routers import templates as templates_router
+from app.routers.exceptions import _described
 from app.routers.maintenance import as_maintenance
 
 from ._helpers import maintenance_window
@@ -85,6 +86,7 @@ def _ref_name(schema: dict) -> str:
         ("/exceptions", "get", "ExceptionOut"),
         ("/exceptions", "post", "ExceptionOut"),
         ("/exceptions/{exception_id}", "put", "ExceptionOut"),
+        ("/exceptions/{exception_id}/review", "post", "ExceptionOut"),
         ("/agent-keys/{server_id}", "post", "AgentKeyOut"),
         ("/agent-keys/{server_id}", "delete", "AgentKeyDeletedOut"),
         ("/agent/{server_id}/state", "get", "AgentStateOut"),
@@ -544,8 +546,10 @@ class TestMaintenanceShape:
 
 
 def _exception(factory, exception_id: str) -> dict:
+    """What the routes give of an exception: to_dict with its state, the objects it takes
+    in and why it is up for review (routers.exceptions._described)."""
     with factory() as db:
-        return jsonable_encoder(db.get(MonitorException, exception_id).to_dict())
+        return jsonable_encoder(_described(db, [db.get(MonitorException, exception_id)])[0])
 
 
 class TestExceptionShape:
@@ -561,11 +565,36 @@ class TestExceptionShape:
                         id=cid, server_id="srv-1", name=cid, check_type=check_type, config="{}"
                     )
                 )
+            db.flush()
+            db.add(
+                MonitorObjectState(
+                    check_id="m1",
+                    object_key="srv-1/mount/data",
+                    kind="mount",
+                    name="/data",
+                    status="ok",
+                    reason="",
+                    since=datetime(2026, 11, 1, 12, 0, 0),
+                    fail_count=0,
+                    stable=True,
+                )
+            )
+            db.add(
+                MonitorState(
+                    check_id="m1",
+                    status="ok",
+                    object_values=json.dumps(
+                        {"srv-1/mount/data": {"metrics": [{"key": "size", "value": 500}]}}
+                    ),
+                )
+            )
             db.commit()
 
     def test_list_equals_the_producer(self, client_db):
         # e-object: a no_rating on mounts with the trail set; e-disk: one on disks, whose
-        # objects are unstable; e-sparse: an exception for all with every nullable column NULL.
+        # objects are unstable; e-sparse: an exception for all with every nullable column NULL;
+        # e-bound: bound to a value, under a condition, reviewed; e-rule, e-tag, e-type-tag:
+        # the scopes rule and tag and a check type narrowed to a tag.
         client, factory = client_db
         self._checks(factory)
         with factory() as db:
@@ -610,12 +639,57 @@ class TestExceptionShape:
                     created_at=datetime(2026, 11, 3, 12, 0, 0),
                 )
             )
+            db.add(
+                MonitorException(
+                    id="e-bound",
+                    scope_kind="object",
+                    check_id="m1",
+                    server_id="srv-1",
+                    object_kind="mount",
+                    object_pattern="/data",
+                    bound_metric="size",
+                    bound_value="2.5",
+                    cond_check_id="c1",
+                    cond_object_key="srv-1/service/backup",
+                    cond_field="status",
+                    cond_value="ok",
+                    effect="no_rating",
+                    duration_kind="permanent",
+                    origin="migration",
+                    reviewed_at=datetime(2026, 11, 20, 12, 0, 0),
+                    reviewed_by="bob",
+                    reviewed_by_id="u-2",
+                    created_at=datetime(2026, 11, 4, 12, 0, 0),
+                )
+            )
+            for eid, day, scope in (
+                ("e-rule", 5, {"scope_kind": "rule", "check_id": "c1", "rule_key": "slow",
+                               "effect": "no_rating"}),
+                ("e-tag", 6, {"scope_kind": "tag", "tag": "web", "effect": "no_notify"}),
+                ("e-type-tag", 7, {"scope_kind": "check_type", "check_type": "ping",
+                                   "tag": "web", "effect": "no_notify"}),
+            ):  # fmt: skip
+                db.add(
+                    MonitorException(
+                        id=eid,
+                        duration_kind="permanent",
+                        origin="api",
+                        created_at=datetime(2026, 11, day, 12, 0, 0),
+                        **scope,
+                    )
+                )
             db.commit()
         r = client.get("/exceptions")
         assert r.status_code == 200, r.text
-        ids = ("e-object", "e-disk", "e-sparse")
+        ids = ("e-object", "e-disk", "e-sparse", "e-bound", "e-rule", "e-tag", "e-type-tag")
         assert r.json() == [_exception(factory, eid) for eid in ids]
-        assert [e["unstable"] for e in r.json()] == [False, True, False]
+        assert [e["unstable"] for e in r.json()] == [False, True, False, False, False, False, False]
+        bound = r.json()[3]
+        assert (bound["boundValue"], bound["condition"]["objectKey"], bound["reviewedBy"]) == (
+            2.5,
+            "srv-1/service/backup",
+            "bob",
+        )
 
     def test_writes_answer_as_the_producer(self, client_db, monkeypatch):
         from app.routers import exceptions as exceptions_router
@@ -647,6 +721,21 @@ class TestExceptionShape:
         }
         r = client.post("/exceptions", json=no_rating)
         assert r.status_code == 201, r.text
+        assert r.json() == _exception(factory, r.json()["id"])
+
+        bound = {
+            **no_rating,
+            "scope_value": "m1",
+            "object_kind": "mount",
+            "object_pattern": "/data",
+            "bound_metric": "size",
+        }
+        r = client.post("/exceptions", json=bound)
+        assert r.status_code == 201, r.text
+        assert r.json() == _exception(factory, r.json()["id"])
+        assert r.json()["boundValue"] == 500
+        r = client.post(f"/exceptions/{r.json()['id']}/review")
+        assert r.status_code == 200, r.text
         assert r.json() == _exception(factory, r.json()["id"])
 
 

@@ -19,7 +19,14 @@ from app.core.auth import require_internal
 from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
-from app.exception_scope import OBJECT_KINDS, Muting, load_muting, load_skips, skipped
+from app.exception_scope import (
+    OBJECT_KINDS,
+    Muting,
+    load_muting,
+    load_skips,
+    object_pattern,
+    skipped,
+)
 from app.history import repeated_alert_row
 from app.models import (
     UNSTABLE_OBJECT_KINDS,
@@ -113,9 +120,9 @@ def _exception(
 ) -> dict | None:
     """What keeps the object out: the skip in force on its check (R-1637), else what its
     check excluded it by at its last run (the mark), else the narrowest active no_notify
-    exception over its check (load_muting). A setting counts as an object scope (R-1636); a no_rating exception
-    names the object until the check runs again, ended or not. An exception over the check
-    does not change the object's status or place."""
+    exception over its check (load_muting). A setting counts as an object scope
+    (R-1636); a no_rating exception names the object until the check runs again, ended
+    or not. An exception over the check does not change the object's status or place."""
     if skip is not None:
         return _mark(skip)
     if obj.excluded in _SETTINGS:
@@ -215,6 +222,7 @@ def list_objects(
             "key": obj.object_key,
             "kind": obj.kind,
             "name": obj.name,
+            "pattern": object_pattern(obj.kind, obj.name, stored[obj.check_id].get(obj.object_key)),
             "status": obj.status,
             "reason": obj.reason,
             "since": iso_utc(obj.since),

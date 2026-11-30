@@ -737,7 +737,35 @@ class MonitorException(Base):
             "endedAt": iso_utc(self.ended_at),
             "endedBy": self.ended_by,
             "endedById": self.ended_by_id,
+            "ruleKey": self.rule_key,
+            "tag": self.tag,
+            "boundMetric": self.bound_metric,
+            "boundValue": self._bound_value(),
+            "condition": None
+            if self.cond_object_key is None
+            else {
+                "checkId": self.cond_check_id,
+                "objectKey": self.cond_object_key,
+                "field": self.cond_field,
+                "value": self.cond_value,
+            },
+            "reviewedAt": iso_utc(self.reviewed_at),
+            "reviewedBy": self.reviewed_by,
+            "reviewedById": self.reviewed_by_id,
         }
+
+    def _bound_value(self) -> int | float | str | None:
+        # A value that is not one scalar reads as none, like the engine that ends such a
+        # binding (exception_scope).
+        if self.bound_value is None:
+            return None
+        try:
+            value = loads_readable(self.bound_value)
+        except (ValueError, TypeError, RecursionError):
+            return None
+        return (
+            value if isinstance(value, int | float | str) and not isinstance(value, bool) else None
+        )
 
 
 class MonitorAgentLiveness(Base):
