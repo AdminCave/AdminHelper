@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent (Sensor nextcloud_aio)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — nextcloud_aio: backup_age_s auch aus der Startzeit von nextcloud-aio-borgbackup (R-1837)  [ ]
+### T1 — nextcloud_aio: backup_age_s auch aus der Startzeit von nextcloud-aio-borgbackup (R-1837)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/app_nextcloud_aio.go, apps/agent/internal/probe/app_nextcloud_aio_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @20f2c1872 2026-11-30T01:42:20+01:00
+Review: am Ende (Branch-Review)
 Änderung: Läuft `nextcloud-aio-borgbackup`, zählt seine Laufzeit seit `State.StartedAt` als Alter des Backups; `backup_age_s` ist das größere aus ihr und dem Alter der Markierung, nie unter 0, eine unlesbare Startzeit zählt nicht. Test: Backup aus der Oberfläche ohne Markierung meldet die Laufzeit des Containers (erst rot), tägliches Backup bleibt beim Alter der Markierung, Startzeit in der Zukunft gibt 0.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/probe/
 Doku: → T2

@@ -35,7 +35,8 @@ var (
 
 // nextcloudAIO counts the containers Nextcloud All-in-One keeps running beside its mastercontainer t
 // and those of them that do not run, and tells if a backup runs: the daily one stops the containers on
-// purpose, so stopped is 0 while it runs, and backup_age_s is how long the daily one has run. It stats
+// purpose, so stopped is 0 while it runs, and backup_age_s is how long it has run: since the marker of the
+// daily one or the start of borgbackup, whichever is older. It stats
 // the marker of the daily backup below the root of t and never reads it; no value and no error names a
 // container or a path.
 func nextcloudAIO(ctx context.Context, t Target) (map[string]any, error) {
@@ -61,11 +62,15 @@ func nextcloudAIO(ctx context.Context, t Target) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	containers, stopped, borg := 0, 0, false
+	containers, stopped, borg, age := 0, 0, false, m.age
 	for _, x := range list {
 		name := strings.TrimPrefix(x.Name, "/")
 		if name == aioBorg && x.State.Running {
 			borg = true
+			// A backup from the interface lays no marker: its age is how long borgbackup runs (R-1837).
+			if started, err := time.Parse(time.RFC3339Nano, x.State.StartedAt); err == nil && !started.IsZero() {
+				age = max(age, int64(now().Sub(started)/time.Second))
+			}
 		}
 		if x.ID == c.ID || !strings.HasPrefix(name, aioPrefix) || x.HostConfig.RestartPolicy.Name != aioKeep {
 			continue
@@ -79,7 +84,7 @@ func nextcloudAIO(ctx context.Context, t Target) (map[string]any, error) {
 	if backup {
 		stopped = 0
 	}
-	return map[string]any{"containers": containers, "stopped": stopped, "backup": backup, "backup_age_s": m.age}, nil
+	return map[string]any{"containers": containers, "stopped": stopped, "backup": backup, "backup_age_s": age}, nil
 }
 
 // aioMarker stats aioBackupMarker below the root of the process pid of the container id without following a link at it:
