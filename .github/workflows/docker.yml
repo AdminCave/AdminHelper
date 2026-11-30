@@ -121,6 +121,10 @@ jobs:
       # The fresh signature is verified right away against the identity of this
       # run: a signature that did not land fails this run, not the job latest
       # at the next stable release.
+      # cosign retries its OIDC token request only on a transport error and gives
+      # up at once on a status such as a 503 of GitHub's token endpoint (R-1902),
+      # so signing and the check each get four attempts; a failed check does not
+      # sign again.
       - name: Sign the image (keyless)
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
@@ -130,8 +134,17 @@ jobs:
         run: |
           set -euo pipefail
           IMAGE="ghcr.io/${OWNER,,}/adminhelper/${{ matrix.image }}"
-          cosign sign --yes "${IMAGE}@${DIGEST}"
-          cosign verify --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+          retry() {
+            local attempt
+            for attempt in 1 2 3; do
+              "$@" && return 0
+              echo "$1 $2 failed (attempt ${attempt} of 4), retrying in $((attempt * 30)) s" >&2
+              sleep $((attempt * 30))
+            done
+            "$@"
+          }
+          retry cosign sign --yes "${IMAGE}@${DIGEST}"
+          retry cosign verify --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${IMAGE}@${DIGEST}" > /dev/null
 
