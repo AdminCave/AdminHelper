@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent (frps-policy im Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Drossel für abgelehnte Benutzerverbindungen im Log (R-1861)  [ ]
+### T1 — Drossel für abgelehnte Benutzerverbindungen im Log (R-1861)  [x]
 Komponente: agent · Dateien: apps/agent/internal/frpspolicy/handler.go, apps/agent/internal/frpspolicy/handler_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @2fabb02fa 2026-11-30T01:51:08+01:00
+Review: am Ende (Branch-Review)
 Änderung: Je (Benutzer, Proxy, Grund) höchstens eine `WARN`-Zeile `user connection refused` pro Minute; die nächste nennt die unterdrückten im Feld `suppressed`. Map begrenzt (4096), abgelaufene Einträge fallen beim Schreiben weg, Uhr als Feld. Test: Drossel, `suppressed`, getrennte Schlüssel, Obergrenze.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpspolicy/
 Doku: → T2
