@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2b — Task-Ledger
-Status: bereit · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2b.md (Roadmap R-1885, R-1826, R-1892)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions`, `monitor_server_tags`), erweiterte Monitoring-API hinter dem Server-Proxy, geänderter Push-Bewertungspfad und eine neue Desktop-Journey; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T10, T11); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -266,6 +266,18 @@ Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/arch-monitoring-neu-p2b.md
 Abhängt von: T11
 
+### T14 — Bedingung: veraltete Werte gelten als ohne Daten (R-1885)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_alerter.py, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Änderung:
+- Aus der Abschlussprüfung. Eine Bedingung liest ihr Objekt nur, solange das letzte Ergebnis seines Checks frisch
+  ist: nicht älter als zwei Läufe plus ein Agent-Lauf, wie die Frische einer Regel-Bedingung (`checkers/probe.py`).
+  Ein Push-Check läuft mit jedem Bericht seines Agenten, also einmal je Agent-Lauf. Älter oder nie gelaufen heißt
+  ohne Daten: Die Ausnahme ruht (`condition_no_data`), gemeldet wird.
+- Test zuerst rot: Bedingung wahr, Ergebnis veraltet → ruht, die Meldung geht raus.
+- Doku DE+EN: Bedingung und Ruhegrund in Admin- und Entwickler-Doku.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_alerter.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_checks_crud.py tests/test_response_shapes.py tests/test_migrations_smoke.py tests/test_rule_model_prototype.py tests/test_alert_bundle.py
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html
+
 ## Entscheidungen
 - Kevin 2026-11-30: P2-Zuschnitt in sechs Schritte, P2b = Ausnahmen bedienen, R-1826 fährt mit (R-1885 diktiert).
 - Kevin 2026-11-30: R-1892 angenommen.
@@ -395,3 +407,6 @@ Abhängt von: T11
 - T11: Die warme Box behält, was ein abgebrochener Lauf anlegt: Die Spec beendet ihre Ausnahmen (Grund mit Präfix
   `e2e T11`) und nimmt das Tag vom Fixture-Server vor und nach den Tests. `fixtureReport` wandert dafür mit
   `pushFixtureReport` in `monitoring-live.js` (eine Objekt-Ausnahme gilt erst ab dem nächsten Lauf des Checks).
+- T14: Frische einer Bedingung (ADR 0004 §6.4, „zu alt → Richtung Melden“): zwei Läufe des Bedingungs-Checks plus
+  ein Agent-Lauf (`AGENT_RUN_S`), dieselbe Grenze wie bei einer Regel-Bedingung; ein Push-Check zählt einen
+  Agent-Lauf als Lauf (900 s, gleich dem Heartbeat-Standard von 15 min), ein geplanter seinen `interval`.
