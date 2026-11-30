@@ -22,6 +22,7 @@ from pydantic.fields import FieldInfo
 
 from app.builtin_templates import seed_builtin_templates
 from app.check_configs import (
+    CONFIG_LIST_MAX,
     CONFIG_MODELS,
     ProbeTarget,
     _DiskOverride,
@@ -85,6 +86,30 @@ class TestValidateCheckConfig:
         validate_check_config("service_process", {"mode": "auto", "ignore": "a,b"})
         with pytest.raises(ValueError, match="mode"):
             validate_check_config("service_process", {"mode": "magic"})
+
+    @pytest.mark.parametrize(
+        ("check_type", "key"),
+        [
+            ("agent_resources", "ignore_mounts"),
+            ("service_process", "ignore"),
+            ("service_process", "services"),
+            ("smart_health", "ignore_devices"),
+            ("proxmox_backup", "exclude_vmids"),
+            ("docker_health", "ignore_containers"),
+        ],
+    )
+    def test_object_lists_take_at_most_config_list_max_entries(self, check_type, key):
+        # R-1882: every list is read with each check; its length has a bound.
+        assert CONFIG_LIST_MAX == 500
+        entry = (lambda i: 100 + i) if key == "exclude_vmids" else (lambda i: f"e{i}")
+        validate_check_config(check_type, {key: [entry(i) for i in range(CONFIG_LIST_MAX)]})
+        with pytest.raises(ValueError, match=key):
+            validate_check_config(check_type, {key: [entry(i) for i in range(CONFIG_LIST_MAX + 1)]})
+
+    def test_the_text_form_of_ignore_has_a_bound(self):
+        validate_check_config("service_process", {"ignore": "a" * 16384})
+        with pytest.raises(ValueError, match="ignore"):
+            validate_check_config("service_process", {"ignore": "a" * 16385})
 
     def test_docker_health_tolerates_ui_written_check_restarts(self):
         # The desktop docker_health form writes check_restarts on every toggle;

@@ -5,8 +5,10 @@ Heavy: none — Monitoring-Schema und eine Lesefunktion; kein Stack-, Gateway-, 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Grenze der Config-Listen, lineare Deduplizierung (R-1882)  [ ]
+### T1 — Grenze der Config-Listen, lineare Deduplizierung (R-1882)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_configs.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_check_configs.py, apps/monitoring/tests/test_exception_scope.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @b9d4b5741 2026-11-30T17:18:26+01:00
+Review: approve (.ah-out/review/kern-monitoring-58/T1.verdict.json)
 Änderung: `CONFIG_LIST_MAX` = 500 als `max_length` der Listen `ignore_mounts`, `ignore`, `services`, `ignore_devices`, `exclude_vmids`, `ignore_containers`; die Zeichenkettenform von `ignore` höchstens 16384 Zeichen. `list_entries` merkt gesehene hashbare Einträge in einer Menge (nicht hashbare per Vergleich wie bisher), Ergebnis und Reihenfolge gleich. Tests: 500 gehen, 501 abgelehnt mit Feldnamen je Liste; Deduplizierung gleich für gemischte, doppelte und nicht hashbare Einträge.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py tests/test_exception_scope.py
 Doku: → T2
