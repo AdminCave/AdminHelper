@@ -376,6 +376,9 @@ class _Grader:
         # Every crossing under its key, for the host objects (R-1559): two sensors may share
         # a name, and problem_levels keeps only the last.
         self.problem_marks: dict[str, list[tuple[str, str]]] = {}
+        # The reading of each rated measure under its key, for the metrics of the host objects
+        # (R-1560): the thresholds as set, not as the hysteresis moved them.
+        self.readings: dict[str, dict] = {}
 
     def grade(
         self,
@@ -386,7 +389,10 @@ class _Grader:
         label: str,
         unit: str,
         hysteresis: bool = True,
+        measured: bool = True,
     ) -> None:
+        """measured=False: the agent left the value out and it is rated as its default, which
+        is no reading to show."""
         prev_level = self.prev_problems.get(key) if hysteresis else None
         warn_rel = self.hysteresis_pp if prev_level in ("warning", "critical") else 0.0
         crit_rel = self.hysteresis_pp if prev_level == "critical" else 0.0
@@ -396,6 +402,17 @@ class _Grader:
         if level:
             self.problem_levels[key] = level
             self.problem_marks.setdefault(key, []).append((level, self.problems[-1]))
+        if measured:
+            reading = {"value": value, "warn": warn, "crit": crit, "status": level or "ok"}
+            # A key rated twice (two sensors of one name) shows the worse reading, at the same
+            # level the higher value: every measure here is worse the higher it is.
+            kept = self.readings.get(key)
+            if kept is None or _reading_rank(reading) > _reading_rank(kept):
+                self.readings[key] = reading
+
+
+def _reading_rank(reading: dict) -> tuple[int, float]:
+    return ("ok", "warning", "critical").index(reading["status"]), reading["value"]
 
 
 def _grade_usage(grader: _Grader, config: dict, resources: dict) -> tuple:
@@ -493,6 +510,14 @@ def _grade_disks(
         # Agent v3 sends free_gb: the percentage counts only below min_free_gb free, 0
         # turns the gate off. Without free_gb (older agent) it counts as before.
         free_gb = agent_number(disk.get("free_gb"))
+        if free_gb is not None and min_free_gb:
+            # Not rated itself, the gate of the percentage: the mount object shows it as the
+            # lower bound of its free GB (R-1560).
+            grader.readings[f"free:{mount}"] = {
+                "value": free_gb,
+                "warn": min_free_gb,
+                "below": True,
+            }
         if free_gb is None or min_free_gb == 0 or free_gb < min_free_gb:
             label = f"Disk {mount} {pct}%"
             if free_gb is not None:
@@ -500,7 +525,15 @@ def _grade_disks(
             # No per-mount metric: the agent router already writes monitor_agent_disk_percent
             # dimensionally (mount tag). Encoding the mount into the metric NAME here was a
             # duplicate series in a second schema (1.18); the value is still graded below.
-            grader.grade(f"disk:{mount}", pct, d_warn, d_crit, label, "%")
+            grader.grade(
+                f"disk:{mount}",
+                pct,
+                d_warn,
+                d_crit,
+                label,
+                "%",
+                measured=agent_number(disk.get("percent")) is not None,
+            )
         # Agent v3 on Linux, and only for a filesystem that reports inodes.
         inodes = agent_number(disk.get("inodes_percent"))
         if inodes is not None:
@@ -537,6 +570,7 @@ def _grade_temperatures(grader: _Grader, config: dict, resources: dict) -> list[
                 s_crit,
                 f"Temp {sensor_name} {temp_c}°C",
                 "°C",
+                measured=agent_number(sensor.get("temp_c")) is not None,
             )
     return temperatures
 
@@ -582,9 +616,16 @@ _WITHIN_LIMITS = "Within limits"
 
 
 def _host_object(
-    grader: _Grader, kind: str, ident: str | None, name: str, keys: tuple[str, ...]
+    grader: _Grader,
+    kind: str,
+    ident: str | None,
+    name: str,
+    keys: tuple[str, ...],
+    metrics: tuple[dict | None, ...] = (),
+    attributes: list[dict] | None = None,
 ) -> dict:
-    """One host object of agent_resources (R-1559), as bad as the worst measure in keys."""
+    """One host object of agent_resources (R-1559), as bad as the worst measure in keys, with
+    the metrics the agent reported for it (R-1560)."""
     marks = [mark for key in keys for mark in grader.problem_marks.get(key, [])]
     levels = {level for level, _text in marks}
     return {
@@ -593,7 +634,37 @@ def _host_object(
         "name": name,
         "status": "critical" if "critical" in levels else "warning" if levels else "ok",
         "reason": "; ".join(text for _level, text in marks) or _WITHIN_LIMITS,
+        "metrics": [metric for metric in metrics if metric is not None],
+        "attributes": attributes or [],
     }
+
+
+def _metric(grader: _Grader, key: str, rated: str, value: object, unit: str | None) -> dict | None:
+    """A metric of a host object (R-1560): the reading of the measure rated under `rated`, with
+    the thresholds it was rated against and its status; without one the value the agent
+    reported, unrated; None without either."""
+    reading = grader.readings.get(rated)
+    if reading is None:
+        number = agent_number(value)
+        if number is None:
+            return None
+        reading = {"value": number}
+    metric = {"key": key, **reading}
+    if unit:
+        metric["unit"] = unit
+    return metric
+
+
+def _mount_attributes(disk: dict) -> list[dict]:
+    """Filesystem and size of a mount, as far as the agent reports them."""
+    attributes = []
+    fstype = entry_text(disk, "fstype", "")
+    if fstype:
+        attributes.append({"key": "fstype", "value": fstype})
+    total_gb = agent_number(disk.get("total_gb"))
+    if total_gb is not None:
+        attributes.append({"key": "size", "value": f"{total_gb} GB"})
+    return attributes
 
 
 def _resource_objects(
@@ -601,6 +672,7 @@ def _resource_objects(
     resources: dict,
     cpu: float | None,
     mem: float | None,
+    load_per_cpu: float | None,
     disks: list[dict],
     excluded: dict[str, str],
     temperatures: list[dict],
@@ -616,22 +688,39 @@ def _resource_objects(
     it is rated under, so ignore_mounts and the overrides name the same object."""
     items = []
     if cpu is not None:
-        items.append(_host_object(grader, "cpu", None, "CPU", ("cpu", "load")))
+        usage = _metric(grader, "usage", "cpu", cpu, "%")
+        # In a container the load is shown unrated, so without thresholds.
+        load = _metric(grader, "load", "load", load_per_cpu, None)
+        items.append(_host_object(grader, "cpu", None, "CPU", ("cpu", "load"), (usage, load)))
     if mem is not None:
-        items.append(_host_object(grader, "memory", None, "Memory", ("memory", "swap")))
+        used = _metric(grader, "used", "memory", mem, "%")
+        # Only rated swap: a host without a swap device reports 0 %.
+        swap = _metric(grader, "swap", "swap", None, "%")
+        items.append(
+            _host_object(grader, "memory", None, "Memory", ("memory", "swap"), (used, swap))
+        )
     mounts: dict[str, dict] = {}
     for disk in disks:
         mount = entry_text(disk, "mount", NO_MOUNT)
+        # Above its free-GB gate the percentage is not rated and shows without thresholds;
+        # an excluded mount shows its values without any.
+        values = (
+            _metric(grader, "used", f"disk:{mount}", disk.get("percent"), "%"),
+            _metric(grader, "free", f"free:{mount}", disk.get("free_gb"), "GB"),
+            _metric(grader, "inodes", f"inode:{mount}", disk.get("inodes_percent"), "%"),
+        )
+        attributes = _mount_attributes(disk)
         if mount in excluded:
-            unrated = _host_object(grader, "mount", mount, mount, ())
+            unrated = _host_object(grader, "mount", mount, mount, (), values, attributes)
             mounts[mount] = excluded_object(unrated, excluded[mount])
         else:
             keys = (f"disk:{mount}", f"inode:{mount}")
-            mounts[mount] = _host_object(grader, "mount", mount, mount, keys)
+            mounts[mount] = _host_object(grader, "mount", mount, mount, keys, values, attributes)
     sensors: dict[str, dict] = {}
     for sensor in temperatures:
         name = entry_text(sensor, "sensor", "?")
-        sensors[name] = _host_object(grader, "sensor", name, name, (f"temp:{name}",))
+        temp = _metric(grader, "temp", f"temp:{name}", None, "°C")
+        sensors[name] = _host_object(grader, "sensor", name, name, (f"temp:{name}",), (temp,))
     # Anything but a list counts as no list, as for the rating (R-0517).
     readings = resources.get("temperatures")
     complete = (
@@ -803,7 +892,9 @@ class AgentResourcesChecker:
             details["load_rated"] = False
 
         message = _resources_message(grader.problems, cpu, mem)
-        objects = _resource_objects(grader, resources, cpu, mem, disks, excluded, temperatures)
+        objects = _resource_objects(
+            grader, resources, cpu, mem, load_per_cpu, disks, excluded, temperatures
+        )
         return grader.status, message, {"_details": details, "_objects": objects}
 
 

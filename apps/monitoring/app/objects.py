@@ -15,6 +15,11 @@ else locks.
 mode): an incomplete result with it says that every stored object it does not name is ok,
 for that reason.
 
+An item may carry ``"metrics": [{"key", "value", "unit"?, "warn"?, "crit"?, "below"?,
+"status"?}]`` and ``"attributes": [{"key", "value"}]`` (R-1560): what the UI shows next to
+the object's status. They are display, not state: apply_objects keeps them for the last
+result in the check's MonitorState.object_values, not in the object rows.
+
 Rows are written only when they change (ADR §12.4, variant C): there is no "last seen"
 per object, that is the check's MonitorState.last_check.
 """
@@ -22,7 +27,9 @@ per object, that is the check's MonitorState.last_check.
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
+import math
 from datetime import datetime
 
 from sqlalchemy import func, or_
@@ -63,6 +70,17 @@ FALLBACK_KIND = "check"
 SEVERITY = ("critical", "warning", "unknown", "info", NOT_COLLECTED, "ok")
 # bad_since holds while the status stays among these, across changes between them.
 _BAD = ("warning", "critical", "unknown")
+# The metrics and attributes one item may carry (R-1560); the entries past them are not read.
+MAX_METRICS = 4
+MAX_ATTRIBUTES = 8
+_VALUE_KEY_MAX = 40
+_UNIT_MAX = 12
+_VALUE_TEXT_MAX = 200
+# A larger integer is not exact as a JavaScript number, so the UI would show another one.
+_INT_MAX = 2**53
+# object_values of one check, encoded: one result can name MAX_OBJECTS objects, and their
+# values would be read with every GET /objects of the check's server.
+VALUES_MAX_BYTES = 256 * 1024
 
 
 def object_key(server_id: str | None, kind: str, ident: str | None = None) -> str:
@@ -140,7 +158,98 @@ def _entry(item: object) -> dict | None:
         "reason": _cut(reason if isinstance(reason, str) else "", MAX_MESSAGE),
         "stable": item.get("stable", True) is not False,
         "excluded": excluded,
+        "metrics": _metrics(item.get("metrics")),
+        "attributes": _attributes(item.get("attributes")),
     }
+
+
+def _number(value: object) -> int | float | None:
+    """A finite number the UI shows as it is, else None; a bool is no number."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if abs(value) <= _INT_MAX else None
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    return None
+
+
+def _value_key(key: object, taken: set[str]) -> str | None:
+    """The key of a metric or attribute, capped; None for none or one taken before, which
+    the UI could not tell apart."""
+    if not isinstance(key, str) or not key:
+        return None
+    key = _cut(key, _VALUE_KEY_MAX)
+    return None if key in taken else key
+
+
+def _metrics(raw: object) -> list[dict]:
+    """The metrics of one item, read from its first MAX_METRICS entries. One without a key
+    or a value is left out alone, a bad optional field of it too: they are display, so the
+    result stays whole."""
+    metrics: list[dict] = []
+    taken: set[str] = set()
+    for entry in raw[:MAX_METRICS] if isinstance(raw, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        key, value = _value_key(entry.get("key"), taken), entry.get("value")
+        value = _cut(value, _VALUE_TEXT_MAX) if isinstance(value, str) else _number(value)
+        if key is None or value is None or value == "":
+            continue
+        metric: dict = {"key": key, "value": value}
+        unit = entry.get("unit")
+        if isinstance(unit, str) and unit:
+            metric["unit"] = _cut(unit, _UNIT_MAX)
+        for bound in ("warn", "crit"):
+            number = _number(entry.get(bound))
+            if number is not None:
+                metric[bound] = number
+        if isinstance(entry.get("below"), bool):
+            metric["below"] = entry["below"]
+        if entry.get("status") in SEVERITY:
+            metric["status"] = entry["status"]
+        taken.add(key)
+        metrics.append(metric)
+    return metrics
+
+
+def _attributes(raw: object) -> list[dict]:
+    """The attributes of one item, read from its first MAX_ATTRIBUTES entries; one without
+    a key or a text value is left out alone."""
+    attributes: list[dict] = []
+    taken: set[str] = set()
+    for entry in raw[:MAX_ATTRIBUTES] if isinstance(raw, list) else ():
+        if not isinstance(entry, dict):
+            continue
+        key, value = _value_key(entry.get("key"), taken), entry.get("value")
+        if key is None or not isinstance(value, str) or not value:
+            continue
+        taken.add(key)
+        attributes.append({"key": key, "value": _cut(value, _VALUE_TEXT_MAX)})
+    return attributes
+
+
+def _values(check: MonitorCheck, items: dict[str, dict]) -> str | None:
+    """object_values of one result: the metrics and attributes of its objects that have
+    any, by object key, encoded; None without any or above VALUES_MAX_BYTES."""
+    values = {
+        key: {"metrics": item["metrics"], "attributes": item["attributes"]}
+        for key, item in items.items()
+        if item["metrics"] or item["attributes"]
+    }
+    if not values:
+        return None
+    text = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
+    size = len(text.encode())
+    if size > VALUES_MAX_BYTES:
+        logger.warning(
+            "Check %s: the values of its objects are left out, %d bytes of at most %d",
+            check.id,
+            size,
+            VALUES_MAX_BYTES,
+        )
+        return None
+    return text
 
 
 def _set(row: MonitorObjectState, values: dict) -> None:
@@ -173,7 +282,8 @@ def apply_objects(
     One read of the rows that can change, then only what changed. A complete result
     marks the objects it no longer names gone; an incomplete one leaves them as they
     are, or with `others_ok` turns them ok. The fallback object stands for the check
-    while it has no object of its own."""
+    while it has no object of its own. The values of the objects the result names go to
+    `state.object_values`, written with every result like the state."""
     whole, items = _read(raw, check.server_id)
     complete = whole and raw.get("complete") is True
     # Only from a result whose every item was taken: an item left out may be a bad object
@@ -228,6 +338,7 @@ def apply_objects(
             }
             _apply_item(db, check, row, key, item, now, changes)
     _log_changes(db, check, changes, now)
+    state.object_values = _values(check, items)
     if complete:
         for row in stored.values():
             if row.gone_at is None:

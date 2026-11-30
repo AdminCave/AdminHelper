@@ -6,7 +6,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+import json
+from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -19,15 +20,18 @@ from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
 from app.exception_scope import OBJECT_KINDS, load_no_notify, load_skips, narrowest, skipped
+from app.history import repeated_alert_row
 from app.models import (
     UNSTABLE_OBJECT_KINDS,
     MonitorCheck,
     MonitorException,
     MonitorObjectState,
     MonitorState,
+    MonitorStatusChange,
+    loads_readable,
 )
-from app.objects import NOT_COLLECTED, SEVERITY
-from app.schemas import MonitorObjectOut
+from app.objects import FALLBACK_KIND, NOT_COLLECTED, SEVERITY
+from app.schemas import MonitorObjectOut, ObjectHistoryOut
 
 router = APIRouter()
 
@@ -35,6 +39,8 @@ router = APIRouter()
 # exception that excluded the object (R-1637).
 _SETTINGS = frozenset(kind.list_key for kind in OBJECT_KINDS.values())
 _NOT_CHECKED = "Not checked by exception"
+# The status changes of one object the history answers with, newest first.
+HISTORY_MAX = 500
 
 # A status outside SEVERITY counts as the worst, as in app.objects._rank. An object of a
 # check a skip keeps from running counts as what it shows: not collected (R-1637).
@@ -63,6 +69,37 @@ def _mark(exc: MonitorException) -> dict:
         if exc.scope_kind == "object"
         else None,
     }
+
+
+def _stored_values(text: str | None) -> dict:
+    """The values of a check's objects as its last result left them (app.objects._values);
+    unreadable ones count as none rather than failing the listing."""
+    if not text:
+        return {}
+    try:
+        values = loads_readable(text)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    return values if isinstance(values, dict) else {}
+
+
+def _object_values(values: dict, key: str) -> tuple[list[dict], list[dict]]:
+    entry = values.get(key)
+    if not isinstance(entry, dict):
+        return [], []
+    metrics = [
+        {
+            "key": metric["key"],
+            "value": metric["value"],
+            "unit": metric.get("unit"),
+            "warn": metric.get("warn"),
+            "crit": metric.get("crit"),
+            "below": metric.get("below"),
+            "status": metric.get("status"),
+        }
+        for metric in entry.get("metrics") or []
+    ]
+    return metrics, list(entry.get("attributes") or [])
 
 
 def _exception(
@@ -127,7 +164,8 @@ def list_objects(
     """The objects of the checks, worst first, then by name, the ones a setting or an
     exception excludes last; gone ones only on request. The objects of a check a skip keeps
     from running show not collected and come last. Each names the setting or exception
-    that keeps it out."""
+    that keeps it out, and the metrics and attributes the last result of its check named
+    for it (R-1560)."""
     q = (
         db.query(
             MonitorObjectState,
@@ -135,6 +173,7 @@ def list_objects(
             MonitorCheck.server_id,
             MonitorCheck.check_type,
             MonitorState.last_check,
+            MonitorState.object_values,
         )
         .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
         .outerjoin(MonitorState, MonitorState.check_id == MonitorObjectState.check_id)
@@ -161,9 +200,13 @@ def list_objects(
     marked = {}
     if ids:
         marked = {e.id: e for e in db.query(MonitorException).filter(MonitorException.id.in_(ids))}
+    stored: dict[str, dict] = {}
     entries = []
-    for obj, check_name, check_server, check_type, last_check in rows:
+    for obj, check_name, check_server, check_type, last_check, object_values in rows:
         skip = skips.get(obj.check_id)
+        if obj.check_id not in stored:
+            stored[obj.check_id] = _stored_values(object_values)
+        metrics, attributes = _object_values(stored[obj.check_id], obj.object_key)
         entry = {
             "checkId": obj.check_id,
             "checkName": check_name,
@@ -179,13 +222,55 @@ def list_objects(
             "goneAt": iso_utc(obj.gone_at),
             "lastCheck": iso_utc(last_check),
             "exception": _exception(obj, check_type, check_server, skip, marked, exceptions, now),
+            "metrics": metrics,
+            "attributes": attributes,
         }
         if skip is not None:
             # The check does not run: not the state it froze (ADR 0004 §12.2), but not
             # collected, at the latest since the skip.
             since = max(obj.since, skip.created_at) if skip.created_at else obj.since
             entry.update(
-                status=NOT_COLLECTED, reason=_NOT_CHECKED, since=iso_utc(since), badSince=None
+                status=NOT_COLLECTED,
+                reason=_NOT_CHECKED,
+                since=iso_utc(since),
+                badSince=None,
+                metrics=[],
+                attributes=[],
             )
         entries.append(entry)
     return entries
+
+
+@router.get(
+    "/objects/history",
+    response_model=list[ObjectHistoryOut],
+    dependencies=[Depends(require_internal)],
+)
+def object_history(
+    check_id: str = Query(...),
+    key: str = Query(...),
+    days: int = Query(30, ge=1, le=90),
+    db: Session = Depends(get_db),
+):
+    """The status changes of one object of a check in the last `days` days, newest first,
+    at most 500; none for an object the check does not know."""
+    log = MonitorStatusChange
+    query = (
+        db.query(log)
+        .filter(log.check_id == check_id, log.at >= utcnow_naive() - timedelta(days=days))
+        .order_by(log.at.desc(), log.id.desc())
+    )
+    state = db.get(MonitorObjectState, (check_id, key))
+    if state is None or state.kind != FALLBACK_KIND:
+        rows = query.filter(log.object_key == key).limit(HISTORY_MAX).all()
+    else:
+        # The object of a check without objects of its own writes no rows: its changes are
+        # the check's (app.objects._apply_fallback), and those taken over from the alert log
+        # repeat one change once per notified rule, as in the server's events.
+        last_seen: dict[tuple, datetime] = {}
+        checks = query.filter(log.object_key.is_(None)).limit(HISTORY_MAX * 5).all()
+        rows = [row for row in checks if not repeated_alert_row(row, last_seen)][:HISTORY_MAX]
+    return [
+        {"at": iso_utc(row.at), "oldStatus": row.old_status, "newStatus": row.new_status}
+        for row in rows
+    ]

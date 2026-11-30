@@ -4,16 +4,25 @@
 
 """GET /objects (R-1559): the objects of the checks with their damped state, worst
 first, with filters, paging and the time of the check's last run; the ones a setting
-excludes last, and each with what keeps it out (R-1636)."""
+excludes last, and each with what keeps it out (R-1636). The metrics and attributes of
+the last result, and GET /objects/history (R-1560)."""
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
 
 from app.checkers.plugins import DockerHealthChecker, ProxmoxBackupChecker
-from app.core.time import iso_utc
-from app.models import MonitorCheck, MonitorException, MonitorObjectState, MonitorState
-from app.objects import NOT_COLLECTED, object_key, read_objects
+from app.core.time import iso_utc, utcnow_naive
+from app.models import (
+    MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
+    MonitorState,
+    MonitorStatusChange,
+)
+from app.objects import FALLBACK_KIND, NOT_COLLECTED, object_key, read_objects
+from app.routers.objects import HISTORY_MAX
 
 T0 = datetime(2026, 11, 19, 12, 0, 0)
 MIN = timedelta(minutes=1)
@@ -92,6 +101,8 @@ def test_an_object_carries_its_state_its_check_and_the_last_run(objects):
         "goneAt": None,
         "lastCheck": "2026-11-19T12:05:00Z",
         "exception": None,
+        "metrics": [],
+        "attributes": [],
     }
 
 
@@ -367,10 +378,15 @@ def test_objects_need_the_internal_key(client_db, monkeypatch):
     monkeypatch.setattr(auth, "INTERNAL_API_KEY", "internal-secret")
     client, _ = client_db
 
-    assert client.get("/objects").status_code == 401
-    assert client.get("/objects", headers={"X-Internal-Key": "wrong"}).status_code == 401
-    # Paired: the right key passes.
-    assert client.get("/objects", headers={"X-Internal-Key": "internal-secret"}).status_code == 200
+    history = {"check_id": "c1", "key": "srv-1/disk/sda"}
+    for path, params in (("/objects", {}), ("/objects/history", history)):
+        assert client.get(path, params=params).status_code == 401
+        assert (
+            client.get(path, params=params, headers={"X-Internal-Key": "wrong"}).status_code == 401
+        )
+        # Paired: the right key passes.
+        right = {"X-Internal-Key": "internal-secret"}
+        assert client.get(path, params=params, headers=right).status_code == 200
 
 
 def test_compose_containers_and_cluster_guests_get_host_kind_and_stable_id_keys():
@@ -529,3 +545,299 @@ def test_a_skip_not_in_force_leaves_the_objects_their_state(client_db):
         ("srv-1/disk/sda", "critical", "critical reason", None),
         ("srv-1/disk/sdb", "warning", "warning reason", None),
     ]
+
+
+# --- metrics and attributes (R-1560) ---
+
+USED = {"key": "used", "value": 91.5, "unit": "%", "warn": 80, "crit": 90, "status": "critical"}
+MODEL = {"key": "model", "value": "WDC WD40"}
+
+
+def _values(db, check_id, values):
+    db.add(
+        MonitorState(
+            check_id=check_id,
+            status="ok",
+            since=T0,
+            last_check=T0,
+            object_values=values if isinstance(values, str) else json.dumps(values),
+        )
+    )
+
+
+def _shown(client, **params) -> dict[tuple[str, str], tuple[list, list]]:
+    r = client.get("/objects", params=params)
+    assert r.status_code == 200, r.text
+    return {(e["checkId"], e["key"]): (e["metrics"], e["attributes"]) for e in r.json()}
+
+
+def test_an_object_carries_the_metrics_and_attributes_of_the_last_result(client_db):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        db.flush()
+        _object(db, "c1", "sda")
+        _object(db, "c1", "sdb")
+        _object(db, "c1", "sdc")
+        sdb = {"metrics": [{"key": "uptime", "value": 7}, {"key": "state", "value": "idle"}]}
+        _values(
+            db,
+            "c1",
+            {
+                "srv-1/disk/sda": {"metrics": [USED], "attributes": [MODEL]},
+                "srv-1/disk/sdb": {**sdb, "attributes": []},
+            },
+        )
+        db.commit()
+
+    sparse = {"unit": None, "warn": None, "crit": None, "below": None, "status": None}
+    assert _shown(client) == {
+        ("c1", "srv-1/disk/sda"): ([{**USED, "below": None}], [MODEL]),
+        # An unset field is null; a whole number stays one.
+        ("c1", "srv-1/disk/sdb"): (
+            [{"key": "uptime", "value": 7, **sparse}, {"key": "state", "value": "idle", **sparse}],
+            [],
+        ),
+        # The last result named no values for it.
+        ("c1", "srv-1/disk/sdc"): ([], []),
+    }
+    (sdb_entry,) = [e for e in client.get("/objects").json() if e["key"].endswith("sdb")]
+    assert isinstance(sdb_entry["metrics"][0]["value"], int)
+
+
+def test_each_object_shows_the_values_of_its_own_check(client_db):
+    # Two checks on one server can name the same object key.
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2")
+        db.flush()
+        _object(db, "c1", "sda")
+        _object(db, "c2", "sda")
+        _values(db, "c1", {"srv-1/disk/sda": {"metrics": [USED], "attributes": []}})
+        _values(db, "c2", {"srv-1/disk/sda": {"metrics": [], "attributes": [MODEL]}})
+        db.commit()
+
+    shown = _shown(client)
+    assert shown[("c1", "srv-1/disk/sda")] == ([{**USED, "below": None}], [])
+    assert shown[("c2", "srv-1/disk/sda")] == ([], [MODEL])
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["{not json", "[1, 2]", "null", '{"srv-1/disk/sda": "text"}', None],
+    ids=["unreadable", "a-list", "null", "entry-not-an-object", "no-values"],
+)
+def test_stored_values_the_listing_cannot_read_show_empty_lists(client_db, stored):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2")
+        db.flush()
+        _object(db, "c1", "sda")
+        _object(db, "c2", "sdb")
+        _values(db, "c1", stored)
+        # Paired: the readable values of another check on the same page still show.
+        _values(db, "c2", {"srv-1/disk/sdb": {"metrics": [], "attributes": [MODEL]}})
+        db.commit()
+
+    assert _shown(client) == {
+        ("c1", "srv-1/disk/sda"): ([], []),
+        ("c2", "srv-1/disk/sdb"): ([], [MODEL]),
+    }
+
+
+def test_a_skip_in_force_leaves_the_values_out(client_db):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2")
+        db.flush()
+        _object(db, "c1", "sda")
+        _object(db, "c2", "sdb")
+        _values(db, "c1", {"srv-1/disk/sda": {"metrics": [USED], "attributes": [MODEL]}})
+        _values(db, "c2", {"srv-1/disk/sdb": {"metrics": [USED], "attributes": [MODEL]}})
+        _exception(db, "e-skip", "check", effect="skip", check_id="c1")
+        # Paired: an ended skip leaves the values of its check.
+        _exception(db, "e-ended", "check", effect="skip", check_id="c2", ended_at=T0)
+        db.commit()
+
+    assert _shown(client) == {
+        ("c2", "srv-1/disk/sdb"): ([{**USED, "below": None}], [MODEL]),
+        ("c1", "srv-1/disk/sda"): ([], []),
+    }
+
+
+# --- GET /objects/history (R-1560) ---
+
+SDA = "srv-1/disk/sda"
+
+
+def _change(db, check_id, key, at, old="ok", new="warning", origin="state"):
+    db.add(
+        MonitorStatusChange(
+            check_id=check_id,
+            object_key=key,
+            old_status=old,
+            new_status=new,
+            at=at,
+            origin=origin,
+        )
+    )
+
+
+@pytest.fixture()
+def history(client_db):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2")
+        db.flush()
+        db.commit()
+    return client, factory
+
+
+def _history(client, **params) -> list[dict]:
+    r = client.get("/objects/history", params={"check_id": "c1", "key": SDA, **params})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_the_history_holds_the_changes_of_the_object_newest_first(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _change(db, "c1", SDA, now - timedelta(days=2), "ok", "warning")
+        _change(db, "c1", SDA, now - timedelta(hours=1), "warning", "critical")
+        _change(db, "c1", SDA, now - timedelta(days=1), "critical", "warning")
+        # Not this object: another of the check, the check itself, the same key of another.
+        _change(db, "c1", "srv-1/disk/sdb", now - timedelta(hours=2))
+        _change(db, "c1", None, now - timedelta(hours=2))
+        _change(db, "c2", SDA, now - timedelta(hours=2))
+        db.commit()
+
+    assert _history(client) == [
+        {
+            "at": iso_utc(now - timedelta(hours=1)),
+            "oldStatus": "warning",
+            "newStatus": "critical",
+        },
+        {"at": iso_utc(now - timedelta(days=1)), "oldStatus": "critical", "newStatus": "warning"},
+        {"at": iso_utc(now - timedelta(days=2)), "oldStatus": "ok", "newStatus": "warning"},
+    ]
+
+
+def test_the_history_reaches_back_the_days_asked_for(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        for days in (0.5, 6, 8, 29, 31, 89, 91):
+            _change(db, "c1", SDA, now - timedelta(days=days), "ok", f"d{days}")
+        db.commit()
+
+    def reached(**params):
+        return [entry["newStatus"] for entry in _history(client, **params)]
+
+    assert reached() == ["d0.5", "d6", "d8", "d29"]
+    assert reached(days=7) == ["d0.5", "d6"]
+    assert reached(days=1) == ["d0.5"]
+    assert reached(days=90) == ["d0.5", "d6", "d8", "d29", "d31", "d89"]
+
+
+def test_the_history_holds_at_most_its_limit_the_newest(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        for n in range(HISTORY_MAX + 1):
+            _change(db, "c1", SDA, now - timedelta(minutes=n), "ok", f"n{n}")
+        db.commit()
+
+    entries = _history(client)
+    assert len(entries) == HISTORY_MAX == 500
+    assert (entries[0]["newStatus"], entries[-1]["newStatus"]) == ("n0", f"n{HISTORY_MAX - 1}")
+
+
+def test_changes_at_the_same_time_come_last_written_first(history):
+    client, factory = history
+    at = utcnow_naive() - timedelta(hours=1)
+    with factory() as db:
+        _change(db, "c1", SDA, at, "ok", "warning")
+        db.flush()
+        _change(db, "c1", SDA, at, "warning", "critical")
+        db.commit()
+
+    assert [e["newStatus"] for e in _history(client)] == ["critical", "warning"]
+
+
+def test_an_unknown_object_has_no_history(history):
+    client, factory = history
+    with factory() as db:
+        _change(db, "c1", SDA, utcnow_naive() - timedelta(hours=1))
+        db.commit()
+
+    assert _history(client, key="srv-1/disk/none") == []
+    assert _history(client, check_id="unknown") == []
+    # Paired: the known object has one.
+    assert len(_history(client)) == 1
+
+
+def test_the_history_of_the_object_of_a_check_without_objects_is_the_checks(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _object(db, "c1", "c1", "critical", kind=FALLBACK_KIND)
+        _change(db, "c1", None, now - timedelta(hours=1), "warning", "critical")
+        # One change taken over from the alert log: a row per notified rule.
+        for seconds in (0, 5, 30):
+            at = now - timedelta(days=1, seconds=seconds)
+            _change(db, "c1", None, at, "ok", "warning", origin="alert_log")
+        # The same change two minutes before is a change of its own.
+        at = now - timedelta(days=1, minutes=2)
+        _change(db, "c1", None, at, "ok", "warning", origin="alert_log")
+        # Not the check's own: an object of the check, another check, past the days.
+        _change(db, "c1", SDA, now - timedelta(hours=2))
+        _change(db, "c2", None, now - timedelta(hours=2))
+        _change(db, "c1", None, now - timedelta(days=31), "ok", "critical")
+        db.commit()
+
+    assert _history(client, key=object_key("srv-1", FALLBACK_KIND, "c1")) == [
+        {"at": iso_utc(now - timedelta(hours=1)), "oldStatus": "warning", "newStatus": "critical"},
+        {"at": iso_utc(now - timedelta(days=1)), "oldStatus": "ok", "newStatus": "warning"},
+        {
+            "at": iso_utc(now - timedelta(days=1, minutes=2)),
+            "oldStatus": "ok",
+            "newStatus": "warning",
+        },
+    ]
+    # Paired: the same key of a check without that object reads the rows under the key.
+    assert _history(client, check_id="c2", key=object_key("srv-1", FALLBACK_KIND, "c2")) == []
+
+
+def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _object(db, "c1", "c1", kind=FALLBACK_KIND)
+        for n in range(HISTORY_MAX + 1):
+            _change(db, "c1", None, now - timedelta(minutes=n), "ok", f"n{n}")
+        db.commit()
+
+    entries = _history(client, key=object_key("srv-1", FALLBACK_KIND, "c1"))
+    assert len(entries) == HISTORY_MAX
+    assert (entries[0]["newStatus"], entries[-1]["newStatus"]) == ("n0", f"n{HISTORY_MAX - 1}")
+
+
+@pytest.mark.parametrize(
+    "params",
+    [
+        {"check_id": "c1", "key": SDA, "days": 0},
+        {"check_id": "c1", "key": SDA, "days": 91},
+        {"check_id": "c1", "key": SDA, "days": "x"},
+        {"check_id": "c1"},
+        {"key": SDA},
+    ],
+    ids=["days-0", "days-over", "days-not-int", "no-key", "no-check"],
+)
+def test_bad_history_queries_are_refused(history, params):
+    client, _ = history
+    assert client.get("/objects/history", params=params).status_code == 422

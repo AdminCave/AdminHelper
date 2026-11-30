@@ -38,19 +38,44 @@ _NOTHING = {
 _UNREAD = {"complete": False, "items": []}
 
 
-def _object(kind, name, status, reason):
-    return {"kind": kind, "id": None, "name": name, "status": status, "reason": reason}
+# The key of the one metric each object shows (R-1560); pinned literally below.
+_METRIC_KEYS = {"reboot": "required", "updates": "security", "clock": "synced"}
 
 
-_REBOOT_OK = _object("reboot", "Reboot", "ok", "No reboot required")
-_UPDATES_OK = _object("updates", "Security updates", "ok", "No security updates pending")
-_CLOCK_OK = _object("clock", "Clock", "ok", "Synchronized")
+def _object(kind, name, status, reason, value):
+    """An object with the value it was rated by: its status, and the threshold of the
+    updates, only when the check rates it."""
+    metric = {"key": _METRIC_KEYS[kind], "value": value}
+    if status != NOT_COLLECTED:
+        metric["status"] = status
+        if kind == "updates":
+            metric["warn"] = 1
+    return {
+        "kind": kind,
+        "id": None,
+        "name": name,
+        "status": status,
+        "reason": reason,
+        "metrics": [metric],
+        "attributes": [],
+    }
+
+
+_REBOOT_OK = _object("reboot", "Reboot", "ok", "No reboot required", "no")
+_UPDATES_OK = _object("updates", "Security updates", "ok", "No security updates pending", 0)
+_CLOCK_OK = _object("clock", "Clock", "ok", "Synchronized", "yes")
+
+
+def _encoded(item: dict) -> str:
+    return json.dumps([item.get("metrics", []), item.get("attributes", [])], sort_keys=True)
 
 
 def _object_result(metrics: dict) -> tuple[bool, list[dict]]:
-    """complete and the items of the object block; app.objects must take each item."""
+    """complete and the items of the object block; app.objects must take each item with its
+    values as they are."""
     block = metrics["_objects"]
-    assert len(read_objects(block, "srv-1")[1]) == len(block["items"]), block
+    taken = read_objects(block, "srv-1")[1].values()
+    assert sorted(map(_encoded, block["items"])) == sorted(map(_encoded, taken)), block
     return block["complete"], block["items"]
 
 
@@ -86,7 +111,11 @@ def test_healthy_state_is_ok_with_the_values_in_details():
             {"reboot_required": True},
             "Reboot required",
             "reboot",
-            [_object("reboot", "Reboot", "warning", "Reboot required"), _UPDATES_OK, _CLOCK_OK],
+            [
+                _object("reboot", "Reboot", "warning", "Reboot required", "yes"),
+                _UPDATES_OK,
+                _CLOCK_OK,
+            ],
             id="reboot",
         ),
         pytest.param(
@@ -96,7 +125,7 @@ def test_healthy_state_is_ok_with_the_values_in_details():
             [
                 _REBOOT_OK,
                 _UPDATES_OK,
-                _object("clock", "Clock", "warning", "Clock not synchronized"),
+                _object("clock", "Clock", "warning", "Clock not synchronized", "no"),
             ],
             id="time-sync",
         ),
@@ -106,7 +135,7 @@ def test_healthy_state_is_ok_with_the_values_in_details():
             "security_updates",
             [
                 _REBOOT_OK,
-                _object("updates", "Security updates", "warning", "3 security updates pending"),
+                _object("updates", "Security updates", "warning", "3 security updates pending", 3),
                 _CLOCK_OK,
             ],
             id="security-updates",
@@ -426,9 +455,9 @@ def test_every_bad_point_is_a_warning_object_with_its_value():
     assert _object_result(metrics) == (
         True,
         [
-            _object("reboot", "Reboot", "warning", "Reboot required"),
-            _object("updates", "Security updates", "warning", "3 security updates pending"),
-            _object("clock", "Clock", "warning", "Clock not synchronized"),
+            _object("reboot", "Reboot", "warning", "Reboot required", "yes"),
+            _object("updates", "Security updates", "warning", "3 security updates pending", 3),
+            _object("clock", "Clock", "warning", "Clock not synchronized", "no"),
         ],
     )
 
@@ -436,16 +465,22 @@ def test_every_bad_point_is_a_warning_object_with_its_value():
 _TURNED_OFF = "Not rated, turned off in the check"
 
 
-@pytest.mark.parametrize("fields", [_HEALTHY, _ALL_BAD], ids=["healthy", "all-bad"])
-def test_a_switched_off_point_is_an_object_not_collected(fields):
-    # A rule, not an absence: the host has the point, the check does not rate it.
+@pytest.mark.parametrize(
+    ("fields", "values"),
+    [(_HEALTHY, ("no", 0, "yes")), (_ALL_BAD, ("yes", 3, "no"))],
+    ids=["healthy", "all-bad"],
+)
+def test_a_switched_off_point_is_an_object_not_collected(fields, values):
+    # A rule, not an absence: the host has the point, the check does not rate it; it still
+    # shows the value, without a threshold or a status (R-1560).
     _, _, metrics = _rate(_ALL_OFF, **fields)
+    reboot, updates, clock = values
     assert _object_result(metrics) == (
         True,
         [
-            _object("reboot", "Reboot", NOT_COLLECTED, _TURNED_OFF),
-            _object("updates", "Security updates", NOT_COLLECTED, _TURNED_OFF),
-            _object("clock", "Clock", NOT_COLLECTED, _TURNED_OFF),
+            _object("reboot", "Reboot", NOT_COLLECTED, _TURNED_OFF, reboot),
+            _object("updates", "Security updates", NOT_COLLECTED, _TURNED_OFF, updates),
+            _object("clock", "Clock", NOT_COLLECTED, _TURNED_OFF, clock),
         ],
     )
 
@@ -472,11 +507,17 @@ def test_only_a_real_false_turns_an_object_off(value):
     ("uptime", "clock"),
     [
         pytest.param(
-            899, _object("clock", "Clock", "ok", "Not synchronized yet after boot"), id="grace"
+            899,
+            _object("clock", "Clock", "ok", "Not synchronized yet after boot", "no"),
+            id="grace",
         ),
-        pytest.param(900, _object("clock", "Clock", "warning", "Clock not synchronized"), id="due"),
         pytest.param(
-            None, _object("clock", "Clock", "warning", "Clock not synchronized"), id="no-uptime"
+            900, _object("clock", "Clock", "warning", "Clock not synchronized", "no"), id="due"
+        ),
+        pytest.param(
+            None,
+            _object("clock", "Clock", "warning", "Clock not synchronized", "no"),
+            id="no-uptime",
         ),
     ],
 )
@@ -498,12 +539,56 @@ def test_a_point_the_agent_left_out_makes_the_result_incomplete(field):
     assert len(items) == (3 if field == "oom_kills" else 2)
 
 
+@pytest.mark.parametrize(
+    ("config", "fields", "shown"),
+    [
+        pytest.param(
+            {},
+            {"reboot_required": True, "security_updates": 0, "time_synchronized": True},
+            [
+                [{"key": "required", "value": "yes", "status": "warning"}],
+                [{"key": "security", "value": 0, "warn": 1, "status": "ok"}],
+                [{"key": "synced", "value": "yes", "status": "ok"}],
+            ],
+            id="rated",
+        ),
+        pytest.param(
+            {},
+            {"reboot_required": False, "security_updates": 1, "time_synchronized": False},
+            [
+                [{"key": "required", "value": "no", "status": "ok"}],
+                [{"key": "security", "value": 1, "warn": 1, "status": "warning"}],
+                [{"key": "synced", "value": "no", "status": "warning"}],
+            ],
+            id="from-one",
+        ),
+        pytest.param(
+            _ALL_OFF,
+            {"reboot_required": True, "security_updates": 3, "time_synchronized": False},
+            [
+                [{"key": "required", "value": "yes"}],
+                [{"key": "security", "value": 3}],
+                [{"key": "synced", "value": "no"}],
+            ],
+            id="turned-off",
+        ),
+    ],
+)
+def test_each_object_shows_the_value_it_was_rated_by(config, fields, shown):
+    # R-1560: yes and no stand for a flag (the UI words them), the updates are a count; the
+    # agent reports no clock offset and no count of all updates, so neither is shown.
+    _, _, metrics = _rate(config, **fields)
+    _, items = _object_result(metrics)
+    assert [item["metrics"] for item in items] == shown
+    assert [item["attributes"] for item in items] == [[], [], []]
+
+
 def test_a_partial_block_names_the_objects_it_holds():
     report = {"uptime_seconds": 3600, "system_state": {"time_synchronized": False}}
     _, _, metrics = SystemStateChecker().evaluate({}, report)
     assert _object_result(metrics) == (
         False,
-        [_object("clock", "Clock", "warning", "Clock not synchronized")],
+        [_object("clock", "Clock", "warning", "Clock not synchronized", "no")],
     )
 
 

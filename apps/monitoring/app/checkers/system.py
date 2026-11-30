@@ -90,13 +90,31 @@ def _named(block: dict) -> dict:
 # The reason of a point the check's config turns off: the host has it, the check does not rate
 # it (a rule, ADR 0004 §10).
 _TURNED_OFF = "Not rated, turned off in the check"
+# Pending security updates from this count on are a warning; the object shows it as the
+# threshold of its count (R-1560).
+_SECURITY_UPDATES_WARN = 1
+
+
+def _point_metric(key: str, value: bool | int, status: str | None) -> dict:
+    """The metric of a system_state object (R-1560): the count of security updates, else yes
+    or no. Its threshold and status only when the check rates the point."""
+    metric: dict = {
+        "key": key,
+        "value": ("yes" if value else "no") if isinstance(value, bool) else value,
+    }
+    if status is not None:
+        if key == "security":
+            metric["warn"] = _SECURITY_UPDATES_WARN
+        metric["status"] = status
+    return metric
 
 
 def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) -> dict:
     """The object result of system_state (R-1559): reboot, updates and clock, each only when
     the agent read it, bad as the rating's problems say; the OOM count is an event, no object.
     Complete only with all three: the agent leaves a field out when it cannot read it, which
-    must not mark the object gone."""
+    must not mark the object gone. Each shows the value it was rated by (R-1560); the agent
+    reports no clock offset and no count of all updates."""
     points = (
         (
             "reboot",
@@ -106,6 +124,7 @@ def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) 
             reboot,
             "Reboot required",
             "No reboot required",
+            "required",
         ),
         (
             "updates",
@@ -115,6 +134,7 @@ def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) 
             updates,
             f"{updates} security updates pending",
             "No security updates pending",
+            "security",
         ),
         (
             "clock",
@@ -124,10 +144,11 @@ def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) 
             synced,
             "Clock not synchronized",
             "Synchronized" if synced else "Not synchronized yet after boot",
+            "synced",
         ),
     )
     items = []
-    for kind, name, switch, rated, value, problem, fine in points:
+    for kind, name, switch, rated, value, problem, fine, key in points:
         if value is None:
             continue
         if not _on(config, switch):
@@ -136,7 +157,18 @@ def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) 
             status, reason = "warning", problem
         else:
             status, reason = "ok", fine
-        items.append({"kind": kind, "id": None, "name": name, "status": status, "reason": reason})
+        metric = _point_metric(key, value, None if status == NOT_COLLECTED else status)
+        items.append(
+            {
+                "kind": kind,
+                "id": None,
+                "name": name,
+                "status": status,
+                "reason": reason,
+                "metrics": [metric],
+                "attributes": [],
+            }
+        )
     return {"complete": len(items) == len(points), "items": items}
 
 
@@ -198,7 +230,11 @@ class SystemStateChecker:
         ):
             problems.append("time_sync")
             messages.append("Clock not synchronized")
-        if _on(config, "check_security_updates") and updates is not None and updates > 0:
+        if (
+            _on(config, "check_security_updates")
+            and updates is not None
+            and updates >= _SECURITY_UPDATES_WARN
+        ):
             problems.append("security_updates")
             messages.append(f"{updates} security updates pending")
         if _on(config, "check_oom") and ooms is not None and ooms > 0:

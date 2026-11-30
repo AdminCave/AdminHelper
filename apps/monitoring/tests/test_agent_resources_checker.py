@@ -8,6 +8,7 @@ push (CPU/RAM/swap/load/disk/inodes/temperature). It decides the alert status, s
 pseudo-filesystem filter, the free-GB gate and per-mount settings of the disks, and per-sensor
 temperature overrides are worth pinning."""
 
+import json
 import math
 import re
 from pathlib import Path
@@ -311,13 +312,33 @@ def test_a_report_without_the_new_fields_is_rated_as_before():
             ],
             "temperatures": [{"sensor": "cpu", "temp_c": 50, "high": 80, "critical": 95}],
         },
+        # No load without cpu_count, no swap, inodes or free GB (R-1560).
         "_objects": {
             "complete": True,
             "items": [
-                _object("cpu", None, "CPU"),
-                _object("memory", None, "Memory", "warning", "RAM 83% (>=80%)"),
-                _object("mount", "/", "/", "warning", "Disk / 91% (>=85%)"),
-                _object("sensor", "cpu", "cpu"),
+                {
+                    **_object("cpu", None, "CPU"),
+                    "metrics": [_rated("usage", 12.5, "%", 80, 95)],
+                    "attributes": [],
+                },
+                {
+                    **_object("memory", None, "Memory", "warning", "RAM 83% (>=80%)"),
+                    "metrics": [_rated("used", 83, "%", 80, 95, "warning")],
+                    "attributes": [],
+                },
+                {
+                    **_object("mount", "/", "/", "warning", "Disk / 91% (>=85%)"),
+                    "metrics": [_rated("used", 91, "%", 85, 95, "warning")],
+                    "attributes": [
+                        {"key": "fstype", "value": "ext4"},
+                        {"key": "size", "value": "100 GB"},
+                    ],
+                },
+                {
+                    **_object("sensor", "cpu", "cpu"),
+                    "metrics": [_rated("temp", 50, "°C", 80, 95)],
+                    "attributes": [],
+                },
             ],
         },
     }
@@ -873,7 +894,12 @@ def test_a_detail_number_that_is_no_json_number_shows_as_without_the_field(path,
     # Only _details changes: status, message and metrics are those of the regular report.
     regular_status, regular_msg, regular = CHECKER.evaluate(T, {"resources": _resources()})
     assert (status, msg) == (regular_status, regular_msg)
-    assert _without_details(metrics) == _without_details(regular)
+    expected = _without_details(regular)
+    if path[-1] == "total_gb":
+        # The mount shows its size from it (R-1560): without the number, without the size.
+        for item in expected["_objects"]["items"]:
+            item["attributes"] = [a for a in item["attributes"] if a["key"] != "size"]
+    assert _without_details(metrics) == expected
     assert_every_reader_reads(metrics["_details"])
 
 
@@ -1003,10 +1029,13 @@ def _object(kind, ident, name, status="ok", reason="Within limits"):
 
 
 def _object_result(metrics: dict) -> tuple[bool, list[dict]]:
-    """complete and the items of the object block; app.objects must take each item."""
+    """complete and the items of the object block without their metrics and attributes (the
+    values are pinned below, _values); app.objects must take each item."""
     block = metrics["_objects"]
     assert len(read_objects(block, "srv-1")[1]) == len(block["items"]), block
-    return block["complete"], block["items"]
+    values = ("metrics", "attributes")
+    items = [{k: v for k, v in item.items() if k not in values} for item in block["items"]]
+    return block["complete"], items
 
 
 def test_each_measure_within_its_limits_is_an_ok_object():
@@ -1256,3 +1285,243 @@ def test_a_mount_the_setting_and_an_exception_both_exclude_names_the_setting():
     status, _, metrics = CHECKER.evaluate(config, report)
     assert status == "ok"
     assert _mount_marks(metrics) == [("/boot", "ignore_mounts"), ("/backup", "exc-1")]
+
+
+# --- the values of the host objects (R-1560): shown as reported, with the thresholds rated ---
+
+
+def _encoded(item: dict) -> str:
+    return json.dumps([item["metrics"], item["attributes"]], sort_keys=True)
+
+
+def _values(metrics: dict) -> dict[tuple, tuple[list[dict], list[dict]]]:
+    """The metrics and attributes of each host object by (kind, id); app.objects must take
+    them as they are."""
+    block = metrics["_objects"]
+    taken = read_objects(block, "srv-1")[1].values()
+    assert sorted(map(_encoded, block["items"])) == sorted(map(_encoded, taken)), block
+    return {(i["kind"], i["id"]): (i["metrics"], i["attributes"]) for i in block["items"]}
+
+
+def _metric(key, value, unit=None, **rest):
+    metric = {"key": key, "value": value, **rest}
+    if unit:
+        metric["unit"] = unit
+    return metric
+
+
+def _rated(key, value, unit, warn, crit, status="ok"):
+    return _metric(key, value, unit, warn=warn, crit=crit, status=status)
+
+
+def test_each_host_object_carries_its_metrics_with_the_thresholds_it_was_rated_against():
+    # Load 16 / 8 CPUs; the free GB below the default gate of 20, so the percentage counts.
+    _, _, metrics = CHECKER.evaluate(T, {"resources": _resources()})
+    assert _values(metrics) == {
+        ("cpu", None): (
+            [
+                _rated("usage", 90, "%", 80, 95, "warning"),
+                _rated("load", 2.0, None, 1.5, 3.0, "warning"),
+            ],
+            [],
+        ),
+        ("memory", None): (
+            [
+                _rated("used", 85, "%", 80, 95, "warning"),
+                _rated("swap", 85, "%", 80, 95, "warning"),
+            ],
+            [],
+        ),
+        ("mount", "/"): (
+            [
+                _rated("used", 90, "%", 85, 95, "warning"),
+                _metric("free", 10, "GB", warn=20, below=True),
+                _rated("inodes", 85, "%", 80, 90, "warning"),
+            ],
+            [{"key": "fstype", "value": "ext4"}, {"key": "size", "value": "100 GB"}],
+        ),
+        ("sensor", "cpu"): ([_rated("temp", 85, "°C", 80, 95, "warning")], []),
+    }
+
+
+def test_the_thresholds_are_the_ones_set_per_mount_and_per_sensor():
+    config = {
+        **T,
+        "cpu_warn": 50,
+        "cpu_crit": 60,
+        "load_warn": 1,
+        "load_crit": 2,
+        "swap_warn": 90,
+        "swap_crit": 99,
+        "inode_warn": 70,
+        "inode_crit": 75,
+        "disk_overrides": {"/data": {"warn": 50, "crit": 60, "min_free_gb": 5}},
+        "temp_overrides": {"nvme": {"warn": 60, "crit": 70}},
+    }
+    report = _report(
+        cpu_percent=65,
+        memory_percent=10,
+        swap_percent=85,
+        swap_total_mb=2048,
+        cpu_count=4,
+        load_5m=4,
+        disks=[_disk(55, 1, "/"), _disk(55, 1, "/data", inodes_percent=72)],
+        temperatures=[{"sensor": "nvme", "temp_c": 65}, {"sensor": "cpu", "temp_c": 65}],
+    )
+    status, _, metrics = CHECKER.evaluate(config, report)
+    assert status == "critical"
+    values = _values(metrics)
+    assert values[("cpu", None)][0] == [
+        _rated("usage", 65, "%", 50, 60, "critical"),
+        _rated("load", 1.0, None, 1, 2, "warning"),
+    ]
+    assert values[("memory", None)][0] == [
+        _rated("used", 10, "%", 80, 95),
+        _rated("swap", 85, "%", 90, 99),
+    ]
+    # The mount without an override keeps the check's settings.
+    assert values[("mount", "/")][0] == [
+        _rated("used", 55, "%", 85, 95),
+        _metric("free", 1, "GB", warn=20, below=True),
+    ]
+    assert values[("mount", "/data")][0] == [
+        _rated("used", 55, "%", 50, 60, "warning"),
+        _metric("free", 1, "GB", warn=5, below=True),
+        _rated("inodes", 72, "%", 70, 75, "warning"),
+    ]
+    assert values[("sensor", "nvme")][0] == [_rated("temp", 65, "°C", 60, 70, "warning")]
+    assert values[("sensor", "cpu")][0] == [_rated("temp", 65, "°C", 80, 95)]
+
+
+def test_a_value_the_agent_does_not_report_is_no_metric():
+    # No load without cpu_count, no swap without a swap device; a disk or sensor without its
+    # number is rated as 0, which is no reading; a number or text of the wrong type counts as
+    # missing (R-0517).
+    report = _report(
+        cpu_percent=10,
+        memory_percent=20,
+        load_5m=3,
+        swap_percent=0,
+        swap_total_mb=0,
+        disks=[
+            {"mount": "/"},
+            {"mount": "/srv", "fstype": 5, "percent": "50", "free_gb": "1", "total_gb": "9"},
+        ],
+        temperatures=[{"sensor": "nvme"}, {"sensor": "cpu", "temp_c": "40"}],
+    )
+    status, _, metrics = CHECKER.evaluate(T, report)
+    assert status == "ok"
+    assert _values(metrics) == {
+        ("cpu", None): ([_rated("usage", 10, "%", 80, 95)], []),
+        ("memory", None): ([_rated("used", 20, "%", 80, 95)], []),
+        ("mount", "/"): ([], []),
+        ("mount", "/srv"): ([], []),
+        ("sensor", "nvme"): ([], []),
+        ("sensor", "cpu"): ([], []),
+    }
+
+
+def test_the_hysteresis_moves_the_status_and_not_the_thresholds_shown():
+    # Both in their release band: the status stays, the thresholds are the ones set.
+    prev = {"problems": {"cpu": "warning", "memory": "critical"}}
+    report = _report(cpu_percent=75, memory_percent=90)
+    status, _, metrics = CHECKER.evaluate(T, report, prev)
+    assert status == "critical"
+    values = _values(metrics)
+    assert values[("cpu", None)][0] == [_rated("usage", 75, "%", 80, 95, "warning")]
+    assert values[("memory", None)][0] == [_rated("used", 90, "%", 80, 95, "critical")]
+    # Without the previous round the same values rate lower.
+    values = _values(CHECKER.evaluate(T, report)[2])
+    assert values[("cpu", None)][0] == [_rated("usage", 75, "%", 80, 95)]
+    assert values[("memory", None)][0] == [_rated("used", 90, "%", 80, 95, "warning")]
+
+
+def test_the_load_of_a_container_shows_without_thresholds():
+    resources = {**_HIGH_LOAD, "cpu_percent": 10, "memory_percent": 10, "disks": []}
+    _, _, metrics = CHECKER.evaluate(T, {"host": _host("lxc"), "resources": resources})
+    assert _values(metrics)[("cpu", None)][0] == [
+        _rated("usage", 10, "%", 80, 95),
+        _metric("load", 4.0),
+    ]
+    _, _, metrics = CHECKER.evaluate(T, {"resources": resources})
+    assert _values(metrics)[("cpu", None)][0][1] == _rated("load", 4.0, None, 1.5, 3.0, "critical")
+
+
+@pytest.mark.parametrize(
+    ("config", "disk", "shown"),
+    [
+        pytest.param(
+            {},
+            _disk(90, 50),
+            [_metric("used", 90, "%"), _metric("free", 50, "GB", warn=20, below=True)],
+            id="above-the-gate-unrated",
+        ),
+        pytest.param(
+            {},
+            _disk(90, 10),
+            [
+                _rated("used", 90, "%", 85, 95, "warning"),
+                _metric("free", 10, "GB", warn=20, below=True),
+            ],
+            id="below-the-gate-rated",
+        ),
+        pytest.param(
+            {"disk_min_free_gb": 0},
+            _disk(90, 50),
+            [_rated("used", 90, "%", 85, 95, "warning"), _metric("free", 50, "GB")],
+            id="gate-off",
+        ),
+        pytest.param(
+            {}, _disk(90), [_rated("used", 90, "%", 85, 95, "warning")], id="agent-without-free"
+        ),
+    ],
+)
+def test_the_free_gb_show_the_gate_and_the_percentage_its_rating(config, disk, shown):
+    _, _, metrics = CHECKER.evaluate({**T, **config}, _disks(disk))
+    assert _values(metrics)[("mount", "/")] == (shown, [{"key": "fstype", "value": "ext4"}])
+
+
+@pytest.mark.parametrize(
+    "exclusion",
+    [
+        pytest.param({"ignore_mounts": ["/boot"]}, id="setting"),
+        pytest.param({NO_RATING: [("/boot", "exc-1")]}, id="exception"),
+    ],
+)
+def test_an_excluded_mount_shows_its_values_without_thresholds(exclusion):
+    disks = [
+        _disk(99, 0.1, "/boot", inodes_percent=95, total_gb=1),
+        _disk(99, 0.1, "/", inodes_percent=95, total_gb=1),
+    ]
+    _, _, metrics = CHECKER.evaluate({**T, **exclusion}, _disks(*disks))
+    values = _values(metrics)
+    attributes = [{"key": "fstype", "value": "ext4"}, {"key": "size", "value": "1 GB"}]
+    assert values[("mount", "/boot")] == (
+        [_metric("used", 99, "%"), _metric("free", 0.1, "GB"), _metric("inodes", 95, "%")],
+        attributes,
+    )
+    assert values[("mount", "/")] == (
+        [
+            _rated("used", 99, "%", 85, 95, "critical"),
+            _metric("free", 0.1, "GB", warn=20, below=True),
+            _rated("inodes", 95, "%", 80, 90, "critical"),
+        ],
+        attributes,
+    )
+
+
+@pytest.mark.parametrize(
+    ("temperatures", "temp"),
+    [
+        pytest.param([85, 99, 90], _rated("temp", 99, "°C", 80, 95, "critical"), id="worse"),
+        pytest.param([85, 81], _rated("temp", 85, "°C", 80, 95, "warning"), id="same-level"),
+        # The one without a reading is rated as 0 and would win; it is no reading.
+        pytest.param([-5, None, -10], _rated("temp", -5, "°C", 80, 95), id="one-unread"),
+    ],
+)
+def test_two_sensors_of_one_name_show_the_worse_reading(temperatures, temp):
+    sensors = [
+        {"sensor": "cpu"} if t is None else {"sensor": "cpu", "temp_c": t} for t in temperatures
+    ]
+    _, _, metrics = CHECKER.evaluate(T, _report(disks=[], temperatures=sensors))
+    assert _values(metrics)[("sensor", "cpu")] == ([temp], [])

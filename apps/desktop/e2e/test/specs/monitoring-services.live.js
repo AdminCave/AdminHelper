@@ -24,7 +24,13 @@ import {
   waitForTerminalLine,
   TERM_PANE,
 } from "../lib/live.js";
-import { makeShot, fixtureAgentConf, createCheck, postReport } from "../lib/monitoring-live.js";
+import {
+  makeShot,
+  fixtureAgentConf,
+  createCheck,
+  postReport,
+  previousServerPage,
+} from "../lib/monitoring-live.js";
 
 const FIXTURE_AGENT = process.env.AH_E2E_FIXTURE_AGENT;
 const SSH_CONNECTION = process.env.AH_E2E_SSH_CONNECTION;
@@ -165,7 +171,8 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
     await $('.mon-tabs [data-tab="overview"]').click();
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", FIXTURE_SERVER);
-    await $(".mon-dashboard-name").waitForExist({ timeout: 30000 });
+    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
+    await previousServerPage(WAIT);
     expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(FIXTURE_SERVER);
     // The check was made past the app's store: its card comes with the page's refresh. A
     // closed card renders no body, so every card is opened on the way.

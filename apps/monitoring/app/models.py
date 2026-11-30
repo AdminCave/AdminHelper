@@ -208,6 +208,11 @@ class MonitorState(Base):
     # then not send its recovery either.
     hub_status = Column(String, nullable=True)
     hub_sent_at = Column(DateTime, nullable=True)
+    # The metrics and attributes of the check's objects at its last result, JSON keyed by
+    # object key (R-1560). Next to the state, which every result writes anyway, so the
+    # object rows stay written on change only (ADR 0004 §5); /objects reads it, /status
+    # does not.
+    object_values = Column(Text, nullable=True)
 
     def to_dict(self) -> dict:
         # Unreadable details must not take the whole answer down; the stored text stays.

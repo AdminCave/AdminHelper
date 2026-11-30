@@ -13,10 +13,12 @@ import json
 from datetime import datetime
 
 import pytest
+from fastapi import Response
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import update
 
 from app import builtin_templates
+from app.core.time import utcnow_naive
 from app.exception_scope import check_runs
 from app.models import (
     MonitorAgentKey,
@@ -25,11 +27,14 @@ from app.models import (
     MonitorCheck,
     MonitorException,
     MonitorHostFacts,
+    MonitorObjectState,
     MonitorState,
+    MonitorStatusChange,
     MonitorTemplate,
     MonitorTemplateAssignment,
     MonitorTemplateTagAssignment,
 )
+from app.routers import objects as objects_router
 from app.routers import templates as templates_router
 from app.routers.maintenance import as_maintenance
 
@@ -96,6 +101,8 @@ def _ref_name(schema: dict) -> str:
         ("/templates/{template_id}/assign/{server_id}/restore", "post", "RestoreOut"),
         ("/templates/{template_id}/assign-tag", "post", "TagAssignmentOut"),
         ("/templates/tag-sync", "post", "TagSyncOut"),
+        ("/objects", "get", "MonitorObjectOut"),
+        ("/objects/history", "get", "ObjectHistoryOut"),
     ],
 )
 def test_routes_declare_their_response_model(path, method, model):
@@ -828,3 +835,116 @@ class TestTemplateLinkShape:
             row = db.query(MonitorTemplateTagAssignment).filter_by(template_id=tid).one()
             assert r.json() == jsonable_encoder(row.to_dict())
         assert r.json()["tag"] == "web"
+
+
+class TestObjectShape:
+    def test_objects_and_history_equal_the_producer(self, client_db):
+        # srv-1/disk/sda: every nullable column set, an exception over its check, a full and a
+        # sparse metric and an attribute; srv-1/disk/sdb: gone, without values; the check of
+        # dns/example.org has no server and no state row.
+        client, factory = client_db
+        at = datetime(2026, 11, 19, 12, 0, 0)
+        with factory() as db:
+            db.add(MonitorCheck(id="c1", server_id="srv-1", name="c1", check_type="smart_health"))
+            db.add(MonitorCheck(id="c2", server_id=None, name="c2", check_type="dns"))
+            db.flush()
+            full = {"key": "used", "value": 91.5, "unit": "%", "warn": 80, "crit": 90.5}
+            full.update(below=False, status="critical")
+            values = {"metrics": [full, {"key": "state", "value": "idle"}]}
+            values["attributes"] = [{"key": "model", "value": "WDC WD40"}]
+            db.add(
+                MonitorState(
+                    check_id="c1",
+                    status="critical",
+                    since=at,
+                    last_check=at,
+                    object_values=json.dumps({"srv-1/disk/sda": values}),
+                )
+            )
+            for key, kind, name, gone in (
+                ("srv-1/disk/sda", "disk", "sda", None),
+                ("srv-1/disk/sdb", "disk", "sdb", at),
+            ):
+                db.add(
+                    MonitorObjectState(
+                        check_id="c1",
+                        object_key=key,
+                        kind=kind,
+                        name=name,
+                        status="critical",
+                        reason="hot",
+                        since=at,
+                        bad_since=at,
+                        fail_count=1,
+                        stable=False,
+                        gone_at=gone,
+                    )
+                )
+            db.add(
+                MonitorObjectState(
+                    check_id="c2",
+                    object_key="dns/example.org",
+                    kind="dns",
+                    name="example.org",
+                    status="ok",
+                    reason="",
+                    since=at,
+                    fail_count=0,
+                    stable=True,
+                )
+            )
+            db.add(
+                MonitorException(
+                    id="e-c1",
+                    scope_kind="check",
+                    check_id="c1",
+                    effect="no_notify",
+                    duration_kind="permanent",
+                    reason="swap",
+                    origin="api",
+                )
+            )
+            db.add(
+                MonitorStatusChange(
+                    check_id="c1",
+                    object_key="srv-1/disk/sda",
+                    old_status="ok",
+                    new_status="critical",
+                    at=utcnow_naive(),
+                    origin="state",
+                )
+            )
+            db.commit()
+
+        r = client.get("/objects", params={"include_gone": "true"})
+        assert r.status_code == 200, r.text
+        with factory() as db:
+            want = jsonable_encoder(
+                objects_router.list_objects(
+                    Response(),
+                    server_id=None,
+                    check_id=None,
+                    kind=None,
+                    include_gone=True,
+                    limit=None,
+                    offset=0,
+                    db=db,
+                )
+            )
+        assert r.json() == want
+        sda = next(entry for entry in want if entry["key"] == "srv-1/disk/sda")
+        assert sda["exception"] is not None and sda["metrics"][0] == full
+        assert sda["metrics"][1]["unit"] is None and sda["attributes"]
+        assert {entry["key"] for entry in want} == {
+            "srv-1/disk/sda",
+            "srv-1/disk/sdb",
+            "dns/example.org",
+        }
+
+        params = {"check_id": "c1", "key": "srv-1/disk/sda"}
+        r = client.get("/objects/history", params=params)
+        assert r.status_code == 200, r.text
+        with factory() as db:
+            want = jsonable_encoder(objects_router.object_history(**params, days=30, db=db))
+        assert r.json() == want
+        assert len(want) == 1

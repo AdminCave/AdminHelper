@@ -229,6 +229,21 @@ def _epoch(value: datetime) -> int:
     return int(value.replace(tzinfo=UTC).timestamp())
 
 
+def repeated_alert_row(change: MonitorStatusChange, last_seen: dict[tuple, datetime]) -> bool:
+    """Whether a row of the status change log, walked newest first, repeats a change
+    walked before it. Only the alert-log rows repeat one change (a row per notified rule);
+    a state row is a transition of its own, even a minute after the same one. last_seen
+    belongs to one walk."""
+    if change.origin != "alert_log":
+        return False
+    key = (change.check_id, change.old_status, change.new_status)
+    seen = last_seen.get(key)
+    if seen is not None and seen - change.at < _SAME_EVENT:
+        return True
+    last_seen[key] = change.at
+    return False
+
+
 def server_events(db: Session, server_id: str, start: int, end: int) -> list[dict]:
     """Status changes of the server's checks from the status change log in start..end,
     newest first, at most EVENT_LIMIT. A first result that is fine (pending -> ok/info) is
@@ -251,14 +266,8 @@ def server_events(db: Session, server_id: str, start: int, end: int) -> list[dic
     events: list[dict] = []
     last_seen: dict[tuple, datetime] = {}
     for change, check_name in rows:
-        # Only the alert-log rows repeat one change (a row per notified rule); a state row
-        # is a transition of its own, even a minute after the same one.
-        if change.origin == "alert_log":
-            key = (change.check_id, change.old_status, change.new_status)
-            seen = last_seen.get(key)
-            if seen is not None and seen - change.at < _SAME_EVENT:
-                continue
-            last_seen[key] = change.at
+        if repeated_alert_row(change, last_seen):
+            continue
         events.append(
             {
                 "at": _epoch(change.at),

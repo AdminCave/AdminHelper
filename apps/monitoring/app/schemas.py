@@ -527,6 +527,33 @@ class ObjectExceptionOut(BaseModel):
     unstable: bool | None
 
 
+class ObjectMetricOut(BaseModel):
+    """A metric the last result of the object's check named for it (R-1560): shown, not
+    rated; status is what the checker rated it, if it did. below: warn and crit are lower
+    bounds."""
+
+    key: str
+    value: int | float | str
+    unit: str | None
+    warn: int | float | None
+    crit: int | float | None
+    below: bool | None
+    status: str | None
+
+
+class ObjectAttributeOut(BaseModel):
+    key: str
+    value: str
+
+
+class ObjectHistoryOut(BaseModel):
+    """A status change of an object, from the status log (R-1560)."""
+
+    at: str
+    oldStatus: str
+    newStatus: str
+
+
 class MonitorObjectOut(BaseModel):
     checkId: str
     checkName: str
@@ -543,6 +570,9 @@ class MonitorObjectOut(BaseModel):
     goneAt: str | None
     lastCheck: str | None
     exception: ObjectExceptionOut | None
+    # Of the last result; empty without values and while a skip keeps the check from running.
+    metrics: list[ObjectMetricOut]
+    attributes: list[ObjectAttributeOut]
 
 
 class MonitorCheckOut(BaseModel):

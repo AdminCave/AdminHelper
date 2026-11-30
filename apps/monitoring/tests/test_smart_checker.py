@@ -9,6 +9,7 @@ critical, the smartctl exit-code bit flags map to the right severity, the
 temperature threshold depends on the disk kind, and an ignored device is
 skipped. (ATA/SATA disks only, to stay clear of the NVMe-spare specifics.)"""
 
+import json
 import math
 from datetime import UTC, datetime, timedelta
 
@@ -505,7 +506,7 @@ def test_the_ignore_list_compares_the_full_device():
     # The ignored disk is named excluded under its capped path, and the result is complete.
     reason = "Excluded by setting ignore_devices"
     excluded = _object(_LONG_SHOWN, f"{_LONG_SHOWN} (X)", NOT_COLLECTED, reason, stable=False)
-    assert objects == {"complete": True, "items": [{**excluded, "excluded": "ignore_devices"}]}
+    assert _objects({"_objects": objects}) == (True, [{**excluded, "excluded": "ignore_devices"}])
 
 
 @pytest.mark.parametrize(
@@ -652,10 +653,13 @@ def test_a_disk_last_read_without_a_verdict_stays_not_readable_asleep():
 
 
 def _objects(metrics: dict) -> tuple[bool, list[dict]]:
-    """complete and the items of the object block; app.objects must take each item."""
+    """complete and the items of the object block without their metrics and attributes (the
+    values are pinned below, _values); app.objects must take each item."""
     block = metrics["_objects"]
     assert len(read_objects(block, "srv-1")[1]) == len(block["items"]), block
-    return block["complete"], block["items"]
+    values = ("metrics", "attributes")
+    items = [{k: v for k, v in item.items() if k not in values} for item in block["items"]]
+    return block["complete"], items
 
 
 def _object(ident, name, status, reason, stable=True):
@@ -815,3 +819,210 @@ def test_a_disk_an_exception_excludes_asleep_is_no_object_and_the_result_incompl
     _, _, metrics = CHECKER.evaluate({NO_RATING: [("/dev/sd*", "exc-1")]}, report)
     complete, items = _objects(metrics)
     assert (complete, [item["id"] for item in items]) == (False, ["/dev/nvme0"])
+
+
+# --- the values of each disk (R-1560): shown as reported, with the thresholds rated ---
+
+
+def _encoded(item: dict) -> str:
+    return json.dumps([item.get("metrics", []), item.get("attributes", [])], sort_keys=True)
+
+
+def _values(metrics: dict) -> dict[str, tuple[list[dict], list[dict]]]:
+    """The metrics and attributes of each disk object by its id; app.objects must take them
+    as they are."""
+    block = metrics["_objects"]
+    taken = read_objects(block, "srv-1")[1].values()
+    assert sorted(map(_encoded, block["items"])) == sorted(map(_encoded, taken)), block
+    return {i["id"]: (i.get("metrics", []), i.get("attributes", [])) for i in block["items"]}
+
+
+def _metric(key, value, unit=None, **rest):
+    metric = {"key": key, "value": value, **rest}
+    if unit:
+        metric["unit"] = unit
+    return metric
+
+
+def _rated(key, value, unit, warn, crit, status="ok"):
+    return _metric(key, value, unit, warn=warn, crit=crit, status=status)
+
+
+def _named(device, model="X", serial=None):
+    attributes = [{"key": "model", "value": model}]
+    if serial:
+        attributes.append({"key": "serial", "value": serial})
+    return attributes + [{"key": "device", "value": device}]
+
+
+# What the agent sends for every disk (smart.go): each number, of both protocols.
+_ATA_FIELDS = {
+    "power_on_hours": 21000,
+    "reallocated_sectors": 3,
+    "pending_sectors": 0,
+    "available_spare_pct": 0,
+    "percentage_used": 0,
+}
+_NVME_FIELDS = {
+    "power_on_hours": 9000,
+    "reallocated_sectors": 0,
+    "pending_sectors": 0,
+    "available_spare_pct": 100,
+    "percentage_used": 92,
+}
+
+
+@pytest.mark.parametrize(
+    ("disk", "shown"),
+    [
+        pytest.param(
+            _disk(serial="S1", **_ATA_FIELDS),
+            [
+                _rated("temp", 30, "°C", 55, 60),
+                _rated("realloc", 3, None, 1, 10, "warning"),
+                _rated("pending", 0, None, 1, 5),
+                _metric("hours", 21000, "h"),
+            ],
+            id="hdd",
+        ),
+        pytest.param(
+            _disk(serial="S1", kind="SATA-SSD", temp_c=65, **_ATA_FIELDS),
+            [
+                _rated("temp", 65, "°C", 60, 70, "warning"),
+                _rated("realloc", 3, None, 1, 10, "warning"),
+                _rated("pending", 0, None, 1, 5),
+                _metric("hours", 21000, "h"),
+            ],
+            id="sata-ssd",
+        ),
+        # No sectors on NVMe, no wear on ATA: the agent sends them as 0 (smart.go).
+        pytest.param(
+            _nvme(serial="S1", **_NVME_FIELDS),
+            [
+                _rated("temp", 40, "°C", 65, 75),
+                _rated("wear", 92, "%", 90, 100, "warning"),
+                _metric("hours", 9000, "h"),
+            ],
+            id="nvme",
+        ),
+        # Without a verdict the values were still read, and rated.
+        pytest.param(
+            _disk(serial="S1", smart_passed=None, **_ATA_FIELDS),
+            [
+                _rated("temp", 30, "°C", 55, 60),
+                _rated("realloc", 3, None, 1, 10, "warning"),
+                _rated("pending", 0, None, 1, 5),
+                _metric("hours", 21000, "h"),
+            ],
+            id="no-verdict",
+        ),
+        # Any other protocol is rated by the common checks only: its temperature.
+        pytest.param(
+            _disk(serial="S1", protocol="SCSI", kind="", **_ATA_FIELDS),
+            [_rated("temp", 30, "°C", 55, 60), _metric("hours", 21000, "h")],
+            id="other-protocol",
+        ),
+    ],
+)
+def test_each_disk_carries_its_metrics_with_the_thresholds_it_was_rated_against(disk, shown):
+    _, _, metrics = CHECKER.evaluate({}, _report(disk))
+    model = disk["model"]
+    assert _values(metrics) == {f"{model}/S1": (shown, _named(disk["device"], model, "S1"))}
+
+
+def test_the_thresholds_are_the_ones_set_in_the_check():
+    config = {
+        "reallocated_warn": 5,
+        "reallocated_crit": 8,
+        "pending_warn": 2,
+        "pending_crit": 3,
+        "nvme_used_warn": 50,
+        "nvme_used_crit": 60,
+        "temp_hdd_warn": 25,
+        "temp_hdd_crit": 28,
+        "temp_nvme_warn": 30,
+        "temp_nvme_crit": 45,
+    }
+    report = _report(
+        _disk(serial="S1", **{**_ATA_FIELDS, "reallocated_sectors": 8, "pending_sectors": 2}),
+        _nvme(serial="S2", **_NVME_FIELDS),
+    )
+    status, _, metrics = CHECKER.evaluate(config, report)
+    assert status == "critical"
+    assert {key: shown for key, (shown, _) in _values(metrics).items()} == {
+        "X/S1": [
+            _rated("temp", 30, "°C", 25, 28, "critical"),
+            _rated("realloc", 8, None, 5, 8, "critical"),
+            _rated("pending", 2, None, 2, 3, "warning"),
+            _metric("hours", 21000, "h"),
+        ],
+        "N/S2": [
+            _rated("temp", 40, "°C", 30, 45, "warning"),
+            _rated("wear", 92, "%", 50, 60, "critical"),
+            _metric("hours", 9000, "h"),
+        ],
+    }
+
+
+@pytest.mark.parametrize(
+    ("temp", "status"),
+    [
+        pytest.param(54.9, "ok", id="below"),
+        pytest.param(55.5, "warning", id="warn"),
+        pytest.param(60, "critical", id="crit"),
+    ],
+)
+def test_the_temperature_shows_as_reported_at_the_level_it_was_rated(temp, status):
+    # The rating reads it as a whole number; the level shown is the same.
+    disk_status, _, metrics = CHECKER.evaluate({}, _report(_disk(serial="S1", temp_c=temp)))
+    assert _values(metrics)["X/S1"][0] == [_rated("temp", temp, "°C", 55, 60, status)]
+    assert disk_status == status
+
+
+def test_a_value_the_agent_does_not_report_is_no_metric():
+    # A temperature or power-on time of 0 is one smartctl did not give; a number of the
+    # wrong type counts as missing (R-0517); without model and serial the device names it.
+    report = _report(
+        _disk(serial="S1", temp_c=0, power_on_hours=0, reallocated_sectors=0),
+        _disk(device="/dev/sdb", serial="S2", temp_c="40", pending_sectors=True),
+        _nvme(model=None, temp_c=None, percentage_used="9", power_on_hours=math.inf),
+    )
+    _, _, metrics = CHECKER.evaluate({}, report)
+    assert _values(metrics) == {
+        "X/S1": ([_rated("realloc", 0, None, 1, 10)], _named("/dev/sda", "X", "S1")),
+        "X/S2": ([], _named("/dev/sdb", "X", "S2")),
+        "/dev/nvme0": ([], [{"key": "device", "value": "/dev/nvme0"}]),
+    }
+
+
+@pytest.mark.parametrize(
+    "exclusion",
+    [
+        pytest.param({"ignore_devices": ["/dev/sda"]}, id="setting"),
+        pytest.param({NO_RATING: [("/dev/sda", "exc-1")]}, id="exception"),
+    ],
+)
+def test_an_excluded_disk_shows_its_values_without_thresholds(exclusion):
+    report = _report(
+        _disk(serial="S1", temp_c=70, **_ATA_FIELDS),
+        _disk(device="/dev/sdb", serial="S2", temp_c=70, **_ATA_FIELDS),
+    )
+    _, _, metrics = CHECKER.evaluate(exclusion, report)
+    values = _values(metrics)
+    assert values["X/S1"] == (
+        [
+            _metric("temp", 70, "°C"),
+            _metric("realloc", 3),
+            _metric("pending", 0),
+            _metric("hours", 21000, "h"),
+        ],
+        _named("/dev/sda", "X", "S1"),
+    )
+    assert values["X/S2"][0][0] == _rated("temp", 70, "°C", 55, 60, "critical")
+
+
+def test_a_sleeping_disk_shows_no_values():
+    # Asleep it sent none: the object it keeps from its last read shows those.
+    report = _report(_asleep(), _disk(device="/dev/sdb", serial="S2"))
+    _, _, metrics = CHECKER.evaluate({}, report)
+    assert _values(metrics)["/dev/sda"] == ([], [])

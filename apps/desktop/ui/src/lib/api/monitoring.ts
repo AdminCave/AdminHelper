@@ -26,8 +26,11 @@ import type {
   MonitorAdoptAllResult,
   MonitorAdoptResult,
   MonitorCatalog,
+  MonitorCheckRules,
   MonitorDiscovery,
   MonitorFinding,
+  MonitorObject,
+  MonitorObjectHistoryEvent,
   MonitoringStatusSummary,
   MonitorServerCosts,
   MonitorServiceInventory,
@@ -37,6 +40,10 @@ import type {
   TemplateAssignment,
   TemplateSuggestion,
 } from '$lib/api/types';
+
+// GET /objects answers at most 1000 per page; ten pages bound the load of one server.
+export const OBJECT_PAGE = 1000;
+export const OBJECT_PAGES_MAX = 10;
 
 export const monitoringApi = {
   // ── Reads ────────────────────────────────────────────────────────────────
@@ -61,6 +68,43 @@ export const monitoringApi = {
       session,
       'GET',
       `/api/monitoring/checks/${encodeURIComponent(checkId)}/metrics?period=${period}`,
+    );
+  },
+
+  /** The objects of a server, worst first: page by page until one comes back short, at most
+   *  OBJECT_PAGES_MAX pages. */
+  async fetchObjects(session: AuthSession, serverId: string): Promise<MonitorObject[]> {
+    const objects: MonitorObject[] = [];
+    for (let page = 0; page < OBJECT_PAGES_MAX; page++) {
+      const batch = await apiRequest<MonitorObject[]>(
+        session,
+        'GET',
+        `/api/monitoring/objects?server_id=${encodeURIComponent(serverId)}` +
+          `&limit=${OBJECT_PAGE}&offset=${page * OBJECT_PAGE}`,
+      );
+      objects.push(...batch);
+      if (batch.length < OBJECT_PAGE) break;
+    }
+    return objects;
+  },
+  fetchObjectHistory(
+    session: AuthSession,
+    checkId: string,
+    key: string,
+    days = 30,
+  ): Promise<MonitorObjectHistoryEvent[]> {
+    return apiRequest<MonitorObjectHistoryEvent[]>(
+      session,
+      'GET',
+      `/api/monitoring/objects/history?check_id=${encodeURIComponent(checkId)}` +
+        `&key=${encodeURIComponent(key)}&days=${days}`,
+    );
+  },
+  fetchCheckRules(session: AuthSession, checkId: string): Promise<MonitorCheckRules> {
+    return apiRequest<MonitorCheckRules>(
+      session,
+      'GET',
+      `/api/monitoring/checks/${encodeURIComponent(checkId)}/rules`,
     );
   },
 

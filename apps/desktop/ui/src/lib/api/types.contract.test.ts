@@ -398,6 +398,49 @@ const MAPPINGS: Mapping[] = [
     schema: 'AdoptAllOut',
     direction: 'response',
   },
+  // The objects of the checks (R-1559, R-1560).
+  {
+    ts: 'MonitorObject',
+    snapshot: 'monitoring',
+    schema: 'MonitorObjectOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorObjectMetric',
+    snapshot: 'monitoring',
+    schema: 'ObjectMetricOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorObjectAttribute',
+    snapshot: 'monitoring',
+    schema: 'ObjectAttributeOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorObjectException',
+    snapshot: 'monitoring',
+    schema: 'ObjectExceptionOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorObjectHistoryEvent',
+    snapshot: 'monitoring',
+    schema: 'ObjectHistoryOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorCheckRules',
+    snapshot: 'monitoring',
+    schema: 'CheckRulesOut',
+    direction: 'response',
+  },
+  {
+    ts: 'MonitorRuleConflict',
+    snapshot: 'monitoring',
+    schema: 'RuleConflict',
+    direction: 'response',
+  },
 ];
 
 // Interfaces of types.ts that describe no schema of their own.
@@ -424,6 +467,8 @@ const EXEMPT: Record<string, string> = {
   MonitorHttpDetails: 'free form state.details of the http checker',
   MonitorServiceEntry: "one entry of the free form services list, the agent's fields as sent",
   MonitorCertDetails: 'the certificate inside the free form state.details of the http checker',
+  MonitorCheckRule: 'one free form catalog rule of GET /checks/{id}/rules (catalog.model.Rule)',
+  MonitorRuleOverride: 'one free form override of GET /checks/{id}/rules, by rule key',
 };
 
 // ── TypeScript side ─────────────────────────────────────────────────────
@@ -657,7 +702,7 @@ const names = (m: Mapping) => (Array.isArray(m.schema) ? m.schema : [m.schema]);
 describe('types.ts vs. the OpenAPI snapshots', () => {
   it('maps every interface, and every mapping names what exists', () => {
     // Pinned at the real number: a mapping quietly dropped is a failure, not a smaller green.
-    expect(MAPPINGS.length).toBe(75);
+    expect(MAPPINGS.length).toBe(82);
     expect(MAPPINGS.filter((m) => !INTERFACES.has(m.ts)).map((m) => m.ts)).toEqual([]);
     expect(MAPPINGS.flatMap((m) => names(m).filter((n) => !SCHEMAS[m.snapshot][n]))).toEqual([]);
     const classified = new Set([...MAPPINGS.map((m) => m.ts), ...Object.keys(EXEMPT)]);

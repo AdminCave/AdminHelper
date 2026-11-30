@@ -9,7 +9,7 @@ import type { AlertRuleInput, MonitorCheckInput, MonitoringTemplateInput } from 
 vi.mock('$lib/bridge', () => ({ apiProxy: vi.fn(async () => ({})) }));
 
 import * as bridge from '$lib/bridge';
-import { monitoringApi } from './monitoring';
+import { monitoringApi, OBJECT_PAGE, OBJECT_PAGES_MAX } from './monitoring';
 
 const session: AuthSession = {
   serverUrl: 'https://srv',
@@ -337,6 +337,28 @@ const cases: [string, () => Promise<unknown>, string, string, string | undefined
     '/api/monitoring/templates/t1/assign-tag/web%20srv',
     undefined,
   ],
+  [
+    'fetchObjectHistory',
+    // A mount's key is its path: every reserved character goes into the query encoded.
+    () => monitoringApi.fetchObjectHistory(session, 'c/1', '/mnt/a b&c=d#e', 7),
+    'GET',
+    '/api/monitoring/objects/history?check_id=c%2F1&key=%2Fmnt%2Fa%20b%26c%3Dd%23e&days=7',
+    undefined,
+  ],
+  [
+    'fetchObjectHistory default days',
+    () => monitoringApi.fetchObjectHistory(session, 'c1', 'cpu'),
+    'GET',
+    '/api/monitoring/objects/history?check_id=c1&key=cpu&days=30',
+    undefined,
+  ],
+  [
+    'fetchCheckRules',
+    () => monitoringApi.fetchCheckRules(session, 'c/1'),
+    'GET',
+    '/api/monitoring/checks/c%2F1/rules',
+    undefined,
+  ],
 ];
 
 describe('monitoringApi', () => {
@@ -345,6 +367,56 @@ describe('monitoringApi', () => {
   it.each(cases)('%s', async (_label, invoke, method, path, body) => {
     await invoke();
     expect(proxy).toHaveBeenCalledWith(method, path, body);
+  });
+
+  describe('fetchObjects', () => {
+    const page = (n: number, offset = 0) =>
+      Array.from({ length: n }, (_, i) => ({ key: `k${offset + i}` }));
+    const path = (offset: number) =>
+      `/api/monitoring/objects?server_id=s%2F1&limit=${OBJECT_PAGE}&offset=${offset}`;
+
+    it('stops at the first short page and joins the pages in order', async () => {
+      proxy.mockResolvedValueOnce(page(OBJECT_PAGE)).mockResolvedValueOnce(page(3, OBJECT_PAGE));
+      const objects = await monitoringApi.fetchObjects(session, 's/1');
+      expect(proxy.mock.calls).toEqual([
+        ['GET', path(0), undefined],
+        ['GET', path(OBJECT_PAGE), undefined],
+      ]);
+      expect(objects.map((o) => o.key)).toEqual(page(OBJECT_PAGE + 3).map((o) => o.key));
+    });
+
+    it('an empty first page is one request', async () => {
+      proxy.mockResolvedValueOnce([]);
+      expect(await monitoringApi.fetchObjects(session, 's/1')).toEqual([]);
+      expect(proxy.mock.calls).toEqual([['GET', path(0), undefined]]);
+    });
+
+    it('a full last page asks for the next one', async () => {
+      proxy.mockResolvedValueOnce(page(OBJECT_PAGE)).mockResolvedValueOnce([]);
+      expect(await monitoringApi.fetchObjects(session, 's/1')).toHaveLength(OBJECT_PAGE);
+      expect(proxy).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads at most OBJECT_PAGES_MAX pages', async () => {
+      proxy.mockImplementation(async () => page(OBJECT_PAGE));
+      try {
+        const objects = await monitoringApi.fetchObjects(session, 's/1');
+        expect(proxy).toHaveBeenCalledTimes(OBJECT_PAGES_MAX);
+        expect(proxy.mock.calls.at(-1)).toEqual([
+          'GET',
+          path((OBJECT_PAGES_MAX - 1) * OBJECT_PAGE),
+          undefined,
+        ]);
+        expect(objects).toHaveLength(OBJECT_PAGES_MAX * OBJECT_PAGE);
+      } finally {
+        proxy.mockImplementation(async () => ({}));
+      }
+    });
+
+    it('a failing page fails the load', async () => {
+      proxy.mockResolvedValueOnce(page(OBJECT_PAGE)).mockRejectedValueOnce(new Error('HTTP 502'));
+      await expect(monitoringApi.fetchObjects(session, 's/1')).rejects.toThrow('HTTP 502');
+    });
   });
 
   it('assignTemplate → POST with snake_case body', async () => {

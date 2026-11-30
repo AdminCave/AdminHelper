@@ -232,9 +232,83 @@ def _asleep_detail(device: str, prev: dict | None) -> tuple[str, list[str], list
     return category, crit, warn, detail
 
 
-def _disk_object(disk: dict, device: str, category: str, problems: list[str]) -> dict:
+def _level(value: float, warn: float, crit: float) -> str:
+    """The level of a measure the checker rates upward, as _check_common, _check_ata and
+    _check_nvme compare it."""
+    if value >= crit:
+        return "critical"
+    return "warning" if value >= warn else "ok"
+
+
+def _disk_metrics_shown(disk: dict, rating: tuple[dict, dict] | None) -> list[dict]:
+    """The metrics of a read disk (R-1560) with the thresholds it was rated against and their
+    level; without a rating (an excluded disk) the values alone. The agent sends every number
+    of either protocol (smart.go): an ATA disk shows its sectors, an NVMe disk its wear, and a
+    temperature or a power-on time of 0 is one smartctl did not report."""
+    protocol = disk.get("protocol", "ATA")
+    kind = entry_text(disk, "kind", "") or ("NVMe" if protocol == "NVMe" else "HDD")
+    thresholds, temp_thresholds = rating or ({}, {})
+    temp_bounds = temp_thresholds.get(kind, temp_thresholds.get("HDD"))
+    # (key, field, unit, (warn, crit) or None, shown only above 0)
+    shown: list[tuple[str, str, str | None, tuple | None, bool]] = [
+        ("temp", "temp_c", "°C", temp_bounds, True)
+    ]
+    if protocol == "ATA":
+        shown += [
+            ("realloc", "reallocated_sectors", None, _bounds(thresholds, "reallocated"), False),
+            ("pending", "pending_sectors", None, _bounds(thresholds, "pending"), False),
+        ]
+    elif protocol == "NVMe":
+        shown.append(("wear", "percentage_used", "%", _bounds(thresholds, "nvme_used"), False))
+    shown.append(("hours", "power_on_hours", "h", None, True))
+
+    metrics = []
+    for key, field, unit, bounds, positive in shown:
+        value = agent_number(disk.get(field))
+        if value is None or (positive and value <= 0):
+            continue
+        metric: dict = {"key": key, "value": value}
+        if unit:
+            metric["unit"] = unit
+        if rating is not None and bounds is not None:
+            warn, crit = bounds
+            # _check_common rates the temperature as a whole number.
+            rated = int(value) if key == "temp" else value
+            metric.update(warn=warn, crit=crit, status=_level(rated, warn, crit))
+        metrics.append(metric)
+    return metrics
+
+
+def _bounds(thresholds: dict, name: str) -> tuple | None:
+    if not thresholds:
+        return None
+    return thresholds[f"{name}_warn"], thresholds[f"{name}_crit"]
+
+
+def _disk_attributes(disk: dict, shown_device: str) -> list[dict]:
+    """Model, serial and device of a disk, as far as the agent reports them; it sends no
+    capacity."""
+    attributes = []
+    for key, value in (
+        ("model", cap_agent_text(disk.get("model"))),
+        ("serial", cap_agent_text(disk.get("serial"))),
+        ("device", shown_device),
+    ):
+        if value:
+            attributes.append({"key": key, "value": value})
+    return attributes
+
+
+def _disk_object(
+    disk: dict,
+    device: str,
+    category: str,
+    problems: list[str],
+    rating: tuple[dict, dict] | None = None,
+) -> dict:
     """The object of a disk that was read (R-1559): keyed by its WWN, else by model and
-    serial; by the device path, which a reboot may change, only without them."""
+    serial; by the device path, which a reboot may change, only without them. rating, the
+    thresholds the disk was rated against, None for an excluded disk."""
     shown = cap_agent_text(device) or "?"
     model = cap_agent_text(disk.get("model"))
     serial = cap_agent_text(disk.get("serial"))
@@ -253,6 +327,8 @@ def _disk_object(disk: dict, device: str, category: str, problems: list[str]) ->
         "status": category,
         "reason": reason,
         "stable": stable,
+        "metrics": _disk_metrics_shown(disk, rating),
+        "attributes": _disk_attributes(disk, shown),
     }
 
 
@@ -345,7 +421,8 @@ class SmartHealthChecker:
                     disk, device, thresholds, temp_thresholds
                 )
                 detail["read_at"] = read_at
-                objects.append(_disk_object(disk, device, category, crit + warn))
+                rating = (thresholds, temp_thresholds)
+                objects.append(_disk_object(disk, device, category, crit + warn, rating))
             critical_problems.extend(crit)
             warning_problems.extend(warn)
             # A sleeping disk last read without a verdict stays not readable; one never read has
