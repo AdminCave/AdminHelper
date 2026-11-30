@@ -127,6 +127,14 @@ cat > "$BIN/getent" <<'EOF'
 "$AH_TEST_REAL_GREP" -E "^[^:]*:[^:]*:$2:" "$STUB_PASSWD" || exit 2
 EOF
 chmod +x "$BIN/getent"
+# gosu stand-in for the backups/pg pass: the image's gosu drops to the dump user; here the
+# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command.
+cat > "$BIN/gosu" <<'EOF'
+#!/usr/bin/env bash
+[ -z "${AH_TEST_GOSU_LOG:-}" ] || printf '%s\n' "$*" >> "$AH_TEST_GOSU_LOG"
+shift; exec "$@"
+EOF
+chmod +x "$BIN/gosu"
 export PATH="$BIN:$PATH" STUB_ADMIN_STDIN="$WORK/admin.stdin"
 
 # install.sh copy pinned to the test key, used as the runner.
@@ -855,7 +863,7 @@ blk_i=$(blk "$REAL_INSTALL"); blk_u=$(blk "$REPO_ROOT/scripts/update.sh")
 # install.sh prepares backups/pg/ with the script of update.sh
 blk_d() { sed -n "/^PG_DIR_SH='set -eu$/,/{} +'$/p" "$1"; }
 blk_i=$(blk_d "$REAL_INSTALL"); blk_u=$(blk_d "$REPO_ROOT/scripts/update.sh")
-{ grep -q 'chown -h' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
+{ grep -q 'chown -h' <<<"$blk_u" && grep -q '^as_ids find ' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
   && ok "install.sh holds the backups/pg script of update.sh byte for byte" \
   || bad "the backups/pg script of install.sh differs from that of update.sh"
 blk_p() { sed -n '/^# >>> image pins/,/^# <<< image pins$/p' "$1"; }

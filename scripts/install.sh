@@ -266,25 +266,33 @@ die() { echo "FEHLER: $*" >&2; exit 1; }
 # pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
 # writes only to backups/pg/, which must exist for that uid first: compose would create it
 # as root, 0755, and the service could not write there. A throwaway container of the
-# postgres image makes it, so no root is needed here. It refuses a link or a file in its
-# place and follows no link; with "move" it also moves the dumps an older pg-backup left in
-# backups/ into it and makes every dump owner-only (R-1761).
+# postgres image makes it, so no root is needed here. A link in its place goes (its target
+# stays), a file there is refused; with "move" it also moves the dumps an older pg-backup
+# left in backups/ into it and makes every dump owner-only (R-1761). Inside backups/pg/,
+# which pg-backup writes, owner and modes change through no link: chown -h, and the
+# modes as the dump user, who can only change what it owns anyway (no lchmod on Linux).
 PG_BACKUP_IDS=70:70
 # shellcheck disable=SC2016 # expands in the container's sh
 PG_DIR_SH='set -eu
 b=$1 ids=$2 d=$1/pg
-if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+as_ids() { gosu "$ids" "$@"; }
+if [ -L "$d" ]; then
+    rm -f "$d"; echo "backups/pg was a link: replaced by a directory, its target untouched" >&2
+fi
+[ -e "$d" ] || mkdir "$d"
+if [ -L "$d" ] || [ ! -d "$d" ]; then
     echo "backups/pg is a link or no directory" >&2; exit 3
 fi
-mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
+chown -h "$ids" "$d"; as_ids chmod 0700 "$d"
 [ "$3" = move ] || exit 0
 for f in "$b"/*.dump; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
     t="$d/${f##*/}"
     [ -e "$t" ] || [ -L "$t" ] || mv -n -T "$f" "$t"
 done
-find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
-find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +'
+find "$b" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +
+as_ids find "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +'
 pg_dump_dir() {  # create | move
     local img
     img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
