@@ -1,5 +1,5 @@
 # ops-20 — Dump-Ordner, behaltene restore-Datei, Upgrade-Pfad-Test — Task-Ledger
-Status: aktiv · Branch: feature/ops-20 · Review: pro Task
+Status: bereit · Branch: feature/ops-20 · Review: pro Task
 Spec: docs/features/ops-20.md (Roadmap R-1876, R-1877, R-1878, R-1879)
 Heavy: linux-full — install/update, die Ebene all fährt upgrade-path (v0.47.0 → HEAD) auf der VM
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -30,8 +30,10 @@ Beweis: v0.47.0 `docker-compose.yml:446` `${FRPS_IMAGE:-ghcr.io/admincave/adminh
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Testwerkzeug)
 
-### T4 — Doku: Link an Stelle von backups/pg, Changelog (R-1877)  [ ]
+### T4 — Doku: Link an Stelle von backups/pg, Changelog (R-1877)  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-20.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @262182e2b 2026-11-30T16:40:43+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Ein Satz DE+EN im pg-backup-Absatz: ein Link an Stelle von `backups/pg` wird durch den Ordner ersetzt, das Ziel bleibt. Changelog-Fragment neutral, umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-20.md
