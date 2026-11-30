@@ -1088,6 +1088,86 @@ def test_docker_grants_package_and_oidc_writes_only_to_the_jobs_that_need_them()
     }
 
 
+# Stands in for cosign: each subcommand fails as often as <SUBCOMMAND>_FAILS says, with the
+# error GitHub's token endpoint gave on main@8f1d8a607 (R-1902), then succeeds. Logs each call.
+_COSIGN_STUB = """#!/bin/bash
+echo "cosign $1" >> "$STUB_LOG"
+count="$STUB_DIR/$1.count"
+n=$(( $(cat "$count" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$count"
+fails="${1^^}_FAILS"
+if [ "$n" -le "${!fails:-0}" ]; then
+  echo "Error: identity token request to provider github-actions failed with status 503" >&2
+  exit 1
+fi
+"""
+_SLEEP_STUB = '#!/bin/bash\necho "sleep $*" >> "$STUB_LOG"\n'
+
+
+def _run_sign_step(tmp_path: Path, sign_fails: int = 0, verify_fails: int = 0):
+    docker = yaml.safe_load(_CI.with_name("docker.yml").read_text(encoding="utf-8"))
+    (step,) = (
+        s for s in docker["jobs"]["build"]["steps"] if s.get("name") == "Sign the image (keyless)"
+    )
+    script, bin_dir, log = tmp_path / "step.sh", tmp_path / "bin", tmp_path / "calls.log"
+    script.write_text(step["run"].replace("${{ matrix.image }}", "monitoring"), encoding="utf-8")
+    bin_dir.mkdir()
+    for name, body in (("cosign", _COSIGN_STUB), ("sleep", _SLEEP_STUB)):
+        (bin_dir / name).write_text(body)
+        (bin_dir / name).chmod(0o755)
+    run = subprocess.run(
+        ["bash", "-e", str(script)],
+        env={
+            "PATH": f"{bin_dir}:/usr/bin:/bin",
+            "DIGEST": "sha256:" + "0" * 64,
+            "OWNER": "AdminCave",
+            "GITHUB_WORKFLOW_REF": "AdminCave/AdminHelper/.github/workflows/docker.yml@refs/heads/main",
+            "STUB_DIR": str(bin_dir),
+            "STUB_LOG": str(log),
+            "SIGN_FAILS": str(sign_fails),
+            "VERIFY_FAILS": str(verify_fails),
+        },
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    return run, log.read_text().splitlines() if log.exists() else []
+
+
+def test_the_signing_step_rides_out_one_refusal_of_the_token_endpoint(tmp_path):
+    # cosign retries its OIDC token request only on a transport error: one 503 of GitHub's token
+    # endpoint ended the step and left two images of main@8f1d8a607 unsigned (R-1902).
+    run, calls = _run_sign_step(tmp_path, sign_fails=1)
+    assert run.returncode == 0, (calls, run.stderr)
+    assert calls == ["cosign sign", "sleep 30", "cosign sign", "cosign verify"]
+    assert "cosign sign failed (attempt 1 of 4), retrying in 30 s" in run.stderr
+
+
+def test_a_failed_check_of_the_fresh_signature_is_retried_without_signing_again(tmp_path):
+    run, calls = _run_sign_step(tmp_path, verify_fails=1)
+    assert run.returncode == 0, (calls, run.stderr)
+    assert calls == ["cosign sign", "cosign verify", "sleep 30", "cosign verify"]
+
+
+@pytest.mark.parametrize(
+    ("fails", "calls_before"),
+    [({"sign_fails": 4}, []), ({"verify_fails": 4}, ["cosign sign"])],
+)
+def test_the_signing_step_fails_after_the_fourth_attempt(tmp_path, fails, calls_before):
+    run, calls = _run_sign_step(tmp_path, **fails)
+    assert run.returncode != 0, calls
+    command = "cosign sign" if "sign_fails" in fails else "cosign verify"
+    assert calls == calls_before + [
+        command,
+        "sleep 30",
+        command,
+        "sleep 60",
+        command,
+        "sleep 90",
+        command,
+    ]
+
+
 @pytest.mark.parametrize("name", ["audit.yml", "docker.yml", "release.yml"])
 def test_every_job_has_a_timeout_below_the_github_default(name):
     # Without one a hung step holds the runner for GitHub's 360 minutes (R-1799).

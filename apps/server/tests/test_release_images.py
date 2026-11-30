@@ -118,6 +118,8 @@ done
 echo '[{"critical": {}}]'
 """
 _GH_STUB = '#!/bin/sh\necho "gh $*" >> "$STUB_LOG"\necho "$STUB_LATEST"\n'
+# The sign step pauses between its attempts; sleep only logs, so a test never waits them out.
+_SLEEP_STUB = '#!/bin/sh\necho "sleep $*" >> "$STUB_LOG"\n'
 
 
 def _workflow(name: str) -> dict:
@@ -277,10 +279,15 @@ def _signer(tag: str) -> str:
 
 
 def _stubs(tmp_path: Path) -> str:
-    """docker, cosign and gh as stubs in front of the PATH."""
+    """docker, cosign, gh and sleep as stubs in front of the PATH."""
     stubs = tmp_path / "bin"
     stubs.mkdir()
-    for name, body in (("docker", _DOCKER_STUB), ("cosign", _COSIGN_STUB), ("gh", _GH_STUB)):
+    for name, body in (
+        ("docker", _DOCKER_STUB),
+        ("cosign", _COSIGN_STUB),
+        ("gh", _GH_STUB),
+        ("sleep", _SLEEP_STUB),
+    ):
         (stubs / name).write_text(body, encoding="utf-8")
         (stubs / name).chmod(0o755)
     return f"{stubs}:{os.environ['PATH']}"
@@ -325,7 +332,17 @@ def test_the_push_fails_when_its_signature_does_not_verify(tmp_path):
     result, calls = _sign(tmp_path, "server", STUB_UNSIGNED=f"{_REPO}/server")
     assert result.returncode != 0, result.stdout + result.stderr
     assert "no matching signatures" in result.stderr, result.stderr
-    assert [call.split()[1] for call in calls] == ["sign", "verify"], calls
+    # Every attempt checks the one signature; a failed check does not sign again.
+    assert [" ".join(call.split()[:2]) for call in calls] == [
+        "cosign sign",
+        "cosign verify",
+        "sleep 30",
+        "cosign verify",
+        "sleep 60",
+        "cosign verify",
+        "sleep 90",
+        "cosign verify",
+    ], calls
 
 
 def _latest(
