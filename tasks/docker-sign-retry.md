@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # docker-sign-retry — Task-Ledger
-Status: geplant · Branch: feature/docker-sign-retry · Review: am Ende
+Status: aktiv · Branch: feature/docker-sign-retry · Review: am Ende
 Spec: Roadmap R-1902
 Heavy: none — nur der Schritt „Sign the image (keyless)“ von `docker.yml`, kein Stack-, Gateway-, PKI- oder Install-Pfad; `docker.yml` läuft nicht auf einem PR, der Test fährt den Schritt mit einem cosign-Stub, den echten Beweis liefert der erste `main`-Lauf nach dem Merge
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
