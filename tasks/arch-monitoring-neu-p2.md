@@ -204,8 +204,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T14
 Abhängt von: T8
 
-### T10 — Desktop: die neue Server-Seite (R-1560)  [ ]
+### T10 — Desktop: die neue Server-Seite (R-1560)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @1842205e1 2026-11-30T13:27:04+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T10.verdict.json)
 Änderung:
 - `ServerObjectsPage` (SPDX), nach `views/ServerView.svelte` des Mockups:
   - Kopf mit Name, Identitätszeile aus den Server-Daten der heutigen Seite, Zustandsbalken und Abdeckung
@@ -361,3 +363,8 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
   Seite, bei `below` links. Die Zeile ist ein `<button>` (Tab, Enter, Leertaste); ein unbekannter Status sieht aus
   wie der, als der er rangiert. Die Objektart `mount` heißt „Mount“, weil „Dateisystem“ schon das Attribut `fstype`
   beschriftet.
+- T10 2026-11-30: Bis zum Host-Objekt aus P2e kommt die Identitätszeile aus den Server-Daten der Übersicht
+  (Hostname, wenn er vom Namen abweicht, und Plattform). Die Gruppe ohne Server (`__none`) hat keine Objekte: die
+  Seite wird für sie nicht gezeigt, das regelt T12. Gruppen sind native `<details>`; ihr Zustand und „Alle
+  aufklappen“ gelten für den Server, auf dem sie gesetzt wurden (`{#key}` beim Serverwechsel). Die Auswahl hält die
+  Seite, damit T11 die Schublade daran hängt; eine Kachel wählt wie eine Zeile.
