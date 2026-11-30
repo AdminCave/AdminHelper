@@ -311,18 +311,19 @@ def composed_config(
 ) -> object:
     """The config as the API shows it (R-1637): the list of the check type holds the
     entries of the config and those of the no_rating exceptions in force, sorted, since
-    the order of the exceptions says nothing. Without one the config keeps its form."""
+    the order of the exceptions says nothing. Without one the list keeps its order, but
+    reads as a list all the same, a CSV in the store too (R-1848)."""
     kind = KIND_OF_TYPE.get(check_type)
     if kind is None or not isinstance(config, dict):
         return config
+    key = OBJECT_KINDS[kind].list_key
     shown = [
         list_entry(kind, x.object_pattern)
         for x in exceptions
         if x.object_kind == kind and x.object_pattern
     ]
     if not shown:
-        return config
-    key = OBJECT_KINDS[kind].list_key
+        return {**config, key: list_entries(kind, config[key])} if key in config else config
     entries = list_entries(kind, config.get(key, []))
     for entry in shown:
         if entry not in entries:

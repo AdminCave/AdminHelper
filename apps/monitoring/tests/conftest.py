@@ -25,6 +25,8 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from ._helpers import drop_database
+
 os.environ.setdefault("DATA_DIR", os.path.join(tempfile.gettempdir(), "adminhelper-monitor-test"))
 # Disable the notification-hub push by default — these are pure-logic tests with
 # no server to reach; the hub-emit tests set the URL explicitly.
@@ -107,7 +109,7 @@ def _postgres_unit_engine():
     # worktree's own database, so a kept one would outlive every worktree.
     admin = create_engine(url, isolation_level="AUTOCOMMIT")
     with admin.connect() as conn:
-        conn.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        drop_database(conn, name)
     admin.dispose()
 
 

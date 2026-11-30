@@ -60,3 +60,5 @@
 2026-11-28 R-1792 bounded server id: POST /maintenance the `server_id/anyOf[subschema #1]/` request property's maxLength was set to `255`
 2026-11-28 R-1792 bounded server id: PUT /maintenance/{maintenance_id} the `server_id/anyOf[subschema #1]/` request property's maxLength was set to `255`
 2026-11-28 R-1792 bounded server id: POST /templates/{template_id}/assign the `server_id` request property's maxLength was set to `255`
+2026-11-30 R-1852 bounded host name: POST /templates/{template_id}/assign the `hostname` request property's maxLength was set to `255`
+2026-11-30 R-1852 bounded server name: POST /templates/{template_id}/assign the `server_name` request property's maxLength was set to `255`
