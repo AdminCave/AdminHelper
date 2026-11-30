@@ -331,10 +331,15 @@ cat > "$BIN/getent" <<'EOF'
 EOF
 chmod +x "$BIN/getent"
 # gosu stand-in for the backups/pg pass: the image's gosu drops to the dump user; here the
-# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command.
+# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command. The
+# dump user may not search backups/ (0700, not its own), so an absolute path fails here
+# as it does in the image.
 cat > "$BIN/gosu" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${AH_TEST_GOSU_LOG:-}" ] || printf '%s\n' "$*" >> "$AH_TEST_GOSU_LOG"
+for a in "${@:2}"; do
+    case $a in /*) echo "gosu stub: $a: Permission denied" >&2; exit 1 ;; esac
+done
 shift; exec "$@"
 EOF
 chmod +x "$BIN/gosu"
@@ -643,15 +648,16 @@ out=$(PATH="$WORK/chown7j:$PATH" run_update "$INST" 2>&1); rc=$?
   || bad "pg pass through links: rc=$rc log=$(tr '\n' ' ' < "$WORK/chown7j.log" 2>/dev/null) $(ls -A "$WORK/outside-7j")"
 # Inside backups/pg/, which pg-backup writes, the modes change as the dump user (gosu with
 # the ids of the call), never as root: no lchmod, so only that keeps a link from carrying
-# a mode change out of the directory (R-1876).
+# a mode change out of the directory (R-1876). It works inside the directory by relative
+# paths: it may not search backups/.
 INST="$WORK/inst7k"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups/pg"; : > "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump"
 chmod 644 "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump"
 out=$(AH_TEST_GOSU_LOG="$WORK/gosu7k.log" run_update "$INST" 2>&1); rc=$?
 ids="$(id -u):$(id -g)"
 { [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
-  && grep -qx "$ids chmod 0700 .*/pg" "$WORK/gosu7k.log" \
-  && grep -qx "$ids find .*/pg -maxdepth 1 -type f -name \\*.dump -exec chmod go= {} +" "$WORK/gosu7k.log"; } \
+  && grep -qx "$ids chmod 0700 \." "$WORK/gosu7k.log" \
+  && grep -qx "$ids find \. -maxdepth 1 -type f -name \\*.dump -exec chmod go= {} +" "$WORK/gosu7k.log"; } \
   && ok "the modes inside backups/pg/ change as the dump user, not as root" \
   || bad "pg modes as dump user: rc=$rc log=$(tr '\n' ' ' < "$WORK/gosu7k.log" 2>/dev/null)"
 # --redeploy prepares backups/pg/ as well: the way back the docs name for it.

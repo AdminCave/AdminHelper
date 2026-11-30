@@ -128,10 +128,15 @@ cat > "$BIN/getent" <<'EOF'
 EOF
 chmod +x "$BIN/getent"
 # gosu stand-in for the backups/pg pass: the image's gosu drops to the dump user; here the
-# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command.
+# command runs as this user, and AH_TEST_GOSU_LOG records the ids and the command. The
+# dump user may not search backups/ (0700, not its own), so an absolute path fails here
+# as it does in the image.
 cat > "$BIN/gosu" <<'EOF'
 #!/usr/bin/env bash
 [ -z "${AH_TEST_GOSU_LOG:-}" ] || printf '%s\n' "$*" >> "$AH_TEST_GOSU_LOG"
+for a in "${@:2}"; do
+    case $a in /*) echo "gosu stub: $a: Permission denied" >&2; exit 1 ;; esac
+done
 shift; exec "$@"
 EOF
 chmod +x "$BIN/gosu"

@@ -110,7 +110,9 @@ fi
 if [ -L "$d" ] || [ ! -d "$d" ]; then
     echo "backups/pg is a link or no directory" >&2; exit 3
 fi
-chown -h "$ids" "$d"; as_ids chmod 0700 "$d"
+chown -h "$ids" "$d"; cd "$d"
+# as the dump user by relative paths only: it may not search backups/ (0700, not its own)
+as_ids chmod 0700 .
 [ "$3" = move ] || exit 0
 for f in "$b"/*.dump; do
     [ -f "$f" ] && [ ! -L "$f" ] || continue
@@ -119,7 +121,7 @@ for f in "$b"/*.dump; do
 done
 find "$b" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
 find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +
-as_ids find "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +'
+as_ids find . -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +'
 pg_dump_dir() {  # create | move
     local img
     img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
