@@ -1,0 +1,238 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# arch-monitoring-neu-p2b — Task-Ledger
+Status: geplant · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
+Spec: docs/features/arch-monitoring-neu-p2b.md (Roadmap R-1885, R-1826, R-1892)
+Heavy: linux-full — Monitoring-Migration (`monitor_exceptions`, `monitor_server_tags`), erweiterte Monitoring-API hinter dem Server-Proxy, geänderter Push-Bewertungspfad und eine neue Desktop-Journey; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T10, T11); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Stand `origin/main@105362c7d`, Alembic-Kopf `d0f2a4c6e8b0`. P2b der Monitoring-Neuordnung (ADR 0004 §6.4, §6.5,
+§7, §10, §14 Frage 10; Zuschnitt Kevin 2026-11-30 in `docs/features/arch-monitoring-neu-p2.md`). Gebaut werden:
+Ausnahme-Dialog aus der Schublade, Ansicht „Ausgeblendet“, Geltung Regel (R-1826) und Tag, wertgebundene und
+bedingte Ausnahmen, weitere Dauern für „nicht bewerten“, dazu der Fix der Serverliste (R-1892).
+
+Invariante über alle Tasks: Jede bestehende Ausnahme wirkt Bit für Bit wie heute. Das gilt für Geltung, Rang,
+Dauer und Effekt sowie für die Listen-Rundreise alter Desktops (`composed_config`/`split_list`). Status, Grund,
+Dämpfung und Benachrichtigung ändern sich nur dort, wo eine neue Ausnahme greift.
+
+Regeln für den Bau:
+- Neue Quelldateien bekommen den SPDX-Header (`reuse annotate --copyright "Kevin Stenzel" --license
+  GPL-3.0-or-later <datei>`).
+- Produktcode importiert nichts aus `src/mockups/` (`isolation.test.ts`). Bausteine werden portiert, das Mockup
+  bleibt unverändert.
+- Postgres-Tests (`tests/test_migrations_smoke.py`) laufen ohne Postgres in `DATABASE_URL` als test-skip. T1 fährt
+  sie zusätzlich gegen die Test-DB des Worktrees und nennt die Summary-Zeile im Commit-Body.
+- Risikopfade (`alembic/versions/*`, `app/schemas.py`, `apps/desktop/ui/src/lib/api/types.ts`): `security` je Task
+  dazu.
+- Alembic-Kopf: vor jedem Push `origin/main` hereinmergen und `scripts/dev/overlap.sh` fahren. Wer als Zweiter auf
+  `d0f2a4c6e8b0` aufsetzt, hängt seine Revision um.
+- Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
+
+### T1 — Migration: Felder für Regel, Tag, Bindung, Bedingung, Prüfung; Tabelle der Server-Tags (R-1885, R-1826)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/a2c4e6f8b0d2_exception_scopes.py, apps/monitoring/tests/test_migrations_smoke.py
+Änderung:
+- `MonitorException` (`models.py:604`) bekommt die Spalten `rule_key`, `tag`, `bound_metric`, `bound_value`,
+  `cond_object_key`, `cond_field`, `cond_value`, `reviewed_at`, `reviewed_by` und `reviewed_by_id`, alle NULL
+  erlaubt. `scope_value` liefert für `rule` den Check und für `tag` das Tag.
+- Neues Modell `MonitorServerTag(server_id, tag)` mit Index auf `tag`.
+- Revision `a2c4e6f8b0d2` (SPDX) nach `d0f2a4c6e8b0`: legt nur an und nimmt zurück. Bestandszeilen bleiben
+  unverändert.
+- Tests: Upgrade und Downgrade in `test_migrations_smoke.py`, Bestandszeile mit allen neuen Feldern NULL.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_models_timestamps.py tests/test_exception_scope.py
+Doku: → T12
+
+### T2 — Server-Tags beim Tag-Sync ablegen (R-1885)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/tests/test_tag_sync.py
+Änderung:
+- `sync_tag_assignments` (`tag_sync.py:68`) ersetzt bei jedem gelesenen Inventar die Zeilen von
+  `monitor_server_tags` je Server: neue Tags anlegen, fehlende löschen.
+- Ein nicht lesbares Inventar ändert nichts (wie heute). Server, die `_cleanup_orphans` entfernt, verlieren ihre
+  Tags.
+- Tests: Anlegen, Wechsel, Entfernen, Inventar nicht lesbar, Server weg.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_tag_sync.py
+Doku: → T12
+Abhängt von: T1
+
+### T3 — Geltung Regel und Tag, Zustand mit Fenster, Bedingung und Bindung; Melden und Objekt-Marken (R-1885, R-1826)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/exception_migration.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_checks_crud.py
+Änderung:
+- `SCOPE_RANK` (`exception_scope.py:29`) wird `object, rule, check, check_type, server, tag, all`. `covers`
+  (`:104`) bekommt die Tags des Servers (ein Lesezugriff je Aufrufer, nicht je Ausnahme) und kennt `rule`,
+  `tag` sowie `check_type` mit `tag`.
+- Neu `exception_state(exc, now, ctx) -> (state, reason)`: `active | resting | ended`. Gründe:
+  - `resting`: `outside_window`, `not_started`, `condition_unmet`, `condition_no_data`;
+  - `ended`: `expired`, `ended`, `bound_changed`, `bound_missing`.
+  Die Bedingung liest `monitor_object_state.status` bzw. `MonitorState.object_values` des Objekts
+  `cond_object_key`. Fehlt das Objekt, ist es weg oder fehlt das Feld, ruht die Ausnahme.
+- `load_no_notify` (`:172`) liefert nur Ausnahmen, deren Zustand `active` ist. Alerter (`alerter.py:388/462`),
+  Bündel (`alert_bundle.py:207`) und `routers/objects.py` (`_mark` mit `scopeKind` rule/tag, `state`) gehen darüber.
+- Zwei Leser für „nicht bewerten“: `load_no_rating`/`load_list_exceptions` (`:212/:227`) liefern nur noch
+  schlichte Ausnahmen (dauerhaft, ohne Bindung, ohne Bedingung) für `routers/checks.py` und
+  `exception_migration.py`. Neu ist `load_rating_exceptions(db, check_id, now)` für die Engine (T4): alle geltenden
+  Objekt- und Regel-Ausnahmen.
+- Tests:
+  - Rang über alle sieben Geltungen; Tag- und Check-Typ+Tag-Abdeckung.
+  - Zustand je Grund; Bedingung ohne Daten ruht.
+  - Alerter: eine ruhende Ausnahme unterdrückt nicht, und nach dem Ende wird nachgemeldet.
+  - Listen-Rundreise: Ein alter Desktop speichert die Liste, eine zeitliche Ausnahme bleibt bestehen
+    (`test_checks_crud.py`).
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_alerter.py tests/test_alert_bundle.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_exception_migration.py
+Doku: → T12
+Abhängt von: T2
+
+### T4 — Engine: „nicht bewerten“ mit Dauer, Bedingung und Bindung; Regel ausnehmen im Probe-Pfad (R-1885, R-1826)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_probe_checker.py, apps/monitoring/tests/test_check_engine_context.py
+Änderung:
+- `routers/agent.py:489` und `check_engine.py:455` setzen `config[NO_RATING]` aus `load_rating_exceptions`. Damit
+  wirken Dauer, Fenster und Bedingung.
+- Bindung: Nach `evaluate` vergleicht der Push-Pfad bei jeder geltenden gebundenen Ausnahme den Wert
+  `bound_metric` des ausgeschlossenen Objekts mit `bound_value`. Weicht er ab oder fehlt er, endet die Ausnahme
+  (`ended_at`, `ended_by = "system"`, Grund im Zustand), und derselbe Lauf bewertet ohne sie neu.
+- Regel-Geltung: Ein Probe-Check bekommt `config[EXCEPTED_RULES] = {rule_key: exception_id}`. `_rating`
+  (`probe.py:219`) wertet diese Regeln nicht aus und führt sie in den Details als `excepted`. Die übrigen Regeln
+  bewerten weiter.
+- Tests:
+  - Fenster innen und außen, Bedingung erfüllt und nicht erfüllt.
+  - Bindung gleich, geändert (Ende und Neubewertung im selben Lauf) und fehlend.
+  - Regel ausgenommen, während eine andere feuert; einzige feuernde Regel ausgenommen → ok.
+  - Ohne neue Ausnahmen bleiben die bestehenden Tests unverändert grün.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_probe_checker.py tests/test_probe_when.py tests/test_check_engine_context.py tests/test_agent_resources_checker.py tests/test_exception_scope.py
+Doku: → T12
+Abhängt von: T3
+
+### T5 — Wirkungs-Matrix vervollständigen (R-1885)  [?] (Wirkungs-Matrix vervollständigen: in P2b oder eigene Zeile?)
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/scheduler.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_exceptions_api.py
+Änderung:
+- „nicht prüfen“ mit Dauer und auf Objekt, Check-Typ (+Tag), Server und Tag: Scheduler und Push-Pfad lassen die
+  Ausführung zeitabhängig aus.
+- „nicht bewerten“ auf Check, Check-Typ (+Tag), Server und Tag: Der ganze Check steht grau.
+- „nicht melden“ auf Objekt und Regel.
+- Der Dialog (T8) bekommt die Kombinationen additiv.
+- Nur nach Kevins Entscheidung (Spec, offene Frage 1).
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_agent_report.py
+Doku: → T12
+Abhängt von: T6
+
+### T6 — API: neue Felder, Matrix-Prüfung, Bindung beim Anlegen, Zustand, Betroffene, Prüfung (R-1885, R-1826)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_response_shapes.py
+Änderung:
+- `EXCEPTION_SCOPES` (`schemas.py:380`) + `rule`, `tag`.
+- `ExceptionInput` (`:388`) + `ruleKey`, `tag`, `boundMetric`, `boundValue`, `condition {objectKey, field, value}`.
+  Die Längen entsprechen den Spalten aus T1.
+- `_scope_and_duration` (`:456`) prüft die Matrix der Spec: `no_rating` an object/rule mit jeder Dauer, Bindung
+  nur an object ohne Platzhalter, Bedingung nicht an `all`, `skip` wie heute. Alles andere wird mit 422 abgelehnt.
+- `routers/exceptions.py`:
+  - `rule_key` muss unter den wirksamen Regeln eines Probe-Checks stehen.
+  - Bei Bindung liest der Server den aktuellen Wert aus `object_values`; fehlt er → 422, weicht ein mitgeschicktes
+    `boundValue` ab → 409.
+  - Das Bedingungsobjekt muss auf demselben Server liegen (ADR §15).
+  - Neu `POST /exceptions/{id}/review` (`reviewed_*`).
+- `ExceptionOut` (`:767`) + die neuen Felder, `state`, `stateReason`, `affected`, `reviewReason`
+  (`migrated | permanent_old | no_object`) und `reviewedAt/By`.
+- OpenAPI-Snapshot nachziehen.
+- Tests: jede Matrix-Zelle angenommen bzw. abgelehnt, Regel unbekannt, Bindung (fehlend, abweichend), Bedingung auf
+  fremdem Server, Prüfung, Zustand und Betroffene in der Liste.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_openapi_snapshot.py tests/test_response_shapes.py tests/test_openapi_integer_bounds.py
+Doku: → T12
+Abhängt von: T4
+
+### T7 — Desktop: Typen und Aufrufe der Ausnahme-API (R-1885, R-1826)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/api/types.contract.test.ts
+Änderung:
+- Typen `MonitorException`, `MonitorExceptionInput`, `MonitorExceptionState`; `MonitorObjectException.scopeKind` +
+  `rule`/`tag` und `state`.
+- `monitoringApi`: `fetchExceptions`, `createException`, `updateException`, `endException`, `reviewException`
+  unter `/api/monitoring/exceptions`.
+- Contract-Test gegen den OpenAPI-Snapshot aus T6. `sync-from-web.sh --check` einmal fahren und das Ergebnis im
+  Commit-Body nennen (Web nutzt die Ausnahme-API nicht).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring.test.ts src/lib/api/types.contract.test.ts
+Doku: keine (interne Client-Typen; die API dokumentiert T12)
+Abhängt von: T6
+
+### T8 — Desktop: Ausnahme-Dialog aus der Schublade (R-1885, R-1826)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Den Dialog aus `mockups/monitoring-neu/views/ExceptionDialog.svelte` portieren:
+  - Geltungen rund um das Objekt: Objekt, Regel nur bei Regeln, Check, Check-Typ mit Tag-Wahl, Server, Tag des
+    Servers aus dem Hub-Inventar.
+  - Wirkungen nach der Matrix der Spec; „Nur für mich“ nur mit Server und „bis“, gespeichert als Hub-Server-Mute.
+  - Dauern: dauerhaft, bis, Fenster mit Tagen, von–bis und Zeitzone (→ `start_time` + `duration_minutes`).
+  - Bindung nur an Objekt; Bedingung über ein anderes Objekt desselben Servers.
+  - Vorschau „betrifft N Objekte“, zweiter Schritt in Worten, Ändern und Beenden.
+- Matrix und Texte stehen in `lib/models/monitorExceptions.ts`.
+- `ObjectDrawer.svelte` (`:372`): Der Knopf „Ausnahme anlegen …“ bzw. „ändern …“ erscheint nur für Admins.
+- Tests: Matrix im Dialog, Bindung nur an Objekt, Fenster über Mitternacht, Bestätigungsschritt, Fehler 409/422
+  sichtbar, kein Knopf für Nicht-Admins.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/ExceptionDialog.test.ts src/lib/models/monitorExceptions.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts src/mockups/monitoring-neu/isolation.test.ts
+Doku: → T12
+Abhängt von: T7
+
+### T9 — Desktop: Ansicht „Ausgeblendet“ mit Prüfung und den eigenen Hub-Mutes (R-1885)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Neuer Reiter `'hidden'` (`stores/monitoring.ts:39`, `pages/Monitoring.svelte:53`) mit der Liste nach dem
+  Mockup `HiddenView.svelte`:
+  - Gruppen „zur Prüfung“, „gilt“, „ruht“, „beendet“ (beendet nur auf Wunsch);
+  - je Zeile Geltung, Wirkung, Dauer, Zustand mit Grund, Spur und Betroffene;
+  - Aktionen: Ändern (Dialog aus T8), Beenden, Geprüft.
+- Die eigenen Hub-Mutes stehen in derselben Liste als „nur für mich“ und lassen sich aufheben: Server-Mutes aus
+  `GET /api/notifications/server-mutes`, Vorfall-Mutes aus dem Feed (`muted_until`).
+- Tests: Gruppen, Prüfgrund, Aktionen rufen die API, Hub-Mutes erscheinen und lassen sich aufheben, Leerzustand.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/lib/models/monitorExceptions.test.ts src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T12
+Abhängt von: T8
+
+### T10 — Serverliste bleibt beim Scrollen stehen (R-1892)  [ ]
+Komponente: desktop-ui desktop-e2e · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/e2e/test/specs/monitoring-server-page.live.js
+Beweis: arch-monitoring-neu-p2 T13 2026-11-30, Box-Screenshots `server-page-12-fixture-zfs` und `objects-03-groups` (leere Listenspalte nach dem Scrollen); `.mon-split-sidebar` `position: sticky; top: 12px` (`MonitoringOverview.svelte:347`), Grid mit `align-items: start` (`:345`)
+Dedup-Key: bug:desktop-ui:MonitoringOverview.svelte:mon-split-sidebar
+HEAD: 105362c7d
+Änderung:
+- Zuerst die Live-Assertion in `monitoring-server-page.live.js`: Die Seite wird gescrollt, danach liegt die
+  Oberkante der Seitenleiste im Viewport (`getBoundingClientRect().top >= 0`). Auf HEAD dreimal rot auf der warmen
+  Desktop-VM.
+- Dann die Ursache zur Laufzeit bestimmen: der scrollende Vorfahr und der erste Vorfahr mit `overflow` ungleich
+  `visible` zwischen ihm und der Seitenleiste.
+- Fix an der Ursache (CSS, `MonitoringOverview.svelte:341–369`, ggf. `styles/app.css`, dann per `set-files`
+  nachtragen). Danach ist die Assertion grün.
+- Commit-Body: drei rote Läufe auf HEAD, ein grüner mit Fix, Ursache in einem Satz.
+Verify: bash scripts/dev/verify.sh desktop-ui desktop-e2e --strict
+Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten; CHANGELOG über T12)
+
+### T11 — Desktop-E2E: Live-Spec der Ausnahmen mit Screenshots (R-1885, R-1826)  [ ]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, scripts/tests/desktop_e2e_monitoring.sh, apps/desktop/e2e/test/lib/monitoring-live.js
+Änderung:
+- Neue Spec: Schublade → Dialog → Objekt „nicht bewerten“ bis morgen → Bestätigen → das Objekt steht grau mit
+  Marke → „Ausgeblendet“ zeigt die Ausnahme als „gilt“ → Beenden → das Objekt wird wieder bewertet.
+- Zusätzlich eine Regel-Ausnahme an einem Modul-Check der Fixture und ein Tag-„nicht melden“, das im Tag ruht.
+- Screenshots hell und dunkel (Dialog, Bestätigung, „Ausgeblendet“) für Kevin.
+- Der Treiber nimmt die Spec auf.
+Verify: bash scripts/dev/verify.sh desktop-e2e --strict
+Doku: → T12
+Abhängt von: T9
+
+### T12 — Doku DE+EN und CHANGELOG-Fragment (R-1885, R-1826, R-1892)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2b.md, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Task-Review: am Ende
+Änderung:
+- Admin-Doku: Dialog, Geltungen samt Rang, Wirkungen, Dauern, Bindung, Bedingung, „nur für mich“, Ansicht
+  „Ausgeblendet“ mit Prüfung; Cluster über ein Tag.
+- Entwickler-Doku: Zustand und Gründe, die zwei Leser für „nicht bewerten“, Server-Tags im Monitoring.
+- API-Referenz: neue Felder, `review`, Matrix.
+- `changelog.d/arch-monitoring-neu-p2b.md`, umlautfrei.
+- `doc-smoke` lokal fahren.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/arch-monitoring-neu-p2b.md
+Abhängt von: T11
+
+## Entscheidungen
+- Kevin 2026-11-30: P2-Zuschnitt in sechs Schritte, P2b = Ausnahmen bedienen, R-1826 fährt mit (R-1885 diktiert).
+- Kevin 2026-11-30: R-1892 angenommen.
+- ADR 0004 §14 Frage 10 (Kevin: ja): Cluster über ein Tag; kein eigenes Cluster-Modell.
+- ADR 0004 §10: „nur für mich“ bleibt im Hub gespeichert; die Liste „Ausgeblendet“ führt beides zusammen. Daraus:
+  kein Hub-Backend in P2b, nur Server-Mutes mit Endzeit.
+- ADR 0004 §7: Geltung Regel nur mit „nicht bewerten“.
