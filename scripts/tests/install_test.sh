@@ -79,6 +79,13 @@ case "$*" in
   "compose up "*) [ "${AH_TEST_UP_FAIL:-}" != 1 ] || { echo 'container adminhelper-server-1 is unhealthy' >&2; exit 1; }; exit 0 ;;
   "compose version --short") echo 2.16.0; exit 0 ;;
   *create-admin*) cat > "$STUB_ADMIN_STDIN"; exit 0 ;;
+  "compose config --images postgres") echo "postgres:18-alpine@sha256:0000"; exit 0 ;;
+  # backups/pg/ for pg-backup and the move of older dumps (R-1841): the stub runs the same
+  # script on the host directory the -v maps to /b, as this user instead of the ids the
+  # call names, which it logs with the mode.
+  "run --rm --network none -v "*":/b --entrypoint sh "*)
+    [ -z "${AH_TEST_PGDIR_LOG:-}" ] || printf '%s %s\n' "${14}" "${15}" >> "$AH_TEST_PGDIR_LOG"
+    exec sh -c "${11}" sh "${6%:/b}" "$(id -u):$(id -g)" "${15}" ;;
   "compose config"*)
     [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || { printf 'compose config failed in the stub\e]0;title\a\n' >&2; exit 1; }
     # Like compose, a key with a space ends the call with the line quoted.
@@ -170,7 +177,8 @@ run_install() { ( cd "$WORK" && bash "$INSTALL" "$@" ) ; }
 # ── 1. signed-bundle bootstrap: extract + verify + .env pinning ──────────────
 make_release 0.34.0
 INST="$WORK/inst1"
-out=$(run_install --ref v0.34.0 --dir "$INST" --domain test.example --admin-password sikrit123 --yes 2>&1); rc=$?
+out=$(AH_TEST_PGDIR_LOG="$WORK/pgdir1.log" run_install --ref v0.34.0 --dir "$INST" --domain test.example \
+  --admin-password sikrit123 --yes 2>&1); rc=$?
 echo "$out" | sed 's/^/    │ /'
 [ $rc -eq 0 ] && ok "signed bootstrap exit 0" || bad "bootstrap exit $rc"
 [ -f "$INST/docker-compose.yml" ] && ok "runtime files extracted" || bad "no compose extracted"
@@ -182,6 +190,11 @@ grep -qx 'FRPS_IMAGE=ghcr.io/admincave/adminhelper/frps:0.34.0' "$INST/.env" \
   && ok "admin password reached create-admin on stdin" || bad "create-admin got no password on stdin"
 [ "$(stat -c %a "$INST/backups" 2>/dev/null)" = 700 ] \
   && ok "install creates backups/ owner-only (0700)" || bad "backups/: mode $(stat -c %a "$INST/backups" 2>/dev/null || echo missing)"
+# backups/pg/ for pg-backup before the stack starts (R-1841): owner-only, for the
+# image's postgres, which the call names.
+{ [ "$(stat -c %a "$INST/backups/pg" 2>/dev/null)" = 700 ] && [ "$(cat "$WORK/pgdir1.log" 2>/dev/null)" = "70:70 create" ]; } \
+  && ok "install creates backups/pg/ (0700) for the uid of postgres" \
+  || bad "backups/pg/: mode $(stat -c %a "$INST/backups/pg" 2>/dev/null || echo missing) log=$(cat "$WORK/pgdir1.log" 2>/dev/null)"
 # The summary names the desktop button by its German label, folded to ae/oe/ue like
 # the rest of install.sh's output. The label comes from the desktop's dictionary, so
 # a rename there turns this red instead of the two drifting apart (R-0242).
@@ -839,6 +852,12 @@ blk_i=$(blk "$REAL_INSTALL"); blk_u=$(blk "$REPO_ROOT/scripts/update.sh")
 { grep -q '^check_env_templates() {' <<<"$blk_u" && grep -q '^# <<< env check$' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
   && ok "install.sh holds the .env check of update.sh byte for byte" \
   || bad "the .env check of install.sh differs from that of update.sh"
+# install.sh prepares backups/pg/ with the script of update.sh
+blk_d() { sed -n "/^PG_DIR_SH='set -eu$/,/{} +'$/p" "$1"; }
+blk_i=$(blk_d "$REAL_INSTALL"); blk_u=$(blk_d "$REPO_ROOT/scripts/update.sh")
+{ grep -q 'chown -h' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
+  && ok "install.sh holds the backups/pg script of update.sh byte for byte" \
+  || bad "the backups/pg script of install.sh differs from that of update.sh"
 blk_p() { sed -n '/^# >>> image pins/,/^# <<< image pins$/p' "$1"; }
 blk_i=$(blk_p "$REAL_INSTALL"); blk_u=$(blk_p "$REPO_ROOT/scripts/update.sh")
 { grep -q '^image_pins() {' <<<"$blk_u" && grep -q '^# <<< image pins$' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \

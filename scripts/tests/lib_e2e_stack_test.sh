@@ -936,6 +936,64 @@ wait_plane 10 200; rc=$?
 [ "$rc" = 0 ] && [ "$(wc -l < "$STUB_LOG/wait.calls")" = 1 ] \
   && ok "enroll plane: an issuer that answers at once costs one call" || bad "enroll plane: 200 gave rc=$rc, $(wc -l < "$STUB_LOG/wait.calls") calls"
 
+# ── e2e_release_pins_off ─────────────────────────────────────────────────────
+# upgrade_path_test.sh starts the last release with every service of ours pinned to
+# it; one left out runs the release file's default, server:latest (db-init, R-1849).
+# Fed the JSON of `docker compose config`; prints each service that is off.
+pins() { bash -c '. "$1/scripts/tests/lib_e2e_stack.sh"; e2e_release_pins_off g/adminhelper 0.47.0' _ "$REPO_ROOT" <<<"$1" 2>&1; }
+G=g/adminhelper
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"db-init":{"image":"'$G'/server:latest"},"postgres":{"image":"postgres:18-alpine@sha256:00"}}}'); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "db-init=$G/server:latest" ] \
+  && ok "pins: a service of ours on another tag is named, a foreign image is not" || bad "pins: unpinned db-init gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0"},"gateway":{"image":"'$G'/gateway:0.47.0"},"ca-issuer":{"image":"'$G'/ca-issuer:0.47.0"},"monitoring":{"image":"'$G'/monitoring:0.47.0"}}}'); rc=$?
+[ "$rc" = 0 ] && [ -z "$out" ] && ok "pins: all four on the release print nothing" || bad "pins: all pinned gave rc=$rc: $out"
+out=$(pins '{"services":{"server":{"image":"'$G'/server:0.47.0@sha256:ab"}}}'); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "server=$G/server:0.47.0@sha256:ab" ] && ok "pins: a digest on top is not the pin either" || bad "pins: digest gave rc=$rc: $out"
+out=$(pins '{"services":{"postgres":{"image":"postgres:18"}}}'); rc=$?
+[ "$rc" = 0 ] && grep -q 'no service of the release runs one of our images' <<<"$out" \
+  && ok "pins: a file without our images is a finding, not a pass" || bad "pins: no image of ours gave rc=$rc: $out"
+out=$(pins 'not json'); rc=$?
+[ "$rc" != 0 ] && ok "pins: unreadable config is an error (rc=$rc)" || bad "pins: bad JSON gave rc=0: $out"
+
+
+# ── e2e_api: the token in the environment (R-1847) ───────────────────────────
+# An argument shows up in ps on the host; the wrapper keeps its call form and hands
+# the token to e2e_api.py as AH_E2E_TOKEN. A stand-in for e2e_api.py prints both.
+printf '%s\n' 'import os, sys' 'print("argv=" + " ".join(sys.argv[1:]))' \
+  'print("env=" + os.environ.get("AH_E2E_TOKEN", "-"))' > "$WORK/fake_api.py"
+out=$(bash -c '. "$1/scripts/tests/lib_e2e_stack.sh"; _E2E_API=$2; E2E_SERVER_URL=https://gw
+  e2e_api s3cr3t count-tunnels 7; echo "after=${AH_E2E_TOKEN:--}"' _ "$REPO_ROOT" "$WORK/fake_api.py" 2>&1); rc=$?
+[ "$rc" = 0 ] && grep -qx 'argv=https://gw count-tunnels 7' <<<"$out" && grep -qx 'env=s3cr3t' <<<"$out" \
+  && grep -qx 'after=-' <<<"$out" \
+  && ok "e2e_api: the token goes in AH_E2E_TOKEN for the call only, not in the arguments" \
+  || bad "e2e_api token: rc=$rc: $(tr '\n' ' ' <<<"$out")"
+# e2e_api.py itself: without AH_E2E_TOKEN it refuses before any request.
+out=$(env -u AH_E2E_TOKEN python3 "$REPO_ROOT/scripts/tests/e2e_api.py" https://192.0.2.1 count-tunnels 7 2>&1); rc=$?
+[ "$rc" != 0 ] && grep -q 'AH_E2E_TOKEN is not set' <<<"$out" \
+  && ok "e2e_api.py: no AH_E2E_TOKEN, no call" || bad "e2e_api.py without token: rc=$rc: $out"
+# upgrade_exceptions.py: the API commands get the token from the environment after <base>,
+# a token as argument is a usage error, dry-run needs none. Its commands are stand-ins.
+upx() { env -u AH_E2E_TOKEN ${1:+AH_E2E_TOKEN=$1} python3 -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import upgrade_exceptions as u
+for name, (fn, n, tok) in list(u.COMMANDS.items()):
+    u.COMMANDS[name] = (lambda *a, _n=name: print(_n, *a), n, tok)
+u.main(sys.argv[2:])
+' "$REPO_ROOT/scripts/tests" "${@:2}" 2>&1; }
+out=$(upx from-env seed https://gw 7 state.json); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "seed https://gw from-env 7 state.json" ] \
+  && ok "upgrade_exceptions.py: the token comes from AH_E2E_TOKEN, after <base>" || bad "upx seed: rc=$rc: $out"
+out=$(upx from-env seed https://gw tok 7 state.json); rc=$?
+[ "$rc" != 0 ] && ! grep -q '^seed ' <<<"$out" \
+  && ok "upgrade_exceptions.py: a token as argument is a usage error" || bad "upx token arg: rc=$rc: $out"
+out=$(upx "" after https://gw 7 state.json checks.json); rc=$?
+[ "$rc" != 0 ] && grep -q 'AH_E2E_TOKEN is not set' <<<"$out" && ! grep -q '^after ' <<<"$out" \
+  && ok "upgrade_exceptions.py: no AH_E2E_TOKEN, no API command" || bad "upx no token: rc=$rc: $out"
+out=$(upx "" dry-run state.json report.json); rc=$?
+[ "$rc" = 0 ] && [ "$out" = "dry-run state.json report.json" ] \
+  && ok "upgrade_exceptions.py: dry-run needs no token" || bad "upx dry-run: rc=$rc: $out"
+
 echo ""
 echo "lib_e2e_stack_test: $PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" -eq 0 ] || exit 1

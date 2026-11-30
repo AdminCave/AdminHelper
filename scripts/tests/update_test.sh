@@ -134,11 +134,13 @@ case "$*" in
   "compose rm -f -s postgres") [ -z "${AH_TEST_VOLS:-}" ] || rm -f "$AH_TEST_VOLS/.pg18-up"; exit 0 ;;
   "exec "*" psql "*) echo "${AH_TEST_PG_SIZE:-1000}"; exit 0 ;;
   "info -f "*) pwd; exit 0 ;;
-  # The owner-only pass over backups/*.dump: the stub runs the same find on the host
-  # directory the -v maps to /b (R-1761).
-  "run --rm --network none -v "*":/b --entrypoint find "*)
+  # backups/pg/ for pg-backup and the move of older dumps (R-1841): the stub runs the same
+  # script on the host directory the -v maps to /b, as this user instead of the ids the
+  # call names, which it logs with the mode.
+  "run --rm --network none -v "*":/b --entrypoint sh "*)
     [ -z "${AH_TEST_CHMOD_FAIL:-}" ] || exit 125
-    src=${6%:/b}; shift 10; exec find "$src" "$@" ;;
+    [ -z "${AH_TEST_PGDIR_LOG:-}" ] || printf '%s %s\n' "${14}" "${15}" >> "$AH_TEST_PGDIR_LOG"
+    exec sh -c "${11}" sh "${6%:/b}" "$(id -u):$(id -g)" "${15}" ;;
   "run --rm --network container:"*)
     [ "${AH_TEST_DUMP_FAIL:-}" != 1 ] || { echo "stub: pg_dumpall failed" >&2; exit 1; }
     printf '%s\n' '-- PostgreSQL database cluster dump' 'CREATE ROLE adminhelper;' \
@@ -348,6 +350,7 @@ make_src() {
   # stub the two scripts update.sh invokes, so the flow stays hermetic
   printf '#!/usr/bin/env bash\nmkdir -p backups; : > backups/adminhelper-backup-test.tar.gz\necho "[backup] OK -> backups/adminhelper-backup-test.tar.gz (0)"\n' > "$dir/scripts/backup.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' > "$dir/scripts/init-secrets.sh"
+  printf '# fixture restore of %s\n' "$ver" >> "$dir/scripts/restore.sh"
   chmod +x "$dir"/scripts/*.sh
   printf '# fixture-compose marker: %s\nservices: {}\n' "$ver" > "$dir/docker-compose.yml"
   {
@@ -556,32 +559,84 @@ left=$(cd "$INST/backups" && find . -maxdepth 1 -name 'runtime-prev-*' -printf '
   && grep -q 'runtime-prev-20990103T' <<<"$left" && grep -qE 'runtime-prev-20[0-8]' <<<"$left"; } \
   && ok "this run's snapshot stays even when older ones carry newer names" || bad "future-dated snapshots: rc=$rc $left"
 
-# Dumps an older pg-backup left readable beyond their owner become owner-only (R-1761);
-# a dump that is owner-only already stays as it is.
+# pg-backup writes only to backups/pg/ (R-1841): the update makes it owner-only for the
+# image's postgres and moves the dumps an older pg-backup left in backups/ there,
+# owner-only (R-1761). A dump whose name pg/ holds already stays where it is, owner-only.
 INST="$WORK/inst7d"; make_install 0.33.0 "$SRC_OLD" "$INST"
-mkdir -p "$INST/backups"
-: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"; chmod 644 "$INST/backups/adminhelper-2026-01-01_00-00.dump"
-: > "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump"; chmod 600 "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump"
-out=$(run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
-  && [ "$(stat -c %a "$INST/backups/adminhelper_monitor-2026-01-01_00-00.dump")" = 600 ]; } \
-  && ok "older dumps in backups/ become owner-only" \
-  || bad "dump modes: rc=$rc $(stat -c '%n %a' "$INST"/backups/*.dump | tr '\n' ' ')"
-# The owner-only pass that cannot run (no image, docker run fails) warns, the update goes on.
+mkdir -p "$INST/backups/pg"; B="$INST/backups"
+: > "$B/adminhelper-2026-01-01_00-00.dump"; chmod 644 "$B/adminhelper-2026-01-01_00-00.dump"
+: > "$B/adminhelper_monitor-2026-01-01_00-00.dump"; chmod 600 "$B/adminhelper_monitor-2026-01-01_00-00.dump"
+echo old > "$B/adminhelper-2026-01-02_00-00.dump"; chmod 644 "$B/adminhelper-2026-01-02_00-00.dump"
+echo new > "$B/pg/adminhelper-2026-01-02_00-00.dump"
+: > "$B/adminhelper-backup-20260101T000000Z.tar.gz"
+out=$(AH_TEST_PGDIR_LOG="$WORK/pgdir7d.log" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$B/pg")" = 700 ] \
+  && [ "$(stat -c %a "$B/pg/adminhelper-2026-01-01_00-00.dump")" = 600 ] \
+  && [ "$(stat -c %a "$B/pg/adminhelper_monitor-2026-01-01_00-00.dump")" = 600 ] \
+  && [ ! -e "$B/adminhelper-2026-01-01_00-00.dump" ] && [ ! -e "$B/adminhelper_monitor-2026-01-01_00-00.dump" ] \
+  && [ "$(cat "$B/pg/adminhelper-2026-01-02_00-00.dump")" = new ] \
+  && [ "$(cat "$B/adminhelper-2026-01-02_00-00.dump")" = old ] \
+  && [ "$(stat -c %a "$B/adminhelper-2026-01-02_00-00.dump")" = 600 ] \
+  && [ -e "$B/adminhelper-backup-20260101T000000Z.tar.gz" ] \
+  && [ "$(cat "$WORK/pgdir7d.log")" = "70:70 move" ]; } \
+  && ok "older dumps move to backups/pg/ (0700, uid of postgres), owner-only; the archives stay" \
+  || bad "dump move: rc=$rc $(ls -la "$B" "$B/pg" | tr '\n' ' ') log=$(cat "$WORK/pgdir7d.log" 2>/dev/null)"
+# The pass that cannot run (no image, docker run fails) warns, the update goes on.
 INST="$WORK/inst7f"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
 out=$(AH_TEST_CHMOD_FAIL=1 run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && grep -q 'could not make the dumps in backups/ owner-only' <<<"$out"; } \
-  && ok "a failed owner-only pass warns and the update goes on" || bad "owner-only pass failure: rc=$rc"
-# A link named like a dump is no dump: its target keeps its mode (the pass touches
-# regular files only).
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out"; } \
+  && ok "a failed pass over backups/pg/ warns and the update goes on" || bad "pg dir pass failure: rc=$rc"
+# A link named like a dump is no dump: it stays, and its target keeps its mode.
 INST="$WORK/inst7e"; make_install 0.33.0 "$SRC_OLD" "$INST"
 mkdir -p "$INST/backups"; : > "$WORK/outside-7e"; chmod 644 "$WORK/outside-7e"
 ln -s "$WORK/outside-7e" "$INST/backups/link.dump"
 out=$(run_update "$INST" 2>&1); rc=$?
-{ [ $rc -eq 0 ] && [ "$(stat -c %a "$WORK/outside-7e")" = 644 ]; } \
-  && ok "a link in backups/ named like a dump leaves its target alone" \
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$WORK/outside-7e")" = 644 ] && [ -L "$INST/backups/link.dump" ] \
+  && [ ! -e "$INST/backups/pg/link.dump" ]; } \
+  && ok "a link in backups/ named like a dump stays and leaves its target alone" \
   || bad "link target: rc=$rc mode $(stat -c %a "$WORK/outside-7e")"
+# backups/pg as a link or a file: refused with a warning, nothing reaches the target.
+INST="$WORK/inst7g"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups" "$WORK/outside-7g"; chmod 755 "$WORK/outside-7g"
+ln -s "$WORK/outside-7g" "$INST/backups/pg"
+: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
+  && [ "$(stat -c %a "$WORK/outside-7g")" = 755 ] && [ -z "$(ls -A "$WORK/outside-7g")" ] \
+  && [ -e "$INST/backups/adminhelper-2026-01-01_00-00.dump" ]; } \
+  && ok "backups/pg as a link: warned, the link's target untouched" \
+  || bad "pg link: rc=$rc $(ls -la "$WORK/outside-7g" | tr '\n' ' ')"
+INST="$WORK/inst7h"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups"; echo keep > "$INST/backups/pg"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'could not prepare backups/pg/ for pg-backup' <<<"$out" \
+  && [ "$(cat "$INST/backups/pg")" = keep ]; } \
+  && ok "backups/pg as a file: warned, the file stays" || bad "pg file: rc=$rc"
+# The pass changes no owner or mode through a link: the chown of the dumps runs with -h,
+# and a dump whose name is taken at the target, a link included, stays where it is (a
+# BusyBox mv onto a directory fails, so the script checks first). A chown in front of the
+# real one logs its arguments.
+INST="$WORK/inst7j"; make_install 0.33.0 "$SRC_OLD" "$INST"
+mkdir -p "$INST/backups/pg" "$WORK/outside-7j" "$WORK/chown7j"
+: > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+: > "$INST/backups/adminhelper-2026-01-02_00-00.dump"
+ln -s "$WORK/outside-7j" "$INST/backups/pg/adminhelper-2026-01-02_00-00.dump"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$WORK/chown7j.log" "$(command -v chown)" \
+  > "$WORK/chown7j/chown"; chmod +x "$WORK/chown7j/chown"
+out=$(PATH="$WORK/chown7j:$PATH" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q -- '^-h [0-9]*:[0-9]* .*/pg/adminhelper-2026-01-01_00-00\.dump$' "$WORK/chown7j.log" \
+  && [ "$(grep -c '\.dump' "$WORK/chown7j.log")" = "$(grep -c '^-h .*\.dump' "$WORK/chown7j.log")" ] \
+  && [ -z "$(ls -A "$WORK/outside-7j")" ] && [ -e "$INST/backups/adminhelper-2026-01-02_00-00.dump" ]; } \
+  && ok "the pass over the dumps follows no link (chown -h, the move leaves a link at the target alone)" \
+  || bad "pg pass through links: rc=$rc log=$(tr '\n' ' ' < "$WORK/chown7j.log" 2>/dev/null) $(ls -A "$WORK/outside-7j")"
+# --redeploy prepares backups/pg/ as well: the way back the docs name for it.
+INST="$WORK/inst7i"; make_install 0.34.0 "$SRC_NEW" "$INST"
+mkdir -p "$INST/backups"; : > "$INST/backups/adminhelper-2026-01-01_00-00.dump"
+out=$(run_update "$INST" --redeploy --skip-backup 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ "$(stat -c %a "$INST/backups/pg" 2>/dev/null)" = 700 ] \
+  && [ -e "$INST/backups/pg/adminhelper-2026-01-01_00-00.dump" ]; } \
+  && ok "--redeploy prepares backups/pg/ and moves older dumps" || bad "--redeploy pg dir: rc=$rc $out"
 
 # ── 8. self-update: on-disk update.sh differs → re-exec into the release's one ─
 INST="$WORK/inst8"; make_install 0.33.0 "$SRC_OLD" "$INST"
@@ -1854,8 +1909,14 @@ failed_update "$INST" --
 INST="$WORK/inst45b"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 --
 assert_stopped "server database migrated" "$INST"
-grep 'FEHLER: ' <<<"$out" | grep -qF './scripts/restore.sh backups/adminhelper-backup-test.tar.gz' \
+grep 'FEHLER: ' <<<"$out" | grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' \
   && ok "server database migrated: names this run's backup for restore.sh" || bad "migrated: $out"
+# The database is on 0.34.0: the restore.sh of 0.34.0 stays as its own file (R-1846),
+# executable, next to the one of 0.33.0 the rollback put back.
+{ [ -x "$INST/scripts/restore-0.34.0.sh" ] && cmp -s "$INST/scripts/restore-0.34.0.sh" "$SRC_NEW/scripts/restore.sh" \
+    && grep -q '^# fixture restore of 0.33.0$' "$INST/scripts/restore.sh"; } \
+  && ok "the restore.sh of the target stays as scripts/restore-0.34.0.sh" \
+  || bad "kept restore.sh: $(ls -l "$INST/scripts" | tr '\n' ' ')"
 # A migration still running behind a failed `up --wait` shows the old revision until
 # it commits: the services that migrate stop before the second revision query.
 stop_at=$(grep -nE '^compose stop server scheduler monitoring$' "$INST.docker" | cut -d: -f1)
@@ -1883,7 +1944,7 @@ failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 -- --skip-backup
 assert_stopped "--skip-backup, database migrated" "$INST"
 msg=$(grep 'FEHLER: ' <<<"$out")
 { grep -q -- '--skip-backup' <<<"$msg" && ! grep -q 'adminhelper-backup-test' <<<"$msg" \
-    && grep -qF './scripts/restore.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
+    && grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
   && ok "--skip-backup: no archive of this run, names the last backup before it" || bad "--skip-backup migrated: $msg"
 # Migrated, and a part of the rollback fails: the message says incomplete and
 # still names both ways, back with restore.sh and forward with --ref.
@@ -1892,7 +1953,7 @@ failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_TAR_FAIL=1 --
 msg=$(grep 'FEHLER: ' <<<"$out")
 { [ $rc -ne 0 ] && grep -q 'WARN: Snapshot-Restore fehlgeschlagen' <<<"$out" \
     && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -q 'may already be migrated by 0\.34\.0' <<<"$msg" \
-    && grep -qF 'Back: ./scripts/restore.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
+    && grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
     && grep -q -- 'forward again: \./scripts/update\.sh --ref v0\.34\.0' <<<"$msg" \
     && grep -q '^compose stop$' "$INST.docker" && ! grep -q zurueckgerollt <<<"$msg"; } \
   && ok "migrated, snapshot restore fails: incomplete, stack stopped, restore and --ref named" \
@@ -1901,7 +1962,7 @@ INST="$WORK/inst45j"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_STACK_STOP_FAIL=1 --
 msg=$(grep 'FEHLER: ' <<<"$out")
 { [ $rc -ne 0 ] && grep -q 'WARN: Stoppen des Stacks fehlgeschlagen' <<<"$out" \
-    && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -qF 'Back: ./scripts/restore.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
+    && grep -q 'UNVOLLSTAENDIG' <<<"$msg" && grep -qF 'Back: ./scripts/restore-0.34.0.sh backups/adminhelper-backup-test.tar.gz' <<<"$msg" \
     && grep -q 'marker: 0.33.0' "$INST/docker-compose.yml" && pinned_on "$INST" 0.33.0 \
     && [ "$(grep -cE '^compose up -d' "$INST.docker")" = 1 ]; } \
   && ok "migrated, the stack does not stop: incomplete, not restarted, files and pins on 0.33.0" \

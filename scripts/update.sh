@@ -90,6 +90,34 @@ out_lost() { hup_to_log; printf '%s\n' "$1" >&2; kill -HUP $$; [ "$BASHPID" = "$
 say() { printf '%s\n' "$*" >&2 || out_lost "$*"; }
 log() { say "[update] $*"; }
 die() { say "FEHLER: $*"; exit 1; }
+# pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
+# writes only to backups/pg/, which must exist for that uid first: compose would create it
+# as root, 0755, and the service could not write there. A throwaway container of the
+# postgres image makes it, so no root is needed here. It refuses a link or a file in its
+# place and follows no link; with "move" it also moves the dumps an older pg-backup left in
+# backups/ into it and makes every dump owner-only (R-1761).
+PG_BACKUP_IDS=70:70
+# shellcheck disable=SC2016 # expands in the container's sh
+PG_DIR_SH='set -eu
+b=$1 ids=$2 d=$1/pg
+if [ -L "$d" ] || { [ -e "$d" ] && [ ! -d "$d" ]; }; then
+    echo "backups/pg is a link or no directory" >&2; exit 3
+fi
+mkdir -p "$d"; chown "$ids" "$d"; chmod 0700 "$d"
+[ "$3" = move ] || exit 0
+for f in "$b"/*.dump; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    t="$d/${f##*/}"
+    [ -e "$t" ] || [ -L "$t" ] || mv -n -T "$f" "$t"
+done
+find "$b" "$d" -maxdepth 1 -type f -name "*.dump" -exec chmod go= {} +
+find "$d" -maxdepth 1 -type f -name "*.dump" -exec chown -h "$ids" {} +'
+pg_dump_dir() {  # create | move
+    local img
+    img=$(docker compose config --images postgres 2>/dev/null) && [ -n "$img" ] || return 1
+    docker run --rm --network none -v "$(pwd)/backups:/b" --entrypoint sh "$img" \
+        -c "$PG_DIR_SH" sh /b "$PG_BACKUP_IDS" "$1" </dev/null
+}
 
 # >>> env check: update.sh and install.sh hold the same text, a test keeps it so
 # 0 if every '${' in $1 that is not part of a '$$' starts a placeholder compose
@@ -729,6 +757,8 @@ if [ "$REDEPLOY" = 1 ]; then
     if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh "${BACKUP_ARGS[@]}"; fi
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
+    pg_dump_dir move \
+        || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
     stack_up || die "stack start or health check failed (docker compose up --wait). Restore: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"
     log "Re-Deploy fertig (Version unveraendert: $(installed_label))."
     exit 0
@@ -894,17 +924,9 @@ done
 if [ "${#OTHERS[@]}" -gt 2 ]; then
     for old in "${OTHERS[@]:0:${#OTHERS[@]}-2}"; do rm -f -- "$old" || log "WARNING: could not delete ${old}"; done
 fi
-# Dumps an older pg-backup wrote kept wider modes (R-1761): owner-only now. A container
-# writes backups/, so the change runs in a throwaway container of the postgres image, on
-# regular files only: a link there resolves inside that container, never on this host,
-# and dumps the container's root owns get fixed even without root here.
-if compgen -G 'backups/*.dump' >/dev/null; then
-    PG_IMG=$(docker compose config --images postgres 2>/dev/null) || PG_IMG=""
-    if [ -z "$PG_IMG" ] || ! docker run --rm --network none -v "$(pwd)/backups:/b" --entrypoint find "$PG_IMG" \
-            /b -maxdepth 1 -type f -name '*.dump' -perm /077 -exec chmod go= {} +; then
-        log "WARNING: could not make the dumps in backups/ owner-only; check their modes (ls -l backups/)"
-    fi
-fi
+# backups/pg/ for pg-backup, with the dumps an older one left in backups/ (R-1841).
+pg_dump_dir move \
+    || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
 # .env as it was, for both rollbacks below: all of it goes back while no container
 # has been touched, only its image pins once containers may have started. Kept in $TMP
 # (0700, removed on exit), not in the snapshot, which both restore in whole.
@@ -1131,11 +1153,20 @@ rollback_after_deploy() {
         log "Alembic revisions before: $(tr '\n' ' ' <<<"$REVS_BEFORE")now: $(tr '\n' ' ' <<<"$revs_after")" >&2
         docker compose stop \
             || { log "WARN: Stoppen des Stacks fehlgeschlagen — bitte manuell pruefen."; incomplete=1; }
-        local restore="./scripts/restore.sh ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
+        # The database is on ${TARGET_VER} now: the restore.sh of that version knows its
+        # tables, the one of ${INSTALLED_LABEL} the snapshot put back may fail to empty
+        # them (R-1846). Kept as a file of its own, the rest stays on ${INSTALLED_LABEL}.
+        local rs="./scripts/restore.sh" keep="scripts/restore-${TARGET_VER}.sh"
+        if rm -f "$keep" && cp "${EXTRACT}/scripts/restore.sh" "$keep" && chmod 0755 "$keep"; then
+            rs="./${keep}"
+        else
+            log "WARN: could not keep the restore.sh of ${TARGET_VER} as ${keep}; ./scripts/restore.sh is the one of ${INSTALLED_LABEL}"
+        fi
+        local restore="${rs} ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
         if [ "$SKIP_BACKUP" = 1 ]; then
             local last=""; local f
             for f in backups/adminhelper-backup-*.tar.gz; do [ -e "$f" ] && last="$f"; done
-            restore="./scripts/restore.sh ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
+            restore="${rs} ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
         fi
         [ "$incomplete" = 0 ] || die "$1 — Rollback auf ${INSTALLED_LABEL} UNVOLLSTAENDIG (siehe WARN), bitte manuell pruefen. The database may already be migrated by ${TARGET_VER}. Back: ${restore}; forward again: ./scripts/update.sh --ref ${TARGET}"
         die "$1. The database was already migrated by ${TARGET_VER} (or its revision is unreadable or unconfirmed); the images of ${INSTALLED_LABEL} do not start on it. Runtime files and image pins are back on ${INSTALLED_LABEL}, the stack is stopped. Back: ${restore} (restores the state before the update and starts ${INSTALLED_LABEL}); forward again: ./scripts/update.sh --ref ${TARGET}"
