@@ -47,8 +47,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_models_timestamps.py tests/test_exception_scope.py
 Doku: → T12
 
-### T2 — Server-Tags beim Tag-Sync ablegen (R-1885)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/tests/test_tag_sync.py
+### T2 — Server-Tags beim Tag-Sync ablegen (R-1885)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/tests/test_tag_sync.py, apps/monitoring/app/server_cleanup.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @782352c7f 2026-11-30T18:55:34+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T2.verdict.json)
 Änderung:
 - `sync_tag_assignments` (`tag_sync.py:68`) ersetzt bei jedem gelesenen Inventar die Zeilen von
   `monitor_server_tags` je Server: neue Tags anlegen, fehlende löschen.

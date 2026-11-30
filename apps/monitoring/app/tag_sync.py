@@ -13,6 +13,8 @@ assignments — an existing manual assignment for a desired pair simply wins.
 A server whose hostname or name in the inventory differs from an assignment
 (manual or tag) gets the new values in that assignment, and its checks/alerts
 are synced again via ``sync_assignment``, except the fields a user changed.
+The tags of every server in the inventory are stored in monitor_server_tags, where
+exceptions of the scope tag (and of a check type with a tag) read them (R-1885).
 
 Best-effort by design: triggered after tag-binding CRUD, by the server's
 notify hook (POST /templates/tag-sync after inventory changes) and by a
@@ -29,7 +31,12 @@ from sqlalchemy.orm import Session
 
 from app.bell_catch_up import AllClear, send_all_clears
 from app.core.config import INTERNAL_API_KEY, SERVER_HUB_URL
-from app.models import MonitorTemplate, MonitorTemplateAssignment, MonitorTemplateTagAssignment
+from app.models import (
+    MonitorServerTag,
+    MonitorTemplate,
+    MonitorTemplateAssignment,
+    MonitorTemplateTagAssignment,
+)
 from app.server_cleanup import cleanup_server, known_server_ids
 from app.template_sync import (
     apply_template,
@@ -39,6 +46,8 @@ from app.template_sync import (
 )
 
 logger = logging.getLogger("monitor.tag_sync")
+
+TAG_MAX = 100  # monitor_server_tags.tag; the inventory allows 50
 
 
 def fetch_inventory() -> list[dict] | None:
@@ -142,6 +151,7 @@ def sync_tag_assignments(db: Session, inventory: list[dict] | None = None) -> di
             refreshed += 1
 
     if servers_by_id:
+        _store_server_tags(db, servers_by_id)
         _cleanup_orphans(db, known_before - servers_by_id.keys())
 
     if created or removed or refreshed:
@@ -152,6 +162,33 @@ def sync_tag_assignments(db: Session, inventory: list[dict] | None = None) -> di
             refreshed,
         )
     return {"created": created, "removed": removed, "refreshed": refreshed}
+
+
+def _store_server_tags(db: Session, servers_by_id: dict[str, dict]) -> None:
+    """Make monitor_server_tags what the inventory says: the tags of each server it lists,
+    no row of a server it does not list. Called only with a non-empty inventory, like the
+    orphan cleanup: an empty answer keeps the tags of the last one."""
+    desired: set[tuple[str, str]] = set()
+    for server_id, srv in servers_by_id.items():
+        tags = srv.get("tags")
+        if isinstance(tags, list):
+            desired.update(
+                (server_id, tag) for tag in tags if isinstance(tag, str) and 0 < len(tag) <= TAG_MAX
+            )
+    try:
+        rows = db.query(MonitorServerTag).all()
+        for row in rows:
+            if (row.server_id, row.tag) not in desired:
+                db.delete(row)
+        for server_id, tag in sorted(desired - {(r.server_id, r.tag) for r in rows}):
+            db.add(MonitorServerTag(server_id=server_id, tag=tag))
+        db.commit()
+    except IntegrityError:
+        # A concurrent sync stored the same pair: it read the same inventory.
+        db.rollback()
+    except Exception:
+        db.rollback()
+        logger.exception("Tag-sync: storing the server tags failed")
 
 
 def _send_clears(clears: list[AllClear]) -> None:

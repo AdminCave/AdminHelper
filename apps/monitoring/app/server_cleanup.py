@@ -7,8 +7,8 @@
 The server lives in the server's database, so no row here has a foreign key to it
 and nothing cascades: checks, alert rules, assignments, tombstones, the agent key,
 maintenance windows, liveness, host facts, dismissed suggestions, the discovery and
-its findings, the service inventory and its error lines are deleted by hand. The
-scheduler follows after the commit, like every template sync.
+its findings, the service inventory and its error lines, and its tags are deleted by
+hand. The scheduler follows after the commit, like every template sync.
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from app.models import (
     MonitorHostFacts,
     MonitorMaintenance,
     MonitorModuleTombstone,
+    MonitorServerTag,
     MonitorServiceInventory,
     MonitorServiceLog,
     MonitorTemplateAssignment,
@@ -124,6 +125,9 @@ def cleanup_server(
         MonitorServiceInventory.server_id == server_id
     ).delete()
     db.query(MonitorServiceLog).filter(MonitorServiceLog.server_id == server_id).delete()
+
+    # Its tags from the inventory, which a tag exception would still read
+    db.query(MonitorServerTag).filter(MonitorServerTag.server_id == server_id).delete()
 
     db.commit()
     apply_scheduler_actions(actions)
