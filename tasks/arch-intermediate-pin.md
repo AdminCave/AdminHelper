@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-intermediate-pin — Task-Ledger
-Status: geplant · Branch: feature/arch-intermediate-pin · Review: am Ende
+Status: aktiv · Branch: feature/arch-intermediate-pin · Review: am Ende
 Spec: docs/features/arch-intermediate-pin.md (Roadmap R-1055)
 Heavy: none — bei der Empfehlung nur Doku (ADR 0001), kein Code-, Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
