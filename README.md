@@ -413,7 +413,7 @@ via `adminhelper-agent monitor init --api-key-stdin ...`.
 | `adminhelper-agent frpc sync` | One-time FRP config sync |
 | `adminhelper-agent monitor init` | Monitoring initial setup (manual, without token) |
 | `adminhelper-agent monitor push` | One-time metrics push |
-| `adminhelper-agent service install` | Register the Windows service (Linux: the deb/rpm package or `scripts/agent-install.sh`) |
+| `adminhelper-agent service install` | Register the Windows service or the FreeBSD cron entry (Linux: the deb/rpm package or `scripts/agent-install.sh`) |
 | `adminhelper-agent service uninstall` | Deregister OS service |
 | `adminhelper-agent diagnostics` | Write a redacted diagnostics report for a bug report |
 | `adminhelper-agent version` | Show version |

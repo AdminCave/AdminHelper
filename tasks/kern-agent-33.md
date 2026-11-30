@@ -24,8 +24,10 @@ Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T1
 
-### T3 — Doku aus der Branch-Prüfung: Linux-Spalte von service.Install(), FreeBSD in Befehlstabelle und README (R-0707)  [ ]
+### T3 — Doku aus der Branch-Prüfung: Linux-Spalte von service.Install(), FreeBSD in Befehlstabelle und README (R-0707)  [x]
 Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, README.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @a89a65bda 2026-11-30T02:29:53+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die Linux-Spalte der Zeile `service.Install()` beschreibt die Ablehnung statt Kopieren und Units; die Befehlstabelle und README nennen FreeBSD (Cron-Eintrag) neben Windows.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
