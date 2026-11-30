@@ -43,9 +43,12 @@ Parallelität darf keine Prüfung kosten.
 **Merge:** `main` verlangt eine Merge Queue (seit 2026-11-23); sie prüft `main` + PR vor dem Merge. Eigene PRs reiht
 die Session selbst ein, auch zu `CLAUDE.md`, `.claude/`, `scripts/` (Kevin 2026-10-17), sobald die Bedingungen aus
 `/feature-build` §4.7 erfüllt sind (`gh pr merge`, nie `--admin`). Kevin merged fremde PRs und PRs, die
-`.github/workflows/`, `scripts/install.sh`, `scripts/agent-install.sh` oder `scripts/update.sh` ändern (sie wirken
-ohne Release auf Nutzer oder Secrets). Ist `main` rot, wird der letzte Merge revertiert, und bis `main` grün ist, wird
-nichts gemergt; flaky heißt Rerun plus Roadmap-Zeile.
+`.github/workflows/`, `scripts/install.sh`, `scripts/agent-install.sh`, `scripts/update.sh` (sie wirken ohne Release
+auf Nutzer oder Secrets) oder Code ändern, der im Release die Signierschlüssel bekommt oder mit ihnen läuft
+oder vor ihnen im Job `release` läuft (`scripts/release/sign-*.sh`, `scripts/release/signing-tools.Dockerfile`,
+`scripts/release/build-pkg-tool.sh`, `scripts/release/check-versions.sh`, `scripts/release/tree-digest.sh`,
+`apps/agent/build-{repo,windows-update,pkg,common}.sh`; R-1900). Ist `main` rot, wird der letzte Merge revertiert,
+und bis `main` grün ist, wird nichts gemergt; flaky heißt Rerun plus Roadmap-Zeile.
 
 ## 3. Vor jeder Arbeit
 Der SessionStart-Hook druckt `AH-STATUS` (Checkout, Tag, Roadmap, Ledger, PRs, VMs). Fehlt er: `git status --short

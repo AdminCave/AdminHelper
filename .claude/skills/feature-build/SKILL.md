@@ -145,7 +145,8 @@ sobald CLAUDE.md §4 den Dauerauftrag nennt (vorher `neu`); Prüfer-Nits ordnet 
    weg, meldet der Merge-Wächter (`scripts/dev/merge-watch.sh`, eine `WARN:`-Zeile im AH-STATUS) denselben Rauswurf:
    die Session des Vorhabens reagiert wie auf Exit 1, auf „main ist rot“ wie in 8. Sonst → Übergabe an Kevin:
    rote CI, ein Lauf aus 3 rot, ein Urteil nicht `approve`, eine Ersatzprüfung, oder der PR ändert
-   `.github/workflows/`, `scripts/install.sh`, `scripts/agent-install.sh` oder `scripts/update.sh` (Kevin reiht ein).
+   `.github/workflows/`, `scripts/install.sh`, `scripts/agent-install.sh`, `scripts/update.sh` oder einen der
+   Signierpfade aus CLAUDE.md §2 (Kevin reiht ein).
 8. Nach dem Merge den `ci.yml`-Lauf des Merge-Commits (`<merge-sha>` aus `queue-wait.sh`) beobachten: `gh run
    list --workflow ci.yml --commit <merge-sha> -L 1` wiederholen, bis er erscheint, dann `gh run watch <id>
    --exit-status`; rot → nichts weiter mergen, Revert nach CLAUDE.md §2. Dann `python3 scripts/dev/roadmap.py sync`,
