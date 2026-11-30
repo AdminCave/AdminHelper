@@ -6,7 +6,8 @@
 // against the monitoring service it mirrors. The matrix, the condition scopes and the bindable
 // kinds are read from the service's own source; the pattern cases carry what Python's
 // fnmatch.fnmatchcase answers (3.13); the window cases follow maintenance._weekly_active and the
-// state cases the order of exception_scope.exception_state.
+// state cases the order of exception_scope.exception_state. T9: the groups of the list of hidden
+// things and the review reasons, against exception_scope.review_reason.
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'fs';
@@ -26,6 +27,7 @@ import {
   draftState,
   effectLabel,
   fnmatchcase,
+  hiddenGroup,
   inWindow,
   localInputToUtcIso,
   localTime,
@@ -33,6 +35,7 @@ import {
   objectsText,
   reasonText,
   reportedValue,
+  reviewText,
   toInput,
   unmask,
   utcIsoToLocalInput,
@@ -509,6 +512,36 @@ describe('texts', () => {
     expect(reasonText(tr, 'condition_no_data')).toBe('das Objekt der Bedingung meldet keinen Wert');
     expect(effectLabel(tr, 'mute_me')).toBe('nur für mich still');
     expect(effectLabel(tr, 'no_rating')).toBe('prüfen, nicht bewerten');
+  });
+});
+
+describe('the list of hidden things', () => {
+  const scope = readFileSync(join(APP, 'exception_scope.py'), 'utf-8');
+
+  it('puts one up for review first, whatever its state, and the rest by state', () => {
+    expect(hiddenGroup({ state: 'active', reviewReason: 'permanent_old' })).toBe('review');
+    expect(hiddenGroup({ state: 'resting', reviewReason: 'migrated' })).toBe('review');
+    expect(hiddenGroup({ state: 'active', reviewReason: null })).toBe('active');
+    expect(hiddenGroup({ state: 'resting', reviewReason: null })).toBe('resting');
+    expect(hiddenGroup({ state: 'ended', reviewReason: null })).toBe('ended');
+  });
+
+  it('names every reason review_reason gives, with its span of days', () => {
+    const body = /^def review_reason\([\s\S]*?(?=^def )/m.exec(scope)?.[0] ?? '';
+    const reasons = [...body.matchAll(/return "(\w+)"/g)].map((m) => m[1]).sort();
+    expect(reasons).toEqual(['migrated', 'no_object', 'permanent_old']);
+    const days = /^REVIEW_AFTER = timedelta\(days=(\d+)\)/m.exec(scope)?.[1];
+    expect(days).toBeDefined();
+    for (const lang of ['de', 'en'] as const) {
+      setLanguage(lang);
+      const tr = get(t);
+      const texts = reasons.map((r) => reviewText(tr, r as 'migrated'));
+      expect(new Set(texts).size).toBe(reasons.length);
+      for (const text of texts) expect(text).not.toMatch(/^monitoring\./);
+      expect(reviewText(tr, 'permanent_old')).toContain(days);
+    }
+    setLanguage('de');
+    expect(reviewText(get(t), 'no_object')).toBe('betrifft kein Objekt mehr');
   });
 });
 

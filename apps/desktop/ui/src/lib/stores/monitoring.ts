@@ -45,6 +45,7 @@ export type MonitoringTab =
   | 'findings'
   | 'alerts'
   | 'templates'
+  | 'hidden'
   | 'log';
 export type OverviewView = 'list' | 'grid';
 

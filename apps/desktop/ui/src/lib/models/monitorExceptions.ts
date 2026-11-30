@@ -12,6 +12,7 @@ import type {
   MonitorException,
   MonitorExceptionEffect,
   MonitorExceptionInput,
+  MonitorExceptionReviewReason,
   MonitorExceptionScope,
   MonitorExceptionStateReason,
   MonitorObject,
@@ -384,6 +385,26 @@ const STATE_REASON_KEY: Readonly<Record<MonitorExceptionStateReason, string>> = 
 /** Why an exception rests or ended, in words: "außerhalb des Fensters". */
 export function reasonText(t: TranslateFn, reason: MonitorExceptionStateReason): string {
   return t(STATE_REASON_KEY[reason]);
+}
+
+/** The groups of the list of hidden things, in its order. */
+export type HiddenGroup = 'review' | 'active' | 'resting' | 'ended';
+
+/** One up for review stands there alone, whatever its state; the service names no reason for an
+ *  ended one (exception_scope.review_reason). */
+export function hiddenGroup(e: Pick<MonitorException, 'state' | 'reviewReason'>): HiddenGroup {
+  return e.reviewReason ? 'review' : e.state;
+}
+
+const REVIEW_KEY: Readonly<Record<MonitorExceptionReviewReason, string>> = {
+  migrated: 'monitoring.hidden.reviewReason.migrated',
+  permanent_old: 'monitoring.hidden.reviewReason.permanentOld',
+  no_object: 'monitoring.hidden.reviewReason.noObject',
+};
+
+/** Why it is up for review, in words: "taken over from a check setting, never reviewed". */
+export function reviewText(t: TranslateFn, reason: MonitorExceptionReviewReason): string {
+  return t(REVIEW_KEY[reason]);
 }
 
 const EFFECT_KEY: Readonly<Record<DialogEffect, string>> = {

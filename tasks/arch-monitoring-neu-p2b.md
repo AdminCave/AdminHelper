@@ -185,8 +185,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T12
 Abhängt von: T7
 
-### T9 — Desktop: Ansicht „Ausgeblendet“ mit Prüfung und den eigenen Hub-Mutes (R-1885)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T9 — Desktop: Ansicht „Ausgeblendet“ mit Prüfung und den eigenen Hub-Mutes (R-1885)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2d4d8d2a4 2026-11-30T21:53:02+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T9.verdict.json)
 Änderung:
 - Neuer Reiter `'hidden'` (`stores/monitoring.ts:39`, `pages/Monitoring.svelte:53`) mit der Liste nach dem
   Mockup `HiddenView.svelte`:
@@ -196,7 +198,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/Mon
 - Die eigenen Hub-Mutes stehen in derselben Liste als „nur für mich“ und lassen sich aufheben: Server-Mutes aus
   `GET /api/notifications/server-mutes`, Vorfall-Mutes aus dem Feed (`muted_until`).
 - Tests: Gruppen, Prüfgrund, Aktionen rufen die API, Hub-Mutes erscheinen und lassen sich aufheben, Leerzustand.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/lib/models/monitorExceptions.test.ts src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/models/monitorExceptions.test.ts src/lib/models/monitorObjects.test.ts src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T12
 Abhängt von: T8
 
@@ -343,3 +345,16 @@ Abhängt von: T11
 - T8: Der Modelltest liest Matrix, Bedingungs-Geltungen und `BINDABLE_KINDS` aus dem Quelltext des Dienstes
   (`schemas.py`, `exception_scope.py`): driftet eine Seite, wird er rot.
 - T8: Verify nimmt `src/lib/api/monitoring.test.ts` auf (`fetchObjects` ohne Server).
+- T9: Gruppe = Prüfgrund vor Zustand (`hiddenGroup`): eine Ausnahme mit `review_reason` steht unter „Zur Prüfung“,
+  gleich ob sie gilt oder ruht. Vom Dienst erloschene (abgelaufen, Bindung weg) kommen immer, von Hand aufgehobene
+  nur mit „Aufgehobene zeigen“; Aktionen nur bei `endedAt === null`.
+- T9: Ändern ankert am ersten vorhandenen Objekt, das die Ausnahme erfasst (`covers`, ohne `goneAt`); Regeln nur für
+  Katalog-Probes wie in der Schublade. Ohne Anker sagt die Zeile das und lädt neu. `ruleText`/`ruleKey` wandern dafür
+  aus der Schublade ins Modell `monitorObjects.ts`.
+- T9: Der Dialog nimmt Bedingungs-Objekte aus allen Objekten, sobald sie da sind (die Seite zeigt aus der Liste heraus
+  keinen Server); eine erst danach eingeschaltete Bedingung beginnt beim ersten davon.
+- T9: Hub-Mutes: Server-Mutes aus `fetchServerMutes`, Vorfall-Mutes aus einer Feed-Seite (`CENTER_PAGE`), nur
+  `muteSource === 'incident'`; Aufheben über die Store-Funktionen der Glocke, danach lädt nur die Mute-Liste neu.
+- T9: Ein abgelehnter Aufruf (404/409: die Liste ist veraltet) geht an `reportError` und lädt die Liste neu. Kein
+  eigenes Admin-Gate: die Monitoring-Seite ist admin-only (`AppShell`). Reiter nach „Templates“, vor „Log“ (Mockup).
+- T9: Gruppen- und Zustandsschlüssel stehen ausgeschrieben im Code, damit `i18n.test.ts` sie als benutzt findet.

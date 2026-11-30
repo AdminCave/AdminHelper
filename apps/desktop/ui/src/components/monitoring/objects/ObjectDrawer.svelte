@@ -30,7 +30,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     MonitorObject,
     MonitorObjectException,
     MonitorObjectHistoryEvent,
-    MonitorRuleScalar,
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
@@ -44,6 +43,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     isHidden,
     kindLabel,
     metricLabel,
+    ruleKey,
+    ruleText,
     sinceText,
     statusLabel,
     statusRank,
@@ -60,19 +61,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     info: 'info',
     ok: 'success',
   };
-
-  const OP_KEY = new Map<string, string>([
-    ['eq', 'monitoring.objects.rule.op.eq'],
-    ['ne', 'monitoring.objects.rule.op.ne'],
-    ['lt', 'monitoring.objects.rule.op.lt'],
-    ['le', 'monitoring.objects.rule.op.le'],
-    ['gt', 'monitoring.objects.rule.op.gt'],
-    ['ge', 'monitoring.objects.rule.op.ge'],
-    ['in', 'monitoring.objects.rule.op.in'],
-    ['max_age', 'monitoring.objects.rule.op.maxAge'],
-    ['delta_gt', 'monitoring.objects.rule.op.deltaGt'],
-    ['drop_pct_gt', 'monitoring.objects.rule.op.dropPctGt'],
-  ]);
 
   type Origin = 'catalog' | 'changed' | 'off' | 'own';
   const ORIGIN_KEY: Record<Origin, string> = {
@@ -173,23 +161,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const badSince = $derived(badSinceText($t, object, now));
   const thresholds = $derived(object.metrics.filter((m) => m.warn !== null || m.crit !== null));
 
-  function scalar(v: MonitorRuleScalar): string {
-    const value = typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
-    return formatValue($t, { value, unit: null });
-  }
-
-  /** "temp > 55, zurück bei 50"; an operator this page does not know as the catalog names it. */
-  function ruleText(r: MonitorCheckRule): string {
-    const value = Array.isArray(r.value) ? r.value.map(scalar).join(', ') : scalar(r.value);
-    const key = OP_KEY.get(r.op);
-    const text = key ? $t(key, { field: r.field, value }) : `${r.field} ${r.op} ${value}`;
-    return typeof r.clear !== 'number'
-      ? text
-      : `${text}, ${$t('monitoring.objects.rule.clear', { value: scalar(r.clear) })}`;
-  }
-
-  const ruleKey = (r: MonitorCheckRule) => r.key ?? `${r.field}.${r.level}`;
-
   /** The catalog's rules in its order, each as the check rates with it and where that comes
    *  from; a frozen check has only its own rules. A rule whose level the admin changed keeps
    *  the key of its catalog rule in `effective` (rule_layer.effective). */
@@ -256,7 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const dialogRules = $derived(
-    (rules.data?.effective ?? []).map((r) => ({ key: ruleKey(r), text: ruleText(r) })),
+    (rules.data?.effective ?? []).map((r) => ({ key: ruleKey(r), text: ruleText($t, r) })),
   );
 </script>
 
@@ -404,7 +375,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <tbody>
             {#each rows as r, i (i)}
               <tr class:off={r.origin === 'off'} data-origin={r.origin}>
-                <td class="mono">{ruleText(r.rule)}</td>
+                <td class="mono">{ruleText($t, r.rule)}</td>
                 <td class="level">
                   <Dot st={look(r.rule.level)} size={6} />
                   {statusLabel($t, r.rule.level)}

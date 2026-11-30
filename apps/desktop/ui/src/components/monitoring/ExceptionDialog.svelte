@@ -100,14 +100,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const checkType = $derived(
     check?.checkType ?? (existing?.scopeKind === 'check_type' ? existing.scopeValue : null),
   );
-  // The objects a condition can read: present ones of the same server (condition_met).
-  const others = $derived(
-    pageObjects.filter(
-      (o) =>
-        o.goneAt === null && o.serverId === anchor.serverId && objectRef(o) !== objectRef(anchor),
-    ),
-  );
-
   // The objects of every server, for the scopes that reach past this one; until they are here
   // those scopes count nothing.
   let allObjects = $state<MonitorObject[] | null>(null);
@@ -129,6 +121,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
       gone = true;
     };
   });
+
+  // The objects a condition can read: present ones of the same server (condition_met). The page
+  // may show another server than the anchor's (the list of hidden things), so once all objects
+  // are here they decide.
+  const others = $derived(
+    (allObjects ?? pageObjects).filter(
+      (o) =>
+        o.goneAt === null && o.serverId === anchor.serverId && objectRef(o) !== objectRef(anchor),
+    ),
+  );
 
   const ctx: CoverContext = {
     checkType: (id) => $monitoring.checks.find((c) => c.id === id)?.checkType,
@@ -344,6 +346,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function onCondObject(): void {
     form.condField = 'status';
     form.condValue = condTarget?.status ?? '';
+  }
+  // From the list of hidden things the objects of the anchor's server arrive after the form
+  // started without one: a condition switched on then starts from the first of them.
+  function onCond(on: boolean): void {
+    if (on && form.condObject === '' && others[0]) {
+      form.condObject = objectRef(others[0]);
+      onCondObject();
+    }
   }
   function onCondField(): void {
     form.condValue = (condTarget && reportedValue(condTarget, form.condField)) ?? '';
@@ -677,6 +687,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           label={$t('monitoring.exceptions.condition')}
           description={$t('monitoring.exceptions.conditionHint')}
           bind:checked={form.cond}
+          onChange={onCond}
         />
         {#if form.cond}
           <div class="row">

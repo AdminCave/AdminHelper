@@ -9,6 +9,8 @@
 // a server page (T7, R-1225), so does the one for updates and reboots; the findings tab
 // gets the findings with their load error and counts a non-empty list (T8). The page itself
 // is for admins only (the shell hides it from everyone else, R-1333), so the tab asks no role.
+// The list of hidden things has its own tab after the templates (arch-monitoring-neu-p2b T9,
+// R-1885).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -21,6 +23,7 @@ const h = vi.hoisted(() => ({
   backups: vi.fn(),
   updates: vi.fn(),
   findings: vi.fn(),
+  hidden: vi.fn(),
 }));
 
 vi.mock('$lib/stores/monitoring', async () => {
@@ -48,6 +51,7 @@ vi.mock('../components/monitoring/CompareView.svelte', () => ({ default: h.stub 
 vi.mock('../components/monitoring/MonitoringAlerts.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringTemplates.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringLog.svelte', () => ({ default: h.stub }));
+vi.mock('../components/monitoring/MonitoringHidden.svelte', () => ({ default: h.hidden }));
 vi.mock('../components/monitoring/cross/CertsView.svelte', () => ({ default: h.certs }));
 vi.mock('../components/monitoring/cross/BackupsView.svelte', () => ({ default: h.backups }));
 vi.mock('../components/monitoring/cross/UpdatesView.svelte', () => ({ default: h.updates }));
@@ -103,6 +107,21 @@ describe('Monitoring page', () => {
     expect(h.setTab).toHaveBeenCalledWith('updates');
     await fireEvent.click(screen.getByRole('tab', { name: /Funde/ }));
     expect(h.setTab).toHaveBeenCalledWith('findings');
+  });
+
+  it('has the tab of hidden things after the templates, switched through the store', async () => {
+    render(Monitoring);
+    await tick();
+    const names = screen.getAllByRole('tab').map((t) => t.textContent?.trim() ?? '');
+    const at = names.indexOf('Ausgeblendet');
+    expect(names[at - 1]).toMatch(/^Templates/);
+    expect(names[at + 1]).toBe('Log');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Ausgeblendet' }));
+    expect(h.setTab).toHaveBeenCalledWith('hidden');
+    expect(h.hidden).not.toHaveBeenCalled();
+    state.set({ tab: 'hidden' });
+    await tick();
+    expect(h.hidden).toHaveBeenCalled();
   });
 
   it('shows the findings tab', async () => {

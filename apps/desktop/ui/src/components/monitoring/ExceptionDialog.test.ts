@@ -726,6 +726,38 @@ describe('ExceptionDialog', () => {
     );
   });
 
+  it("hangs a condition on an object of the anchor's server when the page shows another", async () => {
+    // The list of hidden things opens the dialog with no object of the anchor's server on the
+    // page: those come only with the objects of every server, after the form started.
+    const anchor = obj({ checkId: 'c-mount-2', serverId: 's2', key: 'var', name: '/var' });
+    const ntp = obj({
+      checkId: 'c-svc',
+      checkName: 'Dienste',
+      serverId: 's2',
+      key: 'ntp',
+      kind: 'service',
+      name: 'ntp',
+      status: 'warning',
+    });
+    h.fetchObjects.mockResolvedValue([...PAGE, anchor, ntp]);
+    open(anchor);
+    await waitFor(() => expect(screen.getByLabelText(CONDITION)).toBeTruthy());
+    await fireEvent.click(screen.getByLabelText(CONDITION));
+    const objects = screen.getByLabelText('Objekt') as HTMLSelectElement;
+    expect([...objects.options].map((o) => o.textContent)).toEqual(['Dienste · ntp']);
+    expect(objects.value).toBe('c-svc\u0000ntp');
+    expect((screen.getByLabelText('meldet') as HTMLSelectElement).value).toBe('warning');
+    await fireEvent.click(button('Weiter'));
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(h.createException).toHaveBeenCalled());
+    expect(h.createException).toHaveBeenCalledWith(
+      h.session,
+      expect.objectContaining({
+        condition: { check_id: 'c-svc', object_key: 'ntp', field: 'status', value: 'warning' },
+      }),
+    );
+  });
+
   it('speaks English with the English dictionary', () => {
     setLanguage('en');
     open();
