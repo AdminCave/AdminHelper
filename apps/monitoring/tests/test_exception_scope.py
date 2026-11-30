@@ -21,6 +21,7 @@ from app.exception_scope import (
     covers,
     in_force,
     is_maintenance_shaped,
+    list_entries,
     load_no_notify,
     load_no_rating,
     load_skips,
@@ -262,6 +263,37 @@ def test_the_list_of_a_check_reads_as_a_list_without_an_exception_too():
     }
     assert composed_config("service_process", {"mode": "auto"}, []) == {"mode": "auto"}
     assert composed_config("cpu", {"warn": 80}, []) == {"warn": 80}
+
+
+def test_list_entries_keeps_the_first_of_each_entry_in_order():
+    assert list_entries("mount", ["/a", "/b", "/a", "/c", "/b"]) == ["/a", "/b", "/c"]
+    assert list_entries("guest-backup", [101, "101", 101, 102]) == [101, "101", 102]
+    # A stored config may carry what no schema took: an entry that is no hashable value
+    # still counts once.
+    assert list_entries("mount", [["/x"], "/a", ["/x"], {"k": 1}, {"k": 1}]) == [
+        ["/x"],
+        "/a",
+        {"k": 1},
+    ]
+    assert list_entries("service", "a, b,a , c") == ["a", "b", "c"]
+
+
+def test_list_entries_compares_each_entry_with_few_others():
+    # R-1882: a long stored list is read with every check; the cost grows with its length,
+    # not with its square.
+    compared = 0
+
+    class Entry(str):
+        __hash__ = str.__hash__
+
+        def __eq__(self, other):
+            nonlocal compared
+            compared += 1
+            return str.__eq__(self, other)
+
+    entries = [Entry(f"/m{i}") for i in range(400)]
+    assert list_entries("mount", entries) == entries
+    assert compared < 400
 
 
 def test_object_kinds_name_a_list_of_their_check_type():

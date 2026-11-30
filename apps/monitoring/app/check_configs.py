@@ -36,6 +36,10 @@ from pydantic import (
 from app.catalog.model import INTERVALS, Check, Condition, Rule
 from app.core.bounds import CREDENTIAL_REF_MAX, CREDENTIAL_REF_PATTERN
 
+# The object lists below are read with every check (exception_scope.list_entries).
+CONFIG_LIST_MAX = 500
+IGNORE_TEXT_MAX = 16384
+
 
 class _StrictConfig(BaseModel):
     # Finite only: the config is stored as sent, and json.dumps writes inf back as
@@ -91,7 +95,7 @@ class AgentResourcesConfig(_StrictConfig):
     # A disk's percentage alarm counts only below this many GB free (free_gb, agent v3);
     # 0 turns the gate off. ignore_mounts and disk_overrides name exact mount paths.
     disk_min_free_gb: float = Field(20, ge=0, le=1_000_000, strict=True)
-    ignore_mounts: list[str] = []
+    ignore_mounts: list[str] = Field([], max_length=CONFIG_LIST_MAX)
     disk_overrides: dict[str, _DiskOverride] = {}
     swap_warn: float = Field(80, ge=0, le=100, strict=True)
     swap_crit: float = Field(95, ge=0, le=100, strict=True)
@@ -111,12 +115,26 @@ class AgentResourcesConfig(_StrictConfig):
 
 class ServiceProcessConfig(_StrictConfig):
     mode: Literal["auto", "list"] = "list"
-    ignore: list[str] | str = []
-    services: list[str] = []
+    ignore: (
+        Annotated[list[str], Field(max_length=CONFIG_LIST_MAX)]
+        | Annotated[str, Field(max_length=IGNORE_TEXT_MAX)]
+    ) = []
+    services: list[str] = Field([], max_length=CONFIG_LIST_MAX)
+
+    @field_validator("ignore")
+    @classmethod
+    def _bound_ignore_entries(cls, value: list[str] | str) -> list[str] | str:
+        # The checker and list_entries split every entry at commas, so one item can
+        # carry any number of entries: count the parts they read.
+        items = [value] if isinstance(value, str) else value
+        parts = sum(1 for item in items for part in item.split(",") if part.strip())
+        if parts > CONFIG_LIST_MAX:
+            raise ValueError(f"at most {CONFIG_LIST_MAX} entries")
+        return value
 
 
 class SmartHealthConfig(_StrictConfig):
-    ignore_devices: list[str] = []
+    ignore_devices: list[str] = Field([], max_length=CONFIG_LIST_MAX)
     reallocated_warn: float = Field(1, ge=0, strict=True)
     reallocated_crit: float = Field(10, ge=0, strict=True)
     pending_warn: float = Field(1, ge=0, strict=True)
@@ -136,7 +154,9 @@ class SmartHealthConfig(_StrictConfig):
 class ProxmoxBackupConfig(_StrictConfig):
     max_backup_age_hours: float = Field(26, ge=1, le=8760, strict=True)
     # A number is a Proxmox VE VMID: qm(1) gives 100 - 999999999.
-    exclude_vmids: list[Annotated[int, Field(ge=100, le=999_999_999)] | str] = []
+    exclude_vmids: list[Annotated[int, Field(ge=100, le=999_999_999)] | str] = Field(
+        [], max_length=CONFIG_LIST_MAX
+    )
     exclude_stopped: StrictBool = True
     # Strict: configs are stored as sent, and a lax "false" or 0 would reach the
     # checker and the desktop checkbox as values each reads differently.
@@ -155,7 +175,7 @@ class ZfsHealthConfig(_StrictConfig):
 
 
 class DockerHealthConfig(_StrictConfig):
-    ignore_containers: list[str] = []
+    ignore_containers: list[str] = Field([], max_length=CONFIG_LIST_MAX)
     alert_on_unavailable: StrictBool = True
     # Dead key, deliberately tolerated: the checker never reads it and the desktop form
     # no longer writes it, but stored configs of older versions carry it — rejecting it

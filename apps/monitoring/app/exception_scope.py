@@ -258,10 +258,20 @@ def list_entries(kind: str, raw: object) -> list:
         ]
     if not isinstance(raw, list):
         return []
+    # A set for what hashes; a stored config may also carry a list or an object there.
     entries: list = []
+    seen: set = set()
+    unhashable: list = []
     for entry in raw:
-        if entry not in entries:
-            entries.append(entry)
+        try:
+            if entry in seen:
+                continue
+            seen.add(entry)
+        except TypeError:
+            if entry in unhashable:
+                continue
+            unhashable.append(entry)
+        entries.append(entry)
     return entries
 
 
