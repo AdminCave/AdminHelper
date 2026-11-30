@@ -253,8 +253,9 @@ class TemplateUpdate(RequestModel):
 
 class TemplateAssign(RequestModel):
     server_id: ServerId
-    hostname: str
-    server_name: str
+    # Stored and put into the texts of the checks: the bound of ServerId (R-1852).
+    hostname: str = Field(max_length=255)
+    server_name: str = Field(max_length=255)
 
 
 class TemplateTagAssign(RequestModel):

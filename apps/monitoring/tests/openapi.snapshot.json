@@ -3823,6 +3823,7 @@
       "TemplateAssign": {
         "properties": {
           "hostname": {
+            "maxLength": 255,
             "title": "Hostname",
             "type": "string"
           },
@@ -3832,6 +3833,7 @@
             "type": "string"
           },
           "server_name": {
+            "maxLength": 255,
             "title": "Server Name",
             "type": "string"
           }

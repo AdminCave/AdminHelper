@@ -15,8 +15,10 @@ Dedup-Key: bug:monitoring-tests:teardown-drop-force
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_conftest_teardown.py
 Doku: keine (Test-Harness)
 
-### T2 — TemplateAssign: hostname und server_name höchstens 255 Zeichen (R-1852)  [ ]
+### T2 — TemplateAssign: hostname und server_name höchstens 255 Zeichen (R-1852)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitoring/tests/test_templates_router.py, apps/monitoring/tests/openapi.snapshot.json, changelog.d/kern-monitoring-57.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @68e00585d 2026-11-30T01:28:50+01:00
+Review: am Ende (Branch-Review)
 Änderung: Beide Felder bekommen `max_length=255` wie `ServerId` (scope_value hat die Grenze seit R-1792). Test: 255 Zeichen gehen, 256 geben 422; der OpenAPI-Snapshot zeigt die Grenze.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py tests/test_openapi_snapshot.py
 Doku: changelog.d/kern-monitoring-57.md

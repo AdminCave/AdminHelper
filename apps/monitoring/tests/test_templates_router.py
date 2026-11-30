@@ -72,6 +72,15 @@ def test_assign_unknown_template_returns_404(client):
     assert c.post("/templates/does-not-exist/assign", json=_BODY).status_code == 404
 
 
+@pytest.mark.parametrize("field", ["hostname", "server_name"])
+def test_assign_bounds_hostname_and_server_name_like_the_server_id(client, field):
+    # Both are stored and go into the texts of the checks: bounded as ServerId (R-1852).
+    c, factory = client
+    tid = _seed_template(factory)
+    assert c.post(f"/templates/{tid}/assign", json={**_BODY, field: "x" * 256}).status_code == 422
+    assert c.post(f"/templates/{tid}/assign", json={**_BODY, field: "x" * 255}).status_code == 200
+
+
 def test_duplicate_assign_returns_409(client):
     c, factory = client
     tid = _seed_template(factory)
