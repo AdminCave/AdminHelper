@@ -30,8 +30,9 @@ _E2E_API="$_E2E_LIB_DIR/e2e_api.py"
 # e2e_api <token> <op> [args...] — admin-API seed/query over the test gateway.
 # Ops: server | config | tunnel | count-tunnels | count-connections | tunnel-conn |
 #      visitor-port | provision-token | connection | web-connection — see e2e_api.py for the
-#      args (2.122).
-e2e_api() { python3 "$_E2E_API" "$E2E_SERVER_URL" "$@"; }
+#      args (2.122). The token goes to it in the environment, never as an argument: that
+#      one shows up in ps on the host (R-1847).
+e2e_api() { local t=$1; shift; AH_E2E_TOKEN="$t" python3 "$_E2E_API" "$E2E_SERVER_URL" "$@"; }
 
 # Headless WebKit: disable GPU paths xvfb can't provide (else the webview may fail to
 # render). box_desktopbox set these inline; exporting them here — every desktop_e2e_*
@@ -119,6 +120,29 @@ E2E_JWT=""
 E2E_LOGIN_ERR=""
 
 e2e_rand() { openssl rand -hex 16; }
+
+# e2e_release_pins_off <ghcr> <version> — reads the JSON of `docker compose config` and
+# prints "<service>=<image>" for each service that runs one of our four images on anything
+# but <ghcr>/<image>:<version>; a file without one of them is a line too. Empty output:
+# every service of ours is pinned. upgrade_path_test.sh starts the last release this way,
+# and a service left out runs the release file's default, server:latest (db-init, R-1849).
+e2e_release_pins_off() {
+    python3 -c '
+import json, re, sys
+ghcr, ver = sys.argv[1], sys.argv[2]
+ours = re.compile(r"(^|/)adminhelper/(server|gateway|ca-issuer|monitoring)([:@]|$)")
+seen = 0
+for name, svc in sorted(json.load(sys.stdin)["services"].items()):
+    m = ours.search(svc.get("image", ""))
+    if not m:
+        continue
+    seen += 1
+    if svc["image"] != ghcr + "/" + m.group(2) + ":" + ver:
+        print(name + "=" + svc["image"])
+if not seen:
+    print("(no service of the release runs one of our images)")
+' "$1" "$2"
+}
 
 e2e_require() {
     local bin

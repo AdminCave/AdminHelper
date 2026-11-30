@@ -4,6 +4,7 @@
 # Usage:
 #   pg-restore.sh adminhelper /backups/adminhelper-2026-05-02_10-30.dump
 #   pg-restore.sh adminhelper_monitor /backups/adminhelper_monitor-2026-05-02_10-30.dump
+# (/backups im Container von pg-backup ist ./backups/pg/ auf dem Host.)
 #
 # WARNUNG: --clean --if-exists droppt bestehende Tabellen vor dem Restore.
 # Vor Production-Restore IMMER eine Sicherung der aktuellen DB ziehen!

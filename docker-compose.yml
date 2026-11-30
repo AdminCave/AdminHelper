@@ -662,13 +662,15 @@ services:
 
   # Optional daily DB backup (R-1713): runs only with the profile `backup`, switched on by
   # COMPOSE_PROFILES=backup in .env, which every update keeps. Writes pg_dump backups of
-  # both DBs to ./backups/ every 24 h, 7-day rolling retention; it does not replace
+  # both DBs to ./backups/pg/ every 24 h, 7-day rolling retention; it does not replace
   # scripts/backup.sh, which takes the CA as well.
   pg-backup:
     profiles: [backup]
     image: postgres:18-alpine@sha256:b6972e1115a4ff8eba5d7f7d19184926d1e16d7d1136ae1e1a7ebf286da0f015
     volumes:
-      - ./backups:/backups
+      # Only its own directory: ./backups holds the archives of backup.sh, which restore.sh
+      # and update.sh take as the host's (R-1841). install.sh and update.sh hand it to 70:70.
+      - ./backups/pg:/backups
       - ./scripts/pg-backup.sh:/usr/local/bin/pg-backup.sh:ro
     environment:
       - PGHOST=postgres
@@ -679,6 +681,9 @@ services:
       - RETENTION_DAYS=7
     entrypoint: ["sh", "-c", "while true; do /usr/local/bin/pg-backup.sh; sleep 86400; done"]
     restart: unless-stopped
+    # The image's postgres, without capabilities: pg_dump needs neither root nor any of them.
+    user: "70:70"
+    cap_drop: [ALL]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
