@@ -1,5 +1,5 @@
 # kern-agent-33 — service install nur noch für Windows und FreeBSD — Task-Ledger
-Status: geplant · Branch: feature/kern-agent-33 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-33 · Review: am Ende
 Spec: docs/features/kern-agent-33.md (Roadmap R-0707)
 Heavy: linux-full — apps/agent (Agent-CLI unter Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
