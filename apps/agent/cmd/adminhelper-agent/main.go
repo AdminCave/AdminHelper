@@ -395,7 +395,7 @@ func serviceCmd() *cobra.Command {
 func serviceInstallCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "install",
-		Short: "Register and start the service",
+		Short: "Register and start the Windows service or the FreeBSD cron entry (Linux: the deb/rpm package or agent-install.sh)",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return service.Install()
 		},

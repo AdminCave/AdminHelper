@@ -372,7 +372,7 @@ sudo adminhelper-agent provision \
               <tr><td><code>monitor credential set &lt;ref&gt;</code></td><td>Store a credential for probes, on this host only (from stdin, prompted without echo on a terminal; see <a href="./monitoring.html#credentials">Credentials for probes</a>)</td><td>—</td></tr>
               <tr><td><code>monitor credential delete &lt;ref&gt;</code></td><td>Delete a stored credential</td><td>—</td></tr>
               <tr><td><code>monitor credential list</code></td><td>Names of the stored credentials, never their values</td><td>—</td></tr>
-              <tr><td><code>service install</code></td><td>Register and start the OS service (FreeBSD: copy the binary to <code>/usr/local/bin</code>, write the cron entry; Windows: also the update, see <a href="#windows">Windows</a>)</td><td>—</td></tr>
+              <tr><td><code>service install</code></td><td>Register and start the OS service (FreeBSD: copy the binary to <code>/usr/local/bin</code>, write the cron entry; Windows: also the update, see <a href="#windows">Windows</a>; Linux: not available, the deb/rpm package or <code>scripts/agent-install.sh</code> sets up the units)</td><td>—</td></tr>
               <tr><td><code>service uninstall</code></td><td>Deregister the OS service (FreeBSD: delete the cron entry)</td><td>—</td></tr>
               <tr><td><code>service uninstall --purge</code></td><td>Windows only: also delete the program and data folders (see <a href="#windows">Windows</a>)</td><td>—</td></tr>
               <tr><td><code>diagnostics</code></td><td>Write a redacted diagnostics report for a bug report (see below)</td><td>—</td></tr>

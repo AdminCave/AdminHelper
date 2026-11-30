@@ -95,23 +95,29 @@ func serviceSection(t *testing.T, unit string) []string {
 	return lines
 }
 
-// R-1221: the unit `service install` writes and the one deb/rpm ship are twins, and both keep the
-// agent out of the host's way with the resource caps.
-func TestServiceUnitMatchesPackagedUnit(t *testing.T) {
+// R-1221: the unit deb/rpm ship keeps the agent out of the host's way with the resource caps.
+func TestPackagedUnitKeepsTheResourceCaps(t *testing.T) {
 	packaged, err := os.ReadFile(filepath.Join("..", "..", "systemd", "adminhelper-agent.service"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dynamic := serviceUnitText("/usr/local/bin/adminhelper-agent")
-	if got, want := serviceSection(t, dynamic), serviceSection(t, string(packaged)); !slices.Equal(got, want) {
-		t.Errorf("[Service] of the dynamic unit =\n%v\nwant the packaged one\n%v", got, want)
-	}
 	for _, caps := range []string{"Nice=19", "IOSchedulingClass=idle", "CPUQuota=50%", "MemoryMax=256M", "OOMPolicy=continue"} {
-		if !slices.Contains(serviceSection(t, dynamic), caps) {
-			t.Errorf("dynamic unit lacks %s", caps)
+		if !slices.Contains(serviceSection(t, string(packaged)), caps) {
+			t.Errorf("packaged unit lacks %s", caps)
 		}
 	}
-	if !strings.Contains(dynamic, "\nExecStart=/usr/local/bin/adminhelper-agent run --once\n") {
-		t.Errorf("dynamic unit does not run the given binary:\n%s", dynamic)
+}
+
+// R-0707: on Linux the packages and scripts/agent-install.sh set the agent up; service install
+// refuses and points there, without a file or a systemctl call.
+func TestInstallRefusesAndPointsToThePackages(t *testing.T) {
+	called := filepath.Join(t.TempDir(), "called")
+	fakeSystemctl(t, "/bin/touch "+called)
+	err := Install()
+	if err == nil || !strings.Contains(err.Error(), "agent-install.sh") || !strings.Contains(err.Error(), "deb/rpm") {
+		t.Fatalf("Install = %v, want a refusal that names the deb/rpm packages and agent-install.sh", err)
+	}
+	if _, err := os.Stat(called); !os.IsNotExist(err) {
+		t.Error("Install called systemctl")
 	}
 }
