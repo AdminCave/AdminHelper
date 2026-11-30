@@ -90,6 +90,15 @@ describe('monitor objects store', () => {
     });
   });
 
+  it('keeps a row once when the pages repeat it', async () => {
+    const row = (checkId: string, status: string) =>
+      ({ checkId, key: 'mount:/var', status }) as unknown as MonitorObject;
+    h.fetchObjects.mockResolvedValue([row('c1', 'ok'), row('c2', 'ok'), row('c1', 'warning')]);
+    store.activateObjects();
+    await statusLoad();
+    expect(state().objects).toEqual([row('c1', 'warning'), row('c2', 'ok')]);
+  });
+
   it('reloads with every status load, keeping the objects while it loads', async () => {
     h.fetchObjects.mockResolvedValueOnce([obj('a')]);
     store.activateObjects();

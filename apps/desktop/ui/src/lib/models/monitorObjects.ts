@@ -46,6 +46,18 @@ export function isProblem(o: MonitorObject): boolean {
   return !isHidden(o) && statusRank(o.status) <= PROBLEM_RANK;
 }
 
+/** A row of the page. The key names an object only within its check: two checks of one
+ *  kind on a server report the same keys. No check id holds a NUL. */
+export function objectId(o: MonitorObject): string {
+  return `${o.checkId}\u0000${o.key}`;
+}
+
+/** One entry per row, the later one at the place of the first: offset pages sorted by
+ *  state repeat a row whose state changed between two pages. */
+export function uniqueObjects(list: readonly MonitorObject[]): MonitorObject[] {
+  return [...new Map(list.map((o) => [objectId(o), o])).values()];
+}
+
 /** The fixed order of the kinds; a kind the server adds later follows, alphabetically. */
 export const KIND_ORDER: readonly string[] = [
   'cpu',

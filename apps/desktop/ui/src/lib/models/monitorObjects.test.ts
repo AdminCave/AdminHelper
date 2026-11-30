@@ -25,6 +25,7 @@ import {
   meterOf,
   metricLabel,
   metricText,
+  objectId,
   problems,
   sinceText,
   sortObjects,
@@ -33,6 +34,7 @@ import {
   statusRank,
   thresholdText,
   tiles,
+  uniqueObjects,
 } from './monitorObjects';
 
 function obj(name: string, status: string, kind = 'mount', over: Partial<MonitorObject> = {}) {
@@ -151,6 +153,31 @@ describe('rank and exceptions', () => {
   it('a hidden object is no problem, one without notification is', () => {
     expect(isProblem(obj('a', 'critical', 'mount', { exception: exc('no_rating') }))).toBe(false);
     expect(isProblem(obj('a', 'critical', 'mount', { exception: exc('no_notify') }))).toBe(true);
+  });
+});
+
+describe('rows', () => {
+  it('name a row by its check and its key', () => {
+    const a = obj('/var', 'ok');
+    const b = obj('/var', 'ok', 'mount', { checkId: 'c2' });
+    expect(a.key).toBe(b.key);
+    expect(objectId(a)).not.toBe(objectId(b));
+    // Paired: the same object of the same check is the same row, whatever its state.
+    expect(objectId(obj('/var', 'critical'))).toBe(objectId(a));
+  });
+
+  it('never run a check id into the key', () => {
+    const a = obj('x', 'ok', 'mount', { checkId: 'c1', key: 'a/b' });
+    const b = obj('x', 'ok', 'mount', { checkId: 'c1/a', key: 'b' });
+    expect(objectId(a)).not.toBe(objectId(b));
+  });
+
+  it('are kept once, the later entry at the place of the first', () => {
+    const first = obj('/var', 'ok');
+    const other = obj('/var', 'ok', 'mount', { checkId: 'c2' });
+    const later = obj('/var', 'critical');
+    expect(uniqueObjects([first, other, later])).toEqual([later, other]);
+    expect(uniqueObjects([first, other])).toEqual([first, other]);
   });
 });
 

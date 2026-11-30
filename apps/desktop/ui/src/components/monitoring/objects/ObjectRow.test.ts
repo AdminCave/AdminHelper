@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import type { MonitorObject, MonitorObjectException, MonitorObjectMetric } from '$lib/api/types';
+import { objectId } from '$lib/models/monitorObjects';
 import ObjectRow from './ObjectRow.svelte';
 
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -198,11 +199,13 @@ describe('ObjectRow', () => {
       expect(document.activeElement).toBe(button);
     });
 
-    it('opens with the key of the object', async () => {
+    it('opens with its check and its key: two checks of one kind stay apart', async () => {
       const onOpen = vi.fn();
-      const { button } = row(obj(), { onOpen });
-      await fireEvent.click(button);
-      expect(onOpen).toHaveBeenCalledWith('mount:/var');
+      const other = obj({ checkId: 'c2' });
+      await fireEvent.click(row(obj(), { onOpen }).button);
+      await fireEvent.click(row(other, { onOpen }).button);
+      expect(onOpen.mock.calls).toEqual([[objectId(obj())], [objectId(other)]]);
+      expect(objectId(other)).not.toBe(objectId(obj()));
     });
 
     it('marks the open one', () => {

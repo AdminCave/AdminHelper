@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     groupObjects,
     isHidden,
     kindLabel,
+    objectId,
     statusRank,
     type KindGroup,
     type ObjectOrder,
@@ -31,7 +32,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     selected?: string | null;
     /** Opens every group (the "Alle aufklappen" switch of the page). */
     open?: boolean;
-    onOpen?: (key: string) => void;
+    onOpen?: (id: string) => void;
   }
 
   let { objects, now, order, selected = null, open = false, onOpen }: Props = $props();
@@ -93,7 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </span>
         {:else}
           <span class="dots" aria-hidden="true">
-            {#each g.objects as o, i (o.key)}
+            {#each g.objects as o, i (objectId(o))}
               <span
                 class="dot"
                 data-status={isHidden(o) ? 'hidden' : look(o.status)}
@@ -108,8 +109,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if open || shown.has(g.kind)}
         {@const limit = shown.get(g.kind) ?? PAGE}
         <div class="rows">
-          {#each g.objects.slice(0, limit) as o (o.key)}
-            <ObjectRow object={o} {now} selected={selected === o.key} {onOpen} />
+          {#each g.objects.slice(0, limit) as o (objectId(o))}
+            <ObjectRow object={o} {now} selected={selected === objectId(o)} {onOpen} />
           {/each}
           {#if g.objects.length > limit}
             <p class="page">

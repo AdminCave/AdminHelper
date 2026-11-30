@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     formatValue,
     isHidden,
     metricLabel,
+    objectId,
     sinceText,
     statusLabel,
     statusRank,
@@ -40,7 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     object: MonitorObject;
     now: Date;
     selected?: boolean;
-    onOpen?: (key: string) => void;
+    onOpen?: (id: string) => void;
   }
 
   let { object, now, selected = false, onOpen }: Props = $props();
@@ -60,7 +61,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   data-key={object.key}
   data-status={hidden ? 'hidden' : shownStatus}
   aria-haspopup="dialog"
-  onclick={() => onOpen?.(object.key)}
+  onclick={() => onOpen?.(objectId(object))}
 >
   <span class="state">
     {#if hidden}

@@ -10,7 +10,7 @@
 import { get, writable } from 'svelte/store';
 import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
-import type { ObjectOrder } from '$lib/models/monitorObjects';
+import { uniqueObjects, type ObjectOrder } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
 import { monitoring, selectedServerId } from './monitoring';
 import { currentSession } from './session';
@@ -59,7 +59,13 @@ async function load(serverId: string | null): Promise<void> {
   try {
     const objects = await monitoringApi.fetchObjects(session, serverId);
     if (g !== gen) return;
-    _state.set({ serverId, objects, loading: false, loaded: true, error: null });
+    _state.set({
+      serverId,
+      objects: uniqueObjects(objects),
+      loading: false,
+      loaded: true,
+      error: null,
+    });
   } catch (err) {
     if (g !== gen) return;
     _state.set({

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import type { MonitorObject } from '$lib/api/types';
+import { objectId } from '$lib/models/monitorObjects';
 import KindGroups from './KindGroups.svelte';
 
 const NOW = new Date('2026-11-30T12:00:00Z');
@@ -208,14 +209,37 @@ describe('KindGroups', () => {
       objects: SERVER,
       now: NOW,
       order: 'state',
-      selected: 'disk:sda',
+      selected: objectId(obj('disk:sda', 'disk')),
       open: true,
       onOpen,
     });
     const row = container.querySelector<HTMLElement>('.row[data-key="disk:sda"]');
     expect(row?.classList.contains('selected')).toBe(true);
     await fireEvent.click(row as HTMLElement);
-    expect(onOpen).toHaveBeenCalledWith('disk:sda');
+    expect(onOpen).toHaveBeenCalledWith(objectId(obj('disk:sda', 'disk')));
+  });
+
+  it('draws the objects of two checks of one kind with the same key apart', async () => {
+    const onOpen = vi.fn();
+    const mine = obj('mount:/var', 'mount');
+    const other = obj('mount:/var', 'mount', { checkId: 'c2', status: 'warning' });
+    const { container } = render(KindGroups, {
+      objects: [mine, other],
+      now: NOW,
+      order: 'state',
+      selected: objectId(other),
+      open: true,
+      onOpen,
+    });
+    const g = group(container, 'mount');
+    expect(g.querySelectorAll('summary .dots .dot')).toHaveLength(2);
+    const rows = [...g.querySelectorAll<HTMLElement>('.row')];
+    expect(rows.map((r) => [r.dataset.status, r.classList.contains('selected')])).toEqual([
+      ['warning', true],
+      ['ok', false],
+    ]);
+    await fireEvent.click(rows[1]);
+    expect(onOpen).toHaveBeenCalledWith(objectId(mine));
   });
 
   it('names kinds and problems in English with the English dictionary', () => {

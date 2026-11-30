@@ -357,6 +357,61 @@ describe('ServerObjectsPage', () => {
     await waitFor(() => expect(mocks.rules).toHaveBeenCalledWith(expect.anything(), 'c1'));
   });
 
+  it('keeps two checks of one kind apart when their objects share a key', async () => {
+    const other = obj('mount:/srv', 'mount', {
+      checkId: 'c2',
+      checkName: 'Agent 2',
+      status: 'warning',
+      reason: '90 % belegt',
+    });
+    loaded([...OBJECTS, other]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle aufklappen' }));
+    const rows = (list: string) => [
+      ...container.querySelectorAll<HTMLElement>(`${list} .row[data-key="mount:/srv"]`),
+    ];
+    const marks = (list: string) =>
+      rows(list).map((r) => [r.dataset.status, r.classList.contains('selected')]);
+    expect(rows('.list-box')).toHaveLength(2);
+    await fireEvent.click(rows('.list-box')[1]);
+    const dialog = await screen.findByRole('dialog', { name: '/srv' });
+    expect(dialog.textContent).toContain('Agent 2 (c2)');
+    expect(mocks.history).toHaveBeenCalledWith(expect.anything(), 'c2', 'mount:/srv');
+    expect(marks('.list-box')).toEqual([
+      ['critical', false],
+      ['warning', true],
+    ]);
+    expect(marks('.groups')).toEqual([
+      ['critical', false],
+      ['warning', true],
+    ]);
+  });
+
+  it('swaps the open drawer between two checks of one kind with the same key', async () => {
+    checks.set({
+      checks: ['c1', 'c2'].map(
+        (id) => ({ id, name: id, checkType: 'probe', moduleId: 'm-linux' }) as MonitorCheck,
+      ),
+    });
+    const other = { checkId: 'c2', checkName: 'Agent 2', status: 'warning' } as const;
+    loaded([...OBJECTS, obj('mount:/srv', 'mount', other)]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    const row = (i: number) =>
+      container.querySelectorAll<HTMLElement>('.list-box .row[data-key="mount:/srv"]')[i];
+    await fireEvent.click(row(0));
+    await screen.findByRole('dialog', { name: '/srv' });
+    await waitFor(() => expect(mocks.rules).toHaveBeenCalledTimes(1));
+    await fireEvent.click(row(1));
+    await waitFor(() =>
+      expect(screen.getByRole('dialog', { name: '/srv' }).textContent).toContain('Agent 2 (c2)'),
+    );
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(mocks.history.mock.calls.map((c) => (c as unknown[])[1])).toEqual(['c1', 'c2']);
+    await waitFor(() =>
+      expect(mocks.rules.mock.calls.map((c) => (c as unknown[])[1])).toEqual(['c1', 'c2']),
+    );
+  });
+
   it('closes the drawer when its object leaves the server', async () => {
     loaded(OBJECTS);
     const { container } = render(ServerObjectsPage, { now: NOW });

@@ -28,6 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     formatValue,
     kindLabel,
     metricLabel,
+    objectId,
     problems,
     statusCounts,
     statusLabel,
@@ -85,18 +86,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let allOpenFor = $state<string | null>(null);
   const allOpen = $derived(allOpenFor !== null && allOpenFor === st.serverId);
 
-  function select(key: string): void {
-    selected = key;
+  function select(id: string): void {
+    selected = id;
   }
 
   // The drawer shows the selected object while the server has it.
-  const opened = $derived(selected === null ? undefined : objects.find((o) => o.key === selected));
+  const opened = $derived(
+    selected === null ? undefined : objects.find((o) => objectId(o) === selected),
+  );
   const catalogRules = $derived.by(() => {
     const check = opened && $monitoring.checks.find((c) => c.id === opened.checkId);
     return !!check?.moduleId && check.checkType === 'probe';
   });
 
-  // A row hands only its key to the page; the click tells which element opened the drawer,
+  // A row hands only its id to the page; the click tells which element opened the drawer,
   // so the focus can go back to it.
   let root: HTMLElement | undefined = $state();
   let opener: HTMLElement | null = null;
@@ -171,7 +174,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {:else}
     {#if vitals.length > 0}
       <div class="vitals" role="group" aria-label={$t('monitoring.objects.vitals')}>
-        {#each vitals as v, i (v.key)}
+        {#each vitals as v, i (objectId(v))}
           {@const m = v.metrics[0]}
           <button
             type="button"
@@ -180,9 +183,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             data-vital={v.kind}
             data-key={v.key}
             style:--i={i}
-            class:selected={selected === v.key}
+            class:selected={selected === objectId(v)}
             aria-haspopup="dialog"
-            onclick={() => select(v.key)}
+            onclick={() => select(objectId(v))}
           >
             <span class="v-head">
               <Dot st={look(v.status)} size={6} label={statusLabel($t, v.status)} />
@@ -211,8 +214,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <p class="none">{$t('monitoring.objects.noProblems')}</p>
       {:else}
         <div class="list-box">
-          {#each issues as o (o.key)}
-            <ObjectRow object={o} now={clock} selected={selected === o.key} onOpen={select} />
+          {#each issues as o (objectId(o))}
+            <ObjectRow object={o} now={clock} selected={selected === objectId(o)} onOpen={select} />
           {/each}
         </div>
       {/if}
@@ -255,7 +258,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 {#if opened}
-  {#key opened.key}
+  {#key objectId(opened)}
     <ObjectDrawer object={opened} now={clock} {catalogRules} onClose={() => void close()} />
   {/key}
 {/if}

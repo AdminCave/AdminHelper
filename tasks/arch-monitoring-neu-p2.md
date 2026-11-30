@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2 — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2 · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2.md (Roadmap R-1560)
 Heavy: linux-full — Monitoring-Migration (`monitor_states.object_values`), erweiterte Monitoring-API hinter dem Server-Proxy und eine neue Desktop-Journey; dazu vor dem Merge die Live-Spec auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T13); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -320,8 +320,10 @@ Task-Review: am Ende
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/arch-monitoring-neu-p2.md
 
-### T16 — Desktop: Zeilen der neuen Server-Seite nach Check und Schlüssel (R-1560)  [ ]
+### T16 — Desktop: Zeilen der neuen Server-Seite nach Check und Schlüssel (R-1560)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @bbb98e956 2026-11-30T16:26:03+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2/T16.verdict.json)
 Änderung:
 - Fund der Abschlussprüfung: der Objekt-Schlüssel `<server>/<kind>/<id>` trägt keine Check-ID. Zwei Checks derselben
   Art auf einem Server liefern Objekte mit gleichem `key`; Kacheln, Probleme und Gruppen keyen ihr `each` danach
