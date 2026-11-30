@@ -1,5 +1,5 @@
 # kern-frp-14 — frps-policy: abgelehnte Benutzerverbindungen gedrosselt loggen — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-14 · Review: am Ende
+Status: erledigt · Branch: feature/kern-frp-14 · Review: am Ende
 Spec: docs/features/kern-frp-14.md (Roadmap R-1861)
 Heavy: linux-full — apps/agent (frps-policy im Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
