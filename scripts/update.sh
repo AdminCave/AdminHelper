@@ -1164,7 +1164,11 @@ rollback_after_deploy() {
         # The database is on ${TARGET_VER} now: the restore.sh of that version knows its
         # tables, the one of ${INSTALLED_LABEL} the snapshot put back may fail to empty
         # them (R-1846). Kept as a file of its own, the rest stays on ${INSTALLED_LABEL}.
-        local rs="./scripts/restore.sh" keep="scripts/restore-${TARGET_VER}.sh"
+        # Its name takes the version only in release form: --ref is free text (R-1878).
+        # Classes spelled out, under de_DE.UTF-8 a range matches more than ASCII.
+        local rs="./scripts/restore.sh" keep="scripts/restore-target.sh" d='[0123456789]+'
+        [[ $TARGET_VER =~ ^${d}\.${d}\.${d}(-[0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ.]+)?$ ]] \
+            && keep="scripts/restore-${TARGET_VER}.sh"
         if rm -f "$keep" && cp "${EXTRACT}/scripts/restore.sh" "$keep" && chmod 0755 "$keep"; then
             rs="./${keep}"
         else

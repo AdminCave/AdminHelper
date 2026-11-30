@@ -1948,6 +1948,17 @@ query_at=$(grep -n '^compose exec -T postgres psql ' "$INST.docker" | sed -n 3p 
 { [ -n "$stop_at" ] && [ -n "$query_at" ] && [ "$stop_at" -lt "$query_at" ]; } \
   && ok "the migrating services stop before the revisions are read again" \
   || bad "stop/query order: $(tr '\n' ';' < "$INST.docker")"
+# A --ref outside the release form names no file after it: the kept restore.sh is
+# scripts/restore-target.sh (R-1878).
+make_release 0.35 "$SRC_NEW" "$DL" "$API"
+INST="$WORK/inst45r"; make_install 0.33.0 "$SRC_OLD" "$INST"; : > "$INST.docker"
+out=$(AH_TEST_REV_SERVER_AFTER=r2 AH_TEST_HEALTH=1 AH_TEST_DOCKER_LOG="$INST.docker" run_update "$INST" --ref v0.35 2>&1); rc=$?
+echo "$out" | sed 's/^/    │ /'
+{ [ $rc -ne 0 ] && [ -x "$INST/scripts/restore-target.sh" ] && [ ! -e "$INST/scripts/restore-0.35.sh" ] \
+    && cmp -s "$INST/scripts/restore-target.sh" "$SRC_NEW/scripts/restore.sh" \
+    && grep 'FEHLER: ' <<<"$out" | grep -qF 'Back: ./scripts/restore-target.sh backups/adminhelper-backup-test.tar.gz'; } \
+  && ok "a --ref outside the release form keeps restore.sh as scripts/restore-target.sh" \
+  || bad "kept restore.sh for v0.35: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ') $(grep 'FEHLER: ' <<<"$out")"
 INST="$WORK/inst45g"; make_install 0.33.0 "$SRC_OLD" "$INST"
 failed_update "$INST" AH_TEST_STOP_FAIL=1 --
 assert_stopped "unchanged revisions, but the migrating services did not stop" "$INST"

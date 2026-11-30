@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/ops-20/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T4
 
-### T2 — update.sh: Name der behaltenen restore-Datei nur aus geprüfter Version (R-1878)  [ ]
+### T2 — update.sh: Name der behaltenen restore-Datei nur aus geprüfter Version (R-1878)  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/tests/update_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @b1191be33 2026-11-30T16:38:25+01:00
+Review: approve (.ah-out/review/ops-20/T2.verdict.json)
 Änderung: `keep` wird `scripts/restore-<ver>.sh` nur, wenn `TARGET_VER` die Form `X.Y.Z[-suffix]` hat (Klassen ausgeschrieben, de_DE); sonst `scripts/restore-target.sh`. Test: Rollback nach Migration mit einer Ref außerhalb der Form legt keinen Pfad außerhalb von `scripts/` an und nennt den festen Namen.
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
 Doku: keine (Rollback-Meldung nennt den Pfad selbst)
