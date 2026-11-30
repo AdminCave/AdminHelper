@@ -1,5 +1,5 @@
 # kern-monitoring-57 — Teardown der Unit-DB, Längengrenzen, Listenform der Check-Config — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-57 · Review: am Ende
+Status: bereit · Branch: feature/kern-monitoring-57 · Review: am Ende
 Spec: docs/features/kern-monitoring-57.md (Roadmap R-1850, R-1852, R-1848)
 Heavy: none — Monitoring-Schemas, eine Lesefunktion und eine Test-Fixture; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -31,8 +31,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_checks_crud.py tests/test_response_shapes.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html (ein Satz zur Listenform beim Lesen), changelog.d/kern-monitoring-57.md
 
-### T4 — Teardown wartet bis zu 30 s, Dauerlauf (R-1850, aus der Branch-Prüfung)  [ ]
+### T4 — Teardown wartet bis zu 30 s, Dauerlauf (R-1850, aus der Branch-Prüfung)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/_helpers.py, apps/monitoring/tests/test_conftest_teardown.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @56dc20728 2026-11-30T01:50:48+01:00
+Review: am Ende (Branch-Review)
 Änderung: `drop_database` wiederholt standardmäßig bis zu 60 Mal im Abstand von 0,5 s, also bis zu 30 s (`testing.md`, Fristen); ein Test hält die Obergrenze fest. Der Dauerlauf (50 Läufe einer Postgres-Suite mit Teardown) steht im Commit-Body.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_conftest_teardown.py tests/test_exception_scope.py
 Doku: keine (Test-Fixture)

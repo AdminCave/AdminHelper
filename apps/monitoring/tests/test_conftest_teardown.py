@@ -8,6 +8,7 @@ may not end makes DROP DATABASE ... WITH (FORCE) fail for a moment, the drop tri
 import pytest
 from sqlalchemy.exc import ProgrammingError
 
+from . import _helpers
 from ._helpers import drop_database
 
 
@@ -45,3 +46,12 @@ def test_another_error_is_raised_at_once():
     with pytest.raises(ProgrammingError):
         drop_database(conn, "x_mon_unit", wait=0)
     assert len(conn.statements) == 1
+
+
+def test_by_default_it_waits_up_to_30_seconds(monkeypatch):
+    # testing.md (Fristen): a wait for a condition has a bound of at least 30 s.
+    slept = []
+    monkeypatch.setattr(_helpers.time, "sleep", slept.append)
+    with pytest.raises(ProgrammingError):
+        drop_database(_Conn(fails=999), "x_mon_unit")
+    assert sum(slept) >= 29.5

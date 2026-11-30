@@ -29,7 +29,7 @@ from sqlalchemy.exc import DBAPIError
 _DROP_AGAIN = {"42501", "55006"}
 
 
-def drop_database(conn, name, attempts=10, wait=0.5):
+def drop_database(conn, name, attempts=60, wait=0.5):
     """DROP DATABASE ... WITH (FORCE) on an AUTOCOMMIT connection, again while a backend
     the user may not end is still on it; the last failure is raised."""
     for attempt in range(attempts):
