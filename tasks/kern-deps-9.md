@@ -30,8 +30,10 @@ HEAD: 3879bd424
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: → T3
 
-### T2 — R-1913: Desktop-UI-Lockfile über die Advisory-Grenze heben  [ ]
+### T2 — R-1913: Desktop-UI-Lockfile über die Advisory-Grenze heben  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/package-lock.json
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @c8068e47c 2026-12-01T09:08:40+01:00
+Review: am Ende (Branch-Review)
 Änderung: wie T1 in `apps/desktop/ui` (dieselben Versionen); `npm audit` meldet keine Vulnerability mehr.
 Beweis: wie T1 (10 vulnerabilities, 1 critical).
 HEAD: 3879bd424
