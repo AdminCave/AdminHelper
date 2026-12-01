@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-8 — Task-Ledger
-Status: bereit · Branch: feature/kern-deps-8 · Review: am Ende
+Status: erledigt · Branch: feature/kern-deps-8 · Review: am Ende
 Spec: docs/features/kern-deps-8.md (Roadmap R-1905)
 Heavy: linux-full — Desktop-Binary (Cargo.lock); kein Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
