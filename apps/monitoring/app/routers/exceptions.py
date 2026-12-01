@@ -24,7 +24,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.check_switch import AllClear, send_all_clear, started, stopped
-from app.checkers.probe import _rule_key
+from app.checkers.probe import rule_key
 from app.core.actor import Actor, request_actor
 from app.core.auth import require_internal
 from app.core.database import get_db
@@ -62,7 +62,7 @@ def _rule_keys(check: MonitorCheck) -> set[str]:
         return set()
     rules = config.get("rules") if isinstance(config, dict) else None
     return {
-        _rule_key(rule)
+        rule_key(rule)
         for rule in (rules if isinstance(rules, list) else ())
         if isinstance(rule, dict)
     }

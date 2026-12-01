@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2b — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2b · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2b.md (Roadmap R-1885, R-1826, R-1892)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions`, `monitor_server_tags`), erweiterte Monitoring-API hinter dem Server-Proxy, geänderter Push-Bewertungspfad und eine neue Desktop-Journey; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel für Kevin (T10, T11); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -281,8 +281,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T14.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_alerter.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_checks_crud.py tests/test_response_shapes.py tests/test_migrations_smoke.py tests/test_rule_model_prototype.py tests/test_alert_bundle.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html
 
-### T15 — Regel-Schlüssel öffentlich: kein privater Name über die Modulgrenze (R-1826)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/probe.py, apps/monitoring/app/routers/exceptions.py
+### T15 — Regel-Schlüssel öffentlich: kein privater Name über die Modulgrenze (R-1826)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/probe.py, apps/monitoring/app/routers/exceptions.py, docs/features/arch-monitoring-neu-p2b.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @d49afba77 2026-12-01T01:01:48+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b/T15.verdict.json)
 Änderung:
 - Aus der PR-CI (#742): `tests/test_module_boundaries.py::test_no_private_name_crosses_a_module_boundary` ist rot,
   weil `routers/exceptions.py` das private `_rule_key` aus `checkers/probe.py` importiert (seit T6). Wie in ae1aca701

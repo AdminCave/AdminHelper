@@ -122,7 +122,7 @@ Damit sind „nur Admins“ und „Audit“ aus ADR §7 erfüllt. Die Hub-Mutes 
 **Geltungen** (`scope_kind`), Rang von eng nach weit (ADR §7): `object` > `rule` > `check` > `check_type` > `server`
 > `tag` > `all`.
 - `rule`: `check_id` + `rule_key`, nur Probe-Checks. Der Schlüssel muss unter den wirksamen Regeln des Checks
-  stehen (`config["rules"]`, `_rule_key`).
+  stehen (`config["rules"]`, `rule_key`).
 - `tag`: `tag`. `check_type` + optional `tag`.
 - `all` bleibt für migrierte Wartungsfenster.
 

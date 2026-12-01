@@ -183,7 +183,7 @@ def _rule_text(rule: dict, value: object, before: object, ts: float, clears: obj
     return f"{field} = {_shown(value)} ({op} {_shown(want)})"
 
 
-def _rule_key(rule: dict) -> str:
+def rule_key(rule: dict) -> str:
     # As catalog.model.rule_key, on the stored form of the rule.
     return rule.get("key") or f"{rule.get('field')}.{rule.get('level')}"
 
@@ -246,7 +246,7 @@ def _rating(
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
-        key = _rule_key(rule)
+        key = rule_key(rule)
         if key in excepted:
             # Not rated at all, so it neither holds nor keeps a hysteresis: once the
             # exception ends the rule starts afresh.
@@ -365,7 +365,7 @@ class ProbeChecker:
         }
         taken_out = [
             {"key": key, "exception": excepted[key]}
-            for key in dict.fromkeys(_rule_key(rule) for rule in rules)
+            for key in dict.fromkeys(rule_key(rule) for rule in rules)
             if key in excepted
         ]
         if taken_out:
@@ -416,9 +416,9 @@ class ProbeChecker:
             details.update(measured_ts=ts, values=current, baseline=baseline)
         if rests:
             details["resting"] = [
-                {"key": _rule_key(rule), "when": when}
+                {"key": rule_key(rule), "when": when}
                 for rule in rules
-                if _rule_key(rule) not in excepted
+                if rule_key(rule) not in excepted
             ]
             details["firing"] = []
             # Told and failed: the sibling and its value are there (_condition_holds).
