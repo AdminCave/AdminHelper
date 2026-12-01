@@ -105,6 +105,7 @@ function obj(key: string, kind: string, over: Partial<MonitorObject> = {}): Moni
     exception: null,
     metrics: [],
     attributes: [],
+    pattern: null,
     ...over,
   };
 }

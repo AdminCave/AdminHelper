@@ -1,0 +1,461 @@
+// SPDX-FileCopyrightText: 2026 Kevin Stenzel
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// What the exception dialog offers and sends (R-1885, R-1826; docs/features/
+// arch-monitoring-neu-p2b.md, matrix): the scopes and effects the monitoring service takes, which
+// objects an exception takes in (as count_affected in app/exception_scope.py counts them), the
+// window of a weekly exception and the state a draft would have. The server decides: this only
+// keeps the dialog from offering what it refuses and previews what it will say.
+
+import type {
+  MonitorException,
+  MonitorExceptionEffect,
+  MonitorExceptionInput,
+  MonitorExceptionReviewReason,
+  MonitorExceptionScope,
+  MonitorExceptionStateReason,
+  MonitorObject,
+} from '$lib/api/types';
+import type { TranslateFn } from '$lib/i18n';
+
+/** "Only for me" is no monitoring exception: the desktop saves it as a hub server mute. */
+export type DialogEffect = MonitorExceptionEffect | 'mute_me';
+
+/** Narrow to wide (ADR 0004 §7); the dialog lists them in this order. */
+export const SCOPES: readonly MonitorExceptionScope[] = [
+  'object',
+  'rule',
+  'check',
+  'check_type',
+  'server',
+  'tag',
+  'all',
+];
+
+/** The effects each scope takes (schemas.EFFECT_SCOPES), the gentler one first. */
+export const SCOPE_EFFECTS: Readonly<Record<MonitorExceptionScope, readonly DialogEffect[]>> = {
+  object: ['no_rating'],
+  rule: ['no_rating'],
+  check: ['no_notify', 'skip'],
+  check_type: ['no_notify'],
+  server: ['no_notify', 'mute_me'],
+  tag: ['no_notify'],
+  all: ['no_notify'],
+};
+
+/** The scopes a condition may hang on: those with a server of their own (ADR 0004 §15). */
+export const CONDITION_SCOPES: readonly MonitorExceptionScope[] = [
+  'check',
+  'object',
+  'rule',
+  'server',
+];
+
+/** The object kinds an exception can be bound to a value of (exception_scope.BINDABLE_KINDS). */
+export const BINDABLE_KINDS: readonly string[] = ['mount', 'disk', 'container', 'guest-backup'];
+
+/** What decides which objects an exception takes in; an exception and a draft both have it. */
+export type ScopeTarget = Pick<
+  MonitorException,
+  'scopeKind' | 'scopeValue' | 'objectKind' | 'objectPattern' | 'tag'
+>;
+
+/** What the objects alone do not say: the type of a check and the tags of a server. */
+export interface CoverContext {
+  checkType(checkId: string): string | undefined;
+  tags(serverId: string): readonly string[];
+}
+
+const MASKED: Readonly<Record<string, string>> = { '[[]': '[', '[*]': '*', '[?]': '?' };
+
+/** The one name a masked pattern matches; null for a pattern with a wildcard
+ *  (exception_scope.unmask). */
+export function unmask(pattern: string): string | null {
+  let name = '';
+  for (let i = 0; i < pattern.length;) {
+    const c = pattern[i];
+    if (c === '[') {
+      const char = MASKED[pattern.slice(i, i + 3)];
+      if (char === undefined) return null;
+      name += char;
+      i += 3;
+    } else if (c === '*' || c === '?') {
+      return null;
+    } else {
+      name += c;
+      i += 1;
+    }
+  }
+  return name;
+}
+
+// fnmatch.translate of Python: * and ?, a class [...] with ! as negation and a ] right after the
+// opening bracket as a literal, a [ without its ] as a literal.
+function translate(pattern: string): string {
+  let out = '';
+  let i = 0;
+  while (i < pattern.length) {
+    const c = pattern[i++];
+    if (c === '*') {
+      while (pattern[i] === '*') i++;
+      out += '.*';
+    } else if (c === '?') {
+      out += '.';
+    } else if (c === '[') {
+      let j = i;
+      if (pattern[j] === '!') j++;
+      if (pattern[j] === ']') j++;
+      while (j < pattern.length && pattern[j] !== ']') j++;
+      if (j >= pattern.length) {
+        out += '\\[';
+        continue;
+      }
+      let body = pattern.slice(i, j).replace(/\\/g, '\\\\').replace(/]/g, '\\]');
+      i = j + 1;
+      if (body.startsWith('!')) body = `^${body.slice(1)}`;
+      else if (body.startsWith('^')) body = `\\${body}`;
+      out += `[${body}]`;
+    } else {
+      out += c.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+    }
+  }
+  return `^(?:${out})$`;
+}
+
+/** fnmatch.fnmatchcase: case-sensitive, a pattern JavaScript cannot compile (a range out of
+ *  order) matches nothing. */
+export function fnmatchcase(name: string, pattern: string): boolean {
+  try {
+    return new RegExp(translate(pattern), 's').test(name);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the exception takes the object in by its scope, whether it applies now or not. */
+export function covers(target: ScopeTarget, o: MonitorObject, ctx: CoverContext): boolean {
+  switch (target.scopeKind) {
+    case 'object': {
+      if (o.checkId !== target.scopeValue || o.kind !== target.objectKind) return false;
+      const name = o.pattern === null ? null : unmask(o.pattern);
+      return (
+        name !== null && target.objectPattern !== null && fnmatchcase(name, target.objectPattern)
+      );
+    }
+    case 'rule':
+    case 'check':
+      return o.checkId === target.scopeValue;
+    case 'check_type':
+      return (
+        ctx.checkType(o.checkId) === target.scopeValue &&
+        (target.tag === null || (o.serverId !== null && ctx.tags(o.serverId).includes(target.tag)))
+      );
+    case 'server':
+      return o.serverId === target.scopeValue;
+    case 'tag':
+      return (
+        o.serverId !== null &&
+        target.scopeValue !== null &&
+        ctx.tags(o.serverId).includes(target.scopeValue)
+      );
+    case 'all':
+      return true;
+  }
+}
+
+/** The keys (check and object) of the present objects the exception takes in; count_affected
+ *  counts no gone one. */
+export function coveredKeys(
+  target: ScopeTarget,
+  objects: readonly MonitorObject[],
+  ctx: CoverContext,
+): Set<string> {
+  return new Set(objects.filter((o) => o.goneAt === null && covers(target, o, ctx)).map(objectRef));
+}
+
+export function objectRef(o: Pick<MonitorObject, 'checkId' | 'key'>): string {
+  return `${o.checkId}\u0000${o.key}`;
+}
+
+function minutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function hhmm(total: number): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+}
+
+/** The minutes from `from` to `to`; a `to` at or before `from` lies on the next day, the same
+ *  time is a whole day. */
+export function windowDuration(from: string, to: string): number {
+  return (minutes(to) - minutes(from) + 1440) % 1440 || 1440;
+}
+
+/** The end of a window as HH:MM, past midnight on the clock of the next day. */
+export function windowEnd(start: string, duration: number): string {
+  return hhmm((minutes(start) + duration) % 1440);
+}
+
+const WEEKDAY: Readonly<Record<string, number>> = {
+  Mon: 0,
+  Tue: 1,
+  Wed: 2,
+  Thu: 3,
+  Fri: 4,
+  Sat: 5,
+  Sun: 6,
+};
+
+/** Weekday (0 = Monday) and minute of the day `now` has in `timezone`; UTC for a zone the
+ *  runtime does not know, as the server falls back. */
+export function localTime(now: Date, timezone: string): { weekday: number; minute: number } {
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      weekday: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(now);
+  } catch {
+    return localTime(now, 'UTC');
+  }
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return {
+    weekday: WEEKDAY[part('weekday')] ?? 0,
+    minute: Number(part('hour')) * 60 + Number(part('minute')),
+  };
+}
+
+/** Whether a weekly window runs at `now`: one that started today, or yesterday and runs past
+ *  midnight (maintenance._weekly_active). */
+export function inWindow(
+  w: { weekdays: readonly number[]; startTime: string; durationMinutes: number; timezone: string },
+  now: Date,
+): boolean {
+  const { weekday, minute } = localTime(now, w.timezone);
+  const start = minutes(w.startTime);
+  if (w.weekdays.includes(weekday) && minute >= start && minute < start + w.durationMinutes) {
+    return true;
+  }
+  const yesterday = (weekday + 6) % 7;
+  return w.weekdays.includes(yesterday) && minute + 1440 < start + w.durationMinutes;
+}
+
+export type DraftDuration =
+  | { kind: 'permanent' }
+  | { kind: 'once'; startsAt: string | null; endsAt: string }
+  | { kind: 'weekly'; weekdays: number[]; from: string; to: string; timezone: string };
+
+/** An exception as the dialog has it: the scope, the effect, when and under what it applies. */
+export interface ExceptionDraft extends ScopeTarget {
+  effect: MonitorExceptionEffect;
+  ruleKey: string | null;
+  duration: DraftDuration;
+  bound: { metric: string; value: number | string | null } | null;
+  condition: { checkId: string; objectKey: string; field: string; value: string } | null;
+  reason: string;
+  enabled: boolean;
+}
+
+/** The body of POST and PUT /exceptions: every field, snake_case. */
+export function toInput(d: ExceptionDraft): MonitorExceptionInput {
+  const dur = d.duration;
+  const reason = d.reason.trim();
+  return {
+    scope_kind: d.scopeKind,
+    scope_value: d.scopeKind === 'all' ? null : d.scopeValue,
+    object_kind: d.scopeKind === 'object' ? d.objectKind : null,
+    object_pattern: d.scopeKind === 'object' ? d.objectPattern : null,
+    effect: d.effect,
+    duration_kind: dur.kind,
+    starts_at: dur.kind === 'once' ? dur.startsAt : null,
+    ends_at: dur.kind === 'once' ? dur.endsAt : null,
+    weekdays: dur.kind === 'weekly' ? [...dur.weekdays].sort((a, b) => a - b) : [],
+    start_time: dur.kind === 'weekly' ? dur.from : null,
+    duration_minutes: dur.kind === 'weekly' ? windowDuration(dur.from, dur.to) : null,
+    timezone: dur.kind === 'weekly' ? dur.timezone : 'UTC',
+    reason: reason || null,
+    enabled: d.enabled,
+    rule_key: d.scopeKind === 'rule' ? d.ruleKey : null,
+    tag: d.scopeKind === 'check_type' ? d.tag : null,
+    bound_metric: d.bound?.metric ?? null,
+    bound_value: d.bound?.value ?? null,
+    condition: d.condition
+      ? {
+          check_id: d.condition.checkId,
+          object_key: d.condition.objectKey,
+          field: d.condition.field,
+          value: d.condition.value,
+        }
+      : null,
+  };
+}
+
+/** The value a field of an object reports as the condition compares it: the status, or the
+ *  value of the metric as a text; null when it reports none. */
+export function reportedValue(o: MonitorObject, field: string): string | null {
+  if (field === 'status') return o.status;
+  const m = o.metrics.find((x) => x.key === field);
+  return m ? String(m.value) : null;
+}
+
+export type DraftState =
+  { state: 'active' } | { state: 'resting' | 'ended'; reason: MonitorExceptionStateReason };
+
+/** The state the draft would have if saved at `now`, as the server computes it; a binding takes
+ *  the value of now and holds. */
+export function draftState(
+  d: ExceptionDraft,
+  objects: readonly MonitorObject[],
+  now: Date,
+): DraftState {
+  const dur = d.duration;
+  // The order of exception_state: past its end it has ended, even when switched off.
+  if (dur.kind === 'once' && new Date(dur.endsAt).getTime() <= now.getTime()) {
+    return { state: 'ended', reason: 'expired' };
+  }
+  if (!d.enabled) return { state: 'resting', reason: 'disabled' };
+  if (dur.kind === 'once' && dur.startsAt && new Date(dur.startsAt).getTime() > now.getTime()) {
+    return { state: 'resting', reason: 'not_started' };
+  }
+  if (
+    dur.kind === 'weekly' &&
+    !inWindow(
+      {
+        weekdays: dur.weekdays,
+        startTime: dur.from,
+        durationMinutes: windowDuration(dur.from, dur.to),
+        timezone: dur.timezone,
+      },
+      now,
+    )
+  ) {
+    return { state: 'resting', reason: 'outside_window' };
+  }
+  if (d.condition) {
+    const c = d.condition;
+    const other = objects.find((o) => o.checkId === c.checkId && o.key === c.objectKey);
+    const value = other ? reportedValue(other, c.field) : null;
+    if (value === null) return { state: 'resting', reason: 'condition_no_data' };
+    if (value !== c.value) return { state: 'resting', reason: 'condition_unmet' };
+  }
+  return { state: 'active' };
+}
+
+/** What still keeps the draft from being saved, as an i18n key; null when nothing does. */
+export function draftProblem(d: ExceptionDraft, now: Date): string | null {
+  if (d.scopeKind === 'rule' && !d.ruleKey) return 'monitoring.exceptions.problem.rule';
+  if (d.scopeKind === 'tag' && !d.scopeValue) return 'monitoring.exceptions.problem.tag';
+  const dur = d.duration;
+  if (dur.kind === 'once') {
+    const end = new Date(dur.endsAt).getTime();
+    if (!dur.endsAt || Number.isNaN(end)) return 'monitoring.exceptions.problem.until';
+    const start = dur.startsAt ? new Date(dur.startsAt).getTime() : now.getTime();
+    if (end <= start) return 'monitoring.exceptions.problem.untilPast';
+  }
+  if (dur.kind === 'weekly') {
+    if (!dur.weekdays.length) return 'monitoring.exceptions.problem.days';
+    if (!/^\d\d:\d\d$/.test(dur.from) || !/^\d\d:\d\d$/.test(dur.to))
+      return 'monitoring.exceptions.problem.window';
+  }
+  if (d.bound && !d.bound.metric) return 'monitoring.exceptions.problem.metric';
+  const c = d.condition;
+  if (c && (!c.checkId || !c.objectKey || c.value === ''))
+    return 'monitoring.exceptions.problem.condition';
+  return null;
+}
+
+const STATE_REASON_KEY: Readonly<Record<MonitorExceptionStateReason, string>> = {
+  ended: 'monitoring.exceptions.stateReason.ended',
+  bound_changed: 'monitoring.exceptions.stateReason.boundChanged',
+  bound_missing: 'monitoring.exceptions.stateReason.boundMissing',
+  expired: 'monitoring.exceptions.stateReason.expired',
+  disabled: 'monitoring.exceptions.stateReason.disabled',
+  not_started: 'monitoring.exceptions.stateReason.notStarted',
+  outside_window: 'monitoring.exceptions.stateReason.outsideWindow',
+  condition_unmet: 'monitoring.exceptions.stateReason.conditionUnmet',
+  condition_no_data: 'monitoring.exceptions.stateReason.conditionNoData',
+};
+
+/** Why an exception rests or ended, in words: "außerhalb des Fensters". */
+export function reasonText(t: TranslateFn, reason: MonitorExceptionStateReason): string {
+  return t(STATE_REASON_KEY[reason]);
+}
+
+/** The groups of the list of hidden things, in its order. */
+export type HiddenGroup = 'review' | 'active' | 'resting' | 'ended';
+
+/** One up for review stands there alone, whatever its state; the service names no reason for an
+ *  ended one (exception_scope.review_reason). */
+export function hiddenGroup(e: Pick<MonitorException, 'state' | 'reviewReason'>): HiddenGroup {
+  return e.reviewReason ? 'review' : e.state;
+}
+
+const REVIEW_KEY: Readonly<Record<MonitorExceptionReviewReason, string>> = {
+  migrated: 'monitoring.hidden.reviewReason.migrated',
+  permanent_old: 'monitoring.hidden.reviewReason.permanentOld',
+  no_object: 'monitoring.hidden.reviewReason.noObject',
+};
+
+/** Why it is up for review, in words: "taken over from a check setting, never reviewed". */
+export function reviewText(t: TranslateFn, reason: MonitorExceptionReviewReason): string {
+  return t(REVIEW_KEY[reason]);
+}
+
+const EFFECT_KEY: Readonly<Record<DialogEffect, string>> = {
+  skip: 'monitoring.objects.effect.skip',
+  no_rating: 'monitoring.objects.effect.noRating',
+  no_notify: 'monitoring.objects.effect.noNotify',
+  mute_me: 'monitoring.exceptions.effect.muteMe',
+};
+
+const EFFECT_HINT_KEY: Readonly<Record<DialogEffect, string>> = {
+  skip: 'monitoring.exceptions.effectHint.skip',
+  no_rating: 'monitoring.exceptions.effectHint.noRating',
+  no_notify: 'monitoring.exceptions.effectHint.noNotify',
+  mute_me: 'monitoring.exceptions.effectHint.muteMe',
+};
+
+export function effectLabel(t: TranslateFn, effect: DialogEffect): string {
+  return t(EFFECT_KEY[effect]);
+}
+
+export function effectHint(t: TranslateFn, effect: DialogEffect): string {
+  return t(EFFECT_HINT_KEY[effect]);
+}
+
+/** "3 Objekte". */
+export function objectsText(t: TranslateFn, n: number): string {
+  return t(n === 1 ? 'monitoring.exceptions.objects.one' : 'monitoring.exceptions.objects.many', {
+    n,
+  });
+}
+
+/** The zone of this computer, for a new weekly window. */
+export function clientTimezone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+// The API speaks UTC ISO, a datetime-local input the wall clock of this computer.
+export function utcIsoToLocalInput(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function localInputToUtcIso(v: string): string {
+  if (!v) return '';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
+}

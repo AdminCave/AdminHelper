@@ -9,7 +9,10 @@ and stays readable until the history cleanup removes it
 rows (routers/maintenance.py).
 
 A skip made, changed or ended here switches its check as the check's own switch does
-(app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow."""
+(app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow.
+
+Each exception goes out with its state, the number of present objects it takes in and why
+it is up for review (docs/features/arch-monitoring-neu-p2b.md): computed, not stored."""
 
 from __future__ import annotations
 
@@ -21,14 +24,25 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.check_switch import AllClear, send_all_clear, started, stopped
+from app.checkers.probe import rule_key
 from app.core.actor import Actor, request_actor
 from app.core.auth import require_internal
 from app.core.database import get_db
 from app.core.time import utcnow_naive
-from app.exception_scope import OBJECT_KINDS, check_runs, check_skips
-from app.models import MonitorCheck, MonitorException
+from app.exception_scope import (
+    OBJECT_KINDS,
+    check_runs,
+    check_skips,
+    count_affected,
+    exception_state,
+    load_observed,
+    load_present,
+    review_reason,
+    unmask,
+)
+from app.models import MonitorCheck, MonitorException, MonitorObjectState
 from app.scheduler import add_check, remove_check
-from app.schemas import STANDING_EFFECTS, ExceptionInput, ExceptionOut
+from app.schemas import CHECK_BOUND_EFFECTS, ExceptionCondition, ExceptionInput, ExceptionOut
 
 router = APIRouter()
 
@@ -40,9 +54,84 @@ class _Switch(NamedTuple):
     clear: AllClear | None
 
 
+def _rule_keys(check: MonitorCheck) -> set[str]:
+    """The keys of the rules a probe check rates (config["rules"])."""
+    try:
+        config = json.loads(check.config) if check.config else {}
+    except (TypeError, ValueError):
+        return set()
+    rules = config.get("rules") if isinstance(config, dict) else None
+    return {
+        rule_key(rule)
+        for rule in (rules if isinstance(rules, list) else ())
+        if isinstance(rule, dict)
+    }
+
+
+def _check_condition(db: Session, condition: ExceptionCondition, server_id: str | None) -> None:
+    """A condition reads an object present on the server of its exception, only there
+    (ADR 0004 §15): an exception without a server cannot carry one."""
+    if server_id is None:
+        raise HTTPException(422, "A condition needs an exception on one server")
+    object_state = db.get(MonitorObjectState, (condition.check_id, condition.object_key))
+    if object_state is None or object_state.gone_at is not None:
+        raise HTTPException(422, "Unknown condition object")
+    if db.get(MonitorCheck, condition.check_id).server_id != server_id:
+        raise HTTPException(422, "The condition object lies on another server")
+
+
+def _bound(db: Session, row: MonitorException, data: ExceptionInput, check: MonitorCheck) -> str:
+    """The JSON value a binding stores: the value of bound_metric the object the pattern
+    names reports now (ADR 0004 §6.5). A full update that keeps check, object and metric
+    keeps the stored value: the binding holds the value of when it was made. A
+    bound_value sent along that differs is a 409, nothing is bound blind."""
+    expected = data.bound_value
+    if (
+        row.bound_value is not None
+        and row.check_id == check.id
+        and row.object_kind == data.object_kind
+        and row.object_pattern == data.object_pattern
+        and row.bound_metric == data.bound_metric
+    ):
+        try:
+            stored = json.loads(row.bound_value)
+        except (TypeError, ValueError, RecursionError):
+            stored = None
+        if expected is not None and expected != stored:
+            raise HTTPException(409, f"{data.bound_metric} is bound to {row.bound_value}")
+        return row.bound_value
+    name = unmask(data.object_pattern)
+    objects = [
+        present
+        for present in load_present(db, [check.id]).get(check.id, [])
+        if present.kind == data.object_kind and present.match == name
+    ]
+    if not objects:
+        raise HTTPException(422, "No present object matches the pattern")
+    values = [
+        next(
+            (
+                m.get("value")
+                for m in present.entry.get("metrics") or []
+                if isinstance(m, dict) and m.get("key") == data.bound_metric
+            ),
+            None,
+        )
+        for present in objects
+    ]
+    if any(value is None for value in values):
+        raise HTTPException(422, f"The object reports no value of {data.bound_metric}")
+    value = values[0]
+    if any(other != value for other in values[1:]):
+        raise HTTPException(422, f"The objects report different values of {data.bound_metric}")
+    if expected is not None and expected != value:
+        raise HTTPException(409, f"{data.bound_metric} is {json.dumps(value)} now")
+    return json.dumps(value)
+
+
 def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     check = None
-    if data.scope_kind in ("check", "object"):
+    if data.scope_kind in ("check", "object", "rule"):
         check = db.get(MonitorCheck, data.scope_value)
         if check is None:
             raise HTTPException(422, "Unknown check")
@@ -50,6 +139,17 @@ def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
         owner = OBJECT_KINDS[data.object_kind].check_type
         if check.check_type != owner:
             raise HTTPException(422, f"Objects of kind {data.object_kind} belong to {owner} checks")
+    if data.scope_kind == "rule":
+        if check.check_type != "probe":
+            raise HTTPException(422, "Rules belong to probe checks")
+        if data.rule_key not in _rule_keys(check):
+            raise HTTPException(422, "Unknown rule")
+    server_id = check.server_id if check is not None else None
+    if data.scope_kind == "server":
+        server_id = data.scope_value
+    if data.condition is not None:
+        _check_condition(db, data.condition, server_id)
+    bound = _bound(db, row, data, check) if data.bound_metric is not None else None
     if (
         data.effect == "skip"
         and data.enabled
@@ -59,17 +159,24 @@ def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     row.scope_kind = data.scope_kind
     row.check_id = None
     row.check_type = None
-    row.server_id = None
+    # The check's server, for the server filter of the list, the server cleanup and the
+    # server a condition reads.
+    row.server_id = server_id
     if check is not None:
         row.check_id = check.id
-        # The check's server, for the server filter of the list and the server cleanup.
-        row.server_id = check.server_id
     elif data.scope_kind == "check_type":
         row.check_type = data.scope_value
-    elif data.scope_kind == "server":
-        row.server_id = data.scope_value
+    row.tag = data.scope_value if data.scope_kind == "tag" else data.tag
+    row.rule_key = data.rule_key
     row.object_kind = data.object_kind
     row.object_pattern = data.object_pattern
+    row.bound_metric = data.bound_metric
+    row.bound_value = bound
+    condition = data.condition
+    row.cond_check_id = condition.check_id if condition else None
+    row.cond_object_key = condition.object_key if condition else None
+    row.cond_field = condition.field if condition else None
+    row.cond_value = condition.value if condition else None
     row.effect = data.effect
     row.duration_kind = data.duration_kind
     # Only the fields of the duration kind are stored, as for a maintenance window.
@@ -119,6 +226,28 @@ def _follow(db: Session, check: MonitorCheck | None, ran: bool) -> _Switch | Non
     return _Switch(check, stopped(db, check))
 
 
+def _described(db: Session, rows: list[MonitorException]) -> list[dict]:
+    """What ExceptionOut carries of each row: to_dict with its state (exception_state),
+    the present objects it takes in (count_affected) and why it is up for review."""
+    now = utcnow_naive()
+    observed = load_observed(db, rows, now)
+    affected = count_affected(db, rows)
+    described = []
+    for row in rows:
+        state, reason = exception_state(row, now, observed)
+        count = affected.get(row.id, 0)
+        described.append(
+            row.to_dict()
+            | {
+                "state": state,
+                "stateReason": reason,
+                "affected": count,
+                "reviewReason": review_reason(row, state, count, now),
+            }
+        )
+    return described
+
+
 def _after_commit(db: Session, switch: _Switch | None, background_tasks: BackgroundTasks) -> None:
     """The scheduler in line with the committed check, the all-clear after the answer."""
     if switch is None:
@@ -152,7 +281,7 @@ def list_exceptions(
     if check_id is not None:
         query = query.filter(MonitorException.check_id == check_id)
     rows = query.order_by(MonitorException.created_at, MonitorException.id).all()
-    return [r.to_dict() for r in rows]
+    return _described(db, rows)
 
 
 @router.post(
@@ -178,7 +307,7 @@ def create_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, switch, background_tasks)
-    return row.to_dict()
+    return _described(db, [row])[0]
 
 
 @router.put(
@@ -197,7 +326,7 @@ def update_exception(
     effect stays, and a skip or no_rating keeps its check (422)."""
     row = _open(db, exception_id)
     if data.effect != row.effect or (
-        row.effect in STANDING_EFFECTS and data.scope_value != row.check_id
+        row.effect in CHECK_BOUND_EFFECTS and data.scope_value != row.check_id
     ):
         raise HTTPException(422, "An exception keeps its effect, a skip or no_rating its check")
     check, ran = _before(db, row)
@@ -209,7 +338,28 @@ def update_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, switch, background_tasks)
-    return row.to_dict()
+    return _described(db, [row])[0]
+
+
+@router.post(
+    "/exceptions/{exception_id}/review",
+    response_model=ExceptionOut,
+    dependencies=[Depends(require_internal)],
+)
+def review_exception(
+    exception_id: str,
+    db: Session = Depends(get_db),
+    actor: Actor = Depends(request_actor),
+):
+    """Marks an exception as reviewed, so for 90 days it is not up for review; an ended
+    one is 409."""
+    row = _open(db, exception_id)
+    row.reviewed_at = utcnow_naive()
+    row.reviewed_by = actor.name
+    row.reviewed_by_id = actor.id
+    db.commit()
+    db.refresh(row)
+    return _described(db, [row])[0]
 
 
 @router.delete(

@@ -8,16 +8,28 @@ consecutive-fails damping as the scheduler path — including the
 
 import json
 import logging
+import time
 from contextlib import contextmanager
+from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
+from app.check_engine import NOT_COLLECTED
 from app.core.auth import require_agent, require_internal
 from app.core.database import get_db
-from app.models import MonitorAlertRule, MonitorCheck, MonitorHostFacts, MonitorState
+from app.core.time import utcnow_naive
+from app.exception_scope import exception_state
+from app.models import (
+    MonitorAlertRule,
+    MonitorCheck,
+    MonitorException,
+    MonitorHostFacts,
+    MonitorObjectState,
+    MonitorState,
+)
 
 from ._helpers import standing_skip
 
@@ -1560,3 +1572,289 @@ def test_a_checker_text_the_database_cannot_store_is_replaced(client_db, monkeyp
     assert state.status == "critical"
     assert state.message == "down\ufffd at\ufffd\U0001f600"
     assert json.loads(state.details) == {"why\ufffd": ["a\ufffdb", {"x": "\U0001f600\ufffd"}]}
+
+
+# --- no_rating exceptions in force on the push (R-1885, R-1826) ---------------------------
+
+_DATA = "srv-1/mount//data"
+
+
+def _add_mounts_check(factory) -> None:
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="chk-res",
+                server_id="srv-1",
+                name="Resources",
+                check_type="agent_resources",
+                config=json.dumps({}),
+                enabled=True,
+                consecutive_fails=1,
+                consecutive_oks=1,
+            )
+        )
+        db.commit()
+
+
+def _exception(**columns) -> MonitorException:
+    """A no_rating exception on the /data mount of chk-res, as the API stores it."""
+    return MonitorException(
+        **{
+            "id": "exc-1",
+            "scope_kind": "object",
+            "server_id": "srv-1",
+            "check_id": "chk-res",
+            "object_kind": "mount",
+            "object_pattern": "/data",
+            "effect": "no_rating",
+            "duration_kind": "permanent",
+            "origin": "api",
+            **columns,
+        }
+    )
+
+
+def _push_mount(client, mount="/data", **disk) -> None:
+    disk = {"mount": mount, "fstype": "ext4", "percent": 97, **disk}
+    report = {
+        "resources": {
+            "cpu_percent": 10,
+            "disks": [{k: v for k, v in disk.items() if v is not None}],
+        }
+    }
+    r = client.post("/agent/srv-1/report", json=report)
+    assert r.status_code == 200, r.text
+
+
+def _data_mount(factory) -> tuple[str, str, str | None]:
+    """(check status, /data status, what excluded /data)."""
+    with factory() as db:
+        state = db.query(MonitorState).filter_by(check_id="chk-res").one()
+        row = db.query(MonitorObjectState).filter_by(check_id="chk-res", object_key=_DATA).one()
+        return state.status, row.status, row.excluded
+
+
+def _ended(factory, exc_id="exc-1") -> tuple:
+    with factory() as db:
+        row = db.get(MonitorException, exc_id)
+        return row.ended_at is not None, row.ended_by, row.ended_by_id, row.ended_reason
+
+
+@pytest.mark.parametrize(
+    ("start", "end", "excluded"),
+    [(-60, 60, True), (60, 120, False), (-120, -60, False)],
+    ids=["within", "not-started", "expired"],
+)
+def test_a_timed_no_rating_exception_excludes_the_object_only_within_its_window(
+    client_db, start, end, excluded
+):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    now = utcnow_naive()
+    with factory() as db:
+        db.add(
+            _exception(
+                duration_kind="once",
+                starts_at=now + timedelta(minutes=start),
+                ends_at=now + timedelta(minutes=end),
+            )
+        )
+        db.commit()
+
+    _push_mount(client)
+
+    if excluded:
+        assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-1")
+    else:
+        assert _data_mount(factory) == ("critical", "critical", None)
+
+
+def _add_condition_object(factory, status: str) -> None:
+    """The object a condition reads: a service of another check of srv-1 (not a push type,
+    so the report does not rate it) that ran just now."""
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="chk-web",
+                server_id="srv-1",
+                name="Web",
+                check_type="http",
+                config=json.dumps({"url": "http://192.0.2.10/"}),
+                enabled=True,
+            )
+        )
+        db.add(
+            MonitorObjectState(
+                check_id="chk-web",
+                object_key="srv-1/service/backup.service",
+                kind="service",
+                name="backup.service",
+                status=status,
+                reason="",
+                since=utcnow_naive(),
+                fail_count=0,
+                stable=True,
+            )
+        )
+        # The check ran just now: the condition reads a fresh value.
+        db.add(MonitorState(check_id="chk-web", status="ok", last_check=utcnow_naive()))
+        db.commit()
+
+
+@pytest.mark.parametrize(("status", "excluded"), [("warning", True), ("ok", False), (None, False)])
+def test_a_conditional_no_rating_exception_excludes_the_object_only_while_it_holds(
+    client_db, status, excluded
+):
+    # None: the object the condition reads does not exist, so the exception rests and the
+    # mount is rated (ADR 0004 §6.4).
+    client, factory = client_db
+    _add_mounts_check(factory)
+    if status is not None:
+        _add_condition_object(factory, status)
+    with factory() as db:
+        db.add(
+            _exception(
+                cond_check_id="chk-web",
+                cond_object_key="srv-1/service/backup.service",
+                cond_field="status",
+                cond_value="warning",
+            )
+        )
+        db.commit()
+
+    _push_mount(client)
+
+    if excluded:
+        assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-1")
+    else:
+        assert _data_mount(factory) == ("critical", "critical", None)
+
+
+@pytest.mark.parametrize(
+    ("bound", "disk"),
+    [("97", {}), ("97", {"percent": 97.0}), ('"97"', {"mount": "/other"})],
+    ids=["same", "same-as-float", "object-not-reported"],
+)
+def test_a_bound_exception_holds_while_the_object_keeps_its_value(client_db, bound, disk):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    with factory() as db:
+        db.add(_exception(bound_metric="used", bound_value=bound))
+        db.commit()
+
+    _push_mount(client, **disk)
+
+    assert _ended(factory) == (False, None, None, None)
+    if "mount" not in disk:
+        assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-1")
+
+
+@pytest.mark.parametrize(
+    ("bound", "disk", "reason", "rated"),
+    [
+        ("97", {"percent": 98}, "bound_changed", "critical"),
+        ('"97"', {}, "bound_changed", "critical"),
+        ("not json", {}, "bound_changed", "critical"),
+        ("97", {"percent": None}, "bound_missing", "ok"),
+    ],
+    ids=["other-value", "text-for-a-number", "unreadable", "no-value"],
+)
+def test_a_bound_exception_ends_for_good_and_the_object_is_rated_in_the_same_run(
+    client_db, bound, disk, reason, rated
+):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    with factory() as db:
+        db.add(_exception(bound_metric="used", bound_value=bound))
+        db.commit()
+
+    _push_mount(client, **disk)
+
+    assert _ended(factory) == (True, "system", None, reason)
+    assert _data_mount(factory) == (rated, rated, None)
+    with factory() as db:
+        assert exception_state(db.get(MonitorException, "exc-1"), utcnow_naive()) == (
+            "ended",
+            reason,
+        )
+
+    # Ended for good: the value back at the bound one rates the object all the same.
+    _push_mount(client)
+    assert _data_mount(factory) == ("critical", "critical", None)
+
+
+def test_an_ended_binding_hands_the_object_to_the_next_exception_in_force(client_db):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    with factory() as db:
+        db.add(_exception(bound_metric="used", bound_value="90"))
+        db.add(_exception(id="exc-2", object_pattern="/d*"))
+        db.commit()
+
+    _push_mount(client)
+
+    assert _ended(factory)[3] == "bound_changed"
+    assert _ended(factory, "exc-2") == (False, None, None, None)
+    assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-2")
+
+
+def _add_probe_check(factory) -> None:
+    rules = [
+        {"field": "queue", "op": "gt", "value": 10, "level": "warning"},
+        {"field": "errors", "op": "gt", "value": 0, "level": "critical"},
+    ]
+    config = {"sensor": "http", "interval_s": 300, "fields": ["queue", "errors"], "rules": rules}
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="chk-p",
+                server_id="srv-1",
+                name="Probe",
+                check_type="probe",
+                config=json.dumps(config),
+                enabled=True,
+                consecutive_fails=1,
+                consecutive_oks=1,
+            )
+        )
+        db.add(
+            MonitorException(
+                id="exc-r",
+                scope_kind="rule",
+                server_id="srv-1",
+                check_id="chk-p",
+                rule_key="errors.critical",
+                effect="no_rating",
+                duration_kind="permanent",
+                origin="api",
+            )
+        )
+        db.commit()
+
+
+@pytest.mark.parametrize(
+    ("values", "status"),
+    [({"queue": 20, "errors": 5}, "warning"), ({"queue": 1, "errors": 5}, "ok")],
+    ids=["another-rule-fires", "only-the-excepted-rule-would"],
+)
+def test_a_rule_exception_takes_its_rule_out_of_the_probes_rating(client_db, values, status):
+    client, factory = client_db
+    _add_probe_check(factory)
+    result = {
+        "ts": int(time.time()),
+        "duration_ms": 12,
+        "status": "ok",
+        "values": values,
+        "error": "",
+    }
+
+    r = client.post("/agent/srv-1/report", json={"probes": {"chk-p": result}})
+
+    assert r.status_code == 200, r.text
+    with factory() as db:
+        state = db.query(MonitorState).filter_by(check_id="chk-p").one()
+        details = json.loads(state.details)
+    assert state.status == status
+    assert "gt 0" not in state.message
+    assert details["excepted"] == [{"key": "errors.critical", "exception": "exc-r"}]
+    assert "errors.critical" not in details["firing"]

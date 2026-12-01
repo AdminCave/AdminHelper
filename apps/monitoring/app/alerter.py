@@ -44,12 +44,11 @@ from app.core.config import (
     SMTP_USER,
 )
 from app.core.time import utcnow_naive
-from app.exception_scope import is_maintenance_shaped, load_no_notify, narrowest, runs
+from app.exception_scope import Muting, is_maintenance_shaped, load_muting, runs
 from app.models import (
     MonitorAlertLog,
     MonitorAlertRule,
     MonitorCheck,
-    MonitorException,
     MonitorState,
 )
 
@@ -372,20 +371,22 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
     """Why the notifications of the check are muted at ``now``; None when they
     are not.
 
-    "maintenance window" — the narrowest no_notify exception in force over the
+    "maintenance window" — the narrowest active no_notify exception over the
     check is a maintenance window, of the check's server or of all servers
     (collect-but-mute, T25); it mutes every check, the heartbeat and the Host
     Ping included.
     "exception" — the narrowest one is any other no_notify exception: of the
-    check, of its check type, or a server or all exception without a window
-    (exception_scope.narrowest, ADR 0004 §7).
+    check, of its check type, of a tag of its server, or a server or all exception
+    without a window (exception_scope.narrowest, ADR 0004 §7). Active means in its
+    window and, with a condition, while the condition holds (exception_state): one
+    that rests or ended mutes nothing, so the next evaluation reports.
     "host down" — the server's heartbeat or Host Ping stands critical
     (_host_is_down): one incident, one notification.
     "silent check" — a module check a catalog update added and the admin has not
     adopted yet (module_sync): evaluated and shown, alerted only once adopted."""
     if check.silent:
         return "silent check"
-    excepted = _exception_reason(load_no_notify(db), check, now)
+    excepted = _exception_reason(load_muting(db, now), check, now)
     if excepted:
         return excepted
     if _host_is_down(db, check):
@@ -393,11 +394,9 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
     return None
 
 
-def _exception_reason(
-    exceptions: Sequence[MonitorException], check: MonitorCheck, now: datetime
-) -> str | None:
+def _exception_reason(muting: Muting, check: MonitorCheck, now: datetime) -> str | None:
     """The muted reason of the narrowest no_notify exception over the check, or None."""
-    hit = narrowest(exceptions, check.id, check.check_type, check.server_id, now)
+    hit = muting.over(check.id, check.check_type, check.server_id, now)
     if hit is None:
         return None
     return "maintenance window" if is_maintenance_shaped(hit) else "exception"
@@ -459,7 +458,7 @@ def muted_reasons(
     the two in step over every reason."""
     if not checks:
         return {}
-    exceptions = load_no_notify(db)
+    muting = load_muting(db, now)
     server_ids = {c.server_id for c in checks if c.server_id}
     # server_id -> which signals stand critical there: "agent_ping", "host_ping".
     down: dict[str, set[str]] = {}
@@ -487,7 +486,7 @@ def muted_reasons(
     def reason(check: MonitorCheck) -> str | None:
         if check.silent:
             return "silent check"
-        excepted = _exception_reason(exceptions, check, now)
+        excepted = _exception_reason(muting, check, now)
         if excepted:
             return excepted
         signals = down.get(check.server_id, set()) if check.server_id else set()

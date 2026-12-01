@@ -15,7 +15,7 @@ import pytest
 
 from app.check_types import PUSH_ONLY_TYPES
 from app.checkers import get_checker
-from app.checkers.probe import ProbeChecker
+from app.checkers.probe import EXCEPTED_RULES, ProbeChecker
 from app.models import MonitorCheck, MonitorState
 
 # Far from the test machine's clock, so only the report's own time can make a result fresh.
@@ -896,3 +896,51 @@ def test_report_rates_each_probe_check_by_its_own_id(client_db):
     status, msg, kept = _stored(factory, "chk-b")
     assert msg.startswith("No result for this probe in the agent report")
     assert kept == details
+
+
+# --- a rule an exception takes out (R-1826) ---
+
+_PLAIN = {key: value for key, value in _STATUS.items() if key != "when"}
+_EXCEPTED = {**_PLAIN, EXCEPTED_RULES: {"status_code.critical": "exc-1"}}
+
+
+def test_an_excepted_rule_is_not_rated_while_another_fires():
+    rated = _rate(_ok({"status_code": 503, "maintenance": True}), **_EXCEPTED)
+    assert rated[:2] == ("warning", "maintenance = true (eq true)")
+    assert _details(rated)["firing"] == ["maintenance.warning"]
+    assert _details(rated)["excepted"] == [{"key": "status_code.critical", "exception": "exc-1"}]
+
+
+def test_with_its_only_firing_rule_excepted_the_check_is_ok():
+    rated = _rate(_ok({"status_code": 503, "maintenance": False}), **_EXCEPTED)
+    assert rated[0] == "ok"
+    assert (_details(rated)["problems"], _details(rated)["firing"]) == ([], [])
+
+
+def test_an_excepted_rule_drops_its_hysteresis():
+    # Held in the run before: excepted, it is not rated, so it neither holds nor stays firing.
+    rated = _rate(_ok({"status_code": 503, "maintenance": False}), _BEFORE, **_EXCEPTED)
+    assert rated[0] == "ok"
+    assert _details(rated)["firing"] == []
+
+
+def test_the_details_name_the_excepted_rules_in_every_run():
+    # Also where nothing is rated: a failed run, and a check that rests as a whole, whose
+    # resting rules leave out the excepted one.
+    failed = _rate(_FAILED, **_EXCEPTED)
+    assert failed[0] == "critical"
+    assert _details(failed)["excepted"] == [{"key": "status_code.critical", "exception": "exc-1"}]
+    rests = _rate(_FAILED, _BEFORE, _siblings=_aio(True), **_EXCEPTED, when=_BACKUP)
+    assert rests[0] == "ok"
+    assert _details(rests)["excepted"] == [{"key": "status_code.critical", "exception": "exc-1"}]
+    assert _details(rests)["resting"] == [_RESTING[1]]
+
+
+@pytest.mark.parametrize("excepted", [None, [], "status_code.critical", {"other.warning": "exc-9"}])
+def test_without_an_exception_on_one_of_its_rules_every_rule_rates(excepted):
+    config = dict(_PLAIN)
+    if excepted is not None:
+        config[EXCEPTED_RULES] = excepted
+    rated = _rate(_ok({"status_code": 503, "maintenance": False}), **config)
+    assert rated[0] == "critical"
+    assert "excepted" not in _details(rated)

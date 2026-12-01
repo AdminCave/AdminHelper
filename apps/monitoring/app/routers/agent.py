@@ -37,15 +37,23 @@ from app.checkers.agent import (
     load_shed_since,
     record_agent_report,
 )
+from app.checkers.probe import EXCEPTED_RULES
 from app.core.auth import require_agent, require_internal
 from app.core.bounds import find_unstorable
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
 from app.core.victoria import format_line, victoria
 from app.discovery import apply_credentials, apply_discovery
-from app.exception_scope import OBJECT_KINDS, load_no_rating, runs
-from app.models import MonitorAgentLiveness, MonitorCheck, MonitorHostFacts, MonitorState
+from app.exception_scope import OBJECT_KINDS, broken_binding, load_rating_exceptions, runs
+from app.models import (
+    MonitorAgentLiveness,
+    MonitorCheck,
+    MonitorException,
+    MonitorHostFacts,
+    MonitorState,
+)
 from app.module_plan import build_plan
+from app.objects import read_objects
 from app.schemas import AgentPlanOut, AgentStateOut
 from app.service_inventory import store_service_report
 from app.template_suggestions import store_host_facts
@@ -484,9 +492,14 @@ def _evaluate_push_check(
             siblings = _probe_siblings(db, check, config)
             if siblings is not None:
                 config["_siblings"] = siblings
+        # Set for every run, so a key of that name in the stored config counts for nothing.
+        excepted: list[MonitorException] = []
+        if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
+            excepted = load_rating_exceptions(db, check.id, now)
+        if check.check_type == "probe":
+            config[EXCEPTED_RULES] = {e.rule_key: e.id for e in excepted if e.scope_kind == "rule"}
         if check.check_type in _OBJECT_CHECK_TYPES:
-            # Set for every run, so a key of that name in the stored config counts for nothing.
-            config[NO_RATING] = [(e.object_pattern, e.id) for e in load_no_rating(db, check.id)]
+            config[NO_RATING] = _no_rating(excepted)
 
         # Reuse the checker registry instead of a hand-written if/elif that
         # duplicated the push-checker list across imports, the in_-filter and
@@ -495,7 +508,12 @@ def _evaluate_push_check(
         checker = get_checker(check.check_type)
         state = _locked_state(db, check.id)
         if unmeasured is None:
-            result_status, message, metrics = checker.evaluate(config, report, _prev_details(state))
+            prev = _prev_details(state)
+            result_status, message, metrics = checker.evaluate(config, report, prev)
+            if _end_broken_bindings(excepted, metrics, server_id, now):
+                # The objects the ended ones took out are rated again in this run (ADR 0004 §6.5).
+                config[NO_RATING] = _no_rating(e for e in excepted if e.ended_at is None)
+                result_status, message, metrics = checker.evaluate(config, report, prev)
         else:
             result_status, message, metrics = "unknown", unmeasured, {}
 
@@ -529,6 +547,34 @@ def _evaluate_push_check(
         transition = (check.name, old_status, eff_status, state.message)
     alert = (check.id, old_status, eff_status) if decision == "notify" else None
     return result_lines, transition, alert
+
+
+def _no_rating(excepted) -> list[tuple[str, str]]:
+    """NO_RATING of the object exceptions among `excepted`: (pattern, exception id)."""
+    return [(e.object_pattern, e.id) for e in excepted if e.scope_kind == "object"]
+
+
+def _end_broken_bindings(
+    excepted: list[MonitorException], metrics: dict | None, server_id: str, now: datetime
+) -> bool:
+    """End each bound exception whose object the result shows at another value or none
+    (ADR 0004 §6.5): for good, by the system. Whether one ended."""
+    bound = [e for e in excepted if e.scope_kind == "object" and e.bound_metric]
+    if not bound or not metrics:
+        return False
+    _, items = read_objects(metrics.get("_objects"), server_id)
+    ended = False
+    for exc in bound:
+        reason = broken_binding(exc, items.values())
+        if reason is not None:
+            exc.ended_at, exc.ended_by, exc.ended_by_id, exc.ended_reason = (
+                now,
+                "system",
+                None,
+                reason,
+            )
+            ended = True
+    return ended
 
 
 def _result_lines(

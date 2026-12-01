@@ -22,6 +22,7 @@ from app.models import (
     MonitorAgentLiveness,
     MonitorCheck,
     MonitorException,
+    MonitorServerTag,
     MonitorTemplate,
     MonitorTemplateAssignment,
     MonitorTemplateTagAssignment,
@@ -487,3 +488,85 @@ def test_failed_refresh_does_not_stop_the_refresh_of_the_next_assignment(db, mon
         check = db.query(MonitorCheck).filter_by(server_id=sid).one()
         assert check.name == f"Ping {name}"
         assert json.loads(check.config) == {"host": hostname}
+
+
+# --- server tags (R-1885) -------------------------------------------------------
+
+
+def _tags(db):
+    return {(t.server_id, t.tag) for t in db.query(MonitorServerTag).all()}
+
+
+def test_stores_the_tags_of_each_server(db):
+    sync_tag_assignments(db, [_srv("srv-1", ["web", "db"]), _srv("srv-2", [])])
+
+    assert _tags(db) == {("srv-1", "web"), ("srv-1", "db")}
+
+
+def test_changed_tags_replace_the_stored_ones(db):
+    sync_tag_assignments(db, [_srv("srv-1", ["web", "db"]), _srv("srv-2", ["web"])])
+
+    sync_tag_assignments(db, [_srv("srv-1", ["db", "prod"]), _srv("srv-2", [])])
+
+    assert _tags(db) == {("srv-1", "db"), ("srv-1", "prod")}
+
+
+def test_malformed_tags_are_not_stored(db):
+    sync_tag_assignments(
+        db,
+        [
+            _srv("srv-1", ["ok", "ok", 7, "", "x" * 101, "x" * 100]),
+            _srv("srv-2", "web"),
+            {"id": "srv-3", "hostname": "h", "name": "n"},
+        ],
+    )
+
+    assert _tags(db) == {("srv-1", "ok"), ("srv-1", "x" * 100)}
+
+
+@pytest.mark.parametrize("inventory", [[], None], ids=["empty", "unavailable"])
+def test_empty_or_unavailable_inventory_keeps_the_tags(db, monkeypatch, inventory):
+    import app.tag_sync as tag_sync_mod
+
+    sync_tag_assignments(db, [_srv("srv-1", ["web"])])
+    monkeypatch.setattr(tag_sync_mod, "fetch_inventory", lambda: inventory)
+
+    sync_tag_assignments(db)
+
+    assert _tags(db) == {("srv-1", "web")}
+
+
+def test_server_missing_from_the_inventory_loses_its_tags(db):
+    sync_tag_assignments(db, [_srv("srv-1", ["web"]), _srv("srv-9", ["web", "db"])])
+
+    sync_tag_assignments(db, [_srv("srv-1", ["web"])])
+
+    assert _tags(db) == {("srv-1", "web")}
+
+
+def test_cleanup_server_drops_the_tags_of_the_server(db):
+    from app.server_cleanup import cleanup_server
+
+    sync_tag_assignments(db, [_srv("srv-1", ["web"]), _srv("srv-9", ["web", "db"])])
+
+    cleanup_server(db, "srv-9")
+
+    assert _tags(db) == {("srv-1", "web")}
+
+
+def test_failed_tag_store_is_logged_and_the_sync_goes_on(db, monkeypatch, caplog):
+    import app.tag_sync as tag_sync_mod
+
+    tid = _template(db, defs=[PING_DEF])
+    _apply(db, tid, "srv-9", "old.example", "Old")
+
+    def broken(**kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(tag_sync_mod, "MonitorServerTag", broken)
+    with caplog.at_level(logging.ERROR, logger="monitor.tag_sync"):
+        sync_tag_assignments(db, [_srv("srv-1", ["web"])])
+
+    assert "storing the server tags failed" in caplog.text
+    assert _tags(db) == set()
+    assert _assignments(db) == {}

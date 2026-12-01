@@ -6,13 +6,20 @@
 // section (identity, metrics with their thresholds, attributes, history, rules, exception, raw
 // data), the rules of a module check in words with where they come from against the thresholds
 // of a built-in check, a loading and an error state per section, that Escape and the close
-// button close it, and that it offers no button that writes.
+// button close it, and that it offers a reader no button that writes.
+// arch-monitoring-neu-p2b T8 (R-1885): an admin gets one button more, which opens the exception
+// dialog to create one or loads the exception that holds to change it, says when that exception
+// is gone, and leaves the drawer open when Escape closes the dialog.
+// arch-monitoring-neu-p2b T13 (R-1826): a rule an active exception of the check keeps out of the
+// rating is marked "ausgenommen", a resting one or one of another check marks none, the marks
+// come again when the dialog closes, and a failed request says so beside the rules.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import type {
   MonitorCheckRules,
+  MonitorException,
   MonitorObject,
   MonitorObjectException,
   MonitorObjectHistoryEvent,
@@ -24,14 +31,35 @@ import ObjectDrawer from './ObjectDrawer.svelte';
 const api = vi.hoisted(() => ({
   history: vi.fn(),
   rules: vi.fn(),
+  exceptions: vi.fn(),
+  objects: vi.fn(),
+  reloadObjects: vi.fn(),
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
 }));
 
 vi.mock('$lib/api/monitoring', () => ({
-  // Only the two reads: a call of anything else would throw.
-  monitoringApi: { fetchObjectHistory: api.history, fetchCheckRules: api.rules },
+  // Only reads: the drawer's two, the exception it changes and the objects the dialog counts.
+  // A call of anything that writes would throw.
+  monitoringApi: {
+    fetchObjectHistory: api.history,
+    fetchCheckRules: api.rules,
+    fetchExceptions: api.exceptions,
+    fetchObjects: api.objects,
+  },
 }));
 vi.mock('$lib/stores/session', () => ({ currentSession: () => api.session }));
+// The dialog's stores, without the page that loads them.
+vi.mock('$lib/stores/monitoring', async () => {
+  const { derived, writable } = await import('svelte/store');
+  const monitoring = writable({ checks: [], servers: [] });
+  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+});
+vi.mock('$lib/stores/monitorObjects', async () => {
+  const { writable } = await import('svelte/store');
+  return { monitorObjects: writable({ objects: [] }), reloadObjects: api.reloadObjects };
+});
+vi.mock('$lib/stores/notifications', () => ({ muteServer: vi.fn() }));
+vi.mock('$lib/stores/statusBar', () => ({ showStatus: vi.fn(), reportError: vi.fn() }));
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -55,6 +83,7 @@ const OBJECT: MonitorObject = {
     { key: 'fan', value: 'yes', unit: null, warn: null, crit: null, below: null, status: null },
   ],
   attributes: [{ key: 'fstype', value: 'ext4' }],
+  pattern: 'CPU-Temperatur',
 };
 
 const HISTORY: MonitorObjectHistoryEvent[] = [
@@ -109,14 +138,105 @@ function section(name: string): HTMLElement {
   return screen.getByRole('region', { name }) as HTMLElement;
 }
 
+/** The buttons of the drawer by their names, the visible text where there is no label. */
+function buttons(): (string | undefined)[] {
+  return within(screen.getByRole('dialog', { name: 'CPU-Temperatur' }))
+    .getAllByRole('button')
+    .map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
+}
+
+const HELD: MonitorObjectException = {
+  source: 'exception',
+  effect: 'no_notify',
+  setting: null,
+  id: 'e7',
+  scopeKind: 'check',
+  reason: 'Wartung bis Freitag',
+  unstable: false,
+};
+
+function exception(id: string, reason: string): MonitorException {
+  return {
+    id,
+    scopeKind: 'check',
+    scopeValue: 'c-temp',
+    serverId: 's1',
+    objectKind: null,
+    objectPattern: null,
+    unstable: false,
+    effect: 'no_notify',
+    durationKind: 'permanent',
+    startsAt: null,
+    endsAt: null,
+    weekdays: [],
+    startTime: null,
+    durationMinutes: null,
+    timezone: 'UTC',
+    reason,
+    enabled: true,
+    origin: 'api',
+    createdAt: '2026-11-01T00:00:00Z',
+    createdBy: 'admin',
+    createdById: 'u1',
+    updatedAt: null,
+    updatedBy: null,
+    updatedById: null,
+    endedAt: null,
+    endedBy: null,
+    endedById: null,
+    ruleKey: null,
+    tag: null,
+    boundMetric: null,
+    boundValue: null,
+    condition: null,
+    reviewedAt: null,
+    reviewedBy: null,
+    reviewedById: null,
+    state: 'active',
+    stateReason: null,
+    affected: 1,
+    reviewReason: null,
+  };
+}
+
 beforeEach(() => {
   setLanguage('de');
+  api.session.isAdmin = true;
   api.history.mockReset();
   api.rules.mockReset();
+  api.exceptions.mockReset();
+  api.objects.mockReset();
+  api.reloadObjects.mockReset();
   api.history.mockResolvedValue(HISTORY);
   api.rules.mockResolvedValue(RULES);
+  api.objects.mockResolvedValue([]);
+  api.exceptions.mockResolvedValue([]);
 });
 afterEach(cleanup);
+
+/** A rule exception of the check `checkId` for the rule `key`, in the state `state`. */
+function ruleException(
+  id: string,
+  key: string,
+  state: MonitorException['state'] = 'active',
+  checkId = 'c-temp',
+): MonitorException {
+  return {
+    ...exception(id, 'Fühler defekt'),
+    scopeKind: 'rule',
+    scopeValue: checkId,
+    ruleKey: key,
+    effect: 'no_rating',
+    state,
+  };
+}
+
+/** The rows of the rules section once the rules are in, and which of them carry the mark. */
+async function ruleRowsShown(count = 4): Promise<HTMLElement[]> {
+  const rules = section('Regeln');
+  await waitFor(() => expect(rules.querySelectorAll('tr')).toHaveLength(count));
+  return [...rules.querySelectorAll<HTMLElement>('tr')];
+}
 
 describe('ObjectDrawer', () => {
   it('is a dialog named by the object, says what it is and takes the focus', () => {
@@ -285,6 +405,7 @@ describe('ObjectDrawer', () => {
     show();
     const rules = section('Regeln');
     expect(api.rules).not.toHaveBeenCalled();
+    expect(api.exceptions).not.toHaveBeenCalled();
     expect(rules.textContent).toContain('Ein eingebauter Check bewertet nach den Schwellen');
     const rows = [...rules.querySelectorAll<HTMLElement>('tr')];
     expect(rows.map((r) => r.dataset.metric)).toEqual(['temp']);
@@ -302,6 +423,59 @@ describe('ObjectDrawer', () => {
     expect(api.rules).toHaveBeenCalledTimes(1);
     // The history is not asked for again.
     expect(api.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks the rule an active exception of the check keeps out, and no other', async () => {
+    api.exceptions.mockResolvedValue([
+      ruleException('e1', 'temp.critical'),
+      // Outside its window the probe rates the rule.
+      ruleException('e2', 'temp.warning', 'resting'),
+      ruleException('e3', 'state', 'ended'),
+      ruleException('e4', 'age.warning', 'active', 'c-other'),
+      // An exception of the object, not of a rule.
+      { ...exception('e5', 'andere'), scopeKind: 'object', scopeValue: 'c-temp' },
+    ]);
+    show({}, true);
+    expect(api.exceptions).toHaveBeenCalledWith(api.session);
+    const rows = await ruleRowsShown();
+    await waitFor(() => expect(rows[1].dataset.excepted).toBe('true'));
+    expect(rows.map((r) => r.dataset.excepted)).toEqual([undefined, 'true', undefined, undefined]);
+    expect(rows[1].querySelector('td.origin')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'geändert ausgenommen',
+    );
+    expect(section('Regeln').textContent?.match(/ausgenommen/g)).toHaveLength(1);
+  });
+
+  it('asks for the exceptions again when the dialog closes', async () => {
+    show({}, true);
+    let rows = await ruleRowsShown();
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
+    expect(rows.every((r) => r.dataset.excepted === undefined)).toBe(true);
+    // Saved in the dialog: the next list has the exception.
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.warning')]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme anlegen …' }));
+    const modal = await screen.findByRole('dialog', { name: 'Ausnahme anlegen' });
+    await fireEvent.click(within(modal).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(2));
+    rows = await ruleRowsShown();
+    await waitFor(() => expect(rows[0].dataset.excepted).toBe('true'));
+  });
+
+  it('says beside the rules when the exceptions could not be loaded, not once the session expired', async () => {
+    api.exceptions.mockRejectedValue(new Error('HTTP 502'));
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() =>
+      expect(section('Regeln').textContent).toContain(
+        'Welche Regeln eine Ausnahme ausnimmt, konnte nicht geladen werden: HTTP 502',
+      ),
+    );
+    cleanup();
+    api.exceptions.mockRejectedValue(new IpcError('Sitzung abgelaufen', SESSION_EXPIRED));
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(2));
+    expect(section('Regeln').querySelector('p.note')).toBeNull();
   });
 
   it('says which exception keeps the object out, for what and why', () => {
@@ -378,19 +552,97 @@ describe('ObjectDrawer', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('offers no button that changes anything', async () => {
-    show({}, true);
+  it('offers a reader no button that changes anything', async () => {
+    api.session.isAdmin = false;
+    show({ exception: HELD }, true);
     await waitFor(() => expect(section('Regeln').querySelectorAll('tr')).toHaveLength(4));
     await waitFor(() =>
       expect(section('Verlauf (30 Tage)').querySelectorAll('li')).toHaveLength(2),
     );
     const dialog = screen.getByRole('dialog');
-    expect(
-      within(dialog)
-        .getAllByRole('button')
-        .map((b) => b.getAttribute('aria-label')),
-    ).toEqual(['Schließen']);
+    expect(buttons()).toEqual(['Schließen']);
     expect(dialog.querySelectorAll('input, select, textarea, [contenteditable]')).toHaveLength(0);
+  });
+
+  it('offers an admin one button more, the exception, and no field', async () => {
+    show({}, true);
+    await waitFor(() => expect(section('Regeln').querySelectorAll('tr')).toHaveLength(4));
+    const dialog = screen.getByRole('dialog');
+    expect(buttons()).toEqual(['Schließen', 'Ausnahme anlegen …']);
+    expect(dialog.querySelectorAll('input, select, textarea, [contenteditable]')).toHaveLength(0);
+    cleanup();
+    show({ exception: HELD });
+    expect(buttons()).toEqual(['Schließen', 'Ausnahme ändern …']);
+  });
+
+  it('opens the dialog to create an exception, and Escape closes the dialog alone', async () => {
+    const { onClose } = show({}, true);
+    await waitFor(() => expect(section('Regeln').querySelectorAll('tr')).toHaveLength(4));
+    // The drawer asks once for its marks; creating asks for no exception.
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme anlegen …' }));
+    const modal = await screen.findByRole('dialog', { name: 'Ausnahme anlegen' });
+    expect(api.exceptions).toHaveBeenCalledTimes(1);
+    // The rules of the check go along: the dialog offers one of them as a scope.
+    const scopes = within(within(modal).getByRole('radiogroup', { name: 'Geltung' }))
+      .getAllByRole('radio')
+      .map((r) => r.closest('label')?.querySelector('.label')?.textContent);
+    expect(scopes).toContain('Eine Regel dieses Objekts');
+
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Ausnahme anlegen' })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('loads the exception that holds and opens the dialog to change it', async () => {
+    const load = pending<MonitorException[]>();
+    api.exceptions.mockReturnValue(load.promise);
+    show({ exception: HELD });
+    const open = screen.getByRole('button', { name: 'Ausnahme ändern …' }) as HTMLButtonElement;
+    await fireEvent.click(open);
+    expect(api.exceptions).toHaveBeenCalledWith(api.session);
+    expect(open.disabled).toBe(true);
+    expect(screen.queryByRole('dialog', { name: 'Ausnahme ändern' })).toBeNull();
+    load.resolve([exception('e3', 'andere'), exception('e7', 'Wartung bis Freitag')]);
+    const modal = await screen.findByRole('dialog', { name: 'Ausnahme ändern' });
+    expect((within(modal).getByLabelText('Grund') as HTMLInputElement).value).toBe(
+      'Wartung bis Freitag',
+    );
+    expect(api.reloadObjects).not.toHaveBeenCalled();
+  });
+
+  it('says when the exception is gone and reloads the objects', async () => {
+    api.exceptions.mockResolvedValue([exception('e3', 'andere')]);
+    show({ exception: HELD });
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme ändern …' }));
+    await waitFor(() =>
+      expect(section('Ausnahme').textContent).toContain(
+        'Diese Ausnahme gibt es nicht mehr; die Liste wird neu geladen.',
+      ),
+    );
+    expect(api.reloadObjects).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Ausnahme ändern' })).toBeNull();
+  });
+
+  it('says why the exception did not load, and nothing once the session expired', async () => {
+    api.exceptions.mockRejectedValue(new Error('HTTP 502'));
+    show({ exception: HELD });
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme ändern …' }));
+    await waitFor(() =>
+      expect(section('Ausnahme').textContent).toContain(
+        'Die Ausnahme konnte nicht geladen werden: HTTP 502',
+      ),
+    );
+    cleanup();
+    api.exceptions.mockRejectedValue(new IpcError('Sitzung abgelaufen', SESSION_EXPIRED));
+    show({ exception: HELD });
+    const open = screen.getByRole('button', { name: 'Ausnahme ändern …' }) as HTMLButtonElement;
+    await fireEvent.click(open);
+    await waitFor(() => expect(open.disabled).toBe(false));
+    expect(section('Ausnahme').querySelector('.callout')).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Ausnahme ändern' })).toBeNull();
   });
 
   it('speaks English with the English dictionary', async () => {
@@ -400,6 +652,13 @@ describe('ObjectDrawer', () => {
     await waitFor(() => expect(rules.querySelectorAll('tr')).toHaveLength(4));
     expect(rules.querySelector('tr td')?.textContent).toBe('temp > 55, clears at 50');
     expect(rules.querySelectorAll('tr')[3].textContent).toContain('switched off');
+    cleanup();
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.warning')]);
+    show({}, true);
+    const marked = section('Rules');
+    await waitFor(() =>
+      expect(marked.querySelector('tr td.origin')?.textContent).toContain('excepted'),
+    );
     expect(section('History (30 days)')).toBeTruthy();
     expect(section('Raw data').textContent).toContain('Last checked');
   });

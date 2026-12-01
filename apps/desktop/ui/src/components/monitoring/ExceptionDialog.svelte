@@ -1,0 +1,813 @@
+<!--
+SPDX-FileCopyrightText: 2026 Kevin Stenzel
+
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+<script lang="ts">
+  // Create or change an exception from one object (R-1885, R-1826; docs/features/
+  // arch-monitoring-neu-p2b.md): scope, effect, duration, a binding to the value of now and a
+  // condition on another object of the server, then a step that says what will be saved and
+  // how many objects it takes in. It offers only what the matrix allows (lib/models/
+  // monitorExceptions.ts); what the service still refuses (409, 422) stays in the dialog.
+  // "Only for me" is a hub server mute, not an exception.
+  import { onMount, untrack } from 'svelte';
+  import Button from '../ui/Button.svelte';
+  import Callout from '../ui/Callout.svelte';
+  import Checkbox from '../ui/Checkbox.svelte';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
+  import Modal from '../ui/Modal.svelte';
+  import RadioGroup from '../ui/RadioGroup.svelte';
+  import Segmented from '../ui/Segmented.svelte';
+  import Select from '../ui/Select.svelte';
+  import { confirmDialog } from '../ui/ConfirmDialog.svelte';
+  import { monitoringApi } from '$lib/api/monitoring';
+  import type {
+    MonitorException,
+    MonitorExceptionDuration,
+    MonitorExceptionScope,
+    MonitorObject,
+  } from '$lib/api/types';
+  import { currentLocale, t } from '$lib/i18n';
+  import {
+    BINDABLE_KINDS,
+    CONDITION_SCOPES,
+    SCOPES,
+    SCOPE_EFFECTS,
+    clientTimezone,
+    coveredKeys,
+    draftProblem,
+    draftState,
+    effectHint,
+    effectLabel,
+    localInputToUtcIso,
+    objectRef,
+    objectsText,
+    reasonText,
+    reportedValue,
+    toInput,
+    unmask,
+    utcIsoToLocalInput,
+    windowEnd,
+    type CoverContext,
+    type DialogEffect,
+    type DraftDuration,
+    type ExceptionDraft,
+    type ScopeTarget,
+  } from '$lib/models/monitorExceptions';
+  import {
+    STATUS_ORDER,
+    formatValue,
+    kindLabel,
+    metricLabel,
+    statusLabel,
+  } from '$lib/models/monitorObjects';
+  import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
+  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+  import { muteServer } from '$lib/stores/notifications';
+  import { currentSession } from '$lib/stores/session';
+  import { showStatus } from '$lib/stores/statusBar';
+  import { errMsg, isSessionExpired } from '$lib/utils/errors';
+
+  interface Props {
+    /** The object the dialog starts from. */
+    anchor: MonitorObject;
+    /** The rules of its check (key and the rule in words); empty for a check without. */
+    rules?: readonly { key: string; text: string }[];
+    /** The exception to change; none creates one. */
+    existing?: MonitorException | null;
+    now?: Date;
+    onClose: () => void;
+  }
+
+  let { anchor, rules = [], existing = null, now, onClose }: Props = $props();
+
+  const DAYS = [0, 1, 2, 3, 4, 5, 6];
+  // A Select shows '' as its placeholder, so "every server" needs a value no tag can have.
+  const ANY_SERVER = '\u0000';
+  // The scopes that reach past the server of the page.
+  const WIDE: readonly MonitorExceptionScope[] = ['check_type', 'tag', 'all'];
+
+  const clock = $derived(now ?? new Date());
+  const pageObjects = $derived($monitorObjects.objects);
+  const check = $derived($monitoring.checks.find((c) => c.id === anchor.checkId));
+  const server = $derived($monitoringServers.find((s) => s.id === anchor.serverId));
+  const serverName = $derived(
+    server ? server.name || server.hostname || server.id : (anchor.serverId ?? ''),
+  );
+  const serverTags = $derived(server?.tags ?? []);
+  const checkType = $derived(
+    check?.checkType ?? (existing?.scopeKind === 'check_type' ? existing.scopeValue : null),
+  );
+  // The objects of every server, for the scopes that reach past this one; until they are here
+  // those scopes count nothing.
+  let allObjects = $state<MonitorObject[] | null>(null);
+  let allFailed = $state(false);
+  onMount(() => {
+    let gone = false;
+    const session = currentSession();
+    if (session) {
+      monitoringApi.fetchObjects(session).then(
+        (objects) => {
+          if (!gone) allObjects = objects;
+        },
+        () => {
+          if (!gone) allFailed = true;
+        },
+      );
+    }
+    return () => {
+      gone = true;
+    };
+  });
+
+  // The objects a condition can read: present ones of the same server (condition_met). The page
+  // may show another server than the anchor's (the list of hidden things), so once all objects
+  // are here they decide.
+  const others = $derived(
+    (allObjects ?? pageObjects).filter(
+      (o) =>
+        o.goneAt === null && o.serverId === anchor.serverId && objectRef(o) !== objectRef(anchor),
+    ),
+  );
+
+  const ctx: CoverContext = {
+    checkType: (id) => $monitoring.checks.find((c) => c.id === id)?.checkType,
+    tags: (id) => $monitoringServers.find((s) => s.id === id)?.tags ?? [],
+  };
+
+  // The form starts from the exception being changed, else from the narrowest scope; it is read
+  // once, so a later change of the props does not reset what the user typed.
+  function start() {
+    const e = existing;
+    const scope: MonitorExceptionScope =
+      e?.scopeKind ?? (anchor.pattern !== null ? 'object' : 'check');
+    const weekly = e?.durationKind === 'weekly' ? e : null;
+    const first = others[0];
+    return {
+      scope,
+      rule: e?.ruleKey ?? rules[0]?.key ?? '',
+      tag: e?.scopeKind === 'tag' ? (e.scopeValue ?? '') : (serverTags[0] ?? ''),
+      typeTag: e?.scopeKind === 'check_type' && e.tag ? e.tag : ANY_SERVER,
+      effect: (e?.effect ?? SCOPE_EFFECTS[scope][0]) as DialogEffect,
+      duration: e?.durationKind ?? ('permanent' as MonitorExceptionDuration),
+      until: e?.durationKind === 'once' ? utcIsoToLocalInput(e.endsAt) : '',
+      days: DAYS.map((d) => weekly?.weekdays.includes(d) ?? false),
+      from: weekly?.startTime ?? '22:00',
+      to:
+        weekly?.startTime && weekly.durationMinutes
+          ? windowEnd(weekly.startTime, weekly.durationMinutes)
+          : '02:00',
+      tz: weekly?.timezone ?? clientTimezone(),
+      bind: !!e?.boundMetric,
+      metric: e?.boundMetric ?? anchor.metrics[0]?.key ?? '',
+      cond: !!e?.condition,
+      condObject: e?.condition
+        ? objectRef({ checkId: e.condition.checkId ?? '', key: e.condition.objectKey })
+        : first
+          ? objectRef(first)
+          : '',
+      condField: e?.condition?.field ?? 'status',
+      condValue: e?.condition?.value ?? first?.status ?? '',
+      reason: e?.reason ?? '',
+    };
+  }
+
+  const form = $state(untrack(start));
+  let step = $state<'edit' | 'confirm'>('edit');
+  let busy = $state(false);
+  let error = $state('');
+
+  // A wildcard object exception keeps its own pattern; a new one names the anchor alone.
+  const objectKind = $derived(existing?.scopeKind === 'object' ? existing.objectKind : anchor.kind);
+  const objectPattern = $derived(
+    existing?.scopeKind === 'object' ? existing.objectPattern : anchor.pattern,
+  );
+
+  function targetOf(scope: MonitorExceptionScope): ScopeTarget {
+    const none = { objectKind: null, objectPattern: null, tag: null };
+    switch (scope) {
+      case 'object':
+        return {
+          scopeKind: scope,
+          scopeValue: anchor.checkId,
+          objectKind,
+          objectPattern,
+          tag: null,
+        };
+      case 'rule':
+      case 'check':
+        return { ...none, scopeKind: scope, scopeValue: anchor.checkId };
+      case 'check_type':
+        return {
+          ...none,
+          scopeKind: scope,
+          scopeValue: checkType,
+          tag: form.typeTag === ANY_SERVER ? null : form.typeTag,
+        };
+      case 'server':
+        return { ...none, scopeKind: scope, scopeValue: anchor.serverId };
+      case 'tag':
+        return { ...none, scopeKind: scope, scopeValue: form.tag || null };
+      case 'all':
+        return { ...none, scopeKind: scope, scopeValue: null };
+    }
+  }
+
+  // A change keeps its effect (PUT refuses another), so only the scopes that take it are offered.
+  function offered(scope: MonitorExceptionScope): boolean {
+    if (existing && !SCOPE_EFFECTS[scope].includes(existing.effect)) return false;
+    const was = existing?.scopeKind === scope;
+    switch (scope) {
+      case 'object':
+        return anchor.pattern !== null || was;
+      case 'rule':
+        return rules.length > 0 || was;
+      case 'check':
+        return true;
+      case 'check_type':
+        return checkType !== null;
+      case 'server':
+        return anchor.serverId !== null;
+      case 'tag':
+        return serverTags.length > 0 || was;
+      case 'all':
+        return was;
+    }
+  }
+
+  /** The objects a scope takes in, or null while the ones of other servers are not here. */
+  function countOf(scope: MonitorExceptionScope): number | null {
+    if (WIDE.includes(scope) && allObjects === null) return null;
+    return coveredKeys(targetOf(scope), allObjects ?? pageObjects, ctx).size;
+  }
+
+  function countText(n: number | null): string {
+    if (n !== null) return objectsText($t, n);
+    return $t(
+      allFailed ? 'monitoring.exceptions.objects.unknown' : 'monitoring.exceptions.objects.loading',
+    );
+  }
+
+  function scopeLabel(scope: MonitorExceptionScope): string {
+    switch (scope) {
+      case 'object':
+        return objectPattern !== null && unmask(objectPattern) === null
+          ? $t('monitoring.exceptions.scope.pattern', { pattern: objectPattern })
+          : $t('monitoring.exceptions.scope.object');
+      case 'rule':
+        return $t('monitoring.exceptions.scope.rule');
+      case 'check':
+        return $t('monitoring.exceptions.scope.check', { name: anchor.checkName });
+      case 'check_type':
+        return $t('monitoring.exceptions.scope.checkType', { type: checkType ?? '' });
+      case 'server':
+        return $t('monitoring.exceptions.scope.server', { name: serverName });
+      case 'tag':
+        return $t('monitoring.exceptions.scope.tag');
+      case 'all':
+        return $t('monitoring.exceptions.scope.all');
+    }
+  }
+
+  const SCOPE_HINT: Record<MonitorExceptionScope, string> = {
+    object: 'monitoring.exceptions.scopeHint.object',
+    rule: 'monitoring.exceptions.scopeHint.rule',
+    check: 'monitoring.exceptions.scopeHint.check',
+    check_type: 'monitoring.exceptions.scopeHint.checkType',
+    server: 'monitoring.exceptions.scopeHint.server',
+    tag: 'monitoring.exceptions.scopeHint.tag',
+    all: 'monitoring.exceptions.scopeHint.all',
+  };
+
+  const scopeOptions = $derived(
+    SCOPES.filter(offered).map((scope) => ({
+      value: scope,
+      label: scopeLabel(scope),
+      description: `${$t(SCOPE_HINT[scope])} · ${$t('monitoring.exceptions.affects', {
+        objects: countText(countOf(scope)),
+      })}`,
+    })),
+  );
+
+  // "Only for me" is no exception to change.
+  const effects = $derived<readonly DialogEffect[]>(
+    existing ? [existing.effect] : SCOPE_EFFECTS[form.scope],
+  );
+  const effectOptions = $derived(
+    effects.map((e) => ({ value: e, label: effectLabel($t, e), description: effectHint($t, e) })),
+  );
+
+  const DURATION_KEY: Record<MonitorExceptionDuration, string> = {
+    permanent: 'monitoring.exceptions.duration.permanent',
+    once: 'monitoring.exceptions.duration.once',
+    weekly: 'monitoring.exceptions.duration.weekly',
+  };
+  // A skip stays until it is ended, as the check setting did; a mute runs to a point in time.
+  const durations = $derived<MonitorExceptionDuration[]>(
+    form.effect === 'skip'
+      ? ['permanent']
+      : form.effect === 'mute_me'
+        ? ['once']
+        : ['permanent', 'once', 'weekly'],
+  );
+
+  const canBind = $derived(
+    form.scope === 'object' &&
+      form.effect === 'no_rating' &&
+      objectKind !== null &&
+      BINDABLE_KINDS.includes(objectKind) &&
+      objectPattern !== null &&
+      unmask(objectPattern) !== null &&
+      anchor.metrics.length > 0,
+  );
+  const canCondition = $derived(
+    CONDITION_SCOPES.includes(form.scope) &&
+      form.effect !== 'skip' &&
+      form.effect !== 'mute_me' &&
+      anchor.serverId !== null &&
+      (others.length > 0 || !!existing?.condition),
+  );
+
+  function onScope(v: string): void {
+    form.scope = v as MonitorExceptionScope;
+    if (!effects.includes(form.effect)) form.effect = effects[0];
+    onEffect(form.effect);
+  }
+
+  function onEffect(v: string): void {
+    form.effect = v as DialogEffect;
+    if (!durations.includes(form.duration)) form.duration = durations[0];
+  }
+
+  const condTarget = $derived(others.find((o) => objectRef(o) === form.condObject));
+
+  function onCondObject(): void {
+    form.condField = 'status';
+    form.condValue = condTarget?.status ?? '';
+  }
+  // From the list of hidden things the objects of the anchor's server arrive after the form
+  // started without one: a condition switched on then starts from the first of them.
+  function onCond(on: boolean): void {
+    if (on && form.condObject === '' && others[0]) {
+      form.condObject = objectRef(others[0]);
+      onCondObject();
+    }
+  }
+  function onCondField(): void {
+    form.condValue = (condTarget && reportedValue(condTarget, form.condField)) ?? '';
+  }
+
+  const boundMetric = $derived(anchor.metrics.find((m) => m.key === form.metric));
+
+  const duration = $derived.by((): DraftDuration => {
+    if (form.duration === 'once') {
+      return {
+        kind: 'once',
+        startsAt: existing?.durationKind === 'once' ? existing.startsAt : null,
+        endsAt: localInputToUtcIso(form.until),
+      };
+    }
+    if (form.duration === 'weekly') {
+      return {
+        kind: 'weekly',
+        weekdays: DAYS.filter((d) => form.days[d]),
+        from: form.from,
+        to: form.to,
+        timezone: form.tz,
+      };
+    }
+    return { kind: 'permanent' };
+  });
+
+  const draft = $derived.by((): ExceptionDraft => {
+    const [checkId = '', objectKey = ''] = form.condObject.split('\u0000');
+    // The value bound when the exception was made holds while it stays bound to that metric.
+    const value =
+      existing?.scopeKind === 'object' && existing.boundMetric === form.metric
+        ? existing.boundValue
+        : (boundMetric?.value ?? null);
+    return {
+      ...targetOf(form.scope),
+      effect: form.effect === 'mute_me' ? 'no_notify' : form.effect,
+      ruleKey: form.scope === 'rule' ? form.rule || null : null,
+      duration,
+      bound: canBind && form.bind ? { metric: form.metric, value } : null,
+      condition:
+        canCondition && form.cond
+          ? { checkId, objectKey, field: form.condField, value: form.condValue }
+          : null,
+      reason: form.effect === 'mute_me' ? '' : form.reason,
+      enabled: existing?.enabled ?? true,
+    };
+  });
+
+  const problem = $derived(draftProblem(draft, clock));
+  const pool = $derived(allObjects ?? pageObjects);
+  const covered = $derived(countOf(form.scope));
+  const outlook = $derived(draftState(draft, pool, clock));
+  const outlookText = $derived(
+    outlook.state === 'active'
+      ? $t('monitoring.exceptions.preview.active')
+      : $t(
+          outlook.state === 'resting'
+            ? 'monitoring.exceptions.preview.resting'
+            : 'monitoring.exceptions.preview.ended',
+          { reason: reasonText($t, outlook.reason) },
+        ),
+  );
+  // What a change leaves out; only counted when every object either scope takes in is here.
+  const lost = $derived.by(() => {
+    if (!existing) return 0;
+    if ((WIDE.includes(existing.scopeKind) || WIDE.includes(form.scope)) && allObjects === null)
+      return 0;
+    const after = coveredKeys(draft, pool, ctx);
+    return [...coveredKeys(existing, pool, ctx)].filter((k) => !after.has(k)).length;
+  });
+
+  function when(iso: string): string {
+    return new Date(iso).toLocaleString(currentLocale(), {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    });
+  }
+
+  function durationText(d: DraftDuration): string {
+    if (d.kind === 'once') return $t('monitoring.exceptions.summary.until', { at: when(d.endsAt) });
+    if (d.kind === 'weekly') {
+      return $t('monitoring.exceptions.summary.window', {
+        days: d.weekdays.map((n) => $t(`monitoring.maint.day.${n}`)).join(', '),
+        from: d.from,
+        to: d.to,
+        tz: d.timezone,
+      });
+    }
+    return $t('monitoring.exceptions.duration.permanent');
+  }
+
+  function scopeSummary(): string {
+    const label = scopeLabel(form.scope);
+    if (form.scope === 'rule') {
+      return `${label}: ${ruleOptions.find((r) => r.value === form.rule)?.label ?? form.rule}`;
+    }
+    if (form.scope === 'tag') return `${label}: ${form.tag}`;
+    if (form.scope === 'check_type' && form.typeTag !== ANY_SERVER) {
+      return `${label}, ${$t('monitoring.exceptions.summary.onTag', { tag: form.typeTag })}`;
+    }
+    return label;
+  }
+
+  function fieldLabel(field: string): string {
+    return field === 'status'
+      ? $t('monitoring.exceptions.condition.status')
+      : metricLabel($t, field);
+  }
+
+  const summary = $derived.by(() => {
+    const rows: [string, string][] = [
+      [$t('monitoring.exceptions.effect'), effectLabel($t, form.effect)],
+      [$t('monitoring.exceptions.scope'), scopeSummary()],
+      [$t('monitoring.exceptions.duration'), durationText(draft.duration)],
+    ];
+    if (draft.bound && boundMetric) {
+      const value = formatValue($t, { value: draft.bound.value ?? '', unit: boundMetric.unit });
+      rows.push([
+        $t('monitoring.exceptions.summary.bound'),
+        $t('monitoring.exceptions.summary.boundText', {
+          value: `${metricLabel($t, boundMetric.key)} ${value}`,
+        }),
+      ]);
+    }
+    const c = draft.condition;
+    if (c) {
+      rows.push([
+        $t('monitoring.exceptions.summary.condition'),
+        $t('monitoring.exceptions.summary.conditionText', {
+          object: condTarget ? `${condTarget.checkName} · ${condTarget.name}` : c.objectKey,
+          field: fieldLabel(c.field),
+          value: c.field === 'status' ? statusLabel($t, c.value) : c.value,
+        }),
+      ]);
+    }
+    if (form.effect !== 'mute_me') {
+      rows.push([
+        $t('monitoring.exceptions.reason'),
+        draft.reason.trim() || $t('monitoring.exceptions.summary.noReason'),
+      ]);
+      rows.push([
+        $t('monitoring.exceptions.summary.affected'),
+        `${countText(covered)}, ${outlookText}`,
+      ]);
+      if (lost > 0) {
+        rows.push([
+          $t('monitoring.exceptions.summary.lost'),
+          $t('monitoring.exceptions.summary.lostText', { objects: objectsText($t, lost) }),
+        ]);
+      }
+    }
+    return rows;
+  });
+
+  const ruleOptions = $derived([
+    ...rules.map((r) => ({ value: r.key, label: r.text })),
+    ...(existing?.ruleKey && !rules.some((r) => r.key === existing?.ruleKey)
+      ? [{ value: existing.ruleKey, label: existing.ruleKey }]
+      : []),
+  ]);
+  const tagOptions = $derived([
+    ...new Set([
+      ...serverTags,
+      ...(existing?.scopeKind === 'tag' && existing.scopeValue ? [existing.scopeValue] : []),
+    ]),
+  ]);
+  const typeTagOptions = $derived([
+    { value: ANY_SERVER, label: $t('monitoring.exceptions.allServers') },
+    ...[...new Set([...serverTags, ...(existing?.tag ? [existing.tag] : [])])].map((tag) => ({
+      value: tag,
+      label: tag,
+    })),
+  ]);
+  const zones = $derived([...new Set([form.tz, clientTimezone(), 'UTC'])]);
+  const fieldOptions = $derived([
+    { value: 'status', label: $t('monitoring.exceptions.condition.status') },
+    ...(condTarget?.metrics ?? []).map((m) => ({ value: m.key, label: metricLabel($t, m.key) })),
+  ]);
+  const statusOptions = $derived(
+    STATUS_ORDER.map((s) => ({ value: s, label: statusLabel($t, s) })),
+  );
+
+  async function save(): Promise<void> {
+    const session = currentSession();
+    if (!session || busy) return;
+    busy = true;
+    error = '';
+    try {
+      if (form.effect === 'mute_me') {
+        // The store reports a failure in the status bar; the dialog stays for another try.
+        const until = draft.duration.kind === 'once' ? draft.duration.endsAt : '';
+        if (!anchor.serverId || !(await muteServer(anchor.serverId, until))) return;
+        showStatus($t('monitoring.exceptions.saved.mute', { name: serverName }));
+      } else {
+        const body = toInput(draft);
+        if (existing) await monitoringApi.updateException(session, existing.id, body);
+        else await monitoringApi.createException(session, body);
+        showStatus(
+          $t(
+            existing
+              ? 'monitoring.exceptions.saved.changed'
+              : 'monitoring.exceptions.saved.created',
+          ),
+        );
+        void reloadObjects();
+      }
+      onClose();
+    } catch (err) {
+      if (isSessionExpired(err)) onClose();
+      else error = errMsg(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function end(): Promise<void> {
+    const session = currentSession();
+    if (!existing || !session || busy) return;
+    const yes = await confirmDialog($t('monitoring.exceptions.endConfirm'), {
+      confirmLabel: $t('monitoring.exceptions.end'),
+    });
+    if (!yes) return;
+    busy = true;
+    error = '';
+    try {
+      await monitoringApi.endException(session, existing.id);
+      showStatus($t('monitoring.exceptions.saved.ended'));
+      void reloadObjects();
+      onClose();
+    } catch (err) {
+      if (isSessionExpired(err)) onClose();
+      else error = errMsg(err);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Modal
+  open
+  title={$t(existing ? 'monitoring.exceptions.titleChange' : 'monitoring.exceptions.titleNew')}
+  description={$t('monitoring.exceptions.origin', {
+    kind: kindLabel($t, anchor.kind),
+    name: anchor.name,
+    check: anchor.checkName,
+  })}
+  width="640px"
+  {onClose}
+>
+  {#if error}
+    <div class="error">
+      <Callout tone="danger" title={$t('monitoring.exceptions.failed')}>{error}</Callout>
+    </div>
+  {/if}
+  {#if step === 'edit'}
+    <div class="form">
+      <FormField label={$t('monitoring.exceptions.scope')}>
+        <RadioGroup name="scope" options={scopeOptions} value={form.scope} onChange={onScope} />
+      </FormField>
+      {#if form.scope === 'rule'}
+        <FormField label={$t('monitoring.exceptions.rule')}>
+          <Select bind:value={form.rule} options={ruleOptions} fullWidth />
+        </FormField>
+      {:else if form.scope === 'tag'}
+        <FormField label={$t('monitoring.exceptions.tag')}>
+          <Select bind:value={form.tag} options={tagOptions} />
+        </FormField>
+      {:else if form.scope === 'check_type'}
+        <FormField label={$t('monitoring.exceptions.typeTag')}>
+          <Select bind:value={form.typeTag} options={typeTagOptions} />
+        </FormField>
+      {/if}
+
+      <FormField label={$t('monitoring.exceptions.effect')}>
+        <RadioGroup name="effect" options={effectOptions} value={form.effect} onChange={onEffect} />
+      </FormField>
+
+      <FormField label={$t('monitoring.exceptions.duration')}>
+        <Segmented
+          options={durations.map((d) => ({ value: d, label: $t(DURATION_KEY[d]) }))}
+          value={form.duration}
+          label={$t('monitoring.exceptions.duration')}
+          onChange={(v) => (form.duration = v as MonitorExceptionDuration)}
+        />
+      </FormField>
+      {#if form.duration === 'once'}
+        <FormField label={$t('monitoring.exceptions.until')}>
+          <Input type="datetime-local" bind:value={form.until} />
+        </FormField>
+      {:else if form.duration === 'weekly'}
+        <div class="days" role="group" aria-label={$t('monitoring.exceptions.days')}>
+          {#each DAYS as d (d)}
+            <Checkbox label={$t(`monitoring.maint.day.${d}`)} bind:checked={form.days[d]} />
+          {/each}
+        </div>
+        <div class="row">
+          <FormField label={$t('monitoring.exceptions.from')}>
+            <Input type="time" bind:value={form.from} />
+          </FormField>
+          <FormField label={$t('monitoring.exceptions.to')}>
+            <Input type="time" bind:value={form.to} />
+          </FormField>
+          <FormField label={$t('monitoring.exceptions.timezone')}>
+            <Select bind:value={form.tz} options={zones} />
+          </FormField>
+        </div>
+      {/if}
+
+      {#if canBind}
+        <Checkbox
+          label={$t('monitoring.exceptions.bind')}
+          description={$t('monitoring.exceptions.bindHint')}
+          bind:checked={form.bind}
+        />
+        {#if form.bind}
+          <FormField label={$t('monitoring.exceptions.bindMetric')}>
+            <Select
+              bind:value={form.metric}
+              options={anchor.metrics.map((m) => ({
+                value: m.key,
+                label: `${metricLabel($t, m.key)}: ${formatValue($t, m)}`,
+              }))}
+            />
+          </FormField>
+        {/if}
+      {/if}
+
+      {#if canCondition}
+        <Checkbox
+          label={$t('monitoring.exceptions.condition')}
+          description={$t('monitoring.exceptions.conditionHint')}
+          bind:checked={form.cond}
+          onChange={onCond}
+        />
+        {#if form.cond}
+          <div class="row">
+            <FormField label={$t('monitoring.exceptions.condition.object')}>
+              <Select
+                bind:value={form.condObject}
+                options={others.map((o) => ({
+                  value: objectRef(o),
+                  label: `${o.checkName} · ${o.name}`,
+                }))}
+                onChange={onCondObject}
+              />
+            </FormField>
+            <FormField label={$t('monitoring.exceptions.condition.field')}>
+              <Select bind:value={form.condField} options={fieldOptions} onChange={onCondField} />
+            </FormField>
+            <FormField label={$t('monitoring.exceptions.condition.value')}>
+              {#if form.condField === 'status'}
+                <Select bind:value={form.condValue} options={statusOptions} />
+              {:else}
+                <Input bind:value={form.condValue} />
+              {/if}
+            </FormField>
+          </div>
+        {/if}
+      {/if}
+
+      {#if form.effect !== 'mute_me'}
+        <FormField
+          label={$t('monitoring.exceptions.reason')}
+          hint={$t('monitoring.exceptions.reasonHint')}
+        >
+          <Input
+            bind:value={form.reason}
+            placeholder={$t('monitoring.exceptions.reasonPlaceholder')}
+          />
+        </FormField>
+        <p class="preview" aria-live="polite">
+          <strong>{$t('monitoring.exceptions.affects', { objects: countText(covered) })}</strong>,
+          {outlookText}
+        </p>
+      {/if}
+      {#if problem}<p class="problem">{$t(problem)}</p>{/if}
+    </div>
+  {:else}
+    <dl class="summary">
+      {#each summary as [key, value] (key)}
+        <dt>{key}</dt>
+        <dd>{value}</dd>
+      {/each}
+    </dl>
+  {/if}
+
+  {#snippet footer()}
+    {#if step === 'edit'}
+      {#if existing}
+        <Button variant="danger" disabled={busy} onclick={() => void end()}>
+          {$t('monitoring.exceptions.end')}
+        </Button>
+      {/if}
+      <span class="grow"></span>
+      <Button variant="ghost" onclick={onClose}>{$t('action.cancel')}</Button>
+      <Button
+        variant="primary"
+        disabled={!!problem}
+        onclick={() => {
+          error = '';
+          step = 'confirm';
+        }}>{$t('monitoring.exceptions.next')}</Button
+      >
+    {:else}
+      <Button variant="ghost" disabled={busy} onclick={() => (step = 'edit')}>
+        {$t('monitoring.exceptions.back')}
+      </Button>
+      <Button variant="primary" disabled={busy} onclick={() => void save()}>
+        {$t(existing ? 'action.save' : 'monitoring.exceptions.create')}
+      </Button>
+    {/if}
+  {/snippet}
+</Modal>
+
+<style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+  }
+  .row,
+  .days {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+  .error {
+    margin-bottom: var(--space-4);
+  }
+  .preview {
+    margin: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--surface-inset);
+  }
+  .problem {
+    margin: 0;
+    color: var(--warning);
+    font-size: var(--text-sm);
+  }
+  .summary {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+  }
+  .summary dt {
+    color: var(--text-muted);
+  }
+  .summary dd {
+    margin: 0;
+  }
+  .grow {
+    flex: 1;
+  }
+</style>

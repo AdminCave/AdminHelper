@@ -50,6 +50,7 @@ function obj(over: Partial<MonitorObject> = {}): MonitorObject {
     exception: null,
     metrics: [],
     attributes: [],
+    pattern: null,
     ...over,
   };
 }

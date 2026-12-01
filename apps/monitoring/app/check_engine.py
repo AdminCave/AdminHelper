@@ -28,7 +28,7 @@ from app.core import database
 from app.core.bounds import storable
 from app.core.time import utcnow_naive
 from app.core.victoria import victoria
-from app.exception_scope import load_no_rating, runs
+from app.exception_scope import load_rating_exceptions, runs
 from app.models import MonitorCheck, MonitorState, MonitorStatusChange
 
 logger = logging.getLogger("monitor.engine")
@@ -452,7 +452,11 @@ def _load_disk_rules(db: Session, server_id) -> DiskRules | None:
         return None
     config = _json_object(resources.config) or {}
     # The patterns the resources check excludes a mount by, as on its own run.
-    config[NO_RATING] = [(e.object_pattern, e.id) for e in load_no_rating(db, resources.id)]
+    config[NO_RATING] = [
+        (e.object_pattern, e.id)
+        for e in load_rating_exceptions(db, resources.id, utcnow_naive())
+        if e.scope_kind == "object"
+    ]
     ignore = exclusions(config, "ignore_mounts", exact_patterns(config.get("ignore_mounts")))
     overrides = config.get("disk_overrides")
     default_min_free = _number(config.get("disk_min_free_gb"))

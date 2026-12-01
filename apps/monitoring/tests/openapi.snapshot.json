@@ -1250,9 +1250,133 @@
         "title": "DiscoveryOut",
         "type": "object"
       },
-      "ExceptionInput": {
-        "description": "Create/full-update payload of an exception: where it applies (scope_kind with\nscope_value: the check id, the check type or the server id; none for all; the check\nid for object, whose objects of object_kind matching object_pattern it names, fnmatch\nand case-sensitive), what it does, for how long. The time fields follow\nMaintenanceInput, except that a once without starts_at starts now; permanent takes\nnone.",
+      "ExceptionCondition": {
+        "description": "The condition an exception applies under: the field of an object (check id and\nobject key) must have that value. The object lies on the server of the exception\n(the router checks it).",
         "properties": {
+          "check_id": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Check Id",
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Field",
+            "type": "string"
+          },
+          "object_key": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Object Key",
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "check_id",
+          "object_key",
+          "field",
+          "value"
+        ],
+        "title": "ExceptionCondition",
+        "type": "object"
+      },
+      "ExceptionConditionOut": {
+        "properties": {
+          "checkId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checkid"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "objectKey": {
+            "title": "Objectkey",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "checkId",
+          "objectKey",
+          "field",
+          "value"
+        ],
+        "title": "ExceptionConditionOut",
+        "type": "object"
+      },
+      "ExceptionInput": {
+        "description": "Create/full-update payload of an exception: where it applies (scope_kind with\nscope_value: the check id, the check type, the server id or the tag; none for all;\nthe check id for object, whose objects of object_kind matching object_pattern it\nnames, fnmatch and case-sensitive, and for rule, whose rule rule_key it names; a\ncheck type takes in only the servers carrying tag when one is given), what it does,\nfor how long. The time fields follow MaintenanceInput, except that a once without\nstarts_at starts now; permanent takes none. bound_metric binds an object exception\nwhose pattern names one object to the value that metric holds now (bound_value: the\nvalue the caller expects; another one now is a 409); condition lets it apply only\nwhile a field of an object on its server has a value.",
+        "properties": {
+          "bound_metric": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Metric"
+          },
+          "bound_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound Value"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExceptionCondition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "duration_kind": {
             "title": "Duration Kind",
             "type": "string"
@@ -1327,6 +1451,19 @@
             ],
             "title": "Reason"
           },
+          "rule_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Key"
+          },
           "scope_kind": {
             "title": "Scope Kind",
             "type": "string"
@@ -1366,6 +1503,19 @@
             ],
             "title": "Starts At"
           },
+          "tag": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
+          },
           "timezone": {
             "default": "UTC",
             "title": "Timezone",
@@ -1391,8 +1541,50 @@
         "type": "object"
       },
       "ExceptionOut": {
-        "description": "An exception as models.MonitorException.to_dict gives it. Data, not text: the\ninterface makes \"unknown (migrated)\" of origin migration without createdBy.",
+        "description": "An exception as routers.exceptions gives it: models.MonitorException.to_dict with\nits state, the objects it takes in and why it is up for review. Data, not text: the\ninterface makes \"unknown (migrated)\" of origin migration without createdBy.",
         "properties": {
+          "affected": {
+            "title": "Affected",
+            "type": "integer"
+          },
+          "boundMetric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundmetric"
+          },
+          "boundValue": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Boundvalue"
+          },
+          "condition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExceptionConditionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "anyOf": [
               {
@@ -1534,6 +1726,66 @@
             ],
             "title": "Reason"
           },
+          "reviewReason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "migrated",
+                  "permanent_old",
+                  "no_object"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewreason"
+          },
+          "reviewedAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedat"
+          },
+          "reviewedBy": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedby"
+          },
+          "reviewedById": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedbyid"
+          },
+          "ruleKey": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rulekey"
+          },
           "scopeKind": {
             "title": "Scopekind",
             "type": "string"
@@ -1581,6 +1833,37 @@
               }
             ],
             "title": "Startsat"
+          },
+          "state": {
+            "enum": [
+              "active",
+              "resting",
+              "ended"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stateReason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Statereason"
+          },
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tag"
           },
           "timezone": {
             "title": "Timezone",
@@ -1658,7 +1941,19 @@
           "updatedById",
           "endedAt",
           "endedBy",
-          "endedById"
+          "endedById",
+          "ruleKey",
+          "tag",
+          "boundMetric",
+          "boundValue",
+          "condition",
+          "reviewedAt",
+          "reviewedBy",
+          "reviewedById",
+          "state",
+          "stateReason",
+          "affected",
+          "reviewReason"
         ],
         "title": "ExceptionOut",
         "type": "object"
@@ -2754,6 +3049,17 @@
             "title": "Name",
             "type": "string"
           },
+          "pattern": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pattern"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -2789,6 +3095,7 @@
           "key",
           "kind",
           "name",
+          "pattern",
           "status",
           "reason",
           "since",
@@ -5830,6 +6137,46 @@
           }
         },
         "summary": "Update Exception"
+      }
+    },
+    "/exceptions/{exception_id}/review": {
+      "post": {
+        "description": "Marks an exception as reviewed, so for 90 days it is not up for review; an ended\none is 409.",
+        "operationId": "review_exception_exceptions__exception_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "exception_id",
+            "required": true,
+            "schema": {
+              "title": "Exception Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExceptionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Exception"
       }
     },
     "/findings": {

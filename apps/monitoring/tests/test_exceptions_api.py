@@ -5,8 +5,12 @@
 """The exception API (R-1636, ADR 0004 §7): create, full update, end instead of delete,
 the list with and without ended ones and its filters, every refused combination (422),
 the retention of ended exceptions, and an exception made here muting a check; the skip
-and the no_rating on objects (R-1637), and a skip switching its check."""
+and the no_rating on objects (R-1637), and a skip switching its check; the scopes rule
+and tag, the bound and the conditional exception, the review mark and what the list says
+of each one: its state, the objects it takes in and why it is up for review
+(docs/features/arch-monitoring-neu-p2b.md)."""
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -15,7 +19,7 @@ from app import scheduler as sched
 from app.alerter import muted_reason
 from app.core.time import utcnow_naive
 from app.exception_scope import OBJECT_KINDS, check_runs
-from app.models import MonitorCheck, MonitorException, MonitorState
+from app.models import MonitorCheck, MonitorException, MonitorObjectState, MonitorState
 
 from ._helpers import seed_bell_check
 
@@ -47,6 +51,10 @@ def _payload(**over):
     return p
 
 
+# A condition on the service k1 of c1 (srv-1); the router wants it present there.
+_COND = {"check_id": "c1", "object_key": "k1", "field": "status", "value": "ok"}
+
+
 def _row(factory, exception_id):
     with factory() as db:
         row = db.get(MonitorException, exception_id)
@@ -74,6 +82,19 @@ def test_crud_roundtrip(client_db):
         "origin": "api",
         "updatedAt": None,
         "endedAt": None,
+        "ruleKey": None,
+        "tag": None,
+        "boundMetric": None,
+        "boundValue": None,
+        "condition": None,
+        "reviewedAt": None,
+        "reviewedBy": None,
+        "reviewedById": None,
+        "state": "active",
+        "stateReason": None,
+        # No check of the type has an object: nothing it is about.
+        "affected": 0,
+        "reviewReason": "no_object",
     }
     assert {k: body[k] for k in expected} == expected
     assert body["createdAt"]
@@ -173,7 +194,17 @@ def test_filters_and_order(client_db):
         {"effect": "mute_me"},
         {"scope_kind": "object"},
         {"scope_kind": "rule"},
-        {"scope_kind": "tag"},
+        {"scope_kind": "tag", "scope_value": None},
+        {"scope_kind": "tag", "scope_value": "x" * 101},
+        {"scope_kind": "server", "scope_value": "srv-1", "tag": "web"},
+        {"tag": "x" * 101},
+        {"rule_key": "slow"},
+        {"bound_metric": "size"},
+        {"bound_value": 5},
+        {"condition": _COND},
+        {"scope_kind": "all", "scope_value": "", "condition": _COND},
+        {"scope_kind": "tag", "scope_value": "web", "condition": _COND},
+        {"condition": {**_COND, "field": ""}},
         {"scope_kind": "cluster"},
         {"duration_kind": "sometimes"},
         {"scope_kind": "check", "scope_value": "c-unknown"},
@@ -205,7 +236,17 @@ def test_filters_and_order(client_db):
         "effect_mute_me",
         "scope_object",
         "scope_rule",
-        "scope_tag",
+        "tag_without_value",
+        "tag_101",
+        "tag_on_a_server",
+        "tag_101_on_a_check_type",
+        "rule_key_without_scope_rule",
+        "bound_on_a_check_type",
+        "bound_value_without_metric",
+        "condition_on_a_check_type",
+        "condition_on_all",
+        "condition_on_a_tag",
+        "condition_without_field",
         "scope_cluster",
         "duration_unknown",
         "check_unknown",
@@ -428,6 +469,39 @@ def _runs(factory, check_id="c1"):
         return check_runs(db, db.get(MonitorCheck, check_id))
 
 
+def _present(factory, check_id, kind, name, *, key=None, metrics=None, attributes=None, gone=False):
+    """An object of ``check_id`` and, in MonitorState.object_values, its metrics and
+    attributes as its check's last result left them (app.objects)."""
+    key = key or f"{kind}:{name}"
+    with factory() as db:
+        db.add(
+            MonitorObjectState(
+                check_id=check_id,
+                object_key=key,
+                kind=kind,
+                name=name,
+                status="ok",
+                reason="",
+                since=datetime(2026, 11, 25, 12, 0),
+                fail_count=0,
+                stable=True,
+                gone_at=datetime(2026, 11, 26, 12, 0) if gone else None,
+            )
+        )
+        state = db.get(MonitorState, check_id)
+        if state is None:
+            state = MonitorState(check_id=check_id, status="ok", object_values="{}")
+            db.add(state)
+        values = json.loads(state.object_values or "{}")
+        values[key] = {
+            "metrics": [{"key": k, "value": v} for k, v in (metrics or {}).items()],
+            "attributes": [{"key": k, "value": v} for k, v in (attributes or {}).items()],
+        }
+        state.object_values = json.dumps(values)
+        db.commit()
+    return key
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -437,15 +511,22 @@ def _runs(factory, check_id="c1"):
         _payload(effect="skip"),
         _skip("c-unknown"),
         _skip(object_kind="mount", object_pattern="/data"),
-        _no_rating(**_ONCE),
-        _no_rating(**_WEEKLY),
+        _skip(condition=_COND),
         _payload(scope_kind="check", scope_value="m1", effect="no_rating"),
+        _payload(scope_kind="server", scope_value="srv-1", effect="no_rating"),
+        _payload(scope_kind="rule", scope_value="m1", rule_key="x", effect="no_notify"),
+        _payload(scope_kind="rule", scope_value="m1", effect="no_rating"),
         _no_rating(effect="no_notify"),
         _no_rating(effect="skip"),
         _no_rating(kind=None),
         _no_rating(pattern=None),
         _no_rating(pattern=""),
         _no_rating(pattern="x" * 256),
+        _no_rating(pattern="/data*", bound_metric="size"),
+        _no_rating(pattern="/data", bound_metric=""),
+        _no_rating(pattern="/data", bound_metric="size", bound_value=True),
+        _no_rating(pattern="/data", bound_metric="size", bound_value=[500]),
+        _no_rating(pattern="/data", bound_metric="size", bound_value="x" * 201),
         _no_rating(kind="volume"),
         _no_rating(kind="disk"),
         _no_rating("c1"),
@@ -460,15 +541,22 @@ def _runs(factory, check_id="c1"):
         "skip_on_a_check_type",
         "skip_of_an_unknown_check",
         "skip_with_object_fields",
-        "no_rating_once",
-        "no_rating_weekly",
+        "skip_with_a_condition",
         "no_rating_on_a_check",
+        "no_rating_on_a_server",
+        "rule_no_notify",
+        "rule_without_key",
         "object_no_notify",
         "object_skip",
         "object_without_kind",
         "object_without_pattern",
         "object_pattern_empty",
         "object_pattern_256",
+        "bound_with_a_wildcard",
+        "bound_metric_empty",
+        "bound_value_bool",
+        "bound_value_list",
+        "bound_value_201",
         "object_kind_unknown",
         "object_kind_of_another_check_type",
         "object_of_a_check_without_objects",
@@ -480,6 +568,8 @@ def _runs(factory, check_id="c1"):
 def test_refused_standing(client_db, body):
     client, factory = client_db
     _checks(factory)
+    # The mount a binding could take its value from: what is refused is the request.
+    _present(factory, "m1", "mount", "/data", metrics={"size": 500})
     assert client.post("/exceptions", json=body).status_code == 422
     assert client.get("/exceptions", params={"include_ended": True}).json() == []
 
@@ -672,3 +762,476 @@ def test_an_exception_keeps_its_effect_and_a_standing_one_its_check(
     assert client.put(f"/exceptions/{eid}", json=changed).status_code == 422
 
     assert (client.get("/exceptions").json(), calls) == before
+
+
+# --- rule, tag, bound, conditional; review and state (arch-monitoring-neu-p2b) ------
+
+
+@pytest.mark.parametrize(
+    "body", [_no_rating(**_ONCE), _no_rating(**_WEEKLY)], ids=["once", "weekly"]
+)
+def test_a_no_rating_may_be_timed(client_db, body):
+    client, factory = client_db
+    _checks(factory)
+    r = client.post("/exceptions", json=body)
+    assert r.status_code == 201, r.text
+    assert r.json()["durationKind"] == body["duration_kind"]
+
+
+def _probe(factory, check_id="p1", server_id="srv-1"):
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id=check_id,
+                name=check_id,
+                server_id=server_id,
+                check_type="probe",
+                config=json.dumps(
+                    {
+                        "rules": [
+                            {"field": "latency", "level": "warning", "key": "slow"},
+                            {"field": "code", "level": "critical"},
+                        ]
+                    }
+                ),
+                interval="5m",
+                severity="critical",
+            )
+        )
+        db.commit()
+
+
+def _rule(check_id="p1", key="slow", **over):
+    return {
+        **_payload(scope_kind="rule", scope_value=check_id, rule_key=key, effect="no_rating"),
+        **over,
+    }
+
+
+@pytest.mark.parametrize("key", ["slow", "code.critical"])
+def test_a_rule_exception_names_a_rule_of_its_probe(client_db, key):
+    client, factory = client_db
+    _probe(factory)
+    r = client.post("/exceptions", json=_rule(key=key))
+    assert r.status_code == 201, r.text
+    body = r.json()
+    keys = ("scopeKind", "scopeValue", "serverId", "ruleKey", "effect")
+    assert [body[k] for k in keys] == ["rule", "p1", "srv-1", key, "no_rating"]
+    row = _row(factory, body["id"])
+    assert (row.check_id, row.rule_key, row.server_id) == ("p1", key, "srv-1")
+
+
+@pytest.mark.parametrize(
+    "body,detail",
+    [
+        (_rule(key="latency.warning"), "Unknown rule"),  # the rule has a key of its own
+        (_rule(key="nope"), "Unknown rule"),
+        (_rule("c1"), "Rules belong to probe checks"),
+        (_rule("p-unknown"), "Unknown check"),
+    ],
+    ids=["named_by_field_but_keyed", "unknown_rule", "not_a_probe", "unknown_check"],
+)
+def test_a_rule_exception_is_refused(client_db, body, detail):
+    client, factory = client_db
+    _probe(factory)
+    _check(factory)
+    r = client.post("/exceptions", json=body)
+    assert (r.status_code, r.json()["detail"]) == (422, detail)
+
+
+def test_a_tag_exception_names_its_tag_alone(client_db):
+    client, factory = client_db
+    body = client.post("/exceptions", json=_payload(scope_kind="tag", scope_value="web")).json()
+    assert (body["scopeKind"], body["scopeValue"], body["tag"], body["serverId"]) == (
+        "tag",
+        "web",
+        "web",
+        None,
+    )
+    row = _row(factory, body["id"])
+    assert (row.tag, row.check_id, row.check_type, row.server_id) == ("web", None, None, None)
+
+    narrowed = client.post("/exceptions", json=_payload(tag="web")).json()
+    assert (narrowed["scopeKind"], narrowed["scopeValue"], narrowed["tag"]) == (
+        "check_type",
+        "ping",
+        "web",
+    )
+    # A full update without the tag widens it to the type again.
+    widened = client.put(f"/exceptions/{narrowed['id']}", json=_payload()).json()
+    assert widened["tag"] is None
+
+
+# --- bound to a value (ADR 0004 §6.5) -------------------------------------------
+
+
+def _bound(check_id="m1", kind="mount", pattern="/data", metric="size", **over):
+    return _no_rating(check_id, kind, pattern, bound_metric=metric, **over)
+
+
+def test_a_binding_stores_the_value_the_object_reports(client_db):
+    client, factory = client_db
+    _checks(factory)
+    _present(factory, "m1", "mount", "/data", metrics={"size": 500, "fs": "ext4"})
+
+    r = client.post("/exceptions", json=_bound())
+    assert r.status_code == 201, r.text
+    assert (r.json()["boundMetric"], r.json()["boundValue"]) == ("size", 500)
+    assert _row(factory, r.json()["id"]).bound_value == "500"
+
+    text = client.post("/exceptions", json=_bound(metric="fs", bound_value="ext4"))
+    assert text.status_code == 201, text.text
+    assert text.json()["boundValue"] == "ext4"
+    assert _row(factory, text.json()["id"]).bound_value == '"ext4"'
+
+
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        (_bound(pattern="/missing"), 422),
+        (_bound(pattern="/gone"), 422),
+        (_bound(pattern="/bare"), 422),
+        (_bound(metric="inodes"), 422),
+        (_bound(bound_value=400), 409),
+        (_bound(bound_value="500"), 409),
+        (_bound("m2"), 422),
+    ],
+    ids=[
+        "no_such_object",
+        "object_gone",
+        "object_without_values",
+        "metric_not_reported",
+        "other_value_sent",
+        "value_sent_as_text",
+        "object_of_another_check",
+    ],
+)
+def test_a_binding_is_refused_without_the_value(client_db, body, status):
+    client, factory = client_db
+    _checks(factory)
+    _present(factory, "m1", "mount", "/data", metrics={"size": 500})
+    _present(factory, "m1", "mount", "/gone", metrics={"size": 1}, gone=True)
+    _present(factory, "m1", "mount", "/bare")
+
+    assert client.post("/exceptions", json=body).status_code == status
+    assert client.get("/exceptions", params={"include_ended": True}).json() == []
+
+
+def test_a_binding_needs_an_object_that_reports_while_excluded(client_db):
+    # An excluded service reports no metrics: a binding there ended with the first result
+    # (bound_missing), so none is made.
+    client, factory = client_db
+    _check(factory, "o1", check_type="service_process")
+    _present(factory, "o1", "service", "nginx", metrics={"size": 500})
+
+    assert client.post("/exceptions", json=_bound("o1", "service", "nginx")).status_code == 422
+    assert client.post("/exceptions", json=_no_rating("o1", "service", "nginx")).status_code == 201
+
+
+def test_a_binding_holds_a_disk_by_its_device(client_db):
+    # An excluded disk still reports its sectors (smart.py): "8 reallocated sectors
+    # accepted" (ADR 0004 §6.5) binds them, by the device the checker matches it by.
+    client, factory = client_db
+    _check(factory, "d1", check_type="smart_health")
+    _present(
+        factory,
+        "d1",
+        "disk",
+        "/dev/sda (WDC)",
+        key="wwn-1",
+        metrics={"temp": 34, "realloc": 8, "pending": 0},
+        attributes={"device": "/dev/sda"},
+    )
+
+    r = client.post("/exceptions", json=_bound("d1", "disk", "/dev/sda", "realloc"))
+    assert r.status_code == 201, r.text
+    assert (r.json()["boundMetric"], r.json()["boundValue"]) == ("realloc", 8)
+    assert r.json()["objectPattern"] == "/dev/sda"
+
+
+def test_a_binding_matches_a_guest_by_its_vmid(client_db):
+    client, factory = client_db
+    _check(factory, "b1", check_type="proxmox_backup")
+    for storage in ("local", "nas"):
+        _present(
+            factory,
+            "b1",
+            "guest-backup",
+            f"web ({storage})",
+            key=f"101@{storage}",
+            metrics={"keep": 7 if storage == "local" else 3},
+            attributes={"vmid": "101"},
+        )
+    _present(factory, "b1", "guest-backup", "db", metrics={"keep": 5}, attributes={"vmid": "102"})
+
+    assert (
+        client.post("/exceptions", json=_bound("b1", "guest-backup", "102", "keep")).json()[
+            "boundValue"
+        ]
+        == 5
+    )
+    # Two objects by that name that tell two values: which one is meant is not known.
+    split = client.post("/exceptions", json=_bound("b1", "guest-backup", "101", "keep"))
+    assert split.status_code == 422
+
+
+def test_a_full_update_keeps_the_bound_value(client_db):
+    client, factory = client_db
+    _checks(factory)
+    key = _present(factory, "m1", "mount", "/data", metrics={"size": 500, "used": 10})
+    _present(factory, "m1", "mount", "/srv", metrics={"size": 900})
+    eid = client.post("/exceptions", json=_bound()).json()["id"]
+    with factory() as db:
+        state = db.get(MonitorState, "m1")
+        values = json.loads(state.object_values)
+        values[key]["metrics"] = [{"key": "size", "value": 600}, {"key": "used", "value": 20}]
+        state.object_values = json.dumps(values)
+        db.commit()
+
+    kept = client.put(f"/exceptions/{eid}", json=_bound(reason="disk swap"))
+    assert kept.status_code == 200, kept.text
+    assert (kept.json()["boundValue"], kept.json()["reason"]) == (500, "disk swap")
+    assert client.put(f"/exceptions/{eid}", json=_bound(bound_value=500)).status_code == 200
+    assert client.put(f"/exceptions/{eid}", json=_bound(bound_value=600)).status_code == 409
+    # Another metric or object binds anew, to what it reports now.
+    assert client.put(f"/exceptions/{eid}", json=_bound(metric="used")).json()["boundValue"] == 20
+    assert client.put(f"/exceptions/{eid}", json=_bound(pattern="/srv")).json()["boundValue"] == 900
+    unbound = client.put(f"/exceptions/{eid}", json=_no_rating(pattern="/srv")).json()
+    assert (unbound["boundMetric"], unbound["boundValue"]) == (None, None)
+    assert _row(factory, eid).bound_value is None
+
+
+# --- conditional (ADR 0004 §6.4, §15) --------------------------------------------
+
+
+def test_a_condition_reads_an_object_on_the_server_of_its_exception(client_db):
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _present(factory, "c1", "service", "k1", key="k1")
+    cond = {"check_id": "c1", "object_key": "k1", "field": "status", "value": "ok"}
+
+    on_check = client.post(
+        "/exceptions", json=_payload(scope_kind="check", scope_value="c1", condition=cond)
+    )
+    assert on_check.status_code == 201, on_check.text
+    assert on_check.json()["condition"] == {
+        "checkId": "c1",
+        "objectKey": "k1",
+        "field": "status",
+        "value": "ok",
+    }
+    row = _row(factory, on_check.json()["id"])
+    assert (row.cond_check_id, row.cond_object_key, row.cond_field, row.cond_value) == (
+        "c1",
+        "k1",
+        "status",
+        "ok",
+    )
+    on_server = client.post(
+        "/exceptions", json=_payload(scope_kind="server", scope_value="srv-1", condition=cond)
+    )
+    assert on_server.status_code == 201, on_server.text
+
+    # A full update without the condition drops it.
+    plain = client.put(
+        f"/exceptions/{on_check.json()['id']}", json=_payload(scope_kind="check", scope_value="c1")
+    )
+    assert plain.json()["condition"] is None
+    row = _row(factory, on_check.json()["id"])
+    assert (row.cond_check_id, row.cond_object_key, row.cond_field, row.cond_value) == (None,) * 4
+
+
+@pytest.mark.parametrize(
+    "scope,cond,detail",
+    [
+        (
+            {"scope_kind": "check", "scope_value": "c2"},
+            {"check_id": "c1", "object_key": "k1"},
+            "The condition object lies on another server",
+        ),
+        (
+            {"scope_kind": "server", "scope_value": "srv-2"},
+            {"check_id": "c1", "object_key": "k1"},
+            "The condition object lies on another server",
+        ),
+        (
+            {"scope_kind": "check", "scope_value": "c1"},
+            {"check_id": "c1", "object_key": "nope"},
+            "Unknown condition object",
+        ),
+        (
+            {"scope_kind": "check", "scope_value": "c1"},
+            {"check_id": "c1", "object_key": "gone"},
+            "Unknown condition object",
+        ),
+        (
+            {"scope_kind": "check", "scope_value": "c1"},
+            {"check_id": "c-unknown", "object_key": "k1"},
+            "Unknown condition object",
+        ),
+        (
+            {"scope_kind": "check", "scope_value": "z1"},
+            {"check_id": "z1", "object_key": "k1"},
+            "A condition needs an exception on one server",
+        ),
+    ],
+    ids=[
+        "object_of_another_server",
+        "server_without_the_object",
+        "unknown_object",
+        "object_gone",
+        "unknown_check",
+        "check_without_server",
+    ],
+)
+def test_a_condition_is_refused_off_its_server(client_db, scope, cond, detail):
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _check(factory, "c2", "srv-2")
+    _check(factory, "z1", None)
+    _present(factory, "c1", "service", "k1", key="k1")
+    _present(factory, "c1", "service", "gone", key="gone", gone=True)
+    _present(factory, "z1", "service", "k1", key="k1")
+    body = _payload(**scope, condition={**cond, "field": "status", "value": "ok"})
+
+    r = client.post("/exceptions", json=body)
+
+    assert (r.status_code, r.json()["detail"]) == (422, detail)
+    assert client.get("/exceptions", params={"include_ended": True}).json() == []
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"scope_kind": "check_type", "scope_value": "ping"},
+        {"scope_kind": "tag", "scope_value": "web"},
+        {"scope_kind": "all", "scope_value": ""},
+    ],
+    ids=["check_type", "tag", "all"],
+)
+def test_a_scope_without_one_server_refuses_a_condition_by_itself(client_db, scope):
+    # The scope alone refuses it (schemas.CONDITION_SCOPES), not the missing server the
+    # router finds after: the condition object is a valid one on srv-1.
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _present(factory, "c1", "service", "k1", key="k1")
+
+    r = client.post("/exceptions", json=_payload(**scope, condition=_COND))
+
+    assert r.status_code == 422
+    assert [e["msg"] for e in r.json()["detail"]] == [
+        "Value error, condition only with scope check, object, rule, server"
+    ]
+
+
+# --- review and what the list says ----------------------------------------------
+
+
+def test_a_review_marks_who_and_when_and_settles_the_review(client_db):
+    client, _ = client_db
+    eid = client.post("/exceptions", json=_payload()).json()["id"]
+    assert client.get("/exceptions").json()[0]["reviewReason"] == "no_object"
+    before = utcnow_naive().replace(microsecond=0)
+
+    r = client.post(f"/exceptions/{eid}/review", headers=_as("user:3", "carla"))
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert (body["reviewedBy"], body["reviewedById"], body["reviewReason"]) == (
+        "carla",
+        "user:3",
+        None,
+    )
+    assert datetime.fromisoformat(body["reviewedAt"]).replace(tzinfo=None) >= before
+    # A review is no change: the trail of changes stays as it was.
+    assert (body["updatedAt"], body["updatedBy"]) == (None, None)
+    assert client.get("/exceptions").json()[0]["reviewReason"] is None
+
+    assert client.post("/exceptions/nope/review").status_code == 404
+    client.delete(f"/exceptions/{eid}")
+    assert client.post(f"/exceptions/{eid}/review").status_code == 409
+
+
+def test_the_list_says_state_objects_and_review_of_each(client_db):
+    client, factory = client_db
+    _checks(factory)
+    _present(factory, "m1", "mount", "/data")
+    _present(factory, "m1", "mount", "/srv")
+    _present(factory, "c1", "check", "c1", key="c1")
+    old = utcnow_naive() - timedelta(days=91)
+    with factory() as db:
+        for eid, over in (
+            ("e1-off", {"enabled": False}),
+            ("e2-migrated", {"origin": "migration"}),
+            ("e3-old", {"created_at": old}),
+            ("e4-old-reviewed", {"created_at": old, "reviewed_at": utcnow_naive()}),
+            ("e5-old-weekly", {"created_at": old, "duration_kind": "weekly", "weekdays": "[0]",
+                               "start_time": "00:00", "duration_minutes": 1440,
+                               "timezone": "UTC"}),
+        ):  # fmt: skip
+            db.add(
+                MonitorException(
+                    **{
+                        "id": eid,
+                        "scope_kind": "object",
+                        "check_id": "m1",
+                        "server_id": "srv-1",
+                        "object_kind": "mount",
+                        "object_pattern": "/*",
+                        "effect": "no_rating",
+                        "duration_kind": "permanent",
+                        "origin": "api",
+                        "created_at": utcnow_naive(),
+                        **over,
+                    }
+                )
+            )
+        db.commit()
+    data = client.post(
+        "/exceptions", json=_no_rating(pattern="/data", effect="no_rating", reason="one")
+    ).json()["id"]
+    whole = client.post("/exceptions", json=_payload(scope_kind="check", scope_value="c1")).json()[
+        "id"
+    ]
+
+    listed = {
+        e["id"]: (e["state"], e["stateReason"], e["affected"], e["reviewReason"])
+        for e in client.get("/exceptions").json()
+    }
+
+    assert listed == {
+        "e1-off": ("resting", "disabled", 2, None),
+        "e2-migrated": ("active", None, 2, "migrated"),
+        "e3-old": ("active", None, 2, "permanent_old"),
+        "e4-old-reviewed": ("active", None, 2, None),
+        "e5-old-weekly": listed["e5-old-weekly"][:2] + (2, None),
+        data: ("active", None, 1, None),
+        whole: ("active", None, 1, None),
+    }
+
+
+def test_the_list_rests_a_condition_whose_value_is_too_old(client_db):
+    # arch-monitoring-neu-p2b T14 (ADR 0004 §6.4): the list reads a condition as the alerter
+    # does; a value older than two runs of its check plus an agent run counts as none.
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _present(factory, "c1", "service", "k1", key="k1")
+
+    def ran(ago):
+        with factory() as db:
+            db.get(MonitorState, "c1").last_check = utcnow_naive() - ago
+            db.commit()
+
+    def listed():
+        (row,) = client.get("/exceptions").json()
+        return row["state"], row["stateReason"]
+
+    ran(timedelta(0))
+    cond = {"check_id": "c1", "object_key": "k1", "field": "status", "value": "ok"}
+    made = client.post(
+        "/exceptions", json=_payload(scope_kind="check", scope_value="c1", condition=cond)
+    )
+    assert made.status_code == 201, made.text
+    assert listed() == ("active", None)
+    ran(timedelta(minutes=2 * 5 + 5, seconds=1))
+    assert listed() == ("resting", "condition_no_data")

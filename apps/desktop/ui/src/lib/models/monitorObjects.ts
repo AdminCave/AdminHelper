@@ -8,10 +8,12 @@
 // language switch re-renders.
 
 import type {
+  MonitorCheckRule,
   MonitorObject,
   MonitorObjectException,
   MonitorObjectMetric,
   MonitorObjectStatus,
+  MonitorRuleScalar,
 } from '$lib/api/types';
 import { currentLocale, type TranslateFn } from '$lib/i18n';
 
@@ -399,3 +401,36 @@ export function exceptionMark(t: TranslateFn, e: MonitorObjectException): string
   );
   return e.reason ? `${mark} · ${e.reason}` : mark;
 }
+
+const OP_KEY = new Map<string, string>([
+  ['eq', 'monitoring.objects.rule.op.eq'],
+  ['ne', 'monitoring.objects.rule.op.ne'],
+  ['lt', 'monitoring.objects.rule.op.lt'],
+  ['le', 'monitoring.objects.rule.op.le'],
+  ['gt', 'monitoring.objects.rule.op.gt'],
+  ['ge', 'monitoring.objects.rule.op.ge'],
+  ['in', 'monitoring.objects.rule.op.in'],
+  ['max_age', 'monitoring.objects.rule.op.maxAge'],
+  ['delta_gt', 'monitoring.objects.rule.op.deltaGt'],
+  ['drop_pct_gt', 'monitoring.objects.rule.op.dropPctGt'],
+]);
+
+function scalar(t: TranslateFn, v: MonitorRuleScalar): string {
+  const value = typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
+  return formatValue(t, { value, unit: null });
+}
+
+/** "temp > 55, zurück bei 50"; an operator this page does not know as the catalog names it. */
+export function ruleText(t: TranslateFn, r: MonitorCheckRule): string {
+  const value = Array.isArray(r.value)
+    ? r.value.map((v) => scalar(t, v)).join(', ')
+    : scalar(t, r.value);
+  const key = OP_KEY.get(r.op);
+  const text = key ? t(key, { field: r.field, value }) : `${r.field} ${r.op} ${value}`;
+  return typeof r.clear !== 'number'
+    ? text
+    : `${text}, ${t('monitoring.objects.rule.clear', { value: scalar(t, r.clear) })}`;
+}
+
+/** The name of a rule in the overrides and in an exception (ruleKey). */
+export const ruleKey = (r: MonitorCheckRule): string => r.key ?? `${r.field}.${r.level}`;

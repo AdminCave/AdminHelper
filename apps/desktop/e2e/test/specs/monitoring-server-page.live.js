@@ -325,6 +325,50 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
     await shot("fixture-zfs");
   });
 
+  // R-1892: the server list is sticky in its grid, so it stays in view while the page
+  // scrolls. Sticky holds to the nearest ancestor that is a scroll container: when that is
+  // not the element that scrolls, the list scrolls away. The log names both.
+  it("keeps the server list in view when the page scrolls", async () => {
+    const scrolled = await browser.execute(() => {
+      const side = document.querySelector(".mon-split-sidebar");
+      for (let el = side.parentElement; el; el = el.parentElement) {
+        const y = getComputedStyle(el).overflowY;
+        if ((y === "auto" || y === "scroll") && el.scrollHeight > el.clientHeight) {
+          el.scrollTop = el.scrollHeight;
+          return true;
+        }
+      }
+      return false;
+    });
+    expect(scrolled).toBe(true);
+    const layout = await browser.execute(() => {
+      const label = (el) =>
+        el ? el.tagName.toLowerCase() + [...el.classList].map((c) => `.${c}`).join("") : "none";
+      const side = document.querySelector(".mon-split-sidebar");
+      const ancestors = [];
+      for (let el = side.parentElement; el; el = el.parentElement) ancestors.push(el);
+      const scroller = ancestors.find((el) => el.scrollTop > 0);
+      const container = ancestors.find((el) => {
+        const s = getComputedStyle(el);
+        return ![s.overflowX, s.overflowY].every((o) => o === "visible" || o === "clip");
+      });
+      return {
+        position: getComputedStyle(side).position,
+        scroller: label(scroller),
+        container: label(container),
+        scrollerTop: scroller ? scroller.getBoundingClientRect().top : NaN,
+        gridTop: side.parentElement.getBoundingClientRect().top,
+        listTop: side.getBoundingClientRect().top,
+      };
+    });
+    console.log(`[R-1892] ${JSON.stringify(layout)}`);
+    expect(layout.position).toBe("sticky");
+    // The page scrolled past the start of the grid: a list that is not held would be gone.
+    expect(layout.gridTop).toBeLessThan(layout.scrollerTop);
+    expect(layout.listTop).toBeGreaterThanOrEqual(layout.scrollerTop);
+    await shot("fixture-scrolled");
+  });
+
   it("groups the containers by compose project with uptime and ports", async () => {
     await expandLine("fixture-docker");
     const groups = await browser.execute(() =>

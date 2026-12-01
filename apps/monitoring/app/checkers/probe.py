@@ -16,7 +16,8 @@ self-throttle stretches the interval by its probe factor), then the rules on the
 rule describes the alerting case; the worst level that holds wins. A rule with `clear` that
 held in the run before holds until the value passes clear (R-1638); a rule with `when` rests
 while its condition is told and does not hold. A check with `when` rests as a whole the same
-way, before an error of the run: `ok`, with the run's outcome in the message (R-1825).
+way, before an error of the run: `ok`, with the run's outcome in the message (R-1825). A rule
+a no_rating exception names is not rated at all (R-1826).
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from __future__ import annotations
 import json
 import operator
 import time
+from collections.abc import Mapping
 from datetime import datetime
 from typing import NamedTuple
 
@@ -36,6 +38,9 @@ DEFAULT_INTERVAL_S = 300
 MAX_PROBE_FACTOR = 8
 # The agent cuts a text value to this length; a value from the report is not trusted to.
 MAX_VALUE_TEXT = 256
+# Config key the agent router sets: {rule key: exception id} of the rules no_rating exceptions
+# in force name (R-1826).
+EXCEPTED_RULES = "_excepted_rules"
 
 # The agent did not run the probe, and says why. Warning where the admin has to act on this
 # host (store or renew a credential), unknown where nothing was measured.
@@ -178,7 +183,7 @@ def _rule_text(rule: dict, value: object, before: object, ts: float, clears: obj
     return f"{field} = {_shown(value)} ({op} {_shown(want)})"
 
 
-def _rule_key(rule: dict) -> str:
+def rule_key(rule: dict) -> str:
     # As catalog.model.rule_key, on the stored form of the rule.
     return rule.get("key") or f"{rule.get('field')}.{rule.get('level')}"
 
@@ -226,19 +231,26 @@ def _rating(
     siblings: object,
     report_ts: float,
     factor: int = 1,
+    excepted: Mapping[str, str] | None = None,
 ) -> Rating:
     """The rules on a measured result. `firing`: the keys that held in the rated run before;
-    `siblings`: the stored results of the module's other probe checks at this instance."""
+    `siblings`: the stored results of the module's other probe checks at this instance;
+    `excepted`: the keys of the rules not to rate."""
     worst = 0
     held: list[str] = []
     unrated: list[str] = []
     now_firing: list[str] = []
     resting: list[dict] = []
     siblings = siblings if isinstance(siblings, dict) else {}
+    excepted = excepted or {}
     for rule in rules if isinstance(rules, list) else []:
         if not isinstance(rule, dict):
             continue
-        key = _rule_key(rule)
+        key = rule_key(rule)
+        if key in excepted:
+            # Not rated at all, so it neither holds nor keeps a hysteresis: once the
+            # exception ends the rule starts afresh.
+            continue
         field = rule.get("field")
         value = values.get(field)
         unless = rule.get("unless")
@@ -310,9 +322,9 @@ class ProbeChecker:
 
     Config: sensor, target, params, fields, rules, interval_s, timeout_s, credential,
     test_object, when (check_configs.ProbeConfig). The agent router adds `_check_id`, the
-    key of the result in the report's probes block, and `_siblings`, the stored results of
+    key of the result in the report's probes block, `_siblings`, the stored results of
     the module's other probe checks at the same instance that the check's or a rule's `when`
-    names.
+    names, and EXCEPTED_RULES. The details name the excepted rules (`excepted`) in every run.
     """
 
     def run(self, config: dict) -> tuple[str, str, dict | None]:
@@ -333,6 +345,12 @@ class ProbeChecker:
         error = cap_agent_text(result.get("error"))
         measured_ts, values, baseline = _measured(prev_details)
         firing = _firing(prev_details)
+        rules = config.get("rules")
+        rules = (
+            [rule for rule in rules if isinstance(rule, dict)] if isinstance(rules, list) else []
+        )
+        excepted = config.get(EXCEPTED_RULES)
+        excepted = excepted if isinstance(excepted, dict) else {}
         details = {
             "ts": ts,
             "status": status,
@@ -345,6 +363,14 @@ class ProbeChecker:
             "firing": firing,
             "resting": [],
         }
+        taken_out = [
+            {"key": key, "exception": excepted[key]}
+            for key in dict.fromkeys(rule_key(rule) for rule in rules)
+            if key in excepted
+        ]
+        if taken_out:
+            # Only then: the details of a check without one stay as they were.
+            details["excepted"] = taken_out
 
         def done(level: str, problems: list[str]) -> tuple[str, str, dict | None]:
             details["problems"] = problems
@@ -389,11 +415,10 @@ class ProbeChecker:
                 baseline = values
             details.update(measured_ts=ts, values=current, baseline=baseline)
         if rests:
-            rules = config.get("rules")
             details["resting"] = [
-                {"key": _rule_key(rule), "when": when}
-                for rule in (rules if isinstance(rules, list) else [])
-                if isinstance(rule, dict)
+                {"key": rule_key(rule), "when": when}
+                for rule in rules
+                if rule_key(rule) not in excepted
             ]
             details["firing"] = []
             # Told and failed: the sibling and its value are there (_condition_holds).
@@ -403,7 +428,7 @@ class ProbeChecker:
             return "ok", f"Resting ({reason}): {outcome}", {"_details": details}
 
         rating = _rating(
-            config.get("rules"),
+            rules,
             current,
             baseline,
             ts,
@@ -411,6 +436,7 @@ class ProbeChecker:
             siblings=siblings,
             report_ts=now,
             factor=factor,
+            excepted=excepted,
         )
         details.update(firing=rating.firing, resting=rating.resting)
         if rating.status != "ok":

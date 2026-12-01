@@ -27,6 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonitoringAlerts from '../components/monitoring/MonitoringAlerts.svelte';
   import MonitoringTemplates from '../components/monitoring/MonitoringTemplates.svelte';
   import MonitoringLog from '../components/monitoring/MonitoringLog.svelte';
+  import MonitoringHidden from '../components/monitoring/MonitoringHidden.svelte';
   import CertsView from '../components/monitoring/cross/CertsView.svelte';
   import BackupsView from '../components/monitoring/cross/BackupsView.svelte';
   import UpdatesView from '../components/monitoring/cross/UpdatesView.svelte';
@@ -66,6 +67,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       label: $t('monitoring.tab.templates'),
       count: count($monitoringTemplates.length),
     },
+    { id: 'hidden', label: $t('monitoring.tab.hidden') },
     { id: 'log', label: $t('monitoring.tab.log') },
   ]);
 </script>
@@ -127,6 +129,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 <div class="mon-tab-content" data-tab="templates">
   {#if tab === 'templates'}<MonitoringTemplates />{/if}
+</div>
+<div class="mon-tab-content" data-tab="hidden">
+  {#if tab === 'hidden'}<MonitoringHidden />{/if}
 </div>
 <div class="mon-tab-content" data-tab="log">
   {#if tab === 'log'}<MonitoringLog />{/if}

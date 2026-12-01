@@ -4,7 +4,12 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { AuthSession } from '$lib/bridge/types';
-import type { AlertRuleInput, MonitorCheckInput, MonitoringTemplateInput } from '$lib/api/types';
+import type {
+  AlertRuleInput,
+  MonitorCheckInput,
+  MonitorExceptionInput,
+  MonitoringTemplateInput,
+} from '$lib/api/types';
 
 vi.mock('$lib/bridge', () => ({ apiProxy: vi.fn(async () => ({})) }));
 
@@ -42,6 +47,27 @@ const tplInput: MonitoringTemplateInput = {
   description: null,
   check_definitions: [],
   alert_definitions: [],
+};
+const exceptionInput: MonitorExceptionInput = {
+  scope_kind: 'object',
+  scope_value: 'c1',
+  object_kind: 'disk',
+  object_pattern: 'sda',
+  effect: 'no_rating',
+  duration_kind: 'permanent',
+  starts_at: null,
+  ends_at: null,
+  weekdays: [],
+  start_time: null,
+  duration_minutes: null,
+  timezone: 'UTC',
+  reason: 'reallocated sectors accepted',
+  enabled: true,
+  rule_key: null,
+  tag: null,
+  bound_metric: 'realloc',
+  bound_value: 8,
+  condition: null,
 };
 
 // Each row: [label, invocation, expected method, expected path, expected body]
@@ -359,6 +385,48 @@ const cases: [string, () => Promise<unknown>, string, string, string | undefined
     '/api/monitoring/checks/c%2F1/rules',
     undefined,
   ],
+  [
+    'fetchExceptions',
+    () => monitoringApi.fetchExceptions(session),
+    'GET',
+    '/api/monitoring/exceptions',
+    undefined,
+  ],
+  [
+    'fetchExceptions with ended',
+    () => monitoringApi.fetchExceptions(session, true),
+    'GET',
+    '/api/monitoring/exceptions?include_ended=true',
+    undefined,
+  ],
+  [
+    'createException',
+    () => monitoringApi.createException(session, exceptionInput),
+    'POST',
+    '/api/monitoring/exceptions',
+    JSON.stringify(exceptionInput),
+  ],
+  [
+    'updateException',
+    () => monitoringApi.updateException(session, 'e/1', exceptionInput),
+    'PUT',
+    '/api/monitoring/exceptions/e%2F1',
+    JSON.stringify(exceptionInput),
+  ],
+  [
+    'endException',
+    () => monitoringApi.endException(session, 'e/1'),
+    'DELETE',
+    '/api/monitoring/exceptions/e%2F1',
+    undefined,
+  ],
+  [
+    'reviewException',
+    () => monitoringApi.reviewException(session, 'e/1'),
+    'POST',
+    '/api/monitoring/exceptions/e%2F1/review',
+    undefined,
+  ],
 ];
 
 describe('monitoringApi', () => {
@@ -411,6 +479,14 @@ describe('monitoringApi', () => {
       } finally {
         proxy.mockImplementation(async () => ({}));
       }
+    });
+
+    it("without a server it reads every server's objects", async () => {
+      proxy.mockResolvedValueOnce(page(2));
+      expect(await monitoringApi.fetchObjects(session)).toHaveLength(2);
+      expect(proxy.mock.calls).toEqual([
+        ['GET', `/api/monitoring/objects?limit=${OBJECT_PAGE}&offset=0`, undefined],
+      ]);
     });
 
     it('a failing page fails the load', async () => {

@@ -7,7 +7,8 @@
 cooldown, the message built once per transition and its subject and text
 (build_message, also as a mail through _send_email), the webhook's SSRF guard and
 log lines, a failing rule not stopping the others, the unknown policy and the
-sent-state, and the alerts muted while the host is down or in a maintenance window.
+sent-state, and the alerts muted while the host is down or in a maintenance window,
+and by an exception only while it is active (P2b).
 
 Most tests use a fake session (_CapturingDb, _FakeDb) and replace _dispatch; the
 webhook tests stub the resolver and the transport below the pinned connection, the
@@ -34,9 +35,12 @@ from app import alerter
 from app.alerter import _is_in_cooldown, _rule_matches, process_alert
 from app.core.logging_config import configure_logging
 from app.models import (
+    MonitorAgentLiveness,
     MonitorAlertLog,
     MonitorAlertRule,
     MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
     MonitorState,
 )
 
@@ -1355,6 +1359,166 @@ class TestSilentModuleCheck:
 
         assert (dispatched, emitted) == (["mod"], ["mod"])
         assert db.get(MonitorState, "mod").notified_status == "critical"
+
+
+class TestExceptionState:
+    """P2b (R-1885): only an active exception mutes. One that rests (before or outside its
+    window, its condition unmet or without data, a value too old counting as none) mutes
+    nothing; when an active one ends
+    (its condition lost, ended by a user, past its end) the next evaluation reports what
+    it held back, as notified_status stayed where it was."""
+
+    BACKUP = "srv-1/service/backup"
+
+    @pytest.fixture()
+    def db(self, db_engine, monkeypatch):
+        monkeypatch.setattr(alerter, "utcnow_naive", lambda: _NOW)
+        db = _session(db_engine)
+        for ident, check_type in (("c1", "ping"), ("svc", "service_process")):
+            db.add(
+                MonitorCheck(
+                    id=ident,
+                    server_id="srv-1",
+                    name=ident,
+                    check_type=check_type,
+                    config="{}",
+                    enabled=True,
+                )
+            )
+        db.flush()
+        db.add(MonitorState(check_id="c1", status="critical", notified_status="ok"))
+        # The backup's check is a push check: its agent has just reported.
+        db.add(MonitorState(check_id="svc", status="ok", last_check=_NOW))
+        db.add(MonitorAgentLiveness(server_id="srv-1", last_report_at=_NOW))
+        db.add(
+            MonitorAlertRule(
+                id="r1", name="r", channel="webhook", channel_config="{}", cooldown_minutes=30
+            )
+        )
+        db.commit()
+        yield db
+        db.close()
+
+    @pytest.fixture()
+    def sent(self, monkeypatch):
+        dispatched = []
+        monkeypatch.setattr(
+            alerter,
+            "_dispatch",
+            lambda rule, check, msg: dispatched.append(check.id) or (True, None),
+        )
+        monkeypatch.setattr(alerter, "emit_to_hub", lambda check, *a, **k: True)
+        return dispatched
+
+    def _backup(self, db, status):
+        db.add(
+            MonitorObjectState(
+                check_id="svc",
+                object_key=self.BACKUP,
+                kind="service",
+                name="backup",
+                status=status,
+                reason="",
+                since=_NOW,
+                fail_count=0,
+                stable=True,
+            )
+        )
+
+    def _exception(self, db, **cols):
+        values = {
+            "id": "e1",
+            "scope_kind": "check",
+            "check_id": "c1",
+            "server_id": "srv-1",
+            "effect": "no_notify",
+            "duration_kind": "permanent",
+            "enabled": True,
+            "origin": "api",
+        }
+        values.update(cols)
+        row = MonitorException(**values)
+        db.add(row)
+        db.commit()
+        return row
+
+    def _when(self, value):
+        return {
+            "cond_check_id": "svc",
+            "cond_object_key": self.BACKUP,
+            "cond_field": "status",
+            "cond_value": value,
+        }
+
+    @pytest.mark.parametrize(
+        "rests",
+        [
+            "condition_no_data",
+            "condition_too_old",
+            "condition_unmet",
+            "not_started",
+            "outside_window",
+        ],
+    )
+    def test_a_resting_exception_mutes_nothing(self, db, sent, rests):
+        if rests == "condition_no_data":
+            self._exception(db, **self._when("critical"))
+        elif rests == "condition_too_old":
+            # The condition holds as last seen, but the agent fell silent 16 minutes ago:
+            # without a fresh value the problem is reported (ADR 0004 §6.4).
+            self._backup(db, "critical")
+            silent = _NOW - timedelta(minutes=16)
+            db.get(MonitorState, "svc").last_check = silent
+            db.get(MonitorAgentLiveness, "srv-1").last_report_at = silent
+            self._exception(db, **self._when("critical"))
+        elif rests == "condition_unmet":
+            self._backup(db, "ok")
+            self._exception(db, **self._when("critical"))
+        elif rests == "not_started":
+            later = {"starts_at": _NOW + timedelta(hours=1), "ends_at": _NOW + timedelta(hours=2)}
+            self._exception(db, duration_kind="once", **later)
+        else:
+            # _NOW is a Tuesday; the window opens Mondays only.
+            window = {"weekdays": "[0]", "start_time": "12:00", "duration_minutes": 60}
+            self._exception(db, duration_kind="weekly", timezone="UTC", **window)
+        check = db.get(MonitorCheck, "c1")
+
+        assert alerter.muted_reason(db, check, _NOW) is None
+        process_alert(db, check, "ok", "critical")
+
+        assert sent == ["c1"]
+        assert db.get(MonitorState, "c1").notified_status == "critical"
+
+    @pytest.mark.parametrize("end", ["condition_lost", "ended", "expired"])
+    def test_an_active_exception_mutes_and_after_its_end_the_problem_is_reported(
+        self, db, sent, monkeypatch, end
+    ):
+        self._backup(db, "critical")
+        window = {"starts_at": _NOW - timedelta(hours=1), "ends_at": _NOW + timedelta(hours=1)}
+        row = self._exception(db, duration_kind="once", **window, **self._when("critical"))
+        check = db.get(MonitorCheck, "c1")
+
+        assert alerter.muted_reason(db, check, _NOW) == "exception"
+        process_alert(db, check, "ok", "critical")
+
+        assert sent == []
+        assert db.get(MonitorState, "c1").notified_status == "ok"
+
+        now = _NOW
+        if end == "condition_lost":
+            db.get(MonitorObjectState, ("svc", self.BACKUP)).status = "ok"
+        elif end == "ended":
+            row.ended_at, row.ended_by = _NOW, "alice"
+        else:
+            now = _NOW + timedelta(hours=1)
+            monkeypatch.setattr(alerter, "utcnow_naive", lambda: now)
+        db.commit()
+
+        assert alerter.muted_reason(db, check, now) is None
+        process_alert(db, check, "critical", "critical")
+
+        assert sent == ["c1"]
+        assert db.get(MonitorState, "c1").notified_status == "critical"
 
 
 class TestCentralRelayAndTemplate:

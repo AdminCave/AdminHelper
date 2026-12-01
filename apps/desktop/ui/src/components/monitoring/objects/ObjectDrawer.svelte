@@ -6,7 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
-  // service knows of it, read only; editing comes with P2b (exceptions) and P2d (rules).
+  // service knows of it, read only; an admin opens the exception dialog from here (R-1885),
+  // editing rules comes with P2d.
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
@@ -20,14 +21,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MetaList from '../../ui/MetaList.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Meter from './Meter.svelte';
+  import ExceptionDialog from '../ExceptionDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
     MonitorCheckRule,
     MonitorCheckRules,
+    MonitorException,
     MonitorObject,
     MonitorObjectException,
     MonitorObjectHistoryEvent,
-    MonitorRuleScalar,
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
@@ -41,11 +43,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     isHidden,
     kindLabel,
     metricLabel,
+    ruleKey,
+    ruleText,
     sinceText,
     statusLabel,
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
+  import { reloadObjects } from '$lib/stores/monitorObjects';
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
@@ -57,19 +62,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ok: 'success',
   };
 
-  const OP_KEY = new Map<string, string>([
-    ['eq', 'monitoring.objects.rule.op.eq'],
-    ['ne', 'monitoring.objects.rule.op.ne'],
-    ['lt', 'monitoring.objects.rule.op.lt'],
-    ['le', 'monitoring.objects.rule.op.le'],
-    ['gt', 'monitoring.objects.rule.op.gt'],
-    ['ge', 'monitoring.objects.rule.op.ge'],
-    ['in', 'monitoring.objects.rule.op.in'],
-    ['max_age', 'monitoring.objects.rule.op.maxAge'],
-    ['delta_gt', 'monitoring.objects.rule.op.deltaGt'],
-    ['drop_pct_gt', 'monitoring.objects.rule.op.dropPctGt'],
-  ]);
-
   type Origin = 'catalog' | 'changed' | 'off' | 'own';
   const ORIGIN_KEY: Record<Origin, string> = {
     catalog: 'monitoring.objects.rule.origin.catalog',
@@ -80,9 +72,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const SCOPE_KEY = new Map<string, string>([
     ['object', 'monitoring.objects.drawer.scope.object'],
+    ['rule', 'monitoring.objects.drawer.scope.rule'],
     ['check', 'monitoring.objects.drawer.scope.check'],
     ['check_type', 'monitoring.objects.drawer.scope.checkType'],
     ['server', 'monitoring.objects.drawer.scope.server'],
+    ['tag', 'monitoring.objects.drawer.scope.tag'],
     ['all', 'monitoring.objects.drawer.scope.all'],
   ]);
 
@@ -107,6 +101,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const loading = <T,>(): Section<T> => ({ loading: true, error: null, data: null });
   let history = $state<Section<MonitorObjectHistoryEvent[]>>(loading());
   let rules = $state<Section<MonitorCheckRules>>(loading());
+  // The exceptions, for the rules one keeps out of the rating (R-1826). Not a Section: a reload
+  // after the dialog keeps the marks until the answer, rather than blinking.
+  let exceptions = $state<MonitorException[]>([]);
+  let exceptionsError = $state<string | null>(null);
   let alive = true;
 
   async function fill<T>(
@@ -140,6 +138,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   }
 
+  async function loadExceptions(): Promise<void> {
+    const session = currentSession();
+    if (!session) return;
+    try {
+      const data = await monitoringApi.fetchExceptions(session);
+      if (!alive) return;
+      exceptions = data;
+      exceptionsError = null;
+    } catch (err) {
+      if (!alive) return;
+      exceptions = [];
+      exceptionsError = isSessionExpired(err) ? null : errMsg(err);
+    }
+  }
+
   onMount(() => {
     panel?.focus();
     void loadHistory();
@@ -153,7 +166,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   $effect(() => {
     if (!catalogRules || rulesAsked) return;
     rulesAsked = true;
-    untrack(() => void loadRules());
+    untrack(() => {
+      void loadRules();
+      void loadExceptions();
+    });
   });
 
   function onKeydown(e: KeyboardEvent): void {
@@ -166,23 +182,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const hidden = $derived(isHidden(object));
   const badSince = $derived(badSinceText($t, object, now));
   const thresholds = $derived(object.metrics.filter((m) => m.warn !== null || m.crit !== null));
-
-  function scalar(v: MonitorRuleScalar): string {
-    const value = typeof v === 'boolean' ? (v ? 'yes' : 'no') : v;
-    return formatValue($t, { value, unit: null });
-  }
-
-  /** "temp > 55, zurück bei 50"; an operator this page does not know as the catalog names it. */
-  function ruleText(r: MonitorCheckRule): string {
-    const value = Array.isArray(r.value) ? r.value.map(scalar).join(', ') : scalar(r.value);
-    const key = OP_KEY.get(r.op);
-    const text = key ? $t(key, { field: r.field, value }) : `${r.field} ${r.op} ${value}`;
-    return typeof r.clear !== 'number'
-      ? text
-      : `${text}, ${$t('monitoring.objects.rule.clear', { value: scalar(r.clear) })}`;
-  }
-
-  const ruleKey = (r: MonitorCheckRule) => r.key ?? `${r.field}.${r.level}`;
 
   /** The catalog's rules in its order, each as the check rates with it and where that comes
    *  from; a frozen check has only its own rules. A rule whose level the admin changed keeps
@@ -209,6 +208,67 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ? [{ key: $t('monitoring.objects.drawer.scope'), value: $t(scope), mono: false }]
       : [];
   }
+
+  const admin = currentSession()?.isAdmin ?? false;
+  const ownException = $derived(
+    object.exception?.source === 'exception' ? object.exception.id : null,
+  );
+  // The exception dialog: open with the exception to change, or none to create one.
+  let dialog = $state<{ existing: MonitorException | null } | null>(null);
+  let opening = $state(false);
+  let exceptionError = $state<string | null>(null);
+
+  /** The object names its exception by id only; the dialog needs all of it. */
+  async function openException(): Promise<void> {
+    exceptionError = null;
+    const id = ownException;
+    if (id === null) {
+      dialog = { existing: null };
+      return;
+    }
+    const session = currentSession();
+    if (!session) return;
+    opening = true;
+    try {
+      const existing = (await monitoringApi.fetchExceptions(session)).find((e) => e.id === id);
+      if (!alive) return;
+      if (existing) {
+        dialog = { existing };
+      } else {
+        // Ended since the page loaded: the next load shows the object without it.
+        exceptionError = $t('monitoring.objects.drawer.exceptionGone');
+        void reloadObjects();
+      }
+    } catch (err) {
+      if (alive && !isSessionExpired(err)) {
+        exceptionError = $t('monitoring.objects.drawer.exceptionError', { message: errMsg(err) });
+      }
+    } finally {
+      opening = false;
+    }
+  }
+
+  /** The rules an exception of this check keeps out of the rating now: the probe skips a rule
+   *  only while its exception is active (load_rating_exceptions), so a resting one marks none. */
+  const exceptedRules = $derived(
+    new Set(
+      exceptions
+        .filter(
+          (e) => e.scopeKind === 'rule' && e.scopeValue === object.checkId && e.state === 'active',
+        )
+        .map((e) => e.ruleKey),
+    ),
+  );
+
+  function closeDialog(): void {
+    dialog = null;
+    // A saved or ended rule exception changes the marks.
+    if (catalogRules) void loadExceptions();
+  }
+
+  const dialogRules = $derived(
+    (rules.data?.effective ?? []).map((r) => ({ key: ruleKey(r), text: ruleText($t, r) })),
+  );
 </script>
 
 <svelte:window onkeydown={onKeydown} />
@@ -354,17 +414,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <table class="tbl">
           <tbody>
             {#each rows as r, i (i)}
-              <tr class:off={r.origin === 'off'} data-origin={r.origin}>
-                <td class="mono">{ruleText(r.rule)}</td>
+              {@const out = exceptedRules.has(ruleKey(r.rule))}
+              <tr
+                class:off={r.origin === 'off'}
+                data-origin={r.origin}
+                data-excepted={out || undefined}
+              >
+                <td class="mono">{ruleText($t, r.rule)}</td>
                 <td class="level">
                   <Dot st={look(r.rule.level)} size={6} />
                   {statusLabel($t, r.rule.level)}
                 </td>
-                <td class="origin">{$t(ORIGIN_KEY[r.origin])}</td>
+                <td class="origin">
+                  {$t(ORIGIN_KEY[r.origin])}
+                  {#if out}<Badge>{$t('monitoring.objects.rule.excepted')}</Badge>{/if}
+                </td>
               </tr>
             {/each}
           </tbody>
         </table>
+      {/if}
+      {#if exceptionsError}
+        <p class="note">
+          {$t('monitoring.objects.drawer.exceptedError', { message: exceptionsError })}
+        </p>
       {/if}
     {/if}
   </section>
@@ -379,6 +452,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/if}
     {:else}
       <p class="muted">{$t('monitoring.objects.drawer.noException')}</p>
+    {/if}
+    {#if exceptionError}
+      <Callout tone="danger">{exceptionError}</Callout>
+    {/if}
+    {#if admin}
+      <div>
+        <Button
+          size="sm"
+          variant="secondary"
+          loading={opening}
+          onclick={() => void openException()}
+        >
+          {$t(
+            ownException
+              ? 'monitoring.objects.drawer.exceptionChange'
+              : 'monitoring.objects.drawer.exceptionNew',
+          )}
+        </Button>
+      </div>
     {/if}
   </section>
 
@@ -400,6 +492,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     />
   </section>
 </div>
+
+{#if dialog}
+  <ExceptionDialog
+    anchor={object}
+    rules={dialogRules}
+    existing={dialog.existing}
+    {now}
+    onClose={closeDialog}
+  />
+{/if}
 
 <style>
   .drawer {

@@ -30,6 +30,12 @@
 # spec (arch-monitoring-neu-p2 T13) walks the new page: the agent's tiles, a
 # fixture report with more mounts than a group shows at first, the switch, the
 # order of the server list and the list as a drawer of a narrow window.
+#
+# The fifth spec (arch-monitoring-neu-p2b T11) makes exceptions in the drawer of
+# an object: one for an object of the fixture server, one for a rule of the port
+# check the second spec adopted and one for a tag it gives the fixture server,
+# and finds each in the tab "Ausgeblendet". It ends its exceptions (they stay
+# readable as ended) and takes the tag off again.
 
 # shellcheck disable=SC2015
 set -uo pipefail
@@ -199,6 +205,13 @@ dbus-run-session -- bash -c '
     cd "$E2E_DIR" && xvfb-run -a npx wdio run wdio.conf.js \
         --spec test/specs/monitoring-objects.live.js
 ' && ok "monitoring-objects GUI spec passed" || bad "monitoring-objects GUI spec failed"
+
+echo "[mon] running the monitoring-exceptions spec under xvfb..."
+dbus-run-session -- bash -c '
+    e2e_keyring_start || exit 1
+    cd "$E2E_DIR" && xvfb-run -a npx wdio run wdio.conf.js \
+        --spec test/specs/monitoring-exceptions.live.js
+' && ok "monitoring-exceptions GUI spec passed" || bad "monitoring-exceptions GUI spec failed"
 
 echo ""
 echo "desktop_e2e_monitoring: $PASS passed, $FAIL failed"
