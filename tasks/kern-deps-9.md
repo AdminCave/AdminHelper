@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-9 — Task-Ledger
-Status: aktiv · Branch: feature/kern-deps-9 · Review: am Ende
+Status: bereit · Branch: feature/kern-deps-9 · Review: am Ende
 Spec: docs/features/kern-deps-9.md (Roadmap R-1913)
 Heavy: linux-full — Web-Lockfile geht in den Image-Build (npm ci); kein Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -40,8 +40,10 @@ HEAD: 3879bd424
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T3
 
-### T3 — R-1913: e2e-Lockfile unter die Gate-Schwelle bringen  [ ]
+### T3 — R-1913: e2e-Lockfile unter die Gate-Schwelle bringen  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/package-lock.json, changelog.d/kern-deps-9.md
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped @004ec1c77 2026-12-01T09:12:40+01:00
+Review: am Ende (Branch-Review)
 Änderung: `npm audit fix --package-lock-only` ohne `--force` in `apps/desktop/e2e` (`cross-spawn` 7.1.2, `eslint`
 10.16.0, `glob` 13.0.7); `npm audit --audit-level=high` grün, moderate Reste siehe Entscheidungen. Fragment
 `changelog.d/kern-deps-9.md` unter `### Security` für alle drei Lockfiles.
