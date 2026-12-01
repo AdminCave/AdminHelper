@@ -17,8 +17,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Tasks
 
-### T1 — R-1913: Web-Lockfile über die Advisory-Grenze heben  [ ]
+### T1 — R-1913: Web-Lockfile über die Advisory-Grenze heben  [x]
 Komponente: web · Dateien: apps/web/package-lock.json
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @9155951dc 2026-12-01T08:57:08+01:00
+Review: am Ende (Branch-Review)
 Änderung: `npm audit fix --package-lock-only` in `apps/web` (u. a. `cross-spawn` 7.1.2, `eslint` 10.16.0,
 `typescript-eslint` 8.74.0, `minimatch` 11.0.10), keine Änderung an `package.json`; `npm audit` meldet keine
 Vulnerability mehr.
