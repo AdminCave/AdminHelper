@@ -14,11 +14,13 @@ Beweis: Kevin 2026-12-02, Galera-Check eines Hosts ohne Galera zeigt „Unbekann
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py tests/test_object_state.py tests/test_catalog_bigbluebutton.py tests/test_catalog_dns.py tests/test_catalog_nextcloud_aio.py tests/test_catalog_openldap.py tests/test_catalog_unifi.py tests/test_catalog_wordpress.py tests/test_check_engine.py
 Doku: → T9
 
-### T2 — Ausnahmen wirken sofort (R-1917)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_exceptions_api.py
+### T2 — Ausnahmen wirken sofort (R-1917)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/app/routers/agent.py, apps/monitoring/tests/conftest.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @874f5b289 2026-12-02T12:11:47+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T2.verdict.json)
 Beweis: Kevin 2026-12-02, Objekt bleibt nach „Ausnahme“ gelb; `create_exception` zieht nur `skip` auf Check-Ebene nach (`_follow`), die Objekt-Marke gilt erst „at its last run“
 Änderung: Anlegen, Ändern und Beenden einer Ausnahme bewerten jeden betroffenen Check sofort neu: die Objekte aus dem gespeicherten letzten Ergebnis werden neu markiert, Check- und Server-Status ohne Erholungs-Haltezeit neu berechnet. Ein so beendetes Problem benachrichtigt nicht. Ohne gespeichertes Ergebnis läuft ein zentraler Check im Hintergrund neu. Tests erst rot: Objekt-Ausnahme `skip` und `no_rating` auf einem warnenden Objekt → `GET /objects` und Check-Status sofort ohne Problem; Beenden der Ausnahme → Problem sofort zurück; keine Benachrichtigung beim Verschwinden.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_exception_scope.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_module_boundaries.py tests/test_agent_report_services.py
 Doku: → T9
 
 ### T3 — Route „Alles jetzt prüfen“ und Plan-Feld für den Agent (R-1920, Monitoring)  [ ]
@@ -80,4 +82,6 @@ Abhängt von: T1, T2, T3, T4, T6, T7, T10
 
 ## Entscheidungen
 - Session 2026-12-02: „Alles jetzt prüfen“ wirkt auf Agent-Proben mit dem nächsten Agent-Zyklus (≤ 5 min) über ein Plan-Feld; ein Sofort-Kanal zum Agent ist Architektur und nicht Teil des Nachrelease.
+- Session 2026-12-02 (T2): Die Neubewertung nimmt den letzten Agent-Bericht des Servers aus einem Speicher-Cache (`routers/agent.py`, `_last_reports`; der Dienst läuft als ein Prozess). Nur Push-Checks tragen Objekte und Regeln, die eine `no_rating`-Ausnahme nennt; eine `skip`-Ausnahme zieht schon `_follow` nach. Nach einem Neustart des Dienstes wirkt eine Ausnahme mit dem nächsten Bericht (≤ 5 min), dann mit der normalen Haltezeit. Der Lesepfad `routers/objects.py` bleibt unverändert, der Plan-Punkt „zentraler Check im Hintergrund“ entfällt (zentrale Checks haben keine Objekt-Ausnahmen).
+- Session 2026-12-02 (T2): Die Neubewertung zählt im Damping als ein Lauf. Ein Problem, das eine Ausnahme beendet, gilt still als gemeldet (`silent_ack`), die Glocke räumt `bell_catch_up` ab. Ein Problem, das durch Beenden der Ausnahme zurückkehrt, folgt dem normalen Damping und benachrichtigt normal.
 - Session 2026-12-02: „Nicht anwendbar“ (R-1922) wird das vorhandene `not_collected`, kein neuer Status (Vokabular-Entscheidung Kevin 2026-11-19).

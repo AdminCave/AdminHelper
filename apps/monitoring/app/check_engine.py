@@ -227,6 +227,7 @@ def apply_result(
     *,
     keep_previous_details_when_absent: bool = False,
     objects: dict | None = None,
+    quiet: bool = False,
 ) -> tuple[str, str, str]:
     """Write one check result into its MonitorState and decide on notification.
 
@@ -252,6 +253,10 @@ def apply_result(
     all, and nulling the stored details would wipe the per-metric hysteresis
     memory on one degenerate push (T38).
 
+    `quiet` rates again what an exception just changed (R-1917): no recovery hold, and a
+    reported problem it ends counts as reported without a notification, as when a skip
+    stops a check; the bell's catch-up clears its alarm (bell_catch_up).
+
     Returns (old_status, effective status, notification decision).
     """
     # app.objects imports the damping from here.
@@ -264,7 +269,7 @@ def apply_result(
     details = storable(details)
     old_status = state.status if state else "pending"
     eff_status, message, new_fail_count, new_ok_count = _damp(
-        check, state, old_status, result_status, message
+        check, state, old_status, result_status, message, hold=not quiet
     )
     state = _write_state(
         db,
@@ -298,6 +303,8 @@ def apply_result(
     # recorded inline — no BG task. process_alert re-checks the decision
     # under FOR UPDATE, so a stale read here only costs a no-op task.
     decision = resolve_notification(state.notified_status, eff_status)
+    if quiet and decision == "notify" and alert_status(eff_status) == "ok":
+        decision = "silent_ack"
     if decision == "silent_ack":
         state.notified_status = alert_status(eff_status)
     return old_status, eff_status, decision
@@ -309,8 +316,11 @@ def _damp(
     old_status: str,
     result_status: str,
     message: str,
+    *,
+    hold: bool = True,
 ) -> tuple[str, str, int, int]:
-    """(effective status, message with its damping suffix, fail count, ok count)."""
+    """(effective status, message with its damping suffix, fail count, ok count); without
+    `hold` no recovery is held."""
     notified_status = state.notified_status if state else None
     prev_fail_count = state.fail_count if state else 0
     new_fail_count = next_fail_count(result_status, prev_fail_count)
@@ -322,7 +332,7 @@ def _damp(
     )
     # ...and consecutive_oks: a held recovery stands at the reported problem, not
     # at a worse status reached while muted — the hold must not escalate.
-    held = holds_recovery(
+    held = hold and holds_recovery(
         result_status, new_ok_count, check.consecutive_oks, old_status, notified_status
     )
     if held:
