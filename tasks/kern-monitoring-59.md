@@ -1,5 +1,5 @@
 # kern-monitoring-59 — Nachbesserungen der neuen Server-Seite (0.48.1) — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-59 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-59 · Review: pro Task
 Spec: docs/features/kern-monitoring-59.md (Roadmap R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923, R-1924)
 Heavy: linux-full — Plan-Vertrag Monitoring → Agent (`apps/agent`) und neue Monitoring-Route; kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -94,8 +94,10 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/ker
 Task-Review: am Ende
 Abhängt von: T1, T2, T3, T4, T6, T7, T10
 
-### T11 — Doku-Nachzug aus der Abschlussprüfung (R-1920, R-1922, R-1919)  [ ]
+### T11 — Doku-Nachzug aus der Abschlussprüfung (R-1920, R-1922, R-1919)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @046dbb83a 2026-12-02T14:37:08+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Admin DE+EN: FreeBSD, OPNsense und Windows beschreiben einen nicht unterstützten Sensor als `ok`/nicht erhoben statt `unknown`; der Rat, die mariadb-Checks ohne Replikation/Galera abzuschalten, entfällt; Funde stehen auch auf der neuen Server-Seite. Entwickler DE+EN: Plan-Feld `rerun` (Dauer `RERUN_FOR`, alle Proben fällig, gespeichert ohne `rerun`) und Route `POST /discovery/{server_id}/check-all`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html
