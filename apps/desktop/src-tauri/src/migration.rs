@@ -753,6 +753,7 @@ mod tests {
                 "osNotifications": true,
                 // A settings.json before 0.47 has no console, no terminal options and no restore switch.
                 "sshConsole": "embedded",
+                "ansibleConsole": null,
                 "rdpClient": "os",
                 "rdpH264": true,
                 "restoreSessions": false,
@@ -922,6 +923,7 @@ mod tests {
                 "osNotifications": false,
                 // A settings.json before 0.47 has no console, no terminal options and no restore switch.
                 "sshConsole": "embedded",
+                "ansibleConsole": null,
                 "rdpClient": "os",
                 "rdpH264": true,
                 "restoreSessions": false,

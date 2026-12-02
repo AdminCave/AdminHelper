@@ -5,12 +5,14 @@ Heavy: none — Desktop-Einstellung und Start von ansible-playbook auf dem Deskt
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Einstellung „Konsole für Ansible“ speichern (R-1927)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/models.rs, apps/desktop/src-tauri/src/storage.rs
+### T1 — Einstellung „Konsole für Ansible“ speichern (R-1927)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/models.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/migration.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @f4b1c2254 2026-12-02T14:15:47+01:00
+Review: approve (.ah-out/review/kern-ansible-5/T1.verdict.json)
 Änderung: `Settings.ansible_console: Option<SshConsole>` (serde `ansibleConsole`, `#[serde(default)]`), in
 `prefs.json` gespeichert und wie `ssh_console` zusammengeführt (`take_changed`). `None` heißt „wie SSH“: ein
 Upgrade ändert nichts am heutigen Verhalten. Tests: Rundreise, Fehlen in altem `prefs.json` ergibt `None`.
-Verify: bash scripts/dev/verify.sh desktop-rs --strict -- storage::
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T4
 
 ### T2 — Einstellung und Auswahl je Lauf in der Oberfläche (R-1927)  [ ]

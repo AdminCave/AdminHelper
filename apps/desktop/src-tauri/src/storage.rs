@@ -384,6 +384,7 @@ fn settings_of(prefs: Prefs, meta: Option<&Meta>) -> Settings {
         rdp_performance_profile,
         os_notifications,
         ssh_console,
+        ansible_console,
         rdp_client,
         rdp_h264,
         terminal,
@@ -407,6 +408,7 @@ fn settings_of(prefs: Prefs, meta: Option<&Meta>) -> Settings {
         os_notifications,
         favorite_connections: meta.map_or_else(Vec::new, |meta| meta.favorite_connections.clone()),
         ssh_console,
+        ansible_console,
         rdp_client,
         rdp_h264,
         terminal,
@@ -564,6 +566,9 @@ pub(crate) struct Prefs {
     // Absent in a prefs.json of 0.46 and before.
     #[serde(default)]
     pub ssh_console: SshConsole,
+    // Absent in a prefs.json of 0.48 and before: Ansible then runs where SSH opens.
+    #[serde(default)]
+    pub ansible_console: Option<SshConsole>,
     // Absent in a prefs.json of 0.46 and before.
     #[serde(default)]
     pub rdp_client: RdpClient,
@@ -588,6 +593,7 @@ impl From<&Settings> for Prefs {
             rdp_performance_profile: settings.rdp_performance_profile,
             os_notifications: settings.os_notifications,
             ssh_console: settings.ssh_console,
+            ansible_console: settings.ansible_console,
             rdp_client: settings.rdp_client,
             rdp_h264: settings.rdp_h264,
             terminal: settings.terminal,
@@ -621,6 +627,7 @@ impl Prefs {
             rdp_performance_profile,
             os_notifications,
             ssh_console,
+            ansible_console,
             rdp_client,
             rdp_h264,
             terminal,
@@ -658,6 +665,11 @@ impl Prefs {
             os_notifications,
         );
         take_changed(&mut self.ssh_console, &seen.ssh_console, ssh_console);
+        take_changed(
+            &mut self.ansible_console,
+            &seen.ansible_console,
+            ansible_console,
+        );
         take_changed(&mut self.rdp_client, &seen.rdp_client, rdp_client);
         take_changed(&mut self.rdp_h264, &seen.rdp_h264, rdp_h264);
         // As a whole: two windows changing different options at once, the last one wins.
@@ -1076,6 +1088,7 @@ mod settings_tests {
         settings.last_username = Some("admin".to_string());
         settings.favorite_connections = vec!["c1".to_string(), "c2".to_string()];
         settings.ssh_console = SshConsole::External;
+        settings.ansible_console = Some(SshConsole::Embedded);
         settings.terminal = TerminalPrefs {
             font_size: 16,
             theme: TerminalTheme::Contrast,
@@ -1108,6 +1121,7 @@ mod settings_tests {
                 "rdpPerformanceProfile": "auto",
                 "osNotifications": true,
                 "sshConsole": "external",
+                "ansibleConsole": "embedded",
                 "rdpClient": "os",
                 "rdpH264": true,
                 "terminal": {
@@ -1430,6 +1444,8 @@ mod settings_tests {
         let settings = load_settings_in(base, None).unwrap();
         assert_eq!(settings.language.as_deref(), Some("en"));
         assert_eq!(settings.ssh_console, SshConsole::Embedded);
+        // Ansible runs where SSH opens, as before it had a console of its own (R-1927).
+        assert_eq!(settings.ansible_console, None);
         assert_eq!(settings.rdp_client, RdpClient::Os);
         assert_eq!(wire(&settings)["rdpClient"], "os");
         assert_eq!(settings.terminal, TerminalPrefs::default());
