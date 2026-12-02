@@ -262,6 +262,7 @@ describe('Ansible', () => {
         viaTunnel: true,
         tunnelName: 'db-ssh',
         tunnelType: 'stcp',
+        viaVisitor: true,
       }));
       await choose(/web-01/, /db-01/);
       const via = screen.getByRole('combobox', { name: 'SSH-Verbindung fuer db-01' });

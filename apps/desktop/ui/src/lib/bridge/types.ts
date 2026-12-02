@@ -242,6 +242,10 @@ export interface ResolvedConnection {
   /** The tunnel's ID, by which the RDP pins name it; the UI does not read it. */
   tunnelId?: string | null;
   tunnelType?: string | null;
+  /** Whether a visitor of the running frpc stands behind the target (R-1926): it may listen at
+   *  its server port, so an unchanged target says nothing. Rust always sends it; absent counts as
+   *  no visitor. */
+  viaVisitor?: boolean;
 }
 
 export interface AnsibleTarget {

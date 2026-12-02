@@ -1,5 +1,5 @@
 # Ansible startet über einen laufenden STCP-Visitor — Task-Ledger
-Status: aktiv · Branch: feature/kern-ansible-4 · Review: am Ende
+Status: bereit · Branch: feature/kern-ansible-4 · Review: am Ende
 Spec: Roadmap R-1926
 Heavy: none — Auflösung einer Verbindung im Desktop (Rust-Funktion und TS-Prüfung), beide unit-getestet; kein Stack-, Gateway-, PKI- oder Install-Pfad, die Desktop-Journeys ändern sich nicht
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -35,13 +35,15 @@ Doku: keine (internes Feld der IPC-Antwort; docs/admin/ansible.html beschreibt d
 Beweis: siehe Kopf
 Dedup-Key: bug:desktop:ansible.ts:visitorMissing
 
-### T2 — Ansible-Prüfung liest das Feld statt das Ziel zu vergleichen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/models/ansible.ts, apps/desktop/ui/src/lib/models/ansible.test.ts, changelog.d/kern-ansible-4.md
+### T2 — Ansible-Prüfung liest das Feld statt das Ziel zu vergleichen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/models/ansible.ts, apps/desktop/ui/src/lib/models/ansible.test.ts, changelog.d/kern-ansible-4.md, apps/desktop/ui/src/pages/Ansible.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @58c670a12 2026-12-02T13:56:12+01:00
+Review: am Ende (Branch-Review)
 Änderung: `ResolvedConnection.viaVisitor: boolean`; `visitorMissing` ist für eine STCP-Auflösung `!viaVisitor`
 und bleibt für ein nicht aufgelöstes Loopback-Ziel am Visitor-Port eines aktiven STCP-Mappings wahr. Der Test aus dem
 Beweis (lokaler Port = Server-Port, Visitor läuft → `false`) kommt dazu, die bestehenden Fälle bleiben.
 Changelog-Fragment unter `### Fixed`.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/ansible.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/ansible.test.ts src/pages/Ansible.test.ts src/lib/bridge/types.parity.test.ts
 Doku: changelog.d/kern-ansible-4.md
 Abhängt von: T1
 Beweis: siehe Kopf

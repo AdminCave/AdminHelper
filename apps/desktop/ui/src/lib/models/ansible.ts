@@ -52,19 +52,19 @@ export function ansibleConnectionOf(
 }
 
 /**
- * Whether `connection` needs a tunnel visitor that does not run: an STCP mapping that left the
- * target as it was, or a target at `127.0.0.1`/`localhost` and the visitor port of an STCP
+ * Whether `connection` needs a tunnel visitor that does not run: an STCP mapping no running
+ * visitor serves, or a target at `127.0.0.1`/`localhost` and the visitor port of an STCP
  * tunnel without a running visitor (the form of the server's automatic connections). Ansible
- * would reach nothing there, or something else (R-1202).
+ * would reach nothing there, or something else (R-1202). Rust says whether a visitor serves it
+ * (`viaVisitor`): a visitor may listen at its server port, so the target can stay the same
+ * (R-1926).
  */
 export function visitorMissing(
   connection: Connection,
   resolved: ResolvedConnection,
   mappings: TunnelMapping[],
 ): boolean {
-  const unchanged =
-    resolved.connection.host === connection.host && resolved.connection.port === connection.port;
-  if (resolved.viaTunnel) return resolved.tunnelType === 'stcp' && unchanged;
+  if (resolved.viaTunnel) return resolved.tunnelType === 'stcp' && !resolved.viaVisitor;
   const host = (connection.host ?? '').trim().toLowerCase();
   if (host !== '127.0.0.1' && host !== 'localhost') return false;
   return mappings.some(
