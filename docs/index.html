@@ -118,7 +118,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span>v0.47.0</span>
+          <span>v0.48.0</span>
           <span id="year"></span>
           <span>Part of <a href="https://admincave.com">Admin Cave</a></span>
         </div>
@@ -262,7 +262,31 @@
             </div>
           </div>
 
-          <h2>Was ist neu in 0.47.0?</h2>
+          <h2>Was ist neu in 0.48.0?</h2>
+          <div class="callout callout-note" data-reveal>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+            <div>
+              <div class="callout-title">v0.48.0 &ndash; Monitoring mit Objekten und Ausnahmen, Windows-Agent mit Tunneln &amp; Selbst-Update (2026-12-02)</div>
+              <p>
+                <strong>Added:</strong> Das Monitoring fuehrt die Dinge, die ein Check bewertet (Platten, Mounts,
+                Dienste, Zertifikate), als <strong>Objekte</strong> mit eigenem Zustand und Statuswechsel-Log; die
+                neue Server-Seite im Desktop zeigt einen Server als seine Objekte. <strong>Ausnahmen</strong>
+                (&bdquo;Nicht pruefen&ldquo;, &bdquo;Pruefen, nicht bewerten&ldquo;) gelten fuer Check, Objekt, Regel
+                oder Tag. Neue Module und Checks (u.&nbsp;a. Netz-Freigaben, edulution, Web-Domains von aussen,
+                benannte SQL-Server-Instanzen). Der <strong>Windows-Agent</strong> faehrt jetzt FRP-Tunnel, aktualisiert
+                sich selbst und laesst sich per Einzeiler installieren, ebenso der Agent unter FreeBSD und OPNsense.
+                Benachrichtigungs-Kanaele und Mail-Design pflegen Admins im Web-Admin.
+                <strong>Changed:</strong> Das Update verschiebt ausgeschaltete Checks und Ignorier-Listen in
+                Ausnahmen &ndash; vorher ein Backup ziehen; <code>python -m app.exception_migration --dry-run</code>
+                zeigt vorab, was sich aendert. Ungueltige Konfiguration bricht den Start von Server, Monitoring und
+                CA-Issuer ab, und das Monitoring verlangt einen gesetzten <code>MONITOR_API_KEY</code>.
+                <strong>Security:</strong> Der Release signiert ohne Netz aus Skriptdateien, Images sind per Digest
+                gepinnt, der Gateway beantwortet interne Routen nur im Compose-Netz, und frps prueft Anmeldung und
+                jede neue Verbindung eines Hosts. Details im
+                <a href="https://github.com/AdminCave/AdminHelper/blob/main/CHANGELOG.md">CHANGELOG</a>.
+              </p>
+            </div>
+          </div>
           <div class="callout callout-note" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
             <div>
