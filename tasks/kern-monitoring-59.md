@@ -67,7 +67,7 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T9
 Abhängt von: T6
 
-### T8 — Taskleiste zeigt das neue Logo (R-1921)  [ ]
+### T8 — Taskleiste zeigt das neue Logo (R-1921)  [~] (verschoben in kern-desktop-8: alle Icon-Dateien in 0.48.0 sind neu (Paket und Fenster-Icon main.rs), im Code keine alte Quelle; vermutlich KDE-Icon-Cache auf Fedora KDE, Kevins Gegenprobe steht aus)
 Komponente: desktop · Dateien: apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/main.rs
 Beweis: Kevin 2026-12-02, „immer noch in meiner Taskliste das alte Logo“ nach Update auf 0.48.0
 Änderung: Ursache finden (Laufzeit-Icon `icons/icon.png`, Paket-Icons, `.desktop`-Eintrag/`StartupWMClass`, Windows-Ressource) und beheben; Test, der die ausgelieferten Icon-Dateien gegen `icons/source.svg` bzw. die erwarteten Größen prüft, wo möglich. Weitere Dateien per `set-files`.
