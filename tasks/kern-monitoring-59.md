@@ -1,0 +1,73 @@
+# kern-monitoring-59 — Nachbesserungen der neuen Server-Seite (0.48.1) — Task-Ledger
+Status: geplant · Branch: feature/kern-monitoring-59 · Review: pro Task
+Spec: docs/features/kern-monitoring-59.md (Roadmap R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923)
+Heavy: linux-full — Plan-Vertrag Monitoring → Agent (`apps/agent`) und neue Monitoring-Route; kein Install-, PKI- oder FRP-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Nicht unterstützter Sensor wird „Nicht erhoben“ statt „Unbekannt“ (R-1922)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_probe_checker.py
+Beweis: Kevin 2026-12-02, Galera-Check eines Hosts ohne Galera zeigt „Unbekannt / Sensor not supported on this host“; `_NOT_RUN["unsupported"]` = `unknown` in `app/checkers/probe.py`
+Änderung: `unsupported` ergibt am Objekt `not_collected` und am Check den Status `ok` mit der Meldung „Sensor not supported on this host“, ohne Alarm, ohne Damping-Zählung. Die übrigen `_NOT_RUN`-Gründe bleiben. Test erst rot: ein Probe-Ergebnis `unsupported` → Check `ok`, Objekt `not_collected`; `not_allowed` bleibt `unknown`.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py
+Doku: → T9
+
+### T2 — Ausnahmen wirken sofort (R-1917)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_exceptions_api.py
+Beweis: Kevin 2026-12-02, Objekt bleibt nach „Ausnahme“ gelb; `create_exception` zieht nur `skip` auf Check-Ebene nach (`_follow`), die Objekt-Marke gilt erst „at its last run“
+Änderung: Anlegen, Ändern und Beenden einer Ausnahme bewerten jeden betroffenen Check sofort neu: die Objekte aus dem gespeicherten letzten Ergebnis werden neu markiert, Check- und Server-Status ohne Erholungs-Haltezeit neu berechnet. Ein so beendetes Problem benachrichtigt nicht. Ohne gespeichertes Ergebnis läuft ein zentraler Check im Hintergrund neu. Tests erst rot: Objekt-Ausnahme `skip` und `no_rating` auf einem warnenden Objekt → `GET /objects` und Check-Status sofort ohne Problem; Beenden der Ausnahme → Problem sofort zurück; keine Benachrichtigung beim Verschwinden.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_exception_scope.py
+Doku: → T9
+
+### T3 — Route „Alles jetzt prüfen“ und Plan-Feld für den Agent (R-1920, Monitoring)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/findings.py, apps/monitoring/app/discovery.py, apps/monitoring/app/routers/agent.py, apps/monitoring/tests/test_findings_api.py, apps/monitoring/tests/test_agent_plan.py
+Änderung: `POST /discovery/{server_id}/check-all` (intern) setzt `scan_requested_at`, stößt jeden aktiven zentralen Check des Servers im Hintergrund an und antwortet mit `DiscoveryOut`. Solange die Anforderung ansteht, trägt der Agent-Plan zusätzlich `rerun: true`; der nächste Bericht setzt sie zurück wie heute den Scan. Tests: Route setzt Anforderung und startet nur zentrale, aktive Checks des Servers; Plan trägt `rerun` genau während der Anforderung; unbekannter Server 404.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_findings_api.py tests/test_agent_plan.py
+Doku: → T9
+
+### T4 — Agent fährt bei `rerun` jede Probe sofort (R-1920, Agent)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/probe.go, apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/plan_test.go
+Änderung: `Plan` bekommt `Rerun bool` (`json:"rerun"`); ist es gesetzt, gilt in diesem Zyklus jede Probe als fällig, unabhängig von Intervall und letztem Lauf. Ein Plan ohne das Feld verhält sich wie bisher. Test: Probe mit frischem Ergebnis ist ohne `rerun` nicht fällig, mit `rerun` fällig.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
+Doku: → T9
+Abhängt von: T3
+
+### T5 — Objektgruppen bleiben beim Auto-Refresh offen (R-1918)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Beweis: Kevin 2026-12-02, „alle 30sek klappt alles zu“
+Änderung: Der Offen-Zustand je Gruppe lebt über einen Reload derselben Seite hinweg; nur ein Server-Wechsel setzt ihn zurück. Test erst rot: Gruppe öffnen, Store mit neuen Objekten desselben Servers laden → Gruppe bleibt offen.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects
+Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten)
+
+### T6 — Neu gefunden, Jetzt scannen und Alles jetzt prüfen auf der Server-Seite (R-1919, R-1920 UI)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Die neue Seite zeigt die Karte „Neu gefunden (n)“ mit `FindingsInbox` (annehmen, verwerfen, alle annehmen) wie die alte Ansicht, dazu im Kopf „Jetzt scannen“ und „Alles jetzt prüfen“ (`checkAll` → `POST /discovery/{id}/check-all`, danach Reload). Tests: Karte erscheint mit Funden und ruft die Aktionen; beide Knöpfe rufen ihre Route.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
+Doku: → T9
+Abhängt von: T3, T5
+
+### T7 — Kopf und Schublade: Wartung, Check hinzufügen, Heartbeat, Kosten, Check-Aktionen (R-1923)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Kopf der neuen Seite mit „Wartung“ (`MaintenanceModal`), „Check hinzufügen“ (`MonitorCheckModal`), Heartbeat-Leiste und Kosten wie die alte Ansicht. Die Schublade bekommt für den Check des Objekts „Jetzt prüfen“, „Bearbeiten“ und „Löschen“ (mit Bestätigung). Tests je Knopf.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
+Doku: → T9
+Abhängt von: T6
+
+### T8 — Taskleiste zeigt das neue Logo (R-1921)  [ ]
+Komponente: desktop · Dateien: apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/main.rs
+Beweis: Kevin 2026-12-02, „immer noch in meiner Taskliste das alte Logo“ nach Update auf 0.48.0
+Änderung: Ursache finden (Laufzeit-Icon `icons/icon.png`, Paket-Icons, `.desktop`-Eintrag/`StartupWMClass`, Windows-Ressource) und beheben; Test, der die ausgelieferten Icon-Dateien gegen `icons/source.svg` bzw. die erwarteten Größen prüft, wo möglich. Weitere Dateien per `set-files`.
+Verify: bash scripts/dev/verify.sh desktop --strict
+Doku: keine (Fehlerbehebung)
+
+### T9 — Doku und Changelog (R-1917, R-1919, R-1920, R-1922, R-1923)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
+Änderung: DE+EN: Ausnahmen wirken sofort; nicht unterstützte Sensoren „Nicht erhoben“; „Alles jetzt prüfen“ mit seiner Grenze (Agent-Proben im nächsten Zyklus, ab Agent 0.48.1); Server-Seite mit Neu gefunden, Scan, Wartung, Check hinzufügen. Changelog-Fragment umlautfrei.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
+Task-Review: am Ende
+Abhängt von: T1, T2, T3, T4, T6, T7
+
+## Entscheidungen
+- Session 2026-12-02: „Alles jetzt prüfen“ wirkt auf Agent-Proben mit dem nächsten Agent-Zyklus (≤ 5 min) über ein Plan-Feld; ein Sofort-Kanal zum Agent ist Architektur und nicht Teil des Nachrelease.
+- Session 2026-12-02: „Nicht anwendbar“ (R-1922) wird das vorhandene `not_collected`, kein neuer Status (Vokabular-Entscheidung Kevin 2026-11-19).
