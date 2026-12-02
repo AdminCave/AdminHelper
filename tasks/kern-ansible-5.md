@@ -1,5 +1,5 @@
 # Ansible: eigene Konsole und Passphrase einmal je Lauf — Task-Ledger
-Status: bereit · Branch: feature/kern-ansible-5 · Review: pro Task
+Status: aktiv · Branch: feature/kern-ansible-5 · Review: pro Task
 Spec: docs/features/kern-ansible-5.md (Roadmap R-1927, R-1928)
 Heavy: none — Desktop-Einstellung und Start von ansible-playbook auf dem Desktop-Rechner; kein Stack-, Gateway-, PKI- oder Install-Pfad. Der Agent je Lauf wird auf Linux mit echtem ssh-agent/ssh-add und einem Stellvertreter für ansible-playbook getestet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -32,12 +32,12 @@ Abhängt von: T1
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/commands.rs
 Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @d2025e5a1 2026-12-02T14:35:41+01:00
 Review: approve (.ah-out/review/kern-ansible-5/T3.verdict.json)
-Änderung: Unter Linux startet ein Lauf, dessen Ziele per Schlüssel anmelden (nicht nur Passwort), vor
-`ansible-playbook` einen eigenen `ssh-agent` mit Socket im Run-Verzeichnis (0700), lädt einmal per `ssh-add` die
-Schlüssel der Verbindungen (`key_path`, ohne einen: die Standard-Schlüssel), setzt `SSH_AUTH_SOCK` nur für diesen Lauf
-und beendet den Agent am Ende, auch bei Fehler, Abbruch und geschlossenem Terminal. Beide Wege: das Skript des nativen
-Terminals (`linux_run_script`) und die Sitzung des eingebetteten Terminals (`pty_spawn`, dann über eine Shell). Fehlt
-`ssh-agent` oder scheitert `ssh-add`, läuft Ansible wie heute. Windows bleibt unverändert (Kevin 2026-12-02).
+Änderung: Unter Linux startet ein Lauf, dessen Ziele per Schlüssel anmelden (nicht nur Passwort), unter einem
+eigenen `ssh-agent` mit Socket im Run-Verzeichnis (0700): ssh-agent startet `sh`, das einmal per `ssh-add --` die
+Schlüssel der Verbindungen lädt (`key_path`, ohne einen: die Standard-Schlüssel) und per `exec` zu `ansible-playbook`
+wird; der Agent endet von selbst mit dem Lauf, auch bei geschlossenem Terminal oder Tab. Beide Wege: das Skript des
+nativen Terminals (`linux_run_script`) und die Sitzung des eingebetteten Terminals (`pty_spawn`). Fehlt `ssh-agent`,
+läuft Ansible wie heute; lädt `ssh-add` keinen Schlüssel, nimmt der Lauf den geerbten Agent. Windows bleibt unverändert (Kevin 2026-12-02).
 Tests: echtes `ssh-agent`/`ssh-add` mit einem passphrasenlosen Testschlüssel und einem Stellvertreter für
 `ansible-playbook`, der `SSH_AUTH_SOCK` und `ssh-add -l` aufzeichnet; danach kein Agent-Prozess und kein Socket mehr.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible::
@@ -51,6 +51,23 @@ Review: am Ende (nur Doku, Branch-Review)
 je Lauf über einen eigenen Agent unter Linux, Windows wie bisher. Changelog `### Added`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/ansible.html, docs/en/admin/ansible.html, changelog.d/kern-ansible-5.md
+Task-Review: am Ende
+
+### T5 — Funde der Abschlussprüfung: Windows-Test, Lauf ohne ssh-agent (R-1928)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs
+Änderung: Der Test zu `under_agent` läuft nur unter unix (unter Windows trennt `Path::join` mit `\`, `run_agent` ist
+dort ohnehin `None`). Tests für den Lauf ohne `ssh-agent`: das native Skript mit einem PATH ohne ssh-agent startet
+ansible-playbook mit dem geerbten Agent; `pty_spawn_with` (Naht für das gefundene ssh-agent) startet ohne ssh-agent
+ansible-playbook selbst, mit ssh-agent diesen.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible::
+Doku: → T6
+
+### T6 — Doku-Funde der Abschlussprüfung (R-1927, R-1928)  [ ]
+Komponente: scripts · Dateien: README.md, docs/admin/index.html, docs/en/admin/index.html, docs/developer/desktop.html, docs/en/developer/desktop.html
+Änderung: README nennt die Konsole je Lauf und den Agent je Lauf; Sektion Terminal in der Admin-Übersicht und die
+globalen prefs.json-Felder im Entwicklerteil nennen die Konsole für Ansible (`ansibleConsole`).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: README.md, docs/admin/index.html, docs/en/admin/index.html, docs/developer/desktop.html, docs/en/developer/desktop.html
 Task-Review: am Ende
 
 ## Entscheidungen
