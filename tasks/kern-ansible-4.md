@@ -1,5 +1,5 @@
 # Ansible startet über einen laufenden STCP-Visitor — Task-Ledger
-Status: geplant · Branch: feature/kern-ansible-4 · Review: am Ende
+Status: aktiv · Branch: feature/kern-ansible-4 · Review: am Ende
 Spec: Roadmap R-1926
 Heavy: none — Auflösung einer Verbindung im Desktop (Rust-Funktion und TS-Prüfung), beide unit-getestet; kein Stack-, Gateway-, PKI- oder Install-Pfad, die Desktop-Journeys ändern sich nicht
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
