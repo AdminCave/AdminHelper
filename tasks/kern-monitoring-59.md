@@ -58,8 +58,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T9
 Abhängt von: T3, T5
 
-### T7 — Kopf und Schublade: Wartung, Check hinzufügen, Heartbeat, Kosten, Check-Aktionen (R-1923)  [ ]
+### T7 — Kopf und Schublade: Wartung, Check hinzufügen, Heartbeat, Kosten, Check-Aktionen (R-1923)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @ffe2333a0 2026-12-02T13:26:35+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T7.verdict.json)
 Änderung: Kopf der neuen Seite mit „Wartung“ (`MaintenanceModal`), „Check hinzufügen“ (`MonitorCheckModal`), Heartbeat-Leiste und Kosten wie die alte Ansicht. Die Schublade bekommt für den Check des Objekts „Jetzt prüfen“, „Bearbeiten“ und „Löschen“ (mit Bestätigung). Tests je Knopf.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
 Doku: → T9

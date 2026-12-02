@@ -10,8 +10,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // grouped by kind. It shows the objects of the server selected in the overview; the store
   // reloads them with the overview's refresh while the page is mounted.
   import { onMount, tick } from 'svelte';
-  import { ListChecks, RefreshCw, TriangleAlert, X } from '@lucide/svelte';
+  import { ListChecks, Plus, RefreshCw, TriangleAlert, Wrench, X } from '@lucide/svelte';
   import FindingsInbox from '../card/FindingsInbox.svelte';
+  import MonCosts from '../card/MonCosts.svelte';
+  import MaintenanceModal from '../MaintenanceModal.svelte';
+  import MonHeartbeatBar from '../MonHeartbeatBar.svelte';
+  import MonitorCheckModal from '../MonitorCheckModal.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
@@ -51,13 +55,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     adoptAllFindings,
     adoptFinding,
     checkAll,
+    checkEditor,
+    closeCheckEditor,
     dismissFinding,
+    loadMaintenanceWindows,
+    loadMonitoring,
     monitoring,
     monitoringCatalog,
     monitoringDiscovery,
     monitoringFindings,
     monitoringFindingsError,
     monitoringServers,
+    openCheckEditor,
     requestScan,
   } from '$lib/stores/monitoring';
   import { adoptNoteLines, ageText } from '$lib/models/monitoringText';
@@ -97,6 +106,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const cover = $derived(coverage(objects));
   const vitals = $derived(tiles(objects));
   const issues = $derived(problems(objects));
+
+  // The agent's heartbeat of the old page's head: its first plain agent_ping check.
+  const heartbeat = $derived(
+    $monitoring.checks.find(
+      (c) => c.serverId === st.serverId && c.checkType === 'agent_ping' && !c.moduleId,
+    ),
+  );
+  let maintOpen = $state(false);
 
   let selected = $state<string | null>(null);
   // "Alle aufklappen" holds for the server it was pressed on.
@@ -253,7 +270,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
           disabled={busy !== null}
           onclick={() => void checkEverything()}>{$t('monitoring.checkAll')}</Button
         >
+        <Button
+          variant="ghost"
+          size="sm"
+          iconLeft={Wrench}
+          data-action="maintenance-new"
+          onclick={() => (maintOpen = true)}>{$t('monitoring.maint.title')}</Button
+        >
+        <Button
+          size="sm"
+          iconLeft={Plus}
+          data-action="check-new"
+          onclick={() => openCheckEditor(null, st.serverId ?? '')}
+          >{$t('monitoring.checkEdit.add')}</Button
+        >
       </div>
+    {/if}
+    {#if heartbeat}
+      <MonHeartbeatBar checkId={heartbeat.id} />
     {/if}
   </header>
 
@@ -401,7 +435,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {/key}
     </section>
   {/if}
+
+  {#if st.serverId}
+    <MonCosts serverId={st.serverId} />
+  {/if}
 </div>
+
+<MonitorCheckModal
+  open={$checkEditor.open}
+  target={$checkEditor.target}
+  serverId={$checkEditor.serverId}
+  onClose={closeCheckEditor}
+  onSaved={() => void loadMonitoring()}
+/>
+
+{#if st.serverId}
+  <MaintenanceModal
+    open={maintOpen}
+    editing={null}
+    serverId={st.serverId}
+    onClose={() => (maintOpen = false)}
+    onSaved={() => void loadMaintenanceWindows()}
+  />
+{/if}
 
 {#if opened}
   {#key objectId(opened)}

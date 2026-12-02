@@ -10,6 +10,8 @@
 // module's probe check, and closing it gives the focus back to what opened it.
 // kern-monitoring-59 T6 (R-1919, R-1920): the page offers the server's new findings to adopt,
 // scans now and checks everything now.
+// kern-monitoring-59 T7 (R-1923): the head offers maintenance and a new check as the old page
+// does, shows the agent's heartbeat, and the page shows what the checks of the server cost.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -48,6 +50,11 @@ const mocks = vi.hoisted(() => ({
   adopt: vi.fn(() => Promise.resolve(null)),
   adoptAll: vi.fn(() => Promise.resolve(null)),
   dismiss: vi.fn(() => Promise.resolve(true)),
+  openEditor: vi.fn(),
+  costs: vi.fn(),
+  heartbeat: vi.fn(),
+  maintenance: vi.fn(),
+  checkModal: vi.fn(),
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -94,8 +101,24 @@ vi.mock('$lib/stores/monitoring', async () => {
     adoptFinding: mocks.adopt,
     adoptAllFindings: mocks.adoptAll,
     dismissFinding: mocks.dismiss,
+    checkEditor: writable({ open: false, target: null, serverId: '' }),
+    openCheckEditor: mocks.openEditor,
+    closeCheckEditor: vi.fn(),
+    loadMonitoring: vi.fn(),
+    loadMaintenanceWindows: vi.fn(),
   };
 });
+// The old page's parts, each with its own loads: seen here only by the props they get.
+vi.mock('../card/MonCosts.svelte', () => ({ default: mocks.costs }));
+vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
+vi.mock('../MaintenanceModal.svelte', () => ({ default: mocks.maintenance }));
+vi.mock('../MonitorCheckModal.svelte', () => ({ default: mocks.checkModal }));
+
+/** The props of the last mount of a mocked part. */
+function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
+  const calls = part.mock.calls;
+  return (calls[calls.length - 1]?.[1] ?? {}) as Record<string, unknown>;
+}
 
 vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
@@ -216,7 +239,18 @@ beforeEach(() => {
   mocks.reload.mockClear();
   mocks.history.mockClear();
   mocks.rules.mockClear();
-  for (const m of [mocks.scan, mocks.checkAll, mocks.adopt, mocks.adoptAll, mocks.dismiss]) {
+  for (const m of [
+    mocks.scan,
+    mocks.checkAll,
+    mocks.adopt,
+    mocks.adoptAll,
+    mocks.dismiss,
+    mocks.openEditor,
+    mocks.costs,
+    mocks.heartbeat,
+    mocks.maintenance,
+    mocks.checkModal,
+  ]) {
     m.mockClear();
   }
   findings.set([]);
@@ -557,5 +591,38 @@ describe('ServerObjectsPage', () => {
     expect(scan.disabled).toBe(true);
     const all = screen.getByRole('button', { name: 'Alles jetzt prüfen' }) as HTMLButtonElement;
     expect(all.disabled).toBe(false);
+  });
+
+  it('offers maintenance and a new check for the server, as the old page does (R-1923)', async () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(propsOf(mocks.maintenance).open).toBe(false);
+    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
+    await fireEvent.click(screen.getByRole('button', { name: 'Wartungsfenster' }));
+    await waitFor(() => expect(propsOf(mocks.maintenance).open).toBe(true));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(null, 's1');
+    expect(mocks.checkModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the heartbeat of the agent and what the checks of the server cost', () => {
+    checks.set({
+      checks: [
+        { id: 'hb-other', serverId: 's2', checkType: 'agent_ping' } as MonitorCheck,
+        { id: 'hb-mod', serverId: 's1', checkType: 'agent_ping', moduleId: 'm' } as MonitorCheck,
+        { id: 'hb', serverId: 's1', checkType: 'agent_ping' } as MonitorCheck,
+      ],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.heartbeat).toHaveBeenCalledTimes(1);
+    expect(propsOf(mocks.heartbeat).checkId).toBe('hb');
+    expect(propsOf(mocks.costs).serverId).toBe('s1');
+  });
+
+  it('shows no heartbeat for a server without an agent check', () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.heartbeat).not.toHaveBeenCalled();
   });
 });
