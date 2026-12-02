@@ -272,7 +272,7 @@ def test_the_version_is_read_from_the_container_once_an_hour():
         # A version.php the view does not take, or a container that stopped.
         ({}, "error", "container blog-wordpress-1: it holds no version.php", "critical"),
         # An agent without the app sensor, or one on another system than Linux.
-        ({}, "unsupported", "unknown sensor app", "unknown"),
+        ({}, "unsupported", "unknown sensor app", "not_collected"),
     ],
 )
 def test_the_version_is_shown_and_not_rated(values, status, error, want):
@@ -306,7 +306,12 @@ def _cron(events, overdue, oldest):
         (_cron(9, 2, 86400), "ok", "", "warning"),
         (_cron(9, 5, 86401), "ok", "", "critical"),
         # No database container on this host, Docker secrets, a refused login.
-        ({}, "unsupported", "container blog-wordpress-1: WORDPRESS_DB_PASSWORD_FILE", "unknown"),
+        (
+            {},
+            "unsupported",
+            "container blog-wordpress-1: WORDPRESS_DB_PASSWORD_FILE",
+            "not_collected",
+        ),
         (
             {},
             "error",

@@ -275,6 +275,8 @@ def apply_objects(
     state: MonitorState,
     raw: dict | None,
     now: datetime,
+    *,
+    unrated: bool = False,
 ) -> None:
     """Write the objects of one result, damped like the check; `state` is the check's
     MonitorState as apply_result has just written it, `raw` the result's `_objects`.
@@ -283,7 +285,8 @@ def apply_objects(
     marks the objects it no longer names gone; an incomplete one leaves them as they
     are, or with `others_ok` turns them ok. The fallback object stands for the check
     while it has no object of its own. The values of the objects the result names go to
-    `state.object_values`, written with every result like the state."""
+    `state.object_values`, written with every result like the state. An `unrated` result
+    (not collected, stored as ok on the check) leaves the fallback object not collected."""
     whole, items = _read(raw, check.server_id)
     complete = whole and raw.get("complete") is True
     # Only from a result whose every item was taken: an item left out may be a bad object
@@ -349,7 +352,7 @@ def apply_objects(
         for row in fallbacks:
             db.delete(row)
     else:
-        _apply_fallback(db, check, state, fallbacks)
+        _apply_fallback(db, check, state, fallbacks, unrated)
 
 
 def _apply_item(
@@ -438,6 +441,7 @@ def _apply_fallback(
     check: MonitorCheck,
     state: MonitorState,
     fallbacks: list[MonitorObjectState],
+    unrated: bool,
 ) -> None:
     """The object of a check without objects of its own: the check, with its damped
     status, reason and since. Its changes are the check's rows in the status change log,
@@ -449,17 +453,19 @@ def _apply_fallback(
             row = other
         else:  # the check moved to another server
             db.delete(other)
+    # An unrated result is stored as ok on the check; its object says why nothing was rated.
+    status = NOT_COLLECTED if unrated else state.status
     values = {
         "kind": FALLBACK_KIND,
         "name": _cut(check.name, MAX_NAME),
-        "status": state.status,
+        "status": status,
         # Not the message of an ok check: a ping or http check names its latency there,
         # and the row would be written with every run.
-        "reason": "" if state.status == "ok" else state.message or "",
+        "reason": "" if status == "ok" else state.message or "",
         "since": state.since,
         # The check's since: a check that stood critical before the update did not
         # turn bad on it.
-        "bad_since": _bad_since(row, state.status, state.since),
+        "bad_since": _bad_since(row, status, state.since),
         "fail_count": min(state.fail_count, check.consecutive_fails),
         "stable": True,
         "gone_at": None,

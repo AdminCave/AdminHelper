@@ -17,7 +17,7 @@ warns, 95 % is critical), the growth of the connections aborted before login (mo
 10 in a run warns: a client with a wrong password or a scan) and of those refused at
 max_connections (any warns), and, on a replica, whether its threads run (critical if
 not) and how far it lags (more than 300 s warns). A server that is no replica leaves the
-replication check unknown, one without Galera the Galera check; a Galera node outside
+replication check not collected, one without Galera the Galera check; a Galera node outside
 the primary component or not ready is critical.
 """
 

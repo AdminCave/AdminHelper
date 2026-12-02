@@ -257,7 +257,8 @@ def apply_result(
     # app.objects imports the damping from here.
     from app.objects import apply_objects
 
-    if result_status == NOT_COLLECTED:
+    unrated = result_status == NOT_COLLECTED
+    if unrated:
         result_status = "ok"
     message = storable(message)
     details = storable(details)
@@ -287,7 +288,7 @@ def apply_result(
                 origin="state",
             )
         )
-    apply_objects(db, check, state, objects, now)
+    apply_objects(db, check, state, objects, now, unrated=unrated)
 
     # Alerting on a DISCREPANCY to the last reported status, not on the raw
     # transition (sent-state, alert-sent-state T4): once a suppression

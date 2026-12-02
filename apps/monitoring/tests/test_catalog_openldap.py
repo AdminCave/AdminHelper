@@ -349,7 +349,7 @@ def _replication(consumers, disconnected, refreshing=0):
         ({"contexts": 1, "csn_age_s": 40, "monitor": False}, "ok", "", "unknown"),
         ({}, "error", "ldapi: slapd answers result 49", "critical"),
         # No ldapi socket on the host, or an agent without the app sensor.
-        ({}, "unsupported", "no ldapi socket of slapd on this host", "unknown"),
+        ({}, "unsupported", "no ldapi socket of slapd on this host", "not_collected"),
     ],
 )
 def test_a_consumer_without_a_connection_warns(values, status, error, want):

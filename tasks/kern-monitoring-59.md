@@ -5,11 +5,13 @@ Heavy: linux-full — Plan-Vertrag Monitoring → Agent (`apps/agent`) und neue 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Nicht unterstützter Sensor wird „Nicht erhoben“ statt „Unbekannt“ (R-1922)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_probe_checker.py
+### T1 — Nicht unterstützter Sensor wird „Nicht erhoben“ statt „Unbekannt“ (R-1922)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_probe_checker.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/objects.py, apps/monitoring/app/catalog/modules/mariadb.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_catalog_bigbluebutton.py, apps/monitoring/tests/test_catalog_dns.py, apps/monitoring/tests/test_catalog_nextcloud_aio.py, apps/monitoring/tests/test_catalog_openldap.py, apps/monitoring/tests/test_catalog_unifi.py, apps/monitoring/tests/test_catalog_wordpress.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @f281cd066 2026-12-02T11:59:57+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T1.verdict.json)
 Beweis: Kevin 2026-12-02, Galera-Check eines Hosts ohne Galera zeigt „Unbekannt / Sensor not supported on this host“; `_NOT_RUN["unsupported"]` = `unknown` in `app/checkers/probe.py`
 Änderung: `unsupported` ergibt am Objekt `not_collected` und am Check den Status `ok` mit der Meldung „Sensor not supported on this host“, ohne Alarm, ohne Damping-Zählung. Die übrigen `_NOT_RUN`-Gründe bleiben. Test erst rot: ein Probe-Ergebnis `unsupported` → Check `ok`, Objekt `not_collected`; `not_allowed` bleibt `unknown`.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py tests/test_object_state.py tests/test_catalog_bigbluebutton.py tests/test_catalog_dns.py tests/test_catalog_nextcloud_aio.py tests/test_catalog_openldap.py tests/test_catalog_unifi.py tests/test_catalog_wordpress.py tests/test_check_engine.py
 Doku: → T9
 
 ### T2 — Ausnahmen wirken sofort (R-1917)  [ ]

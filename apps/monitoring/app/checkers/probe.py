@@ -29,7 +29,7 @@ from collections.abc import Mapping
 from datetime import datetime
 from typing import NamedTuple
 
-from app.checkers.agent import agent_number, cap_agent_text, join_capped
+from app.checkers.agent import NOT_COLLECTED, agent_number, cap_agent_text, join_capped
 
 # The agent runs every 5 min and runs the probes that are due in that run.
 AGENT_RUN_S = 300
@@ -43,7 +43,8 @@ MAX_VALUE_TEXT = 256
 EXCEPTED_RULES = "_excepted_rules"
 
 # The agent did not run the probe, and says why. Warning where the admin has to act on this
-# host (store or renew a credential), unknown where nothing was measured.
+# host (store or renew a credential), unknown where nothing was measured; a sensor this host
+# cannot have (a MariaDB without Galera) is not collected, without an alarm (R-1922).
 _NOT_RUN: dict[str, tuple[str, str]] = {
     "denied": (
         "warning",
@@ -51,7 +52,7 @@ _NOT_RUN: dict[str, tuple[str, str]] = {
     ),
     "no_credential": ("warning", "No credential stored on the host for this check"),
     "not_allowed": ("unknown", "The agent refused the target"),
-    "unsupported": ("unknown", "Sensor not supported on this host"),
+    "unsupported": (NOT_COLLECTED, "Sensor not supported on this host"),
     "ambiguous_target": ("unknown", "Target listens on several ports and none matches the hint"),
     "invalid": ("unknown", "Agent rejected the probe parameters"),
 }
