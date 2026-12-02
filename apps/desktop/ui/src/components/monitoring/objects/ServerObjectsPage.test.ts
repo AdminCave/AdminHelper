@@ -51,6 +51,7 @@ const mocks = vi.hoisted(() => ({
   adoptAll: vi.fn(() => Promise.resolve(null)),
   dismiss: vi.fn(() => Promise.resolve(true)),
   openEditor: vi.fn(),
+  toggle: vi.fn(() => Promise.resolve()),
   costs: vi.fn(),
   heartbeat: vi.fn(),
   maintenance: vi.fn(),
@@ -103,6 +104,7 @@ vi.mock('$lib/stores/monitoring', async () => {
     dismissFinding: mocks.dismiss,
     checkEditor: writable({ open: false, target: null, serverId: '' }),
     openCheckEditor: mocks.openEditor,
+    toggleCheck: mocks.toggle,
     closeCheckEditor: vi.fn(),
     loadMonitoring: vi.fn(),
     loadMaintenanceWindows: vi.fn(),
@@ -246,6 +248,7 @@ beforeEach(() => {
     mocks.adoptAll,
     mocks.dismiss,
     mocks.openEditor,
+    mocks.toggle,
     mocks.costs,
     mocks.heartbeat,
     mocks.maintenance,
@@ -624,5 +627,50 @@ describe('ServerObjectsPage', () => {
     loaded(OBJECTS);
     render(ServerObjectsPage, { now: NOW });
     expect(mocks.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it('lists the switched-off checks of the server and switches one on (R-1924)', async () => {
+    checks.set({
+      checks: [
+        { id: 'off', serverId: 's1', name: 'Nextcloud', checkType: 'probe', enabled: false },
+        { id: 'on', serverId: 's1', name: 'Disk', checkType: 'disk', enabled: true },
+        { id: 'off-other', serverId: 's2', name: 'Mail', checkType: 'probe', enabled: false },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    expect(within(block).getByText('Nextcloud')).toBeTruthy();
+    expect(within(block).queryByText('Disk')).toBeNull();
+    expect(within(block).queryByText('Mail')).toBeNull();
+    await fireEvent.click(within(block).getByRole('button', { name: 'Einschalten' }));
+    expect(mocks.toggle).toHaveBeenCalledWith('off');
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
+  });
+
+  it('switches a check on once, however often the button is pressed meanwhile', async () => {
+    let done: () => void = () => {};
+    mocks.toggle.mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
+    checks.set({
+      checks: [{ id: 'off', serverId: 's1', name: 'Nextcloud', enabled: false }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    const button = within(block).getByRole('button', { name: 'Einschalten' });
+    await fireEvent.click(button);
+    await fireEvent.click(button);
+    expect(mocks.toggle).toHaveBeenCalledTimes(1);
+    done();
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
+  });
+
+  it('shows no switched-off block when every check of the server is on', () => {
+    checks.set({
+      checks: [{ id: 'on', serverId: 's1', name: 'Disk', enabled: true }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('region', { name: /Ausgeschaltet/ })).toBeNull();
   });
 });

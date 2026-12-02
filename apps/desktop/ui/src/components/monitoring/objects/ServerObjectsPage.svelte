@@ -68,6 +68,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     monitoringServers,
     openCheckEditor,
     requestScan,
+    toggleCheck,
   } from '$lib/stores/monitoring';
   import { adoptNoteLines, ageText } from '$lib/models/monitoringText';
   import type { MonitorFinding } from '$lib/api/types';
@@ -114,6 +115,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ),
   );
   let maintOpen = $state(false);
+  // A switched-off check has no objects, so only this block keeps it in reach (R-1924).
+  const switchedOff = $derived(
+    $monitoring.checks.filter((c) => c.serverId === st.serverId && c.enabled === false),
+  );
+
+  // toggleCheck flips the check, so a second click before the reload would switch it off again.
+  let switching = $state<string | null>(null);
+
+  async function switchOn(id: string): Promise<void> {
+    if (switching) return;
+    switching = id;
+    try {
+      await toggleCheck(id);
+      await reloadObjects();
+    } finally {
+      switching = null;
+    }
+  }
 
   let selected = $state<string | null>(null);
   // "Alle aufklappen" holds for the server it was pressed on.
@@ -324,6 +343,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if findings.length > 0}
         <FindingsInbox {findings} onAdopt={adopt} onDismiss={dismiss} onAdoptAll={adoptAll} />
       {/if}
+    </section>
+  {/if}
+
+  {#if switchedOff.length > 0}
+    <section class="block" aria-labelledby="objects-off">
+      <h3 id="objects-off">{$t('monitoring.objects.off', { count: switchedOff.length })}</h3>
+      <ul class="list-box off-list">
+        {#each switchedOff as c (c.id)}
+          <li class="off-row">
+            <span class="off-name">{c.name}</span>
+            <span class="off-type">{c.checkType}</span>
+            <Button
+              size="sm"
+              variant="secondary"
+              loading={switching === c.id}
+              disabled={switching !== null}
+              onclick={() => void switchOn(c.id)}>{$t('monitoring.objects.switchOn')}</Button
+            >
+          </li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
@@ -624,6 +664,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-radius: var(--radius-lg);
     background: var(--surface);
     overflow: hidden;
+  }
+  .off-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .off-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--border);
+  }
+  .off-row:last-child {
+    border-bottom: 0;
+  }
+  .off-name {
+    flex: 1;
+    color: var(--text-strong);
+  }
+  .off-type {
+    font-size: var(--text-xs);
+    color: var(--text-subtle);
   }
   .list-box :global(.row:last-child) {
     border-bottom: 0;

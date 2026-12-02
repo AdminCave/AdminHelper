@@ -74,8 +74,10 @@ Beweis: Kevin 2026-12-02, „immer noch in meiner Taskliste das alte Logo“ nac
 Verify: bash scripts/dev/verify.sh desktop --strict
 Doku: keine (Fehlerbehebung)
 
-### T10 — Ausgeschaltete Checks auf der neuen Server-Seite einschalten (R-1924)  [ ]
+### T10 — Ausgeschaltete Checks auf der neuen Server-Seite einschalten (R-1924)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @f0c739b8b 2026-12-02T14:19:03+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T10.verdict.json)
 Beweis: Kevin 2026-12-02, „checks aktivieren … finde ich nur in der alten Ansicht, Nextcloud z. B.“; ein ausgeschalteter Check hat keine Objekte und fehlt deshalb auf der neuen Seite
 Änderung: Die neue Seite zeigt die ausgeschalteten Checks des Servers als Karte „Ausgeschaltet (n)“, je mit Name, Typ und dem Knopf „Einschalten“ (`toggleCheck` wie in der alten Ansicht), danach Reload. Test erst rot: ausgeschalteter Check erscheint, Knopf ruft das Einschalten.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
