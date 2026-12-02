@@ -36,7 +36,7 @@ DE+EN.
 
 ## Risiken & Rollback
 Schlüsselmaterial liegt während des Laufs im Agent: nur der Benutzer erreicht den Socket, der Agent endet mit dem
-Lauf. Scheitert `ssh-agent`/`ssh-add`, läuft Ansible wie bisher. Rollback: Revert des Branches.
+Lauf. Fehlt `ssh-agent` (oder ist der Socket-Pfad zu lang), läuft Ansible wie bisher; lädt `ssh-add` keinen Schlüssel, nimmt der Lauf wieder den Agent der Sitzung. Kann `ssh-agent` seinen Socket nicht anlegen, startet der Lauf nicht (Fehler im Terminal). Rollback: Revert des Branches.
 
 ## Doku-Impact
 `docs/admin/ansible.html` und `docs/en/admin/ansible.html` (Ausführen, SSH-Erreichbarkeit); Changelog.
