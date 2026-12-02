@@ -1,5 +1,5 @@
 # Ansible: eigene Konsole und Passphrase einmal je Lauf — Task-Ledger
-Status: aktiv · Branch: feature/kern-ansible-5 · Review: pro Task
+Status: bereit · Branch: feature/kern-ansible-5 · Review: pro Task
 Spec: docs/features/kern-ansible-5.md (Roadmap R-1927, R-1928)
 Heavy: none — Desktop-Einstellung und Start von ansible-playbook auf dem Desktop-Rechner; kein Stack-, Gateway-, PKI- oder Install-Pfad. Der Agent je Lauf wird auf Linux mit echtem ssh-agent/ssh-add und einem Stellvertreter für ansible-playbook getestet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -64,8 +64,10 @@ ansible-playbook selbst, mit ssh-agent diesen.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible::
 Doku: → T6
 
-### T6 — Doku-Funde der Abschlussprüfung (R-1927, R-1928)  [ ]
+### T6 — Doku-Funde der Abschlussprüfung (R-1927, R-1928)  [x]
 Komponente: scripts · Dateien: README.md, docs/admin/index.html, docs/en/admin/index.html, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @f2f734a15 2026-12-02T15:07:13+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: README nennt die Konsole je Lauf und den Agent je Lauf; Sektion Terminal in der Admin-Übersicht und die
 globalen prefs.json-Felder im Entwicklerteil nennen die Konsole für Ansible (`ansibleConsole`).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
