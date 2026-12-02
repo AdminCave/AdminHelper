@@ -20,6 +20,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ansibleSelectedPlaybook,
     ansibleCanRun,
     ansibleCheck,
+    ansibleConsole,
     ansibleServerConnections,
     activateAnsible,
     chooseConnection,
@@ -30,6 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleTag,
     runPlaybook,
     setCheck,
+    setConsole,
     type AnsibleTargetMode,
   } from '$lib/stores/ansible';
   import { t } from '$lib/i18n';
@@ -40,6 +42,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Tag from '../components/ui/Tag.svelte';
   import PlaybookModal from '../components/ansible/PlaybookModal.svelte';
   import type { Playbook } from '$lib/api/types';
+  import type { SshConsole } from '$lib/bridge/types';
 
   onMount(() => {
     activateAnsible();
@@ -214,6 +217,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
               onChange={setCheck}
             />
 
+            <label class="pb-console">
+              <span>{$t('ansible.run.console')}</span>
+              <Select
+                size="sm"
+                value={$ansibleConsole}
+                options={[
+                  { value: 'embedded', label: $t('settings.terminal.sshConsole.embedded') },
+                  { value: 'external', label: $t('settings.terminal.sshConsole.external') },
+                ]}
+                onChange={(value) => setConsole(value as SshConsole)}
+              />
+            </label>
+
             <div class="pb-summary">
               {#if $ansibleSelectedServerIds.size > 0}
                 <strong>{pb.name}</strong>
@@ -288,6 +304,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .ansible-empty.error {
     color: var(--danger);
+  }
+  .pb-console {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   .pb-item {
     display: flex;

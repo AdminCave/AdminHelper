@@ -454,6 +454,7 @@ export const translations: Translations = {
     'settings.section.rdp': 'RDP',
     'settings.section.terminal': 'Terminal',
     'settings.terminal.sshConsole': 'Konsole für SSH',
+    'settings.terminal.ansibleConsole': 'Konsole für Ansible',
     'settings.rdp.client': 'Client für RDP',
     'settings.rdp.client.os': 'RDP-Client des Systems',
     'settings.rdp.client.embedded': 'In AdminHelper (Vorschau)',
@@ -739,6 +740,7 @@ export const translations: Translations = {
     'ansible.run.button': 'Playbook ausfuehren',
     'ansible.run.check': 'Probelauf (--check)',
     'ansible.run.checkHint': 'Zeigt, was sich aendern wuerde, ohne etwas zu aendern.',
+    'ansible.run.console': 'Konsole für diesen Lauf',
     'ansible.run.noVisitor':
       'Ansible startet nicht: der Tunnel zu {name} laeuft nicht. Starte den Tunnel und versuche es erneut.',
     'ansible.run.unreachable': 'Ansible startet nicht: {name} ist nicht erreichbar ({message}).',
@@ -2378,6 +2380,7 @@ export const translations: Translations = {
     'settings.section.rdp': 'RDP',
     'settings.section.terminal': 'Terminal',
     'settings.terminal.sshConsole': 'Console for SSH',
+    'settings.terminal.ansibleConsole': 'Console for Ansible',
     'settings.rdp.client': 'Client for RDP',
     'settings.rdp.client.os': 'RDP client of the system',
     'settings.rdp.client.embedded': 'In AdminHelper (preview)',
@@ -2662,6 +2665,7 @@ export const translations: Translations = {
     'ansible.run.button': 'Run playbook',
     'ansible.run.check': 'Dry run (--check)',
     'ansible.run.checkHint': 'Shows what would change, without changing anything.',
+    'ansible.run.console': 'Console for this run',
     'ansible.run.noVisitor':
       'Ansible does not start: the tunnel to {name} is not running. Start the tunnel and try again.',
     'ansible.run.unreachable': 'Ansible does not start: {name} cannot be reached ({message}).',

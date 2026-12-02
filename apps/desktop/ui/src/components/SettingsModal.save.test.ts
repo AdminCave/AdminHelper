@@ -317,6 +317,31 @@ describe('SettingsModal — the section Terminal (R-1069)', () => {
     expect('restoreSessions' in h.stored).toBe(false);
     expect(h.saveSettings).toHaveBeenCalledExactlyOnceWith({ ...h.stored, restoreSessions: true });
   });
+
+  it('shows the SSH console for Ansible until one is chosen, then saves it apart (R-1927)', async () => {
+    settingsModalOpen.set(true);
+    const { container } = render(SettingsModal);
+    await fireEvent.click(container.querySelector('[role="tab"][data-section="terminal"]')!);
+    const ansible = container.querySelector<HTMLSelectElement>(
+      'select[data-field="ansible-console"]',
+    )!;
+    expect('ansibleConsole' in h.stored).toBe(false);
+    expect(ansible.value).toBe(h.stored.sshConsole);
+    await fireEvent.change(ansible, { target: { value: 'embedded' } });
+    await fireEvent.click(saveButton(container));
+    await waitFor(() => expect(get(settingsModalOpen)).toBe(false));
+    const saved = h.saveSettings.mock.calls[0][0];
+    expect(saved.sshConsole).toBe('external');
+    expect(saved.ansibleConsole).toBe('embedded');
+  });
+
+  it('saves no console for Ansible while none was chosen', async () => {
+    settingsModalOpen.set(true);
+    const { container } = render(SettingsModal);
+    await fireEvent.click(saveButton(container));
+    await waitFor(() => expect(get(settingsModalOpen)).toBe(false));
+    expect(h.saveSettings.mock.calls[0][0].ansibleConsole).toBeUndefined();
+  });
 });
 
 // A live spec saved through the first `.sm-panel .btn.primary`. With a session the

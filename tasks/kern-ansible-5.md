@@ -15,14 +15,16 @@ Upgrade ändert nichts am heutigen Verhalten. Tests: Rundreise, Fehlen in altem 
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T4
 
-### T2 — Einstellung und Auswahl je Lauf in der Oberfläche (R-1927)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/models/settings.ts, apps/desktop/ui/src/components/settings/TerminalSection.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/stores/ansible.ts, apps/desktop/ui/src/pages/Ansible.svelte, apps/desktop/ui/src/lib/stores/ansible.test.ts
+### T2 — Einstellung und Auswahl je Lauf in der Oberfläche (R-1927)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/models/settings.ts, apps/desktop/ui/src/components/settings/TerminalSection.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/stores/ansible.ts, apps/desktop/ui/src/pages/Ansible.svelte, apps/desktop/ui/src/lib/stores/ansible.test.ts, apps/desktop/ui/src/lib/stores/ansible.pipeline.test.ts, apps/desktop/ui/src/components/SettingsModal.save.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @7a667143c 2026-12-02T14:27:54+01:00
+Review: approve (.ah-out/review/kern-ansible-5/T2.verdict.json)
 Änderung: Unter Einstellungen → Terminal ein zweites Feld „Konsole für Ansible“ (AdminHelper-Terminal | OS-Terminal),
 vorbelegt mit dem gespeicherten Wert, sonst mit der SSH-Konsole. In der Ansible-Ansicht neben „Probelauf“ eine Auswahl
 der Konsole für diesen Lauf, vorbelegt mit dem Ansible-Standard; `runPlaybook` nimmt sie statt `settings.sshConsole`.
 Alle gewählten Server weiter in einem Lauf. Texte DE+EN. Acht Dateien, weil Einstellung, Ansicht und Store einen
 gemeinsam getesteten Weg bilden.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/ansible.test.ts src/lib/models/settings.test.ts src/lib/i18n
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/ansible.pipeline.test.ts src/lib/stores/ansible.test.ts src/components/SettingsModal.save.test.ts src/pages/Ansible.test.ts src/lib/bridge/types.parity.test.ts src/lib/i18n
 Doku: → T4
 Abhängt von: T1
 
