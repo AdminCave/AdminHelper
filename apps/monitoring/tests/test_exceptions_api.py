@@ -1235,3 +1235,183 @@ def test_the_list_rests_a_condition_whose_value_is_too_old(client_db):
     assert listed() == ("active", None)
     ran(timedelta(minutes=2 * 5 + 5, seconds=1))
     assert listed() == ("resting", "condition_no_data")
+
+
+# --- a no_rating rates its check again at once (R-1917) -------------------------
+# Made, changed or ended, it rates the check from its server's last report before the
+# answer: no recovery hold, and a problem it ends goes without a notification.
+
+
+def _failed_services():
+    return {
+        "systemd": {
+            "failed": ["nginx.service"],
+            "enabled_inactive": [],
+            "all_services": [
+                {"unit": "nginx.service", "active_state": "failed", "result": "exit-code"},
+                {"unit": "ssh.service", "active_state": "active"},
+            ],
+        }
+    }
+
+
+def _service_check(factory):
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="svc",
+                name="services",
+                server_id="srv-1",
+                check_type="service_process",
+                config=json.dumps({"mode": "auto"}),
+                interval="5m",
+                severity="critical",
+                consecutive_fails=1,
+                consecutive_oks=3,
+            )
+        )
+        db.commit()
+
+
+def _service_states(factory):
+    with factory() as db:
+        state = db.get(MonitorState, "svc")
+        objects = {
+            o.name: (o.status, o.excluded)
+            for o in db.query(MonitorObjectState).filter(MonitorObjectState.check_id == "svc")
+        }
+        return state.status, state.notified_status, objects
+
+
+def _alerts(monkeypatch):
+    from app.routers import exceptions as exceptions_router
+
+    sent = []
+    monkeypatch.setattr(exceptions_router, "dispatch_alert_bg", lambda *a: sent.append(a))
+    return sent
+
+
+def _reported_problem(client, factory):
+    _service_check(factory)
+    assert client.post("/agent/srv-1/report", json=_failed_services()).status_code == 200
+    with factory() as db:
+        # As the alerter leaves it once it sent the alert.
+        db.get(MonitorState, "svc").notified_status = "critical"
+        db.commit()
+    status, _, objects = _service_states(factory)
+    assert status == "critical"
+    assert objects["nginx.service"] == ("critical", None)
+
+
+def test_a_no_rating_ends_the_problem_at_once_and_quietly(client_db, monkeypatch):
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+
+    r = client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
+    assert r.status_code == 201, r.text
+
+    status, notified, objects = _service_states(factory)
+    # No recovery hold (consecutive_oks 3) and no recovery notification.
+    assert status == "ok"
+    assert notified == "ok"
+    assert objects["nginx.service"] == ("not_collected", r.json()["id"])
+    assert sent == []
+
+
+def test_ending_the_no_rating_brings_the_problem_back_at_once(client_db, monkeypatch):
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    eid = client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service")).json()[
+        "id"
+    ]
+
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+
+    status, _, objects = _service_states(factory)
+    assert status == "critical"
+    assert objects["nginx.service"] == ("critical", None)
+    # A problem that comes back is reported as any other.
+    assert [a[0] for a in sent] == ["svc"]
+
+
+def test_changing_the_no_rating_rates_again(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    eid = client.post("/exceptions", json=_no_rating("svc", "service", "ssh*")).json()["id"]
+    assert _service_states(factory)[0] == "critical"
+
+    r = client.put(f"/exceptions/{eid}", json=_no_rating("svc", "service", "nginx*"))
+    assert r.status_code == 200, r.text
+
+    assert _service_states(factory)[0] == "ok"
+
+
+def test_without_a_report_the_next_one_rates(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    from app.routers import agent as agent_router
+
+    monkeypatch.setattr(agent_router, "_last_reports", {})
+
+    client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
+    assert _service_states(factory)[0] == "critical"
+
+    client.post("/agent/srv-1/report", json=_failed_services())
+    # The agent's next report rates with the exception, held as any recovery.
+    status, _, objects = _service_states(factory)
+    assert objects["nginx.service"][0] == "not_collected"
+    assert status == "critical"
+
+
+def test_a_stale_report_is_not_rated_again(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    from app.routers import agent as agent_router
+
+    received, report = agent_router._last_reports["srv-1"]
+    # The agent went quiet: its last report says nothing about the host now.
+    agent_router._last_reports["srv-1"] = (received - timedelta(minutes=16), report)
+
+    client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
+
+    assert _service_states(factory)[0] == "critical"
+
+
+def test_a_report_that_did_not_rate_the_check_is_not_used(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    with factory() as db:
+        # As a throttled collector leaves it: the last report spared the check.
+        db.get(MonitorState, "svc").last_check -= timedelta(minutes=5)
+        db.commit()
+
+    client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
+
+    assert _service_states(factory)[0] == "critical"
+
+
+def test_a_failing_rating_keeps_the_answer(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    from app.routers import agent as agent_router
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("checker broke")
+
+    monkeypatch.setattr(agent_router, "_evaluate_push_check", boom)
+
+    created = client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
+    assert created.status_code == 201
+    eid = created.json()["id"]
+    changed = client.put(f"/exceptions/{eid}", json=_no_rating("svc", "service", "nginx*"))
+    assert changed.status_code == 200
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+    with factory() as db:
+        assert db.query(MonitorException).count() == 1

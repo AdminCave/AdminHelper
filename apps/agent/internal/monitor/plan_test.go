@@ -291,7 +291,7 @@ func TestRunDueProbesRunsTheDueOnesOldestFirst(t *testing.T) {
 		"gone":   at(time.Hour),
 	}
 
-	next, ran, postponed := runDueProbes(context.Background(), probes, last, 1, nil, now)
+	next, ran, postponed := runDueProbes(context.Background(), probes, last, 1, false, nil, now)
 
 	if want := []string{"never", "oldest", "older"}; !reflect.DeepEqual(*calls, want) {
 		t.Fatalf("ran %v, want %v", *calls, want)
@@ -312,6 +312,27 @@ func TestRunDueProbesRunsTheDueOnesOldestFirst(t *testing.T) {
 	}
 }
 
+// R-1920: with all ("check everything now") a probe whose interval has not passed runs too.
+func TestRunDueProbesRunsEveryProbeWithAll(t *testing.T) {
+	calls := stubRunProbe(t, okResult)
+	now := time.Now()
+	fresh := probe.Result{TS: now.Add(-10 * time.Second).Unix(), Status: probe.StatusError, Error: "old"}
+	probes := []probe.Probe{{ID: "fresh", IntervalS: 3600, TimeoutS: 1}, {ID: "never", IntervalS: 3600, TimeoutS: 1}}
+
+	if _, ran, _ := runDueProbes(context.Background(), probes, probe.Results{"fresh": fresh}, 1, false, nil, now); ran != 1 {
+		t.Fatalf("without all %d probes ran, want only the one never run", ran)
+	}
+	*calls = nil
+	next, ran, postponed := runDueProbes(context.Background(), probes, probe.Results{"fresh": fresh}, 1, true, nil, now)
+
+	if want := []string{"never", "fresh"}; !reflect.DeepEqual(*calls, want) {
+		t.Fatalf("ran %v, want %v", *calls, want)
+	}
+	if ran != 2 || postponed != 0 || next["fresh"].Status != probe.StatusOK {
+		t.Errorf("ran %d, postponed %d, fresh %+v; want both run, the new result kept", ran, postponed, next["fresh"])
+	}
+}
+
 func TestRunDueProbesStartsAProbeOnlyWithItsWholeTimeoutLeft(t *testing.T) {
 	calls := stubRunProbe(t, okResult)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -322,7 +343,7 @@ func TestRunDueProbesStartsAProbeOnlyWithItsWholeTimeoutLeft(t *testing.T) {
 		{ID: "short", IntervalS: 300, TimeoutS: 1},
 	}
 
-	next, ran, postponed := runDueProbes(ctx, probes, probe.Results{"long": old}, 1, nil, time.Now())
+	next, ran, postponed := runDueProbes(ctx, probes, probe.Results{"long": old}, 1, false, nil, time.Now())
 
 	if !reflect.DeepEqual(*calls, []string{"short"}) || ran != 1 || postponed != 1 {
 		t.Fatalf("ran %v (%d, %d postponed), want only the probe that fits and the other postponed", *calls, ran, postponed)
@@ -348,7 +369,7 @@ func TestRunDueProbesDropsAProbeTheRunEndedUnder(t *testing.T) {
 		{ID: "second", IntervalS: 300, TimeoutS: 1},
 	}
 
-	next, ran, postponed := runDueProbes(ctx, probes, probe.Results{"first": old}, 1, nil, time.Now())
+	next, ran, postponed := runDueProbes(ctx, probes, probe.Results{"first": old}, 1, false, nil, time.Now())
 
 	if !reflect.DeepEqual(*calls, []string{"second"}) || ran != 0 || postponed != 2 {
 		t.Fatalf("ran %v (%d counted, %d postponed), want the never-run probe started, none counted, both postponed", *calls, ran, postponed)
@@ -719,7 +740,7 @@ func TestACountingProbesCursorOutlivesALostPushAndEndsWithItsProbe(t *testing.T)
 	}
 }
 
-const planScan = `{"plan_version": 1, "catalog_version": "c1", "scan": true,
+const planScan = `{"plan_version": 1, "catalog_version": "c1", "scan": true, "rerun": true,
 	"discovery": {"markers": [{"id": "nginx", "paths": ["/etc/nginx"], "packages": ["nginx"]}]}, "probes": []}`
 
 // Since kern-agent-23 this test runs runCycle (Collect, then Done), not Push; the name stays.
@@ -768,8 +789,8 @@ func TestPushRunsTheDiscoveryThePlanAsksForOnce(t *testing.T) {
 	}
 	// The saved plan asks for none.
 	saved := loadPlan(config.MonitorPlanFile())
-	if saved.Scan || !reflect.DeepEqual(saved.Discovery.Markers, want) {
-		t.Errorf("saved plan: scan %v, markers %+v; want no scan, the markers kept", saved.Scan, saved.Discovery.Markers)
+	if saved.Scan || saved.Rerun || !reflect.DeepEqual(saved.Discovery.Markers, want) {
+		t.Errorf("saved plan: scan %v, rerun %v, markers %+v; want neither, the markers kept", saved.Scan, saved.Rerun, saved.Discovery.Markers)
 	}
 
 	// 2) The monitoring service's plan cannot be read: the saved plan stands in and repeats no discovery.

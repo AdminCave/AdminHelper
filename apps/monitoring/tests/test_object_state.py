@@ -805,6 +805,26 @@ def test_check_without_objects_stands_as_its_own_object(factory):
     assert _object_changes(factory) == []
 
 
+def test_unrated_check_without_objects_is_not_collected(factory):
+    # R-1922: a sensor this host cannot have (a MariaDB without Galera) is no problem.
+    # The check is stored ok, its object stands grey with the reason.
+    _seed_check(factory)
+    _apply(factory, None, T0, status=ce.NOT_COLLECTED, message="Sensor not supported on this host")
+
+    assert _state(factory).status == "ok"
+    fallback = _objects(factory)[FALLBACK]
+    assert (fallback.status, fallback.reason, fallback.bad_since) == (
+        ce.NOT_COLLECTED,
+        "Sensor not supported on this host",
+        None,
+    )
+
+    # Measured again: the object follows the check.
+    _apply(factory, None, T0 + MIN, status="ok", message="up")
+    fallback = _objects(factory)[FALLBACK]
+    assert (fallback.status, fallback.reason) == ("ok", "")
+
+
 def test_ok_fallback_is_not_written_for_a_new_message(factory):
     # A ping or http check names its latency in the message of every run.
     _seed_check(factory)

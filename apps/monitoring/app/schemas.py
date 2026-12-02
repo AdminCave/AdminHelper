@@ -1030,6 +1030,8 @@ class AgentPlanOut(BaseModel):
     plan_version: int
     catalog_version: str
     scan: bool
+    # R-1920: every probe is due in this run; an older agent ignores it.
+    rerun: bool
     discovery: PlanDiscoveryOut
     probes: list[PlanProbeOut]
     # R-1226: whether the agent sends the error lines of failed services.

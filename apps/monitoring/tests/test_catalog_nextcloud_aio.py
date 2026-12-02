@@ -159,7 +159,7 @@ def _aio(containers, stopped, backup, age):
         # A backup from the interface has no marker and no age.
         (_aio(5, 0, True, 0), "ok", "", "ok"),
         ({}, "error", "the mastercontainer is not running", "critical"),
-        ({}, "unsupported", "the root of a container cannot be opened here", "unknown"),
+        ({}, "unsupported", "the root of a container cannot be opened here", "not_collected"),
     ],
 )
 def test_a_stopped_container_is_critical_and_a_long_backup_warns(values, status, error, want):

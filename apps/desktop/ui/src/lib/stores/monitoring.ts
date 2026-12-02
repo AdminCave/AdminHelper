@@ -356,6 +356,24 @@ export async function requestScan(serverId: string): Promise<boolean> {
   }
 }
 
+// Check everything now (R-1920). The answer is the discovery with the scan requested; the
+// status reload after it shows every central check that is done by then, the 30 s refresh the
+// rest.
+export async function checkAll(serverId: string): Promise<boolean> {
+  const session = currentSession();
+  if (!session) return false;
+  try {
+    const found = await monitoringApi.checkAll(session, serverId);
+    _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
+    showStatus(tNow('monitoring.checkAll.started'));
+    await loadMonitoring();
+    return true;
+  } catch (err) {
+    reportError(errMsg(err));
+    return false;
+  }
+}
+
 // Adopting creates or switches the instance's checks: both lists change. The result
 // (skipped checks and why) is for the caller to show; null after a reported failure.
 export async function adoptFinding(findingId: string): Promise<MonitorAdoptResult | null> {

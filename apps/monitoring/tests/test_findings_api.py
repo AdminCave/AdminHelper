@@ -9,9 +9,11 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
+from sqlalchemy import text
 
-from app import module_sync
+from app import module_plan, module_sync
 from app.catalog.loader import get_catalog
+from app.core.time import iso_utc
 from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding, MonitorModuleTombstone
 from app.module_sync import sync_catalog
 from app.routers import findings as findings_router
@@ -364,3 +366,105 @@ def test_a_changed_definition_is_offered_and_adopting_writes_it(client_db, catal
     with factory() as db:
         config = json.loads(db.get(MonitorCheck, web).config)
     assert config["params"]["path"] == "/api/v2/"
+
+
+def test_check_all_asks_for_a_scan_and_runs_the_central_checks(client_db, monkeypatch):
+    client, factory = client_db
+    monkeypatch.setattr(findings_router, "utcnow_naive", lambda: T0)
+    ran = []
+    monkeypatch.setattr(findings_router, "execute_check", ran.append)
+    with factory() as db:
+        for cid, server, check_type, enabled in (
+            ("ping", "srv-1", "ping", True),
+            ("http", "srv-1", "http", True),
+            ("off", "srv-1", "ping", False),
+            ("pushed", "srv-1", "service_process", True),
+            ("other", "srv-2", "ping", True),
+        ):
+            db.add(
+                MonitorCheck(
+                    id=cid,
+                    name=cid,
+                    server_id=server,
+                    check_type=check_type,
+                    config="{}",
+                    enabled=enabled,
+                )
+            )
+        db.commit()
+
+    first = client.post("/discovery/srv-1/check-all")
+    assert first.status_code == 200
+    assert first.json()["scanRequestedAt"] == "2020-01-01T12:00:00Z"
+    # Only the running checks of the server the monitoring service runs itself.
+    assert ran == ["http", "ping"]
+    with factory() as db:
+        assert db.get(MonitorDiscovery, "srv-1").scan_requested_at == T0
+
+    # Pressed again while the request is fresh: nothing runs a second time.
+    again = client.post("/discovery/srv-1/check-all")
+    assert again.json() == first.json()
+    assert ran == ["http", "ping"]
+
+
+def test_check_all_after_a_stale_request_starts_afresh(client_db, monkeypatch):
+    client, factory = client_db
+    later = T0 + module_plan.RERUN_FOR
+    monkeypatch.setattr(findings_router, "utcnow_naive", lambda: later)
+    ran = []
+    monkeypatch.setattr(findings_router, "execute_check", ran.append)
+    with factory() as db:
+        db.add(MonitorDiscovery(server_id="srv-1", scan_requested_at=T0))
+        db.add(
+            MonitorCheck(id="ping", name="ping", server_id="srv-1", check_type="ping", config="{}")
+        )
+        db.commit()
+
+    body = client.post("/discovery/srv-1/check-all").json()
+
+    assert ran == ["ping"]
+    assert body["scanRequestedAt"] == iso_utc(later)
+
+
+def test_check_all_holds_no_transaction_while_the_checks_run(client_db, monkeypatch):
+    client, factory = client_db
+    open_transactions = []
+
+    def run(check_id):
+        with factory() as db:
+            open_transactions.append(
+                db.execute(
+                    text(
+                        "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                        " AND state LIKE 'idle in transaction%'"
+                    )
+                ).scalar()
+            )
+
+    monkeypatch.setattr(findings_router, "execute_check", run)
+    with factory() as db:
+        db.add(
+            MonitorCheck(id="ping", name="ping", server_id="srv-1", check_type="ping", config="{}")
+        )
+        db.commit()
+
+    assert client.post("/discovery/srv-1/check-all").status_code == 200
+    assert open_transactions == [0]
+
+
+def test_check_all_right_after_scan_now_runs_the_central_checks(client_db, monkeypatch):
+    client, factory = client_db
+    monkeypatch.setattr(findings_router, "utcnow_naive", lambda: T0)
+    ran = []
+    monkeypatch.setattr(findings_router, "execute_check", ran.append)
+    with factory() as db:
+        db.add(
+            MonitorCheck(id="ping", name="ping", server_id="srv-1", check_type="ping", config="{}")
+        )
+        db.commit()
+
+    client.post("/discovery/srv-1/scan")
+    body = client.post("/discovery/srv-1/check-all").json()
+
+    assert ran == ["ping"]
+    assert body["scanRequestedAt"] == "2020-01-01T12:00:00Z"

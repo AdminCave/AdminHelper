@@ -197,6 +197,12 @@ def client_db(monkeypatch, db_engine):
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(victoria_mod.victoria, "write", lambda lines: None)
     monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
+    # The last reports live in the process (R-1917): one test's must not rate another's checks.
+    from app.routers import agent as agent_router
+    from app.routers import findings as findings_router
+
+    monkeypatch.setattr(agent_router, "_last_reports", {})
+    monkeypatch.setattr(findings_router, "_check_all_at", {})
 
     yield TestClient(app), factory
 

@@ -9,7 +9,8 @@ and stays readable until the history cleanup removes it
 rows (routers/maintenance.py).
 
 A skip made, changed or ended here switches its check as the check's own switch does
-(app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow.
+(app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow. A
+no_rating one rates its check again at once (R-1917, _rerate).
 
 Each exception goes out with its state, the number of present objects it takes in and why
 it is up for review (docs/features/arch-monitoring-neu-p2b.md): computed, not stored."""
@@ -17,12 +18,14 @@ it is up for review (docs/features/arch-monitoring-neu-p2b.md): computed, not st
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from typing import NamedTuple
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.check_engine import dispatch_alert_bg
 from app.check_switch import AllClear, send_all_clear, started, stopped
 from app.checkers.probe import rule_key
 from app.core.actor import Actor, request_actor
@@ -41,8 +44,11 @@ from app.exception_scope import (
     unmask,
 )
 from app.models import MonitorCheck, MonitorException, MonitorObjectState
+from app.routers.agent import rerate_push_check
 from app.scheduler import add_check, remove_check
 from app.schemas import CHECK_BOUND_EFFECTS, ExceptionCondition, ExceptionInput, ExceptionOut
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -261,6 +267,29 @@ def _after_commit(db: Session, switch: _Switch | None, background_tasks: Backgro
         background_tasks.add_task(send_all_clear, switch.clear)
 
 
+def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTasks) -> None:
+    """Rates the check of a no_rating exception that came, changed or ended again at once
+    and quietly (check_engine.apply_result), so the objects it takes in or gives back and
+    the check's status follow now, not with its next run (R-1917): from its server's last
+    report, before the answer. Only push checks have objects and rules an exception names
+    (OBJECT_KINDS, probe); without a report the agent's next one rates the check."""
+    if row.effect != "no_rating" or row.check_id is None:
+        return
+    check = db.get(MonitorCheck, row.check_id)
+    if check is None or not check_runs(db, check):
+        return
+    try:
+        _, alert = rerate_push_check(db, check)
+    except Exception:
+        # The exception is stored: a checker that raises on the report must not turn the
+        # answer into an error a retry would store twice. The next report rates the check.
+        db.rollback()
+        logger.exception("Rating check '%s' again failed", check.name)
+        return
+    if alert is not None:
+        background_tasks.add_task(dispatch_alert_bg, *alert)
+
+
 @router.get(
     "/exceptions",
     response_model=list[ExceptionOut],
@@ -307,6 +336,7 @@ def create_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, switch, background_tasks)
+    _rerate(db, row, background_tasks)
     return _described(db, [row])[0]
 
 
@@ -338,6 +368,7 @@ def update_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, switch, background_tasks)
+    _rerate(db, row, background_tasks)
     return _described(db, [row])[0]
 
 
@@ -382,3 +413,4 @@ def end_exception(
     switch = _follow(db, check, ran)
     db.commit()
     _after_commit(db, switch, background_tasks)
+    _rerate(db, row, background_tasks)

@@ -109,7 +109,7 @@ def test_ok_without_values_says_so():
         ),
         ("no_credential", "warning", "No credential stored on the host for this check"),
         ("not_allowed", "unknown", "The agent refused the target"),
-        ("unsupported", "unknown", "Sensor not supported on this host"),
+        ("unsupported", "not_collected", "Sensor not supported on this host"),
         (
             "ambiguous_target",
             "unknown",

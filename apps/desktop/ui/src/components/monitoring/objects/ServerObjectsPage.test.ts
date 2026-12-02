@@ -8,11 +8,22 @@
 // stores are replaced, so the page is seen with exactly the state a load leaves behind.
 // T11: a row or a tile opens the drawer of its object, which asks for catalog rules only for a
 // module's probe check, and closing it gives the focus back to what opened it.
+// kern-monitoring-59 T6 (R-1919, R-1920): the page offers the server's new findings to adopt,
+// scans now and checks everything now.
+// kern-monitoring-59 T7 (R-1923): the head offers maintenance and a new check as the old page
+// does, shows the agent's heartbeat, and the page shows what the checks of the server cost.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { setLanguage } from '$lib/i18n';
-import type { MonitorCheck, MonitorObject, Server } from '$lib/api/types';
+import type {
+  MonitorCheck,
+  MonitorDiscovery,
+  MonitorFinding,
+  MonitorObject,
+  Server,
+} from '$lib/api/types';
 import type { Writable } from 'svelte/store';
 import {
   monitorObjects,
@@ -20,7 +31,13 @@ import {
   type MonitorObjectsState,
   type ObjectsChoice,
 } from '$lib/stores/monitorObjects';
-import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+import {
+  monitoring,
+  monitoringDiscovery,
+  monitoringFindings,
+  monitoringFindingsError,
+  monitoringServers,
+} from '$lib/stores/monitoring';
 import ServerObjectsPage from './ServerObjectsPage.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +45,17 @@ const mocks = vi.hoisted(() => ({
   deactivate: vi.fn(),
   reload: vi.fn(() => Promise.resolve()),
   history: vi.fn(() => Promise.resolve([])),
+  scan: vi.fn(() => Promise.resolve(true)),
+  checkAll: vi.fn(() => Promise.resolve(true)),
+  adopt: vi.fn(() => Promise.resolve(null)),
+  adoptAll: vi.fn(() => Promise.resolve(null)),
+  dismiss: vi.fn(() => Promise.resolve(true)),
+  openEditor: vi.fn(),
+  toggle: vi.fn(() => Promise.resolve()),
+  costs: vi.fn(),
+  heartbeat: vi.fn(),
+  maintenance: vi.fn(),
+  checkModal: vi.fn(),
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -65,8 +93,34 @@ vi.mock('$lib/stores/monitoring', async () => {
   return {
     monitoringServers: writable<Server[]>([]),
     monitoring: writable<{ checks: MonitorCheck[] }>({ checks: [] }),
+    monitoringFindings: writable<MonitorFinding[]>([]),
+    monitoringFindingsError: writable<string | null>(null),
+    monitoringDiscovery: writable<Record<string, MonitorDiscovery>>({}),
+    monitoringCatalog: writable(null),
+    requestScan: mocks.scan,
+    checkAll: mocks.checkAll,
+    adoptFinding: mocks.adopt,
+    adoptAllFindings: mocks.adoptAll,
+    dismissFinding: mocks.dismiss,
+    checkEditor: writable({ open: false, target: null, serverId: '' }),
+    openCheckEditor: mocks.openEditor,
+    toggleCheck: mocks.toggle,
+    closeCheckEditor: vi.fn(),
+    loadMonitoring: vi.fn(),
+    loadMaintenanceWindows: vi.fn(),
   };
 });
+// The old page's parts, each with its own loads: seen here only by the props they get.
+vi.mock('../card/MonCosts.svelte', () => ({ default: mocks.costs }));
+vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
+vi.mock('../MaintenanceModal.svelte', () => ({ default: mocks.maintenance }));
+vi.mock('../MonitorCheckModal.svelte', () => ({ default: mocks.checkModal }));
+
+/** The props of the last mount of a mocked part. */
+function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
+  const calls = part.mock.calls;
+  return (calls[calls.length - 1]?.[1] ?? {}) as Record<string, unknown>;
+}
 
 vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
@@ -84,6 +138,41 @@ const state = monitorObjects as unknown as Writable<MonitorObjectsState>;
 const choice = objectsChoice as unknown as Writable<ObjectsChoice>;
 const servers = monitoringServers as unknown as Writable<Server[]>;
 const checks = monitoring as unknown as Writable<{ checks: MonitorCheck[] }>;
+const findings = monitoringFindings as unknown as Writable<MonitorFinding[]>;
+const findingsError = monitoringFindingsError as unknown as Writable<string | null>;
+const discovery = monitoringDiscovery as unknown as Writable<Record<string, MonitorDiscovery>>;
+
+function finding(id: string, serverId: string): MonitorFinding {
+  return {
+    id,
+    serverId,
+    moduleId: 'nextcloud',
+    moduleName: 'Nextcloud',
+    instanceKey: 'nextcloud@/var/www',
+    kind: 'new',
+    status: 'open',
+    summary: {},
+    catalogVersion: '1',
+    firstSeen: '2026-11-30T11:00:00Z',
+    lastSeen: '2026-11-30T11:00:00Z',
+    decidedAt: null,
+    silentChecks: [],
+    droppedChecks: [],
+  };
+}
+
+function scanState(scanRequestedAt: string | null): void {
+  discovery.set({
+    s1: {
+      serverId: 's1',
+      scannedAt: '2026-11-30T11:00:00Z',
+      nextScanAt: null,
+      scanRequestedAt,
+      inventory: {},
+      credentials: [],
+    },
+  });
+}
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -152,6 +241,24 @@ beforeEach(() => {
   mocks.reload.mockClear();
   mocks.history.mockClear();
   mocks.rules.mockClear();
+  for (const m of [
+    mocks.scan,
+    mocks.checkAll,
+    mocks.adopt,
+    mocks.adoptAll,
+    mocks.dismiss,
+    mocks.openEditor,
+    mocks.toggle,
+    mocks.costs,
+    mocks.heartbeat,
+    mocks.maintenance,
+    mocks.checkModal,
+  ]) {
+    m.mockClear();
+  }
+  findings.set([]);
+  findingsError.set(null);
+  discovery.set({});
   checks.set({ checks: [] });
   servers.set([
     {
@@ -420,5 +527,150 @@ describe('ServerObjectsPage', () => {
     await screen.findByRole('dialog', { name: 'cpu' });
     loaded(OBJECTS.filter((o) => o.key !== 'cpu'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers the new findings of the server to adopt (R-1919)', async () => {
+    findings.set([finding('f1', 's1'), finding('f2', 's2')]);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    const block = screen.getByRole('region', { name: 'Neu gefunden (1)' });
+    expect(within(block).getAllByRole('listitem')).toHaveLength(1);
+    await fireEvent.click(within(block).getByRole('button', { name: 'Übernehmen' }));
+    expect(mocks.adopt).toHaveBeenCalledWith('f1');
+    await fireEvent.click(within(block).getByRole('button', { name: 'Ignorieren' }));
+    expect(mocks.dismiss).toHaveBeenCalledWith('f1');
+  });
+
+  it('says the findings cannot be loaded instead of showing nothing (R-1919)', async () => {
+    findingsError.set('HTTP 502');
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Neu gefunden (0)' });
+    expect(within(block).getByRole('status').textContent?.trim()).toBe(
+      'Funde gerade nicht abrufbar',
+    );
+
+    findings.set([finding('f1', 's1')]);
+    const stale = await screen.findByRole('region', { name: 'Neu gefunden (1)' });
+    expect(within(stale).getByRole('status').textContent?.trim()).toBe(
+      'Liste nicht aktuell: HTTP 502',
+    );
+    expect(within(stale).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('offers the findings before the server has any object (R-1919)', () => {
+    findings.set([finding('f1', 's1')]);
+    loaded([]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByRole('region', { name: 'Neu gefunden (1)' })).toBeTruthy();
+  });
+
+  it('scans now and checks everything now (R-1919, R-1920)', async () => {
+    scanState(null);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Jetzt scannen' }));
+    expect(mocks.scan).toHaveBeenCalledWith('s1');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Alles jetzt prüfen' }));
+    expect(mocks.checkAll).toHaveBeenCalledWith('s1');
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+
+    mocks.checkAll.mockResolvedValueOnce(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Alles jetzt prüfen' }));
+    await waitFor(() => expect(mocks.checkAll).toHaveBeenCalledTimes(2));
+    await tick();
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a requested scan and still lets everything be checked now', () => {
+    scanState('2026-11-30T11:59:00Z');
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    const scan = screen.getByRole('button', { name: 'Scan angefordert' }) as HTMLButtonElement;
+    expect(scan.disabled).toBe(true);
+    const all = screen.getByRole('button', { name: 'Alles jetzt prüfen' }) as HTMLButtonElement;
+    expect(all.disabled).toBe(false);
+  });
+
+  it('offers maintenance and a new check for the server, as the old page does (R-1923)', async () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(propsOf(mocks.maintenance).open).toBe(false);
+    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
+    await fireEvent.click(screen.getByRole('button', { name: 'Wartungsfenster' }));
+    await waitFor(() => expect(propsOf(mocks.maintenance).open).toBe(true));
+    await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(null, 's1');
+    expect(mocks.checkModal).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the heartbeat of the agent and what the checks of the server cost', () => {
+    checks.set({
+      checks: [
+        { id: 'hb-other', serverId: 's2', checkType: 'agent_ping' } as MonitorCheck,
+        { id: 'hb-mod', serverId: 's1', checkType: 'agent_ping', moduleId: 'm' } as MonitorCheck,
+        { id: 'hb', serverId: 's1', checkType: 'agent_ping' } as MonitorCheck,
+      ],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.heartbeat).toHaveBeenCalledTimes(1);
+    expect(propsOf(mocks.heartbeat).checkId).toBe('hb');
+    expect(propsOf(mocks.costs).serverId).toBe('s1');
+  });
+
+  it('shows no heartbeat for a server without an agent check', () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.heartbeat).not.toHaveBeenCalled();
+  });
+
+  it('lists the switched-off checks of the server and switches one on (R-1924)', async () => {
+    checks.set({
+      checks: [
+        { id: 'off', serverId: 's1', name: 'Nextcloud', checkType: 'probe', enabled: false },
+        { id: 'on', serverId: 's1', name: 'Disk', checkType: 'disk', enabled: true },
+        { id: 'off-other', serverId: 's2', name: 'Mail', checkType: 'probe', enabled: false },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    expect(within(block).getByText('Nextcloud')).toBeTruthy();
+    expect(within(block).queryByText('Disk')).toBeNull();
+    expect(within(block).queryByText('Mail')).toBeNull();
+    await fireEvent.click(within(block).getByRole('button', { name: 'Einschalten' }));
+    expect(mocks.toggle).toHaveBeenCalledWith('off');
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
+  });
+
+  it('switches a check on once, however often the button is pressed meanwhile', async () => {
+    let done: () => void = () => {};
+    mocks.toggle.mockImplementationOnce(() => new Promise<void>((r) => (done = r)));
+    checks.set({
+      checks: [{ id: 'off', serverId: 's1', name: 'Nextcloud', enabled: false }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    const button = within(block).getByRole('button', { name: 'Einschalten' });
+    await fireEvent.click(button);
+    await fireEvent.click(button);
+    expect(mocks.toggle).toHaveBeenCalledTimes(1);
+    done();
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
+  });
+
+  it('shows no switched-off block when every check of the server is on', () => {
+    checks.set({
+      checks: [{ id: 'on', serverId: 's1', name: 'Disk', enabled: true }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('region', { name: /Ausgeschaltet/ })).toBeNull();
   });
 });

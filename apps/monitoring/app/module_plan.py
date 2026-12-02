@@ -3,18 +3,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """The agent's plan (R-1223): the probes it runs, the markers its discovery looks for,
-whether it scans in this run and whether it sends the error lines of failed services."""
+whether it scans in this run, whether it runs every probe now and whether it sends the
+error lines of failed services."""
 
 from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from app.catalog.loader import Catalog, get_catalog
 from app.check_configs import ProbeConfig
+from app.checkers.probe import AGENT_RUN_S
 from app.core.time import utcnow_naive
 from app.discovery import scan_due
 from app.exception_scope import runs
@@ -23,6 +25,16 @@ from app.models import MonitorCheck, MonitorDiscovery, MonitorServiceInventory
 logger = logging.getLogger(__name__)
 
 PLAN_VERSION = 1
+
+# R-1920: how long a waiting "scan now" makes every probe due. A scan the agent holds back
+# (its load gate) or a discovery that cannot be stored leaves the request standing; without
+# the bound every run would then run every probe.
+RERUN_FOR = timedelta(seconds=3 * AGENT_RUN_S)
+
+
+def rerun_due(discovery: MonitorDiscovery | None, now: datetime) -> bool:
+    requested = discovery.scan_requested_at if discovery is not None else None
+    return requested is not None and now - requested < RERUN_FOR
 
 
 def build_plan(
@@ -33,10 +45,15 @@ def build_plan(
     now: datetime | None = None,
 ) -> dict:
     catalog = catalog or get_catalog()
+    discovery = db.get(MonitorDiscovery, server_id)
+    now = now or utcnow_naive()
     return {
         "plan_version": PLAN_VERSION,
         "catalog_version": catalog.version,
-        "scan": scan_due(db.get(MonitorDiscovery, server_id), now or utcnow_naive()),
+        "scan": scan_due(discovery, now),
+        # R-1920: while the admin's "scan now" waits, and not longer than RERUN_FOR, every
+        # probe is due whatever its interval; the report that answers the scan clears it.
+        "rerun": rerun_due(discovery, now),
         "discovery": {"markers": _markers(catalog)},
         "probes": _probes(db, server_id),
         "service_logs": _service_logs(db, server_id),

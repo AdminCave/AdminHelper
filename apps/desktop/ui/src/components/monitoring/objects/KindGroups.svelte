@@ -9,7 +9,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // its objects as dots and its problems in words, so a server fits on one screen; a big group
   // shows a bar instead of dots. Rows are drawn only once a group is open, a page at a time, so
   // a server with hundreds of containers does not draw them all on every 30 s refresh.
-  import { SvelteMap } from 'svelte/reactivity';
+  import { untrack } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import ObjectRow from './ObjectRow.svelte';
   import StatusBar from './StatusBar.svelte';
   import type { MonitorObject, MonitorObjectStatus } from '$lib/api/types';
@@ -51,11 +52,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   /** The groups the user opened, with the rows they asked to see. */
   const shown = new SvelteMap<string, number>();
+  /** The groups the user closed while every group is open. */
+  const closed = new SvelteSet<string>();
+
+  // The open state of a group comes from here, not from the element: the attribute is set
+  // again whenever the group redraws, and a constant false closed every group the user had
+  // opened with each 30 s reload (R-1918).
+  const isOpen = (kind: string) => (open ? !closed.has(kind) : shown.has(kind));
+
+  // "Alle aufklappen" and "Alle zuklappen" start over from every group open or every one closed.
+  let wasOpen = untrack(() => open);
+  $effect.pre(() => {
+    if (open === wasOpen) return;
+    wasOpen = open;
+    untrack(() => {
+      shown.clear();
+      closed.clear();
+    });
+  });
 
   function toggled(kind: string, e: Event): void {
     if ((e.currentTarget as HTMLDetailsElement).open) {
       if (!shown.has(kind)) shown.set(kind, PAGE);
-    } else shown.delete(kind);
+      closed.delete(kind);
+    } else {
+      shown.delete(kind);
+      if (open) closed.add(kind);
+    }
   }
 
   const groups = $derived(groupObjects(objects, order, (k) => kindLabel($t, k)));
@@ -81,7 +104,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       class="group"
       data-kind={g.kind}
       data-worst={worst}
-      {open}
+      open={isOpen(g.kind)}
       ontoggle={(e) => toggled(g.kind, e)}
     >
       <summary>
@@ -106,7 +129,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
         <span class="g-text">{groupText(g)}</span>
       </summary>
-      {#if open || shown.has(g.kind)}
+      {#if isOpen(g.kind)}
         {@const limit = shown.get(g.kind) ?? PAGE}
         <div class="rows">
           {#each g.objects.slice(0, limit) as o (objectId(o))}

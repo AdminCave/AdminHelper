@@ -154,7 +154,7 @@ def _net(**over):
         (_net(offline=1, offline_root=1, gateways_offline=1), "ok", "", "critical"),
         (_net(updating=2, firmware_updatable=5, pending=1), "ok", "", "ok"),
         ({}, "denied", "the UniFi Network application turns the key away", "warning"),
-        ({}, "unsupported", "unit uosserver.service does not listen on 11443", "unknown"),
+        ({}, "unsupported", "unit uosserver.service does not listen on 11443", "not_collected"),
     ],
 )
 def test_a_gateway_offline_is_critical_and_a_cause_offline_warns(values, status, error, want):

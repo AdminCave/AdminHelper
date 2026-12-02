@@ -197,7 +197,7 @@ def test_dnsmasq_rates_its_ranges(used, want):
 def test_dnsmasq_without_dhcp_is_unknown_not_red():
     # A dnsmasq that serves DNS alone: the agent answers unsupported.
     config = _unit_config("dnsmasq", "leases", "dnsmasq.service", "dnsmasq_leases")
-    assert _rate(config, {}, status="unsupported") == "unknown"
+    assert _rate(config, {}, status="unsupported") == "not_collected"
 
 
 def test_isc_dhcp_server_says_it_is_no_longer_maintained():

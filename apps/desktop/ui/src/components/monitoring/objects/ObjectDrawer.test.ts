@@ -13,11 +13,15 @@
 // arch-monitoring-neu-p2b T13 (R-1826): a rule an active exception of the check keeps out of the
 // rating is marked "ausgenommen", a resting one or one of another check marks none, the marks
 // come again when the dialog closes, and a failed request says so beside the rules.
+// kern-monitoring-59 T7 (R-1923): an admin runs, edits or deletes the object's check from the
+// drawer; a push check cannot be run, a delete asks first, and a reader gets none of it.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
+import type { Writable } from 'svelte/store';
 import type {
+  MonitorCheck,
   MonitorCheckRules,
   MonitorException,
   MonitorObject,
@@ -26,6 +30,7 @@ import type {
 } from '$lib/api/types';
 import { formatCheckTime } from '$lib/models/monitoring';
 import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
+import { monitoring } from '$lib/stores/monitoring';
 import ObjectDrawer from './ObjectDrawer.svelte';
 
 const api = vi.hoisted(() => ({
@@ -34,6 +39,12 @@ const api = vi.hoisted(() => ({
   exceptions: vi.fn(),
   objects: vi.fn(),
   reloadObjects: vi.fn(),
+  removeCheck: vi.fn(),
+  runCheck: vi.fn(),
+  openCheckEditor: vi.fn(),
+  loadMonitoring: vi.fn(),
+  confirm: vi.fn(),
+  status: vi.fn(),
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
 }));
 
@@ -45,6 +56,7 @@ vi.mock('$lib/api/monitoring', () => ({
     fetchCheckRules: api.rules,
     fetchExceptions: api.exceptions,
     fetchObjects: api.objects,
+    removeCheck: api.removeCheck,
   },
 }));
 vi.mock('$lib/stores/session', () => ({ currentSession: () => api.session }));
@@ -52,14 +64,37 @@ vi.mock('$lib/stores/session', () => ({ currentSession: () => api.session }));
 vi.mock('$lib/stores/monitoring', async () => {
   const { derived, writable } = await import('svelte/store');
   const monitoring = writable({ checks: [], servers: [] });
-  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+  return {
+    monitoring,
+    monitoringServers: derived(monitoring, (s) => s.servers),
+    runCheck: api.runCheck,
+    openCheckEditor: api.openCheckEditor,
+    loadMonitoring: api.loadMonitoring,
+  };
 });
 vi.mock('$lib/stores/monitorObjects', async () => {
   const { writable } = await import('svelte/store');
   return { monitorObjects: writable({ objects: [] }), reloadObjects: api.reloadObjects };
 });
 vi.mock('$lib/stores/notifications', () => ({ muteServer: vi.fn() }));
-vi.mock('$lib/stores/statusBar', () => ({ showStatus: vi.fn(), reportError: vi.fn() }));
+vi.mock('$lib/stores/statusBar', () => ({ showStatus: api.status, reportError: vi.fn() }));
+vi.mock('../../ui/ConfirmDialog.svelte', () => ({ confirmDialog: api.confirm }));
+
+// The mock above is a writable; the drawer only reads it.
+const store = monitoring as unknown as Writable<{ checks: MonitorCheck[]; servers: unknown[] }>;
+
+function check(over: Partial<MonitorCheck> = {}): MonitorCheck {
+  return {
+    id: 'c-temp',
+    name: 'Sensoren',
+    serverId: 's1',
+    checkType: 'ping',
+    interval: 300,
+    severity: 'warning',
+    enabled: true,
+    ...over,
+  } as MonitorCheck;
+}
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -207,6 +242,11 @@ beforeEach(() => {
   api.exceptions.mockReset();
   api.objects.mockReset();
   api.reloadObjects.mockReset();
+  for (const f of [api.removeCheck, api.runCheck, api.openCheckEditor, api.loadMonitoring])
+    f.mockReset();
+  api.confirm.mockReset();
+  api.status.mockReset();
+  store.set({ checks: [], servers: [] });
   api.history.mockResolvedValue(HISTORY);
   api.rules.mockResolvedValue(RULES);
   api.objects.mockResolvedValue([]);
@@ -643,6 +683,69 @@ describe('ObjectDrawer', () => {
     await waitFor(() => expect(open.disabled).toBe(false));
     expect(section('Ausnahme').querySelector('.callout')).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'Ausnahme ändern' })).toBeNull();
+  });
+
+  it('lets an admin run, edit and delete the check of the object (R-1923)', async () => {
+    store.set({ checks: [check()], servers: [] });
+    api.removeCheck.mockResolvedValue(undefined);
+    api.confirm.mockResolvedValue(true);
+    const { onClose } = show();
+    const actions = section('Check');
+    await fireEvent.click(within(actions).getByRole('button', { name: 'Jetzt prüfen' }));
+    expect(api.runCheck).toHaveBeenCalledWith('c-temp');
+    await fireEvent.click(within(actions).getByRole('button', { name: 'Bearbeiten' }));
+    expect(api.openCheckEditor).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'c-temp' }),
+      's1',
+    );
+    await fireEvent.click(within(actions).getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(api.confirm).toHaveBeenCalledTimes(1);
+    expect(api.removeCheck).toHaveBeenCalledWith(api.session, 'c-temp');
+    expect(api.status).toHaveBeenCalledWith('Check gelöscht');
+    expect(api.loadMonitoring).toHaveBeenCalled();
+    expect(api.reloadObjects).toHaveBeenCalled();
+  });
+
+  it('deletes nothing when the admin says no, and keeps the drawer open', async () => {
+    store.set({ checks: [check()], servers: [] });
+    api.confirm.mockResolvedValue(false);
+    const { onClose } = show();
+    await fireEvent.click(within(section('Check')).getByRole('button', { name: 'Löschen' }));
+    await waitFor(() => expect(api.confirm).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(api.removeCheck).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('cannot run a push check or a switched off one, and says why', () => {
+    store.set({ checks: [check({ checkType: 'agent_resources' })], servers: [] });
+    show();
+    const run = within(section('Check')).getByRole('button', {
+      name: 'Jetzt prüfen',
+    }) as HTMLButtonElement;
+    expect(run.disabled).toBe(true);
+    expect(run.title).not.toBe('');
+    cleanup();
+    store.set({ checks: [check({ enabled: false })], servers: [] });
+    show();
+    const off = within(section('Check')).getByRole('button', {
+      name: 'Jetzt prüfen',
+    }) as HTMLButtonElement;
+    expect(off.disabled).toBe(true);
+    expect(off.title).not.toBe(run.title);
+  });
+
+  it('offers a reader no check actions, and nobody one for a check it does not know', () => {
+    api.session.isAdmin = false;
+    store.set({ checks: [check()], servers: [] });
+    show();
+    expect(screen.queryByRole('region', { name: 'Check' })).toBeNull();
+    cleanup();
+    api.session.isAdmin = true;
+    store.set({ checks: [check({ id: 'other' })], servers: [] });
+    show();
+    expect(screen.queryByRole('region', { name: 'Check' })).toBeNull();
   });
 
   it('speaks English with the English dictionary', async () => {

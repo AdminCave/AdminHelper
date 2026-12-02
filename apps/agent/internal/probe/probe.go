@@ -29,6 +29,9 @@ type Plan struct {
 	PlanVersion    int    `json:"plan_version"`
 	CatalogVersion string `json:"catalog_version"`
 	Scan           bool   `json:"scan"`
+	// Rerun makes every probe due in this run whatever its interval (the admin's "check everything
+	// now"); a plan without it (an older monitoring service) asks for none.
+	Rerun bool `json:"rerun"`
 	// ServiceLogs asks for the error lines of failed units (systemd.failed_logs); a plan without it
 	// (an older monitoring service) asks for none.
 	ServiceLogs bool      `json:"service_logs"`

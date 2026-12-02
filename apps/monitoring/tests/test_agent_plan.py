@@ -126,6 +126,7 @@ def test_plan_of_a_new_server_is_empty_and_scans_at_once(client_db, monkeypatch)
         "plan_version": 1,
         "catalog_version": catalog.version,
         "scan": True,
+        "rerun": False,
         "discovery": {"markers": []},
         "probes": [],
         "service_logs": True,
@@ -158,11 +159,21 @@ def test_scan_flag_follows_the_schedule_and_scan_now(client_db):
         )
         db.commit()
     assert _plan(client)["scan"] is False
+    assert _plan(client)["rerun"] is False
 
     with factory() as db:
         db.get(MonitorDiscovery, "srv-1").scan_requested_at = now
         db.commit()
     assert _plan(client)["scan"] is True
+    # R-1920: the waiting "scan now" makes every probe due.
+    assert _plan(client)["rerun"] is True
+
+    # A request the agent has not answered within RERUN_FOR stops making every probe due.
+    with factory() as db:
+        db.get(MonitorDiscovery, "srv-1").scan_requested_at = now - module_plan.RERUN_FOR
+        db.commit()
+    assert _plan(client)["scan"] is True
+    assert _plan(client)["rerun"] is False
 
     with factory() as db:
         row = db.get(MonitorDiscovery, "srv-1")
@@ -170,6 +181,7 @@ def test_scan_flag_follows_the_schedule_and_scan_now(client_db):
         row.next_scan_at = now - timedelta(minutes=1)
         db.commit()
     assert _plan(client)["scan"] is True
+    assert _plan(client)["rerun"] is False
 
 
 def test_markers_come_from_the_whole_catalog_sorted(client_db, monkeypatch):

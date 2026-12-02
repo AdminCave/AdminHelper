@@ -37,7 +37,7 @@ from app.checkers.agent import (
     load_shed_since,
     record_agent_report,
 )
-from app.checkers.probe import EXCEPTED_RULES
+from app.checkers.probe import AGENT_RUN_S, EXCEPTED_RULES
 from app.core.auth import require_agent, require_internal
 from app.core.bounds import find_unstorable
 from app.core.database import get_db
@@ -141,6 +141,7 @@ def agent_report(
     record_agent_report(server_id)
     _record_liveness(db, server_id)
     _refuse_unstorable_report(server_id, report)
+    _last_reports[server_id] = (utcnow_naive(), report)
 
     _store_host_facts(db, server_id, report)
     _store_discovery(db, server_id, report)
@@ -425,6 +426,39 @@ def _report_lines(server_id: str, report: dict) -> list[str]:
     return lines
 
 
+# The last report of each server and when it came, so an exception that changes how a
+# check rates rates it again at once instead of with the agent's next report (R-1917). In
+# memory: the service runs one process (docker-entrypoint.sh), and after a restart the next
+# report fills it.
+_last_reports: dict[str, tuple[datetime, dict]] = {}
+# A report older than this is no longer what the host looks like (central/diagnose.py's
+# PARTNER_FRESH): the agent's next report rates the check instead.
+_RERATE_FRESH = timedelta(seconds=3 * AGENT_RUN_S)
+
+
+def rerate_push_check(db: Session, check: MonitorCheck) -> tuple[bool, tuple[str, str, str] | None]:
+    """Rates a push check again from its server's last report, quietly (apply_result) and
+    committed: whether it was rated, and the alert to send. Not rated without a fresh report
+    or when that report did not rate the check (its collector was throttled or shed): the
+    agent's next report rates it."""
+    stored = _last_reports.get(check.server_id) if check.server_id else None
+    if stored is None:
+        return False, None
+    received, report = stored
+    now = utcnow_naive()
+    state = db.get(MonitorState, check.id)
+    if (
+        now - received > _RERATE_FRESH
+        or state is None
+        or state.last_check is None
+        or state.last_check < received
+    ):
+        return False, None
+    _, transition, alert = _evaluate_push_check(db, check, check.server_id, report, now, quiet=True)
+    _commit_evaluation(db, [transition] if transition is not None else [])
+    return True, alert
+
+
 def _push_checks(db: Session, server_id: str) -> list[MonitorCheck]:
     return (
         db.query(MonitorCheck)
@@ -474,9 +508,11 @@ def _evaluate_push_check(
     report: dict,
     now: datetime,
     unmeasured: str | None = None,
+    quiet: bool = False,
 ) -> tuple[list[str], tuple[str, str, str, str] | None, tuple[str, str, str] | None]:
     """Result lines, the transition to log and the alert to send of one check; with
-    `unmeasured` the check is rated unknown with that message instead of by its checker.
+    `unmeasured` the check is rated unknown with that message instead of by its checker,
+    `quiet` as in apply_result.
 
     The SAVEPOINT carries the isolation over to a database error (a deadlock, an
     abort at FOR UPDATE, a failed flush): it would otherwise leave the shared
@@ -540,6 +576,7 @@ def _evaluate_push_check(
             now,
             keep_previous_details_when_absent=True,
             objects=objects,
+            quiet=quiet,
         )
 
     transition = None

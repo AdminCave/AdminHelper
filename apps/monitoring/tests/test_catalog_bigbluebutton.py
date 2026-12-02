@@ -178,7 +178,7 @@ _MEETINGS = {
         # bbb-web answers FAILED, or its port does not answer.
         ({}, "error", "getMeetings answered FAILED (checksumError)", "critical"),
         # No securitySalt on the host, or an agent without the app sensor.
-        ({}, "unsupported", "no BigBlueButton secret on this host", "unknown"),
+        ({}, "unsupported", "no BigBlueButton secret on this host", "not_collected"),
     ],
 )
 def test_the_meetings_are_shown_and_not_rated(values, status, error, want):
@@ -206,7 +206,7 @@ def _recordings(failed, newest=None):
         (_recordings(12, 86400), "ok", "", "warning"),
         ({}, "error", "status/processed: more than 500000 entries", "critical"),
         # No recording status directory: not a BigBlueButton recording server.
-        ({}, "unsupported", "no BigBlueButton recording status on this host", "unknown"),
+        ({}, "unsupported", "no BigBlueButton recording status on this host", "not_collected"),
     ],
 )
 def test_a_failed_recording_warns(values, status, error, want):

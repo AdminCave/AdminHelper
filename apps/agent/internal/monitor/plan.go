@@ -59,6 +59,7 @@ func currentPlan(ctx context.Context, cfg *config.MonitorConfig, planPath string
 	// or every such run would repeat the one this plan asked for.
 	saved := plan
 	saved.Scan = false
+	saved.Rerun = false
 	if data, err := json.Marshal(saved); err != nil {
 		logger.Warnf("saving the plan failed: %v", err)
 	} else if err := config.WriteFile(planPath, data, 0600); err != nil {
@@ -134,11 +135,11 @@ func parsePlan(data []byte) (probe.Plan, error) {
 }
 
 // runDueProbes runs those of probes that are due, their intervals stretched by factor (the probe phase's
-// self-throttle), oldest result first, in what is left of ctx. It returns the last result of every one
+// self-throttle), or with all every one of them, oldest result first, in what is left of ctx. It returns the last result of every one
 // of probes (a result of a probe no longer among them is dropped), how many ran and how many due ones
 // were postponed. A probe starts only while ctx leaves it its whole timeout, so the push keeps its
 // time; the others stay due for the next run.
-func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results, factor int, acc *probe.Access, now time.Time) (probe.Results, int, int) {
+func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results, factor int, all bool, acc *probe.Access, now time.Time) (probe.Results, int, int) {
 	next := probe.Results{}
 	for _, p := range probes {
 		if res, ok := last[p.ID]; ok {
@@ -147,7 +148,7 @@ func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results,
 	}
 	due := make([]probe.Probe, 0, len(probes))
 	for _, p := range probes {
-		if res, ok := next[p.ID]; !ok || probeDue(p, res, now, factor) {
+		if res, ok := next[p.ID]; all || !ok || probeDue(p, res, now, factor) {
 			due = append(due, p)
 		}
 	}

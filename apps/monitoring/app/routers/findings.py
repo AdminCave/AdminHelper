@@ -8,20 +8,25 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ah_common.pagination import paginate
 from app import module_sync
 from app.catalog.loader import Catalog, get_catalog
+from app.check_engine import execute_check
+from app.check_types import PUSH_ONLY_TYPES
 from app.core.auth import require_internal
 from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
+from app.exception_scope import check_runs
 from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding
+from app.module_plan import RERUN_FOR, rerun_due
 from app.schemas import AdoptAllOut, AdoptOut, CatalogOut, DiscoveryOut, FindingOut
 
 router = APIRouter()
@@ -136,8 +141,55 @@ def get_discovery(server_id: str, db: Session = Depends(get_db)):
     dependencies=[Depends(require_internal)],
 )
 def request_scan(server_id: str, db: Session = Depends(get_db)):
-    """Scan now: the agent's next plan asks for a discovery. Pressing it again while
-    it is pending changes nothing."""
+    """Scan now: the agent's next plan asks for a discovery and runs every probe. Pressing
+    it again while it is pending changes nothing."""
+    return _discovery_out(server_id, _request_scan(db, server_id))
+
+
+@router.post(
+    "/discovery/{server_id}/check-all",
+    response_model=DiscoveryOut,
+    dependencies=[Depends(require_internal)],
+)
+def check_all(server_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    """Check everything now (R-1920): scan now, and every running check the monitoring
+    service runs itself runs after the answer, one after the other. The agent's checks
+    follow with its next report, which scans and runs every probe. Pressing it again within
+    RERUN_FOR of the last press changes nothing."""
+    now = utcnow_naive()
+    last = _check_all_at.get(server_id)
+    if last is not None and timedelta(0) <= now - last < RERUN_FOR:
+        return _discovery_out(server_id, db.get(MonitorDiscovery, server_id))
+    _check_all_at[server_id] = now
+    row = db.get(MonitorDiscovery, server_id)
+    if row is not None and row.scan_requested_at is not None and not rerun_due(row, now):
+        # A request older than RERUN_FOR: it starts afresh, so the agent reruns again.
+        row.scan_requested_at = None
+        db.commit()
+    row = _request_scan(db, server_id)
+    checks = (
+        db.query(MonitorCheck)
+        .filter(MonitorCheck.server_id == server_id)
+        .order_by(MonitorCheck.id)
+        .all()
+    )
+    for check in checks:
+        if check.check_type not in PUSH_ONLY_TYPES and check_runs(db, check):
+            background_tasks.add_task(execute_check, check.id)
+    out = _discovery_out(server_id, row)
+    # The background runs come after the answer but before the request's session closes:
+    # end its transaction now, or it holds a pool connection through every run (R-0615).
+    db.rollback()
+    return out
+
+
+# When "check everything now" last queued the central checks of a server: its own lock, as
+# a plain "scan now" sets scan_requested_at too. In memory: the service is one process, and
+# after a restart a press simply runs again.
+_check_all_at: dict[str, datetime] = {}
+
+
+def _request_scan(db: Session, server_id: str) -> MonitorDiscovery:
     now = utcnow_naive()
     row = db.get(MonitorDiscovery, server_id)
     if row is None:
@@ -150,7 +202,7 @@ def request_scan(server_id: str, db: Session = Depends(get_db)):
     if row.scan_requested_at is None:
         row.scan_requested_at = now
         db.commit()
-    return _discovery_out(server_id, row)
+    return row
 
 
 @router.get(

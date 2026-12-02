@@ -6,8 +6,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
-  // service knows of it, read only; an admin opens the exception dialog from here (R-1885),
-  // editing rules comes with P2d.
+  // service knows of it, read only; an admin opens the exception dialog from here (R-1885) and
+  // runs, edits or deletes the object's check (R-1923); editing rules comes with P2d.
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Skeleton from '../../ui/Skeleton.svelte';
   import Meter from './Meter.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
+  import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
     MonitorCheckRule,
@@ -33,7 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
-  import { formatCheckTime } from '$lib/models/monitoring';
+  import { canRunManually, formatCheckTime, isPushOnlyCheck } from '$lib/models/monitoring';
   import {
     STATUS_ORDER,
     attributeLabel,
@@ -51,6 +52,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     thresholdText,
   } from '$lib/models/monitorObjects';
   import { reloadObjects } from '$lib/stores/monitorObjects';
+  import { loadMonitoring, monitoring, openCheckEditor, runCheck } from '$lib/stores/monitoring';
+  import { reportError, showStatus } from '$lib/stores/statusBar';
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
@@ -245,6 +248,38 @@ SPDX-License-Identifier: GPL-3.0-or-later
       }
     } finally {
       opening = false;
+    }
+  }
+
+  // The object's check, as the overview loaded it: without it there is nothing to act on.
+  const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
+  const runnable = $derived(!!check && canRunManually(check));
+  const runBlocked = $derived(
+    check && isPushOnlyCheck(check.checkType)
+      ? $t('monitoring.check.runPushOnly')
+      : $t('monitoring.check.runDisabled'),
+  );
+  let deleting = $state(false);
+
+  async function deleteCheck(): Promise<void> {
+    const session = currentSession();
+    const id = check?.id;
+    if (!session || !id) return;
+    const ok = await confirmDialog($t('monitoring.checkEdit.deleteConfirm'), {
+      confirmLabel: $t('action.delete'),
+    });
+    if (!ok) return;
+    deleting = true;
+    try {
+      await monitoringApi.removeCheck(session, id);
+      showStatus($t('monitoring.checkEdit.deleted'));
+      void loadMonitoring();
+      void reloadObjects();
+      onClose();
+    } catch (err) {
+      reportError(errMsg(err));
+    } finally {
+      deleting = false;
     }
   }
 
@@ -474,6 +509,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/if}
   </section>
 
+  {#if admin && check}
+    <section class="check" aria-labelledby="{uid}-check">
+      <h3 id="{uid}-check">{$t('monitoring.objects.drawer.checkActions')}</h3>
+      <div class="check-actions">
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={!runnable}
+          title={runnable ? undefined : runBlocked}
+          onclick={() => void runCheck(check.id)}>{$t('monitoring.check.runNow')}</Button
+        >
+        <Button
+          size="sm"
+          variant="secondary"
+          onclick={() => openCheckEditor(check, check.serverId ?? object.serverId ?? '')}
+          >{$t('action.edit')}</Button
+        >
+        <Button size="sm" variant="danger" loading={deleting} onclick={() => void deleteCheck()}
+          >{$t('action.delete')}</Button
+        >
+      </div>
+    </section>
+  {/if}
+
   <section class="raw" aria-labelledby="{uid}-raw">
     <h3 id="{uid}-raw">{$t('monitoring.objects.drawer.raw')}</h3>
     <MetaList
@@ -560,6 +619,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .identity {
     font-size: var(--text-sm);
+  }
+  .check-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
   }
   .reason {
     color: var(--text);
