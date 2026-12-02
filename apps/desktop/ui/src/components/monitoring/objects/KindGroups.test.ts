@@ -8,11 +8,15 @@
 // page of 60 at a time, and that a row hands its key to the page.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { tick, type ComponentProps } from 'svelte';
+import { SvelteMap } from 'svelte/reactivity';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import type { MonitorObject } from '$lib/api/types';
-import { objectId } from '$lib/models/monitorObjects';
+import { objectId, type ObjectOrder } from '$lib/models/monitorObjects';
 import KindGroups from './KindGroups.svelte';
+
+type Props = ComponentProps<typeof KindGroups>;
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -191,6 +195,65 @@ describe('KindGroups', () => {
     await fireEvent.click(more() as HTMLButtonElement);
     expect(g.querySelectorAll('.row')).toHaveLength(130);
     expect(g.querySelector('.page')).toBeNull();
+  });
+
+  // The page hands new objects every 30 s and leaves the other props alone; rerender() would
+  // swap them all, so the props here are getters on signals of their own.
+  function live(over: Partial<Props> = {}) {
+    const p = new SvelteMap<string, unknown>(
+      Object.entries({ objects: SERVER, now: NOW, order: 'state', open: false, ...over }),
+    );
+    const props = {
+      get objects() {
+        return p.get('objects') as MonitorObject[];
+      },
+      get now() {
+        return p.get('now') as Date;
+      },
+      get order() {
+        return p.get('order') as ObjectOrder;
+      },
+      get open() {
+        return p.get('open') as boolean;
+      },
+    };
+    return { props, set: (k: keyof Props, v: unknown) => p.set(k, v) };
+  }
+
+  it('keeps an opened group open when the objects of the server reload (R-1918)', async () => {
+    const { props, set } = live();
+    const { container } = render(KindGroups, props);
+    await openGroup(group(container, 'service'));
+    set(
+      'objects',
+      SERVER.map((o) => (o.key === 'service:sshd' ? { ...o, status: 'critical' } : { ...o })),
+    );
+    set('now', new Date(NOW.getTime() + 30_000));
+    await tick();
+    const service = group(container, 'service');
+    expect(service.open).toBe(true);
+    expect(service.dataset.worst).toBe('critical');
+    expect(service.querySelectorAll('.row')).toHaveLength(2);
+    expect(group(container, 'mount').open).toBe(false);
+  });
+
+  it('keeps a group the user closed closed while every group is open (R-1918)', async () => {
+    const { props, set } = live({ open: true });
+    const { container } = render(KindGroups, props);
+    const mount = group(container, 'mount');
+    await fireEvent.click(mount.querySelector('summary') as HTMLElement);
+    await waitFor(() => expect(mount.querySelector('.rows')).toBeNull());
+    set(
+      'objects',
+      SERVER.map((o) => ({ ...o })),
+    );
+    await tick();
+    expect(group(container, 'mount').open).toBe(false);
+    expect(group(container, 'service').open).toBe(true);
+    set('open', false);
+    await waitFor(() => expect(groups(container).some((g) => g.open)).toBe(false));
+    set('open', true);
+    await waitFor(() => expect(groups(container).every((g) => g.open)).toBe(true));
   });
 
   it('opens every group on request', () => {

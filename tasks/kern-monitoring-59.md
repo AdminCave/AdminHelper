@@ -38,8 +38,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: → T9
 Abhängt von: T3
 
-### T5 — Objektgruppen bleiben beim Auto-Refresh offen (R-1918)  [ ]
+### T5 — Objektgruppen bleiben beim Auto-Refresh offen (R-1918)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/KindGroups.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @9fda0cdb4 2026-12-02T12:36:36+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T5.verdict.json)
 Beweis: Kevin 2026-12-02, „alle 30sek klappt alles zu“
 Änderung: Der Offen-Zustand je Gruppe lebt über einen Reload derselben Seite hinweg; nur ein Server-Wechsel setzt ihn zurück. Test erst rot: Gruppe öffnen, Store mit neuen Objekten desselben Servers laden → Gruppe bleibt offen.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects
