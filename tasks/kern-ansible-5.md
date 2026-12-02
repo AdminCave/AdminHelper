@@ -53,8 +53,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/ansible.html, docs/en/admin/ansible.html, changelog.d/kern-ansible-5.md
 Task-Review: am Ende
 
-### T5 — Funde der Abschlussprüfung: Windows-Test, Lauf ohne ssh-agent (R-1928)  [ ]
+### T5 — Funde der Abschlussprüfung: Windows-Test, Lauf ohne ssh-agent (R-1928)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @b0a331533 2026-12-02T15:04:54+01:00
+Review: approve (.ah-out/review/kern-ansible-5/T5.verdict.json)
 Änderung: Der Test zu `under_agent` läuft nur unter unix (unter Windows trennt `Path::join` mit `\`, `run_agent` ist
 dort ohnehin `None`). Tests für den Lauf ohne `ssh-agent`: das native Skript mit einem PATH ohne ssh-agent startet
 ansible-playbook mit dem geerbten Agent; `pty_spawn_with` (Naht für das gefundene ssh-agent) startet ohne ssh-agent

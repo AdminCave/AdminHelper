@@ -784,11 +784,31 @@ fn pty_spawn(
     switches: RunSwitches,
     agent: Option<&RunAgent>,
 ) -> Spawn {
+    let ssh_agent = agent.and_then(|_| which("ssh-agent"));
+    pty_spawn_with(
+        program,
+        inventory_path,
+        playbook_path,
+        switches,
+        agent,
+        ssh_agent,
+    )
+}
+
+/// [`pty_spawn`] with the ssh-agent found on PATH, `None` without one.
+fn pty_spawn_with(
+    program: PathBuf,
+    inventory_path: &str,
+    playbook_path: &str,
+    switches: RunSwitches,
+    agent: Option<&RunAgent>,
+    ssh_agent: Option<PathBuf>,
+) -> Spawn {
     let args = playbook_args(inventory_path, playbook_path, switches);
     let mut env = vec![("TERM".to_string(), "xterm-256color".to_string())];
     let run_dir = Path::new(inventory_path).parent().and_then(Path::to_str);
     let command = || std::iter::once(program.to_string_lossy().into_owned()).chain(args.clone());
-    let started = match (agent, which("ssh-agent"), run_dir) {
+    let started = match (agent, ssh_agent, run_dir) {
         (Some(agent), Some(ssh_agent), Some(dir)) => {
             under_agent(dir, agent, command().collect()).map(|args| (ssh_agent, args))
         }
@@ -930,9 +950,9 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, jump_chain, launch_ansible_in_pty,
-        launch_ansible_with, playbook_args, proxy_command, pty_spawn, run, run_agent, run_in,
-        ssh_config_jump, write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunAgent,
-        RunSwitches,
+        launch_ansible_with, playbook_args, proxy_command, pty_spawn, pty_spawn_with, run,
+        run_agent, run_in, ssh_config_jump, write_playbook_temp, AnsibleTarget, JumpLookup,
+        Playbook, RunAgent, RunSwitches,
     };
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
@@ -2884,6 +2904,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn under_agent_passes_keys_after_double_dash_and_skips_a_socket_too_long() {
         let agent = RunAgent {
@@ -3015,5 +3036,85 @@ mod tests {
             !pid.is_empty() && !alive(pid),
             "agent {pid} outlived the closed run"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linux_run_without_ssh_agent_runs_ansible_as_before() {
+        // PATH holds the stub and what the script needs besides it, but no ssh-agent: the run
+        // starts ansible-playbook directly, with the agent it inherited.
+        use std::os::unix::fs::symlink;
+        let (_key_dir, key, _) = test_key();
+        let record = scratch("no-agent");
+        let stub = stub_ansible_playbook("no-agent-pb", &agent_recorder(&record.0), "exit 0");
+        let tools = scratch("no-agent-tools");
+        for tool in ["rm", "mv"] {
+            symlink(crate::terminal::which(tool).unwrap(), tools.0.join(tool)).unwrap();
+        }
+        let bash = crate::terminal::which("bash").unwrap();
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "no_agent.yml", "- hosts: all\n").unwrap();
+        let agent = RunAgent {
+            keys: vec![key],
+            defaults: false,
+        };
+
+        let path = std::env::join_paths([&stub.0, &tools.0]).unwrap();
+        let status = std::process::Command::new(bash)
+            .arg("-c")
+            .arg(super::linux_run_script(
+                &inventory,
+                &playbook,
+                RunSwitches::default(),
+                Some(&agent),
+            ))
+            .env("PATH", path)
+            .env("SSH_AUTH_SOCK", "/run/user/0/outer-agent.sock")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        let _ = status;
+
+        assert!(stub.0.join("args").exists(), "ansible-playbook did not run");
+        let sock = fs::read_to_string(record.0.join("sock")).unwrap();
+        assert_eq!(sock.trim(), "/run/user/0/outer-agent.sock");
+        assert!(!dir.0.exists(), "{:?} left after the run", dir.0);
+    }
+
+    #[test]
+    fn a_pty_run_without_ssh_agent_starts_ansible_itself() {
+        let agent = RunAgent {
+            keys: vec!["/k/id".to_string()],
+            defaults: false,
+        };
+        let program = PathBuf::from("/usr/bin/ansible-playbook");
+        let spawn = pty_spawn_with(
+            program.clone(),
+            "/r/inventory.json",
+            "/r/site.yml",
+            RunSwitches::default(),
+            Some(&agent),
+            None,
+        );
+        assert_eq!(spawn.program, program);
+        assert_eq!(
+            spawn.args,
+            playbook_args("/r/inventory.json", "/r/site.yml", RunSwitches::default())
+        );
+        assert!(spawn.env.iter().all(|(key, _)| key != "AH_OUTER_SOCK"));
+
+        let with = pty_spawn_with(
+            program,
+            "/r/inventory.json",
+            "/r/site.yml",
+            RunSwitches::default(),
+            Some(&agent),
+            Some(PathBuf::from("/usr/bin/ssh-agent")),
+        );
+        assert_eq!(with.program, PathBuf::from("/usr/bin/ssh-agent"));
+        assert!(with.env.iter().any(|(key, _)| key == "AH_OUTER_SOCK"));
     }
 }
