@@ -28,8 +28,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/ansible
 Doku: → T4
 Abhängt von: T1
 
-### T3 — Kurzlebiger ssh-agent je Lauf unter Linux (R-1928)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs
+### T3 — Kurzlebiger ssh-agent je Lauf unter Linux (R-1928)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/commands.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @d2025e5a1 2026-12-02T14:35:41+01:00
+Review: approve (.ah-out/review/kern-ansible-5/T3.verdict.json)
 Änderung: Unter Linux startet ein Lauf, dessen Ziele per Schlüssel anmelden (nicht nur Passwort), vor
 `ansible-playbook` einen eigenen `ssh-agent` mit Socket im Run-Verzeichnis (0700), lädt einmal per `ssh-add` die
 Schlüssel der Verbindungen (`key_path`, ohne einen: die Standard-Schlüssel), setzt `SSH_AUTH_SOCK` nur für diesen Lauf
@@ -42,7 +44,7 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible::
 Doku: → T4
 
 ### T4 — Doku und Changelog (R-1927, R-1928)  [ ]
-Komponente: scripts · Dateien: docs/admin/ansible.html, docs/en/admin/ansible.html, changelog.d/kern-ansible-5.md
+Komponente: scripts · Dateien: docs/admin/ansible.html, docs/en/admin/ansible.html, changelog.d/kern-ansible-5.md, docs/features/kern-ansible-5.md
 Änderung: Ausführen-Abschnitt: eigene Konsole für Ansible und Auswahl je Lauf; SSH-Erreichbarkeit: Passphrase einmal
 je Lauf über einen eigenen Agent unter Linux, Windows wie bisher. Changelog `### Added`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test

@@ -635,6 +635,89 @@ pub fn asks_password(targets: &[AnsibleTarget]) -> bool {
     })
 }
 
+/// The keys a run loads into an agent of its own (R-1928), so ssh asks for a passphrase once per
+/// run instead of once per host: the key files of its connections, and the default keys of ssh
+/// (`defaults`) when a target logs in by key without naming one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RunAgent {
+    pub keys: Vec<String>,
+    pub defaults: bool,
+}
+
+/// The agent of a run (R-1928), unless every target logs in with a password. Not on Windows:
+/// there the OpenSSH agent is a service of the whole system, and a run keeps the user's
+/// (Kevin 2026-12-02).
+pub fn run_agent(targets: &[AnsibleTarget]) -> Option<RunAgent> {
+    if cfg!(windows) {
+        return None;
+    }
+    let mut agent = RunAgent::default();
+    for target in targets {
+        match &target.connection {
+            Some(connection) if logs_in_with_password(connection) => {}
+            Some(connection) => match connection
+                .key_path
+                .as_deref()
+                .map(str::trim)
+                .filter(|key| !key.is_empty())
+            {
+                Some(key) if !agent.keys.iter().any(|known| known == key) => {
+                    agent.keys.push(key.to_string());
+                }
+                Some(_) => {}
+                None => agent.defaults = true,
+            },
+            None => agent.defaults = true,
+        }
+    }
+    (agent.defaults || !agent.keys.is_empty()).then_some(agent)
+}
+
+/// A key path as a shell word: `~/` stays the home directory, as ssh reads it.
+fn key_word(key: &str) -> String {
+    match key.strip_prefix("~/") {
+        Some(rest) => format!("\"$HOME\"/{}", shell_escape(rest)),
+        None => shell_escape(key),
+    }
+}
+
+/// The longest socket path ssh-agent can bind (`sun_path` holds 108 bytes on Linux).
+const MAX_AGENT_SOCKET: usize = 100;
+
+/// The argv after `ssh_agent` that runs `command` under an agent of its own (R-1928): ssh-agent,
+/// its socket in `run_dir` (mode 0700), runs `sh`, which loads the keys once and then becomes
+/// `command` (`exec`). So the pid a terminal signals stays the one of ansible-playbook, and the
+/// agent ends by itself once that is gone. `--` keeps a key path from being read as an option of
+/// ssh-add. Where no key got loaded (a passphrase left unanswered, keys only in the agent of the
+/// session), the run goes back to the agent it inherited, which the caller passes as
+/// `AH_OUTER_SOCK`. `None` when the socket path is too long to bind: the run goes as before.
+fn under_agent(run_dir: &str, agent: &RunAgent, command: Vec<String>) -> Option<Vec<String>> {
+    let socket = Path::new(run_dir).join("agent.sock");
+    let socket = socket.to_str()?;
+    if socket.len() > MAX_AGENT_SOCKET {
+        return None;
+    }
+    let mut script = String::new();
+    if !agent.keys.is_empty() {
+        let keys: Vec<String> = agent.keys.iter().map(|key| key_word(key)).collect();
+        script.push_str(&format!("ssh-add -- {}; ", keys.join(" ")));
+    }
+    if agent.defaults {
+        script.push_str("ssh-add; ");
+    }
+    script.push_str(
+        "ssh-add -l >/dev/null 2>&1 || if [ -n \"${AH_OUTER_SOCK-}\" ]; \
+         then SSH_AUTH_SOCK=\"$AH_OUTER_SOCK\"; else unset SSH_AUTH_SOCK; fi; exec \"$@\"",
+    );
+    let head = ["-a", socket, "sh", "-c", &script, "sh"];
+    Some(
+        head.iter()
+            .map(|word| word.to_string())
+            .chain(command)
+            .collect(),
+    )
+}
+
 /// The arguments of `ansible-playbook` for a run: the switches come after the files, so the files
 /// keep their places for both ways of starting it, and `--check` comes last.
 pub fn playbook_args(
@@ -661,9 +744,10 @@ pub fn launch_ansible(
     inventory_path: &str,
     playbook_path: &str,
     switches: RunSwitches,
+    agent: Option<RunAgent>,
 ) -> Result<(), AppError> {
     launch_ansible_with(inventory_path, playbook_path, |inventory, playbook| {
-        start_in_terminal(inventory, playbook, switches)
+        start_in_terminal(inventory, playbook, switches, agent.as_ref())
     })
 }
 
@@ -674,26 +758,54 @@ pub fn launch_ansible_in_pty<T>(
     inventory_path: &str,
     playbook_path: &str,
     switches: RunSwitches,
+    agent: Option<RunAgent>,
     open: impl FnOnce(Spawn) -> Result<T, AppError>,
 ) -> Result<T, AppError> {
     launch_ansible_with(inventory_path, playbook_path, |inventory, playbook| {
         let program = which("ansible-playbook").ok_or_else(not_installed)?;
-        open(pty_spawn(program, inventory, playbook, switches))
+        open(pty_spawn(
+            program,
+            inventory,
+            playbook,
+            switches,
+            agent.as_ref(),
+        ))
     })
 }
 
 /// The session of a run in the embedded terminal: `program` on the two files, the run
-/// directory (the one the inventory lies in) to remove at the end.
+/// directory (the one the inventory lies in) to remove at the end. With an `agent` and an
+/// ssh-agent, ssh-agent starts the run under an agent of its own ([`under_agent`], R-1928);
+/// the session's program then becomes ansible-playbook all the same, so closing the tab ends it.
 fn pty_spawn(
     program: PathBuf,
     inventory_path: &str,
     playbook_path: &str,
     switches: RunSwitches,
+    agent: Option<&RunAgent>,
 ) -> Spawn {
+    let args = playbook_args(inventory_path, playbook_path, switches);
+    let mut env = vec![("TERM".to_string(), "xterm-256color".to_string())];
+    let run_dir = Path::new(inventory_path).parent().and_then(Path::to_str);
+    let command = || std::iter::once(program.to_string_lossy().into_owned()).chain(args.clone());
+    let started = match (agent, which("ssh-agent"), run_dir) {
+        (Some(agent), Some(ssh_agent), Some(dir)) => {
+            under_agent(dir, agent, command().collect()).map(|args| (ssh_agent, args))
+        }
+        _ => None,
+    };
+    let (program, args) = match started {
+        Some(started) => {
+            let outer = std::env::var("SSH_AUTH_SOCK").unwrap_or_default();
+            env.push(("AH_OUTER_SOCK".to_string(), outer));
+            started
+        }
+        None => (program, args),
+    };
     Spawn {
         program,
-        args: playbook_args(inventory_path, playbook_path, switches),
-        env: vec![("TERM".to_string(), "xterm-256color".to_string())],
+        args,
+        env,
         cwd: None,
         cleanup: Path::new(inventory_path).parent().map(Path::to_path_buf),
         broadcast: false,
@@ -746,6 +858,7 @@ fn start_in_terminal(
     inventory_path: &str,
     playbook_path: &str,
     switches: RunSwitches,
+    agent: Option<&RunAgent>,
 ) -> Result<(), AppError> {
     if which("ansible-playbook").is_none() {
         return Err(not_installed());
@@ -759,7 +872,7 @@ fn start_in_terminal(
     } else {
         let bash_args = vec![
             "-c".to_string(),
-            linux_run_script(inventory_path, playbook_path, switches),
+            linux_run_script(inventory_path, playbook_path, switches, agent),
         ];
         open_linux_terminal("bash", &bash_args)
     }
@@ -772,23 +885,42 @@ fn start_in_terminal(
 /// a trap only after the foreground ansible-playbook has ended. INT stays untrapped: bash runs an
 /// INT trap even when ansible-playbook caught Ctrl-C itself, so `exit` there would close the
 /// terminal over its output, and on SIGINT bash waits for ansible-playbook anyway and, if that
-/// died of it, runs the EXIT trap (the Ctrl-C test pins both).
-fn linux_run_script(inventory_path: &str, playbook_path: &str, switches: RunSwitches) -> String {
-    let run_dir = shell_escape(
-        Path::new(inventory_path)
-            .parent()
-            .and_then(Path::to_str)
-            .unwrap_or_default(),
-    );
-    let args: Vec<String> = playbook_args(inventory_path, playbook_path, switches)
-        .iter()
-        .map(|arg| shell_escape(arg))
+/// died of it, runs the EXIT trap (the Ctrl-C test pins both). With an `agent` and an ssh-agent,
+/// ansible-playbook runs under an agent of its own ([`under_agent`], R-1928).
+fn linux_run_script(
+    inventory_path: &str,
+    playbook_path: &str,
+    switches: RunSwitches,
+    agent: Option<&RunAgent>,
+) -> String {
+    let dir = Path::new(inventory_path)
+        .parent()
+        .and_then(Path::to_str)
+        .unwrap_or_default();
+    let run_dir = shell_escape(dir);
+    let words = |words: &[String]| -> String {
+        words
+            .iter()
+            .map(|word| shell_escape(word))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let command: Vec<String> = std::iter::once("ansible-playbook".to_string())
+        .chain(playbook_args(inventory_path, playbook_path, switches))
         .collect();
-    let args = args.join(" ");
+    let plain = words(&command);
+    let run = match agent.and_then(|agent| under_agent(dir, agent, command)) {
+        Some(args) => format!(
+            "if command -v ssh-agent >/dev/null 2>&1; then \
+             AH_OUTER_SOCK=\"${{SSH_AUTH_SOCK-}}\" ssh-agent {}; else {plain}; fi",
+            words(&args)
+        ),
+        None => plain,
+    };
     format!(
         "ah_cleanup() {{ rm -rf -- {run_dir}; }}; \
          trap ah_cleanup EXIT; trap exit HUP TERM; \
-         ansible-playbook {args}; ah_cleanup; \
+         {run}; ah_cleanup; \
          echo ''; echo 'Ansible beendet. Druecke Enter zum Schliessen.'; read"
     )
 }
@@ -798,8 +930,9 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, jump_chain, launch_ansible_in_pty,
-        launch_ansible_with, playbook_args, proxy_command, pty_spawn, run, run_in, ssh_config_jump,
-        write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunSwitches,
+        launch_ansible_with, playbook_args, proxy_command, pty_spawn, run, run_agent, run_in,
+        ssh_config_jump, write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunAgent,
+        RunSwitches,
     };
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
@@ -1234,6 +1367,18 @@ mod tests {
         playbook: &str,
         switches: RunSwitches,
     ) -> std::process::Command {
+        run_script_command_with(stub_dir, inventory, playbook, switches, None)
+    }
+
+    /// [`run_script_command`] for a run with `agent` (R-1928).
+    #[cfg(unix)]
+    fn run_script_command_with(
+        stub_dir: &Path,
+        inventory: &str,
+        playbook: &str,
+        switches: RunSwitches,
+        agent: Option<&RunAgent>,
+    ) -> std::process::Command {
         use std::process::Stdio;
         let mut dirs = vec![stub_dir.to_path_buf()];
         dirs.extend(std::env::split_paths(
@@ -1242,7 +1387,9 @@ mod tests {
         let mut command = std::process::Command::new("bash");
         command
             .arg("-c")
-            .arg(super::linux_run_script(inventory, playbook, switches))
+            .arg(super::linux_run_script(
+                inventory, playbook, switches, agent,
+            ))
             .env("PATH", std::env::join_paths(dirs).unwrap())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -1447,7 +1594,7 @@ mod tests {
 
         // Without ansible-playbook on PATH it fails before `open`; both must leave nothing.
         let result: Result<u64, AppError> =
-            launch_ansible_in_pty(&inventory, &playbook, RunSwitches::default(), |_| {
+            launch_ansible_in_pty(&inventory, &playbook, RunSwitches::default(), None, |_| {
                 Err(AppError::Connection(
                     "the session did not start".to_string(),
                 ))
@@ -1478,7 +1625,7 @@ mod tests {
                 check: true,
                 ask_pass: true,
             };
-            let spawn = pty_spawn(stub.0.join("ansible-playbook"), inv, pb, switches);
+            let spawn = pty_spawn(stub.0.join("ansible-playbook"), inv, pb, switches, None);
             assert!(!spawn.broadcast, "a run takes no broadcast");
             registry.open(spawn, 80, 24, "main", move |out| tx.send(out).is_ok())
         })
@@ -2499,6 +2646,374 @@ mod tests {
                 .file_type()
                 .is_symlink(),
             "link must now be a fresh regular file, not a symlink"
+        );
+    }
+
+    // ── R-1928: an agent of its own per run ──
+
+    fn key_target(key: Option<&str>) -> AnsibleTarget {
+        let mut connection = ssh_connection("192.0.2.7", None, serde_json::json!({}));
+        connection.key_path = key.map(str::to_string);
+        reached("k", &[], connection)
+    }
+
+    #[test]
+    fn run_agent_loads_the_keys_of_the_run_once_and_skips_password_only_runs() {
+        if cfg!(windows) {
+            assert_eq!(run_agent(&[key_target(Some("/k/a"))]), None);
+            return;
+        }
+        assert_eq!(run_agent(&[password_target()]), None);
+        assert_eq!(run_agent(&[]), None);
+        assert_eq!(
+            run_agent(&[
+                key_target(Some("/k/a")),
+                key_target(Some(" /k/a ")),
+                key_target(Some("~/.ssh/b")),
+                password_target(),
+            ]),
+            Some(RunAgent {
+                keys: vec!["/k/a".to_string(), "~/.ssh/b".to_string()],
+                defaults: false,
+            })
+        );
+        // A key login without a key file, or a target without a connection: ssh's own keys.
+        for target in [
+            key_target(None),
+            key_target(Some("  ")),
+            one_target().remove(0),
+        ] {
+            assert_eq!(
+                run_agent(&[target, key_target(Some("/k/a"))]),
+                Some(RunAgent {
+                    keys: vec!["/k/a".to_string()],
+                    defaults: true,
+                })
+            );
+        }
+    }
+
+    /// A key without a passphrase in a new scratch directory, and its fingerprint.
+    #[cfg(unix)]
+    fn test_key() -> (Removed, String, String) {
+        let dir = scratch("key");
+        let key = dir.0.join("id_test");
+        let made = std::process::Command::new("ssh-keygen")
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "ah-test", "-f"])
+            .arg(&key)
+            .status()
+            .expect("ssh-keygen runs");
+        assert!(made.success());
+        let listed = std::process::Command::new("ssh-keygen")
+            .arg("-lf")
+            .arg(key.with_extension("pub"))
+            .output()
+            .unwrap();
+        let fingerprint = String::from_utf8_lossy(&listed.stdout)
+            .split_whitespace()
+            .nth(1)
+            .unwrap()
+            .to_string();
+        let key = key.to_str().unwrap().to_string();
+        (dir, key, fingerprint)
+    }
+
+    /// What the stub `ansible-playbook` records of the agent it runs under: socket, pid and the
+    /// keys `ssh-add -l` lists, each in a file of `dir`.
+    #[cfg(unix)]
+    fn agent_recorder(dir: &Path) -> String {
+        let at = |name: &str| shell_escape(dir.join(name).to_str().unwrap());
+        format!(
+            "printf '%s\\n' \"${{SSH_AUTH_SOCK-}}\" > {sock}; \
+             printf '%s\\n' \"${{SSH_AGENT_PID-}}\" > {pid}; ssh-add -l > {keys} 2>&1",
+            sock = at("sock"),
+            pid = at("pid"),
+            keys = at("keys"),
+        )
+    }
+
+    #[cfg(unix)]
+    fn alive(pid: &str) -> bool {
+        std::process::Command::new("kill")
+            .args(["-0", pid])
+            .stderr(std::process::Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    }
+
+    /// The agent recorded in `stub`: it served the run from a socket in `run_dir` with `fingerprint`
+    /// loaded, and is gone with the run.
+    #[cfg(unix)]
+    fn assert_run_agent(stub: &Path, run_dir: &Path, fingerprint: &str) {
+        let read = |name: &str| fs::read_to_string(stub.join(name)).unwrap_or_default();
+        let sock = read("sock");
+        assert_eq!(
+            sock.trim(),
+            run_dir.join("agent.sock").to_str().unwrap(),
+            "the run's agent listens in its run directory"
+        );
+        assert!(read("keys").contains(fingerprint), "keys: {}", read("keys"));
+        let pid = read("pid");
+        let pid = pid.trim();
+        assert!(!pid.is_empty(), "no agent pid");
+        // The agent ends with the run; give the kill its moment, at most 30 s.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while alive(pid) && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        assert!(!alive(pid), "agent {pid} outlived the run");
+        assert!(!run_dir.exists(), "{run_dir:?} left after the run");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_run_script_runs_ansible_under_an_agent_of_its_own_and_ends_it() {
+        let (_key_dir, key, fingerprint) = test_key();
+        let stub = scratch("agent-native");
+        let recorder = agent_recorder(&stub.0);
+        let stub = {
+            let made = stub_ansible_playbook("agent-native-pb", &recorder, "exit 0");
+            // The recorder writes into the first scratch dir; keep both alive.
+            (stub, made)
+        };
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "agent.yml", "- hosts: all\n").unwrap();
+        let agent = RunAgent {
+            keys: vec![key],
+            defaults: false,
+        };
+
+        let status = run_script_command_with(
+            &stub.1 .0,
+            &inventory,
+            &playbook,
+            RunSwitches::default(),
+            Some(&agent),
+        )
+        .env_remove("SSH_AUTH_SOCK")
+        .status()
+        .unwrap();
+
+        // The closing `read` meets EOF, so bash ends 1 whatever the run did; the stub tells.
+        let _ = status;
+        assert!(
+            stub.1 .0.join("args").exists(),
+            "ansible-playbook did not run"
+        );
+        assert_run_agent(&stub.0 .0, &dir.0, &fingerprint);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linux_run_script_never_ends_the_agent_it_inherited() {
+        // The run's agent is its own; SSH_AGENT_PID of the session (here a stand-in process)
+        // stays alive.
+        let (_key_dir, key, _) = test_key();
+        let stub = stub_ansible_playbook("agent-inherited", "", "exit 0");
+        let mut inherited = std::process::Command::new("sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "inherited.yml", "- hosts: all\n").unwrap();
+        let agent = RunAgent {
+            keys: vec![key],
+            defaults: false,
+        };
+
+        run_script_command_with(
+            &stub.0,
+            &inventory,
+            &playbook,
+            RunSwitches::default(),
+            Some(&agent),
+        )
+        .env("SSH_AGENT_PID", inherited.id().to_string())
+        .status()
+        .unwrap();
+        let still_running = inherited.try_wait().unwrap().is_none();
+        let _ = inherited.kill();
+        let _ = inherited.wait();
+
+        assert!(stub.0.join("args").exists(), "ansible-playbook did not run");
+        assert!(still_running, "the run ended the agent it inherited");
+        assert!(!dir.0.exists(), "{:?} left after the run", dir.0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_run_without_a_loaded_key_goes_back_to_the_agent_it_inherited() {
+        // ssh-add loads nothing (no such key file): the run keeps the session's agent, as before.
+        let record = scratch("agent-fallback");
+        let stub = stub_ansible_playbook("agent-fallback-pb", &agent_recorder(&record.0), "exit 0");
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "fallback.yml", "- hosts: all\n").unwrap();
+        let missing = record.0.join("no-such-key");
+        let agent = RunAgent {
+            keys: vec![missing.to_str().unwrap().to_string()],
+            defaults: false,
+        };
+
+        for outer in ["/run/user/0/outer-agent.sock", ""] {
+            let _ = fs::remove_file(record.0.join("sock"));
+            let mut command = run_script_command_with(
+                &stub.0,
+                &inventory,
+                &playbook,
+                RunSwitches::default(),
+                Some(&agent),
+            );
+            if outer.is_empty() {
+                command.env_remove("SSH_AUTH_SOCK");
+            } else {
+                command.env("SSH_AUTH_SOCK", outer);
+            }
+            // The first run removes the run directory; the second needs its files again.
+            if !dir.0.exists() {
+                fs::create_dir(&dir.0).unwrap();
+                generate_inventory(&dir.0, &one_target()).unwrap();
+                write_playbook_temp(&dir.0, "fallback.yml", "- hosts: all\n").unwrap();
+            }
+            command.status().unwrap();
+            let sock = fs::read_to_string(record.0.join("sock")).unwrap_or_default();
+            assert_eq!(sock.trim(), outer, "SSH_AUTH_SOCK of the run");
+        }
+    }
+
+    #[test]
+    fn under_agent_passes_keys_after_double_dash_and_skips_a_socket_too_long() {
+        let agent = RunAgent {
+            keys: vec!["-KS/lib.so".to_string(), "~/.ssh/id".to_string()],
+            defaults: true,
+        };
+        let args =
+            super::under_agent("/tmp/r", &agent, vec!["ansible-playbook".to_string()]).unwrap();
+        assert_eq!(args[..5], ["-a", "/tmp/r/agent.sock", "sh", "-c", &args[4]]);
+        assert!(
+            args[4].starts_with("ssh-add -- '-KS/lib.so' \"$HOME\"/'.ssh/id'; ssh-add; "),
+            "{}",
+            args[4]
+        );
+        assert_eq!(args[5..], ["sh", "ansible-playbook"]);
+        let long = format!("/tmp/{}", "d".repeat(100));
+        assert_eq!(super::under_agent(&long, &agent, Vec::new()), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pty_run_runs_ansible_under_an_agent_of_its_own_and_ends_it() {
+        use crate::pty::{Output, PtyRegistry};
+        use std::sync::mpsc;
+        use std::time::Duration;
+
+        let (_key_dir, key, fingerprint) = test_key();
+        let record = scratch("agent-pty");
+        let stub = stub_ansible_playbook("agent-pty-pb", &agent_recorder(&record.0), "exit 0");
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "agent_tab.yml", "- hosts: all\n").unwrap();
+        let registry = PtyRegistry::default();
+        let (tx, rx) = mpsc::channel();
+        let agent = RunAgent {
+            keys: vec![key],
+            defaults: false,
+        };
+
+        launch_ansible_with(&inventory, &playbook, |inv, pb| {
+            let spawn = pty_spawn(
+                stub.0.join("ansible-playbook"),
+                inv,
+                pb,
+                RunSwitches::default(),
+                Some(&agent),
+            );
+            registry.open(spawn, 80, 24, "main", move |out| tx.send(out).is_ok())
+        })
+        .unwrap();
+        let code = loop {
+            match rx
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the run ends in time")
+            {
+                Output::Exit(code) => break code,
+                Output::Data(_) | Output::Replayed => {}
+            }
+        };
+
+        assert_eq!(code, Some(0));
+        assert!(stub.0.join("args").exists(), "ansible-playbook did not run");
+        assert_run_agent(&record.0, &dir.0, &fingerprint);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_the_tab_of_a_run_under_an_agent_ends_ansible_and_the_agent() {
+        use crate::pty::{Output, PtyRegistry};
+        use std::sync::mpsc;
+        use std::time::{Duration, Instant};
+
+        let (_key_dir, key, _) = test_key();
+        let record = scratch("agent-close");
+        let finished = shell_escape(record.0.join("finished").to_str().unwrap());
+        let stub = stub_ansible_playbook(
+            "agent-close-pb",
+            &agent_recorder(&record.0),
+            &format!("sleep 20; touch {finished}"),
+        );
+        let dir = run_dir();
+        let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
+        let playbook = write_playbook_temp(&dir.0, "closed.yml", "- hosts: all\n").unwrap();
+        let registry = PtyRegistry::default();
+        let (tx, rx) = mpsc::channel();
+        let agent = RunAgent {
+            keys: vec![key],
+            defaults: false,
+        };
+
+        let id = launch_ansible_with(&inventory, &playbook, |inv, pb| {
+            let spawn = pty_spawn(
+                stub.0.join("ansible-playbook"),
+                inv,
+                pb,
+                RunSwitches::default(),
+                Some(&agent),
+            );
+            registry.open(spawn, 80, 24, "main", move |out| tx.send(out).is_ok())
+        })
+        .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !stub.0.join("args").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(stub.0.join("args").exists(), "the run did not start");
+        registry.close(id);
+        loop {
+            match rx
+                .recv_timeout(Duration::from_secs(30))
+                .expect("the closed run ends in time")
+            {
+                Output::Exit(_) => break,
+                Output::Data(_) | Output::Replayed => {}
+            }
+        }
+
+        assert!(
+            !record.0.join("finished").exists(),
+            "ansible-playbook ran on after its tab closed"
+        );
+        let pid = fs::read_to_string(record.0.join("pid")).unwrap_or_default();
+        let pid = pid.trim();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while alive(pid) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            !pid.is_empty() && !alive(pid),
+            "agent {pid} outlived the closed run"
         );
     }
 }
