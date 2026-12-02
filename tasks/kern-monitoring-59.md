@@ -1,6 +1,6 @@
 # kern-monitoring-59 — Nachbesserungen der neuen Server-Seite (0.48.1) — Task-Ledger
 Status: aktiv · Branch: feature/kern-monitoring-59 · Review: pro Task
-Spec: docs/features/kern-monitoring-59.md (Roadmap R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923)
+Spec: docs/features/kern-monitoring-59.md (Roadmap R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923, R-1924)
 Heavy: linux-full — Plan-Vertrag Monitoring → Agent (`apps/agent`) und neue Monitoring-Route; kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
@@ -62,13 +62,21 @@ Beweis: Kevin 2026-12-02, „immer noch in meiner Taskliste das alte Logo“ nac
 Verify: bash scripts/dev/verify.sh desktop --strict
 Doku: keine (Fehlerbehebung)
 
-### T9 — Doku und Changelog (R-1917, R-1919, R-1920, R-1922, R-1923)  [ ]
+### T10 — Ausgeschaltete Checks auf der neuen Server-Seite einschalten (R-1924)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Beweis: Kevin 2026-12-02, „checks aktivieren … finde ich nur in der alten Ansicht, Nextcloud z. B.“; ein ausgeschalteter Check hat keine Objekte und fehlt deshalb auf der neuen Seite
+Änderung: Die neue Seite zeigt die ausgeschalteten Checks des Servers als Karte „Ausgeschaltet (n)“, je mit Name, Typ und dem Knopf „Einschalten“ (`toggleCheck` wie in der alten Ansicht), danach Reload. Test erst rot: ausgeschalteter Check erscheint, Knopf ruft das Einschalten.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
+Doku: → T9
+Abhängt von: T7
+
+### T9 — Doku und Changelog (R-1917, R-1919, R-1920, R-1922, R-1923, R-1924)  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
-Änderung: DE+EN: Ausnahmen wirken sofort; nicht unterstützte Sensoren „Nicht erhoben“; „Alles jetzt prüfen“ mit seiner Grenze (Agent-Proben im nächsten Zyklus, ab Agent 0.48.1); Server-Seite mit Neu gefunden, Scan, Wartung, Check hinzufügen. Changelog-Fragment umlautfrei.
+Änderung: DE+EN: Ausnahmen wirken sofort; nicht unterstützte Sensoren „Nicht erhoben“; „Alles jetzt prüfen“ mit seiner Grenze (Agent-Proben im nächsten Zyklus, ab Agent 0.48.1); Server-Seite mit Neu gefunden, Scan, Wartung, Check hinzufügen, ausgeschaltete Checks einschalten. Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
 Task-Review: am Ende
-Abhängt von: T1, T2, T3, T4, T6, T7
+Abhängt von: T1, T2, T3, T4, T6, T7, T10
 
 ## Entscheidungen
 - Session 2026-12-02: „Alles jetzt prüfen“ wirkt auf Agent-Proben mit dem nächsten Agent-Zyklus (≤ 5 min) über ein Plan-Feld; ein Sofort-Kanal zum Agent ist Architektur und nicht Teil des Nachrelease.

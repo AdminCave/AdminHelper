@@ -1,6 +1,6 @@
 # kern-monitoring-59 — Nachbesserungen der neuen Server-Seite (Nachrelease 0.48.1)
 
-Roadmap: R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923 (Kevin 2026-12-02: diktiert, sofort als 0.48.1)
+Roadmap: R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923, R-1924 (Kevin 2026-12-02: diktiert, sofort als 0.48.1)
 
 ## Problem / Motivation
 
@@ -26,6 +26,8 @@ fehlt einiges, und manches wirkt falsch:
 - **R-1923:** Weitere Paritätslücken zur alten Ansicht: Kopf ohne „Wartung“ und „Check hinzufügen“, keine
   Heartbeat-Leiste, keine Kosten je Check. Die Schublade kann den Check des Objekts weder sofort prüfen noch bearbeiten
   oder löschen.
+- **R-1924:** Ausgeschaltete Checks (etwa die eines Nextcloud-Moduls) haben keine Objekte und fehlen auf der neuen
+  Seite; einschalten lassen sie sich nur in der alten Ansicht.
 
 ## Ziel & Nicht-Ziele
 
