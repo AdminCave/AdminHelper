@@ -19,13 +19,14 @@ const h = vi.hoisted(() => ({
   run: vi.fn(),
   openAnsible: vi.fn(),
   reportError: vi.fn(),
+  settings: { sshConsole: 'external' } as Record<string, unknown>,
 }));
 
 vi.mock('./session', () => ({
   currentSession: () => h.session,
   sessionStore: {
     subscribe(fn: (v: unknown) => void) {
-      fn({ settings: { sshConsole: 'external' } });
+      fn({ settings: h.settings });
       return () => {};
     },
   },
@@ -52,6 +53,8 @@ import {
   ansibleSelectedServerIds,
   ansibleRunning,
   ansibleLoadError,
+  consoleOf,
+  setConsole,
 } from './ansible';
 
 const pb = { id: 'pb1', name: 'Deploy', filename: 'deploy.yml' } as unknown as Playbook;
@@ -68,6 +71,7 @@ describe('ansible store: runPlaybook + toggleTag (6.41)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearSelection();
+    h.settings = { sshConsole: 'external' };
   });
 
   it('runs the pipeline in order and resets running (+reports) on failure', async () => {
@@ -123,5 +127,57 @@ describe('ansible store: a failed load without the machine codes (R-0261)', () =
     h.fetchServers.mockResolvedValueOnce([]);
     await loadAnsibleData();
     expect(get(ansibleLoadError)).toBe(PROSE);
+  });
+});
+
+describe('ansible store: the console of a run (R-1927)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSelection();
+    h.settings = { sshConsole: 'external' };
+  });
+
+  it("takes the run's pick, else the Ansible setting, else the SSH one", () => {
+    expect(consoleOf(null, { sshConsole: 'external' })).toBe('external');
+    expect(consoleOf(null, { sshConsole: 'external', ansibleConsole: null })).toBe('external');
+    expect(consoleOf(null, { sshConsole: 'external', ansibleConsole: 'embedded' })).toBe(
+      'embedded',
+    );
+    expect(consoleOf('external', { sshConsole: 'embedded', ansibleConsole: 'embedded' })).toBe(
+      'external',
+    );
+    expect(consoleOf(null, null)).toBe('embedded');
+  });
+
+  it('runs in the embedded terminal when the Ansible setting says so, whatever SSH uses', async () => {
+    h.settings = { sshConsole: 'external', ansibleConsole: 'embedded' };
+    await seed();
+    selectPlaybook(pb.id);
+    toggleServer('s1');
+    await runPlaybook();
+    expect(h.openAnsible).toHaveBeenCalledTimes(1);
+    expect(h.run).not.toHaveBeenCalled();
+  });
+
+  it('runs where the run picked, over the settings, all servers in one run', async () => {
+    h.settings = { sshConsole: 'embedded', ansibleConsole: 'embedded' };
+    h.run.mockResolvedValue(undefined);
+    await seed();
+    selectPlaybook(pb.id);
+    toggleServer('s1');
+    toggleServer('s2');
+    setConsole('external');
+    await runPlaybook();
+    expect(h.openAnsible).not.toHaveBeenCalled();
+    expect(h.run.mock.calls).toEqual([
+      [
+        pb.id,
+        [
+          { hostname: 'web.lan', groups: ['web'] },
+          { hostname: 'app.lan', groups: ['web'] },
+        ],
+        false,
+      ],
+    ]);
   });
 });

@@ -292,6 +292,10 @@ pub struct Settings {
     pub favorite_connections: Vec<String>,
     #[serde(default)]
     pub ssh_console: SshConsole,
+    /// Where a playbook runs unless the run picks otherwise (R-1927); `None`: where SSH opens,
+    /// as before there was a choice.
+    #[serde(default)]
+    pub ansible_console: Option<SshConsole>,
     #[serde(default)]
     pub rdp_client: RdpClient,
     /// H.264 of the embedded RDP client on Linux through Cisco's OpenH264 (R-1102): on unless
@@ -343,6 +347,7 @@ impl Default for Settings {
             os_notifications: false,
             favorite_connections: Vec::new(),
             ssh_console: SshConsole::Embedded,
+            ansible_console: None,
             rdp_client: RdpClient::Os,
             rdp_h264: true,
             terminal: TerminalPrefs::default(),

@@ -116,6 +116,8 @@ export interface Settings {
   favoriteConnections?: string[];
   // Where an SSH connection opens: a tab of the app or the terminal of the OS.
   sshConsole: SshConsole;
+  // Where a playbook runs unless the run picks otherwise; where SSH opens when absent (R-1927).
+  ansibleConsole?: SshConsole | null;
   // Which client an RDP connection opens in; 'os' when absent.
   rdpClient?: RdpClient;
   // H.264 of the embedded RDP client on Linux through Cisco's OpenH264; on when absent.

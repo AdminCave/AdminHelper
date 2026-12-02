@@ -11,12 +11,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Props {
     sshConsole: SshConsole;
+    /** `null`: Ansible runs where SSH opens (R-1927). */
+    ansibleConsole: SshConsole | null;
     terminal: TerminalPrefs;
     restoreSessions: boolean;
   }
 
   let {
     sshConsole = $bindable(),
+    ansibleConsole = $bindable(),
     terminal = $bindable(),
     restoreSessions = $bindable(),
   }: Props = $props();
@@ -27,6 +30,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <label class="field">
     <span class="field-label">{$t('settings.terminal.sshConsole')}</span>
     <select data-field="ssh-console" bind:value={sshConsole}>
+      <option value="embedded">{$t('settings.terminal.sshConsole.embedded')}</option>
+      <option value="external">{$t('settings.terminal.sshConsole.external')}</option>
+    </select>
+  </label>
+  <label class="field">
+    <span class="field-label">{$t('settings.terminal.ansibleConsole')}</span>
+    <select
+      data-field="ansible-console"
+      value={ansibleConsole ?? sshConsole}
+      onchange={(e) => (ansibleConsole = e.currentTarget.value as SshConsole)}
+    >
       <option value="embedded">{$t('settings.terminal.sshConsole.embedded')}</option>
       <option value="external">{$t('settings.terminal.sshConsole.external')}</option>
     </select>

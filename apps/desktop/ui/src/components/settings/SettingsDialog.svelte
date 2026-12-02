@@ -65,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let rdpH264 = $state(stored.rdpH264 ?? true);
   let osNotifications = $state(Boolean(stored.osNotifications));
   let sshConsole = $state<SshConsole>(stored.sshConsole ?? getSettingsDefaults().sshConsole);
+  let ansibleConsole = $state<SshConsole | null>(stored.ansibleConsole ?? null);
   let restoreSessions = $state(Boolean(stored.restoreSessions));
   let probeReachability = $state(stored.probeReachability ?? true);
   // What the terminals show, so a change made in one while its save runs is not undone here.
@@ -128,6 +129,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       rdpH264: rdpH264 ? undefined : false,
       osNotifications,
       sshConsole,
+      // Unset follows the SSH console, so a dialog saved without touching it writes nothing new.
+      ansibleConsole: ansibleConsole ?? undefined,
       terminal,
       // Unset is off, so a dialog saved without touching it writes nothing new.
       restoreSessions: restoreSessions || undefined,
@@ -234,7 +237,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
           hidden={active !== 'terminal'}
         >
           <div data-scope="device">
-            <TerminalSection bind:sshConsole bind:terminal bind:restoreSessions />
+            <TerminalSection
+              bind:sshConsole
+              bind:ansibleConsole
+              bind:terminal
+              bind:restoreSessions
+            />
           </div>
         </div>
         <div

@@ -4,7 +4,8 @@
 
 // Ansible store: 3-step wizard (playbook -> targets -> run).
 // Loads playbooks + servers from the server API and starts the run: in a tab of the embedded
-// terminal when SSH opens there, else in the terminal of the OS (R-1073); either as a dry run
+// terminal or in the terminal of the OS (R-1073), as the run picks, else as the settings say for
+// Ansible, else as for SSH (R-1927); either as a dry run
 // (`--check`) when chosen. Each server is reached like Verbinden reaches it: over its SSH
 // connection, resolved through the tunnel (R-1202).
 
@@ -27,7 +28,7 @@ import {
 } from '$lib/models/ansible';
 import { tNow } from '$lib/i18n';
 import type { Playbook, Server } from '$lib/api/types';
-import type { Connection } from '$lib/bridge/types';
+import type { Connection, SshConsole } from '$lib/bridge/types';
 
 export type AnsibleTargetMode = 'servers' | 'tags';
 
@@ -41,6 +42,8 @@ interface AnsibleState {
   running: boolean;
   /** Run as a dry run (`--check`). */
   check: boolean;
+  /** The console this run picked; `null`: the one the settings give ([`consoleOf`]). */
+  console: SshConsole | null;
   loadError: string | null;
   /** The SSH connection chosen per server id, for a server with more than one. */
   connectionChoice: Record<string, string>;
@@ -55,6 +58,7 @@ const initial: AnsibleState = {
   loading: false,
   running: false,
   check: false,
+  console: null,
   loadError: null,
   connectionChoice: {},
 };
@@ -198,6 +202,22 @@ export function setCheck(check: boolean): void {
   _state.update((s) => ({ ...s, check }));
 }
 
+/** Where a run goes: the console it picked, else the settings' one for Ansible, else for SSH. */
+export function consoleOf(
+  picked: SshConsole | null,
+  settings: { ansibleConsole?: SshConsole | null; sshConsole?: SshConsole } | null | undefined,
+): SshConsole {
+  return picked ?? settings?.ansibleConsole ?? settings?.sshConsole ?? SSH_CONSOLE_DEFAULT;
+}
+
+export const ansibleConsole = derived([_state, sessionStore], ([$s, $session]) =>
+  consoleOf($s.console, $session.settings),
+);
+
+export function setConsole(console: SshConsole): void {
+  _state.update((s) => ({ ...s, console }));
+}
+
 export function clearSelection(): void {
   _state.set({ ...initial, selectedServerIds: new Set() });
 }
@@ -222,8 +242,7 @@ export async function runPlaybook(): Promise<void> {
     const targets = buildAnsibleTargets(selectedServers, reached);
 
     const { check } = state;
-    const sshConsole = get(sessionStore).settings?.sshConsole ?? SSH_CONSOLE_DEFAULT;
-    if (sshConsole === 'embedded') {
+    if (consoleOf(state.console, get(sessionStore).settings) === 'embedded') {
       // The tab shows how the start goes; a failure is in the status bar already.
       await openAnsible(playbook.id, playbook.name, targets, check);
       return;
@@ -245,6 +264,7 @@ export function activateAnsible(): void {
     ...s,
     selectedPlaybookId: null,
     selectedServerIds: new Set<string>(),
+    console: null,
   }));
   void loadAnsibleData();
 }
