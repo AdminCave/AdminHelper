@@ -7,6 +7,727 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-02
+
+### Added
+
+- **Monitoring: Nextcloud All-in-One prueft status.php:** Das Modul `nextcloud-aio` (Version 2) fragt `status.php`
+  am Container `nextcloud-aio-apache` (Port 8000) und meldet einen Fehlschlag oder einen Statuscode ausser 200
+  (critical), den Wartungsmodus und ein ausstehendes Datenbank-Upgrade (warning) wie das Modul `nextcloud`. Solange
+  das Backup von AIO laeuft, ruht der Check (`ok`, Meldung `Resting (aio.backup = true): ...`); die Karte zeigt die
+  Version. Schon uebernommene Instanzen bekommen den Check mit dem Katalog-Update still, erst das Uebernehmen macht
+  ihn meldend.
+- **Monitoring: Objekte der Checks:** Ein Check fuehrt die Dinge, die er bewertet, als Objekte mit eigenem, gedaempftem
+  Zustand: Platten (`smart_health`), ZFS-Pools, Gast-Backups (`proxmox_backup`), Container, CPU, RAM, Mounts, Sensoren,
+  Dienste (`service_process`), Neustart, Updates und Uhrzeit. Ein Check ohne Objekte steht als ein Objekt. Was ein
+  vollstaendiges Ergebnis nicht mehr nennt, gilt als verschwunden und wird nach 30 Tagen geloescht.
+- **Monitoring: Objekt-API:** `GET /api/monitoring/objects` (admin-only) liefert die Objekte, schlechteste zuerst, mit
+  Filtern nach Server, Check und Art, verschwundene auf Wunsch, mit `limit`/`offset`; der Status kennt dort zusaetzlich
+  `not_collected` (nicht erhoben).
+- **Monitoring: Statuswechsel-Log:** Jeder gedaempfte Statuswechsel eines Checks und eines Objekts wird protokolliert,
+  unabhaengig von den Alert-Regeln, und 90 Tage aufbewahrt, Objektwechsel hoechstens 2000 je Check und Tag; das
+  Update uebernimmt den bisherigen Alert-Log einmal.
+- **Monitoring: Ausnahmen:** `/api/monitoring/exceptions` (admin-only) legt Ausnahmen an, die fuer einen Check, einen
+  Check-Typ, einen Server oder alle Server gelten, dauerhaft, einmalig oder woechentlich, und deren Benachrichtigungen
+  unterdruecken (`no_notify`, collect-but-mute); gelten mehrere, zaehlt die engste. Wer eine Ausnahme oder ein
+  Wartungsfenster anlegt, aendert oder beendet, wird festgehalten. Das Update uebernimmt die Wartungsfenster als
+  Ausnahmen.
+- **Monitoring: ausgeschlossene Objekte:** Was eine Einstellung eines Checks ausblendet (`ignore_devices`,
+  `ignore_mounts`, `ignore`, `exclude_vmids`, `ignore_containers`), fuehrt die Objekt-API als nicht erhoben mit dem
+  Namen der Einstellung, am Ende der Liste; jedes Objekt nennt im Feld `exception`, was es ausnimmt.
+- **Monitoring: Ausnahmen "Nicht pruefen" und "Pruefen, nicht bewerten":** Eine Ausnahme `skip` haelt einen Check an:
+  Er laeuft nicht, misst nichts und alarmiert nicht. Eine Ausnahme `no_rating` nimmt Objekte eines Checks aus seiner
+  Bewertung, er laeuft weiter. Beide gelten, bis jemand sie beendet, und halten fest, wer sie angelegt, geaendert und
+  beendet hat. Ausschalten (Ein/Aus-Knopf, `enabled: false`) legt jetzt ein `skip` an, Einschalten beendet es; die
+  Eintraege von `ignore_mounts`, `ignore_devices`, `ignore_containers`, `exclude_vmids` und `ignore` beim Dienste-Check
+  sind jetzt `no_rating`-Ausnahmen, die der Check-Editor weiter als Liste zeigt.
+- **Monitoring: Ausnahmen auf Objekten mit Muster:** `/api/monitoring/exceptions` nimmt die Geltung `object` mit Art
+  (Mount, Platte, Container, Gast-Backup, Dienst) und einem Muster auf den Namen, etwa `/mnt/*`; Ausnahmen auf Platten
+  und Containern tragen `unstable`, weil sich ihre Namen aendern koennen. Die Objekt-API nennt die Ausnahme, die ein
+  Objekt ausnimmt, und fuehrt die Objekte eines angehaltenen Checks als nicht erhoben.
+- **Monitoring: Trockenlauf vor dem Update:** `python -m app.exception_migration --dry-run` zeigt mit dem Image der
+  neuen Version, welche Checks und Listen das Update in Ausnahmen verschiebt, und rollt alles zurueck.
+- **Monitoring: eigene Schwellen ueberstehen Katalog-Updates:** Was der Admin an den Regeln eines Modul-Checks aendert
+  (Grenze, Entwarnung, Stufe, an/aus), haelt der Dienst je Regel getrennt vom Katalog fest und legt es beim Uebernehmen
+  einer neuen Katalog-Definition ueber die neuen Regeln; Konflikte nennen `GET /api/monitoring/checks/{check_id}/rules`
+  und das Log. `PUT /api/monitoring/checks/{check_id}/rules` setzt die Aenderungen (admin-only). Regeln, die mit einer
+  aelteren Version geaendert wurden, rechnet der Dienst beim Start um, wo das genau geht; sonst bleiben sie wie bisher
+  eingefroren.
+- **Monitoring: Entwarnung und Bedingung fuer Probe-Regeln:** Eine Regel kann `clear` tragen (sie haelt nach dem
+  Anschlagen, bis der Wert die Entwarnung erreicht) und `when` (sie gilt nur, solange eine Bedingung ueber ein Feld
+  desselben oder eines anderen Probe-Checks derselben Instanz gilt; fehlt der Wert oder ist er veraltet, bewertet sie
+  trotzdem).
+- **Monitoring: neue Server-Seite mit Objekten:** Die Server-Seite des Desktop-Clients zeigt einen Server als seine
+  Objekte: im Kopf Zustand, Abdeckung und einen Balken je Zustand, darunter Kacheln fuer CPU, Arbeitsspeicher, Updates
+  und Neustart, die offenen Probleme und alle Objekte nach Art gruppiert, je Zeile mit der ersten Kennzahl und ihren
+  Schwellen. Ein Klick oeffnet die Schublade des Objekts (nur lesend) mit Kennzahlen, Eigenschaften, dem Verlauf der
+  letzten 30 Tage, Regeln, Ausnahme und Rohdaten. Der Schalter "Bisherige Ansicht" zeigt die Karten wie bisher; nur
+  dort gibt es vorerst Scannen, Wartungsfenster, neue Checks, Funde und Kosten.
+- **Monitoring: Serverliste nach Zustand oder Name, auf schmalen Fenstern einklappbar:** Bis 760 Pixel Breite liegt
+  die Serverliste der Uebersicht hinter einem Knopf, der die Server mit Problemen zaehlt.
+- **Monitoring: Kennzahlen und Eigenschaften je Objekt:** Die eingebauten Checks nennen je Objekt bis zu vier
+  Kennzahlen mit ihren Schwellen und bis zu acht Eigenschaften, etwa Belegung und Dateisystem eines Mounts, Temperatur
+  und Modell einer Platte oder das Image eines Containers. `GET /api/monitoring/objects` liefert sie als `metrics` und
+  `attributes`, `GET /api/monitoring/objects/history` die Statuswechsel eines Objekts (admin-only). Die Migration
+  `d0f2a4c6e8b0` legt dafuer die Spalte `monitor_states.object_values` an.
+- **Monitoring: Ausnahmen im Desktop:** Admins legen eine Ausnahme aus der Schublade eines Objekts an oder aendern
+  sie (*Ausnahme anlegen …*) — mit Wirkung (nicht pruefen, pruefen und nicht bewerten, bewerten und nicht melden),
+  Geltung, Dauer (dauerhaft, bis, wiederkehrend), Grund, der Zahl der betroffenen Objekte und einer Rueckfrage vor dem
+  Schreiben. Beim Server gibt es dazu *Nur fuer mich still* (hoechstens 7 Tage).
+- **Monitoring: Reiter Ausgeblendet:** listet jede Ausnahme mit Zustand und Spur in den Gruppen *Zur Pruefung*,
+  *Aktiv*, *Ruht* und *Erloschen*, dazu die eigenen Stummschaltungen aus der Glocke; *Bestaetigen* nimmt eine
+  migrierte, alte oder gegenstandslose Ausnahme fuer 90 Tage aus der Pruefung (`POST /exceptions/{id}/review`).
+- **Monitoring: Ausnahme fuer eine Regel:** `scope_kind` `rule` nimmt eine Regel eines Modul-Checks aus der
+  Bewertung; die uebrigen Regeln bewerten weiter, die Schublade markiert die Regel als *ausgenommen* (R-1826).
+- **Monitoring: Ausnahme fuer einen Tag:** `scope_kind` `tag` gilt fuer alle Server mit einem Tag, etwa einen
+  Cluster, und `check_type` laesst sich auf Server mit einem Tag beschraenken (R-1885).
+- **Monitoring: Bindung und Bedingung:** Eine Ausnahme *Pruefen, nicht bewerten* auf einem Mount, einer Platte,
+  einem Container oder einem Gast-Backup erlischt, sobald sich der gebundene Wert aendert; eine Bedingung laesst eine
+  Ausnahme nur gelten, solange ein anderes Objekt des Servers einen Wert meldet. *Pruefen, nicht bewerten* gilt jetzt
+  auch bis zu einem Zeitpunkt oder wiederkehrend.
+- **Entwicklung: Merge-Waechter:** `scripts/dev/merge-watch.sh` zeigt Pull Requests, die aus der Merge Queue
+  gefallen sind, und einen roten `ci.yml`-Lauf auf `main`; der Startblock jeder Session (AH-STATUS) nennt sie als
+  Warnung.
+- **Agent: Kennungen fuer stabile Monitoring-Objekte:** Der Report traegt `wwn` je Platte (ATA, NVMe-EUI-64,
+  SCSI-LU-ID, wie `smartctl` sie liefert), `compose_number` je Compose-Container und auf einem Proxmox-Cluster-Node
+  `cluster_name` (aus `/etc/pve/corosync.conf`, ohne zusaetzlichen `pvesh`-Aufruf). Die Monitoring-Neuordnung
+  schluesselt Objekte damit stabil; aeltere Agents ohne die Felder bleiben lesbar.
+- **Monitoring FreeBSD: die Discovery findet Dienste ueber ihre rc.d-Skripte:** der Agent meldet die eingeschalteten
+  Skripte als Units mit Zustand; HAProxy und PHP-FPM werden damit auch auf FreeBSD als Module vorgeschlagen.
+- **Desktop: Ping-Spalte abschaltbar:** Die Einstellung „Erreichbarkeit der Verbindungen pruefen" (Workspace & Sync) gilt je Workspace und steht standardmaessig auf an. Ist sie aus, baut die Seite Verbindungen keine Verbindungen zu den Hosts auf, und die Spalte bleibt leer.
+- **FRP-Tunnel mit Protokoll `web`: Schema und Pfad:** der Tunnel-Dialog fragt fuer die automatische Verbindung
+  Schema (`https` als Vorgabe bei Port 443, 8006, 8443 und 9443) und optional einen Pfad statt eines Benutzernamens;
+  die API nimmt dafuer `auto_connection_scheme` und `auto_connection_path`. Die Verbindungsansicht zeigt die ueber den
+  Tunnel aufgeloeste Adresse.
+- **Monitoring: Netz-Freigaben als Modul `net_share`:** die Erkennung meldet jeden eingehaengten nfs-, nfs4-, cifs-
+  und smb3-Mount eines Linux-Hosts als Fund (nur Mountpunkt und Typ, nie die Quelle). Ein uebernommener Fund prueft
+  alle 5 Minuten, ob die Freigabe eingehaengt ist, ob sie haengt (`statfs` antwortet nicht in 10 s) und wie voll sie
+  ist: critical bei fehlender oder haengender Freigabe und ab 95 % belegt, warning ab 85 %.
+- **Monitoring Samba AD DC: neue Checks fuer smbd, nmbd oder winbind neben dem DC und fuer die SRV-Eintraege der
+  Domaene;** der einzige DC einer Domaene meldet bei der Replikation jetzt ok statt unknown (ab Agent 0.47.0), die
+  Karte zeigt die Zahl der Partner.
+- **Monitoring Wiki.js: Wiki.js 3 (Image-Tag `3` oder `3.*`) bekommt den Check `/_ready`;** alles ausser 200 ist
+  kritisch.
+- **Monitoring: neues Modul edulution:** die Container der Plattform aus dem Compose-Projekt des Installers und die
+  Gesundheitsroute der API.
+- **Monitoring HAProxy: Zertifikate ohne Reload:** das Modul `haproxy` warnt, wenn eine Zertifikatsdatei ein
+  laenger gueltiges Zertifikat haelt als HAProxy geladen hat (erneuert, aber nicht neu geladen); nur mit einem
+  Stats-Socket der Stufe `operator` oder `admin`.
+- **Monitoring Moodle: Belegung von moodledata:** `moodle_native` prueft alle 15 Minuten das Dateisystem des
+  dataroot (ab 80 % warning, ab 90 % critical, Inodes ab 90 % warning).
+- **Monitoring: benannte SQL-Server-Instanzen:** das Modul `mssql` findet neben der Standardinstanz jede benannte
+  Instanz (Dienst `MSSQL$<name>`) als eigene Instanz `MSSQL-<name>` mit Dienst- und Ereignis-Check.
+- **Monitoring: vHosts von nginx und Apache im Docker-Container:** die Erkennung meldet sie auf den veroeffentlichten
+  Ports des Hosts, und `web_domain` prueft sie wie die des Hosts. Der Agent liest die Konfiguration und die
+  Zertifikatsdatei ueber das Archiv des Containers (`docker cp`), startet im Container nichts und laesst Dateien, die
+  nach Schluessel aussehen, ungelesen.
+- **Monitoring: Web-Domains von aussen:** das Modul `web_domain` (Version 2) legt je uebernommener Domain zwei zentrale
+  Checks an — `dns` (Aufloesung, Delegation, DNSSEC, alle 15 min) und `outside` (TLS-Handshake auf dem Port des vHosts,
+  CAA, ARI, stuendlich). Den Ablauf des Zertifikats meldet weiter nur der Agent-Check `certificate`; Namen mit
+  Special-Use-Endung (etwa `.lan`, `.home.arpa`, `.internal`) bekommen keine zentralen Checks. Katalog-Checks koennen
+  damit zentral sein (`central: true`).
+- **Monitoring: zentraler Sensor `tls` mit `expiry: false`:** bewertet Restlaufzeit und Ablauf nicht, prueft Name und
+  Kette weiter.
+- **Agent nennt unter Last die auffaelligsten Prozesse:** ab 80 % CPU oder RAM schickt der Ressourcen-Block je
+  hoechstens fuenf Prozesse mit der hoechsten CPU-Last und dem hoechsten RAM-Verbrauch (Name, PID, Anteil bzw. Bytes,
+  nie die Befehlszeile); der Desktop zeigt sie, solange `agent_resources` warnt.
+- **Agent: Fehlerzeilen fehlgeschlagener Dienste:** ist der Schalter fuer Fehlerzeilen an, sendet der Linux-Agent zu
+  jedem fehlgeschlagenen Dienst die letzten 10 Journal-Eintraege, einmal je Ausfall und schon auf dem Agent
+  geschwaerzt; unter Last setzt er das aus und holt es danach nach. Windows und FreeBSD senden keine Fehlerzeilen.
+- **Monitoring: Fehlerzeilen und „Mehr Log“ unter Windows und FreeBSD:** der Windows-Agent schickt zu einem
+  gestoppten Auto-Start-Dienst mit Exit-Code bis zu 10 geschwaerzte Zeilen aus System- und Application-Log, einmal je
+  Ausfall. „Mehr Log“ im Desktop liest je Plattform des Servers das Journal (Linux), das Ereignisprotokoll ueber
+  PowerShell (Windows) oder `/var/log/messages` (FreeBSD, OPNsense), weiter mit den Rechten des SSH-Logins.
+- **Monitoring: Zertifikat der 3CX-Weboberflaeche:** Das Modul 3CX prueft stuendlich das Zertifikat der Weboberflaeche
+  auf Port 443 oder 5001, einmal je Host an der Instanz der Verwaltungskonsole: unter 22 Tagen Restlaufzeit warning,
+  unter 9 critical.
+- **Benachrichtigungs-Kanaele im Web-Admin:** Admins pflegen SMTP-Relay, Telegram-Bot-Token und die privaten Netze
+  fuer ntfy-/Webhook-Ziele unter „Benachrichtigungen“, mit Test-Versand je Kanal. Passwort und Token sind write-only
+  und liegen verschluesselt in der Datenbank; die `.env`-Variablen bleiben je Feld der Rueckfall. Server, Scheduler und
+  Monitoring uebernehmen Aenderungen ohne Neustart.
+- **Mail-Design:** eine freie HTML-Vorlage mit Text-Alternative, Betreff-Praefix, Absendername und eingebettetem Logo,
+  mit Platzhaltern, abgeschotteter Vorschau und Test-Versand. Sie gilt fuer die Mails des Notification-Hubs und der
+  Monitoring-Alert-Regeln; ohne Design bleiben die Mails reiner Text wie bisher.
+- **Provisionieren-Fenster im Desktop:** *Provisionieren ...* im Tab Provisionierung baut je Plattform (Linux,
+  Windows, FreeBSD, OPNsense) die Befehle fuer Installieren, Aktualisieren, Neu registrieren und Entfernen, zeigt
+  unterstuetzte Systeme und ausgehende Ports und verfolgt den Fortschritt (Token eingeloest, Zertifikat ausgestellt,
+  erster Bericht, Tunnel verbunden) mit Hinweisen, wenn es haengt. Neue Routen `GET /api/provisioning/platforms`
+  (Katalog) und `GET /api/servers/{server_id}/provision/progress`. Doku Agent-Rollout, Abschnitt Provisionieren im
+  Desktop.
+- **Server: `GET /api/health`:** Die Route antwortet `{"status": "ok"}`, ohne Anmeldung und ohne Datenbankabfrage, wie
+  es die Installations-Doku schon nannte.
+- **Hooks: Notiz bei Fehlschlag:** Scheitert ein geplanter oder ein Event-Hook, auch weil das Hook-Limit erreicht ist,
+  bekommen die Admins eine Notiz in der Glocke, je Hook hoechstens eine in 12 Stunden; bisher stand der Fehler nur im
+  Log.
+- **Server: Audit-Eintraege auch im Log:** Jeder Eintrag des Audit-Trails steht zusaetzlich als eine Zeile
+  `audit {...}` des Loggers `adminhelper.audit` (INFO) im Server-Log: Aktion, Status, Akteur mit Quell-IP und Ziel,
+  ohne Detail. Die Zeile entsteht vor dem Datenbank-Eintrag und bleibt, auch wenn jemand Zeilen der Tabelle loescht.
+- **Agent Windows: Tunnel laufen jetzt auch unter Windows:** der Agent-Dienst startet frpc als Kindprozess, prueft
+  vorher den gepinnten SHA-256 von `frpc.exe` und startet frpc nach einem Ende neu. Jedes Release enthaelt dafuer
+  `frpc-windows-x86_64.exe`; die Datei gehoert beim Install neben den Agent.
+- **Agent Windows: `service uninstall --purge`** loescht zusaetzlich Programm- und Datenordner (nur Windows, nur
+  Ordner im Besitz von Administratoren oder SYSTEM).
+- **Monitoring Windows:** der Agent meldet den Starttyp der Dienste (gestoppte Autostart-Dienste erscheinen als
+  inaktiv) und, ueber `w32tm`, ob die Uhr synchron ist.
+- **Agent unter Windows per Einzeiler:** `scripts/agent-install.ps1` installiert oder aktualisiert den Agent-Dienst
+  aus dem neuesten Release, prueft Agent und frpc vorher gegen `SHA256SUMS` und provisioniert den Host mit
+  `-ServerId`; den Token fragt es verdeckt ab und gibt ihn ueber stdin weiter (R-1578).
+- **Agent-Installation FreeBSD und OPNsense mit einem Befehl:** `scripts/agent-install-bsd.sh` (POSIX sh) richtet
+  das signierte pkg-Repo mit dem mitgelieferten Schluessel ein, installiert `adminhelper-agent` (auf OPNsense das
+  Plugin `os-adminhelper`), registriert den Agent mit verdeckt abgefragtem Token und `--ca-fp` und stellt danach die
+  TLS-Pruefung des Repos auf die interne CA um. Ohne `--server-id` installiert oder aktualisiert es nur. Doku
+  Agent-Rollout, Abschnitte FreeBSD und OPNsense.
+- **Windows-Agent: automatisches Update:** der Agent-Dienst sieht einmal am Tag nach einem neueren Release, laedt Agent
+  und frpc ueber die Repo-Ebene des Servers (`:8445/windows/`), prueft die minisign-Signatur samt Version und
+  installiert sich; beendet der neue Dienst binnen 15 Minuten keinen Durchlauf, kehrt er zum alten Stand zurueck.
+  Abschalten mit `AUTO_UPDATE="0"` in `adminhelper.conf`. Der Release baut dafuer den signierten Update-Satz.
+
+### Changed
+
+- **Monitoring: Bewertung nach Abhaengigkeit:** Ein Report bewertet die Probe-Checks, deren Bedingung einen anderen
+  Check des Moduls nennt, nach allen uebrigen; das Ergebnis des anderen Checks aus demselben Report zaehlt damit
+  unabhaengig von den Check-IDs.
+- **Monitoring: Verlaufsmarken:** Die Statusmarken im Verlauf eines Servers kommen aus dem Statuswechsel-Log und zeigen
+  jetzt auch Wechsel ohne Alert-Regel, im Wartungsfenster und von oder nach `info`; das erste Ergebnis eines neuen
+  Checks zaehlt nur, wenn es ein Problem ist.
+- **Monitoring: Wartungsfenster loeschen beendet sie:** Ein geloeschtes Wartungsfenster gilt nicht mehr, bleibt aber
+  90 Tage nachvollziehbar. Der Stummschalt-Grund einer Ausnahme, die kein Wartungsfenster ist, heisst `exception`.
+- **Monitoring: Ausgeschaltete Checks und Ignorier-Listen werden Ausnahmen:** Das Update verschiebt sie beim ersten
+  Start einmal in Ausnahmen mit der Herkunft `migration`; was ein Template oder ein verschwundenes Modul ausgeschaltet
+  hat, bleibt aus. Ein Template-Check, dessen Konfiguration nur in der Liste vom Template abwich, ist danach nicht mehr
+  angepasst und folgt wieder dem Template, auch seinen Schwellen; mit eigenen Werten in anderen Schluesseln bleibt die
+  Anpassung. Ein Eintrag in einer Ignorier-Liste macht einen Template-Check nicht mehr zum angepassten.
+  "Auf Template zuruecksetzen" beendet auch die Ausnahmen `skip` und `no_rating` des Checks.
+- **Monitoring: Uebernehmen behaelt geaenderte Regeln:** Bisher blieb ein Check, dessen Regeln der Admin geaendert
+  hatte, beim Uebernehmen einer neuen Katalog-Definition bei der alten; jetzt bekommt er die neue Definition mit den
+  Aenderungen des Admins darueber. `PUT /api/monitoring/checks/{check_id}` uebersetzt geaenderte `rules` eines
+  Modul-Checks in diese Aenderungen und antwortet mit 422, wo das nicht geht.
+- **CI: frpc unter dem Windows-Dienst:** Der Job `agent-windows` prueft jetzt, dass der installierte Agent-Dienst
+  `frpc.exe` ueber seinen eigenen Sync als Kindprozess startet, dass Stoppen und Starten des Dienstes frpc mitnehmen
+  und dass die Deinstallation keinen frpc-Prozess zuruecklaesst.
+- **CI: apt-Cache haelt Fortschritt:** Die Jobs mit Tauri-Systempaketen und der Job der Ops-Skripte schluesseln
+  ihren Cache der .deb-Archive nach der benoetigten Paketmenge statt nach der Woche, sichern bei einem
+  gescheiterten Download den Teilstand und lesen nach einem roten Versuch den Paketindex neu. Ein langsamer
+  Ubuntu-Spiegel kostet so nicht mehr jeden Lauf denselben Download.
+- **Release: Signierschluessel des FreeBSD-Repos:** Das pkg-Werkzeug und das FreeBSD-frpc entstehen in einem
+  Schritt ohne Signierschluessel; nur der Signierschritt bekommt ihn.
+- **CI: schnellere Laeufe:** Die Server-Tests laufen je Python-Version in vier statt zwei Shards; ein CI-Lauf und
+  ein Lauf der Merge Queue brauchen damit etwa die Haelfte der Zeit. Eine Session reiht ihren Pull Request nur noch
+  gebunden an den geprueften Stand ein, und `scripts/dev/queue-wait.sh` meldet rote Checks eines auf Auto-Merge
+  wartenden Pull Requests sofort statt erst nach der Zeitueberschreitung.
+- **Merge Queue: frueher einreihen:** Jeder Check eines Pull Requests ist jetzt Pflicht-Check (ausser `Changed paths`
+  und den einzelnen Shards, deren Sammel-Jobs Pflicht sind), und die Queue fasst bis zu drei Pull Requests zu einer
+  Gruppe zusammen. Eine Session reiht ihren Pull Request gleich nach dem Erstellen ein; Auto-Merge wartet auf die
+  Pflicht-Checks.
+- **Backup und Diagnose:** `scripts/backup.sh` und `scripts/diagnostics.sh` legen Archiv und Bundle in einem eigenen,
+  nur fuer den Aufrufer lesbaren Verzeichnis im Ausgabeordner an, bevor sie es an seinen Platz legen; Ort, Name und
+  Inhalt der Ergebnisse bleiben gleich.
+- **Entwickler-Werkzeuge:** `worktree-teardown.sh` prueft einen gemergten Branch gegen `origin/main` und raeumt
+  fremd-eigene Reste ueber einen Wegwerf-Container; `nightly.sh` raeumt alte Berichte unter `.ah-out/weekly/` auf;
+  `roadmap.py stats` liest den Verlauf in einem Durchgang und nennt keine Kevin-Minuten mehr; die Test-Venvs von
+  `run.sh` installieren die Versionen aus dem Lock der Komponente.
+- **CI: Merge Queue fuer `main`:** Jeder Pull Request geht jetzt ueber die Merge Queue (Merge-Methode Merge, eine
+  Gruppe je Pull Request, Check-Timeout 60 min); `ci.yml` prueft auf `merge_group` den Stand `main` plus Pull Request
+  vor dem Merge. Das neue `scripts/dev/queue-wait.sh <pr>` wartet, bis ein eingereihter Pull Request gemergt ist oder
+  die Queue verlaesst.
+- **Agent unter Linux und FreeBSD:** Die Konfigurations- und Logordner lassen sich wie unter Windows nicht mehr ueber
+  Umgebungsvariablen umlenken; das ging nur fuer die Tests des Agents.
+- **Monitoring: Windows-DHCP ohne IPv4-Bereich meldet unknown:** ein DHCP-Server ohne Bereich galt bisher still als
+  ok; der Check zeigt jetzt unknown.
+- **Monitoring: nie aktualisierte Defender-Signaturen sind critical:** der Agent meldet das Alter 65535 statt keines
+  Werts; der Check zeigt critical statt unknown.
+- **Agent: Ausgabe beim Provisionieren:** `provision` meldet nach der FRP-Einrichtung das Ergebnis statt des
+  Vorhabens: `FRP client set up (N tunnels)` oder, ohne aktiven Tunnel, `No active FRP tunnel, frpc stopped`. Die
+  bisherigen Zeilen `FRP-Client wird eingerichtet...` und `Keine FRP-Tunnel ... FRP wird uebersprungen` entfallen.
+- **Agent: RAM ohne rueckforderbaren ARC:** Unter Linux und FreeBSD zaehlt der ZFS-ARC oberhalb von `c_min` als
+  frei; `memory_percent` und `memory_used_mb` liegen auf ZFS-Hosts deshalb unter dem, was `free` als belegt zeigt.
+  Windows und Hosts ohne ARC melden unveraendert.
+- **Agent: Dienste unter FreeBSD seltener abgefragt:** Der Dienst-Block (`service -e` und je Skript `status`) wird
+  hoechstens alle 15 Minuten neu gelesen, `service -e` nur nach einer Aenderung an rc.conf, rc.conf.d oder rc.d;
+  dazwischen meldet der Agent den letzten Stand. Die beobachteten Dienste fragt jeder Lauf ab.
+- **Agent: Dateien werden atomar geschrieben:** Konfiguration, Zustand, `frpc.toml` und die Zugangsdaten schreibt der Agent ueber eine eigene Temp-Datei im Zielordner mit fsync und Ersetzen; ein Absturz hinterlaesst die alte oder die neue Datei, nie eine halbe.
+- **Agent: systemctl-Fehler mit Meldung:** Schlaegt ein systemctl-Aufruf des Linux-Agents fehl (FRP-Abgleich,
+  `service install`, `service uninstall`, Timer-Aktivierung), nennt der Fehler die Meldung von systemctl statt nur den
+  Exit-Status, etwa `Failed to enable unit: Unit /etc/systemd/system/frpc.service is masked` nach
+  `systemctl mask frpc`. `service install` und `service uninstall` warten hoechstens 30 Sekunden auf systemctl.
+- **Agent: HTTP-Proxy aus der Umgebung:** Der Agent beachtet `HTTPS_PROXY`, `HTTP_PROXY` und `NO_PROXY` aus der
+  Umgebung seines Dienstes, versucht HTTP/2 und nutzt die Standard-Timeouts fuer Verbindungsaufbau und TLS-Handshake.
+  Unter Linux gehoeren die Variablen in ein Override von `adminhelper-agent.service` (Agent-Installation, Abschnitt
+  Proxy); ein Server im eigenen Netz gehoert dann in `NO_PROXY`. Fehlermeldungen zu einer Server-Antwort zeigen
+  hoechstens 512 Bytes ihres Inhalts.
+- **Agent: `service install` unter Linux verweist auf die Pakete:** Unter Linux richten das deb/rpm-Paket oder
+  `scripts/agent-install.sh` den Agent und seine systemd-Units ein, `provision` schaltet den Timer ein.
+  `adminhelper-agent service install` schreibt dort keine eigenen Units mehr, sondern lehnt mit diesem Hinweis ab.
+  Windows und FreeBSD bleiben unveraendert, `service uninstall` auch.
+- **Agent: Ansichten mit Dateien aus einem Container:** die Ansichten, die Dateien unter der Wurzel eines Containers
+  lesen (etwa Mailcow-Queues, WordPress, Nextcloud AIO), lesen nur noch Container von Docker und Podman, die root mit den
+  ueblichen cgroups startet; rootless Container, ein eigenes `--cgroup-parent`, Kubernetes-Pods und Container in
+  einem LXC-Gast (vom Host aus) melden dort einen Fehler.
+- **Agent: Waechter fuer Proben am eigenen Host:** weitere Weiterleiter und Tunnel-Programme sowie Super-Server an
+  Unix-Sockets gelten als nicht pruefbar (`not_allowed`).
+- **Agent: Checks mit Zugangsdaten:** der Waechter fuer Proben am eigenen Host ist fuer Checks mit Zugangsdaten
+  strenger (Linux, FreeBSD, Windows, auch Unix-Sockets); die Regel und ihr Ausweg ueber ein Unit- oder Container-Ziel
+  stehen im Sicherheitsmodell der Monitoring-Seite. Checks, die sie nicht erfuellen, melden `not_allowed`.
+- **Agent: Waechter fuer Proben am eigenen Host:** bei Programmen, die mehrere Werkzeuge in einer Datei vereinen
+  (`busybox`, `toybox`, `dropbearmulti`), gelten die Namensregeln und das Prozess-Ziel fuer das gestartete
+  Werkzeug; laesst es sich nicht bestimmen, ist die Probe nicht pruefbar (`not_allowed`).
+- **ca-issuer: Client-Identitaet nur vom Gateway:** Der ca-issuer wertet die Zertifikats-Header des Gateways wie der
+  Server nur aus, wenn die Anfrage direkt vom Dienst `gateway` kommt; uvicorn im ca-issuer wertet keine
+  Forwarded-Header mehr aus.
+- **Zertifikate: Erneuerung mit Besitznachweis:** Agent und Desktop signieren bei der Erneuerung ihres Zertifikats
+  die neue CSR mit dem Schluessel des bisherigen Zertifikats (`proof` an `/ca/renew`); der ca-issuer prueft den
+  Nachweis. Eine Erneuerung ohne Nachweis nimmt er fuer ein Release noch an, damit aeltere Clients weiter erneuern.
+- **ca-issuer: Entrypoint-Test:** Ein Test haelt fest, dass der ca-issuer weitergeleitete Absender-Header nicht
+  uebernimmt.
+- **Konfiguration: ungueltige Werte brechen den Start ab:** Server, Monitoring und CA-Issuer starten nicht mehr mit
+  einem ungueltigen Wert einer Umgebungsvariablen (etwa keine Zahl in `SMTP_PORT`, ein unbekannter `LOG_LEVEL`, ein
+  Eintrag in `MONITOR_PUBLIC_RESOLVERS`, der keine IP ist). Die Meldung nennt Variable, Wert und Erwartung, bei
+  Geheimnissen ohne den Wert. Bisher fielen manche Variablen still auf den Default zurueck.
+- **Monitoring braucht `MONITOR_API_KEY`:** Ist der Schluessel leer, startet das Monitoring nicht mehr und erzeugt
+  keinen eigenen in `DATA_DIR/.api_key`; der Server meldet beim Start einen ERROR und laeuft weiter.
+  `scripts/init-secrets.sh` setzt den Schluessel. Eine vorhandene `DATA_DIR/.api_key` liest nichts mehr, sie kann
+  geloescht werden.
+- **Server: API-Doku nur auf Wunsch:** `/api/docs` und `/openapi.json` liefert der Server nur mit
+  `SERVER_ENABLE_DOCS=1` aus, wie Monitoring und CA-Issuer mit ihren Schaltern.
+- **CA-Issuer: `LOG_LEVEL`:** Der CA-Issuer liest `LOG_LEVEL` und loggt im Format von Server und Monitoring.
+- **Abhaengigkeiten und Basis-Images aktualisiert:** Desktop-Crates im semver-Rahmen (u. a. Tauri 2.12.6), Go 1.27.4
+  fuer Agent und frps-Image samt Go-Modulen des Agents, neue Digests fuer `python:3.14-slim`, `nginx:1.30.6-alpine`,
+  `postgres:18-alpine` und `node:26-alpine`, VictoriaMetrics v1.156.0; die eigenen Images spielen beim Bau die
+  Paket-Updates der Distribution ein.
+- **Container wechseln per `setpriv` auf den Dienst-Nutzer:** server, scheduler, monitoring und ca-issuer nutzen statt
+  `gosu` das `setpriv` aus util-linux; `HOME` ist dabei `/app`.
+- **Server und Monitoring: kleinere Images:** Die ungenutzten Pakete `python-multipart` (Server) und `greenlet`
+  (Server und Monitoring, kam ueber `sqlalchemy[asyncio]` ohne Async-Engine) fallen aus den Locks;
+  `pytest-asyncio` aus den Test-Abhaengigkeiten des Servers.
+- **Desktop (Windows): Terminal startet Programme ueber den vollen Pfad:** Eine Terminal-Sitzung startet `ssh` bzw.
+  `ansible-playbook` und Windows Terminal ueber den vollen Pfad aus den absoluten `PATH`-Eintraegen; `cmd` ueberspringt
+  seine AutoRun-Befehle (`/D`).
+- **Event-Hooks: `server.startup` einmal je Start:** Das Event feuert der Scheduler-Dienst, sobald seine Jobs
+  eingeplant sind, statt jeder Web-Worker (bisher N-mal bei `WEB_CONCURRENCY=N`). Hooks darauf loggen im Log des
+  `scheduler`-Dienstes.
+- **Event-Hooks: begrenzte Warteschlange:** Hoechstens 1000 Events warten oder laufen gleichzeitig, jedes weitere wird
+  mit einer Warnung verworfen; beim Herunterfahren wartet der Server bis zu 10 s auf laufende Hooks.
+- **Server: verworfene Events:** Ist die Event-Warteschlange voll, loggt der Server je Ansturm nur das erste verworfene
+  Event und eine Minute spaeter eine Zusammenfassung mit Anzahl und Typen, statt einer Warnung je Event; alle Admins
+  bekommen dazu eine Notiz in der Glocke, hoechstens eine in 15 Minuten.
+- **FRP: frps prueft auch die Anmeldung eines Hosts:** Die vom Server erzeugte `frpc.toml` traegt den Schluessel des
+  Hosts zusaetzlich an der Wurzel (`metadatas.ahProxyKey`, nur solange der Host aktive Tunnel hat), und frps legt
+  jede Anmeldung eines Clients dem Plugin `frps-policy` vor: ein Host meldet sich nur mit seinem Schluessel an,
+  andere Benutzer (der STCP-Visitor des Desktops) brauchen keinen. Das frps-Log zeigt dazu `login admitted` bzw.
+  `login refused` mit Grund. **Update-Reihenfolge:** erst die Agents auf mindestens v0.47.0, dann den Server;
+  eine von Hand verteilte `frpc.toml` danach neu verteilen.
+- **FRP: Pruefung jeder neuen Verbindung:** frps legt auch jede neue Verbindung zu einem Tunnel dem
+  Policy-Plugin vor. Ein geloeschter Tunnel, ein entfernter Host oder ein neuer Schluessel sperrt neue
+  Verbindungen nach dem naechsten Abgleich der Policy, auch solange der Proxy registriert ist. Antwortet das
+  Plugin nicht, scheitern auch neue Verbindungen zu laufenden Tunneln.
+- **FRP: abgelehnte Verbindungen zu einem Proxy gedrosselt im Log:** Das Plugin `frps-policy` schreibt dieselbe
+  Ablehnung (`msg="user connection refused"`, gleicher Nutzer, Proxy und Grund) hoechstens einmal je Minute ins Log
+  von frps; die naechste Zeile nennt mit `suppressed`, wie viele dazwischen nicht geloggt wurden.
+- **Desktop: Web-Verbindung ueber einen STCP-Tunnel:** beim Oeffnen ersetzt der Desktop nur Host und Port der URL;
+  Schema, Pfad und Query bleiben (bisher immer `http://127.0.0.1:<Port>`). Bei `https` zeigt der Browser die
+  Zertifikatswarnung fuer `127.0.0.1`.
+- **Server: Protokoll- oder Typwechsel eines Tunnels:** die verknuepfte Verbindung zieht mit (Typ, Host, Port, URL),
+  auch eine von Hand verknuepfte.
+- **Webhooks unter erzwungenem mTLS:** Webhook-Trigger (`POST /api/hooks/trigger`, auch mit dem Token im Pfad) kommen
+  ohne Client-Zertifikat ueber die Enrollment-Plane `:8444` an, mit eigenem Ratelimit und hoechstens 1 MiB Body. Die
+  Antworten beim Anlegen und Erneuern eines Webhook-Tokens nennen den Port in `trigger_port`; das curl-Beispiel im
+  Web-Dialog zeigt dorthin.
+- **Agent: Netz-Mounts nicht mehr in der Plattenliste:** unter Linux misst der Platten-Collector nfs-, nfs4-, cifs- und
+  smb3-Mounts nicht mehr, eine haengende Freigabe haelt den Agent-Lauf nicht mehr an. Die Verlaufsdaten bleiben.
+- **Monitoring: RDAP-Abfrage:** eine Abfrage samt Weiterleitungen und weiteren Servern endet jetzt innerhalb einer
+  gemeinsamen Frist von 60 s.
+- **Monitoring Windows: leerer Bestand ist ok statt unknown:** ein einzelner Domaenencontroller ohne Partner, ein
+  leerer Zertifikatsspeicher LocalMachine\My und ein RDS-Lizenzserver ohne gezaehltes oder ablaufendes Paket.
+- **Monitoring Defender: im passiven Modus (neben einem anderen Virenscanner) ist abgeschalteter Echtzeitschutz kein
+  Befund mehr;** die uebrigen Regeln gelten weiter.
+- **Monitoring: Verschachtelungstiefe begrenzt:** Der Monitoring-Dienst nimmt Request-Bodies und Agent-Reports nur bis
+  zu 32 Ebenen Verschachtelung an; tiefer ist ein `422` mit der Stelle in `loc`.
+- **Monitoring ONLYOFFICE: die Karte zeigt beim Gesundheitscheck, ob die Antwort passt:** statt des Statuscodes steht
+  dort `body_match`; kritisch ist der Check auch bei 200, wenn `/healthcheck` nicht `true` antwortet.
+- **Schonung unter Last begrenzt:** Setzt der Agent unter Last Sammler aus, behalten deren Checks ihren letzten Status
+  nur noch 15 Minuten ab Beginn der Schonung und werden danach `unknown`, bis sie wieder gemessen werden;
+  `agent_resources` warnt ab Beginn der Schonung statt nach 30 Minuten.
+- **Monitoring SMART: "nicht erhoben" und "nicht lesbar" statt ok bzw. SMART FAILED:** ohne smartctl oder ohne
+  Platten steht `smart_health` auf info, ein gescheiterter Scan auf unknown. Liefert smartctl fuer eine Platte kein
+  Gesamturteil (etwa SMART abgeschaltet), schickt der Agent kein `smart_passed` mehr, und die Platte gilt als nicht
+  lesbar ("SMART not readable") statt als defekt; der Desktop zeigt sie als N/A.
+- **Monitoring ZFS: Scrub-Alter einstellbar:** `scrub_warn_days` und `scrub_crit_days` (Vorgabe 35/60 Tage) im Check
+  `zfs_health`.
+- **Server: Anfragen werden wie im Monitoring-Dienst begrenzt.**
+- **Monitoring-Katalog: Checks einer Instanz und Port-Alternativen am Host:** ein Katalog-Check kann an genau eine
+  Instanz seines Moduls gebunden sein, und Checks auf
+  Loopback- oder Unit-Ziele waehlen unter mehreren Ports den, auf dem der Host laut letztem Scan lauscht.
+- **SMART: schlafende Platten werden nicht mehr geweckt:** der Agent laesst eine Platte im Standby schlafen und meldet
+  sie nur als schlafend; `smart_health` behaelt ihren letzten gelesenen Stand samt Status, und der Desktop zeigt
+  "schlaeft, letzter Stand von ...".
+- **Monitoring: stabile Objekte fuer Container und Gast-Backups:** Ein Compose-Container ist ueber Projekt, Dienst und
+  Nummer bekannt und bleibt nach einer Neuanlage dasselbe Objekt; ein Gast-Backup ueber Cluster und VMID, auch nach dem
+  Umzug auf einen anderen Node. Nach dem Agent-Update erscheinen diese Objekte einmal neu, die alten gelten als
+  verschwunden.
+- **Monitoring: Glocke beim Ausschalten und Loeschen:** Die Entwarnung an die Glocke geht nach der Antwort; ein nicht
+  erreichbarer Hub haelt das Ausschalten oder Loeschen eines Checks nicht mehr auf.
+- **Monitoring-API: Template-Zuweisung begrenzt Hostname und Servername:** `POST /templates/{id}/assign` nimmt
+  `hostname` und `server_name` mit hoechstens 255 Zeichen an, wie die Server-ID; laenger gibt 422.
+- **Monitoring-API: Listen eines Checks lesen sich immer als Liste:** `GET /checks` liefert `ignore`,
+  `ignore_mounts`, `ignore_devices`, `ignore_containers` und `exclude_vmids` stets als Liste, auch ohne Ausnahme
+  und auch wenn `ignore` als kommagetrennter Text gespeichert ist. Schreiben nimmt weiter beide Formen an.
+- **Test-Boxen:** Das Aufwaermen beim Backen einer Vorlage baut nur noch die Caches (Go, Cargo, npm) und faehrt die reinen Testschritte nicht mehr; es lief zuvor in seine Zeitgrenze, bevor Cargo und npm dran waren. `vm.py` bricht einen stehenden `rsync` nach 300 s ohne Daten ab, statt den Lauf zu blockieren.
+- **Test-Boxen:** `scripts/vm/bootstrap_linux.sh` laedt alles ueber einen Helfer mit Wiederholung, Verbindungsgrenze und Abbruch bei stehendem Transfer; `pip3`, `apt` und `cargo install` wiederholen ebenfalls. Ein einzelner Aussetzer eines Paketservers bricht keine Box mehr ab.
+- **Images:** Die Dockerfiles von Server, CA-Issuer und Monitoring wiederholen `apt-get`, `pip install` und `npm ci` bei einem Netzfehler; Paketstand und Hash-Pruefung sind unveraendert.
+- **Plattform statt Betriebssystem-Freitext:** `os_type` eines Servers nimmt nur noch `linux`, `windows`, `freebsd`,
+  `opnsense`, `other` oder leer an (sonst 422); der Desktop zeigt ein Auswahlfeld. Die Migration ordnet die
+  gespeicherten Texte einmal zu, der Freitext geht dabei verloren — vor dem Update die Datenbank sichern, wer ihn
+  braucht. Weicht die vom Agent gemeldete Plattform ab, zeigt die Server-Ansicht einen Hinweis.
+- **Windows-Provisionierung fuer Automatisierung ohne Token in der Prozessliste:** Der Befehl, den das
+  Provisionieren-Fenster des Desktops im Automationsmodus fuer Windows baut, reicht den Token per Pipe ueber die
+  Standardeingabe an `provision --token-stdin` weiter statt als `--token`. Der Katalog
+  (`GET /api/provisioning/platforms`) nennt dafuer den neuen Wertetyp `tokenStdin`; aeltere Desktop-Versionen zeigen
+  fuer Windows im Automationsmodus dann keinen Befehl. Doku Agent-Rollout, Abschnitt Provisionieren im Desktop.
+- **Test-Boxen:** `scripts/vm/bootstrap_linux.sh` installiert `python3.14` aus einem per Release und SHA-256
+  gepinnten python-build-standalone-Archiv statt aus dem deadsnakes-PPA; ein Ausfall des PPA bricht keine Box mehr ab.
+- **Server/Monitoring: gemeinsamer Python-Code in `apps/pycommon`:** SSRF-Schutz, Zeit-Helfer, Logging, Engine-Fabrik, Request-Schranken, 422-Handler, Vergleich des internen Schluessels und SMTP-Versand liegen einmal im Paket `ah_common`, das beide Images neben `app/` kopieren; ein Test meldet neue Kopien zwischen den Diensten. Wer einen Dienst von Hand startet, setzt `PYTHONPATH=../pycommon` (DEVELOPMENT.md).
+- **Monitoring: DB-Pool per Umgebung, PID im Log:** Das Monitoring liest `DB_POOL_SIZE`/`DB_MAX_OVERFLOW` wie der Server (Vorgabe weiter 10/20, Compose reicht beide durch), und jede Logzeile traegt die PID.
+- **Server/Monitoring: mehr gemeinsamer Code:** NUL-Pruefung, Pruefung wiederholter Query-Parameter und der Mail-Renderer liegen nur noch einmal in `ah_common`; Verhalten und Mails bleiben gleich.
+- **Server-API: vier 422 in der Form des Schemas:** Ein leerer Name einer Verbindung ohne Server, nicht lesbares
+  YAML eines Playbooks (Anlegen und Aendern) und ein von der SSRF-Sperre abgewiesenes Ziel im Testversand antworten
+  mit `detail[]` (`loc`, `msg`, `type`, `input`) wie jede andere Validierung statt mit `detail` als Text; der Text
+  steht in `msg`.
+- **Neue Benutzer auf einem Weg:** `POST /api/users`, der Bootstrap, `python -m app.cli create-admin` und der Admin aus
+  `ADMIN_PASSWORD` beim Start legen Benutzer jetzt ueber denselben Dienst an. Dadurch feuern auch Bootstrap und
+  Start-Admin das Ereignis `user.created`, alle vier Wege gleichen die FRP-Policy ab, und der Start-Admin bekommt einen
+  Audit-Eintrag.
+- **Server: Anmeldung laedt weniger:** Die Anmeldung eines Requests laedt die zugewiesenen Server eines Benutzers samt Verbindungen und Tunneln nicht mehr mit; fuer einen Benutzer mit Servern spart das je Request drei Datenbankabfragen.
+- **Compose: Healthcheck des Servers:** Er fragt `/api/health` per HTTP ab statt nur den Port zu verbinden und erkennt
+  so auch einen haengenden Prozess. Jede HTTP-Antwort zaehlt als gesund, auch ein 403 durch `ALLOWED_IPS`.
+- **Agent Windows: eigener Programmordner `%ProgramFiles%\AdminHelper Agent`** mit Schreibrecht nur fuer SYSTEM und
+  Administratoren; `service install` ist zugleich das Update (stoppen, ersetzen, starten) und zieht eine Installation
+  aus dem alten Ordner `%ProgramFiles%\AdminHelper` um.
+- **Desktop:** der Befehl fuer Windows-Zugangsdaten im Monitoring nennt den neuen Programmordner.
+- **Agent unter Windows:** Die Datenordner unter `%ProgramData%\AdminHelper` bestimmt der Agent jetzt ueber die
+  Windows-Ordnerpfade und nicht mehr ueber die Umgebungsvariable `ProgramData`, wie schon `service uninstall --purge`.
+- **Agent unter Windows:** Die Datenordner unter `%ProgramData%\AdminHelper` lassen sich nicht mehr ueber
+  Umgebungsvariablen umlenken; das ging nur fuer die Tests des Agents.
+- **Doku: FreeBSD-Platten im Agent:** Die Entwickler-Doku sagt nun, dass FreeBSD von gopsutil nur die Typen nimmt und
+  die Belegung selbst nach gopsutils Formel rechnet.
+- Docs: the CI/CD page no longer says the minisign signature depends on arming the repo, and its release.yml row lists the jobs image-pins, pkg-signing-key and freebsd-pkg-tool; the German installation page notes that the STCP visitor port range stays local to the desktop client. The server comments name .bootstrap_setup as the file of the setup token.
+- Docs: the README lists every monitoring router module. Internal: a test pins a server exception as the narrowest one in force over an object, and two comments are clearer.
+- Internal: a comment and a docstring are corrected, and the frps live test for a login naming another host's run id now also checks frps' log for a replaced control.
+- **Webhook dialog: hint on the internal CA:** The dialog that shows a hook's token now tells you that the trigger
+  port is signed by the server's internal CA, so the curl example needs `--cacert` rather than `-k`. The operations
+  page in the admin guide is corrected, and a few internal tests and comments are tidied.
+- **Internal tidy-up:** The CI check that every download retries now tests each curl call of a chained command line
+  on its own, and one over-long config comment is wrapped. No behaviour changes.
+- **Desktop: Karte "Neu gefunden" steht auf der Server-Seite ganz oben:** sie steht vor den Karten mit Problem, nicht mehr dahinter.
+- **Agent-Installation:** Faellt `agent-install.sh` bei einem alten Agent auf Trust-on-first-use zurueck, nennt die
+  Warnung als Ausweg jetzt ausdruecklich eine neue Provisionierung mit `--ca-fp`.
+- **Release: Image-Pins im eigenen Job:** Die Digests der eigenen Images fuer das Runtime-Bundle loest ein eigener Job
+  mit nur lesendem Token auf; der Job, der signiert und den Draft anlegt, uebernimmt nur noch die Datei `IMAGES`.
+- **Update: Pins vor jeder Aenderung:** `update.sh` liest und prueft die Image-Pins des Ziel-Release, bevor es etwas
+  aendert; `install.sh` und `update.sh` legen keine Kopie von `IMAGES` mehr ins Installationsverzeichnis.
+- **Update: Platz in backups/:** `update.sh` behaelt von den Laufzeit-Snapshots `runtime-prev-*` die drei
+  neuesten und nennt am Ende, wie viel Platz `backups/` belegt.
+- **Taegliche DB-Sicherung als Profil:** Der Dienst `pg-backup` ist jetzt Teil der `docker-compose.yml` und laeuft
+  nur mit `COMPOSE_PROFILES=backup` in der `.env`; Updates lassen die Einstellung stehen. Bisher musste man einen
+  auskommentierten Block einkommentieren, den jedes Update wieder ueberschrieb.
+- **Runtime-Bundle: pg-restore.sh:** Das Release-Bundle liefert `scripts/pg-restore.sh` mit, auf das die
+  Betriebs-Doku verweist; `install.sh` legt `backups/` beim Installieren nur fuer den Besitzer lesbar an.
+- **Taegliche DB-Sicherung je Dienst-Rolle:** `pg-backup` liest jede Datenbank mit ihrer Dienst-Rolle und braucht
+  das Superuser-Passwort nicht mehr.
+- **Taegliche DB-Sicherung mit Leserolle:** `pg-backup` liest beide Datenbanken als `ah_backup`, die nur lesen
+  darf. `init-secrets.sh` erzeugt dafuer `BACKUP_DB_PASSWORD`; `restore.sh` ergaenzt den Wert auf einem frischen
+  Host, wenn das Backup ihn nicht traegt.
+- **Backups: pg-backup schreibt nach backups/pg:** Der optionale Dienst `pg-backup` legt seine Dumps in
+  `./backups/pg/` ab und laeuft als Benutzer `postgres` des Images ohne Capabilities. `install.sh` und `update.sh`
+  legen den Ordner an (nur fuer diesen Benutzer zugaenglich), `update.sh` verschiebt Dumps eines frueheren
+  `pg-backup` aus `./backups/` dorthin. Die Archive von `backup.sh` bleiben in `./backups/`.
+- **Agent-Paket: smartmontools nur noch vorgeschlagen:** deb und rpm nennen `smartmontools` als `Suggests` statt
+  `Recommends`, es kommt also nicht mehr ungefragt auf VMs und in Container. `agent-install.sh` installiert es nur
+  auf physischer Hardware (`systemd-detect-virt` meldet `none`).
+
+### Fixed
+
+- **Monitoring: ausgenommene Platte im Standby flackert nicht mehr:** Schlaeft eine Platte, die `smart_health` nicht
+  bewertet, gilt der Bericht als unvollstaendig; die Platte verschwindet nicht mehr aus den Objekten und kehrt beim
+  naechsten Aufwachen zurueck.
+- **Desktop: Ignorieren eines Dienstes trifft nur diesen Namen:** Steht `*`, `?` oder `[` im Namen eines Dienstes,
+  maskiert der Knopf *Ignorieren* sie, statt ein Muster zu speichern, das weitere Dienste ausnimmt.
+- **Desktop: Serverliste bleibt sichtbar:** Die Liste der Server im Monitoring bleibt beim Scrollen im Blick (R-1892).
+- **Release: Signier-Image robuster gebaut:** Paketindex und Installation im Signier-Image laufen bis zu viermal;
+  ein Index, der sich nicht laden laesst, bricht den Versuch ab.
+- **Desktop-Monitoring: deaktivierte Checks:** Ein abgeschalteter Check zaehlt nicht mehr in den Zaehlern, der Ampel
+  und der Problemzahl eines Servers, in der Farbe seiner Karte und in der Serverliste mit; vorher hielt sein zuletzt
+  gemeldeter Status sie rot, auch nachdem er deaktiviert war.
+- **Docker: Image-Signatur uebersteht einen kurzen Ausfall des Token-Dienstes:** `docker.yml` versucht Signieren und
+  Pruefen der Images je bis zu viermal (30, 60 und 90 s Pause). Bisher liess ein einzelnes 503 des OIDC-Dienstes von
+  GitHub das Image unsigniert, weil cosign die Token-Anfrage nur bei einem Netzfehler wiederholt.
+- **Agent: Prozess-Ziele mit busybox:** Anzahl, Speicher und Laufzeit eines Prozess-Ziels zaehlen jetzt auch Prozesse,
+  die als busybox-, toybox- oder dropbearmulti-Applet laufen (etwa `busybox crond`), wie es Port- und Socket-Checks
+  schon taten; vorher meldete der Check fuer sie keinen Prozess.
+  Ein Prozess-Ziel `busybox` oder `toybox` selbst meldet dadurch `count 0`: gezaehlt wird nach dem Applet, nicht nach
+  dem Namen des Multicall-Binaers.
+- **Agent: fehlgeschlagene Units nicht abfragbar:** Scheitert unter Linux `systemctl list-units --state=failed`,
+  meldet der Agent den Grund; der Dienste-Check steht dann auf `unknown` statt „All services OK“.
+- **Agent-RPM: keine Scriptlet-Fehlermeldung ohne systemd:** in Containern ohne systemd als PID 1 meldeten rpm und dnf
+  bei Installation und Entfernen „scriptlet failed“; `systemctl daemon-reload` scheitert dort jetzt still wie die
+  uebrigen systemctl-Aufrufe des Pakets.
+- **Agent-DEB: Paketskripte brechen ohne systemd nicht mehr ab:** Installation, Upgrade und Entfernen scheitern in
+  Containern und chroots ohne systemd als PID 1 nicht mehr; ein fehlgeschlagenes `systemctl daemon-reload` wird still
+  uebergangen wie im RPM-Paket.
+- **Agent: Ausgabe beim Provisionieren:** Startet oder stoppt `frpc` beim Provisionieren nicht, meldet `provision`
+  nach der Warnung keinen Erfolg mehr, sondern `FRP client configured (N tunnels), but frpc did not start` bzw.
+  `No active FRP tunnel, but frpc did not stop`, jeweils mit dem Hinweis, dass der naechste Agent-Lauf es erneut
+  versucht. Die Provisionierung endet wie bisher erfolgreich.
+- **Agent: Schonung unter Last auf ZFS-Hosts:** Der ZFS-ARC oberhalb seines Minimums (`c_min`) zaehlt fuer die Schonung
+  unter Last als verfuegbarer Speicher (Linux und FreeBSD), ausser in einem Container: dort ist `arcstats` der ARC des
+  Hosts, der Speicher aber das Limit des Containers. Ein PVE- oder FreeBSD-Host mit warmem ARC setzte vorher Docker,
+  Proxmox, ZFS, SMART, Proben und Erkennung dauerhaft aus. `memory_percent` im Report bleibt unveraendert.
+- **Agent: Report-Versand nach einem Fehler:** Nach einem gescheiterten Versand liest der naechste Lauf die
+  stuendliche Update-Zaehlung und den Backup-Index nicht erneut, sondern erst, wenn sie wieder faellig sind.
+- **Agent (Windows): Self-Update gegen die Registrierungs-CA:** Das Self-Update prueft die TLS-Verbindung zum Repo-Port
+  8445 gegen die bei der Registrierung erhaltene CA, wie der Report-Versand. Vorher galt dort nur das konfigurierte
+  `cacert`.
+- **Agent: englische Meldungen:** `provision` und die Befehlshilfen (`--help`) geben ihre Meldungen jetzt einheitlich
+  englisch aus, wie die uebrigen Agent-Texte.
+- **Agent: Platten unter FreeBSD:** Ein haengender NFS- oder SMB-Mount haelt den Lauf nicht mehr an. Netz-Mounts
+  bekommen 5 s fuer ihre Antwort; wer bis dahin nicht antwortet, fehlt in diesem Lauf.
+- **Agent: Self-Update eines enrollten Hosts:** Der Abruf des Updates nutzt dieselbe TLS-Konfiguration wie die
+  uebrigen Verbindungen des Agents zum Gateway.
+- **Agent: Netz-Mounts unter FreeBSD:** Ein haengender Mount wird erst wieder abgefragt, wenn seine letzte Abfrage
+  geantwortet hat, so sammelt ein dauernd laufender Agent keine Threads an; ein lokaler Mount unterhalb eines
+  Netz-Mounts wird mit Frist gelesen.
+- **Agent (Windows): Zugangsdaten trotz kurz gesperrter Datei:** `monitor credential set` und das Lesen der
+  Zugangsdaten warten bis zu zwei Sekunden, wenn ein Virenscanner oder Indexer `credentials.json` gerade haelt, statt
+  mit `Access is denied` abzubrechen.
+- **Monitoring: Nextcloud AIO warnt auch bei einem haengenden Backup aus der Oberflaeche:** Ein in der Oberflaeche
+  von All-in-One gestartetes Backup hat jetzt ein Alter (Laufzeit des Containers `nextcloud-aio-borgbackup`). Laeuft
+  es laenger als sechs Stunden, warnt der Check `Containers`, statt dass der Status-Check unbegrenzt ruht.
+- **Agent: vHost-Checks bei Weiterleitung auf den eigenen Namen:** eine Seite, die auf ihren eigenen Domainnamen
+  weiterleitet (etwa Moodle mit `forcelogin` zum Login), blieb `unknown`; der Agent folgt jetzt einer Weiterleitung auf
+  denselben Namen bei gleichem Schema und Port, an dieselbe Adresse. Jede andere Weiterleitung bleibt abgewiesen.
+- **Agent: HTTP-Checks im Modus `auto` mit kurzem Timeout:** ein Dienst ohne TLS, der auf einen TLS-Gruss schweigt,
+  wurde bei 1 s Timeout nicht erkannt; die TLS-Erkennung wartet jetzt hoechstens die Haelfte der verbleibenden Zeit.
+- **Agent: Antwortgrenze bei Checks mit JSON-Feldern:** die Grenze von 1 MiB gilt dort jetzt auch im Leser selbst.
+- **Agent: lauschende Sockets unter Linux:** haelt ein Prozess eine Socket fuer einen anderen (etwa systemd bei
+  Socket-Aktivierung), sieht der Waechter jetzt alle Prozesse der Socket statt zufaellig einen davon.
+- **Agent: Discovery bei Containern mit vielen Ports:** lauscht ein Container auf mehr als 64 Ports, meldet der Agent
+  sie als unbekannt; der Monitoring-Dienst wertete die bisher gekuerzte Liste als vollstaendig und Ports darueber als
+  fehlend.
+- **Monitoring: Container mit vielen exponierten Ports:** meldete ein Container 64 oder mehr exponierte Ports und
+  keine lauschenden, galt ein Port jenseits der ersten 64 als fehlend, und ein Katalog-Check auf diesen Port wurde
+  nicht angelegt; eine volle Liste gilt jetzt als unbekannt, der Agent waehlt den Port beim Pruefen.
+- **CA-Issuer: LOG_LEVEL:** Nur DEBUG, INFO, WARNING, ERROR und CRITICAL starten den Dienst. Ein unter uvicorn
+  registrierter Name wie TRACE bricht den Start jetzt ab, wie die Betriebsdoku es beschreibt.
+- **Desktop: Dashboard nach fehlgeschlagenem Laden:** die Liste „Zuletzt“ behauptet nach einem fehlgeschlagenen
+  Abruf der Verbindungen nicht mehr, es sei keine Verbindung benutzt worden, und die Kacheln fuer Verbindungen und
+  Server zeigen waehrend des Ladens und nach einem Fehler „-“ statt 0.
+- **Desktop (Windows): kein eigenes Konsolenfenster mehr:** Der Release-Build startet ohne Konsolenfenster, ebenso das
+  Haerten der Zertifikatsdatei (`icacls`) und SFTP-Aktionen.
+- **Desktop und Web: Sitzung bleibt bei einer unbeantworteten Erneuerung:** Ein Verbindungsfehler oder ein 502, 503 oder 504 auf `/api/auth/refresh` beendet die Sitzung nicht mehr; die Anfrage scheitert mit einem Verbindungsfehler, und das naechste 401 versucht die Erneuerung erneut. Jede andere Antwort und die 30-s-Frist des Desktops beenden die Sitzung wie bisher.
+- **Desktop: abgelaufenes Geraete-Zertifikat beim Login:** Statt „HTTP 400" meldet der Login `ERR_DEVICE_CERT_INVALID` mit dem Ausweg (Geraete-Identitaet zuruecksetzen, mit Einmal-Token neu registrieren). Ein abgelaufenes Zertifikat erkennt der Desktop schon vor dem Senden.
+- **Desktop: Tunnel ohne Kontakt zum Tunnel-Server:** Die Anzeige zeigt einen laufenden frpc, der frps nicht erreicht oder dort abgewiesen wird, als „kein Kontakt zum Tunnel-Server" statt als verbunden.
+- **Desktop: ein Fehler je RDP-Versuch:** Ein xfreerdp-Start mit Passwort meldete einen Fehlschlag teils doppelt.
+- **Desktop: Benachrichtigungs-Feed laedt gebuendelt:** Viele Ereignisse waehrend eines Abrufs ergeben einen Nachlauf statt je einen Abruf, und eine aeltere Antwort ueberschreibt keine neuere.
+- **Desktop: SFTP-Upload ueber eine Teildatei:** Ein Upload schreibt zuerst eine versteckte Teildatei neben dem Ziel
+  und benennt sie erst nach dem letzten Byte um; ein abgebrochener Upload laesst die alte Datei unversehrt. Beim
+  Ueberschreiben uebernimmt sie Modus sowie, wo der Server es erlaubt, Eigentuemer und Gruppe der alten Datei. Ein Link
+  unter dem Namen der Teildatei wird nicht verfolgt.
+- **Desktop: Glocke nach dem Abmelden:** Eine Antwort des Benachrichtigungs-Feeds, die erst nach dem Abmelden
+  ankommt, fuellt die Glocke nicht mehr und meldet keine alten Eintraege der naechsten Anmeldung als neu.
+- **Event-Hooks und Benachrichtigungen nur nach gespeicherter Aenderung:** Events feuern erst, wenn die Aenderung
+  committet ist. Ein gescheitertes Loeschen eines Benutzers meldete bisher `user.deleted`, obwohl der Benutzer
+  bestehen blieb.
+- **Audit: Tunnel-Update mit verknuepfter Verbindung:** Wechselt ein Tunnel-Update Protokoll oder Typ und zieht die
+  verknuepfte Verbindung nach, schreibt der Server zusaetzlich einen Eintrag `connection.updated` fuer die
+  Verbindung; `detail` nennt den ausloesenden Tunnel.
+- **Monitoring: Erkennung meldet verschwundene Instanzen auch bei unvollstaendigem Scan:** der Agent meldet je
+  Abschnitt (Units, Container, Sockets, Marker, vHosts, Ports, Freigaben), ob er vollstaendig ist. Eine Instanz wird
+  `gone`, wenn der Abschnitt, aus dem sie stammt, zweimal vollstaendig ohne sie war; ein Host, dessen Scan stets an
+  einer anderen Stelle abgeschnitten wird, meldet so wieder `gone`. Aeltere Agents verhalten sich wie bisher.
+- **Monitoring: Wiki.js-Funde gehen nach dem Update nicht mehr auf:** eine vor den tag-gebundenen Checks gespeicherte
+  Zusammenfassung ohne `tag_checks` machte jede uebernommene Wiki.js-Instanz einmal `changed` und oeffnete verworfene
+  Funde wieder. Der fehlende Schluessel zaehlt nicht mehr als Aenderung; ein Wechsel der Hauptversion schon.
+- **Monitoring: der Wiki.js-Check `/healthz` kommt mit Tag 2 zurueck:** passt ein tag-gebundener Check nach einem
+  Wechsel der Hauptversion nicht mehr, entfernt das Uebernehmen ihn (samt Intervall, Timeout und Name) statt ihn
+  abzuschalten; kehrt das Image auf einen passenden Tag zurueck, legt das naechste Uebernehmen ihn neu an.
+- **Desktop: einen fehlgeschlagenen Dienst einzeln ignorieren:** in der aufgeklappten Dienste-Zeile hat jeder betroffene
+  Dienst den Knopf Ignorieren. Nach einer Rueckfrage nimmt er nur diesen Dienst aus dem Check (Modus auto: Name in
+  ignore, Modus list: Name aus services); bisher schaltete nur der Ein/Aus-Knopf den ganzen Check mit allen Diensten
+  des Hosts ab. Zuruecknehmen im Check-Editor.
+- **Monitoring Disk-Forecast: eine volle Platte ist critical:** sie meldete bisher "stabil". Die Prognose folgt jetzt
+  den Plattenregeln des Ressourcen-Checks desselben Servers (`ignore_mounts`, `disk_overrides`, `disk_min_free_gb`).
+- **Monitoring ZFS: SUSPENDED und REMOVED sind critical, Scrub-Fehler warning;** der Desktop zeigt DEGRADED rot wie
+  die Bewertung.
+- **Monitoring-Status-Zusammenfassung zaehlt nur eingeschaltete Checks:** ein abgeschalteter kritischer Check blieb
+  sonst dauerhaft auf dem Dashboard.
+- **Modul-Checks: eigene Regeln und Schalter bleiben:** ein Katalog-Update ueberschreibt geaenderte Regeln nicht mehr,
+  und eine zurueckgekehrte Instanz schaltet nur die Checks wieder ein, die ihr Verschwinden abgeschaltet hat.
+- **Monitoring: einteilige vHost-Namen:** ein vHost-Name ohne Punkt (etwa `intranet`) bekommt keinen zentralen Check
+  mehr; er loest nur ueber die Suchdomaene des Hosts auf.
+- **Monitoring: Vorfall bleibt nach Abschalten offen:** wer einen Check abschaltet oder loescht, waehrend die Glocke
+  sein Problem zeigt, schliesst jetzt den Vorfall (Entwarnung auf der Stufe des Alarms); ein wieder eingeschalteter
+  Check beginnt bei `unknown`.
+- **Monitoring: verlorene Glocken-Meldungen:** nimmt der Server eine Meldung fuer die Glocke nicht an, holt der
+  Monitoring-Dienst sie jede Minute nach, hoechstens 20 Checks je Durchgang.
+- **Monitoring: Glocke beim Loeschen ueber Vorlage oder Server:** wer eine Vorlage loescht, ihre Zuweisung aufhebt, eine
+  Check-Definition aus ihr entfernt oder einen Server loescht, schliesst jetzt wie beim Loeschen eines einzelnen Checks
+  den offenen Vorfall der Glocke; vorher blieb er offen. Ein Check, den ein Modul-Fund "verschwunden" abschaltet,
+  bekommt seine Entwarnung vom Nachhol-Job.
+- **Monitoring: keine Glocken-Meldung bei geaenderter Schwere:** wer die Schwere eines Checks aendert, waehrend sein
+  Alarm offen ist, loest im Nachhol-Job keine Meldung mehr aus.
+- **Monitoring: Dienstnamen unter Windows:** Der Dienste-Check im Modus `list` findet einen Windows-Dienst ohne
+  Ruecksicht auf Gross-/Kleinschreibung (`w32time` findet `W32Time`), wie Windows selbst; unter Linux und FreeBSD bleibt
+  der Vergleich exakt.
+- **Monitoring: agent_ping nach einem Neustart:** Nach einem Stillstand des Monitoring-Dienstes zaehlt die Stillstandszeit
+  nicht mehr als Schweigen des Agents; vom Alter des letzten Reports geht nur die Stillstandszeit ab, ein schon vorher toter Agent bleibt critical.
+- **Monitoring: Server loeschen:** Die Entwarnungen fuer die Vorfaelle eines geloeschten Servers gehen erst nach der
+  Antwort an den Server hinaus; das Loeschen wartet nicht mehr auf den Hub.
+- **Monitoring, „Mehr Log“ unter OPNsense:** Der Tab liest jetzt auch das Systemlog von OPNsense
+  (`/var/log/system/system_*.log`) statt nur `/var/log/messages`, das OPNsense nicht schreibt; vorher blieb er dort leer.
+- **Monitoring: Verlauf:** Zustandswechsel desselben Checks innerhalb einer Minute erscheinen wieder einzeln, und
+  „nicht erhoben“ steht in den Metriken als ok statt als unbekannt.
+- **Monitoring: Zustand gleichzeitiger Ergebnisse:** Das erste Ergebnis eines Checks und das Aufraeumen verschwundener
+  Objekte laufen geordnet mit anderen Ergebnissen desselben Checks.
+- **Monitoring: eine Entwarnung startet den Cooldown der Regel nicht mehr:** Faellt ein Check kurz nach der Recovery erneut aus, geht der Alert wieder raus.
+- **Monitoring: Checks behalten ihren Takt:** Speichern eines Checks und ein Template-Sync verschieben seinen naechsten Lauf nicht mehr; nach einem Neustart des Dienstes laeuft jeder Check ein Intervall nach seinem letzten Lauf weiter, Ueberfaellige gleich.
+- **Monitoring: Laengengrenzen fuer Server-IDs und Regelwerte:** Die Admin-API nimmt Server-IDs bis 255 Zeichen, Texte in Regeln bis 1024 Zeichen und Regel-Listen bis zur Feldgrenze an.
+- **Monitoring: ein Check mit unpassenden Regeln haelt den Start nicht mehr auf:** Er bleibt eingefroren, die uebrigen bekommen ihre Regelschicht; zentrale Modul-Checks mit eigener Konfiguration bekommen wieder Update-Angebote ihres Moduls.
+- **API-Referenz:** ein persoenlicher Kanal-Test an ein gesperrtes Ziel zaehlt wie jeder Versandversuch gegen das
+  Zehn-Sekunden-Limit.
+- **Provisionieren-Fenster:** Unbekannte Katalogwerte eines neueren Servers (Hinweis, Portzweck) erscheinen als
+  benannter Ersatztext statt als Uebersetzungsschluessel. Der Befehlsbau prueft Kopf und Werte strenger.
+- **Provisionierungs-Fortschritt:** Das Zertifikat einer widerrufenen Linie zaehlt nicht mehr als ausgestellt.
+- **Server: Slash am Ende von `MONITOR_SERVICE_URL`:** Ein Slash am Ende brach den Monitoring-Cleanup nach dem
+  Loeschen eines Servers und den Tag-Sync (404). Alle Aufrufe des Servers ans Monitoring bauen ihre URL jetzt an einer
+  Stelle.
+- **Monitoring: Reste geloeschter Server:** Scheiterte nach dem Loeschen eines Servers der Aufraeum-Aufruf an das
+  Monitoring, blieben dessen Checks, Zuweisungen, Regeln und Liveness stehen. Der Tag-Abgleich raeumt sie jetzt ab,
+  aber nur bei einem erfolgreich geholten, nicht leeren Inventar.
+- **Benachrichtigungen: E-Mail-Digest:** Ein fehlgeschlagener Digest wartet vor dem naechsten Versuch wie der normale
+  Versand (5, 10, 15, 20 Minuten); ein Relay-Ausfall von rund 20 Minuten verwarf ihn bisher endgueltig.
+- **Compose:** The healthchecks of `monitoring` and `ca-issuer` no longer go through an HTTP proxy from the
+  environment, like the server's check; without a reachable proxy they stayed unhealthy.
+- **Logging:** `LOG_LEVEL` accepts only `DEBUG`, `INFO`, `WARNING`, `ERROR` and `CRITICAL`, as documented. A name
+  such as `TRACE`, and the aliases `WARN` and `FATAL`, now stop the server and monitoring from starting.
+- **Hooks:** Two failures of the same hook at once give one bell notice, not two. When a hook run breaks off with an
+  exception in the server, the notice names only the exception type; the details stay in the server log. The
+  desktop lists the category `hooks` with its label.
+- **Monitoring:** The tag sync no longer waits for the hub while it sends the all-clears of a deleted server.
+- **Update/Installation: .env-Pruefung fuer Docker Compose ab v5.8.0:** `update.sh` und `install.sh` lehnen eine
+  `.env`-Zeile ohne Schluesselnamen (`=wert`) und ein Leerzeichen in der letzten Zeile ohne Zeilenumbruch und ohne `=`
+  vorab ab, mit der Zeilennummer. Compose ab v5.8.0 bricht an beidem jeden Aufruf ab; bisher scheiterte das Update erst
+  dort.
+- **Agent:** der Tunnel-Abgleich richtet das Datenverzeichnis ein, bevor er daraus liest; Tunnel-Befehle ausserhalb
+  des Windows-Dienstes melden einen Fehler statt eines Erfolgs.
+- **Monitoring: SMART-Zaehler:** `smart_disks_warning` und `smart_disks_critical` zaehlen Platten, nicht mehr deren
+  Meldungen; eine Platte mit zwei Warnungen zaehlt einmal. Die Platten stehen im Bericht nach Geraet sortiert.
+- **Webhook: zu tief verschachtelter Body:** Ein Body, den der JSON-Parser wegen der Verschachtelung abbricht, ist ein 422
+  wie ein Body ab 33 Ebenen; das Skript lief bisher mit leerer Nutzlast.
+- **Desktop: Monitoring:** Die Backup-Liste zeigt fehlende Gaeste zuerst, dann veraltete. Der Check zfs_health bietet die
+  Scrub-Grenzen (Warnung und kritisch, in Tagen) im Formular an.
+- **Monitoring: Module mit Instanz-Check:** Nennt der Katalog fuer einen Check nachtraeglich eine Instanz, bleibt die
+  Zeile an einer anderen Instanz unveraendert; weder Uebernehmen noch der Katalog-Abgleich binden sie neu.
+- **Desktop: Mehr Log:** Der Hinweis, wenn ein Server keine Dienst-Logs liefert, nennt jetzt auch OPNsense.
+- **Server und Monitoring: Port ueber 65535:** Eine Port-Einstellung ueber 65535 (etwa `SMTP_PORT`, `FRP_BIND_PORT`, `ENROLL_PORT`) stoppt den Start jetzt mit einer klaren Meldung, statt erst beim Verbinden zu scheitern.
+- Agent (FreeBSD): the warning for mounts that did not answer statfs no longer counts a path listed twice and names mounts below a network share, not only network mounts.
+- Hooks: the failure notice of a hook that raised no longer says the details are in the "server" log, since schedule and server.startup hooks log in the scheduler service.
+- Docs: the Nextcloud All-in-One status check needs port 8000 only when the scan saw TCP ports at the apache container; without any seen port it is bound.
+- **Desktop: Heartbeat-Anzeige:** "Agent unreachable for 47 min" erschien als 47 s, weil die erste Zahl der Meldung als Sekunden galt; die Anzeige liest jetzt Minuten und Sekunden aus den beiden Meldungen des Checkers.
+- **Desktop: App-Icon und Favicon:** Taskleiste, Fenster und Installer des Admin-Clients zeigen jetzt die
+  AdminCave-Marke statt des alten blauen A. Das Favicon-SVG war kein wohlgeformtes XML und wurde von Browsern
+  verworfen; es laedt wieder. Das Logo der Dokumentation folgt.
+- **Desktop: Pruefzeilen im Monitoring:** Enter auf Bearbeiten, Jetzt pruefen oder Aktivieren loest die Aktion nur noch
+  einmal aus; vorher lief sie doppelt und der Schalter hob sich auf.
+- **Desktop: Fehlerhinweis der Verbindungsliste:** Faellt der Abruf (Server oder Sync) aus, bleibt der Hinweis waehrend
+  des naechsten Abrufs stehen, statt bei jedem Takt kurz zu verschwinden und erneut angesagt zu werden.
+- **Web: das Favicon laedt wieder:** `public/logo.svg` war kein wohlgeformtes XML (ein `<` im CSS-Kommentar), der Browser verwarf die ganze Datei; ein Test parst sie jetzt als XML.
+- **agent-install.sh: TOFU-Warnung bei alten Agents:** Kennt der installierte Agent `--ca-fp` noch nicht, verweist
+  die Warnung nicht mehr auf den Provisionierungs-Tab (der nur den CA-Fingerprint zeigt), sondern nennt den
+  `openssl`-Befehl fuer den Fingerprint des Gateway-Zertifikats und das Server-Update als Weg zur verifizierten
+  Erstverbindung.
+- **Install/Update: keine liegengebliebene `.env`-Kopie:** `install.sh` und `update.sh` schreiben ihre Arbeitskopien der
+  `.env` mit `mktemp` und raeumen sie beim Beenden weg, auch nach einem Signal; vorher konnte ein Abbruch eine Kopie mit
+  allen Secrets neben der `.env` zuruecklassen.
+- **Agent-Installation: Repo-Konfiguration:** `agent-install.sh` schreibt die TLS-Einstellung des Paket-Repos
+  bei jedem Lauf nach dem Stand des Hosts; ein erneuter Lauf auf einem schon eingebundenen Host behaelt die
+  Bindung an die interne CA.
+- **Update: neue .env-Schluessel:** `update.sh` ergaenzt ein fehlendes Zeilenende der `.env`, bevor es neue
+  Schluessel anhaengt; bisher klebte der erste neue Schluessel an der letzten Zeile.
+- **Installation: Neustart nach Abbruch:** `install.sh` behaelt die Version des Release-Bundles, bis die
+  Installation gelungen ist; ein Neustart aus dem Verzeichnis nach einem abgebrochenen Versuch installiert damit
+  dieselbe gepinnte Version statt `:latest`.
+- **Restore ueber einem neueren Schema:** `restore.sh` leert jede Datenbank als ihre Dienst-Rolle, bevor es den
+  Dump einspielt; ein Restore nach einem gescheiterten Update scheitert nicht mehr an Tabellen der neueren Version
+  und laesst keine zurueck.
+- **Secrets: Aufraeumen bei Abbruch:** `init-secrets.sh` entfernt seine Arbeitskopie neben der `.env` auch dann,
+  wenn der Lauf durch ein Signal endet, wie `install.sh` und `update.sh`.
+- **Agent-Installation: abgebrochene Provisionierung:** Scheitert die Provisionierung auf einem schon
+  eingebundenen Host, stellt `agent-install.sh` die Repo-Konfiguration des Hosts wieder her.
+- **Update: aeltere Datenbank-Sicherungen:** `update.sh` macht Dump-Dateien in `backups/` nur fuer den Besitzer
+  lesbar; gelingt das nicht, nennt es eine Warnung.
+- **Restore: Routinen und Typen:** `restore.sh` leert vor dem Einspielen auch Funktionen, Prozeduren und eigene
+  Typen einer neueren Version; die Skripte raeumen ihre Arbeitskopien der `.env` auch unter aelteren bash-Versionen
+  sauber weg.
+- **Update: Laufzeit-Snapshot:** `update.sh` legt den Snapshot fuer den Rollback unter einem frischen Namen an
+  und spielt den Rollback aus seiner eigenen Kopie in einem privaten Temp-Ordner zurueck.
+- **Restore: Herkunft des Archivs:** `restore.sh` prueft vor dem Einspielen Eigentuemer und Schreibrechte von
+  Archiv und Ordner; ein Backup aus fremder Hand spielt es mit `--allow-foreign` ein.
+- **Installation und Update: leerer Schluessel in der `.env`:** Ein Schluessel nur aus Leerzeichen wird mit
+  Zeilennummer abgelehnt statt mit einem Shell-Fehler.
+- **Update: Rollback nach einer Migration nennt den passenden Restore:** Hat die neue Version die Datenbank schon
+  migriert, legt `update.sh` beim Zuruecksetzen die `restore.sh` der neuen Version als
+  `scripts/restore-<ziel>.sh` ab und nennt diese Datei im Hinweis. Die `restore.sh` des alten Stands konnte die
+  Tabellen der migrierten Datenbank nicht immer leeren.
+- **Update: Name der behaltenen restore.sh:** Nach einem Rollback heisst die behaltene `restore.sh` der Zielversion
+  nur dann `scripts/restore-<version>.sh`, wenn die Version die Form eines Releases hat, sonst
+  `scripts/restore-target.sh`.
+- **Agent-Installation: `apt update` nach dem CA-Pinning:** `agent-install.sh` pinnte apt auf die CA unter
+  `/etc/adminhelper/identity/`, die der apt-Benutzer `_apt` nicht lesen darf; danach scheiterte jedes `apt update`
+  an der AdminHelper-Quelle. Der Installer legt jetzt eine lesbare Kopie `/etc/apt/adminhelper-ca.crt` an, der Agent
+  haelt sie bei jeder Erneuerung aktuell. Bestandshosts: die Kopie von Hand anlegen und `CAInfo` darauf
+  stellen (zwei Befehle, Doku Agent-Rollout); ein erneuter Lauf von `agent-install.sh` ohne `--server-id` pinnt
+  nicht.
+
+### Security
+
+- **Release: Signieren ohne Paketinstallation und ohne Netz:** Der Release-Job installiert keine Pakete mehr. Die
+  Signier-Werkzeuge kommen als Image aus einem eigenen Job ohne Secrets und werden vor dem Laden gegen dessen
+  SHA-256 geprueft. Windows-Update-Satz, Agent-Repo und `SHA256SUMS` werden darin ohne Netz und ohne Capabilities
+  signiert. Jedes Artefakt, das in den Release geht, wird nach Namen geladen und gegen die Pruefsumme seines Jobs
+  geprueft, bevor etwas signiert.
+- **Release: Signierschritte aus Skriptdateien, Assets gegen SHA256SUMS:** Die Signierschritte des Release fuehren
+  Skripte aus `scripts/release/` im Signier-Image aus und laden das Image nie aus einer Registry nach
+  (`--pull never`). Vor dem Draft muss `release/` genau die Dateien aus `SHA256SUMS` unveraendert enthalten, dazu
+  `SHA256SUMS` und die Signatur. Die Pruefsumme des Windows-MSI meldet der Build erst nach einem gelungenen Upload.
+- **Agent: Fehlertexte ohne abgelehnte Werte:** Beantwortet der Server eine Anfrage des Agents mit 422, laesst der
+  Fehlertext des Agents den abgelehnten Wert jedes Eintrags (`input`) weg; Feld und Meldung bleiben.
+- **Desktop: Abhaengigkeiten mit Advisory:** `url` 2.5.9 (RUSTSEC-2026-0592) und `cookie` 0.18.3
+  (RUSTSEC-2026-0594) ersetzen die betroffenen Versionen im `Cargo.lock`.
+- **Gateway: interne Dienst-Routen nur im Compose-Netz:** Der Gateway beantwortet `/api/internal` auf `:443` jetzt
+  selbst mit 404 und reicht die Pfade nicht mehr an den Server weiter. Die Dienste erreichen die Routen wie bisher
+  direkt.
+- **Gateway: Enrollment-Plane enger gefasst:** `:8444` leitet nur noch die Bootstrap-Pfade
+  `provision/activate` und `hooks/trigger` in ihrer einfachen Form an den Server weiter.
+- **Test-Boxen: Downloads gepinnt und in eigenem Verzeichnis:** `scripts/vm/bootstrap_linux.sh` legt seine Downloads in ein eigenes `mktemp -d` statt unter feste Namen in `/tmp`, prueft die Apt-Schluessel von Docker und nodesource per Fingerprint, laedt rustup-init in fester Version mit SHA-256 und fuehrt kein heruntergeladenes Skript mehr aus.
+- **Monitoring: Objektlisten einer Check-Konfiguration begrenzt:** Die Objektlisten (`ignore_mounts`, `ignore`,
+  `services`, `ignore_devices`, `exclude_vmids`, `ignore_containers`) nehmen beim Speichern hoechstens 500 Eintraege,
+  die Textform von `ignore` hoechstens 16384 Zeichen; doppelte Eintraege werden in linearer Zeit entfernt.
+- **Datenbank-Rollen enger:** Keine Dienst-Rolle verbindet sich mehr mit `template1`; der Scheduler liest
+  `alembic_version`, aendert sie aber nicht; der `ca-issuer` aendert in `enrollment_tokens` und `device_lines` nur
+  die Spalten, die er setzt (`used_at`, `revoked_at`, `revoked_reason`). Der naechste Start setzt die Rechte.
+- **Images per Digest gepinnt:** Der Release-Lauf schreibt die Digests der fuenf eigenen Images (`server`, `gateway`,
+  `frps`, `ca-issuer`, `monitoring`) als Datei `IMAGES` ins signierte Runtime-Bundle, nur wenn die cosign-Signatur von
+  `docker.yml` fuer diesen Tag darauf passt. `install.sh --ref` und `update.sh` pinnen damit
+  `ghcr.io/admincave/adminhelper/<image>:X.Y.Z@sha256:<digest>`; ein spaeter umgehaengter Tag aendert nicht mehr, was
+  ein Host zieht. Bundles ohne `IMAGES` pinnen wie bisher den Tag, eine kaputte `IMAGES` bricht vor jeder Aenderung ab.
+- **Install/Update: Dump-Ordner von pg-backup strenger vorbereitet:** `install.sh` und `update.sh` setzen die Rechte
+  der Dumps in `backups/pg/` nur noch als deren Benutzer. Steht an Stelle von `backups/pg` ein Link, ersetzen sie
+  ihn durch den Ordner; das Ziel des Links bleibt unberuehrt.
+
+### Removed
+
+- **`pip` und `gosu` aus den Runtime-Images:** `pip` wird nach der Installation der Anforderungen im selben Schritt
+  deinstalliert (das von Python mitgelieferte `ensurepip`-Wheel bleibt im Image), `gosu` wird nicht mehr installiert.
+
 ## [0.47.0] - 2026-11-17
 
 ### Added

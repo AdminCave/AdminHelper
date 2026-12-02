@@ -118,7 +118,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span>v0.47.0</span>
+          <span>v0.48.0</span>
           <span id="year"></span>
           <span>Part of <a href="https://admincave.com">Admin Cave</a></span>
         </div>
@@ -260,7 +260,31 @@
             </div>
           </div>
 
-          <h2>What's new in 0.47.0?</h2>
+          <h2>What's new in 0.48.0?</h2>
+          <div class="callout callout-note" data-reveal>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+            <div>
+              <div class="callout-title">v0.48.0 &ndash; Monitoring with objects and exceptions, Windows agent with tunnels &amp; self-update (2026-12-02)</div>
+              <p>
+                <strong>Added:</strong> Monitoring now tracks the things a check rates (disks, mounts, services,
+                certificates) as <strong>objects</strong> with their own state and a status change log; the new
+                server page in the desktop shows a server as its objects. <strong>Exceptions</strong>
+                (&ldquo;don't check&rdquo;, &ldquo;check, don't rate&rdquo;) apply to a check, an object, a rule or a
+                tag. New modules and checks (among them network shares, edulution, web domains from outside, named
+                SQL Server instances). The <strong>Windows agent</strong> now runs FRP tunnels, updates itself and
+                installs with a one-liner, as does the agent on FreeBSD and OPNsense. Admins manage notification
+                channels and the mail design in the web admin.
+                <strong>Changed:</strong> The update moves disabled checks and ignore lists into exceptions &ndash;
+                take a backup first; <code>python -m app.exception_migration --dry-run</code> shows beforehand what
+                changes. Invalid configuration stops server, monitoring and CA issuer from starting, and monitoring
+                requires <code>MONITOR_API_KEY</code> to be set.
+                <strong>Security:</strong> The release signs offline from script files, images are pinned by digest,
+                the gateway answers internal routes only inside the compose network, and frps checks a host's login
+                and every new connection. Details in the
+                <a href="https://github.com/AdminCave/AdminHelper/blob/main/CHANGELOG.md">CHANGELOG</a>.
+              </p>
+            </div>
+          </div>
           <div class="callout callout-note" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
             <div>
