@@ -7,6 +7,36 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.48.1] - 2026-12-02
+
+### Fixed
+
+- **Desktop: Ansible startet ueber einen laufenden STCP-Tunnel:** Bekam der Visitor lokal denselben Port wie auf dem Server (die Standardvergabe), brach der Start mit „der Tunnel laeuft nicht“ ab, obwohl die SSH-Sitzung ueber denselben Tunnel ging. Die Pruefung vor dem Start fragt jetzt den Desktop, ob ein laufender Visitor das Ziel stellt, statt aus einem unveraenderten Ziel auf einen fehlenden Visitor zu schliessen (R-1926).
+- **Monitoring: Ausnahmen wirken sofort:** Eine neue, geaenderte oder beendete Ausnahme bewertet den letzten Bericht
+  des Agents neu, ohne Haltezeit; ein Problem, das sie beendet, endet still.
+- **Monitoring: nicht unterstuetzter Sensor:** Kann der Host einen Sensor nicht (etwa Galera ohne Cluster), steht der
+  Check auf `ok` und sein Objekt auf „Nicht erhoben“ statt „Unbekannt“.
+- **Desktop: Objektgruppen bleiben offen:** Aufgeklappte Gruppen der Server-Seite klappen beim Auto-Refresh alle
+  30 s nicht mehr zu.
+
+### Security
+
+- **Desktop: Abhaengigkeit mit Advisory:** `curve25519-dalek` 5.1.0 (RUSTSEC-2026-0620) ersetzt die betroffene
+  Version im `Cargo.lock`.
+- **Web und Desktop: Dev-Abhaengigkeiten mit Advisory:** `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m) ersetzt die
+  betroffene Version in den Lockfiles von `apps/web`, `apps/desktop/ui` und `apps/desktop/e2e`, `minimatch` 11.0.10
+  (GHSA-g3hv-75wg-m249) in `apps/web` und `apps/desktop/ui`; beide stecken nur in Dev-Werkzeugen (Lint, in
+  `apps/desktop/e2e` auch das wdio-Setup), nicht im ausgelieferten Bundle.
+
+### Added
+
+- **Monitoring: Alles jetzt pruefen:** Ein Knopf auf der Server-Seite stoesst den Scan an, laesst jeden zentralen
+  Check des Servers sofort laufen und laesst den Agent ab 0.48.1 im naechsten Bericht jede Probe ohne Ruecksicht auf
+  ihr Intervall fahren (`POST /api/monitoring/discovery/{server_id}/check-all`).
+- **Desktop: neue Server-Seite vollstaendig:** Neu gefunden mit Uebernehmen und Ignorieren, Jetzt scannen,
+  Wartungsfenster, + Check, Heartbeat-Balken, Monitoring-Kosten und ausgeschaltete Checks zum Einschalten. Die
+  Schublade eines Objekts prueft, bearbeitet und loescht seinen Check.
+
 ## [0.48.0] - 2026-12-02
 
 ### Added
