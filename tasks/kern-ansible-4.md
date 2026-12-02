@@ -21,8 +21,10 @@ unverändert“ auf „kein Visitor“. `resolve_connection` (`apps/desktop/src-
 auf `127.0.0.1:<lokaler Port>` um; ist der lokale Port der Server-Port und das Ziel schon `127.0.0.1:<Server-Port>`
 (die automatische Verbindung des Servers), bleibt es gleich, obwohl der Visitor läuft.
 
-### T1 — Rust meldet, ob ein laufender Visitor das Ziel stellt  [ ]
+### T1 — Rust meldet, ob ein laufender Visitor das Ziel stellt  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @2f5431c4c 2026-12-02T13:45:50+01:00
+Review: am Ende (Branch-Review)
 Änderung: `ResolvedConnection` bekommt `via_visitor: bool` (serde `viaVisitor`), wahr genau dann, wenn
 `resolve_connection` das Ziel einem Visitor des laufenden frpc zuordnet (STCP-Mapping mit `visitor_at`, oder
 `literal_visitor`). Tests: Mapping und Literal mit `local_port == server_port` ergeben `via_visitor` und ein

@@ -321,6 +321,7 @@ mod tests {
             tunnel_name: None,
             tunnel_id: None,
             tunnel_type: None,
+            via_visitor: false,
         }
     }
 
@@ -340,6 +341,7 @@ mod tests {
             tunnel_name: Some(name.to_string()),
             tunnel_id: Some(id.to_string()),
             tunnel_type: Some("stcp".to_string()),
+            via_visitor: true,
         }
     }
 
