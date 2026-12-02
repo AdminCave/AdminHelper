@@ -1253,6 +1253,11 @@ export const translations: Translations = {
     'monitoring.scan.requested': 'Scan angefordert',
     'monitoring.scan.last': 'Zuletzt gescannt {age}',
     'monitoring.scan.never': 'Noch nicht gescannt',
+    'monitoring.checkAll': 'Alles jetzt prüfen',
+    'monitoring.checkAll.hint':
+      'Scannt neu und prüft jeden Check sofort; die Proben des Agents folgen mit seinem nächsten Bericht.',
+    'monitoring.checkAll.started':
+      'Alles wird geprüft. Die Proben des Agents folgen mit seinem nächsten Bericht.',
     'monitoring.summary.total': 'Gesamt',
     'monitoring.alerts.empty': 'Keine Alert-Regeln',
     'monitoring.alerts.channel': 'Channel',
@@ -3167,6 +3172,11 @@ export const translations: Translations = {
     'monitoring.scan.requested': 'Scan requested',
     'monitoring.scan.last': 'Last scanned {age}',
     'monitoring.scan.never': 'Not scanned yet',
+    'monitoring.checkAll': 'Check everything now',
+    'monitoring.checkAll.hint':
+      "Scans again and runs every check at once; the agent's probes follow with its next report.",
+    'monitoring.checkAll.started':
+      "Checking everything. The agent's probes follow with its next report.",
     'monitoring.summary.total': 'Total',
     'monitoring.alerts.empty': 'No alert rules',
     'monitoring.alerts.channel': 'Channel',

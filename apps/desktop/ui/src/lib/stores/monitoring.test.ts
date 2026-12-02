@@ -25,6 +25,7 @@ const h = vi.hoisted(() => ({
   fetchOpenFindings: vi.fn(),
   fetchDiscovery: vi.fn(),
   requestScan: vi.fn(),
+  checkAll: vi.fn(),
   adoptFinding: vi.fn(),
   adoptAllFindings: vi.fn(),
   dismissFinding: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock('$lib/api/monitoring', () => ({
     fetchOpenFindings: h.fetchOpenFindings,
     fetchDiscovery: h.fetchDiscovery,
     requestScan: h.requestScan,
+    checkAll: h.checkAll,
     adoptFinding: h.adoptFinding,
     adoptAllFindings: h.adoptAllFindings,
     dismissFinding: h.dismissFinding,
@@ -72,6 +74,7 @@ import {
   loadFindings,
   loadDiscovery,
   requestScan,
+  checkAll,
   adoptFinding,
   adoptAllFindings,
   dismissFinding,
@@ -232,6 +235,8 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
       h.fetchOpenFindings,
       h.fetchDiscovery,
       h.requestScan,
+      h.checkAll,
+      h.showStatus,
       h.adoptFinding,
       h.adoptAllFindings,
       h.dismissFinding,
@@ -370,6 +375,21 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
 
     expect(await requestScan('srv-1')).toBe(true);
     expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
+  });
+
+  it('checks everything now: stores the discovery and reloads the status (R-1920)', async () => {
+    h.checkAll.mockResolvedValue(discovery('srv-1', '2026-11-10T10:00:00Z'));
+    h.fetchStatus.mockResolvedValue([]);
+
+    expect(await checkAll('srv-1')).toBe(true);
+    expect(h.checkAll).toHaveBeenCalledWith(h.session, 'srv-1');
+    expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
+    expect(h.fetchStatus).toHaveBeenCalledTimes(1);
+    expect(h.showStatus).toHaveBeenCalledWith('monitoring.checkAll.started');
+
+    h.checkAll.mockRejectedValueOnce(new Error('HTTP 502'));
+    expect(await checkAll('srv-1')).toBe(false);
+    expect(h.reportError).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the last discovery when a reload fails and skips the no-server key', async () => {

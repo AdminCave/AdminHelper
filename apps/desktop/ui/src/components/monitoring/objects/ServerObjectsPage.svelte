@@ -10,10 +10,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // grouped by kind. It shows the objects of the server selected in the overview; the store
   // reloads them with the overview's refresh while the page is mounted.
   import { onMount, tick } from 'svelte';
+  import { ListChecks, RefreshCw, TriangleAlert, X } from '@lucide/svelte';
+  import FindingsInbox from '../card/FindingsInbox.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
+  import IconButton from '../../ui/IconButton.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import KindGroups from './KindGroups.svelte';
@@ -44,7 +47,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
     reloadObjects,
     setObjectsChoice,
   } from '$lib/stores/monitorObjects';
-  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+  import {
+    adoptAllFindings,
+    adoptFinding,
+    checkAll,
+    dismissFinding,
+    monitoring,
+    monitoringCatalog,
+    monitoringDiscovery,
+    monitoringFindings,
+    monitoringFindingsError,
+    monitoringServers,
+    requestScan,
+  } from '$lib/stores/monitoring';
+  import { adoptNoteLines, ageText } from '$lib/models/monitoringText';
+  import type { MonitorFinding } from '$lib/api/types';
 
   interface Props {
     /** The time "seit" counts from; by default the moment the objects came in. */
@@ -122,6 +139,74 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
+
+  // New findings, scan and "check everything now" as on the previous page (R-1919, R-1920);
+  // the monitoring page loads findings and discovery with its own refresh.
+  const findings = $derived($monitoringFindings.filter((f) => f.serverId === st.serverId));
+  // A failed load keeps the old list, so the block stays and says it is not current; without any
+  // list it says the findings cannot be loaded, never that nothing was found.
+  const findingsError = $derived($monitoringFindingsError);
+  const discovery = $derived(st.serverId ? $monitoringDiscovery[st.serverId] : undefined);
+  const scanInfo = $derived(
+    discovery
+      ? discovery.scannedAt
+        ? $t('monitoring.scan.last', { age: ageText($t, discovery.scannedAt) })
+        : $t('monitoring.scan.never')
+      : null,
+  );
+  // Requested and not yet run: the agent picks it up with its next report.
+  const scanRequested = $derived(!!discovery?.scanRequestedAt);
+  let busy = $state<'scan' | 'all' | null>(null);
+
+  async function scanNow(): Promise<void> {
+    const id = st.serverId;
+    if (!id || busy) return;
+    busy = 'scan';
+    try {
+      await requestScan(id);
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function checkEverything(): Promise<void> {
+    const id = st.serverId;
+    if (!id || busy) return;
+    busy = 'all';
+    try {
+      if (await checkAll(id)) await reloadObjects();
+    } finally {
+      busy = null;
+    }
+  }
+
+  // What adopting left out stays visible until closed or the next adopt (as on the previous page).
+  let adoptNote = $state<{ serverId: string; lines: string[] } | null>(null);
+  const adoptLines = $derived(adoptNote?.serverId === st.serverId ? adoptNote.lines : []);
+
+  function showAdoptNote(serverId: string, lines: string[]): void {
+    adoptNote = lines.length > 0 ? { serverId, lines } : null;
+  }
+  async function adopt(f: MonitorFinding): Promise<void> {
+    adoptNote = null;
+    const result = await adoptFinding(f.id);
+    if (result) showAdoptNote(f.serverId, adoptNoteLines($t, [result], [], $monitoringCatalog));
+  }
+  async function dismiss(f: MonitorFinding): Promise<void> {
+    await dismissFinding(f.id);
+  }
+  async function adoptAll(): Promise<void> {
+    const serverId = st.serverId;
+    if (!serverId) return;
+    adoptNote = null;
+    const before = findings;
+    const result = await adoptAllFindings(serverId);
+    if (!result) return;
+    showAdoptNote(
+      serverId,
+      adoptNoteLines($t, result.adopted, result.failed, $monitoringCatalog, before),
+    );
+  }
 </script>
 
 <div class="page-objects" bind:this={root}>
@@ -145,7 +230,68 @@ SPDX-License-Identifier: GPL-3.0-or-later
         })}
       </p>
     {/if}
+    {#if st.serverId}
+      <div class="actions">
+        {#if scanInfo}<span class="scan-info">{scanInfo}</span>{/if}
+        <Button
+          variant="ghost"
+          size="sm"
+          iconLeft={RefreshCw}
+          data-action="scan-now"
+          loading={busy === 'scan'}
+          disabled={busy !== null || scanRequested}
+          onclick={() => void scanNow()}
+          >{scanRequested ? $t('monitoring.scan.requested') : $t('monitoring.scan.now')}</Button
+        >
+        <Button
+          variant="secondary"
+          size="sm"
+          iconLeft={ListChecks}
+          data-action="check-all"
+          title={$t('monitoring.checkAll.hint')}
+          loading={busy === 'all'}
+          disabled={busy !== null}
+          onclick={() => void checkEverything()}>{$t('monitoring.checkAll')}</Button
+        >
+      </div>
+    {/if}
   </header>
+
+  {#if adoptLines.length > 0}
+    <div class="adopt-note" role="status">
+      <Callout tone="warning" icon={TriangleAlert} title={$t('monitoring.findings.partial')}>
+        <ul class="adopt-note-list">
+          {#each adoptLines as line, i (i)}
+            <li>{line}</li>
+          {/each}
+        </ul>
+        {#snippet action()}
+          <IconButton
+            icon={X}
+            size="sm"
+            label={$t('action.close')}
+            onclick={() => (adoptNote = null)}
+          />
+        {/snippet}
+      </Callout>
+    </div>
+  {/if}
+
+  {#if findings.length > 0 || findingsError}
+    <section class="block" aria-labelledby="objects-findings">
+      <h3 id="objects-findings">{$t('monitoring.card.findings', { count: findings.length })}</h3>
+      {#if findingsError}
+        <p class="none" role="status">
+          {findings.length > 0
+            ? $t('monitoring.findings.stale', { error: findingsError })
+            : $t('monitoring.findings.unavailable')}
+        </p>
+      {/if}
+      {#if findings.length > 0}
+        <FindingsInbox {findings} onAdopt={adopt} onDismiss={dismiss} onAdoptAll={adoptAll} />
+      {/if}
+    </section>
+  {/if}
 
   {#if st.error}
     <div role="alert">
@@ -297,6 +443,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .coverage {
     color: var(--text-subtle);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+  }
+  .scan-info {
+    margin-right: auto;
+    font-size: var(--text-sm);
+    color: var(--text-subtle);
+  }
+  .adopt-note {
+    margin-bottom: var(--space-4);
+  }
+  .adopt-note-list {
+    margin: 0;
+    padding-left: var(--space-5);
   }
   .sv-bar {
     max-width: 480px;

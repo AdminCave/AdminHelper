@@ -166,6 +166,13 @@ const cases: [string, () => Promise<unknown>, string, string, string | undefined
     undefined,
   ],
   [
+    'checkAll',
+    () => monitoringApi.checkAll(session, 's 1/x'),
+    'POST',
+    '/api/monitoring/discovery/s%201%2Fx/check-all',
+    undefined,
+  ],
+  [
     'fetchOpenFindings',
     () => monitoringApi.fetchOpenFindings(session),
     'GET',

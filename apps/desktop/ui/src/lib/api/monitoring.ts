@@ -181,6 +181,15 @@ export const monitoringApi = {
       `/api/monitoring/discovery/${encodeURIComponent(serverId)}/scan`,
     );
   },
+  // Scan now, and every central check runs at once; the agent runs every probe with its next
+  // report (R-1920). Pressing it again shortly after changes nothing.
+  checkAll(session: AuthSession, serverId: string): Promise<MonitorDiscovery> {
+    return apiRequest<MonitorDiscovery>(
+      session,
+      'POST',
+      `/api/monitoring/discovery/${encodeURIComponent(serverId)}/check-all`,
+    );
+  },
   // Without a limit the service answers every open finding.
   fetchOpenFindings(session: AuthSession): Promise<MonitorFinding[]> {
     return apiRequest<MonitorFinding[]>(session, 'GET', '/api/monitoring/findings?status=open');

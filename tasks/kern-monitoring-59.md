@@ -47,10 +47,12 @@ Beweis: Kevin 2026-12-02, „alle 30sek klappt alles zu“
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects
 Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten)
 
-### T6 — Neu gefunden, Jetzt scannen und Alles jetzt prüfen auf der Server-Seite (R-1919, R-1920 UI)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T6 — Neu gefunden, Jetzt scannen und Alles jetzt prüfen auf der Server-Seite (R-1919, R-1920 UI)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @5da671839 2026-12-02T13:00:16+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T6.verdict.json)
 Änderung: Die neue Seite zeigt die Karte „Neu gefunden (n)“ mit `FindingsInbox` (annehmen, verwerfen, alle annehmen) wie die alte Ansicht, dazu im Kopf „Jetzt scannen“ und „Alles jetzt prüfen“ (`checkAll` → `POST /discovery/{id}/check-all`, danach Reload). Tests: Karte erscheint mit Funden und ruft die Aktionen; beide Knöpfe rufen ihre Route.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/i18n src/lib/stores/monitoring.test.ts src/lib/api/monitoring.test.ts
 Doku: → T9
 Abhängt von: T3, T5
 

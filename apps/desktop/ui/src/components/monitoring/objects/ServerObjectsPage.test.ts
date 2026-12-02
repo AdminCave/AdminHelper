@@ -8,11 +8,20 @@
 // stores are replaced, so the page is seen with exactly the state a load leaves behind.
 // T11: a row or a tile opens the drawer of its object, which asks for catalog rules only for a
 // module's probe check, and closing it gives the focus back to what opened it.
+// kern-monitoring-59 T6 (R-1919, R-1920): the page offers the server's new findings to adopt,
+// scans now and checks everything now.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { setLanguage } from '$lib/i18n';
-import type { MonitorCheck, MonitorObject, Server } from '$lib/api/types';
+import type {
+  MonitorCheck,
+  MonitorDiscovery,
+  MonitorFinding,
+  MonitorObject,
+  Server,
+} from '$lib/api/types';
 import type { Writable } from 'svelte/store';
 import {
   monitorObjects,
@@ -20,7 +29,13 @@ import {
   type MonitorObjectsState,
   type ObjectsChoice,
 } from '$lib/stores/monitorObjects';
-import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+import {
+  monitoring,
+  monitoringDiscovery,
+  monitoringFindings,
+  monitoringFindingsError,
+  monitoringServers,
+} from '$lib/stores/monitoring';
 import ServerObjectsPage from './ServerObjectsPage.svelte';
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +43,11 @@ const mocks = vi.hoisted(() => ({
   deactivate: vi.fn(),
   reload: vi.fn(() => Promise.resolve()),
   history: vi.fn(() => Promise.resolve([])),
+  scan: vi.fn(() => Promise.resolve(true)),
+  checkAll: vi.fn(() => Promise.resolve(true)),
+  adopt: vi.fn(() => Promise.resolve(null)),
+  adoptAll: vi.fn(() => Promise.resolve(null)),
+  dismiss: vi.fn(() => Promise.resolve(true)),
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -65,6 +85,15 @@ vi.mock('$lib/stores/monitoring', async () => {
   return {
     monitoringServers: writable<Server[]>([]),
     monitoring: writable<{ checks: MonitorCheck[] }>({ checks: [] }),
+    monitoringFindings: writable<MonitorFinding[]>([]),
+    monitoringFindingsError: writable<string | null>(null),
+    monitoringDiscovery: writable<Record<string, MonitorDiscovery>>({}),
+    monitoringCatalog: writable(null),
+    requestScan: mocks.scan,
+    checkAll: mocks.checkAll,
+    adoptFinding: mocks.adopt,
+    adoptAllFindings: mocks.adoptAll,
+    dismissFinding: mocks.dismiss,
   };
 });
 
@@ -84,6 +113,41 @@ const state = monitorObjects as unknown as Writable<MonitorObjectsState>;
 const choice = objectsChoice as unknown as Writable<ObjectsChoice>;
 const servers = monitoringServers as unknown as Writable<Server[]>;
 const checks = monitoring as unknown as Writable<{ checks: MonitorCheck[] }>;
+const findings = monitoringFindings as unknown as Writable<MonitorFinding[]>;
+const findingsError = monitoringFindingsError as unknown as Writable<string | null>;
+const discovery = monitoringDiscovery as unknown as Writable<Record<string, MonitorDiscovery>>;
+
+function finding(id: string, serverId: string): MonitorFinding {
+  return {
+    id,
+    serverId,
+    moduleId: 'nextcloud',
+    moduleName: 'Nextcloud',
+    instanceKey: 'nextcloud@/var/www',
+    kind: 'new',
+    status: 'open',
+    summary: {},
+    catalogVersion: '1',
+    firstSeen: '2026-11-30T11:00:00Z',
+    lastSeen: '2026-11-30T11:00:00Z',
+    decidedAt: null,
+    silentChecks: [],
+    droppedChecks: [],
+  };
+}
+
+function scanState(scanRequestedAt: string | null): void {
+  discovery.set({
+    s1: {
+      serverId: 's1',
+      scannedAt: '2026-11-30T11:00:00Z',
+      nextScanAt: null,
+      scanRequestedAt,
+      inventory: {},
+      credentials: [],
+    },
+  });
+}
 
 const NOW = new Date('2026-11-30T12:00:00Z');
 
@@ -152,6 +216,12 @@ beforeEach(() => {
   mocks.reload.mockClear();
   mocks.history.mockClear();
   mocks.rules.mockClear();
+  for (const m of [mocks.scan, mocks.checkAll, mocks.adopt, mocks.adoptAll, mocks.dismiss]) {
+    m.mockClear();
+  }
+  findings.set([]);
+  findingsError.set(null);
+  discovery.set({});
   checks.set({ checks: [] });
   servers.set([
     {
@@ -420,5 +490,72 @@ describe('ServerObjectsPage', () => {
     await screen.findByRole('dialog', { name: 'cpu' });
     loaded(OBJECTS.filter((o) => o.key !== 'cpu'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('offers the new findings of the server to adopt (R-1919)', async () => {
+    findings.set([finding('f1', 's1'), finding('f2', 's2')]);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    const block = screen.getByRole('region', { name: 'Neu gefunden (1)' });
+    expect(within(block).getAllByRole('listitem')).toHaveLength(1);
+    await fireEvent.click(within(block).getByRole('button', { name: 'Übernehmen' }));
+    expect(mocks.adopt).toHaveBeenCalledWith('f1');
+    await fireEvent.click(within(block).getByRole('button', { name: 'Ignorieren' }));
+    expect(mocks.dismiss).toHaveBeenCalledWith('f1');
+  });
+
+  it('says the findings cannot be loaded instead of showing nothing (R-1919)', async () => {
+    findingsError.set('HTTP 502');
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Neu gefunden (0)' });
+    expect(within(block).getByRole('status').textContent?.trim()).toBe(
+      'Funde gerade nicht abrufbar',
+    );
+
+    findings.set([finding('f1', 's1')]);
+    const stale = await screen.findByRole('region', { name: 'Neu gefunden (1)' });
+    expect(within(stale).getByRole('status').textContent?.trim()).toBe(
+      'Liste nicht aktuell: HTTP 502',
+    );
+    expect(within(stale).getAllByRole('listitem')).toHaveLength(1);
+  });
+
+  it('offers the findings before the server has any object (R-1919)', () => {
+    findings.set([finding('f1', 's1')]);
+    loaded([]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByRole('region', { name: 'Neu gefunden (1)' })).toBeTruthy();
+  });
+
+  it('scans now and checks everything now (R-1919, R-1920)', async () => {
+    scanState(null);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Jetzt scannen' }));
+    expect(mocks.scan).toHaveBeenCalledWith('s1');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Alles jetzt prüfen' }));
+    expect(mocks.checkAll).toHaveBeenCalledWith('s1');
+    await waitFor(() => expect(mocks.reload).toHaveBeenCalledTimes(1));
+
+    mocks.checkAll.mockResolvedValueOnce(false);
+    await fireEvent.click(screen.getByRole('button', { name: 'Alles jetzt prüfen' }));
+    await waitFor(() => expect(mocks.checkAll).toHaveBeenCalledTimes(2));
+    await tick();
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a requested scan and still lets everything be checked now', () => {
+    scanState('2026-11-30T11:59:00Z');
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    const scan = screen.getByRole('button', { name: 'Scan angefordert' }) as HTMLButtonElement;
+    expect(scan.disabled).toBe(true);
+    const all = screen.getByRole('button', { name: 'Alles jetzt prüfen' }) as HTMLButtonElement;
+    expect(all.disabled).toBe(false);
   });
 });
