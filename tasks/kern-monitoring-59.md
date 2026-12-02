@@ -1,5 +1,5 @@
 # kern-monitoring-59 — Nachbesserungen der neuen Server-Seite (0.48.1) — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-59 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-59 · Review: pro Task
 Spec: docs/features/kern-monitoring-59.md (Roadmap R-1917, R-1918, R-1919, R-1920, R-1921, R-1922, R-1923, R-1924)
 Heavy: linux-full — Plan-Vertrag Monitoring → Agent (`apps/agent`) und neue Monitoring-Route; kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
