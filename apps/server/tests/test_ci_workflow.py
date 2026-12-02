@@ -1178,7 +1178,13 @@ def test_every_job_has_a_timeout_below_the_github_default(name):
     assert not missing
 
 
-_DOWNLOAD_FLAGS = ("--retry ", "--connect-timeout ", "--speed-time 30 ", "--speed-limit 1024 ")
+_DOWNLOAD_FLAGS = (
+    "--retry ",
+    "--retry-all-errors ",
+    "--connect-timeout ",
+    "--speed-time 30 ",
+    "--speed-limit 1024 ",
+)
 
 
 def _curl_calls(script: str) -> list[str]:
@@ -1198,17 +1204,29 @@ def _curl_calls_missing_flags(script: str) -> list[str]:
 
 
 def test_the_download_check_follows_wrapped_curl_calls_and_catches_a_bare_one():
-    wrapped = "curl -fsSL --retry 5 \\\n  --connect-timeout 30 --speed-time 30 \\\n  --speed-limit 1024 -o x u"
+    wrapped = (
+        "curl -fsSL --retry 5 --retry-all-errors \\\n  --connect-timeout 30 --speed-time 30 \\\n"
+        "  --speed-limit 1024 -o x u"
+    )
     assert _curl_calls(wrapped) != [] and _curl_calls_missing_flags(wrapped) == []
     assert len(_curl_calls_missing_flags("echo hi\ncurl")) == 1
     assert len(_curl_calls_missing_flags("curl -fsSL --retry 5 -o x u")) == 1
-    chained = "curl -fsSL --retry 5 --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o x u && curl v"
+    only_status_retry = (
+        "curl -fsSL --retry 5 --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o x u"
+    )
+    assert len(_curl_calls_missing_flags(only_status_retry)) == 1
+    chained = (
+        "curl -fsSL --retry 5 --retry-all-errors --connect-timeout 30 --speed-time 30"
+        " --speed-limit 1024 -o x u && curl v"
+    )
     assert len(_curl_calls(chained)) == 2 and len(_curl_calls_missing_flags(chained)) == 1
 
 
 def test_every_download_of_the_release_retries():
     # One GitHub Releases blip must not fail a tag's release run (R-1799), and a download that
     # stalls aborts after 30 s below 1 KiB/s instead of holding the job until its timeout (R-1801).
+    # Plain --retry repeats only a timeout and 408/429/5xx: a release asset that once answered
+    # 618 failed a merge-queue run outright, so every download retries any error (R-1912).
     for name in ("release.yml", "ci.yml"):
         workflow = yaml.safe_load(_CI.with_name(name).read_text(encoding="utf-8"))
         runs = [
