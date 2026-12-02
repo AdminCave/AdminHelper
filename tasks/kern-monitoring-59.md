@@ -23,14 +23,16 @@ Beweis: Kevin 2026-12-02, Objekt bleibt nach „Ausnahme“ gelb; `create_except
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_module_boundaries.py tests/test_agent_report_services.py
 Doku: → T9
 
-### T3 — Route „Alles jetzt prüfen“ und Plan-Feld für den Agent (R-1920, Monitoring)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/findings.py, apps/monitoring/app/discovery.py, apps/monitoring/app/routers/agent.py, apps/monitoring/tests/test_findings_api.py, apps/monitoring/tests/test_agent_plan.py
+### T3 — Route „Alles jetzt prüfen“ und Plan-Feld für den Agent (R-1920, Monitoring)  [?] (dritte Prüfrunde nur für die Korrektur des Runde-2-Funds (eigene check-all-Sperre statt scan_requested_at) erlauben?)
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/findings.py, apps/monitoring/app/module_plan.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_findings_api.py, apps/monitoring/tests/test_agent_plan.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/conftest.py
 Änderung: `POST /discovery/{server_id}/check-all` (intern) setzt `scan_requested_at`, stößt jeden aktiven zentralen Check des Servers im Hintergrund an und antwortet mit `DiscoveryOut`. Solange die Anforderung ansteht, trägt der Agent-Plan zusätzlich `rerun: true`; der nächste Bericht setzt sie zurück wie heute den Scan. Tests: Route setzt Anforderung und startet nur zentrale, aktive Checks des Servers; Plan trägt `rerun` genau während der Anforderung; unbekannter Server 404.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_findings_api.py tests/test_agent_plan.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_findings_api.py tests/test_agent_plan.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
 Doku: → T9
 
-### T4 — Agent fährt bei `rerun` jede Probe sofort (R-1920, Agent)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/probe/probe.go, apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/plan_test.go
+### T4 — Agent fährt bei `rerun` jede Probe sofort (R-1920, Agent)  [x]
+Komponente: agent · Dateien: apps/agent/internal/probe/probe.go, apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/plan_test.go, apps/agent/internal/monitor/report.go, apps/agent/internal/monitor/cycle.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @47390b132 2026-12-02T12:22:48+01:00
+Review: approve (.ah-out/review/kern-monitoring-59/T4.verdict.json)
 Änderung: `Plan` bekommt `Rerun bool` (`json:"rerun"`); ist es gesetzt, gilt in diesem Zyklus jede Probe als fällig, unabhängig von Intervall und letztem Lauf. Ein Plan ohne das Feld verhält sich wie bisher. Test: Probe mit frischem Ergebnis ist ohne `rerun` nicht fällig, mit `rerun` fällig.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: → T9
@@ -84,4 +86,5 @@ Abhängt von: T1, T2, T3, T4, T6, T7, T10
 - Session 2026-12-02: „Alles jetzt prüfen“ wirkt auf Agent-Proben mit dem nächsten Agent-Zyklus (≤ 5 min) über ein Plan-Feld; ein Sofort-Kanal zum Agent ist Architektur und nicht Teil des Nachrelease.
 - Session 2026-12-02 (T2): Die Neubewertung nimmt den letzten Agent-Bericht des Servers aus einem Speicher-Cache (`routers/agent.py`, `_last_reports`; der Dienst läuft als ein Prozess). Nur Push-Checks tragen Objekte und Regeln, die eine `no_rating`-Ausnahme nennt; eine `skip`-Ausnahme zieht schon `_follow` nach. Nach einem Neustart des Dienstes wirkt eine Ausnahme mit dem nächsten Bericht (≤ 5 min), dann mit der normalen Haltezeit. Der Lesepfad `routers/objects.py` bleibt unverändert, der Plan-Punkt „zentraler Check im Hintergrund“ entfällt (zentrale Checks haben keine Objekt-Ausnahmen).
 - Session 2026-12-02 (T2): Die Neubewertung zählt im Damping als ein Lauf. Ein Problem, das eine Ausnahme beendet, gilt still als gemeldet (`silent_ack`), die Glocke räumt `bell_catch_up` ab. Ein Problem, das durch Beenden der Ausnahme zurückkehrt, folgt dem normalen Damping und benachrichtigt normal.
+- Session 2026-12-02 (T3): `rerun` hängt an der wartenden Scan-Anforderung (`scan_requested_at`, keine Migration); auch „Jetzt scannen“ macht damit im nächsten Agent-Lauf jede Probe fällig. `check-all` antwortet wie `/scan` ohne 404: der Monitoring-Dienst führt kein Server-Verzeichnis, und `/scan` legt die Anforderung für jede ID ebenso an. `rerun` gilt höchstens `RERUN_FOR` (3 Agent-Läufe): eine zurückgehaltene oder nicht speicherbare Discovery ließe die Anforderung sonst stehen und jeden Lauf alle Proben fahren. Ein erneuter Druck innerhalb dieser Frist stößt nichts an; danach beginnt die Anforderung neu. Die Checks laufen nach der Antwort nacheinander; die Anfrage-Session gibt ihre Transaktion vorher frei (R-0615).
 - Session 2026-12-02: „Nicht anwendbar“ (R-1922) wird das vorhandene `not_collected`, kein neuer Status (Vokabular-Entscheidung Kevin 2026-11-19).

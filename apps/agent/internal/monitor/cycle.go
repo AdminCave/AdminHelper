@@ -28,7 +28,7 @@ type Cycle struct {
 // throttle. It writes no state; Done does, after the push.
 func Collect(ctx context.Context, cfg *config.MonitorConfig) *Cycle {
 	plan := currentPlan(ctx, cfg, config.MonitorPlanFile())
-	work := &probeWork{probes: plan.Probes, scan: plan.Scan, markers: plan.Discovery.Markers, serviceLogs: plan.ServiceLogs}
+	work := &probeWork{probes: plan.Probes, scan: plan.Scan, rerun: plan.Rerun, markers: plan.Discovery.Markers, serviceLogs: plan.ServiceLogs}
 	work.creds, work.credsErr = credentials.Load(config.MonitorCredentialsFile())
 	if work.credsErr != nil {
 		logger.Warnf("the credentials cannot be read, the probes that need one report no_credential: %v", work.credsErr)

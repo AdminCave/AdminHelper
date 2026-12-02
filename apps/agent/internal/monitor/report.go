@@ -55,6 +55,7 @@ type probeWork struct {
 	creds       map[string]credentials.Credential
 	credsErr    error
 	scan        bool
+	rerun       bool
 	markers     []probe.Marker
 	serviceLogs bool
 }
@@ -195,7 +196,7 @@ func buildReportWithState(ctx context.Context, serviceNames []string, work *prob
 	} else {
 		postponed := 0
 		st := measured(ctx, func(ctx context.Context) {
-			next.Probes, _, postponed = runDueProbes(ctx, probes, prev.Probes, probeFactor, acc, time.Now())
+			next.Probes, _, postponed = runDueProbes(ctx, probes, prev.Probes, probeFactor, work != nil && work.rerun, acc, time.Now())
 		})
 		m.record(probesCollector, st, postponed)
 	}
