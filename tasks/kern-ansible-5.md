@@ -1,5 +1,5 @@
 # Ansible: eigene Konsole und Passphrase einmal je Lauf — Task-Ledger
-Status: bereit · Branch: feature/kern-ansible-5 · Review: pro Task
+Status: erledigt · Branch: feature/kern-ansible-5 · Review: pro Task
 Spec: docs/features/kern-ansible-5.md (Roadmap R-1927, R-1928)
 Heavy: none — Desktop-Einstellung und Start von ansible-playbook auf dem Desktop-Rechner; kein Stack-, Gateway-, PKI- oder Install-Pfad. Der Agent je Lauf wird auf Linux mit echtem ssh-agent/ssh-add und einem Stellvertreter für ansible-playbook getestet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
