@@ -195,6 +195,10 @@
             "title": "Probes",
             "type": "array"
           },
+          "rerun": {
+            "title": "Rerun",
+            "type": "boolean"
+          },
           "scan": {
             "title": "Scan",
             "type": "boolean"
@@ -208,6 +212,7 @@
           "plan_version",
           "catalog_version",
           "scan",
+          "rerun",
           "discovery",
           "probes",
           "service_logs"
@@ -5904,9 +5909,49 @@
         "summary": "Get Discovery"
       }
     },
+    "/discovery/{server_id}/check-all": {
+      "post": {
+        "description": "Check everything now (R-1920): scan now, and every running check the monitoring\nservice runs itself runs after the answer, one after the other. The agent's checks\nfollow with its next report, which scans and runs every probe. Pressing it again within\nRERUN_FOR of the last press changes nothing.",
+        "operationId": "check_all_discovery__server_id__check_all_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscoveryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check All"
+      }
+    },
     "/discovery/{server_id}/scan": {
       "post": {
-        "description": "Scan now: the agent's next plan asks for a discovery. Pressing it again while\nit is pending changes nothing.",
+        "description": "Scan now: the agent's next plan asks for a discovery and runs every probe. Pressing\nit again while it is pending changes nothing.",
         "operationId": "request_scan_discovery__server_id__scan_post",
         "parameters": [
           {
