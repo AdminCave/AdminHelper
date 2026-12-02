@@ -84,8 +84,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T9
 Abhängt von: T7
 
-### T9 — Doku und Changelog (R-1917, R-1919, R-1920, R-1922, R-1923, R-1924)  [ ]
+### T9 — Doku und Changelog (R-1917, R-1919, R-1920, R-1922, R-1923, R-1924)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @504c34e22 2026-12-02T14:21:33+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: DE+EN: Ausnahmen wirken sofort; nicht unterstützte Sensoren „Nicht erhoben“; „Alles jetzt prüfen“ mit seiner Grenze (Agent-Proben im nächsten Zyklus, ab Agent 0.48.1); Server-Seite mit Neu gefunden, Scan, Wartung, Check hinzufügen, ausgeschaltete Checks einschalten. Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-59.md
