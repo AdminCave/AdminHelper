@@ -1010,6 +1010,7 @@ mod tests {
             tunnel_name: Some("lab-rdp".to_string()),
             tunnel_id: Some("t-lab".to_string()),
             tunnel_type: Some("stcp".to_string()),
+            via_visitor: true,
         };
         let info = session_info(&listed, &tunneled, &target);
         assert_eq!(
@@ -1036,6 +1037,7 @@ mod tests {
             tunnel_name: None,
             tunnel_id: None,
             tunnel_type: None,
+            via_visitor: false,
         };
         let mut trusting = target;
         trusting.policy = CertPolicy::TrustAll;

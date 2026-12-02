@@ -41,6 +41,10 @@ pub struct ResolvedConnection {
     /// The tunnel's ID: unique and kept across renames, what an identity names it by.
     pub tunnel_id: Option<String>,
     pub tunnel_type: Option<String>,
+    /// Whether a visitor of the running frpc stands behind the target. The target alone cannot
+    /// tell: a visitor may listen locally at its server port, so the target of the server's
+    /// automatic connection stays as it was (R-1926).
+    pub via_visitor: bool,
 }
 
 /// Fetch all tunnels from the server. The session keeps them for the check of a stored
@@ -85,6 +89,7 @@ pub fn resolve_connection(
     match mapping_of(connection, tunnels) {
         Some(t) => {
             let mut resolved = connection.clone();
+            let mut via_visitor = false;
             match t.tunnel_type.as_str() {
                 "stcp" => {
                     let visitor = t
@@ -93,6 +98,7 @@ pub fn resolve_connection(
                         .and_then(|vport| visitor_at(bindings, vport));
                     if let Some(visitor) = visitor {
                         to_visitor(&mut resolved, visitor.local_port, t.protocol == "web");
+                        via_visitor = true;
                     }
                 }
                 "https" => {
@@ -111,6 +117,7 @@ pub fn resolve_connection(
                 tunnel_name: Some(t.name.clone()),
                 tunnel_id: Some(t.id.clone()),
                 tunnel_type: Some(t.tunnel_type.clone()),
+                via_visitor,
             }
         }
         None => match literal_visitor(connection, bindings) {
@@ -125,6 +132,7 @@ pub fn resolve_connection(
                     tunnel_id: Some(tunnel_id_at(tunnels, visitor)),
                     // The allow-list admits STCP visitors only.
                     tunnel_type: Some("stcp".to_string()),
+                    via_visitor: true,
                 }
             }
             None => ResolvedConnection {
@@ -133,6 +141,7 @@ pub fn resolve_connection(
                 tunnel_name: None,
                 tunnel_id: None,
                 tunnel_type: None,
+                via_visitor: false,
             },
         },
     }
@@ -707,6 +716,50 @@ mod tests {
             json(&resolved.connection),
             at_loopback(&conn, 23000, Some("http://127.0.0.1:23000"))
         );
+    }
+
+    #[test]
+    fn via_visitor_says_whether_a_running_visitor_stands_behind_the_target() {
+        // R-1926: a visitor listens locally at its server port when that port is free, so the
+        // server's automatic connection at 127.0.0.1:<server port> resolves to itself. Only
+        // via_visitor tells it from a target no visitor serves.
+        let auto = Connection {
+            id: "c1".to_string(),
+            ..literal(ConnectionKind::Ssh, "127.0.0.1", 13389)
+        };
+        let mapped = [tunnel("c1", "stcp", "tcp")];
+        let resolved = resolve_connection(&auto, &mapped, &same_ports());
+        assert!(resolved.via_visitor);
+        assert_eq!(json(&resolved.connection), json(&auto));
+
+        let literal_same = literal(ConnectionKind::Ssh, "127.0.0.1", 6001);
+        let resolved = resolve_connection(&literal_same, &[], &moved_ports());
+        assert!(resolved.via_visitor);
+        assert_eq!(json(&resolved.connection), json(&literal_same));
+
+        let moved = resolve_connection(&connection("c1"), &mapped, &moved_ports());
+        assert!(moved.via_visitor);
+
+        for (case, resolved) in [
+            (
+                "stcp without a running frpc",
+                resolve_connection(&auto, &mapped, &[]),
+            ),
+            (
+                "https mapping",
+                resolve_connection(
+                    &connection("c1"),
+                    &[tunnel("c1", "https", "web")],
+                    &same_ports(),
+                ),
+            ),
+            (
+                "no mapping, no visitor",
+                resolve_connection(&connection("c1"), &[], &same_ports()),
+            ),
+        ] {
+            assert!(!resolved.via_visitor, "{case}");
+        }
     }
 
     #[test]

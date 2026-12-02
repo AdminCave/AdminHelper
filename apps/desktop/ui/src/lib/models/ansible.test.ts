@@ -94,18 +94,42 @@ describe('visitorMissing', () => {
     ...over,
   });
 
-  it('is true for an STCP mapping that left the target as it was', () => {
+  it('is true for an STCP mapping no running visitor serves', () => {
     const c = conn('c1');
     expect(visitorMissing(c, resolved(c, { viaTunnel: true, tunnelType: 'stcp' }), [stcp])).toBe(
       true,
     );
     const atVisitor = { ...c, host: '127.0.0.1', port: 23001 };
     expect(
-      visitorMissing(c, resolved(atVisitor, { viaTunnel: true, tunnelType: 'stcp' }), [stcp]),
+      visitorMissing(
+        c,
+        resolved(atVisitor, { viaTunnel: true, tunnelType: 'stcp', viaVisitor: true }),
+        [stcp],
+      ),
     ).toBe(false);
     expect(visitorMissing(c, resolved(c, { viaTunnel: true, tunnelType: 'https' }), [stcp])).toBe(
       false,
     );
+  });
+
+  it('is false for a running visitor at its server port, the target unchanged (R-1926)', () => {
+    // The server's automatic connection names 127.0.0.1:<server port>, and the visitor got that
+    // same port locally: Rust resolves the target to itself.
+    const auto = conn('auto', { host: '127.0.0.1', port: 6022 });
+    const byMapping = { ...auto, id: 'c1' };
+    for (const [c, mappings] of [
+      [auto, [{ ...stcp, connectionId: null }]],
+      [byMapping, [stcp]],
+    ] as const) {
+      expect(
+        visitorMissing(
+          c,
+          resolved({ ...c }, { viaTunnel: true, tunnelType: 'stcp', viaVisitor: true }),
+          [...mappings],
+        ),
+        c.id,
+      ).toBe(false);
+    }
   });
 
   it('is true for a loopback target at the visitor port of an STCP tunnel', () => {
