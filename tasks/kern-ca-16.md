@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-ca-16 — Erneuerung nur mit Besitznachweis — Task-Ledger
-Status: aktiv · Branch: feature/kern-ca-16 · Review: am Ende
+Status: bereit · Branch: feature/kern-ca-16 · Review: am Ende
 Spec: docs/features/kern-ca-16.md (Roadmap R-1843)
 Heavy: linux-full — apps/ca-issuer und der Stack-Test der Erneuerung durchs Gateway; Merge erst nach dem Tag von 0.48.3
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,8 +28,10 @@ zum Test der Ablehnung (vorher rot), jeder andere Renew in den Tests trägt eine
 Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: docs/developer/index.html, docs/en/developer/index.html, docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, changelog.d/kern-ca-16.md
 
-### T2 — R-1843: Stack-Test erneuert mit Nachweis  [ ]
+### T2 — R-1843: Stack-Test erneuert mit Nachweis  [x]
 Komponente: scripts · Dateien: scripts/tests/integration_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @5ff3a631f 2026-12-07T13:25:40+01:00
+Review: am Ende (Branch-Review)
 Änderung: Schritt 8 und `renew_with` signieren `RENEW_PROOF_PREFIX` plus DER der CSR mit dem Schlüssel des
 vorgelegten Zertifikats (`openssl dgst -sha256 -sign`) und senden `proof`. Den echten Lauf fährt der Job
 integration-stack der PR-CI.

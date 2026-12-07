@@ -282,14 +282,21 @@ identity_from_gateway
 # The renew endpoint takes the gateway-verified current cert (not a fresh token), so
 # this exercises the header/cert data path the enroll test doesn't. A fresh CSR reusing
 # the enrolled key stands in for a renewal request.
+# renew_proof <key> <csr> — the proof a client sends with a renewal: the Base64 ECDSA signature by
+# the key of the presented certificate over the fixed prefix and the CSR's DER, as agent and desktop
+# make it (R-1812); the issuer refuses a renewal without it (R-1843).
+renew_proof() {
+    { printf 'AdminHelper renew v1\0'; openssl req -in "$2" -outform DER; } \
+        | openssl dgst -sha256 -sign "$1" | base64 -w0
+}
 openssl req -new -key "$E2E_WORK/client.key" -subj "/CN=itest" -out "$E2E_WORK/renew.csr" 2>/dev/null
-code=$(python3 - "$E2E_WORK" "$E2E_SERVER_URL" <<'PY'
+code=$(python3 - "$E2E_WORK" "$E2E_SERVER_URL" "$(renew_proof "$E2E_WORK/client.key" "$E2E_WORK/renew.csr")" <<'PY'
 import sys, json, ssl, urllib.request
-work, base = sys.argv[1], sys.argv[2]
+work, base, proof = sys.argv[1:4]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 ctx.load_cert_chain(f"{work}/client-fullchain.pem", f"{work}/client.key")
 req = urllib.request.Request(f"{base}/ca/renew",
-    data=json.dumps({"csr": open(f"{work}/renew.csr").read()}).encode(),
+    data=json.dumps({"csr": open(f"{work}/renew.csr").read(), "proof": proof}).encode(),
     headers={"Content-Type": "application/json"})
 try:
     body = urllib.request.urlopen(req, context=ctx, timeout=5).read().decode()
@@ -328,13 +335,13 @@ via=$(curl -k -s "${CERT[@]}" -o /dev/null -w '%{http_code}' --max-time 5 \
 # gets past the server, while the new one does both — until the device revokes
 # itself with it. Every step goes through the real gateway headers.
 renew_with() {  # renew_with <fullchain> <key> -> ok | <status>
-    python3 - "$E2E_WORK" "$E2E_SERVER_URL" "$1" "$2" <<'PY'
+    python3 - "$E2E_WORK" "$E2E_SERVER_URL" "$1" "$2" "$(renew_proof "$2" "$E2E_WORK/renew.csr")" <<'PY'
 import sys, json, ssl, urllib.request
-work, base, chain, key = sys.argv[1:5]
+work, base, chain, key, proof = sys.argv[1:6]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 ctx.load_cert_chain(chain, key)
 req = urllib.request.Request(f"{base}/ca/renew",
-    data=json.dumps({"csr": open(f"{work}/renew.csr").read()}).encode(),
+    data=json.dumps({"csr": open(f"{work}/renew.csr").read(), "proof": proof}).encode(),
     headers={"Content-Type": "application/json"})
 try:
     body = urllib.request.urlopen(req, context=ctx, timeout=5).read().decode()
@@ -1504,12 +1511,12 @@ chain_cns() {
 reach() { curl -k -s "$@" -o /dev/null -w '%{http_code}' --max-time 10 "$E2E_SERVER_URL/api/servers" 2>/dev/null || echo 000; }
 # renew_issuer <fullchain> <key> <csr> — the issuer CN of the leaf /ca/renew returns, or the error.
 renew_issuer() {
-    python3 - "$E2E_SERVER_URL" "$1" "$2" "$3" <<'PY' | issuer_cn
+    python3 - "$E2E_SERVER_URL" "$1" "$2" "$3" "$(renew_proof "$2" "$3")" <<'PY' | issuer_cn
 import json, ssl, sys, urllib.request
-base, chain, key, csr = sys.argv[1:5]
+base, chain, key, csr, proof = sys.argv[1:6]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 ctx.load_cert_chain(chain, key)
-req = urllib.request.Request(f"{base}/ca/renew", data=json.dumps({"csr": open(csr).read()}).encode(),
+req = urllib.request.Request(f"{base}/ca/renew", data=json.dumps({"csr": open(csr).read(), "proof": proof}).encode(),
     headers={"Content-Type": "application/json"})
 body = json.load(urllib.request.urlopen(req, context=ctx, timeout=10))
 print(body.get("fullchain") or body.get("cert") or "")
@@ -1522,12 +1529,12 @@ gateway_takes_client5() {
 # its intermediate into E2E_WORK/<out>-fullchain.pem, the chain field (what the device trusts
 # from now on) into <out>-chain.pem. Non-zero, the error in <out>-renew.err, when it fails.
 renew_into() {
-    python3 - "$E2E_SERVER_URL" "$E2E_WORK" "$@" <<'PY' 2>"$E2E_WORK/$4-renew.err"
+    python3 - "$E2E_SERVER_URL" "$E2E_WORK" "$@" "$(renew_proof "$2" "$3")" <<'PY' 2>"$E2E_WORK/$4-renew.err"
 import json, ssl, sys, urllib.request
-base, work, chain, key, csr, out = sys.argv[1:7]
+base, work, chain, key, csr, out, proof = sys.argv[1:8]
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
 ctx.load_cert_chain(chain, key)
-req = urllib.request.Request(f"{base}/ca/renew", data=json.dumps({"csr": open(csr).read()}).encode(),
+req = urllib.request.Request(f"{base}/ca/renew", data=json.dumps({"csr": open(csr).read(), "proof": proof}).encode(),
     headers={"Content-Type": "application/json"})
 body = json.load(urllib.request.urlopen(req, context=ctx, timeout=10))
 fullchain, trust = body["fullchain"], body["chain"]
