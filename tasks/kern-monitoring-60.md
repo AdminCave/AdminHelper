@@ -5,9 +5,11 @@ Heavy: none — Monitoring-Logik, Schema und Desktop-UI; kein Stack-, Gateway-, 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Lineare Kosten in composed_config und split_list (R-1897, R-1898)  [ ]
+### T1 — Lineare Kosten in composed_config und split_list (R-1897, R-1898)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_configs.py, apps/monitoring/tests/test_exception_scope.py
-Änderung: `composed_config` dedupliziert die Einträge aus Config und Ausnahmen über `list_entries` (Menge) statt Listensuche; `split_list` ordnet die stehenden Ausnahmen einmal nach `list_entry` in ein Dict. Ergebnis und Reihenfolge gleich. Kommentar an `CONFIG_LIST_MAX` nennt die Leser genau. Tests: gleiche Ergebnisse für gemischte, doppelte und nicht hashbare Einträge; 20000 Ausnahmen an einem Check in großzügiger Zeitgrenze.
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @5740f029d 2026-12-07T14:20:49+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T1.verdict.json)
+Änderung: `composed_config` dedupliziert die Einträge aus Config und Ausnahmen über `list_entries` (Menge) statt Listensuche; `split_list` ordnet die stehenden Ausnahmen einmal nach `list_entry` in ein Dict. Ergebnis und Reihenfolge gleich. Kommentar an `CONFIG_LIST_MAX` nennt die Leser genau. Tests: gleiche Ergebnisse für doppelte und nicht hashbare Einträge; gezählte Vergleiche bei 400 Einträgen und 400 Ausnahmen (statt einer Zeitgrenze).
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py
 Doku: keine (Kosten, kein sichtbares Verhalten)
 

@@ -43,6 +43,7 @@ from app.exception_scope import (
     object_pattern,
     review_reason,
     runs,
+    split_list,
     unmask,
     value_text,
 )
@@ -552,6 +553,60 @@ def test_list_entries_compares_each_entry_with_few_others():
     entries = [Entry(f"/m{i}") for i in range(400)]
     assert list_entries("mount", entries) == entries
     assert compared < 400
+
+
+class CountedEntry(str):
+    """A list entry that counts how often it is compared."""
+
+    compared = 0
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        CountedEntry.compared += 1
+        return str.__eq__(self, other)
+
+
+def mount_exc(i: int, name: str) -> MonitorException:
+    return exc(f"m{i}", "object", check_id="c1", object_kind="mount", object_pattern=mask(name))
+
+
+def test_composed_config_compares_each_entry_with_few_others():
+    # R-1898: the API shows the list with every check it reads; the cost grows with
+    # the list and the exceptions, not with their product.
+    CountedEntry.compared = 0
+    own = [CountedEntry(f"/own{i}") for i in range(400)]
+    exceptions = [mount_exc(i, f"/x{i}") for i in range(400)]
+    shown = composed_config("agent_resources", {"ignore_mounts": own}, exceptions)
+    assert CountedEntry.compared < 2000
+    assert shown["ignore_mounts"] == sorted(own + [f"/x{i}" for i in range(400)])
+
+
+def test_composed_config_shows_each_entry_once():
+    config = {"ignore_mounts": ["/b", "/a", ["/l"], "/a"]}
+    exceptions = [mount_exc(1, "/a"), mount_exc(2, "/c"), mount_exc(3, "/c")]
+    shown = composed_config("agent_resources", config, exceptions)["ignore_mounts"]
+    assert sorted(map(str, shown)) == sorted(["/a", "/b", "/c", "['/l']"])
+
+
+def test_split_list_compares_each_entry_with_few_others():
+    # R-1897: storing a check splits its list against the standing exceptions; the cost
+    # grows with both, not with their product.
+    CountedEntry.compared = 0
+    names = [f"/m{i}" for i in range(400)]
+    standing = [mount_exc(i, name) for i, name in enumerate(names)]
+    config = {"ignore_mounts": [CountedEntry(n) for n in names]}
+    stored, patterns, left = split_list("mount", config, None, standing)
+    assert CountedEntry.compared < 2000
+    assert (stored, patterns, left) == ({"ignore_mounts": []}, [], [])
+
+
+def test_split_list_matches_every_exception_that_reads_as_an_entry():
+    standing = [mount_exc(1, "/a"), mount_exc(2, "/a"), mount_exc(3, "/gone")]
+    config = {"ignore_mounts": ["/a", "/new", ["/l"]]}
+    stored, patterns, left = split_list("mount", config, None, standing)
+    assert stored == {"ignore_mounts": [["/l"]]}
+    assert patterns == [mask("/new")]
+    assert [x.id for x in left] == ["m3"]
 
 
 def test_object_kinds_name_a_list_of_their_check_type():

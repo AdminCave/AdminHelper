@@ -36,7 +36,8 @@ from pydantic import (
 from app.catalog.model import INTERVALS, Check, Condition, Rule
 from app.core.bounds import CREDENTIAL_REF_MAX, CREDENTIAL_REF_PATTERN
 
-# The object lists below are read with every check (exception_scope.list_entries).
+# The object lists below: the checkers read them at every run, and the API reads and
+# splits them with every check it shows or stores (exception_scope.composed_config, split_list).
 CONFIG_LIST_MAX = 500
 IGNORE_TEXT_MAX = 16384
 

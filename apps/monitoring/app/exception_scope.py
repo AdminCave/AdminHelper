@@ -727,6 +727,11 @@ def list_entries(kind: str, raw: object) -> list:
         ]
     if not isinstance(raw, list):
         return []
+    return _once(raw)
+
+
+def _once(raw: list) -> list:
+    """Each entry of ``raw`` once, in order."""
     # A set for what hashes; a stored config may also carry a list or an object there.
     entries: list = []
     seen: set = set()
@@ -803,10 +808,7 @@ def composed_config(
     ]
     if not shown:
         return {**config, key: list_entries(kind, config[key])} if key in config else config
-    entries = list_entries(kind, config.get(key, []))
-    for entry in shown:
-        if entry not in entries:
-            entries.append(entry)
+    entries = _once(list_entries(kind, config.get(key, [])) + shown)
     return {**config, key: sorted(entries, key=_entry_order)}
 
 
@@ -825,9 +827,15 @@ def split_list(
     seen: set[str] = set()
     kept: list = []
     patterns: list[str] = []
+    # Matched by how it reads, so a list sent back as read keeps a glob made elsewhere.
+    by_entry: dict[object, list[MonitorException]] = {}
+    for x in standing:
+        by_entry.setdefault(list_entry(kind, x.object_pattern), []).append(x)
     for entry in list_entries(kind, config[key]):
-        # Matched by how it reads, so a list sent back as read keeps a glob made elsewhere.
-        matching = [x for x in standing if list_entry(kind, x.object_pattern) == entry]
+        try:
+            matching = by_entry.get(entry, [])
+        except TypeError:  # a stored config may carry a list or an object there
+            matching = []
         seen.update(x.id for x in matching)
         pattern = list_pattern(kind, entry)
         if entry in given or (not matching and pattern is None):
