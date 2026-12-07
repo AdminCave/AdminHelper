@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-8 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-8 · Review: am Ende
+Status: aktiv · Branch: feature/kern-desktop-8 · Review: am Ende
 Spec: Roadmap R-1921
 Heavy: none — nur Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -24,6 +24,14 @@ Review: am Ende (Branch-Review)
 Änderung: Neuer Abschnitt nach „Desktop-Client: Workspaces“: zeigt die Taskleiste unter KDE Plasma nach einem
 Update weiter das alte Logo, hält der Icon-Cache des Benutzers es fest; `rm ~/.cache/icon-cache.kcache`,
 `kbuildsycoca6`, ab- und wieder anmelden.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html
+Task-Review: am Ende
+
+### T2 — R-1921: Plasma 5 und Form des Abschnitts (Nits der Branch-Prüfung)  [ ]
+Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html
+Änderung: Unter Plasma 5 (Debian 12, Ubuntu 22.04/24.04) heißt der Befehl `kbuildsycoca5`; Codeblock mit
+`code-header` wie die übrigen bash-Blöcke, Umlaute in UTF-8, EN-Abschnitt hinter „Desktop client: workspaces“ wie DE.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html
 Task-Review: am Ende
