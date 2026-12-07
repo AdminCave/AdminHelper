@@ -1,5 +1,5 @@
 # Monitoring web_domain hinter TLS-Proxy — Task-Ledger
-Status: geplant · Branch: feature/web-domain-proxy · Review: pro Task
+Status: aktiv · Branch: feature/web-domain-proxy · Review: pro Task
 Spec: docs/features/web-domain-proxy.md (Roadmap R-1925)
 Heavy: linux-full — Agent-Probe und Monitoring-Bewertung (apps/agent, apps/monitoring); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
