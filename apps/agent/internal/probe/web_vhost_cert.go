@@ -94,7 +94,7 @@ func containerCertErr(err error) error {
 // holds another certificate than is served, and one that lasts longer, so the server was not reloaded
 // since it was renewed. A vhost whose file the agent does not know (none in its block, or a path that
 // is no plain absolute one) gives the served values alone. served_sha256, the hash of the served leaf as
-// the tls sensor writes it, lets the server tell a TLS proxy in front of this web server by the
+// the central tls check writes it, lets the server tell a TLS proxy in front of this web server by the
 // certificate it serves outside.
 func webVhostCert(ctx context.Context, t Target) (map[string]any, error) {
 	v, err := servedVhost(ctx, t)

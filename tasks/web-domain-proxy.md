@@ -14,8 +14,10 @@ Beweis: R-1925 · apps/agent/internal/probe/web_vhost_cert.go (Handshake lokal, 
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/probe/
 Doku: → T4
 
-### T2 — certificate: verschiedene Abdrücke innen/außen bewerten höchstens info  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/web_proxy.py (neu, SPDX), apps/monitoring/app/routers/agent.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_web_proxy.py (neu, SPDX)
+### T2 — certificate: verschiedene Abdrücke innen/außen bewerten höchstens info  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/web_proxy.py (neu, SPDX), apps/monitoring/app/routers/agent.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_web_proxy.py (neu, SPDX), apps/agent/internal/probe/web_vhost_cert.go
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @8c3a8af54 2026-12-07T11:47:10+01:00
+Review: approve (.ah-out/review/web-domain-proxy/T2.verdict.json)
 Änderung: Für den Check `certificate` von `web_domain` setzt der Agent-Router `_fingerprints` (served aus dem rohen Probe-Ergebnis, public aus dem frischen Zustand von `outside` derselben Instanz). Der ProbeChecker speichert sie in den Details und deckelt bei verschiedenen Abdrücken auf `info`, mit Grund in der Meldung. Gleich oder fehlend: unverändert. Erst der rote Test (Backend-Zertifikat mit hostname_ok=false hinter anderem Außen-Zertifikat ist heute kritisch).
 Beweis: R-1925 · apps/monitoring/app/catalog/modules/web_domain.py (hostname_ok critical) · Dedup-Key: BUG:monitoring:web_domain.py:certificate
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_web_proxy.py tests/test_probe_checker.py tests/test_probe_when.py

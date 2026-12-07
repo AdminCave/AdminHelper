@@ -30,6 +30,7 @@ from datetime import datetime
 from typing import NamedTuple
 
 from app.checkers.agent import NOT_COLLECTED, agent_number, cap_agent_text, join_capped
+from app.web_proxy import differ, sha256_or_none
 
 # The agent runs every 5 min and runs the probes that are due in that run.
 AGENT_RUN_S = 300
@@ -41,6 +42,13 @@ MAX_VALUE_TEXT = 256
 # Config key the agent router sets: {rule key: exception id} of the rules no_rating exceptions
 # in force name (R-1826).
 EXCEPTED_RULES = "_excepted_rules"
+# Config key the agent router sets for the check `certificate` of web_domain: {"served": the
+# hash of the leaf the agent was served, "public": the one the check `outside` saw} (R-1925).
+FINGERPRINTS = "_fingerprints"
+_BEHIND_PROXY = (
+    "Behind a TLS proxy: the certificate served here is not the one served outside, "
+    "whose expiry the check outside rates"
+)
 
 # The agent did not run the probe, and says why. Warning where the admin has to act on this
 # host (store or renew a credential), unknown where nothing was measured; a sensor this host
@@ -325,7 +333,9 @@ class ProbeChecker:
     test_object, when (check_configs.ProbeConfig). The agent router adds `_check_id`, the
     key of the result in the report's probes block, `_siblings`, the stored results of
     the module's other probe checks at the same instance that the check's or a rule's `when`
-    names, and EXCEPTED_RULES. The details name the excepted rules (`excepted`) in every run.
+    names, EXCEPTED_RULES and FINGERPRINTS. Two different fingerprints cap a warning or
+    critical at info; the details keep them (`fingerprints`). The details name the excepted
+    rules (`excepted`) in every run.
     """
 
     def run(self, config: dict) -> tuple[str, str, dict | None]:
@@ -372,6 +382,11 @@ class ProbeChecker:
         if taken_out:
             # Only then: the details of a check without one stay as they were.
             details["excepted"] = taken_out
+        prints = config.get(FINGERPRINTS)
+        if isinstance(prints, dict):
+            prints = {side: sha256_or_none(prints.get(side)) for side in ("served", "public")}
+            details["fingerprints"] = prints
+        behind_proxy = isinstance(prints, dict) and differ(prints["served"], prints["public"])
 
         def done(level: str, problems: list[str]) -> tuple[str, str, dict | None]:
             details["problems"] = problems
@@ -440,6 +455,10 @@ class ProbeChecker:
             excepted=excepted,
         )
         details.update(firing=rating.firing, resting=rating.resting)
+        if behind_proxy and rating.status in ("warning", "critical"):
+            # The backend's certificate is no one's to see but the proxy's: a hint, not an
+            # alarm (Kevin 2026-12-02).
+            return done("info", [_BEHIND_PROXY, *rating.problems])
         if rating.status != "ok":
             return done(rating.status, rating.problems)
         return "ok", _ok_text(current), {"_details": details}
