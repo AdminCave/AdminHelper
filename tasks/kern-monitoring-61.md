@@ -1,5 +1,5 @@
 # kern-monitoring-61 — Monitoring-Nachlese: Sperre, Dämpfung, Ersatz-Objekt, Prüfer-Nits — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-61 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-61 · Review: pro Task
 Spec: docs/features/kern-monitoring-61.md (Roadmap R-1929, R-1931, R-1932, R-1896, R-1894, R-1930)
 Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -66,9 +66,17 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-61.md
 Task-Review: am Ende
 
+### T8 — Entwickler-Doku nachziehen (Abschlussprüfung)  [ ]
+Komponente: scripts · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Änderung: Fund der Abschlussprüfung: Abschnitt `GET /objects/history` (Verlauf des Rückfall-Objekts ab dem letzten eigenen Objekt, Grenzen `check_id` 255 und `key` 200 mit 422) und Punkt „Rückfall“ im Objektergebnis (Probe-Werte als `metrics`, Problem in der Haltezeit statt `not_collected`) DE+EN.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/developer/monitoring.html DE+EN
+Task-Review: am Ende
+
 ## Entscheidungen
 - T2: Der Probe-Checker markiert eine Neubewertung desselben Laufs (`ts` gleich, nicht veraltet) mit `_same_run` in den Details; `apply_result` nimmt die Markierung vor dem Speichern heraus (keine neue Spalte, die Details reichen). Ein veralteter Lauf zählt weiter je Bericht, sonst würde er nie unknown. Der Zähler der Erholung (`ok_count`, consecutive_oks) zählt aus demselben Grund je Messung.
 - T3: Das Ersatz-Objekt eines Probe-Checks führt alle Werte seines letzten Laufs als Kennzahlen (Zahl und Text wie in der Karte, ein Flag als `true`/`false`), ohne Grenzen; ein nicht bewertetes Ergebnis trägt keine. Sein Verlauf beginnt beim letzten Zeitpunkt, an dem der Check eigene Objekte trug: das späteste `gone_at` seiner Objekte oder, nach deren Löschung, die letzte Objekt-Zeile im Log. Frühere Zeiten ohne Objekte fallen dabei weg (keine Anlagezeit je Objekt, keine Migration). `max_length` nur am Verlauf (`check_id` 255 wie `ServerId`, `key` `KEY_MAX`); die Liste `/objects` hat keine Grenzen, die der Fund nannte.
 - T4: Eine Neubewertung nach einer Ausnahme (`quiet`) zählt in der Dämpfung als derselbe Lauf und bewertet gegen die Details, gegen die der Bericht bewertet wurde (`_last_reports` hält sie je Check): die `docker_health`-Neustartwarnung bleibt bis zum nächsten Bericht, ein wegen Lastabwurf nicht gemessener Check bleibt „Not measured“. Den Bericht eines gelöschten Servers räumt jeder Bericht ab, sobald er älter als `_RERATE_FRESH` ist (kein Import der Router in `server_cleanup`, die Neubewertung nutzt ältere ohnehin nicht). Das Ersatz-Objekt eines nicht bewerteten Checks steht während der Haltezeit beim gemeldeten Problem.
 - T4: Die stille Quittung bei `quiet` bleibt: der Bericht ist derselbe, ein Wechsel auf ok kommt also aus der Ausnahme (R-1917, `test_a_no_rating_ends_the_problem_at_once_and_quietly`); eine schon laufende Erholung endet dabei ohne Mail wie bei einem Skip. Die Erholungsmail, wenn eine Probe `unsupported` liefert, ist gewollt (der Check steht ok) und kommt in die Doku (T7). Der Ledger-Pfad `app/checkers/dnsmasq.py` war falsch: der Docstring steht in `app/catalog/modules/dnsmasq.py`, der Test in `tests/test_catalog_dns.py`.
 - T6: Die geöffneten Gruppen gingen bei einem Reload-Fehler verloren, weil die Seite die Liste durch den Fehler ersetzte und der Store die Objekte leerte. Jetzt behält der Store bei einem Fehler desselben Servers die zuletzt geladenen Objekte (ein anderer Server startet ohnehin leer), und die Seite zeigt den Fehler über der Liste, wie die Funde („Liste nicht aktuell“). Den Fix trägt der Store, `KindGroups.svelte` bleibt unverändert. Der `isAdmin`-Reset in `ObjectDrawer.test` stand schon im `beforeEach`. `MonitorCheckRule` führt `if_absent`/`unless`/`when` wie `catalog.model.Rule`; die Web-App kennt den Typ nicht (kein `sync-from-web`).
+- Probe-Dämpfung: `denied` und `no_credential` kehren vor der Lauf-Marke zurück und zählen je Bericht; beide sind Zustände der Anmeldung, keine Messung, und wiederholen sich mit jedem Bericht (Nit der Abschlussprüfung).
