@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-10 — Task-Ledger
-Status: geplant · Branch: feature/kern-deps-10 · Review: pro Task
+Status: aktiv · Branch: feature/kern-deps-10 · Review: pro Task
 Spec: docs/features/kern-deps-10.md (Roadmap R-1915, R-1916)
 Heavy: linux-full — die wdio-Kette treibt die Desktop-GUI-E2E; ob die Specs mit ihr laufen, zeigt nur der Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
