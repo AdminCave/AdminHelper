@@ -1,5 +1,5 @@
 # kern-monitoring-61 — Monitoring-Nachlese: Sperre, Dämpfung, Ersatz-Objekt, Prüfer-Nits — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-61 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-61 · Review: pro Task
 Spec: docs/features/kern-monitoring-61.md (Roadmap R-1929, R-1931, R-1932, R-1896, R-1894, R-1930)
 Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -57,10 +57,12 @@ Review: approve (.ah-out/review/kern-monitoring-61/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/api src/lib/stores/monitorObjects.test.ts
 Doku: keine (Tests und Typ; Verhalten in T7)
 
-### T7 — Doku und Changelog (alle Zeilen)  [ ]
+### T7 — Doku und Changelog (alle Zeilen)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-61.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @c7b6e60f0 2026-12-07T14:12:35+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Dämpfung bei Probe-Checks zählt Messungen; Ersatz-Objekt zeigt Probe-Werte und eigenen Verlauf; Satz „ebenfalls auf unknown“ (monitoring.html, Windows-Abschnitt) DE+EN korrigiert; Changelog-Fragment umlautfrei.
-Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test.sh
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-61.md
 Task-Review: am Ende
 
