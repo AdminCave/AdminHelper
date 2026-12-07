@@ -31,8 +31,9 @@ Ziel R-1915: `npm audit` in `apps/desktop/e2e` ohne Vulnerability. Weg (Probe au
 Ziel R-1916: eine Abklingzeit von 7 Tagen für jede Version, die ein Bump neu ins Lockfile bringt, als Regel in
 `DEVELOPMENT.md` (Abschnitt Dependency-Updates), mit dem npm-Weg `npm install --before=<Datum>` und dem Weg für
 pip, cargo und go (Veröffentlichungsdatum im Registry nachsehen). Ausnahme: ein Sicherheitsfix ohne ältere behobene
-Version; dann die neueste, begründet im Commit-Body. Dieser Zug hält sich selbst daran (`--before=2026-12-01`;
-`glob` 14.0.8 vom 2026-12-06 bleibt draußen, 14.0.7 ist behoben).
+Version; dann die neueste, begründet im Commit-Body. Dieser Zug löst mit `--before=2026-12-01` auf (am 2026-12-07
+mindestens sechs Tage): `glob` 14.0.7 und `minimatch` 11.0.10 sind die ältesten behobenen Versionen (Ausnahme),
+`glob` 14.0.8 vom 2026-12-06 bleibt draußen; begründet im Commit-Body von T1.
 
 Nicht-Ziele: ein Werkzeug, das die Abklingzeit erzwingt (Skript oder Hook wäre ein Harness-Pfad); Bumps außerhalb
 von `apps/desktop/e2e`.
