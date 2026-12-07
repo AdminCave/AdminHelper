@@ -4,7 +4,8 @@
 
 """A TLS proxy in front of a web server (R-1925): when the certificate the agent was served
 differs from the one the monitoring service sees outside, the check `certificate` of
-web_domain rates at most info; same or missing hashes rate as before."""
+web_domain rates at most info, and the check `outside` learns the agent's hash to rate the
+expiry itself; same or missing hashes rate as before."""
 
 import json
 import time
@@ -12,9 +13,10 @@ from datetime import timedelta
 
 import pytest
 
+from app import check_engine
 from app.core.time import utcnow_naive
 from app.models import MonitorCheck, MonitorState
-from app.web_proxy import FRESH_S, differ, sha256_or_none
+from app.web_proxy import FRESH_S, differ, inside_sha256, sha256_or_none
 
 INSIDE = "a" * 64
 OUTSIDE = "b" * 64
@@ -203,3 +205,64 @@ def test_hashes_differ_only_when_both_are_there():
     assert not differ(INSIDE, INSIDE)
     assert not differ(INSIDE, None)
     assert not differ(None, OUTSIDE)
+
+
+# --- the check outside learns the hash the agent was served ---
+
+
+def _inside(factory, check_id="chk-outside"):
+    with factory() as db:
+        return inside_sha256(db, db.get(MonitorCheck, check_id))
+
+
+def test_the_outside_check_gets_the_hash_of_a_fresh_certificate_run(client_db):
+    client, factory = client_db
+    _add(factory, "chk-cert", _CERTIFICATE, key="certificate")
+    _outside_saw(factory, OUTSIDE)
+    _push(client, _backend())
+
+    with factory() as db:
+        check = db.get(MonitorCheck, "chk-outside")
+        context = check_engine._load_context(db, check, json.loads(check.config))
+
+    assert context.inside_sha256 == INSIDE
+
+
+def test_an_old_certificate_run_hands_no_hash(client_db):
+    client, factory = client_db
+    _add(factory, "chk-cert", _CERTIFICATE, key="certificate")
+    _outside_saw(factory, OUTSIDE)
+    _push(client, _backend())
+    with factory() as db:
+        state = db.query(MonitorState).filter_by(check_id="chk-cert").one()
+        state.last_check = utcnow_naive() - timedelta(seconds=FRESH_S + 60)
+        db.commit()
+
+    assert _inside(factory) is None
+
+
+def test_a_certificate_run_without_the_hash_hands_none(client_db):
+    client, factory = client_db
+    _add(factory, "chk-cert", _CERTIFICATE, key="certificate")
+    _outside_saw(factory, OUTSIDE)
+    _push(client, _backend(served=None))
+
+    assert _inside(factory) is None
+
+
+def test_only_the_certificate_check_of_the_same_instance_hands_its_hash(client_db):
+    client, factory = client_db
+    _add(factory, "chk-cert", _CERTIFICATE, key="certificate", instance="other.example.org")
+    _outside_saw(factory, OUTSIDE)
+    _push(client, _backend())
+
+    assert _inside(factory) is None
+
+
+def test_no_other_check_gets_a_hash(client_db):
+    client, factory = client_db
+    _add(factory, "chk-cert", _CERTIFICATE, key="certificate")
+    _outside_saw(factory, OUTSIDE)
+    _push(client, _backend())
+
+    assert _inside(factory, "chk-cert") is None

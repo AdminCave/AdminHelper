@@ -13,7 +13,10 @@ lifetime, so a 90-day and a 6-day certificate are warned about alike. A trusted,
 unexpired certificate also gets the periodic looks of ari and caa: what its CA says
 about renewing it, and whether the domain still lets that CA issue the next one.
 With expiry off, the lifetime is shown but rated by someone else (the agent check of
-a module, R-1501): the chain and name are judged at the last moment of validity.
+a module, R-1501): the chain and name are judged at the last moment of validity. Unless the
+agent was served another certificate (`inside_sha256`): then a TLS proxy stands in front of
+the web server, the agent never sees the certificate served here, and the lifetime is rated
+with the agent check's fixed thresholds (R-1925).
 """
 
 from __future__ import annotations
@@ -45,6 +48,10 @@ WARN_PCT = 25.0
 CRIT_PCT = 10.0
 # Critical at the latest this long before the end, however short the lifetime.
 CRIT_LEFT = timedelta(hours=12)
+# Behind a TLS proxy, with expiry off: the thresholds of the agent check it stands in for.
+PROXY_WARN_LEFT = timedelta(days=14)
+PROXY_CRIT_LEFT = timedelta(days=3)
+_PROXY = "behind a TLS proxy, rated here"
 MAX_SANS = 20
 MAX_TEXT = 200
 
@@ -85,13 +92,15 @@ def probe(
     now: datetime | None = None,
     limits: Limits | None = None,
     expiry: bool = True,
+    inside_sha256: str | None = None,
 ) -> SensorResult:
     """Connects to the first of `addresses` that answers and checks its certificate for `host`.
 
     `addresses` are the global addresses the rule public/internal handed on; nothing
     is resolved here. `prev` holds the details of the check's previous run for this
-    host, with the ari and caa states. Raises RunSkipped when an address may not be
-    contacted yet.
+    host, with the ari and caa states. `inside_sha256`: the hash of the certificate the
+    agent was served for the same vhost (judge). Raises RunSkipped when an address may not
+    be contacted yet.
     """
     limits = limits or LIMITS
     now = now or datetime.now(UTC)
@@ -106,7 +115,14 @@ def probe(
             continue
         with sock:
             result, leaf = _check(
-                sock, host, address, port, store or default_store(), now, expiry=expiry
+                sock,
+                host,
+                address,
+                port,
+                store or default_store(),
+                now,
+                expiry=expiry,
+                inside_sha256=inside_sha256,
             )
         return _daily(result, leaf, host, prev or {}, now)
     return SensorResult(
@@ -136,6 +152,7 @@ def _check(
     now: datetime,
     *,
     expiry: bool = True,
+    inside_sha256: str | None = None,
 ) -> tuple[SensorResult, x509.Certificate | None]:
     """The verdict and, when the certificate is trusted and not expired, its leaf."""
     details: dict = {"host": host, "address": address, "port": port}
@@ -146,7 +163,7 @@ def _check(
     except OSError as exc:  # ssl.SSLError and timeouts included
         message = f"TLS handshake failed: {_reason(exc)}"
         return SensorResult("critical", message, True, {}, details), None
-    return judge(chain, host, details, store, now, expiry=expiry)
+    return judge(chain, host, details, store, now, expiry=expiry, inside_sha256=inside_sha256)
 
 
 def judge(
@@ -157,10 +174,13 @@ def judge(
     now: datetime,
     *,
     expiry: bool = True,
+    inside_sha256: str | None = None,
 ) -> tuple[SensorResult, x509.Certificate | None]:
     """The verdict on the chain a server presented for `host`; the result's details are
     `details` plus the certificate's. The leaf when it is trusted and not expired. Without
-    `expiry` the lifetime yields no warning or critical."""
+    `expiry` the lifetime yields no warning or critical, unless `inside_sha256` names
+    another certificate than this one: behind a TLS proxy the lifetime is rated against
+    PROXY_WARN_LEFT and PROXY_CRIT_LEFT, and the details say `proxy`."""
     details = dict(details)
     if not chain:
         return SensorResult("critical", "the server sent no certificate", True, {}, details), None
@@ -170,6 +190,9 @@ def judge(
         return SensorResult("critical", f"unreadable certificate: {exc}", True, {}, details), None
     leaf = certs[0]
     details.update(_describe(leaf, chain[0], len(certs)))
+    proxy = not expiry and inside_sha256 is not None and inside_sha256 != details["sha256"]
+    if proxy:
+        details["proxy"] = True
 
     not_before, not_after = leaf.not_valid_before_utc, leaf.not_valid_after_utc
     if now < not_before:
@@ -180,7 +203,7 @@ def judge(
     pct = max(0.0, left / total * 100) if total > timedelta(0) else 0.0
     metrics = {"days_left": round(left.total_seconds() / 86400, 2), "lifetime_pct": round(pct, 1)}
     expired = left <= timedelta(0)
-    if expired and expiry:
+    if expired and (expiry or proxy):
         message = f"certificate expired on {iso_utc(not_after)}"
         return SensorResult("critical", message, True, metrics, details), None
 
@@ -204,7 +227,11 @@ def judge(
         return SensorResult(
             "ok", f"certificate expired on {iso_utc(not_after)}", True, metrics, details
         ), None
-    if not expiry:
+    if proxy and left < PROXY_CRIT_LEFT:
+        status, message = "critical", f"certificate expires soon: {summary}; {_PROXY}"
+    elif proxy and left < PROXY_WARN_LEFT:
+        status, message = "warning", f"certificate due for renewal: {summary}; {_PROXY}"
+    elif not expiry:
         status, message = "ok", f"certificate {summary}"
     elif left < CRIT_LEFT or pct < CRIT_PCT:
         status, message = "critical", f"certificate expires soon: {summary}"

@@ -23,12 +23,14 @@ Beweis: R-1925 · apps/monitoring/app/catalog/modules/web_domain.py (hostname_ok
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_web_proxy.py tests/test_probe_checker.py tests/test_probe_when.py
 Doku: → T4
 
-### T3 — outside: im Proxy-Fall bewertet die Prüfung von außen den Ablauf (14/3 Tage)  [ ]
+### T3 — outside: im Proxy-Fall bewertet die Prüfung von außen den Ablauf (14/3 Tage)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/web_proxy.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/context.py, apps/monitoring/app/checkers/central.py, apps/monitoring/app/central/tls.py, apps/monitoring/tests/test_web_proxy.py, apps/monitoring/tests/test_central_tls.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @f94be167c 2026-12-07T11:52:36+01:00
+Review: approve (.ah-out/review/web-domain-proxy/T3.verdict.json)
 Änderung: `_load_context` gibt einem `outside`-Check von `web_domain` den frischen Abdruck innen (`inside_sha256`) aus den Details von `certificate`. `tls.probe`/`judge`: ist `expiry` aus und der eigene Abdruck verschieden, gelten 14 Tage Warnung, 3 Tage oder abgelaufen kritisch, `details.proxy = true`. Gleich oder fehlend: unverändert. Erst der rote Test (öffentliches Zertifikat mit 2 Tagen Rest hinter Proxy ist heute ok).
 Beweis: R-1925 · apps/monitoring/app/catalog/modules/web_domain.py (outside expiry=False) · Dedup-Key: BUG:monitoring:web_domain.py:certificate
 Abhängt von: T2
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_web_proxy.py tests/test_central_tls.py tests/test_check_engine_context.py tests/test_central_config.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_web_proxy.py tests/test_central_tls.py tests/test_check_engine_context.py tests/test_central_config.py tests/test_central_checker.py
 Doku: → T4
 
 ### T4 — Doku: web_domain hinter einem TLS-Proxy  [ ]
