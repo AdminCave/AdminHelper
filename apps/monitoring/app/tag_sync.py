@@ -184,7 +184,7 @@ def _store_server_tags(db: Session, servers_by_id: dict[str, dict]) -> None:
             db.add(MonitorServerTag(server_id=server_id, tag=tag))
         db.commit()
     except IntegrityError:
-        # A concurrent sync stored the same pair: it read the same inventory.
+        # A concurrent sync stored the same pair first; the next sync settles what is left.
         db.rollback()
     except Exception:
         db.rollback()

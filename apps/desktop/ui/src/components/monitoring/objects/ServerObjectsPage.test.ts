@@ -529,6 +529,18 @@ describe('ServerObjectsPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('does not reopen the drawer when its object comes back (R-1893)', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    await fireEvent.click(container.querySelector('.vital[data-vital="cpu"]') as HTMLElement);
+    await screen.findByRole('dialog', { name: 'cpu' });
+    loaded(OBJECTS.filter((o) => o.key !== 'cpu'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    loaded(OBJECTS);
+    await tick();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('offers the new findings of the server to adopt (R-1919)', async () => {
     findings.set([finding('f1', 's1'), finding('f2', 's2')]);
     loaded(OBJECTS);

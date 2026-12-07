@@ -141,16 +141,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
   }
 
+  // The newest request wins: an answer that comes in after a later one started is dropped.
+  let exceptionsSeq = 0;
+
   async function loadExceptions(): Promise<void> {
     const session = currentSession();
     if (!session) return;
+    const mine = ++exceptionsSeq;
     try {
       const data = await monitoringApi.fetchExceptions(session);
-      if (!alive) return;
+      if (!alive || mine !== exceptionsSeq) return;
       exceptions = data;
       exceptionsError = null;
     } catch (err) {
-      if (!alive) return;
+      if (!alive || mine !== exceptionsSeq) return;
       exceptions = [];
       exceptionsError = isSessionExpired(err) ? null : errMsg(err);
     }

@@ -501,6 +501,22 @@ describe('ObjectDrawer', () => {
     await waitFor(() => expect(rows[0].dataset.excepted).toBe('true'));
   });
 
+  it('drops a late list of exceptions that a newer request has overtaken', async () => {
+    const first = pending<MonitorException[]>();
+    api.exceptions.mockReturnValueOnce(first.promise);
+    show({}, true);
+    const rows = await ruleRowsShown();
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.warning')]);
+    await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme anlegen …' }));
+    const modal = await screen.findByRole('dialog', { name: 'Ausnahme anlegen' });
+    await fireEvent.click(within(modal).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(rows[0].dataset.excepted).toBe('true'));
+    // The first list, empty, comes in last: the mark stays.
+    first.resolve([]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(rows[0].dataset.excepted).toBe('true');
+  });
+
   it('says beside the rules when the exceptions could not be loaded, not once the session expired', async () => {
     api.exceptions.mockRejectedValue(new Error('HTTP 502'));
     show({}, true);

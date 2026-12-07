@@ -147,6 +147,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const opened = $derived(
     selected === null ? undefined : objects.find((o) => objectId(o) === selected),
   );
+  // An object that left the server must not reopen the drawer when it comes back.
+  $effect(() => {
+    if (selected !== null && !opened) selected = null;
+  });
   const catalogRules = $derived.by(() => {
     const check = opened && $monitoring.checks.find((c) => c.id === opened.checkId);
     return !!check?.moduleId && check.checkType === 'probe';

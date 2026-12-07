@@ -114,10 +114,11 @@ Damit sind „nur Admins“ und „Audit“ aus ADR §7 erfüllt. Die Hub-Mutes 
 
 **Migration** (additiv, Monitoring-DB, eine Datei auf `d0f2a4c6e8b0`):
 - `monitor_exceptions` + `rule_key String(100)`, `tag String(100)`, `bound_metric String(100)`, `bound_value Text`
-  (JSON-Wert), `cond_object_key String(200)`, `cond_field String(100)`, `cond_value String(200)`,
+  (JSON-Wert), `cond_check_id String`, `cond_object_key String(200)`, `cond_field String(100)`, `cond_value String(200)`,
   `reviewed_at DateTime`, `reviewed_by String`, `reviewed_by_id String`. Alle `nullable`, Bestand bleibt unverändert.
 - Neue Tabelle `monitor_server_tags(server_id String PK, tag String(100) PK)`, Index auf `tag`.
-- Downgrade entfernt beides. Getestet gegen Postgres (Test-DB) und im Migrations-Smoke.
+- Downgrade entfernt beides, die Spalten samt `cond_check_id`, und löscht vorher die Ausnahmen, die die Fassung davor
+  falsch läse (siehe Risiken). Getestet gegen Postgres (Test-DB) und im Migrations-Smoke.
 
 **Geltungen** (`scope_kind`), Rang von eng nach weit (ADR §7): `object` > `rule` > `check` > `check_type` > `server`
 > `tag` > `all`.
@@ -153,7 +154,7 @@ die ein alter Desktop nicht zurückschickt, beendet `split_list`. Deshalb:
 
 **API** (Monitoring, hinter dem Hub-Proxy unter `/api/monitoring/exceptions`):
 - `ExceptionInput` + `ruleKey`, `tag`, `boundMetric`, `boundValue` (optional: der erwartete Wert; weicht der aktuelle
-  ab → 409), `condition {objectKey, field, value}`.
+  ab → 409), `condition {checkId, objectKey, field, value}`.
 - `ExceptionOut` + dieselben Felder, `state`, `stateReason`, `affected` (Zahl der aktuellen Objekte),
   `reviewReason` (`migrated | permanent_old | no_object | null`), `reviewedAt/By`.
 - `POST /exceptions/{id}/review`.
@@ -190,7 +191,9 @@ Keine neuen. Zeitzonen der Fenster laufen über `zoneinfo` (Server) und `Intl` (
   eine Abfrage je Check mit bedingter Ausnahme, keine je Check ohne. Den SAVEPOINT (`agent.py:478`) ändert das
   nicht.
 - **Ende durch Bindung**: Es schreibt `ended_*` im Push-Request, den Nachmeldungs-Pfad nimmt der Alerter.
-- **Migration**: rein additiv. Rollback ist der Downgrade; bestehende Ausnahmen bleiben unverändert.
+- **Migration**: Der Upgrade fügt nur hinzu. Rollback ist der Downgrade; er löscht die Ausnahmen, die die Fassung davor
+  falsch bewerten, stummschalten oder listen würde (Geltung `rule`/`tag`, Bindung, Bedingung, zeitliche `no_rating`),
+  die übrigen bleiben unverändert (`docs/developer/monitoring.html`, Abschnitt zur Migration `a2c4e6f8b0d2`).
 - **R-1892**: reines CSS, einzeln zurücknehmbar.
 
 ## Doku-Impact

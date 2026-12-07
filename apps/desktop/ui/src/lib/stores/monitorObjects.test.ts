@@ -131,6 +131,16 @@ describe('monitor objects store', () => {
     });
   });
 
+  it('does not stay loading when a reload finds no session', async () => {
+    store.activateObjects();
+    h.fetchObjects.mockReturnValueOnce(deferred<MonitorObject[]>().promise);
+    await statusLoad();
+    expect(state().loading).toBe(true);
+    h.session = null;
+    await store.reloadObjects();
+    expect(state().loading).toBe(false);
+  });
+
   it('drops the late answer of the previous server', async () => {
     const slow = deferred<MonitorObject[]>();
     h.fetchObjects.mockReturnValueOnce(slow.promise).mockResolvedValueOnce([obj('b')]);

@@ -24,7 +24,9 @@ const h = vi.hoisted(() => ({
   // The server page's costs card: left pending, so it never renders in these tests.
   fetchServerCosts: vi.fn(() => new Promise(() => {})),
   // The new server page's objects: none unless a test says otherwise.
-  fetchObjects: vi.fn(async () => []),
+  fetchObjects: vi.fn(async (): Promise<unknown[]> => []),
+  fetchObjectHistory: vi.fn(async () => []),
+  fetchExceptions: vi.fn(async () => []),
 }));
 
 vi.mock('$lib/api/monitoring', () => ({
@@ -35,6 +37,8 @@ vi.mock('$lib/api/monitoring', () => ({
     assignTemplate: h.assignTemplate,
     fetchServerCosts: h.fetchServerCosts,
     fetchObjects: h.fetchObjects,
+    fetchObjectHistory: h.fetchObjectHistory,
+    fetchExceptions: h.fetchExceptions,
   },
 }));
 vi.mock('$lib/stores/session', async () => {
@@ -488,5 +492,75 @@ describe('MonitoringOverview with the new server page (R-1560)', () => {
     expect(escape()).toBe(true);
     await tick();
     expect(pick.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('closes the list before the object drawer when both are open (R-1893)', async () => {
+    await seed();
+    setSelectedServer('srv-1');
+    h.fetchObjects.mockResolvedValue([
+      {
+        checkId: 'c1',
+        checkName: 'Agent',
+        serverId: 'srv-1',
+        key: 'mount:/srv',
+        kind: 'mount',
+        name: '/srv',
+        status: 'critical',
+        reason: '97 % belegt',
+        since: '2026-11-30T10:00:00Z',
+        badSince: null,
+        stable: true,
+        goneAt: null,
+        lastCheck: '2026-11-30T11:59:00Z',
+        exception: null,
+        metrics: [],
+        attributes: [],
+        pattern: null,
+      },
+    ]);
+    try {
+      const { container } = render(MonitoringOverview);
+      const row = await waitFor(() => {
+        const r = container.querySelector('.list-box .row[data-key="mount:/srv"]');
+        expect(r).toBeTruthy();
+        return r as HTMLElement;
+      });
+      await fireEvent.click(row);
+      await screen.findByRole('dialog', { name: '/srv' });
+      const pick = container.querySelector('.mon-pick') as HTMLButtonElement;
+      await fireEvent.click(pick);
+      expect(pick.getAttribute('aria-expanded')).toBe('true');
+
+      await fireEvent.keyDown(window, { key: 'Escape' });
+      expect(pick.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('dialog', { name: '/srv' })).toBeTruthy();
+      await fireEvent.keyDown(window, { key: 'Escape' });
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    } finally {
+      h.fetchObjects.mockReset();
+      h.fetchObjects.mockResolvedValue([]);
+    }
+  });
+
+  it('shuts the list drawer when the window grows past the breakpoint (R-1893)', async () => {
+    await seed();
+    setSelectedServer('srv-1');
+    const { container } = render(MonitoringOverview);
+    await tick();
+    const pick = container.querySelector('.mon-pick') as HTMLButtonElement;
+    const before = window.innerWidth;
+    try {
+      await fireEvent.click(pick);
+      expect(pick.getAttribute('aria-expanded')).toBe('true');
+      window.innerWidth = 700;
+      await fireEvent(window, new Event('resize'));
+      expect(pick.getAttribute('aria-expanded')).toBe('true');
+      window.innerWidth = 900;
+      await fireEvent(window, new Event('resize'));
+      expect(pick.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('button', { name: 'Serverliste schließen' })).toBeNull();
+    } finally {
+      window.innerWidth = before;
+    }
   });
 });

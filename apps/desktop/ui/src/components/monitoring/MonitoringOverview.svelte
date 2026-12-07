@@ -87,6 +87,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     (current ?? nav?.querySelector<HTMLElement>('button'))?.focus();
   }
 
+  // Above 760px (the CSS breakpoint) the list is a column, not a drawer: an open flag left
+  // over from the narrow view would bring the scrim back at the next narrowing.
+  function onResize(): void {
+    if (navOpen && window.innerWidth > 760) navOpen = false;
+  }
+
   function closeNav(): void {
     if (!navOpen) return;
     navOpen = false;
@@ -133,7 +139,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} onresize={onResize} />
 
 <div class="mon-overview">
   {#if $monitoringError}

@@ -9,7 +9,12 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { setLanguage, type TranslateFn } from '$lib/i18n';
-import type { MonitorObject, MonitorObjectException, MonitorObjectMetric } from '$lib/api/types';
+import type {
+  MonitorCheckRule,
+  MonitorObject,
+  MonitorObjectException,
+  MonitorObjectMetric,
+} from '$lib/api/types';
 import {
   KIND_ORDER,
   STATUS_ORDER,
@@ -27,6 +32,7 @@ import {
   metricText,
   objectId,
   problems,
+  ruleKey,
   sinceText,
   sortObjects,
   statusCounts,
@@ -457,7 +463,8 @@ describe('since', () => {
     expect(sinceText(t, ago(23 * 60 * MIN + 59 * MIN), now)).toBe('seit 23 h');
     expect(sinceText(t, ago(24 * 60 * MIN), now)).toBe('seit 1 Tag');
     expect(sinceText(t, ago(29 * 24 * 60 * MIN), now)).toBe('seit 29 Tagen');
-    expect(sinceText(t, '2026-10-01T12:00:00Z', now)).toBe('seit 1.10.2026');
+    // A local date, as the text shows it in the zone of the machine.
+    expect(sinceText(t, new Date(2026, 9, 1, 12).toISOString(), now)).toBe('seit 1.10.2026');
   });
 
   it('is empty for a value that is no date', () => {
@@ -494,5 +501,17 @@ describe('exceptionMark', () => {
     expect(exceptionMark(t, exc('pause' as MonitorObjectException['effect']))).toBe(
       'Ausnahme: pause',
     );
+  });
+});
+
+describe('ruleKey', () => {
+  const rule = (key: string | undefined) =>
+    ({ key, field: 'used_pct', level: 'warning' }) as unknown as MonitorCheckRule;
+
+  it('names a rule by its key, else by field and level, as the server does', () => {
+    expect(ruleKey(rule('disk_warn'))).toBe('disk_warn');
+    expect(ruleKey(rule(undefined))).toBe('used_pct.warning');
+    // An empty key counts as none on the server (`or`).
+    expect(ruleKey(rule(''))).toBe('used_pct.warning');
   });
 });

@@ -52,7 +52,10 @@ async function load(serverId: string | null): Promise<void> {
     return;
   }
   const session = currentSession();
-  if (!session) return;
+  if (!session) {
+    _state.update((s) => (s.loading ? { ...s, loading: false } : s));
+    return;
+  }
   _state.update((s) =>
     s.serverId === serverId ? { ...s, loading: true } : { ...initial, serverId, loading: true },
   );

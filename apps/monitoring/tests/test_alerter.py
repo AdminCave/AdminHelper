@@ -1364,9 +1364,8 @@ class TestSilentModuleCheck:
 class TestExceptionState:
     """P2b (R-1885): only an active exception mutes. One that rests (before or outside its
     window, its condition unmet or without data, a value too old counting as none) mutes
-    nothing; when an active one ends
-    (its condition lost, ended by a user, past its end) the next evaluation reports what
-    it held back, as notified_status stayed where it was."""
+    nothing; when an active one ends (its condition lost, ended by a user, past its end)
+    the next evaluation reports what it held back, as notified_status stayed where it was."""
 
     BACKUP = "srv-1/service/backup"
 
