@@ -113,23 +113,24 @@ async function mountOf(id, mount) {
   return object;
 }
 
-const rowOf = (key) => `${PAGE} button.row[data-key="${key}"]`;
+const rowOf = (key) => `button.row[data-key="${key}"]`;
 
 // The row of an object. A group draws rows once it is open, 60 at a time, and a hidden object
-// sorts last.
+// sorts last. Searched within the group: an object with a problem has a second row under
+// Probleme, and a page-wide selector would match both (strictSelectors).
 async function findRow(object) {
   const group = await $(`${PAGE} details.group[data-kind="${object.kind}"]`);
   await group.waitForExist({ timeout: WAIT, timeoutMsg: `the page has no group ${object.kind}` });
   if (!(await group.getProperty("open"))) await jsClick(await group.$("summary"));
   await browser.waitUntil(
     async () => {
-      if (await $(rowOf(object.key)).isExisting()) return true;
+      if (await group.$(rowOf(object.key)).isExisting()) return true;
       for (const more of await group.$$(".page-btn")) await jsClick(more);
       return false;
     },
     { timeout: WAIT, timeoutMsg: `the row of ${object.name} is not on the page` },
   );
-  return $(rowOf(object.key));
+  return group.$(rowOf(object.key));
 }
 
 async function rowState(object) {
