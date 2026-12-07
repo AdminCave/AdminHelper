@@ -1,5 +1,5 @@
 # Monitoring web_domain hinter TLS-Proxy — Task-Ledger
-Status: aktiv · Branch: feature/web-domain-proxy · Review: pro Task
+Status: bereit · Branch: feature/web-domain-proxy · Review: pro Task
 Spec: docs/features/web-domain-proxy.md (Roadmap R-1925)
 Heavy: linux-full — Agent-Probe und Monitoring-Bewertung (apps/agent, apps/monitoring); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -33,8 +33,10 @@ Abhängt von: T2
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_web_proxy.py tests/test_central_tls.py tests/test_check_engine_context.py tests/test_central_config.py tests/test_central_checker.py
 Doku: → T4
 
-### T4 — Doku: web_domain hinter einem TLS-Proxy  [ ]
+### T4 — Doku: web_domain hinter einem TLS-Proxy  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/web-domain-proxy.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @62fa86deb 2026-12-07T11:57:37+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Zeile `web_domain` DE+EN um den Proxy-Fall ergänzen (Vergleich der Abdrücke, certificate höchstens info, outside mit 14/3 Tagen, schwache Hinweise als Erklärung); CHANGELOG-Fragment `### Fixed`, umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/web-domain-proxy.md
