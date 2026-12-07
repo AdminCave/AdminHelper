@@ -39,8 +39,10 @@ Beweis: apps/monitoring/app/exception_scope.py:521 review_reason ohne Bedingungs
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_openapi_snapshot.py
 Doku: → T7
 
-### T5 — Desktop: Prüfgrund condition_gone, Regel-Ausnahme in der Schublade (R-1908, R-1909)  [ ]
+### T5 — Desktop: Prüfgrund condition_gone, Regel-Ausnahme in der Schublade (R-1908, R-1909)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @fd511cbf7 2026-12-07T14:44:48+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T5.verdict.json)
 Änderung: `MonitorExceptionReviewReason` um `condition_gone` mit Text DE+EN. Der Abschnitt Ausnahme der Schublade nennt ohne `object.exception` die aktiven Regel-Ausnahmen des Checks (`exceptedRules`) statt „Keine Ausnahme.“. Tests: Prüfgrund-Text; Schublade mit aktiver Regel-Ausnahme, mit ruhender (weiter „Keine Ausnahme.“).
 Beweis: apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte:493 noException bei object.exception null (feature/arch-monitoring-neu-p2b@54550602c) · Dedup-Key: BUG:desktop-ui:ObjectDrawer.svelte:exception-section
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/models/monitorExceptions.test.ts src/lib/i18n

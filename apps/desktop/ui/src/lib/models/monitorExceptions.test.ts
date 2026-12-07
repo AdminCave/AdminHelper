@@ -529,7 +529,7 @@ describe('the list of hidden things', () => {
   it('names every reason review_reason gives, with its span of days', () => {
     const body = /^def review_reason\([\s\S]*?(?=^def )/m.exec(scope)?.[0] ?? '';
     const reasons = [...body.matchAll(/return "(\w+)"/g)].map((m) => m[1]).sort();
-    expect(reasons).toEqual(['migrated', 'no_object', 'permanent_old']);
+    expect(reasons).toEqual(['condition_gone', 'migrated', 'no_object', 'permanent_old']);
     const days = /^REVIEW_AFTER = timedelta\(days=(\d+)\)/m.exec(scope)?.[1];
     expect(days).toBeDefined();
     for (const lang of ['de', 'en'] as const) {
