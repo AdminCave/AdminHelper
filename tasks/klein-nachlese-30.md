@@ -26,8 +26,10 @@ Review: approve (.ah-out/review/klein-nachlese-30/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores
 Doku: keine (interne UI-Logik)
 
-### T3 — Desktop-UI: veraltete Antworten von loadExceptions (R-1906)  [ ]
+### T3 — Desktop-UI: veraltete Antworten von loadExceptions (R-1906)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @ec9861f50 2026-12-07T12:02:32+01:00
+Review: approve (.ah-out/review/klein-nachlese-30/T3.verdict.json)
 Änderung: `loadExceptions` verwirft die Antwort einer früheren Anfrage, wenn eine spätere schon gestartet ist (Zähler); je ein Test mit zwei überholenden Antworten (rot zuerst).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts
 Doku: keine (interne UI-Logik)

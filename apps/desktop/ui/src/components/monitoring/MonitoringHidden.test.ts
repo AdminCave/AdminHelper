@@ -273,6 +273,20 @@ describe('the groups', () => {
     expect(h.fetchExceptions).toHaveBeenCalledWith(h.session, false);
   });
 
+  it('drops a late answer that a newer request has overtaken', async () => {
+    let late!: (list: MonitorException[]) => void;
+    h.fetchExceptions.mockImplementationOnce(
+      () => new Promise<MonitorException[]>((resolve) => (late = resolve)),
+    );
+    show();
+    await fireEvent.click(screen.getByLabelText('Aufgehobene zeigen'));
+    await waitFor(() => expect(idsIn('ended')).toContain('e-lifted'));
+    // The answer of the first request comes in after the second: it must not replace it.
+    late([ACTIVE]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(idsIn('ended')).toContain('e-lifted');
+  });
+
   it('brings the ones a user ended only on request, without any action', async () => {
     show();
     await waitFor(() => expect(group('ended')).not.toBeNull());
