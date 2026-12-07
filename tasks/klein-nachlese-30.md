@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-30 — Nachlese arch-monitoring-neu-p2/-p2b (R-1906, R-1893, R-1895) — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-30 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-30 · Review: pro Task
 Spec: docs/features/klein-nachlese-30.md (Roadmap R-1906, R-1893, R-1895)
 Heavy: none — Kommentare, Tests, Doku und UI-Zustandslogik ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -42,8 +42,10 @@ Review: approve (.ah-out/review/klein-nachlese-30/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
 Doku: keine (interne UI-Logik)
 
-### T5 — Doku: Spec p2b und Entwickler-Doku Monitoring (R-1906, R-1895)  [ ]
+### T5 — Doku: Spec p2b und Entwickler-Doku Monitoring (R-1906, R-1895)  [x]
 Komponente: scripts · Dateien: docs/features/arch-monitoring-neu-p2b.md, docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @a9e0e4952 2026-12-07T12:27:51+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Spec nennt `cond_check_id` (Spalte, Downgrade entfernt sie mit den übrigen) und `condition {checkId, objectKey, field, value}`; der Satz zur nicht bewerteten Kennzahl wird DE+EN auf den Fall `free` bei `mount` (trägt `warn`, `below`, ohne Status) berichtigt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html
