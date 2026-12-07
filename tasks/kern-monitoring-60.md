@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-monitoring-60/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py
 Doku: keine (Kosten, kein sichtbares Verhalten)
 
-### T2 — Längengrenze je Eintrag der Objektlisten (R-1899)  [ ]
+### T2 — Längengrenze je Eintrag der Objektlisten (R-1899)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_configs.py, apps/monitoring/tests/test_check_configs.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6d2018a67 2026-12-07T14:23:11+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T2.verdict.json)
 Änderung: `CONFIG_ENTRY_MAX` = 4096 als Längengrenze jedes Eintrags von `ignore_mounts`, `ignore` (Liste; Text bleibt bei `IGNORE_TEXT_MAX`), `services`, `ignore_devices`, `exclude_vmids` (Text), `ignore_containers`. Tests: 4096 geht, 4097 wird mit Feldnamen abgelehnt, je Liste.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py
 Doku: → T7

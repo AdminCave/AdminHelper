@@ -22,6 +22,7 @@ from pydantic.fields import FieldInfo
 
 from app.builtin_templates import seed_builtin_templates
 from app.check_configs import (
+    CONFIG_ENTRY_MAX,
     CONFIG_LIST_MAX,
     CONFIG_MODELS,
     ProbeTarget,
@@ -105,6 +106,24 @@ class TestValidateCheckConfig:
         validate_check_config(check_type, {key: [entry(i) for i in range(CONFIG_LIST_MAX)]})
         with pytest.raises(ValueError, match=key):
             validate_check_config(check_type, {key: [entry(i) for i in range(CONFIG_LIST_MAX + 1)]})
+
+    @pytest.mark.parametrize(
+        ("check_type", "key"),
+        [
+            ("agent_resources", "ignore_mounts"),
+            ("service_process", "ignore"),
+            ("service_process", "services"),
+            ("smart_health", "ignore_devices"),
+            ("proxmox_backup", "exclude_vmids"),
+            ("docker_health", "ignore_containers"),
+        ],
+    )
+    def test_each_entry_of_an_object_list_has_a_bound(self, check_type, key):
+        # R-1899: an entry is as long as a path at most; the API answers a longer one 422.
+        assert CONFIG_ENTRY_MAX == 4096
+        validate_check_config(check_type, {key: ["/" + "a" * (CONFIG_ENTRY_MAX - 1)]})
+        with pytest.raises(ValueError, match=key):
+            validate_check_config(check_type, {key: ["/" + "a" * CONFIG_ENTRY_MAX]})
 
     @pytest.mark.parametrize("form", ["one entry", "text"])
     def test_the_bound_of_ignore_counts_its_comma_parts(self, form):

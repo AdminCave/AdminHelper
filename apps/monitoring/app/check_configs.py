@@ -40,6 +40,9 @@ from app.core.bounds import CREDENTIAL_REF_MAX, CREDENTIAL_REF_PATTERN
 # splits them with every check it shows or stores (exception_scope.composed_config, split_list).
 CONFIG_LIST_MAX = 500
 IGNORE_TEXT_MAX = 16384
+# Linux PATH_MAX: no mount path a host can have is refused (R-1899).
+CONFIG_ENTRY_MAX = 4096
+ConfigEntry = Annotated[str, Field(max_length=CONFIG_ENTRY_MAX)]
 
 
 class _StrictConfig(BaseModel):
@@ -96,7 +99,7 @@ class AgentResourcesConfig(_StrictConfig):
     # A disk's percentage alarm counts only below this many GB free (free_gb, agent v3);
     # 0 turns the gate off. ignore_mounts and disk_overrides name exact mount paths.
     disk_min_free_gb: float = Field(20, ge=0, le=1_000_000, strict=True)
-    ignore_mounts: list[str] = Field([], max_length=CONFIG_LIST_MAX)
+    ignore_mounts: list[ConfigEntry] = Field([], max_length=CONFIG_LIST_MAX)
     disk_overrides: dict[str, _DiskOverride] = {}
     swap_warn: float = Field(80, ge=0, le=100, strict=True)
     swap_crit: float = Field(95, ge=0, le=100, strict=True)
@@ -117,10 +120,10 @@ class AgentResourcesConfig(_StrictConfig):
 class ServiceProcessConfig(_StrictConfig):
     mode: Literal["auto", "list"] = "list"
     ignore: (
-        Annotated[list[str], Field(max_length=CONFIG_LIST_MAX)]
+        Annotated[list[ConfigEntry], Field(max_length=CONFIG_LIST_MAX)]
         | Annotated[str, Field(max_length=IGNORE_TEXT_MAX)]
     ) = []
-    services: list[str] = Field([], max_length=CONFIG_LIST_MAX)
+    services: list[ConfigEntry] = Field([], max_length=CONFIG_LIST_MAX)
 
     @field_validator("ignore")
     @classmethod
@@ -135,7 +138,7 @@ class ServiceProcessConfig(_StrictConfig):
 
 
 class SmartHealthConfig(_StrictConfig):
-    ignore_devices: list[str] = Field([], max_length=CONFIG_LIST_MAX)
+    ignore_devices: list[ConfigEntry] = Field([], max_length=CONFIG_LIST_MAX)
     reallocated_warn: float = Field(1, ge=0, strict=True)
     reallocated_crit: float = Field(10, ge=0, strict=True)
     pending_warn: float = Field(1, ge=0, strict=True)
@@ -155,7 +158,7 @@ class SmartHealthConfig(_StrictConfig):
 class ProxmoxBackupConfig(_StrictConfig):
     max_backup_age_hours: float = Field(26, ge=1, le=8760, strict=True)
     # A number is a Proxmox VE VMID: qm(1) gives 100 - 999999999.
-    exclude_vmids: list[Annotated[int, Field(ge=100, le=999_999_999)] | str] = Field(
+    exclude_vmids: list[Annotated[int, Field(ge=100, le=999_999_999)] | ConfigEntry] = Field(
         [], max_length=CONFIG_LIST_MAX
     )
     exclude_stopped: StrictBool = True
@@ -176,7 +179,7 @@ class ZfsHealthConfig(_StrictConfig):
 
 
 class DockerHealthConfig(_StrictConfig):
-    ignore_containers: list[str] = Field([], max_length=CONFIG_LIST_MAX)
+    ignore_containers: list[ConfigEntry] = Field([], max_length=CONFIG_LIST_MAX)
     alert_on_unavailable: StrictBool = True
     # Dead key, deliberately tolerated: the checker never reads it and the desktop form
     # no longer writes it, but stored configs of older versions carry it — rejecting it
