@@ -1,5 +1,5 @@
 # Monitoring web_domain hinter TLS-Proxy — Task-Ledger
-Status: bereit · Branch: feature/web-domain-proxy · Review: pro Task
+Status: aktiv · Branch: feature/web-domain-proxy · Review: pro Task
 Spec: docs/features/web-domain-proxy.md (Roadmap R-1925)
 Heavy: linux-full — Agent-Probe und Monitoring-Bewertung (apps/agent, apps/monitoring); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -40,6 +40,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Zeile `web_domain` DE+EN um den Proxy-Fall ergänzen (Vergleich der Abdrücke, certificate höchstens info, outside mit 14/3 Tagen, schwache Hinweise als Erklärung); CHANGELOG-Fragment `### Fixed`, umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/web-domain-proxy.md
+Task-Review: am Ende
+
+### T5 — Entwicklerdoku: served_sha256, _fingerprints, inside_sha256  [ ]
+Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Änderung: Abschlussprüfung 2026-12-07 (wichtig): agent.html nennt `served_sha256` bei `web_vhost_cert`; monitoring.html nennt `config["_fingerprints"]` samt Deckel auf info und `CheckContext.inside_sha256` (dazu das fehlende `disk_rules`); admin/monitoring.html verweist in der Zeile des Fühlers `tls` auf die Ausnahme hinter einem Proxy (nit).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die genannten Seiten DE+EN
 Task-Review: am Ende
 
 ## Entscheidungen
