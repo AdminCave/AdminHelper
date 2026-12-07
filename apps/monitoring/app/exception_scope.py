@@ -229,8 +229,9 @@ def condition_met(
     """Whether the object of the exception's condition reports its value in its field
     (status or a metric key); None without data: its check does not run or its last result
     is too old (load_observed), the object is gone or names no such field, or it lies on
-    another server than the exception (ADR 0004 §15: a condition reads its own server only). An exception without a server (a check
-    type, a tag, a central check) has no server of its own to read: None too."""
+    another server than the exception (ADR 0004 §15: a condition reads its own server
+    only). An exception without a server (a check type, a tag, a central check) has no
+    server of its own to read: None too."""
     seen = observed.get((exc.cond_check_id, exc.cond_object_key))
     if seen is None:
         return None

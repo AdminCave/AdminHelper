@@ -10,10 +10,12 @@ Heavy: none — Kommentare, Tests, Doku und UI-Zustandslogik ohne Stack-, Gatewa
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Monitoring: Kommentare, Docstrings, zwei Testlücken (R-1906, R-1893)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_smart_checker.py
+### T1 — Monitoring: Kommentare, Docstrings, zwei Testlücken (R-1906, R-1893)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_smart_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @c10b5bc2f 2026-12-07T11:40:23+01:00
+Review: approve (.ah-out/review/klein-nachlese-30/T1.verdict.json)
 Änderung: Kommentar in `tag_sync.py:187` auf das beschränken, was gilt; Docstring-Zeilen `objects.py:116` und `exception_scope.py:232` auf ≤ 100 Zeichen umbrechen, Umbruch im Docstring `test_alerter.py:1366` vereinheitlichen; `test_objects_api.py:629` deckt die NULL-Spalte direkt ab (eigener Fall statt parametrize-ID `no-values`); `test_smart_checker.py:970` bekommt einen Fall mit gebrochener Schwelle bei der Temperatur.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- apps/monitoring/tests/test_objects_api.py apps/monitoring/tests/test_smart_checker.py apps/monitoring/tests/test_alerter.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api.py tests/test_smart_checker.py tests/test_alerter.py
 Doku: keine (Kommentare und Tests)
 
 ### T2 — Desktop-UI: Modell, Store, Test (R-1906, R-1893)  [ ]
@@ -40,3 +42,6 @@ Komponente: scripts · Dateien: docs/features/arch-monitoring-neu-p2b.md, docs/d
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html
 Task-Review: am Ende
+
+## Entscheidungen
+- T1: Das Nit `objects.py:116` (Docstring-Zeile 111 Zeichen) trifft auf main keine Zeile über 100 Zeichen mehr; die Datei bleibt unverändert und ist aus `Dateien:` genommen.

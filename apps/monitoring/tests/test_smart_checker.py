@@ -979,6 +979,21 @@ def test_the_temperature_shows_as_reported_at_the_level_it_was_rated(temp, statu
     assert disk_status == status
 
 
+@pytest.mark.parametrize(
+    ("temp", "status"),
+    [
+        pytest.param(55.7, "ok", id="whole-part-below"),
+        pytest.param(56.2, "warning", id="whole-part-above"),
+    ],
+)
+def test_a_fractional_threshold_is_met_by_the_whole_degrees_of_the_reading(temp, status):
+    # The rating compares int(temp) with the threshold as set: 55.7 does not reach 55.5.
+    config = {"temp_hdd_warn": 55.5}
+    disk_status, _, metrics = CHECKER.evaluate(config, _report(_disk(serial="S1", temp_c=temp)))
+    assert _values(metrics)["X/S1"][0] == [_rated("temp", temp, "°C", 55.5, 60, status)]
+    assert disk_status == status
+
+
 def test_a_value_the_agent_does_not_report_is_no_metric():
     # A temperature or power-on time of 0 is one smartctl did not give; a number of the
     # wrong type counts as missing (R-0517); without model and serial the device names it.

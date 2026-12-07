@@ -608,7 +608,10 @@ def _values(db, check_id, values):
             status="ok",
             since=T0,
             last_check=T0,
-            object_values=values if isinstance(values, str) else json.dumps(values),
+            # None stays None: the NULL column, not the JSON text "null".
+            object_values=values
+            if values is None or isinstance(values, str)
+            else json.dumps(values),
         )
     )
 
