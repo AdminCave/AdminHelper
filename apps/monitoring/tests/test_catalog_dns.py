@@ -194,7 +194,7 @@ def test_dnsmasq_rates_its_ranges(used, want):
     assert _rate(config, {"leases": 10, "range_size": 100, "used_pct": used}) == want
 
 
-def test_dnsmasq_without_dhcp_is_unknown_not_red():
+def test_dnsmasq_without_dhcp_is_not_collected_not_red():
     # A dnsmasq that serves DNS alone: the agent answers unsupported.
     config = _unit_config("dnsmasq", "leases", "dnsmasq.service", "dnsmasq_leases")
     assert _rate(config, {}, status="unsupported") == "not_collected"

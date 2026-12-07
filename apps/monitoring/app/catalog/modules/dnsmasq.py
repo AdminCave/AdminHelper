@@ -8,7 +8,7 @@ Beside the unit the agent's app sensor reads dnsmasq's configuration (/etc/dnsma
 the files it includes and /etc/dnsmasq.d) for its dynamic dhcp-range lines and its lease
 file, and reports how many IPv4 leases there are and their share of the ranges' addresses;
 no address, MAC or name. From 80 % it warns, from 95 % it is critical. A dnsmasq that
-serves DNS alone has no range: the check stays unknown, turn it off there.
+serves DNS alone has no range: the check is not collected (grey), turn it off there.
 
 Daily the agent runs `dnsmasq --test` and reports only whether the configuration loads: one
 that does not would fail the next restart or reload while the running server goes on, a

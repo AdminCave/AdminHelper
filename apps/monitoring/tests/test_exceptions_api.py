@@ -1373,9 +1373,9 @@ def test_a_stale_report_is_not_rated_again(client_db, monkeypatch):
     _reported_problem(client, factory)
     from app.routers import agent as agent_router
 
-    received, report = agent_router._last_reports["srv-1"]
+    received, report, prevs = agent_router._last_reports["srv-1"]
     # The agent went quiet: its last report says nothing about the host now.
-    agent_router._last_reports["srv-1"] = (received - timedelta(minutes=16), report)
+    agent_router._last_reports["srv-1"] = (received - timedelta(minutes=16), report, prevs)
 
     client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
 

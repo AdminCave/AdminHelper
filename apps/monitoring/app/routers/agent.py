@@ -141,7 +141,11 @@ def agent_report(
     record_agent_report(server_id)
     _record_liveness(db, server_id)
     _refuse_unstorable_report(server_id, report)
-    _last_reports[server_id] = (utcnow_naive(), report)
+    received = utcnow_naive()
+    # What each check of this report was rated against, filled while the checks are rated below.
+    prevs: dict[str, dict | None] = {}
+    _last_reports[server_id] = (received, report, prevs)
+    _forget_stale_reports(received)
 
     _store_host_facts(db, server_id, report)
     _store_discovery(db, server_id, report)
@@ -153,8 +157,7 @@ def agent_report(
         + _load_shed_lines(server_id, report)
     )
     throttled = {name for name, entry in collectors.items() if entry.get("throttled") is True}
-    shed = _shed_collectors(report, collectors)
-    shed_since = load_shed_since(report) if shed else None
+    shed, shed_since = _load_shed(report, collectors)
     if lines:
         victoria.write(lines)
 
@@ -171,11 +174,8 @@ def agent_report(
     now = utcnow_naive()
     for check in _in_rating_order(_push_checks(db, server_id)):
         # Before the throttle: a collector the load gate held back is throttled too.
-        unmeasured = None
-        if shed_since is not None and now - shed_since >= _LOAD_SHED_KEEPS_AT_MOST:
-            if _COLLECTOR_OF_CHECK.get(check.check_type) in shed:
-                unmeasured = f"Not measured: load shedding since {shed_since:%Y-%m-%d %H:%M} UTC"
-        else:
+        unmeasured = _unmeasured(check, shed, shed_since, now)
+        if shed_since is None or now - shed_since < _LOAD_SHED_KEEPS_AT_MOST:
             try:
                 spared = _spared_by_load_shed(db, check, shed)
             except Exception:
@@ -191,7 +191,7 @@ def agent_report(
         # (same isolation as the scheduler path in check_engine.execute_check).
         try:
             result_lines, transition, alert = _evaluate_push_check(
-                db, check, server_id, report, now, unmeasured
+                db, check, server_id, report, now, unmeasured, prevs=prevs
             )
         except Exception:
             logger.exception("Auswertung von Check '%s' fehlgeschlagen", check.name)
@@ -213,6 +213,24 @@ def agent_report(
         background_tasks.add_task(dispatch_alert_bg, check_id, old_s, new_s)
 
     return {"status": "ok", "metricsWritten": len(lines), "checksUpdated": checks_updated}
+
+
+def _load_shed(report: dict, collectors: dict[str, dict]) -> tuple[set[str], datetime | None]:
+    """The collectors the report's load gate held back, and since when it does."""
+    shed = _shed_collectors(report, collectors)
+    return shed, load_shed_since(report) if shed else None
+
+
+def _unmeasured(
+    check: MonitorCheck, shed: set[str], shed_since: datetime | None, now: datetime
+) -> str | None:
+    """The message a check is rated unknown with when the load gate has held back its
+    collector for too long, None otherwise."""
+    if shed_since is None or now - shed_since < _LOAD_SHED_KEEPS_AT_MOST:
+        return None
+    if _COLLECTOR_OF_CHECK.get(check.check_type) not in shed:
+        return None
+    return f"Not measured: load shedding since {shed_since:%Y-%m-%d %H:%M} UTC"
 
 
 def _shed_collectors(report: dict, collectors: dict[str, dict]) -> set[str]:
@@ -426,25 +444,36 @@ def _report_lines(server_id: str, report: dict) -> list[str]:
     return lines
 
 
-# The last report of each server and when it came, so an exception that changes how a
-# check rates rates it again at once instead of with the agent's next report (R-1917). In
+# The last report of each server, when it came and the stored details each of its checks
+# was rated against, so an exception that changes how a check rates rates it again at once
+# instead of with the agent's next report (R-1917), against the same details: a checker that
+# compares with the previous report (docker_health's restarts) rates as the report did. In
 # memory: the service runs one process (docker-entrypoint.sh), and after a restart the next
 # report fills it.
-_last_reports: dict[str, tuple[datetime, dict]] = {}
+_last_reports: dict[str, tuple[datetime, dict, dict[str, dict | None]]] = {}
 # A report older than this is no longer what the host looks like (central/diagnose.py's
 # PARTNER_FRESH): the agent's next report rates the check instead.
 _RERATE_FRESH = timedelta(seconds=3 * AGENT_RUN_S)
+
+
+def _forget_stale_reports(now: datetime) -> None:
+    """Drops the reports too old to rate again, a deleted server's too (R-1930)."""
+    # Reports run in the threadpool: a copy, so a parallel report changing the dict is no error.
+    stale = [s for s, (at, _, _) in list(_last_reports.items()) if now - at > _RERATE_FRESH]
+    for server_id in stale:
+        _last_reports.pop(server_id, None)
 
 
 def rerate_push_check(db: Session, check: MonitorCheck) -> tuple[bool, tuple[str, str, str] | None]:
     """Rates a push check again from its server's last report, quietly (apply_result) and
     committed: whether it was rated, and the alert to send. Not rated without a fresh report
     or when that report did not rate the check (its collector was throttled or shed): the
-    agent's next report rates it."""
+    agent's next report rates it. A check the report rated unmeasured (load shedding) is rated
+    so again."""
     stored = _last_reports.get(check.server_id) if check.server_id else None
     if stored is None:
         return False, None
-    received, report = stored
+    received, report, prevs = stored
     now = utcnow_naive()
     state = db.get(MonitorState, check.id)
     if (
@@ -454,7 +483,11 @@ def rerate_push_check(db: Session, check: MonitorCheck) -> tuple[bool, tuple[str
         or state.last_check < received
     ):
         return False, None
-    _, transition, alert = _evaluate_push_check(db, check, check.server_id, report, now, quiet=True)
+    shed, shed_since = _load_shed(report, _collectors(report))
+    unmeasured = _unmeasured(check, shed, shed_since, now)
+    _, transition, alert = _evaluate_push_check(
+        db, check, check.server_id, report, now, unmeasured, quiet=True, prevs=prevs
+    )
     _commit_evaluation(db, [transition] if transition is not None else [])
     return True, alert
 
@@ -509,10 +542,12 @@ def _evaluate_push_check(
     now: datetime,
     unmeasured: str | None = None,
     quiet: bool = False,
+    prevs: dict[str, dict | None] | None = None,
 ) -> tuple[list[str], tuple[str, str, str, str] | None, tuple[str, str, str] | None]:
     """Result lines, the transition to log and the alert to send of one check; with
     `unmeasured` the check is rated unknown with that message instead of by its checker,
-    `quiet` as in apply_result.
+    `quiet` as in apply_result. `prevs` holds the stored details each check of the report
+    was rated against: a report's rating records them, a quiet one rates against them.
 
     The SAVEPOINT carries the isolation over to a database error (a deadlock, an
     abort at FOR UPDATE, a failed flush): it would otherwise leave the shared
@@ -544,7 +579,12 @@ def _evaluate_push_check(
         checker = get_checker(check.check_type)
         state = _locked_state(db, check.id)
         if unmeasured is None:
-            prev = _prev_details(state)
+            if quiet and prevs is not None and check.id in prevs:
+                prev = prevs[check.id]
+            else:
+                prev = _prev_details(state)
+                if prevs is not None:
+                    prevs[check.id] = prev
             result_status, message, metrics = checker.evaluate(config, report, prev)
             if _end_broken_bindings(excepted, metrics, server_id, now):
                 # The objects the ended ones took out are rated again in this run (ADR 0004 §6.5).

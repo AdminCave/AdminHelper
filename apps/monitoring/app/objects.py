@@ -480,8 +480,9 @@ def _apply_fallback(
             row = other
         else:  # the check moved to another server
             db.delete(other)
-    # An unrated result is stored as ok on the check; its object says why nothing was rated.
-    status = NOT_COLLECTED if unrated else state.status
+    # An unrated result is stored as ok on the check; its object says why nothing was rated,
+    # unless the check still holds a reported problem in its recovery hold (R-1930).
+    status = NOT_COLLECTED if unrated and state.status == "ok" else state.status
     values = {
         "kind": FALLBACK_KIND,
         "name": _cut(check.name, MAX_NAME),

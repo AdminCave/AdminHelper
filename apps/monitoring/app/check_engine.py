@@ -255,7 +255,8 @@ def apply_result(
 
     `quiet` rates again what an exception just changed (R-1917): no recovery hold, and a
     reported problem it ends counts as reported without a notification, as when a skip
-    stops a check; the bell's catch-up clears its alarm (bell_catch_up).
+    stops a check; the bell's catch-up clears its alarm (bell_catch_up). It rates a report
+    already counted, so the damping counts it as the same run (R-1930).
 
     Returns (old_status, effective status, notification decision).
     """
@@ -270,7 +271,7 @@ def apply_result(
     details = storable(details)
     old_status = state.status if state else "pending"
     eff_status, message, new_fail_count, new_ok_count = _damp(
-        check, state, old_status, result_status, message, hold=not quiet, same_run=same_run
+        check, state, old_status, result_status, message, hold=not quiet, same_run=same_run or quiet
     )
     state = _write_state(
         db,

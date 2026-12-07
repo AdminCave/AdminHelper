@@ -32,10 +32,12 @@ Beweis: main@f15d9dea0 apps/monitoring/app/objects.py:439 (_apply_fallback ohne 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_openapi_snapshot.py
 Doku: → T7
 
-### T4 — Monitoring-Nits aus kern-monitoring-59 (R-1930 Teil 1)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/checkers/dnsmasq.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_probe_checker.py
+### T4 — Monitoring-Nits aus kern-monitoring-59 (R-1930 Teil 1)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/app/catalog/modules/dnsmasq.py, apps/monitoring/tests/test_agent_load_shed.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_catalog_dns.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @40b5200aa 2026-12-07T13:55:20+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T4.verdict.json)
 Änderung: Fallback-Objekt und Wiederherstellungs-Mail bei `unsupported`, Docstring `dnsmasq.py`, Testname `test_catalog_dns`, Dämpfungszähler, Cache gelöschter Server, `docker_health`-Warnung, quiet-Quittung, Neubewertung eines wegen Lastabwurf nicht gemessenen Checks (`rerate_push_check`, agent.py). Jeder Punkt erst am Code belegt; Verhaltensfix mit Test, ein Punkt ohne Fehler wird eine Zeile unter `## Entscheidungen`. Mehr als acht Dateien möglich: Sammel-Nits einer Komponente.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_agent_report.py tests/test_probe_checker.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_agent_report.py tests/test_agent_load_shed.py tests/test_exceptions_api.py tests/test_catalog_dns.py tests/test_check_engine.py tests/test_probe_checker.py
 Doku: → T7
 Abhängt von: T2, T3
 
@@ -48,7 +50,7 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: keine (interner Agent-Ablauf)
 
 ### T6 — Desktop-UI-Nits: Objekt-Seite und Drawer (R-1930 Teil 3, R-1894 Teil 2)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/api/types.ts
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
 Änderung: Ein Reload-Fehler schließt die geöffneten Gruppen nicht; Seitentests für `adoptAll`/`adoptNote`; Löschfehler-Test und `isAdmin`-Reset in `ObjectDrawer.test`; `MonitorCheckRule` führt `if_absent`/`unless`/`when` aus `catalog.model.Rule` oder begründet per Kommentar, warum nicht.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/api
 Doku: keine (Tests und Typ; Verhalten in T7)
@@ -63,3 +65,5 @@ Task-Review: am Ende
 ## Entscheidungen
 - T2: Der Probe-Checker markiert eine Neubewertung desselben Laufs (`ts` gleich, nicht veraltet) mit `_same_run` in den Details; `apply_result` nimmt die Markierung vor dem Speichern heraus (keine neue Spalte, die Details reichen). Ein veralteter Lauf zählt weiter je Bericht, sonst würde er nie unknown. Der Zähler der Erholung (`ok_count`, consecutive_oks) zählt aus demselben Grund je Messung.
 - T3: Das Ersatz-Objekt eines Probe-Checks führt alle Werte seines letzten Laufs als Kennzahlen (Zahl und Text wie in der Karte, ein Flag als `true`/`false`), ohne Grenzen; ein nicht bewertetes Ergebnis trägt keine. Sein Verlauf beginnt beim letzten Zeitpunkt, an dem der Check eigene Objekte trug: das späteste `gone_at` seiner Objekte oder, nach deren Löschung, die letzte Objekt-Zeile im Log. Frühere Zeiten ohne Objekte fallen dabei weg (keine Anlagezeit je Objekt, keine Migration). `max_length` nur am Verlauf (`check_id` 255 wie `ServerId`, `key` `KEY_MAX`); die Liste `/objects` hat keine Grenzen, die der Fund nannte.
+- T4: Eine Neubewertung nach einer Ausnahme (`quiet`) zählt in der Dämpfung als derselbe Lauf und bewertet gegen die Details, gegen die der Bericht bewertet wurde (`_last_reports` hält sie je Check): die `docker_health`-Neustartwarnung bleibt bis zum nächsten Bericht, ein wegen Lastabwurf nicht gemessener Check bleibt „Not measured“. Den Bericht eines gelöschten Servers räumt jeder Bericht ab, sobald er älter als `_RERATE_FRESH` ist (kein Import der Router in `server_cleanup`, die Neubewertung nutzt ältere ohnehin nicht). Das Ersatz-Objekt eines nicht bewerteten Checks steht während der Haltezeit beim gemeldeten Problem.
+- T4: Die stille Quittung bei `quiet` bleibt: der Bericht ist derselbe, ein Wechsel auf ok kommt also aus der Ausnahme (R-1917, `test_a_no_rating_ends_the_problem_at_once_and_quietly`); eine schon laufende Erholung endet dabei ohne Mail wie bei einem Skip. Die Erholungsmail, wenn eine Probe `unsupported` liefert, ist gewollt (der Check steht ok) und kommt in die Doku (T7). Der Ledger-Pfad `app/checkers/dnsmasq.py` war falsch: der Docstring steht in `app/catalog/modules/dnsmasq.py`, der Test in `tests/test_catalog_dns.py`.

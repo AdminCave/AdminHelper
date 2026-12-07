@@ -306,3 +306,23 @@ def test_agent_resources_does_not_warn_without_an_active_gate(client_db, gate):
 
     assert _state(factory, "chk-res") == ("ok", "CPU 10.0%")
     assert "load_shed" not in _details(factory, "chk-res").get("problems", {})
+
+
+def test_a_rerating_keeps_a_check_unmeasured_by_the_load_gate(client_db):
+    # R-1930: an exception's change rates the check again from the same report, unmeasured
+    # as the report rated it, not "no data".
+    from app.models import MonitorCheck
+    from app.routers.agent import rerate_push_check
+
+    client, factory = client_db
+    _add_check(factory, "chk-docker", "docker_health")
+    _set_state(factory, "chk-docker", "ok", "All 3 containers healthy", RATED_LONG_AGO)
+    _post(client, _shed("docker", gate=_gate(timedelta(minutes=20))))
+    status, message = _state(factory, "chk-docker")
+    assert status == "unknown" and message.startswith("Not measured: load shedding")
+
+    with factory() as db:
+        rated, _ = rerate_push_check(db, db.get(MonitorCheck, "chk-docker"))
+
+    assert rated
+    assert _state(factory, "chk-docker") == (status, message)

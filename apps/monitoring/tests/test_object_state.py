@@ -41,7 +41,7 @@ def factory(db_engine):
     return sessionmaker(bind=db_engine)
 
 
-def _seed_check(factory, *, consecutive_fails=1, check_type="ping"):
+def _seed_check(factory, *, consecutive_fails=1, check_type="ping", consecutive_oks=1):
     with factory() as db:
         db.add(
             MonitorCheck(
@@ -52,7 +52,7 @@ def _seed_check(factory, *, consecutive_fails=1, check_type="ping"):
                 config="{}",
                 enabled=True,
                 consecutive_fails=consecutive_fails,
-                consecutive_oks=1,
+                consecutive_oks=consecutive_oks,
             )
         )
         db.commit()
@@ -852,6 +852,20 @@ def test_unrated_check_without_objects_is_not_collected(factory):
     _apply(factory, None, T0 + MIN, status="ok", message="up")
     fallback = _objects(factory)[FALLBACK]
     assert (fallback.status, fallback.reason) == ("ok", "")
+
+
+def test_unrated_check_in_its_recovery_hold_keeps_its_object_at_the_problem(factory):
+    # R-1930: the check stands at the reported problem until the hold ends; its object too.
+    _seed_check(factory, consecutive_oks=3)
+    _apply(factory, None, T0, status="critical", message="down")
+    with factory() as db:
+        db.query(MonitorState).filter_by(check_id="c1").one().notified_status = "critical"
+        db.commit()
+
+    _apply(factory, None, T0 + MIN, status=ce.NOT_COLLECTED, message="Sensor not supported")
+
+    assert _state(factory).status == "critical"
+    assert _objects(factory)[FALLBACK].status == "critical"
 
 
 def test_ok_fallback_is_not_written_for_a_new_message(factory):
