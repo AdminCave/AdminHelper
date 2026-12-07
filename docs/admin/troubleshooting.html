@@ -105,6 +105,12 @@
               Ließ sich die Datei nicht umbenennen (unter Windows, solange ein anderes Programm sie offen hält), startet der Desktop nicht, und <code>adminhelper.log</code> meldet <code>the data was not moved into workspaces</code> mit <code>was not set aside as</code>: das andere Programm schließen und den Desktop neu starten.</li>
           </ul>
 
+          <h2 id="altes-icon">Desktop-Client: altes Icon nach dem Update</h2>
+          <p>Zeigt die Taskleiste unter KDE Plasma nach einem Update weiter das alte Logo, obwohl das Paket die neuen Icons installiert hat, hält der Icon-Cache des Benutzers die alten Bilder fest. Cache löschen, die Plasma-Datenbank neu aufbauen und den Client neu starten (bleibt das alte Icon, einmal ab- und wieder anmelden). Unter Plasma 5 (etwa Debian 12, Ubuntu 22.04 und 24.04) heißt der zweite Befehl <code>kbuildsycoca5</code>:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>rm ~/.cache/icon-cache.kcache
+kbuildsycoca6</code></pre>
+
           <h2>Agent meldet sich nicht mehr</h2>
           <ol>
             <li><code>systemctl status adminhelper-agent.timer</code> – läuft der Timer?</li>
