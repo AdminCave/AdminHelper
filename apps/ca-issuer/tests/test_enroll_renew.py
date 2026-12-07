@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from app import config, db, pki, rotation, storage
-from app.issuer import RENEW_PROOF_PREFIX, Issuer
+from app.issuer import Issuer
 from app.main import app
 from app.storage import Intermediate
 from app.tokens import (
@@ -32,16 +32,10 @@ from app.tokens import (
     RenewalRefused,
     legacy_admitted,
 )
-
-
-def _csr_pem(common_name: str) -> str:
-    key = pki.generate_key()
-    csr = (
-        x509.CertificateSigningRequestBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)]))
-        .sign(key, hashes.SHA256())
-    )
-    return csr.public_bytes(serialization.Encoding.PEM).decode()
+from tests.client_keys import csr_pem as _csr_pem
+from tests.client_keys import proof as _proof
+from tests.client_keys import remember
+from tests.client_keys import renew_body as _renew_body
 
 
 def _leaf(pem_dict_cert: str) -> x509.Certificate:
@@ -150,7 +144,7 @@ def _renew_headers(cert_pem: str) -> dict:
 
 def test_renew_reissues_same_identity_and_lifetime(client):
     leaf_pem = _enroll(client, "agent-07", "tunnel")
-    r = client.post("/renew", json={"csr": _csr_pem("ignored")}, headers=_renew_headers(leaf_pem))
+    r = client.post("/renew", json=_renew_body(leaf_pem), headers=_renew_headers(leaf_pem))
     assert r.status_code == 200
     new_leaf = _leaf(r.json()["cert"])
     assert _cn(new_leaf) == "agent-07"
@@ -170,7 +164,7 @@ def test_renew_caps_lifetime_to_current_policy(client, monkeypatch):
     # ...renews to the LOWERED policy, not its original span (policy propagates
     # instead of legacy identities renewing at 365d forever).
     monkeypatch.setattr(pki, "LEAF_DAYS_BROWSER", 90)
-    r = client.post("/renew", json={"csr": _csr_pem("ignored")}, headers=_renew_headers(leaf_pem))
+    r = client.post("/renew", json=_renew_body(leaf_pem), headers=_renew_headers(leaf_pem))
     assert r.status_code == 200
     new_leaf = _leaf(r.json()["cert"])
     span = new_leaf.not_valid_after_utc - new_leaf.not_valid_before_utc
@@ -182,14 +176,14 @@ def test_renew_requires_verified_header(client):
     # missing X-Client-Verify
     r = client.post(
         "/renew",
-        json={"csr": _csr_pem("x")},
+        json=_renew_body(leaf_pem),
         headers={config.HEADER_CERT: urllib.parse.quote(leaf_pem)},
     )
     assert r.status_code == 401
     # verify != SUCCESS
     r = client.post(
         "/renew",
-        json={"csr": _csr_pem("x")},
+        json=_renew_body(leaf_pem),
         headers={config.HEADER_VERIFY: "FAILED", config.HEADER_CERT: urllib.parse.quote(leaf_pem)},
     )
     assert r.status_code == 401
@@ -210,11 +204,6 @@ def _enroll_with_key(client, subject_id, scope):
     )
     assert r.status_code == 200, r.text
     return r.json()["cert"], key
-
-
-def _proof(key, csr_pem: str, prefix: bytes = RENEW_PROOF_PREFIX) -> str:
-    der = x509.load_pem_x509_csr(csr_pem.encode()).public_bytes(serialization.Encoding.DER)
-    return base64.b64encode(key.sign(prefix + der, ec.ECDSA(hashes.SHA256()))).decode()
 
 
 def test_renew_with_a_proof_by_the_old_key_reissues(client):
@@ -257,26 +246,33 @@ def test_renew_refuses_an_oversized_proof(client):
     assert r.status_code == 422
 
 
-def test_renew_without_proof_still_reissues_and_warns(client, caplog):
-    # One release of transition (Kevin 2026-11-27): older clients renew without a proof.
-    leaf_pem, _ = _enroll_with_key(client, "agent-33", "tunnel")
+def test_renew_without_proof_is_refused_and_names_the_client(client, caplog):
+    # The transition of R-1812 ended (R-1843): a client too old to send a proof no
+    # longer renews, and the log names it so the operator finds it.
+    leaf_pem, key = _enroll_with_key(client, "agent-33", "tunnel")
     with caplog.at_level(logging.WARNING, logger="ca-issuer.issuer"):
         r = client.post("/renew", json={"csr": _csr_pem("x")}, headers=_renew_headers(leaf_pem))
-    assert r.status_code == 200, r.text
+    assert r.status_code == 403, r.text
     warned = _issuer_records(caplog, logging.WARNING)
     assert any("without proof" in m and "agent-33" in m and "tunnel" in m for m in warned)
+    # Nothing was issued: with a proof the same certificate still renews.
+    csr = _csr_pem("x")
+    r = client.post(
+        "/renew", json={"csr": csr, "proof": _proof(key, csr)}, headers=_renew_headers(leaf_pem)
+    )
+    assert r.status_code == 200, r.text
 
 
 def test_renew_refused_for_deprovisioned_identity(client):
     leaf_pem = _enroll(client, "agent-09", "tunnel")
     client.app.state.token_store.deprovision("agent-09", "tunnel")
-    r = client.post("/renew", json={"csr": _csr_pem("x")}, headers=_renew_headers(leaf_pem))
+    r = client.post("/renew", json=_renew_body(leaf_pem), headers=_renew_headers(leaf_pem))
     assert r.status_code == 403
 
 
 def _self_signed_leaf(cn: str, ou: str) -> str:
     """A cert NOT signed by the issuer's CA — the forgery 3.3 must reject."""
-    key = pki.generate_key()
+    key = remember(pki.generate_key())
     subject = x509.Name(
         [
             x509.NameAttribute(NameOID.COMMON_NAME, cn),
@@ -302,7 +298,7 @@ def test_renew_rejects_forged_cert_not_signed_by_ca(client):
     # must NOT renew — the issuer verifies the signature against its own
     # intermediates, so a container bypassing the gateway cannot forge an identity.
     forged = _self_signed_leaf("admin", "access")
-    r = client.post("/renew", json={"csr": _csr_pem("admin")}, headers=_renew_headers(forged))
+    r = client.post("/renew", json=_renew_body(forged), headers=_renew_headers(forged))
     assert 400 <= r.status_code < 500
 
 
@@ -592,7 +588,7 @@ def _enroll_pem(client, token: str, grant: EnrollmentGrant, replaces: str | None
 
 
 def _renew(client, pem: str):
-    return client.post("/renew", json={"csr": _csr_pem("ignored")}, headers=_renew_headers(pem))
+    return client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
 
 
 def _installed(client, at: datetime.datetime) -> None:
@@ -629,7 +625,7 @@ def _unrecorded_leaf(
 def _signed_leaf(
     inter: Intermediate, cn: str, scope: str, *, not_before: datetime.datetime, days: int
 ) -> str:
-    key = pki.generate_key()
+    key = remember(pki.generate_key())
     subject = x509.Name(
         [
             x509.NameAttribute(NameOID.COMMON_NAME, cn),
@@ -758,7 +754,7 @@ def test_renew_rejects_an_unreadable_subject_cleanly(client):
     assert der.count(b"XXXXXXXX") == 2  # subject and issuer of the self-signed leaf
     broken = der.replace(b"XXXXXXXX", b"\xff" * 8)
     pem = x509.load_der_x509_certificate(broken).public_bytes(serialization.Encoding.PEM).decode()
-    r = client.post("/renew", json={"csr": _csr_pem("x")}, headers=_renew_headers(pem))
+    r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
     assert 400 <= r.status_code < 500, r.text
 
 
@@ -805,7 +801,7 @@ def test_renew_rejects_a_cert_with_an_unknown_signature_algorithm(client):
     assert der.count(_ECDSA_SHA256_OID) == 2  # the TBS signature field and the outer one
     odd = x509.load_der_x509_certificate(der.replace(_ECDSA_SHA256_OID, _UNKNOWN_SIGNATURE_OID))
     pem = odd.public_bytes(serialization.Encoding.PEM).decode()
-    r = client.post("/renew", json={"csr": _csr_pem("admin")}, headers=_renew_headers(pem))
+    r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
     assert 400 <= r.status_code < 500, r.text
 
 
@@ -1241,5 +1237,5 @@ def test_renew_takes_the_presented_certificate_only_within_its_lifetime(
     }[moment]
     monkeypatch.setattr(pki, "_now", lambda: at)
 
-    r = client.post("/renew", json={"csr": _csr_pem("ignored")}, headers=_renew_headers(pem))
+    r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
     assert r.status_code == status, r.text
