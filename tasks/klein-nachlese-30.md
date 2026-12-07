@@ -1,0 +1,42 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# klein-nachlese-30 — Nachlese arch-monitoring-neu-p2/-p2b (R-1906, R-1893, R-1895) — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-30 · Review: pro Task
+Spec: docs/features/klein-nachlese-30.md (Roadmap R-1906, R-1893, R-1895)
+Heavy: none — Kommentare, Tests, Doku und UI-Zustandslogik ohne Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Monitoring: Kommentare, Docstrings, zwei Testlücken (R-1906, R-1893)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_smart_checker.py
+Änderung: Kommentar in `tag_sync.py:187` auf das beschränken, was gilt; Docstring-Zeilen `objects.py:116` und `exception_scope.py:232` auf ≤ 100 Zeichen umbrechen, Umbruch im Docstring `test_alerter.py:1366` vereinheitlichen; `test_objects_api.py:629` deckt die NULL-Spalte direkt ab (eigener Fall statt parametrize-ID `no-values`); `test_smart_checker.py:970` bekommt einen Fall mit gebrochener Schwelle bei der Temperatur.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- apps/monitoring/tests/test_objects_api.py apps/monitoring/tests/test_smart_checker.py apps/monitoring/tests/test_alerter.py
+Doku: keine (Kommentare und Tests)
+
+### T2 — Desktop-UI: Modell, Store, Test (R-1906, R-1893)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts
+Änderung: `ruleKey` nimmt `||` wie der Server (Test mit Schlüssel `''`); `load()` ohne Session lässt `loading` nicht stehen; die Datumserwartung in `monitorObjects.test.ts:460` hängt nicht an der lokalen Zeitzone.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores
+Doku: keine (interne UI-Logik)
+
+### T3 — Desktop-UI: veraltete Antworten von loadExceptions (R-1906)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts
+Änderung: `loadExceptions` verwirft die Antwort einer früheren Anfrage, wenn eine spätere schon gestartet ist (Zähler); je ein Test mit zwei überholenden Antworten (rot zuerst).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts
+Doku: keine (interne UI-Logik)
+
+### T4 — Desktop-UI: selected, navOpen, Escape-Reihenfolge (R-1893)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Änderung: `selected` wird gelöscht, wenn das Objekt verschwindet (kehrt es zurück, öffnet die Schublade nicht von selbst); `navOpen` schließt beim Verbreitern über 760 px; neuer Test für Escape (Liste vor Schublade).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
+Doku: keine (interne UI-Logik)
+
+### T5 — Doku: Spec p2b und Entwickler-Doku Monitoring (R-1906, R-1895)  [ ]
+Komponente: scripts · Dateien: docs/features/arch-monitoring-neu-p2b.md, docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Änderung: Spec nennt `cond_check_id` (Spalte, Downgrade entfernt sie mit den übrigen) und `condition {checkId, objectKey, field, value}`; der Satz zur nicht bewerteten Kennzahl wird DE+EN auf den Fall `free` bei `mount` (trägt `warn`, `below`, ohne Status) berichtigt.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Task-Review: am Ende
