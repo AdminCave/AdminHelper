@@ -6,11 +6,15 @@ package monitor
 
 import (
 	"context"
+	"net/http"
 	"os/exec"
 	"reflect"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/discovery"
 	"adminhelper-agent/internal/probe"
 )
@@ -301,4 +305,46 @@ func TestBuildReportRunsADiscoveryOnlyWhenThePlanAsksForOne(t *testing.T) {
 	if st := selfStats(t, report)[discoveryCollector]; !st.Throttled || next.Throttle[discoveryCollector].Skipped != 1 {
 		t.Errorf("discovery stat %+v, throttle %+v: want it held back once", st, next.Throttle[discoveryCollector])
 	}
+}
+
+// R-1930: the plan's rerun reaches the probe phase (plan.Rerun, probeWork.rerun, runDueProbes): the run of
+// a plan that asks for it runs a probe whose interval has not passed, the next run does not.
+func TestAPlansRerunRunsTheProbesOfThatRunOnly(t *testing.T) {
+	stubReportHost(t)
+	s := stubCPU(t)
+	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
+	var runs atomic.Int32
+	stubRunProbe(t, func(ctx context.Context, p probe.Probe, start time.Time, acc *probe.Access) probe.Result {
+		runs.Add(1)
+		return okResult(ctx, p, start, acc)
+	})
+	var status atomic.Int32
+	status.Store(http.StatusOK)
+	var body atomic.Value
+	body.Store(planOneProbe)
+	srv, _ := planServer(t, &status, &body)
+	if err := config.WriteKeyValue(config.MonitorConfFile(), []config.KeyValue{
+		{Key: "MONITOR_URL", Value: srv.URL},
+		{Key: "API_KEY", Value: "key"},
+		{Key: "SERVER_ID", Value: "srv-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run := func(busy, idle float64, want int32, what string) {
+		t.Helper()
+		s.times = cpuTimes(busy, idle)
+		if _, err := runCycle(t, true); err != nil {
+			t.Fatal(err)
+		}
+		if got := runs.Load(); got != want {
+			t.Fatalf("%s: %d probe runs, want %d", what, got, want)
+		}
+	}
+
+	run(200, 800, 1, "first run")
+	run(300, 1100, 1, "the probe not due")
+	body.Store(strings.Replace(planOneProbe, `"scan": false`, `"scan": false, "rerun": true`, 1))
+	run(400, 1400, 2, "a plan with rerun")
+	body.Store(planOneProbe)
+	run(500, 1700, 2, "the plan without rerun again")
 }

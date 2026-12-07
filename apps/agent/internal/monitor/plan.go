@@ -134,11 +134,13 @@ func parsePlan(data []byte) (probe.Plan, error) {
 	return plan, nil
 }
 
-// runDueProbes runs those of probes that are due, their intervals stretched by factor (the probe phase's
-// self-throttle), or with all every one of them, oldest result first, in what is left of ctx. It returns the last result of every one
-// of probes (a result of a probe no longer among them is dropped), how many ran and how many due ones
-// were postponed. A probe starts only while ctx leaves it its whole timeout, so the push keeps its
-// time; the others stay due for the next run.
+// runDueProbes runs, oldest result first and in what is left of ctx, those of probes that are due, their
+// intervals stretched by factor (the probe phase's self-throttle); with all (the plan's rerun) it runs
+// every one of them. It returns the last result of every one of probes (a result of a probe no longer
+// among them is dropped), how many ran and how many due ones were postponed. A probe all made due counts
+// as postponed only if its interval had passed too: the admin's rerun must not stretch the intervals. A
+// probe starts only while ctx leaves it its whole timeout, so the push keeps its time; the others stay
+// due for the next run.
 func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results, factor int, all bool, acc *probe.Access, now time.Time) (probe.Results, int, int) {
 	next := probe.Results{}
 	for _, p := range probes {
@@ -147,29 +149,41 @@ func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results,
 		}
 	}
 	due := make([]probe.Probe, 0, len(probes))
+	forced := map[string]bool{}
 	for _, p := range probes {
-		if res, ok := next[p.ID]; all || !ok || probeDue(p, res, now, factor) {
+		res, ok := next[p.ID]
+		scheduled := !ok || probeDue(p, res, now, factor)
+		if scheduled || all {
 			due = append(due, p)
+			forced[p.ID] = !scheduled
 		}
 	}
 	sort.SliceStable(due, func(i, j int) bool {
 		return lastRun(next, due[i].ID) < lastRun(next, due[j].ID)
 	})
 
-	ran, postponed := 0, 0
+	ran, postponed, counted := 0, 0, 0
+	postpone := func(ps []probe.Probe) {
+		for _, p := range ps {
+			postponed++
+			if !forced[p.ID] {
+				counted++
+			}
+		}
+	}
 	for i, p := range due {
 		if ctx.Err() != nil {
-			postponed += len(due) - i
+			postpone(due[i:])
 			break
 		}
 		if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < time.Duration(p.TimeoutS)*time.Second {
-			postponed++
+			postpone(due[i : i+1])
 			continue
 		}
 		res := runProbe(ctx, p, time.Now(), acc)
 		if ctx.Err() != nil {
 			// The run ended under the probe: its last result stays, and it is due again next run.
-			postponed += len(due) - i
+			postpone(due[i:])
 			break
 		}
 		next[p.ID] = res
@@ -178,7 +192,7 @@ func runDueProbes(ctx context.Context, probes []probe.Probe, last probe.Results,
 	if postponed > 0 {
 		logger.Warnf("%d due probes postponed to the next run: this run's time is used up", postponed)
 	}
-	return next, ran, postponed
+	return next, ran, counted
 }
 
 // probeDue says whether p, last run as res, is due at now with its interval stretched by factor. The

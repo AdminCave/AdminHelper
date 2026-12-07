@@ -39,8 +39,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_stat
 Doku: → T7
 Abhängt von: T2, T3
 
-### T5 — Agent-Nits: plan.go-Kommentar, report.go-Drossel, Rerun-Kette (R-1930 Teil 2)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/report.go, apps/agent/internal/monitor/report_test.go
+### T5 — Agent-Nits: plan.go-Kommentar, report.go-Drossel, Rerun-Kette (R-1930 Teil 2)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/report.go, apps/agent/internal/monitor/report_test.go, apps/agent/internal/monitor/plan_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @eb0b34397 2026-12-07T13:42:27+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T5.verdict.json)
 Änderung: Verstümmelten Kommentar in plan.go:138 neu fassen; Drossel-Nit in report.go belegen und beheben; Ende-zu-Ende-Test für plan.Rerun → probeWork.rerun → runDueProbes mit mindestens einer Probe.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: keine (interner Agent-Ablauf)
