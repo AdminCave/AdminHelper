@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-ca-16 — Erneuerung nur mit Besitznachweis — Task-Ledger
-Status: bereit · Branch: feature/kern-ca-16 · Review: am Ende
+Status: erledigt · Branch: feature/kern-ca-16 · Review: am Ende
 Spec: docs/features/kern-ca-16.md (Roadmap R-1843)
 Heavy: linux-full — apps/ca-issuer und der Stack-Test der Erneuerung durchs Gateway; Merge erst nach dem Tag von 0.48.3
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
