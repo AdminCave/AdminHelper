@@ -56,8 +56,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_repor
 Doku: keine (interne Korrektur)
 Abhängt von: Merge von feature/kern-monitoring-61 und feature/web-domain-proxy (beide ändern agent.py); davor origin/main hineinmergen
 
-### T7 — Doku und Changelog  [ ]
+### T7 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-60.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @3bb8ad932 2026-12-07T14:51:09+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Gruppe „Zur Prüfung“ um den Grund „Bedingung weg“; Bedingungswerte schreiben Zahlen wie der Desktop; Längengrenze der Listeneinträge; Changelog-Fragment umlautfrei, R-1897 neutral.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-60.md
