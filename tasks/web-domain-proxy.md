@@ -5,8 +5,10 @@ Heavy: linux-full — Agent-Probe und Monitoring-Bewertung (apps/agent, apps/mon
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Agent meldet den Fingerabdruck des ausgelieferten Zertifikats  [ ]
+### T1 — Agent meldet den Fingerabdruck des ausgelieferten Zertifikats  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/web_vhost_cert.go, apps/agent/internal/probe/web_vhost_cert_linux_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @c891fcd76 2026-12-07T11:41:57+01:00
+Review: approve (.ah-out/review/web-domain-proxy/T1.verdict.json)
 Änderung: webVhostCert gibt zusätzlich `served_sha256` (SHA-256 des Leaf-DER, Hex klein) zurück, auch ohne bekannte Zertifikatsdatei. Test: der Wert entspricht dem Abdruck des Testzertifikats.
 Beweis: R-1925 · apps/agent/internal/probe/web_vhost_cert.go (Handshake lokal, kein Abdruck) · Dedup-Key: BUG:monitoring:web_domain.py:certificate
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/probe/
