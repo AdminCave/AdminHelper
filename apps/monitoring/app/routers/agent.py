@@ -17,6 +17,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.orm import Session
 
+from app import web_proxy
 from app.check_engine import (
     apply_result,
     dispatch_alert_bg,
@@ -37,7 +38,7 @@ from app.checkers.agent import (
     load_shed_since,
     record_agent_report,
 )
-from app.checkers.probe import AGENT_RUN_S, EXCEPTED_RULES
+from app.checkers.probe import AGENT_RUN_S, EXCEPTED_RULES, FINGERPRINTS
 from app.core.auth import require_agent, require_internal
 from app.core.bounds import find_unstorable
 from app.core.database import get_db
@@ -528,6 +529,9 @@ def _evaluate_push_check(
             siblings = _probe_siblings(db, check, config)
             if siblings is not None:
                 config["_siblings"] = siblings
+            # Set for every run, as EXCEPTED_RULES: a key of that name in the stored config
+            # counts for nothing.
+            config[FINGERPRINTS] = web_proxy.fingerprints(db, check, report)
         # Set for every run, so a key of that name in the stored config counts for nothing.
         excepted: list[MonitorException] = []
         if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":

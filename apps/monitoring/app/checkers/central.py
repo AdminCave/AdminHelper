@@ -36,7 +36,14 @@ Probe = Callable[[str, Classification, int | None, dict, dict], SensorResult]
 def _tls(
     host: str, rule: Classification, port: int | None, params: dict, prev: dict
 ) -> SensorResult:
-    return tls.probe(host, rule.addresses, port, prev, expiry=params.get("expiry", True))
+    return tls.probe(
+        host,
+        rule.addresses,
+        port,
+        prev,
+        expiry=params.get("expiry", True),
+        inside_sha256=params.get(INSIDE_SHA256),
+    )
 
 
 def _dns(
@@ -52,6 +59,9 @@ def _mail(
     return mail.probe(host, rule.addresses, port)
 
 
+# The key _run sets in the params of the sensor tls from the context, over one the stored
+# config may carry: the hash of the certificate the agent was served for the same vhost (R-1925).
+INSIDE_SHA256 = "_inside_sha256"
 _PROBES: dict[str, Probe] = {"tls": _tls, "dns": _dns, "smtp": _mail, "imap": _mail}
 # host, params, the previous details for this host.
 RegistryProbe = Callable[[str, dict, dict], SensorResult]
@@ -101,6 +111,9 @@ class CentralChecker:
         port = config.get("port") or CENTRAL_SENSORS[sensor].default_port
         params = config.get("params")
         params = params if isinstance(params, dict) else {}
+        if sensor == "tls":
+            # Only here: other sensors take their params as given, rdap even strictly.
+            params = {**params, INSIDE_SHA256: context.inside_sha256}
         prev = context.prev_details or {}
         # A changed host starts over: the old one's history says nothing about it.
         if prev.get("host") != host:

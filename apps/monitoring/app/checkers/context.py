@@ -55,9 +55,11 @@ class DiskRules:
 @dataclass(frozen=True)
 class CheckContext:
     """What execute_check hands a checker with `wants_context`: its own previous
-    `_details`, if a valid partner is configured, the partner's state, and for
-    disk_forecast the disk rules of its host."""
+    `_details`, if a valid partner is configured, the partner's state, for
+    disk_forecast the disk rules of its host, and for the check `outside` of web_domain the
+    fresh hash of the certificate the agent was served (`inside_sha256`, R-1925)."""
 
     prev_details: dict | None = None
     partner: PartnerState | None = None
     disk_rules: DiskRules | None = None
+    inside_sha256: str | None = None
