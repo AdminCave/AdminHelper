@@ -62,3 +62,7 @@
 2026-11-28 R-1792 bounded server id: POST /templates/{template_id}/assign the `server_id` request property's maxLength was set to `255`
 2026-11-30 R-1852 bounded host name: POST /templates/{template_id}/assign the `hostname` request property's maxLength was set to `255`
 2026-11-30 R-1852 bounded server name: POST /templates/{template_id}/assign the `server_name` request property's maxLength was set to `255`
+2026-12-07 R-1908 review reason condition gone: GET /exceptions added the new `condition_gone` enum value to the `items/reviewReason/anyOf[subschema #1]/` response property for the response status `200`
+2026-12-07 R-1908 review reason condition gone: POST /exceptions added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `201`
+2026-12-07 R-1908 review reason condition gone: PUT /exceptions/{exception_id} added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
+2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`

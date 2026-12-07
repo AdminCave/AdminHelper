@@ -1,5 +1,5 @@
 # kern-monitoring-60 — Ausnahmen: Kosten, Wertvergleich, Prüfgrund, Schublade — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-60 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-60 · Review: pro Task
 Spec: docs/features/kern-monitoring-60.md (Roadmap R-1897, R-1898, R-1899, R-1907, R-1908, R-1909, R-1910)
 Heavy: none — Monitoring-Logik, Schema und Desktop-UI; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,8 +74,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien selbst
 Task-Review: am Ende
 
-### T9 — oasdiff: condition_gone als angenommene Antwort-Erweiterung (R-1908)  [ ]
+### T9 — oasdiff: condition_gone als angenommene Antwort-Erweiterung (R-1908)  [x]
 Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @b19b1b706 2026-12-07T15:17:06+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T9.verdict.json)
 Änderung: die vier oasdiff-Befunde (neuer Enum-Wert condition_gone in reviewReason der Antworten unter /exceptions) je als eigene Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und der Satz in cicd.html DE+EN ziehen nach (Kevin 2026-12-07; PR-CI #760 rot im Check oasdiff).
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
