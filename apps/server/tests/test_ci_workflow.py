@@ -916,7 +916,13 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
         assert f"docker run --rm --pull never {_CONFINED}" in head, name
         assert " -i " not in head and "bash -s" not in head and "<<" not in head, name
         assert '--user "$(id -u):$(id -g)" -e HOME=/tmp' in head, name
-        assert '-v "$GITHUB_WORKSPACE:/work" -w /work adminhelper-signing-tools \\\n' in head, name
+        # The scripts it runs, the apps they call and the repository's git directory read-only:
+        # a signing step cannot change the code a later one runs, nor the git config that
+        # git commands on the host read after it (R-1901).
+        assert (
+            '-v "$GITHUB_WORKSPACE:/work" -v "$GITHUB_WORKSPACE/scripts:/work/scripts:ro" \\\n'
+            '  -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -v "$GITHUB_WORKSPACE/.git:/work/.git:ro" -w /work adminhelper-signing-tools \\\n'
+        ) in head, name
         assert head.rstrip().endswith(f"bash scripts/release/{script}"), name
         body = (_CI.parents[2] / "scripts" / "release" / script).read_text(encoding="utf-8")
         for key in keys:
