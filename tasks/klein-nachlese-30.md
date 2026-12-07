@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-30 — Nachlese arch-monitoring-neu-p2/-p2b (R-1906, R-1893, R-1895) — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-30 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-30 · Review: pro Task
 Spec: docs/features/klein-nachlese-30.md (Roadmap R-1906, R-1893, R-1895)
 Heavy: none — Kommentare, Tests, Doku und UI-Zustandslogik ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
