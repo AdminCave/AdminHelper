@@ -216,7 +216,8 @@ fi
 # the line's first field starting with "/" (checker/ignore.go,
 # api_change.go:131 @v1.32.0). So this holds two things. The file, byte for byte,
 # is the list below — date, roadmap id, reason and finding text of all
-# sixty-four lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30); a further
+# sixty-eight lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
+# 2026-12-07); a further
 # exception is Kevin's call and
 # changes the list. And every line, the next one too, has the form <date> <R-id>
 # <reason>: <METHOD> <path> <text>, its reason only letters, digits, blanks and
@@ -295,13 +296,17 @@ if [ -r "$IGNORE" ]; then
 2026-11-28 R-1792 bounded server id: POST /templates/{template_id}/assign the `server_id` request property's maxLength was set to `255`
 2026-11-30 R-1852 bounded host name: POST /templates/{template_id}/assign the `hostname` request property's maxLength was set to `255`
 2026-11-30 R-1852 bounded server name: POST /templates/{template_id}/assign the `server_name` request property's maxLength was set to `255`
+2026-12-07 R-1908 review reason condition gone: GET /exceptions added the new `condition_gone` enum value to the `items/reviewReason/anyOf[subschema #1]/` response property for the response status `200`
+2026-12-07 R-1908 review reason condition gone: POST /exceptions added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `201`
+2026-12-07 R-1908 review reason condition gone: PUT /exceptions/{exception_id} added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
+2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
 EXPECTED_EXCEPTIONS
 )
   # diff against the file itself, not a $(…) copy of it: that would drop
   # trailing blank lines, and the comparison must see every byte. Its exit code
   # decides, not an empty output: a diff that could not run prints nothing too.
   DRIFT_RC=0; DRIFT=$(diff <(printf '%s\n' "$EXPECTED_IGNORE") "$IGNORE" 2>&1) || DRIFT_RC=$?
-  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the sixty-four expected lines, reasons included" \
+  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the sixty-eight expected lines, reasons included" \
     || bad "the exception file drifted from the expected lines (diff rc=$DRIFT_RC): $DRIFT"
   # oasdiff checks no path for a component or a security change: a line with the
   # word "components" or "security" could match one of those by its text alone.

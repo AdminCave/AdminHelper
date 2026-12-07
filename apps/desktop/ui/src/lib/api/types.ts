@@ -684,7 +684,8 @@ export type MonitorExceptionStateReason =
   | 'condition_no_data';
 /** Why an exception is up for review: taken over from a check setting, permanent for long,
  *  or no object it names is present. */
-export type MonitorExceptionReviewReason = 'migrated' | 'permanent_old' | 'no_object';
+export type MonitorExceptionReviewReason =
+  'condition_gone' | 'migrated' | 'permanent_old' | 'no_object';
 
 /** The condition an exception applies under: `field` of the object `objectKey` of check
  *  `checkId`, on the exception's server, has `value`. */

@@ -578,6 +578,28 @@ describe('ObjectDrawer', () => {
     expect(section('Ausnahme').textContent).toContain('Keine Ausnahme.');
   });
 
+  it('names the rules an active exception keeps out where the object has none', async () => {
+    // R-1909: the rules section marks a rule; the exception section said "no exception".
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.critical')]);
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() =>
+      expect(section('Ausnahme').querySelector('.mark')?.textContent?.trim()).toBe(
+        'Eine Ausnahme nimmt 1 Regel(n) dieses Checks aus der Bewertung (siehe Regeln).',
+      ),
+    );
+    expect(section('Ausnahme').textContent).not.toContain('Keine Ausnahme.');
+  });
+
+  it('still says no exception while the rule exception rests', async () => {
+    api.exceptions.mockResolvedValue([ruleException('e1', 'temp.critical', 'resting')]);
+    show({}, true);
+    await ruleRowsShown();
+    await waitFor(() => expect(api.exceptions).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(section('Ausnahme').textContent).toContain('Keine Ausnahme.');
+  });
+
   it('shows the raw data of the object', () => {
     show();
     const raw = section('Rohdaten');

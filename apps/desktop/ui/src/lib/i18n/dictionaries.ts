@@ -945,6 +945,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.unstable':
       'Das Muster nennt Objekte bei einem Namen, den ein anderes Objekt bekommen kann.',
     'monitoring.objects.drawer.noException': 'Keine Ausnahme.',
+    'monitoring.objects.drawer.ruleExceptions':
+      'Eine Ausnahme nimmt {count} Regel(n) dieses Checks aus der Bewertung (siehe Regeln).',
     'monitoring.objects.drawer.raw': 'Rohdaten',
     'monitoring.objects.drawer.key': 'Schlüssel',
     'monitoring.objects.drawer.check': 'Check',
@@ -1095,6 +1097,8 @@ export const translations: Translations = {
     'monitoring.hidden.reason': 'Grund: {reason}',
     'monitoring.hidden.bound': 'gilt nur bei {metric} = {value}',
     'monitoring.hidden.reviewLine': 'Zur Prüfung: {reason}',
+    'monitoring.hidden.reviewReason.conditionGone':
+      'das Objekt der Bedingung ist weg, sie ruht dauerhaft',
     'monitoring.hidden.reviewReason.migrated': 'migriert, wer und wann unbekannt',
     'monitoring.hidden.reviewReason.permanentOld': 'dauerhaft, seit über 90 Tagen nicht bestätigt',
     'monitoring.hidden.reviewReason.noObject': 'betrifft kein Objekt mehr',
@@ -2875,6 +2879,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.unstable':
       'The pattern names objects by a name another object can take.',
     'monitoring.objects.drawer.noException': 'No exception.',
+    'monitoring.objects.drawer.ruleExceptions':
+      'An exception keeps {count} rule(s) of this check out of the rating (see Rules).',
     'monitoring.objects.drawer.raw': 'Raw data',
     'monitoring.objects.drawer.key': 'Key',
     'monitoring.objects.drawer.check': 'Check',
@@ -3021,6 +3027,8 @@ export const translations: Translations = {
     'monitoring.hidden.reason': 'Reason: {reason}',
     'monitoring.hidden.bound': 'applies only while {metric} = {value}',
     'monitoring.hidden.reviewLine': 'Up for review: {reason}',
+    'monitoring.hidden.reviewReason.conditionGone':
+      'the object of its condition is gone, it rests for good',
     'monitoring.hidden.reviewReason.migrated': 'migrated, who and when unknown',
     'monitoring.hidden.reviewReason.permanentOld': 'permanent, not confirmed for over 90 days',
     'monitoring.hidden.reviewReason.noObject': 'no longer affects any object',

@@ -14,8 +14,10 @@ the switch of the system (module and template sync), the skip is the admin's."""
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
+from decimal import Decimal
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
@@ -216,11 +218,35 @@ def value_text(value: object) -> str | None:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        # From 1e21 on String() writes an exponent, as repr does.
-        if value.is_integer() and abs(value) < 1e21:
-            return str(int(value))
-        return repr(value)
+        return _js_number(value)
     return None
+
+
+def _js_number(value: float) -> str:
+    """A float as Number.prototype.toString writes it (ECMA-262, Number::toString): the
+    shortest digits that read back as the value, as repr has them, a point for an exponent
+    from -6 to 20, else ``d.ddde±x``. repr writes 1e-05 where JavaScript writes 0.00001."""
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    exact = Decimal(repr(abs(value))).normalize().as_tuple()
+    digits = "".join(map(str, exact.digits))
+    # n: where the point stands after the digits (value = 0.digits * 10**n).
+    n = len(digits) + int(exact.exponent)
+    k = len(digits)
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * -n + digits
+    e = n - 1
+    tail = "." + digits[1:] if k > 1 else ""
+    return f"{sign}{digits[0]}{tail}e{'+' if e >= 0 else '-'}{abs(e)}"
 
 
 def condition_met(
@@ -518,10 +544,40 @@ def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str,
 REVIEW_AFTER = timedelta(days=90)
 
 
+def conditions_gone(db: Session, exceptions: Iterable[MonitorException]) -> set[str]:
+    """The ids of ``exceptions`` whose condition reads an object that is no longer there:
+    its check was deleted, or the object is gone. Such an exception rests for good
+    (condition_no_data), so the list puts it up for review (review_reason). A check that
+    does not run or a value that is too old rests it only for a while: not gone."""
+    wanted = {
+        e.id: (e.cond_check_id, e.cond_object_key)
+        for e in exceptions
+        if e.cond_check_id is not None and e.cond_object_key is not None
+    }
+    if not wanted:
+        return set()
+    present = {
+        (check_id, key)
+        for check_id, key in db.query(MonitorObjectState.check_id, MonitorObjectState.object_key)
+        .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
+        .filter(
+            MonitorObjectState.check_id.in_({check_id for check_id, _ in wanted.values()}),
+            MonitorObjectState.object_key.in_({key for _, key in wanted.values()}),
+            MonitorObjectState.gone_at.is_(None),
+        )
+    }
+    return {eid for eid, pair in wanted.items() if pair not in present}
+
+
 def review_reason(
-    exc: MonitorException, state: str, affected: int, now_utc: datetime
+    exc: MonitorException,
+    state: str,
+    affected: int,
+    now_utc: datetime,
+    condition_gone: bool = False,
 ) -> str | None:
-    """Why the list of hidden things puts the exception up for review: no_object when it
+    """Why the list of hidden things puts the exception up for review: condition_gone when
+    the object its condition reads is no longer there (conditions_gone), no_object when it
     takes in no present object, migrated when it was taken over and nobody has reviewed
     it, permanent_old when it stands permanently and was made or last reviewed
     REVIEW_AFTER ago or longer. None for an ended one and within REVIEW_AFTER of a
@@ -530,6 +586,8 @@ def review_reason(
         return None
     if exc.reviewed_at is not None and now_utc - exc.reviewed_at < REVIEW_AFTER:
         return None
+    if condition_gone:
+        return "condition_gone"
     if affected == 0:
         return "no_object"
     if exc.origin == "migration" and exc.reviewed_at is None:
@@ -727,6 +785,11 @@ def list_entries(kind: str, raw: object) -> list:
         ]
     if not isinstance(raw, list):
         return []
+    return _once(raw)
+
+
+def _once(raw: list) -> list:
+    """Each entry of ``raw`` once, in order."""
     # A set for what hashes; a stored config may also carry a list or an object there.
     entries: list = []
     seen: set = set()
@@ -803,10 +866,7 @@ def composed_config(
     ]
     if not shown:
         return {**config, key: list_entries(kind, config[key])} if key in config else config
-    entries = list_entries(kind, config.get(key, []))
-    for entry in shown:
-        if entry not in entries:
-            entries.append(entry)
+    entries = _once(list_entries(kind, config.get(key, [])) + shown)
     return {**config, key: sorted(entries, key=_entry_order)}
 
 
@@ -825,9 +885,15 @@ def split_list(
     seen: set[str] = set()
     kept: list = []
     patterns: list[str] = []
+    # Matched by how it reads, so a list sent back as read keeps a glob made elsewhere.
+    by_entry: dict[object, list[MonitorException]] = {}
+    for x in standing:
+        by_entry.setdefault(list_entry(kind, x.object_pattern), []).append(x)
     for entry in list_entries(kind, config[key]):
-        # Matched by how it reads, so a list sent back as read keeps a glob made elsewhere.
-        matching = [x for x in standing if list_entry(kind, x.object_pattern) == entry]
+        try:
+            matching = by_entry.get(entry, [])
+        except TypeError:  # a stored config may carry a list or an object there
+            matching = []
         seen.update(x.id for x in matching)
         pattern = list_pattern(kind, entry)
         if entry in given or (not matching and pattern is None):

@@ -397,6 +397,7 @@ export function hiddenGroup(e: Pick<MonitorException, 'state' | 'reviewReason'>)
 }
 
 const REVIEW_KEY: Readonly<Record<MonitorExceptionReviewReason, string>> = {
+  condition_gone: 'monitoring.hidden.reviewReason.conditionGone',
   migrated: 'monitoring.hidden.reviewReason.migrated',
   permanent_old: 'monitoring.hidden.reviewReason.permanentOld',
   no_object: 'monitoring.hidden.reviewReason.noObject',
