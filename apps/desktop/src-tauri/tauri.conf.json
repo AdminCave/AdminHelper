@@ -1,6 +1,6 @@
 {
   "productName": "adminhelper",
-  "version": "0.48.2",
+  "version": "0.48.3",
   "identifier": "com.admincave.adminhelper",
   "build": {
     "beforeDevCommand": "npm --prefix ui run dev",
