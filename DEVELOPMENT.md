@@ -167,6 +167,15 @@ Gleichzeitigkeit etwas tut. Dafür erzeugen diese Suiten ihre Eingaben selbst.
 in der `.in` anheben bzw. `pip-compile --upgrade` fahren, Lock regenerieren,
 Tests grün, committen. Für npm/cargo/go analog über die jeweiligen Update-Befehle.
 
+**Abklingzeit:** Jede Version, die ein Bump neu ins Lockfile bringt, ist seit mindestens
+7 Tagen veröffentlicht — eine kompromittierte Version fällt meist in den ersten Tagen auf und
+wird zurückgezogen, und so liegen ein Wochenlauf und ein Dependency Audit dazwischen. npm löst
+mit `--before` nur gegen ältere Versionen auf, etwa
+`npm install --package-lock-only --before="$(date -d '7 days ago' +%F)"`; für pip, cargo und go
+das Datum der Version im Registry nachsehen (PyPI `upload_time`, crates.io, `go list -m -json
+<modul>@<version>` mit `Time`). Ausnahme: ein Sicherheitsfix, dessen behobene Versionen alle
+jünger sind — dann die älteste behobene, mit Begründung im Commit-Body.
+
 ### Python-Lint/Format (ruff)
 
 Alle drei Python-Komponenten und die Python-Skripte unter `scripts/` nutzen
