@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-10 — Task-Ledger
-Status: aktiv · Branch: feature/kern-deps-10 · Review: pro Task
+Status: bereit · Branch: feature/kern-deps-10 · Review: pro Task
 Spec: docs/features/kern-deps-10.md (Roadmap R-1915, R-1916)
 Heavy: linux-full — die wdio-Kette treibt die Desktop-GUI-E2E; ob die Specs mit ihr laufen, zeigt nur der Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -34,11 +34,13 @@ HEAD: e61f40648
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: changelog.d/kern-deps-10.md
 
-### T2 — R-1916: Abklingzeit für Dependency-Bumps  [ ]
+### T2 — R-1916: Abklingzeit für Dependency-Bumps  [x]
 Komponente: scripts · Dateien: DEVELOPMENT.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @edfefeeff 2026-12-07T12:34:28+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Im Absatz „Dependency-Updates laufen agent-getrieben“ die Regel: eine Version, die ein Bump neu ins
 Lockfile bringt, ist mindestens 7 Tage veröffentlicht; npm über `--before=<Datum>`, pip/cargo/go über das
-Veröffentlichungsdatum im Registry; Ausnahme Sicherheitsfix ohne ältere behobene Version, begründet im Commit-Body.
+Veröffentlichungsdatum im Registry; Ausnahme Sicherheitsfix, dessen behobene Versionen alle jünger sind (dann die älteste behobene), begründet im Commit-Body.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: DEVELOPMENT.md
 Task-Review: am Ende
