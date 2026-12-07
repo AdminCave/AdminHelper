@@ -1,5 +1,5 @@
 # kern-monitoring-60 — Ausnahmen: Kosten, Wertvergleich, Prüfgrund, Schublade — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-60 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-60 · Review: pro Task
 Spec: docs/features/kern-monitoring-60.md (Roadmap R-1897, R-1898, R-1899, R-1907, R-1908, R-1909, R-1910)
 Heavy: none — Monitoring-Logik, Schema und Desktop-UI; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
