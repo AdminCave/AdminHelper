@@ -1,5 +1,5 @@
 # kern-monitoring-60 — Ausnahmen: Kosten, Wertvergleich, Prüfgrund, Schublade — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-60 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-60 · Review: pro Task
 Spec: docs/features/kern-monitoring-60.md (Roadmap R-1897, R-1898, R-1899, R-1907, R-1908, R-1909, R-1910)
 Heavy: none — Monitoring-Logik, Schema und Desktop-UI; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -63,6 +63,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Gruppe „Zur Prüfung“ um den Grund „Bedingung weg“; Bedingungswerte schreiben Zahlen wie der Desktop; Längengrenze der Listeneinträge; Changelog-Fragment umlautfrei, R-1897 neutral.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-60.md
+Task-Review: am Ende
+
+### T8 — Entwickler-Doku zu condition_gone (Abschlussprüfung)  [ ]
+Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Änderung: reviewReason nennt condition_gone und seinen Vorrang (API-Referenz, Entwickler-Monitoring); der Satz zur Schublade wandert in den Absatz zu Regel-Ausnahmen (Funde reviewer branch 2026-12-07).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die Dateien selbst
 Task-Review: am Ende
 
 ## Entscheidungen
