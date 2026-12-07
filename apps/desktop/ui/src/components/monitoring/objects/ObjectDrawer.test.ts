@@ -45,6 +45,7 @@ const api = vi.hoisted(() => ({
   loadMonitoring: vi.fn(),
   confirm: vi.fn(),
   status: vi.fn(),
+  error: vi.fn(),
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
 }));
 
@@ -77,7 +78,7 @@ vi.mock('$lib/stores/monitorObjects', async () => {
   return { monitorObjects: writable({ objects: [] }), reloadObjects: api.reloadObjects };
 });
 vi.mock('$lib/stores/notifications', () => ({ muteServer: vi.fn() }));
-vi.mock('$lib/stores/statusBar', () => ({ showStatus: api.status, reportError: vi.fn() }));
+vi.mock('$lib/stores/statusBar', () => ({ showStatus: api.status, reportError: api.error }));
 vi.mock('../../ui/ConfirmDialog.svelte', () => ({ confirmDialog: api.confirm }));
 
 // The mock above is a writable; the drawer only reads it.
@@ -246,6 +247,7 @@ beforeEach(() => {
     f.mockReset();
   api.confirm.mockReset();
   api.status.mockReset();
+  api.error.mockReset();
   store.set({ checks: [], servers: [] });
   api.history.mockResolvedValue(HISTORY);
   api.rules.mockResolvedValue(RULES);
@@ -721,6 +723,21 @@ describe('ObjectDrawer', () => {
     expect(api.status).toHaveBeenCalledWith('Check gelöscht');
     expect(api.loadMonitoring).toHaveBeenCalled();
     expect(api.reloadObjects).toHaveBeenCalled();
+  });
+
+  it('reports a failed delete and keeps the drawer and the check (R-1930)', async () => {
+    store.set({ checks: [check()], servers: [] });
+    api.confirm.mockResolvedValue(true);
+    api.removeCheck.mockRejectedValue(new Error('HTTP 500'));
+    const { onClose } = show();
+    const remove = within(section('Check')).getByRole('button', { name: 'Löschen' });
+    await fireEvent.click(remove);
+    await waitFor(() => expect(api.error).toHaveBeenCalledTimes(1));
+    expect(api.error.mock.calls[0][0]).toContain('HTTP 500');
+    expect(onClose).not.toHaveBeenCalled();
+    expect(api.status).not.toHaveBeenCalled();
+    expect(api.reloadObjects).not.toHaveBeenCalled();
+    await waitFor(() => expect((remove as HTMLButtonElement).disabled).toBe(false));
   });
 
   it('deletes nothing when the admin says no, and keeps the drawer open', async () => {

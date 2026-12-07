@@ -25,7 +25,8 @@ export interface MonitorObjectsState {
   loading: boolean;
   /** True once a load of `serverId` came back, with objects or an error. */
   loaded: boolean;
-  /** Survives a reload of the same server until one succeeds, like the overview's error. */
+  /** Survives a reload of the same server until one succeeds, like the overview's error;
+   *  the objects of the last successful load stay with it. */
   error: string | null;
 }
 
@@ -71,13 +72,15 @@ async function load(serverId: string | null): Promise<void> {
     });
   } catch (err) {
     if (g !== gen) return;
-    _state.set({
+    // A failed reload of the same server keeps its last objects (the load set serverId, and
+    // another server's started empty): the list and the groups opened in it stay (R-1930).
+    _state.update((s) => ({
       serverId,
-      objects: [],
+      objects: s.objects,
       loading: false,
       loaded: true,
       error: isSessionExpired(err) ? null : errMsg(err),
-    });
+    }));
   }
 }
 

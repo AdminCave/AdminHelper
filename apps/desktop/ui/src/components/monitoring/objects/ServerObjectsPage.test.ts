@@ -360,6 +360,23 @@ describe('ServerObjectsPage', () => {
     expect(mocks.reload).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the list and its open groups through a failed reload (R-1930)', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    const mount = () =>
+      container.querySelector<HTMLDetailsElement>('details.group[data-kind="mount"]');
+    mount()!.open = true;
+    await fireEvent(mount()!, new Event('toggle'));
+    loaded(OBJECTS, { error: 'HTTP 502' });
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('HTTP 502');
+    expect(mount()?.open).toBe(true);
+    loaded(OBJECTS);
+    await tick();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(mount()?.open).toBe(true);
+  });
+
   it('orders the groups as chosen and keeps the choice', async () => {
     loaded(OBJECTS);
     const { container } = render(ServerObjectsPage, { now: NOW });
@@ -552,6 +569,72 @@ describe('ServerObjectsPage', () => {
     expect(mocks.adopt).toHaveBeenCalledWith('f1');
     await fireEvent.click(within(block).getByRole('button', { name: 'Ignorieren' }));
     expect(mocks.dismiss).toHaveBeenCalledWith('f1');
+  });
+
+  it('adopts all findings of the server and names what was left out (R-1930)', async () => {
+    findings.set([finding('f1', 's1'), finding('f2', 's1'), finding('f3', 's2')]);
+    mocks.adoptAll.mockResolvedValueOnce({
+      adopted: [
+        {
+          finding: finding('f1', 's1'),
+          enabledChecks: [],
+          disabledChecks: [],
+          skippedChecks: [{ key: 'cron', reason: 'kein Zugriff' }],
+        },
+      ],
+      failed: [{ findingId: 'f2', reason: 'HTTP 500' }],
+    } as never);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle 2 übernehmen' }));
+    expect(mocks.adoptAll).toHaveBeenCalledWith('s1');
+    const note = await screen.findByText('Nicht alles übernommen');
+    const lines = () =>
+      [...document.querySelectorAll('.adopt-note-list li')].map((li) => li.textContent ?? '');
+    expect(lines()).toHaveLength(2);
+    expect(lines()[0]).toContain('kein Zugriff');
+    expect(lines()[1]).toContain('nicht übernommen — HTTP 500');
+    expect(note).toBeTruthy();
+
+    // The note is the server's: another server's page does not show it.
+    loaded(OBJECTS, { serverId: 's2' });
+    await tick();
+    expect(lines()).toHaveLength(0);
+    loaded(OBJECTS);
+    await tick();
+    expect(lines()).toHaveLength(2);
+
+    await fireEvent.click(
+      within(
+        screen.getByRole('status', { name: '' }).closest('.adopt-note') as HTMLElement,
+      ).getByRole('button', { name: 'Schließen' }),
+    );
+    expect(lines()).toHaveLength(0);
+  });
+
+  it('shows no note when adopting left nothing out, and a new adopt clears the old', async () => {
+    findings.set([finding('f1', 's1'), finding('f2', 's1')]);
+    mocks.adoptAll.mockResolvedValueOnce({
+      adopted: [],
+      failed: [{ findingId: 'f2', reason: 'HTTP 500' }],
+    } as never);
+    mocks.adopt.mockResolvedValueOnce({
+      finding: finding('f1', 's1'),
+      enabledChecks: ['c1'],
+      disabledChecks: [],
+      skippedChecks: [],
+    } as never);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const lines = () => document.querySelectorAll('.adopt-note-list li').length;
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle 2 übernehmen' }));
+    await waitFor(() => expect(lines()).toBe(1));
+    const block = screen.getByRole('region', { name: 'Neu gefunden (2)' });
+    await fireEvent.click(within(block).getAllByRole('button', { name: 'Übernehmen' })[0]);
+    await waitFor(() => expect(lines()).toBe(0));
+    expect(mocks.adopt).toHaveBeenCalledWith('f1');
   });
 
   it('says the findings cannot be loaded instead of showing nothing (R-1919)', async () => {

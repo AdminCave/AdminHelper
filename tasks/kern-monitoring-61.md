@@ -49,16 +49,18 @@ Review: approve (.ah-out/review/kern-monitoring-61/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: keine (interner Agent-Ablauf)
 
-### T6 — Desktop-UI-Nits: Objekt-Seite und Drawer (R-1930 Teil 3, R-1894 Teil 2)  [ ]
+### T6 — Desktop-UI-Nits: Objekt-Seite und Drawer (R-1930 Teil 3, R-1894 Teil 2)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/KindGroups.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @6393d0a11 2026-12-07T14:07:46+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T6.verdict.json)
 Änderung: Ein Reload-Fehler schließt die geöffneten Gruppen nicht; Seitentests für `adoptAll`/`adoptNote`; Löschfehler-Test und `isAdmin`-Reset in `ObjectDrawer.test`; `MonitorCheckRule` führt `if_absent`/`unless`/`when` aus `catalog.model.Rule` oder begründet per Kommentar, warum nicht.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/api
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/api src/lib/stores/monitorObjects.test.ts
 Doku: keine (Tests und Typ; Verhalten in T7)
 
 ### T7 — Doku und Changelog (alle Zeilen)  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-61.md
 Änderung: Dämpfung bei Probe-Checks zählt Messungen; Ersatz-Objekt zeigt Probe-Werte und eigenen Verlauf; Satz „ebenfalls auf unknown“ (monitoring.html, Windows-Abschnitt) DE+EN korrigiert; Changelog-Fragment umlautfrei.
-Verify: bash scripts/dev/verify.sh scripts --strict -- scripts/tests/doc_smoke_test.sh
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test.sh
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-61.md
 Task-Review: am Ende
 
@@ -67,3 +69,4 @@ Task-Review: am Ende
 - T3: Das Ersatz-Objekt eines Probe-Checks führt alle Werte seines letzten Laufs als Kennzahlen (Zahl und Text wie in der Karte, ein Flag als `true`/`false`), ohne Grenzen; ein nicht bewertetes Ergebnis trägt keine. Sein Verlauf beginnt beim letzten Zeitpunkt, an dem der Check eigene Objekte trug: das späteste `gone_at` seiner Objekte oder, nach deren Löschung, die letzte Objekt-Zeile im Log. Frühere Zeiten ohne Objekte fallen dabei weg (keine Anlagezeit je Objekt, keine Migration). `max_length` nur am Verlauf (`check_id` 255 wie `ServerId`, `key` `KEY_MAX`); die Liste `/objects` hat keine Grenzen, die der Fund nannte.
 - T4: Eine Neubewertung nach einer Ausnahme (`quiet`) zählt in der Dämpfung als derselbe Lauf und bewertet gegen die Details, gegen die der Bericht bewertet wurde (`_last_reports` hält sie je Check): die `docker_health`-Neustartwarnung bleibt bis zum nächsten Bericht, ein wegen Lastabwurf nicht gemessener Check bleibt „Not measured“. Den Bericht eines gelöschten Servers räumt jeder Bericht ab, sobald er älter als `_RERATE_FRESH` ist (kein Import der Router in `server_cleanup`, die Neubewertung nutzt ältere ohnehin nicht). Das Ersatz-Objekt eines nicht bewerteten Checks steht während der Haltezeit beim gemeldeten Problem.
 - T4: Die stille Quittung bei `quiet` bleibt: der Bericht ist derselbe, ein Wechsel auf ok kommt also aus der Ausnahme (R-1917, `test_a_no_rating_ends_the_problem_at_once_and_quietly`); eine schon laufende Erholung endet dabei ohne Mail wie bei einem Skip. Die Erholungsmail, wenn eine Probe `unsupported` liefert, ist gewollt (der Check steht ok) und kommt in die Doku (T7). Der Ledger-Pfad `app/checkers/dnsmasq.py` war falsch: der Docstring steht in `app/catalog/modules/dnsmasq.py`, der Test in `tests/test_catalog_dns.py`.
+- T6: Die geöffneten Gruppen gingen bei einem Reload-Fehler verloren, weil die Seite die Liste durch den Fehler ersetzte und der Store die Objekte leerte. Jetzt behält der Store bei einem Fehler desselben Servers die zuletzt geladenen Objekte (ein anderer Server startet ohnehin leer), und die Seite zeigt den Fehler über der Liste, wie die Funde („Liste nicht aktuell“). Den Fix trägt der Store, `KindGroups.svelte` bleibt unverändert. Der `isAdmin`-Reset in `ObjectDrawer.test` stand schon im `beforeEach`. `MonitorCheckRule` führt `if_absent`/`unless`/`when` wie `catalog.model.Rule`; die Web-App kennt den Typ nicht (kein `sync-from-web`).

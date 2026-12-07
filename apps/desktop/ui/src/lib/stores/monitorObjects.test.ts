@@ -173,6 +173,21 @@ describe('monitor objects store', () => {
     expect(state()).toMatchObject({ objects: [obj('a')], error: null });
   });
 
+  it('a failed reload keeps the objects of the last load with its error (R-1930)', async () => {
+    h.fetchObjects.mockResolvedValueOnce([obj('a')]);
+    store.activateObjects();
+    await statusLoad();
+    h.fetchObjects.mockRejectedValueOnce(new Error('HTTP 502'));
+    await statusLoad();
+    expect(state()).toEqual({
+      serverId: 'srv-crit',
+      objects: [obj('a')],
+      loading: false,
+      loaded: true,
+      error: errMsg(new Error('HTTP 502')),
+    });
+  });
+
   it('an expired session is no error of the page', async () => {
     // From the fresh module graph: isSessionExpired checks instanceof IpcError.
     const { IpcError, SESSION_EXPIRED } = await import('$lib/utils/errors');

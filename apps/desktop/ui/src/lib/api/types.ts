@@ -783,13 +783,26 @@ export type MonitorRuleScalar = string | number | boolean;
 
 /** A catalog rule of a module's probe check as it rates (free form on the wire,
  *  catalog.model.Rule): `key` names it in the overrides, else `<field>.<level>`. */
+/** catalog.model.Rule: an option left unset is left out. */
 export interface MonitorCheckRule {
   field: string;
   op: string;
   value: MonitorRuleScalar | MonitorRuleScalar[];
   level: string;
+  /** The field missing from the result is ok, not unknown. */
+  if_absent?: 'ok';
+  /** The rule does not apply while this field of the same result has this value. */
+  unless?: { field: string; value: MonitorRuleScalar };
   key?: string;
   clear?: number;
+  /** The rule rates only while this condition holds (`check`: another probe check). */
+  when?: {
+    field: string;
+    op: string;
+    value: MonitorRuleScalar | MonitorRuleScalar[];
+    check?: string;
+    max_age?: number;
+  };
 }
 
 /** The admin's parts of one catalog rule; a part left out is the catalog's. */
