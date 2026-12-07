@@ -1,5 +1,5 @@
 # kern-monitoring-61 — Monitoring-Nachlese: Sperre, Dämpfung, Ersatz-Objekt, Prüfer-Nits — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-61 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-61 · Review: pro Task
 Spec: docs/features/kern-monitoring-61.md (Roadmap R-1929, R-1931, R-1932, R-1896, R-1894, R-1930)
 Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -66,8 +66,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-61.md
 Task-Review: am Ende
 
-### T8 — Entwickler-Doku nachziehen (Abschlussprüfung)  [ ]
+### T8 — Entwickler-Doku nachziehen (Abschlussprüfung)  [x]
 Komponente: scripts · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @904c97ca4 2026-12-07T14:25:43+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fund der Abschlussprüfung: Abschnitt `GET /objects/history` (Verlauf des Rückfall-Objekts ab dem letzten eigenen Objekt, Grenzen `check_id` 255 und `key` 200 mit 422) und Punkt „Rückfall“ im Objektergebnis (Probe-Werte als `metrics`, Problem in der Haltezeit statt `not_collected`) DE+EN.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html DE+EN
