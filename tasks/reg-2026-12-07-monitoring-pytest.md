@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # reg-2026-12-07-monitoring-pytest — Task-Ledger
-Status: bereit · Branch: feature/reg-2026-12-07-monitoring-pytest · Review: am Ende
+Status: erledigt · Branch: feature/reg-2026-12-07-monitoring-pytest · Review: am Ende
 Spec: Roadmap R-1933
 Heavy: linux-full — Beweis ist der Lauf `heavy.sh --step "monitoring pytest"` über main nach dem Merge (Kevin 2026-12-07)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
