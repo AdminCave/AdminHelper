@@ -49,7 +49,7 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T7
 Abhängt von: T4
 
-### T6 — Nachlese Risikopfad agent.py (R-1910)  [ ]
+### T6 — Nachlese Risikopfad agent.py (R-1910)  [~] (verschoben in kern-monitoring-62: haengt an feature/kern-monitoring-61 (agent.py), dessen Merge die Sperre des Sammellaufs haelt)
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/agent.py, apps/monitoring/tests/test_agent_report.py
 Änderung: Nachlese eines Prüfer-Nits (Einzelheiten privat, tasks/private/sec-arch-monitoring-neu-p2b-notes.md); mit Test.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py
