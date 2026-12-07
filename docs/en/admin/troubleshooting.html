@@ -61,11 +61,6 @@ docker compose logs server | grep 'does not come from the gateway'
 # Did the server fail to resolve the gateway (its forwarded headers are then ignored)?
 docker compose logs server | grep 'cannot resolve'</code></pre>
 
-          <h2 id="old-icon">Desktop client: old icon after an update</h2>
-          <p>If the taskbar under KDE Plasma still shows the old logo after an update, although the package installed the new icons, the user's icon cache holds the old images. Delete the cache, rebuild the Plasma database and restart the client (if the old icon stays, log out and back in once):</p>
-<pre><code>rm ~/.cache/icon-cache.kcache
-kbuildsycoca6</code></pre>
-
           <h2>Agent doesn't check in</h2>
           <div class="code-header"><span>bash</span></div>
 <pre><code>sudo adminhelper-agent run --once --log-level debug   # one run by hand, with debug output
@@ -117,6 +112,12 @@ openssl x509 -in /etc/adminhelper/identity/agent.crt -noout -enddate   # client 
               </ul>
               If the file could not be renamed (on Windows, while another program holds it open), the desktop does not start, and <code>adminhelper.log</code> reports <code>the data was not moved into workspaces</code> with <code>was not set aside as</code>: close the other program and start the desktop again.</li>
           </ul>
+
+          <h2 id="old-icon">Desktop client: old icon after an update</h2>
+          <p>If the taskbar under KDE Plasma still shows the old logo after an update, although the package installed the new icons, the user's icon cache holds the old images. Delete the cache, rebuild the Plasma database and restart the client (if the old icon stays, log out and back in once). Under Plasma 5 (such as Debian 12, Ubuntu 22.04 and 24.04) the second command is <code>kbuildsycoca5</code>:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>rm ~/.cache/icon-cache.kcache
+kbuildsycoca6</code></pre>
 
           <h2>A service does not start</h2>
           <ul>
