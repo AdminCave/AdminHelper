@@ -1,5 +1,5 @@
 # kern-desktop-e2e-3 — Desktop-E2E: Objektzeile in ihrer Gruppe suchen — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-e2e-3 · Review: am Ende
+Status: erledigt · Branch: feature/kern-desktop-e2e-3 · Review: am Ende
 Spec: Roadmap R-1936
 Heavy: linux-full — Desktop-Journey; Beweis per --step desktop_e2e_monitoring vor dem Merge (Fix des roten Sammellauf-Schritts)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
