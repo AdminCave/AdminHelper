@@ -24,7 +24,7 @@ import app.objects as objects_mod
 from app import alerter
 from app import scheduler as sched
 from app.central.limits import RunSkipped
-from app.check_engine import MAX_MESSAGE
+from app.check_engine import MAX_MESSAGE, NOT_COLLECTED
 from app.core.time import utcnow_naive
 from app.models import MonitorCheck, MonitorObjectState, MonitorState, MonitorStatusChange
 from app.objects import KEY_MAX, MAX_NAME, object_key, read_objects
@@ -537,6 +537,35 @@ def test_the_fallback_object_has_no_values(factory):
     _apply(factory, _result(_with("c1", [USED]) | {"kind": "check"}), T0)
 
     assert list(_objects(factory)) == [FALLBACK]
+    assert _values(factory) is None
+
+
+def test_the_fallback_object_of_a_probe_has_the_values_of_its_run(factory):
+    # R-1932: the object view of a probe check without objects showed no metrics.
+    _seed_check(factory, check_type="probe")
+    values = {"status_code": 200, "latency": 0.25, "server": "nginx", "tls": True}
+    with factory() as db:
+        check = db.get(MonitorCheck, "c1")
+        ce.apply_result(db, check, None, "ok", "m", {"values": values, "ts": 1.0}, T0)
+        db.commit()
+
+    assert _values(factory) == {
+        FALLBACK: {
+            "metrics": [
+                {"key": "status_code", "value": 200},
+                {"key": "latency", "value": 0.25},
+                {"key": "server", "value": "nginx"},
+                {"key": "tls", "value": "true"},
+            ],
+            "attributes": [],
+        }
+    }
+    # Paired: an unrated result leaves the fallback object not collected and without values.
+    with factory() as db:
+        check = db.get(MonitorCheck, "c1")
+        state = db.query(MonitorState).filter_by(check_id="c1").one()
+        ce.apply_result(db, check, state, NOT_COLLECTED, "m", {"values": values}, T0 + MIN)
+        db.commit()
     assert _values(factory) is None
 
 

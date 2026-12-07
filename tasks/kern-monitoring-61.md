@@ -23,8 +23,10 @@ Beweis: main@f15d9dea0 apps/monitoring/app/check_engine.py:91-105 (next_fail_cou
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py tests/test_check_engine.py
 Doku: → T7
 
-### T3 — Ersatz-Objekt: Probe-Werte, eigener Verlauf, Parametergrenzen (R-1932, R-1896, R-1894 Teil 1)  [ ]
+### T3 — Ersatz-Objekt: Probe-Werte, eigener Verlauf, Parametergrenzen (R-1932, R-1896, R-1894 Teil 1)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6ade1cfcd 2026-12-07T13:37:33+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T3.verdict.json)
 Änderung: Das Ersatz-Objekt (kind `check`) trägt die Kennzahlen aus den Probe-Werten seines Ergebnisses; `object_history` liest für das Ersatz-Objekt nur Zeilen aus Zeiten ohne eigene Objekte; `check_id` und `key` bekommen `max_length` wie die übrigen Objekt-Routen. Tests zuerst rot für beide Fehler.
 Beweis: main@f15d9dea0 apps/monitoring/app/objects.py:439 (_apply_fallback ohne metrics), apps/monitoring/app/routers/objects.py:258-280 · Dedup-Key: BUG:monitoring:objects.py:fallback-no-metrics, bug:monitoring:routers/objects.py:object_history-fallback
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_openapi_snapshot.py
@@ -58,3 +60,4 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - T2: Der Probe-Checker markiert eine Neubewertung desselben Laufs (`ts` gleich, nicht veraltet) mit `_same_run` in den Details; `apply_result` nimmt die Markierung vor dem Speichern heraus (keine neue Spalte, die Details reichen). Ein veralteter Lauf zählt weiter je Bericht, sonst würde er nie unknown. Der Zähler der Erholung (`ok_count`, consecutive_oks) zählt aus demselben Grund je Messung.
+- T3: Das Ersatz-Objekt eines Probe-Checks führt alle Werte seines letzten Laufs als Kennzahlen (Zahl und Text wie in der Karte, ein Flag als `true`/`false`), ohne Grenzen; ein nicht bewertetes Ergebnis trägt keine. Sein Verlauf beginnt beim letzten Zeitpunkt, an dem der Check eigene Objekte trug: das späteste `gone_at` seiner Objekte oder, nach deren Löschung, die letzte Objekt-Zeile im Log. Frühere Zeiten ohne Objekte fallen dabei weg (keine Anlagezeit je Objekt, keine Migration). `max_length` nur am Verlauf (`check_id` 255 wie `ServerId`, `key` `KEY_MAX`); die Liste `/objects` hat keine Grenzen, die der Fund nannte.

@@ -237,6 +237,29 @@ def _values(check: MonitorCheck, items: dict[str, dict]) -> str | None:
         for key, item in items.items()
         if item["metrics"] or item["attributes"]
     }
+    return _encode(check, values)
+
+
+def _probe_metrics(check: MonitorCheck, state: MonitorState) -> list[dict]:
+    """The metrics of a probe check's fallback object (R-1932): the values of its last
+    run that the check shows, read like the metrics of an item; a flag as true or false."""
+    if check.check_type != "probe" or not state.details:
+        return []
+    try:
+        details = json.loads(state.details)
+    except (json.JSONDecodeError, TypeError):
+        return []
+    raw = details.get("values") if isinstance(details, dict) else None
+    if not isinstance(raw, dict):
+        return []
+    entries = [
+        {"key": key, "value": str(value).lower() if isinstance(value, bool) else value}
+        for key, value in raw.items()
+    ]
+    return _metrics(entries)
+
+
+def _encode(check: MonitorCheck, values: dict[str, dict]) -> str | None:
     if not values:
         return None
     text = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
@@ -353,6 +376,10 @@ def apply_objects(
             db.delete(row)
     else:
         _apply_fallback(db, check, state, fallbacks, unrated)
+        metrics = [] if unrated else _probe_metrics(check, state)
+        if metrics:
+            key = object_key(check.server_id, FALLBACK_KIND, check.id)
+            state.object_values = _encode(check, {key: {"metrics": metrics, "attributes": []}})
 
 
 def _apply_item(

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import and_, case
+from sqlalchemy import and_, case, func
 from sqlalchemy.orm import Session
 
 from ah_common.pagination import paginate
@@ -37,7 +37,7 @@ from app.models import (
     MonitorStatusChange,
     loads_readable,
 )
-from app.objects import FALLBACK_KIND, NOT_COLLECTED, SEVERITY
+from app.objects import FALLBACK_KIND, KEY_MAX, NOT_COLLECTED, SEVERITY
 from app.schemas import MonitorObjectOut, ObjectHistoryOut
 
 router = APIRouter()
@@ -256,28 +256,51 @@ def list_objects(
     dependencies=[Depends(require_internal)],
 )
 def object_history(
-    check_id: str = Query(...),
-    key: str = Query(...),
+    check_id: str = Query(..., max_length=255),
+    key: str = Query(..., max_length=KEY_MAX),
     days: int = Query(30, ge=1, le=90),
     db: Session = Depends(get_db),
 ):
     """The status changes of one object of a check in the last `days` days, newest first,
-    at most 500; none for an object the check does not know."""
+    at most 500; none for an object the check does not know. The object of a check without
+    objects of its own has the check's changes since the check last had objects."""
     log = MonitorStatusChange
-    query = (
-        db.query(log)
-        .filter(log.check_id == check_id, log.at >= utcnow_naive() - timedelta(days=days))
-        .order_by(log.at.desc(), log.id.desc())
-    )
+    start = utcnow_naive() - timedelta(days=days)
     state = db.get(MonitorObjectState, (check_id, key))
     if state is None or state.kind != FALLBACK_KIND:
-        rows = query.filter(log.object_key == key).limit(HISTORY_MAX).all()
+        rows = (
+            db.query(log)
+            .filter(log.check_id == check_id, log.at >= start, log.object_key == key)
+            .order_by(log.at.desc(), log.id.desc())
+            .limit(HISTORY_MAX)
+            .all()
+        )
     else:
         # The object of a check without objects of its own writes no rows: its changes are
         # the check's (app.objects._apply_fallback), and those taken over from the alert log
-        # repeat one change once per notified rule, as in the server's events.
+        # repeat one change once per notified rule, as in the server's events. A change of
+        # the check from while it had objects was theirs: the last time it had any is when
+        # they went, or a change of one of them (a gone row is deleted after 30 days).
+        objects = MonitorObjectState
+        went = (
+            db.query(func.max(objects.gone_at))
+            .filter(objects.check_id == check_id, objects.kind != FALLBACK_KIND)
+            .scalar()
+        )
+        changed = (
+            db.query(func.max(log.at))
+            .filter(log.check_id == check_id, log.object_key.isnot(None), log.at >= start)
+            .scalar()
+        )
+        start = max([start, *(at for at in (went, changed) if at is not None)])
         last_seen: dict[tuple, datetime] = {}
-        checks = query.filter(log.object_key.is_(None)).limit(HISTORY_MAX * 5).all()
+        checks = (
+            db.query(log)
+            .filter(log.check_id == check_id, log.at >= start, log.object_key.is_(None))
+            .order_by(log.at.desc(), log.id.desc())
+            .limit(HISTORY_MAX * 5)
+            .all()
+        )
         rows = [row for row in checks if not repeated_alert_row(row, last_seen)][:HISTORY_MAX]
     return [
         {"at": iso_utc(row.at), "oldStatus": row.old_status, "newStatus": row.new_status}

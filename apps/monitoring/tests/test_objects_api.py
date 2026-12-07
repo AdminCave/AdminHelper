@@ -846,7 +846,7 @@ def test_the_history_of_the_object_of_a_check_without_objects_is_the_checks(hist
         at = now - timedelta(days=1, minutes=2)
         _change(db, "c1", None, at, "ok", "warning", origin="alert_log")
         # Not the check's own: an object of the check, another check, past the days.
-        _change(db, "c1", SDA, now - timedelta(hours=2))
+        _change(db, "c1", SDA, now - timedelta(days=3))
         _change(db, "c2", None, now - timedelta(hours=2))
         _change(db, "c1", None, now - timedelta(days=31), "ok", "critical")
         db.commit()
@@ -862,6 +862,35 @@ def test_the_history_of_the_object_of_a_check_without_objects_is_the_checks(hist
     ]
     # Paired: the same key of a check without that object reads the rows under the key.
     assert _history(client, check_id="c2", key=object_key("srv-1", FALLBACK_KIND, "c2")) == []
+
+
+def test_the_history_of_the_object_of_a_check_starts_when_its_objects_went(history):
+    # R-1896: a change of the check from while it had objects of its own was theirs.
+    client, factory = history
+    now = utcnow_naive()
+    with factory() as db:
+        _object(db, "c1", "c1", "critical", kind=FALLBACK_KIND)
+        _object(db, "c1", "sda", gone_at=now - timedelta(days=2))
+        _change(db, "c1", None, now - timedelta(days=1), "ok", "critical")
+        _change(db, "c1", None, now - timedelta(days=3), "ok", "warning")
+        db.commit()
+    key = object_key("srv-1", FALLBACK_KIND, "c1")
+    assert _history(client, key=key) == [
+        {"at": iso_utc(now - timedelta(days=1)), "oldStatus": "ok", "newStatus": "critical"},
+    ]
+
+    # A gone row is deleted after 30 days: then the last change of one of the objects.
+    with factory() as db:
+        db.query(MonitorObjectState).filter_by(kind="disk").delete()
+        _change(db, "c1", SDA, now - timedelta(days=2))
+        db.commit()
+    assert [e["newStatus"] for e in _history(client, key=key)] == ["critical"]
+
+    # Paired: without either, the check's changes of the days are the object's.
+    with factory() as db:
+        db.query(MonitorStatusChange).filter(MonitorStatusChange.object_key.isnot(None)).delete()
+        db.commit()
+    assert [e["newStatus"] for e in _history(client, key=key)] == ["critical", "warning"]
 
 
 def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
@@ -886,8 +915,10 @@ def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
         {"check_id": "c1", "key": SDA, "days": "x"},
         {"check_id": "c1"},
         {"key": SDA},
+        {"check_id": "c" * 256, "key": SDA},
+        {"check_id": "c1", "key": "k" * 201},
     ],
-    ids=["days-0", "days-over", "days-not-int", "no-key", "no-check"],
+    ids=["days-0", "days-over", "days-not-int", "no-key", "no-check", "check-long", "key-long"],
 )
 def test_bad_history_queries_are_refused(history, params):
     client, _ = history
