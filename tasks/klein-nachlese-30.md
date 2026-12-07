@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-30 — Nachlese arch-monitoring-neu-p2/-p2b (R-1906, R-1893, R-1895) — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-30 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-30 · Review: pro Task
 Spec: docs/features/klein-nachlese-30.md (Roadmap R-1906, R-1893, R-1895)
 Heavy: none — Kommentare, Tests, Doku und UI-Zustandslogik ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -49,6 +49,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Spec nennt `cond_check_id` (Spalte, Downgrade entfernt sie mit den übrigen) und `condition {checkId, objectKey, field, value}`; der Satz zur nicht bewerteten Kennzahl wird DE+EN auf den Fall `free` bei `mount` (trägt `warn`, `below`, ohne Status) berichtigt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Task-Review: am Ende
+
+### T6 — Doku: Downgrade-Folgen in der Spec, Changelog-Fragment (R-1906, R-1893)  [ ]
+Komponente: scripts · Dateien: docs/features/arch-monitoring-neu-p2b.md, changelog.d/klein-nachlese-30.md
+Änderung: Aus der Abschlussprüfung: die Spec sagt bei Datenmodell und Risiken, dass der Downgrade die Ausnahmen löscht, die die Fassung davor falsch läse (Verweis auf die Entwickler-Doku); `changelog.d/klein-nachlese-30.md` nennt die drei sichtbaren UI-Fixes.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: changelog.d/klein-nachlese-30.md
 Task-Review: am Ende
 
 ## Entscheidungen
