@@ -533,6 +533,37 @@ def test_new_check_first_critical_stays_damped():
     assert "(failure 1/2)" in state.message
 
 
+def test_the_same_run_moves_neither_count_past_one():
+    # R-1931: a probe's run rated again counts once, for the failure and the recovery.
+    from app.check_engine import apply_result
+    from app.models import MonitorCheck, MonitorState
+
+    check = MonitorCheck(
+        id="c1",
+        name="c1",
+        check_type="probe",
+        config="{}",
+        consecutive_fails=3,
+        consecutive_oks=2,
+    )
+    state = MonitorState(check_id="c1", status="ok", fail_count=0, ok_count=4)
+    db = _DummyDb()
+    for _ in range(3):
+        apply_result(db, check, state, "critical", "down", {"_same_run": True}, utcnow_naive())
+        assert (state.status, state.fail_count) == ("ok", 1)
+    # A new run counts again; the marker never reaches the stored details.
+    apply_result(db, check, state, "critical", "down", {}, utcnow_naive())
+    assert state.fail_count == 2
+    assert "_same_run" not in (state.details or "")
+
+    state.status, state.notified_status, state.fail_count = "critical", "critical", 3
+    for _ in range(3):
+        apply_result(db, check, state, "ok", "up", {"_same_run": True}, utcnow_naive())
+        assert (state.status, state.ok_count) == ("critical", 1)
+    apply_result(db, check, state, "ok", "up", {}, utcnow_naive())
+    assert state.status == "ok"
+
+
 @pytest.mark.parametrize("row", [True, False], ids=["update", "create"])
 @pytest.mark.parametrize(
     ("message", "consecutive_fails", "stored"),

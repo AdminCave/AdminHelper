@@ -262,6 +262,7 @@ def apply_result(
     # app.objects imports the damping from here.
     from app.objects import apply_objects
 
+    same_run = isinstance(details, dict) and details.pop("_same_run", False) is True
     unrated = result_status == NOT_COLLECTED
     if unrated:
         result_status = "ok"
@@ -269,7 +270,7 @@ def apply_result(
     details = storable(details)
     old_status = state.status if state else "pending"
     eff_status, message, new_fail_count, new_ok_count = _damp(
-        check, state, old_status, result_status, message, hold=not quiet
+        check, state, old_status, result_status, message, hold=not quiet, same_run=same_run
     )
     state = _write_state(
         db,
@@ -318,13 +319,19 @@ def _damp(
     message: str,
     *,
     hold: bool = True,
+    same_run: bool = False,
 ) -> tuple[str, str, int, int]:
     """(effective status, message with its damping suffix, fail count, ok count); without
-    `hold` no recovery is held."""
+    `hold` no recovery is held. `same_run`: the result rates a measurement already counted
+    (a probe's run sent again, R-1931), so neither count moves past one."""
     notified_status = state.notified_status if state else None
     prev_fail_count = state.fail_count if state else 0
+    prev_ok_count = state.ok_count if state else 0
     new_fail_count = next_fail_count(result_status, prev_fail_count)
-    new_ok_count = next_ok_count(result_status, state.ok_count if state else 0)
+    new_ok_count = next_ok_count(result_status, prev_ok_count)
+    if same_run:
+        new_fail_count = min(new_fail_count, max(prev_fail_count, 1))
+        new_ok_count = min(new_ok_count, max(prev_ok_count, 1))
 
     # Effective status, taking consecutive_fails into account.
     eff_status = effective_status(

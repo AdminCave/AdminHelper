@@ -14,8 +14,10 @@ Beweis: main@f15d9dea0 apps/monitoring/app/routers/findings.py:160-163 · Dedup-
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_findings_api.py
 Doku: keine (internes Verhalten im Fehlerfall); changelog.d/kern-monitoring-61.md → T7
 
-### T2 — Probe-Dämpfung zählt Messungen, nicht Bewertungen (R-1931)  [ ]
+### T2 — Probe-Dämpfung zählt Messungen, nicht Bewertungen (R-1931)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/tests/test_probe_checker.py, apps/monitoring/tests/test_check_engine.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @9f39b7495 2026-12-07T13:31:49+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T2.verdict.json)
 Änderung: Eine Neubewertung eines Probe-Checks mit unverändertem `measured_ts` erhöht `fail_count` nicht und hält den vorigen effektiven Status; erst ein neuer Messwert zählt. Test zuerst rot: drei Bewertungen derselben Messung bleiben gedämpft, drei neue Messungen schlagen durch.
 Beweis: main@f15d9dea0 apps/monitoring/app/check_engine.py:91-105 (next_fail_count), apps/monitoring/app/checkers/probe.py:128-140 (measured_ts) · Dedup-Key: BUG:monitoring:check_engine.py:damp-same-measurement
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py tests/test_check_engine.py
@@ -55,3 +57,4 @@ Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-monitoring-61.md
 Task-Review: am Ende
 
 ## Entscheidungen
+- T2: Der Probe-Checker markiert eine Neubewertung desselben Laufs (`ts` gleich, nicht veraltet) mit `_same_run` in den Details; `apply_result` nimmt die Markierung vor dem Speichern heraus (keine neue Spalte, die Details reichen). Ein veralteter Lauf zählt weiter je Bericht, sonst würde er nie unknown. Der Zähler der Erholung (`ok_count`, consecutive_oks) zählt aus demselben Grund je Messung.
