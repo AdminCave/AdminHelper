@@ -426,7 +426,9 @@ def test_check_all_after_a_stale_request_starts_afresh(client_db, monkeypatch):
     assert body["scanRequestedAt"] == iso_utc(later)
 
 
-def test_check_all_holds_no_transaction_while_the_checks_run(client_db, monkeypatch):
+def test_check_all_holds_no_transaction_while_the_checks_run(client_db, db_engine, monkeypatch):
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("pg_stat_activity is Postgres only")
     client, factory = client_db
     open_transactions = []
 

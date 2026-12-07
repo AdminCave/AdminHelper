@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # reg-2026-12-07-monitoring-pytest — Task-Ledger
-Status: aktiv · Branch: feature/reg-2026-12-07-monitoring-pytest · Review: am Ende
+Status: bereit · Branch: feature/reg-2026-12-07-monitoring-pytest · Review: am Ende
 Spec: Roadmap R-1933
 Heavy: linux-full — Beweis ist der Lauf `heavy.sh --step "monitoring pytest"` über main nach dem Merge (Kevin 2026-12-07)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -18,8 +18,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Tasks
 
-### T1 — R-1933: test_check_all_holds_no_transaction_while_the_checks_run nur auf Postgres  [ ]
+### T1 — R-1933: test_check_all_holds_no_transaction_while_the_checks_run nur auf Postgres  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_findings_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @ed19cc79b 2026-12-07T13:03:02+01:00
+Review: am Ende (Branch-Review)
 Änderung: Der Test nimmt `db_engine` und skippt, wenn dessen Dialekt nicht `postgresql` ist (Grund im Skip-Text).
 Beweis: Sammellauf 2026-12-07-0130, Schritt monitoring pytest (ohne Postgres, SQLite-Fallback): der Test fragt
 `pg_stat_activity` ab, rot seit 1cc22dcca (kern-monitoring-59 T3, R-1920). Gegenprobe: lokal ohne `AH_TEST_DB` rot vorher, Skip nachher; mit Postgres grün vorher und nachher.
