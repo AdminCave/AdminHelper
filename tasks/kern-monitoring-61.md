@@ -5,8 +5,10 @@ Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kei
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — check-all sperrt erst nach erfolgreicher Arbeit (R-1929)  [ ]
+### T1 — check-all sperrt erst nach erfolgreicher Arbeit (R-1929)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/findings.py, apps/monitoring/tests/test_findings_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @02f57d382 2026-12-07T13:29:24+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T1.verdict.json)
 Änderung: `_check_all_at[server_id]` erst setzen, wenn Scan-Anfrage und Commit gelungen sind; ein scheiternder Commit lässt den nächsten Druck wieder wirken. Test zuerst rot: Commit scheitert, zweiter Druck läuft.
 Beweis: main@f15d9dea0 apps/monitoring/app/routers/findings.py:160-163 · Dedup-Key: BUG:monitoring:findings.py:_check_all_at
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_findings_api.py
