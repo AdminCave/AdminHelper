@@ -18,8 +18,10 @@ Review: approve (.ah-out/review/klein-nachlese-30/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api.py tests/test_smart_checker.py tests/test_alerter.py
 Doku: keine (Kommentare und Tests)
 
-### T2 — Desktop-UI: Modell, Store, Test (R-1906, R-1893)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts
+### T2 — Desktop-UI: Modell, Store, Test (R-1906, R-1893)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a9754fe5e 2026-12-07T11:50:42+01:00
+Review: approve (.ah-out/review/klein-nachlese-30/T2.verdict.json)
 Änderung: `ruleKey` nimmt `||` wie der Server (Test mit Schlüssel `''`); `load()` ohne Session lässt `loading` nicht stehen; die Datumserwartung in `monitorObjects.test.ts:460` hängt nicht an der lokalen Zeitzone.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores
 Doku: keine (interne UI-Logik)

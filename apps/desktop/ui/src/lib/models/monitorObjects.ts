@@ -433,4 +433,4 @@ export function ruleText(t: TranslateFn, r: MonitorCheckRule): string {
 }
 
 /** The name of a rule in the overrides and in an exception (ruleKey). */
-export const ruleKey = (r: MonitorCheckRule): string => r.key ?? `${r.field}.${r.level}`;
+export const ruleKey = (r: MonitorCheckRule): string => r.key || `${r.field}.${r.level}`;
