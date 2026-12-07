@@ -14,8 +14,10 @@ the switch of the system (module and template sync), the skip is the admin's."""
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timedelta
+from decimal import Decimal
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
@@ -216,11 +218,35 @@ def value_text(value: object) -> str | None:
     if isinstance(value, int):
         return str(value)
     if isinstance(value, float):
-        # From 1e21 on String() writes an exponent, as repr does.
-        if value.is_integer() and abs(value) < 1e21:
-            return str(int(value))
-        return repr(value)
+        return _js_number(value)
     return None
+
+
+def _js_number(value: float) -> str:
+    """A float as Number.prototype.toString writes it (ECMA-262, Number::toString): the
+    shortest digits that read back as the value, as repr has them, a point for an exponent
+    from -6 to 20, else ``d.ddde±x``. repr writes 1e-05 where JavaScript writes 0.00001."""
+    if math.isnan(value):
+        return "NaN"
+    if math.isinf(value):
+        return "Infinity" if value > 0 else "-Infinity"
+    if value == 0:
+        return "0"
+    sign = "-" if value < 0 else ""
+    exact = Decimal(repr(abs(value))).normalize().as_tuple()
+    digits = "".join(map(str, exact.digits))
+    # n: where the point stands after the digits (value = 0.digits * 10**n).
+    n = len(digits) + int(exact.exponent)
+    k = len(digits)
+    if k <= n <= 21:
+        return sign + digits + "0" * (n - k)
+    if 0 < n <= 21:
+        return sign + digits[:n] + "." + digits[n:]
+    if -6 < n <= 0:
+        return sign + "0." + "0" * -n + digits
+    e = n - 1
+    tail = "." + digits[1:] if k > 1 else ""
+    return f"{sign}{digits[0]}{tail}e{'+' if e >= 0 else '-'}{abs(e)}"
 
 
 def condition_met(

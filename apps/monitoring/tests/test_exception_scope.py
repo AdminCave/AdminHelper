@@ -371,6 +371,23 @@ class TestMaintenanceShaped:
         (2.5, "2.5"),
         (0.1, "0.1"),
         (1e21, "1e+21"),
+        # R-1907: String() in node 22 gives these; repr writes 1e-05, 1.5e-07, 1e+20.
+        (1e-5, "0.00001"),
+        (1.5e-7, "1.5e-7"),
+        (1e-6, "0.000001"),
+        (1e-7, "1e-7"),
+        (0.000123, "0.000123"),
+        (123.456, "123.456"),
+        (-2.5e-8, "-2.5e-8"),
+        (-0.001, "-0.001"),
+        (1.5e22, "1.5e+22"),
+        (1e20, "100000000000000000000"),
+        (123456789012345680000.0, "123456789012345680000"),
+        (100.0, "100"),
+        (5e-324, "5e-324"),
+        (1.7976931348623157e308, "1.7976931348623157e+308"),
+        (float("inf"), "Infinity"),
+        (float("nan"), "NaN"),
         (None, None),
         ([1], None),
         ({"a": 1}, None),
@@ -798,6 +815,32 @@ def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
             ("c1", "k1"): Observed("srv-1", "warning", {"state": "running", "load": "2"}),
             ("c2", "k2"): Observed("srv-2", "ok", {}),
         }
+    finally:
+        db.close()
+
+
+def test_a_condition_on_a_small_value_holds_as_the_desktop_wrote_it(db_engine):
+    # R-1907: the desktop takes the value it shows with String(): 0.00001, not 1e-05.
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        db.flush()
+        _object(db, "c1", "k1", "warning")
+        metrics = [{"key": "rate", "value": 1e-5}, {"key": "tiny", "value": 1.5e-7}]
+        db.add(
+            MonitorState(
+                check_id="c1",
+                status="warning",
+                last_check=NOW,
+                object_values=json.dumps({"k1": {"metrics": metrics, "attributes": []}}),
+            )
+        )
+        db.commit()
+        rate = exc("e1", server_id="srv-1", **when("c1", "k1", "rate", "0.00001"))
+        tiny = exc("e2", server_id="srv-1", **when("c1", "k1", "tiny", "1.5e-7"))
+        observed = load_observed(db, [rate, tiny], NOW)
+        assert condition_met(rate, observed) is True
+        assert condition_met(tiny, observed) is True
     finally:
         db.close()
 

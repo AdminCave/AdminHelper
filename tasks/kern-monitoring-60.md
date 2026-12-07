@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/kern-monitoring-60/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py
 Doku: → T7
 
-### T3 — value_text schreibt Zahlen wie JavaScript (R-1907)  [ ]
+### T3 — value_text schreibt Zahlen wie JavaScript (R-1907)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_exception_scope.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @8ff98c4ed 2026-12-07T14:25:14+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T3.verdict.json)
 Änderung: Floats nach den Regeln von `Number.prototype.toString` (kürzeste Ziffern wie `repr`, Dezimalschreibweise für Exponenten von -6 bis 20, sonst `1.5e-7`/`1e+21`). Test: Tabelle mit 1e-5, 1.5e-7, 1e-6, 0.000123, 123.456, -2.5e-8, 1e21, 1.5e22, 1e20, ganze Zahlen; dazu eine Bedingung auf einen Wert 1e-5, die greift.
 Beweis: apps/monitoring/app/exception_scope.py:222 `repr(value)`; python repr(1e-05)='1e-05', node String(1e-5)='0.00001' (feature/arch-monitoring-neu-p2b@54550602c) · Dedup-Key: BUG:monitoring:exception_scope.py:value_text
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py
