@@ -1,5 +1,5 @@
 # kern-monitoring-60 — Ausnahmen: Kosten, Wertvergleich, Prüfgrund, Schublade — Task-Ledger
-Status: erledigt · Branch: feature/kern-monitoring-60 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-60 · Review: pro Task
 Spec: docs/features/kern-monitoring-60.md (Roadmap R-1897, R-1898, R-1899, R-1907, R-1908, R-1909, R-1910)
 Heavy: none — Monitoring-Logik, Schema und Desktop-UI; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,9 +74,16 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien selbst
 Task-Review: am Ende
 
+### T9 — oasdiff: condition_gone als angenommene Antwort-Erweiterung (R-1908)  [ ]
+Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html
+Änderung: die vier oasdiff-Befunde (neuer Enum-Wert condition_gone in reviewReason der Antworten unter /exceptions) je als eigene Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und der Satz in cicd.html DE+EN ziehen nach (Kevin 2026-12-07; PR-CI #760 rot im Check oasdiff).
+Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
+Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
+
 ## Entscheidungen
 - Keine Obergrenze der Ausnahmen je Check: lineare Kosten reichen, jede Ausnahme braucht einen eigenen Request (R-1897).
 - `CONFIG_ENTRY_MAX` = 4096 (Linux PATH_MAX), damit kein gültiger Mount-Pfad abgelehnt wird (R-1899, Kevin 2026-12-07: 422).
 - R-1909 nur im Desktop: `object.exception` bleibt, was das Objekt herausnimmt; die Regel-Ausnahmen kennt die Schublade schon.
 - T6 überlappt feature/kern-monitoring-61 und feature/web-domain-proxy (agent.py); beide stehen vor dem Merge, T6 baut danach.
 - T4: `condition_gone` geht vor `no_object`, `migrated` und `permanent_old`: es erklärt, warum die Ausnahme für immer ruht; eine Bestätigung stellt ihn wie die übrigen 90 Tage zurück. Ein Check, der nicht läuft, oder ein zu alter Wert zählen nicht als weg (das ruht nur auf Zeit).
+- Kevin 2026-12-07: die vier oasdiff-Befunde zu condition_gone werden einzeln in scripts/dev/oasdiff-err-ignore.txt angenommen (Harness-Pfad, wie R-1792).
