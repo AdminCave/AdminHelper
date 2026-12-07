@@ -30,8 +30,10 @@ Beweis: apps/monitoring/app/exception_scope.py:222 `repr(value)`; python repr(1e
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py
 Doku: → T7
 
-### T4 — Prüfgrund condition_gone im Server (R-1908)  [ ]
+### T4 — Prüfgrund condition_gone im Server (R-1908)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @285604380 2026-12-07T14:29:32+01:00
+Review: approve (.ah-out/review/kern-monitoring-60/T4.verdict.json)
 Änderung: Eine Ausnahme mit Bedingung, deren Bedingungs-Check fehlt oder deren Bedingungs-Objekt nicht mehr da ist (keine Zeile ohne `gone_at`), bekommt `reviewReason` `condition_gone`; Bestätigen stellt sie wie die übrigen Gründe für 90 Tage zurück. Eine Abfrage für alle Ausnahmen der Liste. Tests: Objekt weg, Check gelöscht, Objekt nur veraltet (kein Grund), bestätigt.
 Beweis: apps/monitoring/app/exception_scope.py:521 review_reason ohne Bedingungs-Fall (feature/arch-monitoring-neu-p2b@54550602c) · Dedup-Key: BUG:monitoring:exception_scope.py:review_reason
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_openapi_snapshot.py
@@ -64,3 +66,4 @@ Task-Review: am Ende
 - `CONFIG_ENTRY_MAX` = 4096 (Linux PATH_MAX), damit kein gültiger Mount-Pfad abgelehnt wird (R-1899, Kevin 2026-12-07: 422).
 - R-1909 nur im Desktop: `object.exception` bleibt, was das Objekt herausnimmt; die Regel-Ausnahmen kennt die Schublade schon.
 - T6 überlappt feature/kern-monitoring-61 und feature/web-domain-proxy (agent.py); beide stehen vor dem Merge, T6 baut danach.
+- T4: `condition_gone` geht vor `no_object`, `migrated` und `permanent_old`: es erklärt, warum die Ausnahme für immer ruht; eine Bestätigung stellt ihn wie die übrigen 90 Tage zurück. Ein Check, der nicht läuft, oder ein zu alter Wert zählen nicht als weg (das ruht nur auf Zeit).

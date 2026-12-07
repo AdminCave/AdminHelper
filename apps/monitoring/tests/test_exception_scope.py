@@ -23,6 +23,7 @@ from app.exception_scope import (
     check_runs,
     composed_config,
     condition_met,
+    conditions_gone,
     count_affected,
     covers,
     exception_state,
@@ -1181,3 +1182,37 @@ class TestReviewReason:
     )
     def test_reason(self, row, state, affected, reason):
         assert review_reason(row, state, affected, NOW) == reason
+
+    def test_a_condition_on_a_gone_object_comes_first(self):
+        # R-1908: such an exception rests for good; a review settles it like the rest.
+        row = exc(created_at=self.OLD, origin="migration")
+        assert review_reason(row, "resting", 0, NOW, condition_gone=True) == "condition_gone"
+        row.reviewed_at = NOW - timedelta(days=89)
+        assert review_reason(row, "resting", 0, NOW, condition_gone=True) is None
+        assert review_reason(row, "ended", 0, NOW, condition_gone=True) is None
+
+
+def test_conditions_gone_names_a_condition_whose_object_or_check_is_gone(db_engine):
+    # R-1908: gone is an object marked gone, one never seen, or one of a deleted check;
+    # a check that does not run or a value too old rests it only for a while.
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        _check(db, "off", enabled=False)
+        db.flush()
+        _object(db, "c1", "here")
+        _object(db, "c1", "left", gone_at=NOW)
+        _object(db, "off", "k1")
+        db.commit()
+        rows = [
+            exc("present", **when("c1", "here", "status", "ok")),
+            exc("gone", **when("c1", "left", "status", "ok")),
+            exc("never", **when("c1", "missing", "status", "ok")),
+            exc("no_check", **when("deleted", "here", "status", "ok")),
+            exc("not_running", **when("off", "k1", "status", "ok")),
+            exc("plain"),
+        ]
+        assert conditions_gone(db, rows) == {"gone", "never", "no_check"}
+        assert conditions_gone(db, [exc("plain")]) == set()
+    finally:
+        db.close()

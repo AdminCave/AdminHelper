@@ -1735,6 +1735,7 @@
             "anyOf": [
               {
                 "enum": [
+                  "condition_gone",
                   "migrated",
                   "permanent_old",
                   "no_object"

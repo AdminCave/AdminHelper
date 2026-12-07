@@ -544,10 +544,40 @@ def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str,
 REVIEW_AFTER = timedelta(days=90)
 
 
+def conditions_gone(db: Session, exceptions: Iterable[MonitorException]) -> set[str]:
+    """The ids of ``exceptions`` whose condition reads an object that is no longer there:
+    its check was deleted, or the object is gone. Such an exception rests for good
+    (condition_no_data), so the list puts it up for review (review_reason). A check that
+    does not run or a value that is too old rests it only for a while: not gone."""
+    wanted = {
+        e.id: (e.cond_check_id, e.cond_object_key)
+        for e in exceptions
+        if e.cond_check_id is not None and e.cond_object_key is not None
+    }
+    if not wanted:
+        return set()
+    present = {
+        (check_id, key)
+        for check_id, key in db.query(MonitorObjectState.check_id, MonitorObjectState.object_key)
+        .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
+        .filter(
+            MonitorObjectState.check_id.in_({check_id for check_id, _ in wanted.values()}),
+            MonitorObjectState.object_key.in_({key for _, key in wanted.values()}),
+            MonitorObjectState.gone_at.is_(None),
+        )
+    }
+    return {eid for eid, pair in wanted.items() if pair not in present}
+
+
 def review_reason(
-    exc: MonitorException, state: str, affected: int, now_utc: datetime
+    exc: MonitorException,
+    state: str,
+    affected: int,
+    now_utc: datetime,
+    condition_gone: bool = False,
 ) -> str | None:
-    """Why the list of hidden things puts the exception up for review: no_object when it
+    """Why the list of hidden things puts the exception up for review: condition_gone when
+    the object its condition reads is no longer there (conditions_gone), no_object when it
     takes in no present object, migrated when it was taken over and nobody has reviewed
     it, permanent_old when it stands permanently and was made or last reviewed
     REVIEW_AFTER ago or longer. None for an ended one and within REVIEW_AFTER of a
@@ -556,6 +586,8 @@ def review_reason(
         return None
     if exc.reviewed_at is not None and now_utc - exc.reviewed_at < REVIEW_AFTER:
         return None
+    if condition_gone:
+        return "condition_gone"
     if affected == 0:
         return "no_object"
     if exc.origin == "migration" and exc.reviewed_at is None:

@@ -873,7 +873,7 @@ class ExceptionOut(BaseModel):
     state: Literal["active", "resting", "ended"]
     stateReason: str | None
     affected: int
-    reviewReason: Literal["migrated", "permanent_old", "no_object"] | None
+    reviewReason: Literal["condition_gone", "migrated", "permanent_old", "no_object"] | None
 
 
 class AgentKeyOut(BaseModel):
