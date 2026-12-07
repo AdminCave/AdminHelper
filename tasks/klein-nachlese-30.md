@@ -34,8 +34,10 @@ Review: approve (.ah-out/review/klein-nachlese-30/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts
 Doku: keine (interne UI-Logik)
 
-### T4 — Desktop-UI: selected, navOpen, Escape-Reihenfolge (R-1893)  [ ]
+### T4 — Desktop-UI: selected, navOpen, Escape-Reihenfolge (R-1893)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a8c72e7f3 2026-12-07T12:23:05+01:00
+Review: approve (.ah-out/review/klein-nachlese-30/T4.verdict.json)
 Änderung: `selected` wird gelöscht, wenn das Objekt verschwindet (kehrt es zurück, öffnet die Schublade nicht von selbst); `navOpen` schließt beim Verbreitern über 760 px; neuer Test für Escape (Liste vor Schublade).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
 Doku: keine (interne UI-Logik)
