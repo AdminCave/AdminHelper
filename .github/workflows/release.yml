@@ -774,7 +774,7 @@ jobs:
           docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" -e HOME=/tmp -e MINISIGN_SECRET_KEY -e GITHUB_REF_NAME \
             -v "$GITHUB_WORKSPACE:/work" -v "$GITHUB_WORKSPACE/scripts:/work/scripts:ro" \
-            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -w /work adminhelper-signing-tools \
+            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -v "$GITHUB_WORKSPACE/.git:/work/.git:ro" -w /work adminhelper-signing-tools \
             bash scripts/release/sign-windows-update-set.sh
       # The agent package repo (GPG-signed apt + rpm, plus the FreeBSD pkg repo of the
       # step before) as ONE asset the updater drops into the gateway's ./repo. Built
@@ -798,7 +798,7 @@ jobs:
           docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" -e HOME=/tmp -e REPO_GPG_PRIVATE_KEY -e GITHUB_REF_NAME \
             -v "$GITHUB_WORKSPACE:/work" -v "$GITHUB_WORKSPACE/scripts:/work/scripts:ro" \
-            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -w /work adminhelper-signing-tools \
+            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -v "$GITHUB_WORKSPACE/.git:/work/.git:ro" -w /work adminhelper-signing-tools \
             bash scripts/release/sign-agent-repo.sh
       - name: Flatten and checksum
         run: |
@@ -847,7 +847,7 @@ jobs:
           docker run --rm --pull never --network none --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" -e HOME=/tmp -e MINISIGN_SECRET_KEY \
             -v "$GITHUB_WORKSPACE:/work" -v "$GITHUB_WORKSPACE/scripts:/work/scripts:ro" \
-            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -w /work adminhelper-signing-tools \
+            -v "$GITHUB_WORKSPACE/apps:/work/apps:ro" -v "$GITHUB_WORKSPACE/.git:/work/.git:ro" -w /work adminhelper-signing-tools \
             bash scripts/release/sign-sha256sums.sh
       # files: release/* publishes whatever lies there: the draft gets exactly the files
       # SHA256SUMS lists, unchanged, plus SHA256SUMS and its signature (R-1873).
