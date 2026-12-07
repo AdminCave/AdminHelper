@@ -118,7 +118,7 @@
         </nav>
 
         <div class="sidebar-footer">
-          <span>v0.48.2</span>
+          <span>v0.48.3</span>
           <span id="year"></span>
           <span>Part of <a href="https://admincave.com">Admin Cave</a></span>
         </div>
@@ -262,7 +262,20 @@
             </div>
           </div>
 
-          <h2>Was ist neu in 0.48.2?</h2>
+          <h2>Was ist neu in 0.48.3?</h2>
+          <div class="callout callout-note" data-reveal>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
+            <div>
+              <div class="callout-title">v0.48.3 &ndash; Zertifikat einer Website hinter einem TLS-Proxy (2026-12-07)</div>
+              <p>
+                <strong>Fixed:</strong> Liefert der Webserver ein anderes Zertifikat aus als die Domain von au&szlig;en
+                (etwa HAProxy davor), meldet der Agent-Check <code>certificate</code> das Backend-Zertifikat nur noch
+                als Info, und der zentrale Check <code>outside</code> bewertet den Ablauf des &ouml;ffentlichen
+                Zertifikats. Dazu Korrekturen an der Monitoring-Schublade im Desktop. Details im
+                <a href="https://github.com/AdminCave/AdminHelper/blob/main/CHANGELOG.md">CHANGELOG</a>.
+              </p>
+            </div>
+          </div>
           <div class="callout callout-note" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
             <div>
