@@ -21,8 +21,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Tasks
 
-### T1 — R-1915: wdio-Kette und Overrides in apps/desktop/e2e  [ ]
+### T1 — R-1915: wdio-Kette und Overrides in apps/desktop/e2e  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/package.json, apps/desktop/e2e/package-lock.json, changelog.d/kern-deps-10.md
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped @dfba4ce34 2026-12-07T12:07:19+01:00
+Review: approve (.ah-out/review/kern-deps-10/T1.verdict.json)
 Änderung: `@wdio/*` und `webdriverio` auf 10.2.0 (`@wdio/junit-reporter` exakt, die übrigen `^`), `overrides`
 `glob ^14.0.7` und `minimatch ^11.0.10`; Lockfile mit `npm install --package-lock-only --ignore-scripts
 --before=2026-12-01`. `npm audit` meldet danach keine Vulnerability. Fragment unter `### Security`.
