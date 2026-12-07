@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-8 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-8 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktop-8 · Review: am Ende
 Spec: Roadmap R-1921
 Heavy: none — nur Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -17,8 +17,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 ## Tasks
 
-### T1 — R-1921: Fehlerbehebung „altes Icon nach dem Update“ (KDE-Icon-Cache)  [ ]
+### T1 — R-1921: Fehlerbehebung „altes Icon nach dem Update“ (KDE-Icon-Cache)  [x]
 Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @ffbe08da3 2026-12-07T13:04:54+01:00
+Review: am Ende (Branch-Review)
 Änderung: Neuer Abschnitt nach „Desktop-Client: Workspaces“: zeigt die Taskleiste unter KDE Plasma nach einem
 Update weiter das alte Logo, hält der Icon-Cache des Benutzers es fest; `rm ~/.cache/icon-cache.kcache`,
 `kbuildsycoca6`, ab- und wieder anmelden.

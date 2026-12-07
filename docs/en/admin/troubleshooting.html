@@ -61,6 +61,11 @@ docker compose logs server | grep 'does not come from the gateway'
 # Did the server fail to resolve the gateway (its forwarded headers are then ignored)?
 docker compose logs server | grep 'cannot resolve'</code></pre>
 
+          <h2 id="old-icon">Desktop client: old icon after an update</h2>
+          <p>If the taskbar under KDE Plasma still shows the old logo after an update, although the package installed the new icons, the user's icon cache holds the old images. Delete the cache, rebuild the Plasma database and restart the client (if the old icon stays, log out and back in once):</p>
+<pre><code>rm ~/.cache/icon-cache.kcache
+kbuildsycoca6</code></pre>
+
           <h2>Agent doesn't check in</h2>
           <div class="code-header"><span>bash</span></div>
 <pre><code>sudo adminhelper-agent run --once --log-level debug   # one run by hand, with debug output
