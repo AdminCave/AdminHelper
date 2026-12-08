@@ -1,5 +1,5 @@
 # kern-monitoring-61 — Monitoring-Nachlese: Sperre, Dämpfung, Ersatz-Objekt, Prüfer-Nits — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-61 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-61 · Review: pro Task
 Spec: docs/features/kern-monitoring-61.md (Roadmap R-1929, R-1931, R-1932, R-1896, R-1894, R-1930)
 Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,8 +75,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html DE+EN
 Task-Review: am Ende
 
-### T9 — oasdiff: Grenzen an GET /objects/history als angenommene Einschränkung (R-1894)  [ ]
+### T9 — oasdiff: Grenzen an GET /objects/history als angenommene Einschränkung (R-1894)  [x]
 Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @7678ee079 2026-12-08T11:03:47+01:00
+Review: approve (.ah-out/review/kern-monitoring-61/T9.verdict.json)
 Änderung: die zwei oasdiff-Befunde der neuen Grenzen an GET /objects/history (`check_id` maxLength 255, `key` maxLength 200, aus T3) je als eigene Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und der Satz in cicd.html DE+EN ziehen nach (Kevin 2026-12-08; PR-CI #759 rot im Check oasdiff).
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html

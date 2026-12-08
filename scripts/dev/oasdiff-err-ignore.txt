@@ -66,3 +66,5 @@
 2026-12-07 R-1908 review reason condition gone: POST /exceptions added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `201`
 2026-12-07 R-1908 review reason condition gone: PUT /exceptions/{exception_id} added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
 2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
+2026-12-08 R-1894 bounded check id: GET /objects/history for the `query` request parameter `check_id`, the maxLength was set to `255`
+2026-12-08 R-1894 bounded object key: GET /objects/history for the `query` request parameter `key`, the maxLength was set to `200`
