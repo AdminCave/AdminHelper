@@ -197,7 +197,8 @@ class EnrollRequest(BaseModel):
 class RenewRequest(BaseModel):
     csr: str  # PEM
     # Base64 of an ECDSA signature by the key of the presented certificate over
-    # issuer.RENEW_PROOF_PREFIX + the CSR's DER (R-1812). Optional for one release.
+    # issuer.RENEW_PROOF_PREFIX + the CSR's DER (R-1812). Optional in the schema, so a
+    # client without it gets the issuer's 403 like any refused renewal (R-1843).
     proof: str | None = Field(default=None, max_length=128)
 
 

@@ -246,9 +246,10 @@ class Issuer:
         current, cn, scope = self._presented(verified_cert_pem)
         csr = self._load_csr(csr_pem)
         if proof is None:
-            logger.warning("Renew without proof of possession: %s (scope=%s)", cn, scope)
-        else:
-            _check_proof(current, csr, proof)
+            # Clients before 0.48.0 send no proof (R-1812); their transition ended (R-1843).
+            logger.warning("Renew without proof of possession refused: %s (scope=%s)", cn, scope)
+            raise IssuanceError("renewal needs a proof of possession")
+        _check_proof(current, csr, proof)
 
         # Renew at the CURRENT policy for the line's audience (browser vs native, as
         # the register records it), not at the old span: sign_leaf cuts a leaf short
