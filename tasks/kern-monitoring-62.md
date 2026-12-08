@@ -1,5 +1,5 @@
 # kern-monitoring-62 — Nachlese Risikopfad agent.py — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-62 · Review: am Ende
+Status: aktiv · Branch: feature/kern-monitoring-62 · Review: am Ende
 Spec: docs/features/kern-monitoring-62.md (Roadmap R-1910)
 Heavy: none — Monitoring-Logik im Bericht-Pfad; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
