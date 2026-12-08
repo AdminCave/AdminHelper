@@ -409,6 +409,10 @@ class ProbeChecker:
                 [f"Last probe result is {int(age // 60)} min old; the agent no longer runs it"],
             )
 
+        if isinstance(prev_details, dict) and agent_number(prev_details.get("ts")) == ts:
+            # The same run rated again with the next report: the damping counts it once
+            # (R-1931). A stale run is not: that it stays old is news with every report.
+            details["_same_run"] = True
         siblings = config.get("_siblings")
         siblings = siblings if isinstance(siblings, dict) else {}
         when = config.get("when")

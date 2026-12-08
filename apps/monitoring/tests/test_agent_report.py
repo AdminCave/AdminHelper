@@ -1123,6 +1123,60 @@ def test_report_feeds_previous_details_to_docker_health(client_db):
     assert (row["category"], row["reason"], row["restart_count"]) == ("warning", "restarted", 1)
 
 
+def _rerate(factory, check_id):
+    """Rates the check again from its server's last report, as an exception's change does."""
+    from app.routers.agent import rerate_push_check
+
+    with factory() as db:
+        rated, _ = rerate_push_check(db, db.get(MonitorCheck, check_id))
+    assert rated
+
+
+def test_a_rerating_keeps_the_restart_warning_of_the_report(client_db):
+    # R-1930: rated again against the details the report was rated against, not against
+    # those the report itself left: the restart stays a warning until the next report.
+    client, factory = client_db
+    _add_docker_check(factory, consecutive_fails=1)
+    client.post("/agent/srv-1/report", json=_docker_report(0))
+    client.post("/agent/srv-1/report", json=_docker_report(1))
+
+    _rerate(factory, "chk-d")
+
+    state, details = _stored_docker(factory)
+    assert details["containers"][0]["reason"] == "restarted"
+    assert state.status == "warning"
+
+
+def test_a_rerating_does_not_count_as_a_run_of_the_damping(client_db):
+    # R-1930: two changes of an exception are no new measurements, the warning stays damped.
+    client, factory = client_db
+    _add_docker_check(factory, consecutive_fails=3)
+    client.post("/agent/srv-1/report", json=_docker_report(0))
+    client.post("/agent/srv-1/report", json=_docker_report(1))
+
+    _rerate(factory, "chk-d")
+    _rerate(factory, "chk-d")
+
+    state, _ = _stored_docker(factory)
+    assert (state.status, state.fail_count) == ("ok", 1)
+
+
+def test_a_report_drops_the_reports_too_old_to_rate_again(client_db):
+    # R-1930: a deleted server's last report does not stay in memory.
+    client, _ = client_db
+    from app.routers import agent as agent_router
+
+    agent_router._last_reports["srv-gone"] = (
+        utcnow_naive() - timedelta(minutes=16),
+        {},
+        {},
+    )
+
+    assert client.post("/agent/srv-1/report", json=_docker_report(0)).status_code == 200
+
+    assert list(agent_router._last_reports) == ["srv-1"]
+
+
 def test_report_without_docker_block_clears_stored_containers(client_db):
     # The push path keeps stored details when a result carries none (T38); the
     # docker checker sends an empty list instead, so a stale container list from an

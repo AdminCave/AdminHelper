@@ -356,6 +356,30 @@ func TestRunDueProbesStartsAProbeOnlyWithItsWholeTimeoutLeft(t *testing.T) {
 	}
 }
 
+// R-1930: a probe the plan's rerun made due counts as postponed only if its interval had passed too, so
+// the admin's rerun does not stretch the intervals of the probe phase.
+func TestRunDueProbesCountsAPostponedProbeOfARerunOnlyIfItWasDue(t *testing.T) {
+	stubRunProbe(t, okResult)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	now := time.Now()
+	fresh := probe.Result{TS: now.Add(-10 * time.Second).Unix(), Status: probe.StatusOK}
+	old := probe.Result{TS: now.Add(-time.Hour).Unix(), Status: probe.StatusOK}
+	probes := []probe.Probe{
+		{ID: "fresh", IntervalS: 3600, TimeoutS: 10},
+		{ID: "old", IntervalS: 300, TimeoutS: 10},
+	}
+	last := probe.Results{"fresh": fresh, "old": old}
+
+	if _, ran, postponed := runDueProbes(ctx, probes, last, 1, true, nil, now); ran != 0 || postponed != 1 {
+		t.Errorf("rerun: %d ran, %d postponed; want none run and only the due one counted", ran, postponed)
+	}
+	// Paired: without the rerun the same due probe counts alone too, the fresh one is not due at all.
+	if _, ran, postponed := runDueProbes(ctx, probes, last, 1, false, nil, now); ran != 0 || postponed != 1 {
+		t.Errorf("no rerun: %d ran, %d postponed; want none run and the due one counted", ran, postponed)
+	}
+}
+
 func TestRunDueProbesDropsAProbeTheRunEndedUnder(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

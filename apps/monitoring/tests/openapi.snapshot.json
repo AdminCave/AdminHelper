@@ -6746,7 +6746,7 @@
     },
     "/objects/history": {
       "get": {
-        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know.",
+        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know. The object of a check without\nobjects of its own has the check's changes since the check last had objects.",
         "operationId": "object_history_objects_history_get",
         "parameters": [
           {
@@ -6754,6 +6754,7 @@
             "name": "check_id",
             "required": true,
             "schema": {
+              "maxLength": 255,
               "title": "Check Id",
               "type": "string"
             }
@@ -6763,6 +6764,7 @@
             "name": "key",
             "required": true,
             "schema": {
+              "maxLength": 200,
               "title": "Key",
               "type": "string"
             }

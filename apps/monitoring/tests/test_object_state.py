@@ -24,7 +24,7 @@ import app.objects as objects_mod
 from app import alerter
 from app import scheduler as sched
 from app.central.limits import RunSkipped
-from app.check_engine import MAX_MESSAGE
+from app.check_engine import MAX_MESSAGE, NOT_COLLECTED
 from app.core.time import utcnow_naive
 from app.models import MonitorCheck, MonitorObjectState, MonitorState, MonitorStatusChange
 from app.objects import KEY_MAX, MAX_NAME, object_key, read_objects
@@ -41,7 +41,7 @@ def factory(db_engine):
     return sessionmaker(bind=db_engine)
 
 
-def _seed_check(factory, *, consecutive_fails=1, check_type="ping"):
+def _seed_check(factory, *, consecutive_fails=1, check_type="ping", consecutive_oks=1):
     with factory() as db:
         db.add(
             MonitorCheck(
@@ -52,7 +52,7 @@ def _seed_check(factory, *, consecutive_fails=1, check_type="ping"):
                 config="{}",
                 enabled=True,
                 consecutive_fails=consecutive_fails,
-                consecutive_oks=1,
+                consecutive_oks=consecutive_oks,
             )
         )
         db.commit()
@@ -540,6 +540,35 @@ def test_the_fallback_object_has_no_values(factory):
     assert _values(factory) is None
 
 
+def test_the_fallback_object_of_a_probe_has_the_values_of_its_run(factory):
+    # R-1932: the object view of a probe check without objects showed no metrics.
+    _seed_check(factory, check_type="probe")
+    values = {"status_code": 200, "latency": 0.25, "server": "nginx", "tls": True}
+    with factory() as db:
+        check = db.get(MonitorCheck, "c1")
+        ce.apply_result(db, check, None, "ok", "m", {"values": values, "ts": 1.0}, T0)
+        db.commit()
+
+    assert _values(factory) == {
+        FALLBACK: {
+            "metrics": [
+                {"key": "status_code", "value": 200},
+                {"key": "latency", "value": 0.25},
+                {"key": "server", "value": "nginx"},
+                {"key": "tls", "value": "true"},
+            ],
+            "attributes": [],
+        }
+    }
+    # Paired: an unrated result leaves the fallback object not collected and without values.
+    with factory() as db:
+        check = db.get(MonitorCheck, "c1")
+        state = db.query(MonitorState).filter_by(check_id="c1").one()
+        ce.apply_result(db, check, state, NOT_COLLECTED, "m", {"values": values}, T0 + MIN)
+        db.commit()
+    assert _values(factory) is None
+
+
 def test_object_values_above_the_limit_are_left_out(factory, monkeypatch, caplog):
     _seed_check(factory)
     result = _result(_with("sda", [USED], [MODEL], status="warning"))
@@ -823,6 +852,20 @@ def test_unrated_check_without_objects_is_not_collected(factory):
     _apply(factory, None, T0 + MIN, status="ok", message="up")
     fallback = _objects(factory)[FALLBACK]
     assert (fallback.status, fallback.reason) == ("ok", "")
+
+
+def test_unrated_check_in_its_recovery_hold_keeps_its_object_at_the_problem(factory):
+    # R-1930: the check stands at the reported problem until the hold ends; its object too.
+    _seed_check(factory, consecutive_oks=3)
+    _apply(factory, None, T0, status="critical", message="down")
+    with factory() as db:
+        db.query(MonitorState).filter_by(check_id="c1").one().notified_status = "critical"
+        db.commit()
+
+    _apply(factory, None, T0 + MIN, status=ce.NOT_COLLECTED, message="Sensor not supported")
+
+    assert _state(factory).status == "critical"
+    assert _objects(factory)[FALLBACK].status == "critical"
 
 
 def test_ok_fallback_is_not_written_for_a_new_message(factory):

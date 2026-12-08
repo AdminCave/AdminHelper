@@ -494,6 +494,22 @@ def test_the_same_run_sent_again_keeps_its_rating():
     assert _details(resent)["firing"] == ["duration_ms.warning"]
 
 
+def test_the_same_run_sent_again_is_marked_for_the_damping():
+    # R-1931: the damping counts measurements; a run rated again is no new one.
+    first = _run({"duration_ms": 600})
+    assert "_same_run" not in _details(first)
+    resent = _rate(_ok({"duration_ms": 600}, ts=T0), _details(first), _stamp(300), **_HYST)
+    assert _details(resent)["_same_run"] is True
+    failed = {"ts": T0 + 300, "status": "error", "error": "timeout"}
+    error = _rate(failed, _details(first), _stamp(300), **_HYST)
+    assert "_same_run" not in _details(error)
+    assert _details(_rate(failed, _details(error), _stamp(600), **_HYST))["_same_run"] is True
+    # Stale is rated anew with every report: the run is old, that it stays so is news.
+    stale = _rate(_ok({"duration_ms": 600}, ts=T0), _details(first), _stamp(901), **_HYST)
+    assert stale[0] == "unknown"
+    assert "_same_run" not in _details(stale)
+
+
 @pytest.mark.parametrize(
     ("result", "level"),
     [
@@ -896,6 +912,39 @@ def test_report_rates_each_probe_check_by_its_own_id(client_db):
     status, msg, kept = _stored(factory, "chk-b")
     assert msg.startswith("No result for this probe in the agent report")
     assert kept == details
+
+
+def test_damping_counts_measurements_not_reports(client_db):
+    # R-1931: a probe measuring hourly is rated with every report; three reports of one
+    # failed run stay damped, three failed runs get through.
+    client, factory = client_db
+    config = {
+        "sensor": "http",
+        "interval_s": 3600,
+        "target": {"kind": "port", "port_hint": 8000, "scheme": "http"},
+        "fields": ["status_code"],
+        "rules": [_rule("status_code", "ne", 200)],
+    }
+    _add_probe_check(factory, "chk-d", config)
+    with factory() as db:
+        db.get(MonitorCheck, "chk-d").consecutive_fails = 3
+        db.commit()
+
+    def report(run, sent, code):
+        body = {
+            "timestamp": _stamp(sent),
+            "probes": {"chk-d": _ok({"status_code": code}, ts=T0 + run)},
+        }
+        assert client.post("/agent/srv-1/report", json=body).status_code == 200
+        return _stored(factory, "chk-d")[:2]
+
+    assert report(0, 0, 200)[0] == "ok"
+    for sent in (300, 600, 900, 1200):
+        status, message = report(300, sent, 503)
+        assert (status, message) == ("ok", "status_code = 503 (ne 200) (failure 1/3)")
+    assert report(3900, 3900, 503) == ("ok", "status_code = 503 (ne 200) (failure 2/3)")
+    assert report(3900, 4200, 503)[1].endswith("(failure 2/3)")
+    assert report(7500, 7500, 503)[0] == "critical"
 
 
 # --- a rule an exception takes out (R-1826) ---

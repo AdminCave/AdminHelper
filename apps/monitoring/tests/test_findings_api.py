@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 
 from app import module_plan, module_sync
 from app.catalog.loader import get_catalog
@@ -405,6 +406,35 @@ def test_check_all_asks_for_a_scan_and_runs_the_central_checks(client_db, monkey
     again = client.post("/discovery/srv-1/check-all")
     assert again.json() == first.json()
     assert ran == ["http", "ping"]
+
+
+def test_check_all_that_fails_does_not_lock_the_next_press(client_db, monkeypatch):
+    # R-1929: the lock is taken only once the request went through; a press whose
+    # database work failed must not leave the button without effect for RERUN_FOR.
+    client, factory = client_db
+    monkeypatch.setattr(findings_router, "utcnow_naive", lambda: T0)
+    ran = []
+    monkeypatch.setattr(findings_router, "execute_check", ran.append)
+    with factory() as db:
+        db.add(
+            MonitorCheck(id="ping", name="ping", server_id="srv-1", check_type="ping", config="{}")
+        )
+        db.commit()
+    real = findings_router._request_scan
+
+    def failing(db, server_id):
+        raise OperationalError("UPDATE", {}, Exception("database went away"))
+
+    monkeypatch.setattr(findings_router, "_request_scan", failing)
+    with pytest.raises(OperationalError):
+        client.post("/discovery/srv-1/check-all")
+    assert ran == []
+
+    monkeypatch.setattr(findings_router, "_request_scan", real)
+    again = client.post("/discovery/srv-1/check-all")
+    assert again.status_code == 200
+    assert again.json()["scanRequestedAt"] == "2020-01-01T12:00:00Z"
+    assert ran == ["ping"]
 
 
 def test_check_all_after_a_stale_request_starts_afresh(client_db, monkeypatch):

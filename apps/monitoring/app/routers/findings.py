@@ -160,22 +160,31 @@ def check_all(server_id: str, background_tasks: BackgroundTasks, db: Session = D
     last = _check_all_at.get(server_id)
     if last is not None and timedelta(0) <= now - last < RERUN_FOR:
         return _discovery_out(server_id, db.get(MonitorDiscovery, server_id))
+    # Locked before the work, so two presses at once queue the checks once; a press that
+    # fails gives the lock back and leaves the next one free (R-1929).
     _check_all_at[server_id] = now
-    row = db.get(MonitorDiscovery, server_id)
-    if row is not None and row.scan_requested_at is not None and not rerun_due(row, now):
-        # A request older than RERUN_FOR: it starts afresh, so the agent reruns again.
-        row.scan_requested_at = None
-        db.commit()
-    row = _request_scan(db, server_id)
-    checks = (
-        db.query(MonitorCheck)
-        .filter(MonitorCheck.server_id == server_id)
-        .order_by(MonitorCheck.id)
-        .all()
-    )
-    for check in checks:
-        if check.check_type not in PUSH_ONLY_TYPES and check_runs(db, check):
-            background_tasks.add_task(execute_check, check.id)
+    try:
+        row = db.get(MonitorDiscovery, server_id)
+        if row is not None and row.scan_requested_at is not None and not rerun_due(row, now):
+            # A request older than RERUN_FOR: it starts afresh, so the agent reruns again.
+            row.scan_requested_at = None
+            db.commit()
+        row = _request_scan(db, server_id)
+        checks = (
+            db.query(MonitorCheck)
+            .filter(MonitorCheck.server_id == server_id)
+            .order_by(MonitorCheck.id)
+            .all()
+        )
+        for check in checks:
+            if check.check_type not in PUSH_ONLY_TYPES and check_runs(db, check):
+                background_tasks.add_task(execute_check, check.id)
+    except Exception:
+        if last is None:
+            _check_all_at.pop(server_id, None)
+        else:
+            _check_all_at[server_id] = last
+        raise
     out = _discovery_out(server_id, row)
     # The background runs come after the answer but before the request's session closes:
     # end its transaction now, or it holds a pool connection through every run (R-0615).

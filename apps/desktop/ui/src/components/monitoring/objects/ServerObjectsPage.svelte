@@ -385,7 +385,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/snippet}
       </Callout>
     </div>
-  {:else if !st.loaded}
+  {/if}
+  {#if !st.loaded}
     <div class="loading" aria-busy="true">
       <span class="sr-only">{$t('monitoring.objects.loading')}</span>
       <div class="loading-tiles">
@@ -394,7 +395,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Skeleton height={36} count={5} gap={6} />
     </div>
   {:else if objects.length === 0}
-    <EmptyState description={$t('monitoring.objects.empty')} />
+    {#if !st.error}<EmptyState description={$t('monitoring.objects.empty')} />{/if}
   {:else}
     {#if vitals.length > 0}
       <div class="vitals" role="group" aria-label={$t('monitoring.objects.vitals')}>
