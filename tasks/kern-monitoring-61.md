@@ -1,5 +1,5 @@
 # kern-monitoring-61 — Monitoring-Nachlese: Sperre, Dämpfung, Ersatz-Objekt, Prüfer-Nits — Task-Ledger
-Status: erledigt · Branch: feature/kern-monitoring-61 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-61 · Review: pro Task
 Spec: docs/features/kern-monitoring-61.md (Roadmap R-1929, R-1931, R-1932, R-1896, R-1894, R-1930)
 Heavy: linux-full — Monitoring-Routen und Agent (`apps/agent`, report.go); kein Install-, PKI- oder FRP-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,6 +75,12 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html DE+EN
 Task-Review: am Ende
 
+### T9 — oasdiff: Grenzen an GET /objects/history als angenommene Einschränkung (R-1894)  [ ]
+Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html
+Änderung: die zwei oasdiff-Befunde der neuen Grenzen an GET /objects/history (`check_id` maxLength 255, `key` maxLength 200, aus T3) je als eigene Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und der Satz in cicd.html DE+EN ziehen nach (Kevin 2026-12-08; PR-CI #759 rot im Check oasdiff).
+Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
+Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
+
 ## Entscheidungen
 - T2: Der Probe-Checker markiert eine Neubewertung desselben Laufs (`ts` gleich, nicht veraltet) mit `_same_run` in den Details; `apply_result` nimmt die Markierung vor dem Speichern heraus (keine neue Spalte, die Details reichen). Ein veralteter Lauf zählt weiter je Bericht, sonst würde er nie unknown. Der Zähler der Erholung (`ok_count`, consecutive_oks) zählt aus demselben Grund je Messung.
 - T3: Das Ersatz-Objekt eines Probe-Checks führt alle Werte seines letzten Laufs als Kennzahlen (Zahl und Text wie in der Karte, ein Flag als `true`/`false`), ohne Grenzen; ein nicht bewertetes Ergebnis trägt keine. Sein Verlauf beginnt beim letzten Zeitpunkt, an dem der Check eigene Objekte trug: das späteste `gone_at` seiner Objekte oder, nach deren Löschung, die letzte Objekt-Zeile im Log. Frühere Zeiten ohne Objekte fallen dabei weg (keine Anlagezeit je Objekt, keine Migration). `max_length` nur am Verlauf (`check_id` 255 wie `ServerId`, `key` `KEY_MAX`); die Liste `/objects` hat keine Grenzen, die der Fund nannte.
@@ -82,3 +88,4 @@ Task-Review: am Ende
 - T4: Die stille Quittung bei `quiet` bleibt: der Bericht ist derselbe, ein Wechsel auf ok kommt also aus der Ausnahme (R-1917, `test_a_no_rating_ends_the_problem_at_once_and_quietly`); eine schon laufende Erholung endet dabei ohne Mail wie bei einem Skip. Die Erholungsmail, wenn eine Probe `unsupported` liefert, ist gewollt (der Check steht ok) und kommt in die Doku (T7). Der Ledger-Pfad `app/checkers/dnsmasq.py` war falsch: der Docstring steht in `app/catalog/modules/dnsmasq.py`, der Test in `tests/test_catalog_dns.py`.
 - T6: Die geöffneten Gruppen gingen bei einem Reload-Fehler verloren, weil die Seite die Liste durch den Fehler ersetzte und der Store die Objekte leerte. Jetzt behält der Store bei einem Fehler desselben Servers die zuletzt geladenen Objekte (ein anderer Server startet ohnehin leer), und die Seite zeigt den Fehler über der Liste, wie die Funde („Liste nicht aktuell“). Den Fix trägt der Store, `KindGroups.svelte` bleibt unverändert. Der `isAdmin`-Reset in `ObjectDrawer.test` stand schon im `beforeEach`. `MonitorCheckRule` führt `if_absent`/`unless`/`when` wie `catalog.model.Rule`; die Web-App kennt den Typ nicht (kein `sync-from-web`).
 - Probe-Dämpfung: `denied` und `no_credential` kehren vor der Lauf-Marke zurück und zählen je Bericht; beide sind Zustände der Anmeldung, keine Messung, und wiederholen sich mit jedem Bericht (Nit der Abschlussprüfung).
+- Kevin 2026-12-08: die zwei oasdiff-Befunde der Grenzen an GET /objects/history werden einzeln in scripts/dev/oasdiff-err-ignore.txt angenommen (Harness-Pfad, wie R-1792/R-1908).
