@@ -1,5 +1,5 @@
 # kern-upgrade-2 — upgrade_path: Vorgänger-Release mit schon migrierten Ausnahmen — Task-Ledger
-Status: geplant · Branch: feature/kern-upgrade-2 · Review: am Ende
+Status: aktiv · Branch: feature/kern-upgrade-2 · Review: am Ende
 Spec: Roadmap R-1942
 Heavy: linux-full — Upgrade-Pfad über den Stack; Beweis per --step upgrade_path vor dem Merge (Fix des roten Sammellauf-Schritts)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
