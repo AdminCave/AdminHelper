@@ -17,9 +17,11 @@
 #      (server, FRP config, tunnel, monitoring checks with ignore lists and a
 #      template: upgrade_exceptions.py), back it up with the release's own
 #      scripts/backup.sh and dry-run the exception migration with the checkout's
-#      monitoring image: the monitoring database must not change
+#      monitoring image: the monitoring database must not change (a release that
+#      already has the exceptions must leave nothing to move: R-1942)
 #   3  swap in the images built from THIS checkout, restart, and assert the seeds
-#      are still readable, the ignore lists became exceptions AND a fresh agent
+#      are still readable, the ignore lists became exceptions (or, from a release
+#      that has them, kept them unchanged) AND a fresh agent
 #      report still lands; then restore the backup onto the release's images with
 #      the checkout's scripts/restore.sh: the monitoring database is the one the
 #      release had  -> UPGRADE_OK
@@ -292,7 +294,8 @@ mon_diff() { diff "$1" "$2" | head -20 | sed 's/^/    /'; sed 's/^/    /' "$2.er
 MON_S0="$E2E_WORK/mon-s0.sql"
 mon_snapshot dc_prev "$MON_S0" || { bad "no dump of the monitoring database on $PREV"; sed 's/^/    /' "$MON_S0.err"; exit 1; }
 # Two dumps without the seeds would compare equal as well: the seeds must be in it.
-mapfile -t SEEDED < <(python3 -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1])).values()))' "$MON_STATE")
+# The state also notes premigrated and the exceptions the release had: ids are the strings.
+mapfile -t SEEDED < <(python3 -c 'import json, sys; print("\n".join(v for v in json.load(open(sys.argv[1])).values() if isinstance(v, str)))' "$MON_STATE")
 unseen=0
 for id in "${SEEDED[@]}"; do grep -qF -- "$id" "$MON_S0" || unseen=$((unseen + 1)); done
 [ "${#SEEDED[@]}" -eq 9 ] && [ "$unseen" = 0 ] \

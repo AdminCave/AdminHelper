@@ -22,6 +22,12 @@ step could not be checked, and the shell counts that as a failure of its own.
 The expectations are those of app.exception_scope: a name is masked ([*], [[]), a
 service entry stays the glob it is, a VMID becomes its number, a VMID as a string stays
 in the config.
+
+A release that already has the exceptions (R-1942) writes them itself as the checks are
+seeded (origin api), and the update has nothing left to move. seed notes that in the
+state as premigrated; then the release must show those exceptions, the dry run must
+find the database migrated, and the upgrade must keep the very same exceptions. The
+migration itself is proven by the monitoring tests.
 """
 
 import json
@@ -120,6 +126,18 @@ LIST_KEYS = {
 }
 # The fields of GET /checks a migration or a restore must keep.
 KEPT = ("id", "name", "checkType", "config", "enabled", "templateId", "overriddenFields")
+# The fields of GET /exceptions an upgrade must keep on a release that already has them.
+EXCEPTION_KEPT = (
+    "id",
+    "effect",
+    "objectKind",
+    "objectPattern",
+    "unstable",
+    "origin",
+    "scopeKind",
+    "durationKind",
+    "enabled",
+)
 
 
 def say(ok, what):
@@ -150,6 +168,53 @@ def api(base, token, method, path, body=None):
 
 def list_checks(base, token, server_id):
     return api(base, token, "GET", f"/checks?server_id={server_id}&limit=1000")
+
+
+def list_exceptions(base, token, check_id):
+    return api(base, token, "GET", f"/exceptions?check_id={check_id}")
+
+
+def release_has_exceptions(base, token, check_id):
+    """Whether the release has the exception API: a release before it answers 404."""
+    try:
+        list_exceptions(base, token, check_id)
+    except SystemExit as exc:
+        if ": HTTP 404 " in str(exc):
+            return False
+        raise
+    return True
+
+
+def kept_exceptions(rows):
+    return sorted(({k: x.get(k) for k in EXCEPTION_KEPT} for x in rows), key=lambda x: x["id"])
+
+
+def exception_problems(rows, want, origin):
+    """What differs between the exceptions of one check and the role's expectation."""
+    got = {
+        (x["objectKind"], x["objectPattern"], x["unstable"])
+        for x in rows
+        if x["effect"] == "no_rating"
+    }
+    skips = [x for x in rows if x["effect"] == "skip"]
+    problems = []
+    if got != want["exceptions"]:
+        problems.append(f"no_rating {sorted(got)} != {sorted(want['exceptions'])}")
+    if len(skips) != int(want["skip"]):
+        problems.append(f"{len(skips)} skip exception(s)")
+    for x in rows:
+        scope = "check" if x["effect"] == "skip" else "object"
+        if (x["origin"], x["scopeKind"], x["durationKind"], x["enabled"]) != (
+            origin,
+            scope,
+            "permanent",
+            True,
+        ):
+            problems.append(
+                f"{x['id']}: origin {x['origin']} scope {x['scopeKind']}"
+                f" {x['durationKind']} enabled {x['enabled']}"
+            )
+    return problems
 
 
 def load(path):
@@ -195,18 +260,56 @@ def seed(base, token, server_id, state_path):
         raise SystemExit(f"the template made no agent and ping check: {by_type}")
     api(base, token, "PUT", f"/checks/{state['tpl_agent']}", {"config": TPL_AGENT_CONFIG})
     api(base, token, "PUT", f"/checks/{state['tpl_ping']}", {"enabled": False})
+    pre = release_has_exceptions(base, token, state["agent"])
+    state["premigrated"] = pre
+    print(
+        "    the release "
+        + (
+            "keeps exceptions itself: the update has nothing to move"
+            if pre
+            else "has no exceptions yet"
+        ),
+        flush=True,
+    )
     dump(state_path, state)
 
     # Read back on the release itself: an assertion after the upgrade is worth only as
-    # much as the state it starts from.
+    # much as the state it starts from. A release with exceptions shows a list composed
+    # and sorted.
     shown = {c["id"]: c for c in list_checks(base, token, server_id)}
     for role, spec in MANUAL.items():
         c = shown.get(state[role], {})
+        if pre:
+            same = _same_check({"config": spec["config"]}, c, spec["check_type"]) is None
+        else:
+            same = c.get("config") == spec["config"]
         say(
-            c.get("config") == spec["config"] and c.get("enabled") == spec.get("enabled", True),
+            same and c.get("enabled") == spec.get("enabled", True),
             f"seeded {role} ({spec['check_type']}) reads back on the release",
         )
     agent, ping = shown.get(state["tpl_agent"], {}), shown.get(state["tpl_ping"], {})
+    if pre:
+        say(
+            _same_check({"config": TPL_AGENT_CONFIG}, agent, "agent_resources") is None
+            and agent.get("overriddenFields") == [],
+            "template check with an own entry keeps it as an exception, without a mark",
+        )
+        say(
+            ping.get("enabled") is False and ping.get("overriddenFields") == [],
+            "switched-off template check is off by an exception, without a mark",
+        )
+        state["exceptions"] = {}
+        for role, want in EXPECTED.items():
+            rows = list_exceptions(base, token, state[role])
+            problems = exception_problems(rows, want, "api")
+            say(
+                not problems,
+                f"exceptions of {role} on the release"
+                + (f" ({'; '.join(problems)})" * bool(problems)),
+            )
+            state["exceptions"][role] = kept_exceptions(rows)
+        dump(state_path, state)
+        return
     say(
         agent.get("config") == TPL_AGENT_CONFIG and agent.get("overriddenFields") == ["config"],
         "template check with an own entry carries the mark config on the release",
@@ -226,6 +329,11 @@ def checks(base, token, server_id, out_path):
 def dry_run(state_path, report_path):
     state = load(state_path)
     report = load(report_path)
+    if state.get("premigrated"):
+        listed = report.get("checks")
+        say(report.get("migrated") is True, "dry run: the release is migrated already")
+        say(listed == [], f"dry run: nothing left to move ({len(listed or [])} check(s) listed)")
+        return
     say(report.get("migrated") is False, "dry run: the release is not yet migrated")
     rows = {r["check_id"]: r for r in report.get("checks", [])}
     role_of = {state[role]: role for role in EXPECTED}
@@ -279,37 +387,21 @@ def after(base, token, server_id, state_path, checks_path):
     now = {c["id"]: c for c in list_checks(base, token, server_id)}
     say(set(now) == set(before), f"every check is still there ({len(before)} -> {len(now)})")
 
+    pre = state.get("premigrated", False)
     for role, want in EXPECTED.items():
         cid = state[role]
-        rows = api(base, token, "GET", f"/exceptions?check_id={cid}")
-        got = {
-            (x["objectKind"], x["objectPattern"], x["unstable"])
-            for x in rows
-            if x["effect"] == "no_rating"
-        }
-        skips = [x for x in rows if x["effect"] == "skip"]
-        problems = []
-        if got != want["exceptions"]:
-            problems.append(f"no_rating {sorted(got)} != {sorted(want['exceptions'])}")
-        if len(skips) != int(want["skip"]):
-            problems.append(f"{len(skips)} skip exception(s)")
-        for x in rows:
-            scope = "check" if x["effect"] == "skip" else "object"
-            if (x["origin"], x["scopeKind"], x["durationKind"], x["enabled"]) != (
-                "migration",
-                scope,
-                "permanent",
-                True,
-            ):
-                problems.append(
-                    f"{x['id']}: origin {x['origin']} scope {x['scopeKind']}"
-                    f" {x['durationKind']} enabled {x['enabled']}"
-                )
+        rows = list_exceptions(base, token, cid)
+        problems = exception_problems(rows, want, "api" if pre else "migration")
         say(
             not problems,
             f"exceptions of {role} after the upgrade"
             + (f" ({'; '.join(problems)})" * bool(problems)),
         )
+        if pre:
+            say(
+                kept_exceptions(rows) == state["exceptions"][role],
+                f"exceptions of {role} are the ones the release had",
+            )
 
         b, a = before.get(cid, {}), now.get(cid, {})
         diff = _same_check(b, a, b.get("checkType"))
