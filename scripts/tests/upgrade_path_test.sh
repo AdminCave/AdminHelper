@@ -17,9 +17,11 @@
 #      (server, FRP config, tunnel, monitoring checks with ignore lists and a
 #      template: upgrade_exceptions.py), back it up with the release's own
 #      scripts/backup.sh and dry-run the exception migration with the checkout's
-#      monitoring image: the monitoring database must not change
+#      monitoring image: the monitoring database must not change (a release that
+#      already has the exceptions must leave nothing to move: R-1942)
 #   3  swap in the images built from THIS checkout, restart, and assert the seeds
-#      are still readable, the ignore lists became exceptions AND a fresh agent
+#      are still readable, the ignore lists became exceptions (or, from a release
+#      that has them, kept them unchanged) AND a fresh agent
 #      report still lands; then restore the backup onto the release's images with
 #      the checkout's scripts/restore.sh: the monitoring database is the one the
 #      release had  -> UPGRADE_OK
