@@ -1852,6 +1852,33 @@ def test_an_ended_binding_hands_the_object_to_the_next_exception_in_force(client
     assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-2")
 
 
+def test_a_binding_the_report_breaks_keeps_an_end_set_after_it_loaded(client_db, monkeypatch):
+    # A user ends the exception between the report loading it and the report ending it
+    # for good: the user's end stands with its attribution, and the report ends nothing.
+    import app.routers.agent as agent_mod
+
+    client, factory = client_db
+    _add_mounts_check(factory)
+    with factory() as db:
+        db.add(_exception(bound_metric="used", bound_value="90"))
+        db.commit()
+    loaded = agent_mod.load_rating_exceptions
+
+    def load_then_end_by_a_user(db, check_id, now):
+        rows = loaded(db, check_id, now)
+        with factory() as other:
+            row = other.get(MonitorException, "exc-1")
+            row.ended_at, row.ended_by, row.ended_by_id = utcnow_naive(), "alice", "u-1"
+            other.commit()
+        return rows
+
+    monkeypatch.setattr(agent_mod, "load_rating_exceptions", load_then_end_by_a_user)
+
+    _push_mount(client)
+
+    assert _ended(factory) == (True, "alice", "u-1", None)
+
+
 def _add_probe_check(factory) -> None:
     rules = [
         {"field": "queue", "op": "gt", "value": 10, "level": "warning"},
