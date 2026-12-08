@@ -996,6 +996,96 @@ out=$(upx "" after https://gw 7 state.json checks.json); rc=$?
 out=$(upx "" dry-run state.json report.json); rc=$?
 [ "$rc" = 0 ] && [ "$out" = "dry-run state.json report.json" ] \
   && ok "upgrade_exceptions.py: dry-run needs no token" || bad "upx dry-run: rc=$rc: $out"
+# A release that already has the exceptions (R-1942): seed notes it by the answer of
+# GET /exceptions, the dry run must find nothing left to move, and after the upgrade the
+# exceptions must be the very ones the release had. A stand-in API serves the rows.
+cat > "$WORK/upx_pre.py" <<'PYEOF'
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import upgrade_exceptions as u
+case, work = sys.argv[2], sys.argv[3]
+
+def api_404(*a, **k):
+    raise SystemExit('GET /api/monitoring/exceptions?check_id=1: HTTP 404 {"detail":"Not Found"}')
+
+def api_500(*a, **k):
+    raise SystemExit("GET /api/monitoring/exceptions?check_id=1: HTTP 500 boom")
+
+def rows(role, origin="api"):
+    want = u.EXPECTED[role]
+    out = [dict(id=f"{role}-s", effect="skip", objectKind=None, objectPattern=None,
+                unstable=False)] if want["skip"] else []
+    out += [dict(id=f"{role}-{i}", effect="no_rating", objectKind=k, objectPattern=pt,
+                 unstable=un) for i, (k, pt, un) in enumerate(sorted(want["exceptions"]))]
+    for x in out:
+        x.update(origin=origin, scopeKind="check" if x["effect"] == "skip" else "object",
+                 durationKind="permanent", enabled=True)
+    return out
+
+state = {r: r for r in u.EXPECTED}
+if case == "probe":
+    u.api = api_404
+    print("404", u.release_has_exceptions("https://gw", "t", "c"))
+    u.api = lambda *a, **k: []
+    print("200", u.release_has_exceptions("https://gw", "t", "c"))
+    u.api = api_500
+    try:
+        u.release_has_exceptions("https://gw", "t", "c")
+        print("500 passed")
+    except SystemExit:
+        print("500 raised")
+elif case.startswith("dry-"):
+    json.dump(dict(state, premigrated=True), open(f"{work}/st.json", "w"))
+    report = {"dry-ok": {"migrated": True, "checks": []},
+              "dry-left": {"migrated": True, "checks": [{"id": "agent"}]},
+              "dry-not": {"migrated": False, "checks": []}}[case]
+    json.dump(report, open(f"{work}/rep.json", "w"))
+    u.dry_run(f"{work}/st.json", f"{work}/rep.json")
+else:
+    kept = {r: u.kept_exceptions(rows(r)) for r in u.EXPECTED}
+    json.dump(dict(state, premigrated=True, exceptions=kept), open(f"{work}/st.json", "w"))
+    checks = [{"id": r, "checkType": "x", "config": {}, "enabled": True,
+               "overriddenFields": []} for r in u.EXPECTED]
+    json.dump(checks, open(f"{work}/ch.json", "w"))
+    def api(base, token, method, path, body=None):
+        if path.startswith("/checks"):
+            return checks
+        role = path.split("check_id=")[1]
+        got = rows(role)
+        if case == "after-changed" and role == "docker":
+            got[0]["id"] = "docker-new"
+        if case == "after-migration":
+            got = rows(role, "migration")
+        return got
+    u.api = api
+    u.after("https://gw", "t", 7, f"{work}/st.json", f"{work}/ch.json")
+PYEOF
+upre() { python3 "$WORK/upx_pre.py" "$REPO_ROOT/scripts/tests" "$1" "$WORK" 2>&1; }
+out=$(upre probe); rc=$?
+[ "$rc" = 0 ] && grep -qx '404 False' <<<"$out" && grep -qx '200 True' <<<"$out" && grep -qx '500 raised' <<<"$out" \
+  && ok "upgrade_exceptions.py: a 404 on GET /exceptions means no exceptions yet, another error stops" \
+  || bad "upx probe: rc=$rc: $(tr '\n' ' ' <<<"$out")"
+out=$(upre dry-ok); rc=$?
+[ "$rc" = 0 ] && [ "$(grep -c '^ok ' <<<"$out")" = 2 ] && ! grep -q '^FAIL' <<<"$out" \
+  && ok "upgrade_exceptions.py: premigrated, the dry run must find the database migrated with nothing to move" \
+  || bad "upx dry-ok: rc=$rc: $(tr '\n' ' ' <<<"$out")"
+for c in dry-left dry-not; do
+  out=$(upre "$c"); rc=$?
+  [ "$rc" = 0 ] && [ "$(grep -c '^FAIL ' <<<"$out")" = 1 ] \
+    && ok "upgrade_exceptions.py: premigrated, $c is a FAIL" || bad "upx $c: rc=$rc: $(tr '\n' ' ' <<<"$out")"
+done
+out=$(upre after-same); rc=$?
+[ "$rc" = 0 ] && ! grep -q '^FAIL' <<<"$out" && [ "$(grep -c '^ok   exceptions of .* are the ones the release had' <<<"$out")" = 8 ] \
+  && ok "upgrade_exceptions.py: premigrated, unchanged exceptions pass after the upgrade" \
+  || bad "upx after-same: rc=$rc: $(grep '^FAIL' <<<"$out" | tr '\n' ' ')"
+out=$(upre after-changed); rc=$?
+[ "$rc" = 0 ] && [ "$(grep -c '^FAIL ' <<<"$out")" = 1 ] && grep -q '^FAIL exceptions of docker are the ones the release had' <<<"$out" \
+  && ok "upgrade_exceptions.py: premigrated, an exception replaced in the upgrade is a FAIL" \
+  || bad "upx after-changed: rc=$rc: $(tr '\n' ' ' <<<"$out")"
+out=$(upre after-migration); rc=$?
+[ "$rc" = 0 ] && [ "$(grep -c '^FAIL exceptions of .* after the upgrade (.*origin migration' <<<"$out")" = 8 ] \
+  && ok "upgrade_exceptions.py: premigrated, exceptions must keep origin api" \
+  || bad "upx after-migration: rc=$rc: $(grep -c '^FAIL' <<<"$out") FAIL"
 
 echo ""
 echo "lib_e2e_stack_test: $PASS passed, $FAIL failed, $SKIP skipped"

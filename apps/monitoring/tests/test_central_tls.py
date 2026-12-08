@@ -30,7 +30,7 @@ from app.central.caa import CaaAnswer, Record
 from app.central.fetch import HttpAnswer
 from app.central.limits import SKIPPED_SPACING_MESSAGE, RunSkipped
 from app.central.resolve import AnswerStatus, Classification, Reach
-from app.checkers.central import CentralChecker
+from app.checkers.central import INSIDE_SHA256, CentralChecker
 from app.checkers.context import CheckContext
 
 T0 = datetime(2026, 1, 1, tzinfo=UTC)
@@ -188,10 +188,18 @@ def _probe(
     store=None,
     addresses=("127.0.0.1",),
     expiry=True,
+    inside_sha256=None,
 ):
     store = store or Store([pki[0].cert])
     return tls.probe(
-        host, addresses, server.port, store=store, now=now, limits=_Turns(), expiry=expiry
+        host,
+        addresses,
+        server.port,
+        store=store,
+        now=now,
+        limits=_Turns(),
+        expiry=expiry,
+        inside_sha256=inside_sha256,
     )
 
 
@@ -414,6 +422,55 @@ def test_without_expiry_an_expired_certificate_of_an_unknown_root_stays_critical
 
     assert result.status == "critical"
     assert result.message.startswith(f"certificate not trusted for {HOST}: ")
+
+
+# --- behind a TLS proxy: the agent was served another certificate (R-1925) ---
+
+BACKEND = "c" * 64
+
+
+@pytest.mark.parametrize(
+    ("days_in", "status", "prefix"),
+    [
+        (70, "ok", "certificate valid until"),
+        (87, "warning", "certificate due for renewal: "),
+        (98, "critical", "certificate expires soon: "),
+        (101, "critical", "certificate expired on "),
+    ],
+)
+def test_behind_a_proxy_the_expiry_is_rated_with_the_agents_thresholds(
+    serve, pki, days_in, status, prefix
+):
+    server = serve(_leaf(pki[1]), [pki[1].cert])
+
+    result = _probe(
+        server, pki, now=T0 + timedelta(days=days_in), expiry=False, inside_sha256=BACKEND
+    )
+
+    assert result.status == status
+    assert result.message.startswith(prefix)
+    assert result.details["proxy"] is True
+
+
+def test_the_same_certificate_inside_is_no_proxy(serve, pki):
+    leaf = _leaf(pki[1])
+    server = serve(leaf, [pki[1].cert])
+    served = _probe(server, pki, expiry=False).details["sha256"]
+
+    result = _probe(server, pki, now=T0 + timedelta(days=98), expiry=False, inside_sha256=served)
+
+    assert result.status == "ok"
+    assert "proxy" not in result.details
+
+
+def test_with_expiry_on_the_hash_inside_changes_nothing(serve, pki):
+    server = serve(_leaf(pki[1]), [pki[1].cert])
+
+    # 20 of 100 days left: a warning by share, ok by the proxy's 14 days.
+    result = _probe(server, pki, now=T0 + timedelta(days=80), inside_sha256=BACKEND)
+
+    assert result.status == "warning"
+    assert "proxy" not in result.details
 
 
 def test_a_certificate_not_yet_valid_is_critical(serve, pki):
@@ -671,6 +728,31 @@ def test_the_central_checker_hands_expiry_to_the_sensor(serve, pki, monkeypatch)
     )
 
     assert (rated, shown) == ("critical", "ok"), message
+
+
+def test_the_central_checker_hands_the_hash_inside_to_the_sensor(serve, pki, monkeypatch):
+    now = datetime.now(UTC)
+    # 2 of 90 days left behind a proxy: critical; the same hash stored in the params counts
+    # for nothing.
+    server = serve(_leaf(pki[1], not_before=now - timedelta(days=88), days=90), [pki[1].cert])
+    monkeypatch.setattr(
+        resolve, "classify", lambda host: Classification(Reach.PUBLIC, ("127.0.0.1",))
+    )
+    monkeypatch.setattr(tls, "default_store", lambda: Store([pki[0].cert]))
+    monkeypatch.setattr(tls, "LIMITS", _Turns())
+    config = {
+        "sensor": "tls",
+        "host": HOST,
+        "port": server.port,
+        "params": {"expiry": False, INSIDE_SHA256: "c" * 64},
+    }
+
+    stored, _, _ = CentralChecker().run_with_context(config, CheckContext())
+    told, message, _ = CentralChecker().run_with_context(
+        config, CheckContext(inside_sha256="c" * 64)
+    )
+
+    assert (stored, told) == ("ok", "critical"), message
 
 
 def test_the_central_checker_runs_the_sensor_on_the_public_addresses(serve, pki, monkeypatch):

@@ -1237,6 +1237,34 @@ def test_the_list_rests_a_condition_whose_value_is_too_old(client_db):
     assert listed() == ("resting", "condition_no_data")
 
 
+def test_the_list_puts_up_a_condition_whose_object_is_gone(client_db):
+    # R-1908: its condition reads no object any more, so it rests for good
+    # (condition_no_data); the list puts it up for review until someone reviews it.
+    client, factory = client_db
+    _check(factory, "c1", "srv-1")
+    _present(factory, "c1", "service", "k1", key="k1")
+    _present(factory, "c1", "service", "k2", key="k2")
+    made = client.post(
+        "/exceptions", json=_payload(scope_kind="check", scope_value="c1", condition=_COND)
+    )
+    assert made.status_code == 201, made.text
+    eid = made.json()["id"]
+    assert client.get("/exceptions").json()[0]["reviewReason"] is None
+
+    with factory() as db:
+        db.get(MonitorObjectState, ("c1", "k1")).gone_at = utcnow_naive()
+        db.commit()
+    (row,) = client.get("/exceptions").json()
+    assert (row["state"], row["stateReason"], row["reviewReason"]) == (
+        "resting",
+        "condition_no_data",
+        "condition_gone",
+    )
+
+    assert client.post(f"/exceptions/{eid}/review").status_code == 200
+    assert client.get("/exceptions").json()[0]["reviewReason"] is None
+
+
 # --- a no_rating rates its check again at once (R-1917) -------------------------
 # Made, changed or ended, it rates the check from its server's last report before the
 # answer: no recovery hold, and a problem it ends goes without a notification.

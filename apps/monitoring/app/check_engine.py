@@ -18,6 +18,7 @@ from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
+from app import web_proxy
 from app.alerter import alert_status, process_alert, resolve_notification
 from app.central.limits import RunSkipped
 from app.check_types import PUSH_ONLY_TYPES
@@ -442,7 +443,12 @@ def _load_context(db: Session, check: MonitorCheck, config: dict) -> CheckContex
     disk_rules = None
     if check.check_type == "disk_forecast":
         disk_rules = _load_disk_rules(db, config.get("server_id"))
-    return CheckContext(prev_details=prev_details, partner=partner, disk_rules=disk_rules)
+    return CheckContext(
+        prev_details=prev_details,
+        partner=partner,
+        disk_rules=disk_rules,
+        inside_sha256=web_proxy.inside_sha256(db, check),
+    )
 
 
 def _number(value) -> float | None:

@@ -19,7 +19,7 @@
           <div class="nav-group"><div class="nav-title">Admin Guide</div><a href="./index.html">Overview</a><a href="./installation.html">Installation</a><a href="./operations.html">Operations &amp; Config</a><a href="./users.html">Users &amp; Access</a><a href="./agent-deployment.html">Agent Deployment</a><a href="./monitoring.html">Monitoring</a><a href="./ansible.html">Ansible</a><a href="./frp-tunnel.html">FRP Tunnel</a><a href="./troubleshooting.html">Troubleshooting</a></div>
           <div class="nav-group"><div class="nav-title">Developer Guide</div><a href="../developer/index.html">Overview</a><a href="../developer/server.html">Server (Backend)</a><a href="../developer/webui.html">Web Panel</a><a href="../developer/desktop.html">Desktop Client</a><a href="../developer/agent.html">Go Agent</a><a href="../developer/monitoring.html">Monitoring Stack</a><a href="../developer/api-reference.html">API Reference</a><a href="../developer/hooks.html">Hooks &amp; Events</a><a href="../developer/cicd.html">CI/CD &amp; Release</a></div>
         </nav>
-        <div class="sidebar-footer"><span>v0.48.2</span><span id="year"></span></div>
+        <div class="sidebar-footer"><span>v0.48.3</span><span id="year"></span></div>
       </aside>
 
       <header class="topbar">
@@ -112,6 +112,12 @@ openssl x509 -in /etc/adminhelper/identity/agent.crt -noout -enddate   # client 
               </ul>
               If the file could not be renamed (on Windows, while another program holds it open), the desktop does not start, and <code>adminhelper.log</code> reports <code>the data was not moved into workspaces</code> with <code>was not set aside as</code>: close the other program and start the desktop again.</li>
           </ul>
+
+          <h2 id="old-icon">Desktop client: old icon after an update</h2>
+          <p>If the taskbar under KDE Plasma still shows the old logo after an update, although the package installed the new icons, the user's icon cache holds the old images. Delete the cache, rebuild the Plasma database and restart the client (if the old icon stays, log out and back in once). Under Plasma 5 (such as Debian 12, Ubuntu 22.04 and 24.04) the second command is <code>kbuildsycoca5</code>:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>rm ~/.cache/icon-cache.kcache
+kbuildsycoca6</code></pre>
 
           <h2>A service does not start</h2>
           <ul>

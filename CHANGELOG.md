@@ -7,6 +7,22 @@ Versionierung nach [Semantic Versioning](https://semver.org/lang/de/).
 
 ## [Unreleased]
 
+## [0.48.3] - 2026-12-07
+
+### Fixed
+
+- **CI: Release-Downloads wiederholen jeden Fehler:** die `curl`-Downloads in `ci.yml` (frpc, oasdiff) tragen
+  `--retry-all-errors`; ein unbekannter HTTP-Status wie 618 brach den Lauf der Merge Queue sonst beim ersten
+  Versuch ab.
+- **Desktop: Monitoring-Schublade und Serverliste:** Verschwindet ein Objekt vom Server, oeffnet seine Schublade bei der Rueckkehr nicht mehr von selbst. Die Serverliste schliesst sich, wenn das Fenster ueber 760 px waechst. Eine verspaetete Antwort auf die Ausnahmenliste ueberschreibt keine neuere mehr, und ein Neuladen ohne Sitzung laesst die Ansicht nicht mehr im Ladezustand stehen.
+- **Monitoring: web_domain hinter einem TLS-Proxy:** Liefert der Webserver ein anderes Zertifikat aus als die Domain von aussen (etwa HAProxy davor), meldet der Agent-Check `certificate` das Backend-Zertifikat nur noch als info, und der zentrale Check `outside` bewertet den Ablauf des oeffentlichen Zertifikats (unter 14 Tagen warning, unter 3 Tagen critical). Erkannt am SHA-256-Abdruck beider Seiten; der Agent meldet ihn ab dieser Version.
+
+### Security
+
+- **Desktop-E2E-Abhaengigkeiten:** die WebdriverIO-Kette in `apps/desktop/e2e` auf 10.2.0 gehoben und `glob` sowie
+  `minimatch` per `overrides` auf behobene Versionen gesetzt; `npm audit` meldet dort keine Vulnerability mehr
+  (vorher 14 moderate und eine hohe in `ws`). Betrifft nur die Testumgebung, nicht die ausgelieferte App.
+
 ## [0.48.2] - 2026-12-02
 
 ### Added

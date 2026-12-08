@@ -26,6 +26,8 @@ from app.issuer import Issuer
 from app.main import app
 from app.storage import Intermediate
 from app.tokens import EnrollmentGrant, InMemoryTokenStore
+from tests.client_keys import csr_pem as _csr_pem
+from tests.client_keys import renew_body
 
 # Two fixed certificates (an intermediate, then the root that signed it) and their
 # generation. The same bytes stand in the agent's and the desktop's tests: a client that
@@ -66,16 +68,6 @@ def _client_generation(pem: str | bytes) -> str:
     return hashlib.sha256(
         b"".join(base64.b64decode(b"".join(b.split())) for b in bodies)
     ).hexdigest()
-
-
-def _csr_pem(common_name: str) -> str:
-    key = pki.generate_key()
-    csr = (
-        x509.CertificateSigningRequestBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, common_name)]))
-        .sign(key, hashes.SHA256())
-    )
-    return csr.public_bytes(serialization.Encoding.PEM).decode()
 
 
 def _headers(cert_pem: str) -> dict[str, str]:
@@ -185,9 +177,7 @@ def test_every_step_of_a_rotation_reaches_a_client_at_its_next_check(client, tmp
 
         announced = _trust(client, issued["cert"])
         assert announced not in seen, f"{name}: the generation did not change"
-        r = client.post(
-            "/renew", json={"csr": _csr_pem("ignored")}, headers=_headers(issued["cert"])
-        )
+        r = client.post("/renew", json=renew_body(issued["cert"]), headers=_headers(issued["cert"]))
         assert r.status_code == 200, f"{name}: {r.text}"
         issued = r.json()
 

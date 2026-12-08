@@ -36,6 +36,7 @@ from app.exception_scope import (
     OBJECT_KINDS,
     check_runs,
     check_skips,
+    conditions_gone,
     count_affected,
     exception_state,
     load_observed,
@@ -234,10 +235,12 @@ def _follow(db: Session, check: MonitorCheck | None, ran: bool) -> _Switch | Non
 
 def _described(db: Session, rows: list[MonitorException]) -> list[dict]:
     """What ExceptionOut carries of each row: to_dict with its state (exception_state),
-    the present objects it takes in (count_affected) and why it is up for review."""
+    the present objects it takes in (count_affected) and why it is up for review
+    (review_reason, conditions_gone)."""
     now = utcnow_naive()
     observed = load_observed(db, rows, now)
     affected = count_affected(db, rows)
+    gone = conditions_gone(db, rows)
     described = []
     for row in rows:
         state, reason = exception_state(row, now, observed)
@@ -248,7 +251,7 @@ def _described(db: Session, rows: list[MonitorException]) -> list[dict]:
                 "state": state,
                 "stateReason": reason,
                 "affected": count,
-                "reviewReason": review_reason(row, state, count, now),
+                "reviewReason": review_reason(row, state, count, now, row.id in gone),
             }
         )
     return described

@@ -23,6 +23,7 @@ from app.exception_scope import (
     check_runs,
     composed_config,
     condition_met,
+    conditions_gone,
     count_affected,
     covers,
     exception_state,
@@ -43,6 +44,7 @@ from app.exception_scope import (
     object_pattern,
     review_reason,
     runs,
+    split_list,
     unmask,
     value_text,
 )
@@ -370,6 +372,23 @@ class TestMaintenanceShaped:
         (2.5, "2.5"),
         (0.1, "0.1"),
         (1e21, "1e+21"),
+        # R-1907: String() in node 22 gives these; repr writes 1e-05, 1.5e-07, 1e+20.
+        (1e-5, "0.00001"),
+        (1.5e-7, "1.5e-7"),
+        (1e-6, "0.000001"),
+        (1e-7, "1e-7"),
+        (0.000123, "0.000123"),
+        (123.456, "123.456"),
+        (-2.5e-8, "-2.5e-8"),
+        (-0.001, "-0.001"),
+        (1.5e22, "1.5e+22"),
+        (1e20, "100000000000000000000"),
+        (123456789012345680000.0, "123456789012345680000"),
+        (100.0, "100"),
+        (5e-324, "5e-324"),
+        (1.7976931348623157e308, "1.7976931348623157e+308"),
+        (float("inf"), "Infinity"),
+        (float("nan"), "NaN"),
         (None, None),
         ([1], None),
         ({"a": 1}, None),
@@ -552,6 +571,60 @@ def test_list_entries_compares_each_entry_with_few_others():
     entries = [Entry(f"/m{i}") for i in range(400)]
     assert list_entries("mount", entries) == entries
     assert compared < 400
+
+
+class CountedEntry(str):
+    """A list entry that counts how often it is compared."""
+
+    compared = 0
+    __hash__ = str.__hash__
+
+    def __eq__(self, other):
+        CountedEntry.compared += 1
+        return str.__eq__(self, other)
+
+
+def mount_exc(i: int, name: str) -> MonitorException:
+    return exc(f"m{i}", "object", check_id="c1", object_kind="mount", object_pattern=mask(name))
+
+
+def test_composed_config_compares_each_entry_with_few_others():
+    # R-1898: the API shows the list with every check it reads; the cost grows with
+    # the list and the exceptions, not with their product.
+    CountedEntry.compared = 0
+    own = [CountedEntry(f"/own{i}") for i in range(400)]
+    exceptions = [mount_exc(i, f"/x{i}") for i in range(400)]
+    shown = composed_config("agent_resources", {"ignore_mounts": own}, exceptions)
+    assert CountedEntry.compared < 2000
+    assert shown["ignore_mounts"] == sorted(own + [f"/x{i}" for i in range(400)])
+
+
+def test_composed_config_shows_each_entry_once():
+    config = {"ignore_mounts": ["/b", "/a", ["/l"], "/a"]}
+    exceptions = [mount_exc(1, "/a"), mount_exc(2, "/c"), mount_exc(3, "/c")]
+    shown = composed_config("agent_resources", config, exceptions)["ignore_mounts"]
+    assert sorted(map(str, shown)) == sorted(["/a", "/b", "/c", "['/l']"])
+
+
+def test_split_list_compares_each_entry_with_few_others():
+    # R-1897: storing a check splits its list against the standing exceptions; the cost
+    # grows with both, not with their product.
+    CountedEntry.compared = 0
+    names = [f"/m{i}" for i in range(400)]
+    standing = [mount_exc(i, name) for i, name in enumerate(names)]
+    config = {"ignore_mounts": [CountedEntry(n) for n in names]}
+    stored, patterns, left = split_list("mount", config, None, standing)
+    assert CountedEntry.compared < 2000
+    assert (stored, patterns, left) == ({"ignore_mounts": []}, [], [])
+
+
+def test_split_list_matches_every_exception_that_reads_as_an_entry():
+    standing = [mount_exc(1, "/a"), mount_exc(2, "/a"), mount_exc(3, "/gone")]
+    config = {"ignore_mounts": ["/a", "/new", ["/l"]]}
+    stored, patterns, left = split_list("mount", config, None, standing)
+    assert stored == {"ignore_mounts": [["/l"]]}
+    assert patterns == [mask("/new")]
+    assert [x.id for x in left] == ["m3"]
 
 
 def test_object_kinds_name_a_list_of_their_check_type():
@@ -743,6 +816,32 @@ def test_load_observed_reads_the_objects_present_of_checks_that_run(db_engine):
             ("c1", "k1"): Observed("srv-1", "warning", {"state": "running", "load": "2"}),
             ("c2", "k2"): Observed("srv-2", "ok", {}),
         }
+    finally:
+        db.close()
+
+
+def test_a_condition_on_a_small_value_holds_as_the_desktop_wrote_it(db_engine):
+    # R-1907: the desktop takes the value it shows with String(): 0.00001, not 1e-05.
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        db.flush()
+        _object(db, "c1", "k1", "warning")
+        metrics = [{"key": "rate", "value": 1e-5}, {"key": "tiny", "value": 1.5e-7}]
+        db.add(
+            MonitorState(
+                check_id="c1",
+                status="warning",
+                last_check=NOW,
+                object_values=json.dumps({"k1": {"metrics": metrics, "attributes": []}}),
+            )
+        )
+        db.commit()
+        rate = exc("e1", server_id="srv-1", **when("c1", "k1", "rate", "0.00001"))
+        tiny = exc("e2", server_id="srv-1", **when("c1", "k1", "tiny", "1.5e-7"))
+        observed = load_observed(db, [rate, tiny], NOW)
+        assert condition_met(rate, observed) is True
+        assert condition_met(tiny, observed) is True
     finally:
         db.close()
 
@@ -1083,3 +1182,37 @@ class TestReviewReason:
     )
     def test_reason(self, row, state, affected, reason):
         assert review_reason(row, state, affected, NOW) == reason
+
+    def test_a_condition_on_a_gone_object_comes_first(self):
+        # R-1908: such an exception rests for good; a review settles it like the rest.
+        row = exc(created_at=self.OLD, origin="migration")
+        assert review_reason(row, "resting", 0, NOW, condition_gone=True) == "condition_gone"
+        row.reviewed_at = NOW - timedelta(days=89)
+        assert review_reason(row, "resting", 0, NOW, condition_gone=True) is None
+        assert review_reason(row, "ended", 0, NOW, condition_gone=True) is None
+
+
+def test_conditions_gone_names_a_condition_whose_object_or_check_is_gone(db_engine):
+    # R-1908: gone is an object marked gone, one never seen, or one of a deleted check;
+    # a check that does not run or a value too old rests it only for a while.
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "c1")
+        _check(db, "off", enabled=False)
+        db.flush()
+        _object(db, "c1", "here")
+        _object(db, "c1", "left", gone_at=NOW)
+        _object(db, "off", "k1")
+        db.commit()
+        rows = [
+            exc("present", **when("c1", "here", "status", "ok")),
+            exc("gone", **when("c1", "left", "status", "ok")),
+            exc("never", **when("c1", "missing", "status", "ok")),
+            exc("no_check", **when("deleted", "here", "status", "ok")),
+            exc("not_running", **when("off", "k1", "status", "ok")),
+            exc("plain"),
+        ]
+        assert conditions_gone(db, rows) == {"gone", "never", "no_check"}
+        assert conditions_gone(db, [exc("plain")]) == set()
+    finally:
+        db.close()

@@ -11,15 +11,13 @@ import socket
 import urllib.parse
 
 import pytest
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import ec
-from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 
 from app import config, gateway_peer
 from app.main import app
 from app.tokens import EnrollmentGrant, InMemoryTokenStore
+from tests.client_keys import csr_pem as _csr_pem
+from tests.client_keys import renew_body
 
 GATEWAY_IP = "192.0.2.10"
 OTHER_IP = "192.0.2.20"
@@ -47,16 +45,6 @@ class _Dns:
         if self.fail:
             raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (a, 0)) for a in self.addresses]
-
-
-def _csr_pem(cn: str) -> str:
-    key = ec.generate_private_key(ec.SECP256R1())
-    csr = (
-        x509.CertificateSigningRequestBuilder()
-        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, cn)]))
-        .sign(key, hashes.SHA256())
-    )
-    return csr.public_bytes(serialization.Encoding.PEM).decode()
 
 
 @pytest.fixture()
@@ -97,7 +85,7 @@ def _headers(cert_pem: str) -> dict[str, str]:
 def _call(host: str, path: str, cert_pem: str):
     with TestClient(app, client=(host, 50000)) as c:
         if path == "/renew":
-            return c.post(path, json={"csr": _csr_pem("agent-peer")}, headers=_headers(cert_pem))
+            return c.post(path, json=renew_body(cert_pem), headers=_headers(cert_pem))
         return c.get(path, headers=_headers(cert_pem))
 
 

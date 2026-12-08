@@ -19,7 +19,7 @@
           <div class="nav-group"><div class="nav-title">Admin-Handbuch</div><a href="./index.html">Übersicht</a><a href="./installation.html">Installation</a><a href="./betrieb.html">Betrieb &amp; Konfiguration</a><a href="./benutzer.html">Benutzer &amp; Zugriff</a><a href="./agent-deployment.html">Agent-Deployment</a><a href="./monitoring.html">Monitoring</a><a href="./ansible.html">Ansible</a><a href="./frp-tunnel.html">FRP-Tunnel</a><a href="./troubleshooting.html">Troubleshooting</a></div>
           <div class="nav-group"><div class="nav-title">Entwickler-Handbuch</div><a href="../developer/index.html">Übersicht</a><a href="../developer/server.html">Server (Backend)</a><a href="../developer/webui.html">Web-Panel</a><a href="../developer/desktop.html">Desktop-Client</a><a href="../developer/agent.html">Go-Agent</a><a href="../developer/monitoring.html">Monitoring-Stack</a><a href="../developer/api-reference.html">API-Referenz</a><a href="../developer/hooks.html">Hooks &amp; Events</a><a href="../developer/cicd.html">CI/CD &amp; Release</a></div>
         </nav>
-        <div class="sidebar-footer"><span>v0.48.2</span><span id="year"></span></div>
+        <div class="sidebar-footer"><span>v0.48.3</span><span id="year"></span></div>
       </aside>
 
       <header class="topbar">
@@ -104,6 +104,12 @@
               </ul>
               Ließ sich die Datei nicht umbenennen (unter Windows, solange ein anderes Programm sie offen hält), startet der Desktop nicht, und <code>adminhelper.log</code> meldet <code>the data was not moved into workspaces</code> mit <code>was not set aside as</code>: das andere Programm schließen und den Desktop neu starten.</li>
           </ul>
+
+          <h2 id="altes-icon">Desktop-Client: altes Icon nach dem Update</h2>
+          <p>Zeigt die Taskleiste unter KDE Plasma nach einem Update weiter das alte Logo, obwohl das Paket die neuen Icons installiert hat, hält der Icon-Cache des Benutzers die alten Bilder fest. Cache löschen, die Plasma-Datenbank neu aufbauen und den Client neu starten (bleibt das alte Icon, einmal ab- und wieder anmelden). Unter Plasma 5 (etwa Debian 12, Ubuntu 22.04 und 24.04) heißt der zweite Befehl <code>kbuildsycoca5</code>:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>rm ~/.cache/icon-cache.kcache
+kbuildsycoca6</code></pre>
 
           <h2>Agent meldet sich nicht mehr</h2>
           <ol>

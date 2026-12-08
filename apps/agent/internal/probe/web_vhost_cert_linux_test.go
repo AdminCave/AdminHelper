@@ -11,8 +11,10 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -76,6 +78,8 @@ func TestWebVhostCertComparesTheFileWithTheServedCertificate(t *testing.T) {
 	dir := t.TempDir()
 	served := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: pki.leaf.Raw})
 	same := writeCertFile(t, dir, "same.pem", served)
+	sum := sha256.Sum256(pki.leaf.Raw)
+	fp := hex.EncodeToString(sum[:])
 	newer := writeCertFile(t, dir, "newer.pem", namedCertPEM(t, "svc.example.org", start.Add(90*24*time.Hour), true))
 	older := writeCertFile(t, dir, "older.pem", namedCertPEM(t, "svc.example.org", start.Add(10*24*time.Hour), false))
 	vhost := func(cert string) []Vhost {
@@ -89,14 +93,15 @@ func TestWebVhostCertComparesTheFileWithTheServedCertificate(t *testing.T) {
 		want       map[string]any
 	}{
 		{"the file it serves", same, map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true,
-			"file_days_left": int64(30), "reload_missing": false}},
+			"served_sha256": fp, "file_days_left": int64(30), "reload_missing": false}},
 		{"a renewed file", newer, map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true,
-			"file_days_left": int64(90), "reload_missing": true}},
+			"served_sha256": fp, "file_days_left": int64(90), "reload_missing": true}},
 		{"another file that ends sooner", older, map[string]any{"served_days_left": int64(30), "hostname_ok": true,
-			"chain_ok": true, "file_days_left": int64(10), "reload_missing": false}},
-		{"no file", "", map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true}},
+			"chain_ok": true, "served_sha256": fp, "file_days_left": int64(10), "reload_missing": false}},
+		{"no file", "", map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true,
+			"served_sha256": fp}},
 		{"no plain path", dir + "/../same.pem x", map[string]any{"served_days_left": int64(30), "hostname_ok": true,
-			"chain_ok": true}},
+			"chain_ok": true, "served_sha256": fp}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -203,13 +208,16 @@ func TestWebVhostCertReadsTheFileOfAContainerThroughItsArchive(t *testing.T) {
 		"/etc/nginx/tls/link.pem": buildTar(t, tarEntry{name: "link.pem", link: "/certs/live/svc.key"}),
 	}}
 	useArchives(t, f)
-	served := map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true}
+	sum := sha256.Sum256(pki.leaf.Raw)
+	fp := hex.EncodeToString(sum[:])
+	served := map[string]any{"served_days_left": int64(30), "hostname_ok": true, "chain_ok": true, "served_sha256": fp}
 	cases := []struct {
 		name, cert string
 		want       map[string]any
 	}{
 		{"a renewed file behind a link", "/etc/nginx/tls/svc.pem", map[string]any{"served_days_left": int64(30),
-			"hostname_ok": true, "chain_ok": true, "file_days_left": int64(90), "reload_missing": true}},
+			"hostname_ok": true, "chain_ok": true, "served_sha256": fp, "file_days_left": int64(90),
+			"reload_missing": true}},
 		{"a key file by its name", "/certs/live/svc.key", served},
 	}
 	for _, c := range cases {

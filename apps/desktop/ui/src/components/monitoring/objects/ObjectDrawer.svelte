@@ -489,6 +489,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if object.exception.unstable}
         <p class="note">{$t('monitoring.objects.drawer.unstable')}</p>
       {/if}
+    {:else if exceptedRules.size > 0}
+      <!-- R-1909: the object itself is not excepted, but the rules section marks rules. -->
+      <p class="mark">
+        {$t('monitoring.objects.drawer.ruleExceptions', { count: exceptedRules.size })}
+      </p>
     {:else}
       <p class="muted">{$t('monitoring.objects.drawer.noException')}</p>
     {/if}

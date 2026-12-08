@@ -19,7 +19,7 @@
           <div class="nav-group"><div class="nav-title">Admin Guide</div><a href="./index.html">Overview</a><a href="./installation.html">Installation</a><a href="./operations.html">Operations &amp; Config</a><a href="./users.html">Users &amp; Access</a><a href="./agent-deployment.html">Agent Deployment</a><a href="./monitoring.html">Monitoring</a><a href="./ansible.html">Ansible</a><a href="./frp-tunnel.html">FRP Tunnel</a><a href="./troubleshooting.html">Troubleshooting</a></div>
           <div class="nav-group"><div class="nav-title">Developer Guide</div><a href="../developer/index.html">Overview</a><a href="../developer/server.html">Server (Backend)</a><a href="../developer/webui.html">Web Panel</a><a href="../developer/desktop.html">Desktop Client</a><a href="../developer/agent.html">Go Agent</a><a href="../developer/monitoring.html">Monitoring Stack</a><a href="../developer/api-reference.html">API Reference</a><a href="../developer/hooks.html">Hooks &amp; Events</a><a href="../developer/cicd.html">CI/CD &amp; Release</a></div>
         </nav>
-        <div class="sidebar-footer"><span>v0.48.2</span><span id="year"></span></div>
+        <div class="sidebar-footer"><span>v0.48.3</span><span id="year"></span></div>
       </aside>
 
       <header class="topbar">
@@ -74,7 +74,7 @@
           </div>
 
           <h2>Rotating Client Certificates</h2>
-          <p>The agent renews its tunnel cert <strong>automatically</strong> once it reaches ~50&nbsp;% of its lifetime or the <code>ca-issuer</code> names a new trust generation after a rotation, calling <code>/ca/renew</code> with the current cert as proof (<a href="./operations.html#trust-generation">Operations</a>) — no manual rotation trigger. An expired cert can no longer be renewed; only a fresh enrollment helps then. Since the PKI migration the desktop visitor presents its enrolled <code>access</code> identity (the device identity of its server workspace, the same one it uses for web/API access) and renews it automatically — no more server-minted visitor cert.</p>
+          <p>The agent renews its tunnel cert <strong>automatically</strong> once it reaches ~50&nbsp;% of its lifetime or the <code>ca-issuer</code> names a new trust generation after a rotation, calling <code>/ca/renew</code> with the current cert as proof (<a href="./operations.html#trust-generation">Operations</a>) — no manual rotation trigger. An expired cert can no longer be renewed; only a fresh enrollment helps then. Renewal needs an agent from 0.48.0 on: older agents no longer renew and need an update before their cert expires. Since the PKI migration the desktop visitor presents its enrolled <code>access</code> identity (the device identity of its server workspace, the same one it uses for web/API access) and renews it automatically — no more server-minted visitor cert.</p>
 
           <h2>Rotating the FRP <code>auth.token</code></h2>
           <p><strong>Caution — breaking change:</strong> the global <code>auth.token</code> (in the FRP server config) flows identically into <code>frps.toml</code>, every agent <code>frpc.toml</code> and every desktop <code>visitor.toml</code>. In token mode frps knows exactly <em>one</em> token; there is no overlap/dual-token mechanism. A rotation therefore <strong>breaks all</strong> agents and visitors at once, until each has re-synced / re-downloaded its bundle. The actual tunnel security is enforced mTLS (<code>transport.tls.force</code>) plus the STCP <code>secretKey</code> anyway — the token is only the weaker second factor.</p>
