@@ -590,7 +590,7 @@ def _evaluate_push_check(
                 if prevs is not None:
                     prevs[check.id] = prev
             result_status, message, metrics = checker.evaluate(config, report, prev)
-            if _end_broken_bindings(excepted, metrics, server_id, now):
+            if _end_broken_bindings(db, excepted, metrics, server_id, now):
                 # The objects the ended ones took out are rated again in this run (ADR 0004 §6.5).
                 config[NO_RATING] = _no_rating(e for e in excepted if e.ended_at is None)
                 result_status, message, metrics = checker.evaluate(config, report, prev)
@@ -636,7 +636,11 @@ def _no_rating(excepted) -> list[tuple[str, str]]:
 
 
 def _end_broken_bindings(
-    excepted: list[MonitorException], metrics: dict | None, server_id: str, now: datetime
+    db: Session,
+    excepted: list[MonitorException],
+    metrics: dict | None,
+    server_id: str,
+    now: datetime,
 ) -> bool:
     """End each bound exception whose object the result shows at another value or none
     (ADR 0004 §6.5): for good, by the system. Whether one ended."""
@@ -648,12 +652,20 @@ def _end_broken_bindings(
     for exc in bound:
         reason = broken_binding(exc, items.values())
         if reason is not None:
-            exc.ended_at, exc.ended_by, exc.ended_by_id, exc.ended_reason = (
-                now,
-                "system",
-                None,
-                reason,
+            # Only an exception still open: one a user ended since it was loaded keeps
+            # that end and who set it. The refresh reads either end back.
+            db.query(MonitorException).filter(
+                MonitorException.id == exc.id, MonitorException.ended_at.is_(None)
+            ).update(
+                {
+                    MonitorException.ended_at: now,
+                    MonitorException.ended_by: "system",
+                    MonitorException.ended_by_id: None,
+                    MonitorException.ended_reason: reason,
+                },
+                synchronize_session=False,
             )
+            db.refresh(exc)
             ended = True
     return ended
 
