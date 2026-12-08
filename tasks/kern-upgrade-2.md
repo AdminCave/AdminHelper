@@ -17,5 +17,14 @@ Semantik: docs/admin/betrieb.html, Abschnitt „Vor dem Update: Trockenlauf der 
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (nur Testcode)
 
+### T2 — upgrade_path_test.sh liest nur die IDs aus dem Zustand (R-1942)  [x]
+Komponente: scripts · Dateien: scripts/tests/upgrade_path_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @3b15130a1 2026-12-08T08:36:32+01:00
+Review: am Ende (Branch-Review)
+Änderung: Die Prüfung, ob der Dump alle Seeds enthält, nimmt aus dem Zustand nur die Zeichenketten-Werte (die IDs); seit T1 trägt er auch premigrated und die Ausnahmen des Release, und das join brach ab.
+Beweis: --step upgrade_path mit T1 (3b15130a1): TypeError: sequence item 3: expected str instance, dict found, FAIL the dump lacks 0 of 0 seeded ids (want 9)
+Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
+Doku: keine (nur Testcode)
+
 ## Entscheidungen
 - Kevin 2026-12-08: bedingt prüfen; ist das Vorgänger-Release schon migriert, überstehen die Ausnahmen das Upgrade unverändert. Die Migration selbst beweisen die Migrationstests in monitoring pytest.
