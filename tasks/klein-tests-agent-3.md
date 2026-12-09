@@ -29,8 +29,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/provision/...
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T3 — selfupdate: `Fetch`-Ablehnungstests mit Ursache (R-2326)  [ ]
+### T3 — selfupdate: `Fetch`-Ablehnungstests mit Ursache (R-2326)  [x]
 Komponente: agent · Dateien: apps/agent/internal/selfupdate/fetch_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @4ebc7ccc3 2026-12-09T19:21:02+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-04 · apps/agent/internal/selfupdate/fetch_test.go:128 · Dedup-Key: ref:agent:fetch_test.go:testaudit-2026-12-09-tga-04
 Änderung: Der Repo-Helfer kann ein einzelnes 404 ausdrücken, damit `TestFetchMissingSignature` nur die Signatur vermisst; die Ablehnungsfälle prüfen ihre Ursache (Fehlertext oder Sentinel); „oversized file“ hält die Größengrenze fest (an einer gültig gehashten Datei); `SHA256SUMS.othercomment.minisig` wird einmal positiv gegen den erwarteten Kommentar geprüft; `VERSION` über 64 Bytes hat einen Fall. Gegenprobe: ein Revert der Größenprüfung in `fetch.go` macht den Fall rot (Probe-Worktree, nicht im Commit).
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/...
