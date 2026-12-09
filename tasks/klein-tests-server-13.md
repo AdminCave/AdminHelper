@@ -10,8 +10,10 @@ Heavy: none — nur Python-Testcode unter apps/server/tests, kein Stack-, Gatewa
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2246 — 403-Test für jede Admin-Route (TSB-01)  [ ]
+### T1 — R-2246 — 403-Test für jede Admin-Route (TSB-01)  [x]
 Komponente: server · Dateien: apps/server/tests/test_admin_routes_reject_non_admins.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @568ebfb1e 2026-12-09T20:51:59+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-01 · apps/server/tests/test_hooks.py:118 · Dedup-Key: bug:server:test_hooks.py:testaudit-2026-12-09-tsb-01
 Änderung: Neue Datei (SPDX): ein Lauf über alle `/api`-Routen, deren Abhängigkeitsbaum `get_current_admin` enthält (Sammellogik aus `test_route_auth_gate`), je Route als Nicht-Admin 403; dazu eine feste Liste der Routen mit Geheimnissen, die in der Admin-Menge stehen müssen, und ein Probe-Test, dass der Lauf eine Nutzer-Route nicht als Admin-Route zählt. Gegenprobe: `get_current_admin` an `POST /api/hooks/{id}/run` gegen `get_current_user` getauscht ⇒ rot, danach zurückgesetzt.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_admin_routes_reject_non_admins.py
