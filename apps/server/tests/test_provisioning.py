@@ -59,14 +59,16 @@ def _make_server(db, *, sid: str = "srv-prov", name: str = "test-srv"):
     return srv
 
 
-def _make_token(db, *, server_id: str) -> str:
+def _make_token(
+    db, *, server_id: str, lifetime: datetime.timedelta = datetime.timedelta(hours=24)
+) -> str:
     """Creates a provision token in the DB and returns the raw value."""
     raw = f"adminhelper_prov_{secrets.token_urlsafe(16)}"
     token = ProvisionToken(
         id=str(uuid.uuid4()),
         server_id=server_id,
         hashed_token=hash_api_key(raw),
-        expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=24),
+        expires_at=datetime.datetime.now(datetime.UTC) + lifetime,
     )
     db.add(token)
     db.commit()
@@ -225,6 +227,25 @@ class TestProvisionActivate:
             headers={"X-Provision-Token": "definitely-wrong"},
         )
         assert res.status_code == 401
+
+    @pytest.mark.parametrize(
+        "lifetime", [datetime.timedelta(seconds=-1), datetime.timedelta(days=-3)], ids=["1s", "3d"]
+    )
+    def test_activate_expired_token_fails_and_issues_no_key(
+        self, test_client, db_session, lifetime
+    ):
+        srv = _make_server(db_session)
+        raw = _make_token(db_session, server_id=srv.id, lifetime=lifetime)
+
+        res = test_client.post(
+            f"/api/servers/{srv.id}/provision/activate",
+            headers={"X-Provision-Token": raw},
+        )
+
+        assert res.status_code == 401, res.text
+        assert db_session.query(ApiKey).filter(ApiKey.server_id == srv.id).count() == 0
+        token = db_session.query(ProvisionToken).filter_by(server_id=srv.id).one()
+        assert token.used_at is None
 
     def test_activate_without_token_header_fails(self, test_client, db_session):
         srv = _make_server(db_session)

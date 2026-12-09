@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TSB-01 · apps/server/tests/test_hooks.py:118 
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_admin_routes_reject_non_admins.py
 Doku: keine (nur Tests)
 
-### T2 — R-2250 — abgelaufenes Provision-Token wird abgelehnt (TSB-05)  [ ]
+### T2 — R-2250 — abgelaufenes Provision-Token wird abgelehnt (TSB-05)  [x]
 Komponente: server · Dateien: apps/server/tests/test_provisioning.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @53aeff807 2026-12-09T20:57:27+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-05 · apps/server/tests/test_provisioning.py:219 · Dedup-Key: bug:server:test_provisioning.py:testaudit-2026-12-09-tsb-05
 Änderung: Routentest in `TestProvisionActivate`: Token mit `expires_at` in der Vergangenheit (einmal weit, einmal eine Sekunde) an `activate` ⇒ 401, kein `ApiKey` für den Server. Gegenprobe: `and now < expires` aus `ProvisionToken.is_valid` gestrichen ⇒ rot (Probe-Worktree oder sofort zurückgesetzt).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning.py
