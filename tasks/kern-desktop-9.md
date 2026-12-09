@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-9 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-9 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-9 · Review: pro Task
 Spec: docs/features/kern-desktop-9.md (Roadmap R-1966, R-1967, R-1969, R-2040, R-2041, R-2044, R-2047, R-2048, R-2052, R-2070)
 Heavy: linux-full — Desktop-Journeys (Login mit Vertrauensdialog, Tunnel-Abgleich, Export); Windows über die CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -115,8 +115,10 @@ gespeicherte URL. Test: eine URL mit Userinfo erscheint in keinem `textContent` 
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: changelog.d/kern-desktop-9.md
 
-### T10 — Doku Desktop DE+EN  [ ]
+### T10 — Doku Desktop DE+EN  [x]
 Komponente: desktop-rs · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @603351c44 2026-12-09T20:41:20+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Laufzeitdateien und Aufräumen beim Start, Vertrauensdialog mit Fingerabdruck, Weiterleitungen,
 Schlüsselpfad- und Host-Regeln, Bedeutung von `trust_cert` beim OS-RDP-Client, Diagnosebericht; nur geänderte
 Abschnitte, beide Sprachen.
