@@ -18,3 +18,7 @@
 - **Desktop: Weiterleitungen nur auf denselben Ursprung:** Die Desktop-App folgt einer HTTP-Weiterleitung nur noch,
   wenn Schema, Host und Port gleich bleiben; jede andere Weiterleitung laesst die Anfrage scheitern. Das gilt auch fuer
   die Sync-URL: eine Sync-Quelle, die auf einen anderen Host umleitet, muss direkt auf das Ziel zeigen.
+- **Desktop: Fingerabdruck im Vertrauensdialog:** Bei einem nicht oeffentlich signierten Server-Zertifikat zeigt der
+  Dialog der Anmeldung den SHA-256-Fingerabdruck des Zertifikats, das der Server vorgelegt hat. "Vertrauen" pinnt
+  genau dieses Zertifikat; legt der Server beim folgenden Versuch ein anderes vor, wird es abgelehnt. Ist fuer den
+  Server schon ein anderes Zertifikat gepinnt, muss es zuerst in den Einstellungen zurueckgesetzt werden.

@@ -12,14 +12,20 @@ use serde::Serialize;
 /// changed pin with a stable `ERR_*` code, an unusable keyring without one) and
 /// never `UnknownIssuer`, so matching it is unambiguous.
 fn is_unknown_issuer(err: &reqwest::Error) -> bool {
-    find_rustls(std::error::Error::source(err), &|e| {
-        matches!(
-            e,
-            rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer)
-        )
-        .then_some(())
+    unknown_issuer(err).is_some()
+}
+
+/// The unknown-issuer refusal in `err`, with the fingerprint of the presented certificate where
+/// the public-CA verifier recorded it (`tofu::UnknownIssuer`).
+fn unknown_issuer(err: &reqwest::Error) -> Option<Option<String>> {
+    find_rustls(std::error::Error::source(err), &|e| match e {
+        rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer) => Some(None),
+        rustls::Error::InvalidCertificate(rustls::CertificateError::Other(other)) => other
+            .0
+            .downcast_ref::<crate::tofu::UnknownIssuer>()
+            .map(|refusal| Some(refusal.fingerprint.clone())),
+        _ => None,
     })
-    .is_some()
 }
 
 /// The codes the TOFU verifier (tofu.rs) and the enrolled-CA pin (enrollment.rs) put in
@@ -250,6 +256,15 @@ impl AppError {
         }
     }
 
+    /// The SHA-256 fingerprint of the certificate an `ERR_TLS_UNKNOWN_ISSUER` refused, for the
+    /// trust dialog (R-2041).
+    pub fn fingerprint(&self) -> Option<String> {
+        match self {
+            AppError::Network(err) => unknown_issuer(err).flatten(),
+            _ => None,
+        }
+    }
+
     /// The stable code of the error: the UI branches on it, never on the message.
     pub fn code(&self) -> &str {
         match self {
@@ -278,6 +293,8 @@ struct Refusal<'a> {
     message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     status: Option<u16>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fingerprint: Option<String>,
 }
 
 // Tauri rejects the command's promise with exactly this value; the UI branches on `code`
@@ -294,6 +311,7 @@ impl Serialize for AppError {
             code: self.code(),
             message,
             status,
+            fingerprint: self.fingerprint(),
         }
         .serialize(serializer)
     }

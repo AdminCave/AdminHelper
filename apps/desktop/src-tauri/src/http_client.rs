@@ -104,7 +104,8 @@ fn follows(previous: &[reqwest::Url], next: &reqwest::Url) -> bool {
         .is_some_and(|request| request.origin() == next.origin())
 }
 
-/// Full validation against the webpki roots, on ring.
+/// Full validation against the webpki roots, on ring; an unknown issuer names the presented
+/// certificate (`tofu::PublicCaVerifier`, R-2041).
 static PUBLIC_CA_TLS: LazyLock<rustls::ClientConfig> = LazyLock::new(|| {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -112,7 +113,10 @@ static PUBLIC_CA_TLS: LazyLock<rustls::ClientConfig> = LazyLock::new(|| {
     rustls::ClientConfig::builder_with_provider(crate::tofu::ring_provider())
         .with_safe_default_protocol_versions()
         .expect("ring supports the default TLS versions")
-        .with_root_certificates(roots)
+        .dangerous()
+        .with_custom_certificate_verifier(std::sync::Arc::new(crate::tofu::PublicCaVerifier::new(
+            roots,
+        )))
         .with_no_client_auth()
 });
 

@@ -160,6 +160,12 @@ export function resetServerCertPin(serverUrl: string): Promise<void> {
   return invoke('reset_server_cert_pin', { serverUrl });
 }
 
+// Pin the certificate the user confirmed in the trust dialog (its fingerprint from
+// ERR_TLS_UNKNOWN_ISSUER): the retry accepts that certificate only (R-2041).
+export function pinServerCert(serverUrl: string, fingerprint: string): Promise<void> {
+  return invoke('pin_server_cert', { serverUrl, fingerprint });
+}
+
 // Whether this device holds an enrolled mTLS identity — gates the
 // "reset device identity" action in the settings UI.
 export function isDeviceEnrolled(): Promise<boolean> {

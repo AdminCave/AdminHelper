@@ -31,12 +31,15 @@ export function withoutErrorCodes(msg: string): string {
 export class IpcError extends Error {
   readonly code: string | undefined;
   readonly status: number | undefined;
+  // The SHA-256 of the certificate an ERR_TLS_UNKNOWN_ISSUER refused (R-2041).
+  readonly fingerprint: string | undefined;
 
-  constructor(message: string, code?: string, status?: number) {
+  constructor(message: string, code?: string, status?: number, fingerprint?: string) {
     super(message);
     this.name = 'IpcError';
     this.code = code;
     this.status = status;
+    this.fingerprint = fingerprint;
   }
 }
 
@@ -58,7 +61,8 @@ export function fromIpc(raw: unknown): Error {
     typeof raw.message === 'string'
   ) {
     const status = 'status' in raw ? httpStatus(raw.status) : undefined;
-    return new IpcError(raw.message, raw.code, status);
+    const fingerprint = 'fingerprint' in raw ? sha256(raw.fingerprint) : undefined;
+    return new IpcError(raw.message, raw.code, status, fingerprint);
   }
   return new Error(shown(raw));
 }
@@ -67,6 +71,10 @@ function httpStatus(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 100 && value <= 599
     ? value
     : undefined;
+}
+
+function sha256(value: unknown): string | undefined {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) ? value : undefined;
 }
 
 function shown(raw: unknown): string {
@@ -83,6 +91,11 @@ function shown(raw: unknown): string {
 /** The backend's code of a refusal, or undefined for any other thrown value. */
 export function errCode(err: unknown): string | undefined {
   return err instanceof IpcError ? err.code : undefined;
+}
+
+/** The certificate fingerprint of a refusal that carries one, or undefined. */
+export function errFingerprint(err: unknown): string | undefined {
+  return err instanceof IpcError ? err.fingerprint : undefined;
 }
 
 /** The HTTP status of a refusal that carries one, or undefined. */

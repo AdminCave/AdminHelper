@@ -35,6 +35,7 @@
     "allow-api-proxy",
     "allow-check-server-cert",
     "allow-reset-server-cert-pin",
+    "allow-pin-server-cert",
     "allow-is-device-enrolled",
     "allow-device-identity",
     "allow-pinned-ca-fingerprint",

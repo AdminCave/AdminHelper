@@ -34,6 +34,7 @@ const COMMANDS: &[&str] = &[
     "api_proxy",
     "check_server_cert",
     "reset_server_cert_pin",
+    "pin_server_cert",
     "is_device_enrolled",
     "device_identity",
     "pinned_ca_fingerprint",

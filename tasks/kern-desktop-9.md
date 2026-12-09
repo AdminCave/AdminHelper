@@ -72,8 +72,10 @@ auf einen anderen Ursprung bzw. `http://`; der zweite Listener bekommt nichts, d
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T6 — Fingerabdruck im Vertrauensdialog, Pin aus der Bestätigung (R-2041)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/error.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/lib/bridge/index.ts, changelog.d/kern-desktop-9.md (dazu i18n DE/EN und der Login-Test; mehr als acht Dateien, weil Fehlerform, Kommando und Dialog nur zusammen prüfbar sind)
+### T6 — Fingerabdruck im Vertrauensdialog, Pin aus der Bestätigung (R-2041)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/error.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/lib/bridge/index.ts, changelog.d/kern-desktop-9.md (dazu i18n DE/EN und der Login-Test; mehr als acht Dateien, weil Fehlerform, Kommando und Dialog nur zusammen prüfbar sind), apps/desktop/src-tauri/build.rs, apps/desktop/ui/src/components/Login.trust.test.ts, apps/desktop/ui/src/components/Login.mtls.test.ts, apps/desktop/ui/src/lib/utils/errors.ts, apps/desktop/ui/src/lib/utils/errors.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-rs desktop-ui: 2 passed, 0 failed, 16 skipped @96dc1b5d6 2026-12-09T19:57:51+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T6.verdict.json)
 Änderung: Der Public-CA-Pfad hält beim Fehler „unbekannter Aussteller“ den SHA-256 des präsentierten Leafs fest und
 gibt ihn mit `ERR_TLS_UNKNOWN_ISSUER` aus; der Dialog (`Login.svelte:449`) zeigt ihn. „Vertrauen“ pinnt genau diesen
 Wert über ein neues Kommando (Name im Build, `capabilities.rs`/`build.rs` grün), danach Retry wie heute. Test: der
@@ -145,3 +147,10 @@ Task-Review: am Ende
   ursprünglichen Anfrage (`Url::origin`), höchstens zehn Weiterleitungen wie reqwests Standard; eine andere
   Weiterleitung ist ein Fehler, nicht die 3xx-Antwort. Folge: eine Sync-URL, die auf einen anderen Host umleitet,
   geht nicht mehr (Changelog). Der OpenH264-Download behält seine eigene Politik `none`.
+- T6: Den Fingerabdruck hält ein eigener Verifier im Public-CA-Pfad fest (`tofu::PublicCaVerifier`), der an webpki
+  delegiert und nur „unbekannter Aussteller“ in `CertificateError::Other(tofu::UnknownIssuer)` mit dem SHA-256 des
+  Leafs umschreibt; `error.rs` erkennt beide Formen weiter als `ERR_TLS_UNKNOWN_ISSUER`. Gepinnt wird über
+  `load_or_store`: ein schon anderer Pin bleibt und lehnt ab (Reset in den Einstellungen), ein falsch geformter
+  Fingerabdruck ist ein Validierungsfehler. Ohne Fingerabdruck im Fehler öffnet die UI keinen Dialog, sondern zeigt
+  den Fehler. Der Test des Public-CA-Pfads nutzt ein rcgen-Leaf, weil die Fixtures CA-Zertifikate sind, die webpki
+  als `CaUsedAsEndEntity` ablehnt, bevor es nach dem Aussteller fragt.

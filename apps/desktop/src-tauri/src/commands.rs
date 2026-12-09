@@ -105,6 +105,25 @@ fn reset_server_cert_pin_in(base: &Path, sent: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Pin the certificate the user confirmed in the trust dialog, its `fingerprint` from
+/// `ERR_TLS_UNKNOWN_ISSUER` (R-2041), for the server or sync source of this workspace
+/// ([`workspace::own_url`]): the retry on the self-signed path accepts that certificate only.
+#[tauri::command]
+pub async fn pin_server_cert(
+    app: tauri::AppHandle,
+    server_url: String,
+    fingerprint: String,
+) -> Result<(), AppError> {
+    let base = storage::app_data_dir(&app)?;
+    blocking(move || pin_server_cert_in(&base, &server_url, &fingerprint)).await
+}
+
+/// [`pin_server_cert`] in the app data dir `base`.
+fn pin_server_cert_in(base: &Path, sent: &str, fingerprint: &str) -> Result<(), AppError> {
+    let (_, meta) = own_meta(base)?;
+    tofu::confirm_pin(&workspace::own_url(&meta, sent)?, fingerprint)
+}
+
 /// SHA-256 fingerprint of the CA pinned at enrollment (the access
 /// intermediate). The provisioning tab embeds it as the agent's `--ca-fp`, so
 /// the agent's first contact is verified instead of TOFU. None until enrolled.
