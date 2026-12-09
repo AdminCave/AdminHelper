@@ -1,0 +1,113 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-desktop-9 — Task-Ledger
+Status: geplant · Branch: feature/kern-desktop-9 · Review: pro Task
+Spec: docs/features/kern-desktop-9.md (Roadmap R-1966, R-1967, R-1969, R-2040, R-2041, R-2044, R-2047, R-2048, R-2052, R-2070)
+Heavy: linux-full — Desktop-Journeys (Login mit Vertrauensdialog, Tunnel-Abgleich, Export); Windows über die CI-Jobs rust-windows
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Zeilenangaben `origin/main@970875b74`. Jede Task: erst der rote Test, dann der Fix; `security` je Task.
+
+### T1 — Laufzeitdateien des Tunnels beim Prozessstart aufräumen (R-1966)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/Cargo.toml, apps/desktop/src-tauri/Cargo.lock, changelog.d/kern-desktop-9.md
+Änderung: Eine Funktion `clean_left_behind` (unter dem `RefreshLock`: `head_left_behind` → `stop_left_behind` →
+`empty_run_dir` → `remove_legacy_runtime_files`) läuft im `setup` von `Plan::Workspace` (`main.rs:218`) ohne Sitzung;
+`reconcile` (`frpc.rs:1338`) behält seinen Schutz für den ersten Lauf. Unter Unix rufen SIGTERM/SIGINT/SIGHUP
+`stop_frpc` und beenden die App geordnet. Unter Windows liegt `run/` unter `app_local_data_dir`; das alte `run/` im
+roamenden Verzeichnis wird beim Start entfernt. Test: Start-Aufräumen leert `run/` und stoppt einen hinterlassenen
+Kopf ohne Sitzung (Fakes des `Sidecar`-Traits).
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T2 — Ansible-Run-Verzeichnisse aufräumen (R-2052)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/main.rs, changelog.d/kern-desktop-9.md
+Änderung: Beim Workspace-Start gehen eigene Run-Verzeichnisse (`RUN_DIR_PREFIX`, `ansible.rs:182`), deren PID im
+Namen nicht mehr lebt (Besitzer und 0700 geprüft, wie `sweep_stale_rdp_files`, `connection/rdp.rs:906`). Der
+Windows-Zweig von `start_in_terminal` (`ansible.rs:887`) räumt das Verzeichnis nach dem Ende des Laufs. Test: der
+Sweep löscht nur Verzeichnisse toter PIDs, das eigene bleibt.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md
+
+### T3 — Speichern-Dialog der Exporte in Rust (R-1967)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/components/settings/CertificateSection.svelte, apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte, changelog.d/kern-desktop-9.md (Tests der drei Aufrufer dazu; neun Dateien, weil Kommando und Aufrufer nur zusammen grün sind)
+Änderung: `export_browser_p12(password)` und `write_export_csv(name, content)` öffnen den Speichern-Dialog im
+`blocking`-Helfer wie die SFTP-Kommandos (`commands.rs:1184`) und geben `Option<String>` zurück; `dest_path` fällt
+weg, die p12-Datei entsteht mit 0600 (nicht nachträglich gehärtet). `dialog:allow-save` geht aus
+`capabilities/default.json`, wenn kein anderer Aufrufer `save()` braucht. Die drei UI-Aufrufer rufen nur noch das
+Kommando. Tests: Kommando ohne Dialog-Ergebnis schreibt nichts; Datei mit 0600 (Unix); Capability ohne
+`dialog:allow-save`.
+Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
+Doku: changelog.d/kern-desktop-9.md
+
+### T4 — Schlüsselpfad und Host strenger prüfen (R-1969, R-2047)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/ansible.rs, changelog.d/kern-desktop-9.md
+Änderung: `validate_connection_input` (`validation.rs:112`) nimmt einen Schlüsselpfad nur als lokalen Pfad an: kein
+Präfix `\\` oder `//`, kein führendes `-`, keine Steuerzeichen, kein `..`; `Z:\…`, `~/…`, `/home/…` bleiben (Kevin
+2026-12-09). `validate_host` (`validation.rs:15`) nimmt eckige Klammern vor der Prüfung ab und prüft gegen das
+Positivmuster `HOST` (`validation.rs:135`); `ssh -G` bekommt `--` vor dem Host (`ansible.rs:480`). Tests: die Fälle
+aus der Spec abgelehnt bzw. angenommen; `sanitize_synced_connections` verwirft den Eintrag;
+`generate_inventory_rejects_what_verbinden_would_not_open` um den Klammer-Fall.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T5 — Weiterleitungen nur auf denselben Ursprung (R-2040)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-9.md
+Änderung: `with_timeouts` (`http_client.rs:74`) und die Clients aus `tofu.rs` und `enrollment.rs` setzen eine
+Redirect-Politik, die nur demselben Ursprung (Schema, Host, Port) folgt. Test: Stub antwortet auf einen POST mit 307
+auf einen anderen Ursprung bzw. `http://`; der zweite Listener bekommt nichts, der Aufruf scheitert.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T6 — Fingerabdruck im Vertrauensdialog, Pin aus der Bestätigung (R-2041)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/error.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/lib/bridge/index.ts, changelog.d/kern-desktop-9.md (dazu i18n DE/EN und der Login-Test; mehr als acht Dateien, weil Fehlerform, Kommando und Dialog nur zusammen prüfbar sind)
+Änderung: Der Public-CA-Pfad hält beim Fehler „unbekannter Aussteller“ den SHA-256 des präsentierten Leafs fest und
+gibt ihn mit `ERR_TLS_UNKNOWN_ISSUER` aus; der Dialog (`Login.svelte:449`) zeigt ihn. „Vertrauen“ pinnt genau diesen
+Wert über ein neues Kommando (Name im Build, `capabilities.rs`/`build.rs` grün), danach Retry wie heute. Test: der
+Fehler trägt den Fingerabdruck; nach Bestätigung scheitert ein anderes Zertifikat mit `ERR_TOFU_PIN_MISMATCH`; der
+Dialog zeigt den Wert.
+Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T7 — `trust_cert` merkt beim OS-RDP unter Linux das erste Zertifikat (R-2048)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-9.md
+Änderung: `build_rdp_args` und `check_rdp_auth` (`connection/rdp.rs:313`, `782`) geben xfreerdp mit `trust_cert`
+`/cert:tofu` statt `/cert:ignore` (Schalter für FreeRDP 2 und 3 vorher nachlesen); mstsc (`rdp.rs:993`) bleibt (Kevin
+2026-12-09). Ein abgelehntes, geändertes Zertifikat ergibt eine eigene Meldung. Test: `cert_ignore_only_with_trust_cert`
+wird zum Argumenttest auf `/cert:tofu`; Meldung bei Zertifikatswechsel.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T8 — Diagnosebericht ohne Pfade, Hosts und Adressen (R-2044)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/kern-desktop-9.md
+Änderung: `generate`/`report` (`diagnostics.rs:22-68`) ersetzen das Home-Präfix durch `~`, maskieren Hostnamen
+(`TERMSRV/<host>`, frpc-Zeilen) sowie IPv4- und IPv6-Adressen und schreiben die Datei mit 0600. Test: Bericht aus
+einem Log mit Hostname, IPv4, IPv6 und Home-Pfad enthält keinen davon; Fehlerzeilen bleiben lesbar.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: changelog.d/kern-desktop-9.md · → T10
+
+### T9 — Web-URLs ohne Zugangsdaten anzeigen (R-2070)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.svelte, apps/desktop/ui/src/components/connections/ConnectionTable.svelte, apps/desktop/ui/src/components/connections/QuickAccess.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, changelog.d/kern-desktop-9.md (dazu die Tests der Komponenten)
+Änderung: `displayUrl()` in `lib/models/connection.ts` entfernt Benutzer und Passwort; alle Anzeigestellen nutzen
+sie, die lokale Funktion im Inspektor (`ConnectionInspector.svelte:106`) entfällt. Suche und Filter treffen weiter die
+gespeicherte URL. Test: eine URL mit Userinfo erscheint in keinem `textContent` mit Passwort.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: changelog.d/kern-desktop-9.md
+
+### T10 — Doku Desktop DE+EN  [ ]
+Komponente: desktop-rs · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html
+Änderung: Laufzeitdateien und Aufräumen beim Start, Vertrauensdialog mit Fingerabdruck, Weiterleitungen,
+Schlüsselpfad- und Host-Regeln, Bedeutung von `trust_cert` beim OS-RDP-Client, Diagnosebericht; nur geänderte
+Abschnitte, beide Sprachen.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: docs/developer/desktop.html, docs/en/developer/desktop.html
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-09 R-1969: UNC-Schlüsselpfade ablehnen, gemappte Laufwerke bleiben; die Server-Hälfte (wer
+  `keyPath` setzen darf) wird eine eigene Roadmap-Zeile.
+- Kevin 2026-12-09 R-2048: `trust_cert` unter Linux als TOFU (`/cert:tofu`), mstsc unverändert.
+- Kevin 2026-12-09 R-2041: Fingerabdruck im Vertrauensdialog, kein neues Token-Format in diesem Zug.
