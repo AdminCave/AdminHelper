@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TGA-01 · apps/agent/internal/enroll/renew_tes
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/... ./internal/testpki/...
 Doku: keine (nur Tests)
 
-### T2 — provision-Tests: echte Issuer-Antworten (R-2258)  [ ]
+### T2 — provision-Tests: echte Issuer-Antworten (R-2258)  [x]
 Komponente: agent · Dateien: apps/agent/internal/provision/provision_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @adbf90aa4 2026-12-09T19:19:25+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-01 · apps/agent/internal/provision/provision_test.go:420,475,503,611,737,787
 Änderung: Die sechs Issuer-Fakes antworten mit `testpki`-PEM; der von Hand geschriebene Blatt-Ersatz über „fullchain“ (`provisionedOnce`) entfällt, die Zusicherung an Zeile 787 prüft die Eigenschaft (Identität lädt) statt des Platzhaltertexts.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/provision/...
