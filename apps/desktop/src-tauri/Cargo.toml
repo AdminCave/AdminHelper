@@ -120,6 +120,11 @@ gethostname = "1"
 # The screenshot of the embedded RDP session; in the lockfile through tauri's image-png already.
 png = "0.18"
 
+[target.'cfg(unix)'.dependencies]
+# kill(pid, 0) and getuid for the sweep of Ansible run directories left behind (ansible.rs); in the
+# lockfile through tokio already.
+libc = "0.2"
+
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
 

@@ -30,6 +30,7 @@ dependencies = [
  "ironrdp-session",
  "ironrdp-tls",
  "keyring-core",
+ "libc",
  "log",
  "open",
  "openh264",

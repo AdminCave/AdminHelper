@@ -227,6 +227,9 @@ fn main() {
                             log::warn!("[frpc] the cleanup at start failed: {e}");
                         }
                     });
+                    tauri::async_runtime::spawn_blocking(|| {
+                        ansible::sweep_left_behind_run_dirs(&std::env::temp_dir())
+                    });
                     #[cfg(unix)]
                     tauri::async_runtime::spawn(frpc::stop_on_signal(
                         app.handle().clone(),

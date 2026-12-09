@@ -25,8 +25,10 @@ Kopf ohne Sitzung (Fakes des `Sidecar`-Traits).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T2 — Ansible-Run-Verzeichnisse aufräumen (R-2052)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/main.rs, changelog.d/kern-desktop-9.md
+### T2 — Ansible-Run-Verzeichnisse aufräumen (R-2052)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/main.rs, changelog.d/kern-desktop-9.md, apps/desktop/src-tauri/Cargo.toml, apps/desktop/src-tauri/Cargo.lock
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @c3b490011 2026-12-09T18:34:52+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T2.verdict.json)
 Änderung: Beim Workspace-Start gehen eigene Run-Verzeichnisse (`RUN_DIR_PREFIX`, `ansible.rs:182`), deren PID im
 Namen nicht mehr lebt (Besitzer und 0700 geprüft, wie `sweep_stale_rdp_files`, `connection/rdp.rs:906`). Der
 Windows-Zweig von `start_in_terminal` (`ansible.rs:887`) räumt das Verzeichnis nach dem Ende des Laufs. Test: der
@@ -118,3 +120,8 @@ Task-Review: am Ende
   zählt das ins lokale Datenverzeichnis verlegte `run/`; das alte roamende `run/` entfernt der Start.
 - T1: `launcher::purge` entfernt das lokale `workspaces/<id>/` unter Windows nicht (ein leeres `run/` bleibt); kein
   Geheimnis darin, als Roadmap-Zeile nachgetragen statt in diesem Zug.
+- T2: Unter Windows kehrt der Start des Terminals (`wt`) sofort zurück, das Ende des Laufs ist nicht erkennbar; die
+  Verzeichnisse dieser Läufe räumt der Sweep beim nächsten Start eines Arbeitsbereichs (die PID im Namen ist die des
+  App-Prozesses) frühestens einen Tag nach dem Anlegen (Zeit im Namen): ein Lauf im externen Terminal überlebt die App,
+  sein Verzeichnis (unter Linux mit dem Socket des ssh-agent) ist dann noch in Gebrauch. Unter Linux räumt das bash-Skript selbst, der Sweep fängt hart beendete Läufe. `libc` ist neue
+  direkte Abhängigkeit unter Unix (`kill(pid, 0)`, `getuid`), im Lockfile schon über tokio.
