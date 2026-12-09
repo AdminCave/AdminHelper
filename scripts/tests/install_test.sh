@@ -238,8 +238,41 @@ out=$(run_install --ref v9.9.9 --dir "$INST" --domain t --admin-password sikrit1
 make_release 0.35.0 1
 INST="$WORK/inst3"
 out=$(run_install --ref v0.35.0 --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
-{ [ $rc -ne 0 ] && grep -qE 'Signatur ungueltig|Checksumme' <<<"$out"; } \
-  && ok "tampered bundle aborts" || bad "tamper not caught: rc=$rc"
+{ [ $rc -ne 0 ] && grep -q 'Release-Signatur ungueltig' <<<"$out"; } \
+  && ok "tampered SHA256SUMS aborts on the signature" || bad "tamper not caught by the signature: rc=$rc"
+[ ! -f "$INST/docker-compose.yml" ] && ok "no runtime files placed after the signature failure" || bad "files placed despite the signature failure"
+
+# ── 3.2 tarball changed after signing: the signature holds, the checksum aborts ─
+make_release 0.35.1 0
+printf 'x' >> "$DL/$REPO/releases/download/v0.35.1/adminhelper-runtime-v0.35.1.tar.gz"
+INST="$WORK/inst3d"
+out=$(run_install --ref v0.35.1 --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'Release-Signatur verifiziert' <<<"$out" && grep -q 'Bundle-Checksumme stimmt nicht' <<<"$out"; } \
+  && ok "tampered tarball aborts on the checksum after a valid signature" || bad "tarball tamper not caught by the checksum: rc=$rc"
+[ ! -f "$INST/docker-compose.yml" ] && ok "no runtime files placed after the checksum failure" || bad "files placed despite the checksum failure"
+
+# ── 3.3 no --ref: the version comes from releases/latest, and the pin follows it ─
+make_release 0.37.0 0
+INST="$WORK/inst3e"
+out=$(run_install --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Ermittle das neueste Release' <<<"$out" && grep -q 'server:0.37.0' "$INST/.env" 2>/dev/null; } \
+  && ok "no --ref resolves releases/latest and pins its version" || bad "latest not resolved or not pinned: rc=$rc"
+
+# ── 3.4 a branch ref is fetched file by file, unsigned, by raw_fetch ─────────
+# The runtime list comes from install.sh itself, so a file added there is fetched here too.
+RAW="$WORK/raw"
+for f in $(sed -n 's/^RUNTIME_FILES="\(.*\)"$/\1/p' "$INSTALL"); do
+  mkdir -p "$RAW/devbranch/$(dirname "$f")"
+  case "$f" in
+    docker-compose.yml|.env.example) cp "$SRC/$f" "$RAW/devbranch/$f" ;;
+    *) printf '#!/usr/bin/env bash\nexit 0\n' > "$RAW/devbranch/$f" ;;
+  esac
+done
+INST="$WORK/inst3f"
+out=$(AH_RAW_BASE="file://$RAW" run_install --ref devbranch --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Lade Laufzeit-Dateien (ref devbranch)' <<<"$out" && ! grep -q 'Release-Signatur' <<<"$out" \
+  && [ -f "$INST/docker-compose.yml" ] && [ -f "$INST/scripts/pg-restore.sh" ]; } \
+  && ok "branch ref goes through raw_fetch, unsigned" || bad "branch ref not fetched file by file: rc=$rc"
 
 # ── 3b. IMAGES in the bundle: pins with the digest, a bad file aborts (R-0460) ─
 # images_for <ver> — a valid IMAGES file for <ver>, image n gets digest 000…0n.
