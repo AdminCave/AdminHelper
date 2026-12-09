@@ -12,8 +12,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 
 Zeilenangaben `origin/main@970875b74`. Jede Task: erst der rote Test, dann der Fix; `security` je Task.
 
-### T1 — Laufzeitdateien des Tunnels beim Prozessstart aufräumen (R-1966)  [ ]
+### T1 — Laufzeitdateien des Tunnels beim Prozessstart aufräumen (R-1966)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/Cargo.toml, apps/desktop/src-tauri/Cargo.lock, changelog.d/kern-desktop-9.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @59774561b 2026-12-09T18:24:11+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T1.verdict.json)
 Änderung: Eine Funktion `clean_left_behind` (unter dem `RefreshLock`: `head_left_behind` → `stop_left_behind` →
 `empty_run_dir` → `remove_legacy_runtime_files`) läuft im `setup` von `Plan::Workspace` (`main.rs:218`) ohne Sitzung;
 `reconcile` (`frpc.rs:1338`) behält seinen Schutz für den ersten Lauf. Unter Unix rufen SIGTERM/SIGINT/SIGHUP
@@ -111,3 +113,8 @@ Task-Review: am Ende
   `keyPath` setzen darf) wird eine eigene Roadmap-Zeile.
 - Kevin 2026-12-09 R-2048: `trust_cert` unter Linux als TOFU (`/cert:tofu`), mstsc unverändert.
 - Kevin 2026-12-09 R-2041: Fingerabdruck im Vertrauensdialog, kein neues Token-Format in diesem Zug.
+- T1: Aufräumen beim Start und in `reconcile` teilen sich ein Flag je Prozess (`FrpcProcess.run_dir`); was der Start
+  schon geräumt hat, räumt `reconcile` nicht noch einmal. Unter Windows beendet das Job-Objekt frpc mit der App, dort
+  zählt das ins lokale Datenverzeichnis verlegte `run/`; das alte roamende `run/` entfernt der Start.
+- T1: `launcher::purge` entfernt das lokale `workspaces/<id>/` unter Windows nicht (ein leeres `run/` bleibt); kein
+  Geheimnis darin, als Roadmap-Zeile nachgetragen statt in diesem Zug.

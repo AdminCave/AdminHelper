@@ -218,6 +218,20 @@ fn main() {
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
+                    // Off the setup: stopping a frpc left behind waits for its admin port.
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = handle.state::<frpc::FrpcState>();
+                        let lock = handle.state::<frpc::RefreshLock>();
+                        if let Err(e) = frpc::clean_at_start(&handle, &state, &lock).await {
+                            log::warn!("[frpc] the cleanup at start failed: {e}");
+                        }
+                    });
+                    #[cfg(unix)]
+                    tauri::async_runtime::spawn(frpc::stop_on_signal(
+                        app.handle().clone(),
+                        app.state::<frpc::FrpcState>().inner().clone(),
+                    ));
                     (title, WORKSPACE_WINDOW)
                 }
             };
