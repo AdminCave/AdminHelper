@@ -768,22 +768,34 @@ def test_tunnel_extra_config_takes_what_the_agent_takes(model, extra):
     assert _build(model, extra_config=extra).extra_config == extra
 
 
+def _best_of_three(extra):
+    best = float("inf")
+    for _ in range(3):
+        start = time.monotonic()
+        assert _tunnel(extra_config=extra).extra_config == extra
+        best = min(best, time.monotonic() - start)
+    return best
+
+
+def _assert_linear(build):
+    # A wall-clock limit measures the host; the ratio of four times the input measures the check:
+    # linear costs about 4x, quadratic about 16x. The floor keeps a few milliseconds of noise on
+    # the small input from turning the bound into one.
+    _best_of_three(build(100))  # warm-up: imports and caches are not the check
+    small, large = _best_of_three(build(2500)), _best_of_three(build(10000))
+    assert large < 8 * max(small, 0.02), (small, large)
+
+
 def test_tunnel_extra_config_check_stays_linear():
     # The body validation runs on the event loop; a check quadratic in the keys took about
     # 10 s for 8000 of them, and nginx lets 10 MB through.
-    extra = {f"k{i}.v": i for i in range(20000)}
-    start = time.monotonic()
-    assert _tunnel(extra_config=extra).extra_config == extra
-    assert time.monotonic() - start < 1.0
+    _assert_linear(lambda n: {f"k{i}.v": i for i in range(n)})
 
 
 def test_tunnel_extra_config_check_stays_linear_in_the_key_length():
-    # One key of 20000 segments: building every prefix as a string of its own was
+    # One key of many segments: building every prefix as a string of its own was
     # quadratic in time and memory.
-    extra = {".".join(["a"] * 20000): 1}
-    start = time.monotonic()
-    assert _tunnel(extra_config=extra).extra_config == extra
-    assert time.monotonic() - start < 1.0
+    _assert_linear(lambda n: {".".join(["a"] * n): 1})
 
 
 def test_a_clash_with_a_table_names_one_of_its_keys():

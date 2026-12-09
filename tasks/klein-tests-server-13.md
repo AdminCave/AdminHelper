@@ -46,8 +46,10 @@ Beweis: Testcode-Audit 2026-12-09 TSB-11 · apps/server/tests/test_ci_workflow.p
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py
 Doku: keine (nur Tests)
 
-### T5 — R-2291 — CPU-Grenzen als Verhältnis, Fristen-Tests gekennzeichnet (TSB-12, Teil 1)  [ ]
+### T5 — R-2291 — CPU-Grenzen als Verhältnis, Fristen-Tests gekennzeichnet (TSB-12, Teil 1)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_notification_channels.py, apps/server/tests/test_hook_isolation.py, apps/server/tests/test_hooks.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @33ef662cf 2026-12-09T21:19:52+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-12 · apps/server/tests/test_frp_input_hardening.py:777 · Dedup-Key: ref:server:test_notification_channels.py:testaudit-2026-12-09-tsb-12
 Änderung: Die zwei CPU-Grenzen (`< 1.0` s für 20 000 Schlüssel) werden Verhältnis-Messungen (Minimum aus drei Läufen, Aufwärmrunde, `große < 8 × kleine`); Obergrenzen unter 30 s, die ein Warten auf eine Bedingung sind, steigen auf 30 s; Tests, die die Frist selbst prüfen, sagen das im Kommentar. Gegenprobe: ein künstlich quadratischer Prüfer ⇒ das Verhältnis wird rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_notification_channels.py tests/test_hook_isolation.py tests/test_hooks.py

@@ -835,6 +835,7 @@ class TestHookWorkerRobustness:
         )
         out = run_hook_script(script, "webhook", {}, timeout=2)
         assert out["success"] is False
+        # A negative proof: nothing to poll for, the pause must outlast the grandchild's write.
         time.sleep(5)  # past the grandchild's 4s write
         assert not marker.exists(), "grandchild survived the timeout kill (orphaned process)"
 
