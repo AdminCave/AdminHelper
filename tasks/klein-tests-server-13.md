@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TSB-05 · apps/server/tests/test_provisioning.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning.py
 Doku: keine (nur Tests)
 
-### T3 — R-2285 — SMTP-Dialog gegen einen Loopback-Relay (TSB-06)  [ ]
+### T3 — R-2285 — SMTP-Dialog gegen einen Loopback-Relay (TSB-06)  [x]
 Komponente: server · Dateien: apps/server/tests/smtp_peer.py, apps/server/tests/test_email_smtp_dialog.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @3e3238ce2 2026-12-09T21:04:37+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-06 · apps/server/tests/test_email_sender.py:52 · Dedup-Key: ref:server:test_email_sender.py:testaudit-2026-12-09-tsb-06
 Änderung: Zwei neue Dateien (SPDX): `smtp_peer.py` ist ein Mini-SMTP-Server im Thread (EHLO mit/ohne STARTTLS, STARTTLS mit Wegwerf-Zertifikat, AUTH PLAIN, MAIL/RCPT/DATA, Antworten je Befehl einstellbar, schreibt die Befehle mit); der Test fährt `sender.send_email` mit `SMTP_CA_FILE` darauf: Zustellung (Reihenfolge EHLO, STARTTLS, AUTH, MAIL, RCPT, DATA, Empfänger und Kopfzeilen), abgelehnter Empfänger (550 ⇒ `SMTPRecipientsRefused`), Relay ohne STARTTLS (`StartTlsNotSupported`, kein AUTH gesehen), Relay mit nicht vertrauter CA. Gegenprobe: STARTTLS hinter AUTH gestellt oder RCPT-Antwort ignoriert ⇒ rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_email_smtp_dialog.py
