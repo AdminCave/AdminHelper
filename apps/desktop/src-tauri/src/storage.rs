@@ -690,23 +690,30 @@ fn take_changed<T: PartialEq + Clone>(on_disk: &mut T, seen: &T, mine: &T) {
     }
 }
 
-/// Writes the exported browser PKCS12 (.p12) to the user-chosen destination
-/// (from the frontend's save dialog) and returns the absolute path. The blob
-/// holds a private key, so it is hardened to 0600 (Unix) even though it is also
-/// password-encrypted.
-pub fn write_browser_p12(dest_path: &str, der: &[u8]) -> Result<String, AppError> {
-    let path = PathBuf::from(dest_path);
-    ensure_parent(&path)?;
-    fs::write(&path, der)?;
-    harden_permissions(&path);
+/// Writes the exported browser PKCS12 (.p12) to `path`, where the user saved it in the save
+/// dialog, and returns that path. The blob holds a private key: on Unix the file is 0600 before
+/// the first byte goes in, a file it replaces included, though the blob is password-encrypted.
+pub fn write_browser_p12(path: &Path, der: &[u8]) -> Result<String, AppError> {
+    ensure_parent(path)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // The mode above applies to a new file only; one the user replaces keeps its own.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    #[cfg(not(unix))]
+    harden_permissions(path);
+    file.write_all(der)?;
+    file.sync_all()?;
     Ok(path.to_string_lossy().to_string())
 }
 
-/// Writes a CSV export (the monitoring history) to the user-chosen destination from
-/// the frontend's save dialog and returns the path. The webview may name any path,
-/// so only a `.csv` file is written.
-pub fn write_export_csv(dest_path: &str, content: &str) -> Result<String, AppError> {
-    let path = PathBuf::from(dest_path);
+/// Writes a CSV export (the monitoring history, the connections) to `path`, where the user saved
+/// it in the save dialog, and returns that path. Only a `.csv` file is written: the dialog
+/// takes any name.
+pub fn write_export_csv(path: &Path, content: &str) -> Result<String, AppError> {
     let is_csv = path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
@@ -715,14 +722,14 @@ pub fn write_export_csv(dest_path: &str, content: &str) -> Result<String, AppErr
             "export file must end in .csv".to_string(),
         ));
     }
-    ensure_parent(&path)?;
-    fs::write(&path, content)?;
+    ensure_parent(path)?;
+    fs::write(path, content)?;
     Ok(path.to_string_lossy().to_string())
 }
 
 #[cfg(test)]
 mod export_csv_tests {
-    use super::write_export_csv;
+    use super::{write_browser_p12, write_export_csv};
 
     fn scratch(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("ah-export-csv-{name}-{}", std::process::id()))
@@ -732,9 +739,30 @@ mod export_csv_tests {
     fn writes_the_csv_and_creates_the_parent() {
         let dir = scratch("write");
         let dest = dir.join("sub").join("history.CSV");
-        let written = write_export_csv(dest.to_str().unwrap(), "time,cpu\n1,2\n").unwrap();
+        let written = write_export_csv(&dest, "time,cpu\n1,2\n").unwrap();
         assert_eq!(written, dest.to_string_lossy());
         assert_eq!(std::fs::read_to_string(&dest).unwrap(), "time,cpu\n1,2\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_p12_is_only_the_owners_also_where_it_replaces_a_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("p12");
+        let fresh = dir.join("new.p12");
+        let replaced = dir.join("old.p12");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&replaced, "an older export").unwrap();
+        std::fs::set_permissions(&replaced, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        for dest in [&fresh, &replaced] {
+            let written = write_browser_p12(dest, b"pkcs12").unwrap();
+            assert_eq!(written, dest.to_string_lossy());
+            assert_eq!(std::fs::read(dest).unwrap(), b"pkcs12");
+            let mode = std::fs::metadata(dest).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{}", dest.display());
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -743,7 +771,7 @@ mod export_csv_tests {
         let dir = scratch("refuse");
         for name in ["history.txt", "history", "history.csv.sh", ".bashrc"] {
             let dest = dir.join(name);
-            let err = write_export_csv(dest.to_str().unwrap(), "x").unwrap_err();
+            let err = write_export_csv(&dest, "x").unwrap_err();
             assert!(
                 matches!(err, crate::error::AppError::Validation(_)),
                 "{name}: {err:?}"

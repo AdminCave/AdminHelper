@@ -266,23 +266,72 @@ where
 }
 
 /// Enroll a long-lived browser cert (A5c) at the signed-in server, write it as a
-/// password-protected PKCS12 (.p12) to the `dest_path` the user picked in the
-/// frontend's save dialog, and return the path for them to import into their
-/// browser's cert store. Does not affect the desktop's own enrolled identity.
+/// password-protected PKCS12 (.p12) to where the user saves it in the save dialog, and return
+/// that path for them to import into their browser's cert store; `None` once the dialog is
+/// cancelled, before anything is enrolled. Does not affect the desktop's own enrolled identity.
 #[tauri::command]
 pub async fn export_browser_p12(
+    window: tauri::Window,
     session: State<'_, SessionState>,
     password: String,
-    dest_path: String,
-) -> Result<String, AppError> {
+) -> Result<Option<String>, AppError> {
+    // The dialog opens here, not in the webview: the webview names no path to write to.
+    let Some(dest) = save_dialog(
+        window,
+        "adminhelper-browser.p12".into(),
+        "PKCS12",
+        &["p12", "pfx"],
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
     let der = enrollment::export_browser_p12(session.inner(), &password).await?;
-    storage::write_browser_p12(&dest_path, &der)
+    blocking(move || storage::write_browser_p12(&dest, &der))
+        .await
+        .map(Some)
 }
 
-/// Saves a CSV export to the path the user picked in the save dialog.
+/// Saves a CSV export to where the user saves it in the save dialog, which suggests `name`;
+/// `None` once the dialog is cancelled.
 #[tauri::command]
-pub async fn write_export_csv(dest_path: String, content: String) -> Result<String, AppError> {
-    blocking(move || storage::write_export_csv(&dest_path, &content)).await
+pub async fn write_export_csv(
+    window: tauri::Window,
+    name: String,
+    content: String,
+) -> Result<Option<String>, AppError> {
+    let Some(dest) = save_dialog(window, name, "CSV", &["csv"]).await? else {
+        return Ok(None);
+    };
+    blocking(move || storage::write_export_csv(&dest, &content))
+        .await
+        .map(Some)
+}
+
+/// The path the user picks in a save dialog over `window` that suggests `name`; `None` once it
+/// is cancelled.
+async fn save_dialog(
+    window: tauri::Window,
+    name: String,
+    filter: &'static str,
+    extensions: &'static [&'static str],
+) -> Result<Option<PathBuf>, AppError> {
+    let chosen = blocking(move || {
+        Ok(window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_file_name(name)
+            .add_filter(filter, extensions)
+            .blocking_save_file())
+    })
+    .await?;
+    chosen
+        .map(|path| {
+            path.into_path()
+                .map_err(|e| AppError::Validation(e.to_string()))
+        })
+        .transpose()
 }
 
 /// TCP reachability of the given targets: connect time in ms, or null.

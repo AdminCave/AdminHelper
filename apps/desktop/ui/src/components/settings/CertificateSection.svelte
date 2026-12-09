@@ -10,7 +10,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { errMsg } from '$lib/utils/errors';
   import { t } from '$lib/i18n';
   import { resetServerCertPin, exportBrowserP12 } from '$lib/bridge';
-  import { save } from '@tauri-apps/plugin-dialog';
   import type { SyncMode } from '$lib/bridge/types';
   import ScopePill from './ScopePill.svelte';
 
@@ -55,15 +54,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       browserCertMsg = $t('settings.browserCert.passwordTooShort');
       return;
     }
-    const destPath = await save({
-      defaultPath: 'adminhelper-browser.p12',
-      filters: [{ name: 'PKCS12', extensions: ['p12', 'pfx'] }],
-    });
-    if (!destPath) return;
     browserCertBusy = true;
     browserCertMsg = $t('settings.browserCert.working');
     try {
-      const path = await exportBrowserP12(browserCertPassword, destPath);
+      const path = await exportBrowserP12(browserCertPassword);
+      if (path === null) {
+        browserCertMsg = '';
+        return;
+      }
       browserCertMsg = `${$t('settings.browserCert.done')} ${path}`;
       browserCertPassword = '';
     } catch (err) {

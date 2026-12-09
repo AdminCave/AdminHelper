@@ -36,8 +36,10 @@ Sweep löscht nur Verzeichnisse toter PIDs, das eigene bleibt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md
 
-### T3 — Speichern-Dialog der Exporte in Rust (R-1967)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/components/settings/CertificateSection.svelte, apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte, changelog.d/kern-desktop-9.md (Tests der drei Aufrufer dazu; neun Dateien, weil Kommando und Aufrufer nur zusammen grün sind)
+### T3 — Speichern-Dialog der Exporte in Rust (R-1967)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/components/settings/CertificateSection.svelte, apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte, changelog.d/kern-desktop-9.md, apps/desktop/src-tauri/src/capabilities.rs, apps/desktop/ui/src/pages/Connections.test.ts, apps/desktop/ui/src/components/SettingsModal.export.test.ts, apps/desktop/ui/src/components/monitoring/HistoryPanel.test.ts, apps/desktop/ui/src/capabilities.test.ts (mehr als acht Dateien, weil Kommando, Aufrufer und ihre Tests nur zusammen grün sind)
+Evidenz: run.sh[quick] desktop-rs desktop-ui: 2 passed, 0 failed, 16 skipped @6830a5b44 2026-12-09T19:03:23+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T3.verdict.json)
 Änderung: `export_browser_p12(password)` und `write_export_csv(name, content)` öffnen den Speichern-Dialog im
 `blocking`-Helfer wie die SFTP-Kommandos (`commands.rs:1184`) und geben `Option<String>` zurück; `dest_path` fällt
 weg, die p12-Datei entsteht mit 0600 (nicht nachträglich gehärtet). `dialog:allow-save` geht aus
@@ -125,3 +127,8 @@ Task-Review: am Ende
   App-Prozesses) frühestens einen Tag nach dem Anlegen (Zeit im Namen): ein Lauf im externen Terminal überlebt die App,
   sein Verzeichnis (unter Linux mit dem Socket des ssh-agent) ist dann noch in Gebrauch. Unter Linux räumt das bash-Skript selbst, der Sweep fängt hart beendete Läufe. `libc` ist neue
   direkte Abhängigkeit unter Unix (`kill(pid, 0)`, `getuid`), im Lockfile schon über tokio.
+- T3: Der Dialog selbst (`save_dialog` in `commands.rs`) ist Plattform-I/O ohne Unit-Test; getestet sind der
+  Abbruch in den drei Aufrufern (null → keine Meldung), der Dateimodus der .p12 (neu und ersetzt) und dass das
+  Hauptfenster kein `dialog:*` mehr hat. Die Abfolge ist Dialog vor Enrollment, ein Abbruch stellt kein Zertifikat
+  aus. `@tauri-apps/plugin-dialog` bleibt im `package.json`: `capabilities.test.ts` fängt damit einen künftigen
+  Import ohne Capability; die Rust-Seite des Plugins braucht der Dialog ohnehin.

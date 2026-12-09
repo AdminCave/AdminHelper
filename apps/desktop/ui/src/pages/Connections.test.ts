@@ -22,8 +22,7 @@ const h = vi.hoisted(() => ({
   upsert: vi.fn(async (_c: unknown) => {}),
   remove: vi.fn(async (_id: string) => {}),
   deletePassword: vi.fn(async (_c: unknown) => {}),
-  save: vi.fn(async (): Promise<string | null> => null),
-  writeCsv: vi.fn(async (path: string) => path),
+  writeCsv: vi.fn(async (): Promise<string | null> => null),
   confirm: vi.fn(async () => true),
   setProbe: (_on: boolean | undefined) => {},
 }));
@@ -37,7 +36,6 @@ vi.mock('$lib/bridge', () => ({
   deletePassword: h.deletePassword,
   writeExportCsv: h.writeCsv,
 }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: h.save }));
 vi.mock('../components/ui/ConfirmDialog.svelte', async (orig) => ({
   ...(await orig<typeof import('../components/ui/ConfirmDialog.svelte')>()),
   confirmDialog: h.confirm,
@@ -79,6 +77,7 @@ vi.mock('$lib/stores/connections', async (orig) => ({
 
 import { setLanguage, tNow } from '$lib/i18n';
 import { clearInMemory, probeVisible, reachability, searchTerm } from '$lib/stores/connections';
+import { toasts } from '$lib/stores/statusBar';
 import Connections from './Connections.svelte';
 
 const HOUR = 60 * 60 * 1000;
@@ -478,18 +477,22 @@ describe('Connections page', () => {
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.export') }),
     );
-    await waitFor(() => expect(h.save).toHaveBeenCalledTimes(1));
-    expect(h.writeCsv).not.toHaveBeenCalled();
+    // Cancelled in the dialog: no message.
+    await waitFor(() => expect(h.writeCsv).toHaveBeenCalledTimes(1));
+    expect(h.writeCsv).toHaveBeenCalledWith(
+      'adminhelper-connections.csv',
+      'name,type,host,port,user,url,tags\ndb01,rdp,db01.example,,,,\n',
+    );
+    const saved = tNow('connections.bulk.saved', { path: '/home/me/conns.csv' });
+    const texts = (): string[] => get(toasts).map((m) => m.text);
+    const savedPrefix = tNow('connections.bulk.saved', { path: '' });
+    expect(texts().filter((text) => text.startsWith(savedPrefix))).toEqual([]);
 
-    h.save.mockResolvedValueOnce('/home/me/conns.csv');
+    h.writeCsv.mockResolvedValueOnce('/home/me/conns.csv');
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.export') }),
     );
-    await waitFor(() => expect(h.writeCsv).toHaveBeenCalledTimes(1));
-    expect(h.writeCsv).toHaveBeenCalledWith(
-      '/home/me/conns.csv',
-      'name,type,host,port,user,url,tags\ndb01,rdp,db01.example,,,,\n',
-    );
+    await waitFor(() => expect(texts()).toContain(saved));
   });
 
   it('deletes the checked connections after the confirmation, with the RDP password', async () => {
