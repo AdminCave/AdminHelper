@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-9 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-9 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-9 · Review: pro Task
 Spec: docs/features/kern-desktop-9.md (Roadmap R-1966, R-1967, R-1969, R-2040, R-2041, R-2044, R-2047, R-2048, R-2052, R-2070)
 Heavy: linux-full — Desktop-Journeys (Login mit Vertrauensdialog, Tunnel-Abgleich, Export); Windows über die CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -126,8 +126,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html
 Task-Review: am Ende
 
-### T11 — Abschlussprüfung: Schlüsselpfad, Pin-Bindung, Doku Sweep  [ ]
+### T11 — Abschlussprüfung: Schlüsselpfad, Pin-Bindung, Doku Sweep  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/commands.rs, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @00177995b 2026-12-09T21:01:09+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T11.verdict.json)
 Änderung: Funde der Branch-Prüfung: `validate_key_path` lehnt weitere Nicht-Datei-Pfade ab (R-1969, Einzelheiten privat),
 Test für die Bindung von `pin_server_cert_in` an die URL des Workspace (R-2041), Doku nennt die Mindestfrist des
 Ansible-Sweeps für alle Plattformen.

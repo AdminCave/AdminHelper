@@ -1678,10 +1678,10 @@ mod tests {
     use super::{
         ansible_run_with, check_server_cert_in, control_dir, delete_workspace_in, detached_id,
         detached_label, enroll_with_token_in, list_workspaces_in, may_open_terminal, may_reach,
-        open_launcher_with, open_workspace_in, reject_foreign_port, reject_foreign_targets,
-        reset_device_identity_in, reset_server_cert_pin_in, run_with_deadline, save_workspace_in,
-        sign_in_target, ssh_credential_spawn, ssh_journal_spawn, ssh_spawn, sync_source,
-        with_control_master, with_sftp,
+        open_launcher_with, open_workspace_in, pin_server_cert_in, reject_foreign_port,
+        reject_foreign_targets, reset_device_identity_in, reset_server_cert_pin_in,
+        run_with_deadline, save_workspace_in, sign_in_target, ssh_credential_spawn,
+        ssh_journal_spawn, ssh_spawn, sync_source, with_control_master, with_sftp,
     };
 
     const LINUX: crate::connection::ssh::JournalPlatform =
@@ -2867,6 +2867,56 @@ mod tests {
             let _c = entered("w-0000000c");
             reset_server_cert_pin_in(base, "https://other.example.com").unwrap();
             assert_eq!(pinned(), [false, false, false]);
+        }
+    }
+
+    #[tokio::test]
+    async fn login_binding_a_pin_goes_to_the_server_of_the_workspace() {
+        let _keyring = keyring_store::memory();
+        let scratch = Scratch::new("pin-cert");
+        let base = &scratch.0;
+        server_workspaces(
+            base,
+            &[
+                (
+                    "w-0000000a",
+                    "Kunde A",
+                    Some("https://ah.example.com"),
+                    None,
+                ),
+                ("w-0000000c", "Neu", None, None),
+            ],
+        );
+        let fingerprint = "ab".repeat(32);
+        let pinned = || {
+            ["ah.example.com:443", "other.example.com:443"]
+                .map(|host_port| keyring_store::get(&pin(host_port)))
+        };
+
+        // The launcher pins nothing.
+        let no_workspace = workspace::current().unwrap_err().to_string();
+        let refused = pin_server_cert_in(base, "https://ah.example.com", &fingerprint).unwrap_err();
+        assert_eq!(refused.to_string(), no_workspace);
+        assert_eq!(pinned(), [None, None]);
+        {
+            let _a = entered("w-0000000a");
+            assert_refused(
+                pin_server_cert_in(base, "https://other.example.com", &fingerprint),
+                "this workspace belongs to the server https://ah.example.com;",
+                "foreign server",
+            );
+            assert_eq!(pinned(), [None, None]);
+            pin_server_cert_in(base, "https://AH.example.com/", &fingerprint).unwrap();
+            assert_eq!(pinned(), [Some(fingerprint.clone()), None]);
+        }
+        {
+            // Without a URL of its own, the one sent: the login screen before the first sign-in.
+            let _c = entered("w-0000000c");
+            pin_server_cert_in(base, "https://other.example.com", &fingerprint).unwrap();
+            assert_eq!(
+                pinned(),
+                [Some(fingerprint.clone()), Some(fingerprint.clone())]
+            );
         }
     }
 

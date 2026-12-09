@@ -31,8 +31,9 @@ pub fn validate_host(host: &str) -> Result<(), AppError> {
 }
 
 /// A key path the desktop hands to ssh: only a local file (R-1969). A path starting with two
-/// slashes of either kind is a network share under Windows, `-` would read as a switch; mapped
-/// drives (`Z:\...`) stay allowed (Kevin 2026-12-09).
+/// slashes of either kind is a network share under Windows, `-` would read as a switch, and a
+/// `?` names no local file but a Windows device path prefix; mapped drives (`Z:\...`) stay
+/// allowed (Kevin 2026-12-09).
 fn validate_key_path(path: &str) -> Result<(), AppError> {
     let share = path
         .chars()
@@ -40,7 +41,12 @@ fn validate_key_path(path: &str) -> Result<(), AppError> {
         .filter(|c| *c == '/' || *c == '\\')
         .count()
         == 2;
-    if share || path.starts_with('-') || path.contains("..") || path.contains(char::is_control) {
+    if share
+        || path.starts_with('-')
+        || path.contains("..")
+        || path.contains('?')
+        || path.contains(char::is_control)
+    {
         return Err(AppError::Validation("Ungueltiger SSH Key Pfad".to_string()));
     }
     Ok(())
@@ -845,12 +851,16 @@ mod tests {
 
     #[test]
     fn a_key_path_is_a_local_file() {
-        // R-1969: no network share (either slash), no switch, no control character, no `..`.
+        // R-1969: no network share (either slash), no device path, no switch, no control character,
+        // no `..`.
         for path in [
             "\\\\server\\share\\id",
             "//server/share/id",
             "\\/server/id",
             "/\\server\\id",
+            "\\??\\UNC\\server\\share\\id",
+            "/??/UNC/server/share/id",
+            "\\??\\GLOBALROOT\\Device\\Mup\\server\\share\\id",
             "-oProxyCommand=evil",
             "/home/u/../../etc/id",
             "/home/u/.ssh/i\nd",
