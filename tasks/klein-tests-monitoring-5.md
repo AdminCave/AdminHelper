@@ -40,8 +40,10 @@ Semantik: keine Stelle in docs/ — Konvention für neue Strings ist Englisch (M
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_execute_check.py tests/test_central_net.py
 Doku: keine (nur Tests)
 
-### T4 — R-2396 — Platzhalter nach RFC 5737 (TMA-15)  [ ]
+### T4 — R-2396 — Platzhalter nach RFC 5737 (TMA-15)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_check_configs.py, apps/monitoring/tests/test_central_rdap.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @650becb6f 2026-12-09T22:55:28+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-5/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMA-15 · apps/monitoring/tests/test_check_configs.py:65 · Dedup-Key: ref:monitoring:test_check_configs.py:testaudit-2026-12-09-tma-15
 Semantik: keine Stelle in docs/ — Konvention aus Memory test-placeholder-ips-rfc5737 (neue Test-Adressen nur 192.0.2.x, 198.51.100.x, 203.0.113.x)
 Änderung: `10.0.0.1` und `10.0.0.2` in den fünf Stellen von `test_check_configs.py` werden `192.0.2.1` und `192.0.2.2`. In `test_central_rdap.py` bleibt `example.de` (die Registry-Zuordnung braucht die TLD `de`) und trägt einen Kommentar dazu.

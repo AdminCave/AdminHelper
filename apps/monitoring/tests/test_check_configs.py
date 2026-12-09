@@ -62,7 +62,7 @@ class TestValidateCheckConfig:
     def test_ping_requires_target(self):
         with pytest.raises(ValueError, match="target"):
             validate_check_config("ping", {})
-        validate_check_config("ping", {"target": "10.0.0.1"})
+        validate_check_config("ping", {"target": "192.0.2.1"})
 
     def test_tcp_requires_target_and_valid_port(self):
         with pytest.raises(ValueError, match="port"):
@@ -863,7 +863,7 @@ class TestSchemaBoundary:
             CheckCreate(name="c", check_type="agent_resources", config={"cpu_wanr": 90})
 
     def test_check_create_accepts_valid_config(self):
-        CheckCreate(name="c", check_type="ping", config={"target": "10.0.0.1"})
+        CheckCreate(name="c", check_type="ping", config={"target": "192.0.2.1"})
 
     def test_check_create_with_unknown_type_defers_to_router(self):
         # The router rejects unknown types with 400; the schema must not choke first.
@@ -893,7 +893,7 @@ class TestRouterUpdateBoundary:
                 "check_type": "ping",
                 "interval": "5m",
                 "severity": "critical",
-                "config": {"target": "10.0.0.1"},
+                "config": {"target": "192.0.2.1"},
             },
         )
         assert r.status_code == 201
@@ -902,10 +902,11 @@ class TestRouterUpdateBoundary:
     def test_update_with_bad_config_is_422(self, client_db):
         client, _ = client_db
         cid = self._create(client)
-        r = client.put(f"/checks/{cid}", json={"config": {"target": "10.0.0.1", "bogus": 1}})
+        r = client.put(f"/checks/{cid}", json={"config": {"target": "192.0.2.1", "bogus": 1}})
         assert r.status_code == 422
         assert (
-            client.put(f"/checks/{cid}", json={"config": {"target": "10.0.0.2"}}).status_code == 200
+            client.put(f"/checks/{cid}", json={"config": {"target": "192.0.2.2"}}).status_code
+            == 200
         )
 
     def test_update_check_type_revalidates_kept_config(self, client_db):
