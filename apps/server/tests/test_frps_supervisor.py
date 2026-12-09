@@ -313,7 +313,7 @@ class Box:
                 os.killpg(proc.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            proc.wait(timeout=5)
+            proc.wait(timeout=30)
         self.procs.clear()
 
     def read(self) -> SupervisorStatus:
@@ -1772,6 +1772,8 @@ def test_term_cuts_short_a_request_the_dashboard_does_not_answer(box, dashboard)
 
     box.supervisor.send_signal(signal.SIGTERM)
 
+    # Checks the deadline itself: TERM ends the supervisor within FRPS_STOP_SECONDS, not at the
+    # 60 s the requests would hold it.
     assert box.supervisor.wait(timeout=5) == 0
     _wait_gone(box.supervisor.pid)
     assert _state(box) == ["status.json"]

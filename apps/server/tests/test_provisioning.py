@@ -544,7 +544,7 @@ class TestProvisionActivateConcurrency:
 # ---------------------------------------------------------------------------
 
 
-def _waits_for(engine, blocker_pid: int, timeout: float = 10.0) -> bool:
+def _waits_for(engine, blocker_pid: int, timeout: float = 30.0) -> bool:
     """Whether some session waits for a lock that ``blocker_pid`` holds."""
     import time
 
@@ -618,7 +618,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
         assert _waits_for(pg_engine, first_pid), "the second activation must wait for the first"
         assert not second.done()
         first.commit()
-        resp = second.result(10)
+        resp = second.result(30)
         assert resp.status_code == 200, resp.text
 
         with new_session() as check:
@@ -642,7 +642,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
 # ---------------------------------------------------------------------------
 
 
-def _a_session_waits_for_a_lock(engine, timeout: float = 10.0) -> bool:
+def _a_session_waits_for_a_lock(engine, timeout: float = 30.0) -> bool:
     import time
 
     from sqlalchemy import text
@@ -694,7 +694,7 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
         calls["n"] += 1
         if calls["n"] == 1:
             paused.set()
-            release.wait(10)
+            release.wait(30)
         monitoring[server_id] = f"mk-{uuid.uuid4().hex[:8]}"
         return monitoring[server_id]
 
@@ -712,13 +712,13 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
     ex = ThreadPoolExecutor(max_workers=2)
     try:
         first = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_a})
-        assert paused.wait(10)
+        assert paused.wait(30)
         second = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_b})
         assert _a_session_waits_for_a_lock(pg_engine), "the second activation must wait"
         assert not second.done()
         release.set()
-        assert first.result(10).status_code == 200
-        b = second.result(10)
+        assert first.result(30).status_code == 200
+        b = second.result(30)
         assert b.status_code == 200, b.text
         with new_session() as check:
             current = check.query(ApiKey).filter(ApiKey.server_id == sid).one().hashed_key
@@ -809,7 +809,7 @@ def test_a_server_delete_waits_for_an_activation_without_holding_the_identity(
         assert not deleting.done()
 
         activation.commit()
-        resp = deleting.result(10)
+        resp = deleting.result(30)
         assert resp.status_code == 204, resp.text
         with new_session() as check:
             assert is_identity_revoked(check, sid, SCOPE_AGENT)

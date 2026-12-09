@@ -55,8 +55,10 @@ Beweis: Testcode-Audit 2026-12-09 TSB-12 · apps/server/tests/test_frp_input_har
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_notification_channels.py tests/test_hook_isolation.py tests/test_hooks.py
 Doku: keine (nur Tests)
 
-### T6 — R-2291 — Bedingungswarten auf 30 s (TSB-12, Teil 2)  [ ]
+### T6 — R-2291 — Bedingungswarten auf 30 s (TSB-12, Teil 2)  [x]
 Komponente: server · Dateien: apps/server/tests/test_gateway_container.py, apps/server/tests/test_images_exec_only.py, apps/server/tests/test_provisioning.py, apps/server/tests/test_frps_supervisor_policy.py, apps/server/tests/test_frps_supervisor.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @29ed8f84e 2026-12-09T22:00:06+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-12 · apps/server/tests/test_gateway_container.py:63 · Dedup-Key: ref:server:test_notification_channels.py:testaudit-2026-12-09-tsb-12
 Änderung: Bedingungswarten mit 10, 15 oder 20 s Obergrenze und feste Pausen vor einer Assertion in diesen Dateien: Abfrage in kurzen Abständen mit Obergrenze 30 s statt fester Pause, wo die Bedingung benennbar ist; Frist-Tests tragen den Kommentar „prüft die Frist selbst“. Kein Verhalten ändert sich.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_images_exec_only.py tests/test_provisioning.py tests/test_frps_supervisor_policy.py tests/test_frps_supervisor.py
