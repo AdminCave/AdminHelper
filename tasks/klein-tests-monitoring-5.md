@@ -20,8 +20,10 @@ Semantik: `.claude/rules/testing.md`, Punkt „Fristen“: „Ein Test wartet au
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_victoria.py tests/test_scheduler.py
 Doku: keine (nur Tests)
 
-### T2 — R-2394 — drei „wirft nicht“-Tests prüfen Rückgabe und Aufruf (TMA-13)  [ ]
+### T2 — R-2394 — drei „wirft nicht“-Tests prüfen Rückgabe und Aufruf (TMA-13)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_alerter_hub.py, apps/monitoring/tests/test_scheduler.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @dfd5fafec 2026-12-09T22:52:31+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-5/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMA-13 · apps/monitoring/tests/test_alerter_hub.py:192 · Dedup-Key: ref:monitoring:test_alerter_hub.py:testaudit-2026-12-09-tma-13
 Semantik: keine Stelle in docs/ — der fehlende Test selbst ist der Fund (`emit_to_hub` gibt `False` zurück, wenn der Push scheitert; `app/alerter.py:621,651`)
 Änderung: `test_best_effort_swallows_errors` und `test_non_2xx_response_does_not_raise` verlangen `emit_to_hub(...) is False`; `test_remove_check_is_idempotent` verlangt, dass `remove_job` mit `mon_some-check-id` aufgerufen wurde. Gegenprobe: ein `emit_to_hub`, das bei einer Ausnahme `True` zurückgibt, macht den Test rot.

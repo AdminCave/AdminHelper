@@ -196,14 +196,19 @@ def test_remove_check_is_idempotent(monkeypatch):
     # (double DELETE, or a template-unassign racing a check-delete).
     from apscheduler.jobstores.base import JobLookupError
 
-    def _raise_lookup(*_a, **_k):
+    removed = []
+
+    def _raise_lookup(job_id, *_a, **_k):
+        removed.append(job_id)
         raise JobLookupError("already gone")
 
     # get_job returns truthy so the OLD get-then-remove code would reach remove_job and raise;
     # the fix drops the pre-check and swallows JobLookupError instead — this pins that behavior.
     monkeypatch.setattr(sched.scheduler, "get_job", lambda *_a, **_k: object())
     monkeypatch.setattr(sched.scheduler, "remove_job", _raise_lookup)
-    sched.remove_check("some-check-id")  # must not raise
+    assert sched.remove_check("some-check-id") is None  # must not raise
+    # the call reached the scheduler: a remove_check that returned early would pass the line above
+    assert removed == ["mon_some-check-id"]
 
 
 def test_job_defaults_pinned_as_audit_decision():
