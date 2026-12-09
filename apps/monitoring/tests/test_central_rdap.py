@@ -239,6 +239,8 @@ def test_the_longest_listed_suffix_names_the_server(registry):
     assert result.details["rdap"]["server"] == "https://rdap.co.test/"
 
 
+# example.de stays: .de is served by EXTRA_SERVERS (DENIC), not by the IANA bootstrap, so the test
+# needs that TLD. The registry fixture replaces fetch.get, so nothing goes to the network.
 def test_de_is_asked_at_denic_and_reports_the_status_alone(registry):
     registry.domains["https://rdap.denic.de/domain/example.de"] = _domain(
         "example.de", status=["active"]

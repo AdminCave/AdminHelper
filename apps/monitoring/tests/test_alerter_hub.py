@@ -196,8 +196,8 @@ class TestEmitToHub:
             raise RuntimeError("network down")
 
         monkeypatch.setattr(alerter.httpx, "post", boom)
-        # Must not raise — a failed push cannot break the alert path.
-        emit_to_hub(make_check(), "ok", "critical", make_msg())
+        # Must not raise — a failed push cannot break the alert path — and reports it as not sent.
+        assert emit_to_hub(make_check(), "ok", "critical", make_msg()) is False
 
     def test_info_transition_is_not_pushed(self, monkeypatch):
         calls = {"n": 0}
@@ -211,8 +211,8 @@ class TestEmitToHub:
     def test_non_2xx_response_does_not_raise(self, monkeypatch):
         self._patch(monkeypatch)
         monkeypatch.setattr(alerter.httpx, "post", lambda *a, **k: SimpleNamespace(status_code=403))
-        # A rejected push (e.g. key mismatch) is logged, not raised.
-        emit_to_hub(make_check(), "ok", "critical", make_msg())
+        # A rejected push (e.g. key mismatch) is logged, not raised, and reports as not sent.
+        assert emit_to_hub(make_check(), "ok", "critical", make_msg()) is False
 
     def _capture_posts(self, monkeypatch):
         posted = []

@@ -345,7 +345,7 @@ def test_a_transition_whose_commit_fails_is_not_logged(monkeypatch, pooled_engin
 
     assert _transition_lines(caplog) == []
     assert any(
-        r.levelno == logging.ERROR and r.getMessage() == "execute_check(c1) fehlgeschlagen"
+        r.name == "monitor.engine" and r.levelno == logging.ERROR and "c1" in r.getMessage()
         for r in caplog.records
     )
 

@@ -358,7 +358,8 @@ def test_spacing_ends_once_the_reserved_start_has_passed():
     lim.address_turn("192.0.2.1")
     fake.now += limits.ADDRESS_SPACING_S
     assert lim.address_turn("192.0.2.2") is True
-    # The entry of the first address held nothing back any more and is gone.
+    # The entry of the first address held nothing back any more and is gone. _next_start is
+    # private, but the pruning is observable nowhere else (no public view of the table).
     assert set(lim._next_start) == {"192.0.2.2"}
     assert lim.address_turn("192.0.2.1") is True
     assert fake.sleeps == []
@@ -387,6 +388,7 @@ def test_mail_entries_are_pruned_after_the_spacing():
     lim.mail_turn("192.0.2.1", 25)
     fake.now += limits.MAIL_SPACING_S
     lim.mail_turn("192.0.2.2", 143)
+    # _last_mail is private: it is the only place the memory bound of the table can be seen.
     assert set(lim._last_mail) == {("192.0.2.2", 143)}
 
 
