@@ -48,11 +48,13 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/...
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T5 — deb-Skripte: Zustandstests und Pfadwächter (R-2327, R-2401)  [ ]
+### T5 — deb-Skripte: Zustandstests und Pfadwächter (R-2327, R-2401)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/packaging_deb_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @db04d2a79 2026-12-09T19:51:30+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-05/TGA-06 · apps/agent/cmd/adminhelper-agent/packaging_deb_test.go:21,40 · Dedup-Key: ref:agent:packaging_deb_test.go:testaudit-2026-12-09-tga-05, ref:agent:packaging_deb_test.go:testaudit-2026-12-09-tga-06
 Änderung: Dieselben Schritte laufen zusätzlich im Zustandsmodus (systemd „oben“, Host mit laufendem Timer und `frpc`): nach Installation mit und ohne `frpc.toml` stehen Timer (und `frpc`) aktiv und enabled bzw. nur der Timer; nach `remove` beide gestoppt und disabled; `purge` räumt die Verzeichnisse. Ein Wächter wie in `packaging_pkg_test.go` bricht ab, wenn eine Skriptzeile einen absoluten Pfad nennt, den der Test nicht umlenkt (Ausnahmen `#!/bin/sh`, `/dev/null`), mit Selbsttest an einer Zeile `rm -rf /var/lib/x`. Der Aufruftest zu AGT-02 (`prerm upgrade` stoppt `frpc.service` nicht) bleibt bei R-2021 in `kern-agent-36`.
-Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/... -run 'DEB'
+Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/... -run DEB
 Doku: keine (nur Tests)
 
 ### T6 — frpc-Tests: RFC-5737-Adresse statt `1.2.3.4` (R-2404)  [ ]
@@ -73,3 +75,4 @@ Abhängt von: T3, T6
 
 ## Entscheidungen
 - T4: Die 2-s-Obergrenzen in `renew_test.go` (Renew endet mit ctx) und `sync_flow_test.go` (Sync endet mit ctx) bleiben bei 2 s mit Kommentar: sie unterscheiden das ctx-Ende vom 30-s-Client-Timeout (`testing.md`, Tests der Frist selbst).
+- T5: Das `Verify:` nannte `-run 'DEB'`; task-close reicht die Anführungszeichen wörtlich an go weiter (Filter ohne Treffer, rot), daher `-run DEB`.
