@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-skripte-1 — Testcode-Audit Skripte, Teil A — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-skripte-1 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-skripte-1 · Review: am Ende
 Spec: docs/features/klein-tests-skripte-1.md (Roadmap R-2273, R-2274)
 Heavy: none — nur Shell-Testcode unter scripts/tests, der Lauf ist hermetisch (Stubs, file://)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
