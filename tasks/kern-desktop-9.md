@@ -62,8 +62,10 @@ aus der Spec abgelehnt bzw. angenommen; `sanitize_synced_connections` verwirft d
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T5 — Weiterleitungen nur auf denselben Ursprung (R-2040)  [ ]
+### T5 — Weiterleitungen nur auf denselben Ursprung (R-2040)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-9.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @388595bdd 2026-12-09T19:19:40+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T5.verdict.json)
 Änderung: `with_timeouts` (`http_client.rs:74`) und die Clients aus `tofu.rs` und `enrollment.rs` setzen eine
 Redirect-Politik, die nur demselben Ursprung (Schema, Host, Port) folgt. Test: Stub antwortet auf einen POST mit 307
 auf einen anderen Ursprung bzw. `http://`; der zweite Listener bekommt nichts, der Aufruf scheitert.
@@ -138,3 +140,8 @@ Task-Review: am Ende
   Hostnamen mit Nicht-ASCII-Zeichen gehen damit nicht mehr (wie im Server-Schema der Optionen). Das `--` steht in
   `ssh_config_jump` vor dem letzten Argument, nicht in `target_args`/`hop_args`: die Lookup-Fixtures der Tests
   bleiben so unverändert. Die Probe dafür ist der Host `-V` (als Schalter Exit 0, als Host Fehler).
+- T5: Die Politik sitzt in `with_timeouts`, durch das jeder Client läuft (auch TOFU, mTLS, Sync, Proxy);
+  `tofu.rs` und `enrollment.rs` brauchen deshalb keine eigene Änderung. Verglichen wird mit dem Ursprung der
+  ursprünglichen Anfrage (`Url::origin`), höchstens zehn Weiterleitungen wie reqwests Standard; eine andere
+  Weiterleitung ist ein Fehler, nicht die 3xx-Antwort. Folge: eine Sync-URL, die auf einen anderen Host umleitet,
+  geht nicht mehr (Changelog). Der OpenH264-Download behält seine eigene Politik `none`.

@@ -15,3 +15,6 @@
   lokale Datei sein (kein Netzwerkpfad, der mit zwei Schraegstrichen beginnt; gemappte Laufwerke bleiben erlaubt).
   Ein Host muss auch ohne eckige Klammern ein gueltiger Name oder eine IP-Adresse sein. Verbindungen ausserhalb
   dieser Regeln lassen sich nicht mehr oeffnen, der Sync verwirft sie.
+- **Desktop: Weiterleitungen nur auf denselben Ursprung:** Die Desktop-App folgt einer HTTP-Weiterleitung nur noch,
+  wenn Schema, Host und Port gleich bleiben; jede andere Weiterleitung laesst die Anfrage scheitern. Das gilt auch fuer
+  die Sync-URL: eine Sync-Quelle, die auf einen anderen Host umleitet, muss direkt auf das Ziel zeigen.
