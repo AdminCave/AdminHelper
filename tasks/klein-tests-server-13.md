@@ -65,8 +65,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_contain
 Doku: keine (nur Tests)
 Abhängt von: T5
 
-### T7 — R-2292 — frps-Dashboard: Verkehrsfelder gegen das echte frps (TSB-13)  [ ]
+### T7 — R-2292 — frps-Dashboard: Verkehrsfelder gegen das echte frps (TSB-13)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @5f3c59f48 2026-12-09T22:03:47+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T7.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-13 · apps/server/tests/test_frp_status.py:103 · Dedup-Key: ref:server:test_frp_status.py:testaudit-2026-12-09-tsb-13
 Änderung: Der Live-Test liest aus der echten Dashboard-Antwort für `stcp` und `https` die Feldnamen, die `status_router` liest (`name`, `status`, `curConns`, `todayTrafficIn`, `todayTrafficOut`, `lastStartTime`, `lastCloseTime`), und vergleicht sie mit der Menge. Gegenprobe: ein Feldname im erwarteten Satz geändert ⇒ rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py
