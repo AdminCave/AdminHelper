@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-3 — Testcode-Audit Agent, Teil 1 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-agent-3 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-agent-3 · Review: pro Task
 Spec: docs/features/klein-tests-agent-3.md (Roadmap R-2258, R-2326, R-2327, R-2329, R-2330, R-2401, R-2404, R-2405)
 Heavy: none — nur Go-Testcode in apps/agent, kein Stack-, Gateway-, PKI-Produkt- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -67,8 +67,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpc/...
 Doku: keine (nur Tests)
 Abhängt von: T4
 
-### T7 — Fuzz-Tests für drei Parser (R-2405)  [ ]
+### T7 — Fuzz-Tests für drei Parser (R-2405)  [x]
 Komponente: agent · Dateien: apps/agent/internal/frpc/servertoml_fuzz_test.go, apps/agent/internal/selfupdate/verify_fuzz_test.go, apps/agent/internal/frpspolicy/handler_fuzz_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @0d845e825 2026-12-09T20:00:41+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T7.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-16 · apps/agent/internal/frpc/servertoml.go:86 · Dedup-Key: ref:agent:servertoml.go:testaudit-2026-12-09-tga-16
 Änderung: Drei neue Dateien (SPDX) mit `Fuzz…`-Funktionen und den vorhandenen Fixtures als Seed: `checkServerConfig`/`withFrpsTLSName` (keine Panik; angenommen ⇒ jede Zeile hat die Generatorform; die Umschreibung ändert nur die TLS-Zeile), `Verify`/`parseSums`/`ParseVersion` (keine Panik, nie `nil` bei fremden Daten), Login-Handler und `Parse` des frps-Plugins (keine Panik, Schlüssel nie in der Antwort). In der PR-CI laufen sie als normale Tests über den Seed-Korpus; ein Fuzz-Fund wird eine Roadmap-Zeile, kein Fix hier. Nach dem Bau einmal `go test -fuzz=… -fuzztime=30s` je Ziel lokal, Ergebnis in den Commit-Body.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpc/... ./internal/selfupdate/... ./internal/frpspolicy/...
