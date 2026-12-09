@@ -310,7 +310,7 @@ func TestRenewEndsWithTheContext(t *testing.T) {
 	go func() { res <- Renew(ctx, dir, srv.URL, 30*time.Second) }()
 	select {
 	case <-arrived:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the renewal request did not reach the issuer")
 	}
 	cancel()
@@ -319,6 +319,8 @@ func TestRenewEndsWithTheContext(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("want an error that wraps context.Canceled, got %v", err)
 		}
+	// The ceiling stays at 2 s on purpose: it is what tells the ctx's end from the client's
+	// own 30 s timeout.
 	case <-time.After(2 * time.Second):
 		t.Fatal("Renew did not end with its ctx (client timeout 30s)")
 	}
@@ -514,7 +516,7 @@ func awaitRenewResult(t *testing.T, res <-chan renewResult) renewResult {
 	select {
 	case r := <-res:
 		return r
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("MaybeRenew did not return after the identity lock was released")
 		return renewResult{}
 	}
@@ -645,7 +647,7 @@ func TestMaybeRenewGivesUpOnAnIdentityLockThatIsNotReleased(t *testing.T) {
 		if lockFile := filepath.Join(dir, LockFileName); !strings.Contains(r.err.Error(), lockFile) {
 			t.Fatalf("the error does not name the lock file %s: %v", lockFile, r.err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("MaybeRenew did not give up on the held identity lock")
 	}
 	if *renewals != 0 {
@@ -697,7 +699,7 @@ func TestMaybeRenewLockEndsWithTheContext(t *testing.T) {
 		if !errors.Is(r.err, context.DeadlineExceeded) {
 			t.Fatalf("want an error that wraps context.DeadlineExceeded, got %v", r.err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // far below identityLockWait (60 s), which is what it must not take
 		t.Fatalf("MaybeRenew did not end with its ctx (identityLockWait %s)", identityLockWait)
 	}
 	if *renewals != 0 {

@@ -323,7 +323,7 @@ func TestSyncEndsWithTheContextWhileTheServerHangs(t *testing.T) {
 	go func() { res <- Sync(ctx) }()
 	select {
 	case <-arrived:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the config-hash request did not reach the server")
 	}
 	cancel()
@@ -332,6 +332,8 @@ func TestSyncEndsWithTheContextWhileTheServerHangs(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("Sync = %v, want an error that wraps context.Canceled", err)
 		}
+	// The ceiling stays at 2 s on purpose: it is what tells the ctx's end from the client's
+	// own 30 s timeout.
 	case <-time.After(2 * time.Second):
 		t.Fatal("Sync did not end with its ctx (client timeout 30s)")
 	}

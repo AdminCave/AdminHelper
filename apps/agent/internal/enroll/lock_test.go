@@ -57,7 +57,7 @@ func TestLockIdentityWaitsUntilTheHolderUnlocks(t *testing.T) {
 			t.Fatalf("second LockIdentity: %v", r.err)
 		}
 		r.unlock()
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("the second LockIdentity did not return after the first unlocked")
 	}
 }
@@ -101,7 +101,7 @@ func TestLockIdentityGivesUpAfterItsWait(t *testing.T) {
 		if lockFile := filepath.Join(dir, LockFileName); !strings.Contains(err.Error(), lockFile) {
 			t.Fatalf("the error does not name the lock file %s: %v", lockFile, err)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		t.Fatal("LockIdentity did not give up after its wait")
 	}
 }
@@ -140,7 +140,7 @@ func TestLockIdentityEndsWithTheContext(t *testing.T) {
 		if lockFile := filepath.Join(dir, LockFileName); !strings.Contains(err.Error(), lockFile) {
 			t.Fatalf("the error does not name the lock file %s: %v", lockFile, err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // below identityLockWait (60 s)
 		t.Fatalf("LockIdentity did not end with its ctx (identityLockWait %s)", identityLockWait)
 	}
 }

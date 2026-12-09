@@ -21,6 +21,7 @@ import (
 
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/enroll"
+	"adminhelper-agent/internal/httpclient"
 )
 
 // setStopWait shortens stopWait for one test.
@@ -174,13 +175,16 @@ func TestRunOnceBudgetKeepsThePushWhenSyncHangs(t *testing.T) {
 			return nil
 		})
 
-	start := time.Now()
+	// start is taken in the goroutine, right before runOnce: a scheduling delay between the
+	// go statement and the first line of the run must not eat into the budget comparisons.
+	var start time.Time
 	done := make(chan struct{})
 	go func() {
+		start = time.Now()
 		_ = runOnce(context.Background())
 		close(done)
 	}()
-	within(t, done, 1500*time.Millisecond, "runOnce returned")
+	within(t, done, 30*time.Second, "runOnce returned")
 
 	if got := pushCalls.Load(); got != 1 {
 		t.Fatalf("push calls = %d, want 1", got)
@@ -198,8 +202,46 @@ func TestRunOnceBudgetKeepsThePushWhenSyncHangs(t *testing.T) {
 		t.Fatalf("sync deadline %s before the renewal's return + 200ms (%s)",
 			syncDeadline.Sub(start), min.Sub(start))
 	}
+	// The run budget is 1 s and the sync's own 200 ms: this checks the budgets themselves,
+	// so the bound stays tight.
 	if syncEnded.Sub(start) > 900*time.Millisecond {
 		t.Fatalf("the sync ended %s after the start, want it at its own budget", syncEnded.Sub(start))
+	}
+}
+
+// runOnce reports only a permanent failure (the timer unit then stops retrying): the sync's
+// first, else the push's; a transient one is logged and ends the run quietly, and a
+// permanent sync failure does not keep the push from running.
+func TestRunOnceReturn(t *testing.T) {
+	permSync := fmt.Errorf("sync: %w", httpclient.ErrPermanent)
+	permPush := fmt.Errorf("push: %w", httpclient.ErrPermanent)
+	transient := errors.New("connection refused")
+	for name, c := range map[string]struct {
+		sync, push error
+		want       error
+	}{
+		"both fine":                     {nil, nil, nil},
+		"sync permanent":                {permSync, nil, permSync},
+		"push permanent":                {nil, permPush, permPush},
+		"both transient":                {transient, transient, nil},
+		"sync transient push perm.":     {transient, permPush, permPush},
+		"sync permanent push transient": {permSync, transient, permSync},
+		"both permanent: sync first":    {permSync, permPush, permSync},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var pushCalls atomic.Int32
+			setRunPhases(t, time.Minute, time.Minute, time.Minute,
+				func(context.Context) {},
+				func(context.Context) error { return c.sync },
+				func(context.Context) error { pushCalls.Add(1); return c.push })
+			got := runOnce(context.Background())
+			if !errors.Is(got, c.want) || (c.want == nil) != (got == nil) {
+				t.Fatalf("runOnce = %v, want %v", got, c.want)
+			}
+			if pushCalls.Load() != 1 {
+				t.Fatalf("push ran %d times, want once whatever the sync said", pushCalls.Load())
+			}
+		})
 	}
 }
 
@@ -227,9 +269,9 @@ func TestRunOnceBudgetEndsWithTheParent(t *testing.T) {
 		_ = runOnce(parent)
 		close(done)
 	}()
-	within(t, renewing, time.Second, "renewal started")
+	within(t, renewing, 30*time.Second, "renewal started")
 	cancel()
-	within(t, done, time.Second, "runOnce returned after the parent ended")
+	within(t, done, 30*time.Second, "runOnce returned after the parent ended")
 
 	if got := syncErr.Load(); got != context.Canceled.Error() {
 		t.Fatalf("sync context = %v, want %v", got, context.Canceled)
@@ -272,11 +314,11 @@ func TestRunOnceFlagEndsWithASignal(t *testing.T) {
 		_ = cmd.Execute()
 		close(done)
 	}()
-	within(t, renewing, time.Second, "renewal started")
+	within(t, renewing, 30*time.Second, "renewal started")
 	send()
-	within(t, restored, time.Second, "default signal handling restored while the renewal still runs")
+	within(t, restored, 30*time.Second, "default signal handling restored while the renewal still runs")
 	close(release)
-	within(t, done, time.Second, "run --once returned after the signal")
+	within(t, done, 30*time.Second, "run --once returned after the signal")
 
 	if got := pushErr.Load(); got != context.Canceled.Error() {
 		t.Fatalf("push context = %v, want %v", got, context.Canceled)

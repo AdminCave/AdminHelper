@@ -38,8 +38,10 @@ Beweis: Testcode-Audit 2026-12-09 TGA-04 · apps/agent/internal/selfupdate/fetch
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/...
 Doku: keine (nur Tests)
 
-### T4 — Fristen auf 30 s, Rückgabevertrag von `runOnce` (R-2329, R-2330)  [ ]
+### T4 — Fristen auf 30 s, Rückgabevertrag von `runOnce` (R-2329, R-2330)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run_test.go, apps/agent/internal/enroll/renew_test.go, apps/agent/internal/enroll/lock_test.go, apps/agent/internal/frpc/sync_flow_test.go, apps/agent/internal/frpc/lock_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @a5b9fdd68 2026-12-09T19:49:15+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-08/TGA-09 · apps/agent/cmd/adminhelper-agent/run_test.go:180,192 · Dedup-Key: ref:agent:run_test.go:testaudit-2026-12-09-tga-08, ref:agent:run_test.go:testaudit-2026-12-09-tga-09
 Änderung: Wartestellen mit 1–10 s Obergrenze auf mindestens 30 s (R-2329: `run_test.go:183, 201, 230, 232, 275, 277, 279`, `renew_test.go:312, 690`, `lock_test.go:143` (enroll), `sync_flow_test.go:335`, `lock_test.go:112` (frpc)); der 100-ms-Zeitvergleich (`run_test.go:192`) rechnet gegen einen in der Goroutine genommenen Zeitpunkt; Tests, die die Frist selbst prüfen, behalten sie mit Kommentar. Die zwölf Stellen aus R-2027 bleiben bei `kern-agent-36`. R-2330: Tabelle über `setRunPhases` für den Rückgabewert von `runOnce` (Sync dauerhaft, Push dauerhaft, beide vorübergehend, Sync dauerhaft und Push läuft trotzdem). Zeilen vor dem Edit frisch greppen. Dauerlauf nach `.claude/rules/testing.md` (`-count=50`) für die geänderten Tests.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/... ./internal/enroll/... ./internal/frpc/...
@@ -68,3 +70,6 @@ Beweis: Testcode-Audit 2026-12-09 TGA-16 · apps/agent/internal/frpc/servertoml.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpc/... ./internal/selfupdate/... ./internal/frpspolicy/...
 Doku: keine (nur Tests)
 Abhängt von: T3, T6
+
+## Entscheidungen
+- T4: Die 2-s-Obergrenzen in `renew_test.go` (Renew endet mit ctx) und `sync_flow_test.go` (Sync endet mit ctx) bleiben bei 2 s mit Kommentar: sie unterscheiden das ctx-Ende vom 30-s-Client-Timeout (`testing.md`, Tests der Frist selbst).
