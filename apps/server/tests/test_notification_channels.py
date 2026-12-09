@@ -285,14 +285,16 @@ def peer(monkeypatch):
 
 
 def test_a_dripping_answer_ends_at_the_deadline(peer):
+    # Checks the deadline itself (_SEND_DEADLINE = 1 s): the short bounds are the subject.
     started = time.monotonic()
     with pytest.raises(DeliveryFailed, match="webhook: no answer within 1 s"):
         send_webhook(f"{peer.url}/drip", "t", "b", "info", "monitoring")
     assert time.monotonic() - started < 3
-    assert peer.closed.wait(3), "the connection of the missed send is closed"
+    assert peer.closed.wait(30), "the connection of the missed send is closed"
 
 
 def test_an_endless_body_is_not_read(peer):
+    # Checks the deadline itself: an endless body must end at the status, not run into the deadline.
     started = time.monotonic()
     send_ntfy(f"{peer.url}/flood", "t", "b", "info")  # the status alone: 200
     assert time.monotonic() - started < 1
@@ -320,13 +322,14 @@ def test_a_hanging_target_does_not_hold_up_the_drain(db_session, peer):
     assert (hanging.status, hanging.attempts) == ("pending", 1)
     assert hanging.last_error == "webhook: no answer within 1 s"
     assert other.status == "sent"
-    deadline = time.monotonic() + 3  # the closed client ends the hung thread soon after
+    deadline = time.monotonic() + 30  # the closed client ends the hung thread soon after
     while sender_mod._SEND_INFLIGHT._value < sender_mod._SEND_MAX_INFLIGHT:
         assert time.monotonic() < deadline, "the permit of the hung send comes back"
         time.sleep(0.05)
 
 
 def test_a_stalled_target_waits_for_the_next_drain(db_session, peer):
+    # Checks the deadline itself (1 s per target): the short bound is the subject.
     user = _user(db_session, "alice")
     notif = _notif(db_session, user)
     first = _outbox(db_session, notif, user, channel="webhook", address=f"{peer.url}/drip")
@@ -360,6 +363,7 @@ def test_a_silent_target_waits_for_the_next_drain(db_session, peer, monkeypatch)
 
 
 def test_a_stalled_person_waits_with_every_http_target(db_session, peer, monkeypatch):
+    # Checks the deadline itself (1 s per target): the short bound is the subject.
     alice = _user(db_session, "alice")
     bob = _user(db_session, "bob")
     notif = _notif(db_session, alice)

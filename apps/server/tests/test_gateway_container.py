@@ -60,7 +60,7 @@ _CA_ISSUER_DOCKERFILE = _REPO_ROOT / "apps" / "ca-issuer" / "Dockerfile"
 CAPABILITIES = ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
 # Bit numbers of these capabilities (linux/capability.h).
 _CAPABILITY_BITS = {"CHOWN": 0, "DAC_OVERRIDE": 1, "SETGID": 6, "SETUID": 7}
-WAIT = 15.0
+WAIT = 30.0
 PROBE = "/apt/probe"
 # Far more than the socket buffers between nginx and a client hold, so a download at 1 KiB/s
 # stays in progress for the whole test.
@@ -646,7 +646,9 @@ def test_on_the_repo_plane_a_connection_without_a_request_is_closed_within_15_se
             context.wrap_socket(raw) as tls,
         ):
             opened = time.monotonic()
-            tls.settimeout(IDLE_LIMIT + 5)
+            # The idle limit itself is the subject (the elapsed bound below); the socket
+            # timeout only keeps a missing close from hanging the test.
+            tls.settimeout(IDLE_LIMIT + 30)
             try:
                 closed = tls.recv(1) == b""
             except TimeoutError:

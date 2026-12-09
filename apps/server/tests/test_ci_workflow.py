@@ -355,6 +355,19 @@ def test_the_windows_job_installs_with_agent_install_ps1_and_proves_each_path():
     assert 'echo "${FRP_SHA256_WINDOWS_AMD64}  $RUNNER_TEMP/frpc.zip" | sha256sum -c -' in release
 
 
+def test_no_step_of_the_windows_job_can_be_skipped_or_tolerated():
+    # R-2290: the checks above read the text of a step; a step-level `if` (even `${{ false }}`)
+    # or continue-on-error leaves that text in place while the step does not run or cannot fail
+    # the job. Only the job itself is conditional (the changed paths).
+    job = _workflow()["jobs"]["agent-windows"]
+    skippable = [
+        step.get("name") or step.get("uses")
+        for step in job["steps"]
+        if "if" in step or "continue-on-error" in step
+    ]
+    assert skippable == []
+
+
 def test_the_windows_job_proves_frpc_runs_as_a_child_of_the_service():
     # R-1580: the installed service syncs a config with one tunnel and starts frpc.exe itself.
     job = _workflow()["jobs"]["agent-windows"]

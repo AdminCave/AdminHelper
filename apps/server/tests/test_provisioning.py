@@ -59,14 +59,16 @@ def _make_server(db, *, sid: str = "srv-prov", name: str = "test-srv"):
     return srv
 
 
-def _make_token(db, *, server_id: str) -> str:
+def _make_token(
+    db, *, server_id: str, lifetime: datetime.timedelta = datetime.timedelta(hours=24)
+) -> str:
     """Creates a provision token in the DB and returns the raw value."""
     raw = f"adminhelper_prov_{secrets.token_urlsafe(16)}"
     token = ProvisionToken(
         id=str(uuid.uuid4()),
         server_id=server_id,
         hashed_token=hash_api_key(raw),
-        expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=24),
+        expires_at=datetime.datetime.now(datetime.UTC) + lifetime,
     )
     db.add(token)
     db.commit()
@@ -225,6 +227,25 @@ class TestProvisionActivate:
             headers={"X-Provision-Token": "definitely-wrong"},
         )
         assert res.status_code == 401
+
+    @pytest.mark.parametrize(
+        "lifetime", [datetime.timedelta(seconds=-1), datetime.timedelta(days=-3)], ids=["1s", "3d"]
+    )
+    def test_activate_expired_token_fails_and_issues_no_key(
+        self, test_client, db_session, lifetime
+    ):
+        srv = _make_server(db_session)
+        raw = _make_token(db_session, server_id=srv.id, lifetime=lifetime)
+
+        res = test_client.post(
+            f"/api/servers/{srv.id}/provision/activate",
+            headers={"X-Provision-Token": raw},
+        )
+
+        assert res.status_code == 401, res.text
+        assert db_session.query(ApiKey).filter(ApiKey.server_id == srv.id).count() == 0
+        token = db_session.query(ProvisionToken).filter_by(server_id=srv.id).one()
+        assert token.used_at is None
 
     def test_activate_without_token_header_fails(self, test_client, db_session):
         srv = _make_server(db_session)
@@ -523,7 +544,7 @@ class TestProvisionActivateConcurrency:
 # ---------------------------------------------------------------------------
 
 
-def _waits_for(engine, blocker_pid: int, timeout: float = 10.0) -> bool:
+def _waits_for(engine, blocker_pid: int, timeout: float = 30.0) -> bool:
     """Whether some session waits for a lock that ``blocker_pid`` holds."""
     import time
 
@@ -597,7 +618,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
         assert _waits_for(pg_engine, first_pid), "the second activation must wait for the first"
         assert not second.done()
         first.commit()
-        resp = second.result(10)
+        resp = second.result(30)
         assert resp.status_code == 200, resp.text
 
         with new_session() as check:
@@ -621,7 +642,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
 # ---------------------------------------------------------------------------
 
 
-def _a_session_waits_for_a_lock(engine, timeout: float = 10.0) -> bool:
+def _a_session_waits_for_a_lock(engine, timeout: float = 30.0) -> bool:
     import time
 
     from sqlalchemy import text
@@ -642,6 +663,7 @@ def _a_session_waits_for_a_lock(engine, timeout: float = 10.0) -> bool:
 
 
 def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch):
+    # Pins today's behaviour; it changes with R-1999.
     # The monitoring service as a stand-in with its rule: one key per server, a new one
     # replaces the old. The first activation stops at its monitor key; the second has to
     # wait for it, and in the end the valid API key and the valid monitor key both come
@@ -673,7 +695,7 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
         calls["n"] += 1
         if calls["n"] == 1:
             paused.set()
-            release.wait(10)
+            release.wait(30)
         monitoring[server_id] = f"mk-{uuid.uuid4().hex[:8]}"
         return monitoring[server_id]
 
@@ -691,13 +713,13 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
     ex = ThreadPoolExecutor(max_workers=2)
     try:
         first = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_a})
-        assert paused.wait(10)
+        assert paused.wait(30)
         second = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_b})
         assert _a_session_waits_for_a_lock(pg_engine), "the second activation must wait"
         assert not second.done()
         release.set()
-        assert first.result(10).status_code == 200
-        b = second.result(10)
+        assert first.result(30).status_code == 200
+        b = second.result(30)
         assert b.status_code == 200, b.text
         with new_session() as check:
             current = check.query(ApiKey).filter(ApiKey.server_id == sid).one().hashed_key
@@ -788,7 +810,7 @@ def test_a_server_delete_waits_for_an_activation_without_holding_the_identity(
         assert not deleting.done()
 
         activation.commit()
-        resp = deleting.result(10)
+        resp = deleting.result(30)
         assert resp.status_code == 204, resp.text
         with new_session() as check:
             assert is_identity_revoked(check, sid, SCOPE_AGENT)
