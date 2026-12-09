@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-31 — Nachlese kern-monitoring-60/-61/-62 (R-1938, R-1939, R-1943, R-1945) — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-31 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-31 · Review: pro Task
 Spec: docs/features/klein-nachlese-31.md (Roadmap R-1938, R-1939, R-1943, R-1945)
 Heavy: none — Kommentare, UI-Text, Doku und ein Rennfall im Monitoring-Router ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
