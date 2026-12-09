@@ -378,6 +378,7 @@ def _visitor(toml):
 
 
 def test_a_user_that_is_no_host_logs_in_without_a_key(docker, frps, tmp_path, pki, frpc_toml):
+    # Pins today's behaviour; it changes with R-1953.
     assert _login(docker, frps, tmp_path, pki, _visitor(frpc_toml)) == ADMITTED
 
 

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-13 — Testcode-Audit Server, Teil B — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-13 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-server-13 · Review: pro Task
 Spec: docs/features/klein-tests-server-13.md (Roadmap R-2246, R-2250, R-2285, R-2290, R-2291, R-2292, R-2392)
 Heavy: none — nur Python-Testcode unter apps/server/tests, kein Stack-, Gateway-, PKI-Produkt- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,10 +74,12 @@ Beweis: Testcode-Audit 2026-12-09 TSB-13 · apps/server/tests/test_frp_status.py
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py
 Doku: keine (nur Tests)
 
-### T8 — R-2392 — Restrisiko-Tests verweisen auf ihre Roadmap-Zeile (TSB-15)  [ ]
-Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py, apps/server/tests/test_provisioning.py
+### T8 — R-2392 — Restrisiko-Tests verweisen auf ihre Roadmap-Zeile (TSB-15)  [x]
+Komponente: server · Dateien: apps/server/tests/test_frps_policy_live.py, apps/server/tests/test_provisioning.py, docs/features/klein-tests-server-13.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @d0871704f 2026-12-09T22:08:01+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T8.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-15 · apps/server/tests/test_frps_policy_live.py:380 · Dedup-Key: ref:server:test_frps_policy_live.py:testaudit-2026-12-09-tsb-15
-Änderung: Je ein Kommentar an `test_a_user_that_is_no_host_logs_in_without_a_key` (R-1953, FRP-02) und `test_two_activations_hand_out_the_keys_of_one_of_them` (R-1999, FRP-06): heutiges, dokumentiertes Restrisiko; kippt mit der Produkt-Zeile. Kein Verhalten ändert sich.
+Änderung: Je ein Kommentar an `test_a_user_that_is_no_host_logs_in_without_a_key` (R-1953) und `test_two_activations_hand_out_the_keys_of_one_of_them` (R-1999): neutral, nur der Verweis „hält das heutige Verhalten fest; ändert sich mit R-nnnn“, ohne Beschreibung des Risikos (CLAUDE.md §11). Kein Verhalten ändert sich.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_live.py tests/test_provisioning.py
 Doku: keine (nur Tests)
 Abhängt von: T7

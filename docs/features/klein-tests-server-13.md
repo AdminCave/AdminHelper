@@ -22,8 +22,7 @@ Testhelfer; kein Produktcode, keine API, keine Migration.
   1,0 s, entgegen `.claude/rules/testing.md` (Fristen).
 - **R-2292 (TSB-13):** Verkehrs- und Verbindungsfelder des frps-Dashboards stehen nur im selbst geschriebenen Mock; der
   Live-Test liest nur `name` und `status`.
-- **R-2392 (TSB-15):** Zwei Tests schreiben dokumentierte Restrisiken (FRP-02, FRP-06) als Soll fest, ohne Verweis auf
-  die Roadmap-Zeile.
+- **R-2392 (TSB-15):** Zwei Tests halten das heutige Verhalten fest, ohne Verweis auf die Roadmap-Zeile, die es ändert.
 
 ## Ziel & Nicht-Ziele
 Ziel: jede Zeile als Test, der grün ist und den Fund fängt (Gegenprobe je neuem Beweis-Instrument). Nicht-Ziele:

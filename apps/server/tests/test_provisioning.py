@@ -663,6 +663,7 @@ def _a_session_waits_for_a_lock(engine, timeout: float = 30.0) -> bool:
 
 
 def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch):
+    # Pins today's behaviour; it changes with R-1999.
     # The monitoring service as a stand-in with its rule: one key per server, a new one
     # replaces the old. The first activation stops at its monitor key; the second has to
     # wait for it, and in the end the valid API key and the valid monitor key both come
