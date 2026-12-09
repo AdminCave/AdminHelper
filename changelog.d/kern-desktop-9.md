@@ -22,3 +22,7 @@
   Dialog der Anmeldung den SHA-256-Fingerabdruck des Zertifikats, das der Server vorgelegt hat. "Vertrauen" pinnt
   genau dieses Zertifikat; legt der Server beim folgenden Versuch ein anderes vor, wird es abgelehnt. Ist fuer den
   Server schon ein anderes Zertifikat gepinnt, muss es zuerst in den Einstellungen zurueckgesetzt werden.
+- **Desktop: RDP "Zertifikat vertrauen" merkt sich das Zertifikat (Linux):** Mit "Zertifikat vertrauen" startet
+  xfreerdp nicht mehr ohne Zertifikatspruefung, sondern merkt sich das Zertifikat der ersten Verbindung und lehnt ein
+  spaeter geaendertes ab, mit eigener Meldung. Wurde das Zertifikat des Servers bewusst erneuert, muss sein Eintrag im
+  Zertifikatsspeicher von FreeRDP unter ~/.config/freerdp entfernt werden. Windows (mstsc) bleibt unveraendert.

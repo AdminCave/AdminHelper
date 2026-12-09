@@ -310,8 +310,10 @@ fn build_rdp_args(
         }
     }
 
+    // "Trust certificate" pins the first certificate (FreeRDP's known hosts) and refuses a
+    // changed one, instead of skipping the check (R-2048); `/cert:tofu` in FreeRDP 2 and 3.
     if connection.trust_cert {
-        args.push("/cert:ignore".to_string());
+        args.push("/cert:tofu".to_string());
     }
     if !username.is_empty() {
         args.push(format!("/u:{username}"));
@@ -780,7 +782,7 @@ pub fn check_rdp_auth(
         "/log-level:ERROR".to_string(),
     ];
     if trust_cert {
-        args.push("/cert:ignore".to_string());
+        args.push("/cert:tofu".to_string());
     }
     if !username.is_empty() {
         args.push(format!("/u:{username}"));
@@ -1294,9 +1296,38 @@ mod tests {
         assert!(result.is_ok(), "{result:?}");
         let _ = std::fs::remove_dir_all(stub.parent().unwrap());
     }
+
+    #[test]
+    fn check_rdp_auth_pins_too_and_names_a_changed_certificate() {
+        // Writes its arguments, then fails as FreeRDP 2 and 3 do on a changed host key.
+        let stub = stub_rdp_binary(
+            "tofu",
+            "cat > /dev/null; printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"; \
+             echo '[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed' >&2; \
+             echo '[ERROR][com.freerdp.core] - freerdp_set_last_error_ex \
+             ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]' >&2; exit 1",
+        );
+        let result = check_rdp_auth(
+            stub.to_str().unwrap(),
+            "192.0.2.10",
+            3389,
+            "u",
+            "",
+            true,
+            "pw",
+            std::time::Duration::from_secs(30),
+        );
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("different certificate"), "{err}");
+        let dir = stub.parent().unwrap();
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        assert!(args.lines().any(|a| a == "/cert:tofu"), "{args}");
+        assert!(!args.contains("/cert:ignore"), "{args}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
-// Security invariants of the xfreerdp arg builder: /cert:ignore only with trust_cert, the window
+// Security invariants of the xfreerdp arg builder: /cert:tofu only with trust_cert, the window
 // title is sanitized, and the password never reaches argv (fed via stdin instead) (6.31).
 #[cfg(all(test, unix))]
 mod args_tests {
@@ -1463,16 +1494,18 @@ mod args_tests {
     }
 
     #[test]
-    fn cert_ignore_only_with_trust_cert() {
+    fn trust_cert_pins_the_first_certificate_and_never_ignores_it() {
         let without = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
         assert!(
-            !without.iter().any(|a| a == "/cert:ignore"),
-            "no trust_cert must not disable the TLS check: {without:?}"
+            !without.iter().any(|a| a.starts_with("/cert")),
+            "no trust_cert keeps the full TLS check: {without:?}"
         );
         let with = build_rdp_args(&conn("n", true), "h", 3389, None, opts(), None).unwrap();
-        assert!(
-            with.iter().any(|a| a == "/cert:ignore"),
-            "trust_cert -> /cert:ignore"
+        let cert: Vec<_> = with.iter().filter(|a| a.starts_with("/cert")).collect();
+        assert_eq!(
+            cert,
+            ["/cert:tofu"],
+            "trust_cert -> /cert:tofu only: {with:?}"
         );
     }
 

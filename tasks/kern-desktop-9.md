@@ -84,8 +84,10 @@ Dialog zeigt den Wert.
 Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T7 — `trust_cert` merkt beim OS-RDP unter Linux das erste Zertifikat (R-2048)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-9.md
+### T7 — `trust_cert` merkt beim OS-RDP unter Linux das erste Zertifikat (R-2048)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-9.md, apps/desktop/src-tauri/src/connection/rdp_logic.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @56a29499a 2026-12-09T20:05:24+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T7.verdict.json)
 Änderung: `build_rdp_args` und `check_rdp_auth` (`connection/rdp.rs:313`, `782`) geben xfreerdp mit `trust_cert`
 `/cert:tofu` statt `/cert:ignore` (Schalter für FreeRDP 2 und 3 vorher nachlesen); mstsc (`rdp.rs:993`) bleibt (Kevin
 2026-12-09). Ein abgelehntes, geändertes Zertifikat ergibt eine eigene Meldung. Test: `cert_ignore_only_with_trust_cert`
@@ -154,3 +156,10 @@ Task-Review: am Ende
   Fingerabdruck ist ein Validierungsfehler. Ohne Fingerabdruck im Fehler öffnet die UI keinen Dialog, sondern zeigt
   den Fehler. Der Test des Public-CA-Pfads nutzt ein rcgen-Leaf, weil die Fixtures CA-Zertifikate sind, die webpki
   als `CaUsedAsEndEntity` ablehnt, bevor es nach dem Aussteller fragt.
+- T7: `/cert:tofu` (FreeRDP 2 und 3, `client/common/cmdline.c` und `libfreerdp/crypto/tls.c` nachgelesen): das erste
+  Zertifikat speichert FreeRDP ohne Rückfrage; ein geändertes geht in `VerifyChangedCertificateEx`, das bei
+  geschlossenem stdin (Passwortpfad, Auth-Check) ablehnt. Der interaktive Pfad erbt stdin der App (aus dem Desktop
+  gestartet ohne Terminal) und bleibt unverändert, um die Passwortabfrage dort nicht zu ändern. Die Meldung erkennt
+  die Zeilen „host key … has changed“, „REMOTE HOST IDENTIFICATION HAS CHANGED“ und „Certificate for … has changed“
+  vor der Connect-Regel; alle drei Pfade (Monitor, Auth-Check, interaktives Ende) nutzen `parse_freerdp_error`.
+  Exit-Code von xfreerdp dabei nicht verifiziert, die Meldung hängt nur an der Ausgabe.
