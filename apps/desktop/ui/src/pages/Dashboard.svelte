@@ -37,6 +37,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Dot from '../components/ui/Dot.svelte';
   import { timeAgo } from '$lib/utils/timeAgo';
   import type { Connection } from '$lib/bridge/types';
+  import { displayUrl } from '$lib/models/connection';
   import type { MonitorCheck } from '$lib/api/types';
   import { initiateConnect } from '$lib/stores/connectFlow';
   import { openEditor } from '$lib/stores/editor';
@@ -86,7 +87,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function target(c: Connection): string {
-    return (c.kind === 'web' ? c.url : c.host) || '-';
+    return (c.kind === 'web' ? displayUrl(c.url) : c.host) || '-';
   }
 </script>
 

@@ -47,7 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <span class="quick-name">{c.name || $t('list.noName')}</span>
               {#if fav}<Star size={12} fill="currentColor" />{/if}
             </div>
-            <div class="quick-target">{c.kind === 'web' ? c.url || '-' : toCardMeta(c)}</div>
+            <div class="quick-target">{toCardMeta(c)}</div>
             <div class="quick-foot">
               <span class="quick-state">
                 <Dot st={v.st} size={7} />

@@ -26,6 +26,9 @@
   xfreerdp nicht mehr ohne Zertifikatspruefung, sondern merkt sich das Zertifikat der ersten Verbindung und lehnt ein
   spaeter geaendertes ab, mit eigener Meldung. Wurde das Zertifikat des Servers bewusst erneuert, muss sein Eintrag im
   Zertifikatsspeicher von FreeRDP unter ~/.config/freerdp entfernt werden. Windows (mstsc) bleibt unveraendert.
+- **Desktop: Web-Adressen ohne Zugangsdaten anzeigen:** Steht in der URL einer Web-Verbindung ein Benutzer oder
+  Passwort, zeigen Liste, Schnellzugriff, Inspektor, Befehlsvorschau, Befehlspalette, Dashboard und die Verbindungen
+  eines Servers die Adresse ohne sie; Suche, Export und Verbinden nutzen weiter die gespeicherte URL.
 
 ### Security
 

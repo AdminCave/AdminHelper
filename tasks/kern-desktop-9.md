@@ -105,8 +105,10 @@ einem Log mit Hostname, IPv4, IPv6 und Home-Pfad enthält keinen davon; Fehlerze
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T9 — Web-URLs ohne Zugangsdaten anzeigen (R-2070)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.svelte, apps/desktop/ui/src/components/connections/ConnectionTable.svelte, apps/desktop/ui/src/components/connections/QuickAccess.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, changelog.d/kern-desktop-9.md (dazu die Tests der Komponenten)
+### T9 — Web-URLs ohne Zugangsdaten anzeigen (R-2070)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.svelte, apps/desktop/ui/src/components/connections/ConnectionTable.svelte, apps/desktop/ui/src/components/connections/QuickAccess.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, changelog.d/kern-desktop-9.md (dazu die Tests der Komponenten), apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/models/connectionList.ts, apps/desktop/ui/src/lib/models/connectionList.test.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.test.ts, apps/desktop/ui/src/pages/Dashboard.svelte, apps/desktop/ui/src/lib/palette.ts, apps/desktop/ui/src/lib/palette.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @010d194ea 2026-12-09T20:40:32+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T9.verdict.json)
 Änderung: `displayUrl()` in `lib/models/connection.ts` entfernt Benutzer und Passwort; alle Anzeigestellen nutzen
 sie, die lokale Funktion im Inspektor (`ConnectionInspector.svelte:106`) entfällt. Suche und Filter treffen weiter die
 gespeicherte URL. Test: eine URL mit Userinfo erscheint in keinem `textContent` mit Passwort.
@@ -171,3 +173,8 @@ Task-Review: am Ende
   parst (Läufe aus Hex, `:`, `.`, `%`), damit `adminhelper::frpc` und Uhrzeiten bleiben; IPv4 ebenso nur, was als
   `Ipv4Addr` parst. Die Datei schreibt `write_report` mit 0600 und engt eine ersetzte Datei derselben Sekunde ein;
   unter Windows `storage::harden_permissions` wie bei den Exporten.
+- T9: `displayUrl()` lässt eine URL ohne Benutzer und Passwort unverändert und gibt sonst `URL.href` ohne beides
+  zurück; eine URL ohne Schema verliert ihr `user:pw@` per Text. `toCardMeta` nutzt sie für Web, Liste und
+  Schnellzugriff rufen nur noch `toCardMeta`. Die Befehlsvorschau zeigt die URL ebenfalls ohne Zugangsdaten,
+  dazu das Dashboard (`Dashboard.svelte`) und die Befehlspalette (`palette.ts`), beide nicht im Plan: Anzeigestellen
+  derselben URL. Die Textform schneidet bis zum letzten `@` vor `/?#`, wie der URL-Parser nach `webUrl()` liest.
