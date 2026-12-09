@@ -3,12 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Redacted desktop diagnostics report for bug reports: version, OS, workspace id and
-//! the tail of this process's rotating log file, with secret-looking tokens masked.
-//! Written next to the log file; the path is returned to the UI for the user to
-//! attach to an issue.
+//! the tail of this process's rotating log file, with secret-looking tokens masked, the home
+//! directory and IP addresses replaced, and host names replaced where the log names them
+//! (`TERMSRV/` entries, frpc's own lines). Written owner-only next to the log file; the path is
+//! returned to the UI for the user to attach to an issue.
 
 use chrono::Utc;
 use regex::Regex;
+use std::io::Write;
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use tauri::{AppHandle, Manager};
@@ -30,19 +33,42 @@ pub fn generate(app: &AppHandle) -> Result<String, AppError> {
         &log_dir,
         &app.package_info().version.to_string(),
         workspace.as_ref(),
+        app.path().home_dir().ok().as_deref(),
     );
     let out = report_path(
         &log_dir,
         workspace.as_ref(),
         &Utc::now().format("%Y%m%dT%H%M%SZ").to_string(),
     );
-    std::fs::write(&out, redacted)?;
+    write_report(&out, &redacted)?;
     Ok(out.display().to_string())
 }
 
+/// Writes `content` to `path` for its owner only: on Unix 0600 from the first byte, a report of the
+/// same second it replaces included.
+fn write_report(path: &Path, content: &str) -> Result<(), AppError> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // The mode above applies to a new file only.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    #[cfg(not(unix))]
+    crate::storage::harden_permissions(path);
+    file.write_all(content.as_bytes())?;
+    Ok(())
+}
+
 /// The redacted report of the process serving `workspace` (none: the launcher), with the tail of
-/// that process's own log in `log_dir`.
-fn report(log_dir: &Path, version: &str, workspace: Option<&Workspace>) -> String {
+/// that process's own log in `log_dir`; `home` becomes `~`.
+fn report(
+    log_dir: &Path,
+    version: &str,
+    workspace: Option<&Workspace>,
+    home: Option<&Path>,
+) -> String {
     let log_path = log_path(log_dir, workspace);
 
     let mut report = String::new();
@@ -67,7 +93,7 @@ fn report(log_dir: &Path, version: &str, workspace: Option<&Workspace>) -> Strin
         Err(e) => report.push_str(&format!("(log not available: {e})\n")),
     }
 
-    redact(&report)
+    anonymize(&redact(&report), home)
 }
 
 /// The name of the log of the process serving `workspace`: every process writes a log of its
@@ -139,6 +165,88 @@ fn redact(s: &str) -> String {
     let s = BEARER_RE.replace_all(&s, "Bearer <redacted>");
     let s = APIKEY_RE.replace_all(&s, "ah_<redacted>");
     let s = TOKENKV_RE.replace_all(&s, "$1=<redacted>");
+    s.into_owned()
+}
+
+static TERMSRV_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?i)TERMSRV/[^\s'"]+"#).unwrap());
+// A dotted name whose last label starts with a letter; source and config file names in frpc's
+// own lines (`service.go`, `frpc.toml`) look the same and stay (`KEPT_SUFFIXES`).
+static HOSTNAME_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z][a-z0-9-]*\b")
+        .unwrap()
+});
+const KEPT_SUFFIXES: &[&str] = &[".go", ".toml", ".ini", ".log", ".json", ".exe"];
+static IPV4_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\b\d{1,3}(?:\.\d{1,3}){3}\b").unwrap());
+// Every run of characters an IPv6 address (with zone and embedded IPv4) is made of; a run is
+// replaced only when it parses, so `adminhelper::frpc` and `19:45:57` stay.
+static IPV6_RUN_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9A-Za-z_:.%]+").unwrap());
+
+/// Replaces what names the user's machine and targets in a report for public issues: the home
+/// directory by `~`, the host of a `TERMSRV/` entry, host names in frpc's own lines (the names of
+/// the gateway and the tunnel), and every IPv4 and IPv6 address. The rest of a line stays.
+fn anonymize(s: &str, home: Option<&Path>) -> String {
+    let mut s = s.to_string();
+    if let Some(home) = home.map(|h| h.display().to_string()) {
+        // A root or empty home would turn every separator into `~`.
+        if home.trim_matches(['/', '\\']).len() > 1 {
+            // Only at a path boundary: home /home/al must not turn /home/alice into ~ice.
+            let at_boundary = Regex::new(&format!(
+                r#"(?m){}([/\\\s"':;,)\]]|$)"#,
+                regex::escape(&home)
+            ))
+            .expect("escaped home is a valid pattern");
+            s = at_boundary.replace_all(&s, "~$1").into_owned();
+        }
+    }
+    let s = TERMSRV_RE.replace_all(&s, "TERMSRV/<host>");
+    let s: String = s
+        .split_inclusive('\n')
+        .map(|line| {
+            if line.contains("[frpc") {
+                HOSTNAME_RE
+                    .replace_all(line, |c: &regex::Captures| {
+                        let name = &c[0];
+                        let lower = name.to_ascii_lowercase();
+                        if KEPT_SUFFIXES.iter().any(|kept| lower.ends_with(kept)) {
+                            name.to_string()
+                        } else {
+                            "<host>".to_string()
+                        }
+                    })
+                    .into_owned()
+            } else {
+                line.to_string()
+            }
+        })
+        .collect();
+    let s = IPV6_RUN_RE.replace_all(&s, |c: &regex::Captures| {
+        let run = &c[0];
+        let is_addr = |t: &str| {
+            let addr = t.split('%').next().unwrap_or(t);
+            addr.matches(':').count() >= 2 && addr.parse::<Ipv6Addr>().is_ok()
+        };
+        let trimmed = run.trim_end_matches(['.', ',']);
+        // `<addr>: <error>` glues a colon to the run; `fe80::` itself ends in one.
+        let trimmed = if is_addr(trimmed) {
+            trimmed
+        } else {
+            trimmed.strip_suffix(':').unwrap_or(trimmed)
+        };
+        if is_addr(trimmed) {
+            format!("<ipv6>{}", &run[trimmed.len()..])
+        } else {
+            run.to_string()
+        }
+    });
+    let s = IPV4_RE.replace_all(&s, |c: &regex::Captures| {
+        if c[0].parse::<Ipv4Addr>().is_ok() {
+            "<ipv4>".to_string()
+        } else {
+            c[0].to_string()
+        }
+    });
     s.into_owned()
 }
 
@@ -239,19 +347,102 @@ mod tests {
         .unwrap();
 
         let ws = kunde_a();
-        let ours = report(&scratch.0, "1.2.3", Some(&ws));
+        let ours = report(&scratch.0, "1.2.3", Some(&ws), None);
         assert!(ours.contains("workspace line"), "{ours}");
         assert!(!ours.contains("launcher line"), "{ours}");
         assert!(ours.contains("workspace: kunde-a\n"), "{ours}");
         assert!(!ours.contains("Kunde A"), "the name stays out: {ours}");
 
-        let launcher = report(&scratch.0, "1.2.3", None);
+        let launcher = report(&scratch.0, "1.2.3", None, None);
         assert!(launcher.contains("launcher line"), "{launcher}");
         assert!(!launcher.contains("workspace line"), "{launcher}");
         assert!(
             launcher.contains("workspace: none (launcher)\n"),
             "{launcher}"
         );
+    }
+
+    #[test]
+    fn the_report_names_no_home_host_or_address_and_keeps_its_error_lines() {
+        let scratch = Scratch::new("anonymize");
+        let home = scratch.0.join("home").join("alice");
+        let log_dir = home
+            .join(".local")
+            .join("share")
+            .join("adminhelper")
+            .join("logs");
+        std::fs::create_dir_all(&log_dir).unwrap();
+        let log = [
+            format!("[WARN][adminhelper::frpc] no frpc config left behind in {}", log_dir.display()),
+            "[INFO][adminhelper::keyring_store] stored TERMSRV/rdp01.customer.example".to_string(),
+            "[WARN][adminhelper::frpc] [frpc stderr] 2026-12-09 19:45:57.123 [E] \
+             [client/service.go:295] connect to server error: dial tcp: lookup frp.customer.example: \
+             no such host"
+                .to_string(),
+            "[WARN][adminhelper::frpc] [frpc stderr] login to server failed: gw.lan refused".to_string(),
+            "[ERROR][com.freerdp.core] - connect to 192.0.2.10:3389 failed, \
+             freerdp_set_last_error_ex ERRCONNECT_CONNECT_FAILED [0x00020006]"
+                .to_string(),
+            "[INFO][adminhelper::rdp] trying [2001:db8::17]:3389 and fe80::1%eth0, then ::ffff:198.51.100.7."
+                .to_string(),
+            "[WARN][adminhelper::rdp] connect to 2001:db8::42: Connection refused".to_string(),
+        ]
+        .join("\n");
+        std::fs::write(log_dir.join("adminhelper.log"), log).unwrap();
+
+        let out = report(&log_dir, "0.48.3", None, Some(&home));
+        for leak in [
+            home.display().to_string(),
+            "alice".to_string(),
+            "rdp01".to_string(),
+            "customer.example".to_string(),
+            "gw.lan".to_string(),
+            "192.0.2.10".to_string(),
+            "2001:db8::17".to_string(),
+            "fe80::1".to_string(),
+            "2001:db8::42".to_string(),
+            "198.51.100.7".to_string(),
+        ] {
+            assert!(!out.contains(&leak), "{leak} leaked: {out}");
+        }
+        for kept in [
+            "log file: ~/.local/share/adminhelper/logs/adminhelper.log",
+            "no frpc config left behind in ~/.local/share/adminhelper/logs",
+            "TERMSRV/<host>",
+            "lookup <host>: no such host",
+            "[client/service.go:295]",
+            "19:45:57.123",
+            "connect to <ipv4>:3389 failed",
+            "ERRCONNECT_CONNECT_FAILED [0x00020006]",
+            "[adminhelper::rdp] trying [<ipv6>]:3389 and <ipv6>, then <ipv6>.",
+            "version : 0.48.3",
+            "connect to <ipv6>: Connection refused",
+        ] {
+            assert!(out.contains(kept), "{kept} missing: {out}");
+        }
+        // Only the home directory itself, not a sibling that starts with its name.
+        assert_eq!(
+            anonymize(
+                "/home/al/x /home/alice/y /home/al",
+                Some(Path::new("/home/al"))
+            ),
+            "~/x /home/alice/y ~"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_report_file_is_for_its_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let scratch = Scratch::new("mode");
+        let path = scratch.0.join("report.txt");
+        // A report of the same second replaces one with wider rights, and narrows them.
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_report(&path, "new").unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
     }
 
     #[test]

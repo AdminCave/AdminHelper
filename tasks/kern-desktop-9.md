@@ -95,8 +95,10 @@ wird zum Argumenttest auf `/cert:tofu`; Meldung bei Zertifikatswechsel.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-9.md · → T10
 
-### T8 — Diagnosebericht ohne Pfade, Hosts und Adressen (R-2044)  [ ]
+### T8 — Diagnosebericht ohne Pfade, Hosts und Adressen (R-2044)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/kern-desktop-9.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @f5281b2e0 2026-12-09T20:16:05+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T8.verdict.json)
 Änderung: `generate`/`report` (`diagnostics.rs:22-68`) ersetzen das Home-Präfix durch `~`, maskieren Hostnamen
 (`TERMSRV/<host>`, frpc-Zeilen) sowie IPv4- und IPv6-Adressen und schreiben die Datei mit 0600. Test: Bericht aus
 einem Log mit Hostname, IPv4, IPv6 und Home-Pfad enthält keinen davon; Fehlerzeilen bleiben lesbar.
@@ -163,3 +165,9 @@ Task-Review: am Ende
   die Zeilen „host key … has changed“, „REMOTE HOST IDENTIFICATION HAS CHANGED“ und „Certificate for … has changed“
   vor der Connect-Regel; alle drei Pfade (Monitor, Auth-Check, interaktives Ende) nutzen `parse_freerdp_error`.
   Exit-Code von xfreerdp dabei nicht verifiziert, die Meldung hängt nur an der Ausgabe.
+- T8: Hostnamen maskiert der Bericht nur im `TERMSRV/`-Eintrag und in den Zeilen von frpc (`[frpc`), dort liegen
+  Gateway und Tunnel; überall sonst blieben FreeRDP-Tags (`com.freerdp.core`) und Rust-Pfade sonst unlesbar.
+  Dateinamen (`.go`, `.toml`, `.ini`, `.log`, `.json`, `.exe`) bleiben. IPv6 wird nur ersetzt, was als `Ipv6Addr`
+  parst (Läufe aus Hex, `:`, `.`, `%`), damit `adminhelper::frpc` und Uhrzeiten bleiben; IPv4 ebenso nur, was als
+  `Ipv4Addr` parst. Die Datei schreibt `write_report` mit 0600 und engt eine ersetzte Datei derselben Sekunde ein;
+  unter Windows `storage::harden_permissions` wie bei den Exporten.

@@ -26,3 +26,9 @@
   xfreerdp nicht mehr ohne Zertifikatspruefung, sondern merkt sich das Zertifikat der ersten Verbindung und lehnt ein
   spaeter geaendertes ab, mit eigener Meldung. Wurde das Zertifikat des Servers bewusst erneuert, muss sein Eintrag im
   Zertifikatsspeicher von FreeRDP unter ~/.config/freerdp entfernt werden. Windows (mstsc) bleibt unveraendert.
+
+### Security
+
+- **Desktop: Diagnosebericht ohne Home-Pfad, Hosts und Adressen:** Der Diagnosebericht ersetzt das Home-Verzeichnis
+  durch `~`, den Host eines TERMSRV-Eintrags und die Hostnamen in den Zeilen von frpc durch `<host>` und jede IPv4-
+  und IPv6-Adresse durch `<ipv4>` bzw. `<ipv6>`. Unter Linux und macOS ist die Datei nur fuer den Besitzer lesbar.
