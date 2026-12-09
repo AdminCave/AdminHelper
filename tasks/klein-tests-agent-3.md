@@ -57,8 +57,10 @@ Beweis: Testcode-Audit 2026-12-09 TGA-05/TGA-06 · apps/agent/cmd/adminhelper-ag
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/... -run DEB
 Doku: keine (nur Tests)
 
-### T6 — frpc-Tests: RFC-5737-Adresse statt `1.2.3.4` (R-2404)  [ ]
+### T6 — frpc-Tests: RFC-5737-Adresse statt `1.2.3.4` (R-2404)  [x]
 Komponente: agent · Dateien: apps/agent/internal/frpc/sync_flow_test.go, apps/agent/internal/frpc/apply_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @420a8268a 2026-12-09T19:53:06+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-15 · apps/agent/internal/frpc/sync_flow_test.go:109 · Dedup-Key: ref:agent:sync_flow_test.go:testaudit-2026-12-09-tga-15
 Änderung: Alle 15 Treffer von `1.2.3.4` in den zwei Dateien werden `192.0.2.4`; die Hashes im Test werden berechnet, nichts Festes zieht nach.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/frpc/...

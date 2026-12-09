@@ -106,7 +106,7 @@ const generatorTLS = "\n[transport.tls]\nenable = true\n" +
 
 // tunnelToml is a server-built frpc.toml with one tunnel; without a [[proxies]] line the sync
 // would stop frpc.
-var tunnelToml = []byte("serverAddr = \"1.2.3.4\"\nserverPort = 7000\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n")
+var tunnelToml = []byte("serverAddr = \"192.0.2.4\"\nserverPort = 7000\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n")
 
 // onDisk is the frpc.toml the agent writes for the server text server with a [transport.tls]
 // head: the local head, the frps TLS name under the head, the identity paths in the agent's
@@ -199,7 +199,7 @@ func TestSyncFirstTunnelEnablesFrpc(t *testing.T) {
 // R-0398: after a former run stopped and disabled frpc (last tunnel gone), a tunnel created
 // later enables frpc again; a plain restart would start it without surviving a reboot.
 func TestSyncTunnelAfterStopEnablesFrpc(t *testing.T) {
-	empty := []byte("serverAddr = \"1.2.3.4\"\n")
+	empty := []byte("serverAddr = \"192.0.2.4\"\n")
 	emptySrv, _ := hashServer(t, `{"hash":"`+hashConfig(empty)+`"}`, empty)
 	calls := setupSyncTest(t, emptySrv.URL)
 	writeFrpcState(t)
@@ -626,7 +626,7 @@ func TestSyncNullHashStopsFrpcAndRemovesItsFiles(t *testing.T) {
 // [[proxies]]. frpc must not run without one: the sync stops and disables it, removes
 // frpc.toml and stores the hash, so the next run with the same hash does nothing.
 func TestSyncConfigWithoutProxiesStopsFrpc(t *testing.T) {
-	toml := []byte("serverAddr = \"1.2.3.4\"\nserverPort = 7000\n\nauth.method = \"token\"\nauth.token = \"frps-token\"\n")
+	toml := []byte("serverAddr = \"192.0.2.4\"\nserverPort = 7000\n\nauth.method = \"token\"\nauth.token = \"frps-token\"\n")
 	hash := hashConfig(toml)
 	srv, fetches := hashServer(t, `{"hash":"`+hash+`"}`, toml)
 	calls := setupSyncTest(t, srv.URL)
@@ -656,7 +656,7 @@ func TestSyncConfigWithoutProxiesStopsFrpc(t *testing.T) {
 // A failed stop leaves frpc.toml and the old hash in place, so the next run tries again
 // instead of taking the stop for done.
 func TestSyncKeepsFilesWhenStoppingFrpcFails(t *testing.T) {
-	empty := []byte("serverAddr = \"1.2.3.4\"\n")
+	empty := []byte("serverAddr = \"192.0.2.4\"\n")
 	cases := map[string]struct {
 		hashJSON string
 		toml     []byte
@@ -686,12 +686,12 @@ func TestSyncKeepsFilesWhenStoppingFrpcFails(t *testing.T) {
 }
 
 // twoTunnelsToml is tunnelToml with a second tunnel: the common part stays, only the proxies change.
-var twoTunnelsToml = []byte("serverAddr = \"1.2.3.4\"\nserverPort = 7000\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n\n" +
+var twoTunnelsToml = []byte("serverAddr = \"192.0.2.4\"\nserverPort = 7000\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n\n" +
 	"[[proxies]]\nname = \"rdp\"\n")
 
 // withToken is a server-built frpc.toml with one tunnel and the frps token token.
 func withToken(token string) []byte {
-	return []byte("serverAddr = \"1.2.3.4\"\nauth.token = \"" + token + "\"\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n")
+	return []byte("serverAddr = \"192.0.2.4\"\nauth.token = \"" + token + "\"\n" + generatorTLS + "\n[[proxies]]\nname = \"ssh\"\n")
 }
 
 // R-0398: a running frpc takes changed tunnels by a reload over its local admin API, so the
@@ -890,7 +890,7 @@ func TestSyncStuckFrpcGetsANewAdminPortWhenTheHashChanges(t *testing.T) {
 // A hung frpc on a host without a tunnel left only stops, for a server text without [[proxies]]
 // as for a null hash: the admin API stays as it is, and frpc does not start.
 func TestSyncStuckFrpcWithoutATunnelOnlyStops(t *testing.T) {
-	empty := []byte("serverAddr = \"1.2.3.4\"\n")
+	empty := []byte("serverAddr = \"192.0.2.4\"\n")
 	cases := map[string]struct {
 		hashJSON string
 		toml     []byte
@@ -933,7 +933,7 @@ func TestSyncStuckFrpcWithoutATunnelOnlyStops(t *testing.T) {
 // same, as on a hash change: stopped and disabled, frpc.toml removed, the hash stored, and neither
 // a new admin API nor a start. With frpc down the file alone counts. The next run has nothing to do.
 func TestSyncStopsFrpcOnAConfigWithoutATunnel(t *testing.T) {
-	toml := []byte("serverAddr = \"1.2.3.4\"\nserverPort = 7000\n\nauth.method = \"token\"\nauth.token = \"frps-token\"\n")
+	toml := []byte("serverAddr = \"192.0.2.4\"\nserverPort = 7000\n\nauth.method = \"token\"\nauth.token = \"frps-token\"\n")
 	for name, active := range map[string]bool{"frpc running": true, "frpc down": false} {
 		t.Run(name, func(t *testing.T) {
 			calls := setupSyncTest(t, "https://unused.example")
@@ -1061,7 +1061,7 @@ func frpFiles(t *testing.T) map[string]string {
 // server text without a tunnel while frpc.toml is in place, and for a hung frpc on a changed
 // hash, where the sync would renew the admin API (admin.conf) first.
 func TestSyncChangesNothingWhenTheFrpDirCannotBeSecured(t *testing.T) {
-	empty := []byte("serverAddr = \"1.2.3.4\"\n")
+	empty := []byte("serverAddr = \"192.0.2.4\"\n")
 	firstRun := func(*testing.T, *seamCalls) {}
 	ranWithATunnel := func(t *testing.T, calls *seamCalls) {
 		writeFrpcState(t)
@@ -1211,7 +1211,7 @@ func TestReloadOnlyWhenFrpcHoldsTheAdminPort(t *testing.T) {
 // refused. frpc does not keep running on the old file: it is stopped and disabled, frpc.toml and
 // the hash go, so the next run fetches and checks again.
 func TestReloadRefusesALocalHeadFromTheServer(t *testing.T) {
-	common := "serverAddr = \"1.2.3.4\"\n"
+	common := "serverAddr = \"192.0.2.4\"\n"
 	proxy := "\n[[proxies]]\nname = \"ssh\"\n"
 	for name, toml := range map[string]string{
 		"webServer key":           common + "webServer.port = 7400\n" + proxy,
@@ -1244,7 +1244,7 @@ func TestReloadRefusesALocalHeadFromTheServer(t *testing.T) {
 
 // Only keys and tables count: a value that names webServer, as a proxy name may, passes.
 func TestReloadLocalHeadCheckLetsValuesPass(t *testing.T) {
-	toml := []byte("serverAddr = \"1.2.3.4\"\nuser = \"webServer\"\n" + generatorTLS + "\n[[proxies]]\nname = \"loginFailExit\"\n")
+	toml := []byte("serverAddr = \"192.0.2.4\"\nuser = \"webServer\"\n" + generatorTLS + "\n[[proxies]]\nname = \"loginFailExit\"\n")
 	if err := checkServerConfig(toml); err != nil {
 		t.Errorf("checkServerConfig = %v, want nil when only values name webServer or loginFailExit", err)
 	}
@@ -1561,7 +1561,7 @@ func TestSyncSetsTheFrpsTLSNameInTheWrittenConfig(t *testing.T) {
 		t.Fatalf("Sync: %v", err)
 	}
 	identity := filepath.ToSlash(config.AgentPkiDir()) + "/"
-	want := localHead(t) + "serverAddr = \"1.2.3.4\"\nserverPort = 7000\n\n[transport.tls]\n" +
+	want := localHead(t) + "serverAddr = \"192.0.2.4\"\nserverPort = 7000\n\n[transport.tls]\n" +
 		"serverName = \"frps.adminhelper.invalid\"\nenable = true\n" +
 		"trustedCaFile = \"" + identity + "ca.crt\"\ncertFile = \"" + identity + "agent.crt\"\n" +
 		"keyFile = \"" + identity + "agent.key\"\n\n[[proxies]]\nname = \"ssh\"\n"
