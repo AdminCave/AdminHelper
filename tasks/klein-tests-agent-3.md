@@ -10,8 +10,10 @@ Heavy: none — nur Go-Testcode in apps/agent, kein Stack-, Gateway-, PKI-Produk
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — enroll-Tests: echte Issuer-Antworten über `testpki` (R-2258)  [ ]
+### T1 — enroll-Tests: echte Issuer-Antworten über `testpki` (R-2258)  [x]
 Komponente: agent · Dateien: apps/agent/internal/testpki/testpki.go, apps/agent/internal/enroll/enroll_test.go, apps/agent/internal/enroll/renew_test.go, apps/agent/internal/enroll/enroll_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @f92cf2186 2026-12-09T19:17:06+01:00
+Review: approve (.ah-out/review/klein-tests-agent-3/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TGA-01 · apps/agent/internal/enroll/renew_test.go:204 · Dedup-Key: bug:agent:renew_test.go:testaudit-2026-12-09-tga-01
 Änderung: Neues Test-Paket `internal/testpki` (SPDX; importiert `enroll` nicht): CA, Zwischen-CA und `Issue(t, csrOrPublicKey)` liefern Blatt, Fullchain und Chain als echtes PEM zum Schlüssel der Anfrage. Alle Issuer-Fakes und von Hand gebauten `IssueResponse` in `enroll` nutzen es; die Positivtests prüfen die Eigenschaft statt des Texts (`tls.LoadX509KeyPair(CertPath, KeyPath)` gelingt, `Renew`/`Store` tauschen die Identität, unterscheidbare Antworten über zwei Aufrufe). Keine Prüfung, die nur mit einem Produktfix grün würde. `enroll_windows_test.go` baut nur unter Windows und wird in `agent-windows` verifiziert.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/... ./internal/testpki/...

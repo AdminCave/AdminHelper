@@ -5,6 +5,7 @@
 package enroll
 
 import (
+	"adminhelper-agent/internal/testpki"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -186,6 +187,8 @@ func TestRenewSwapsIdentity(t *testing.T) {
 	if !pool.AppendCertsFromPEM(certPEM) {
 		t.Fatal("Agent-Cert nicht als Client-CA ladbar")
 	}
+	pki := testpki.New(t)
+	var issued IssueResponse // written by the handler, read after Renew returned
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ca/renew" {
 			t.Errorf("Pfad = %q, erwartet /ca/renew", r.URL.Path)
@@ -201,9 +204,8 @@ func TestRenewSwapsIdentity(t *testing.T) {
 		if err := checkRenewProof(r.TLS.PeerCertificates, body); err != nil {
 			t.Errorf("proof: %v", err)
 		}
-		_ = json.NewEncoder(w).Encode(IssueResponse{
-			Cert: "new-leaf", Fullchain: "new-leaf+int", Chain: "int+root",
-		})
+		issued = IssueResponse(pki.IssueCSR(t, body.CSR))
+		_ = json.NewEncoder(w).Encode(issued)
 	}))
 	gw := gatewayServerCert(t)
 	srv.TLS = &tls.Config{
@@ -219,12 +221,20 @@ func TestRenewSwapsIdentity(t *testing.T) {
 		t.Fatalf("Renew: %v", err)
 	}
 
-	if got, _ := os.ReadFile(CertPath(dir)); string(got) != "new-leaf+int" {
-		t.Fatalf("agent.crt = %q, erwartet new-leaf+int", string(got))
+	if issued.Fullchain == "" {
+		t.Fatal("der Issuer wurde nicht erreicht")
+	}
+	if got, _ := os.ReadFile(CertPath(dir)); string(got) != issued.Fullchain {
+		t.Fatalf("agent.crt = %q, erwartet die Fullchain des Issuers", string(got))
+	}
+	if got, _ := os.ReadFile(CAPath(dir)); string(got) != issued.Chain {
+		t.Fatalf("ca.crt = %q, erwartet die Chain des Issuers", string(got))
 	}
 	if got, _ := os.ReadFile(KeyPath(dir)); string(got) == string(keyPEM) {
 		t.Fatal("Key wurde nicht rotiert")
 	}
+	// The renewed leaf belongs to the rotated key: the identity loads.
+	wantLoadable(t, dir)
 }
 
 // checkRenewProof verifies body.Proof the way the issuer does: against the key of

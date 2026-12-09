@@ -7,8 +7,10 @@ package enroll
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -20,9 +22,26 @@ import (
 	"testing"
 	"time"
 
+	"adminhelper-agent/internal/testpki"
 	"crypto/x509"
 	"encoding/pem"
 )
+
+// issuedFor is a real answer of the issuer for key: the leaf, its fullchain and the chain
+// as PEM. A placeholder text would let a test pass over an identity nothing can load.
+func issuedFor(t *testing.T, key *ecdsa.PrivateKey) *IssueResponse {
+	t.Helper()
+	r := IssueResponse(testpki.New(t).Issue(t, "srv-1", &key.PublicKey))
+	return &r
+}
+
+// wantLoadable fails unless the stored cert and key form an identity TLS can load.
+func wantLoadable(t *testing.T, dir string) {
+	t.Helper()
+	if _, err := tls.LoadX509KeyPair(CertPath(dir), KeyPath(dir)); err != nil {
+		t.Fatalf("the stored identity does not load: %v", err)
+	}
+}
 
 func TestGenerateKeyIsP256(t *testing.T) {
 	key, err := GenerateKey()
@@ -57,7 +76,8 @@ func TestBuildCSRRoundtrips(t *testing.T) {
 }
 
 func TestSubmitParsesIssueResponse(t *testing.T) {
-	want := IssueResponse{Cert: "C", Fullchain: "leaf+int", Chain: "int+root"}
+	key, _ := GenerateKey()
+	want := *issuedFor(t, key)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Content-Type") != "application/json" {
 			t.Errorf("Content-Type fehlt: %q", r.Header.Get("Content-Type"))
@@ -75,7 +95,7 @@ func TestSubmitParsesIssueResponse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Submit: %v", err)
 	}
-	if got.Fullchain != want.Fullchain || got.Chain != want.Chain {
+	if *got != want {
 		t.Fatalf("Antwort falsch: %+v", got)
 	}
 }
@@ -108,7 +128,7 @@ func TestStoreAndProvisioned(t *testing.T) {
 	}
 
 	key, _ := GenerateKey()
-	resp := &IssueResponse{Cert: "leaf", Fullchain: "leaf+int", Chain: "int+root"}
+	resp := issuedFor(t, key)
 	if err := Store(dir, key, resp); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
@@ -116,12 +136,13 @@ func TestStoreAndProvisioned(t *testing.T) {
 		t.Fatal("nach Store muss provisioned sein")
 	}
 
-	if b, _ := os.ReadFile(CertPath(dir)); string(b) != "leaf+int" {
+	if b, _ := os.ReadFile(CertPath(dir)); string(b) != resp.Fullchain {
 		t.Fatalf("agent.crt = %q, erwartet fullchain", string(b))
 	}
-	if b, _ := os.ReadFile(CAPath(dir)); string(b) != "int+root" {
+	if b, _ := os.ReadFile(CAPath(dir)); string(b) != resp.Chain {
 		t.Fatalf("ca.crt = %q, erwartet chain", string(b))
 	}
+	wantLoadable(t, dir)
 	// The key must be a parseable EC PKCS#8 PEM.
 	keyBytes, _ := os.ReadFile(KeyPath(dir))
 	block, _ := pem.Decode(keyBytes)
@@ -176,7 +197,7 @@ func TestStoreLeavesTheRepoCACopyAloneOutsideLinux(t *testing.T) {
 	for _, goos := range []string{"windows", "freebsd"} {
 		path := useRepoCACopy(t, goos, "old-chain")
 		key, _ := GenerateKey()
-		if err := Store(filepath.Join(t.TempDir(), "identity"), key, &IssueResponse{Cert: "leaf", Fullchain: "full", Chain: "new-chain"}); err != nil {
+		if err := Store(filepath.Join(t.TempDir(), "identity"), key, issuedFor(t, key)); err != nil {
 			t.Fatalf("%s: Store: %v", goos, err)
 		}
 		if b, _ := os.ReadFile(path); string(b) != "old-chain" {
@@ -193,10 +214,11 @@ func TestStoreLeavesTheRepoCACopyAloneOutsideLinux(t *testing.T) {
 func TestStoreRefreshesTheRepoCACopy(t *testing.T) {
 	path := useRepoCACopy(t, "linux", "old-chain")
 	key, _ := GenerateKey()
-	if err := Store(filepath.Join(t.TempDir(), "identity"), key, &IssueResponse{Cert: "leaf", Fullchain: "full", Chain: "new-chain"}); err != nil {
+	resp := issuedFor(t, key)
+	if err := Store(filepath.Join(t.TempDir(), "identity"), key, resp); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
-	if b, _ := os.ReadFile(path); string(b) != "new-chain" {
+	if b, _ := os.ReadFile(path); string(b) != resp.Chain {
 		t.Fatalf("repo CA copy = %q, want the stored chain", b)
 	}
 	if runtime.GOOS != "windows" {
@@ -214,7 +236,7 @@ func TestStoreRefreshesTheRepoCACopy(t *testing.T) {
 func TestStoreLeavesAMissingRepoCACopyAbsent(t *testing.T) {
 	path := useRepoCACopy(t, "linux", "")
 	key, _ := GenerateKey()
-	if err := Store(filepath.Join(t.TempDir(), "identity"), key, &IssueResponse{Cert: "leaf", Fullchain: "full", Chain: "chain"}); err != nil {
+	if err := Store(filepath.Join(t.TempDir(), "identity"), key, issuedFor(t, key)); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -228,10 +250,11 @@ func TestStoreSucceedsWhenTheRepoCACopyCannotBeWritten(t *testing.T) {
 	created := failWriteOf(t, filepath.Base(path))
 	dir := filepath.Join(t.TempDir(), "identity")
 	key, _ := GenerateKey()
-	if err := Store(dir, key, &IssueResponse{Cert: "leaf", Fullchain: "full", Chain: "new-chain"}); err != nil {
+	resp := issuedFor(t, key)
+	if err := Store(dir, key, resp); err != nil {
 		t.Fatalf("Store must not fail on the repo CA copy: %v", err)
 	}
-	if b, _ := os.ReadFile(CAPath(dir)); string(b) != "new-chain" {
+	if b, _ := os.ReadFile(CAPath(dir)); string(b) != resp.Chain {
 		t.Fatalf("ca.crt = %q, want the new chain", b)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "old-chain" {
@@ -254,7 +277,7 @@ func TestStoreStagesBeforeCommit(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "identity")
 
 	keyA, _ := GenerateKey()
-	respA := &IssueResponse{Cert: "leafA", Fullchain: "fullA", Chain: "chainA"}
+	respA := issuedFor(t, keyA)
 	if err := Store(dir, keyA, respA); err != nil {
 		t.Fatalf("Store A: %v", err)
 	}
@@ -263,30 +286,32 @@ func TestStoreStagesBeforeCommit(t *testing.T) {
 	// Stage a renewal (new key + new cert) but do NOT commit — this is the
 	// power-loss-before-rename window.
 	keyB, _ := GenerateKey()
-	respB := &IssueResponse{Cert: "leafB", Fullchain: "fullB", Chain: "chainB"}
+	respB := issuedFor(t, keyB)
 	commit, err := stageIdentity(dir, keyB, respB)
 	if err != nil {
 		t.Fatalf("stageIdentity B: %v", err)
 	}
 
 	// Before the commit the live identity must still be the consistent A pair.
-	if b, _ := os.ReadFile(CertPath(dir)); string(b) != "fullA" {
+	if b, _ := os.ReadFile(CertPath(dir)); string(b) != respA.Fullchain {
 		t.Fatalf("vor commit: agent.crt = %q, erwartet fullA", string(b))
 	}
 	if b, _ := os.ReadFile(KeyPath(dir)); string(b) != string(keyABytes) {
 		t.Fatal("vor commit: agent.key wurde bereits veraendert (Mismatch-Fenster!)")
 	}
+	wantLoadable(t, dir)
 
 	// The commit swaps atomically to B.
 	if err := commit(); err != nil {
 		t.Fatalf("commit B: %v", err)
 	}
-	if b, _ := os.ReadFile(CertPath(dir)); string(b) != "fullB" {
+	if b, _ := os.ReadFile(CertPath(dir)); string(b) != respB.Fullchain {
 		t.Fatalf("nach commit: agent.crt = %q, erwartet fullB", string(b))
 	}
-	if b, _ := os.ReadFile(CAPath(dir)); string(b) != "chainB" {
+	if b, _ := os.ReadFile(CAPath(dir)); string(b) != respB.Chain {
 		t.Fatalf("nach commit: ca.crt = %q, erwartet chainB", string(b))
 	}
+	wantLoadable(t, dir)
 
 	// No staging leftovers in the identity dir.
 	entries, _ := os.ReadDir(dir)
@@ -332,7 +357,7 @@ func TestStageIdentityCleansUpStagedTempsOnWriteError(t *testing.T) {
 	}
 
 	key, _ := GenerateKey()
-	resp := &IssueResponse{Cert: "leaf", Fullchain: "full", Chain: "chain"}
+	resp := issuedFor(t, key)
 
 	// Fail the SECOND staging write (agent.crt). The first write (agent.key) succeeds and must then
 	// be cleaned up.

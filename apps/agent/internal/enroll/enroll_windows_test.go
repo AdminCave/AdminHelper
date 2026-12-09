@@ -56,7 +56,7 @@ func TestIdentitySecuresTheDataRootFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp := &IssueResponse{Cert: "leaf", Fullchain: "leaf+int", Chain: "int+root"}
+	resp := issuedFor(t, key)
 	cases := []struct {
 		name string
 		run  func(dir string) error
@@ -163,7 +163,7 @@ func TestStoreHandsTheIdentityToTheAdministrators(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Store(dir, key, &IssueResponse{Cert: "leaf", Fullchain: "leaf+int", Chain: "int+root"}); err != nil {
+	if err := Store(dir, key, issuedFor(t, key)); err != nil {
 		t.Fatalf("Store: %v", err)
 	}
 	for _, p := range []string{KeyPath(dir), CertPath(dir), CAPath(dir)} {
