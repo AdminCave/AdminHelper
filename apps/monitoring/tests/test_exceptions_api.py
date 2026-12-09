@@ -371,6 +371,35 @@ def test_the_trail_names_who_created_changed_and_ended(client_db):
     assert (ended["updatedBy"], ended["createdBy"]) == ("anna", "jürgen")
 
 
+def test_ending_an_exception_the_system_ended_meanwhile_keeps_the_system_end(
+    client_db, monkeypatch
+):
+    from app.routers import exceptions as router
+
+    client, factory = client_db
+    eid = client.post("/exceptions", json=_payload()).json()["id"]
+    before = router._before
+
+    def system_ends_first(db, row):
+        # The system ends it after _open read it open, before the user's end is written.
+        with factory() as other:
+            other.get(MonitorException, eid).ended_at = utcnow_naive()
+            other.get(MonitorException, eid).ended_by = "system"
+            other.get(MonitorException, eid).ended_reason = "bound_missing"
+            other.commit()
+        return before(db, row)
+
+    monkeypatch.setattr(router, "_before", system_ends_first)
+    deleted = client.delete(f"/exceptions/{eid}", headers=_as("user:1", "anna"))
+    assert deleted.status_code == 409
+    row = client.get("/exceptions", params={"include_ended": True}).json()[0]
+    assert (row["endedBy"], row["endedById"], row["stateReason"]) == (
+        "system",
+        None,
+        "bound_missing",
+    )
+
+
 def test_without_actor_headers_the_trail_stays_empty(client_db):
     client, _ = client_db
     eid = client.post("/exceptions", json=_payload()).json()["id"]

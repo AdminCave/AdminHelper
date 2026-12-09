@@ -946,7 +946,7 @@ export const translations: Translations = {
       'Das Muster nennt Objekte bei einem Namen, den ein anderes Objekt bekommen kann.',
     'monitoring.objects.drawer.noException': 'Keine Ausnahme.',
     'monitoring.objects.drawer.ruleExceptions':
-      'Eine Ausnahme nimmt {count} Regel(n) dieses Checks aus der Bewertung (siehe Regeln).',
+      '{count} Regel(n) dieses Checks sind per Ausnahme aus der Bewertung genommen (siehe Regeln).',
     'monitoring.objects.drawer.raw': 'Rohdaten',
     'monitoring.objects.drawer.key': 'Schlüssel',
     'monitoring.objects.drawer.check': 'Check',
@@ -2880,7 +2880,7 @@ export const translations: Translations = {
       'The pattern names objects by a name another object can take.',
     'monitoring.objects.drawer.noException': 'No exception.',
     'monitoring.objects.drawer.ruleExceptions':
-      'An exception keeps {count} rule(s) of this check out of the rating (see Rules).',
+      '{count} rule(s) of this check are kept out of the rating by an exception (see Rules).',
     'monitoring.objects.drawer.raw': 'Raw data',
     'monitoring.objects.drawer.key': 'Key',
     'monitoring.objects.drawer.check': 'Check',

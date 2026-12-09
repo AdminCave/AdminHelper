@@ -410,9 +410,23 @@ def end_exception(
     """Ends an exception: it no longer applies and stays readable with include_ended."""
     row = _open(db, exception_id)
     check, ran = _before(db, row)
-    row.ended_at = utcnow_naive()
-    row.ended_by = actor.name
-    row.ended_by_id = actor.id
+    # Only one still open: one the system ended since it was read keeps that end and its reason.
+    ended = (
+        db.query(MonitorException)
+        .filter(MonitorException.id == row.id, MonitorException.ended_at.is_(None))
+        .update(
+            {
+                MonitorException.ended_at: utcnow_naive(),
+                MonitorException.ended_by: actor.name,
+                MonitorException.ended_by_id: actor.id,
+            },
+            synchronize_session=False,
+        )
+    )
+    if not ended:
+        db.rollback()
+        raise HTTPException(409, "Exception has ended")
+    db.refresh(row)
     switch = _follow(db, check, ran)
     db.commit()
     _after_commit(db, switch, background_tasks)
