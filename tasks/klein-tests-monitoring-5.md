@@ -30,8 +30,10 @@ Semantik: keine Stelle in docs/ — der fehlende Test selbst ist der Fund (`emit
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_hub.py tests/test_scheduler.py
 Doku: keine (nur Tests)
 
-### T3 — R-2395 — Logzeile über Logger, Ebene und Check-ID (TMA-14)  [ ]
+### T3 — R-2395 — Logzeile über Logger, Ebene und Check-ID (TMA-14)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_execute_check.py, apps/monitoring/tests/test_central_net.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @7e91d082b 2026-12-09T22:53:25+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-5/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMA-14 · apps/monitoring/tests/test_scheduler.py:215 · Dedup-Key: ref:monitoring:test_scheduler.py:testaudit-2026-12-09-tma-14
 Semantik: keine Stelle in docs/ — Konvention für neue Strings ist Englisch (Memory english-user-facing-strings), ein deutscher Logtext ist Altbestand
 Änderung: `test_a_transition_whose_commit_fails_is_not_logged` prüft die Fehlerzeile über Logger `monitor.engine`, Ebene ERROR und die Check-ID statt über den wörtlichen Text. In `test_central_net.py` tragen `_next_start` und `_last_mail` einen Kommentar, dass sie der einzige Beobachter der Speicherbegrenzung sind. `_job_defaults` und `client._thread` bleiben (kein öffentlicher Zugang; eine Konstante `JOB_DEFAULTS` wäre Produktcode). Gegenprobe: eine Fehlerzeile auf Ebene WARNING macht den Test rot.
