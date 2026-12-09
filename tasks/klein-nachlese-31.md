@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-31 — Nachlese kern-monitoring-60/-61/-62 (R-1938, R-1939, R-1943, R-1945) — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-31 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-31 · Review: pro Task
 Spec: docs/features/klein-nachlese-31.md (Roadmap R-1938, R-1939, R-1943, R-1945)
 Heavy: none — Kommentare, UI-Text, Doku und ein Rennfall im Monitoring-Router ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,8 +28,10 @@ Beweis: security kern-monitoring-62 T1 · apps/monitoring/app/routers/exceptions
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py
 Doku: keine (Rennfall ohne dokumentierten Einfluss)
 
-### T3 — Doku: review_reason und Dämpfung bei denied/no_credential (R-1939, R-1943)  [ ]
+### T3 — Doku: review_reason und Dämpfung bei denied/no_credential (R-1939, R-1943)  [x]
 Komponente: scripts · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/klein-nachlese-31.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @e1723a3b5 2026-12-09T18:24:26+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: `review_reason` nennt in der Aufzählung `condition_gone` (Bedingungs-Objekt fehlt, wie `_described` es setzt); die Dämpfung bei Probe-Checks sagt, dass `denied` und `no_credential` keine Messung sind und je Bericht zählen. Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/klein-nachlese-31.md
