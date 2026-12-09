@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-5 — Testcode-Audit Monitoring, Teil A — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-monitoring-5 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-monitoring-5 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-5.md (Roadmap R-2297, R-2299, R-2394, R-2395, R-2396)
 Heavy: none — nur Python-Testcode unter apps/monitoring/tests, kein Stack-, Gateway-, PKI-Produkt- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -50,7 +50,7 @@ Semantik: keine Stelle in docs/ — Konvention aus Memory test-placeholder-ips-r
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py tests/test_central_rdap.py
 Doku: keine (nur Tests)
 
-### T5 — R-2299 — Golden-Dateien des Agenten laufen durch die Checker (TMA-11)  [ ]
+### T5 — R-2299 — Golden-Dateien des Agenten laufen durch die Checker (TMA-11)  [~] (verschoben: der Test liest Dateien unter apps/agent und braucht einen Eintrag im Scope monitoring von .github/scripts/ci_changes.py (Harness, Kevins Bereich); ohne ihn ist test_ci_changes in der Server-Suite rot)
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_agent_golden_reports.py
 Beweis: Testcode-Audit 2026-12-09 TMA-11 · apps/monitoring/tests/test_smart_checker.py:38 · Dedup-Key: ref:monitoring:test_smart_checker.py:testaudit-2026-12-09-tma-11
 Semantik: `apps/agent/internal/monitor/report_golden_test.go:20-25`: „The report's wire contract (R-0688): each block as the monitoring service receives it, held in testdata/report/<name>.json.“
@@ -59,3 +59,4 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_golde
 Doku: keine (nur Tests)
 
 ## Entscheidungen
+- 2026-12-09: T5 verschoben. Der Test (25 Fälle, Gegenprobe rot/grün gefahren) liest Golden-Dateien unter apps/agent; `apps/server/tests/test_ci_changes.py` wird dadurch rot, solange der Scope `monitoring` in `.github/scripts/ci_changes.py` sie nicht nennt. Harness-Pfad, Kevins Wort nötig (CLAUDE.md §4).

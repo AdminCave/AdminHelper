@@ -26,7 +26,7 @@ Produktcode ändern, `ci.yml` (Pfadfilter `changes`) ändern, neue Test-Abhängi
 
 **Nicht in diesem Zug (zurückgestellt, `--until` die Produkt-Zeile):** R-2239 (R-1947), R-2251 (R-1957), R-2252
 (R-1958), R-2293 (R-1947), R-2294 (R-1955), R-2295 (R-1959), R-2296 (R-2009, R-2010, R-2011), R-2298 (R-2008, R-2012),
-R-2393 (R-2139). Ihre Tests wären bis zur Produkt-Korrektur rot, und ein roter Stand wird nicht committet
+R-2393 (R-2139), R-2299 (Eintrag im Scope `monitoring` von `.github/scripts/ci_changes.py`, Harness). Ihre Tests wären bis zur Produkt-Korrektur rot, und ein roter Stand wird nicht committet
 (CLAUDE.md §7); sie bauen nach der Korrektur.
 
 ## Betroffene Komponenten & Dateien
@@ -38,11 +38,11 @@ Nur `apps/monitoring/tests/`: neu `test_agent_golden_reports.py`; geändert `tes
   selbst prüfen (`write()` kehrt zurück, während der POST hängt; `close(timeout=0.1)`), sagen das im Kommentar. Die
   5-s-Toleranzen in `test_scheduler.py` fallen weg, wenn `add_check` die Uhr einspritzbar liest; sonst bleibt die
   Toleranz mit Kommentar.
-- R-2299: ein Vertragstest liest die Golden-Dateien von `smart`, `zfs`, `docker`, `proxmox` und `system_state` samt
-  ihren „unavailable“-Formen aus dem Repo (fehlt die Datei, ist der Test rot, nie übersprungen) und schickt sie durch
-  den zuständigen Checker: kein Wurf, der erwartete Status, und ein umbenannter Schlüssel in einer Kopie ändert das
-  Ergebnis. Dass der Lauf nur bei Änderungen unter `apps/monitoring` startet, nicht bei einer Golden-Änderung unter
-  `apps/agent`, ist der Pfadfilter in `ci.yml` (Harness) und wird eine Roadmap-Zeile.
+- R-2299: gebaut und mit Gegenprobe grün, aber nicht in diesem Zug: der Test liest Golden-Dateien unter `apps/agent`,
+  und `test_ci_changes` (Server-Suite) verlangt, dass jeder Pfad, den ein Python-Test nennt, im Scope seiner Suite
+  liegt. Ohne Eintrag `apps/agent/internal/monitor/testdata/report/**` im Scope `monitoring` bliebe die PR-CI rot und
+  liefe die Monitoring-Suite bei einer reinen Golden-Änderung nicht. Der Scope liegt im Harness (CLAUDE.md §4):
+  Kevins Entscheidung; die Zeile ist `zurückgestellt`.
 - R-2395: nur die Logzeile wird auf Logger, Ebene und Check-ID umgestellt. `_job_defaults`, `_next_start`,
   `_last_mail` und `_thread` haben keinen öffentlichen Zugang; für `_job_defaults` bräuchte es eine Modulkonstante im
   Produktcode, die übrigen sind der einzige Beobachter der Speicherbegrenzung und tragen ein Warum-Kommentar.
