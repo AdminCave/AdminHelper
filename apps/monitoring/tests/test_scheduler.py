@@ -287,31 +287,46 @@ def test_add_check_resumes_the_phase_of_the_last_run(paused_scheduler):
     assert abs(nxt - want) < timedelta(seconds=1)
 
 
-def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler):
+_NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The scheduler module's clock stands at _NOW, so a start date compares exactly."""
+
+    class _Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _NOW if tz is None else _NOW.astimezone(tz)
+
+    monkeypatch.setattr(sched, "datetime", _Fixed)
+
+
+def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler, clock):
     # A host restarting more often than the period: the check must still run.
     monkeypatch.setattr(sched.random, "random", lambda: 0.0)
-    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=30)
+    last = _NOW.replace(tzinfo=None) - timedelta(hours=30)
 
     sched.add_check("t-due", "24h", "ping", last)
 
     job = paused_scheduler.get_job("mon_t-due")
-    assert job.next_run_time - datetime.now(UTC) < timedelta(seconds=5)
+    assert job.next_run_time == _NOW
     # The period after that first run is the full one.
     second = job.trigger.get_next_fire_time(job.next_run_time, job.next_run_time)
     assert second - job.next_run_time == timedelta(hours=24)
 
 
-def test_add_check_spreads_overdue_checks_over_a_minute(monkeypatch, paused_scheduler):
+def test_add_check_spreads_overdue_checks_over_a_minute(monkeypatch, paused_scheduler, clock):
     monkeypatch.setattr(sched.random, "random", lambda: 0.5)
-    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=2)
+    last = _NOW.replace(tzinfo=None) - timedelta(hours=2)
 
     # Every type: after a long stop they would all fire at once, and a run left in
     # the pool past misfire_grace_time is dropped for a full period.
     for check_id, check_type in (("t-central-due", "central"), ("t-ping-due", "ping")):
         sched.add_check(check_id, "1h", check_type, last)
 
-        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - datetime.now(UTC)
-        assert timedelta(seconds=25) < delay <= timedelta(seconds=30), check_type
+        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - _NOW
+        assert delay == timedelta(seconds=30), check_type
 
 
 def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):

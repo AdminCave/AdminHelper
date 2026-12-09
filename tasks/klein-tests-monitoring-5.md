@@ -10,8 +10,10 @@ Heavy: none — nur Python-Testcode unter apps/monitoring/tests, kein Stack-, Ga
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2297 — Bedingungswarten auf 30 s, Fristtests benannt (TMA-09)  [ ]
+### T1 — R-2297 — Bedingungswarten auf 30 s, Fristtests benannt (TMA-09)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_victoria.py, apps/monitoring/tests/test_scheduler.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @ce94621b8 2026-12-09T22:51:11+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-5/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMA-09 · apps/monitoring/tests/test_victoria.py:241 · Dedup-Key: ref:monitoring:test_victoria.py:testaudit-2026-12-09-tma-09
 Semantik: `.claude/rules/testing.md`, Punkt „Fristen“: „Ein Test wartet auf eine Bedingung mit einer Obergrenze von mindestens 30 s (Abfrage in kurzen Abständen) […] Ausgenommen ist ein Test, der die Frist selbst prüft; er sagt das in einem Kommentar.“
 Änderung: In `test_victoria.py` steigen die sechs `entered.wait(5)`/`first_done.wait(5)`, die `join(5)`/`join(10)` und die `release.wait(10)` der Handler auf 30 s; `caller.join(0.5)` mit `assert not caller.is_alive()` prüft die Frist selbst (`write()` kehrt zurück, während der POST hängt) und trägt dazu einen Kommentar, ebenso `close(timeout=0.1)`. In `test_scheduler.py` fallen die 5-s-Toleranzen weg, wenn `add_check` die Uhr einspritzbar liest, sonst bleiben sie mit Kommentar. Gegenprobe: ein `write()`, das auf den POST wartet, macht den Fristtest weiter rot.
