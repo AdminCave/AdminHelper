@@ -12,10 +12,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-// repo serves testdata/ as /windows/, with optional overrides per file.
+// repo serves testdata/ as /windows/, with optional overrides per file; a nil override
+// makes the file a 404.
 func repo(t *testing.T, override map[string][]byte) Options {
 	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -25,6 +27,10 @@ func repo(t *testing.T, override map[string][]byte) Options {
 			return
 		}
 		if b, ok := override[string(name)]; ok {
+			if b == nil {
+				http.NotFound(w, r)
+				return
+			}
 			_, _ = w.Write(b)
 			return
 		}
@@ -85,26 +91,64 @@ func TestFetchUpToDate(t *testing.T) {
 }
 
 func TestFetchRejects(t *testing.T) {
-	for name, override := range map[string]map[string][]byte{
-		"tampered agent":   {AgentFile: []byte("evil\n")},
-		"tampered frpc":    {FrpcFile: []byte("evil\n")},
-		"tampered VERSION": {VersionFile: []byte("9.9.9\n")},
-		"comment of other version": {
+	for name, c := range map[string]struct {
+		override map[string][]byte
+		wantErr  string
+	}{
+		"tampered agent":   {map[string][]byte{AgentFile: []byte("evil\n")}, "checksum mismatch for " + AgentFile},
+		"tampered frpc":    {map[string][]byte{FrpcFile: []byte("evil\n")}, "checksum mismatch for " + FrpcFile},
+		"tampered VERSION": {map[string][]byte{VersionFile: []byte("9.9.9\n")}, "checksum mismatch for " + VersionFile},
+		"comment of other version": {map[string][]byte{
 			"SHA256SUMS.minisig": readTestdata(t, "SHA256SUMS.othercomment.minisig"),
-		},
-		"unsigned sums":  {"SHA256SUMS": append(readTestdata(t, "SHA256SUMS"), '\n', 'x')},
-		"wrong key":      {"SHA256SUMS.minisig": readTestdata(t, "SHA256SUMS.wrongkey.minisig")},
-		"oversized file": {"SHA256SUMS": bytes.Repeat([]byte("a"), maxSmallFile+1)},
+		}, "signature does not belong to version 1.2.3"},
+		"unsigned sums": {map[string][]byte{
+			"SHA256SUMS": append(readTestdata(t, "SHA256SUMS"), '\n', 'x'),
+		}, "signature verification failed"},
+		"wrong key": {map[string][]byte{
+			"SHA256SUMS.minisig": readTestdata(t, "SHA256SUMS.wrongkey.minisig"),
+		}, "signature made with a different key"},
+		"oversized sums":    {map[string][]byte{"SHA256SUMS": bytes.Repeat([]byte("a"), maxSmallFile+1)}, "SHA256SUMS too large"},
+		"oversized VERSION": {map[string][]byte{VersionFile: bytes.Repeat([]byte("1"), 65)}, "VERSION too large"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			o := repo(t, override)
-			if _, err := Fetch(context.Background(), o); err == nil || errors.Is(err, ErrUpToDate) {
-				t.Fatalf("err = %v, want a rejection", err)
+			o := repo(t, c.override)
+			_, err := Fetch(context.Background(), o)
+			if err == nil || errors.Is(err, ErrUpToDate) || !strings.Contains(err.Error(), c.wantErr) {
+				t.Fatalf("err = %v, want a rejection with %q", err, c.wantErr)
 			}
 			if _, err := os.Stat(o.StageDir); !os.IsNotExist(err) {
 				t.Fatal("stage dir left behind after a rejection")
 			}
 		})
+	}
+}
+
+// The size limit sits exactly at maxSmallFile: that many bytes pass the limit (and fail on
+// their signature), one more is refused for its size.
+func TestFetchSmallFileLimitIsExact(t *testing.T) {
+	_, err := Fetch(context.Background(), repo(t, map[string][]byte{"SHA256SUMS": bytes.Repeat([]byte("a"), maxSmallFile)}))
+	if err == nil || strings.Contains(err.Error(), "too large") {
+		t.Fatalf("a file of exactly the limit: err = %v, want a rejection other than its size", err)
+	}
+	_, err = Fetch(context.Background(), repo(t, map[string][]byte{"SHA256SUMS": bytes.Repeat([]byte("a"), maxSmallFile+1)}))
+	if err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("one byte over the limit: err = %v, want too large", err)
+	}
+}
+
+// The fixture of the "other version" case is a valid signature of these very sums; only
+// its trusted comment names another version, so Fetch refuses it for that comment alone.
+func TestOtherCommentFixtureIsValidButForAnotherVersion(t *testing.T) {
+	sums := readTestdata(t, "SHA256SUMS")
+	trusted, err := Verify(testKey(t), sums, readTestdata(t, "SHA256SUMS.othercomment.minisig"))
+	if err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+	if want := TrustedComment("9.9.9"); trusted != want {
+		t.Fatalf("trusted comment = %q, want %q", trusted, want)
+	}
+	if trusted == TrustedComment("1.2.3") {
+		t.Fatal("the fixture names the served version, the case would prove nothing")
 	}
 }
 
@@ -126,10 +170,13 @@ func TestFetchReplacesOldStage(t *testing.T) {
 }
 
 func TestFetchMissingSignature(t *testing.T) {
-	o := repo(t, nil)
-	o.RepoURL += "missing/"
-	if _, err := Fetch(context.Background(), o); err == nil {
-		t.Fatal("Fetch succeeded without files")
+	o := repo(t, map[string][]byte{"SHA256SUMS.minisig": nil})
+	_, err := Fetch(context.Background(), o)
+	if err == nil || !strings.Contains(err.Error(), "SHA256SUMS.minisig: HTTP 404") {
+		t.Fatalf("err = %v, want the missing signature named", err)
+	}
+	if _, err := os.Stat(o.StageDir); !os.IsNotExist(err) {
+		t.Fatal("stage dir created without a signature")
 	}
 }
 
