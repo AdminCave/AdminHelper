@@ -37,10 +37,12 @@ Beweis: Testcode-Audit 2026-12-09 TSB-06 · apps/server/tests/test_email_sender.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_email_smtp_dialog.py
 Doku: keine (nur Tests)
 
-### T4 — R-2290 — Windows-Schritte: Schritt-`if` ist rot (TSB-11)  [ ]
+### T4 — R-2290 — Windows-Schritte: Schritt-`if` ist rot (TSB-11)  [x]
 Komponente: server · Dateien: apps/server/tests/test_ci_workflow.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @ffbab06f2 2026-12-09T21:06:28+01:00
+Review: approve (.ah-out/review/klein-tests-server-13/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSB-11 · apps/server/tests/test_ci_workflow.py:331 · Dedup-Key: ref:server:test_ci_workflow.py:testaudit-2026-12-09-tsb-11
-Änderung: Die drei Windows-Schritte (Installer, frpc als Kind des Dienstes, Neustart) tragen kein `if` und kein `continue-on-error`; der Teilstring-Pin auf `Restart-Service …` bleibt, wird aber tokenweise statt zeilenpaargenau verglichen. Gegenprobe: dem Schritt in `ci.yml` ein `if: ${{ false }}` geben (im Test an einer Kopie des geladenen YAML) ⇒ rot. Das Auslagern der PowerShell bleibt draußen (Harness).
+Änderung: Kein Schritt des Jobs `agent-windows` trägt ein `if` oder `continue-on-error` (neuer Test über alle Schritte, nicht nur die drei Windows-Installationsschritte); die bestehenden Teilstring-Pins bleiben unverändert. Gegenprobe: dem Schritt in `ci.yml` ein `if: ${{ false }}` geben (im Test an einer Kopie des geladenen YAML) ⇒ rot. Das Auslagern der PowerShell bleibt draußen (Harness).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py
 Doku: keine (nur Tests)
 
@@ -75,3 +77,4 @@ Doku: keine (nur Tests)
 Abhängt von: T7
 
 ## Entscheidungen
+- klein-tests-server-13 T4: Der Vorschlag "Pins tokenweise statt zeilenpaargenau" entfällt. Der Pin auf `Restart-Service …` prüft den Text, den das Schritt-`if` nicht verändert; der Fund ist das fehlende Schritt-`if`-Gate, das der neue Test schließt. Ein Vergleich nach Tokens würde Formatänderungen im PowerShell-Skript rot machen, ohne etwas zu beweisen.
