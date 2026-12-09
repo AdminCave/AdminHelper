@@ -19,8 +19,10 @@ Beweis: reviewer kern-monitoring-60 T5 / kern-monitoring-61 (Zeilen R-1938, R-19
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/i18n
 Doku: keine (UI-Text und Kommentar)
 
-### T2 — Monitoring: end_exception nur für noch offene Ausnahme (R-1945)  [ ]
+### T2 — Monitoring: end_exception nur für noch offene Ausnahme (R-1945)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exceptions_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @dc058df1f 2026-12-09T18:17:18+01:00
+Review: approve (.ah-out/review/klein-nachlese-31/T2.verdict.json)
 Änderung: Das Ende schreibt nur, wenn `ended_at` noch leer ist (bedingtes UPDATE bzw. Prüfung nach dem Sperren der Zeile); sonst 409 wie `_open`. Test zuerst rot: eine Ausnahme, die zwischen `_open` und dem Schreiben vom System beendet wird, behält ihren `ended_reason` und `ended_by`.
 Beweis: security kern-monitoring-62 T1 · apps/monitoring/app/routers/exceptions.py:410 · Dedup-Key: REF:monitoring:kern-monitoring-62:nachlese-nits
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py
