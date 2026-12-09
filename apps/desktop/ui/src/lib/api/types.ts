@@ -682,8 +682,8 @@ export type MonitorExceptionStateReason =
   | 'outside_window'
   | 'condition_unmet'
   | 'condition_no_data';
-/** Why an exception is up for review: taken over from a check setting, permanent for long,
- *  or no object it names is present. */
+/** Why an exception is up for review: its condition's object is gone, taken over from a
+ *  check setting, permanent for long, or no object it names is present. */
 export type MonitorExceptionReviewReason =
   'condition_gone' | 'migrated' | 'permanent_old' | 'no_object';
 
@@ -783,8 +783,8 @@ export interface MonitorObjectHistoryEvent {
 export type MonitorRuleScalar = string | number | boolean;
 
 /** A catalog rule of a module's probe check as it rates (free form on the wire,
- *  catalog.model.Rule): `key` names it in the overrides, else `<field>.<level>`. */
-/** catalog.model.Rule: an option left unset is left out. */
+ *  catalog.model.Rule): `key` names it in the overrides, else `<field>.<level>`; an option
+ *  left unset is left out. */
 export interface MonitorCheckRule {
   field: string;
   op: string;
