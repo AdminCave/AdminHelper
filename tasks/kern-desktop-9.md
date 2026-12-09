@@ -49,8 +49,10 @@ Kommando. Tests: Kommando ohne Dialog-Ergebnis schreibt nichts; Datei mit 0600 (
 Verify: bash scripts/dev/verify.sh desktop-rs desktop-ui --strict
 Doku: changelog.d/kern-desktop-9.md
 
-### T4 — Schlüsselpfad und Host strenger prüfen (R-1969, R-2047)  [ ]
+### T4 — Schlüsselpfad und Host strenger prüfen (R-1969, R-2047)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/ansible.rs, changelog.d/kern-desktop-9.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @521181b2e 2026-12-09T19:14:51+01:00
+Review: approve (.ah-out/review/kern-desktop-9/T4.verdict.json)
 Änderung: `validate_connection_input` (`validation.rs:112`) nimmt einen Schlüsselpfad nur als lokalen Pfad an: kein
 Präfix `\\` oder `//`, kein führendes `-`, keine Steuerzeichen, kein `..`; `Z:\…`, `~/…`, `/home/…` bleiben (Kevin
 2026-12-09). `validate_host` (`validation.rs:15`) nimmt eckige Klammern vor der Prüfung ab und prüft gegen das
@@ -132,3 +134,7 @@ Task-Review: am Ende
   Hauptfenster kein `dialog:*` mehr hat. Die Abfolge ist Dialog vor Enrollment, ein Abbruch stellt kein Zertifikat
   aus. `@tauri-apps/plugin-dialog` bleibt im `package.json`: `capabilities.test.ts` fängt damit einen künftigen
   Import ohne Capability; die Rust-Seite des Plugins braucht der Dialog ohnehin.
+- T4: `validate_host` prüft positiv (`NAMED_HOST` oder ein IPv6-Literal ohne Klammern) statt einer Verbotsliste;
+  Hostnamen mit Nicht-ASCII-Zeichen gehen damit nicht mehr (wie im Server-Schema der Optionen). Das `--` steht in
+  `ssh_config_jump` vor dem letzten Argument, nicht in `target_args`/`hop_args`: die Lookup-Fixtures der Tests
+  bleiben so unverändert. Die Probe dafür ist der Host `-V` (als Schalter Exit 0, als Host Fehler).

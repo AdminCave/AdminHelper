@@ -573,10 +573,16 @@ fn normalize_hop(hop: &str) -> String {
 
 /// [`JumpLookup`] with the real `ssh -G`, which reads the user's and the system's ssh config.
 fn ssh_config_jump(args: &[String]) -> Result<Option<String>, String> {
+    // The host is the last argument; after `--` it cannot read as a switch (R-2047).
+    let (host, switches) = args
+        .split_last()
+        .ok_or_else(|| "ssh -G without a host".to_string())?;
     let mut command = std::process::Command::new("ssh");
     command
         .arg("-G")
-        .args(args)
+        .args(switches)
+        .arg("--")
+        .arg(host)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -1045,9 +1051,9 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, jump_chain, launch_ansible_in_pty,
-        launch_ansible_with, playbook_args, proxy_command, pty_spawn, pty_spawn_with, run,
-        run_agent, run_in, ssh_config_jump, sweep_left_behind_run_dirs, write_playbook_temp,
-        AnsibleTarget, JumpLookup, Playbook, RunAgent, RunSwitches,
+        launch_ansible_with, normalize_hop, playbook_args, proxy_command, pty_spawn,
+        pty_spawn_with, run, run_agent, run_in, ssh_config_jump, sweep_left_behind_run_dirs,
+        write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunAgent, RunSwitches,
     };
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
@@ -2323,6 +2329,24 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn ssh_g_reads_the_host_as_a_host() {
+        // R-2047: after `--` a host that looks like a switch is a (bad) host name: `-V` as a
+        // switch would end ssh with 0 and no jump host, as a host it fails the lookup. A switch
+        // in front of the host still counts.
+        let host_only = ssh_config_jump(&["-V".to_string()]);
+        assert!(host_only.is_err(), "{host_only:?}");
+        let switch = ssh_config_jump(&[
+            "-oProxyJump=198.51.100.9".to_string(),
+            "192.0.2.5".to_string(),
+        ]);
+        assert_eq!(
+            switch.map(|jump| jump.as_deref().map(normalize_hop)),
+            Ok(Some("198.51.100.9".to_string()))
+        );
+    }
+
     /// A lookup that answers from `config` (`ssh -G` arguments joined by blanks → its proxyjump)
     /// and fails the test on any other question.
     fn config_lookup(config: &'static [(&'static str, Option<&'static str>)]) -> Box<JumpLookup> {
@@ -2573,8 +2597,10 @@ mod tests {
         jinja_key.key_path = Some("/k/{% if 1 %}x{% endif %}".to_string());
         let mut brace_key = ssh_connection("192.0.2.7", None, serde_json::json!({}));
         brace_key.key_path = Some("/k/}".to_string());
+        // The inventory takes the brackets off (R-2047).
+        let bracketed = ssh_connection("[-oProxyCommand=evil]", None, serde_json::json!({}));
         for connection in [
-            rdp, no_host, bad_user, bad_option, jinja_user, jinja_key, brace_key,
+            rdp, no_host, bad_user, bad_option, jinja_user, jinja_key, brace_key, bracketed,
         ] {
             let targets = vec![reached("web01", &[], connection)];
             assert!(

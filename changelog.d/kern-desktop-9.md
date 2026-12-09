@@ -11,3 +11,7 @@
   Speichern-Dialog jetzt im Backend; die Oberflaeche nennt keinen Zielpfad mehr und darf keinen Speichern-Dialog
   mehr oeffnen. Die .p12-Datei ist unter Linux und macOS ab dem ersten Byte nur fuer den Besitzer lesbar, auch wenn
   sie eine bestehende Datei ersetzt.
+- **Desktop: strengere Pruefung von Host und Schluesselpfad:** Der SSH-Schluesselpfad einer Verbindung muss eine
+  lokale Datei sein (kein Netzwerkpfad, der mit zwei Schraegstrichen beginnt; gemappte Laufwerke bleiben erlaubt).
+  Ein Host muss auch ohne eckige Klammern ein gueltiger Name oder eine IP-Adresse sein. Verbindungen ausserhalb
+  dieser Regeln lassen sich nicht mehr oeffnen, der Sync verwirft sie.
