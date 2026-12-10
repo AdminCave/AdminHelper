@@ -1,5 +1,5 @@
 # Server: Eingaben, Rücknahme, Sperre, Audit, Härtung — Task-Ledger
-Status: geplant · Branch: feature/kern-server-20 · Review: pro Task
+Status: aktiv · Branch: feature/kern-server-20 · Review: pro Task
 Spec: docs/features/kern-server-20.md (Roadmap R-1986, R-1987, R-1988, R-2113, R-2114, R-2115, R-2116, R-2117)
 Heavy: linux-full — Server-API (Update-Routen, Löschen, Export, Admin-Proxy); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
