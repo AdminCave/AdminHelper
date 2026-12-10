@@ -93,3 +93,29 @@ func TestRunReaderStreamsAndEndsTheCommandWhenReadFails(t *testing.T) {
 		t.Fatalf("err = %v, want the timeout", err)
 	}
 }
+
+// RunReaderStderr keeps the head of stderr in the ExitError, a stderr past its limit cut, and none on
+// success; RunReader keeps none.
+func TestRunReaderStderrKeepsTheHeadOfStderr(t *testing.T) {
+	ctx := context.Background()
+	drain := func(r io.Reader) error { _, err := io.Copy(io.Discard, r); return err }
+	err := RunReaderStderr(ctx, time.Minute, drain, 8, "sh", "-c", "echo out; printf 'Failed to seek to cursor' >&2; exit 1")
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || string(exitErr.Stderr) != "Failed t" {
+		t.Fatalf("err = %v, stderr %q; want exit 1 with the first 8 bytes", err, exitErr)
+	}
+
+	err = RunReaderStderr(ctx, time.Minute, drain, 8, "sh", "-c", "head -c 1000000 /dev/zero >&2; exit 2")
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 2 || len(exitErr.Stderr) != 8 {
+		t.Fatalf("err = %v, want exit 2 with 8 bytes of a large stderr", err)
+	}
+
+	if err := RunReaderStderr(ctx, time.Minute, drain, 8, "sh", "-c", "echo oops >&2"); err != nil {
+		t.Fatalf("err = %v, want none", err)
+	}
+
+	err = RunReader(ctx, time.Minute, drain, "sh", "-c", "echo oops >&2; exit 1")
+	if !errors.As(err, &exitErr) || len(exitErr.Stderr) != 0 {
+		t.Fatalf("RunReader err = %v, want an exit without stderr", err)
+	}
+}

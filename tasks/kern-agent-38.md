@@ -39,11 +39,13 @@ Beweis: Audit 2026-12-09 AGP-02, main@970875b74 app_web.go:98 (jeder ExitError w
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Config|Testparm|Signal ./internal/probe/
 Doku: keine (Fehlalarm-Fix, Check-Semantik unverändert dokumentiert)
 
-### T5 — log-Sensor zählt Einträge über JSON (R-2033)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/probe/sensor_log.go, apps/agent/internal/probe/sensor_log_test.go
+### T5 — log-Sensor zählt Einträge über JSON (R-2033)  [x]
+Komponente: agent · Dateien: apps/agent/internal/probe/sensor_log.go, apps/agent/internal/probe/sensor_log_test.go, apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/allowlist/allowlist_test.go, apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_unix_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @ca4672d13 2026-12-10T14:02:55+01:00
+Review: approve (.ah-out/review/kern-agent-38/T5.verdict.json)
 Änderung: `countJournal` ruft `--output=json --output-fields=PRIORITY` und zählt Zeilen (ein Eintrag je Zeile); der Cursor bleibt. Test mit JSON-Stub samt mehrzeiliger MESSAGE.
 Beweis: Audit 2026-12-09 AGP-03, main@970875b74 sensor_log.go:125
-Verify: bash scripts/dev/verify.sh agent --strict -- -run Journal|SensorLog|Log ./internal/probe/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Journal|SensorLog|Log|Allowlist|RunReader ./internal/probe/ ./internal/allowlist/ ./internal/execx/
 Doku: keine (Zählweise wie dokumentiert)
 
 ### T6 — Ausgabe von pm2 und smbstatus begrenzen (R-2034)  [ ]

@@ -105,7 +105,7 @@ func Classes() map[string]string {
 // The journalctl calls of the log sensor: its fixed head, then a unit or none, a cursor or the
 // interval, a match or none.
 var (
-	journalHead  = []string{"--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY", "--show-cursor", "--priority=<priority>"}
+	journalHead  = []string{"--no-pager", "--quiet", "--output=json", "--output-fields=PRIORITY", "--show-cursor", "--priority=<priority>"}
 	journalCalls = journalVariants()
 )
 
@@ -554,6 +554,17 @@ func RunReader(ctx context.Context, timeout time.Duration, read func(io.Reader) 
 		return fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
 	}
 	return execx.RunReader(ctx, timeout, read, name, args...)
+}
+
+// RunReaderStderr is execx.RunReaderStderr for a call on the list: stdout as a stream, the first
+// stderrLimit bytes of stderr in the ExitError.
+func RunReaderStderr(ctx context.Context, timeout time.Duration, read func(io.Reader) error, stderrLimit int,
+	name string, args ...string) error {
+	if !Allowed(name, args) {
+		logger.Warnf("%s call refused, %s", filepath.Base(name), ErrNotAllowed)
+		return fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
+	}
+	return execx.RunReaderStderr(ctx, timeout, read, stderrLimit, name, args...)
 }
 
 // RunCapped is execx.RunCapped for a call on the list: at most limit bytes of stdout, no stderr.

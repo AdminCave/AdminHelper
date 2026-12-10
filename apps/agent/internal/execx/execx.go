@@ -77,6 +77,18 @@ func RunCapped(ctx context.Context, timeout time.Duration, limit int, name strin
 // command's process group and is returned, and what read leaves unread is discarded. stderr is dropped,
 // and with it any text of the command in the ExitError.
 func RunReader(ctx context.Context, timeout time.Duration, read func(io.Reader) error, name string, args ...string) error {
+	return runReader(ctx, timeout, read, 0, name, args...)
+}
+
+// RunReaderStderr is RunReader for a command whose stdout may be large and whose stderr says why it
+// failed: the first stderrLimit bytes of stderr are the ExitError's Stderr, the rest is dropped.
+func RunReaderStderr(ctx context.Context, timeout time.Duration, read func(io.Reader) error, stderrLimit int,
+	name string, args ...string) error {
+	return runReader(ctx, timeout, read, stderrLimit, name, args...)
+}
+
+func runReader(ctx context.Context, timeout time.Duration, read func(io.Reader) error, stderrLimit int,
+	name string, args ...string) error {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -84,6 +96,10 @@ func RunReader(ctx context.Context, timeout time.Duration, read func(io.Reader) 
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err
+	}
+	stderr := &headWriter{limit: stderrLimit}
+	if stderrLimit > 0 {
+		cmd.Stderr = stderr
 	}
 	cmd.WaitDelay = WaitDelay
 	ownGroup(cmd)
@@ -98,6 +114,10 @@ func RunReader(ctx context.Context, timeout time.Duration, read func(io.Reader) 
 		_, _ = io.Copy(io.Discard, out)
 	}
 	werr := cmd.Wait()
+	var exitErr *exec.ExitError
+	if errors.As(werr, &exitErr) && stderrLimit > 0 {
+		exitErr.Stderr = stderr.buf
+	}
 	switch {
 	case expired != nil:
 		_, err = ended(parent, ctx, nil, expired)
@@ -124,6 +144,20 @@ func (w *capWriter) Write(p []byte) (int, error) {
 		return 0, ErrOutputLimit
 	}
 	w.buf = append(w.buf, p...)
+	return len(p), nil
+}
+
+// headWriter keeps the first limit bytes written to it and drops the rest; it never fails, so the
+// command's stderr never blocks on it.
+type headWriter struct {
+	limit int
+	buf   []byte
+}
+
+func (w *headWriter) Write(p []byte) (int, error) {
+	if room := w.limit - len(w.buf); room > 0 {
+		w.buf = append(w.buf, p[:min(room, len(p))]...)
+	}
 	return len(p), nil
 }
 

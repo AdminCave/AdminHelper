@@ -5,9 +5,11 @@
 package probe
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"reflect"
@@ -82,7 +84,16 @@ func stubTools(t *testing.T, answers ...answer) *[][]string {
 		a := answers[len(calls)-1]
 		return []byte(a.out), a.err
 	}
-	t.Cleanup(func() { runTool = old })
+	oldJournal := runJournal
+	runJournal = func(ctx context.Context, timeout time.Duration, read func(io.Reader) error, _ int, name string,
+		args ...string) error {
+		out, err := runTool(ctx, timeout, name, args...)
+		if err != nil {
+			return err
+		}
+		return read(bytes.NewReader(out))
+	}
+	t.Cleanup(func() { runTool, runJournal = old, oldJournal })
 	return &calls
 }
 
@@ -96,8 +107,22 @@ func stubJournalHere(t *testing.T, err error) {
 
 // journalArgs are the arguments every call of journalctl starts with, at priority.
 func journalArgs(priority int, more ...string) []string {
-	return append([]string{"journalctl", "--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY",
+	return append([]string{"journalctl", "--no-pager", "--quiet", "--output=json", "--output-fields=PRIORITY",
 		"--show-cursor", "--priority=" + strconv.Itoa(priority)}, more...)
+}
+
+// entries is what journalctl --output=json prints for entries of these priorities, one line each; ""
+// is an entry without the field.
+func entries(priorities ...string) string {
+	var b strings.Builder
+	for i, p := range priorities {
+		fmt.Fprintf(&b, `{"__CURSOR":"s=x;i=%d","__REALTIME_TIMESTAMP":"1"`, i)
+		if p != "" {
+			fmt.Fprintf(&b, `,"PRIORITY":%q`, p)
+		}
+		b.WriteString("}\n")
+	}
+	return b.String()
 }
 
 func logProbe(params map[string]any) Probe {
@@ -115,7 +140,7 @@ func TestTheSqlAndLogSensorsAreRegistered(t *testing.T) {
 
 func TestTheLogSensorCountsTheEntriesAfterItsCursor(t *testing.T) {
 	stubJournalHere(t, nil)
-	calls := stubTools(t, answer{out: "4\n3\n\n4\n-- cursor: s=abc;i=2\n"})
+	calls := stubTools(t, answer{out: entries("4", "3", "", "4") + "-- cursor: s=abc;i=2\n"})
 	p := logProbe(map[string]any{"unit": "nginx.service", "priority": float64(4), "match": "SYSLOG_IDENTIFIER=nginx"})
 
 	values, next, err := logSensor(context.Background(), p, "s=old;i=1")
@@ -133,9 +158,87 @@ func TestTheLogSensorCountsTheEntriesAfterItsCursor(t *testing.T) {
 	}
 }
 
+// R-2033: before systemd 246, --output=cat ignores --output-fields and prints MESSAGE, a line per line
+// of it; JSON is one line per entry on every version and escapes the newlines of a field.
+func TestTheLogSensorCountsAJournalEntryAsOneLine(t *testing.T) {
+	stubJournalHere(t, nil)
+	out := `{"__CURSOR":"s=x;i=1","PRIORITY":"3","MESSAGE":"first\nsecond\n-- cursor: s=fake"}` + "\n" +
+		`{"__CURSOR":"s=x;i=2","PRIORITY":"3","MESSAGE":[1,2,3]}` + "\n-- cursor: s=real\n"
+	calls := stubTools(t, answer{out: out})
+
+	values, next, err := logSensor(context.Background(), logProbe(map[string]any{"priority": float64(3)}), "s=old")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := journalArgs(3, "--after-cursor=s=old"); !reflect.DeepEqual(*calls, [][]string{want}) {
+		t.Fatalf("calls = %q, want %q", *calls, want)
+	}
+	if !reflect.DeepEqual(values, map[string]any{"count": 2}) || next != "s=real" {
+		t.Errorf("values = %v, cursor %q; want 2 entries and the last cursor", values, next)
+	}
+}
+
+// manyEntries is journalctl's JSON of n entries and a cursor, made as it is read: the test's own
+// memory holds no more than a line of it.
+type manyEntries struct {
+	n, done int
+	rest    []byte
+}
+
+func (m *manyEntries) Read(p []byte) (int, error) {
+	if len(m.rest) == 0 {
+		switch {
+		case m.done < m.n:
+			m.rest = fmt.Appendf(nil, `{"__CURSOR":"s=0123456789abcdef0123456789abcdef;i=%x;b=fedcba9876543210fedcba9876543210;`+
+				`m=3c4d;t=5e6f;x=7a8b","__REALTIME_TIMESTAMP":"1733800000000000","__MONOTONIC_TIMESTAMP":"123456789",`+
+				`"_BOOT_ID":"fedcba9876543210fedcba9876543210","__SEQNUM":"%d","PRIORITY":"3"}`+"\n", m.done, m.done)
+			m.done++
+		case m.done == m.n:
+			m.rest = []byte("-- cursor: s=end\n")
+			m.done++
+		default:
+			return 0, io.EOF
+		}
+	}
+	k := copy(p, m.rest)
+	m.rest = m.rest[k:]
+	return k, nil
+}
+
+// R-2033: a busy journal after a long pause is far more than the agent's memory; the sensor counts it
+// as it comes.
+func TestTheLogSensorCountsAJournalLargerThanItHolds(t *testing.T) {
+	stubJournalHere(t, nil)
+	const n = 200_000 // about 70 MB of JSON
+	old := runJournal
+	runJournal = func(_ context.Context, _ time.Duration, read func(io.Reader) error, _ int, _ string, _ ...string) error {
+		return read(&manyEntries{n: n})
+	}
+	t.Cleanup(func() { runJournal = old })
+	var before runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+
+	values, next, err := logSensor(context.Background(), logProbe(nil), "s=old")
+
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(values, map[string]any{"count": n}) || next != "s=end" {
+		t.Errorf("values = %v, cursor %q; want %d and s=end", values, next, n)
+	}
+	// Held whole, the output alone would take its 70 MB at once.
+	if grown := int64(after.HeapInuse) - int64(before.HeapInuse); grown > 16<<20 {
+		t.Errorf("the heap grew by %d bytes while counting", grown)
+	}
+}
+
 func TestTheLogSensorWithoutACursorCountsTheProbesInterval(t *testing.T) {
 	stubJournalHere(t, nil)
-	calls := stubTools(t, answer{out: "3\n-- cursor: s=new\n"})
+	calls := stubTools(t, answer{out: entries("3") + "-- cursor: s=new\n"})
 
 	values, next, err := logSensor(context.Background(), logProbe(nil), "")
 
@@ -172,10 +275,10 @@ func TestTheLogSensorTakesTheCursorFromTheLastLineAlone(t *testing.T) {
 		name, out, wantNext string
 		wantCount           int
 	}{
-		{"a line like a cursor before it", "-- cursor: s=fake\n3\n-- cursor: s=real\n", "s=real", 2},
-		{"no cursor last", "3\n-- cursor: s=fake\n3\n", "s=old", 3},
-		{"a cursor past its size", "3\n" + long + "\n", "s=old", 1},
-		{"a cursor with a space", "3\n-- cursor: s=a b\n", "s=old", 1},
+		{"a line like a cursor before it", "-- cursor: s=fake\n" + entries("3") + "-- cursor: s=real\n", "s=real", 1},
+		{"no cursor last", entries("3") + "-- cursor: s=fake\n" + entries("3"), "s=old", 2},
+		{"a cursor past its size", entries("3") + long + "\n", "s=old", 1},
+		{"a cursor with a space", entries("3") + "-- cursor: s=a b\n", "s=old", 1},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -197,7 +300,7 @@ func TestTheLogSensorCountsTheIntervalWhenItsCursorFails(t *testing.T) {
 	stubJournalHere(t, nil)
 	calls := stubTools(t,
 		answer{err: toolExit(t, 1, "Failed to seek to cursor: Invalid argument")},
-		answer{out: "3\n-- cursor: s=new\n"})
+		answer{out: entries("3") + "-- cursor: s=new\n"})
 
 	values, next, err := logSensor(context.Background(), logProbe(nil), "s=gone")
 
@@ -351,7 +454,7 @@ func TestTheLogSensorTakesUnitsAndMatchesOfEveryForm(t *testing.T) {
 
 func TestTheLogProbeCountsOnFromRunToRun(t *testing.T) {
 	stubJournalHere(t, nil)
-	calls := stubTools(t, answer{out: "3\n-- cursor: s=1\n"}, answer{out: "3\n3\n-- cursor: s=2\n"})
+	calls := stubTools(t, answer{out: entries("3") + "-- cursor: s=1\n"}, answer{out: entries("3", "3") + "-- cursor: s=2\n"})
 	acc := &Access{}
 	p := logProbe(nil)
 

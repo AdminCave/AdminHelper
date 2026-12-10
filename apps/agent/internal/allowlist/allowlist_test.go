@@ -22,7 +22,7 @@ const cursor = "s=0123456789abcdef0123456789abcdef;i=1a2b;b=fedcba9876543210fedc
 // through the list, with the variable parts in the forms they come in; the collectors' calls are
 // monitor's test, and the stubs of probe and discovery check every call their tests make.
 func TestAllowlistTakesEveryProbeAndDiscoveryCall(t *testing.T) {
-	head := []string{"journalctl", "--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY", "--show-cursor"}
+	head := []string{"journalctl", "--no-pager", "--quiet", "--output=json", "--output-fields=PRIORITY", "--show-cursor"}
 	journal := func(rest ...string) []string { return append(append([]string{}, head...), rest...) }
 	calls := [][]string{
 		journal("--priority=3", "--since=-60s"),
@@ -76,12 +76,13 @@ func TestAllowlistTakesEveryProbeAndDiscoveryCall(t *testing.T) {
 // TestAllowlistRefusesTheProbeAndDiscoveryTraps is the negative test: calls that bend an allowed one
 // of the sensors or of discovery into another output, another user, another query or an option.
 func TestAllowlistRefusesTheProbeAndDiscoveryTraps(t *testing.T) {
-	head := []string{"journalctl", "--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY", "--show-cursor"}
+	head := []string{"journalctl", "--no-pager", "--quiet", "--output=json", "--output-fields=PRIORITY", "--show-cursor"}
 	journal := func(rest ...string) []string { return append(append([]string{}, head...), rest...) }
 	sql := mariadbCalls[0]
 	pg := postgresCalls[0]
 	calls := [][]string{
 		{"journalctl", "--no-pager", "--quiet", "--output=json", "--show-cursor", "--priority=3", "--since=-60s"},
+		{"journalctl", "--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY", "--show-cursor", "--priority=3", "--since=-60s"},
 		journal("--priority=3"),
 		journal("--priority=8", "--since=-60s"),
 		journal("--priority=3", "--since=-60s", "--", "MESSAGE=password"),
