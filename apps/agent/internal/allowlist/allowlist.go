@@ -418,10 +418,11 @@ var commands = map[string][][]string{
 	"borg":                  {{"list", "--last", "1", "--json", "--bypass-lock"}},
 	"kopia":                 {{"snapshot", "list", "--json", "-n", "1"}},
 	"duplicati-server-util": {{"health"}},
-	// The host sensor's thin pool view (probe, host_storage.go): attributes and fill levels only. The md
-	// view reads sysfs, so mdadm stays off the list (its --action, --fail and --remove write). Kept out:
-	// lvchange, lvextend, dmsetup and any other lvs argument list.
-	"lvs": {{"--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"}},
+	// The host sensor's thin pool view (probe, host_storage.go): the status of the thin-pool targets
+	// only. The md view reads sysfs, so mdadm stays off the list (its --action, --fail and --remove
+	// write). Kept out: lvs (it scans every PV), lvchange, lvextend and any other dmsetup call (remove,
+	// suspend, message, status without --noflush, which commits the pool's metadata).
+	"dmsetup": {{"status", "--target", "thin-pool", "--noflush"}},
 	// The host sensor's hardware views (probe, host_hw.go): every controller's state as JSON without
 	// storcli's log file, the HPE status and configuration, the sensor list from the SDR cache and the
 	// dump that writes the cache, by a fixed file name into an absolute directory without ".." (the agent

@@ -97,47 +97,71 @@ func TestMdArraysRejectsACountOfAnotherFormWithoutTheDeviceName(t *testing.T) {
 	}
 }
 
-var lvsCall = append([]string{"lvs"}, lvsArgs...)
+var dmsetupCall = append([]string{"dmsetup"}, dmsetupArgs...)
+
+// A thin-pool status line as the kernel writes it (thin-provisioning.rst), behind dmsetup's name.
+func poolLine(name, meta, data, mode, check string) string {
+	return name + ": 0 209715200 thin-pool 7 " + meta + " " + data + " - " + mode +
+		" discard_passdown queue_if_no_space " + check + " 1024\n"
+}
 
 func TestLvmThinCountsPoolsAndTheirFill(t *testing.T) {
-	calls := stubTools(t, answer{out: `{
-      "report": [
-          {
-              "lv": [
-                  {"lv_attr":"twi-aotz--", "data_percent":"81.50", "metadata_percent":"12.04"},
-                  {"lv_attr":"twi-aotzD-", "data_percent":"100.00", "metadata_percent":"40.00"},
-                  {"lv_attr":"twi---tz--", "data_percent":"", "metadata_percent":""},
-                  {"lv_attr":"Vwi-aotz--", "data_percent":"55.00", "metadata_percent":""},
-                  {"lv_attr":"-wi-ao----", "data_percent":"", "metadata_percent":""}
-              ]
-          }
-      ]
-  }`})
+	calls := stubTools(t, answer{out: poolLine("vg0-pool-tpool", "1204/10000", "163/200", "rw", "-") +
+		poolLine("vg1-pool-tpool", "40/100", "500/500", "out_of_data_space", "-") +
+		"vg0-thin1: 0 41943040 thin 1048576 41943039\n" +
+		"vg0-root: 0 41943040 linear 8:2 2048\n"})
 	got, err := lvmThin(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"pools": 3, "max_data_pct": 100.0, "max_meta_pct": 40.0, "failed": 1, "busy": false}
+	want := map[string]any{"pools": 2, "max_data_pct": 100.0, "max_meta_pct": 40.0, "failed": 1, "busy": false}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("lvm %v, want %v", got, want)
 	}
-	if !reflect.DeepEqual(*calls, [][]string{lvsCall}) {
-		t.Errorf("calls %q, want %q", *calls, lvsCall)
+	if !reflect.DeepEqual(*calls, [][]string{dmsetupCall}) {
+		t.Errorf("calls %q, want %q", *calls, dmsetupCall)
 	}
 }
 
-func TestLvmThinReadsPercentagesInADecimalCommaLocale(t *testing.T) {
-	stubTools(t, answer{out: `{"report":[{"lv":[{"lv_attr":"twi-aotz--","data_percent":"81,50","metadata_percent":"12,04"}]}]}`})
+// Each pool that is not plain rw counts as failed: read-only metadata, out of data space, a pending
+// check or "Fail" after device errors; a line without the device name counts as well.
+func TestLvmThinCountsEveryUnhealthyMode(t *testing.T) {
+	for name, tc := range map[string]struct {
+		out    string
+		failed int
+		data   float64
+	}{
+		"rw":                {poolLine("p", "1/100", "1/3", "rw", "-"), 0, 33.33},
+		"ro":                {poolLine("p", "1/100", "1/3", "ro", "-"), 1, 33.33},
+		"out of data space": {poolLine("p", "1/100", "3/3", "out_of_data_space", "-"), 1, 100},
+		"needs check":       {poolLine("p", "1/100", "1/3", "rw", "needs_check"), 1, 33.33},
+		"fail":              {"vg0-pool-tpool: 0 209715200 thin-pool Fail\n", 1, 0},
+		"no name":           {"0 209715200 thin-pool 7 1/100 2/4 - rw discard_passdown queue_if_no_space -\n", 0, 50},
+		"older kernel":      {"p: 0 8 thin-pool 7 1/100 2/4 - rw discard_passdown queue_if_no_space\n", 0, 50},
+	} {
+		stubTools(t, answer{out: tc.out})
+		got, err := lvmThin(context.Background())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got["pools"] != 1 || got["failed"] != tc.failed || got["max_data_pct"] != tc.data {
+			t.Errorf("%s: lvm %v, want 1 pool, %d failed, %v%% data", name, got, tc.failed, tc.data)
+		}
+	}
+}
+
+func TestLvmThinCountsNoPoolWithoutDevices(t *testing.T) {
+	stubTools(t, answer{out: "No devices found\n"})
 	got, err := lvmThin(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["max_data_pct"] != 81.5 || got["max_meta_pct"] != 12.04 {
-		t.Errorf("lvm %v, want 81.5 and 12.04 from a de_DE report", got)
+	if got["pools"] != 0 || got["failed"] != 0 {
+		t.Errorf("lvm %v, want no pool", got)
 	}
 }
 
-func TestLvmThinReportsBusyWhenLvsTimesOut(t *testing.T) {
+func TestLvmThinReportsBusyWhenDmsetupTimesOut(t *testing.T) {
 	stubTools(t, answer{err: context.DeadlineExceeded})
 	got, err := lvmThin(context.Background())
 	if err != nil {
@@ -157,40 +181,42 @@ func TestLvmThinGivesUpWhenTheProbeEnds(t *testing.T) {
 	}
 }
 
-func TestLvmThinIsUnsupportedWithoutLvs(t *testing.T) {
+func TestLvmThinIsUnsupportedWithoutDmsetup(t *testing.T) {
 	stubTools(t, answer{err: exec.ErrNotFound})
 	if _, err := lvmThin(context.Background()); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("err %v, want unsupported", err)
 	}
 }
 
-func TestLvmThinRejectsAReportOfAnotherForm(t *testing.T) {
+// A status of another form is an error that names no device.
+func TestLvmThinRejectsAStatusOfAnotherForm(t *testing.T) {
 	for name, out := range map[string]string{
-		"no json":           "  LV   VG\n",
-		"a percent too big": `{"report":[{"lv":[{"lv_attr":"twi-aotz--","data_percent":"101.00","metadata_percent":"1.00"}]}]}`,
-		"two commas":        `{"report":[{"lv":[{"lv_attr":"twi-aotz--","data_percent":"1,0,0","metadata_percent":"1.00"}]}]}`,
-		"a percent no num":  `{"report":[{"lv":[{"lv_attr":"twi-aotz--","data_percent":"x","metadata_percent":"1.00"}]}]}`,
+		"too few fields":  "secret-pool: 0 8 thin-pool 7 1/100 2/4 - rw\n",
+		"used over total": poolLine("secret-pool", "1/100", "5/4", "rw", "-"),
+		"zero total":      poolLine("secret-pool", "1/0", "2/4", "rw", "-"),
+		"no slash":        poolLine("secret-pool", "1/100", "24", "rw", "-"),
+		"not a number":    poolLine("secret-pool", "x/100", "2/4", "rw", "-"),
 	} {
 		stubTools(t, answer{out: out})
-		if _, err := lvmThin(context.Background()); err == nil {
-			t.Errorf("%s: no error", name)
+		if _, err := lvmThin(context.Background()); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Errorf("%s: err %v, want an error that names no device", name, err)
 		}
 	}
 }
 
-func TestTheHostSensorRunsLvsUnderItsOwnTimeout(t *testing.T) {
+func TestTheHostSensorRunsDmsetupUnderItsOwnTimeout(t *testing.T) {
 	var got time.Duration
 	old := runTool
 	runTool = func(_ context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
 		checkAllowed(t, name, args)
 		got = timeout
-		return []byte(`{"report":[{"lv":[]}]}`), nil
+		return []byte("No devices found\n"), nil
 	}
 	t.Cleanup(func() { runTool = old })
 	if _, err := lvmThin(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got != lvsTimeout {
-		t.Errorf("timeout %s, want %s", got, lvsTimeout)
+	if got != dmsetupTimeout {
+		t.Errorf("timeout %s, want %s", got, dmsetupTimeout)
 	}
 }

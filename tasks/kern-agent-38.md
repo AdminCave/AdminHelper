@@ -66,11 +66,13 @@ Beweis: Audit 2026-12-09 AGP-05, main@970875b74 sensor_sql.go:261 (runuser je Au
 Verify: bash scripts/dev/verify.sh agent --strict -- -run CommandAs|RunAs|Postgres|SqlSensor|PM2|Pm2|Backup|Moodle|Allowlist ./internal/execx/ ./internal/probe/ ./internal/allowlist/
 Doku: → T12
 
-### T8 — Thin-Pools über dmsetup statt lvs (R-2036)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/probe/host_storage.go, apps/agent/internal/probe/host_storage_test.go, apps/agent/internal/allowlist/allowlist.go
+### T8 — Thin-Pools über dmsetup statt lvs (R-2036)  [x]
+Komponente: agent · Dateien: apps/agent/internal/probe/host_storage.go, apps/agent/internal/probe/host_storage_test.go, apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/allowlist/allowlist_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @f020917ad 2026-12-10T14:30:05+01:00
+Review: approve (.ah-out/review/kern-agent-38/T8.verdict.json)
 Änderung: `lvmThin` liest `dmsetup status --target thin-pool` (belegte und gesamte Daten- und Metadatenblöcke, Modus) statt `lvs`; Parser-Tests mit rw, ro, out_of_data_space und needs_check.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Thin|Lvm|Dmsetup|Allowlist ./internal/probe/ ./internal/allowlist/
-Doku: keine (Sicht und Werte bleiben gleich)
+Doku: → T12 (monitoring.html Zeile lvm-thin, agent.html Freigabeliste, DE+EN)
 
 ### T9 — Merkliste umgeleiteter Ports im Report-Zustand (R-2037)  [ ]
 Komponente: agent · Dateien: apps/agent/internal/probe/guard.go, apps/agent/internal/probe/probe.go, apps/agent/internal/probe/guard_test.go, apps/agent/internal/monitor/reportstate.go, apps/agent/internal/monitor/report.go, apps/agent/internal/monitor/reportstate_test.go
@@ -103,3 +105,4 @@ Task-Review: am Ende
 - T2: ProtectClock aus dem Audit-Vorschlag bleibt draußen: es impliziert DeviceAllow=char-rtc r, und ein explizites DeviceAllow schließt unter DevicePolicy=auto alle übrigen Geräte (smartctl, ipmitool, RAID-Werkzeuge; systemd.exec(5), systemd.resource-control(5) lokal gelesen, systemd 257).
 - T7: Die Allowlist führt Läufe als anderer Nutzer in einer eigenen Tabelle `asCommands` (exakter Name, erstes Argument der Nutzer, root nie); BackupPC bleibt auf seine zwei Pfade gepinnt. Der Nutzer wird über `os/user` aufgelöst wie schon in `pm2Home`; ein unbekannter Nutzer ist `ErrUnsupported`, kein Start. Kein Test, der nur als root läuft (SKIP = rot): der echte Benutzerwechsel ist Teil der Heavy-Frage an Kevin.
 - T7 (Prüfrunde 1): Der Lauf als Nutzer bekommt eine eigene Sitzung (`Setsid`, ohne `Setpgid` und `Setctty`), gebaut an einer Stelle (`commandAs`) für `RunAs` und `RunCappedAs`; uid 0 wird abgelehnt. Zusatzgruppen kommen aus `/etc/group` (`os/user` ohne cgo), nicht aus NSS (LDAP/sssd) wie bei runuser (initgroups); für postgres, backuppc und Webserver-Nutzer reicht das, T12 nennt es.
+- T8: Statt `lvs` fragt der Sensor `dmsetup status --target thin-pool --noflush` ab. Das Feld `--noflush` verhindert, dass der Pool für den Bericht seine Metadaten auf die Platte schreibt; der Aufruf ist ein reiner ioctl, sperrt kein LVM und scannt keine PV. Zählt jetzt nur noch aktive Pools, weil inaktive nicht gemappt sind (lvs hatte sie mit 0 % gezählt). Als fehlgeschlagen gilt jeder Modus außer `rw`, dazu `needs_check` und `Fail`. Prozent = used/total, auf zwei Stellen gerundet wie bei lvs. Ob dmsetup beim Auflisten den Gerätenamen voranstellt, sagt die Manpage nicht (nicht verifiziert): Der Parser sucht `<start> <länge> thin-pool` und kommt mit und ohne Namen aus.

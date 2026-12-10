@@ -509,22 +509,24 @@ func TestAllowlistDNSAndTimeViews(t *testing.T) {
 	}
 }
 
-// TestAllowlistHostStorageViews: the host sensor's thin pool view asks lvs for three fields as JSON.
-// The traps change an LV or the device mapper, act on an md array, or widen the lvs report.
+// TestAllowlistHostStorageViews: the host sensor's thin pool view asks dmsetup for the status of the
+// thin-pool targets without a flush. The traps change an LV or the device mapper, act on an md array,
+// scan the PVs (lvs) or let the pool commit its metadata.
 func TestAllowlistHostStorageViews(t *testing.T) {
 	for _, call := range [][]string{
-		{"lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"},
-		{"/usr/sbin/lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"},
+		{"dmsetup", "status", "--target", "thin-pool", "--noflush"},
+		{"/usr/sbin/dmsetup", "status", "--target", "thin-pool", "--noflush"},
 	} {
 		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
 	for _, call := range [][]string{
+		{"lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"},
 		{"lvs"},
-		{"lvs", "--reportformat", "json", "-o", "lv_name,vg_name"},
-		{"lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent", "--config", "x"},
-		{"lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent", "vg0"},
+		{"dmsetup", "status", "--target", "thin-pool"},
+		{"dmsetup", "status", "--target", "thin-pool", "--noflush", "vg0-pool-tpool"},
+		{"dmsetup", "message", "vg0-pool-tpool", "0", "reserve_metadata_snap"},
 		{"lvchange", "-an", "vg0/pool"},
 		{"lvextend", "-l", "+100%FREE", "vg0/pool"},
 		{"dmsetup", "status"},
