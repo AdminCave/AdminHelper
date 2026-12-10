@@ -1,0 +1,80 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-frp-15 — Task-Ledger
+Status: geplant · Branch: feature/kern-frp-15 · Review: pro Task
+Spec: docs/features/kern-frp-15.md (Roadmap R-1952, R-1999, R-2000, R-1953, R-2001)
+Heavy: linux-full — Server-API, Alembic-Migration und FRP-Policy/Tunnel-Konfiguration; der nächtliche Sammellauf fährt Stack und frps-Live-Tests
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Selbst-Widerruf prüft die Herkunft der Anfrage (R-1952)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/enrollment/router.py, apps/server/tests/test_device_api.py
+Änderung: `revoke_own_device` (`enrollment/router.py:142`) lehnt mit 403 ab, wenn `Sec-Fetch-Site` gesetzt und nicht
+`same-origin` ist, oder wenn `Origin` gesetzt ist und nicht zur eigenen Origin passt. Ohne beide Header bleibt alles
+wie heute (Desktop). Der Test zeigt: abgelehnt, Linie nicht widerrufen, kein Audit; ohne Header 204.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_device_api.py
+Doku: → T7
+
+### T2 — Provision-Token löschen, neues Token löst alte ab (R-1999)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning.py, apps/server/tests/test_provision_token_audit.py, apps/server/tests/openapi.snapshot.json
+Änderung: Neue Route `DELETE /api/servers/{server_id}/provision/tokens/{token_id}` (Admin und Scope-Guard wie die
+Nachbarn, 204, 404 bei fremdem Server, Audit `provision.token.revoked`). `create_provision_token`
+(`provisioning/router.py:100`) entwertet die offenen Tokens desselben Servers. Tests: ein gelöschtes oder abgelöstes
+Token gibt 401 bei `activate`, Nicht-Admin 403, OpenAPI-Snapshot.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning.py tests/test_provision_token_audit.py tests/test_openapi_snapshot.py
+Doku: → T7
+
+### T3 — Desktop: Knopf „Token widerrufen“ im Provisionierungs-Tab (R-1999)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/provisioning.ts, apps/desktop/ui/src/lib/api/provisioning.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte
+Änderung: `provisioningApi.revokeToken(server, serverId, tokenId)` ruft die Route aus T2. Der Tab zeigt je offenem
+Token einen Knopf mit Rückfrage und lädt danach die Liste neu. Der Test prüft Methode und Pfad des Aufrufs.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: → T7
+Abhängt von: T2
+
+### T4 — FRP-Geheimnisse versiegelt in der Datenbank, mit Migration (R-2000)  [ ]
+Komponente: server · Dateien: apps/server/app/core/secretbox.py, apps/server/app/modules/frp/models.py, apps/server/alembic/versions/, apps/server/tests/test_frp_secret_sealing.py
+Änderung: Ein Spaltentyp (TypeDecorator) versiegelt beim Schreiben und öffnet beim Lesen; der Zweck ist die Spalte.
+Er gilt für `auth_token`, `dashboard_password` und `secret_key` (`frp/models.py:25,30,102`). Eine neue
+Alembic-Revision versiegelt die Altzeilen, ihr Downgrade öffnet sie. Ein Wert, der nicht öffnet, wird ein lauter
+Fehler, kein leerer String. Test (neue Datei, SPDX): Spalte roh ohne Klartext, Generator-Ausgabe vor und nach der
+Migration gleich, Migration hin und zurück an Altzeilen.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_secret_sealing.py tests/test_frp_config.py tests/test_frp_key_generation_migration.py
+Doku: → T7
+
+### T5 — Tunnel-Schlüssel rotieren bei Zugriffsverlust (R-1953)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/_helpers.py, apps/server/app/modules/users/router.py, apps/server/app/modules/enrollment/router.py, apps/server/tests/test_frp_rotation_on_access_loss.py
+Änderung: Ein Helfer würfelt die `secret_key`s der STCP-Tunnel neu, die ein Benutzer vor dem Verlust sah (Admin: alle,
+sonst die seiner Server). Ihn rufen `update_user` (Zuordnung oder Admin-Rolle entzogen), `delete_user`,
+`revoke_device` (`users/router.py:84,162,221`) und der Selbst-Widerruf, jeweils vor `sync_policy`. Test (neue Datei,
+SPDX): je Auslöser rotieren die betroffenen Tunnel, die übrigen nicht, und ein Wechsel ohne Verlust rotiert nichts.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_rotation_on_access_loss.py tests/test_device_api.py tests/test_frp_policy.py
+Doku: → T7
+Abhängt von: T1, T4
+
+### T6 — Installer-URL an die Server-Version gebunden (R-2001)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/provisioning/catalog.py, apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning_catalog.py
+Änderung: Der Katalog (`catalog.py:24,145,189`) nimmt die Basis-URL aus `APP_VERSION`, das das Image setzt
+(`Dockerfile:16-17`). Bei einer Release-Version (`X.Y.Z`) ist das `…/v<X.Y.Z>/scripts`, sonst bleibt es `main`. Test:
+jede ausgegebene URL trägt den Tag; `dev` und leer ergeben `main`.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning_catalog.py
+Doku: → T7
+
+### T7 — Doku DE+EN und CHANGELOG  [ ]
+Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-15.md
+Änderung: Das Restrisiko in `frp-tunnel.html` neu fassen (Rotation bei Zugriffsverlust, versiegelte Geheimnisse).
+`agent-deployment.html` bekommt die Installer-URL des Katalogs und das Widerrufen von Provision-Tokens,
+`server.html` die neue Route. Das CHANGELOG-Fragment wird neutral formuliert.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die Dateien dieser Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-10 R-1999: Löschroute plus Ablösung (neues Token entwertet die offenen desselben Servers).
+- Kevin 2026-12-10 R-2000: secretbox mit Alembic-Migration; Abnahme an einer Kopie seiner Daten vor der Beta.
+- Kevin 2026-12-10 R-2001: Tag-gebundene URL aus der Server-Version, Entwicklungsbuilds zeigen `main`.
+- Kevin 2026-12-10 R-1953: in diesem Zug nur die Auto-Rotation; der Visitor-Schlüssel je Benutzer wird eine eigene
+  Zeile, `zurückgestellt`.
