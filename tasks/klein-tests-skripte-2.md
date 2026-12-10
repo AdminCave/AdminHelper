@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-skripte-2 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-skripte-2 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-skripte-2 · Review: pro Task
 Spec: docs/features/klein-tests-skripte-2.md (Roadmap R-2375, R-2376, R-2377, R-2380, R-2421, R-2422, R-2423)
 Heavy: linux-full — integration_stack_test.sh und sse_push_e2e.sh brauchen Docker (nächtlicher Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
