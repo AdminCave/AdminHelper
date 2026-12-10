@@ -69,8 +69,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/ ./
 Doku: keine (nur Tests)
 Abhängt von: T2, T5
 
-### T8 — Betriebsfehler ohne Usage und ohne doppelte Meldung (R-2151)  [ ]
+### T8 — Betriebsfehler ohne Usage und ohne doppelte Meldung (R-2151)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/main.go, apps/agent/cmd/adminhelper-agent/main_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @d8f1894e1 2026-12-10T17:46:41+01:00
+Review: approve (.ah-out/review/kern-agent-36/T8.verdict.json)
 Änderung: Die Root-Command setzt `SilenceUsage` und `SilenceErrors`; `main` druckt den Fehler einmal auf stderr. Ein falsches Argument zeigt weiter die Usage (cobra-Argumentfehler über `SetFlagErrorFunc` bzw. Args-Prüfung). Test: Betriebsfehler ergibt genau eine Fehlerzeile ohne „Usage:“; unbekanntes Flag zeigt die Usage.
 Beweis: Audit 2026-12-09 AGT-11, main@970875b74 apps/agent/cmd/adminhelper-agent/main.go:58
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
