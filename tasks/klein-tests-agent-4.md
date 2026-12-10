@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-4 — Testcode-Audit Agent, Teil D — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-agent-4 · Review: am Ende
+Status: erledigt · Branch: feature/klein-tests-agent-4 · Review: am Ende
 Spec: docs/features/klein-tests-agent-4.md (Roadmap R-2338, R-2403)
 Heavy: none — nur Go-Testcode unter apps/agent/internal, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
