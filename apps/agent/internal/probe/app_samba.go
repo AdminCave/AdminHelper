@@ -251,9 +251,8 @@ func sambaFSMO(ctx context.Context, _ Target) (map[string]any, error) {
 // leaves only the counts out: they are shown, no rule reads them, and smb.conf and winbind still count.
 func sambaMember(ctx context.Context, _ Target) (map[string]any, error) {
 	_, err := runToolEnv(ctx, toolTimeout, sambaEnv, "testparm", "-s")
-	var exitErr *exec.ExitError
 	switch {
-	case err == nil, errors.As(err, &exitErr):
+	case err == nil, configTestFailed(err):
 	default:
 		return nil, sambaFailure("testparm", err)
 	}

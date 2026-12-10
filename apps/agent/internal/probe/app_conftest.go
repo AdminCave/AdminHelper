@@ -43,7 +43,6 @@ func serviceConfig(ctx context.Context, t Target) (map[string]any, error) {
 		return nil, fmt.Errorf("%w: unit %s runs no service the view knows", ErrUnsupported, t.Name)
 	}
 	_, err := runTool(ctx, toolTimeout, call[0], call[1:]...)
-	var exitErr *exec.ExitError
 	switch {
 	case err == nil:
 		return map[string]any{"config_ok": true}, nil
@@ -51,7 +50,7 @@ func serviceConfig(ctx context.Context, t Target) (map[string]any, error) {
 		return nil, fmt.Errorf("%w: %s is not installed", ErrUnsupported, call[0])
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
-	case errors.As(err, &exitErr):
+	case configTestFailed(err):
 		return map[string]any{"config_ok": false}, nil
 	}
 	return nil, fmt.Errorf("%s: %w", call[0], err)

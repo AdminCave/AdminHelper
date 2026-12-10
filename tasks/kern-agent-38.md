@@ -30,8 +30,10 @@ Beweis: Audit 2026-12-09 AGP-01, main@970875b74 sensor_local.go:716 (Goroutine o
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Panic ./internal/probe/
 Doku: keine (internes Verhalten, keine dokumentierte Zusage geändert)
 
-### T4 — Konfigurationstest durch Signal beendet: Fehler statt Befund (R-1965)  [ ]
+### T4 — Konfigurationstest durch Signal beendet: Fehler statt Befund (R-1965)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/app_web.go, apps/agent/internal/probe/app_conftest.go, apps/agent/internal/probe/app_samba.go, apps/agent/internal/probe/sensor_app.go, apps/agent/internal/probe/app_web_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @3b9df15b3 2026-12-10T13:48:27+01:00
+Review: approve (.ah-out/review/kern-agent-38/T4.verdict.json)
 Änderung: Ein `*exec.ExitError` mit `ExitCode() < 0` (oder 137/143 eines Shell-Wrappers) ist ein Fehler der Sonde, kein `config_ok=false`; ein Helfer in `sensor_app.go` dient allen drei Sichten.
 Beweis: Audit 2026-12-09 AGP-02, main@970875b74 app_web.go:98 (jeder ExitError wird config_ok=false)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Config|Testparm|Signal ./internal/probe/

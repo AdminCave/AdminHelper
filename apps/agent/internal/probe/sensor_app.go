@@ -6,8 +6,10 @@ package probe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -171,4 +173,17 @@ func appSensor(ctx context.Context, p Probe, secret string) (map[string]any, err
 		return v.readCred(ctx, t, appCredential{use: use, secret: secret})
 	}
 	return v.read(ctx, t)
+}
+
+// configTestFailed says whether err is a configuration test that ran to its own verdict: a non-zero
+// exit. One a signal ended (R-1965: the OOM killer under MemoryMax) said nothing of the configuration,
+// and neither did a shell wrapper (apachectl) that reports such a child as 128+SIGKILL or 128+SIGTERM;
+// both are an error of the probe, not config_ok false.
+func configTestFailed(err error) bool {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	code := exitErr.ExitCode()
+	return code > 0 && code != 128+9 && code != 128+15
 }
