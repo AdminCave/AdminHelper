@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-18 — PKI/Gateway: Eingaben, Zertifikats-Reload, Timeouts, Härtung — Task-Ledger
-Status: aktiv · Branch: feature/kern-ca-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-ca-18 · Review: pro Task
 Spec: docs/features/kern-ca-18.md (Roadmap R-2015, R-2017, R-2020, R-2146, R-2147, R-2148, R-2238)
 Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -63,8 +63,10 @@ Dateien übernimmt; das Gateway in ein eigenes Netz mit `server` statt `default`
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_container.py tests/test_compose_startup_order.py
 Doku: → T6
 
-### T6 — Doku  [ ]
+### T6 — Doku  [x]
 Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/index.html, docs/en/developer/index.html, changelog.d/kern-ca-18.md, tasks/kern-ca-18.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @ec339df0f 2026-12-10T09:04:47+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Prüfung von `DOMAIN`/`EXTRA_SANS` und Reload des Gateways (Troubleshooting), Timeouts, Log-Maskierung und
 Netze des Gateways (Architektur), Changelog-Fragment.
 Verify: bash scripts/dev/verify.sh scripts --strict
