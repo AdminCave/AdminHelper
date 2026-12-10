@@ -70,6 +70,15 @@ Semantik: keine Stelle in docs/ — Konvention aus dem Gedächtnis (RFC 5737 fü
 Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test session_status_test iter_flags_test vm_wrappers_test multibox_test heavy_test
 Doku: keine (Tests)
 
+### T7 — Changelog-Fragment  [x]
+Komponente: scripts · Dateien: changelog.d/klein-tests-skripte-2.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @153ee94f9 2026-12-10T18:34:14+01:00
+Review: am Ende (nur Doku, Branch-Review)
+Änderung: ein Eintrag unter `### Changed`: der E2E-Teardown beendet nur noch tauri-driver und App des eigenen Laufs (R-2380).
+Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
+Doku: changelog.d/klein-tests-skripte-2.md
+Task-Review: am Ende
+
 ## Entscheidungen
 - 2026-12-10 (Session): `repo_build_test.sh`, `integration_stack_test.sh`, `upgrade_path_test.sh` stehen nicht in der hermetischen Skript-Liste von run.sh; ihr Verify ist `run_flags_test` (Syntax- und Lint-Gate des Blocks), der Beleg ist ein Lauf von Hand bzw. der Sammellauf.
 - 2026-12-10 (Session): R-2074, R-2190 → klein-tests-desktopui-2; R-2206, R-2083, R-2420, R-2374 `blockiert`; R-2378, R-2379 → klein-ci-restore-1 (Kevin-Merge-Pfade).
