@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-frp-15 — Task-Ledger
-Status: geplant · Branch: feature/kern-frp-15 · Review: pro Task
+Status: aktiv · Branch: feature/kern-frp-15 · Review: pro Task
 Spec: docs/features/kern-frp-15.md (Roadmap R-1952, R-1999, R-2000, R-1953, R-2001)
 Heavy: linux-full — Server-API, Alembic-Migration und FRP-Policy/Tunnel-Konfiguration; der nächtliche Sammellauf fährt Stack und frps-Live-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
