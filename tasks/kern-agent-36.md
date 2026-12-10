@@ -22,8 +22,8 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/
 Doku: → T9
 Abhängt von: T1
 
-### T3 — deb-Upgrade lässt Tunnel und Timer bis postinst laufen (R-2021)  [ ]
-Komponente: agent · Dateien: apps/agent/deb/DEBIAN/prerm, apps/agent/deb/DEBIAN/postinst, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go
+### T3 — deb-Upgrade lässt Tunnel und Timer bis postinst laufen (R-2021)  [~] (verschoben in kern-agent-37: nach zwei Prüfrunden offener Blocker (Neuinstallation aus dpkg-Zustand rc ruft postinst configure <alt>; Unterscheidung braucht preinst))
+Komponente: agent · Dateien: apps/agent/deb/DEBIAN/prerm, apps/agent/deb/DEBIAN/postinst, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go
 Änderung: `prerm upgrade|failed-upgrade` stoppt nichts mehr. `postinst configure` mit alter Version (`$2` gesetzt) ruft kein `enable` auf, sondern `try-restart` für Timer und `frpc.service` (frpc nur mit `frpc.toml`). Eine Neuinstallation läuft wie bisher. Folge: Wer den Timer abgeschaltet hat (`service uninstall`, R-2023), dem schaltet ihn das nächste Upgrade nicht wieder ein. Test im deb-Harness: Upgrade, das nach `prerm` abbricht, lässt Timer und frpc laufen; vollständiges Upgrade lässt beide laufen; abgeschalteter Timer bleibt nach dem Upgrade aus.
 Beweis: Audit 2026-12-09 AGT-02, main@970875b74 apps/agent/deb/DEBIAN/prerm:13 (Stopp schon im prerm)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestDEB ./cmd/adminhelper-agent/
@@ -76,3 +76,4 @@ Task-Review: am Ende
 ## Entscheidungen
 - R-2150, R-2152, R-2153 fahren in kern-agent-37 (überlappen feature/kern-agent-38: execx.go, systemd-Units, service_linux_test.go); R-2154 dort nach Kevins Antwort (Release-Schlüssel).
 - T4 testet Linux in einer neuen Datei `service_linux_uninstall_test.go`, weil `service_linux_test.go` auf feature/kern-agent-38 geändert wird.
+- T1 prüft in `Store` (dort liegt der Schlüssel), vor `EnsureDataDir`; die Kette wird zum `NotBefore` des Leafs verifiziert (der Issuer klemmt das Leaf in die Gültigkeit des Intermediates, die Agent-Uhr kann nachgehen).
