@@ -21,6 +21,14 @@ from app.storage import Intermediate, ensure_frps_cert
 from tests import renewal
 
 
+def _issued_by(leaf: x509.Certificate, issuer: x509.Certificate) -> bool:
+    try:
+        leaf.verify_directly_issued_by(issuer)
+    except (ValueError, TypeError, InvalidSignature):
+        return False
+    return True
+
+
 def _tunnel_intermediate() -> tuple[Intermediate, x509.Certificate]:
     root_cert, root_key = pki.build_root_ca()
     inter_cert, inter_key = pki.build_intermediate_ca("tunnel", root_cert, root_key)
@@ -94,9 +102,11 @@ def test_ca_trusts_access_visitor_certs_with_extra_trust(tmp_path):
     # frps presents a tunnel-signed leaf (unchanged), not access.
     frps_leaf = x509.load_pem_x509_certificates((tmp_path / "frps.crt").read_bytes())[0]
     frps_leaf.verify_directly_issued_by(tunnel_cert)
-    # An access-signed visitor leaf chains to an intermediate present in the bundle.
+    # An access-signed visitor leaf chains to an intermediate present in the bundle: it is
+    # checked against the certificates frps got, not against the one it was signed with.
     visitor_leaf, _ = pki.build_server_leaf(access_cert, access_key, "desktop-visitor")
-    visitor_leaf.verify_directly_issued_by(access_cert)
+    bundle = x509.load_pem_x509_certificates((tmp_path / "ca.crt").read_bytes())
+    assert sum(_issued_by(visitor_leaf, cert) for cert in bundle) == 1
 
 
 def test_remints_when_the_frps_extra_sans_change(tmp_path):

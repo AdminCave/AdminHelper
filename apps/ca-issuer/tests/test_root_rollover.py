@@ -59,6 +59,15 @@ def _snapshot(pki_dir) -> dict[str, str]:
     }
 
 
+@pytest.fixture(autouse=True)
+def _umask_022():
+    """The files are created with os.open(mode), which the umask narrows: the modes the
+    tests expect hold for 022, the umask of the container, not for the box's."""
+    old = os.umask(0o022)
+    yield
+    os.umask(old)
+
+
 def _mode(path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
 
@@ -294,6 +303,46 @@ def test_a_refused_switch_changes_nothing(now, tmp_path, stage, kwargs, match):
 
     with pytest.raises(rotation.RotationError, match=match):
         rotation.switch_root(tmp_path, **args)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_a_switch_to_a_root_that_is_the_old_root_changes_nothing(now, tmp_path):
+    _staged(tmp_path)
+    # root-next.crt with the key of R: no new root at all.
+    (tmp_path / NEXT_CRT).write_bytes((tmp_path / "root.crt").read_bytes())
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="cannot switch: no new root beside"):
+        rotation.switch_root(tmp_path, NEXT_PW, PW)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_a_switch_to_a_root_that_is_not_valid_yet_changes_nothing(monkeypatch, tmp_path):
+    storage.ensure_hierarchy(tmp_path, PW)
+    # N is staged on a clock a month ahead, so its notBefore lies in the future.
+    ahead = pki._now() + datetime.timedelta(days=30)
+    with monkeypatch.context() as m:
+        m.setattr(pki, "_now", lambda: ahead)
+        rotation.stage_root(tmp_path, NEXT_PW)
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="the new root is not valid now.*NTP"):
+        rotation.switch_root(tmp_path, NEXT_PW, PW)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_a_finish_with_the_old_root_back_in_place_changes_nothing(now, tmp_path):
+    _staged(tmp_path)
+    rotation.switch_root(tmp_path, NEXT_PW, PW)
+    # A restore of the wrong volume: root.crt is R again, root-retired.pem is R as well.
+    (tmp_path / "root.crt").write_bytes((tmp_path / RETIRED).read_bytes())
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="cannot finish: root.crt is the root of"):
+        rotation.finish_root(tmp_path)
 
     assert _snapshot(tmp_path) == before
 

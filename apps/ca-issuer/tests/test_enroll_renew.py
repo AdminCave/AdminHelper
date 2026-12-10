@@ -299,7 +299,7 @@ def test_renew_rejects_forged_cert_not_signed_by_ca(client):
     # intermediates, so a container bypassing the gateway cannot forge an identity.
     forged = _self_signed_leaf("admin", "access")
     r = client.post("/renew", json=_renew_body(forged), headers=_renew_headers(forged))
-    assert 400 <= r.status_code < 500
+    assert r.status_code == 403, r.text
 
 
 def test_renew_rejects_non_ecdsa_cert_cleanly(client):
@@ -326,7 +326,7 @@ def test_renew_rejects_non_ecdsa_cert_cleanly(client):
     )
     pem = cert.public_bytes(serialization.Encoding.PEM).decode()
     r = client.post("/renew", json={"csr": _csr_pem("admin")}, headers=_renew_headers(pem))
-    assert 400 <= r.status_code < 500
+    assert r.status_code == 403, r.text
 
 
 def _csr_pem_bad_signature(common_name: str) -> str:
@@ -392,8 +392,12 @@ def test_inmemory_consume_is_thread_safe_single_winner():
     grant = EnrollmentGrant(subject_id="a", scope="access")
     store.mint("tok", grant)
     winners: list[EnrollmentGrant] = []
+    # Every thread is up before the first consumes, so the race is not won by the thread
+    # that started alone.
+    start = threading.Barrier(20)
 
     def worker():
+        start.wait(30)
         g = store.consume("tok")
         if g is not None:
             winners.append(g)
@@ -802,7 +806,7 @@ def test_renew_rejects_a_cert_with_an_unknown_signature_algorithm(client):
     odd = x509.load_der_x509_certificate(der.replace(_ECDSA_SHA256_OID, _UNKNOWN_SIGNATURE_OID))
     pem = odd.public_bytes(serialization.Encoding.PEM).decode()
     r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
-    assert 400 <= r.status_code < 500, r.text
+    assert r.status_code == 403, r.text
 
 
 # R-0306: a token minted before its identity was deprovisioned enrolls nothing; one

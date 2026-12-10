@@ -54,6 +54,53 @@ def test_intermediate_is_pathlen0_ca_signed_by_root():
     inter_cert.verify_directly_issued_by(root_cert)
 
 
+_CA_USAGE = {"digital_signature", "key_cert_sign", "crl_sign"}
+_USAGE_BITS = (
+    "digital_signature",
+    "content_commitment",
+    "key_encipherment",
+    "data_encipherment",
+    "key_agreement",
+    "key_cert_sign",
+    "crl_sign",
+)
+
+
+def _profile(cert: x509.Certificate) -> tuple[set[str], bool, bool]:
+    """(set KeyUsage bits, KeyUsage critical, BasicConstraints critical) of a certificate."""
+    ku = cert.extensions.get_extension_for_class(x509.KeyUsage)
+    bc = cert.extensions.get_extension_for_class(x509.BasicConstraints)
+    bits = {b for b in _USAGE_BITS if getattr(ku.value, b)}
+    return bits, ku.critical, bc.critical
+
+
+def test_every_certificate_kind_carries_its_key_usage_profile():
+    root_cert, root_key = pki.build_root_ca()
+    inter_cert, inter_key = pki.build_intermediate_ca("access", root_cert, root_key)
+    new_root, _ = pki.build_root_ca()
+    cross = pki.build_cross_cert(new_root, root_cert, root_key)
+    csr, _ = _csr("leaf")
+    client = pki.sign_leaf(
+        csr, inter_cert, inter_key, pki.LeafSpec(lifetime_days=30, client_auth=True)
+    )
+    server = pki.sign_leaf(
+        csr,
+        inter_cert,
+        inter_key,
+        pki.LeafSpec(
+            lifetime_days=30, server_auth=True, client_auth=False, dns_names=("a.example",)
+        ),
+    )
+
+    # A CA signs certificates and lists; a leaf only signs handshakes. All of it critical,
+    # so a verifier that does not know an extension refuses rather than ignores it.
+    assert _profile(root_cert) == (_CA_USAGE, True, True)
+    assert _profile(inter_cert) == (_CA_USAGE, True, True)
+    assert _profile(cross) == (_CA_USAGE, True, True)
+    assert _profile(client) == ({"digital_signature"}, True, True)
+    assert _profile(server) == ({"digital_signature"}, True, True)
+
+
 def test_unknown_scope_rejected():
     root_cert, root_key = pki.build_root_ca()
     with pytest.raises(ValueError):

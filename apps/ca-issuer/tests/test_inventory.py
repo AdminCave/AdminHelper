@@ -178,27 +178,43 @@ def test_record_inventory_writes_through_the_configured_db(
     assert len(_rows(engine)) == 1 + len(pki.SCOPES) + 2
 
 
-def test_record_inventory_without_db_store_writes_nothing(monkeypatch, tmp_path, pki_tree):
+def test_record_inventory_without_db_store_writes_nothing(monkeypatch, tmp_path, pki_tree, caplog):
     _configure(monkeypatch, tmp_path, pki_tree, "")
+    # Counted, not raised: record_inventory catches Exception, which includes an
+    # AssertionError from inside a mock.
+    calls = []
+    monkeypatch.setattr(db, "make_engine", lambda url: calls.append(url))
 
-    def _no_engine(url):
-        raise AssertionError("no engine without a DB store")
+    with caplog.at_level(logging.WARNING):
+        main.record_inventory()
 
-    monkeypatch.setattr(db, "make_engine", _no_engine)
-    main.record_inventory()
+    assert calls == []
+    assert caplog.records == []
 
 
+def _connect_quoting_the_url(url):
+    raise RuntimeError(f"could not connect to {url}")
+
+
+@pytest.mark.parametrize(
+    ("make_engine", "error"),
+    [
+        (lambda url: _sqlite_without_tables(), "OperationalError"),
+        (_connect_quoting_the_url, "RuntimeError"),
+    ],
+    ids=["no tables", "no connection"],
+)
 def test_a_db_failure_is_logged_without_the_url_and_does_not_raise(
-    monkeypatch, tmp_path, pki_tree, caplog
+    monkeypatch, tmp_path, pki_tree, caplog, make_engine, error
 ):
-    # An engine without the table: the write fails like a DB without the migration.
-    engine = _sqlite_without_tables()
+    # The second case fails with a message that quotes the URL, as a driver error does:
+    # only then can the assertion below fall.
     _configure(monkeypatch, tmp_path, pki_tree, "postgresql://ca:s3cret-pw@db.invalid/ah")
-    monkeypatch.setattr(db, "make_engine", lambda url: engine)
+    monkeypatch.setattr(db, "make_engine", make_engine)
 
     with caplog.at_level(logging.WARNING):
         main.record_inventory()
 
     messages = [r.getMessage() for r in caplog.records]
-    assert any("Certificate overview not written" in m for m in messages)
+    assert any("Certificate overview not written" in m and error in m for m in messages)
     assert all("s3cret-pw" not in m and "db.invalid" not in m for m in messages)
