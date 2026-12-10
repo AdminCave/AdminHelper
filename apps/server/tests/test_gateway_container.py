@@ -179,8 +179,27 @@ def test_the_certless_planes_cap_concurrent_requests_and_close_idle_connections_
         timeouts = {name: _args(servers[port], name) for name in CERTLESS_TIMEOUTS}
         assert timeouts == {name: [value] for name, value in CERTLESS_TIMEOUTS.items()}, port
 
-    data_plane = {"limit_conn", *CERTLESS_TIMEOUTS} & _names_within(servers["443"])
-    assert data_plane == set()
+    # R-2020: the data plane ends idle connections as early, the TLS handshake included,
+    # but keeps the default body timeout and has no per-address cap (NAT).
+    data_plane = {name: _args(servers["443"], name) for name in CERTLESS_TIMEOUTS}
+    assert data_plane == {
+        "client_header_timeout": [["10s"]],
+        "client_body_timeout": [],
+        "keepalive_timeout": [["15s"]],
+    }
+    assert "limit_conn" not in _names_within(servers["443"])
+
+
+def test_the_access_log_masks_the_path_of_the_webhook_triggers():
+    # R-2146: the hook token may stand in the path; every plane logs the masked request line.
+    http = _nginx_http()
+    assert _args(http, "access_log") == [["/var/log/nginx/access.log", "masked"]]
+    (log_format,) = _args(http, "log_format")
+    assert log_format[0] == "masked" and '"$request_masked"' in "".join(log_format[1:])
+    assert "$request " not in "".join(log_format[1:])
+    # No server block logs in another format; only the health check logs nothing.
+    logs = {port: _args(block, "access_log") for port, block in _servers().items()}
+    assert logs == {"127.0.0.1:8081": [["off"]], "443": [], "8444": [], "8445": []}
 
 
 def test_only_the_enrollment_plane_presents_the_new_root_beside_the_cross_certificate():
@@ -663,6 +682,53 @@ def test_on_the_repo_plane_a_connection_without_a_request_is_closed_within_15_se
                 closed = True
             elapsed = time.monotonic() - opened
         assert closed and elapsed <= IDLE_LIMIT, elapsed
+
+
+def test_on_the_data_plane_a_connection_without_a_handshake_is_closed_within_15_seconds(
+    gateway_setup,
+):
+    # R-2020: client_header_timeout bounds the TLS handshake in the http module.
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        with socket.create_connection((box.address(), 443), timeout=WAIT) as raw:
+            opened = time.monotonic()
+            raw.settimeout(IDLE_LIMIT + 30)
+            try:
+                closed = raw.recv(1) == b""
+            except TimeoutError:
+                closed = False
+            except ConnectionResetError:
+                closed = True
+            elapsed = time.monotonic() - opened
+        assert closed and elapsed <= IDLE_LIMIT, elapsed
+
+
+def test_the_access_log_shows_no_hook_token_from_the_path(gateway_setup):
+    token = "Tok3n-" + uuid.uuid4().hex
+    spellings = [
+        f"/api/hooks/trigger/{token}",
+        f"/api//hooks/trigger/{token}",
+        f"/API/hooks/trigger/{token}?x=1",
+        f"/api/hooks/trigger//{token}/x",
+        f"/api/hooks/%74rigger/{token}",
+        f"/api/hooks/./trigger/{token}",
+        f"/api/hooks%2Ftrigger/{token}",
+        f"/api/hooks/trigger%2F{token}",
+    ]
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        for path in spellings:
+            assert box.fetch(path, port=8444, method="POST") != "000", box.logs()
+        deadline = time.monotonic() + WAIT
+        # The error log quotes request lines too: the token may stand in neither log.
+        while box.logs().count("/*** HTTP/") < len(spellings):
+            assert time.monotonic() < deadline, box.logs()
+            time.sleep(0.5)
+        logs = box.logs()
+        assert token not in logs, logs
+        assert "POST /api/hooks/trigger/*** HTTP/" in logs, logs
+        # The other request lines stay as they were.
+        assert f"GET {PROBE} HTTP/" in logs, logs
 
 
 def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:

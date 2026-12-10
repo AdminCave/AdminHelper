@@ -42,8 +42,10 @@ servierte Zertifikat wechselt ohne Neustart.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_compose_startup_order.py
 Doku: → T6
 
-### T4 — Timeouts der Datenebene, Hook-Token im Access-Log  [ ]
+### T4 — Timeouts der Datenebene, Hook-Token im Access-Log  [x]
 Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, tasks/kern-ca-18.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @51bbada86 2026-12-10T08:33:13+01:00
+Review: approve (.ah-out/review/kern-ca-18/T4.verdict.json)
 Änderung: R-2020: :443 mit `ssl_handshake_timeout`, `client_header_timeout` und `keepalive_timeout` wie die
 certlosen Ebenen; `ssl_handshake_timeout` auch auf :8444/:8445. R-2146: eigenes Log-Format, das den Pfad nach
 `/api/hooks/trigger/` maskiert.
@@ -74,3 +76,5 @@ Task-Review: am Ende
   Wildcard-Label vorn; ein ungültiger `DOMAIN` wirft wie die frps-Prüfung (R-1112) im Start, ohne eigenen Exit-Pfad.
 - R-2014 fährt nicht mit (überlappt `feature/ops-21`), Zug `tasks/kern-ca-19.md`.
 - T1: Hostnamen nach UTS 46 nontransitional (Paket `idna`, jetzt direkt in `requirements.in`; `requirements.txt` zieht T2 mit `pip-compile` nach, die Version ist schon gepinnt), nicht der stdlib-Codec (IDNA 2003, ß→ss). Ein abschließender Punkt fällt weg.
+- T4: `ssl_handshake_timeout` gibt es im http-Modul nicht (nur stream/mail, `nginx -t` 1.30.6: „not allowed here“); dort begrenzt `client_header_timeout` den Handshake, belegt durch den Container-Test auf :443. Das Error-Log zitiert Anfragezeile und Upstream-URI ungefiltert und hat kein Format: die Location mit dem Token im Pfad loggt dort nur `crit`, ein Upstream-Fehler bleibt als 502 im maskierten Access-Log sichtbar.
+- T3: `CERT_CHECK_INTERVAL` (Prüfintervall des Gateways, Standard 60 s) dokumentiert T6.
