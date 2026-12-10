@@ -10,8 +10,10 @@ Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, G
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2198 — Ansible: Wiederholen nach Ladefehler, „Lädt“ nur ohne Daten  [ ]
+### T1 — R-2198 — Ansible: Wiederholen nach Ladefehler, „Lädt“ nur ohne Daten  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/pages/Ansible.svelte, apps/desktop/ui/src/pages/Ansible.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @38f7b7628 2026-12-10T10:57:39+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T1.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-25 · Dedup-Key: ref:desktop-ui:ansible.svelte:audit-2026-12-09-uil-25
 Änderung: Der Fehlerzustand bekommt `role="alert"` und einen Knopf `action.retry`, der `activateAnsible` aufruft; „Lädt“ ersetzt die Seite nur, solange weder Playbooks noch Server geladen sind. Test: Fehler zeigt den Knopf, ein Klick lädt neu; ein zweites Betreten mit vorhandenen Daten zeigt keinen Ladetext. Gegenprobe: Knopf bzw. Bedingung entfernen.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Ansible.test.ts

@@ -53,7 +53,7 @@ vi.mock('$lib/stores/statusBar', () => ({ showStatus: vi.fn(), reportError: h.re
 vi.mock('../components/ansible/PlaybookModal.svelte', () => ({ default: h.modal }));
 
 import { setLanguage } from '$lib/i18n';
-import { clearSelection } from '$lib/stores/ansible';
+import { activateAnsible, clearSelection } from '$lib/stores/ansible';
 import Ansible from './Ansible.svelte';
 
 const playbooks: Playbook[] = [
@@ -109,6 +109,32 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('Ansible', () => {
+  it('offers a retry after a load error and reloads on click (R-2198)', async () => {
+    h.fetchPlaybooks.mockRejectedValueOnce(new Error('boom'));
+    render(Ansible);
+    const retry = await screen.findByRole(
+      'button',
+      { name: 'Erneut versuchen' },
+      { timeout: 30_000 },
+    );
+    expect(screen.getByRole('alert').textContent).toContain('boom');
+    await fireEvent.click(retry);
+    await waitFor(() => expect(items()).toHaveLength(2), { timeout: 30_000 });
+    expect(h.fetchPlaybooks).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the page while reloading when data is already there (R-2198)', async () => {
+    await mount();
+    let release: (v: unknown[]) => void = () => {};
+    h.fetchPlaybooks.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    activateAnsible();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByText('Lade …')).toBeNull();
+    expect(items()).toHaveLength(2);
+    release(playbooks);
+    await waitFor(() => expect(h.fetchServers).toHaveBeenCalledTimes(2), { timeout: 30_000 });
+  });
+
   it('lists the playbooks in the rail and prompts until one is chosen', async () => {
     await mount();
     expect(items().map((b) => b.querySelector('.pb-item-name')?.textContent)).toEqual([
