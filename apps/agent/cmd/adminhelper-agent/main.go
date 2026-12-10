@@ -39,7 +39,8 @@ func main() {
 
 // newRootCmd builds the CLI. main prints a failure once (SilenceErrors). A wrong flag or argument
 // shows the usage as well; a failure of the work itself does not (R-2151): the pre-run hook, which
-// cobra calls only after the flags and arguments passed, silences the usage for the rest.
+// cobra calls after parsing and the Args check, silences the usage for the rest. Required flags
+// and flag groups cobra checks only after the hook, so the hook checks them first itself.
 func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "adminhelper-agent",
@@ -54,7 +55,9 @@ func newRootCmd() *cobra.Command {
 	root.PersistentFlags().StringVar(&logLevel, "log-level", envOr("LOG_LEVEL", "info"),
 		"Log-Level: debug, info, warn, error")
 	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
-		cmd.SilenceUsage = true
+		if cmd.ValidateRequiredFlags() == nil && cmd.ValidateFlagGroups() == nil {
+			cmd.SilenceUsage = true
+		}
 		logging.Init(logLevel)
 	}
 

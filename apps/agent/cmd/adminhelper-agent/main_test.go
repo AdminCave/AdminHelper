@@ -53,7 +53,15 @@ func TestAFailedRunPrintsNoUsage(t *testing.T) {
 
 // A wrong flag or argument still shows the usage, so the user sees how to call it.
 func TestAWrongCallShowsTheUsage(t *testing.T) {
-	for _, args := range [][]string{{"fail", "--no-such-flag"}, {"fail", "extra"}} {
+	// cobra checks required flags and flag groups only after the pre-run hook.
+	ids := []string{"--server-id", "s", "--url", "https://192.0.2.1"}
+	for _, args := range [][]string{
+		{"fail", "--no-such-flag"},
+		{"fail", "extra"},
+		{"provision"},
+		append([]string{"provision"}, ids...),
+		append(append([]string{"provision"}, ids...), "--token", "t", "--token-stdin"),
+	} {
 		out, err := execRoot(t, args...)
 		if err == nil {
 			t.Fatalf("%v: no error", args)
