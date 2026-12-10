@@ -10,6 +10,9 @@ import { users } from './users';
 import { hooks } from './hooks';
 import { apikeys } from './apikeys';
 import { frpConfig } from './frp';
+import { showToast } from './notifications';
+import { tNow } from '$lib/i18n';
+import { storageGet, storageRemove, storageSet } from '$lib/utils/storage';
 
 interface AuthState {
   user: User | null;
@@ -24,6 +27,11 @@ const _auth = writable<AuthState>(initial);
 // so login() waits for the logout still in flight.
 let pendingLogout: Promise<void> | null = null;
 
+// Set while a logout the server never confirmed is owed: the refresh cookie may still be valid, and
+// a reload would restore the session through it. In localStorage, so every tab and every later
+// load sees it; a login clears it.
+const LOGOUT_PENDING_KEY = 'adminhelper_logout_pending';
+
 // Every way out of a session: logged out at once, the old session's data gone, the server told.
 function endSession(): Promise<void> {
   _auth.set({ user: null, ready: true });
@@ -33,7 +41,12 @@ function endSession(): Promise<void> {
   frpConfig.reset();
   const earlier = pendingLogout;
   const done = (async () => {
-    await authApi.logout();
+    if (await authApi.logout()) {
+      storageRemove(LOGOUT_PENDING_KEY);
+    } else {
+      storageSet(LOGOUT_PENDING_KEY, '1');
+      showToast(tNow('toast.logout.unconfirmed'), 'error', 0);
+    }
     // An earlier logout may still be in flight; its answer would clear a new session just the same.
     await earlier;
   })();
@@ -47,6 +60,11 @@ export const auth = {
   subscribe: _auth.subscribe,
 
   async hydrate(): Promise<void> {
+    // The owed logout goes first, and the app starts logged out even if it fails again.
+    if (storageGet(LOGOUT_PENDING_KEY) !== null) {
+      await endSession();
+      return;
+    }
     // The access token lives only in memory, so a page reload starts without
     // one; restore it from the HttpOnly refresh cookie before fetching /me.
     if (!(await restoreSession())) {
@@ -74,6 +92,8 @@ export const auth = {
     // so start another logout, while this login waits.
     while (pendingLogout) await pendingLogout;
     const user = await authApi.login(username, password);
+    // The new session replaces the cookie the owed logout was for.
+    storageRemove(LOGOUT_PENDING_KEY);
     _auth.set({ user, ready: true });
   },
 

@@ -5,8 +5,10 @@ Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Unbestätigte Abmeldung sichtbar machen und nachholen (R-2085)  [ ]
+### T1 — Unbestätigte Abmeldung sichtbar machen und nachholen (R-2085)  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/lib/stores/auth.ts, apps/web/src/lib/stores/auth.test.ts, apps/web/src/lib/api/client.crosstab.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @0e20f1606 2026-12-10T15:04:31+01:00
+Review: approve (.ah-out/review/kern-web-5/T1.verdict.json)
 Änderung: `logout()` meldet, ob der Server die Abmeldung beantwortet hat. Ohne Bestätigung setzt der Store einen Merker in `localStorage` und zeigt einen bleibenden Hinweis. `hydrate()` holt bei gesetztem Merker zuerst die Abmeldung nach und startet abgemeldet, ohne die Sitzung wiederherzustellen. Ein Login und eine bestätigte Abmeldung löschen den Merker.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/api/client.crosstab.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T3

@@ -255,7 +255,7 @@ describe('logout across tabs', () => {
     server.answer(LOGOUT, { detail: 'Abgemeldet' });
 
     await expect(restoredA).resolves.toBe(true);
-    await expect(loggedOutB).resolves.toBeUndefined();
+    await expect(loggedOutB).resolves.toBe(true);
     expect(locks.requested).toEqual([LOCK_NAME, LOCK_NAME]);
   });
 
@@ -278,7 +278,7 @@ describe('logout across tabs', () => {
     // The answer of the logout cleared the cookie, so the refresh has none to send.
     server.answer(REFRESH, { detail: 'Not authenticated' }, 401);
 
-    await expect(loggedOutB).resolves.toBeUndefined();
+    await expect(loggedOutB).resolves.toBe(true);
     await expect(restoredA).resolves.toBe(false);
     expect(tabB.client.getAccessToken()).toBeNull();
   });
@@ -293,7 +293,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT]));
     server.answer(LOGOUT, { detail: 'Abgemeldet' });
 
-    await expect(loggedOut).resolves.toBeUndefined();
+    await expect(loggedOut).resolves.toBe(true);
     expect(tab.client.getAccessToken()).toBeNull();
   });
 
@@ -309,7 +309,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT]));
     server.answer(LOGOUT, { detail: 'boom' }, 500);
 
-    await expect(loggedOutA).resolves.toBeUndefined();
+    await expect(loggedOutA).resolves.toBe(false);
     expect(tabA.client.getAccessToken()).toBeNull();
     // The lock is free again: the refresh waiting behind the failed logout goes out.
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT, REFRESH]));
@@ -328,7 +328,7 @@ describe('logout across tabs', () => {
     // 401 would start a refresh for any other path, which waits for the lock the logout holds.
     server.answer(LOGOUT, { detail: 'Not authenticated' }, 401);
 
-    await expect(loggedOut).resolves.toBeUndefined();
+    await expect(loggedOut).resolves.toBe(false);
     expect(server.sent()).toEqual([LOGOUT]);
   });
 
