@@ -23,6 +23,9 @@ HEAVY="$HERE/heavy.sh"
 PASS=0; FAIL=0
 ok()  { echo "  ok   $*"; PASS=$((PASS + 1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL + 1)); }
+# Under pipefail `producer | grep -q` reads grep's early exit as the producer's SIGPIPE (141) and
+# the match as no match; the negated assertions below would then pass for the wrong reason.
+has() { grep -q -- "$1" <<<"$2"; }
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -490,7 +493,7 @@ report_of | grep -q '`schemathesis` (fund)' && ok "the report lists it for Kevin
   || bad "not in the report's list: $(report_of)"
 report_of | grep -q 'neutral SEC row instead if it touches auth' && ok "the report says a fuzz find may be a SEC row" \
   || bad "no SEC hint in the report: $(report_of)"
-report_of | grep -q 'red after retries' && bad "a fuzz find claims retries: $(report_of)" || ok "the part detail does not claim a retry"
+has 'red after retries' "$(report_of)" && bad "a fuzz find claims retries: $(report_of)" || ok "the part detail does not claim a retry"
 report_of | grep -q '1 fuzz find(s), not retried' && ok "the part detail counts the fuzz find" || bad "part detail: $(report_of)"
 [ -f "$AH_PRIVATE_DIR/seen.md" ] && bad "a fuzz find must not be quarantined" || ok "no quarantine for a fuzz find"
 [ "$(grep -c '^| R-' "$AH_PRIVATE_DIR/ROADMAP.md")" = 1 ] && ok "no REG row for a fuzz find" \
@@ -1192,7 +1195,7 @@ export SHIM_NO_PULL=1 SHIM_ITER_RC=1
 export SHIM_ITER_OUT="no warm box (run: warm.sh desktop)"
 out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "a box that could not be leased is infra, not a failure"   || bad "unleasable box -> rc=$rc; $out"
-history_of | grep -q ',ruff check,'   && bad "steps from a stale artifact were filed under today's run: $(history_of)"   || ok "no step rows from a stale artifact"
+has ',ruff check,' "$(history_of)"   && bad "steps from a stale artifact were filed under today's run: $(history_of)"   || ok "no step rows from a stale artifact"
 
 # An artifact from ANOTHER tree is a leftover too, even if it is fresh.
 mk_case
@@ -1203,7 +1206,7 @@ d = json.load(open(sys.argv[1])); d["head"] = "0" * 40; d["tree_hash"] = "1" * 4
 json.dump(d, open(sys.argv[1], "w"))
 PY
 out=$(bash "$HEAVY" all 2>&1); rc=$?
-history_of | grep -q ',ruff check,'   && bad "an artifact describing another tree was counted: $(history_of)"   || ok "an artifact from another tree is ignored"
+has ',ruff check,' "$(history_of)"   && bad "an artifact describing another tree was counted: $(history_of)"   || ok "an artifact from another tree is ignored"
 grep -q 'another tree' <<<"$out" && ok "and the run says so" || bad "silently ignored"
 # The note names both identities, the artifact's and this run's (R-0603). Checked
 # on the note line alone: the report header carries the run's commit anyway.
@@ -1550,7 +1553,7 @@ out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "only abort-consequences -> UNVERIFIED (74), not FAIL" || bad "abort-only capstone -> rc=$rc"
 report_of | head -1 | grep -q 'capstone infra: das Setup von 1 Rolle(n) kam nicht durch (moncheck); multibox: 18 ok, 3 failed, 0 skipped' \
   && ok "the reason names the role and quotes the summary line" || bad "reason: $(report_of | head -1)"
-report_of | head -1 | grep -q 'could not run' && bad "reason still says the capstone could not run" || ok "no 'could not run' for a run that happened"
+has 'could not run' "$(report_of | head -1)" && bad "reason still says the capstone could not run" || ok "no 'could not run' for a run that happened"
 [ "$(history_of | grep -v ',capstone,-,' | grep -c ',capstone,.*,infra,0,multibox')" = 3 ] \
   && ok "the three failures are filed as infra rows" || bad "rows: $(history_of | tr '\n' ' ')"
 history_of | grep -q ',capstone,-,infra,' && ok "the layer row is infra" || bad "layer row: $(history_of | grep ',capstone,-,')"
@@ -1841,7 +1844,7 @@ out=$(bash "$HEAVY" weekly 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "weekly with an unverified 'all' -> exit 74" || bad "weekly unverified -> rc=$rc"
 grep -q 'capstone skipped' <<<"$out" \
   && ok "weekly skips the capstone and says so" || bad "capstone was not skipped: $out"
-history_of | grep -q ',capstone,' && bad "capstone rows written although it never ran" \
+has ',capstone,' "$(history_of)" && bad "capstone rows written although it never ran" \
   || ok "no capstone rows for a capstone that never ran"
 
 # ── 9: weekly runs both when `all` has a verdict ─────────────────────────────

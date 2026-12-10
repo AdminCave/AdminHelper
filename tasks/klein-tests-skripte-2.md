@@ -50,12 +50,14 @@ Semantik: keine Stelle in docs/ — Teardown soll nur beenden, was der Lauf star
 Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test
 Doku: keine (Tests)
 
-### T5 — R-2421, R-2422: negierte Pipe-Assertions und root-SKIP  [ ]
+### T5 — R-2421, R-2422: negierte Pipe-Assertions und root-SKIP  [x]
 Komponente: scripts · Dateien: scripts/tests/heavy_test.sh, scripts/tests/ledger_test.sh, scripts/tests/agent_install_bsd_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @4d6030a16 2026-12-10T18:11:24+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-21, TSH-22 · Dedup-Key: ref:scripts-tests:heavy_test.sh:testaudit-2026-12-09-tsh-21
 Semantik: keine Stelle in docs/ — Testhygiene (`diagnostics_test.sh:98-101` zeigt die sichere Form)
 Änderung: die negierten Assertions (`heavy_test.sh:493,1195,1206,1553,1844`, `ledger_test.sh:119,135`) lesen den Erzeuger erst in eine Variable, dann `grep -q … <<<`; als root sammelt `agent_install_bsd_test.sh` ein Teil-SKIP und endet mit 75 (wie `install_test.sh`). Gegenprobe je Muster (Erzeuger mit SIGPIPE-Stub).
-Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test agent_install_bsd_test
+Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test agent_install_bsd_test heavy_test
 Doku: keine (Tests)
 
 ### T6 — R-2423: Platzhalter-Adressen nach RFC 5737  [ ]

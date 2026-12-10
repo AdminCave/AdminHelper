@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO_ROOT=$(cd "$HERE/../.." && pwd)
 SCRIPT="$REPO_ROOT/scripts/agent-install-bsd.sh"
 
-PASS=0; FAIL=0
+PASS=0; FAIL=0; ROOT_SKIP=""
 ok()  { echo "  ok   $*"; PASS=$((PASS + 1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL + 1)); }
 
@@ -202,6 +202,8 @@ fresh nonroot; unset AH_ALLOW_NONROOT
 if [ "$(id -u)" != 0 ]; then
     run --server https://srm.example.com; rc=$?
     [ $rc -ne 0 ] && grep -q 'must run as root' "$S/out" && ok "non-root refused" || bad "exit $rc: $(tail -1 "$S/out")"
+else
+    ROOT_SKIP="the non-root refusal cannot be tested as root"
 fi
 fresh ipv6
 STUB_REPO_CONF="$AH_PKG_ETC/repos/adminhelper.conf"; export STUB_REPO_CONF
@@ -216,4 +218,5 @@ out=$(dash "$SCRIPT" -h 2>&1); rc=$?
 
 echo ""
 echo "agent_install_bsd_test: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+[ "$FAIL" -eq 0 ] || exit 1
+[ -z "$ROOT_SKIP" ] || { echo "SKIP: $ROOT_SKIP"; exit 75; }
