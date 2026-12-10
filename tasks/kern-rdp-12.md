@@ -41,6 +41,14 @@ Beweis: R-2055, Audit 2026-12-09 an main@970875b74 (Code-Lesung `frame_ws.rs:244
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T4
 
+### T5 — UI-Meldung für den End-Code `desktop`  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, tasks/kern-rdp-12.md
+Änderung: R-2054: `RdpEndCode` kennt `desktop` (aus T2); `rdp.end.desktop` DE+EN nennt, dass der Server einen zu großen
+Desktop gemeldet hat. Test: der bestehende i18n-Test (`rdp.end.`-Präfix) und ein Wörterbuch-Eintrag je Sprache.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n
+Doku: → T4
+Abhängt von: T2
+
 ### T4 — Doku und Changelog  [ ]
 Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-rdp-12.md, tasks/kern-rdp-12.md
 Änderung: Fehlerbild der neuen Meldung (FRP-Tunnel, DE+EN); Bild-WebSocket und Sitzung in der Entwickler-Doku (DE+EN);
@@ -51,3 +59,4 @@ Task-Review: am Ende
 Abhängt von: T1, T2, T3
 
 ## Entscheidungen
+- 2026-12-10 T2/T5: die eigene Meldung bei zu großem Desktop ist ein neuer End-Code `desktop` (Report::Failed); seine UI-Texte stehen in T5 (desktop-ui), weil ein Verify nur eine Komponente mit Testfilter fährt.
