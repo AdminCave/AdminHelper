@@ -53,8 +53,10 @@ Beweis: R-2020, R-2146, Audit 2026-12-09 (PKI-08, PKI-09) an main@970875b74.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
 Doku: → T6
 
-### T5 — Compose-Härtung angleichen  [ ]
+### T5 — Compose-Härtung angleichen  [x]
 Komponente: server · Dateien: docker-compose.yml, apps/server/tests/test_compose_hardening.py, tasks/kern-ca-18.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @c981cf434 2026-12-10T08:50:37+01:00
+Review: approve (.ah-out/review/kern-ca-18/T5.verdict.json)
 Änderung: R-2147: `cap_drop: [ALL]` für jeden Dienst, mit `cap_add` nur, wo ein Entrypoint den Benutzer wechselt oder
 Dateien übernimmt; das Gateway in ein eigenes Netz mit `server` statt `default`; `pg-backup` mit
 `logging: *default-logging`. `read_only` bleibt draußen (Spec, Nicht-Ziele).

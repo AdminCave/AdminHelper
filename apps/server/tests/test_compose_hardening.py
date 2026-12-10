@@ -21,6 +21,18 @@ file-capability `ping` gains nothing and falls back to ICMP datagram sockets, wh
 grants only to the groups in net.ipv4.ping_group_range; compose sets the range itself, whatever
 the engine defaults to.
 
+Every service drops all capabilities and adds back only those its entrypoint needs as root
+before it switches to its own user: CHOWN and DAC_OVERRIDE to hand its mounted paths to that
+user, SETUID and SETGID for the switch. None adds a capability outside Docker's default set,
+which leaves DAC_READ_SEARCH out on purpose (DAC_OVERRIDE walks the user's directories as well).
+The gateway's nginx master and frps keep theirs (test_gateway_container.py,
+test_compose_frps.py).
+
+The gateway sits on front, with the server, and on pki, with the ca-issuer: not on default,
+where victoria and monitoring answer without authentication.
+
+Every service caps its logs with the same json-file options (x-logging).
+
 The tunnel edge network frpedge, on which frps sits alone, runs without IP masquerading: frps
 only accepts connections, so its published ports keep working, and the packets it sends itself
 leave the host with the container's address. The other networks keep Docker's default.
@@ -82,6 +94,23 @@ def _entries(service: dict, key: str) -> dict[str, str]:
     return dict(entry.split("=", 1) if "=" in entry else (entry, "") for entry in entries)
 
 
+_SWITCH_USER = ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
+# Every service with the capabilities it adds back; a new service has to be listed here.
+_CAP_ADD = {
+    "postgres": _SWITCH_USER,
+    "db-init": [],
+    "server": _SWITCH_USER,
+    "scheduler": _SWITCH_USER,
+    "gateway": ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"],
+    "ca-issuer": _SWITCH_USER,
+    "redis": [],
+    "frps": ["DAC_OVERRIDE", "KILL", "SETGID", "SETUID"],
+    "monitoring": _SWITCH_USER,
+    "victoria": [],
+    "pg-backup": [],
+}
+
+
 def test_no_process_in_any_service_gains_privileges_on_exec():
     services = _services()
     hardened = {
@@ -114,6 +143,58 @@ def test_every_service_has_a_memory_limit_of_at_least_128m():
     assert {name: limit for name, limit in limits.items() if sizes[name] < 128 * 1024**2} == {}
 
 
+def test_every_service_drops_all_capabilities_and_adds_back_only_its_own():
+    services = _services()
+
+    assert {
+        name: s.get("cap_drop") for name, s in services.items() if s.get("cap_drop") != ["ALL"]
+    } == {}
+    assert {name: sorted(s.get("cap_add", [])) for name, s in services.items()} == _CAP_ADD
+    # Docker's default set, as moby's oci/caps/defaults.go lists it.
+    docker_defaults = {
+        "CHOWN",
+        "DAC_OVERRIDE",
+        "FSETID",
+        "FOWNER",
+        "MKNOD",
+        "NET_RAW",
+        "SETGID",
+        "SETUID",
+        "SETFCAP",
+        "SETPCAP",
+        "NET_BIND_SERVICE",
+        "SYS_CHROOT",
+        "KILL",
+        "AUDIT_WRITE",
+    }
+    outside = {n: sorted(set(s.get("cap_add", [])) - docker_defaults) for n, s in services.items()}
+    assert {n: caps for n, caps in outside.items() if caps} == {}
+
+
+def test_the_gateway_shares_no_network_with_victoria_or_monitoring():
+    compose = _compose()
+    services = compose["services"]
+    front = {name for name, s in services.items() if "front" in s.get("networks", [])}
+    gateway = set(services["gateway"]["networks"])
+
+    assert gateway == {"front", "pki"}
+    assert front == {"gateway", "server"}
+    # Not internal: the gateway publishes its ports.
+    assert (compose["networks"]["front"] or {}).get("internal", False) is False
+    for name in ("victoria", "monitoring"):
+        assert gateway.isdisjoint(services[name].get("networks", ["default"])), name
+
+
+def test_every_service_caps_its_logs():
+    compose = _compose()
+    capped = compose["x-logging"]
+
+    assert capped["options"].get("max-size")
+    assert {
+        n: s.get("logging") for n, s in compose["services"].items() if s.get("logging") != capped
+    } == {}
+
+
 def test_the_monitoring_app_user_may_open_icmp_datagram_sockets():
     sysctls = _services()["monitoring"].get("sysctls", {})
     assert sysctls.get("net.ipv4.ping_group_range") == "0 2147483647"
@@ -139,7 +220,7 @@ def test_the_other_networks_keep_ip_masquerading():
     networks = _compose()["networks"]
     options = {
         name: (networks[name] or {}).get("driver_opts") or {}
-        for name in ("default", "pki", "redis")
+        for name in ("default", "front", "pki", "redis")
     }
     assert {name: opts[_MASQUERADE] for name, opts in options.items() if _MASQUERADE in opts} == {}
 
@@ -155,7 +236,7 @@ def test_redis_sits_on_an_internal_network_of_its_own_with_server_and_scheduler(
     assert (compose["networks"]["redis"] or {}).get("internal") is True
     assert members == {
         "redis": ["redis"],
-        "server": ["default", "redis"],
+        "server": ["default", "redis", "front"],
         "scheduler": ["default", "redis"],
     }
 
