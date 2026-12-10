@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-ca-1 — Testcode-Audit CA-Issuer — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-ca-1 · Review: am Ende
+Status: erledigt · Branch: feature/klein-tests-ca-1 · Review: am Ende
 Spec: docs/features/klein-tests-ca-1.md (Roadmap R-2256, R-2257, R-2319, R-2320, R-2321, R-2322, R-2323, R-2399)
 Heavy: none — nur pytest-Testcode unter apps/ca-issuer/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
