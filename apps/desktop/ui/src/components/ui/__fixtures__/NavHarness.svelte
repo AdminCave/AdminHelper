@@ -11,12 +11,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Props {
     items: MenuItem[];
+    align?: 'start' | 'end';
   }
 
-  let { items }: Props = $props();
+  let { items, align = 'end' }: Props = $props();
 </script>
 
-<Menu {items} align="end">
+<Menu {items} {align}>
   {#snippet trigger(p)}
     <button type="button" {...p}>Mehr</button>
   {/snippet}

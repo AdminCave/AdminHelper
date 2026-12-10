@@ -55,8 +55,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-16 · Dedup-Key: ref:desktop-ui:vite.config
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Build-Konfiguration; Eintrag in T10)
 
-### T6 — R-2205 — Zugängliche Namen und Randkollision: Sprachauswahl, Tabs, Menu  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/settings/GeneralSection.svelte, apps/desktop/ui/src/components/ui/Tabs.svelte, apps/desktop/ui/src/components/ui/Menu.svelte, apps/desktop/ui/src/components/ui/nav.test.ts, apps/desktop/ui/src/components/ui/Tabs.test.ts
+### T6 — R-2205 — Zugängliche Namen und Randkollision: Sprachauswahl, Tabs, Menu  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/settings/GeneralSection.svelte, apps/desktop/ui/src/components/ui/Tabs.svelte, apps/desktop/ui/src/components/ui/Menu.svelte, apps/desktop/ui/src/components/ui/nav.test.ts, apps/desktop/ui/src/components/ui/Tabs.test.ts, apps/desktop/ui/src/components/settings/GeneralSection.test.ts, apps/desktop/ui/src/components/ui/__fixtures__/NavHarness.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @38fbe4d78 2026-12-10T11:50:41+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T6.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-20 · Dedup-Key: ref:desktop-ui:generalsection.svelte:audit-2026-12-09-uic-20
 Änderung: Die Sprachauswahl trägt einen Namen (`getByRole('combobox', { name })` findet sie); `Tabs` bekommt optionale Panel-IDs (`aria-controls`), ohne sie bleibt das Verhalten; `Menu` misst beim Öffnen und kippt nach oben bzw. rechtsbündig, wenn es den Fensterrand überschritte. jsdom hat keine Maße: der Menu-Test stubbt `getBoundingClientRect`/`innerWidth`. Gegenprobe je Zweig.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/nav.test.ts src/components/ui/Tabs.test.ts src/components/settings

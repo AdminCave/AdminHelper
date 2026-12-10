@@ -179,6 +179,47 @@ describe('Menu', () => {
   });
 });
 
+describe('Menu at the window edge (R-2205)', () => {
+  // jsdom does no layout: the open menu reports the box the test hands it.
+  function measured(box: Partial<DOMRect>) {
+    return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const inner = this.getAttribute('role') === 'menu' ? box : {};
+      return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, ...inner } as DOMRect;
+    });
+  }
+
+  async function open(align: 'start' | 'end') {
+    const utils = render(NavHarness, { items: [{ label: 'Löschen' }], align });
+    await fireEvent.click(utils.getByRole('button', { name: 'Mehr' }));
+    await tick();
+    return utils.getByRole('menu');
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('opens upwards when it would pass the bottom edge', async () => {
+    measured({ bottom: window.innerHeight + 40 });
+    expect((await open('end')).className).toContain('up');
+  });
+
+  it('stays below when it fits', async () => {
+    measured({ bottom: window.innerHeight - 40 });
+    expect((await open('end')).className).not.toContain('up');
+  });
+
+  it('right-aligns a start-aligned menu that would pass the right edge', async () => {
+    measured({ right: window.innerWidth + 40 });
+    expect((await open('start')).className).toContain('end');
+  });
+
+  it('left-aligns an end-aligned menu that would pass the left edge', async () => {
+    measured({ left: -40 });
+    expect((await open('end')).className).not.toContain('end');
+  });
+});
+
 describe('Tooltip', () => {
   it('describes its trigger and shows on focus and hover; Escape hides it', async () => {
     const { getByRole } = render(NavHarness, { items: [] });
