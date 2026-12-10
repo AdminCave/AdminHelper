@@ -1,5 +1,5 @@
 # Agent: Identität, Paket-Upgrade, Dienst, Health-Gate — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-36 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-36 · Review: pro Task
 Spec: docs/features/kern-agent-36.md (Roadmap R-1960, R-2149, R-2021, R-2023, R-2155, R-2022, R-2026, R-2027, R-2151)
 Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dienst); Sammellauf mit upgrade_path; Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -86,6 +86,12 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/agent-deployment.html DE+EN · docs/developer/agent.html DE+EN · changelog.d/kern-agent-36.md
 Task-Review: am Ende
+
+### T10 — Fehlendes Pflicht-Flag zeigt wieder die Usage (Abschlussprüfung, R-2151)  [ ]
+Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/main.go, apps/agent/cmd/adminhelper-agent/main_test.go
+Änderung: cobra prüft Pflicht-Flags und Flag-Gruppen erst nach PersistentPreRun; der Hook setzt `SilenceUsage` daher nur, wenn `ValidateRequiredFlags` und `ValidateFlagGroups` nil liefern. Test: `provision` ohne Pflicht-Flags, ohne Token-Flag und mit beiden Token-Flags zeigt die Usage.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
+Doku: keine (stellt das in T9 dokumentierte Verhalten her)
 
 ## Entscheidungen
 - R-2150, R-2152, R-2153 fahren in kern-agent-37 (überlappen feature/kern-agent-38: execx.go, systemd-Units, service_linux_test.go); R-2154 dort nach Kevins Antwort (Release-Schlüssel).
