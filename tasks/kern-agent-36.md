@@ -1,5 +1,5 @@
 # Agent: Identität, Paket-Upgrade, Dienst, Health-Gate — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-36 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-36 · Review: pro Task
 Spec: docs/features/kern-agent-36.md (Roadmap R-1960, R-2149, R-2021, R-2023, R-2155, R-2022, R-2026, R-2027, R-2151)
 Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dienst); Sammellauf mit upgrade_path; Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -78,8 +78,10 @@ Beweis: Audit 2026-12-09 AGT-11, main@970875b74 apps/agent/cmd/adminhelper-agent
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T9
 
-### T9 — Doku und CHANGELOG  [ ]
+### T9 — Doku und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-36.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @6355276c9 2026-12-10T17:49:05+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: `agent-deployment.html` DE+EN: `service uninstall` unter Linux (Timer und frpc aus, Units bleiben beim Paket, Fehler statt Erfolgsmeldung) und FreeBSD (frpc aus); den Satz zum Paket-Upgrade erst mit R-2021 (nach kern-agent-37 verschoben). `developer/agent.html` DE+EN: Zeilen `service.Install()` (FreeBSD: atomarer Tausch des Binarys) und `service.Uninstall()` (Linux: Timer, Service, frpc per `disable --now`, Units bleiben, Fehler statt Erfolgszeile; FreeBSD: zusätzlich `adminhelper_frpc faststop`/`disable`); Health-Gate (R-2022), falls dort beschrieben. `changelog.d/kern-agent-36.md` (umlautfrei) mit `### Fixed` für R-1960, R-2149, R-2022, R-2023, R-2155, R-2151.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/agent-deployment.html DE+EN · docs/developer/agent.html DE+EN · changelog.d/kern-agent-36.md
