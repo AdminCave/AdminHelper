@@ -10,8 +10,10 @@ Heavy: linux-full — integration_stack_test.sh und sse_push_e2e.sh brauchen Doc
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2375: Valid-Until nach Dauer prüfen  [ ]
+### T1 — R-2375: Valid-Until nach Dauer prüfen  [x]
 Komponente: scripts · Dateien: scripts/tests/repo_build_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @87357d2e3 2026-12-10T17:18:49+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-14 · Dedup-Key: ref:scripts-tests:repo_build_test.sh:testaudit-2026-12-09-tsh-14
 Semantik: apps/agent/build-repo.sh setzt `Valid-Until` auf +180 Tage (Kommentar dort); keine Stelle in docs/ nennt die Dauer
 Änderung: Abstand `Valid-Until` minus `Date` (beide aus dem Release, `LC_ALL=C date -d`) in Tagen berechnen und auf 179..181 prüfen. Gegenprobe: 18 statt 180 Tage im Bauskript → rot; `repo_build_test.sh` läuft nicht in der hermetischen Liste, die Session fährt es von Hand (Beleg im Ledger), Heavy: Sammellauf.

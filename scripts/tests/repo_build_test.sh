@@ -125,6 +125,13 @@ verify_for_keytype() {
     # Valid-Until bounds a freeze/replay attack on the certless repo plane (3.10); assert
     # it exists AND is in apt's RFC 2822 English form (LC_ALL=C), not a localized date.
     grep -qE '^Valid-Until: (Mon|Tue|Wed|Thu|Fri|Sat|Sun), ' "${APT}/dists/stable/Release" || fail "[$label] Release Valid-Until fehlt/localized"
+    # The window is the freeze bound: a shortened or lengthened one (build-repo.sh: +180 days)
+    # must turn this red, not just a missing field. Slack of one day for a build across midnight.
+    rel_date=$(sed -n 's/^Date: //p' "${APT}/dists/stable/Release")
+    rel_until=$(sed -n 's/^Valid-Until: //p' "${APT}/dists/stable/Release")
+    window_days=$(( ( $(LC_ALL=C date -u -d "$rel_until" +%s) - $(LC_ALL=C date -u -d "$rel_date" +%s) ) / 86400 ))
+    { [ "$window_days" -ge 179 ] && [ "$window_days" -le 181 ]; } \
+        || fail "[$label] Release Valid-Until liegt ${window_days} Tage nach Date (erwartet 180)"
     gpg --verify "${APT}/dists/stable/InRelease" >/dev/null 2>&1 \
         || fail "[$label] InRelease-Signatur ungültig"
     gpg --verify "${APT}/dists/stable/Release.gpg" "${APT}/dists/stable/Release" >/dev/null 2>&1 \
