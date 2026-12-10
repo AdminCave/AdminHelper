@@ -1,0 +1,48 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-notify-7 — Benachrichtigungen: Eingabegrenzen, Regelauswahl, Ziel-URLs verschlüsselt — Task-Ledger
+Status: geplant · Branch: feature/kern-notify-7 · Review: pro Task
+Spec: docs/features/kern-notify-7.md (Roadmap R-1946, R-1950, R-1995)
+Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Kontaktfelder der eigenen Einstellungen begrenzen  [ ]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, tasks/kern-notify-7.md
+Änderung: R-1946: `email` höchstens 254 Zeichen, `telegram_chat_id` als Chat-ID (`-?[0-9]{1,20}`); `_EMAIL_PATTERN`
+ohne überlappende Wiederholung, überall `re.fullmatch`. Neue Testdatei (SPDX-Header): zu lange und ungültige Werte
+422, gültige gespeichert, ein Muster-Lauf über 254 Zeichen bleibt unter einer festen Zeit.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notification_settings.py tests/test_openapi_snapshot.py
+Doku: → T4
+
+### T2 — Regelzahl begrenzen, Regeln per SQL auswählen  [ ]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/app/modules/notifications/service.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/test_notifications.py, apps/server/tests/openapi.snapshot.json, tasks/kern-notify-7.md
+Änderung: R-1950: `subscriptions` höchstens `SUBSCRIPTIONS_MAX` (50), `categories` je Regel höchstens 32 mit
+Länge je Eintrag; `resolve_recipients` filtert die Regeln per SQL nach Schwere und lädt ihre Nutzer in einer
+Abfrage. Tests: 51 Regeln 422; Empfänger unverändert für die bestehenden Fälle; Regeln unter der Schwere werden
+nicht geladen (Abfragezahl begrenzt).
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notifications.py tests/test_openapi_snapshot.py
+Doku: → T4
+Abhängt von: T1
+
+### T3 — ntfy-/Webhook-Ziele und Outbox-Adressen versiegeln  [?] (Datenmigration: URLs mit SECRET_KEY versiegeln, ein Schlüsselwechsel löscht die Ziele der Nutzer — so umsetzen?)
+Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/alembic/versions/c4e6a8b0d2f4_notification_targets_sealed.py, apps/server/tests/test_notification_targets_sealed.py, apps/server/tests/test_notification_settings.py, tasks/kern-notify-7.md
+Änderung: R-1995: Spalten `ntfy_url_enc`, `webhook_url_enc`, `notification_outbox.address_enc` (`LargeBinary`,
+`secretbox.seal`, Zweck = Spaltenname) statt Klartext; die Modelle behalten `ntfy_url`, `webhook_url`, `address` als
+Eigenschaften. Migration (SPDX-Header) versiegelt Bestand, Downgrade entsiegelt. Tests (neue Datei, SPDX): Rohwert
+in der DB ist kein Klartext, Werte öffnen sich, fremder `SECRET_KEY` → None/Eintrag verworfen, Migration hin und
+zurück mit Alt-Zeilen.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_targets_sealed.py tests/test_notification_settings.py tests/test_notification_channels.py tests/test_migrations_smoke.py
+Doku: → T4
+
+### T4 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/server.html, docs/en/developer/server.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-notify-7.md, tasks/kern-notify-7.md
+Änderung: Grenzen der Regeln (50 je Person), `SECRET_KEY` schließt die gespeicherten ntfy-/Webhook-Ziele auf,
+Tabellen der Entwicklerdoku; Changelog-Fragment umlautfrei, ohne Angriffspfad.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/installation.html, docs/admin/monitoring.html, docs/developer/server.html DE+EN · changelog.d/kern-notify-7.md
+Task-Review: am Ende
+
+## Entscheidungen
