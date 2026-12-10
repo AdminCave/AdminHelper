@@ -405,20 +405,22 @@ mod tests {
         ] {
             assert!(!out.contains(&leak), "{leak} leaked: {out}");
         }
+        // The report keeps the separators of the platform: `~\.local\…` under Windows.
+        let native = |p: &str| p.replace('/', std::path::MAIN_SEPARATOR_STR);
         for kept in [
-            "log file: ~/.local/share/adminhelper/logs/adminhelper.log",
-            "no frpc config left behind in ~/.local/share/adminhelper/logs",
-            "TERMSRV/<host>",
-            "lookup <host>: no such host",
-            "[client/service.go:295]",
-            "19:45:57.123",
-            "connect to <ipv4>:3389 failed",
-            "ERRCONNECT_CONNECT_FAILED [0x00020006]",
-            "[adminhelper::rdp] trying [<ipv6>]:3389 and <ipv6>, then <ipv6>.",
-            "version : 0.48.3",
-            "connect to <ipv6>: Connection refused",
+            native("log file: ~/.local/share/adminhelper/logs/adminhelper.log"),
+            native("no frpc config left behind in ~/.local/share/adminhelper/logs"),
+            "TERMSRV/<host>".to_string(),
+            "lookup <host>: no such host".to_string(),
+            "[client/service.go:295]".to_string(),
+            "19:45:57.123".to_string(),
+            "connect to <ipv4>:3389 failed".to_string(),
+            "ERRCONNECT_CONNECT_FAILED [0x00020006]".to_string(),
+            "[adminhelper::rdp] trying [<ipv6>]:3389 and <ipv6>, then <ipv6>.".to_string(),
+            "version : 0.48.3".to_string(),
+            "connect to <ipv6>: Connection refused".to_string(),
         ] {
-            assert!(out.contains(kept), "{kept} missing: {out}");
+            assert!(out.contains(&kept), "{kept} missing: {out}");
         }
         // Only the home directory itself, not a sibling that starts with its name.
         assert_eq!(
