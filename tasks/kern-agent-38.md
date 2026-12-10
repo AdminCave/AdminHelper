@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-agent-38/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestPackagedFrpcUnit ./internal/service/
 Doku: → T12
 
-### T2 — adminhelper-agent.service: Sandbox-Grundsatz (R-2025)  [ ]
+### T2 — adminhelper-agent.service: Sandbox-Grundsatz (R-2025)  [x]
 Komponente: agent · Dateien: apps/agent/systemd/adminhelper-agent.service, apps/agent/internal/service/service_linux_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @4d4b268b2 2026-12-10T13:41:04+01:00
+Review: approve (.ah-out/review/kern-agent-38/T2.verdict.json)
 Änderung: Die Agent-Unit bekommt `ProtectKernelModules`, `ProtectKernelTunables`, `ProtectClock`, `RestrictSUIDSGID`, `LockPersonality` und `RestrictNamespaces`, aber nichts, was Collector-Werkzeuge (docker, smartctl, pvesh, dnf) oder das Schreiben von /etc/frp und das Selbst-Update brechen würde. Ein Test hält die Direktiven fest.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestPackagedUnit ./internal/service/
 Doku: → T12
@@ -88,3 +90,4 @@ Doku: changelog.d/kern-agent-38.md · docs/ DE+EN
 Task-Review: am Ende
 
 ## Entscheidungen
+- T2: ProtectClock aus dem Audit-Vorschlag bleibt draußen: es impliziert DeviceAllow=char-rtc r, und ein explizites DeviceAllow schließt unter DevicePolicy=auto alle übrigen Geräte (smartctl, ipmitool, RAID-Werkzeuge; systemd.exec(5), systemd.resource-control(5) lokal gelesen, systemd 257).

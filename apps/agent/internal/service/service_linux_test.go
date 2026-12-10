@@ -108,6 +108,31 @@ func TestPackagedUnitKeepsTheResourceCaps(t *testing.T) {
 	}
 }
 
+// R-2025: the agent runs as root and starts host tools, so its unit takes away what none of them needs
+// (module loading, kernel tunables, new namespaces, set-id files). ProtectClock stays out: it implies
+// DeviceAllow=char-rtc r, and an explicit DeviceAllow closes every other device to smartctl and
+// ipmitool under DevicePolicy=auto.
+func TestPackagedUnitKeepsTheSandbox(t *testing.T) {
+	packaged, err := os.ReadFile(filepath.Join("..", "..", "systemd", "adminhelper-agent.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	section := serviceSection(t, string(packaged))
+	for _, d := range []string{"ProtectKernelModules=true", "ProtectKernelTunables=true", "RestrictSUIDSGID=true",
+		"LockPersonality=true", "RestrictNamespaces=true"} {
+		if !slices.Contains(section, d) {
+			t.Errorf("packaged unit lacks %s", d)
+		}
+	}
+	for _, line := range section {
+		for _, key := range []string{"ProtectClock=", "DeviceAllow=", "DevicePolicy=", "PrivateDevices="} {
+			if strings.HasPrefix(line, key) {
+				t.Errorf("packaged unit has %s: it would close the devices smartctl and ipmitool read", line)
+			}
+		}
+	}
+}
+
 // R-2025: frpc runs a server-driven config, so the unit drops every capability and holds frpc to the
 // syscalls of a common service; the mount-based protections stay put only without CAP_SYS_ADMIN.
 func TestPackagedFrpcUnitKeepsTheSandbox(t *testing.T) {
