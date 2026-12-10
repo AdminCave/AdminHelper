@@ -10,33 +10,33 @@ DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku i
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
 ### T1 — Eingebettetes RDP nur durch einen laufenden Visitor  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
 Änderung: R-2053: `prepare` lehnt eine STCP-Zuordnung ohne Visitor des laufenden frpc (`via_tunnel`, Typ `stcp`,
 `!via_visitor`) mit einer Meldung ab, die den Tunnel nennt und sagt, dass er erst laufen muss; kein Passwort wird
 geladen. Der Test `session_info_shows_the_tunnel_prepare_resolved` bekommt eine Visitor-Bindung, ein neuer Test
 zeigt die Ablehnung mit leeren `bindings` (vor dem Fix rot).
 Beweis: R-2053, Audit 2026-12-09 an main@970875b74 (Code-Lesung, Test `mod.rs:968-993` pinnt die Kombination).
-Verify: bash scripts/dev/verify.sh desktop --strict -- rdp_embedded::tests
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::tests
 Doku: → T4
 
 ### T2 — Obergrenze für die vom Server gemeldete Desktopgröße  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, tasks/kern-rdp-12.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, tasks/kern-rdp-12.md
 Änderung: R-2054: Eine Desktopgröße über `SCREENS * 8192 * 8192` Pixeln beendet die Sitzung mit eigener Meldung,
 bevor `Framebuffer` Puffer oder Vollbild dafür anlegt. Test: eine zu große Aktualisierung legt keinen Puffer an und
 beendet die Sitzung; 2 x 8192 x 8192 bleibt erlaubt.
 Beweis: R-2054, Audit 2026-12-09 an main@970875b74 (Code-Lesung `frame_ws.rs:668-671`).
-Verify: bash scripts/dev/verify.sh desktop --strict -- rdp_embedded::
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T4
 
 ### T3 — Bild-WebSocket: Ursprung prüfen, überzählige Verbindungen schließen  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
 Änderung: R-2055: Der Handshake nimmt nur den `Origin` der eigenen Webviews an (aus der Tauri-Doku belegt, bevorzugt
 zur Laufzeit aus der Webview-URL abgeleitet), sonst 403; ohne `Origin` ebenso. Über `MAX_PENDING_LOGINS` schließt
 der Server eine neue Verbindung sofort, statt das Annehmen anzuhalten. Tests: fremder und fehlender Ursprung
 scheitern im Handshake, der eigene meldet sich an; eine neunte stille Verbindung endet sofort, die Anmeldung des
 Webviews läuft weiter.
 Beweis: R-2055, Audit 2026-12-09 an main@970875b74 (Code-Lesung `frame_ws.rs:244`, `:305-313`).
-Verify: bash scripts/dev/verify.sh desktop --strict -- rdp_embedded::
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T4
 
 ### T4 — Doku und Changelog  [ ]
