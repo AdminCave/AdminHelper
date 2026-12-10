@@ -420,6 +420,37 @@ describe('ServerObjectsPage', () => {
     expect(kinds()).toEqual(['memory', 'cpu', 'service', 'mount', 'reboot', 'sensor']);
   });
 
+  it('keeps the list, the open groups and the selection through a poll that brings equal objects (R-2084)', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    const group = (kind: string) =>
+      container.querySelector<HTMLDetailsElement>(`details.group[data-kind="${kind}"]`);
+    group('mount')!.open = true;
+    await fireEvent(group('mount')!, new Event('toggle'));
+    await fireEvent.click(
+      container.querySelector('.list-box .row[data-key="mount:/srv"]') as HTMLElement,
+    );
+    const kinds = () =>
+      [...container.querySelectorAll<HTMLElement>('details.group')].map((g) => g.dataset.kind);
+    const before = kinds();
+    const rows = container.querySelectorAll('.list-box .row').length;
+    expect(rows).toBeGreaterThan(0);
+
+    // Every poll hands over new objects: the same content in new copies.
+    for (let poll = 0; poll < 3; poll++) {
+      loaded(OBJECTS.map((o) => ({ ...o, metrics: [...o.metrics] })));
+      await tick();
+    }
+
+    expect(kinds()).toEqual(before);
+    expect(group('mount')?.open).toBe(true);
+    expect(group('cpu')?.open).toBe(false);
+    expect(container.querySelectorAll('.list-box .row')).toHaveLength(rows);
+    const row = container.querySelector('.list-box .row[data-key="mount:/srv"]');
+    expect(row?.classList.contains('selected')).toBe(true);
+    expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0);
+  });
+
   it('opens and closes every group with one switch', async () => {
     loaded(OBJECTS);
     const { container } = render(ServerObjectsPage, { now: NOW });

@@ -58,8 +58,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.server.test.ts src/lib/stores/connections.test.ts src/pages/Connections.test.ts
 Doku: keine (Eintrag in T8)
 
-### T7 — R-2084 — Test: Poll erzeugt keine neuen Objekte; Tests für drei Komponenten ohne Datei  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+### T7 — R-2084 — Test: Poll erzeugt keine neuen Objekte; Tests für drei Komponenten ohne Datei  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/MonSummaryCards.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonServerListItem.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @d777ac645 2026-12-10T15:29:22+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T7.verdict.json)
 Änderung: Test der Fehlerklasse: ein zweiter Poll mit gleichen Objekten ändert Liste, Auswahl und geöffnete Gruppen nicht; dazu je ein Testfile für drei der Komponenten ohne Test (Auswahl beim Bauen, die mit dem größten Verhaltensanteil). Gegenprobe je Test.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
 Doku: keine (Eintrag in T8)
