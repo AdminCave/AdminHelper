@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-web-3 — Testcode-Audit Web, Teil 3 — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-web-3 · Review: pro Task
+Status: erledigt · Branch: feature/klein-tests-web-3 · Review: pro Task
 Spec: docs/features/klein-tests-web-3.md (Roadmap R-2255, R-2314, R-2315, R-2316, R-2317, R-2318, R-2400)
 Heavy: none — nur Web-Testcode, hermetisch (Playwright-Mock-Specs lokal, kein Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
