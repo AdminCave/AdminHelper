@@ -281,6 +281,11 @@ var urbackupEndpoint = resolve
 // maxUrBackupAnswer bounds an answer of UrBackup's web API.
 const maxUrBackupAnswer = 4 << 20
 
+// maxUrBackupRounds bounds the PBKDF2 rounds a salt answer may ask for: UrBackup sets 10000 for every
+// web user (urbackupserver/dllmain.cpp, serverinterface/settings.cpp), and an answer that asks for
+// more than ten times that would make the agent hash for seconds on every run (R-2162).
+const maxUrBackupRounds = 100_000
+
 // urbackupStatus counts the clients of the UrBackup server of this host through its web API on
 // its own port, as its web interface does: all, those whose last file or image backup failed (a kind
 // of backup that is turned off or not supported is no failure), those not seen for 24 hours, and the
@@ -419,7 +424,7 @@ func (ub *urbackupClient) login(ctx context.Context, user, password string) (str
 	if err := ub.call(ctx, "salt", url.Values{"username": {user}}, &salt); err != nil {
 		return "", err
 	}
-	if salt.Session == "" || salt.Salt == "" || salt.Rnd == "" || salt.Rounds < 0 || salt.Rounds > 10_000_000 {
+	if salt.Session == "" || salt.Salt == "" || salt.Rnd == "" || salt.Rounds < 0 || salt.Rounds > maxUrBackupRounds {
 		return "", fmt.Errorf("%w: UrBackup knows no such web user", ErrDenied)
 	}
 	hash, err := urbackupHash(salt.Salt, salt.Rnd, password, salt.Rounds)

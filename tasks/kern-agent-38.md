@@ -92,8 +92,10 @@ Beweis: Audit 2026-12-09 AGP-08/AGP-09, main@970875b74 winviews_windows.go:109 u
 Verify: bash scripts/dev/verify.sh agent --strict -- -run WinUpdates|Repadmin ./internal/probe/
 Doku: keine (Werte der Sicht unverändert)
 
-### T11 — UrBackup: Rundenzahl begrenzen (R-2162)  [ ]
+### T11 — UrBackup: Rundenzahl begrenzen (R-2162)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/app_backup.go, apps/agent/internal/probe/app_backup_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @98cffff4c 2026-12-10T14:48:29+01:00
+Review: approve (.ah-out/review/kern-agent-38/T11.verdict.json)
 Änderung: Die Obergrenze der PBKDF2-Runden sinkt auf eine Größenordnung über UrBackups Vorgabe; darüber `ErrDenied`. Test knapp über der Grenze.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run UrBackup|Urbackup ./internal/probe/
 Doku: keine (interne Grenze)

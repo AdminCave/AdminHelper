@@ -265,6 +265,33 @@ func TestUrBackupStatusIsDeniedWithoutAUserItTakes(t *testing.T) {
 	}
 }
 
+// TestUrBackupStatusRefusesRoundsPastTheLimit: a salt answer that asks for more PBKDF2 rounds than
+// maxUrBackupRounds is denied before the agent hashes; at the limit it logs in (R-2162).
+func TestUrBackupStatusRefusesRoundsPastTheLimit(t *testing.T) {
+	for rounds, logsIn := range map[int]bool{maxUrBackupRounds: true, maxUrBackupRounds + 1: false} {
+		ub, port := serveUrBackup(t, map[string]func(map[string][]string) string{
+			"login": func(map[string][]string) string { return `{"success":false}` },
+			"salt": func(map[string][]string) string {
+				return fmt.Sprintf(`{"ses":"S","salt":"s","rnd":"r","pbkdf2_rounds":%d}`, rounds)
+			},
+			"status": func(map[string][]string) string { return urbackupStatusAnswer },
+		})
+		_, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor:x"})
+		if !errors.Is(err, ErrDenied) {
+			t.Errorf("%d rounds = %v, want denied", rounds, err)
+		}
+		logins := 0
+		for _, a := range ub.asked() {
+			if strings.HasPrefix(a, "GET /x?a=login&") {
+				logins++
+			}
+		}
+		if (logins == 1) != logsIn {
+			t.Errorf("%d rounds: %d logins with a hash, want the login %v", rounds, logins, logsIn)
+		}
+	}
+}
+
 func TestUrBackupStatusRefusesAnotherAnswer(t *testing.T) {
 	for name, status := range map[string]string{
 		"no status": `{"error":1}`,
