@@ -411,6 +411,14 @@ def read_identity(cert: x509.Certificate) -> tuple[str | None, str | None]:
     return _first(NameOID.COMMON_NAME), _first(NameOID.ORGANIZATIONAL_UNIT_NAME)
 
 
+def check_csr_key(csr: x509.CertificateSigningRequest) -> None:
+    """Raise ValueError unless the CSR carries an ECDSA key on CURVE: every client of
+    the issuer (agent, desktop) generates one, and no other key type is signed (D10)."""
+    key = csr.public_key()
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, CURVE):
+        raise ValueError("CSR key must be ECDSA P-256")
+
+
 def sign_leaf(
     csr: x509.CertificateSigningRequest,
     issuer_cert: x509.Certificate,
@@ -427,6 +435,7 @@ def sign_leaf(
     intermediate that is expired or not yet valid raises IssuerNotValid."""
     if not csr.is_signature_valid:
         raise ValueError("CSR-Signatur ist ungültig")
+    check_csr_key(csr)
 
     ekus = []
     if spec.server_auth:

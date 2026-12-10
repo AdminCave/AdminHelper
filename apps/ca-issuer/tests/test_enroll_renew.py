@@ -121,6 +121,25 @@ def test_enroll_rejects_csr_with_invalid_signature(client):
     assert ok.status_code == 200, ok.text
 
 
+def test_enroll_rejects_a_csr_key_other_than_p256_before_the_token(client):
+    client.app.state.token_store.mint("t3", EnrollmentGrant(subject_id="a", scope="access"))
+    key = ec.generate_private_key(ec.SECP384R1())
+    csr = (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "a")]))
+        .sign(key, hashes.SHA256())
+        .public_bytes(serialization.Encoding.PEM)
+        .decode()
+    )
+    r = client.post("/enroll", json={"token": "t3", "csr": csr})
+    assert 400 <= r.status_code < 500, r.text
+    assert "P-256" in r.text
+
+    # The key type is checked before the token is consumed, like the signature.
+    ok = client.post("/enroll", json={"token": "t3", "csr": _csr_pem("a")})
+    assert ok.status_code == 200, ok.text
+
+
 def test_enroll_token_is_one_time(client):
     client.app.state.token_store.mint("once", EnrollmentGrant(subject_id="a", scope="access"))
     assert client.post("/enroll", json={"token": "once", "csr": _csr_pem("a")}).status_code == 200

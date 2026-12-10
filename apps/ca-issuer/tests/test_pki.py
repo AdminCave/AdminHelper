@@ -130,6 +130,30 @@ def test_leaf_rejects_tampered_csr():
         pki.sign_leaf(tampered, inter_cert, inter_key, pki.LeafSpec(lifetime_days=30))
 
 
+def _foreign_key(kind: str):
+    from cryptography.hazmat.primitives.asymmetric import ed25519, rsa
+
+    if kind == "rsa":
+        return rsa.generate_private_key(public_exponent=65537, key_size=2048), hashes.SHA256()
+    if kind == "p384":
+        return ec.generate_private_key(ec.SECP384R1()), hashes.SHA256()
+    return ed25519.Ed25519PrivateKey.generate(), None
+
+
+@pytest.mark.parametrize("kind", ["rsa", "p384", "ed25519"])
+def test_leaf_rejects_a_csr_key_other_than_p256(kind):
+    root_cert, root_key = pki.build_root_ca()
+    inter_cert, inter_key = pki.build_intermediate_ca("access", root_cert, root_key)
+    key, algorithm = _foreign_key(kind)
+    csr = (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "x")]))
+        .sign(key, algorithm)
+    )
+    with pytest.raises(ValueError, match="P-256"):
+        pki.sign_leaf(csr, inter_cert, inter_key, pki.LeafSpec(lifetime_days=30, client_auth=True))
+
+
 def test_leaf_requires_an_eku():
     root_cert, root_key = pki.build_root_ca()
     inter_cert, inter_key = pki.build_intermediate_ca("access", root_cert, root_key)

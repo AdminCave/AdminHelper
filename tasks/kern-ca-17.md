@@ -9,8 +9,10 @@ Heavy: linux-full — apps/ca-issuer (Enrollment und Erneuerung im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — CSR nur mit ECDSA P-256  [ ]
-Komponente: ca-issuer · Dateien: apps/ca-issuer/app/pki.py, apps/ca-issuer/tests/test_pki.py, apps/ca-issuer/tests/test_enroll_renew.py, tasks/kern-ca-17.md
+### T1 — CSR nur mit ECDSA P-256  [x]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/app/pki.py, apps/ca-issuer/tests/test_pki.py, apps/ca-issuer/tests/test_enroll_renew.py, tasks/kern-ca-17.md, apps/ca-issuer/app/issuer.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @0f26dd9a9 2026-12-10T06:12:49+01:00
+Review: approve (.ah-out/review/kern-ca-17/T1.verdict.json)
 Änderung: R-2016: `sign_leaf` nimmt nur einen `ec.EllipticCurvePublicKey` auf `pki.CURVE` an, sonst `ValueError`
 (die Aufrufer in `issuer.py` machen daraus 400). Tests: RSA- und P-384-CSR abgelehnt, P-256 signiert, über die API 400.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_pki.py tests/test_enroll_renew.py
