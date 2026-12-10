@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-1 — Testcode-Audit Desktop-UI, Teil 1 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-desktopui-1 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-desktopui-1 · Review: pro Task
 Spec: docs/features/klein-tests-desktopui-1.md (Roadmap R-2267, R-2269, R-2351, R-2352)
 Heavy: none — nur UI-Testcode unter apps/desktop/ui, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
