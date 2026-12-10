@@ -11,6 +11,7 @@ import { writable, derived, get } from 'svelte/store';
 import { currentSession } from './session';
 import { reportError, showStatus } from './statusBar';
 import { monitoringApi } from '$lib/api/monitoring';
+import { asList } from '$lib/api/request';
 import {
   filterChecks,
   worstStatus,
@@ -239,7 +240,7 @@ export async function loadServers(): Promise<void> {
     const servers = await monitoringApi.fetchServers(session);
     _state.update((s) => ({
       ...s,
-      servers: Array.isArray(servers) ? servers : [],
+      servers: asList(servers),
       serversLoaded: true,
     }));
   } catch (err) {
@@ -254,7 +255,7 @@ export async function loadMaintenanceWindows(): Promise<void> {
   if (!session) return;
   try {
     const windows = await monitoringApi.fetchMaintenance(session);
-    _state.update((s) => ({ ...s, maintenance: Array.isArray(windows) ? windows : [] }));
+    _state.update((s) => ({ ...s, maintenance: asList(windows) }));
   } catch {
     // Badge-only data: a failed fetch silently keeps the previous list.
   }
@@ -597,7 +598,7 @@ export async function loadTemplates(): Promise<void> {
   if (!session) return;
   try {
     const templates = await monitoringApi.fetchTemplates(session);
-    _state.update((s) => ({ ...s, templates: Array.isArray(templates) ? templates : [] }));
+    _state.update((s) => ({ ...s, templates: asList(templates) }));
   } catch (err) {
     _state.update((s) => ({ ...s, templates: [] }));
     const msg = errMsg(err);

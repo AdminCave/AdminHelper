@@ -44,7 +44,17 @@ export function apiRequest<T>(
   const timeout = new Promise<never>((_, reject) => {
     // English like the Rust side's own messages, which reach the user through the same
     // errMsg(err) path.
-    timer = setTimeout(() => reject(new Error('Request timed out')), REQUEST_TIMEOUT_MS);
+    // A write that timed out may still have gone through on the server: say so, so the
+    // caller's user reloads instead of repeating it. The late answer is dropped by the race.
+    const message =
+      method === 'GET' ? 'Request timed out' : 'Request timed out; the result is unknown, reload';
+    timer = setTimeout(() => reject(new Error(message)), REQUEST_TIMEOUT_MS);
   });
   return Promise.race([proxy, timeout]).finally(() => clearTimeout(timer));
+}
+
+// The proxy hands back whatever JSON the server sent; a list endpoint behind a misbehaving
+// proxy or an error page must not reach `.map` as a non-array.
+export function asList<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
 }

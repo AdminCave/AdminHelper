@@ -18,8 +18,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/timestamp.test.ts src/lib/utils/timeAgo.test.ts src/lib/models
 Doku: keine (Eintrag in T8)
 
-### T2 — R-2187, R-2188 — Antworten prüfen, Timeout macht den Ausgang sichtbar  [ ]
+### T2 — R-2187, R-2188 — Antworten prüfen, Timeout macht den Ausgang sichtbar  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/request.ts, apps/desktop/ui/src/lib/api/request.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @c73faa4e2 2026-12-10T14:18:29+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T2.verdict.json)
 Änderung: Ein Schreibaufruf (`POST/PUT/PATCH/DELETE`), der den Timeout erreicht, wirft einen Fehler „Ergebnis unbekannt, Liste neu laden“, die späte Antwort wird verworfen; die Listen-Leser (`fetchStatus` & Co.) prüfen `Array.isArray` einheitlich in einem Helfer statt je Stelle. Test: Timeout bei GET und POST, falsche Form → leere Liste. Gegenprobe je Zweig.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/request.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
