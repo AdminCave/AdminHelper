@@ -10,8 +10,10 @@ Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, G
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2065, R-2191 — Ein Zeit-Helfer für Zeitstempel ohne Zone, Zukunft als „gerade eben“  [ ]
+### T1 — R-2065, R-2191 — Ein Zeit-Helfer für Zeitstempel ohne Zone, Zukunft als „gerade eben“  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/utils/timestamp.ts, apps/desktop/ui/src/lib/utils/timestamp.test.ts, apps/desktop/ui/src/lib/utils/timeAgo.ts, apps/desktop/ui/src/lib/utils/timeAgo.test.ts, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/models/maintenance.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitoringText.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a90a5d52b 2026-12-10T14:09:55+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T1.verdict.json)
 Änderung: `parseServerTime(iso)` (UTC, wenn keine Zone; `Z`, `+hh:mm`, `+hhmm` bleiben) ersetzt die sechs Kopien; `timeAgo` zeigt einen Zeitstempel in der Zukunft als `timeAgo.justNow`. Test: `+00:00`, ohne Zone, ungültig, Zukunft. Gegenprobe: Helfer wieder auf `endsWith('Z')`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/timestamp.test.ts src/lib/utils/timeAgo.test.ts src/lib/models
 Doku: keine (Eintrag in T8)
