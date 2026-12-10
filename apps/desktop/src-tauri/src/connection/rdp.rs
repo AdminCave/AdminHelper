@@ -1214,7 +1214,7 @@ mod tests {
     }
 
     /// A stub `rdp_binary` in a directory of its own: `body` is its shell script.
-    fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
+    pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!(
             "adminhelper-rdp-stub-{}-{case}",
@@ -1584,11 +1584,105 @@ mod args_tests {
     #[test]
     fn password_never_in_argv() {
         // build_rdp_args takes no password; the secret is fed via stdin (feed_password_stdin).
-        let args = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        // The whole list is pinned, so an argument that carried a secret (under any switch, not
+        // only `/p:`) would show as a difference here.
+        let fullscreen = RdpOptions {
+            window_mode: RdpWindowMode::Fullscreen,
+            ..opts()
+        };
+        let args =
+            build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, Some("de")).unwrap();
+        let mut expected = vec!["/v:h:3389", "/f", "/u:user", "/d:dom"];
+        #[cfg(target_os = "linux")]
+        expected.push("/kbd:layout:0x00000407,lang:0x0407");
+        expected.extend(["+clipboard", "/title:n", "/network:auto", "+compression"]);
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn trust_cert_adds_exactly_the_pin_and_nothing_else() {
+        let fullscreen = RdpOptions {
+            window_mode: RdpWindowMode::Fullscreen,
+            ..opts()
+        };
+        let plain = build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, None).unwrap();
+        let pinned = build_rdp_args(&conn("n", true), "h", 3389, None, fullscreen, None).unwrap();
+        let mut rest = pinned.clone();
+        rest.retain(|a| a != "/cert:tofu");
+        assert_eq!(rest, plain, "{pinned:?}");
+        assert_eq!(pinned.len(), plain.len() + 1);
+    }
+
+    #[test]
+    fn a_blank_username_and_domain_add_no_switch() {
+        let mut connection = conn("n", false);
+        connection.username = Some("  ".into());
+        connection.domain = None;
+        let args = build_rdp_args(&connection, "h", 3389, None, opts(), None).unwrap();
         assert!(
-            !args.iter().any(|a| a.starts_with("/p:")),
-            "password must never land in argv: {args:?}"
+            !args
+                .iter()
+                .any(|a| a.starts_with("/u:") || a.starts_with("/d:")),
+            "{args:?}"
         );
+    }
+
+    /// Runs `check_rdp_auth` against a stub that records its argv and stdin; returns both.
+    fn run_auth_probe(trust_cert: bool, username: &str, domain: &str) -> (String, String) {
+        let stub = super::tests::stub_rdp_binary(
+            &format!("probe-{trust_cert}-{}", username.len() + domain.len()),
+            "d=\"$(dirname \"$0\")\"; printf '%s\\n' \"$@\" > \"$d/args\"; cat > \"$d/stdin\"; exit 0",
+        );
+        check_rdp_auth(
+            stub.to_str().unwrap(),
+            "192.0.2.10",
+            3390,
+            username,
+            domain,
+            trust_cert,
+            "s3cret pw",
+            Duration::from_secs(30),
+        )
+        .unwrap();
+        let dir = stub.parent().unwrap().to_path_buf();
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        let stdin = std::fs::read_to_string(dir.join("stdin")).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        (args, stdin)
+    }
+
+    #[test]
+    fn check_rdp_auth_hands_over_its_switches_and_the_password_only_on_stdin() {
+        let (args, stdin) = run_auth_probe(true, "user", "dom");
+        assert_eq!(
+            args.lines().collect::<Vec<_>>(),
+            [
+                "/v:192.0.2.10:3390",
+                "+auth-only",
+                "/from-stdin:force",
+                "/log-level:ERROR",
+                "/cert:tofu",
+                "/u:user",
+                "/d:dom"
+            ]
+        );
+        assert_eq!(stdin, "s3cret pw\n");
+        assert!(!args.contains("s3cret"), "{args}");
+    }
+
+    #[test]
+    fn check_rdp_auth_without_trust_username_or_domain_adds_none_of_their_switches() {
+        let (args, stdin) = run_auth_probe(false, "", "");
+        assert_eq!(
+            args.lines().collect::<Vec<_>>(),
+            [
+                "/v:192.0.2.10:3390",
+                "+auth-only",
+                "/from-stdin:force",
+                "/log-level:ERROR"
+            ]
+        );
+        assert_eq!(stdin, "s3cret pw\n");
     }
 }
 

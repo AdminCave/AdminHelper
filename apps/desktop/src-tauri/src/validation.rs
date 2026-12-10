@@ -634,6 +634,34 @@ mod tests {
     }
 
     #[test]
+    fn validate_host_rejects_every_character_outside_the_host_alphabet() {
+        // Not only the five shell metacharacters: whatever ssh, FreeRDP or the inventory could read
+        // as syntax. Each one sits in the middle of a name that is valid without it.
+        for c in [
+            ';', '|', '&', '$', '`', '<', '>', '(', ')', '{', '}', '\'', '"', '\\', '*', '?', '!',
+            '#', '%', '=', ',', '/', '@', '+', '~',
+        ] {
+            let host = format!("host{c}evil");
+            assert!(validate_host(&host).is_err(), "{host:?}");
+        }
+    }
+
+    #[test]
+    fn validate_host_judges_a_bracketed_name_like_an_unbracketed_one() {
+        // The brackets come off before the check (R-2047), so a switch inside them is still a switch.
+        assert!(validate_host("[::1]").is_ok());
+        for host in [
+            "[-oProxyCommand=evil]",
+            "[host;evil]",
+            "[]",
+            "[host",
+            "host]",
+        ] {
+            assert!(validate_host(host).is_err(), "{host:?}");
+        }
+    }
+
+    #[test]
     fn validate_host_rejects_whitespace() {
         assert!(validate_host("host name").is_err());
     }
@@ -785,6 +813,19 @@ mod tests {
             assert!(
                 validate_proxy_path(stored, path, stored).is_err(),
                 "path {path:?} must be rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_proxy_path_rejects_an_at_sign_anywhere_in_the_path() {
+        // The rule is blunt on purpose: not only a leading '@' but any one, in the path or the
+        // query, is refused, so no future route can smuggle userinfo past the origin check.
+        let stored = "https://adminhelper.example:8443";
+        for path in ["/api/users/a@b.example", "/api/x?mail=a@b", "/@evil.com"] {
+            assert!(
+                validate_proxy_path(stored, path, stored).is_err(),
+                "{path:?}"
             );
         }
     }
