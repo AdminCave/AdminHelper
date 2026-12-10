@@ -9,8 +9,10 @@ Heavy: linux-full — Desktop-Journey rdp-embedded.live.js im Sammellauf (Urspru
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Eingebettetes RDP nur durch einen laufenden Visitor  [ ]
+### T1 — Eingebettetes RDP nur durch einen laufenden Visitor  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @29297e22d 2026-12-10T09:19:09+01:00
+Review: approve (.ah-out/review/kern-rdp-12/T1.verdict.json)
 Änderung: R-2053: `prepare` lehnt eine STCP-Zuordnung ohne Visitor des laufenden frpc (`via_tunnel`, Typ `stcp`,
 `!via_visitor`) mit einer Meldung ab, die den Tunnel nennt und sagt, dass er erst laufen muss; kein Passwort wird
 geladen. Der Test `session_info_shows_the_tunnel_prepare_resolved` bekommt eine Visitor-Bindung, ein neuer Test

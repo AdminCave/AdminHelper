@@ -308,6 +308,14 @@ fn prepare(
     };
     let source = checked_password_source(&resolved.connection, &credential)?;
     reject_foreign_port(base, &resolved.connection, bindings)?;
+    // Without a visitor the target stays the stored host, which may be another machine at the
+    // same private address here; the info and the pin would still name the tunnel (R-2053).
+    if resolved.tunnel_type.as_deref() == Some("stcp") && !resolved.via_visitor {
+        return Err(AppError::Connection(format!(
+            "the tunnel {} does not run on this machine; start the tunnel to connect",
+            resolved.tunnel_name.as_deref().unwrap_or_default()
+        )));
+    }
     let host = resolved.connection.host.as_deref().map(str::trim);
     let Some(host) = host.filter(|host| !host.is_empty()) else {
         return Err(AppError::Validation(
@@ -964,6 +972,39 @@ mod tests {
         assert!(refused.contains("needs an RDP connection"), "{refused}");
     }
 
+    fn visitor(server_port: u16, local_port: u16) -> VisitorBinding {
+        VisitorBinding {
+            name: "lab-rdp-visitor".to_string(),
+            server_port,
+            local_port,
+        }
+    }
+
+    #[test]
+    fn start_refuses_a_tunnel_no_running_visitor_serves() {
+        let scratch = Scratch::new("visitor");
+        let _keyring = crate::keyring_store::memory();
+        let _ws = entered("w-0000000a");
+        let listed = rdp("192.0.2.10", None);
+        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        // No frpc runs, or its visitors serve other tunnels: either way nothing carries this one.
+        for bindings in [Vec::new(), vec![visitor(6001, 23002)]] {
+            let refused = refusal(prepare(
+                &scratch.0,
+                &listed,
+                &[mapping("c1")],
+                std::slice::from_ref(&listed),
+                &bindings,
+                &no_pins(),
+                None,
+            ));
+            assert_eq!(
+                refused,
+                "the tunnel lab-rdp does not run on this machine; start the tunnel to connect"
+            );
+        }
+    }
+
     #[test]
     fn session_info_shows_the_tunnel_prepare_resolved() {
         let scratch = Scratch::new("resolved");
@@ -976,11 +1017,12 @@ mod tests {
             &listed,
             &[mapping("c1")],
             std::slice::from_ref(&listed),
-            &[],
+            &[visitor(6000, 23001)],
             &no_pins(),
             None,
         )
         .unwrap();
+        assert_eq!(resolved.connection.port, Some(23001));
         let info = session_info(&listed, &resolved, &target);
         assert!(info.via_tunnel);
         assert_eq!(info.tunnel.as_deref(), Some("lab-rdp"));
