@@ -11,6 +11,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 
 const mocks = vi.hoisted(() => ({
   fetchMetrics: vi.fn(),
@@ -23,6 +24,10 @@ vi.mock('$lib/stores/session', async () => {
 });
 
 import MonSparkline from './MonSparkline.svelte';
+
+// Under load a lazy load can take longer than waitFor's 1 s default.
+const WAIT = { timeout: 30_000 };
+vi.setConfig({ testTimeout: 60_000 });
 
 const SERIES = {
   data: [
@@ -53,11 +58,34 @@ class ImmediateIO {
   takeRecords = () => [] as IntersectionObserverEntry[];
 }
 
+// Reports "visible" only when the test says so, like a curve that is scrolled into view later.
+const deferred: DeferredIO[] = [];
+class DeferredIO {
+  private cb: IntersectionObserverCallback;
+  private el: Element | null = null;
+  constructor(cb: IntersectionObserverCallback) {
+    this.cb = cb;
+    deferred.push(this);
+  }
+  observe = (el: Element) => {
+    this.el = el;
+  };
+  reveal = () =>
+    this.cb(
+      [{ isIntersecting: true, target: this.el } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  disconnect = () => {};
+  unobserve = () => {};
+  takeRecords = () => [] as IntersectionObserverEntry[];
+}
+
 const realIO = (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver;
 
 afterEach(() => {
   cleanup();
   mocks.fetchMetrics.mockReset();
+  deferred.length = 0;
   // jsdom has no IntersectionObserver, so realIO is undefined — assigning it
   // back would leave the property DEFINED (as undefined) and send a future
   // third test into the observer branch, where `new undefined()` throws.
@@ -91,5 +119,20 @@ describe('MonSparkline lazy load', () => {
     await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(container.querySelector('svg path')).toBeTruthy());
     expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for nothing until the curve is in view, then once', async () => {
+    (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = DeferredIO;
+    mocks.fetchMetrics.mockResolvedValue(SERIES);
+
+    const { container } = render(MonSparkline, { props: { checkId: 'c1' } });
+    await waitFor(() => expect(deferred).toHaveLength(1), WAIT);
+    await tick();
+    expect(mocks.fetchMetrics).not.toHaveBeenCalled();
+    expect(container.querySelector('svg path')).toBeNull();
+
+    deferred[0].reveal();
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1), WAIT);
+    await waitFor(() => expect(container.querySelector('svg path')).toBeTruthy(), WAIT);
   });
 });

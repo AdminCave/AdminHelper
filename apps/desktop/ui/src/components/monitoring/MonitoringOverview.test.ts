@@ -8,7 +8,7 @@
 // R-1560: the list view shows the new server page by default, the previous page through the
 // switch; the server list orders by state or name and is a drawer on a phone.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { render, cleanup, fireEvent, waitFor, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
@@ -80,10 +80,9 @@ function _check(id: string, serverId: string) {
   };
 }
 
-afterEach(async () => {
-  cleanup();
-  // Reset store to a clean, resolved-empty state, THEN zero the call counts —
-  // the reset load itself must not leak into the next test's assertions.
+// Reset store to a clean, resolved-empty state, THEN zero the call counts — the reset load
+// itself must not leak into the next test's assertions.
+async function resetStore(): Promise<void> {
   h.fetchStatus.mockReset();
   h.fetchServers.mockReset();
   h.fetchTemplates.mockReset();
@@ -98,35 +97,17 @@ afterEach(async () => {
   h.fetchObjects.mockClear();
   setObjectsChoice({ page: 'new', servers: 'state', groups: 'state' });
   setTab('overview');
+}
+
+// hasLoaded is module-sticky and the first-load skeleton has its own file
+// (MonitoringOverview.firstload.test.ts): here every test starts after a resolved load.
+beforeAll(resetStore);
+afterEach(async () => {
+  cleanup();
+  await resetStore();
 });
 
 describe('MonitoringOverview states (T19)', () => {
-  // NOTE: order matters — hasLoaded is module-sticky, so the first-load
-  // skeleton can only be observed in the FIRST test of this file.
-  it('shows the skeleton from first paint until the first load resolved', async () => {
-    // Cold start: rendered BEFORE any load — must be the skeleton, not a false
-    // "no checks configured" EmptyState flash.
-    const { container, queryByText } = render(MonitoringOverview);
-    await tick();
-    expect(container.querySelector('.mon-skeleton')).toBeTruthy();
-    expect(queryByText('Noch keine Checks konfiguriert')).toBeNull();
-
-    let resolve!: (v: unknown[]) => void;
-    h.fetchStatus.mockReturnValueOnce(
-      new Promise((r) => {
-        resolve = r;
-      }),
-    );
-    const pending = loadMonitoring();
-    await tick();
-    expect(container.querySelector('.mon-skeleton')).toBeTruthy();
-
-    resolve([]);
-    await pending;
-    await tick();
-    expect(container.querySelector('.mon-skeleton')).toBeNull();
-  });
-
   it('shows the inline error banner with a working retry', async () => {
     h.fetchStatus.mockRejectedValueOnce(new Error('proxy down'));
     await loadMonitoring();
