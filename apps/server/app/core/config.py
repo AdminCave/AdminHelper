@@ -90,10 +90,21 @@ def publish_private_file_once(path: Path, text: str) -> str:
         Path(tmp).unlink(missing_ok=True)
 
 
+_MIN_SECRET_KEY_LEN = 32
+
+
 def _resolve_secret_key() -> str:
     """Read SECRET_KEY from an env var or auto-generate one and persist it to a file."""
     env_key = os.environ.get("SECRET_KEY", "").strip()
     if env_key and env_key != "change-me-in-production":
+        if len(env_key) < _MIN_SECRET_KEY_LEN:
+            # Only a warning: an existing installation must keep starting (R-2115).
+            logger.warning(
+                "SECRET_KEY from the environment has %d characters, fewer than %d;"
+                " use a longer random value",
+                len(env_key),
+                _MIN_SECRET_KEY_LEN,
+            )
         return env_key
 
     key_file = DATA_DIR / ".secret_key"

@@ -157,3 +157,52 @@ def test_a_demotion_waits_for_a_concurrent_change_of_the_other_admin(
         ex.shutdown(wait=True)
     db_session.refresh(admin_user)
     assert admin_user.is_admin is True
+
+
+@pytest.fixture()
+def committed_admins(pg_engine):
+    # Caller and target committed through their own connection, so a rival session sees
+    # both; the test's own admin_user would sit in the outer transaction, unseen by it.
+    ids = []
+    with sessionmaker(bind=pg_engine)() as setup:
+        for role in ("caller", "target"):
+            user = User(
+                username=f"delete-race-{role}-{uuid.uuid4().hex[:8]}",
+                hashed_password=hash_password("racepass99"),
+                is_admin=True,
+            )
+            setup.add(user)
+            setup.commit()
+            ids.append((user.id, user.username))
+    yield ids
+    with pg_engine.begin() as conn:
+        conn.execute(delete(User).where(User.id.in_([i for i, _ in ids])))
+
+
+def test_a_delete_waits_for_a_concurrent_demotion_of_the_caller(
+    committed_admins, pg_engine, test_client, db_session
+):
+    """R-1988: the delete of an admin locks the admin rows like a demotion, so it sees a
+    concurrent demotion of the caller. Without the lock the caller deletes the other admin
+    on its snapshot while being demoted, and no admin is left."""
+    (caller_id, caller_name), (target_id, _) = committed_admins
+    headers = {"Authorization": f"Bearer {_login(test_client, caller_name, 'racepass99')}"}
+    other = sessionmaker(bind=pg_engine)()
+    ex = ThreadPoolExecutor(max_workers=1)
+    try:
+        # NO KEY UPDATE, as a plain UPDATE takes it: the login may hold a key-share lock on
+        # the caller row, which FOR UPDATE here would wait for.
+        rival = other.query(User).filter(User.id == caller_id).with_for_update(key_share=True).one()
+        other_pid = other.execute(text("SELECT pg_backend_pid()")).scalar()
+        deleting = ex.submit(test_client.delete, f"/api/users/{target_id}", headers=headers)
+        assert _a_session_waits_for(pg_engine, other_pid, timeout=30), (
+            "the delete must wait for the admin rows"
+        )
+        rival.is_admin = False
+        other.commit()
+        res = deleting.result(30)
+        assert res.status_code == 400, res.text
+    finally:
+        other.close()
+        ex.shutdown(wait=True)
+    assert db_session.get(User, target_id) is not None

@@ -244,3 +244,14 @@ def test_save_connections_refuses_options_the_api_refuses(db_session, monkeypatc
     assert db_session.get(Connection, "keep").to_dict()["options"] == {
         "ssh": {"keepalive": 30, "agentForwarding": True}
     }
+
+
+def test_null_kind_on_update_is_refused_with_422(test_client, db_session, admin_user):
+    # kind is NOT NULL: a sent null must be a validation error, not a 500 from the commit (R-1986).
+    h = _admin_headers(test_client)
+    r = test_client.post("/api/connections", json={"name": "a", "kind": "ssh"}, headers=h)
+    assert r.status_code == 201, r.text
+    cid = r.json()["id"]
+    r = test_client.put(f"/api/connections/{cid}", json={"kind": None}, headers=h)
+    assert r.status_code == 422, r.text
+    assert _stored(db_session, cid).kind == "ssh"

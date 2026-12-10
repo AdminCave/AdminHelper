@@ -8,6 +8,7 @@ the whole import (422) BEFORE the delete, or a bad payload would wipe the table 
 
 import pytest
 
+from app.modules.audit.models import AuditLog
 from app.modules.connections.models import Connection
 
 
@@ -187,3 +188,29 @@ def test_import_checks_server_ids_with_one_query(test_client, db_session, admin_
     assert r.json()["imported"] == n
     on_servers = [s for s in statements if "FROM servers" in s]
     assert len(on_servers) == 1, on_servers
+
+
+def test_an_export_writes_one_audit_row_with_actor_and_count(test_client, db_session, admin_user):
+    """R-2113: the export hands out every connection; it is audited like the import."""
+    db_session.add_all(
+        [
+            Connection(id="c1", name="conn1", kind="ssh", host="host1"),
+            Connection(id="c2", name="conn2", kind="ssh", host="host2"),
+        ]
+    )
+    db_session.commit()
+    h = _login(test_client, "admin", "adminpass")
+
+    exported = test_client.get("/api/connections/export", headers=h)
+    assert exported.status_code == 200, exported.text
+
+    rows = db_session.query(AuditLog).filter(AuditLog.action == "connections.exported").all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert (row.actor_type, row.actor_label) == ("user", "admin")
+    assert (row.object_type, row.detail, row.status) == (
+        "connection",
+        f"{len(exported.json())} connections",
+        "success",
+    )
+    assert len(exported.json()) == db_session.query(Connection).count()

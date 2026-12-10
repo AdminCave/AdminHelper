@@ -235,7 +235,8 @@ async def proxy_to_monitoring(
             url=target_url,
             content=await request.body(),
             headers=headers,
-            params=request.query_params,
+            # multi_items: as a mapping only the last value of a repeated key would go (R-2117).
+            params=request.query_params.multi_items(),
         )
     except httpx.HTTPError as exc:
         # A connection error means nothing was sent. An error after sending may hide a change

@@ -489,10 +489,19 @@ def delete_connection(
 
 @router.get("/export", response_class=Response)
 def export_connections(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_admin)
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     connections = db.query(Connection).all()
     data = json.dumps([c.to_dict() for c in connections], ensure_ascii=False, indent=2)
+    audit.record(
+        db,
+        "connections.exported",
+        actor=actor_from_request(request),
+        object_type="connection",
+        detail=f"{len(connections)} connections",
+    )
     return Response(
         content=data,
         media_type="application/json",

@@ -288,3 +288,22 @@ def test_a_filesystem_without_hardlinks_falls_back_to_a_plain_write(
     assert len(warnings) == 1
     assert "PermissionError" in warnings[0].getMessage()
     assert _names(empty_key_env) == [".secret_key"]
+
+
+@pytest.mark.parametrize(
+    ("key_env", "warns"),
+    [("s3cr3t-short", True), ("x" * 31, True), ("x" * 32, False), ("y" * 86, False)],
+    ids=["short", "31", "32", "long"],
+    indirect=["key_env"],
+)
+def test_a_short_key_from_the_environment_is_used_with_a_warning(key_env, warns, caplog):
+    """R-2115: a short SECRET_KEY is still used (installations keep starting), with a warning
+    that never carries the value."""
+    key = os.environ["SECRET_KEY"]
+    with caplog.at_level("WARNING", logger="adminhelper.config"):
+        assert config._resolve_secret_key() == key
+
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == (1 if warns else 0)
+    assert key not in caplog.text
+    assert not (key_env / ".secret_key").exists()
