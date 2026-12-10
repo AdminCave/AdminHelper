@@ -16,6 +16,7 @@ device; a device without a cert registers with a token from /token/for (ADR 0003
 from __future__ import annotations
 
 import datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import Field
@@ -34,6 +35,8 @@ from app.modules.enrollment import expiry
 from app.modules.enrollment.models import line_of, revoke_line
 from app.modules.enrollment.schemas import CertificateOverviewOut, EnrollmentGrantOut
 from app.modules.enrollment.service import DEFAULT_TTL, mint_enrollment_grant
+from app.modules.frp._helpers import rotate_tunnel_secrets, tunnel_servers_seen_by
+from app.modules.frp.policy import sync_policy
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/api/enrollment", tags=["enrollment"])
@@ -65,6 +68,19 @@ def _mint_token(
         "enrollPort": ENROLL_PORT,
         "expiresAt": iso_utc(expires_at),
     }
+
+
+def _from_own_origin(request: Request) -> bool:
+    # Only the desktop revokes itself, and it sends neither header. A browser always
+    # sends Sec-Fetch-Site (page scripts cannot set or drop it), an older one at least
+    # Origin on a POST; either names a page of another origin when one started it.
+    site = request.headers.get("sec-fetch-site")
+    if site is not None and site != "same-origin":
+        return False
+    origin = request.headers.get("origin")
+    if origin is None:
+        return True
+    return urlsplit(origin).netloc == request.headers.get("host")
 
 
 def _browser_detail(browser: bool) -> str:
@@ -149,6 +165,11 @@ def revoke_own_device(
     presents (R-0224). Holding that certificate and its key is the proof, so no JWT
     is needed — a device resets its identity at the login screen too. A certificate
     already revoked never gets here: the scope guard refuses it with ERR_CERT_REVOKED."""
+    if not _from_own_origin(request):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="A device revokes itself from its own client, not from another web page",
+        )
     # A device of a user: an agent is retired by re-provisioning, not here.
     own = identity.verified and identity.scope == SCOPE_ACCESS and identity.fingerprint
     line = line_of(db, identity.fingerprint) if own else None
@@ -159,7 +180,12 @@ def revoke_own_device(
         )
     if not revoke_line(db, line.id, "self"):
         return
+    # R-1953: as for a revocation by an admin, the device's tunnel keys change.
+    user = db.query(User).filter(User.username == line.subject_id).first()
+    if user is not None:
+        rotate_tunnel_secrets(db, tunnel_servers_seen_by(user))
     db.commit()
+    sync_policy(db)
     audit.record(
         db,
         "device.revoked",

@@ -61,3 +61,41 @@ def test_listing_tokens_is_not_audited(test_client, db_session, admin_user):
     assert res.status_code == 200, res.text
     assert len(res.json()) == 1
     assert db_session.query(AuditLog).count() == before
+
+
+def test_a_revoked_token_is_audited_and_no_longer_redeems(test_client, db_session, admin_user):
+    srv = _make_server(db_session)
+    h = _headers(test_client)
+    raw = test_client.post(f"/api/servers/{srv.id}/provision/token", headers=h).json()["token"]
+    tid = test_client.get(f"/api/servers/{srv.id}/provision/tokens", headers=h).json()[0]["id"]
+
+    res = test_client.delete(f"/api/servers/{srv.id}/provision/tokens/{tid}", headers=h)
+    assert res.status_code == 204, res.text
+
+    rows = db_session.query(AuditLog).filter(AuditLog.action == "provision.token.revoked").all()
+    assert [(r.actor_label, r.object_id, r.object_label, r.detail) for r in rows] == [
+        ("admin", srv.id, srv.name, f"token={tid}")
+    ]
+    for cell in _cells(rows[0]):
+        assert raw not in cell and hash_api_key(raw) not in cell
+    assert test_client.get(f"/api/servers/{srv.id}/provision/tokens", headers=h).json() == []
+    res = test_client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+    assert res.status_code == 401
+
+
+def test_a_new_token_supersedes_the_open_ones_and_says_so(test_client, db_session, admin_user):
+    srv = _make_server(db_session)
+    h = _headers(test_client)
+    first = test_client.post(f"/api/servers/{srv.id}/provision/token", headers=h).json()["token"]
+    second = test_client.post(f"/api/servers/{srv.id}/provision/token", headers=h)
+    assert second.status_code == 200, second.text
+
+    assert [r.detail for r in _rows(db_session)] == ["ttl=24h", "ttl=24h, superseded=1"]
+    listed = test_client.get(f"/api/servers/{srv.id}/provision/tokens", headers=h).json()
+    assert len(listed) == 1
+    res = test_client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": first}
+    )
+    assert res.status_code == 401

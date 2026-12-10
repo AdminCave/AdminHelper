@@ -7,9 +7,10 @@ import secrets
 from typing import Any
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String, text
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import deferred, relationship
 
 from app.core.database import Base
+from app.core.secretbox import SealedString
 from app.core.time import iso_utc, utc_now_sql
 from app.modules.connections.models import shown_name
 
@@ -22,12 +23,17 @@ class FrpServerConfig(Base):
     server_addr = Column(String, nullable=False)  # e.g. "frps.example.net"
     bind_port = Column(Integer, default=7000)
     vhost_https_port = Column(Integer, nullable=True)  # e.g. 443
-    auth_token = Column(String, nullable=False)
+    # The sealed columns load on first access, not with the row (R-2000): a value that no longer
+    # opens (SECRET_KEY changed) then fails only where the secret is read, while lists, deletes
+    # and setting a new value keep working.
+    auth_token = deferred(Column(SealedString("frp_server_config.auth_token"), nullable=False))
     subdomain_host = Column(String, nullable=True)  # e.g. "ops.example.net"
     max_ports_per_client = Column(Integer, nullable=True)
     dashboard_port = Column(Integer, nullable=True)  # frps web dashboard
     dashboard_user = Column(String, nullable=True)
-    dashboard_password = Column(String, nullable=True)
+    dashboard_password = deferred(
+        Column(SealedString("frp_server_config.dashboard_password"), nullable=True)
+    )
     extra_config = Column(String, nullable=True)  # JSON for additional frps.toml fields
     created_at = Column(DateTime, server_default=utc_now_sql())
     updated_at = Column(DateTime, server_default=utc_now_sql(), onupdate=utc_now_sql())
@@ -99,7 +105,8 @@ class FrpTunnel(Base):
     protocol = Column(String, nullable=False)  # "ssh", "rdp", "web"
     local_ip = Column(String, default="127.0.0.1")
     local_port = Column(Integer, nullable=False)
-    secret_key = Column(String, nullable=True)  # STCP only
+    # STCP only; loads on first access, like the secrets of FrpServerConfig.
+    secret_key = deferred(Column(SealedString("frp_tunnels.secret_key"), nullable=True))
     custom_domains = Column(String, nullable=True)  # HTTPS only, comma-separated
     visitor_port = Column(Integer, nullable=True)  # local port on the admin PC (STCP)
     connection_id = Column(
