@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-17 — CA-Issuer: Schlüsseltyp, Erneuerungsquote, Root-Passphrase — Task-Ledger
-Status: bereit · Branch: feature/kern-ca-17 · Review: pro Task
+Status: erledigt · Branch: feature/kern-ca-17 · Review: pro Task
 Spec: docs/features/kern-ca-17.md (Roadmap R-2016, R-2018, R-2019)
 Heavy: linux-full — apps/ca-issuer (Enrollment und Erneuerung im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
