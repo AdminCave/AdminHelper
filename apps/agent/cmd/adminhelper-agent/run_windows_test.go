@@ -38,10 +38,10 @@ func TestServeWindowsStopWaitsForTheCycle(t *testing.T) {
 		svcSpecific, exitCode = (&agentService{}).Execute(nil, r, changes)
 		close(returned)
 	}()
-	within(t, started, 2*time.Second, "first cycle started")
+	within(t, started, 30*time.Second, "first cycle started")
 
 	r <- svc.ChangeRequest{Cmd: svc.Stop}
-	within(t, returned, 2*time.Second, "Execute returned after Stop")
+	within(t, returned, 30*time.Second, "Execute returned after Stop")
 	if !ended.Load() {
 		t.Fatal("Execute returned before the running cycle ended")
 	}
@@ -96,9 +96,9 @@ func TestServeWindowsLowersPriority(t *testing.T) {
 			(&agentService{}).Execute(nil, r, changes)
 			close(returned)
 		}()
-		within(t, started, 2*time.Second, "first cycle started")
+		within(t, started, 30*time.Second, "first cycle started")
 		r <- svc.ChangeRequest{Cmd: svc.Stop}
-		within(t, returned, 2*time.Second, "Execute returned after Stop")
+		within(t, returned, 30*time.Second, "Execute returned after Stop")
 
 		if calls != 1 || gotProc != windows.CurrentProcess() || gotClass != windows.IDLE_PRIORITY_CLASS {
 			t.Errorf("fail=%v: SetPriorityClass calls=%d (%v, %#x), want 1 (current process, IDLE_PRIORITY_CLASS)",

@@ -43,8 +43,16 @@ func TestSelfUpdateChainEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(progDir); err == nil {
-		t.Fatalf("%s exists: run this test only on a host without the agent", progDir)
+	pd, err := windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The data directory too: a config left there by an uninstall without --purge would let the
+	// test's service talk to a real server.
+	for _, dir := range []string{progDir, filepath.Join(pd, "AdminHelper")} {
+		if _, err := os.Stat(dir); err == nil {
+			t.Fatalf("%s exists: run this test only on a host without the agent", dir)
+		}
 	}
 	m, err := mgr.Connect()
 	if err != nil {
@@ -59,11 +67,8 @@ func TestSelfUpdateChainEndToEnd(t *testing.T) {
 	bin := t.TempDir()
 	old := buildAgent(t, filepath.Join(bin, "old", AgentFile), "1.0.0", false)
 	t.Cleanup(func() {
-		if out, err := exec.Command(old, "service", "uninstall").CombinedOutput(); err != nil {
-			t.Logf("service uninstall: %v\n%s", err, out)
-		}
-		if err := os.RemoveAll(progDir); err != nil {
-			t.Logf("remove %s: %v", progDir, err)
+		if out, err := exec.Command(old, "service", "uninstall", "--purge").CombinedOutput(); err != nil {
+			t.Logf("service uninstall --purge: %v\n%s", err, out)
 		}
 	})
 	run(t, 2*time.Minute, old, "service", "install")
@@ -94,7 +99,8 @@ func TestSelfUpdateChainEndToEnd(t *testing.T) {
 	// 1.0.2 as failed.
 	buildAgent(t, staged, "1.0.2", true)
 	out, err := runErr(5*time.Minute, staged, "self-update-apply", "1.0.2")
-	if err == nil || !strings.Contains(out, "rolled back") {
+	// "finished no cycle in time": the health gate rolled back, not a failed install of 1.0.2.
+	if err == nil || !strings.Contains(out, "rolled back") || !strings.Contains(out, "finished no cycle in time") {
 		t.Fatalf("self-update-apply 1.0.2 = %v, want a rollback; output:\n%s", err, out)
 	}
 	waitRunning(t, m)

@@ -319,9 +319,9 @@ func TestRenewEndsWithTheContext(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("want an error that wraps context.Canceled, got %v", err)
 		}
-	// The ceiling stays at 2 s on purpose: it is what tells the ctx's end from the client's
-	// own 30 s timeout.
-	case <-time.After(2 * time.Second):
+	// 15 s, half the client's own 30 s timeout: long enough for a loaded runner, short
+	// enough to tell the ctx's end from that timeout.
+	case <-time.After(15 * time.Second):
 		t.Fatal("Renew did not end with its ctx (client timeout 30s)")
 	}
 

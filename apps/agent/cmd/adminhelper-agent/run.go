@@ -152,12 +152,6 @@ func serve(ctx context.Context, interval time.Duration, cycle func(context.Conte
 	}
 }
 
-// runOnce performs one sync+push cycle. It always attempts both (a broken sync must
-// not skip the monitor push) and logs every error, but RETURNS an error only for a
-// permanent failure (rotated/revoked key, deleted server) so a oneshot run exits
-// non-zero and systemd's OnFailure fires. Transient failures (5xx, network) are
-// logged and swallowed — the next run retries (4.80/4.81). The long-running loop
-// discards the return and keeps ticking.
 // runOnce is one run of `run --once`. Its error, and with it the exit code the timer sees, is
 // only a permanent failure: a transient one is logged and the next run tries again.
 func runOnce(parent context.Context) error {
@@ -166,7 +160,8 @@ func runOnce(parent context.Context) error {
 }
 
 // runCycle runs renewal, sync and push. failed joins the errors of sync and push, permanent is
-// the first of them that no retry can fix (httpclient.ErrPermanent).
+// the first of them that no retry can fix (httpclient.ErrPermanent). It always attempts both
+// phases (a broken sync must not skip the monitor push) and logs every error (4.80/4.81).
 func runCycle(parent context.Context) (failed, permanent error) {
 	ctx, cancel := context.WithTimeout(parent, runBudget)
 	defer cancel()

@@ -59,8 +59,10 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
 Doku: keine (nur Test)
 Abhängt von: T5
 
-### T7 — Wartefristen der Agent-Tests auf 30 s (R-2027)  [ ]
-Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run_test.go, apps/agent/cmd/adminhelper-agent/run_windows_test.go, apps/agent/cmd/adminhelper-agent/run_signal_test.go, apps/agent/internal/enroll/renew_test.go, apps/agent/internal/frpc/sync_flow_test.go
+### T7 — Wartefristen der Agent-Tests auf 30 s (R-2027)  [x]
+Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run_test.go, apps/agent/cmd/adminhelper-agent/run_windows_test.go, apps/agent/cmd/adminhelper-agent/run_signal_test.go, apps/agent/internal/enroll/renew_test.go, apps/agent/internal/frpc/sync_flow_test.go, apps/agent/cmd/adminhelper-agent/run.go, apps/agent/internal/selfupdate/chain_windows_test.go, apps/agent/internal/selfupdate/apply_windows.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @dfd53b196 2026-12-10T17:35:41+01:00
+Review: approve (.ah-out/review/kern-agent-36/T7.verdict.json)
 Änderung: Jede Stelle, die mit 2 s auf eine Bedingung wartet (`within(…, 2*time.Second, …)`, `time.After(2 * time.Second)`), bekommt eine Obergrenze von 30 s. Stub-Laufzeiten, die keine Frist sind (`stubProcesses`), bleiben. `execx_unix_test.go` fährt in kern-agent-37 mit (Überschneidung mit kern-agent-38).
 Beweis: Audit 2026-12-09 AGT-08, main@970875b74 apps/agent/cmd/adminhelper-agent/run_test.go:76
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/ ./internal/enroll/ ./internal/frpc/
@@ -88,3 +90,4 @@ Task-Review: am Ende
 - T4: atomarer Binary-Tausch als `installBinary` in `install_binary.go` (`!windows`), damit sein Test auf Linux läuft; die FreeBSD-Tests (`service_freebsd_test.go`) sind hier nur übersetzt (`GOOS=freebsd go test -c`), CI fährt für FreeBSD nur vet und Build. Linux erkennt eine fehlende Unit über `systemctl show --property=LoadState --value` (`not-found`), `-P` bräuchte systemd 246.
 - T5: `runCycle` liefert jeden Phasenfehler (`failed`) neben dem permanenten; das Health-Gate wertet `failed`, `run --once` behält als Exit-Code nur den permanenten (Prüfer-Blocker Runde 1).
 - T6: Der Kettentest startet den Helfer `self-update-apply` selbst; den signierten Fetch und den Start durch den Dienst lässt er aus (kein Release-Schlüssel im Test). Die Test-Binaries baut er mit Build-Tag `e2e`: kürzere Health-Frist (`selfupdate/e2e_windows.go`, dafür `healthTimeout`/`healthPoll` als var) und `main.e2eBrokenCycle` für den Rollback (`cmd/adminhelper-agent/e2e.go`). Release-Builds tragen beides nicht. Er braucht Admin und einen Host ohne Agent (sonst Fatal, kein Skip); lokal nur `GOOS=windows go vet`, Beleg ist der Job `agent-windows` im PR.
+- T7: Die Frist in `frpc/sync_flow_test.go` und `enroll/renew_test.go` wird 15 s statt 30 s: sie muss das Ende des ctx vom eigenen 30-s-Timeout des Clients unterscheiden. T7 nimmt die Prüfer-Nits aus T5 (doppelter Doc-Kommentar in `run.go`) und T6 (Kettentest prüft den Health-Rollback und das Datenverzeichnis, räumt mit `--purge` auf; Kommentar zu `healthTimeout`) mit.
