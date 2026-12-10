@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-web-3 — Testcode-Audit Web, Teil 3 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-web-3 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-web-3 · Review: pro Task
 Spec: docs/features/klein-tests-web-3.md (Roadmap R-2255, R-2314, R-2315, R-2316, R-2317, R-2318, R-2400)
 Heavy: none — nur Web-Testcode, hermetisch (Playwright-Mock-Specs lokal, kein Stack)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -56,8 +56,10 @@ Beweis: Testcode-Audit 2026-12-09 TPW-14 · Dedup-Key: ref:web:primitives.test.t
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts
 Doku: keine (nur Tests)
 
-### T6 — R-2400 — Kleines im Web: i18n-Gegenrichtung, Logo-Test, Smoke-Kopf  [ ]
+### T6 — R-2400 — Kleines im Web: i18n-Gegenrichtung, Logo-Test, Smoke-Kopf  [x]
 Komponente: web · Dateien: apps/web/src/lib/i18n/i18n.test.ts, apps/web/src/pages/Notifications.test.ts, apps/web/src/mount.smoke.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @5c401c28d 2026-12-10T09:49:38+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-25 · Dedup-Key: ref:web:routeguard.test.ts:testaudit-2026-12-09-tpw-25
 Änderung: Der i18n-Test nimmt Testdateien aus der Verwender-Suche und prüft die Gegenrichtung (jeder benutzte Schlüssel existiert); der Logo-Test wartet statt „noch kein Fetch“ unmittelbar nach dem Ereignis; der Kopf von `mount.smoke.test.ts` nennt die geprüften Komponenten. Prototyp-Schlüssel im Wächter und die fünf API-Module: siehe Spec (Nicht-Ziele). Gegenprobe: ein Schlüssel im Wörterbuch umbenannt ⇒ rot.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/i18n/i18n.test.ts src/pages/Notifications.test.ts src/mount.smoke.test.ts
