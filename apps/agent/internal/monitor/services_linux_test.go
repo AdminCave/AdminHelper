@@ -1307,15 +1307,19 @@ func fakeSystemctl(t *testing.T, script string) {
 	t.Setenv("PATH", dir)
 }
 
-// returnBudget is how long a call may take to return once its context has ended. It is only the bound for
-// a call that hangs: the fake tools sleep longer, so a call that ignores its context fails here, not by
-// the sleep running out.
-const returnBudget = 30 * time.Second
+// returnBudget is how long a call may take to return once its context has ended. It checks the property
+// under test, so it is short on purpose (the rule for waits on a condition does not apply): it stays
+// below pluginTimeout (15 s), because a call that ignores its context also returns, at its own timeout,
+// and must not pass as one that honors it. The fake tools sleep longer than both.
+const returnBudget = 10 * time.Second
 
-// cancelWhenLines calls cancel as soon as the file has n lines, or after returnBudget.
+// conditionBudget is the bound for waiting on a condition the test sets up.
+const conditionBudget = 30 * time.Second
+
+// cancelWhenLines calls cancel as soon as the file has n lines, or after conditionBudget.
 func cancelWhenLines(path string, n int, cancel context.CancelFunc) {
 	defer cancel()
-	for deadline := time.Now().Add(returnBudget); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(conditionBudget); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if b, err := os.ReadFile(path); err == nil && strings.Count(string(b), "\n") >= n {
 			return
 		}

@@ -27,6 +27,10 @@ Produktzeilen: der neue Test wäre rot, bis die Produktzeile das Verhalten ände
   R-2335 (R-2032), R-2336 (R-2033).
 - R-2325: der Klebecode des Windows-Selbst-Updates braucht eine Naht im Produktcode und läuft nur auf Windows.
 
+## Umfang der beiden Zeilen
+R-2338 deckt von den Stellen des Befunds nur den Dienste-Fallback und den Systemzustand; R-2403 nur `selfupdate`.
+Der Rest steht als eigene Roadmap-Zeile (neu) und in `## Entscheidungen` des Ledgers.
+
 ## Betroffene Komponenten & Dateien
 `apps/agent/internal/monitor/services_linux_test.go`, `system_linux_test.go` (T1);
 `apps/agent/internal/testpki/testpki.go`, `selfupdate/client_test.go` (T2). Komponente `agent`.
