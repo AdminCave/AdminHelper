@@ -47,8 +47,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter.py
 Doku: → T6
 Test-Löschung: apps/server/tests/test_ip_filter.py::TestResolveClientIpTrustedProxies::test_first_of_multiple_forwarded_for_used — erwartet den linken Eintrag; ersetzt durch Tests der neuen Leserichtung (rechts, vertraute überspringen, alle vertraut)
 
-### T5 — keyPath nur per Benutzer-Login, im Schema begrenzt  [ ]
+### T5 — keyPath nur per Benutzer-Login, im Schema begrenzt  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/app/modules/connections/schemas.py, apps/server/tests/test_connections_options_authz.py, tasks/kern-server-19.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @b69a3cce3 2026-12-10T12:31:39+01:00
+Review: approve (.ah-out/review/kern-server-19/T5.verdict.json)
 Änderung: R-2434: wie `_require_login_to_trust`: ein API-Key setzt `keyPath` beim Anlegen nicht (nicht leer → 403)
 und ändert ihn beim Update nicht (anderer Wert als gespeichert → 403; gleicher Wert oder leer erlaubt).
 `ConnectionCreate`/`ConnectionUpdate.keyPath` per `AfterValidator`: höchstens 4096 Zeichen, keine Steuerzeichen

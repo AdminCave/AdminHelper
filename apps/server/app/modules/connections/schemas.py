@@ -76,6 +76,17 @@ def _matching(pattern: re.Pattern, what: str):
     return AfterValidator(check)
 
 
+def _key_path(value: str) -> str:
+    # The desktop opens this path as the key file of an ssh session (R-2434). Not as Field
+    # constraints: they would change the published schema of a request field.
+    if len(value) > 4096 or re.search(r"[\x00-\x1f\x7f]", value):
+        raise ValueError("invalid key path")
+    return value
+
+
+KeyPath = Annotated[str, AfterValidator(_key_path)]
+
+
 def _screen_size(value: str) -> str:
     m = _SIZE_RE.fullmatch(value)
     # The range the desktop's parse_custom_size accepts.
@@ -148,7 +159,7 @@ class ConnectionCreate(RequestModel):
     port: int | None = Field(None, ge=1, le=65535)
     username: str | None = ""
     domain: str | None = ""
-    keyPath: str | None = ""
+    keyPath: KeyPath | None = ""
     url: str | None = ""
     notes: str | None = ""
     tags: list[str] | None = []
@@ -189,7 +200,7 @@ class ConnectionUpdate(RequestModel):
     port: int | None = Field(None, ge=1, le=65535)
     username: str | None = None
     domain: str | None = None
-    keyPath: str | None = None
+    keyPath: KeyPath | None = None
     url: str | None = None
     notes: str | None = None
     tags: list[str] | None = None
