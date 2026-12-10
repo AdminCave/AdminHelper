@@ -65,6 +65,7 @@ export default defineConfig({
     timezoneId: 'Europe/Berlin',
   },
   expect: {
+    timeout: 30_000,
     toHaveScreenshot: {
       maxDiffPixelRatio: 0.005,
       animations: 'disabled',

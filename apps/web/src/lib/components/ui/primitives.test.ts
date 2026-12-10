@@ -31,9 +31,10 @@ language.set('de');
 beforeEach(async () => {
   await auth.hydrate();
 });
+// No manual reset of body.style.overflow here: the tests below prove that closing and unmounting
+// release the lock, and a reset would hide a modal that leaks it into the next test.
 afterEach(() => {
   cleanup();
-  document.body.style.overflow = '';
 });
 
 const bodySnippet = createRawSnippet(() => ({
@@ -76,6 +77,42 @@ describe('Modal', () => {
       props: { open: false, children: bodySnippet },
     });
     expect(container.querySelector('.modal-backdrop')).toBeNull();
+    expect(document.body.style.overflow).toBe('');
+  });
+});
+
+describe('Modal scroll lock', () => {
+  it('releases the lock when the modal closes', async () => {
+    const view = render(Modal, { props: { open: true, title: 'T', children: bodySnippet } });
+    await tick();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await view.rerender({ open: false });
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('releases the lock when an open modal is destroyed', async () => {
+    const view = render(Modal, { props: { open: true, title: 'T', children: bodySnippet } });
+    await tick();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    view.unmount();
+    await tick();
+    expect(document.body.style.overflow).toBe('');
+  });
+
+  it('keeps the lock while a stacked modal is still open', async () => {
+    const lower = render(Modal, { props: { open: true, title: 'A', children: bodySnippet } });
+    const upper = render(Modal, { props: { open: true, title: 'B', children: bodySnippet } });
+    await tick();
+
+    await upper.rerender({ open: false });
+    await tick();
+    expect(document.body.style.overflow).toBe('hidden');
+
+    await lower.rerender({ open: false });
+    await tick();
     expect(document.body.style.overflow).toBe('');
   });
 });
