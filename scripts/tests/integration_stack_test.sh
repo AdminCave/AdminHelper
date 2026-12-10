@@ -839,8 +839,8 @@ frps_takeover() {
     pid=$(frps_pid) || pid="pidof-failed"
     [ -z "$pid" ] && ok "no frps process before any FRP config" || bad "frps runs before any FRP config (pid $pid)"
 
-    # b. The config created, with the dashboard: within 20 s frps answers TLS with the leaf of
-    #    frps-certs, run from the checked copy of the chain in frps-active, and within 20 s more
+    # b. The config created, with the dashboard: within 30 s frps answers TLS with the leaf of
+    #    frps-certs, run from the checked copy of the chain in frps-active, and within 30 s more
     #    the status view has the proxy lists the supervisor fetched from the dashboard.
     body="{\"name\":\"itest-frps\",\"server_addr\":\"localhost\",\"bind_port\":$bind"
     body+=",\"dashboard_port\":7500,\"dashboard_user\":\"itest\",\"dashboard_password\":\"$(openssl rand -hex 16)\"}"

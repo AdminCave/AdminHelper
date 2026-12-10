@@ -40,8 +40,10 @@ Semantik: keine Stelle in docs/ — Testhygiene (30-s-Regel)
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
 Doku: keine (Tests)
 
-### T4 — R-2380: e2e_teardown beendet nur eigene Prozesse  [ ]
-Komponente: scripts · Dateien: scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh
+### T4 — R-2380: e2e_teardown beendet nur eigene Prozesse  [x]
+Komponente: scripts · Dateien: scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh, scripts/tests/integration_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @41032bdcf 2026-12-10T17:58:11+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-19 · Dedup-Key: ref:scripts-tests:lib_e2e_stack.sh:testaudit-2026-12-09-tsh-19
 Semantik: keine Stelle in docs/ — Teardown soll nur beenden, was der Lauf startete
 Änderung: die beiden `pkill -9 -f` fallen weg; der Teardown beendet nur PIDs, die die Desktop-Suiten selbst registrieren (merken beim Start von tauri-driver). Test in `lib_e2e_stack_test.sh`: ein fremder Prozess mit passendem Namen überlebt, ein registrierter wird beendet. Aufrufer der Desktop-Suiten ziehen mit.
