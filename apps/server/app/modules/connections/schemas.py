@@ -209,6 +209,14 @@ class ConnectionUpdate(RequestModel):
     serverId: str | None = None
     options: ConnectionOptions | None = None
 
+    @field_validator("kind")
+    @classmethod
+    def _kind_not_null(cls, v: str | None) -> str:
+        # Only an explicit null reaches here (defaults are not validated): the column is NOT NULL.
+        if v is None:
+            raise ValueError("kind must not be null")
+        return v
+
     model_config = {"extra": "allow"}
 
     @model_validator(mode="before")

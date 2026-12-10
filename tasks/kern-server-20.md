@@ -5,8 +5,10 @@ Heavy: linux-full — Server-API (Update-Routen, Löschen, Export, Admin-Proxy);
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — null auf Pflichtfeldern ergibt 422 (R-1986)  [ ]
+### T1 — null auf Pflichtfeldern ergibt 422 (R-1986)  [x]
 Komponente: server · Dateien: apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/connections/schemas.py, apps/server/tests/test_ansible.py, apps/server/tests/test_connections_storage.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @52563339e 2026-12-10T16:00:07+01:00
+Review: approve (.ah-out/review/kern-server-20/T1.verdict.json)
 Änderung: `PlaybookUpdate` und `ConnectionUpdate` lehnen ein gesendetes `null` für Felder ab, deren Spalte NOT NULL ist (mindestens `name` beim Playbook, `kind` bei der Verbindung; die übrigen Felder beim Bau gegen die Modelle prüfen). Der Typ im OpenAPI bleibt gleich. Test: je Route `null` auf ein Pflichtfeld einer vorhandenen Zeile ergibt 422, die Zeile bleibt unverändert.
 Beweis: Audit 2026-12-09 SRV-02, main@970875b74 ansible/router.py:157 (null in NOT-NULL-Spalte)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_connections_storage.py tests/test_openapi_snapshot.py

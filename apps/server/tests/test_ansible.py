@@ -119,3 +119,16 @@ class TestPlaybookCrud:
             "/api/ansible/playbooks", json={**VALID, "filename": "../escape.yml"}, headers=h
         )
         assert r.status_code == 422, r.text
+
+    def test_null_name_on_update_is_refused_with_422(self, test_client, db_session, admin_user):
+        # name is NOT NULL: a sent null must be a validation error, not a 500 from the commit (R-1986).
+        h = _login(test_client, "admin", "adminpass")
+        created = test_client.post("/api/ansible/playbooks", json=VALID, headers=h)
+        assert created.status_code == 201, created.text
+        pid = created.json()["id"]
+        r = test_client.put(f"/api/ansible/playbooks/{pid}", json={"name": None}, headers=h)
+        assert r.status_code == 422, r.text
+        assert (
+            test_client.get(f"/api/ansible/playbooks/{pid}", headers=h).json()["name"]
+            == (VALID["name"])
+        )
