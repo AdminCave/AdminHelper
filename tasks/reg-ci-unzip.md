@@ -1,5 +1,5 @@
 # Windows-Runner ohne unzip — Task-Ledger
-Status: bereit · Branch: feature/reg-ci-unzip · Review: am Ende
+Status: erledigt · Branch: feature/reg-ci-unzip · Review: am Ende
 Spec: Roadmap R-2446
 Heavy: none — reine CI-Schritte; Beweis sind die Windows-Jobs der PR-CI (agent-windows, rust-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
