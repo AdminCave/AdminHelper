@@ -1,5 +1,5 @@
 # Agent: systemd-Units nachschärfen, Sonden robuster — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-38 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-38 · Review: pro Task
 Spec: docs/features/kern-agent-38.md (Roadmap R-2025, R-1965, R-2032, R-2033, R-2034, R-2035, R-2036, R-2037, R-2038, R-2161, R-2162)
 Heavy: scenario --tunnel — neue Sandbox-Direktiven in frpc.service wirken auf den Tunnel-Datenpfad (Agent-frpc → frps → Visitor); ask-first. Die Agent-Unit und die Sonden fährt dazu der Sammellauf linux-full mit allen Collector-Werkzeugen (Notiz R-2025)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -107,6 +107,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Changelog-Fragment (umlautfrei); die Absätze zur Sandbox der Units und zum Benutzerwechsel ohne runuser in der Agent-Doku DE+EN, falls dort beschrieben (Dateien per set-files); dazu T8: Zeile `lvm-thin` in `docs/admin/monitoring.html` (dmsetup statt lvs, nur aktive Pools, kein LVM-Lock mehr) und die Freigabeliste in `docs/developer/agent.html`, DE+EN; T7: Zusatzgruppen nur aus `/etc/group`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-agent-38.md · docs/ DE+EN
+Task-Review: am Ende
+
+### T13 — Doku: Sandbox der Units  [ ]
+Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html
+Änderung: Fund der Abschlussprüfung (wichtig, Kriterium 6): der Unit-Absatz der Agent-Doku nennt die Sandbox-Direktiven beider Units und ihre beiden Tests; der Betriebsabschnitt „Ressourcen-Deckel“ sagt, welche Sandbox gilt und wie man eine zu enge per `systemctl edit` zurücknimmt, DE+EN.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/ DE+EN
 Task-Review: am Ende
 
 ## Entscheidungen
