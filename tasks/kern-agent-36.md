@@ -49,8 +49,10 @@ Beweis: Audit 2026-12-09 AGT-03, main@970875b74 apps/agent/cmd/adminhelper-agent
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T9
 
-### T6 — Selbst-Update-Kette Ende zu Ende auf Windows (R-2026)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/selfupdate/chain_windows_test.go
+### T6 — Selbst-Update-Kette Ende zu Ende auf Windows (R-2026)  [x]
+Komponente: agent · Dateien: apps/agent/internal/selfupdate/chain_windows_test.go, apps/agent/internal/selfupdate/apply_windows.go, apps/agent/internal/selfupdate/e2e_windows.go, apps/agent/cmd/adminhelper-agent/e2e.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @9192fcd42 2026-12-10T17:26:44+01:00
+Review: approve (.ah-out/review/kern-agent-36/T6.verdict.json)
 Änderung: Ein Test mit `//go:build windows` baut den Agenten, registriert ihn als temporären Dienst und spielt die Kette Dienst → abgelöster Helfer → Tausch → Health einmal mit Erfolg und einmal mit Rollback (Release meldet nie gesund) durch. Danach räumt er den Dienst ab. Er läuft im PR-Job `agent-windows` (Admin). Lokal kompiliert er nur über `GOOS=windows go vet`; Beleg ist der grüne CI-Job, Ergebnis im Commit-Body bzw. im PR. SPDX-Header.
 Beweis: Audit 2026-12-09 AGT-07, main@970875b74 apps/agent/internal/selfupdate/apply_windows.go:187 (Kette nirgends Ende zu Ende)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
@@ -84,3 +86,5 @@ Task-Review: am Ende
 - T4 testet Linux in einer neuen Datei `service_linux_uninstall_test.go`, weil `service_linux_test.go` auf feature/kern-agent-38 geändert wird.
 - T1 prüft in `Store` (dort liegt der Schlüssel), vor `EnsureDataDir`; die Kette wird zum `NotBefore` des Leafs verifiziert (der Issuer klemmt das Leaf in die Gültigkeit des Intermediates, die Agent-Uhr kann nachgehen).
 - T4: atomarer Binary-Tausch als `installBinary` in `install_binary.go` (`!windows`), damit sein Test auf Linux läuft; die FreeBSD-Tests (`service_freebsd_test.go`) sind hier nur übersetzt (`GOOS=freebsd go test -c`), CI fährt für FreeBSD nur vet und Build. Linux erkennt eine fehlende Unit über `systemctl show --property=LoadState --value` (`not-found`), `-P` bräuchte systemd 246.
+- T5: `runCycle` liefert jeden Phasenfehler (`failed`) neben dem permanenten; das Health-Gate wertet `failed`, `run --once` behält als Exit-Code nur den permanenten (Prüfer-Blocker Runde 1).
+- T6: Der Kettentest startet den Helfer `self-update-apply` selbst; den signierten Fetch und den Start durch den Dienst lässt er aus (kein Release-Schlüssel im Test). Die Test-Binaries baut er mit Build-Tag `e2e`: kürzere Health-Frist (`selfupdate/e2e_windows.go`, dafür `healthTimeout`/`healthPoll` als var) und `main.e2eBrokenCycle` für den Rollback (`cmd/adminhelper-agent/e2e.go`). Release-Builds tragen beides nicht. Er braucht Admin und einen Host ohne Agent (sonst Fatal, kein Skip); lokal nur `GOOS=windows go vet`, Beleg ist der Job `agent-windows` im PR.

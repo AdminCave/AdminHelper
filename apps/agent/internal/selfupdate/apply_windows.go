@@ -54,8 +54,13 @@ var (
 // Waits of the self-update. The first cycle of the new service ends within its run budget
 // (4 min); the check may download two binaries over a slow line.
 const (
-	tickEvery     = time.Hour
-	fetchTimeout  = 10 * time.Minute
+	tickEvery    = time.Hour
+	fetchTimeout = 10 * time.Minute
+)
+
+// The wait for the health marker. Vars only so that the end-to-end test's build (tag e2e,
+// e2e_windows.go) can shorten them; a release build never changes them.
+var (
 	healthTimeout = 15 * time.Minute
 	healthPoll    = 5 * time.Second
 )
