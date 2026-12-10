@@ -1917,6 +1917,75 @@ mod tests {
         assert!(minted_for.allow_self_signed);
     }
 
+    fn json_response(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn redeem_posts_the_token_to_the_endpoint_and_returns_the_issued_chains() {
+        let (url, request) = answer_once(json_response(
+            "200 OK",
+            r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,
+        ))
+        .await;
+        let issued = redeem(
+            &format!("{url}/enroll"),
+            "tok-1",
+            "CSR-PEM",
+            Some("ab:cd"),
+            &url,
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(issued.fullchain, "LEAF+ACCESS");
+        assert_eq!(issued.chain, "ACCESS+ROOT");
+        let head = request.await.unwrap();
+        assert!(head.starts_with("POST /enroll HTTP/1.1\r\n"), "{head}");
+        assert!(
+            head.lines()
+                .any(|l| l.eq_ignore_ascii_case("content-type: application/json")),
+            "{head}"
+        );
+    }
+
+    #[tokio::test]
+    async fn redeem_names_the_status_of_a_refusal_and_masks_secrets_in_its_body() {
+        let (url, _request) = answer_once(json_response(
+            "403 Forbidden",
+            r#"{"detail":"token expired","refresh":"Bearer abc.def.ghi"}"#,
+        ))
+        .await;
+        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains("403"), "{message}");
+        assert!(message.contains("token expired"), "{message}");
+        assert!(!message.contains("abc.def.ghi"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn redeem_refuses_an_answer_without_a_chain() {
+        for body in [
+            r#"{"fullchain":"","chain":"ACCESS+ROOT"}"#,
+            r#"{"fullchain":"LEAF","chain":""}"#,
+        ] {
+            let (url, _request) = answer_once(json_response("200 OK", body)).await;
+            let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&err, AppError::Validation(m) if m.contains("Unvollständige")),
+                "{body}: {err:?}"
+            );
+        }
+    }
+
     #[tokio::test]
     async fn minting_without_a_session_is_refused_with_the_known_error() {
         let result = mint_token(&SessionState::default()).await;
