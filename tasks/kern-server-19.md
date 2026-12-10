@@ -9,8 +9,10 @@ Heavy: linux-full — Server-API und Gateway-Konfiguration (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Server-Access-Log ohne api_key  [ ]
+### T1 — Server-Access-Log ohne api_key  [x]
 Komponente: server · Dateien: apps/pycommon/ah_common/logging_config.py, apps/server/tests/test_logging_config.py, tasks/kern-server-19.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @82b51e2e6 2026-12-10T12:08:46+01:00
+Review: approve (.ah-out/review/kern-server-19/T1.verdict.json)
 Änderung: R-1990: ein Filter am Logger `uvicorn.access` ersetzt die Query einer Zeile durch `***`, sobald sie einen
 Parameter `api_key` enthält (auch prozentkodiert, mehrfach). Gilt für alle Dienste, die `configure_logging` nutzen.
 Test: eine Anfrage mit `?api_key=<wert>` hinterlässt den Wert nicht im Access-Log, eine ohne bleibt unverändert.
