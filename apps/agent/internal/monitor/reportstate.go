@@ -15,7 +15,7 @@ import (
 // reportState is what the next report is measured against, persisted in config.MonitorReportStateFile
 // between two runs of the oneshot. Push saves it only after a successful push, like the inventory
 // state: a lost push then widens the next CPU window instead of dropping a part of it, and its OOM
-// kills count again in the next report. Probes, Throttle, Brake, Bindings, Cursors and LoadShed alone are
+// kills count again in the next report. Probes, Throttle, Brake, Bindings, Cursors, Redirects and LoadShed alone are
 // saved after a lost push too (Push).
 type reportState struct {
 	CPU *cpuSample `json:"cpu,omitempty"`
@@ -40,6 +40,10 @@ type reportState struct {
 	// Cursors is where the last run of each counting probe stopped (probe.Access.Cursors), by probe id.
 	// It goes with Probes: the next run of a probe counts from where the run of its kept result stopped.
 	Cursors map[string]string `json:"cursors,omitempty"`
+	// Redirects is the ports a NAT redirect took a probe's connection to (probe.KeptRedirects), by
+	// address:port with the unix time; the guard refuses them until their hour is over, in the next
+	// run of the oneshot too. A state without it, saved by an older agent, starts with none.
+	Redirects map[string]int64 `json:"redirects,omitempty"`
 	// ProxmoxBackups is the last backup index read from the backup storages' content (Proxmox nodes
 	// only). A state without it, saved by an older agent, reads them at once.
 	ProxmoxBackups *backupIndexCheck `json:"proxmox_backups,omitempty"`

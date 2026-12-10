@@ -171,6 +171,7 @@ func buildReportWithState(ctx context.Context, serviceNames []string, work *prob
 	// run's time did not leave room for; its factor stretches the interval of every probe.
 	probeFactor := prev.Throttle[probesCollector].factor()
 	acc := &probe.Access{Brake: maps.Clone(prev.Brake), Bindings: maps.Clone(prev.Bindings), Cursors: maps.Clone(prev.Cursors)}
+	probe.LoadRedirects(prev.Redirects)
 	var probes []probe.Probe
 	if work != nil {
 		probes, acc.Credentials, acc.StoreErr = work.probes, work.creds, work.credsErr
@@ -204,6 +205,7 @@ func buildReportWithState(ctx context.Context, serviceNames []string, work *prob
 	next.Brake = acc.KeptBrake()
 	next.Bindings = acc.KeptBindings()
 	next.Cursors = acc.KeptCursors(probes)
+	next.Redirects = probe.KeptRedirects()
 
 	// A discovery runs when the monitoring service asks for one, in what is left of ctx; it takes a
 	// frame of its own. Between two of them its throttle stays as it was. A discovery the load gate
