@@ -5,7 +5,7 @@
 """notification targets sealed: ntfy/webhook URLs and outbox addresses
 
 Revision ID: c4e6a8b0d2f4
-Revises: 6a4e9feea1c5
+Revises: 5fd798499b04
 Create Date: 2026-12-10
 
 The ntfy and webhook URLs of a person carry their credentials, and every outbox entry
@@ -25,7 +25,7 @@ from app.core import secretbox
 
 # revision identifiers, used by Alembic.
 revision: str = "c4e6a8b0d2f4"
-down_revision: str | Sequence[str] | None = "6a4e9feea1c5"
+down_revision: str | Sequence[str] | None = "5fd798499b04"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

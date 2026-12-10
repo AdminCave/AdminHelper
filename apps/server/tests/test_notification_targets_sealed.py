@@ -34,7 +34,7 @@ from tests.test_notifications import _user
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 REVISION = "c4e6a8b0d2f4"
-PREVIOUS = "6a4e9feea1c5"
+PREVIOUS = "5fd798499b04"
 NTFY = "https://ntfy.example.org/ops?auth=tk_secret"
 HOOK = "https://hooks.example.org/T000/B000/secret-path"
 OTHER_KEY = "another-secret-key-of-enough-length-for-the-test"
