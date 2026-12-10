@@ -19,11 +19,13 @@ Beweis: Testcode-Audit 2026-12-09 TPW-01 · Dedup-Key: bug:web:mocks.ts:testaudi
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/mocks.contract.test.ts
 Doku: keine (nur Tests)
 
-### T2 — R-2314 — Vertragstest für Pfad und Methode der Client-Aufrufe, Statuscodes der Mocks  [ ]
-Komponente: web · Dateien: apps/web/src/lib/api/mocks.contract.test.ts, apps/web/src/lib/api/types.contract.test.ts, apps/web/tests/e2e/mocks.ts
+### T2 — R-2314 — Vertragstest für Pfad und Methode der Client-Aufrufe, Statuscodes der Mocks  [x]
+Komponente: web · Dateien: apps/web/src/lib/api/mocks.contract.test.ts, apps/web/src/lib/api/types.contract.test.ts, apps/web/tests/e2e/mocks.ts, apps/web/src/lib/api/client.paths.contract.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @72967d81d 2026-12-10T09:35:17+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-07 · Dedup-Key: ref:web:mocks.contract.test.ts:testaudit-2026-12-09-tpw-07
 Änderung: Ein Vertragstest liest die `http.get/post/put/del`-Aufrufe der API-Module (TypeScript-API) und verlangt Pfad und Methode in `paths` des Server-Snapshots; `MOCK_FIXTURES` bekommt den Status je Route (auch 204) und wird gegen `responses` gehalten, der Logout-Mock folgt dem Server. Selbsttest mit erfundenem Pfad. Gegenprobe: umbenannter Pfad im Client und anderer Status im Mock je rot.
-Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/mocks.contract.test.ts src/lib/api/types.contract.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/mocks.contract.test.ts src/lib/api/types.contract.test.ts src/lib/api/client.paths.contract.test.ts
 Doku: keine (nur Tests)
 Abhängt von: T1
 

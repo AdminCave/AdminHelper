@@ -49,6 +49,12 @@ export const userMe = (id: number, username: string, isAdmin: boolean) => ({
 
 const ADMIN_ME = userMe(ADMIN_USER.id, ADMIN_USER.username, ADMIN_USER.is_admin);
 
+// What the three DELETE routes answer (declared 204 by the server); MOCK_FIXTURES pins it.
+const NO_CONTENT = 204;
+
+// POST /api/auth/logout answers 200 with LogoutOut (auth_router.py), not 204.
+const LOGOUT = { detail: 'Logged out' };
+
 const TOKENS = {
   access_token: 'test-access-token',
   refresh_token: 'test-refresh-token',
@@ -290,10 +296,14 @@ export interface MockFixture {
  * The E2E mocks are a second description of the server API, and nothing checked
  * them against the first — a renamed response field kept the Playwright suite
  * green while the real app broke. src/lib/api/mocks.contract.test.ts pins this
- * table to apps/server/tests/openapi.snapshot.json. 204 responses are absent on
- * purpose: they have no body to compare.
+ * table to apps/server/tests/openapi.snapshot.json, including each fixture's status.
+ * 204 fixtures carry no body, so only their status is compared.
  */
 export const MOCK_FIXTURES: MockFixture[] = [
+  { method: 'POST', path: 'auth/logout', status: 200, body: LOGOUT },
+  { method: 'DELETE', path: 'users/{user_id}', status: NO_CONTENT, body: undefined },
+  { method: 'DELETE', path: 'api-keys/{key_id}', status: NO_CONTENT, body: undefined },
+  { method: 'DELETE', path: 'hooks/{hook_id}', status: NO_CONTENT, body: undefined },
   { method: 'POST', path: 'auth/login', status: 200, body: TOKENS },
   { method: 'POST', path: 'auth/refresh', status: 200, body: TOKENS },
   { method: 'GET', path: 'auth/me', status: 200, body: ADMIN_ME },
@@ -395,7 +405,7 @@ export async function mockApi(page: Page): Promise<void> {
   await page.route(api('auth/login'), async (route) => route.fulfill(json({ body: TOKENS })));
   await page.route(api('auth/refresh'), async (route) => route.fulfill(json({ body: TOKENS })));
   await page.route(api('auth/me'), async (route) => route.fulfill(json({ body: ADMIN_ME })));
-  await page.route(api('auth/logout'), async (route) => route.fulfill({ status: 204, body: '' }));
+  await page.route(api('auth/logout'), async (route) => route.fulfill(json({ body: LOGOUT })));
 
   // The user modal fetches the server summary; empty is fine for the current suites.
   // Any other unmocked /api call now 500s loudly instead of silently returning [] (6.93).
@@ -414,7 +424,7 @@ export async function mockApi(page: Page): Promise<void> {
     if (route.request().method() === 'DELETE') {
       const id = Number(new URL(route.request().url()).pathname.split('/').pop());
       db.users = db.users.filter((u) => u.id !== id);
-      return route.fulfill({ status: 204, body: '' });
+      return route.fulfill({ status: NO_CONTENT, body: '' });
     }
     return route.fallback();
   });
@@ -431,7 +441,7 @@ export async function mockApi(page: Page): Promise<void> {
     if (route.request().method() === 'DELETE') {
       const id = Number(new URL(route.request().url()).pathname.split('/').pop());
       db.apikeys = db.apikeys.filter((k) => k.id !== id);
-      return route.fulfill({ status: 204, body: '' });
+      return route.fulfill({ status: NO_CONTENT, body: '' });
     }
     return route.fallback();
   });
@@ -449,7 +459,7 @@ export async function mockApi(page: Page): Promise<void> {
     const parts = new URL(route.request().url()).pathname.split('/');
     if (method === 'DELETE') {
       db.hooks = db.hooks.filter((h) => h.id !== parts.pop());
-      return route.fulfill({ status: 204, body: '' });
+      return route.fulfill({ status: NO_CONTENT, body: '' });
     }
     if (method === 'POST' && parts.pop() === 'toggle') {
       const hook = db.hooks.find((h) => h.id === parts.pop());
