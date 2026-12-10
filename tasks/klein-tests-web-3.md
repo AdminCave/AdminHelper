@@ -38,8 +38,10 @@ Beweis: Testcode-Audit 2026-12-09 TPW-09 · Dedup-Key: ref:web:hooks.test.ts:tes
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Hooks.test.ts
 Doku: keine (nur Tests)
 
-### T4 — R-2317 — Fristen: 30 s statt Standard, 20-ms-Pausen  [ ]
+### T4 — R-2317 — Fristen: 30 s statt Standard, 20-ms-Pausen  [x]
 Komponente: web · Dateien: apps/web/vitest.config.ts, apps/web/vitest.setup.ts, apps/web/playwright.config.ts, apps/web/src/lib/api/client.crosstab.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @3f14c10bf 2026-12-10T09:43:17+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-13 · Dedup-Key: ref:web:vitest.config.ts:testaudit-2026-12-09-tpw-13
 Änderung: `asyncUtilTimeout` und `testTimeout` auf 30 s, Playwright `expect.timeout` 30 s; die festen 20-ms-Pausen in `client.crosstab.test.ts` warten auf eine Bedingung oder tragen die Begründung als Negativprobe. Retries bleiben (CI, Harness). Gegenprobe: ein Test, der 2 s nach dem Aufruf einlöst, besteht mit der Konfiguration (vorher rot, Wegwerf-Probe).
 Verify: bash scripts/dev/verify.sh web --strict
