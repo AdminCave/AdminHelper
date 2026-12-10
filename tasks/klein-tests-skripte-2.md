@@ -30,8 +30,10 @@ Semantik: keine Stelle in docs/ — Testhygiene (.claude/rules/testing.md: Abfra
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
 Doku: keine (Tests)
 
-### T3 — R-2377: Fristen unter 30 s und apk-Abruf im Stack-Test  [ ]
+### T3 — R-2377: Fristen unter 30 s und apk-Abruf im Stack-Test  [x]
 Komponente: scripts · Dateien: scripts/tests/integration_stack_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @eff672b49 2026-12-10T17:37:53+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-16 · Dedup-Key: ref:scripts-tests:integration_stack_test.sh:testaudit-2026-12-09-tsh-16
 Semantik: keine Stelle in docs/ — Testhygiene (30-s-Regel)
 Änderung: die sieben `until_ok 10|20` auf 30 oder 60 anheben (Abfrage endet beim ersten Erfolg); „apk failed“ im `gnutls_probe` als Infrastruktur melden, nicht als Produktfehler. `bash -n` und der Lauf im Sammellauf als Beleg.

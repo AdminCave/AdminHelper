@@ -847,10 +847,10 @@ frps_takeover() {
     config_id=$(api POST /api/frp/server-config "$body" | json_get id)
     [ -n "$config_id" ] || { bad "frps: creating the FRP config failed"; return; }
     t0=$SECONDS
-    if until_ok 20 tls_answers; then
+    if until_ok 30 tls_answers; then
         ok "frps answers TLS on :$FRPS_PORT $((SECONDS - t0)) s after the config, leaf of frps-certs, chain to its ca.crt"
     else
-        bad "frps did not answer TLS within 20 s of the config ('$LAST')"
+        bad "frps did not answer TLS within 30 s of the config ('$LAST')"
         e2e_dc logs --tail 20 frps; return
     fi
     # shellcheck disable=SC2016 # expanded by the container's sh
@@ -859,15 +859,15 @@ frps_takeover() {
         && grep -qx "certFile = \"/var/lib/frps-active/current/frps.crt\"" frps.toml' >/dev/null 2>&1 \
         && ok "the checked copy in frps-active holds the PEM chain of frps-certs, frps.toml points at it" \
         || bad "frps-active/current does not hold the PEM chain of frps-certs"
-    until_ok 10 sv_api_is "running none false" && ok "supervisor state running" \
+    until_ok 30 sv_api_is "running none false" && ok "supervisor state running" \
         || bad "supervisor state after the config: '$LAST'"
     # The server cannot reach the dashboard on frpedge: the supervisor fetches the lists over
     # loopback every poll, the server reads them from frps-state while they are fresh.
     t0=$SECONDS
-    if until_ok 20 frp_status_ok; then
+    if until_ok 30 frp_status_ok; then
         ok "GET /api/frp/status without an error $((SECONDS - t0)) s after frps runs ($LAST)"
     else
-        bad "GET /api/frp/status 20 s after frps runs: '$LAST'"
+        bad "GET /api/frp/status 30 s after frps runs: '$LAST'"
     fi
 
     # c. The same config again: the server rewrites frps.toml (new inode, same bytes), and over
@@ -912,7 +912,7 @@ frps_takeover() {
     [ "$new" = "$source_id lifecycle.frp.server.applied agent-hint" ] \
         && ok "new token: exactly one notification, with the agent tunnel hint" \
         || bad "new token: new frps notifications '$new'"
-    until_ok 10 tls_answers && ok "frps answers TLS again after the restart" \
+    until_ok 30 tls_answers && ok "frps answers TLS again after the restart" \
         || bad "frps does not answer TLS after the restart ('$LAST')"
     unlisted_issuer
 
@@ -940,7 +940,7 @@ frps_takeover() {
     api DELETE "/api/frp/server-config/$config_id" >/dev/null || { bad "frps: deleting the FRP config failed"; return; }
     until_ok 30 tls_silent && ok "after the delete nothing answers TLS on :$FRPS_PORT ($LAST)" \
         || bad "frps still answers on :$FRPS_PORT 30 s after the delete ('$LAST')"
-    until_ok 10 sv_api_is "stopped config_missing false" && ok "supervisor state stopped (config_missing)" \
+    until_ok 30 sv_api_is "stopped config_missing false" && ok "supervisor state stopped (config_missing)" \
         || bad "supervisor state after the delete: '$LAST'"
     wait_polls 2 || { bad "frps supervisor stopped polling"; return; }
     LAST=$(sv_file since "$mark"); pid=$(frps_pid) || pid="pidof-failed"
@@ -1088,7 +1088,7 @@ app_not_dumpable() {
         || ! e2e_dc exec -d -T server setpriv --reuid=app --regid=app --init-groups env "$copy" 120 >/dev/null 2>&1; then
         bad "server: could not start a readable copy of sleep as app"; return
     fi
-    if ! until_ok 10 copy_seen; then
+    if ! until_ok 30 copy_seen; then
         bad "server: the readable copy of sleep did not show up as a process of app"
     elif [ "${LAST#* }" = "$APP_UID:$gid sleep-readable" ]; then
         ok "counter-check: a readable copy of sleep started through setpriv keeps /proc/<pid>/status as $APP_UID:$gid"
@@ -1459,7 +1459,7 @@ healthchecks() {
     [ "$tcp" = 0 ] && ok "counter-check: a TCP connect to the stopped monitoring still succeeds" \
         || bad "counter-check: a TCP connect to the stopped monitoring exits $tcp, expected 0" \
             "— the check above could not tell a hang from a dead socket"
-    rc=0; until_ok 20 hc_exec "$id" "$test" || rc=$?
+    rc=0; until_ok 30 hc_exec "$id" "$test" || rc=$?
     [ "$rc" = 0 ] && ok "monitoring: after SIGCONT its healthcheck passes again" \
         || bad "monitoring: after SIGCONT its healthcheck still fails"
 }
@@ -1825,14 +1825,20 @@ cns_are() { LAST=$("$1" "$2" "$3"); [ "$LAST" = "$4" ]; }
 
 # gnutls_probe <file in E2E_WORK…> — "<file>=<exit of gnutls-cli> " for each CA file: a TLS
 # connection to :8445 that GnuTLS verifies against that file alone, as apt < 3.0 does; "apk
-# failed" when gnutls-cli could not be installed. In a throwaway container of the gateway's
+# failed …" (after three retries) when gnutls-cli could not be installed. In a throwaway container of the gateway's
 # image, as the runners and the VMs have no gnutls-cli.
 gnutls_probe() {
     local image
     image=$(docker inspect --format '{{.Image}}' "$(e2e_dc ps -q gateway 2>/dev/null)" 2>/dev/null) || return 1
     # shellcheck disable=SC2016 # expanded by the container's sh
     docker run --rm --network host --user 0 --entrypoint sh -e PORT="$E2E_REPO_PORT" -v "$E2E_WORK:/w:ro" "$image" -c '
-        apk add -q --no-cache gnutls-utils >/dev/null 2>&1 || { echo "apk failed"; exit 0; }
+        # The package comes off the network: retry, and name a failure as the box, not the product.
+        n=0
+        until apk add -q --no-cache gnutls-utils >/dev/null 2>&1; do
+            n=$((n + 1))
+            [ "$n" -lt 4 ] || { echo "apk failed (no gnutls-cli: the network, not the gateway) "; exit 0; }
+            sleep 5
+        done
         for ca in "$@"; do
             rc=0
             gnutls-cli --x509cafile "/w/$ca" -p "$PORT" localhost </dev/null >/dev/null 2>&1 || rc=$?
