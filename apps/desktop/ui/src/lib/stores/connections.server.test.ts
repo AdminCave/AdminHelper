@@ -41,7 +41,7 @@ vi.mock('$lib/stores/session', async () => {
   };
 });
 
-import { upsert, remove, saveAll } from './connections';
+import { upsert, upsertMany, remove, removeMany, saveAll } from './connections';
 
 const conn = (over: Partial<Connection>): Connection => ({
   id: 'id',
@@ -108,6 +108,33 @@ describe('connections store — server mode', () => {
     await remove('srv-1');
     expect(h.remove).toHaveBeenCalledOnce();
     expect(h.remove.mock.calls[0][1]).toBe('srv-1');
+  });
+
+  it('writes five connections with five requests and one reload', async () => {
+    await saveAll([conn({ id: 'a' }), conn({ id: 'b' })]);
+    h.fetchJwt.mockClear();
+    const ids = ['a', 'b', 'n1', 'n2', 'n3'];
+    await upsertMany(ids.map((id) => conn({ id })));
+    expect(h.update).toHaveBeenCalledTimes(2);
+    expect(h.create).toHaveBeenCalledTimes(3);
+    expect(h.fetchJwt).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes five connections with five requests and one reload', async () => {
+    await saveAll([]);
+    h.fetchJwt.mockClear();
+    await removeMany(['a', 'b', 'c', 'd', 'e']);
+    expect(h.remove).toHaveBeenCalledTimes(5);
+    expect(h.fetchJwt).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reloads once when a request in the middle fails, and reports the error', async () => {
+    await saveAll([]);
+    h.fetchJwt.mockClear();
+    h.remove.mockResolvedValueOnce().mockRejectedValueOnce(new Error('boom'));
+    await expect(removeMany(['a', 'b', 'c'])).rejects.toThrow('boom');
+    expect(h.remove).toHaveBeenCalledTimes(2);
+    expect(h.fetchJwt).toHaveBeenCalledTimes(1);
   });
 
   it('does not write the local file on a server-mode write', async () => {

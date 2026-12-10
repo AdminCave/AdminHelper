@@ -19,6 +19,7 @@ import { currentLocale, type TranslateFn } from '$lib/i18n';
 import type { BackupGuestDetails, BackupJob } from '$lib/models/checkDetails';
 import { computeSummary } from '$lib/models/monitoring';
 import { timeAgo } from '$lib/utils/timeAgo';
+import { withZone } from '$lib/utils/timestamp';
 
 // Spelled out: the i18n "no unused keys" guard only sees quoted keys.
 const PROBE_STATUS_KEY = new Map<string, string>([
@@ -132,8 +133,7 @@ export function expiryText(t: TranslateFn, notAfter: number, now: number): strin
  */
 export function ageText(t: TranslateFn, iso: string | null | undefined): string {
   if (!iso) return timeAgo(iso, t);
-  const zoned = /(Z|[+-]\d\d:?\d\d)$/.test(iso) ? iso : `${iso}Z`;
-  return timeAgo(zoned, t);
+  return timeAgo(withZone(iso), t);
 }
 
 /**

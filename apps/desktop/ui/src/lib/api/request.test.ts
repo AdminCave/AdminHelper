@@ -12,7 +12,7 @@ vi.mock('$lib/stores/session', async () => {
 });
 
 import * as bridge from '$lib/bridge';
-import { apiRequest } from './request';
+import { apiRequest, asList } from './request';
 
 const session: AuthSession = {
   serverUrl: 'https://srv',
@@ -61,5 +61,42 @@ describe('apiRequest', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('says a timed-out write may have gone through, a read just timed out', async () => {
+    vi.useFakeTimers();
+    try {
+      proxy.mockReturnValueOnce(new Promise(() => {}));
+      const p = apiRequest(session, 'POST', '/api/w', { a: 1 });
+      p.catch(() => {});
+      await vi.advanceTimersByTimeAsync(90_000);
+      await expect(p).rejects.toThrow('result is unknown');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores the answer that arrives after the timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      let late: (v: unknown) => void = () => {};
+      proxy.mockReturnValueOnce(new Promise((r) => (late = r)));
+      const p = apiRequest(session, 'GET', '/api/late');
+      p.catch(() => {});
+      await vi.advanceTimersByTimeAsync(90_000);
+      late({ ok: true });
+      await expect(p).rejects.toThrow('Request timed out');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('asList', () => {
+  it('keeps an array and turns anything else into an empty list', () => {
+    expect(asList<number>([1, 2])).toEqual([1, 2]);
+    expect(asList(null)).toEqual([]);
+    expect(asList({ detail: 'x' })).toEqual([]);
+    expect(asList('<html>')).toEqual([]);
   });
 });

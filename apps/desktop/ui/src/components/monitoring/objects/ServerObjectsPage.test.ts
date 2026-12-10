@@ -75,6 +75,7 @@ vi.mock('$lib/stores/monitorObjects', async () => {
     objects: [],
     loading: false,
     loaded: false,
+    truncated: false,
     error: null,
   });
   const choice = writable<ObjectsChoice>({ page: 'new', servers: 'state', groups: 'state' });
@@ -231,7 +232,15 @@ const OBJECTS = [
 ];
 
 function loaded(objects: MonitorObject[], over: Partial<MonitorObjectsState> = {}): void {
-  state.set({ serverId: 's1', objects, loading: false, loaded: true, error: null, ...over });
+  state.set({
+    serverId: 's1',
+    objects,
+    loading: false,
+    loaded: true,
+    truncated: false,
+    error: null,
+    ...over,
+  });
 }
 
 beforeEach(() => {
@@ -269,11 +278,30 @@ beforeEach(() => {
     } as Server,
   ]);
   choice.set({ page: 'new', servers: 'state', groups: 'state' });
-  state.set({ serverId: 's1', objects: [], loading: true, loaded: false, error: null });
+  state.set({
+    serverId: 's1',
+    objects: [],
+    loading: true,
+    loaded: false,
+    truncated: false,
+    error: null,
+  });
 });
 afterEach(cleanup);
 
 describe('ServerObjectsPage', () => {
+  it('warns that objects are missing when the load ran into the page cap', () => {
+    loaded([obj('mount:/', 'mount')], { truncated: true });
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByText(/mehr Objekte, als die Liste lädt/)).toBeTruthy();
+  });
+
+  it('says nothing of a cap when the load was complete', () => {
+    loaded([obj('mount:/', 'mount')]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByText(/mehr Objekte, als die Liste lädt/)).toBeNull();
+  });
+
   it('loads the objects while it is mounted', () => {
     const { unmount } = render(ServerObjectsPage, { now: NOW });
     expect(mocks.activate).toHaveBeenCalledTimes(1);
@@ -390,6 +418,37 @@ describe('ServerObjectsPage', () => {
     expect(current?.groups).toBe('name');
     // Arbeitsspeicher, CPU, Dienst, Mount, Neustart, Sensor
     expect(kinds()).toEqual(['memory', 'cpu', 'service', 'mount', 'reboot', 'sensor']);
+  });
+
+  it('keeps the list, the open groups and the selection through a poll that brings equal objects (R-2084)', async () => {
+    loaded(OBJECTS);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    const group = (kind: string) =>
+      container.querySelector<HTMLDetailsElement>(`details.group[data-kind="${kind}"]`);
+    group('mount')!.open = true;
+    await fireEvent(group('mount')!, new Event('toggle'));
+    await fireEvent.click(
+      container.querySelector('.list-box .row[data-key="mount:/srv"]') as HTMLElement,
+    );
+    const kinds = () =>
+      [...container.querySelectorAll<HTMLElement>('details.group')].map((g) => g.dataset.kind);
+    const before = kinds();
+    const rows = container.querySelectorAll('.list-box .row').length;
+    expect(rows).toBeGreaterThan(0);
+
+    // Every poll hands over new objects: the same content in new copies.
+    for (let poll = 0; poll < 3; poll++) {
+      loaded(OBJECTS.map((o) => ({ ...o, metrics: [...o.metrics] })));
+      await tick();
+    }
+
+    expect(kinds()).toEqual(before);
+    expect(group('mount')?.open).toBe(true);
+    expect(group('cpu')?.open).toBe(false);
+    expect(container.querySelectorAll('.list-box .row')).toHaveLength(rows);
+    const row = container.querySelector('.list-box .row[data-key="mount:/srv"]');
+    expect(row?.classList.contains('selected')).toBe(true);
+    expect(screen.getAllByRole('dialog').length).toBeGreaterThan(0);
   });
 
   it('opens and closes every group with one switch', async () => {

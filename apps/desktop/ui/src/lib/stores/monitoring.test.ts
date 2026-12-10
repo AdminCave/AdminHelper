@@ -23,6 +23,8 @@ const h = vi.hoisted(() => ({
   unassignTemplateTag: vi.fn(),
   fetchCatalog: vi.fn(),
   fetchOpenFindings: vi.fn(),
+  fetchAlerts: vi.fn(),
+  fetchAlertLog: vi.fn(),
   fetchDiscovery: vi.fn(),
   requestScan: vi.fn(),
   checkAll: vi.fn(),
@@ -46,6 +48,8 @@ vi.mock('$lib/api/monitoring', () => ({
     unassignTemplateTag: h.unassignTemplateTag,
     fetchCatalog: h.fetchCatalog,
     fetchOpenFindings: h.fetchOpenFindings,
+    fetchAlerts: h.fetchAlerts,
+    fetchAlertLog: h.fetchAlertLog,
     fetchDiscovery: h.fetchDiscovery,
     requestScan: h.requestScan,
     checkAll: h.checkAll,
@@ -72,6 +76,8 @@ import {
   monitoringError,
   loadCatalog,
   loadFindings,
+  loadAlerts,
+  loadAlertLog,
   loadDiscovery,
   requestScan,
   checkAll,
@@ -80,6 +86,8 @@ import {
   dismissFinding,
   monitoringCatalog,
   monitoringFindings,
+  monitoringAlerts,
+  monitoringLog,
   monitoringFindingsError,
   monitoringDiscovery,
   monitoring,
@@ -377,6 +385,36 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
     expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
   });
 
+  it('drops a discovery load that a scan request overtook', async () => {
+    let late!: (d: MonitorDiscovery) => void;
+    h.fetchDiscovery.mockReturnValueOnce(
+      new Promise<MonitorDiscovery>((r) => {
+        late = r;
+      }),
+    );
+    h.requestScan.mockResolvedValue(discovery('srv-1', '2026-11-10T10:00:00Z'));
+    const load = loadDiscovery('srv-1');
+    await requestScan('srv-1');
+    late(discovery('srv-1', null)); // the older answer: no scan requested yet
+    await load;
+    expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
+  });
+
+  it('keeps the newest of two discovery loads of one server', async () => {
+    let first!: (d: MonitorDiscovery) => void;
+    h.fetchDiscovery.mockReturnValueOnce(
+      new Promise<MonitorDiscovery>((r) => {
+        first = r;
+      }),
+    );
+    h.fetchDiscovery.mockResolvedValueOnce(discovery('srv-1', '2026-11-10T11:00:00Z'));
+    const older = loadDiscovery('srv-1');
+    await loadDiscovery('srv-1');
+    first(discovery('srv-1', '2026-11-10T09:00:00Z'));
+    await older;
+    expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T11:00:00Z');
+  });
+
   it('checks everything now: stores the discovery and reloads the status (R-1920)', async () => {
     h.checkAll.mockResolvedValue(discovery('srv-1', '2026-11-10T10:00:00Z'));
     h.fetchStatus.mockResolvedValue([]);
@@ -476,5 +514,35 @@ describe('ignoring one service of the services card (R-1520, R-1521)', () => {
     await ignoreService(units, 'a.service');
     expect(get(monitoringChecks)).toEqual([updated]);
     expect(h.reportError).not.toHaveBeenCalled();
+  });
+});
+
+describe('list readers with a malformed answer (R-2187)', () => {
+  // A proxy or an error page answers 200 with something that is no list; `.map` must not see it.
+  const page = '<html>502</html>';
+
+  it('turns a non-list status answer into no checks', async () => {
+    h.fetchStatus.mockResolvedValue({ detail: page });
+    await loadMonitoring();
+    expect(get(monitoringChecks)).toEqual([]);
+    expect(get(monitoringError)).toBeNull();
+  });
+
+  it('turns a non-list findings answer into no findings', async () => {
+    h.fetchOpenFindings.mockResolvedValue(page);
+    await loadFindings();
+    expect(get(monitoringFindings)).toEqual([]);
+  });
+
+  it('turns a non-list alert-rule answer into no rules', async () => {
+    h.fetchAlerts.mockResolvedValue(page);
+    await loadAlerts();
+    expect(get(monitoringAlerts)).toEqual([]);
+  });
+
+  it('turns a non-list alert-log answer into no entries', async () => {
+    h.fetchAlertLog.mockResolvedValue(null);
+    await loadAlertLog();
+    expect(get(monitoringLog)).toEqual([]);
   });
 });

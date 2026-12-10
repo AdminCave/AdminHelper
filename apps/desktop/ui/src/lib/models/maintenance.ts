@@ -9,6 +9,7 @@
 // mis-renders a badge — the authoritative mute lives server-side.
 
 import type { MaintenanceWindow } from '$lib/api/types';
+import { parseServerTime } from '$lib/utils/timestamp';
 
 const WEEKDAY_INDEX: Record<string, number> = {
   Mon: 0,
@@ -43,8 +44,8 @@ function zonedParts(now: Date, timeZone: string): { weekday: number; minutes: nu
 
 function onceActive(w: MaintenanceWindow, now: Date): boolean {
   if (!w.startsAt || !w.endsAt) return false;
-  const starts = new Date(w.startsAt.endsWith('Z') ? w.startsAt : `${w.startsAt}Z`).getTime();
-  const ends = new Date(w.endsAt.endsWith('Z') ? w.endsAt : `${w.endsAt}Z`).getTime();
+  const starts = parseServerTime(w.startsAt).getTime();
+  const ends = parseServerTime(w.endsAt).getTime();
   if (Number.isNaN(starts) || Number.isNaN(ends)) return false;
   return starts <= now.getTime() && now.getTime() < ends;
 }

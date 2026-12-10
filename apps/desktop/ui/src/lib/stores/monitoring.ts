@@ -11,6 +11,7 @@ import { writable, derived, get } from 'svelte/store';
 import { currentSession } from './session';
 import { reportError, showStatus } from './statusBar';
 import { monitoringApi } from '$lib/api/monitoring';
+import { asList } from '$lib/api/request';
 import {
   filterChecks,
   worstStatus,
@@ -239,7 +240,7 @@ export async function loadServers(): Promise<void> {
     const servers = await monitoringApi.fetchServers(session);
     _state.update((s) => ({
       ...s,
-      servers: Array.isArray(servers) ? servers : [],
+      servers: asList(servers),
       serversLoaded: true,
     }));
   } catch (err) {
@@ -254,7 +255,7 @@ export async function loadMaintenanceWindows(): Promise<void> {
   if (!session) return;
   try {
     const windows = await monitoringApi.fetchMaintenance(session);
-    _state.update((s) => ({ ...s, maintenance: Array.isArray(windows) ? windows : [] }));
+    _state.update((s) => ({ ...s, maintenance: asList(windows) }));
   } catch {
     // Badge-only data: a failed fetch silently keeps the previous list.
   }
@@ -268,7 +269,7 @@ export async function loadMonitoring(): Promise<void> {
     // error is NOT cleared here: during an outage the banner must survive the
     // 30s refresh cycle instead of blinking away while the retry is in flight.
     _state.update((s) => ({ ...s, loading: true }));
-    const checks = await monitoringApi.fetchStatus(session);
+    const checks = asList<MonitorCheck>(await monitoringApi.fetchStatus(session));
     if (gen !== statusGen) return;
     _state.update((s) => {
       // Auto-select: if nothing is selected yet, take the server with the worst status.
@@ -320,7 +321,7 @@ export async function loadFindings(): Promise<void> {
   if (!session) return;
   const gen = ++findingsGen;
   try {
-    const findings = await monitoringApi.fetchOpenFindings(session);
+    const findings = asList<MonitorFinding>(await monitoringApi.fetchOpenFindings(session));
     if (gen !== findingsGen) return;
     _state.update((s) => ({ ...s, findings, findingsError: null }));
   } catch (err) {
@@ -330,11 +331,22 @@ export async function loadFindings(): Promise<void> {
   }
 }
 
+// Per server, like statusGen: a discovery answer that left before a newer load or scan request
+// came back after it, and must not put the older state back.
+const discoveryGen = new Map<string, number>();
+function nextDiscoveryGen(serverId: string): number {
+  const g = (discoveryGen.get(serverId) ?? 0) + 1;
+  discoveryGen.set(serverId, g);
+  return g;
+}
+
 export async function loadDiscovery(serverId: string): Promise<void> {
   const session = currentSession();
   if (!session || serverId === NO_SERVER) return;
+  const g = nextDiscoveryGen(serverId);
   try {
     const found = await monitoringApi.fetchDiscovery(session, serverId);
+    if (g !== discoveryGen.get(serverId)) return;
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
   } catch {
     // Header data (last scan, scan pending): the previous answer stays until one succeeds.
@@ -348,6 +360,7 @@ export async function requestScan(serverId: string): Promise<boolean> {
   if (!session) return false;
   try {
     const found = await monitoringApi.requestScan(session, serverId);
+    nextDiscoveryGen(serverId);
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
     return true;
   } catch (err) {
@@ -364,6 +377,7 @@ export async function checkAll(serverId: string): Promise<boolean> {
   if (!session) return false;
   try {
     const found = await monitoringApi.checkAll(session, serverId);
+    nextDiscoveryGen(serverId);
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
     showStatus(tNow('monitoring.checkAll.started'));
     await loadMonitoring();
@@ -429,7 +443,7 @@ export async function loadAlerts(): Promise<void> {
   const session = currentSession();
   if (!session) return;
   try {
-    const alerts = await monitoringApi.fetchAlerts(session);
+    const alerts = asList<AlertRule>(await monitoringApi.fetchAlerts(session));
     _state.update((s) => ({ ...s, alerts }));
   } catch (err) {
     _state.update((s) => ({ ...s, alerts: [] }));
@@ -442,7 +456,7 @@ export async function loadAlertLog(): Promise<void> {
   const session = currentSession();
   if (!session) return;
   try {
-    const log = await monitoringApi.fetchAlertLog(session, 50);
+    const log = asList<AlertLogEntry>(await monitoringApi.fetchAlertLog(session, 50));
     _state.update((s) => ({ ...s, log }));
   } catch (err) {
     _state.update((s) => ({ ...s, log: [] }));
@@ -467,6 +481,8 @@ export async function runCheck(checkId: string): Promise<void> {
   if (!session) return;
   try {
     await monitoringApi.runCheck(session, checkId);
+    // The user may have left the page while the run was triggered: no reload then.
+    if (!refreshTimer) return;
     if (runReloadTimer) clearTimeout(runReloadTimer);
     runReloadTimer = setTimeout(() => void loadMonitoring(), RECHECK_DELAY_MS);
   } catch (err) {
@@ -597,7 +613,7 @@ export async function loadTemplates(): Promise<void> {
   if (!session) return;
   try {
     const templates = await monitoringApi.fetchTemplates(session);
-    _state.update((s) => ({ ...s, templates: Array.isArray(templates) ? templates : [] }));
+    _state.update((s) => ({ ...s, templates: asList(templates) }));
   } catch (err) {
     _state.update((s) => ({ ...s, templates: [] }));
     const msg = errMsg(err);
@@ -719,9 +735,21 @@ export function activateMonitoring(): void {
   void loadMaintenanceWindows();
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(() => {
-    void loadMonitoring().then(loadModuleData);
-    void loadMaintenanceWindows();
+    // A hidden window needs no fresh data; it reloads once when it shows again.
+    if (document.hidden) return;
+    refresh();
   }, REFRESH_INTERVAL_MS);
+  document.removeEventListener('visibilitychange', onVisible);
+  document.addEventListener('visibilitychange', onVisible);
+}
+
+function refresh(): void {
+  void loadMonitoring().then(loadModuleData);
+  void loadMaintenanceWindows();
+}
+
+function onVisible(): void {
+  if (!document.hidden && refreshTimer) refresh();
 }
 
 export function deactivateMonitoring(): void {
@@ -729,6 +757,7 @@ export function deactivateMonitoring(): void {
     clearInterval(refreshTimer);
     refreshTimer = null;
   }
+  document.removeEventListener('visibilitychange', onVisible);
   if (runReloadTimer) {
     clearTimeout(runReloadTimer);
     runReloadTimer = null;

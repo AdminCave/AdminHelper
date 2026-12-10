@@ -15,6 +15,7 @@ import type {
   Server,
 } from '$lib/api/types';
 import { tNow, currentLocale } from '$lib/i18n';
+import { parseServerTime } from '$lib/utils/timestamp';
 
 export const STATUS_PRIORITY: Record<MonStatus, number> = {
   critical: 4,
@@ -143,7 +144,7 @@ export function formatCheckTime(isoStr: string | null | undefined): string {
   if (!isoStr) return '-';
   // Monitoring values are UTC; services before R-0202 send them without a zone,
   // which new Date() would read as local time.
-  const d = new Date(isoStr.endsWith('Z') ? isoStr : `${isoStr}Z`);
+  const d = parseServerTime(isoStr);
   if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleString(currentLocale(), {
     day: '2-digit',

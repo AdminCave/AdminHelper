@@ -10,7 +10,7 @@
 import { get, writable } from 'svelte/store';
 import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
-import { uniqueObjects, type ObjectOrder } from '$lib/models/monitorObjects';
+import { objectsCapped, uniqueObjects, type ObjectOrder } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
 import { monitoring, selectedServerId } from './monitoring';
 import { currentSession } from './session';
@@ -25,6 +25,8 @@ export interface MonitorObjectsState {
   loading: boolean;
   /** True once a load of `serverId` came back, with objects or an error. */
   loaded: boolean;
+  /** The read hit the page cap, so objects may be missing from the list. */
+  truncated: boolean;
   /** Survives a reload of the same server until one succeeds, like the overview's error;
    *  the objects of the last successful load stay with it. */
   error: string | null;
@@ -35,6 +37,7 @@ const initial: MonitorObjectsState = {
   objects: [],
   loading: false,
   loaded: false,
+  truncated: false,
   error: null,
 };
 
@@ -68,6 +71,7 @@ async function load(serverId: string | null): Promise<void> {
       objects: uniqueObjects(objects),
       loading: false,
       loaded: true,
+      truncated: objectsCapped(objects),
       error: null,
     });
   } catch (err) {
@@ -77,6 +81,7 @@ async function load(serverId: string | null): Promise<void> {
     _state.update((s) => ({
       serverId,
       objects: s.objects,
+      truncated: s.truncated,
       loading: false,
       loaded: true,
       error: isSessionExpired(err) ? null : errMsg(err),

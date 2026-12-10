@@ -919,6 +919,8 @@ export const translations: Translations = {
     'monitoring.objects.empty': 'Für diesen Server gibt es noch keine Objekte.',
     'monitoring.objects.loadError': 'Objekte konnten nicht geladen werden: {message}',
     'monitoring.objects.loading': 'Objekte werden geladen',
+    'monitoring.objects.truncated':
+      'Dieser Server meldet mehr Objekte, als die Liste lädt; es fehlen welche.',
     'monitoring.objects.drawer.metrics': 'Kennzahlen',
     'monitoring.objects.drawer.noMetrics': 'Keine Kennzahlen.',
     'monitoring.objects.drawer.noThreshold': 'ohne Schwelle',
@@ -2863,6 +2865,8 @@ export const translations: Translations = {
     'monitoring.objects.empty': 'There are no objects for this server yet.',
     'monitoring.objects.loadError': 'The objects could not be loaded: {message}',
     'monitoring.objects.loading': 'Loading objects',
+    'monitoring.objects.truncated':
+      'This server reports more objects than the list loads; some are missing.',
     'monitoring.objects.drawer.metrics': 'Metrics',
     'monitoring.objects.drawer.noMetrics': 'No metrics.',
     'monitoring.objects.drawer.noThreshold': 'no threshold',

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { parseServerTime } from '$lib/utils/timestamp';
   import { errMsg } from '$lib/utils/errors';
   import type { MaintenanceInput, MaintenanceWindow } from '$lib/api/types';
   import { monitoringApi } from '$lib/api/monitoring';
@@ -50,7 +51,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // are datetime-local, so convert local wall clock <-> UTC here.
   function utcIsoToLocalInput(iso: string | null | undefined): string {
     if (!iso) return '';
-    const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
+    const d = parseServerTime(iso);
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
