@@ -29,6 +29,10 @@ The gateway's healthcheck asks a listener of its own on 127.0.0.1 that answers o
 without TLS: from nginx.conf and docker-compose.yml, and in the container, where the compose
 command succeeds, a wrong port fails and the listener is out of reach from the network.
 
+When the ca-issuer renews the TLS material in the volume, the gateway serves the new
+certificate without a restart; a key that does not match its certificate yet (a pair caught half
+written) keeps the old one in service until the pair is whole (R-2238).
+
 On the access plane :443 the gateway answers the service-to-service routes under /api/internal
 itself with 404 (R-1604), in every spelling nginx normalizes to them; other paths go to the server.
 """
@@ -474,13 +478,15 @@ done"""
 
 
 @contextlib.contextmanager
-def _gateway(setup: Setup, gateway: dict):
+def _gateway(setup: Setup, gateway: dict, certs: str | None = None, env: tuple[str, ...] = ()):
     """Starts the gateway image with the run arguments of gateway (a compose service), yields
-    the container and removes it again."""
+    the container and removes it again. certs names another volume of TLS material than the
+    module's, env adds NAME=value settings."""
     box = Gateway(setup)
     run = [setup.docker, "run", "-d", "--name", box.name, "--network", setup.network]
     run += _run_args(gateway)
-    run += ["-e", "MTLS_ENFORCE=false", "-v", f"{setup.certs}:/etc/nginx/certs:ro"]
+    run += [arg for setting in env for arg in ("-e", setting)]
+    run += ["-e", "MTLS_ENFORCE=false", "-v", f"{certs or setup.certs}:/etc/nginx/certs:ro"]
     run += ["-v", f"{setup.repo}:/usr/share/nginx/repo:ro", setup.tag]
     try:
         result = subprocess.run(run, capture_output=True, text=True)
@@ -657,6 +663,93 @@ def test_on_the_repo_plane_a_connection_without_a_request_is_closed_within_15_se
                 closed = True
             elapsed = time.monotonic() - opened
         assert closed and elapsed <= IDLE_LIMIT, elapsed
+
+
+def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:
+    """Copies the files names (a glob) of pems into volume as the ca-issuer leaves them."""
+    uid = _issuer_uid()
+    fill = (
+        f"cp /pems/{names} /certs/ && chown -R {uid}:{uid} /certs && chmod 0644 /certs/*.pem"
+        " && chmod 0600 /certs/gateway.key"
+    )
+    run = [setup.docker, "run", "--rm", "-v", f"{volume}:/certs", "-v", f"{pems}:/pems:ro"]
+    run += ["--entrypoint", "sh", setup.tag, "-c", fill]
+    result = subprocess.run(run, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+
+
+def _served(box: Gateway) -> bytes:
+    """The leaf the repo plane presents, DER."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with (
+        socket.create_connection((box.address(), 8445), timeout=WAIT) as raw,
+        context.wrap_socket(raw) as tls,
+    ):
+        served = tls.getpeercert(binary_form=True)
+    assert served, "no certificate presented"
+    return served
+
+
+def _leaf(pems: Path) -> bytes:
+    pem = (pems / "gateway-fullchain.pem").read_bytes()
+    return x509.load_pem_x509_certificate(pem).public_bytes(serialization.Encoding.DER)
+
+
+def _started(box: Gateway) -> str:
+    template = "{{.State.StartedAt}} {{.RestartCount}}"
+    inspect = [box.docker, "inspect", "--format", template, box.name]
+    return subprocess.run(inspect, capture_output=True, text=True).stdout.strip()
+
+
+def test_renewed_tls_material_is_served_without_a_restart_and_a_torn_pair_waits(
+    gateway_setup, tmp_path
+):
+    setup = gateway_setup
+    sets = []
+    for index in range(3):
+        pems = tmp_path / f"pems{index}"
+        pems.mkdir()
+        _tls_material(pems)
+        sets.append(pems)
+    volume = f"{setup.prefix}-renew-{uuid.uuid4().hex[:8]}"
+    created = subprocess.run([setup.docker, "volume", "create", volume], capture_output=True)
+    assert created.returncode == 0, created.stderr
+    try:
+        _fill(setup, volume, sets[0])
+        env = ("CERT_CHECK_INTERVAL=1",)
+        with _gateway(setup, _compose_gateway(), certs=volume, env=env) as box:
+            assert box.answer() == "200", box.logs()
+            assert _served(box) == _leaf(sets[0])
+            started = _started(box)
+
+            def serves(pems: Path) -> bool:
+                deadline = time.monotonic() + WAIT
+                while time.monotonic() < deadline:
+                    if _served(box) == _leaf(pems):
+                        return True
+                    time.sleep(0.5)
+                return False
+
+            _fill(setup, volume, sets[1])
+            assert serves(sets[1]), box.logs()
+
+            # Only the certificates of the third set: their key is still the second's.
+            _fill(setup, volume, sets[2], "*.pem")
+            deadline = time.monotonic() + WAIT
+            while "nginx -t scheitert noch" not in box.logs():
+                assert time.monotonic() < deadline, box.logs()
+                time.sleep(0.5)
+            assert _served(box) == _leaf(sets[1]), box.logs()
+            assert box.running(), box.logs()
+
+            _fill(setup, volume, sets[2], "gateway.key")
+            assert serves(sets[2]), box.logs()
+            assert _started(box) == started
+            assert box.status(1)["Name"] == "nginx"
+    finally:
+        subprocess.run([setup.docker, "volume", "rm", "-f", volume], capture_output=True)
 
 
 def _healthz_listener() -> tuple[str, list[Directive]]:

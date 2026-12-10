@@ -53,6 +53,30 @@ case "$(printf '%s' "${MTLS_ENFORCE:-true}" | tr '[:upper:]' '[:lower:]')" in
         ;;
 esac
 
+# The ca-issuer renews the TLS material in the volume while the gateway runs, and nginx
+# reads it only at start or reload. A loop beside nginx compares a checksum of the four
+# files and reloads after `nginx -t` passes. A pair caught half written fails that test (key
+# and certificate do not match), keeps the old checksum and is loaded by a later round.
+# nginx stays PID 1 through the exec below, so the stop signal still reaches it directly.
+INTERVAL="${CERT_CHECK_INTERVAL:-60}"
+case "$INTERVAL" in
+    ''|*[!0-9]*|0) INTERVAL=60 ;;
+esac
+material() { cat $NEED 2>/dev/null | sha256sum; }
+(
+    LOADED="$(material)"
+    while sleep "$INTERVAL"; do
+        CURRENT="$(material)"
+        [ "$CURRENT" = "$LOADED" ] && continue
+        if nginx -t -q && nginx -s reload; then
+            LOADED="$CURRENT"
+            echo "[gateway] TLS-Material geaendert, nginx neu geladen."
+        else
+            echo "[gateway] TLS-Material geaendert, nginx -t scheitert noch; naechster Versuch in ${INTERVAL}s." >&2
+        fi
+    done
+) &
+
 echo "[gateway] starte nginx."
 
 exec nginx -g 'daemon off;'

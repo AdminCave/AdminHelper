@@ -335,9 +335,10 @@ services:
     # Memory: the nginx master and its workers with their buffers per connection.
     mem_limit: 1g
     depends_on:
-      # nginx resolves the upstream names at startup, so both must already exist.
+      # nginx resolves the upstream names at startup, so both must already exist. The
+      # ca-issuer turns healthy only after it has written the gateway's TLS material.
       ca-issuer:
-        condition: service_started
+        condition: service_healthy
       server:
         condition: service_healthy
     # default to reach server:8080; pki to reach ca-issuer:8090 (1.1).
@@ -402,6 +403,9 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+      # The gateway waits for this check (service_healthy); a first boot that builds the PKI
+      # gets the 120 s the gateway used to wait for its TLS material.
+      start_period: 120s
     logging: *default-logging
     restart: unless-stopped
     # No process gains privileges on exec (setuid bits, file capabilities).

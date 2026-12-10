@@ -30,8 +30,10 @@ belegt das Verhalten zu Forwarded-Headern weiter.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_entrypoint.py tests/test_enroll_renew.py
 Doku: THIRD_PARTY_LICENSES.md (Spalte C ohne die Extras)
 
-### T3 — Gateway startet nach dem Material und lädt neues nach  [ ]
+### T3 — Gateway startet nach dem Material und lädt neues nach  [x]
 Komponente: server · Dateien: apps/gateway/docker-entrypoint.sh, docker-compose.yml, apps/server/tests/test_gateway_container.py, apps/server/tests/test_compose_startup_order.py, tasks/kern-ca-18.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @77efc9e75 2026-12-10T08:15:59+01:00
+Review: approve (.ah-out/review/kern-ca-18/T3.verdict.json)
 Änderung: R-2238: Gateway `depends_on: ca-issuer: service_healthy`; der Entrypoint startet nginx und prüft danach
 regelmäßig die Prüfsumme der vier Dateien, bei Änderung `nginx -t` und `nginx -s reload` (ein halb geschriebenes Paar
 lädt erst der nächste Durchlauf).
