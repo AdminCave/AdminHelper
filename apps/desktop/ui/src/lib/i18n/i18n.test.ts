@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 import { get } from 'svelte/store';
 import { t, language, setLanguage, resolveLanguage, tNow } from './index';
 import { translations } from './dictionaries';
+import type { RdpEndCode } from '../bridge/types';
 
 // src/lib/i18n -> src
 const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -174,6 +175,29 @@ describe('dictionary parity', () => {
     const missingInDe = [...enKeys].filter((k) => !deKeys.has(k)).sort();
     expect(missingInEn).toEqual([]);
     expect(missingInDe).toEqual([]);
+  });
+
+  // RdpSession.svelte shows rdp.end.${code} for every code but `closed`; the Record makes the
+  // type checker name a code added to RdpEndCode without a text here.
+  it('has a text in both languages for every RDP end code', () => {
+    const codes: Record<Exclude<RdpEndCode, 'closed'>, true> = {
+      tls: true,
+      auth: true,
+      logon: true,
+      watchdog: true,
+      redirect: true,
+      desktop: true,
+      panic: true,
+      connect: true,
+      server: true,
+      network: true,
+    };
+    const missing = Object.keys(codes).flatMap((code) =>
+      (['de', 'en'] as const)
+        .filter((lang) => !translations[lang][`rdp.end.${code}`])
+        .map((lang) => `${lang}:${code}`),
+    );
+    expect(missing).toEqual([]);
   });
 
   // Guards against re-accumulating dead keys from the web frontend (audit 2.21).

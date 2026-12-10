@@ -45,8 +45,10 @@ Beweis: R-2055, Audit 2026-12-09 an main@970875b74 (Code-Lesung `frame_ws.rs:244
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T4
 
-### T5 — UI-Meldung für den End-Code `desktop`  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, tasks/kern-rdp-12.md
+### T5 — UI-Meldung für den End-Code `desktop`  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, tasks/kern-rdp-12.md, apps/desktop/ui/src/lib/i18n/i18n.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @4f76fb926 2026-12-10T09:44:18+01:00
+Review: approve (.ah-out/review/kern-rdp-12/T5.verdict.json)
 Änderung: R-2054: `RdpEndCode` kennt `desktop` (aus T2); `rdp.end.desktop` DE+EN nennt, dass der Server einen zu großen
 Desktop gemeldet hat. Test: der bestehende i18n-Test (`rdp.end.`-Präfix) und ein Wörterbuch-Eintrag je Sprache.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n

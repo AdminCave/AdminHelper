@@ -1865,6 +1865,8 @@ export const translations: Translations = {
     'rdp.end.watchdog':
       'Das Bild ist stehen geblieben und kam auch nach neuem Verbinden nicht zurück.',
     'rdp.end.redirect': 'Der Server leitet auf einen anderen Host um; das wird nicht unterstützt.',
+    'rdp.end.desktop':
+      'Der Server hat einen Desktop gemeldet, der größer ist als zwei der größten Monitore.',
     'rdp.end.panic': 'Die Sitzung ist mit einem internen Fehler abgebrochen.',
     'rdp.end.connect': 'Der Server ist nicht erreichbar.',
     'rdp.end.server': 'Der Server hat die Sitzung beendet.',
@@ -3795,6 +3797,7 @@ export const translations: Translations = {
     'rdp.end.logon': 'Windows refused the logon.',
     'rdp.end.watchdog': 'The picture stopped and did not come back after reconnecting.',
     'rdp.end.redirect': 'The server redirects to another host; that is not supported.',
+    'rdp.end.desktop': 'The server reported a desktop larger than two of the largest monitors.',
     'rdp.end.panic': 'The session stopped with an internal error.',
     'rdp.end.connect': 'The server cannot be reached.',
     'rdp.end.server': 'The server ended the session.',
