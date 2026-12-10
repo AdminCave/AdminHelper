@@ -1,5 +1,5 @@
 # Web: Abmelden über alle Tabs, unbestätigte Abmeldung — Task-Ledger
-Status: bereit · Branch: feature/kern-web-5 · Review: pro Task
+Status: erledigt · Branch: feature/kern-web-5 · Review: pro Task
 Spec: docs/features/kern-web-5.md (Roadmap R-1978, R-2085)
 Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit zwei Modulinstanzen als Tabs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
