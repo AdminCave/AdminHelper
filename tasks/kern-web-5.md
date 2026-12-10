@@ -1,5 +1,5 @@
 # Web: Abmelden über alle Tabs, unbestätigte Abmeldung — Task-Ledger
-Status: bereit · Branch: feature/kern-web-5 · Review: pro Task
+Status: aktiv · Branch: feature/kern-web-5 · Review: pro Task
 Spec: docs/features/kern-web-5.md (Roadmap R-1978, R-2085)
 Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit zwei Modulinstanzen als Tabs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -30,5 +30,12 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts
 Doku: diese Task
 Task-Review: am Ende
+
+
+### T4 — Abgebrochener Login meldet sich selbst ab (R-2085)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/stores/auth.ts, apps/web/src/lib/stores/auth.crosstab.test.ts, docs/developer/webui.html, docs/en/developer/webui.html
+Änderung: Endet die Sitzung in einem anderen Tab, während ein Login noch auf den Server wartet, sendet der Login-Tab danach selbst das Logout (ohne erneute Ansage an die anderen Tabs): die Login-Antwort kann ein neueres Cookie gesetzt haben als das, welches die Abmeldung des anderen Tabs gesperrt hat. Scheitert es, setzt es den Merker wie jede unbestätigte Abmeldung. Test im crosstab-Test, Kommentar und Absatz in webui.html DE und EN angepasst.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/stores/auth.crosstab.test.ts
+Doku: docs/developer/webui.html, docs/en/developer/webui.html
 
 ## Entscheidungen
