@@ -24,8 +24,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py
 Doku: keine (Fehlerpfad ohne dokumentiertes Verhalten)
 Abhängt von: T1
 
-### T3 — Letzten Admin nicht löschen, auch nebenläufig (R-1988)  [ ]
+### T3 — Letzten Admin nicht löschen, auch nebenläufig (R-1988)  [x]
 Komponente: server · Dateien: apps/server/app/modules/users/router.py, apps/server/tests/test_users_last_admin.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @e4d81fbee 2026-12-10T16:07:51+01:00
+Review: approve (.ah-out/review/kern-server-20/T3.verdict.json)
 Änderung: `delete_user` sperrt beim Löschen eines Admins die Admin-Zeilen wie die Herabstufung (`with_for_update`) und prüft nach der Sperre, dass ein weiterer Admin bleibt und der Aufrufer noch Admin ist; sonst 400. Sperrreihenfolge wie in `update_user`. Test mit zwei Sitzungen nach dem Muster der Herabstufung: gegenseitiges Löschen lässt einen Admin übrig.
 Beweis: Audit 2026-12-09 SRV-04, main@970875b74 users/router.py:168 (keine Sperre)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py tests/test_users.py
