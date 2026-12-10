@@ -7,8 +7,9 @@
 // synchronously-firing IO stub below pins the untrack() guard — without it the
 // load inside the effect loops (effect_update_depth_exceeded).
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { tick } from 'svelte';
 
 const mocks = vi.hoisted(() => ({
   fetchMetrics: vi.fn(),
@@ -36,13 +37,40 @@ class ImmediateIO {
   unobserve = () => {};
   takeRecords = () => [] as IntersectionObserverEntry[];
 }
-(window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = ImmediateIO;
+
+// Reports "visible" only when the test says so, like a bar that is scrolled into view later.
+const deferred: DeferredIO[] = [];
+class DeferredIO {
+  private cb: IntersectionObserverCallback;
+  private el: Element | null = null;
+  constructor(cb: IntersectionObserverCallback) {
+    this.cb = cb;
+    deferred.push(this);
+  }
+  observe = (el: Element) => {
+    this.el = el;
+  };
+  reveal = () =>
+    this.cb(
+      [{ isIntersecting: true, target: this.el } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    );
+  disconnect = () => {};
+  unobserve = () => {};
+  takeRecords = () => [] as IntersectionObserverEntry[];
+}
+const useIO = (io: unknown) => {
+  (window as unknown as { IntersectionObserver: unknown }).IntersectionObserver = io;
+};
+useIO(ImmediateIO);
 
 import MonHeartbeatBar from './MonHeartbeatBar.svelte';
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  deferred.length = 0;
+  useIO(ImmediateIO);
 });
 
 describe('MonHeartbeatBar (T22)', () => {
@@ -73,6 +101,39 @@ describe('MonHeartbeatBar (T22)', () => {
     mocks.fetchMetrics.mockRejectedValueOnce(new Error('down'));
     const { container } = render(MonHeartbeatBar, { props: { checkId: 'hb-2' } });
     await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalled());
+    // The bar is empty before the request ends too: wait for the rejection to be handled first.
+    await mocks.fetchMetrics.mock.results[0].value.catch(() => {});
+    await tick();
     expect(container.querySelectorAll('.mon-timeline-seg')).toHaveLength(0);
+  });
+
+  describe('with an observer that reports visible later', () => {
+    beforeEach(() => useIO(DeferredIO));
+
+    it('asks for nothing until the bar is in view, then once', async () => {
+      mocks.fetchMetrics.mockResolvedValueOnce({
+        statusHistory: [
+          {
+            metric: { __name__: 'monitor_check_status_value' },
+            values: [
+              [1, '0'],
+              [2, '2'],
+              [3, '0'],
+            ],
+          },
+        ],
+      });
+      const { container } = render(MonHeartbeatBar, { props: { checkId: 'hb-3' } });
+      await waitFor(() => expect(deferred).toHaveLength(1));
+      await tick();
+      expect(mocks.fetchMetrics).not.toHaveBeenCalled();
+      expect(container.querySelectorAll('.mon-timeline-seg')).toHaveLength(0);
+
+      deferred[0].reveal();
+      await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1));
+      await waitFor(() =>
+        expect(container.querySelectorAll('.mon-timeline-seg').length).toBeGreaterThanOrEqual(3),
+      );
+    });
   });
 });
