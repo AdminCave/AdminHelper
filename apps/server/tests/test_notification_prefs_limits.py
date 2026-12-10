@@ -8,9 +8,14 @@ its input."""
 
 import re
 import time
+from contextlib import contextmanager
+
+from sqlalchemy import event
 
 from app.modules.notifications import schemas
-from tests.test_notifications import _login, _user
+from app.modules.notifications.models import NotificationSubscription
+from app.modules.notifications.service import resolve_recipients
+from tests.test_notifications import _event, _login, _sub, _user
 
 PATH = "/api/users/me/notification-prefs"
 
@@ -71,3 +76,87 @@ def test_the_telegram_chat_takes_an_id_or_a_channel_name(test_client, db_session
         assert res.status_code == 200, (good, res.text)
     for bad in ("12 34", "x" * 40, "@ab", "1" * 21, "-"):
         assert _put(test_client, headers, telegram_chat_id=bad).status_code == 422, bad
+
+
+@contextmanager
+def _statements(db_session):
+    seen: list[str] = []
+
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        seen.append(statement)
+
+    connection = db_session.connection()
+    event.listen(connection, "before_cursor_execute", _record)
+    try:
+        yield seen
+    finally:
+        event.remove(connection, "before_cursor_execute", _record)
+
+
+def _from_users(statements: list[str]) -> list[str]:
+    return [s for s in statements if re.search(r"\bFROM users\b", s)]
+
+
+def _rule(scope_type="all"):
+    return {"scope_type": scope_type, "min_severity": "warning", "enabled": True}
+
+
+def test_at_most_fifty_rules(test_client, db_session):
+    _user(db_session, "alice")
+    headers = _login(test_client, "alice")
+    assert schemas.SUBSCRIPTIONS_MAX == 50
+    res = _put(test_client, headers, subscriptions=[_rule()] * 50)
+    assert res.status_code == 200, res.text
+    assert _put(test_client, headers, subscriptions=[_rule()] * 51).status_code == 422
+    assert len(test_client.get(PATH, headers=headers).json()["subscriptions"]) == 50
+
+
+def test_the_categories_of_a_rule_are_bounded(test_client, db_session):
+    _user(db_session, "alice")
+    headers = _login(test_client, "alice")
+    fits = [{**_rule(), "categories": [f"c{i}" for i in range(32)]}]
+    assert _put(test_client, headers, subscriptions=fits).status_code == 200
+    for bad in (
+        [f"c{i}" for i in range(33)],
+        [""],
+        ["x" * (schemas.CATEGORY_MAX + 1)],
+    ):
+        rule = {**_rule(), "categories": bad}
+        assert _put(test_client, headers, subscriptions=[rule]).status_code == 422, bad[:2]
+
+
+def test_the_users_of_all_rules_load_in_one_query(db_session):
+    people = [_user(db_session, f"u{i}", is_admin=True) for i in range(5)]
+    for person in people:
+        _sub(db_session, person, min_severity="warning")
+        _sub(db_session, person, min_severity="info")
+    db_session.expire_all()
+    with _statements(db_session) as seen:
+        got = resolve_recipients(db_session, _event(severity="critical", source_id=None))
+    assert sorted(u.username for u, _ in got) == [p.username for p in people]
+    assert len(_from_users(seen)) == 1
+
+
+def test_rules_above_the_severity_are_not_loaded(db_session):
+    people = [_user(db_session, f"u{i}", is_admin=True) for i in range(3)]
+    for person in people:
+        _sub(db_session, person, min_severity="critical")
+    db_session.expire_all()
+    with _statements(db_session) as seen:
+        got = resolve_recipients(db_session, _event(severity="info", source_id=None))
+    assert got == []
+    # Filtered in SQL: no rule came back, so no person was loaded for one.
+    assert _from_users(seen) == []
+
+
+def test_an_unknown_threshold_still_delivers(db_session):
+    # A stored threshold outside the known levels fails toward delivery (severity_at_least).
+    person = _user(db_session, "alice", is_admin=True)
+    db_session.add(
+        NotificationSubscription(
+            user_id=person.id, scope_type="all", min_severity="bogus", enabled=True
+        )
+    )
+    db_session.commit()
+    got = resolve_recipients(db_session, _event(severity="info", source_id=None))
+    assert [u.username for u, _ in got] == ["alice"]

@@ -50,6 +50,9 @@ TELEGRAM_CHAT_MAX = 33
 URL_MAX = 2048
 MUTED_CATEGORIES_MAX = 32
 CATEGORY_MAX = 64
+# resolve_recipients walks every enabled rule for every event: the count bounds that walk.
+SUBSCRIPTIONS_MAX = 50
+SUBSCRIPTION_CATEGORIES_MAX = 32
 
 
 def _check_target_url(v: str | None) -> str | None:
@@ -177,7 +180,13 @@ class SubscriptionInput(RequestModel):
     scope_type: ScopeType = "all"
     scope_ref: str | None = Field(default=None, max_length=256)
     min_severity: Severity = "warning"
-    categories: list[str] | None = None
+    categories: (
+        Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=CATEGORY_MAX)]],
+            Field(max_length=SUBSCRIPTION_CATEGORIES_MAX),
+        ]
+        | None
+    ) = None
     enabled: bool = True
 
     @model_validator(mode="after")
@@ -224,7 +233,7 @@ class NotificationPrefsUpdate(RequestModel):
 
     email: str | None = Field(None, max_length=EMAIL_MAX)
     telegram_chat_id: str | None = Field(None, max_length=TELEGRAM_CHAT_MAX, pattern=_TELEGRAM_CHAT)
-    subscriptions: list[SubscriptionInput]
+    subscriptions: Annotated[list[SubscriptionInput], Field(max_length=SUBSCRIPTIONS_MAX)]
     ntfy_url: str | None = None
     webhook_url: str | None = None
     matrix: dict[MatrixRow, list[Channel]] | None = None

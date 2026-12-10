@@ -19,8 +19,10 @@ ohne überlappende Wiederholung, überall `re.fullmatch`. Neue Testdatei (SPDX-H
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notification_settings.py tests/test_notify_admin_channels.py tests/test_openapi_snapshot.py
 Doku: → T4
 
-### T2 — Regelzahl begrenzen, Regeln per SQL auswählen  [ ]
+### T2 — Regelzahl begrenzen, Regeln per SQL auswählen  [x]
 Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/app/modules/notifications/service.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/test_notifications.py, apps/server/tests/openapi.snapshot.json, tasks/kern-notify-7.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @53de5a2d8 2026-12-10T06:59:10+01:00
+Review: approve (.ah-out/review/kern-notify-7/T2.verdict.json)
 Änderung: R-1950: `subscriptions` höchstens `SUBSCRIPTIONS_MAX` (50), `categories` je Regel höchstens 32 mit
 Länge je Eintrag; `resolve_recipients` filtert die Regeln per SQL nach Schwere und lädt ihre Nutzer in einer
 Abfrage. Tests: 51 Regeln 422; Empfänger unverändert für die bestehenden Fälle; Regeln unter der Schwere werden
