@@ -147,10 +147,10 @@ var createTemp = os.CreateTemp
 // interleave leave the key of one with the cert of the other. Store does not lock
 // itself, because a second lock in the same process would wait for the caller's.
 func Store(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) error {
-	// 0700 on Linux, a protected ACL on Windows, after the data root above it.
 	if err := checkIssued(key, resp); err != nil {
 		return err
 	}
+	// 0700 on Linux, a protected ACL on Windows, after the data root above it.
 	if err := config.EnsureDataDir(dir); err != nil {
 		return fmt.Errorf("Identity-Verzeichnis anlegen: %w", err)
 	}
@@ -298,11 +298,19 @@ type staged struct {
 	perm  os.FileMode
 }
 
+// commitMarker names the staged files of a commit that has begun renaming them into
+// place: a process that dies between the renames leaves a new key beside the old cert,
+// and RemoveStaleTemps finishes such a commit instead of deleting what it needs (R-2149).
+const commitMarker = "identity.commit"
+
+// rename is os.Rename; tests swap it to break a commit off between its renames.
+var rename = os.Rename
+
 // stageIdentity writes the new key/cert/CA to fsynced temp files and returns a
-// commit closure that atomically renames them into place. Until commit runs the
-// live identity files are untouched. The residual window — the two adjacent
-// rename(2) calls — is nanoseconds and involves no I/O, versus the original
-// window that spanned the network fetch plus the file writes.
+// commit closure that renames them into place. Until commit runs the live identity
+// files are untouched. Before the first rename the commit makes a marker durable that
+// lists the staged files, and removes it after the last: a commit broken off in between
+// is rolled forward by RemoveStaleTemps under the next holder of the lock.
 func stageIdentity(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) (func() error, error) {
 	keyPEM, err := encodeKeyPEM(key)
 	if err != nil {
@@ -332,13 +340,95 @@ func stageIdentity(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) (func
 		items[i].tmp = tmp
 	}
 	return func() error {
+		var marker strings.Builder
 		for _, it := range items {
-			if err := os.Rename(it.tmp, it.final); err != nil {
+			fmt.Fprintf(&marker, "%s %s\n", filepath.Base(it.tmp), filepath.Base(it.final))
+		}
+		if err := writeMarker(dir, marker.String()); err != nil {
+			return err
+		}
+		// On an error the marker stays: the next RemoveStaleTemps finishes the commit.
+		for _, it := range items {
+			if err := rename(it.tmp, it.final); err != nil {
 				return fmt.Errorf("%s aktivieren: %w", filepath.Base(it.final), err)
 			}
 		}
-		return syncDir(dir)
+		if err := syncDir(dir); err != nil {
+			return err
+		}
+		if err := os.Remove(filepath.Join(dir, commitMarker)); err != nil {
+			logger.Warnf("remove the commit marker: %v", err)
+		}
+		return nil
 	}, nil
+}
+
+// writeMarker makes the commit marker durable in dir: staged and fsynced like the
+// identity files, renamed into place, the directory synced.
+func writeMarker(dir, content string) error {
+	tmp, err := writeTemp(dir, commitMarker, []byte(content), 0600)
+	if err == nil {
+		if err = securefs.OwnByAdministrators(tmp); err != nil {
+			_ = os.Remove(tmp)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, filepath.Join(dir, commitMarker)); err != nil {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("commit marker: %w", err)
+	}
+	return syncDir(dir)
+}
+
+// finishCommit rolls a broken-off commit forward: every staged file the marker lists
+// that is still there is renamed into place, then the marker goes. It returns the
+// staged names it could not move, which RemoveStaleTemps must keep for the next try; a
+// marker it cannot read or trust is removed, and its files are stale temps like others.
+func finishCommit(dir string) map[string]bool {
+	data, err := os.ReadFile(filepath.Join(dir, commitMarker))
+	if err != nil {
+		if !os.IsNotExist(err) {
+			logger.Warnf("read the commit marker: %v", err)
+		}
+		return nil
+	}
+	type move struct{ tmp, final string }
+	var moves []move
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		tmp, final, ok := strings.Cut(line, " ")
+		// Only names the commit writes: a staged identity file onto its own final name.
+		if !ok || !isStagedName(tmp) || !strings.HasPrefix(tmp, final+".") ||
+			(final != KeyFileName && final != CertFileName && final != CAFileName) {
+			logger.Warnf("the commit marker is damaged; its staged files are removed")
+			moves = nil
+			break
+		}
+		moves = append(moves, move{tmp, final})
+	}
+	// The commit's own order holds here too: after a failed rename the later files stay
+	// staged, as a roll-forward that went on would pair a new cert with the old key.
+	kept := map[string]bool{}
+	for _, m := range moves {
+		if len(kept) == 0 {
+			err := rename(filepath.Join(dir, m.tmp), filepath.Join(dir, m.final))
+			if err == nil || os.IsNotExist(err) {
+				continue
+			}
+			logger.Warnf("finish the identity commit: %s: %v", m.final, err)
+		}
+		kept[m.tmp] = true
+	}
+	if len(kept) > 0 {
+		return kept
+	}
+	if err := syncDir(dir); err == nil {
+		if err := os.Remove(filepath.Join(dir, commitMarker)); err != nil {
+			logger.Warnf("remove the commit marker: %v", err)
+		}
+	}
+	return nil
 }
 
 // Provisioned reports whether an enrolled identity (cert + key) exists in dir.
@@ -397,18 +487,20 @@ func RemoveIdentity(dir string) error {
 	return nil
 }
 
-// RemoveStaleTemps removes the staged copies an interrupted Store or CheckStorable left in
-// dir: regular files <agent.key|agent.crt|ca.crt>.<digits>.tmp, the names writeTemp gives
-// them. The caller holds LockIdentity(dir): every writer of these files holds it too, so
-// none of them is still being written. Best effort: a file it cannot remove stays for the
-// next run.
+// RemoveStaleTemps first finishes a commit an interrupted Store left in dir (its marker,
+// finishCommit), then removes the staged copies an interrupted Store or CheckStorable left
+// there: regular files <agent.key|agent.crt|ca.crt|identity.commit>.<digits>.tmp, the names
+// writeTemp gives them. The caller holds LockIdentity(dir): every writer of these files
+// holds it too, so none of them is still being written. Best effort: a file it cannot
+// remove stays for the next run.
 func RemoveStaleTemps(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
+	kept := finishCommit(dir)
 	for _, e := range entries {
-		if !e.Type().IsRegular() || !isStagedName(e.Name()) {
+		if !e.Type().IsRegular() || !isStagedName(e.Name()) || kept[e.Name()] {
 			continue
 		}
 		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !os.IsNotExist(err) {
@@ -420,7 +512,7 @@ func RemoveStaleTemps(dir string) {
 // isStagedName reports whether name is <identity file>.<digits>.tmp, as os.CreateTemp
 // names the pattern writeTemp passes.
 func isStagedName(name string) bool {
-	for _, base := range []string{KeyFileName, CertFileName, CAFileName} {
+	for _, base := range []string{KeyFileName, CertFileName, CAFileName, commitMarker} {
 		rest, ok := strings.CutPrefix(name, base+".")
 		if !ok {
 			continue

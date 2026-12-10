@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -260,10 +261,10 @@ func TestStoreSucceedsWhenTheRepoCACopyCannotBeWritten(t *testing.T) {
 	if b, _ := os.ReadFile(path); string(b) != "old-chain" {
 		t.Fatalf("repo CA copy = %q, want it untouched after the failed write", b)
 	}
-	if len(*created) != 4 {
-		t.Fatalf("want the three identity temps and the copy's, created: %v", *created)
+	if len(*created) != 5 {
+		t.Fatalf("want the three identity temps, the commit marker's and the copy's, created: %v", *created)
 	}
-	if _, err := os.Stat((*created)[3]); !os.IsNotExist(err) {
+	if _, err := os.Stat((*created)[4]); !os.IsNotExist(err) {
 		t.Fatalf("the failed copy's temp must be removed, stat err = %v", err)
 	}
 }
@@ -655,5 +656,124 @@ func TestStoreRefusesAnIssuerAnswerThatIsNoUsableIdentity(t *testing.T) {
 	// The same check passes the issuer's real answer, so the refusals above are its doing.
 	if err := Store(filepath.Join(t.TempDir(), "identity"), key, good); err != nil {
 		t.Fatalf("Store refused the real answer: %v", err)
+	}
+}
+
+// breakCommitAt makes the n-th rename of a commit fail without renaming, the state a
+// process killed before it leaves behind.
+func breakCommitAt(t *testing.T, n int) {
+	t.Helper()
+	calls := 0
+	rename = func(from, to string) error {
+		calls++
+		if calls >= n {
+			return os.ErrDeadlineExceeded
+		}
+		return os.Rename(from, to)
+	}
+	t.Cleanup(func() { rename = os.Rename })
+}
+
+// A commit broken off between its renames leaves the new key beside the old cert; the
+// next RemoveStaleTemps finishes it instead of deleting the staged files it needs (R-2149).
+func TestRemoveStaleTempsFinishesABrokenOffCommit(t *testing.T) {
+	for _, after := range []int{1, 2} {
+		t.Run(fmt.Sprintf("after rename %d", after), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "identity")
+			oldKey, _ := GenerateKey()
+			if err := Store(dir, oldKey, issuedFor(t, oldKey)); err != nil {
+				t.Fatal(err)
+			}
+			newKey, _ := GenerateKey()
+			breakCommitAt(t, after+1)
+			if err := Store(dir, newKey, issuedFor(t, newKey)); err == nil {
+				t.Fatal("the broken commit reported success")
+			}
+			rename = os.Rename
+
+			RemoveStaleTemps(dir)
+
+			wantLoadable(t, dir)
+			wantKey, _ := encodeKeyPEM(newKey)
+			if got, _ := os.ReadFile(KeyPath(dir)); !bytes.Equal(got, wantKey) {
+				t.Fatal("the commit was not finished: the key is not the new one")
+			}
+			entries, _ := os.ReadDir(dir)
+			if len(entries) != 3 {
+				var names []string
+				for _, e := range entries {
+					names = append(names, e.Name())
+				}
+				t.Fatalf("left in dir: %v, want only the 3 identity files", names)
+			}
+		})
+	}
+}
+
+// Staged files without a marker were never being committed: they are removed as before,
+// and so are those of a marker that names anything but the commit's own files.
+func TestRemoveStaleTempsDropsTempsOfADamagedMarker(t *testing.T) {
+	dir := t.TempDir()
+	mustWrite(t, filepath.Join(dir, "agent.key"), []byte("old"))
+	mustWrite(t, filepath.Join(dir, "agent.key.1.tmp"), []byte("new"))
+	mustWrite(t, filepath.Join(dir, "identity.commit.7.tmp"), []byte("x"))
+	mustWrite(t, filepath.Join(dir, commitMarker), []byte("agent.key.1.tmp ../agent.key\n"))
+
+	RemoveStaleTemps(dir)
+
+	if got, _ := os.ReadFile(filepath.Join(dir, "agent.key")); string(got) != "old" {
+		t.Fatalf("agent.key = %q, want the old one kept", got)
+	}
+	for _, n := range []string{"agent.key.1.tmp", "identity.commit.7.tmp", commitMarker} {
+		if _, err := os.Lstat(filepath.Join(dir, n)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there (err %v)", n, err)
+		}
+	}
+}
+
+// The roll-forward keeps the commit's order: once a rename fails, it and every later
+// staged file wait for the next run, so no new cert lands beside the old key (R-2149).
+func TestRemoveStaleTempsKeepsTheRestAfterAFailedRename(t *testing.T) {
+	for _, failAt := range []int{1, 2} {
+		t.Run(fmt.Sprintf("rename %d fails", failAt), func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "identity")
+			oldKey, _ := GenerateKey()
+			if err := Store(dir, oldKey, issuedFor(t, oldKey)); err != nil {
+				t.Fatal(err)
+			}
+			newKey, _ := GenerateKey()
+			breakCommitAt(t, 1)
+			if err := Store(dir, newKey, issuedFor(t, newKey)); err == nil {
+				t.Fatal("the broken commit reported success")
+			}
+
+			// Only this one rename fails: had the roll-forward gone on, the later ones would land.
+			calls := 0
+			rename = func(from, to string) error {
+				if calls++; calls == failAt {
+					return os.ErrDeadlineExceeded
+				}
+				return os.Rename(from, to)
+			}
+			RemoveStaleTemps(dir)
+			staged, _ := filepath.Glob(filepath.Join(dir, "*.tmp"))
+			if len(staged) != 4-failAt {
+				t.Fatalf("staged files left: %v, want %d", staged, 4-failAt)
+			}
+			if _, err := os.Lstat(filepath.Join(dir, commitMarker)); err != nil {
+				t.Fatalf("the marker must stay for the next run: %v", err)
+			}
+			if failAt == 1 {
+				wantLoadable(t, dir)
+			}
+
+			rename = os.Rename
+			RemoveStaleTemps(dir)
+			wantLoadable(t, dir)
+			wantKey, _ := encodeKeyPEM(newKey)
+			if got, _ := os.ReadFile(KeyPath(dir)); !bytes.Equal(got, wantKey) {
+				t.Fatal("the next run did not finish the commit")
+			}
+		})
 	}
 }

@@ -14,8 +14,10 @@ Beweis: Audit 2026-12-09 AGT-01, main@970875b74 apps/agent/internal/enroll/enrol
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/
 Doku: → T9
 
-### T2 — Commit der Identität vollendet sich nach einem Absturz (R-2149)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go
+### T2 — Commit der Identität vollendet sich nach einem Absturz (R-2149)  [x]
+Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go, apps/agent/internal/enroll/renew.go, apps/agent/internal/enroll/renew_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @07f42bccf 2026-12-10T17:07:44+01:00
+Review: approve (.ah-out/review/kern-agent-36/T2.verdict.json)
 Änderung: `stageIdentity` schreibt nach dem Stagen und vor dem ersten Rename eine Marker-Datei (fsync) mit den drei Temp-Namen und löscht sie nach `syncDir`. `RemoveStaleTemps` fährt einen Commit mit Marker zu Ende (verbleibende Temps umbenennen, Marker löschen) und löscht nur Temps ohne Marker. Test: Abbruch nach dem ersten und nach dem zweiten Rename (Seam), dann `RemoveStaleTemps`. Danach passen Schlüssel und Zertifikat zusammen (neues Paar). Ohne Marker werden die Temps gelöscht wie bisher.
 Beweis: Audit 2026-12-09 AGT-09, main@970875b74 apps/agent/internal/enroll/enroll.go:269 (drei Renames ohne Roll-forward)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/
