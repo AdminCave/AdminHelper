@@ -21,9 +21,14 @@ import (
 )
 
 // adReplication reads the inbound replication links of this domain controller alone
-// (`repadmin /showrepl localhost /csv`, never `*`).
+// (`repadmin /showrepl localhost /csv`, never `*`). repadmin.exe is addressed in %windir%\system32
+// like appcmd: a repadmin.exe earlier on the PATH would run in its place (R-2161).
 func adReplication(ctx context.Context, _ Target) (map[string]any, error) {
-	out, err := runAppTool(ctx, "repadmin", "/showrepl", "localhost", "/csv")
+	dir, err := windows.GetSystemDirectory()
+	if err != nil {
+		return nil, err
+	}
+	out, err := runAppTool(ctx, filepath.Join(dir, "repadmin.exe"), "/showrepl", "localhost", "/csv")
 	if err != nil {
 		return nil, err
 	}
@@ -83,42 +88,28 @@ func rdsLicenses(ctx context.Context, _ Target) (map[string]any, error) {
 	return rdsValues(packs, time.Now()), nil
 }
 
-// wuaSlot lets one Windows Update search run at a time, apart from wmiSlot: a search that
-// hangs keeps its own slot and holds no WMI view back.
-var wuaSlot = make(chan struct{}, 1)
+// wuaSearch lets one Windows Update search run at a time, apart from wmiSlot: a search that
+// hangs holds no WMI view back. A search that outruns its probe runs on, and its result answers
+// the next probe up to wuaKeep (lateResult).
+var wuaSearch = lateResult[wuaState]{maxAge: wuaKeep}
 
 // winUpdates asks the Windows Update Agent for the open updates, offline: the search reads
 // the agent's own catalog and contacts no update server (Online=false). Read only: no
 // download, no install, no change of a setting.
 func winUpdates(ctx context.Context) (map[string]any, error) {
-	select {
-	case wuaSlot <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	type result struct {
-		state wuaState
-		err   error
-	}
-	done := make(chan result, 1)
-	go func() {
-		defer func() { <-wuaSlot }()
-		var s wuaState
-		err := recovered(func() (err error) {
+	s, err := wuaSearch.get(ctx, func() (s wuaState, err error) {
+		if err := recovered(func() (err error) {
 			s, err = wuaRead()
 			return err
-		})
-		done <- result{s, err}
-	}()
-	select {
-	case r := <-done:
-		if r.err != nil {
-			return nil, fmt.Errorf("windows update: %w", r.err)
+		}); err != nil {
+			return s, fmt.Errorf("windows update: %w", err)
 		}
-		return r.state.values(time.Now()), nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
+		return s, nil
+	})
+	if err != nil {
+		return nil, err
 	}
+	return s.values(time.Now()), nil
 }
 
 // wuaRead runs on one locked thread, as COM requires.
