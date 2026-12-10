@@ -32,6 +32,10 @@ vi.mock('$lib/stores/connections', async () => {
 import { sessionsChanged } from '$lib/stores/connections';
 import ConnectionInspector from './ConnectionInspector.svelte';
 
+// A wait gets a bound of 30 s (testing.md, Fristen); vitest ends a test after 5 s, which would cut it short and
+// hide the wait's message.
+vi.setConfig({ testTimeout: 60_000 });
+
 const SSH: Connection = {
   id: 'a',
   name: 'web01',

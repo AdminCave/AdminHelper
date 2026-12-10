@@ -40,6 +40,10 @@ import { setLanguage } from '$lib/i18n';
 import { reportError, showNotice, showStatus } from '$lib/stores/statusBar';
 import TunnelsTab from './TunnelsTab.svelte';
 
+// A wait gets a bound of 30 s (testing.md, Fristen); vitest ends a test after 5 s, which would cut it short and
+// hide the wait's message.
+vi.setConfig({ testTimeout: 60_000 });
+
 setLanguage('de');
 afterEach(() => {
   cleanup();

@@ -10,8 +10,10 @@ Heavy: none — nur vitest-Testcode unter apps/desktop/ui/src, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2362 — Testzeitlimit passt zu den 30-s-Fristen  [ ]
+### T1 — R-2362 — Testzeitlimit passt zu den 30-s-Fristen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @f401df78b 2026-12-10T02:00:23+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TUB-10 · TunnelsTab.test.ts:92-94, SecServices.test.ts:607-609, ConnectionInspector.test.ts:256-282 · Dedup-Key: ref:desktop-ui:tunnelstab.test.ts:testaudit-2026-12-09-tub-10
 Änderung: Jede der drei Dateien hebt `testTimeout` mit `vi.setConfig({ testTimeout: 60_000 })` (Kommentar wie in `ServiceList.test.ts`), damit die 30-s-Frist der Wartebedingung vor dem Testzeitlimit endet. Gegenprobe: ein Wegwerf-Test, der 6 s wartet, wird ohne die Zeile nach 5 s abgebrochen, mit ihr nicht.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs/TunnelsTab.test.ts src/components/monitoring/section/SecServices.test.ts src/components/connections/ConnectionInspector.test.ts
