@@ -39,17 +39,17 @@ Erzeugt mit `pip-licenses` aus je einer frischen venv mit **nur** der
 | opentelemetry-api | 1.45.2 | Apache-2.0 | x | x | x |
 | tzdata | 2026.6 | Apache-2.0 | x |  |  |
 | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | x | x | x |
-| uvloop | 0.23.0 | Apache-2.0 OR MIT | x | x | x |
+| uvloop | 0.23.0 | Apache-2.0 OR MIT | x | x |  |
 | click | 8.5.0 | BSD-3-Clause | x | x | x |
 | httpcore | 1.0.9 | BSD-3-Clause | x | x |  |
 | httpx | 0.28.1 | BSD-3-Clause | x | x |  |
 | idna | 3.20 | BSD-3-Clause | x | x | x |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | x | x |  |
 | pycparser | 3.12 | BSD-3-Clause | x | x | x |
-| python-dotenv | 1.2.4 | BSD-3-Clause | x | x | x |
+| python-dotenv | 1.2.4 | BSD-3-Clause | x | x |  |
 | starlette | 1.10.0 | BSD-3-Clause | x | x | x |
 | uvicorn | 0.54.0 | BSD-3-Clause | x | x | x |
-| websockets | 17.4 | BSD-3-Clause | x | x | x |
+| websockets | 17.4 | BSD-3-Clause | x | x |  |
 | dnspython | 2.9.2 | ISC |  | x |  |
 | psycopg | 3.3.7 | LGPL-3.0-only | x | x | x |
 | psycopg-binary | 3.3.7 | LGPL-3.0-only | x | x | x |
@@ -61,17 +61,17 @@ Erzeugt mit `pip-licenses` aus je einer frischen venv mit **nur** der
 | cffi | 2.1.1 | MIT | x | x | x |
 | fastapi | 0.162.0 | MIT | x | x | x |
 | h11 | 0.16.0 | MIT | x | x | x |
-| httptools | 0.9.0 | MIT | x | x | x |
+| httptools | 0.9.0 | MIT | x | x |  |
 | Mako | 1.4.3 | MIT | x | x |  |
 | pydantic | 2.14.2 | MIT | x | x | x |
 | pydantic_core | 2.50.2 | MIT | x | x | x |
 | PyJWT | 2.15.1 | MIT | x |  |  |
-| PyYAML | 6.0.3 | MIT | x | x | x |
+| PyYAML | 6.0.3 | MIT | x | x |  |
 | redis | 8.1.0 | MIT | x |  |  |
 | SQLAlchemy | 2.1.8 | MIT | x | x | x |
 | typing-inspection | 0.4.4 | MIT | x | x | x |
 | tzlocal | 5.4.5 | MIT | x | x |  |
-| watchfiles | 1.3.0 | MIT | x | x | x |
+| watchfiles | 1.3.0 | MIT | x | x |  |
 | certifi | 2026.10.23 | MPL-2.0 | x | x |  |
 | typing_extensions | 4.16.0 | PSF-2.0 | x | x | x |
 

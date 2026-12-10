@@ -29,6 +29,11 @@ services:
       retries: 10
     logging: *default-logging
     restart: unless-stopped
+    # The image's entrypoint starts as root to hand the data directory to the user postgres (CHOWN,
+    # and DAC_OVERRIDE to walk it once postgres holds it with mode 0700), then switches to that
+    # user (SETUID, SETGID). As for the server: Docker's defaults, without DAC_READ_SEARCH.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -62,6 +67,8 @@ services:
       postgres:
         condition: service_healthy
     restart: "no"
+    # Runs as 10001 from the start: no capability.
+    cap_drop: [ALL]
     logging: *default-logging
     security_opt:
       - no-new-privileges:true
@@ -178,6 +185,12 @@ services:
       - NOTIFY_PRIVATE_TARGETS=${NOTIFY_PRIVATE_TARGETS:-}
     logging: *default-logging
     restart: unless-stopped
+    # The entrypoint starts as root to hand the mounted paths to the image's user app (CHOWN, and
+    # DAC_OVERRIDE to walk directories app holds with mode 0700), then switches to that user with
+    # setpriv (SETUID, SETGID). All four are in Docker's default set; DAC_READ_SEARCH would do for
+    # the walk but is left out of that set on purpose, so it stays out here too.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -218,8 +231,8 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
-    # redis: the only other service on that network is the scheduler.
-    networks: [default, redis]
+    # redis: the only other service on that network is the scheduler. front: the gateway.
+    networks: [default, redis, front]
 
   # Dedicated scheduler process: the SINGLE APScheduler instance. The web
   # workers (server) run uvicorn only and never start the scheduler, so its jobs
@@ -263,6 +276,12 @@ services:
       - frps-state:/app/frps-state:ro
     logging: *default-logging
     restart: unless-stopped
+    # The entrypoint starts as root to hand the mounted paths to the image's user app (CHOWN, and
+    # DAC_OVERRIDE to walk directories app holds with mode 0700), then switches to that user with
+    # setpriv (SETUID, SETGID). All four are in Docker's default set; DAC_READ_SEARCH would do for
+    # the walk but is left out of that set on purpose, so it stays out here too.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -335,13 +354,15 @@ services:
     # Memory: the nginx master and its workers with their buffers per connection.
     mem_limit: 1g
     depends_on:
-      # nginx resolves the upstream names at startup, so both must already exist.
+      # nginx resolves the upstream names at startup, so both must already exist. The
+      # ca-issuer turns healthy only after it has written the gateway's TLS material.
       ca-issuer:
-        condition: service_started
+        condition: service_healthy
       server:
         condition: service_healthy
-    # default to reach server:8080; pki to reach ca-issuer:8090 (1.1).
-    networks: [default, pki]
+    # front to reach server:8080, pki to reach ca-issuer:8090 (1.1); not default, where
+    # victoria and monitoring answer without authentication.
+    networks: [front, pki]
 
   ca-issuer:
     image: ${CA_ISSUER_IMAGE:-ghcr.io/admincave/adminhelper/ca-issuer:latest}
@@ -402,8 +423,17 @@ services:
       interval: 10s
       timeout: 3s
       retries: 5
+      # The gateway waits for this check (service_healthy); a first boot that builds the PKI
+      # gets the 120 s the gateway used to wait for its TLS material.
+      start_period: 120s
     logging: *default-logging
     restart: unless-stopped
+    # The entrypoint starts as root to hand the mounted paths to the image's user app (CHOWN, and
+    # DAC_OVERRIDE to walk directories app holds with mode 0700), then switches to that user with
+    # setpriv (SETUID, SETGID). All four are in Docker's default set; DAC_READ_SEARCH would do for
+    # the walk but is left out of that set on purpose, so it stays out here too.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -591,6 +621,12 @@ services:
       - PGUSER=ah_monitor
     logging: *default-logging
     restart: unless-stopped
+    # The entrypoint starts as root to hand the mounted paths to the image's user app (CHOWN, and
+    # DAC_OVERRIDE to walk directories app holds with mode 0700), then switches to that user with
+    # setpriv (SETUID, SETGID). All four are in Docker's default set; DAC_READ_SEARCH would do for
+    # the walk but is left out of that set on purpose, so it stays out here too.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -651,6 +687,9 @@ services:
       start_period: 60s
     logging: *default-logging
     restart: unless-stopped
+    # Root in its image, but it only listens on 8428 and writes its own data directory: no
+    # capability.
+    cap_drop: [ALL]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -681,6 +720,7 @@ services:
       - RETENTION_DAYS=7
     entrypoint: ["sh", "-c", "while true; do /usr/local/bin/pg-backup.sh; sleep 86400; done"]
     restart: unless-stopped
+    logging: *default-logging
     # The image's postgres, without capabilities: pg_dump needs neither root nor any of them.
     user: "70:70"
     cap_drop: [ALL]
@@ -697,13 +737,16 @@ services:
       db-init:
         condition: service_completed_successfully
 
-# Four networks. `pki` (internal) carries gateway↔ca-issuer↔postgres so the PKI signing
-# plane is NOT on the shared default net — a compromised internet-facing frps could
-# otherwise reach ca-issuer:8090 and forge the gateway's mTLS headers to /renew, minting
-# client certs (1.1). `redis` (internal) carries redis and its two users, server and
-# scheduler. frps sits alone on `frpedge`; everything else is on `default`.
+# Five networks. `front` carries the gateway and the server, the one service besides the
+# ca-issuer it proxies to; not `internal`, as the gateway publishes its ports. `pki` (internal)
+# carries gateway↔ca-issuer↔postgres so the PKI signing plane is NOT on the shared default net —
+# a compromised internet-facing frps could otherwise reach ca-issuer:8090 and forge the gateway's
+# mTLS headers to /renew, minting client certs (1.1). `redis` (internal) carries redis and its two
+# users, server and scheduler. frps sits alone on `frpedge`; everything else is on `default`,
+# where the gateway is not.
 networks:
   default: {}
+  front: {}
   pki:
     internal: true
   redis:

@@ -27,11 +27,13 @@ import datetime
 import ipaddress
 import logging
 import os
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+import idna
 from cryptography import x509
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
@@ -501,31 +503,73 @@ def _warn_if_ending(
         )
 
 
-def _classify_sans(primary: str, extra_sans: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
-    """Split a primary name + EXTRA_SANS into (dns_names, ip_addresses). localhost
-    + 127.0.0.1 are always added so local/compose access validates against the
-    pinned Root."""
+# One DNS label of letters, digits, hyphens (not at either end) and underscores (some
+# internal names carry them); the first label of a name may be the wildcard *.
+_LABEL = re.compile(r"[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?")
+
+
+def _host_name(entry: str) -> str | None:
+    """entry as the name a DNS SAN carries, or None when it is none: an internationalized
+    name becomes its A-label (what clients resolve and compare), while a URL, a CIDR, a
+    path or a port is no host name and would only yield a SAN no client ever matches."""
+    entry = entry.removesuffix(".")
+    wildcard = entry.startswith("*.")
+    if wildcard:
+        entry = entry[2:]
+    if not entry.isascii():
+        # Not the stdlib codec: it is IDNA 2003 and maps ß to ss, a name no browser or
+        # libidn2 client compares against (they use UTS 46 nontransitional).
+        try:
+            entry = idna.encode(entry, uts46=True, transitional=False).decode("ascii")
+        except idna.IDNAError:
+            return None
+    if wildcard:
+        entry = "*." + entry
+    labels = entry.split(".")
+    if labels[0] == "*" and len(labels) > 1:
+        labels = labels[1:]
+    if len(entry) > 253 or not all(_LABEL.fullmatch(label) for label in labels):
+        return None
+    return entry
+
+
+def _classify_sans(
+    primary: str, extra_sans: str, label: str
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
+    """Split a primary name + EXTRA_SANS into (primary, dns_names, ip_addresses), each
+    name as _host_name gives it. localhost + 127.0.0.1 are always added so
+    local/compose access validates against the pinned Root. An entry of extra_sans that
+    is no IP address and no host name is left out with a warning; such a primary stops
+    the boot, since the leaf has no name without it."""
     dns: list[str] = []
     ips: list[str] = []
 
-    def add(entry: str) -> None:
+    def add(entry: str) -> str | None:
         entry = entry.strip()
         if not entry:
-            return
+            return None
         try:
             ipaddress.ip_address(entry)
-            if entry not in ips:
-                ips.append(entry)
         except ValueError:
-            if entry not in dns:
-                dns.append(entry)
+            name = _host_name(entry)
+            if name is not None and name not in dns:
+                dns.append(name)
+            return name
+        if entry not in ips:
+            ips.append(entry)
+        return entry
 
-    add(primary)
+    name = add(primary)
+    if name is None:
+        raise ValueError(f"{label}: {primary.strip()!r} is neither an IP address nor a host name")
     add("localhost")
     add("127.0.0.1")
     for entry in extra_sans.split(","):
-        add(entry)
-    return tuple(dns), tuple(ips)
+        if entry.strip() and add(entry) is None:
+            logger.warning(
+                "%s: SAN %r left out, neither an IP address nor a host name", label, entry.strip()
+            )
+    return name, tuple(dns), tuple(ips)
 
 
 def _pair_matches(cert_path: Path, key_path: Path) -> bool:
@@ -655,7 +699,7 @@ def _provision_server_material(
     # the leaf's life.
     # And require the leaf to name what DOMAIN and EXTRA_SANS name now: a changed name would
     # otherwise reach the leaf only after half its life (R-0880).
-    dns_names, ip_addresses = _classify_sans(primary, extra_sans)
+    primary, dns_names, ip_addresses = _classify_sans(primary, extra_sans, label)
     if (
         cert_path.exists()
         and key_path.exists()

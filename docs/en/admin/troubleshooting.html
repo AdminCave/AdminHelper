@@ -60,6 +60,10 @@ docker compose logs server | grep 'does not come from the gateway'
 
 # Did the server fail to resolve the gateway (its forwarded headers are then ignored)?
 docker compose logs server | grep 'cannot resolve'</code></pre>
+          <ul>
+            <li><strong><code>ca-issuer</code> does not start, log: <code>Gateway-Cert: '…' is neither an IP address nor a host name</code></strong>: <code>DOMAIN</code> in the <code>.env</code> is neither an IP address nor a valid host name, for instance with a scheme (<code>https://</code>), a path, a port or a netmask. The message names the value; correct it and run <code>docker compose up -d</code>. The gateway starts only once the <code>ca-issuer</code> is healthy and waits until then. An invalid entry in <code>EXTRA_SANS</code> does not stop the start: it is left out of the certificate, and the log names it (<code>docker compose logs ca-issuer | grep 'left out'</code>).</li>
+            <li><strong>The gateway still shows the old certificate after a renewal</strong>: The gateway checks every 60 seconds (<code>CERT_CHECK_INTERVAL</code> in the gateway container) whether the <code>ca-issuer</code> has written new TLS material and loads it without a restart once <code>nginx -t</code> accepts it. If the test fails, the old material stays active and the next round tries again; the output of <code>nginx -t</code> is in <code>docker compose logs gateway</code>.</li>
+          </ul>
 
           <h2>Agent doesn't check in</h2>
           <div class="code-header"><span>bash</span></div>
