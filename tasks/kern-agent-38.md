@@ -1,5 +1,5 @@
 # Agent: systemd-Units nachschärfen, Sonden robuster — Task-Ledger
-Status: geplant · Branch: feature/kern-agent-38 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-38 · Review: pro Task
 Spec: docs/features/kern-agent-38.md (Roadmap R-2025, R-1965, R-2032, R-2033, R-2034, R-2035, R-2036, R-2037, R-2038, R-2161, R-2162)
 Heavy: scenario --tunnel — neue Sandbox-Direktiven in frpc.service wirken auf den Tunnel-Datenpfad (Agent-frpc → frps → Visitor); ask-first. Die Agent-Unit und die Sonden fährt dazu der Sammellauf linux-full mit allen Collector-Werkzeugen (Notiz R-2025)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
