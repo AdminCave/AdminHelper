@@ -1,5 +1,5 @@
 # Web: Abmelden über alle Tabs, unbestätigte Abmeldung — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-5 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-5 · Review: pro Task
 Spec: docs/features/kern-web-5.md (Roadmap R-1978, R-2085)
 Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit zwei Modulinstanzen als Tabs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -40,8 +40,10 @@ Review: approve (.ah-out/review/kern-web-5/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/stores/auth.crosstab.test.ts
 Doku: docs/developer/webui.html, docs/en/developer/webui.html
 
-### T5 — Logout-Mocks anderer Web-Tests bestätigen die Abmeldung (R-2085)  [ ]
+### T5 — Logout-Mocks anderer Web-Tests bestätigen die Abmeldung (R-2085)  [x]
 Komponente: web · Dateien: apps/web/src/lib/components/ui/ConfirmDialog.test.ts, apps/web/src/modals/UserModal.test.ts, apps/web/src/pages/Placeholder.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @b73e3662b 2026-12-10T15:34:18+01:00
+Review: approve (.ah-out/review/kern-web-5/T5.verdict.json)
 Änderung: Aus der Abschlussprüfung: seit T1 liefert `logout()` ein `Promise<boolean>`; die Mocks dreier Testdateien gaben `undefined` zurück, das galt als unbestätigt, der Merker blieb in `localStorage` und das nächste `hydrate()` meldete ab (8 Tests rot). Die Mocks geben `true` zurück.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/ConfirmDialog.test.ts src/modals/UserModal.test.ts src/pages/Placeholder.test.ts
 Doku: keine (nur Tests)

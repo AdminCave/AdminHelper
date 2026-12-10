@@ -19,7 +19,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 vi.mock('$lib/api/auth', () => ({
   me: vi.fn(async () => ({ id: 1, username: 'admin', is_admin: true })),
-  logout: vi.fn(async () => {}),
+  logout: vi.fn(async () => true),
   login: vi.fn(),
 }));
 
