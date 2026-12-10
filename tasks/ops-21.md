@@ -28,8 +28,10 @@ Review: approve (.ah-out/review/ops-21/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (Verhalten wie dokumentiert: Geheimnisse sind maskiert)
 
-### T3 — uninstall: gepinntes Hilfs-Image ohne Netz  [ ]
+### T3 — uninstall: gepinntes Hilfs-Image ohne Netz  [x]
 Komponente: scripts · Dateien: scripts/uninstall.sh, scripts/tests/uninstall_test.sh, tasks/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @92c9f3d84 2026-12-10T05:40:33+01:00
+Review: approve (.ah-out/review/ops-21/T3.verdict.json)
 Änderung: R-2102: `nuke_path` nutzt statt `alpine` das per Digest gepinnte postgres-Image der Installation (vor
 `compose down` ermittelt) mit `--network none`; ist es nicht ermittelbar, entfällt der Container-Schritt und die
 vorhandene Warnung greift. Test über den Docker-Stub.
@@ -54,3 +56,5 @@ Task-Review: am Ende
 Abhängt von: T1, T4
 
 ## Entscheidungen
+- Kevin 2026-12-10: T3 bekommt eine dritte Prüfrunde desselben Prüfers, nur für das Delta (Duplikate in der Image-Liste, sort -u).
+- T3: Die Stack-Images werden vor down ermittelt und nach den Host-Daten per docker image rm entfernt; ein zweites down --rmi all ohne Container lässt die Images stehen (lokale Probe 2026-12-10).
