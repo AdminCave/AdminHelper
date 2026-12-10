@@ -31,15 +31,17 @@ Beweis: Audit 2026-12-09 AGT-02, main@970875b74 apps/agent/deb/DEBIAN/prerm:13 (
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestDEB ./cmd/adminhelper-agent/
 Doku: → T9
 
-### T4 — service uninstall stoppt den Tunnel und meldet Fehler; FreeBSD-Install atomar (R-2023, R-2155)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/service/service_linux.go, apps/agent/internal/service/service_linux_uninstall_test.go, apps/agent/internal/service/service_freebsd.go, apps/agent/internal/service/service_freebsd_test.go
+### T4 — service uninstall stoppt den Tunnel und meldet Fehler; FreeBSD-Install atomar (R-2023, R-2155)  [x]
+Komponente: agent · Dateien: apps/agent/internal/service/service_linux.go, apps/agent/internal/service/service_linux_uninstall_test.go, apps/agent/internal/service/service_freebsd.go, apps/agent/internal/service/service_freebsd_test.go, apps/agent/internal/service/install_binary.go, apps/agent/internal/service/install_binary_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @eb249121e 2026-12-10T17:13:36+01:00
+Review: approve (.ah-out/review/kern-agent-36/T4.verdict.json)
 Änderung: Linux: `Uninstall` stoppt und deaktiviert Timer und `frpc.service`, löscht keine Unit-Dateien mehr (Paketbesitz), lädt neu und liefert bei einem gescheiterten Schritt einen Fehler statt der Erfolgszeile; eine fehlende Unit gilt nicht als Fehler. FreeBSD: `Uninstall` stoppt `adminhelper_frpc` und schaltet es ab, dazu entfernt es den Cron-Eintrag wie bisher; `Install` schreibt das Binary in eine Temp-Datei im Zielverzeichnis, fsync, Rename. Tests: aufgezeichnete systemctl- bzw. service-Aufrufe (Seam), Fehler bei gescheitertem disable, Unit-Dateien bleiben; ein abgebrochenes Kopieren lässt das alte Binary unverändert. Neue Testdatei mit SPDX-Header (`reuse annotate`).
 Beweis: Audit 2026-12-09 AGT-04, main@970875b74 apps/agent/internal/service/service_linux.go:52; AGT-15 apps/agent/internal/service/service_freebsd.go:61
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T9
 
 ### T5 — Health-Gate wertet das Ergebnis des Zyklus (R-2022)  [ ]
-Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run.go, apps/agent/cmd/adminhelper-agent/run_windows.go, apps/agent/cmd/adminhelper-agent/health.go, apps/agent/cmd/adminhelper-agent/health_test.go, apps/agent/cmd/adminhelper-agent/run_windows_test.go
+Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run.go, apps/agent/cmd/adminhelper-agent/run_windows.go, apps/agent/cmd/adminhelper-agent/health.go, apps/agent/cmd/adminhelper-agent/health_test.go, apps/agent/cmd/adminhelper-agent/run_windows_test.go, apps/agent/cmd/adminhelper-agent/run_test.go
 Änderung: `cycle` liefert den Fehler von `runOnce`; `serve` verwirft ihn wie bisher. Die Health-Entscheidung zieht in eine plattformneutrale Datei `health.go` (SPDX): gesund nach dem ersten Zyklus ohne Fehler, ein von Stop abgebrochener Zyklus zählt nicht. `run_windows.go` verdrahtet sie. Test auf Linux: Zyklus mit Fehler markiert nicht, danach markiert ein Zyklus ohne Fehler genau einmal.
 Beweis: Audit 2026-12-09 AGT-03, main@970875b74 apps/agent/cmd/adminhelper-agent/run_windows.go:24 (nur „Zyklus beendet“)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
@@ -69,13 +71,14 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T9
 
 ### T9 — Doku und CHANGELOG  [ ]
-Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/kern-agent-36.md
-Änderung: `agent-deployment.html` DE+EN: `service uninstall` unter Linux (Timer und frpc aus, Units bleiben beim Paket, Fehler statt Erfolgsmeldung) und FreeBSD (frpc aus); ein Paket-Upgrade schaltet einen abgeschalteten Timer nicht wieder ein. `changelog.d/kern-agent-36.md` (umlautfrei) mit `### Fixed` für R-1960, R-2149, R-2021, R-2022, R-2023, R-2155, R-2151.
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-36.md
+Änderung: `agent-deployment.html` DE+EN: `service uninstall` unter Linux (Timer und frpc aus, Units bleiben beim Paket, Fehler statt Erfolgsmeldung) und FreeBSD (frpc aus); den Satz zum Paket-Upgrade erst mit R-2021 (nach kern-agent-37 verschoben). `developer/agent.html` DE+EN: Zeilen `service.Install()` (FreeBSD: atomarer Tausch des Binarys) und `service.Uninstall()` (Linux: Timer, Service, frpc per `disable --now`, Units bleiben, Fehler statt Erfolgszeile; FreeBSD: zusätzlich `adminhelper_frpc faststop`/`disable`); Health-Gate (R-2022), falls dort beschrieben. `changelog.d/kern-agent-36.md` (umlautfrei) mit `### Fixed` für R-1960, R-2149, R-2022, R-2023, R-2155, R-2151.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
-Doku: docs/admin/agent-deployment.html DE+EN · changelog.d/kern-agent-36.md
+Doku: docs/admin/agent-deployment.html DE+EN · docs/developer/agent.html DE+EN · changelog.d/kern-agent-36.md
 Task-Review: am Ende
 
 ## Entscheidungen
 - R-2150, R-2152, R-2153 fahren in kern-agent-37 (überlappen feature/kern-agent-38: execx.go, systemd-Units, service_linux_test.go); R-2154 dort nach Kevins Antwort (Release-Schlüssel).
 - T4 testet Linux in einer neuen Datei `service_linux_uninstall_test.go`, weil `service_linux_test.go` auf feature/kern-agent-38 geändert wird.
 - T1 prüft in `Store` (dort liegt der Schlüssel), vor `EnsureDataDir`; die Kette wird zum `NotBefore` des Leafs verifiziert (der Issuer klemmt das Leaf in die Gültigkeit des Intermediates, die Agent-Uhr kann nachgehen).
+- T4: atomarer Binary-Tausch als `installBinary` in `install_binary.go` (`!windows`), damit sein Test auf Linux läuft; die FreeBSD-Tests (`service_freebsd_test.go`) sind hier nur übersetzt (`GOOS=freebsd go test -c`), CI fährt für FreeBSD nur vet und Build. Linux erkennt eine fehlende Unit über `systemctl show --property=LoadState --value` (`not-found`), `-P` bräuchte systemd 246.
