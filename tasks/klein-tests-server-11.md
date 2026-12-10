@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-11 — Testcode-Audit Server, Teil A — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-11 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-server-11 · Review: am Ende
 Spec: docs/features/klein-tests-server-11.md (Roadmap R-2241, R-2242, R-2243, R-2245, R-2279, R-2280, R-2281)
 Heavy: none — nur pytest-Testcode unter apps/server/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-05 · Dedup-Key: bug:server:test_users_las
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py
 Doku: keine (nur Tests)
 
-### T3 — R-2279, R-2280, R-2281 — Bootstrap-Barriere, 403 statt `!= 403`, Ablaufdatum  [ ]
+### T3 — R-2279, R-2280, R-2281 — Bootstrap-Barriere, 403 statt `!= 403`, Ablaufdatum  [x]
 Komponente: server · Dateien: apps/server/tests/test_bootstrap.py, apps/server/tests/test_mtls_scope.py, apps/server/tests/test_auth.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @264446700 2026-12-10T04:34:11+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TSA-10/11/12 · Dedup-Key: ref:server:test_bootstrap.py:testaudit-2026-12-09-tsa-10
 Änderung: Die Barriere hängt an `users.service.hash_password` und der Test belegt, dass sie lief; der Bootstrap-Test sendet einen gültigen Body und erwartet 403 mit der Zertifikatsmeldung; `test_custom_expiration` prüft `exp - iat == 60`. Gegenprobe: ohne die Bootstrap-Sperre wird der Wettlauf-Test rot; zeigt `hash_password` wieder auf einen Namen, den der Pfad nicht aufruft, schlägt die Zusicherung `hashed` an.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_bootstrap.py tests/test_mtls_scope.py tests/test_auth.py
