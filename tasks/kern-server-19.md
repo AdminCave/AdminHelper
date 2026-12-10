@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-server-19 — Server: Access-Logs, Client-Adresse hinter Proxys, keyPath — Task-Ledger
-Status: bereit · Branch: feature/kern-server-19 · Review: pro Task
+Status: erledigt · Branch: feature/kern-server-19 · Review: pro Task
 Spec: docs/features/kern-server-19.md (Roadmap R-1990, R-1992, R-2434)
 Heavy: linux-full — Server-API und Gateway-Konfiguration (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
