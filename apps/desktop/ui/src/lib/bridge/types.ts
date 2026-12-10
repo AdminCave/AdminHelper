@@ -390,6 +390,7 @@ export type RdpEndCode =
   | 'logon'
   | 'watchdog'
   | 'redirect'
+  | 'desktop'
   | 'panic'
   | 'connect'
   | 'closed'
