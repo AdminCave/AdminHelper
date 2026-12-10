@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktop-9 — Testcode-Audit Desktop-Backend, Teil 9 — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-desktop-9 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-desktop-9 · Review: am Ende
 Spec: docs/features/klein-tests-desktop-9.md (Roadmap R-2262, R-2263, R-2342)
 Heavy: none — nur Rust-Testcode unter apps/desktop/src-tauri, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -35,6 +35,13 @@ Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TRS-02 · Dedup-Key: bug:desktop:enrollment.rs:testaudit-2026-12-09-trs-02
 Änderung: Drei Tests über den vorhandenen Loopback-Helfer `answer_once`: Erfolg (POST an den Endpunkt, JSON, beide Ketten), Ablehnung (Status in der Meldung, Geheimnisse im Body maskiert) und eine Antwort mit leerer `fullchain` oder `chain`. Gegenprobe: ohne die Leer-Prüfung und ohne `redact_body` wird je ein Test rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enrollment::
+Doku: keine (nur Tests)
+
+### T4 — R-2263, R-2262 — Abschlussprüfung: Frist 30 s, ehrlicher Testname  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/enrollment.rs
+Beweis: Abschlussprüfung 2026-12-10 (wichtig 1, Nit 2)
+Änderung: Die Frist von `check_rdp_auth` in `run_auth_probe` ist 30 s statt 10 s; der Redeem-Test heißt nach dem, was er prüft (Methode, Pfad, Content-Type, Ketten).
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
 Doku: keine (nur Tests)
 
 ## Entscheidungen
