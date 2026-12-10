@@ -10,10 +10,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { ApiError, type User } from '$lib/api/types';
+import { tNow } from '$lib/i18n';
 
 vi.mock('$lib/api/client', () => ({
   restoreSession: vi.fn(),
   registerAuthFailureHandler: vi.fn(),
+  clearTokens: vi.fn(),
 }));
 vi.mock('$lib/api/auth', () => ({
   me: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock('./users', () => ({ users: { reset: vi.fn() } }));
 vi.mock('./hooks', () => ({ hooks: { reset: vi.fn() } }));
 vi.mock('./apikeys', () => ({ apikeys: { reset: vi.fn() } }));
 vi.mock('./frp', () => ({ frpConfig: { reset: vi.fn() } }));
+vi.mock('./notifications', () => ({ showToast: vi.fn() }));
 
 import { restoreSession, registerAuthFailureHandler } from '$lib/api/client';
 import * as authApi from '$lib/api/auth';
@@ -31,16 +34,20 @@ import { users } from './users';
 import { hooks } from './hooks';
 import { apikeys } from './apikeys';
 import { frpConfig } from './frp';
+import { showToast } from './notifications';
 import { auth } from './auth';
 
 // Registered once at module import; read here because Vitest 5 clears mock calls before each test.
 const authFailureHandler = vi.mocked(registerAuthFailureHandler).mock.calls[0][0];
 
-function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((r) => (resolve = r));
-  return { promise, resolve };
+// The answer of a logout: true once the server confirmed it.
+function deferred(): { promise: Promise<boolean>; resolve: (confirmed?: boolean) => void } {
+  let settle!: (confirmed: boolean) => void;
+  const promise = new Promise<boolean>((r) => (settle = r));
+  return { promise, resolve: (confirmed = true) => settle(confirmed) };
 }
+
+const LOGOUT_PENDING = 'adminhelper_logout_pending';
 
 // A macrotask: every promise callback that could run by now has run.
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -51,7 +58,10 @@ describe('auth store session lifecycle (4.77, 6.89)', () => {
     vi.mocked(restoreSession).mockResolvedValue(true); // refresh cookie is valid
     vi.mocked(authApi.me).mockReset();
     vi.mocked(authApi.logout).mockReset();
+    vi.mocked(authApi.logout).mockResolvedValue(true);
     vi.mocked(authApi.login).mockReset();
+    vi.mocked(showToast).mockClear();
+    localStorage.clear();
     for (const store of [users, hooks, apikeys, frpConfig]) vi.mocked(store.reset).mockClear();
   });
 
@@ -210,5 +220,60 @@ describe('auth store session lifecycle (4.77, 6.89)', () => {
     second.resolve();
     await login;
     expect(authApi.login).toHaveBeenCalledTimes(1);
+  });
+  // A logout the server never answered leaves the refresh cookie valid; a reload would restore
+  // the session through it (R-2085).
+  describe('a logout the server did not confirm', () => {
+    it('leaves a marker and a toast that stays', async () => {
+      vi.mocked(authApi.logout).mockResolvedValue(false);
+      await auth.logout();
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBe('1');
+      expect(showToast).toHaveBeenCalledWith(tNow('toast.logout.unconfirmed'), 'error', 0);
+    });
+
+    it('a confirmed logout clears the marker without a toast', async () => {
+      localStorage.setItem(LOGOUT_PENDING, '1');
+      await auth.logout();
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBeNull();
+      expect(showToast).not.toHaveBeenCalled();
+    });
+
+    it('is owed by the next start: hydrate logs out first and never restores the session', async () => {
+      localStorage.setItem(LOGOUT_PENDING, '1');
+      await auth.hydrate();
+      expect(authApi.logout).toHaveBeenCalledTimes(1);
+      expect(restoreSession).not.toHaveBeenCalled();
+      expect(authApi.me).not.toHaveBeenCalled();
+      expect(get(auth)).toEqual({ user: null, ready: true });
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBeNull();
+    });
+
+    it('keeps the start logged out and the marker set when the owed logout fails again', async () => {
+      localStorage.setItem(LOGOUT_PENDING, '1');
+      vi.mocked(authApi.logout).mockResolvedValue(false);
+      await auth.hydrate();
+      expect(restoreSession).not.toHaveBeenCalled();
+      expect(get(auth)).toEqual({ user: null, ready: true });
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBe('1');
+      expect(showToast).toHaveBeenCalledWith(tNow('toast.logout.unconfirmed'), 'error', 0);
+    });
+
+    it('is cleared by a login: the new session replaced the cookie', async () => {
+      localStorage.setItem(LOGOUT_PENDING, '1');
+      vi.mocked(authApi.login).mockResolvedValue({ id: 1, username: 'admin', is_admin: true });
+      await auth.login('admin', 'pw');
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBeNull();
+      // The next start restores the new session as usual.
+      vi.mocked(authApi.me).mockResolvedValue({ id: 1, username: 'admin', is_admin: true });
+      await auth.hydrate();
+      expect(restoreSession).toHaveBeenCalledTimes(1);
+    });
+
+    it('a failed login keeps the marker', async () => {
+      localStorage.setItem(LOGOUT_PENDING, '1');
+      vi.mocked(authApi.login).mockRejectedValue(new ApiError(401, 'bad credentials'));
+      await expect(auth.login('admin', 'wrong')).rejects.toThrow();
+      expect(localStorage.getItem(LOGOUT_PENDING)).toBe('1');
+    });
   });
 });
