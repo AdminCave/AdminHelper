@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-notify-7 — Benachrichtigungen: Eingabegrenzen, Regelauswahl, Ziel-URLs verschlüsselt — Task-Ledger
-Status: aktiv · Branch: feature/kern-notify-7 · Review: pro Task
+Status: bereit · Branch: feature/kern-notify-7 · Review: pro Task
 Spec: docs/features/kern-notify-7.md (Roadmap R-1946, R-1950, R-1995)
 Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -43,8 +43,10 @@ zurück mit Alt-Zeilen.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_targets_sealed.py tests/test_notification_settings.py tests/test_notification_channels.py tests/test_migrations_smoke.py tests/test_outbox.py tests/test_notification_digest.py tests/test_notification_escalation.py
 Doku: → T4
 
-### T4 — Doku und Changelog  [ ]
+### T4 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/server.html, docs/en/developer/server.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-notify-7.md, tasks/kern-notify-7.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @fdd194de3 2026-12-10T07:19:56+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Grenzen der Regeln (50 je Person), `SECRET_KEY` schließt die gespeicherten ntfy-/Webhook-Ziele auf,
 Tabellen der Entwicklerdoku; Changelog-Fragment umlautfrei, ohne Angriffspfad.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
