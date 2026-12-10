@@ -108,6 +108,32 @@ func TestPackagedUnitKeepsTheResourceCaps(t *testing.T) {
 	}
 }
 
+// R-2025: frpc runs a server-driven config, so the unit drops every capability and holds frpc to the
+// syscalls of a common service; the mount-based protections stay put only without CAP_SYS_ADMIN.
+func TestPackagedFrpcUnitKeepsTheSandbox(t *testing.T) {
+	packaged, err := os.ReadFile(filepath.Join("..", "..", "systemd", "frpc.service"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{"NoNewPrivileges=true", "ProtectSystem=strict", "ProtectHome=true",
+		"CapabilityBoundingSet=", "AmbientCapabilities=", "PrivateDevices=true", "ProtectKernelLogs=true",
+		"ProtectHostname=true", "ProtectProc=invisible", "SystemCallArchitectures=native",
+		"SystemCallFilter=@system-service", "SystemCallErrorNumber=EPERM",
+		"RestrictAddressFamilies=AF_INET AF_INET6"} {
+		// The last assignment counts: a later CapabilityBoundingSet=CAP_… adds back to the empty set.
+		key, _, _ := strings.Cut(d, "=")
+		last := ""
+		for _, line := range serviceSection(t, string(packaged)) {
+			if strings.HasPrefix(line, key+"=") {
+				last = line
+			}
+		}
+		if last != d {
+			t.Errorf("frpc.service: last %s is %q, want %q", key, last, d)
+		}
+	}
+}
+
 // R-0707: on Linux the packages and scripts/agent-install.sh set the agent up; service install
 // refuses and points there, without a file or a systemctl call.
 func TestInstallRefusesAndPointsToThePackages(t *testing.T) {
