@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // sambaToolTimeout bounds a call of samba-tool: it starts Python and opens the directory database,
@@ -25,6 +27,10 @@ const sambaToolTimeout = time.Minute
 // strftime("%a %b %e %X %Y %Z") in the local time zone (lib/util/time.c, timestring), "NTTIME(0)" for
 // none; in the C locale and in UTC that reads as drsTime.
 var sambaEnv = []string{"LC_ALL=C", "TZ=UTC"}
+
+// smbstatusMaxOutput bounds smbstatus --json: an entry of a busy file server's open files and
+// sessions takes a few hundred bytes, and the agent never holds more than this of it (R-2034).
+const smbstatusMaxOutput = 16 << 20
 
 // drsTime is the layout of a time samba-tool drs showrepl prints under sambaEnv.
 const drsTime = "Mon Jan _2 15:04:05 2006 MST"
@@ -280,10 +286,13 @@ func sambaMember(ctx context.Context, _ Target) (map[string]any, error) {
 // smbstatusCounts adds the sessions, share connections and open files from smbstatus --json --fast
 // to values; an smbstatus that exits with a code adds none.
 func smbstatusCounts(ctx context.Context, values map[string]any) error {
-	out, err := runToolEnv(ctx, toolTimeout, sambaEnv, "smbstatus", "--json", "--fast")
+	out, err := runCappedEnv(ctx, toolTimeout, smbstatusMaxOutput, sambaEnv, "smbstatus", "--json", "--fast")
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
 		return nil
+	}
+	if errors.Is(err, execx.ErrOutputLimit) {
+		return fmt.Errorf("smbstatus wrote more than %d MiB", smbstatusMaxOutput>>20)
 	}
 	if err != nil {
 		return sambaFailure("smbstatus", err)

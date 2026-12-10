@@ -57,10 +57,19 @@ var ErrOutputLimit = errors.New("the output exceeded its limit")
 // with it any text of the command in the ExitError. The kill reaches the command's whole process group
 // (a tool that runs another leaves no orphan), where the platform has one.
 func RunCapped(ctx context.Context, timeout time.Duration, limit int, name string, args ...string) ([]byte, error) {
+	return RunCappedEnv(ctx, timeout, limit, nil, name, args...)
+}
+
+// RunCappedEnv is RunCapped with env added to the agent's environment, as RunEnv has it.
+func RunCappedEnv(ctx context.Context, timeout time.Duration, limit int, env []string, name string,
+	args ...string) ([]byte, error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
 	w := &capWriter{limit: limit, kill: cancel}
 	cmd.Stdout = w
 	cmd.WaitDelay = WaitDelay

@@ -444,3 +444,12 @@ func TestDirectoryViewsAreBoundToTheirKinds(t *testing.T) {
 		}
 	}
 }
+
+// An smbstatus past its bound fails the probe and leaves the agent's memory alone (R-2034).
+func TestSambaMemberFailsOnAnSmbstatusPastItsBound(t *testing.T) {
+	stubToolsEnv(t, answer{}, answer{out: "{" + strings.Repeat(" ", smbstatusMaxOutput) + "}"})
+	_, err := sambaMember(context.Background(), sambaUnit)
+	if err == nil || !strings.Contains(err.Error(), "smbstatus wrote more than 16 MiB") {
+		t.Fatalf("err = %v, want the bound", err)
+	}
+}

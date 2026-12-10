@@ -14,7 +14,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"adminhelper-agent/internal/execx"
 )
+
+// pm2MaxOutput bounds pm2 jlist: it carries each process's environment, some KiB each, and the agent
+// never holds more than this of it (R-2034).
+const pm2MaxOutput = 8 << 20
 
 var (
 	// pm2Unit is the unit `pm2 startup` writes for a user, pm2-<user>; the user is a name of
@@ -70,11 +76,13 @@ func pm2Apps(ctx context.Context, t Target) (map[string]any, error) {
 		return nil, netErr(ctx, err)
 	}
 	_ = conn.Close()
-	out, err := runTool(ctx, toolTimeout, "runuser", "-u", m[1], "--", "pm2", "jlist")
+	out, err := runCapped(ctx, toolTimeout, pm2MaxOutput, "runuser", "-u", m[1], "--", "pm2", "jlist")
 	var exitErr *exec.ExitError
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
 		return nil, fmt.Errorf("%w: runuser is not installed", ErrUnsupported)
+	case errors.Is(err, execx.ErrOutputLimit):
+		return nil, fmt.Errorf("pm2 jlist wrote more than %d MiB", pm2MaxOutput>>20)
 	case errors.As(err, &exitErr) && exitErr.ExitCode() == 127:
 		// runuser could not find the command it was to run.
 		return nil, fmt.Errorf("%w: pm2 is not installed", ErrUnsupported)

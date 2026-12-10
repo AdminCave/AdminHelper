@@ -119,3 +119,17 @@ func TestRunReaderStderrKeepsTheHeadOfStderr(t *testing.T) {
 		t.Fatalf("RunReader err = %v, want an exit without stderr", err)
 	}
 }
+
+// RunCappedEnv hands its env to the command, as RunEnv does, and keeps its limit.
+func TestRunCappedEnvAddsItsEnvironment(t *testing.T) {
+	out, err := RunCappedEnv(context.Background(), time.Minute, 64, []string{"AH_CAPPED_PROBE=yes"}, "sh", "-c",
+		`printf "%s" "$AH_CAPPED_PROBE"`)
+	if err != nil || string(out) != "yes" {
+		t.Fatalf("RunCappedEnv = %q, %v; want yes", out, err)
+	}
+	_, err = RunCappedEnv(context.Background(), time.Minute, 4, []string{"AH_CAPPED_PROBE=yes"}, "sh", "-c",
+		`printf "%s%s" "$AH_CAPPED_PROBE" "$AH_CAPPED_PROBE"`)
+	if !errors.Is(err, ErrOutputLimit) {
+		t.Fatalf("err = %v, want ErrOutputLimit", err)
+	}
+}

@@ -93,7 +93,15 @@ func stubTools(t *testing.T, answers ...answer) *[][]string {
 		}
 		return read(bytes.NewReader(out))
 	}
-	t.Cleanup(func() { runTool, runJournal = old, oldJournal })
+	oldCapped := runCapped
+	runCapped = func(ctx context.Context, timeout time.Duration, limit int, name string, args ...string) ([]byte, error) {
+		out, err := runTool(ctx, timeout, name, args...)
+		if len(out) > limit {
+			return nil, execx.ErrOutputLimit
+		}
+		return out, err
+	}
+	t.Cleanup(func() { runTool, runJournal, runCapped = old, oldJournal, oldCapped })
 	return &calls
 }
 

@@ -575,3 +575,13 @@ func RunCapped(ctx context.Context, timeout time.Duration, limit int, name strin
 	}
 	return execx.RunCapped(ctx, timeout, limit, name, args...)
 }
+
+// RunCappedEnv is RunCapped with env added to the agent's environment, as RunEnv has it.
+func RunCappedEnv(ctx context.Context, timeout time.Duration, limit int, env []string, name string,
+	args ...string) ([]byte, error) {
+	if !Allowed(name, args) {
+		logger.Warnf("%s call refused, %s", filepath.Base(name), ErrNotAllowed)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
+	}
+	return execx.RunCappedEnv(ctx, timeout, limit, env, name, args...)
+}

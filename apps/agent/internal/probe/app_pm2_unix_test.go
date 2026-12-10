@@ -139,3 +139,13 @@ func TestPM2AppsFailsOnAnAnswerOfAnotherForm(t *testing.T) {
 		})
 	}
 }
+
+// A pm2 jlist past its bound fails the probe and leaves the agent's memory alone (R-2034).
+func TestPM2AppsFailsOnAnAnswerPastItsBound(t *testing.T) {
+	stubPM2(t, true)
+	stubTools(t, answer{out: "[" + strings.Repeat(" ", pm2MaxOutput) + "]"})
+	_, err := pm2Apps(context.Background(), Target{Kind: kindUnit, Name: "pm2-web"})
+	if err == nil || !strings.Contains(err.Error(), "pm2 jlist wrote more than 8 MiB") {
+		t.Fatalf("err = %v, want the bound", err)
+	}
+}

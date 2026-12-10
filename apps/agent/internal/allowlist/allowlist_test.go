@@ -781,6 +781,30 @@ func TestRunCappedTakesOnlyACallOnTheList(t *testing.T) {
 	}
 }
 
+// TestRunCappedEnvTakesOnlyACallOnTheList: the bounded call with an environment is gated as RunCapped
+// is, and the call on the list sees the environment.
+func TestRunCappedEnvTakesOnlyACallOnTheList(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("starts a shell script")
+	}
+	marker := filepath.Join(t.TempDir(), "started")
+	if out, err := RunCappedEnv(context.Background(), time.Minute, 1<<10, []string{"AH_PROBE=yes"}, "sh", "-c",
+		"touch "+marker); out != nil || !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("RunCappedEnv = %q, %v; want no output and ErrNotAllowed", out, err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the refused call started: %v", err)
+	}
+	tool := filepath.Join(t.TempDir(), "timedatectl")
+	if err := os.WriteFile(tool, []byte("#!/bin/sh\necho \"ran $1 $AH_PROBE\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	out, err := RunCappedEnv(context.Background(), time.Minute, 1<<10, []string{"AH_PROBE=yes"}, tool, "show")
+	if err != nil || string(out) != "ran show yes\n" {
+		t.Errorf("RunCappedEnv = %q, %v; want the script's output with its environment", out, err)
+	}
+}
+
 // TestKeyTakesASlashRootedName: the FreeBSD calls' absolute paths count by their base name on every
 // host, Windows included (no volume there); a relative name with a slash stays as it is.
 func TestKeyTakesASlashRootedName(t *testing.T) {

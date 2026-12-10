@@ -39,6 +39,9 @@ type appCredential struct {
 // their own.
 var runToolEnv = allowlist.RunEnv
 
+// runCappedEnv is runToolEnv with its output bounded (runCapped); tests stand in their own.
+var runCappedEnv = allowlist.RunCappedEnv
+
 // passwordEnv returns the environment entry name=secret for a credential of use password, nil
 // without a credential. The secret goes to the one command it is handed to and in no argument, where
 // every user of the host could read it (/proc/<pid>/cmdline); no error quotes it.

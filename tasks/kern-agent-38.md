@@ -48,11 +48,13 @@ Beweis: Audit 2026-12-09 AGP-03, main@970875b74 sensor_log.go:125
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Journal|SensorLog|Log|Allowlist|RunReader ./internal/probe/ ./internal/allowlist/ ./internal/execx/
 Doku: keine (Zählweise wie dokumentiert)
 
-### T6 — Ausgabe von pm2 und smbstatus begrenzen (R-2034)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/probe/app_pm2.go, apps/agent/internal/probe/app_samba.go, apps/agent/internal/probe/app_pm2_unix_test.go, apps/agent/internal/probe/app_samba_test.go
+### T6 — Ausgabe von pm2 und smbstatus begrenzen (R-2034)  [x]
+Komponente: agent · Dateien: apps/agent/internal/probe/app_pm2.go, apps/agent/internal/probe/app_samba.go, apps/agent/internal/probe/app_pm2_unix_test.go, apps/agent/internal/probe/app_samba_test.go, apps/agent/internal/probe/sensor_app.go, apps/agent/internal/probe/sensor_log_test.go, apps/agent/internal/probe/app_repo_test.go, apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_unix_test.go, apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/allowlist/allowlist_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @6a7fd5ed0 2026-12-10T14:10:59+01:00
+Review: approve (.ah-out/review/kern-agent-38/T6.verdict.json)
 Änderung: `pm2 jlist` und `smbstatus` laufen über `runCapped` mit festem Deckel; mehr Ausgabe ist ein Fehler der Sonde, der Lauf lebt. Stellen, die stderr lesen, bleiben unberührt.
 Beweis: Audit 2026-12-09 AGP-04, main@970875b74 app_pm2.go:73 (runTool ohne Deckel)
-Verify: bash scripts/dev/verify.sh agent --strict -- -run Pm2|Samba|Smbstatus ./internal/probe/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run PM2|Pm2|Samba|Smbstatus|RunCapped|Log ./internal/probe/ ./internal/execx/ ./internal/allowlist/
 Doku: keine (interner Deckel)
 
 ### T7 — Benutzerwechsel ohne runuser (R-2035)  [ ]
