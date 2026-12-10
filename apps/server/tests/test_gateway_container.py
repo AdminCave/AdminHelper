@@ -732,10 +732,16 @@ def test_the_access_log_shows_no_hook_token_from_the_path(gateway_setup):
 
 
 def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:
-    """Copies the files names (a glob) of pems into volume as the ca-issuer leaves them."""
+    """Copies the files names (a glob) of pems into volume as the ca-issuer leaves them.
+
+    Over existing files at worst: in place (same inode) and in the same second (same mtime), the
+    one case in which nginx would keep serving cached TLS objects across a reload.
+    """
     uid = _issuer_uid()
     fill = (
-        f"cp /pems/{names} /certs/ && chown -R {uid}:{uid} /certs && chmod 0644 /certs/*.pem"
+        "ref=; [ -e /certs/gateway.key ] && touch -r /certs/gateway.key /tmp/ref && ref=1;"
+        f' cp /pems/{names} /certs/ && {{ [ -z "$ref" ] || touch -r /tmp/ref /certs/*; }}'
+        f" && chown -R {uid}:{uid} /certs && chmod 0644 /certs/*.pem"
         " && chmod 0600 /certs/gateway.key"
     )
     run = [setup.docker, "run", "--rm", "-v", f"{volume}:/certs", "-v", f"{pems}:/pems:ro"]
