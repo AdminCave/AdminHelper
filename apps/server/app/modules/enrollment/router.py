@@ -35,6 +35,8 @@ from app.modules.enrollment import expiry
 from app.modules.enrollment.models import line_of, revoke_line
 from app.modules.enrollment.schemas import CertificateOverviewOut, EnrollmentGrantOut
 from app.modules.enrollment.service import DEFAULT_TTL, mint_enrollment_grant
+from app.modules.frp._helpers import rotate_tunnel_secrets, tunnel_servers_seen_by
+from app.modules.frp.policy import sync_policy
 from app.modules.users.models import User
 
 router = APIRouter(prefix="/api/enrollment", tags=["enrollment"])
@@ -178,7 +180,12 @@ def revoke_own_device(
         )
     if not revoke_line(db, line.id, "self"):
         return
+    # R-1953: as for a revocation by an admin, the device's tunnel keys change.
+    user = db.query(User).filter(User.username == line.subject_id).first()
+    if user is not None:
+        rotate_tunnel_secrets(db, tunnel_servers_seen_by(user))
     db.commit()
+    sync_policy(db)
     audit.record(
         db,
         "device.revoked",

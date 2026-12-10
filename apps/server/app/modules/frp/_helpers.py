@@ -184,3 +184,29 @@ def frpc_sync_inputs(
         .all()
     )
     return config, tunnels, get_allow_users(db, server_id)
+
+
+def rotate_tunnel_secrets(db: Session, server_ids: set[str] | None) -> int:
+    """A new secret_key for every STCP tunnel on `server_ids`, or on every server for None
+    (R-1953). Called when a user loses access: whoever saw a tunnel's key could still open
+    it as a visitor, so the key changes; the agent and the remaining users fetch the new
+    one with their next config pull. The caller commits and then syncs the policy."""
+    # A secretless STCP row stays out of every config (without_secretless_stcp); a key
+    # handed out here would bring it online.
+    query = db.query(FrpTunnel).filter(
+        FrpTunnel.tunnel_type == "stcp", FrpTunnel.secret_key.isnot(None)
+    )
+    if server_ids is not None:
+        if not server_ids:
+            return 0
+        query = query.filter(FrpTunnel.server_id.in_(server_ids))
+    tunnels = query.all()
+    for tunnel in tunnels:
+        tunnel.secret_key = FrpTunnel.generate_secret()
+    return len(tunnels)
+
+
+def tunnel_servers_seen_by(user: User) -> set[str] | None:
+    """The servers whose tunnels `user` can open as a visitor: every one (None) for an
+    admin, else the assigned ones (the split of _visible_stcp_tunnels)."""
+    return None if user.is_admin else {s.id for s in user.servers}

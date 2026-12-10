@@ -53,8 +53,10 @@ Migration gleich, Migration hin und zurück an Altzeilen.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_secret_sealing.py tests/test_frp_config.py tests/test_frp_key_generation_migration.py tests/test_frp_query_count.py tests/test_config_generator.py tests/test_frp_policy.py
 Doku: → T7
 
-### T5 — Tunnel-Schlüssel rotieren bei Zugriffsverlust (R-1953)  [ ]
+### T5 — Tunnel-Schlüssel rotieren bei Zugriffsverlust (R-1953)  [x]
 Komponente: server · Dateien: apps/server/app/modules/frp/_helpers.py, apps/server/app/modules/users/router.py, apps/server/app/modules/enrollment/router.py, apps/server/tests/test_frp_rotation_on_access_loss.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @c8cf05463 2026-12-10T04:46:26+01:00
+Review: approve (.ah-out/review/kern-frp-15/T5.verdict.json)
 Änderung: Ein Helfer würfelt die `secret_key`s der STCP-Tunnel neu, die ein Benutzer vor dem Verlust sah (Admin: alle,
 sonst die seiner Server). Ihn rufen `update_user` (Zuordnung oder Admin-Rolle entzogen), `delete_user`,
 `revoke_device` (`users/router.py:84,162,221`) und der Selbst-Widerruf, jeweils vor `sync_policy`. Test (neue Datei,
