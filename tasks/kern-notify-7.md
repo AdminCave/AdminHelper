@@ -9,12 +9,14 @@ Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Kontaktfelder der eigenen Einstellungen begrenzen  [ ]
-Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, tasks/kern-notify-7.md
+### T1 — Kontaktfelder der eigenen Einstellungen begrenzen  [x]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, tasks/kern-notify-7.md, apps/server/tests/test_notify_admin_channels.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @110dfe2c1 2026-12-10T06:53:03+01:00
+Review: approve (.ah-out/review/kern-notify-7/T1.verdict.json)
 Änderung: R-1946: `email` höchstens 254 Zeichen, `telegram_chat_id` als Chat-ID (`-?[0-9]{1,20}`); `_EMAIL_PATTERN`
 ohne überlappende Wiederholung, überall `re.fullmatch`. Neue Testdatei (SPDX-Header): zu lange und ungültige Werte
 422, gültige gespeichert, ein Muster-Lauf über 254 Zeichen bleibt unter einer festen Zeit.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notification_settings.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notification_settings.py tests/test_notify_admin_channels.py tests/test_openapi_snapshot.py
 Doku: → T4
 
 ### T2 — Regelzahl begrenzen, Regeln per SQL auswählen  [ ]
@@ -46,3 +48,5 @@ Doku: docs/admin/installation.html, docs/admin/monitoring.html, docs/developer/s
 Task-Review: am Ende
 
 ## Entscheidungen
+- T1: `telegram_chat_id` nimmt neben der numerischen ID auch `@kanalname` (5–32 Zeichen), wie die Telegram-API; `""` leert wie null.
+- T1: Die Testnachricht des Admin-Panels nimmt dieselbe Chat-Form (`_TELEGRAM_CHAT`). Der lokale Teil des E-Mail-Musters schließt Zeichen aus, die eine Adressliste im Header teilen oder quoten (Prüfer-Fund am selben Muster). Ein gespeicherter Altwert der Chat-ID, der die Form nicht hat, verlangt beim nächsten Speichern eine Korrektur (422).
