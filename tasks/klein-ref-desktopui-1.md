@@ -72,5 +72,6 @@ Doku: changelog.d/klein-ref-desktopui-1.md
 Task-Review: am Ende
 
 ## Entscheidungen
+- 2026-12-10 (Session, T6): `deleteChecked` löscht die RDP-Passwörter erst nach `removeMany`. Scheitert ein Request mitten in der Liste, bleiben die Keyring-Einträge der schon gelöschten Verbindungen stehen (vorher je Element direkt nach dem Remove). Bewusster Kompromiss, der Reload zeigt den wahren Stand; Nit des Prüfers.
 - 2026-12-10 (Session): R-2206, R-2190 und R-2074 fahren nicht mit, Gründe in der Spec („Zurückgestellt“).
 - Kevin-Bereich (2026-12-10, Session): R-2083 (Ausnahme-Dialog lädt nur den Server des Ankers) fährt nicht mit: die Zählung "betrifft N Objekte" aller Geltungen stünde nicht mehr sofort da, das ändert sichtbares Verhalten. Zeile in `klein-tests-skripte-2`. R-2189: `fetchObjects` behält seine Signatur, der Store leitet die Kappung aus der Länge ab.
