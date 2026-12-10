@@ -1197,7 +1197,7 @@ def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_is_left_out(
     # Once per tunnel, not per generator call.
     assert len([m for m in _generator_warnings(caplog) if "'t-a'" in m]) == 1, caplog.text
     # The visitor TOML carries no extra_config and keeps the visitor, like the visitor routes.
-    assert 'name = "t-a-visitor"' in zf.read("visitor.toml").decode()
+    assert 'name = "t-a-visitor"' in zf.read("visitors/admin.toml").decode()
 
 
 # Stored values only the generator catches: a local_port out of range (the visitor keeps
@@ -1235,9 +1235,9 @@ def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_has_a_refused
     # Once per tunnel, not per generator call.
     assert len([m for m in _generator_warnings(caplog) if "t-a" in m]) == 1, caplog.text
     if case == "local_port":
-        assert 'name = "t-a-visitor"' in zf.read("visitor.toml").decode()
+        assert 'name = "t-a-visitor"' in zf.read("visitors/admin.toml").decode()
     else:
-        assert "visitor.toml" not in zf.namelist(), zf.namelist()
+        assert "visitors/admin.toml" not in zf.namelist(), zf.namelist()
 
 
 @pytest.mark.parametrize("route", ["visitor-toml", "visitor-bundle"])
@@ -1349,7 +1349,8 @@ def test_bulk_zip_leaves_out_a_stored_user_name_refused_as_a_path(
     r = test_client.get("/api/frp/generate/bulk-zip", headers=_login(test_client))
     assert r.status_code == 200, r.text
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
-    assert [n for n in names if n.startswith("visitors/")] == ["visitors/viewer.toml"], names
+    visitors = sorted(n for n in names if n.startswith("visitors/"))
+    assert visitors == ["visitors/admin.toml", "visitors/viewer.toml"], names
 
 
 # R-1954: frpc refuses an http(s) proxy without customDomains and subdomain

@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse, StreamingResponse
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.core.auth import get_current_admin, get_current_user
@@ -191,7 +192,8 @@ def gen_bulk_zip(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
-    """Generates a ZIP with frps.toml, visitor.toml and one frpc.toml per server."""
+    """Generates a ZIP with frps.toml, one frpc.toml per server and one visitor TOML per
+    user who may use a tunnel."""
     config = _resolve_config(db, config_id)
 
     buf = io.BytesIO()
@@ -245,24 +247,30 @@ def gen_bulk_zip(
         stcp_tunnels = without_unbindable_visitor(
             [t for t in all_tunnels if t.tunnel_type == "stcp"]
         )
-        users_with_servers = (
-            db.query(User).options(selectinload(User.servers)).filter(User.servers.any()).all()
+        # One visitor TOML per user the frpc.toml files allow (allow_users_by_server): every
+        # admin with all tunnels, like the visitor routes, and every other user with the
+        # tunnels of their servers. A file under a name no allowUsers lists would be refused
+        # by frps.
+        users = (
+            db.query(User)
+            .options(selectinload(User.servers))
+            .filter(or_(User.is_admin.is_(True), User.servers.any()))
+            .all()
         )
-        if users_with_servers:
-            for user in users_with_servers:
-                # The generator cannot write a name the API refuses; filtered here, not
-                # above, so such a user does not turn the ZIP into the shared visitor.toml.
-                if name_refused(user.username) or _path_refused(user.username, _USERNAME_PATTERN):
-                    continue
+        for user in users:
+            # The generator cannot write a name the API refuses.
+            if name_refused(user.username) or _path_refused(user.username, _USERNAME_PATTERN):
+                continue
+            if user.is_admin:
+                u_tunnels = stcp_tunnels
+            else:
                 u_server_ids = {s.id for s in user.servers}
                 u_tunnels = [t for t in stcp_tunnels if t.server_id in u_server_ids]
-                if u_tunnels:
-                    zf.writestr(
-                        f"visitors/{user.username}.toml",
-                        generate_visitor_toml(config, u_tunnels, user.username),
-                    )
-        elif stcp_tunnels:
-            zf.writestr("visitor.toml", generate_visitor_toml(config, stcp_tunnels))
+            if u_tunnels:
+                zf.writestr(
+                    f"visitors/{user.username}.toml",
+                    generate_visitor_toml(config, u_tunnels, user.username),
+                )
 
     buf.seek(0)
     return StreamingResponse(

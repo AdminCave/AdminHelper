@@ -34,12 +34,14 @@ Dedup-Key: bug:server:frps-supervisor.sh:audit-2026-12-09-frp-16
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frps_supervisor.py tests/test_frp_config.py tests/test_frp_extra_config.py
 Doku: → T12
 
-### T4 — Bulk-ZIP: eine Visitor-Datei je berechtigtem Benutzer (R-1998)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/frp/generate_router.py, apps/server/tests/test_frp_permissions.py, apps/server/tests/test_frp_input_hardening.py
+### T4 — Bulk-ZIP: eine Visitor-Datei je berechtigtem Benutzer (R-1998)  [x]
+Komponente: server · Dateien: apps/server/app/modules/frp/generate_router.py, apps/server/tests/test_frp_permissions.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @bba5edf6b 2026-12-10T18:56:02+01:00
+Review: approve (.ah-out/review/kern-frp-16/T4.verdict.json)
 Änderung: `gen_bulk_zip` schreibt für jeden Admin und jeden zugeordneten Benutzer `visitors/<name>.toml` mit dem STCP-Satz, den dieser Benutzer sehen darf. Der namenlose Rückfall `visitor.toml` (Benutzer `ops-admin`) entfällt. Die zwei Tests, die `visitor.toml` pinnen, ziehen mit. Neuer Test: Für jede `visitors/*.toml` steht ihr `user` in `allowUsers` jedes Tunnels, den sie trägt.
 Beweis: Audit 2026-12-09 FRP-05, main@970875b74 apps/server/app/modules/frp/generate_router.py:240-257
 Dedup-Key: bug:server:generate_router.py:audit-2026-12-09-frp-05
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_permissions.py tests/test_frp_input_hardening.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_permissions.py tests/test_frp_input_hardening.py tests/test_openapi_snapshot.py
 Doku: → T12
 
 ### T5 — FrpServerConfig.tunnels nicht mehr eager (R-2002)  [ ]

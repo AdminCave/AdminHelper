@@ -8802,7 +8802,7 @@
     },
     "/api/frp/generate/bulk-zip": {
       "get": {
-        "description": "Generates a ZIP with frps.toml, visitor.toml and one frpc.toml per server.",
+        "description": "Generates a ZIP with frps.toml, one frpc.toml per server and one visitor TOML per\nuser who may use a tunnel.",
         "operationId": "gen_bulk_zip_api_frp_generate_bulk_zip_get",
         "parameters": [
           {
