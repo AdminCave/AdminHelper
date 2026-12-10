@@ -121,7 +121,7 @@
             <li>Web panel → <em>API Keys → New</em></li>
             <li>Assign a name and choose the permission (<code>read</code> or <code>read_write</code>)</li>
             <li>Copy the clear-text key <strong>immediately</strong> – it is never shown again</li>
-            <li>Send it as the HTTP header <code>X-API-Key: &lt;key&gt;</code>. The <code>?api_key=…</code> fallback (for sync URLs) ends up in the access logs in cleartext and is logged server-side as a warning — prefer the header, and rotate a key exposed this way.</li>
+            <li>Send it as the HTTP header <code>X-API-Key: &lt;key&gt;</code>. The <code>?api_key=…</code> fallback (for sync URLs) is deprecated and logged server-side as a warning. The access logs of server and gateway show the query of such a request only as <code>?***</code>; proxies, browser history and older logs may still hold the URL in cleartext — prefer the header, and rotate a key exposed this way.</li>
           </ol>
           <p><strong>Sync workspace in the desktop:</strong> a sync workspace never presents a device certificate. Against an installation that enforces mTLS (the default of <code>scripts/install.sh</code>) its fetch therefore fails in the TLS handshake already: for your own installation take a server workspace there, which loads the same connections after the sign-in. A sync workspace against your own installation works only without enforced mTLS (<code>--permissive</code> or <code>MTLS_ENFORCE=false</code>).</p>
 

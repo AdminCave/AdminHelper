@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-server-19 — Server: Access-Logs, Client-Adresse hinter Proxys, keyPath — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-19 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-19 · Review: pro Task
 Spec: docs/features/kern-server-19.md (Roadmap R-1990, R-1992, R-2434)
 Heavy: linux-full — Server-API und Gateway-Konfiguration (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -58,12 +58,15 @@ und ändert ihn beim Update nicht (anderer Wert als gespeichert → 403; gleiche
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_openapi_snapshot.py
 Doku: → T6
 
-### T6 — Doku  [ ]
-Komponente: docs · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-19.md, tasks/kern-server-19.md
+### T6 — Doku  [x]
+Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-19.md, tasks/kern-server-19.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @8701dc9e3 2026-12-10T12:37:46+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fallback `?api_key=` (maskiert, veraltet bzw. nach T3), Leserichtung von `X-Forwarded-For` bei
 `TRUSTED_PROXIES`, `keyPath` nur per Benutzer-Login; Changelog-Fragment ohne Umlaute.
-Verify: bash scripts/dev/verify.sh docs --strict
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T6: Verify auf `scripts -- doc_smoke_test` korrigiert (eine Komponente `docs` kennt verify.sh nicht), wie die anderen Doku-Tasks.
