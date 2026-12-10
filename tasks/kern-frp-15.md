@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-frp-15 — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-15 · Review: pro Task
+Status: bereit · Branch: feature/kern-frp-15 · Review: pro Task
 Spec: docs/features/kern-frp-15.md (Roadmap R-1952, R-1999, R-2000, R-1953, R-2001)
 Heavy: linux-full — Server-API, Alembic-Migration und FRP-Policy/Tunnel-Konfiguration; der nächtliche Sammellauf fährt Stack und frps-Live-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,8 +75,10 @@ jede ausgegebene URL trägt den Tag; `dev` und leer ergeben `main`.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning_catalog.py
 Doku: → T7
 
-### T7 — Doku DE+EN und CHANGELOG  [ ]
+### T7 — Doku DE+EN und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-15.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @fe5a026c4 2026-12-10T04:48:47+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Das Restrisiko in `frp-tunnel.html` neu fassen (Rotation bei Zugriffsverlust, versiegelte Geheimnisse).
 `agent-deployment.html` bekommt die Installer-URL des Katalogs und das Widerrufen von Provision-Tokens,
 `server.html` die neue Route. Das CHANGELOG-Fragment wird neutral formuliert.
@@ -93,3 +95,7 @@ Task-Review: am Ende
 - T4: die drei versiegelten Spalten laden `deferred`, die Sammel-Leser der Geheimnisse (Policy, Generate, frpc-Eingaben)
   mit `undefer`: ein Wert, der nach einem `SECRET_KEY`-Wechsel nicht mehr öffnet, legt nur das Lesen des Geheimnisses
   lahm, nicht Serverliste, Löschen oder Neusetzen (Prüfer T4, wichtig).
+- T5: die Rotation wählt STCP-Tunnel mit `secret_key IS NOT NULL` in SQL, nicht per `if tunnel.secret_key` nach dem
+  Laden: das müsste jeden Schlüssel öffnen, und nach einem `SECRET_KEY`-Wechsel scheiterte dann Benutzer löschen
+  oder Gerät widerrufen. Ein versiegelter Leerwert `''` bliebe so erfasst; kein Schreibpfad speichert ihn (security
+  T5, Nit).

@@ -55,7 +55,7 @@
           <p>For Debian/Ubuntu (DEB) and Rocky/Alma/RHEL (RPM) on amd64. The easiest way to install is one command that sets up the server's package repo; the other ways follow below.</p>
 
           <h3 id="quick-rollout">Quick rollout (one command, recommended)</h3>
-          <p>The desktop client's provisioning window (<a href="#provisioning-desktop">Provisioning in the desktop client</a>, action <em>Install</em>) generates a ready-made one-liner based on <code>scripts/agent-install.sh</code> &mdash; with the server ID and the installation's <strong>CA fingerprint</strong>. The one-time token is not in the one-liner: the window shows it beside it to copy, and the script asks for it with the input hidden when it runs.</p>
+          <p>The desktop client's provisioning window (<a href="#provisioning-desktop">Provisioning in the desktop client</a>, action <em>Install</em>) generates a ready-made one-liner based on <code>scripts/agent-install.sh</code> &mdash; with the server ID and the installation's <strong>CA fingerprint</strong>. The one-time token is not in the one-liner: the window shows it beside it to copy, and the script asks for it with the input hidden when it runs. The install script comes from the tag of the version the server runs (such as <code>v0.49.0</code> instead of <code>main</code> as in the example below), for the Linux and FreeBSD one-liners alike; a development build without a release version shows <code>main</code>.</p>
           <div class="code-header"><span>bash</span></div>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/AdminCave/AdminHelper/main/scripts/agent-install.sh \
   | sudo bash -s -- \
@@ -326,7 +326,7 @@ pkg install -r AdminHelper os-adminhelper     # pulls in adminhelper-agent</code
           <p><strong>Removal:</strong> <code>pkg delete os-adminhelper</code> removes the plugin, page, service entry, configd actions and the repo file <code>AdminHelper.conf</code>. The agent stays with its configuration, cron entry and running tunnel; the rcvar file stays as the template last wrote it. <code>pkg delete adminhelper-agent</code> then removes it entirely, as under <a href="#freebsd">FreeBSD</a>.</p>
 
           <h2 id="provisioning">Provisioning</h2>
-          <p>In the desktop client, in the server workspace of the installation the agent is to report to: <em>Infrastructure → Add server</em>, then open the <em>Provisioning</em> tab of that server entry (there <em>Provision …</em> opens the window from <a href="#provisioning-desktop">Provisioning in the desktop client</a>). The token is valid for 24 h and redeemable exactly once. You also need the <strong>server ID</strong> shown for that server entry.</p>
+          <p>In the desktop client, in the server workspace of the installation the agent is to report to: <em>Infrastructure → Add server</em>, then open the <em>Provisioning</em> tab of that server entry (there <em>Provision …</em> opens the window from <a href="#provisioning-desktop">Provisioning in the desktop client</a>). The token is valid for 24 h and redeemable exactly once. Per server only the most recently created open token is valid; a token you no longer need, or that got into the wrong hands, you invalidate in the tab with <em>Revoke</em>. You also need the <strong>server ID</strong> shown for that server entry.</p>
 
           <div class="code-header"><span>bash</span></div>
 <pre><code># Linux. The token is read from stdin (first line), not passed as an argument, so it
