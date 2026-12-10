@@ -75,6 +75,7 @@ vi.mock('$lib/stores/monitorObjects', async () => {
     objects: [],
     loading: false,
     loaded: false,
+    truncated: false,
     error: null,
   });
   const choice = writable<ObjectsChoice>({ page: 'new', servers: 'state', groups: 'state' });
@@ -231,7 +232,15 @@ const OBJECTS = [
 ];
 
 function loaded(objects: MonitorObject[], over: Partial<MonitorObjectsState> = {}): void {
-  state.set({ serverId: 's1', objects, loading: false, loaded: true, error: null, ...over });
+  state.set({
+    serverId: 's1',
+    objects,
+    loading: false,
+    loaded: true,
+    truncated: false,
+    error: null,
+    ...over,
+  });
 }
 
 beforeEach(() => {
@@ -269,11 +278,30 @@ beforeEach(() => {
     } as Server,
   ]);
   choice.set({ page: 'new', servers: 'state', groups: 'state' });
-  state.set({ serverId: 's1', objects: [], loading: true, loaded: false, error: null });
+  state.set({
+    serverId: 's1',
+    objects: [],
+    loading: true,
+    loaded: false,
+    truncated: false,
+    error: null,
+  });
 });
 afterEach(cleanup);
 
 describe('ServerObjectsPage', () => {
+  it('warns that objects are missing when the load ran into the page cap', () => {
+    loaded([obj('mount:/', 'mount')], { truncated: true });
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByText(/mehr Objekte, als die Liste lädt/)).toBeTruthy();
+  });
+
+  it('says nothing of a cap when the load was complete', () => {
+    loaded([obj('mount:/', 'mount')]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByText(/mehr Objekte, als die Liste lädt/)).toBeNull();
+  });
+
   it('loads the objects while it is mounted', () => {
     const { unmount } = render(ServerObjectsPage, { now: NOW });
     expect(mocks.activate).toHaveBeenCalledTimes(1);

@@ -26,8 +26,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/request.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
-### T3 — R-2189 — Gekappte Objektliste wird gemeldet  [ ]
+### T3 — R-2189 — Gekappte Objektliste wird gemeldet  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @06ac87e5d 2026-12-10T14:32:00+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T3.verdict.json)
 Änderung: `objectsCapped` (Seitengrenze erreicht) neben den Seitenkonstanten im Modell; der Store führt `truncated`, die Server-Seite zeigt dann einen Hinweis (neuer i18n-Schlüssel DE+EN). Die Signatur von `fetchObjects` bleibt (acht Testdateien mocken sie mit Array). Gegenprobe je Zweig.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores/monitorObjects.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/api/monitoring.test.ts
 Doku: keine (Eintrag in T8)
