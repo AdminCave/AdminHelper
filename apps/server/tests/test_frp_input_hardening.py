@@ -193,6 +193,15 @@ def test_dashboard_password_requires_entropy_floor():
     assert empty.dashboard_password == ""
 
 
+@pytest.mark.parametrize("schema", [FrpServerConfigCreate, FrpServerConfigUpdate])
+def test_dashboard_user_with_a_colon_is_refused(schema):
+    # HTTP Basic auth ends the user at the first colon: the supervisor could not log in to
+    # the dashboard with it (R-2131).
+    with pytest.raises(ValidationError, match="colon"):
+        schema(name="n", server_addr="a.example", dashboard_user="ad:min")
+    assert schema(name="n", server_addr="a.example", dashboard_user="admin").dashboard_user
+
+
 def test_server_extra_config_rejects_breakers():
     with pytest.raises(ValidationError):
         FrpServerConfigCreate(

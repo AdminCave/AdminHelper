@@ -24,14 +24,15 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_harde
 Doku: → T12
 Abhängt von: T1
 
-### T3 — dashboard_user ohne Doppelpunkt, dashboard_port nicht gleich vhost_https_port (R-2131)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/frps/frps-supervisor.sh, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frps_supervisor.py
+### T3 — dashboard_user ohne Doppelpunkt, dashboard_port nicht gleich vhost_https_port (R-2131)  [x]
+Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/frps/frps-supervisor.sh, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frps_supervisor.py, apps/server/app/modules/frp/config_router.py, apps/server/app/modules/frp/startup_checks.py, apps/server/tests/test_frp_config.py, apps/server/tests/test_frp_extra_config.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @195666f38 2026-12-10T18:40:20+01:00
+Review: approve (.ah-out/review/kern-frp-16/T3.verdict.json)
 Änderung: `:` in `dashboard_user` → 422 (Create und Update). `dashboard_port_refused` nimmt `vhost_https_port` mit auf (Create, Update gegen den gespeicherten Wert). `check_config` des Supervisors weist denselben Port-Fall und einen Benutzer mit `:` mit eigenem Grund-Code ab, damit Altzeilen gemeldet werden.
 Beweis: Audit 2026-12-09 FRP-16, main@970875b74 apps/frps/frps-supervisor.sh:857-859; apps/server/app/modules/frp/schemas.py:242-258
 Dedup-Key: bug:server:frps-supervisor.sh:audit-2026-12-09-frp-16
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frps_supervisor.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frps_supervisor.py tests/test_frp_config.py tests/test_frp_extra_config.py
 Doku: → T12
-Abhängt von: T2
 
 ### T4 — Bulk-ZIP: eine Visitor-Datei je berechtigtem Benutzer (R-1998)  [ ]
 Komponente: server · Dateien: apps/server/app/modules/frp/generate_router.py, apps/server/tests/test_frp_permissions.py, apps/server/tests/test_frp_input_hardening.py
@@ -104,3 +105,5 @@ Abhängt von: T11
 ## Entscheidungen
 - T1: frp-Quelle `pkg/config/v1/validation/proxy.go` (`validateDomainConfigForClient`): frpc lehnt einen http(s)-Proxy ab, wenn `subDomain` leer und `customDomains` leer ist. Die API verlangt darüber hinaus einen nicht leeren Eintrag (leere Einträge nach dem Komma-Split zählen nicht), `subdomain` in `extra_config` zählt in jeder Schreibweise (frp mappt Felder ohne Rücksicht auf Groß-/Kleinschreibung).
 - T1: Beim Update wird die Regel nur geprüft, wenn `tunnel_type`, `custom_domains` oder `extra_config` gesendet werden. Eine alte Zeile ohne Hostnamen bleibt für andere Änderungen editierbar; der Generator lässt sie aus, bis sie einen Hostnamen bekommt.
+- T3: Kein neuer Grund-Code im Supervisor: ein neuer Code änderte den Statusvertrag (`REASONS` in `supervisor_status.py`, Web-Zuordnung, Betriebsdoku). `check_config` meldet beide Fälle als `verify_failed` wie die übrigen Port-Regeln; die Altzeile nennt `_report_rejected_fields` beim Start mit Feld und Regel (`dashboard_user`: „ohne Doppelpunkt“, `dashboard_port` mit dem Vhost HTTPS Port).
+- T3: `Abhängt von: T2` entfällt: T2 wartet auf Kevins Antwort zur oasdiff-Ausnahme, T3 berührt in `schemas.py` andere Stellen. Das Update prüft den Dashboard-Port jetzt auch, wenn nur `vhost_https_port` gesendet wird; der 422 nennt das erste gesendete Feld in der Reihenfolge dashboard_port, bind_port, vhost_https_port.

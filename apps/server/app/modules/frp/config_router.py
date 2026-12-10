@@ -141,15 +141,18 @@ def update_server_config(
         if field in sent:
             setattr(config, field, getattr(data, field))
 
-    # Only when one of the two ports is sent: a row stored before this check stays editable,
+    # Only when one of these ports is sent: a row stored before this check stays editable,
     # and the startup check names its port. Against the bind port frps gets, which for a row
     # from before the port bounds is not the stored one.
-    if sent & {"dashboard_port", "bind_port"}:
+    port_fields = ("dashboard_port", "bind_port", "vhost_https_port")
+    if sent & set(port_fields):
         try:
-            check_dashboard_port(config.dashboard_port, frps_bind_port(config))
+            check_dashboard_port(
+                config.dashboard_port, frps_bind_port(config), config.vhost_https_port
+            )
         except ValueError as exc:
             db.rollback()
-            field = "dashboard_port" if "dashboard_port" in sent else "bind_port"
+            field = next(f for f in port_fields if f in sent)
             # The 422 the schema declares (HTTPValidationError), as for the create.
             raise RequestValidationError(
                 [

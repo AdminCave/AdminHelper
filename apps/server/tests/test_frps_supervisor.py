@@ -761,6 +761,23 @@ LAYOUT = {
         ),
     ),
     "webServer.port equal to bindPort": ("verify_failed", _generated(dashboard_port=7000)),
+    "webServer.port equal to vhostHTTPSPort": (
+        "verify_failed",
+        _generated(vhost_https_port=7443, dashboard_port=7443),
+    ),
+    "webServer.port equal to vhostHTTPSPort as +7443.0": (
+        "verify_failed",
+        lambda box: box.write_input(
+            _toml(box.pki, vhost_https_port=7443, dashboard_port=7500).replace(
+                "webServer.port = 7500", "webServer.port = +7443.0"
+            )
+        ),
+    ),
+    # fetch_proxies logs in with HTTP Basic auth, which ends the user at the colon.
+    "webServer.user with a colon": (
+        "verify_failed",
+        _generated(dashboard_port=7500, dashboard_user="ad:min", dashboard_password="p" * 24),
+    ),
     "bindPort missing": ("verify_failed", _edit(lambda t: t.replace("bindPort = 7000\n", ""))),
     "auth.method missing": (
         "token_invalid",

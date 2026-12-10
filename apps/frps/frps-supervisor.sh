@@ -258,6 +258,9 @@ check_config() {
                 else if (!(key in top)) bad = 1
                 if (key == "bindPort") bind_port = value
                 if (key == "webServer.port") web_port = value
+                if (key == "vhostHTTPSPort") vhost_port = value
+                # fetch_proxies logs in with HTTP Basic auth, which ends the user at a colon.
+                if (key == "webServer.user" && index(value, ":")) bad = 1
                 next
             }
             pki = ENVIRON["PKI"]
@@ -272,6 +275,7 @@ check_config() {
             if (bind_port == "") bad = 1
             published = ENVIRON["PUBLISHED"]
             if (web_port != "" && (web_port + 0 == 443 || web_port + 0 == bind_port + 0 ||
+                (vhost_port != "" && web_port + 0 == vhost_port + 0) ||
                 (published != "" && web_port + 0 == published + 0))) bad = 1
             if (bad) print "verify_failed"
             else if (method != "\"token\"" || !token || other_auth) print "token_invalid"

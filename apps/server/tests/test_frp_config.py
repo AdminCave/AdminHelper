@@ -362,7 +362,10 @@ def test_update_stores_an_auth_token_with_spaces_at_its_ends_as_sent(
 # --- dashboard port: none frps is not started with ---
 
 # FRP_BIND_PORT is 7200 in these tests (_publish), the bind port 7100.
-DASHBOARD_RULE = "the dashboard port must be neither 443 nor the bind port nor FRP_BIND_PORT (7200)"
+DASHBOARD_RULE = (
+    "the dashboard port must be neither 443 nor the bind port nor the vhost HTTPS port nor "
+    "FRP_BIND_PORT (7200)"
+)
 REFUSED = [443, 7100, 7200]
 REFUSED_IDS = ["443", "bind", "published"]
 
@@ -399,12 +402,60 @@ def _stored_ports(db):
     return stored.name, stored.bind_port, stored.dashboard_port
 
 
-def test_dashboard_port_refused_is_443_the_bind_port_and_frp_bind_port():
+def test_dashboard_port_refused_is_443_the_bind_port_the_vhost_port_and_frp_bind_port():
     import app.modules.frp.schemas as frp_schemas
 
-    ports = (1, 442, 443, 444, 7099, 7100, 7101, 7200, 7500, 65535)
-    refused = [port for port in ports if frp_schemas.dashboard_port_refused(port, 7100, 7200)]
-    assert refused == REFUSED
+    ports = (1, 442, 443, 444, 7099, 7100, 7101, 7200, 7300, 7500, 65535)
+    refused = [port for port in ports if frp_schemas.dashboard_port_refused(port, 7100, 7300, 7200)]
+    assert refused == [*REFUSED, 7300]
+    # Without a vhost HTTPS port, nothing more is refused.
+    assert [p for p in ports if frp_schemas.dashboard_port_refused(p, 7100, None, 7200)] == REFUSED
+
+
+def test_create_with_the_dashboard_port_on_the_vhost_https_port_is_rejected(
+    test_client, db_session, admin_user, monkeypatch
+):
+    # frps cannot listen twice on one port; the supervisor refuses such a config (R-2131).
+    _publish(monkeypatch)
+    created = test_client.post(
+        "/api/frp/server-config",
+        json={
+            "name": "test-frps",
+            "server_addr": "frps.example.net",
+            "vhost_https_port": 7300,
+            "dashboard_port": 7300,
+        },
+        headers=_login(test_client),
+    )
+    assert created.status_code == 422, created.text
+    [error] = created.json()["detail"]
+    assert (error["loc"], error["msg"]) == (
+        ["body", "dashboard_port"],
+        f"Value error, {DASHBOARD_RULE}",
+    )
+    assert db_session.query(FrpServerConfig).count() == 0
+
+
+def test_update_of_the_vhost_https_port_onto_the_dashboard_port_is_rejected(
+    test_client, db_session, admin_user, monkeypatch
+):
+    _publish(monkeypatch)
+    _store_config(db_session)
+    updated = test_client.put(
+        "/api/frp/server-config/cfg-port",
+        json={"vhost_https_port": 7500},
+        headers=_login(test_client),
+    )
+    assert updated.status_code == 422, updated.text
+    assert updated.json()["detail"] == [
+        {
+            "type": "value_error",
+            "loc": ["body", "vhost_https_port"],
+            "msg": DASHBOARD_RULE,
+            "input": 7500,
+        }
+    ]
+    assert db_session.get(FrpServerConfig, "cfg-port").vhost_https_port is None
 
 
 @pytest.mark.parametrize("dashboard_port", REFUSED, ids=REFUSED_IDS)
