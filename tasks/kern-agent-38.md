@@ -1,5 +1,5 @@
 # Agent: systemd-Units nachschärfen, Sonden robuster — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-38 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-38 · Review: pro Task
 Spec: docs/features/kern-agent-38.md (Roadmap R-2025, R-1965, R-2032, R-2033, R-2034, R-2035, R-2036, R-2037, R-2038, R-2161, R-2162)
 Heavy: scenario --tunnel — neue Sandbox-Direktiven in frpc.service wirken auf den Tunnel-Datenpfad (Agent-frpc → frps → Visitor); ask-first. Die Agent-Unit und die Sonden fährt dazu der Sammellauf linux-full mit allen Collector-Werkzeugen (Notiz R-2025)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -100,8 +100,10 @@ Review: approve (.ah-out/review/kern-agent-38/T11.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run UrBackup|Urbackup ./internal/probe/
 Doku: keine (interne Grenze)
 
-### T12 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: changelog.d/kern-agent-38.md
+### T12 — Doku und Changelog  [x]
+Komponente: scripts · Dateien: changelog.d/kern-agent-38.md, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/agent.html, docs/en/developer/agent.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @3e09a6595 2026-12-10T14:55:03+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Changelog-Fragment (umlautfrei); die Absätze zur Sandbox der Units und zum Benutzerwechsel ohne runuser in der Agent-Doku DE+EN, falls dort beschrieben (Dateien per set-files); dazu T8: Zeile `lvm-thin` in `docs/admin/monitoring.html` (dmsetup statt lvs, nur aktive Pools, kein LVM-Lock mehr) und die Freigabeliste in `docs/developer/agent.html`, DE+EN; T7: Zusatzgruppen nur aus `/etc/group`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-agent-38.md · docs/ DE+EN
