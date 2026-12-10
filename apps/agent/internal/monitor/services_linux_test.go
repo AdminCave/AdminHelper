@@ -1307,6 +1307,25 @@ func fakeSystemctl(t *testing.T, script string) {
 	t.Setenv("PATH", dir)
 }
 
+// returnBudget is how long a call may take to return once its context has ended. It checks the property
+// under test, so it is short on purpose (the rule for waits on a condition does not apply): it stays
+// below pluginTimeout (15 s), because a call that ignores its context also returns, at its own timeout,
+// and must not pass as one that honors it. The fake tools sleep longer than both.
+const returnBudget = 10 * time.Second
+
+// conditionBudget is the bound for waiting on a condition the test sets up.
+const conditionBudget = 30 * time.Second
+
+// cancelWhenLines calls cancel as soon as the file has n lines, or after conditionBudget.
+func cancelWhenLines(path string, n int, cancel context.CancelFunc) {
+	defer cancel()
+	for deadline := time.Now().Add(conditionBudget); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		if b, err := os.ReadFile(path); err == nil && strings.Count(string(b), "\n") >= n {
+			return
+		}
+	}
+}
+
 // endsWithin runs call and fails the test when it does not return within d.
 func endsWithin(t *testing.T, d time.Duration, call func()) {
 	t.Helper()
@@ -1326,11 +1345,12 @@ func endsWithin(t *testing.T, d time.Duration, call func()) {
 // rest of the run's context, not pluginTimeout per call: once the context has ended, every further
 // call returns unstarted. The call the deadline ended reports like the timeout it is.
 func TestServiceHealthEndsAtTheEndOfTheContext(t *testing.T) {
-	fakeSystemctl(t, "exec /bin/sleep 30")
+	fakeSystemctl(t, "exec /bin/sleep 120")
+	// The deadline is what the test checks, so it is short on purpose.
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 	var got *ServiceHealth
-	endsWithin(t, 3*time.Second, func() { got = collectServiceHealth(ctx) })
+	endsWithin(t, returnBudget, func() { got = collectServiceHealth(ctx) })
 	if want := "systemctl list-units failed: timed out after 15s"; got.Error != want {
 		t.Errorf("error = %q, want %q", got.Error, want)
 	}
@@ -1359,11 +1379,14 @@ func TestServiceFallbackEndsAtTheEndOfTheContext(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			log := filepath.Join(t.TempDir(), "calls")
 			// A single query is `show -p <props> -- <unit>`, five arguments; the batch has more.
-			fakeSystemctl(t, "echo \"$*\" >> '"+log+"'\ncase $# in 5) exec /bin/sleep 30;; esac\nexit 1")
-			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			fakeSystemctl(t, "echo \"$*\" >> '"+log+"'\ncase $# in 5) exec /bin/sleep 120;; esac\nexit 1")
+			// The context ends once the batch and the single query have started, not after a fixed
+			// time in which a loaded host may not have started the second one.
+			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			go cancelWhenLines(log, 2, cancel)
 			var got any
-			endsWithin(t, 3*time.Second, func() { got = tc.collect(ctx) })
+			endsWithin(t, returnBudget, func() { got = tc.collect(ctx) })
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("got %v, want %v", got, tc.want)
 			}

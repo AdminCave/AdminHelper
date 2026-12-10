@@ -922,7 +922,7 @@ func TestSystemStateEndsAtTheEndOfTheContext(t *testing.T) {
 		}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			fakeTools(t, "exec /bin/sleep 30", "timedatectl", "needs-restarting", "apt-get", "dnf")
+			fakeTools(t, "exec /bin/sleep 120", "timedatectl", "needs-restarting", "apt-get", "dnf")
 			onPath := map[string]bool{}
 			for _, tool := range tc.family {
 				onPath[tool] = true
@@ -942,7 +942,7 @@ func TestSystemStateEndsAtTheEndOfTheContext(t *testing.T) {
 			defer cancel()
 			var block *SystemState
 			var next reportState
-			endsWithin(t, 3*time.Second, func() { block, next = collectSystemState(ctx, reportState{}) })
+			endsWithin(t, returnBudget, func() { block, next = collectSystemState(ctx, reportState{}) })
 			if !reflect.DeepEqual(wireValue(t, block), wireValue(t, tc.want)) {
 				t.Errorf("block = %v, want %v", block, tc.want)
 			}

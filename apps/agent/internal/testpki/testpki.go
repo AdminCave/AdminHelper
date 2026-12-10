@@ -15,6 +15,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"net"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -61,6 +62,13 @@ func create(t testing.TB, tmpl, parent *x509.Certificate, pub *ecdsa.PublicKey, 
 // New builds a fresh root and intermediate.
 func New(t testing.TB) *PKI {
 	t.Helper()
+	return NewWithIntermediate(t, "Test Intermediate")
+}
+
+// NewWithIntermediate is New with an intermediate of the given common name: the agent tells the
+// gateway's issuer by it.
+func NewWithIntermediate(t testing.TB, interCN string) *PKI {
+	t.Helper()
 	p := &PKI{}
 	ca := func(serial int64, cn string) *x509.Certificate {
 		return &x509.Certificate{
@@ -77,7 +85,7 @@ func New(t testing.TB) *PKI {
 	rootTmpl := ca(1, "Test Root CA")
 	p.root, p.rootDER = create(t, rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey)
 	p.interKey = newKey(t)
-	p.inter, p.interDER = create(t, ca(2, "Test Intermediate"), p.root, &p.interKey.PublicKey, rootKey)
+	p.inter, p.interDER = create(t, ca(2, interCN), p.root, &p.interKey.PublicKey, rootKey)
 	p.serial.Store(100)
 	return p
 }
@@ -100,6 +108,23 @@ func (p *PKI) Issue(t testing.TB, cn string, pub *ecdsa.PublicKey) Issued {
 	leaf := block(leafDER)
 	chain := block(p.interDER) + block(p.rootDER)
 	return Issued{Cert: leaf, Fullchain: leaf + block(p.interDER), Chain: chain}
+}
+
+// IssueServer signs a TLS server leaf for the public key, valid for an hour and for the IPs, as the
+// gateway's certificate is.
+func (p *PKI) IssueServer(t testing.TB, pub *ecdsa.PublicKey, ips ...net.IP) Issued {
+	t.Helper()
+	_, leafDER := create(t, &x509.Certificate{
+		SerialNumber: big.NewInt(p.serial.Add(1)),
+		Subject:      pkix.Name{CommonName: "gateway"},
+		NotBefore:    time.Now().Add(-time.Minute),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  ips,
+	}, p.inter, pub, p.interKey)
+	leaf := block(leafDER)
+	return Issued{Cert: leaf, Fullchain: leaf + block(p.interDER), Chain: block(p.interDER) + block(p.rootDER)}
 }
 
 // IssueCSR signs a leaf for the key of a PEM CSR, as the issuer does.
