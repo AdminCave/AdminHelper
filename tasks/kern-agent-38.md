@@ -1,5 +1,5 @@
 # Agent: systemd-Units nachschärfen, Sonden robuster — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-38 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-38 · Review: pro Task
 Spec: docs/features/kern-agent-38.md (Roadmap R-2025, R-1965, R-2032, R-2033, R-2034, R-2035, R-2036, R-2037, R-2038, R-2161, R-2162)
 Heavy: scenario --tunnel — neue Sandbox-Direktiven in frpc.service wirken auf den Tunnel-Datenpfad (Agent-frpc → frps → Visitor); ask-first. Die Agent-Unit und die Sonden fährt dazu der Sammellauf linux-full mit allen Collector-Werkzeugen (Notiz R-2025)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -109,8 +109,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-agent-38.md · docs/ DE+EN
 Task-Review: am Ende
 
-### T13 — Doku: Sandbox der Units  [ ]
+### T13 — Doku: Sandbox der Units  [x]
 Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @f687d9aa3 2026-12-10T15:10:28+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fund der Abschlussprüfung (wichtig, Kriterium 6): der Unit-Absatz der Agent-Doku nennt die Sandbox-Direktiven beider Units und ihre beiden Tests; der Betriebsabschnitt „Ressourcen-Deckel“ sagt, welche Sandbox gilt und wie man eine zu enge per `systemctl edit` zurücknimmt, DE+EN.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/ DE+EN
