@@ -19,8 +19,10 @@ Test: eine Anfrage mit `?api_key=<wert>` hinterlässt den Wert nicht im Access-L
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_logging_config.py
 Doku: → T6
 
-### T2 — Gateway-Access-Log ohne api_key  [ ]
+### T2 — Gateway-Access-Log ohne api_key  [x]
 Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, tasks/kern-server-19.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @f827a286a 2026-12-10T12:17:47+01:00
+Review: approve (.ah-out/review/kern-server-19/T2.verdict.json)
 Änderung: R-1990: die Map `$request_masked` ersetzt die Query der Anfragezeile durch `***`, wenn sie `api_key`
 (auch `api%5Fkey`, Groß/Klein) enthält; die Maskierung der Webhook-Trigger bleibt. Test: statische Prüfung der Map
 und der Container-Test des Access-Logs um einen Fall mit `?api_key=` erweitert.
