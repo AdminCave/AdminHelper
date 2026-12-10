@@ -179,12 +179,14 @@ class Issuer:
             csr = x509.load_pem_x509_csr(csr_pem)
         except ValueError as exc:
             raise IssuanceError(f"Ungültige CSR: {exc}") from exc
-        if not csr.is_signature_valid:
-            raise IssuanceError("CSR-Signatur ist ungültig")
+        # Both raise on a key type cryptography does not know (an unknown algorithm OID in
+        # the CSR), which must be a 403 like any other unusable CSR, not a 500.
         try:
+            if not csr.is_signature_valid:
+                raise IssuanceError("CSR-Signatur ist ungültig")
             pki.check_csr_key(csr)
-        except ValueError as exc:
-            raise IssuanceError(str(exc)) from exc
+        except (ValueError, UnsupportedAlgorithm) as exc:
+            raise IssuanceError(f"Ungültige CSR: {exc}") from exc
         return csr
 
     def enroll(self, token: str, csr_pem: bytes, replaces: str | None = None) -> dict[str, str]:

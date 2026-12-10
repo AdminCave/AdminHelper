@@ -140,6 +140,35 @@ def test_enroll_rejects_a_csr_key_other_than_p256_before_the_token(client):
     assert ok.status_code == 200, ok.text
 
 
+def _csr_with_an_unknown_key_type() -> str:
+    """A CSR that parses but whose key carries an algorithm OID cryptography does not know:
+    id-ecPublicKey swapped for 1.2.3.4.5.6.7.8 of the same encoded length."""
+    der = x509.load_pem_x509_csr(_csr_pem("a").encode()).public_bytes(serialization.Encoding.DER)
+    ec_public_key = bytes.fromhex("06072a8648ce3d0201")
+    assert der.count(ec_public_key) == 1
+    unknown = der.replace(ec_public_key, bytes.fromhex("06072a030405060708"))
+    return x509.load_der_x509_csr(unknown).public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_enroll_refuses_a_csr_of_an_unknown_key_type_with_403_with_or_without_token(client):
+    # R-2015: the signature check raised outside the mapping to IssuanceError, a 500.
+    csr = _csr_with_an_unknown_key_type()
+    assert client.post("/enroll", json={"token": "none", "csr": csr}).status_code == 403
+    client.app.state.token_store.mint("t4", EnrollmentGrant(subject_id="a", scope="access"))
+    r = client.post("/enroll", json={"token": "t4", "csr": csr})
+    assert r.status_code == 403, r.text
+    ok = client.post("/enroll", json={"token": "t4", "csr": _csr_pem("a")})
+    assert ok.status_code == 200, ok.text
+
+
+def test_renew_refuses_a_csr_of_an_unknown_key_type_with_403(client):
+    leaf_pem = _enroll(client, "agent-08", "tunnel")
+    # The proof covers the CSR, so a refusal is the CSR's and not a mismatched proof's.
+    body = _renew_body(leaf_pem, _csr_with_an_unknown_key_type())
+    r = client.post("/renew", json=body, headers=_renew_headers(leaf_pem))
+    assert r.status_code == 403, r.text
+
+
 def test_enroll_token_is_one_time(client):
     client.app.state.token_store.mint("once", EnrollmentGrant(subject_id="a", scope="access"))
     assert client.post("/enroll", json={"token": "once", "csr": _csr_pem("a")}).status_code == 200

@@ -124,6 +124,69 @@ def test_extra_sans_are_classified_into_dns_and_ip(tmp_path):
     assert ipaddress.ip_address("10.0.0.5") in san.get_values_for_type(x509.IPAddress)
 
 
+def _sans(path) -> x509.SubjectAlternativeName:
+    leaf = x509.load_pem_x509_certificates(path.read_bytes())[0]
+    return leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+
+
+def test_an_internationalized_domain_becomes_its_a_label(tmp_path):
+    # R-2017: x509.DNSName raised on the umlaut and stopped the boot with a traceback.
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "bücher.example", extra_sans="straße.example")
+
+    leaf = x509.load_pem_x509_certificates((tmp_path / "gateway-fullchain.pem").read_bytes())[0]
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert "xn--bcher-kva.example" in names
+    assert "xn--strae-oqa.example" in names
+    cn = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    assert cn == "xn--bcher-kva.example"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["https://admin.example", "192.0.2.0/24", "admin.example:8443", "a b.example", "-x.example"],
+)
+def test_an_extra_san_that_is_no_name_is_left_out_with_a_warning(tmp_path, caplog, entry):
+    # R-2017: a URL or a CIDR became a DNS SAN no client ever matches.
+    access, _ = _access_intermediate()
+    with caplog.at_level("WARNING", logger="ca-issuer.storage"):
+        ensure_gateway_cert(tmp_path, access, "admin.example", extra_sans=f"{entry}, alt.example")
+
+    san = _sans(tmp_path / "gateway-fullchain.pem")
+    assert set(san.get_values_for_type(x509.DNSName)) == {
+        "admin.example",
+        "localhost",
+        "alt.example",
+    }
+    assert set(san.get_values_for_type(x509.IPAddress)) == {ipaddress.ip_address("127.0.0.1")}
+    assert any(entry in r.getMessage() for r in caplog.records)
+
+
+def test_a_wildcard_and_an_underscore_name_stay_dns_sans(tmp_path):
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "admin.example", extra_sans="*.apps.example, my_host")
+
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert {"*.apps.example", "my_host"} <= set(names)
+
+
+def test_a_trailing_dot_and_an_internationalized_wildcard_become_plain_names(tmp_path):
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "admin.example.", extra_sans="*.bücher.example")
+
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert {"admin.example", "*.xn--bcher-kva.example"} <= set(names)
+    assert "admin.example." not in names
+
+
+@pytest.mark.parametrize("domain", ["https://admin.example", "192.0.2.0/24"])
+def test_a_domain_that_is_no_name_stops_the_provisioning_with_a_clear_error(tmp_path, domain):
+    access, _ = _access_intermediate()
+    with pytest.raises(ValueError, match="neither an IP address nor a host name"):
+        ensure_gateway_cert(tmp_path, access, domain)
+    assert not (tmp_path / "gateway-fullchain.pem").exists()
+
+
 def test_idempotent_keeps_existing_leaf_key(tmp_path):
     access, _ = _access_intermediate()
     ensure_gateway_cert(tmp_path, access, "localhost")

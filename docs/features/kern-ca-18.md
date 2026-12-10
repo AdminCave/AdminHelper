@@ -29,7 +29,7 @@ in `scripts/install.sh`), es geht in `tasks/kern-ca-19.md`.
 ## Ziel & Nicht-Ziele
 - Ziel: jeder CSR-Fehler ist 403; `DOMAIN`/`EXTRA_SANS` werden geprüft (internationalisierte Namen als A-Label,
   ungültige `EXTRA_SANS`-Einträge mit Warnung übersprungen, ein ungültiger `DOMAIN` beendet den Start mit einer
-  Zeile statt Traceback); :443 mit kurzen Timeouts für Handshake und Kopfzeilen; Hook-Token im Access-Log maskiert;
+  Meldung, die Wert und Grund nennt); :443 mit kurzen Timeouts für Handshake und Kopfzeilen; Hook-Token im Access-Log maskiert;
   einheitliche Capabilities, Gateway ohne `default`-Netz; Issuer ohne `[standard]`; das Gateway startet erst nach
   dem bereitgestellten Material und lädt neu ausgestelltes Material von selbst nach.
 - Nicht-Ziele: ein Verbindungsdeckel je Adresse auf :443 (Agenten hinter einem NAT teilen eine Adresse);

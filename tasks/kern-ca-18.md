@@ -9,12 +9,14 @@ Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — CSR- und Namensprüfung im Issuer  [ ]
-Komponente: ca-issuer · Dateien: apps/ca-issuer/app/issuer.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/app/main.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_gateway_cert.py, tasks/kern-ca-18.md
+### T1 — CSR- und Namensprüfung im Issuer  [x]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/app/issuer.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_gateway_cert.py, tasks/kern-ca-18.md, apps/ca-issuer/requirements.in, docs/features/kern-ca-18.md
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @410495582 2026-12-10T07:32:19+01:00
+Review: approve (.ah-out/review/kern-ca-18/T1.verdict.json)
 Änderung: R-2015: `_load_csr` bildet auch die Fehler von `is_signature_valid` und `check_csr_key` (unbekannter
 Schlüsseltyp) auf `IssuanceError` ab, also 403. R-2017: `_classify_sans` prüft jeden Namen (IDNA zu A-Label, nur
 Hostname-Zeichen, kein Schema, kein Pfad, kein CIDR); ein ungültiger `EXTRA_SANS`-Eintrag wird mit Warnung
-übersprungen, ein ungültiger `DOMAIN` beendet den Start mit einer Fehlerzeile ohne Traceback.
+übersprungen, ein ungültiger `DOMAIN` beendet den Start mit einer Meldung, die Wert und Grund nennt.
 Beweis: R-2015 und R-2017, Audit 2026-12-09 (PKI-03, PKI-05) an main@970875b74; die neuen Tests sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_enroll_renew.py tests/test_gateway_cert.py tests/test_storage.py
 Doku: → T6
@@ -64,4 +66,7 @@ Task-Review: am Ende
 ## Entscheidungen
 - Kein Verbindungsdeckel je Adresse auf :443: Agenten hinter einem NAT teilen sich eine Adresse; die kurzen Timeouts
   begrenzen stehende Verbindungen.
+- R-2017: Unterstriche bleiben in Namen erlaubt (interne Namen tragen sie, Clients akzeptieren sie), ebenso ein
+  Wildcard-Label vorn; ein ungültiger `DOMAIN` wirft wie die frps-Prüfung (R-1112) im Start, ohne eigenen Exit-Pfad.
 - R-2014 fährt nicht mit (überlappt `feature/ops-21`), Zug `tasks/kern-ca-19.md`.
+- T1: Hostnamen nach UTS 46 nontransitional (Paket `idna`, jetzt direkt in `requirements.in`; `requirements.txt` zieht T2 mit `pip-compile` nach, die Version ist schon gepinnt), nicht der stdlib-Codec (IDNA 2003, ß→ss). Ein abschließender Punkt fällt weg.
