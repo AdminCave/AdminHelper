@@ -31,8 +31,10 @@ Token gibt 401 bei `activate`, Nicht-Admin 403, OpenAPI-Snapshot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning.py tests/test_provision_token_audit.py tests/test_openapi_snapshot.py
 Doku: → T7
 
-### T3 — Desktop: Knopf „Token widerrufen“ im Provisionierungs-Tab (R-1999)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/provisioning.ts, apps/desktop/ui/src/lib/api/provisioning.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte
+### T3 — Desktop: Knopf „Token widerrufen“ im Provisionierungs-Tab (R-1999)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/provisioning.ts, apps/desktop/ui/src/lib/api/provisioning.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @86001d80c 2026-12-10T03:55:42+01:00
+Review: approve (.ah-out/review/kern-frp-15/T3.verdict.json)
 Änderung: `provisioningApi.revokeToken(server, serverId, tokenId)` ruft die Route aus T2. Der Tab zeigt je offenem
 Token einen Knopf mit Rückfrage und lädt danach die Liste neu. Der Test prüft Methode und Pfad des Aufrufs.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict

@@ -15,11 +15,17 @@ const h = vi.hoisted(() => ({
   createToken: vi.fn(async () => ({ token: 'adminhelper_prov_tok-123', id: 't1' })),
   listTokens: vi.fn(async () => []),
   platforms: vi.fn(async () => ({ platforms: [] })),
+  revokeToken: vi.fn(async () => undefined),
 }));
 
 vi.mock('$lib/bridge', () => ({ pinnedCaFingerprint: vi.fn(async () => null) }));
 vi.mock('$lib/api/provisioning', () => ({
-  provisioningApi: { createToken: h.createToken, listTokens: h.listTokens, platforms: h.platforms },
+  provisioningApi: {
+    createToken: h.createToken,
+    listTokens: h.listTokens,
+    platforms: h.platforms,
+    revokeToken: h.revokeToken,
+  },
 }));
 vi.mock('$lib/stores/session', async () => {
   const { readable, writable } = await import('svelte/store');
@@ -105,5 +111,37 @@ describe('ProvisioningTab', () => {
       Array.from(p.classList).find((c) => c.startsWith('pill-')),
     );
     expect(tones).toEqual(['pill-accent', 'pill-ok', 'pill-crit']);
+  });
+
+  it('revokes an open token on the second click and reloads the list (R-1999)', async () => {
+    h.listTokens.mockResolvedValueOnce([
+      {
+        id: 'open',
+        createdAt: '2026-11-01T10:00:00Z',
+        expiresAt: '2099-11-02T10:00:00Z',
+        isValid: true,
+      },
+      {
+        id: 'used',
+        createdAt: '2026-11-01T10:00:00Z',
+        expiresAt: '2026-11-02T10:00:00Z',
+        usedAt: '2026-11-01T11:00:00Z',
+        isValid: false,
+      },
+    ] as never);
+    const view = render(ProvisioningTab, { server });
+    await waitFor(() =>
+      expect(view.container.querySelectorAll('.prov-table tbody tr')).toHaveLength(2),
+    );
+    const buttons = view.container.querySelectorAll('[data-action="prov-revoke"]');
+    expect(buttons).toHaveLength(1);
+
+    await fireEvent.click(buttons[0] as HTMLElement);
+    expect(h.revokeToken).not.toHaveBeenCalled();
+    expect(buttons[0].textContent).toContain('Wirklich widerrufen?');
+
+    await fireEvent.click(buttons[0] as HTMLElement);
+    await waitFor(() => expect(h.listTokens).toHaveBeenCalledTimes(2));
+    expect(h.revokeToken).toHaveBeenCalledWith(expect.anything(), SERVER_ID, 'open');
   });
 });
