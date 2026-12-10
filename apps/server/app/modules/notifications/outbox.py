@@ -122,6 +122,10 @@ def _drain(
     return sent, failed
 
 
+# last_error of an entry whose target no longer opens (SECRET_KEY changed, R-1995).
+LOST_TARGET = "target sealed under an earlier SECRET_KEY, discarded"
+
+
 def _target(entry: NotificationOutbox) -> tuple[str, str]:
     """Who answers the send: every Telegram entry goes to the one Bot API."""
     return (entry.channel, "" if entry.channel == "telegram" else entry.address)
@@ -144,10 +148,15 @@ def _deliver(
     category = notif.category if notif else ""
 
     entry.attempts += 1
+    address = entry.address
+    if address is None:
+        entry.status = "failed"
+        entry.last_error = LOST_TARGET
+        return "failed", False
     try:
         if entry.channel == "email":
             send_email(
-                entry.address,
+                address,
                 subject,
                 body,
                 severity=level,
@@ -155,11 +164,11 @@ def _deliver(
                 when=entry.created_at,
             )
         elif entry.channel == "ntfy":
-            send_ntfy(entry.address, subject, body, level)
+            send_ntfy(address, subject, body, level)
         elif entry.channel == "telegram":
-            send_telegram(entry.address, subject, body)
+            send_telegram(address, subject, body)
         else:
-            send_webhook(entry.address, subject, body, level, category)
+            send_webhook(address, subject, body, level, category)
     except Exception as exc:
         entry.last_error = _error_text(entry.channel, exc)[:500]
         if isinstance(exc, BlockedTarget) or entry.attempts >= NOTIFICATION_MAX_ATTEMPTS:

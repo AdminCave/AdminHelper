@@ -31,14 +31,16 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_pr
 Doku: → T4
 Abhängt von: T1
 
-### T3 — ntfy-/Webhook-Ziele und Outbox-Adressen versiegeln  [ ]
-Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/alembic/versions/c4e6a8b0d2f4_notification_targets_sealed.py, apps/server/tests/test_notification_targets_sealed.py, apps/server/tests/test_notification_settings.py, tasks/kern-notify-7.md
+### T3 — ntfy-/Webhook-Ziele und Outbox-Adressen versiegeln  [x]
+Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/alembic/versions/c4e6a8b0d2f4_notification_targets_sealed.py, apps/server/tests/test_notification_targets_sealed.py, apps/server/tests/test_notification_settings.py, tasks/kern-notify-7.md, apps/server/app/modules/notifications/outbox.py, apps/server/app/modules/notifications/digest.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @c2f88d39d 2026-12-10T07:14:12+01:00
+Review: approve (.ah-out/review/kern-notify-7/T3.verdict.json)
 Änderung: R-1995: Spalten `ntfy_url_enc`, `webhook_url_enc`, `notification_outbox.address_enc` (`LargeBinary`,
 `secretbox.seal`, Zweck = Spaltenname) statt Klartext; die Modelle behalten `ntfy_url`, `webhook_url`, `address` als
 Eigenschaften. Migration (SPDX-Header) versiegelt Bestand, Downgrade entsiegelt. Tests (neue Datei, SPDX): Rohwert
 in der DB ist kein Klartext, Werte öffnen sich, fremder `SECRET_KEY` → None/Eintrag verworfen, Migration hin und
 zurück mit Alt-Zeilen.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_targets_sealed.py tests/test_notification_settings.py tests/test_notification_channels.py tests/test_migrations_smoke.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_targets_sealed.py tests/test_notification_settings.py tests/test_notification_channels.py tests/test_migrations_smoke.py tests/test_outbox.py tests/test_notification_digest.py tests/test_notification_escalation.py
 Doku: → T4
 
 ### T4 — Doku und Changelog  [ ]
@@ -53,3 +55,4 @@ Task-Review: am Ende
 - T1: `telegram_chat_id` nimmt neben der numerischen ID auch `@kanalname` (5–32 Zeichen), wie die Telegram-API; `""` leert wie null.
 - T1: Die Testnachricht des Admin-Panels nimmt dieselbe Chat-Form (`_TELEGRAM_CHAT`). Der lokale Teil des E-Mail-Musters schließt Zeichen aus, die eine Adressliste im Header teilen oder quoten (Prüfer-Fund am selben Muster). Ein gespeicherter Altwert der Chat-ID, der die Form nicht hat, verlangt beim nächsten Speichern eine Korrektur (422).
 - Kevin 2026-12-10: R-1995 so bauen: ntfy-/Webhook-URLs und Outbox-Adressen mit secretbox versiegeln, die Alembic-Migration versiegelt den Bestand (Downgrade entsiegelt), nach einem SECRET_KEY-Wechsel gelten die Ziele als nicht gesetzt und Outbox-Einträge werden verworfen; die SECRET_KEY-Doku nennt die Folge.
+- T3: Ein verworfener Outbox-Eintrag bleibt als `failed` mit `last_error` = `LOST_TARGET` stehen (wie ein endgültig gescheiterter, die Bereinigung räumt ihn), der Digest verwirft solche Einträge vor dem Versand und schickt den Rest. Das Downgrade unter fremdem `SECRET_KEY` setzt URLs auf NULL und löscht Outbox-Zeilen, deren Adresse sich nicht öffnet (die Spalte ist NOT NULL). Auch Telegram-Chat-IDs und E-Mail-Adressen der Outbox werden versiegelt: eine Spalte, eine Regel.
