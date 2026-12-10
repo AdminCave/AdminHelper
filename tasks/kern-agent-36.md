@@ -40,8 +40,10 @@ Beweis: Audit 2026-12-09 AGT-04, main@970875b74 apps/agent/internal/service/serv
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T9
 
-### T5 — Health-Gate wertet das Ergebnis des Zyklus (R-2022)  [ ]
+### T5 — Health-Gate wertet das Ergebnis des Zyklus (R-2022)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/run.go, apps/agent/cmd/adminhelper-agent/run_windows.go, apps/agent/cmd/adminhelper-agent/health.go, apps/agent/cmd/adminhelper-agent/health_test.go, apps/agent/cmd/adminhelper-agent/run_windows_test.go, apps/agent/cmd/adminhelper-agent/run_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @cde1d6e94 2026-12-10T17:20:12+01:00
+Review: approve (.ah-out/review/kern-agent-36/T5.verdict.json)
 Änderung: `cycle` liefert den Fehler von `runOnce`; `serve` verwirft ihn wie bisher. Die Health-Entscheidung zieht in eine plattformneutrale Datei `health.go` (SPDX): gesund nach dem ersten Zyklus ohne Fehler, ein von Stop abgebrochener Zyklus zählt nicht. `run_windows.go` verdrahtet sie. Test auf Linux: Zyklus mit Fehler markiert nicht, danach markiert ein Zyklus ohne Fehler genau einmal.
 Beweis: Audit 2026-12-09 AGT-03, main@970875b74 apps/agent/cmd/adminhelper-agent/run_windows.go:24 (nur „Zyklus beendet“)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/

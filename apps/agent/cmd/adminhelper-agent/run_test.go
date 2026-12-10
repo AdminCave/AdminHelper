@@ -36,7 +36,7 @@ func setStopWait(t *testing.T, d time.Duration) {
 func setCycle(t *testing.T, f func(context.Context)) {
 	t.Helper()
 	old := cycle
-	cycle = f
+	cycle = func(ctx context.Context) error { f(ctx); return nil }
 	t.Cleanup(func() { cycle = old })
 }
 
