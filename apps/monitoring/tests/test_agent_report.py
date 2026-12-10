@@ -59,6 +59,12 @@ def client_db(monkeypatch, db_engine):
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(victoria_mod.victoria, "write", lambda lines: None)
     monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
+    # The names of the push series live in the process (R-2006): one test's must not count
+    # against another's.
+    from app.routers import agent as agent_router
+
+    monkeypatch.setattr(agent_router, "_series_names", {})
+    monkeypatch.setattr(agent_router, "_drops_logged", {})
 
     yield TestClient(app), factory
 
@@ -216,10 +222,13 @@ def test_capped_limits_length_and_rejects_non_list(client_db, monkeypatch):
     # checkers, one limit for both paths.
     from app.checkers.agent import MAX_REPORT_ENTRIES
     from app.core import victoria as vm
+    from app.routers import agent as agent_router
 
     client, _factory = client_db
     writes: list[list[str]] = []
     monkeypatch.setattr(vm.victoria, "write", lambda lines: writes.append(lines))
+    # The cap on the series names of a server (R-2006) is lower; this test is about the list.
+    monkeypatch.setattr(agent_router, "MAX_SERIES_NAMES", 2 * MAX_REPORT_ENTRIES)
 
     disks = [{"mount": f"/m{i}", "fstype": "ext4", "percent": 1} for i in range(1000)]
     r = client.post("/agent/srv-1/report", json={"resources": {"disks": disks}})
@@ -694,6 +703,118 @@ def test_a_disk_without_mount_gets_its_own_series(client_db, monkeypatch):
         "monitor_agent_disk_percent,server_id=srv-1,mount=? value=70i",
         "monitor_agent_disk_percent,server_id=srv-1,mount=/ value=20i",
     ]
+
+
+def _series_setup(monkeypatch):
+    """Fresh series memory, a clock the test moves and the tag values of every written line."""
+    from app.core import victoria as vm
+    from app.routers import agent as agent_router
+
+    clock = [1000.0]
+    monkeypatch.setattr(agent_router, "_series_names", {})
+    monkeypatch.setattr(agent_router, "_drops_logged", {})
+    monkeypatch.setattr(agent_router, "_now", lambda: clock[0])
+    written: list[str] = []
+    monkeypatch.setattr(vm.victoria, "write", lambda lines: written.extend(lines))
+    return clock, written
+
+
+def _tag(lines: list[str], measurement: str, tag: str) -> list[str]:
+    head = f"{measurement},server_id=srv-1,{tag}="
+    return [ln.split(" ", 1)[0][len(head) :] for ln in lines if ln.startswith(head)]
+
+
+def test_a_mount_or_sensor_name_over_the_length_cap_writes_no_series(
+    client_db, monkeypatch, caplog
+):
+    # R-2006: a cut name would put two objects into one series, so the series is left out.
+    from app.routers.agent import MAX_TAG_CHARS
+
+    client, _factory = client_db
+    _clock, written = _series_setup(monkeypatch)
+    longest, too_long = "/" + "a" * (MAX_TAG_CHARS - 1), "/" + "b" * MAX_TAG_CHARS
+    report = {
+        "resources": {
+            "disks": [
+                {"mount": longest, "fstype": "ext4", "percent": 10},
+                {"mount": too_long, "fstype": "ext4", "percent": 20},
+            ],
+            "temperatures": [
+                {"sensor": "c" * MAX_TAG_CHARS, "temp_c": 40},
+                {"sensor": "d" * (MAX_TAG_CHARS + 1), "temp_c": 50},
+            ],
+        }
+    }
+    with caplog.at_level(logging.WARNING, logger="app.routers.agent"):
+        r = client.post("/agent/srv-1/report", json=report)
+    assert r.status_code == 200, r.text
+    assert _tag(written, "monitor_agent_disk_percent", "mount") == [longest]
+    assert _tag(written, "monitor_agent_temp", "sensor") == ["c" * MAX_TAG_CHARS]
+    assert [rec.getMessage().split(": ", 1)[1].split(" ", 1)[0] for rec in caplog.records] == [
+        "mount",
+        "sensor",
+    ]
+
+
+def test_a_server_writes_at_most_the_capped_number_of_names_per_kind(
+    client_db, monkeypatch, caplog
+):
+    # R-2006: a server naming new mounts in every report would add series without end. Above the
+    # cap a new name is left out, a name written before keeps writing, another server and the
+    # other kind count apart, and the drop is logged once per hour.
+    from app.routers import agent as agent_router
+    from app.routers.agent import MAX_SERIES_NAMES
+
+    client, _factory = client_db
+    clock, written = _series_setup(monkeypatch)
+
+    def disks(names):
+        return {
+            "resources": {"disks": [{"mount": n, "fstype": "ext4", "percent": 5} for n in names]}
+        }
+
+    first = [f"/m{i}" for i in range(MAX_SERIES_NAMES)]
+    assert client.post("/agent/srv-1/report", json=disks(first)).status_code == 200
+    assert _tag(written, "monitor_agent_disk_percent", "mount") == first
+
+    written.clear()
+    with caplog.at_level(logging.WARNING, logger="app.routers.agent"):
+        report = disks(["/new", first[0]])
+        report["resources"]["temperatures"] = [{"sensor": "cpu", "temp_c": 40}]
+        assert client.post("/agent/srv-1/report", json=report).status_code == 200
+        assert client.post("/agent/srv-1/report", json=disks(["/newer"])).status_code == 200
+    assert _tag(written, "monitor_agent_disk_percent", "mount") == [first[0]]
+    assert _tag(written, "monitor_agent_temp", "sensor") == ["cpu"]
+    assert agent_router._series_name_written("srv-2", "mount", "/new")
+    assert len(caplog.records) == 1
+
+    caplog.clear()
+    clock[0] += 3601
+    with caplog.at_level(logging.WARNING, logger="app.routers.agent"):
+        assert client.post("/agent/srv-1/report", json=disks(["/newest"])).status_code == 200
+    assert len(caplog.records) == 1
+
+
+def test_a_name_unseen_for_the_window_frees_its_place(client_db, monkeypatch):
+    # R-2006: the cap counts the names of the last 24 hours; one no longer reported gives way.
+    from app.routers.agent import MAX_SERIES_NAMES
+
+    client, _factory = client_db
+    clock, written = _series_setup(monkeypatch)
+
+    def disks(names):
+        return {
+            "resources": {"disks": [{"mount": n, "fstype": "ext4", "percent": 5} for n in names]}
+        }
+
+    old = [f"/m{i}" for i in range(MAX_SERIES_NAMES)]
+    assert client.post("/agent/srv-1/report", json=disks(old)).status_code == 200
+    clock[0] += 12 * 3600
+    assert client.post("/agent/srv-1/report", json=disks(old[:1])).status_code == 200
+    clock[0] += 12 * 3600 + 1
+    written.clear()
+    assert client.post("/agent/srv-1/report", json=disks(["/fresh", old[0]])).status_code == 200
+    assert _tag(written, "monitor_agent_disk_percent", "mount") == ["/fresh", old[0]]
 
 
 def test_report_writes_only_filtered_and_sanitized_lines(client_db, monkeypatch):
