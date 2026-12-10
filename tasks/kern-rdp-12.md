@@ -32,8 +32,10 @@ Beweis: R-2054, Audit 2026-12-09 an main@970875b74 (Code-Lesung `frame_ws.rs:668
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T4
 
-### T3 — Bild-WebSocket: Ursprung prüfen, überzählige Verbindungen schließen  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md
+### T3 — Bild-WebSocket: Ursprung prüfen, überzählige Verbindungen schließen  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, tasks/kern-rdp-12.md, apps/desktop/src-tauri/src/rdp_embedded/session.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @a866a0c25 2026-12-10T09:34:13+01:00
+Review: approve (.ah-out/review/kern-rdp-12/T3.verdict.json)
 Änderung: R-2055: Der Handshake nimmt nur den `Origin` der eigenen Webviews an (aus der Tauri-Doku belegt, bevorzugt
 zur Laufzeit aus der Webview-URL abgeleitet), sonst 403; ohne `Origin` ebenso. Über `MAX_PENDING_LOGINS` schließt
 der Server eine neue Verbindung sofort, statt das Annehmen anzuhalten. Tests: fremder und fehlender Ursprung

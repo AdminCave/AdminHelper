@@ -449,7 +449,7 @@ pub(crate) struct Attached {
 /// when the webview names none.
 #[tauri::command]
 pub(crate) async fn rdp_session_start(
-    app: tauri::AppHandle,
+    webview: tauri::Webview,
     state: State<'_, frpc::FrpcState>,
     signed_in: State<'_, SessionState>,
     sessions: State<'_, RdpSessions>,
@@ -457,7 +457,13 @@ pub(crate) async fn rdp_session_start(
     password: Option<String>,
     display: Option<Display>,
 ) -> Result<Started, AppError> {
+    let app = webview.app_handle().clone();
     let password = password.map(Zeroizing::new);
+    let origin = frame_ws::origin_of(
+        &webview
+            .url()
+            .map_err(|error| AppError::Io(std::io::Error::other(error.to_string())))?,
+    );
     let (tunnels, connections, bindings) = match signed_in.current().await {
         Some(now) => {
             let bindings = frpc::bindings_for(state.inner(), &now.signed_in());
@@ -522,7 +528,7 @@ pub(crate) async fn rdp_session_start(
             }
         };
         deadline.start()?;
-        session::spawn(target, frames, stopped, report)
+        session::spawn(target, &origin, frames, stopped, report)
             .map(|(ws_port, token, tokens)| (ws_port, token, tokens, notice, info))
     })
     .await;
@@ -1132,7 +1138,11 @@ mod tests {
             certificate: "trust_all",
             fingerprint: None,
         };
-        let tokens = || frame_ws::FrameServer::bind().unwrap().tokens();
+        let tokens = || {
+            frame_ws::FrameServer::bind("tauri://localhost")
+                .unwrap()
+                .tokens()
+        };
         sessions.started(&id, info.clone(), 4711, tokens());
         assert_eq!(sessions.info(&id).unwrap(), info);
 
@@ -1160,7 +1170,7 @@ mod tests {
             "attached before the start"
         );
 
-        let server = frame_ws::FrameServer::bind().unwrap();
+        let server = frame_ws::FrameServer::bind("tauri://localhost").unwrap();
         let first = server.token();
         let info = SessionInfo {
             target: "192.0.2.10:3389".to_string(),

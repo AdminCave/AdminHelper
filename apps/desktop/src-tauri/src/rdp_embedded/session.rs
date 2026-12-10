@@ -1048,11 +1048,12 @@ async fn run(
 /// after the one that ends the session, the thread is gone.
 pub(crate) fn spawn(
     target: Target,
+    origin: &str,
     frames: Frames,
     stop: oneshot::Receiver<()>,
     report: impl Fn(Report) + Send + 'static,
 ) -> Result<(u16, String, Tokens), AppError> {
-    let server = FrameServer::bind()?;
+    let server = FrameServer::bind(origin)?;
     let port = server.port()?;
     let (token, tokens) = (server.token(), server.tokens());
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1089,6 +1090,8 @@ mod tests {
 
     const WAIT: Duration = Duration::from_secs(10);
     const LATER: Duration = Duration::from_secs(60);
+    /// The webviews' origin on Linux and macOS.
+    const ORIGIN: &str = "tauri://localhost";
 
     fn live() -> Machine {
         let mut machine = Machine::default();
@@ -2267,6 +2270,7 @@ mod tests {
         let destination = Destination::from_parts("127.0.0.1", port);
         spawn(
             target(destination, CertPolicy::TrustAll),
+            ORIGIN,
             Frames::default(),
             stop,
             report,
@@ -2286,6 +2290,7 @@ mod tests {
         let destination = Destination::from_parts("127.0.0.1", port);
         let (ws_port, _, _) = spawn(
             target(destination, CertPolicy::TrustAll),
+            ORIGIN,
             Frames::default(),
             stop,
             report,
@@ -2330,6 +2335,8 @@ mod tests {
         use tokio::net::TcpStream;
         use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
         use tokio::time::timeout;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        use tokio_tungstenite::tungstenite::http::HeaderValue;
         use tokio_tungstenite::tungstenite::Message;
         use tokio_tungstenite::{client_async, WebSocketStream};
 
@@ -2377,7 +2384,7 @@ mod tests {
                 let (sender, phases) = unbounded_channel();
                 let (stop, stop_rx) = oneshot::channel();
                 let (port, token, tokens) =
-                    spawn(target, Frames::default(), stop_rx, move |report| {
+                    spawn(target, ORIGIN, Frames::default(), stop_rx, move |report| {
                         let _ = sender.send(report);
                     })
                     .unwrap();
@@ -2436,10 +2443,13 @@ mod tests {
 
         async fn connect(port: u16, token: &str) -> Client {
             let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-            let mut ws = client_async(format!("ws://127.0.0.1:{port}/"), tcp)
-                .await
-                .unwrap()
-                .0;
+            let mut request = format!("ws://127.0.0.1:{port}/")
+                .into_client_request()
+                .unwrap();
+            request
+                .headers_mut()
+                .insert("origin", HeaderValue::from_static(ORIGIN));
+            let mut ws = client_async(request, tcp).await.unwrap().0;
             ws.send(Message::text(token)).await.unwrap();
             ws
         }
