@@ -41,10 +41,11 @@ class FrpServerConfig(Base):
     tunnels = relationship(
         "FrpTunnel",
         backref="frp_config",
-        lazy="selectin",
+        # Not eager: every config load (config-hash on each agent timer run) would read all
+        # tunnels of all servers (R-2002). Who needs them loads them (selectinload).
         foreign_keys="FrpTunnel.frp_config_id",
-        # The FK cascades in the DB. "all": the tunnels are loaded (selectin), and with
-        # True the ORM would still null their frp_config_id (NOT NULL) before the DELETE.
+        # The FK cascades in the DB. "all": with True the ORM would load the tunnels on
+        # delete and null their frp_config_id (NOT NULL) before the DELETE (R-1310).
         passive_deletes="all",
     )
 

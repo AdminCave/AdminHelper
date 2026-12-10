@@ -3,9 +3,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """R-1699, R-1737: the frps policy and the bulk ZIP ask for the allowed users of all
-servers at once, so their statement count does not grow with the number of servers."""
+servers at once, so their statement count does not grow with the number of servers.
+R-2002: the config hash an agent fetches on every timer run reads only its own tunnels."""
 
 import io
+import secrets
 import zipfile
 from contextlib import contextmanager
 
@@ -13,7 +15,8 @@ import pytest
 from sqlalchemy import event
 
 from app.core import config as app_config
-from app.core.auth import hash_password
+from app.core.auth import hash_api_key, hash_password
+from app.modules.api_keys.models import ApiKey
 from app.modules.frp import docker_manager, policy
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.servers.models import Server
@@ -149,3 +152,29 @@ def test_the_bulk_zip_does_not_query_per_server(test_client, db_session):
     assert sum(name.startswith("clients/") for name in names) == 5
     assert {"visitors/alice.toml", "visitors/bob.toml"} <= set(names)
     assert five == one
+
+
+def test_the_config_hash_reads_only_the_tunnels_of_its_server(test_client, db_session):
+    _config(db_session)
+    users = _users(db_session)
+    _servers(db_session, users, 1, 5)
+    raw = f"adminhelper_{secrets.token_urlsafe(16)}"
+    db_session.add(
+        ApiKey(
+            name="agent-srv-1", hashed_key=hash_api_key(raw), permission="read", server_id="srv-1"
+        )
+    )
+    db_session.commit()
+
+    with _statements(db_session) as seen:
+        r = test_client.get("/api/frp/provision/srv-1/config-hash", headers={"X-API-Key": raw})
+    assert r.status_code == 200, r.text
+    assert r.json()["hash"]
+
+    tunnel_reads = [s for s in seen if "FROM frp_tunnels" in s]
+    assert tunnel_reads
+    # Eager loading of FrpServerConfig.tunnels read every tunnel of the config (WHERE
+    # frp_config_id IN ...); each read here is bound to the server instead.
+    assert all("frp_tunnels.server_id" in s.partition("WHERE")[2] for s in tunnel_reads), (
+        tunnel_reads
+    )

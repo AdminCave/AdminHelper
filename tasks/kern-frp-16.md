@@ -44,8 +44,10 @@ Dedup-Key: bug:server:generate_router.py:audit-2026-12-09-frp-05
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_permissions.py tests/test_frp_input_hardening.py tests/test_openapi_snapshot.py
 Doku: → T12
 
-### T5 — FrpServerConfig.tunnels nicht mehr eager (R-2002)  [ ]
+### T5 — FrpServerConfig.tunnels nicht mehr eager (R-2002)  [x]
 Komponente: server · Dateien: apps/server/app/modules/frp/models.py, apps/server/app/modules/frp/config_router.py, apps/server/tests/test_frp_query_count.py, apps/server/tests/test_frp_config.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @5b717b2f8 2026-12-10T19:01:33+01:00
+Review: approve (.ah-out/review/kern-frp-16/T5.verdict.json)
 Änderung: Die Beziehung verliert `lazy="selectin"`, `passive_deletes="all"` bleibt. Wer `config.tunnels` liest, lädt die Tunnel ausdrücklich. Test: Query-Count um `config-hash` zeigt kein ungefiltertes `SELECT … FROM frp_tunnels`. Löschen der Config mit Tunneln setzt `frp_config_id` nicht auf NULL.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_query_count.py tests/test_frp_config.py
 Doku: keine (interne Ladestrategie)
