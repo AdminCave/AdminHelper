@@ -256,12 +256,41 @@ def test_only_a_stable_release_moves_latest():
     docker = _workflow("docker.yml")
     # YAML 1.1 reads the key `on` as true.
     assert docker[True]["release"] == {"types": ["released"]}
-    assert docker["jobs"]["build"]["if"] == "${{ github.event_name != 'release' }}"
+    assert not _job_runs(docker["jobs"]["build"]["if"], "release", "refs/tags/v0.48.0")
     assert docker["jobs"]["latest"]["if"] == "${{ github.event_name == 'release' }}"
     meta = [step for step in docker["jobs"]["build"]["steps"] if step.get("id") == "meta"]
     assert len(meta) == 1 and meta[0]["with"]["flavor"].split() == ["latest=false"], meta
     draft = _step("release.yml", "release", "Create draft release")["with"]
     assert draft["draft"] is True and draft["prerelease"] is True, draft
+
+
+def _job_runs(condition: str, event: str, ref: str) -> bool:
+    """Evaluate a job's `if:` over github.event_name and github.ref; the subset these jobs use."""
+    expr = condition.strip().removeprefix("${{").removesuffix("}}")
+    expr = re.sub(r"startsWith\(github\.ref, '([^']*)'\)", r"ref.startswith('\1')", expr)
+    expr = expr.replace("github.event_name", "event").replace("github.ref", "ref")
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"!(?!=)", " not ", expr)
+    assert re.fullmatch(r"[\w\s'()./=!-]*", expr), expr
+    return bool(eval(expr, {"__builtins__": {}}, {"event": event, "ref": ref}))
+
+
+@pytest.mark.parametrize(
+    ("event", "ref", "runs"),
+    [
+        ("push", "refs/heads/main", True),
+        ("push", "refs/tags/v0.48.0", True),
+        ("workflow_dispatch", "refs/heads/main", True),
+        ("workflow_dispatch", "refs/tags/v0.48.0", True),
+        ("workflow_dispatch", "refs/heads/feature/x", False),
+        ("workflow_dispatch", "refs/heads/latest", False),
+        ("workflow_dispatch", "refs/tags/latest", False),
+        ("release", "refs/tags/v0.48.0", False),
+    ],
+)
+def test_a_manual_image_build_runs_only_for_main_or_a_release_tag(event, ref, runs):
+    """By hand, docker.yml pushes images only for main or a v* tag, never under a branch name (R-2109)."""
+    assert _job_runs(_workflow("docker.yml")["jobs"]["build"]["if"], event, ref) is runs
 
 
 def _ref_file(registry: Path, ref: str) -> Path:
