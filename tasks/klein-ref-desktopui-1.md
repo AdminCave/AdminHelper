@@ -13,43 +13,43 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 ### T1 — R-2065, R-2191 — Ein Zeit-Helfer für Zeitstempel ohne Zone, Zukunft als „gerade eben“  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/utils/timestamp.ts, apps/desktop/ui/src/lib/utils/timestamp.test.ts, apps/desktop/ui/src/lib/utils/timeAgo.ts, apps/desktop/ui/src/lib/utils/timeAgo.test.ts, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/models/maintenance.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitoringText.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte
 Änderung: `parseServerTime(iso)` (UTC, wenn keine Zone; `Z`, `+hh:mm`, `+hhmm` bleiben) ersetzt die sechs Kopien; `timeAgo` zeigt einen Zeitstempel in der Zukunft als `timeAgo.justNow`. Test: `+00:00`, ohne Zone, ungültig, Zukunft. Gegenprobe: Helfer wieder auf `endsWith('Z')`.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/lib/utils/timestamp.test.ts apps/desktop/ui/src/lib/utils/timeAgo.test.ts apps/desktop/ui/src/lib/models
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/timestamp.test.ts src/lib/utils/timeAgo.test.ts src/lib/models
 Doku: keine (Eintrag in T8)
 
 ### T2 — R-2187, R-2188 — Antworten prüfen, Timeout macht den Ausgang sichtbar  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/request.ts, apps/desktop/ui/src/lib/api/request.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
 Änderung: Ein Schreibaufruf (`POST/PUT/PATCH/DELETE`), der den Timeout erreicht, wirft einen Fehler „Ergebnis unbekannt, Liste neu laden“, die späte Antwort wird verworfen; die Listen-Leser (`fetchStatus` & Co.) prüfen `Array.isArray` einheitlich in einem Helfer statt je Stelle. Test: Timeout bei GET und POST, falsche Form → leere Liste. Gegenprobe je Zweig.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/lib/api/request.test.ts apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/request.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T3 — R-2189, R-2083 — fetchObjects meldet die Kappung; Ausnahme-Dialog lädt nur nötige Server  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte
 Änderung: `fetchObjects` liefert `{objects, truncated}`; die Aufrufer zeigen bei `truncated` einen Hinweis (neuer i18n-Schlüssel DE+EN). Der Ausnahme-Dialog lädt für Geltungen `object`/`check`/`server` nur den Server des Ankers, alle Server erst für `check_type`/`tag`/`all`. Test: Kappung bei 10 Seiten; enge Geltung ruft nur einmal mit `server_id`. Gegenprobe je Zweig.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/lib/api/monitoring.test.ts apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring.test.ts src/components/monitoring/ExceptionDialog.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T4 — R-2193, R-2195 — Refresh pausiert bei verborgenem Fenster, runCheck-Timer, loadDiscovery-Reihenfolge  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.lifecycle.test.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
 Änderung: Der 30-s-Tick überspringt, solange `document.hidden`, und lädt beim Sichtbarwerden einmal nach; `runCheck` setzt den Nachlade-Timer nur bei aktivem Monitoring; `loadDiscovery` trägt eine Generation je Server wie `statusGen`, `requestScan` zählt sie hoch. Test je Punkt, Gegenprobe je Punkt.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/lib/stores/monitoring.lifecycle.test.ts apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.lifecycle.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T5 — R-2194 — Benachrichtigungsseite: Mitgliedschaft über Set statt includes  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/pages/Notifications.svelte, apps/desktop/ui/src/pages/Notifications.test.ts
 Änderung: `fresh`, `picked` und die Zählungen nutzen `SvelteSet`/`Map` statt `includes` in Schleifen; Verhalten gleich, Virtualisierung nicht Teil (Spec). Test: 500 Zeilen mit 500 gewählten rendern ohne Zeitüberschreitung und Auswahl/Zähler stimmen. Gegenprobe: die Ableitung auf `includes` zurück, der Test bleibt bei Zählung rot nur bei falscher Menge; Laufzeit wird nicht behauptet.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/pages/Notifications.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T6 — R-2197 — Massenaktionen: ein Reload statt je Element  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.server.test.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/pages/Connections.test.ts
 Änderung: `upsertMany`/`removeMany` schreiben je Element und laden danach genau einmal neu; `retag` und `deleteChecked` nutzen sie. Local/Sync-Modus bleibt ein `saveAll`. Test: 5 Elemente → 5 Schreibaufrufe, 1 Reload. Gegenprobe: Schleife über `upsert`.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/lib/stores/connections.server.test.ts apps/desktop/ui/src/pages/Connections.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.server.test.ts src/pages/Connections.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T7 — R-2084 — Test: Poll erzeugt keine neuen Objekte; Tests für drei Komponenten ohne Datei  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
 Änderung: Test der Fehlerklasse: ein zweiter Poll mit gleichen Objekten ändert Liste, Auswahl und geöffnete Gruppen nicht; dazu je ein Testfile für drei der Komponenten ohne Test (Auswahl beim Bauen, die mit dem größten Verhaltensanteil). Gegenprobe je Test.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- apps/desktop/ui/src/components/monitoring
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
 Doku: keine (Eintrag in T8)
 
 ### T8 — Changelog-Fragment  [ ]
