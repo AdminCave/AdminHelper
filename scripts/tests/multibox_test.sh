@@ -207,7 +207,7 @@ grep -qE '^run 3001 --timeout 300 -- printf %s [[:alnum:]+/=]+ \| base64 -d \| p
   || bad "api calls: $(grep -o 'python3 -I - .*' "$FAKE_LOG")"
 grep -q '^run 3004 --sync --timeout 3000 -- bash scripts/tests/box_visitorbox.sh 192.0.2.1 v1 vp1 bGF0ZQ==$' "$FAKE_LOG" \
   && ok "the visitor gets the visitor.toml from after the late tunnel, not the seeded one" \
-  || bad "visitor toml: $(grep 'box_visitorbox.sh 10' "$FAKE_LOG")"
+  || bad "visitor toml: $(grep 'box_visitorbox.sh 192' "$FAKE_LOG")"
 grep -q 'box_tunnelbox.sh mark cHVi$' "$FAKE_LOG" && grep -q 'box_visitorbox.sh hold ah$' "$FAKE_LOG" \
   && ok "the visitor's key goes to the tunnel box, the tunnel box's user to the visitor" \
   || bad "key/user: $(grep -E 'box_(tunnel|visitor)box.sh (mark|hold)' "$FAKE_LOG")"

@@ -88,7 +88,7 @@ RPM_FILE="$(ls "${RPMTOP}"/RPMS/*/adminhelper-agent-${VERSION}-1.*.rpm | head -1
 
 # 3) Build + verify the repo for ONE gpg key type (fresh keyring + output tree).
 verify_for_keytype() {
-    local keyspec="$1" label="$2" fpr OUT APT RPM_REPO rpmpkg rpmdb pkgsha f
+    local keyspec="$1" label="$2" fpr OUT APT RPM_REPO rpmpkg rpmdb pkgsha f rel_date rel_until window_days
     echo "[repo-test] === Schluesseltyp ${label} (${keyspec}) ==="
     export GNUPGHOME="${WORK}/gnupg-${label}"
     mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"

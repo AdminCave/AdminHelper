@@ -118,8 +118,12 @@ KILL_OUT=$(PATH="$SHIM:$PATH" TMPDIR="$WORK" bash -c '
   e2e_teardown 2>/dev/null
 ' _ "$REPO_ROOT" "$WORK/deep.pid" "$WORK/orphan.pid" 2>&1)
 OWN=$(sed -n 's/^OWN=//p' <<<"$KILL_OUT"); DEEP=$(cat "$WORK/deep.pid" 2>/dev/null); ORPHAN=$(cat "$WORK/orphan.pid" 2>/dev/null)
-alive() { kill -0 "$1" 2>/dev/null; }
-sleep 0.5
+# A killed process counts as dead once it is gone or only a zombie waiting for its reaper.
+alive() { local st; st=$(ps -o stat= -p "$1" 2>/dev/null) || return 1; [ -n "$st" ] && [ "${st#Z}" = "$st" ]; }
+for _ in $(seq 1 300); do
+  ! alive "${OWN:-0}" && ! alive "${DEEP:-0}" && ! alive "${ORPHAN:-0}" && break
+  sleep 0.1
+done
 if [ -n "$OWN" ] && [ -n "$DEEP" ] && ! alive "$OWN" && ! alive "$DEEP"; then
   ok "the teardown ends the tauri-driver and the app its own shell started, also one level down"
 else

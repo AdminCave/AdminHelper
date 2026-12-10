@@ -79,6 +79,14 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
 Doku: changelog.d/klein-tests-skripte-2.md
 Task-Review: am Ende
 
+### T8 — Nachbesserung aus der Abschlussprüfung  [x]
+Komponente: scripts · Dateien: scripts/tests/lib_e2e_stack_test.sh, scripts/tests/multibox_test.sh, scripts/tests/repo_build_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @fa5072fc5 2026-12-10T19:05:43+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T8.verdict.json)
+Änderung: lib_e2e_stack_test wartet bis 30 s auf das Ende der eigenen Prozesse statt `sleep 0.5` (Zombie zählt als tot); zwei Nits: veralteter Diagnose-grep in multibox_test, `local` für die Fenster-Variablen in repo_build_test.
+Verify: bash scripts/dev/verify.sh scripts --strict -- lib_e2e_stack_test multibox_test run_flags_test
+Doku: keine (Tests)
+
 ## Entscheidungen
 - 2026-12-10 (Session): `repo_build_test.sh`, `integration_stack_test.sh`, `upgrade_path_test.sh` stehen nicht in der hermetischen Skript-Liste von run.sh; ihr Verify ist `run_flags_test` (Syntax- und Lint-Gate des Blocks), der Beleg ist ein Lauf von Hand bzw. der Sammellauf.
 - 2026-12-10 (Session): R-2074, R-2190 → klein-tests-desktopui-2; R-2206, R-2083, R-2420, R-2374 `blockiert`; R-2378, R-2379 → klein-ci-restore-1 (Kevin-Merge-Pfade).
