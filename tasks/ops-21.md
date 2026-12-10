@@ -59,6 +59,16 @@ Doku: die genannten Dateien
 Task-Review: am Ende
 Abhängt von: T1, T4
 
+### T6 — Doku-Korrektur aus der Abschlussprüfung  [x]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/installation.html, docs/en/admin/installation.html, tasks/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @0040cc7b7 2026-12-10T06:07:17+01:00
+Review: am Ende (nur Doku, Branch-Review)
+Änderung: Abbruch-Satz zu `--ca-fp` aus dem FreeBSD-Abschnitt in den Abschnitt zu agent-install.sh; uninstall: Digest-Pin
+steht in der Compose-Konfiguration, nicht in der `.env` (Funde der Abschlussprüfung, DE+EN).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die genannten Dateien
+Task-Review: am Ende
+
 ## Entscheidungen
 - Kevin 2026-12-10: T3 bekommt eine dritte Prüfrunde desselben Prüfers, nur für das Delta (Duplikate in der Image-Liste, sort -u).
 - T3: Die Stack-Images werden vor down ermittelt und nach den Host-Daten per docker image rm entfernt; ein zweites down --rmi all ohne Container lässt die Images stehen (lokale Probe 2026-12-10).
