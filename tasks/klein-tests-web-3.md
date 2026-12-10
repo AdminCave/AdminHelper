@@ -47,8 +47,10 @@ Beweis: Testcode-Audit 2026-12-09 TPW-13 · Dedup-Key: ref:web:vitest.config.ts:
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: keine (nur Tests)
 
-### T5 — R-2318 — Modal: Scroll-Sperre wird freigegeben, gestapelt bleibt sie  [ ]
+### T5 — R-2318 — Modal: Scroll-Sperre wird freigegeben, gestapelt bleibt sie  [x]
 Komponente: web · Dateien: apps/web/src/lib/components/ui/primitives.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @dfcea1bd5 2026-12-10T09:45:45+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-14 · Dedup-Key: ref:web:primitives.test.ts:testaudit-2026-12-09-tpw-14
 Änderung: Das Zurücksetzen im `afterEach` entfällt; Tests „öffnen, schließen ⇒ leer“ und „zwei gestapelt, oberes zu ⇒ weiter `hidden`“. Der Escape-Fall in `FrpConfigModal.test.ts` bleibt (R-2090). Gegenprobe: Teardown in `Modal.svelte` entfernt ⇒ rot.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts
