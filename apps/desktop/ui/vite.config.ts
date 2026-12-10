@@ -13,13 +13,13 @@ export default defineConfig(async () => ({
   resolve: {
     alias: {
       $lib: path.resolve(__dirname, './src/lib'),
-      $modals: path.resolve(__dirname, './src/modals'),
     },
   },
   build: {
     outDir: path.resolve(__dirname, './dist'),
     emptyOutDir: true,
-    sourcemap: true,
+    // The hook variable is the string 'true' or 'false' (Tauri 2 environment-variables reference).
+    sourcemap: process.env.TAURI_ENV_DEBUG === 'true',
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
   },
   clearScreen: false,

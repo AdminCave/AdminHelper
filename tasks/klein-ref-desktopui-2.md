@@ -46,8 +46,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-15 · Dedup-Key: ref:desktop-ui:provisionin
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/provisioning/ProvisioningDialog.test.ts src/components/infra/tabs/MonitoringTab.test.ts
 Doku: keine (Eintrag in T10)
 
-### T5 — R-2202 — Build-Hygiene: toter Alias, Coverage über Komponenten, Sourcemaps nur im Debug-Build  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/vite.config.ts, apps/desktop/ui/vitest.config.ts
+### T5 — R-2202 — Build-Hygiene: toter Alias, Coverage über Komponenten, Sourcemaps nur im Debug-Build  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/vite.config.ts, apps/desktop/ui/vitest.config.ts, apps/desktop/ui/tsconfig.json
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @91b12fb8c 2026-12-10T11:42:07+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T5.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-16 · Dedup-Key: ref:desktop-ui:vite.config.ts:audit-2026-12-09-uic-16
 Änderung: Alias `$modals` raus (0 Verwendungen, `grep` vorher); `coverage.include` zusätzlich `src/components/**/*.svelte` ohne Schwelle; `build.sourcemap` nur im Debug-Build, die Variable (`TAURI_ENV_DEBUG`) vorher in der Tauri-2-Doku nachlesen und die Quelle in den Commit-Body. `package.json` bleibt (Frage 1 der Spec). Beweis: `npm run build` einmal mit und ohne die Variable, `.map`-Dateien in `dist/` gezählt; die Zahlen in den Commit-Body.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
