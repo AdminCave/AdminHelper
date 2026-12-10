@@ -1,5 +1,5 @@
 # Monitoring: Dämpfung je Katalog-Check, Einmal-Regeln der Backups wieder wirksam — Task-Ledger
-Status: aktiv · Branch: feature/monitoring-einmal-regeln · Review: am Ende
+Status: bereit · Branch: feature/monitoring-einmal-regeln · Review: am Ende
 Spec: docs/features/monitoring-einmal-regeln.md (Roadmap R-1957)
 Heavy: none — nur Katalog, Modul-Sync und Check-API des Monitoring-Dienstes, kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit- und DB-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,8 +21,10 @@ Semantik: docs/admin/monitoring.html:720 „nur halb so groß wie beim letzten L
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_catalog_backup.py tests/test_module_sync.py tests/test_check_when.py
 Doku: → T2
 
-### T2 — Doku und Changelog (R-1957)  [ ]
+### T2 — Doku und Changelog (R-1957)  [x]
 Komponente: scripts · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/monitoring-einmal-regeln.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @7f8512b3e 2026-12-10T15:52:07+01:00
+Review: am Ende (Branch-Review)
 Änderung: Entwickler-Doku DE und EN: `fails` im Modul-Modell; Übernehmen und Update setzen die Dämpfung, außer der Admin hat sie geändert. Admin-Doku: die Warnung bei Schrumpfen des Backups gilt sofort für ein Intervall. Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien dieser Task
