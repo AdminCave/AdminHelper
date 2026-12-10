@@ -1,5 +1,5 @@
 # kern-agent-35 — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-35 · Review: am Ende
+Status: erledigt · Branch: feature/kern-agent-35 · Review: am Ende
 Spec: docs/features/kern-agent-35.md (Roadmap R-2024)
 Heavy: linux-full — apps/agent (CLI), Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
