@@ -50,10 +50,12 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts
 Doku: keine (Eintrag in T8)
 
-### T6 — R-2197 — Massenaktionen: ein Reload statt je Element  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.server.test.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/pages/Connections.test.ts
+### T6 — R-2197 — Massenaktionen: ein Reload statt je Element  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.server.test.ts, apps/desktop/ui/src/pages/Connections.svelte, apps/desktop/ui/src/pages/Connections.test.ts, apps/desktop/ui/src/lib/stores/connections.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @9591280c7 2026-12-10T15:07:16+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T6.verdict.json)
 Änderung: `upsertMany`/`removeMany` schreiben je Element und laden danach genau einmal neu; `retag` und `deleteChecked` nutzen sie. Local/Sync-Modus bleibt ein `saveAll`. Test: 5 Elemente → 5 Schreibaufrufe, 1 Reload. Gegenprobe: Schleife über `upsert`.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.server.test.ts src/pages/Connections.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.server.test.ts src/lib/stores/connections.test.ts src/pages/Connections.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T7 — R-2084 — Test: Poll erzeugt keine neuen Objekte; Tests für drei Komponenten ohne Datei  [ ]

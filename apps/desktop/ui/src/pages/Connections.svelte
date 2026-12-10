@@ -17,11 +17,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading,
     probesReachability,
     reachability,
-    remove,
+    removeMany,
     searchTerm,
     startReachability,
     toggleFavorite,
-    upsert,
+    upsertMany,
   } from '$lib/stores/connections';
   import { deletePassword, writeExportCsv } from '$lib/bridge';
   import { reportError, showStatus } from '$lib/stores/statusBar';
@@ -192,10 +192,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function retag(tagName: string, add: boolean): Promise<void> {
     return bulk(async () => {
       const changed = checkedConns.filter((c) => c.tags.includes(tagName) !== add);
-      for (const c of changed) {
-        const tags = add ? [...c.tags, tagName] : c.tags.filter((x) => x !== tagName);
-        await upsert({ ...c, tags });
-      }
+      await upsertMany(
+        changed.map((c) => ({
+          ...c,
+          tags: add ? [...c.tags, tagName] : c.tags.filter((x) => x !== tagName),
+        })),
+      );
       showStatus($t('connections.bulk.updated', { count: changed.length }));
     });
   }
@@ -221,8 +223,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
     if (!ok) return;
     await bulk(async () => {
+      await removeMany(targets.map((c) => c.id));
       for (const c of targets) {
-        await remove(c.id);
         if (c.kind === 'rdp') {
           try {
             await deletePassword(c);

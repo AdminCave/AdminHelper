@@ -19,8 +19,8 @@ const h = vi.hoisted(() => ({
   setFavorites: vi.fn(),
   stop: vi.fn(),
   visible: null as null | (() => { conns: readonly unknown[]; tunneled: ReadonlySet<string> }),
-  upsert: vi.fn(async (_c: unknown) => {}),
-  remove: vi.fn(async (_id: string) => {}),
+  upsertMany: vi.fn(async (_c: unknown[]) => {}),
+  removeMany: vi.fn(async (_ids: string[]) => {}),
   deletePassword: vi.fn(async (_c: unknown) => {}),
   writeCsv: vi.fn(async (): Promise<string | null> => null),
   confirm: vi.fn(async () => true),
@@ -71,8 +71,8 @@ vi.mock('$lib/stores/connections', async (orig) => ({
     h.visible = visible;
     return h.stop;
   },
-  upsert: h.upsert,
-  remove: h.remove,
+  upsertMany: h.upsertMany,
+  removeMany: h.removeMany,
 }));
 
 import { setLanguage, tNow } from '$lib/i18n';
@@ -455,17 +455,20 @@ describe('Connections page', () => {
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.addTag') }),
     );
-    await waitFor(() => expect(h.upsert).toHaveBeenCalledTimes(1));
-    expect(h.upsert).toHaveBeenCalledWith({ ...B, tags: ['prod'] });
+    await waitFor(() => expect(h.upsertMany).toHaveBeenCalledTimes(1));
+    expect(h.upsertMany).toHaveBeenCalledWith([{ ...B, tags: ['prod'] }]);
 
-    h.upsert.mockClear();
+    h.upsertMany.mockClear();
     await fireEvent.input(field, { target: { value: 'prod' } });
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.removeTag') }),
     );
-    await waitFor(() => expect(h.upsert).toHaveBeenCalledTimes(2));
-    expect(h.upsert).toHaveBeenCalledWith({ ...A, tags: [] });
-    expect(h.upsert).toHaveBeenCalledWith({ ...C, tags: [] });
+    // One call for both rows: the store reloads once after them.
+    await waitFor(() => expect(h.upsertMany).toHaveBeenCalledTimes(1));
+    expect(h.upsertMany).toHaveBeenCalledWith([
+      { ...A, tags: [] },
+      { ...C, tags: [] },
+    ]);
   });
 
   it('exports the checked connections as CSV to the chosen file', async () => {
@@ -504,12 +507,13 @@ describe('Connections page', () => {
     expect(h.confirm).toHaveBeenCalledWith(tNow('connections.bulk.deleteConfirm', { count: 3 }), {
       confirmLabel: tNow('action.delete'),
     });
-    expect(h.remove).not.toHaveBeenCalled();
+    expect(h.removeMany).not.toHaveBeenCalled();
 
     h.deletePassword.mockRejectedValueOnce(new Error('no entry'));
     await fireEvent.click(within(bar).getByRole('button', { name: tNow('action.delete') }));
     await waitFor(() => expect(screen.queryByTestId('bulk-bar')).toBeNull());
-    expect(h.remove.mock.calls.map((c) => c[0]).sort()).toEqual(['a', 'b', 'c']);
+    expect(h.removeMany).toHaveBeenCalledTimes(1);
+    expect([...h.removeMany.mock.calls[0][0]].sort()).toEqual(['a', 'b', 'c']);
     expect(h.deletePassword).toHaveBeenCalledTimes(1);
     expect(h.deletePassword).toHaveBeenCalledWith(B);
   });

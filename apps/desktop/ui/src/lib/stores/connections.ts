@@ -180,6 +180,41 @@ export async function upsert(conn: Connection): Promise<void> {
   await saveAll(next);
 }
 
+/** Writes several connections and refreshes once: server mode makes one request per item but a
+ * single reload after them (also after a failed one, so the list shows what was written);
+ * local mode is one saveAll, sync mode one in-memory update. */
+export async function upsertMany(conns: Connection[]): Promise<void> {
+  if (conns.length === 0) return;
+  const { settings, session } = get(sessionStore);
+  if (settings?.mode === 'server' && session) {
+    const known = new Set(get(_state).items.map((c) => c.id));
+    try {
+      for (const conn of conns) {
+        if (known.has(conn.id)) {
+          await connectionsApi.update(session, conn.id, toServerPayload(conn));
+        } else {
+          await connectionsApi.create(session, toServerPayload(conn));
+        }
+      }
+    } finally {
+      await reloadForMode(settings, session);
+    }
+    return;
+  }
+  const byId = new Map(conns.map((c) => [c.id, c]));
+  const current = get(_state).items;
+  const next = [
+    ...current.map((c) => byId.get(c.id) ?? c),
+    ...conns.filter((c) => !current.some((x) => x.id === c.id)),
+  ];
+  if (settings?.mode === 'sync') {
+    _state.update((s) => ({ ...s, items: next }));
+    showStatus(tNow('status.syncEditVolatile'));
+    return;
+  }
+  await saveAll(next);
+}
+
 /** Patches an item only in the memory store (no persistence). For sync and server mode. */
 export function patchInMemory(conn: Connection): void {
   _state.update((s) => ({
@@ -199,6 +234,28 @@ export async function remove(id: string): Promise<void> {
   if (settings?.mode === 'sync') {
     // Same as upsert: a sync-mode delete only lives until the next sync overwrites the cache
     // (4.40) — keep it in-memory and flag it as volatile rather than pretending it persisted.
+    _state.update((s) => ({ ...s, items: next }));
+    showStatus(tNow('status.syncEditVolatile'));
+    return;
+  }
+  await saveAll(next);
+}
+
+/** Deletes several connections with one refresh; see upsertMany. */
+export async function removeMany(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { settings, session } = get(sessionStore);
+  if (settings?.mode === 'server' && session) {
+    try {
+      for (const id of ids) await connectionsApi.remove(session, id);
+    } finally {
+      await reloadForMode(settings, session);
+    }
+    return;
+  }
+  const gone = new Set(ids);
+  const next = get(_state).items.filter((c) => !gone.has(c.id));
+  if (settings?.mode === 'sync') {
     _state.update((s) => ({ ...s, items: next }));
     showStatus(tNow('status.syncEditVolatile'));
     return;
