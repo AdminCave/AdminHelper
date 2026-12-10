@@ -42,8 +42,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.lifecycle.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
-### T5 — R-2194 — Benachrichtigungsseite: Mitgliedschaft über Set statt includes  [ ]
+### T5 — R-2194 — Benachrichtigungsseite: Mitgliedschaft über Set statt includes  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/pages/Notifications.svelte, apps/desktop/ui/src/pages/Notifications.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @78d1fe9b6 2026-12-10T14:49:58+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T5.verdict.json)
 Änderung: `fresh`, `picked` und die Zählungen nutzen `SvelteSet`/`Map` statt `includes` in Schleifen; Verhalten gleich, Virtualisierung nicht Teil (Spec). Test: 500 Zeilen mit 500 gewählten rendern ohne Zeitüberschreitung und Auswahl/Zähler stimmen. Gegenprobe: die Ableitung auf `includes` zurück, der Test bleibt bei Zählung rot nur bei falscher Menge; Laufzeit wird nicht behauptet.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts
 Doku: keine (Eintrag in T8)

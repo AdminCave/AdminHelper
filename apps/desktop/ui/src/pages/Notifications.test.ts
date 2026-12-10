@@ -240,6 +240,27 @@ describe('Notifications page', () => {
     expect(container.querySelector('.nc-note')).toBeNull();
   });
 
+  it('keeps pick and count right with 500 rows of which the bell feed holds a newer half', async () => {
+    const all = Array.from({ length: 500 }, (_, i) =>
+      item({ id: i + 1, title: `n${i + 1}`, createdAt: at(3, 8), read: false }),
+    );
+    store<NotificationItem[]>(h.center).set(all);
+    // The feed's copy of the first 250 is the fresher one: read, so they stay out of the unread count.
+    store<NotificationItem[]>(h.items).set(all.slice(0, 250).map((n) => ({ ...n, read: true })));
+    const { container } = render(Notifications);
+    await fireEvent.click(rail(container, 'data-mailbox="all"'));
+    const boxes = container.querySelectorAll<HTMLInputElement>('.nc-row input[type="checkbox"]');
+    expect(boxes).toHaveLength(500);
+    for (const box of boxes) await fireEvent.click(box);
+    expect(container.querySelector('.nc-hide-picked')?.textContent).toContain('500');
+    expect(container.querySelector('.nc-mark-picked')?.textContent).toContain('250');
+    expect([...boxes].every((b) => b.checked)).toBe(true);
+    await fireEvent.click(container.querySelector<HTMLButtonElement>('.nc-mark-picked')!);
+    const sent = h.markRead.mock.calls[0][0] as number[];
+    expect(sent).toHaveLength(250);
+    expect(Math.min(...sent)).toBe(251);
+  }, 60_000);
+
   it('hides the picked entries, and clears the pick on demand', async () => {
     h.hide.mockResolvedValue(true);
     const { container } = render(Notifications);

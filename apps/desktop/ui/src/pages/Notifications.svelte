@@ -57,8 +57,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // center list what lies further back; the feed's copy is the fresher one. Newest first, as
   // the feed sorts.
   const all = $derived.by(() => {
-    const fresh = $notificationItems.map((n) => n.id);
-    return [...$notificationItems, ...$centerItems.filter((n) => !fresh.includes(n.id))].sort(
+    const fresh = new Set($notificationItems.map((n) => n.id));
+    return [...$notificationItems, ...$centerItems.filter((n) => !fresh.has(n.id))].sort(
       (a, b) => b.id - a.id,
     );
   });
@@ -69,7 +69,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const selectedId = $derived(Number($segments[1]));
   const selected = $derived(all.find((n) => n.id === selectedId) ?? null);
   // Only what the filter shows counts: a row picked before the filter changed is not sent unseen.
-  const pickedShown = $derived(shown.filter((n) => picked.includes(n.id)));
+  const pickedIds = $derived(new Set(picked));
+  const pickedShown = $derived(shown.filter((n) => pickedIds.has(n.id)));
   const pickedUnread = $derived(pickedShown.filter((n) => !n.read).map((n) => n.id));
   // Incidents, not rows: two picked rows of one incident acknowledge it once.
   const pickedOpen = $derived([
@@ -229,7 +230,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <div class="nc-row" class:unread={!n.read} class:selected={n.id === selectedId}>
               <Checkbox
                 ariaLabel={$t('notifications.pick', { title: n.title })}
-                checked={picked.includes(n.id)}
+                checked={pickedIds.has(n.id)}
                 onChange={(on) => pick(n.id, on)}
               />
               <button
