@@ -10,8 +10,10 @@ Heavy: none — nur Rust-Testcode unter apps/desktop/src-tauri, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2342 — Host-Alphabet, Klammerwerte und `@`-Regel  [ ]
+### T1 — R-2342 — Host-Alphabet, Klammerwerte und `@`-Regel  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @9f87fd4bc 2026-12-10T06:57:31+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TRS-06 · Dedup-Key: ref:desktop:validation.rs:testaudit-2026-12-09-trs-06
 Änderung: `validate_host` lehnt jedes Zeichen außerhalb des Host-Alphabets ab (25 Zeichen, je mitten in einem sonst gültigen Namen) und beurteilt einen Wert in Klammern wie einen ohne; `validate_proxy_path` lehnt ein `@` überall im Pfad ab. Gegenprobe: ein erweitertes Host-Alphabet und der Wegfall der `@`-Regel machen je einen Test rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation::
