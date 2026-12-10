@@ -253,10 +253,10 @@ grep -q -- '--sync' "$REC" && bad "AH_NO_SYNC still synced: $(grep '^run' "$REC"
 # separate arguments would drop an empty password and slide the monitor key into
 # its place — the box would authenticate with the wrong secret and the failure
 # would look like a broken login.
-printf 'desktop=3001\nserver=3002\nserver_ip=10.0.0.5\nserver_admin_pw=\nserver_monitor_key=k7\n' \
+printf 'desktop=3001\nserver=3002\nserver_ip=192.0.2.5\nserver_admin_pw=\nserver_monitor_key=k7\n' \
   > "$AH_VM_STATE_DIR/warm.env"
 : > "$REC"; bash "$ITER" --desktop >/dev/null 2>&1
-grep -qF "box_desktopbox.sh '10.0.0.5' '' 'k7'" "$REC" \
+grep -qF "box_desktopbox.sh '192.0.2.5' '' 'k7'" "$REC" \
   && ok "an empty password keeps its place in the argument list" \
   || bad "desktop args: $(grep '^run' "$REC")"
 

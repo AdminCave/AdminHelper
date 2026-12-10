@@ -50,7 +50,7 @@ case "${1:-}" in
   clone)
     n=$(cat "$FAKE_SEQ" 2>/dev/null || echo 3000); n=$((n + 1)); echo "$n" > "$FAKE_SEQ"
     echo "$n ah-fake-main-000$n" ;;
-  wait) echo "10.0.0.$(( ${2:-3000} - 3000 ))" ;;
+  wait) echo "192.0.2.$(( ${2:-3000} - 3000 ))" ;;
   run)
     case "$args" in
       # The frps stage of --tunnel (R-0411) on the server box; NONE: no marker.
@@ -129,7 +129,7 @@ OUT=$(bash "$MB" --agents 1 2>&1); rc=$?
 [ $rc -eq 0 ] || bad "plain run: rc=$rc out=$OUT"
 # The shape heavy.sh's capture_summary greps for. Its own summary line is the
 # only thing the weekly report quotes from this script.
-grep -qE '^ +multibox: [0-9]+ ok, 0 failed, [0-9]+ skipped  \(server=10\.0\.0\.[0-9]+, agents=3[0-9]+\)$' <<<"$OUT" \
+grep -qE '^ +multibox: [0-9]+ ok, 0 failed, [0-9]+ skipped  \(server=192\.0\.2\.[0-9]+, agents=3[0-9]+\)$' <<<"$OUT" \
   && ok "the summary line keeps its shape" || bad "summary: $(grep -a multibox: <<<"$OUT")"
 # doctor BEFORE the first clone is the whole point of the check: a scenario that
 # does not fit must cost nothing, not four booted boxes.
@@ -140,11 +140,11 @@ grep -q '^doctor --roles server,agent$' "$FAKE_LOG" \
 grep -q '^clone --profile linux-server --role server --scenario mb-[0-9]* --ttl 90m$' "$FAKE_LOG" \
   && ok "the server box is cloned off the server profile, tagged and time-boxed" \
   || bad "server clone: $(grep '^clone' "$FAKE_LOG" | head -1)"
-grep -q '^run 3001 --sync --timeout 2700 -- bash scripts/tests/box_serverbox.sh 10.0.0.1$' "$FAKE_LOG" \
+grep -q '^run 3001 --sync --timeout 2700 -- bash scripts/tests/box_serverbox.sh 192.0.2.1$' "$FAKE_LOG" \
   && ok "the server role script gets the box's own address" || bad "serverbox: $(grep box_serverbox "$FAKE_LOG")"
 # The SERVER's address, not the agent's own: the whole point of this tier is
 # that the agent enrols over a network hop against SAN=<server IP>.
-grep -q '^run 3002 --sync --timeout 3000 -- bash scripts/tests/box_agentbox.sh 10.0.0.1 s1 p1 fp1 ca1$' "$FAKE_LOG" \
+grep -q '^run 3002 --sync --timeout 3000 -- bash scripts/tests/box_agentbox.sh 192.0.2.1 s1 p1 fp1 ca1$' "$FAKE_LOG" \
   && ok "the agent is pointed at the server and given its seed markers" \
   || bad "agentbox: $(grep box_agentbox "$FAKE_LOG")"
 [ "$(verbs)" = "doctor,clone,wait,clone,wait,run,run,run,destroy" ] \
@@ -198,14 +198,14 @@ done
 [ $rc -eq 0 ] && [ -z "$missing" ] \
   && ok "a green --tunnel run has an ok of its own for the late tunnel, the reload and the session" \
   || bad "--tunnel: rc=$rc, missing:$missing"
-[ "$(tunnel_steps)" = "frps-egress clear tunnel:10.0.0.1 add:mb-ssh-late tunnel:late visitor:10.0.0.1 tunnel:mark visitor:hold add:mb-ssh-reload tunnel:reload visitor:check frps-mark frps-config frps-restart visitor:hold visitor:check " ] \
+[ "$(tunnel_steps)" = "frps-egress clear tunnel:192.0.2.1 add:mb-ssh-late tunnel:late visitor:192.0.2.1 tunnel:mark visitor:hold add:mb-ssh-reload tunnel:reload visitor:check frps-mark frps-config frps-restart visitor:hold visitor:check " ] \
   && ok "frps' way out, delete the seeded tunnel, provision, add, agent run, visitor, session, add, reload, check, then mark frps, change its config, watch the restart, a new session, check" \
   || bad "tunnel order: $(tunnel_steps)"
 grep -qE '^run 3001 --timeout 300 -- printf %s [[:alnum:]+/=]+ \| base64 -d \| python3 -I - clear pw1 t1$' "$FAKE_LOG" \
   && grep -qE '^run 3001 --timeout 300 -- printf %s [[:alnum:]+/=]+ \| base64 -d \| python3 -I - add pw1 t1 c1 mb-ssh-late$' "$FAKE_LOG" \
   && ok "the API calls run on the server box with the admin password, the host and its FRP config" \
   || bad "api calls: $(grep -o 'python3 -I - .*' "$FAKE_LOG")"
-grep -q '^run 3004 --sync --timeout 3000 -- bash scripts/tests/box_visitorbox.sh 10.0.0.1 v1 vp1 bGF0ZQ==$' "$FAKE_LOG" \
+grep -q '^run 3004 --sync --timeout 3000 -- bash scripts/tests/box_visitorbox.sh 192.0.2.1 v1 vp1 bGF0ZQ==$' "$FAKE_LOG" \
   && ok "the visitor gets the visitor.toml from after the late tunnel, not the seeded one" \
   || bad "visitor toml: $(grep 'box_visitorbox.sh 10' "$FAKE_LOG")"
 grep -q 'box_tunnelbox.sh mark cHVi$' "$FAKE_LOG" && grep -q 'box_visitorbox.sh hold ah$' "$FAKE_LOG" \
@@ -327,19 +327,19 @@ OUT=$(FAKE_VIS_SSH=VIS_TUNNEL_SSH_FAIL bash "$MB" --tunnel 2>&1); rc=$?
 echo "── --tunnel: frps reaches no second host from frpedge ──"
 reset_state
 OUT=$(bash "$MB" --tunnel 2>&1); rc=$?
-# The tunnel box is the third clone: 3003 at 10.0.0.3.
-[ $rc -eq 0 ] && grep -qF '  ok   frps reaches no second host from frpedge, the server container does (10.0.0.3:22)' <<<"$OUT" \
-  && grep -q '^run 3001 --timeout 300 -- bash scripts/tests/box_serverbox.sh frps-egress 10.0.0.3 22$' "$FAKE_LOG" \
+# The tunnel box is the third clone: 3003 at 192.0.2.3.
+[ $rc -eq 0 ] && grep -qF '  ok   frps reaches no second host from frpedge, the server container does (192.0.2.3:22)' <<<"$OUT" \
+  && grep -q '^run 3001 --timeout 300 -- bash scripts/tests/box_serverbox.sh frps-egress 192.0.2.3 22$' "$FAKE_LOG" \
   && ok "the check runs on the server box against the tunnel box's sshd, an ok of its own" \
   || bad "egress: rc=$rc; $(grep -aE 'frps egress|frps reaches' <<<"$OUT"); $(grep frps-egress "$FAKE_LOG")"
 expect_fail "frps reaching the tunnel box fails the run and names both results" \
-  "frps egress to 10.0.0.3:22: frps:open,server:open (want frps:blocked,server:open)" FAKE_FRPS_EGRESS=frps:open,server:open
+  "frps egress to 192.0.2.3:22: frps:open,server:open (want frps:blocked,server:open)" FAKE_FRPS_EGRESS=frps:open,server:open
 expect_fail "a target the server container cannot reach either fails the run" \
-  "frps egress to 10.0.0.3:22: frps:blocked,server:closed" FAKE_FRPS_EGRESS=frps:blocked,server:closed
+  "frps egress to 192.0.2.3:22: frps:blocked,server:closed" FAKE_FRPS_EGRESS=frps:blocked,server:closed
 expect_fail "an nc that could not run in the frps container fails the run" \
-  "frps egress to 10.0.0.3:22: frps:error,server:open" FAKE_FRPS_EGRESS=frps:error,server:open
+  "frps egress to 192.0.2.3:22: frps:error,server:open" FAKE_FRPS_EGRESS=frps:error,server:open
 expect_fail "a check without a marker fails the run" \
-  "frps egress to 10.0.0.3:22: no marker" FAKE_FRPS_EGRESS=NONE
+  "frps egress to 192.0.2.3:22: no marker" FAKE_FRPS_EGRESS=NONE
 reset_state
 bash "$MB" --agents 1 >/dev/null 2>&1
 [ -s "$FAKE_LOG" ] && ! grep -q 'frps-egress' "$FAKE_LOG" \

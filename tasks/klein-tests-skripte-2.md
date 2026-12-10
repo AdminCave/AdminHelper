@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-skripte-2 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-skripte-2 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-skripte-2 · Review: pro Task
 Spec: docs/features/klein-tests-skripte-2.md (Roadmap R-2375, R-2376, R-2377, R-2380, R-2421, R-2422, R-2423)
 Heavy: linux-full — integration_stack_test.sh und sse_push_e2e.sh brauchen Docker (nächtlicher Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -60,8 +60,10 @@ Semantik: keine Stelle in docs/ — Testhygiene (`diagnostics_test.sh:98-101` ze
 Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test agent_install_bsd_test heavy_test
 Doku: keine (Tests)
 
-### T6 — R-2423: Platzhalter-Adressen nach RFC 5737  [ ]
+### T6 — R-2423: Platzhalter-Adressen nach RFC 5737  [x]
 Komponente: scripts · Dateien: scripts/tests/review_scripts_test.sh, scripts/tests/upgrade_path_test.sh, scripts/tests/session_status_test.sh, scripts/tests/iter_flags_test.sh, scripts/tests/vm_wrappers_test.sh, scripts/tests/multibox_test.sh, scripts/tests/heavy_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @571b223f7 2026-12-10T18:30:25+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-23 · Dedup-Key: ref:scripts-tests:review_scripts_test.sh:testaudit-2026-12-09-tsh-23
 Semantik: keine Stelle in docs/ — Konvention aus dem Gedächtnis (RFC 5737 für neue Testadressen)
 Änderung: `10.0.0.x` → `192.0.2.x` (gleiche Endziffer), die private Adresse in `review_scripts_test.sh` durch eine erfundene aus 198.51.100.0/24 ersetzen; Erwartungswerte in denselben Tests mitziehen. Wo ein Test die Maskierung privater Adressen prüft, bleibt eine eindeutig erfundene private Adresse.

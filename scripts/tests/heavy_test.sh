@@ -235,7 +235,7 @@ export AH_VM_STATE_DIR="$WORK/vmstate"
 # One running box of our own lane, claimed by nobody else — the healthy default.
 # `vm.py list --json` is what heavy.sh reads; the shape is verb_list's.
 OWN_BOX='{"vms": [{"vmid": 3001, "name": "ah-desktop-main-0001", "role": "desktop",
- "lane": "main", "scenario": "", "status": "running", "ttl": "7h00m", "ip": "10.0.0.9"}],
+ "lane": "main", "scenario": "", "status": "running", "ttl": "7h00m", "ip": "192.0.2.9"}],
  "untagged": 0, "leaked": []}'
 export AH_HEAVY_WRAPPERS="$WRAP"
 export PATH="$BIN:$PATH"
@@ -284,7 +284,7 @@ RM
   # developer's (AH_HEAVY_ROOT).
   rm -rf "${FIX:-/nonexistent}/tasks"
   export SHIM_ITER_OUT="  run.sh[all]: 41 passed, 0 failed, 3 skipped, 0 test-skips, 0 reruns"
-  export SHIM_MB_OUT="  multibox: 18 ok, 0 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  export SHIM_MB_OUT="  multibox: 18 ok, 0 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
   # Part gui is green unless a case says otherwise: its own summary line and a
   # small artifact of its own part.
   export SHIM_ITER_OUT_GUI="  run.sh[all]: 2 passed, 0 failed, 0 skipped, 0 test-skips, 0 reruns"
@@ -1335,14 +1335,14 @@ out=$(bash "$HEAVY" all 2>&1); rc=$?
 report_of | head -1 | grep -q 'capacity' && ok "and the report names the reason" || bad "reason: $(report_of | head -1)"
 mk_case
 export SHIM_ITER_RC=1 SHIM_NO_PULL=1
-export SHIM_ITER_OUT="vm.py: no ssh: adminhelper@10.0.0.9 refused for 900s"
+export SHIM_ITER_OUT="vm.py: no ssh: adminhelper@192.0.2.9 refused for 900s"
 artifact "ruff check:pass:3"
 out=$(bash "$HEAVY" all 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "a box that never answered ssh is infra too" || bad "no ssh -> rc=$rc"
 # The reason heads the report and goes into AH-STATUS: no box address in it.
 h="$(report_of | head -1)"; v="$(grep -a 'heavy.sh\[all\]: UNVERIFIED' <<<"$out")"
 grep -qF 'no ssh: <user>@<host> refused for 900s' <<<"$h" && grep -qF 'no ssh: <user>@<host> refused for 900s' <<<"$v" \
-  && ! grep -q '10\.0\.0\.9' <<<"$h$v" \
+  && ! grep -q '192\.0\.2\.9' <<<"$h$v" \
   && ok "the reason names no box address, in the report and in the verdict line" || bad "address: head=$h verdict=$v"
 mk_case
 export SHIM_ITER_RC=1 SHIM_NO_PULL=1
@@ -1516,7 +1516,7 @@ out=$(bash "$HEAVY" all 2>&1); rc=$?
 mk_case
 export SHIM_MB_RC=1
 export SHIM_MB_OUT="  FAIL enforce: certless :443 was not rejected (check MB_ENFORCE_CERTLESS_REJECTED)
-  multibox: 17 ok, 1 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 17 ok, 1 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "red capstone -> exit 1" || bad "red capstone -> rc=$rc"
 report_of | grep -qF "multibox: 17 ok, 1 failed, 0 skipped" \
@@ -1538,17 +1538,17 @@ history_of | grep -q ',capstone,-,infra,'   && ok "history.csv: capstone infra" 
 mk_case
 export SHIM_MB_RC=1
 export SHIM_MB_OUT="== clone 1 server + 1 agent box(es) (scenario mb-4711) ==
-  ok   server-box 3001 @ 10.0.0.5
+  ok   server-box 3001 @ 192.0.2.5
 == moncheck (S5): clone the client/sink box + start mailhog (before the seed) ==
-  ok   moncheck-box 3003 @ 10.0.0.6
-vm.py: ssh to adminhelper@10.0.0.6 failed (255) while running: bash scripts/tests/box_moncheckbox.sh start
+  ok   moncheck-box 3003 @ 192.0.2.6
+vm.py: ssh to adminhelper@192.0.2.6 failed (255) while running: bash scripts/tests/box_moncheckbox.sh start
   FAIL mailpit did not start
-== provision each agent against https://10.0.0.5 ==
+== provision each agent against https://192.0.2.5 ==
   ok   agent ah-agent1: provisioned + mTLS-enrolled over the network hop
 == moncheck (S5): pull-check verdicts + closed-loop alert delivery ==
   FAIL reachable ping check status=? (expected ok)
   FAIL no alert email reached the sink
-  multibox: 18 ok, 3 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 18 ok, 3 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "only abort-consequences -> UNVERIFIED (74), not FAIL" || bad "abort-only capstone -> rc=$rc"
 report_of | head -1 | grep -q 'capstone infra: das Setup von 1 Rolle(n) kam nicht durch (moncheck); multibox: 18 ok, 3 failed, 0 skipped' \
@@ -1562,12 +1562,12 @@ report_of | grep -q 'setup abort: moncheck' && ok "the step table names the abor
 # ── 7d: an abort in one role does not excuse a failure in another ────────────
 mk_case
 export SHIM_MB_RC=1
-export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 10.0.0.5 ==
+export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 192.0.2.5 ==
 vm.py: sync failed: rsync exited 23
   FAIL tunnel agent: frpc did not connect (see output above)
 == assert monitoring ingested a report from the remote agent(s) ==
   FAIL enforce: certless :443 was not rejected (check MB_ENFORCE_CERTLESS_REJECTED)
-  multibox: 20 ok, 2 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 20 ok, 2 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "a real failure next to an abort -> FAIL (1)" || bad "mixed capstone -> rc=$rc"
 history_of | grep -q 'tunnel agent: frpc did not connect (see output above),infra,' \
@@ -1580,9 +1580,9 @@ history_of | grep -q 'enforce: certless :443 was not rejected (check MB_ENFORCE_
 mk_case
 export SHIM_MB_RC=0
 export SHIM_MB_OUT="== moncheck (S5): clone the client/sink box + start mailhog (before the seed) ==
-vm.py: ssh to adminhelper@10.0.0.6 failed (255) while running: true
-  ok   moncheck-box 3003 @ 10.0.0.6
-  multibox: 25 ok, 0 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+vm.py: ssh to adminhelper@192.0.2.6 failed (255) while running: true
+  ok   moncheck-box 3003 @ 192.0.2.6
+  multibox: 25 ok, 0 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 0 ] && ok "an abort marker without a following FAIL does not void a green capstone" || bad "green capstone with marker -> rc=$rc: $(report_of | head -1)"
 
@@ -1592,11 +1592,11 @@ export SHIM_MB_RC=1
 export SHIM_MB_OUT="== clone 1 server + 1 agent box(es) (scenario mb-4711) ==
 clone failed for role agent
   FAIL agent1 lease
-== bring up the server stack on 3001 (10.0.0.5) ==
+== bring up the server stack on 3001 (192.0.2.5) ==
   FAIL enforce: certless :443 was not rejected (check MB_ENFORCE_CERTLESS_REJECTED)
-== provision each agent against https://10.0.0.5 ==
+== provision each agent against https://192.0.2.5 ==
   FAIL agent 3002: provisioned + mTLS-enrolled over the network hop
-  multibox: 17 ok, 3 failed, 0 skipped  (server=10.0.0.5, agents=none)"
+  multibox: 17 ok, 3 failed, 0 skipped  (server=192.0.2.5, agents=none)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "lost agent lease + real server failure -> FAIL (1), not UNVERIFIED" || bad "agent lease + server fail -> rc=$rc: $(report_of | head -1)"
 history_of | grep -q 'agent1 lease,infra,' && ok "the lost agent box is infra (role from the clone line, not the header)" || bad "agent lease row: $(history_of | grep 'agent1 lease')"
@@ -1611,13 +1611,13 @@ export SHIM_MB_RC=1
 # exactly what multibox prints when the desktop box cannot be had under --strict:
 # the failed clone, the lease FAIL, then the strict follow-up, and NO GUI header
 # (it sits in the success branch).
-export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 10.0.0.5 ==
+export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 192.0.2.5 ==
   ok   tunnel agent: frpc connected
 desktop box 3005 never came up
   FAIL desktop lease
   SKIP desktop GUI journeys (no desktop box) — the S3 scenario is unverified
   FAIL strict: desktop GUI journeys (no desktop box) — the S3 scenario is unverified
-  multibox: 23 ok, 2 failed, 1 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 23 ok, 2 failed, 1 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "a lost desktop lease alone -> UNVERIFIED" || bad "desktop lease -> rc=$rc"
 report_of | head -1 | grep -q 'durch (desktop);' && ok "the reason names desktop, not the tunnel section" || bad "reason: $(report_of | head -1)"
@@ -1633,14 +1633,14 @@ history_of | grep -q 'strict: desktop GUI journeys (no desktop box) — the S3 s
 mk_case
 export SHIM_MB_RC=1
 export SHIM_MB_OUT="== clone 1 server + 1 agent box(es) (scenario mb-4711) ==
-  ok   server-box 3001 @ 10.0.0.5
-== tunnel (S4): agent frpc STCP server over the hop to frps on 10.0.0.5 ==
+  ok   server-box 3001 @ 192.0.2.5
+== tunnel (S4): agent frpc STCP server over the hop to frps on 192.0.2.5 ==
 vm.py: clone of 9402 into 3004 failed: 500 internal error
 clone failed for role tunnel
   FAIL tunnel-agent lease or missing tunnel seed
 == assert monitoring ingested a report from the remote agent(s) ==
   FAIL enforce: certless :443 was not rejected (check MB_ENFORCE_CERTLESS_REJECTED)
-  multibox: 20 ok, 2 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 20 ok, 2 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 1 ] && ok "a lost tunnel box next to a real failure -> FAIL (1), not UNVERIFIED" \
   || bad "one lost box voided the capstone -> rc=$rc: $(report_of | head -1)"
@@ -1660,11 +1660,11 @@ history_of | grep -q 'enforce: certless :443 was not rejected (check MB_ENFORCE_
 # and a lost box would be reported as a product failure.
 mk_case
 export SHIM_MB_RC=1
-export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 10.0.0.5 ==
+export SHIM_MB_OUT="== tunnel (S4): agent frpc STCP server over the hop to frps on 192.0.2.5 ==
   ok   tunnel agent: frpc STCP server connected to the remote frps
 clone failed for role visitor
   FAIL visitor lease or missing visitor config
-  multibox: 21 ok, 1 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 21 ok, 1 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "a lost visitor box alone -> UNVERIFIED, not a red tunnel" \
   || bad "visitor abort -> rc=$rc: $(report_of | head -1)"
@@ -1795,7 +1795,7 @@ mk_case
 export SHIM_MB_RC=1
 export SHIM_MB_OUT="== assert monitoring ingested a report from the remote agent(s) ==
   FAIL unreachable ping check status=?, expected critical (\"critical\" per docs)
-  multibox: 24 ok, 1 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 24 ok, 1 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 python3 - "$AH_PRIVATE_DIR/history.csv" <<'PY' && ok "history.csv row with a comma and quotes parses into 8 fields" || bad "history.csv not RFC-4180: $(history_of | tail -2)"
 import csv, sys
@@ -1812,15 +1812,15 @@ mk_case
 export SHIM_MB_RC=1
 export SHIM_MB_OUT="== cross-distro (S2): build the .rpm + provision it in a rockylinux container ==
   ok   rpm agent: built + installed + mTLS-enrolled in rockylinux over the hop
-== tunnel (S4): agent frpc STCP server over the hop to frps on 10.0.0.5 ==
+== tunnel (S4): agent frpc STCP server over the hop to frps on 192.0.2.5 ==
   ok   frps up on the server box
-  ok   tunnel-agent-box 3004 @ 10.0.0.8
+  ok   tunnel-agent-box 3004 @ 192.0.2.8
 vm.py: sync failed: rsync exited 23
   FAIL tunnel agent: frpc did not connect (see output above)
   FAIL frps shows no STCP registration from the agent
-  ok   visitor-box 3006 @ 10.0.0.9
+  ok   visitor-box 3006 @ 192.0.2.9
   FAIL visitor could not reach the agent's sshd through the tunnel
-  multibox: 22 ok, 3 failed, 0 skipped  (server=10.0.0.5, agents=3002)"
+  multibox: 22 ok, 3 failed, 0 skipped  (server=192.0.2.5, agents=3002)"
 out=$(bash "$HEAVY" capstone 2>&1); rc=$?
 [ "$rc" = 74 ] && ok "a failed sync of the tunnel box -> UNVERIFIED, not a red tunnel" || bad "rsync abort -> rc=$rc: $(report_of | head -1)"
 report_of | head -1 | grep -q 'durch (tunnel); multibox: 22 ok, 3 failed, 0 skipped' && ok "the reason names tunnel and quotes the summary" || bad "reason: $(report_of | head -1)"
