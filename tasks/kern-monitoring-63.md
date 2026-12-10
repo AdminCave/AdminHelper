@@ -1,5 +1,5 @@
 # Monitoring: Kappung der Mount- und Sensor-Serien je Server — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-63 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-63 · Review: pro Task
 Spec: docs/features/kern-monitoring-63.md (Roadmap R-2006)
 Heavy: none — nur der Push-Handler des Monitoring-Dienstes, kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit gefälschtem Writer
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
