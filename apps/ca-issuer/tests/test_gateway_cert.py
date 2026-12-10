@@ -193,6 +193,36 @@ def test_leaf_needs_remint_detects_missing_and_fresh(tmp_path):
     assert _leaf_needs_remint(tmp_path / "gateway-fullchain.pem") is False  # fresh -> keep
 
 
+def _leaf_aged(tmp_path, monkeypatch, fraction: float):
+    """A gateway leaf whose age is `fraction` of its lifetime, on the real clock."""
+    leaf_days = pki.LEAF_DAYS_GATEWAY
+    past = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=leaf_days * fraction)
+    with monkeypatch.context() as m:
+        m.setattr(pki, "_now", lambda: past)
+        access, _ = _access_intermediate()
+        ensure_gateway_cert(tmp_path, access, "localhost")
+    return tmp_path / "gateway-fullchain.pem"
+
+
+@pytest.mark.parametrize(("fraction", "remint"), [(0.45, False), (0.55, True)])
+def test_leaf_remint_threshold_is_half_the_lifetime(tmp_path, monkeypatch, fraction, remint):
+    from app.storage import _leaf_needs_remint
+
+    assert storage.LEAF_REMINT_FRACTION == 0.5
+    assert _leaf_needs_remint(_leaf_aged(tmp_path, monkeypatch, fraction)) is remint
+
+
+def test_a_truncated_leaf_pem_is_reminted(tmp_path):
+    from app.storage import _leaf_needs_remint
+
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "localhost")
+    chain = tmp_path / "gateway-fullchain.pem"
+    chain.write_bytes(chain.read_bytes()[:200])
+
+    assert _leaf_needs_remint(chain) is True
+
+
 def test_remints_leaf_once_past_half_life(tmp_path, monkeypatch):
     import datetime
 

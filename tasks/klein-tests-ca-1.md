@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-ca-1 — Testcode-Audit CA-Issuer — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-ca-1 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-ca-1 · Review: am Ende
 Spec: docs/features/klein-tests-ca-1.md (Roadmap R-2256, R-2257, R-2319, R-2320, R-2321, R-2322, R-2323, R-2399)
 Heavy: none — nur pytest-Testcode unter apps/ca-issuer/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -55,8 +55,9 @@ Beweis: Testcode-Audit 2026-12-09 TPW-18/24
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_db_token_store.py tests/test_enroll_renew.py tests/test_entrypoint.py tests/test_frps_cert.py
 Doku: keine (nur Tests)
 
-### T6 — R-2323, R-2399 — Re-Mint-Schwelle, kaputtes PEM, Verweigerungen der Rotation, umask  [ ]
+### T6 — R-2323, R-2399 — Re-Mint-Schwelle, kaputtes PEM, Verweigerungen der Rotation, umask  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/test_gateway_cert.py, apps/ca-issuer/tests/test_root_rollover.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @ae42ba50c 2026-12-10T05:42:45+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-23/24
 Änderung: Schwelle bei 45 % und 55 % der Laufzeit, abgeschnittenes PEM; drei Verweigerungen ändern nichts (alte Root, neue Root noch nicht gültig, finish mit alter Root); umask 022 gepinnt. Gegenprobe: Schwelle 0.6, `ValueError` entfernt, die drei Prüfungen in `rotation.py` ausgeschaltet: rot.
