@@ -21,7 +21,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-INSTALLER_BASE = "https://raw.githubusercontent.com/AdminCave/AdminHelper/main/scripts"
+_INSTALLER_BASE = "https://raw.githubusercontent.com/AdminCave/AdminHelper/{ref}/scripts"
+# APP_VERSION as the image build sets it for a release tag (docker/metadata-action, semver).
+_RELEASE_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?")
 DEFAULT_REPO_PORT = 8445
 WINDOWS_EXE = r"& 'C:\Program Files\AdminHelper Agent\adminhelper-agent.exe'"
 # A Packages index bigger than this is not ours; the catalog then reports no apt versions.
@@ -138,13 +140,18 @@ def _doc(anchor: str) -> dict:
     }
 
 
-def _linux(repo: Path, repo_port: int, ports: list[dict]) -> dict:
+def installer_base(app_version: str) -> str:
+    """Where the install commands fetch the installer from: the tag of the running release,
+    so a server shows the installer of its own version (R-2001); a dev or branch build,
+    with no release behind it, keeps main."""
+    ref = f"v{app_version}" if _RELEASE_VERSION.fullmatch(app_version) else "main"
+    return _INSTALLER_BASE.format(ref=ref)
+
+
+def _linux(repo: Path, repo_port: int, ports: list[dict], base: str) -> dict:
     apt, rpm = _apt_versions(repo), _rpm_versions(repo)
     available = apt is not None or rpm is not None
-    install = (
-        f"curl -fsSL {INSTALLER_BASE}/agent-install.sh | sudo bash -s --"
-        f"{_repo_port_suffix(repo_port)}"
-    )
+    install = f"curl -fsSL {base}/agent-install.sh | sudo bash -s --{_repo_port_suffix(repo_port)}"
     commands = []
     if available:
         # Re-registering runs the installer again: it reads the token hidden and, after the
@@ -182,12 +189,10 @@ def _linux(repo: Path, repo_port: int, ports: list[dict]) -> dict:
     }
 
 
-def _bsd_platform(repo: Path, platform: str, repo_port: int, ports: list[dict]) -> dict:
+def _bsd_platform(repo: Path, platform: str, repo_port: int, ports: list[dict], base: str) -> dict:
     abis, versions = _bsd(repo, platform)
     available = bool(abis)
-    install = (
-        f"fetch -o - {INSTALLER_BASE}/agent-install-bsd.sh | sh -s --{_repo_port_suffix(repo_port)}"
-    )
+    install = f"fetch -o - {base}/agent-install-bsd.sh | sh -s --{_repo_port_suffix(repo_port)}"
     # The repo names the installer writes (scripts/agent-install-bsd.sh). On OPNsense deleting
     # the plugin alone leaves the agent running (agent-deployment.html), so remove drops both.
     if platform == "opnsense":
@@ -261,13 +266,16 @@ def _windows(ports: list[dict]) -> dict:
     }
 
 
-def build_catalog(repo_dir: Path, *, repo_port: int, enroll_port: int, frp_port: int) -> dict:
+def build_catalog(
+    repo_dir: Path, *, repo_port: int, enroll_port: int, frp_port: int, app_version: str = ""
+) -> dict:
     ports = _ports(enroll_port, repo_port, frp_port)
+    base = installer_base(app_version)
     return {
         "platforms": [
-            _linux(repo_dir, repo_port, ports),
+            _linux(repo_dir, repo_port, ports, base),
             _windows(ports),
-            _bsd_platform(repo_dir, "freebsd", repo_port, ports),
-            _bsd_platform(repo_dir, "opnsense", repo_port, ports),
+            _bsd_platform(repo_dir, "freebsd", repo_port, ports, base),
+            _bsd_platform(repo_dir, "opnsense", repo_port, ports, base),
         ]
     }

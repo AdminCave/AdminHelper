@@ -63,8 +63,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_rotation_on
 Doku: → T7
 Abhängt von: T1, T4
 
-### T6 — Installer-URL an die Server-Version gebunden (R-2001)  [ ]
+### T6 — Installer-URL an die Server-Version gebunden (R-2001)  [x]
 Komponente: server · Dateien: apps/server/app/modules/provisioning/catalog.py, apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning_catalog.py, apps/server/app/core/config.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @31f82b60f 2026-12-10T04:31:45+01:00
+Review: approve (.ah-out/review/kern-frp-15/T6.verdict.json)
 Änderung: Der Katalog (`catalog.py:24,145,189`) nimmt die Basis-URL aus `APP_VERSION`, das das Image setzt
 (`Dockerfile:16-17`). Bei einer Release-Version (`X.Y.Z`) ist das `…/v<X.Y.Z>/scripts`, sonst bleibt es `main`. Test:
 jede ausgegebene URL trägt den Tag; `dev` und leer ergeben `main`.

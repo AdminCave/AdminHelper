@@ -81,6 +81,7 @@ def list_platforms(
         repo_port=config.REPO_PORT,
         enroll_port=config.ENROLL_PORT,
         frp_port=config.FRP_BIND_PORT,
+        app_version=config.APP_VERSION,
     )
 
 
