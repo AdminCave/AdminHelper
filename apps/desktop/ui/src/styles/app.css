@@ -41,6 +41,10 @@
 
   /* Status */
   --success: #34d186;
+  --success-hover: #4ade80;
+  --on-success: #000;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --rdp-backdrop: #0b0f14;
   --success-bg: rgba(52, 209, 134, 0.12);
   --success-border: rgba(52, 209, 134, 0.3);
   --warning: #f5b454;
@@ -164,6 +168,10 @@
   --fill-solid-text: #fff;
 
   --success: #158045;
+  --success-hover: #1b9a58;
+  --on-success: #fff;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --rdp-backdrop: #0b0f14;
   --success-bg: rgba(31, 157, 87, 0.1);
   --success-border: rgba(31, 157, 87, 0.28);
   --warning: #b9780f;
@@ -691,13 +699,13 @@ body {
 
 .btn.accent {
   background: var(--success);
-  color: #000;
+  color: var(--on-success);
   border: none;
   font-weight: 600;
 }
 
 .btn.accent:hover:not(:disabled) {
-  background: #4ade80;
+  background: var(--success-hover);
 }
 
 .btn.ghost {

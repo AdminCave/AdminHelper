@@ -450,7 +450,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     gap: 10px;
     margin-top: var(--sp-2);
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .row:hover {
@@ -489,7 +489,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border: none;
     background: transparent;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-xs);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-subtle);
@@ -519,7 +519,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     min-width: 0;
   }
   .conn-name {
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-strong);
     white-space: nowrap;
@@ -530,7 +530,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .card-target,
   .target {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
     overflow: hidden;
@@ -540,7 +540,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: none;
   }
   .target {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .cell-target {
@@ -563,7 +563,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .more,
   .last {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
   }
@@ -572,7 +572,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: center;
     gap: 7px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
   }
@@ -621,14 +621,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     user-select: none;
   }
   .group-title {
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-strong);
     white-space: nowrap;
   }
   .group-count {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .group-rule {

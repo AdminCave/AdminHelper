@@ -78,6 +78,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
             : { id: 'display', label: $t('editor.tab.display') },
         ],
   );
+  // One panel swaps its content per tab, so every tab controls the same element (R-2205).
+  const PANEL_ID = 'editor-panel';
+  const panels = $derived(Object.fromEntries(tabs.map((t) => [t.id, PANEL_ID])));
   // An id the list does not know (not loaded, failed, or stale) stays selectable, or saving would drop it.
   const unknownServer = $derived(
     !!form.serverId && !$infraServers.some((s) => s.id === form.serverId),
@@ -243,13 +246,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {tabs}
             value={tab}
             label={$t('editor.tabs')}
+            {panels}
             onChange={(id) => (tab = id as EditorTab)}
           />
         {/if}
       </div>
 
       {#if tab === 'general' || form.kind === 'web'}
-        <div class="form-grid" role={tabs.length > 0 ? 'tabpanel' : undefined}>
+        <div
+          class="form-grid"
+          id={tabs.length > 0 ? PANEL_ID : undefined}
+          role={tabs.length > 0 ? 'tabpanel' : undefined}
+        >
           {#if editServer}
             <label class="field">
               <span class="field-label">{$t('editor.field.label')}</span>
@@ -387,7 +395,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </div>
         </div>
       {:else}
-        <div class="form-grid" role="tabpanel">
+        <div class="form-grid" id={PANEL_ID} role="tabpanel">
           {#if tab === 'options'}
             <label class="field" style="grid-column: span 2;">
               <span class="field-label">{$t('editor.field.jumpHost')}</span>

@@ -218,7 +218,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .snips-empty {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .snips-list {
@@ -259,12 +259,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     color: var(--accent);
   }
   .snip-name {
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     color: var(--text-strong);
   }
   .snip-cmd {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     white-space: pre-wrap;
     overflow-wrap: anywhere;

@@ -240,7 +240,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-empty {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--text-muted);
   }
   .insp-head {
@@ -264,7 +264,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--text-lg);
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--text-strong);
@@ -273,7 +273,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .insp-target {
     margin-top: 3px;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     overflow-wrap: anywhere;
   }
@@ -298,7 +298,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .mono {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .insp-tags {
     display: flex;
@@ -324,7 +324,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-muted {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--text-muted);
   }
   .insp-sessions {
@@ -347,7 +347,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-notes {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.55;
     color: var(--text-muted);
     white-space: pre-wrap;

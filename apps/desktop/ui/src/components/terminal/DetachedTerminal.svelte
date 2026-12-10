@@ -78,7 +78,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     padding: 6px 16px;
     border-bottom: 1px solid var(--border);
     background: var(--surface);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--danger);
   }
 </style>

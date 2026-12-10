@@ -38,7 +38,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <style>
   .sm-diag-msg {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--accent);
     word-break: break-all;
   }

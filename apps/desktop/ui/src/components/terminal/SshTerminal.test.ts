@@ -10,6 +10,9 @@
 // options, and the foot warns while a snippet goes to every session.
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 import { render, cleanup, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { writable } from 'svelte/store';
@@ -781,5 +784,20 @@ describe('SshTerminal showing the journal of a service (arch-monitoring-ui-3)', 
     expect(screen.queryByRole('button', { name: tNow('terminal.snippets') })).toBeNull();
     expect(screen.queryByRole('button', { name: tNow('terminal.files') })).toBeNull();
     expect(screen.queryByText(tNow('terminal.snippets.broadcastActive'))).toBeNull();
+  });
+});
+
+// jsdom does no layout, so the header rule is pinned in the source: the target must shrink and
+// ellipsize instead of letting the header clip the buttons (R-2199). Source-text test, no visual check.
+describe('SshTerminal header overflow (R-2199)', () => {
+  it('lets the target shrink with an ellipsis', () => {
+    const src = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), 'SshTerminal.svelte'),
+      'utf-8',
+    );
+    const rule = /\.term-target \{([^}]*)\}/.exec(src)?.[1] ?? '';
+    expect(rule).toMatch(/min-width:\s*0/);
+    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/text-overflow:\s*ellipsis/);
   });
 });

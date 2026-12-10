@@ -14,7 +14,6 @@ export default defineConfig({
   resolve: {
     alias: {
       $lib: path.resolve(__dirname, './src/lib'),
-      $modals: path.resolve(__dirname, './src/modals'),
     },
   },
   test: {
@@ -30,7 +29,7 @@ export default defineConfig({
     // gate here — enforcing one (and in CI) is a separate call once coverage is raised (6.122).
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**/*.ts'],
+      include: ['src/lib/**/*.ts', 'src/components/**/*.svelte'],
       exclude: ['src/lib/**/types.ts', 'src/lib/i18n/dictionaries.ts'],
     },
   },

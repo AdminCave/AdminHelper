@@ -473,6 +473,42 @@ describe('MonitoringTab template suggestions', () => {
   });
 });
 
+describe('MonitoringTab manual runs (R-2201)', () => {
+  it('keeps each running check locked until its own run ends', async () => {
+    mocks.fetchStatus.mockResolvedValue(
+      ['c1', 'c2'].map((id) => ({
+        id,
+        name: id,
+        serverId: 'srv-1',
+        checkType: 'ping',
+        enabled: true,
+      })),
+    );
+    const a = deferred<unknown>();
+    const b = deferred<unknown>();
+    mocks.runCheck.mockReturnValueOnce(a.promise).mockReturnValueOnce(b.promise);
+    const { container } = mount();
+    await waitFor(() => expect(container.querySelectorAll('.mon-row')).toHaveLength(2), {
+      timeout: 30_000,
+    });
+    const runBtn = (i: number) =>
+      within(container.querySelectorAll<HTMLElement>('.mon-row')[i]).getByRole('button', {
+        name: 'Ausführen',
+      }) as HTMLButtonElement;
+    await fireEvent.click(runBtn(0));
+    await fireEvent.click(runBtn(1));
+    expect(runBtn(0).disabled).toBe(true);
+    expect(runBtn(1).disabled).toBe(true);
+    a.resolve({});
+    await waitFor(() => expect(runBtn(0).disabled).toBe(false), { timeout: 30_000 });
+    // The first run ending must not unlock the second.
+    expect(runBtn(1).disabled).toBe(true);
+    b.resolve({});
+    await waitFor(() => expect(runBtn(1).disabled).toBe(false), { timeout: 30_000 });
+    mocks.fetchStatus.mockResolvedValue([]);
+  });
+});
+
 describe('MonitoringTab design anchors (R-1064)', () => {
   it('shows the checks with a status dot and the data-action buttons', async () => {
     mocks.fetchStatus.mockResolvedValueOnce([

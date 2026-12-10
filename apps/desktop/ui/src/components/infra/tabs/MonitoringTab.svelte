@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { errMsg } from '$lib/utils/errors';
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type {
     MaintenanceWindow,
     MonitorCheck,
@@ -38,7 +39,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loading = $state(false);
   let modalOpen = $state(false);
   let editing = $state<MonitorCheck | null>(null);
-  let running = $state<string | null>(null);
+  const running = new SvelteSet<string>();
   let assignments = $state<TemplateAssignment[]>([]);
   let maintenance = $state<MaintenanceWindow[]>([]);
   let maintModalOpen = $state(false);
@@ -92,14 +93,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function onRun(c: MonitorCheck): Promise<void> {
     const s = $session;
     if (!s) return;
-    running = c.id;
+    running.add(c.id);
     try {
       await monitoringApi.runCheck(s, c.id);
       await load();
     } catch (err) {
       reportError(errMsg(err));
     } finally {
-      running = null;
+      running.delete(c.id);
     }
   }
 
@@ -415,7 +416,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               variant="secondary"
               iconLeft={Play}
               onclick={() => onRun(c)}
-              disabled={running === c.id || !canRunManually(c)}
+              disabled={running.has(c.id) || !canRunManually(c)}
               title={isPushOnlyCheck(c.checkType)
                 ? $t('monitoring.check.runPushOnly')
                 : !c.enabled

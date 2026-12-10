@@ -114,9 +114,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // A second click while the request runs would mint a second 24 h token.
+  let minting = $state(false);
+
   async function createToken(): Promise<void> {
     const s = $session;
-    if (!s) return;
+    if (!s || minting) return;
+    minting = true;
     try {
       const result = await provisioningApi.createToken(s, server.id);
       // typeof first: test() would read a missing token as the word "undefined".
@@ -133,6 +137,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       onTokenCreated?.();
     } catch (err) {
       reportError(errMsg(err));
+    } finally {
+      minting = false;
     }
   }
 
@@ -269,8 +275,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
           {#if needsToken}
             <div class="row">
-              <Button size="sm" iconLeft={KeyRound} data-action="prov-mint" onclick={createToken}
-                >{$t('infra.prov.createToken')}</Button
+              <Button
+                size="sm"
+                iconLeft={KeyRound}
+                data-action="prov-mint"
+                loading={minting}
+                onclick={createToken}>{$t('infra.prov.createToken')}</Button
               >
               <Switch
                 size="sm"

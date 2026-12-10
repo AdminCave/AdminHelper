@@ -131,7 +131,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: flex-start;
   }
   .term-options-label {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
 </style>

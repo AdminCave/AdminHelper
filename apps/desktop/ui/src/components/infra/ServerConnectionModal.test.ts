@@ -141,6 +141,40 @@ describe('ServerConnectionModal create flow', () => {
   });
 });
 
+describe('ServerConnectionModal port range (R-2207)', () => {
+  it.each(['0', '65536', '1.5', '-1'])(
+    'shows an error at the field and sends nothing for the port %s',
+    async (port) => {
+      const { container } = openModal();
+      await tick();
+
+      await fireEvent.input(textInputs(container)[0], { target: { value: 'db' } });
+      await fireEvent.input(numberInputs(container)[0], { target: { value: port } });
+      await tick();
+      const input = numberInputs(container)[0];
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(container.textContent).toContain('Port muss zwischen 1 und 65535 liegen');
+
+      await fireEvent.click(saveBtn(container));
+      await tick();
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(connectionsApi.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts the bounds 1 and 65535', async () => {
+    const { container } = openModal();
+    await tick();
+
+    await fireEvent.input(numberInputs(container)[0], { target: { value: '65535' } });
+    await tick();
+    expect(numberInputs(container)[0].getAttribute('aria-invalid')).toBeNull();
+    await fireEvent.input(numberInputs(container)[0], { target: { value: '1' } });
+    await tick();
+    expect(numberInputs(container)[0].getAttribute('aria-invalid')).toBeNull();
+  });
+});
+
 describe('ServerConnectionModal names (R-1210)', () => {
   it('starts at the server address and shows the derived display name', async () => {
     const { container, getByTestId } = openModal();

@@ -87,6 +87,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // close buttons stay out of the tab order; Delete closes the session in front of the keyboard.
   function onkeydown(e: KeyboardEvent, i: number): void {
     const session = sessions[i - 1];
+    // The detach button stays out of the tab order, so the keyboard gets this shortcut instead.
+    if (
+      e.shiftKey &&
+      e.key.toLowerCase() === 'd' &&
+      session &&
+      !session.detached &&
+      canDetach(session)
+    ) {
+      e.preventDefault();
+      onDetach(session);
+      return;
+    }
     if (e.key === 'Delete' && session) {
       e.preventDefault();
       onClose(session);
@@ -132,7 +144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           class="session-tab"
           data-tab={s.key}
           aria-selected={active === s.key}
-          aria-keyshortcuts="Delete"
+          aria-keyshortcuts={!s.detached && canDetach(s) ? 'Delete Shift+D' : 'Delete'}
           tabindex={active === s.key ? 0 : -1}
           title={s.detached ? $t('terminal.tabs.detached') : undefined}
           onclick={() => onclick(s)}
@@ -161,7 +173,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             class="session-tab-close"
             tabindex="-1"
             aria-label={$t('terminal.tabs.detach', { name: s.connection.name })}
-            title={$t('terminal.tabs.detach', { name: s.connection.name })}
+            title={$t('terminal.tabs.detach.title', { name: s.connection.name })}
             onclick={() => onDetach(s)}
           >
             <SquareArrowOutUpRight size={13} />
@@ -172,7 +184,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           class="session-tab-close"
           tabindex="-1"
           aria-label={$t('terminal.tabs.close', { name: s.connection.name })}
-          title={$t('terminal.tabs.close', { name: s.connection.name })}
+          title={$t('terminal.tabs.close.title', { name: s.connection.name })}
           onclick={() => onClose(s)}
         >
           <X size={13} />
@@ -205,7 +217,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
     user-select: none;

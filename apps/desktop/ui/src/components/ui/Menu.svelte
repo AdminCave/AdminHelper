@@ -45,6 +45,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let root: HTMLElement | undefined = $state();
   let menu: HTMLElement | undefined = $state();
   let returnTo: HTMLElement | null = null;
+  // Set after measuring the open menu: it would pass the window edge on its default side.
+  let flipUp = $state(false);
+  let flipSide = $state(false);
 
   function entries(): HTMLButtonElement[] {
     return menu ? [...menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')] : [];
@@ -52,8 +55,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function show(from: HTMLElement, last = false) {
     returnTo = from;
+    flipUp = false;
+    flipSide = false;
     open = true;
     await tick();
+    if (menu) {
+      const r = menu.getBoundingClientRect();
+      flipUp = r.bottom > window.innerHeight;
+      flipSide = align === 'end' ? r.left < 0 : r.right > window.innerWidth;
+    }
     const list = entries();
     list[last ? list.length - 1 : 0]?.focus();
   }
@@ -124,7 +134,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       bind:this={menu}
       id={menuId}
       class="menu"
-      class:end={align === 'end'}
+      class:end={(align === 'end') !== flipSide}
+      class:up={flipUp}
       role="menu"
       tabindex="-1"
       style:width="{width}px"
@@ -172,6 +183,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .menu.end {
     left: auto;
     right: 0;
+  }
+  .menu.up {
+    top: auto;
+    bottom: calc(100% + 6px);
   }
   .sep {
     height: 1px;
