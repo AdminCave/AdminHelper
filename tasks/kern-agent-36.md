@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dien
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Issuer-Antwort vor dem Ersetzen der Identität prüfen (R-1960)  [ ]
+### T1 — Issuer-Antwort vor dem Ersetzen der Identität prüfen (R-1960)  [x]
 Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @2d9203bc8 2026-12-10T16:57:20+01:00
+Review: approve (.ah-out/review/kern-agent-36/T1.verdict.json)
 Änderung: `Submit` (oder `Store` vor dem Stagen) prüft: `fullchain` und `chain` parsen als PEM-Zertifikate, der öffentliche Schlüssel des Leafs passt zum eigenen Schlüssel, das Leaf verifiziert gegen `chain`. Scheitert eine Prüfung, gibt es einen Fehler, und die alte Identität bleibt unverändert. Test: je Fehlerform (kein PEM, fremder Schlüssel, Leaf nicht von `chain` signiert) ein Fehler, und die gespeicherte Identität ist bytegleich.
 Beweis: Audit 2026-12-09 AGT-01, main@970875b74 apps/agent/internal/enroll/enroll.go:124 (nur „nicht leer“ geprüft)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/

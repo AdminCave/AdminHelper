@@ -148,6 +148,9 @@ var createTemp = os.CreateTemp
 // itself, because a second lock in the same process would wait for the caller's.
 func Store(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) error {
 	// 0700 on Linux, a protected ACL on Windows, after the data root above it.
+	if err := checkIssued(key, resp); err != nil {
+		return err
+	}
 	if err := config.EnsureDataDir(dir); err != nil {
 		return fmt.Errorf("Identity-Verzeichnis anlegen: %w", err)
 	}
@@ -160,6 +163,68 @@ func Store(dir string, key *ecdsa.PrivateKey, resp *IssueResponse) error {
 	}
 	refreshRepoCA([]byte(resp.Chain))
 	return nil
+}
+
+// checkIssued refuses an issuer answer that would leave the agent without a working
+// identity once Store has replaced the old one (R-1960): fullchain and chain must be PEM
+// certificates, the leaf must carry key's public key and verify against chain.
+func checkIssued(key *ecdsa.PrivateKey, resp *IssueResponse) error {
+	fullchain, err := parseCerts(resp.Fullchain)
+	if err != nil {
+		return fmt.Errorf("issuer answer: fullchain: %w", err)
+	}
+	chain, err := parseCerts(resp.Chain)
+	if err != nil {
+		return fmt.Errorf("issuer answer: chain: %w", err)
+	}
+	leaf := fullchain[0]
+	if !key.PublicKey.Equal(leaf.PublicKey) {
+		return fmt.Errorf("issuer answer: the certificate is not for this agent's key")
+	}
+	opts := x509.VerifyOptions{
+		Roots:         x509.NewCertPool(),
+		Intermediates: x509.NewCertPool(),
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+		// The leaf's own start: the issuer clamps the leaf into the intermediate's validity,
+		// and the agent's clock may lag the issuer's. Expiry is renew's business, not this check's.
+		CurrentTime: leaf.NotBefore,
+	}
+	for _, c := range chain {
+		opts.Roots.AddCert(c)
+	}
+	for _, c := range fullchain[1:] {
+		opts.Intermediates.AddCert(c)
+	}
+	if _, err := leaf.Verify(opts); err != nil {
+		return fmt.Errorf("issuer answer: the certificate does not verify against the chain: %w", err)
+	}
+	return nil
+}
+
+// parseCerts decodes every CERTIFICATE block of a PEM bundle; anything else in it, or no
+// certificate at all, is an error.
+func parseCerts(bundle string) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
+	rest := []byte(bundle)
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		if block.Type != "CERTIFICATE" {
+			return nil, fmt.Errorf("unexpected PEM block %q", block.Type)
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			return nil, err
+		}
+		certs = append(certs, c)
+	}
+	if len(certs) == 0 {
+		return nil, fmt.Errorf("no PEM certificate")
+	}
+	return certs, nil
 }
 
 // RepoCACopy is the public copy of ca.crt that apt pins the AdminHelper repo to:

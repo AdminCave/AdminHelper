@@ -600,3 +600,60 @@ func TestStaleTempsMatchWhatWriteTempNames(t *testing.T) {
 		t.Errorf("left %d file(s) of writeTemp", len(entries))
 	}
 }
+
+// A 200 answer of the issuer that is no usable identity must leave the stored one as it
+// was: Store replacing it would lock the agent out until it is re-provisioned (R-1960).
+func TestStoreRefusesAnIssuerAnswerThatIsNoUsableIdentity(t *testing.T) {
+	key, _ := GenerateKey()
+	good := issuedFor(t, key)
+	otherKey, _ := GenerateKey()
+	cases := []struct {
+		name string
+		resp func() *IssueResponse
+	}{
+		{"fullchain is no PEM", func() *IssueResponse { r := *good; r.Fullchain = "leaf"; return &r }},
+		{"chain is no PEM", func() *IssueResponse { r := *good; r.Chain = "ca"; return &r }},
+		{"chain carries a key block", func() *IssueResponse {
+			r := *good
+			keyPEM, _ := encodeKeyPEM(key)
+			r.Chain = good.Chain + string(keyPEM)
+			return &r
+		}},
+		{"leaf for another key", func() *IssueResponse { return issuedFor(t, otherKey) }},
+		{"leaf not signed by chain", func() *IssueResponse {
+			r := *good
+			r.Chain = issuedFor(t, key).Chain // a second, unrelated PKI
+			return &r
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "identity")
+			oldKey, _ := GenerateKey()
+			if err := Store(dir, oldKey, issuedFor(t, oldKey)); err != nil {
+				t.Fatalf("Store old identity: %v", err)
+			}
+			before := map[string][]byte{}
+			for _, p := range []string{KeyPath(dir), CertPath(dir), CAPath(dir)} {
+				before[p], _ = os.ReadFile(p)
+			}
+			if err := Store(dir, key, tc.resp()); err == nil {
+				t.Fatal("Store accepted an answer that is no usable identity")
+			}
+			for p, want := range before {
+				if got, _ := os.ReadFile(p); !bytes.Equal(got, want) {
+					t.Fatalf("%s changed although Store refused", filepath.Base(p))
+				}
+			}
+			entries, _ := os.ReadDir(dir)
+			if len(entries) != 3 {
+				t.Fatalf("Store left %d files behind, want the 3 of the old identity", len(entries))
+			}
+			wantLoadable(t, dir)
+		})
+	}
+	// The same check passes the issuer's real answer, so the refusals above are its doing.
+	if err := Store(filepath.Join(t.TempDir(), "identity"), key, good); err != nil {
+		t.Fatalf("Store refused the real answer: %v", err)
+	}
+}
