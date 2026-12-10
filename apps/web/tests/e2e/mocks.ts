@@ -493,10 +493,10 @@ export async function mockApi(page: Page): Promise<void> {
     return route.fallback();
   });
 
-  // Audit trail (read-only); supports the `action` substring filter.
+  // Audit trail (read-only); `action` is an exact match, like the server (audit/router.py).
   await page.route(api('audit'), async (route) => {
     const action = new URL(route.request().url()).searchParams.get('action');
-    const rows = action ? db.audit.filter((e) => String(e.action).includes(action)) : db.audit;
+    const rows = action ? db.audit.filter((e) => e.action === action) : db.audit;
     return route.fulfill(json({ body: rows }));
   });
   await page.route(api('frp/status*'), async (route) =>

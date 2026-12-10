@@ -10,8 +10,10 @@ Heavy: none — nur Web-Testcode, hermetisch (Playwright-Mock-Specs lokal, kein 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2255, R-2316 — Mock-Specs: exakter Aktionsfilter, Nav-Zählung, PUT-Body, Logout-POST, echter Klick  [ ]
+### T1 — R-2255, R-2316 — Mock-Specs: exakter Aktionsfilter, Nav-Zählung, PUT-Body, Logout-POST, echter Klick  [x]
 Komponente: web · Dateien: apps/web/tests/e2e/mocks.ts, apps/web/tests/e2e/crud.spec.ts, apps/web/tests/e2e/authz.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @483ab2165 2026-12-10T09:28:46+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-01 · Dedup-Key: bug:web:mocks.ts:testaudit-2026-12-09-tpw-01; TPW-11 · Dedup-Key: ref:web:authz.spec.ts:testaudit-2026-12-09-tpw-11
 Änderung: Der Mock filtert `action` auf Gleichheit wie der Server, der Spec tippt `server.created`. Die Nicht-Admin-Zählung steht nach dem Seitentitel, der FRP-Spec prüft den PUT-Body (leeres Token wird nicht gesendet), der Logout-Spec erwartet den `POST /api/auth/logout`, das FRP-Formular wird per Klick auf den Knopf abgeschickt. Gegenprobe: Mock zurück auf `includes` bzw. Nav-Filter entfernt ⇒ der Spec ist rot. Playwright-Lauf lokal im Commit-Body.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/mocks.contract.test.ts

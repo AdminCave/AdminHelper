@@ -15,10 +15,12 @@ async function gotoAuthenticated(page: Page, hash: string): Promise<void> {
   await page.waitForSelector('.page-title', { state: 'visible' });
 }
 
-// The FRP config modal is tall; its save button can sit below the fold. Submit
-// the form directly — exactly what the button's onclick does (requestSubmit).
+// The FRP config modal is tall; its save button can sit below the fold. Scroll it
+// into view and click it, so a hidden or disabled button fails the spec.
 async function submitFrpForm(modal: Locator): Promise<void> {
-  await modal.locator('#frp-config-form').evaluate((f) => (f as HTMLFormElement).requestSubmit());
+  const save = modal.getByRole('button', { name: 'Speichern' });
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
 }
 
 test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
@@ -146,8 +148,6 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await modal.locator('#fcName').fill('e2e-frps');
     await modal.locator('#fcServerAddr').fill('frps.e2e.net');
     await modal.locator('#fcAuthToken').fill('secret-123');
-    // The save button sits below the fold of this tall modal; submit the form
-    // directly (what the button does anyway via requestSubmit).
     await submitFrpForm(modal);
     await expect(modal).toBeHidden();
     await expect(page.getByText('e2e-frps')).toBeVisible();
@@ -157,7 +157,9 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await page.getByRole('button', { name: 'Konfiguration bearbeiten' }).click();
     const editModal = page.getByRole('dialog');
     await editModal.locator('#fcName').fill('e2e-frps-renamed');
+    const put = page.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/api/frp/'));
     await submitFrpForm(editModal);
+    expect((await put).postDataJSON()).not.toHaveProperty('auth_token');
     await expect(editModal).toBeHidden();
     await expect(page.getByText('e2e-frps-renamed')).toBeVisible();
   });
@@ -167,7 +169,7 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await gotoAuthenticated(page, '#/audit');
 
     await expect(page.locator('tbody tr')).toHaveCount(2);
-    await page.getByPlaceholder('Aktion (z. B. connection.created)').fill('server');
+    await page.getByPlaceholder('Aktion (z. B. connection.created)').fill('server.created');
     await page.getByRole('button', { name: 'Filtern' }).click();
     await expect(page.locator('tbody tr')).toHaveCount(1);
     await expect(page.getByText('server.created')).toBeVisible();
@@ -178,7 +180,11 @@ test.describe('Weitere User-Journeys', () => {
   test('Logout fuehrt zurueck zum Login', async ({ page }) => {
     await mockApi(page);
     await gotoAuthenticated(page, '#/users');
+    const logout = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/auth/logout'),
+    );
     await page.getByRole('button', { name: /Abmelden|Sign out/ }).click();
+    await logout;
     await expect(page.locator('.login-card')).toBeVisible();
   });
 });
