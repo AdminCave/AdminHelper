@@ -37,8 +37,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-14 · Dedup-Key: ref:desktop-ui:sessiontabs
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/terminal/SessionTabs.test.ts src/lib/i18n
 Doku: keine (kein Dokuabschnitt zu Tastenkürzeln; Eintrag in T10)
 
-### T4 — R-2201 — Busy-Sperre für „Token erzeugen“ und je Check-Lauf  [ ]
+### T4 — R-2201 — Busy-Sperre für „Token erzeugen“ und je Check-Lauf  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.svelte, apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.test.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e9e8fd6fd 2026-12-10T11:29:19+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T4.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-15 · Dedup-Key: ref:desktop-ui:provisioningdialog.svelte:audit-2026-12-09-uic-15
 Änderung: `createToken` trägt ein `minting`-Flag (zweiter Aufruf kehrt zurück, Knopf `loading`); `running` im Monitoring-Tab wird eine Menge von Check-IDs, das `finally` löscht nur die eigene. Tests: zwei Klicks vor der Antwort ergeben einen API-Aufruf; zwei parallele Check-Läufe zeigen beide „läuft“, und der erste Abschluss lässt den zweiten laufen. Gegenprobe je Test.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/provisioning/ProvisioningDialog.test.ts src/components/infra/tabs/MonitoringTab.test.ts
