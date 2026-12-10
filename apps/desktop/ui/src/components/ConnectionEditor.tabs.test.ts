@@ -113,6 +113,16 @@ describe('ConnectionEditor tabs', () => {
     expect(c.textContent).toContain('Key path');
   });
 
+  it('links every tab to the tabpanel it controls (R-2205)', async () => {
+    const c = await open({ ...emptyConnection('ssh'), name: 'web01', host: 'web01.lan' });
+    for (const id of tabIds(c)) {
+      await selectTab(c, id);
+      const tab = c.querySelector<HTMLElement>(`[role="tab"][data-tab="${id}"]`)!;
+      const panel = c.ownerDocument.getElementById(tab.getAttribute('aria-controls') ?? '');
+      expect(panel?.getAttribute('role'), id).toBe('tabpanel');
+    }
+  });
+
   it('puts the domain on General and certificate trust on Sign-in for RDP', async () => {
     const c = await open({ ...emptyConnection('rdp'), name: 'dc01', host: 'dc01.lan' });
     expect(tabIds(c)).toEqual(['general', 'auth', 'display']);

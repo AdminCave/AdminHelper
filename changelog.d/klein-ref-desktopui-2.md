@@ -7,8 +7,8 @@
 - **Desktop: Sitzungs-Tab abloesen per Tastatur:** Shift+D loest den aktiven Sitzungs-Tab ab.
 - **Desktop: Doppelklick-Schutz:** "Token erzeugen" und der manuelle Lauf im Monitoring-Tab sind gesperrt, solange ihre
   Anfrage laeuft; ein Doppelklick erzeugt keinen zweiten Token mehr.
-- **Desktop: Bedienung und Barrierefreiheit:** Die Sprachauswahl hat einen zugaenglichen Namen, Tabs verweisen auf ihre
-  Panels, und Menues bleiben im Fenster.
+- **Desktop: Bedienung und Barrierefreiheit:** Die Sprachauswahl hat einen zugaenglichen Namen, die Tabs des Verbindungs-Editors
+  verweisen auf ihr Panel, und Menues bleiben im Fenster.
 - **Desktop: Ports und Sync-Intervall:** Ports ausserhalb von 1 bis 65535 und ein Intervall ausserhalb von 1 bis 1440
   Minuten werden am Feld abgewiesen, nicht erst als Fehler von der Rust-Seite.
 - **Desktop: einzelner Messpunkt im Diagramm:** Ein Messpunkt zwischen zwei Luecken wird als kurzer Strich gezeichnet.

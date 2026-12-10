@@ -100,6 +100,14 @@ Verify: python3 scripts/release/changelog-assemble.py --check
 Doku: changelog.d/klein-ref-desktopui-2.md
 Task-Review: am Ende
 
+### T11 — R-2205/R-2200 — Funde der Abschlussprüfung: Tab-Panels im Editor verdrahten, Doku zu Umschalt+D  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ConnectionEditor.tabs.test.ts, changelog.d/klein-ref-desktopui-2.md, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @7873f6df8 2026-12-10T13:02:53+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T11.verdict.json)
+Änderung: Der Verbindungs-Editor setzt `panels` an `Tabs` und gibt seinem Panel die id (Test: jedes `aria-controls` löst auf ein `tabpanel` auf); Changelog nennt nur den Editor; Umschalt+D in der Entwicklerdoku DE+EN. Die übrigen `Tabs`-Aufrufer (ServerDetail, Monitoring, Benachrichtigungen, Provisioning) bleiben ohne `panels`.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ConnectionEditor.tabs.test.ts
+Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/klein-ref-desktopui-2.md
+
 ## Entscheidungen
 - 2026-12-10 (Session): R-2203, R-2206, R-2208, R-2210, R-2211, R-2212 fahren nicht mit, Gründe in der Spec („Zurückgestellt“).
 - 2026-12-10 (Session): R-2202 ohne `package.json`-Version, R-2199 ohne Mindestfenstergröße, R-2204 ohne `--sp-5`; die drei Fragen stehen in der Spec.
