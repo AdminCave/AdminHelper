@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-notify-7 — Benachrichtigungen: Eingabegrenzen, Regelauswahl, Ziel-URLs verschlüsselt — Task-Ledger
-Status: erledigt · Branch: feature/kern-notify-7 · Review: pro Task
+Status: aktiv · Branch: feature/kern-notify-7 · Review: pro Task
 Spec: docs/features/kern-notify-7.md (Roadmap R-1946, R-1950, R-1995)
 Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,9 +74,16 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/installation.html, docs/en/admin/installation.html, docs/en/admin/operations.html
 Task-Review: am Ende
 
+### T7 — oasdiff: Grenzen an PUT /api/users/me/notification-prefs als angenommene Einschränkung (R-1946, R-1950)  [ ]
+Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html, tasks/kern-notify-7.md
+Änderung: Die sieben ERR-Funde der neuen Eingabegrenzen (`email` 254, `telegram_chat_id` 33 plus Muster, `subscriptions` 50, Kategorien je Abo 32 mit 1–64 Zeichen) bekommen je eine Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und cicd.html DE+EN ziehen nach. Harness-Pfad auf Kevins Wort.
+Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
+Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
+
 ## Entscheidungen
 - T1: `telegram_chat_id` nimmt neben der numerischen ID auch `@kanalname` (5–32 Zeichen), wie die Telegram-API; `""` leert wie null.
 - T1: Die Testnachricht des Admin-Panels nimmt dieselbe Chat-Form (`_TELEGRAM_CHAT`). Der lokale Teil des E-Mail-Musters schließt Zeichen aus, die eine Adressliste im Header teilen oder quoten (Prüfer-Fund am selben Muster). Ein gespeicherter Altwert der Chat-ID, der die Form nicht hat, verlangt beim nächsten Speichern eine Korrektur (422).
 - Kevin 2026-12-10: R-1995 so bauen: ntfy-/Webhook-URLs und Outbox-Adressen mit secretbox versiegeln, die Alembic-Migration versiegelt den Bestand (Downgrade entsiegelt), nach einem SECRET_KEY-Wechsel gelten die Ziele als nicht gesetzt und Outbox-Einträge werden verworfen; die SECRET_KEY-Doku nennt die Folge.
 - T3: Ein verworfener Outbox-Eintrag bleibt als `failed` mit `last_error` = `LOST_TARGET` stehen (wie ein endgültig gescheiterter, die Bereinigung räumt ihn), der Digest verwirft solche Einträge vor dem Versand und schickt den Rest. Das Downgrade unter fremdem `SECRET_KEY` setzt URLs auf NULL und löscht Outbox-Zeilen, deren Adresse sich nicht öffnet (die Spalte ist NOT NULL). Auch Telegram-Chat-IDs und E-Mail-Adressen der Outbox werden versiegelt: eine Spalte, eine Regel.
 - T5: Zweck der Versiegelung bleibt der Spaltenname wie bei `notify_channel_config` im selben Modul (security-Nit, main nutzt für FRP `table.column`): eine Konvention je Modul, kein Umbau bestehender Werte.
+- Kevin 2026-12-10: Die sieben oasdiff-Brüche der Grenzen an `PUT /api/users/me/notification-prefs` (R-1946, R-1950) einzeln in oasdiff-err-ignore.txt annehmen (Harness-Pfad, T7); die Session reiht #783 danach selbst ein.
