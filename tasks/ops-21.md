@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-21 — Betriebsskripte härten — Task-Ledger
-Status: aktiv · Branch: feature/ops-21 · Review: pro Task
+Status: bereit · Branch: feature/ops-21 · Review: pro Task
 Spec: docs/features/ops-21.md (Roadmap R-1979, R-1980, R-1981, R-2102, R-2104)
 Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -48,11 +48,13 @@ Skript mit Hinweis auf das Server-Update ab, statt auf Trust-on-first-use zu fal
 Verify: bash scripts/dev/verify.sh scripts --strict -- agent_install_test
 Doku: → T5
 
-### T5 — Doku und Changelog  [ ]
+### T5 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/installation.html, docs/en/admin/installation.html, changelog.d/ops-21.md, tasks/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @e074c0832 2026-12-10T05:51:04+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: agent-deployment (DE+EN): zu alter Agent mit `--ca-fp` bricht ab; installation (DE+EN): ohne `--ref` nur
 ein Release-Tag; Changelog-Fragment (umlautfrei, Security neutral).
-Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die genannten Dateien
 Task-Review: am Ende
 Abhängt von: T1, T4
