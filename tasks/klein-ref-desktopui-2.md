@@ -73,8 +73,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-22 · Dedup-Key: ref:desktop-ui:serverconne
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/portInterval.test.ts src/components/infra/ServerConnectionModal.test.ts src/components/infra/TunnelModal.test.ts src/components/settings src/lib/models/settings.test.ts src/components/SettingsModal.workspace.test.ts
 Doku: keine (Eintrag in T10)
 
-### T8 — R-2209 — Einzelner Messpunkt im TimeChart sichtbar  [ ]
+### T8 — R-2209 — Einzelner Messpunkt im TimeChart sichtbar  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/charts/TimeChart.svelte, apps/desktop/ui/src/components/charts/TimeChart.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e22124e47 2026-12-10T12:12:49+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T8.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-17 · Dedup-Key: ref:desktop-ui:timechart.svelte:audit-2026-12-09-uim-17
 Änderung: Ein Segment der Länge 1 erzeugt einen sichtbaren Pfadteil (`M x y h0.01` oder ein Punkt); Test: ein Wert zwischen zwei Lücken liefert einen Pfad mit Linienbefehl. Gegenprobe: Zweig entfernen.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/charts/TimeChart.test.ts
