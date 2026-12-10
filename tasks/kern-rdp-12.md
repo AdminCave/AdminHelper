@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-rdp-12 — Eingebettetes RDP: Tunnelweg, Desktopgröße, Bild-WebSocket — Task-Ledger
-Status: bereit · Branch: feature/kern-rdp-12 · Review: pro Task
+Status: erledigt · Branch: feature/kern-rdp-12 · Review: pro Task
 Spec: docs/features/kern-rdp-12.md (Roadmap R-2053, R-2054, R-2055)
 Heavy: linux-full — Desktop-Journey rdp-embedded.live.js im Sammellauf (Ursprung des Webviews auf Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
