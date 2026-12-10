@@ -28,8 +28,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-13 · Dedup-Key: ref:desktop-ui:sshterminal
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/terminal/SshTerminal.test.ts src/components/terminal/RdpSession.test.ts
 Doku: keine (reine Stilkorrektur; Eintrag in T10)
 
-### T3 — R-2200 — Ablösen eines Sitzungs-Tabs per Tastatur  [ ]
+### T3 — R-2200 — Ablösen eines Sitzungs-Tabs per Tastatur  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/SessionTabs.svelte, apps/desktop/ui/src/components/terminal/SessionTabs.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2eee887c5 2026-12-10T11:17:04+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T3.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-14 · Dedup-Key: ref:desktop-ui:sessiontabs.svelte:audit-2026-12-09-uic-14
 Änderung: `Umschalt+D` im `onkeydown` des Tabs löst die Sitzung ab (nur wenn `canDetach`), der Hinweis steht im `title` von „Ablösen“ und „Schließen“ (Entf). Test: Kürzel ruft `onDetach`, ohne Umschalt nicht, bei nicht ablösbarer Sitzung nicht. Gegenprobe: Zweig entfernen. Neue Schlüssel in DE und EN.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/terminal/SessionTabs.test.ts src/lib/i18n
