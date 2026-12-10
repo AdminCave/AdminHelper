@@ -65,5 +65,13 @@ Beweis: Testcode-Audit 2026-12-09 TPW-25 · Dedup-Key: ref:web:routeguard.test.t
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/i18n/i18n.test.ts src/pages/Notifications.test.ts src/mount.smoke.test.ts
 Doku: keine (nur Tests)
 
+### T7 — R-2315, R-2400 — Fristen der Wartestellen in Hooks- und Notifications-Test (Abschlussprüfung)  [x]
+Komponente: web · Dateien: apps/web/src/pages/Hooks.test.ts, apps/web/src/pages/Notifications.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @9acb56ab9 2026-12-10T09:58:55+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T7.verdict.json)
+Änderung: Die `vi.waitFor`-Aufrufe in `Hooks.test.ts` und der neue im Logo-Test von `Notifications.test.ts` tragen `{ timeout: 30_000 }` (vitests 1-s-Standard gilt sonst, `asyncUtilTimeout` greift dort nicht). Die übrigen `vi.waitFor` im Web-Baum werden als Roadmap-Zeile geführt.
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Hooks.test.ts src/pages/Notifications.test.ts
+Doku: keine (nur Tests)
+
 ## Entscheidungen
 - Offen für Kevin (kein Hindernis für den Bau): R-2255 Teilstring oder exakter Aktionsname; der Zug gleicht an das heutige Serververhalten an.

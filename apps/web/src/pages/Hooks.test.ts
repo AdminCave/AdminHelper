@@ -118,14 +118,16 @@ describe('Hooks page', () => {
     const sw = within(row(container, 'hook-a')).getByRole('switch');
     sw.focus();
     await fireEvent.click(sw);
-    await vi.waitFor(() => expect(toggleCalls()).toBe(1));
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1), { timeout: 30_000 });
     // The switch flips itself on click, so its own state proves nothing: the store holds the
     // server's answer.
-    await vi.waitFor(() => expect(get(hooks)[0].enabled).toBe(true));
-    await vi.waitFor(() =>
-      expect(
-        within(row(container, 'hook-a')).getByRole('switch').getAttribute('aria-checked'),
-      ).toBe('true'),
+    await vi.waitFor(() => expect(get(hooks)[0].enabled).toBe(true), { timeout: 30_000 });
+    await vi.waitFor(
+      () =>
+        expect(
+          within(row(container, 'hook-a')).getByRole('switch').getAttribute('aria-checked'),
+        ).toBe('true'),
+      { timeout: 30_000 },
     );
     // The same element keeps the keyboard focus after the server's answer.
     // Let the toggle answer reach the store before checking the element.
@@ -143,7 +145,7 @@ describe('Hooks page', () => {
     await findByText('hook-a');
 
     await fireEvent.click(within(row(container, 'hook-a')).getByRole('switch'));
-    await vi.waitFor(() => expect(toggleCalls()).toBe(1));
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1), { timeout: 30_000 });
     await fetchMock.mock.results.at(-1)!.value;
     await tick();
     await tick();
@@ -157,7 +159,7 @@ describe('Hooks page', () => {
 
     confirmMock.mockImplementationOnce(() => Promise.resolve(false));
     await fireEvent.click(view.getByRole('button', { name: 'Token rotieren' }));
-    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
     await tick();
     expect(callsTo('/rotate', 'POST')).toBe(0);
     expect(view.queryByRole('dialog')).toBeNull();
@@ -170,7 +172,7 @@ describe('Hooks page', () => {
 
     confirmMock.mockImplementationOnce(() => Promise.resolve(false));
     await fireEvent.click(view.getByRole('button', { name: 'Löschen' }));
-    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
     await tick();
     expect(callsTo('/api/hooks/a', 'DELETE')).toBe(0);
     expect(view.getByText('hook-a')).toBeTruthy();
@@ -183,11 +185,13 @@ describe('Hooks page', () => {
     await findByText('hook-a');
 
     await fireEvent.click(within(row(container, 'hook-a')).getByRole('switch'));
-    await vi.waitFor(() => expect(toggleCalls()).toBe(1));
-    await vi.waitFor(() =>
-      expect(
-        within(row(container, 'hook-a')).getByRole('switch').getAttribute('aria-checked'),
-      ).toBe('true'),
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1), { timeout: 30_000 });
+    await vi.waitFor(
+      () =>
+        expect(
+          within(row(container, 'hook-a')).getByRole('switch').getAttribute('aria-checked'),
+        ).toBe('true'),
+      { timeout: 30_000 },
     );
   });
 
@@ -228,12 +232,15 @@ describe('Hooks page', () => {
     });
     await fireEvent.submit(form.querySelector('#hook-form') as HTMLFormElement);
     const { hostname } = window.location;
-    await vi.waitFor(() => {
-      const code = [...document.body.querySelectorAll('code')].find((c) =>
-        c.textContent?.includes('curl'),
-      );
-      expect(code?.textContent).toContain(`https://${hostname}:9444/api/hooks/trigger`);
-    });
+    await vi.waitFor(
+      () => {
+        const code = [...document.body.querySelectorAll('code')].find((c) =>
+          c.textContent?.includes('curl'),
+        );
+        expect(code?.textContent).toContain(`https://${hostname}:9444/api/hooks/trigger`);
+      },
+      { timeout: 30_000 },
+    );
     expect(document.body.textContent).toContain('tok-new');
   });
 });

@@ -373,8 +373,9 @@ describe('Notifications page, mail design', () => {
     await fireEvent.change(input, { target: { files: [big] } });
     // The refusal is shown as a toast: wait for it, so "nothing was sent" is checked after the
     // handler ran and not before it started.
-    await vi.waitFor(() =>
-      expect(get(toasts).map((t) => t.message)).toContain('Das Logo ist größer als 200 KB.'),
+    await vi.waitFor(
+      () => expect(get(toasts).map((t) => t.message)).toContain('Das Logo ist größer als 200 KB.'),
+      { timeout: 30_000 },
     );
     expect(fetchMock.mock.calls.some(([i]) => String(i).endsWith('/template/logo'))).toBe(false);
   });
