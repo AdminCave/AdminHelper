@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-01/02/03 · Dedup-Key: bug:server:test_rou
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_route_auth_gate.py tests/test_admin_routes_role.py tests/test_ip_filter_app.py
 Doku: keine (nur Tests)
 
-### T2 — R-2245 — Schutz des letzten Admins: Selbstlösch-Guard und Demotions-Sperre  [ ]
+### T2 — R-2245 — Schutz des letzten Admins: Selbstlösch-Guard und Demotions-Sperre  [x]
 Komponente: server · Dateien: apps/server/tests/test_users_last_admin.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @463fbd7cb 2026-12-10T04:32:43+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TSA-05 · Dedup-Key: bug:server:test_users_last_admin.py:testaudit-2026-12-09-tsa-05
 Änderung: Selbstlöschen wird mit 400 abgelehnt (ein und zwei Admins), einen anderen Admin zu löschen geht; ein Wettlauf-Test hält die andere Admin-Zeile in einer zweiten Sitzung: die Herabstufung wartet und antwortet danach 400. Gegenprobe: ohne `with_for_update` wartet sie nicht, der Test wird rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py
