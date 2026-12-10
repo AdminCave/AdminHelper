@@ -28,8 +28,9 @@ Beweis: Testcode-Audit 2026-12-09 TPW-19
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_pki.py
 Doku: keine (nur Tests)
 
-### T3 — R-2319 — conftest hermetisch  [ ]
+### T3 — R-2319 — conftest hermetisch  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/conftest.py, apps/ca-issuer/tests/test_conftest_env.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @f1baab91a 2026-12-10T05:41:35+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-17
 Änderung: Die Liste der gelesenen Variablen wird vor jedem Lauf geleert; ein Test vergleicht sie mit `app/*.py` und fährt einen Subprozess mit vergifteter Umgebung. Neue Datei mit SPDX-Header. Gegenprobe: Variable aus der Liste, Löschschleife, DATABASE_URL-Pop, Zusatzname: rot.

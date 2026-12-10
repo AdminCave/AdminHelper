@@ -30,6 +30,29 @@ os.environ["CA_DATA_DIR"] = _ca_data_dir
 os.environ["CA_ROOT_PASSPHRASE"] = "test-passphrase-not-for-production"
 atexit.register(lambda: shutil.rmtree(_ca_data_dir, ignore_errors=True))
 
+# Every other variable the app reads (test_conftest_env.py holds this list against
+# app/): a value left over from the box, say a gateway cert dir or a passphrase file
+# that wins over CA_ROOT_PASSPHRASE, would steer a test off its tmp dir. DATABASE_URL is
+# cleared after _postgres_url has read it, below.
+_AMBIENT_VARS = (
+    "CA_ROOT_PASSPHRASE_FILE",
+    "CA_NEXT_ROOT_PASSPHRASE",
+    "CA_NEXT_ROOT_PASSPHRASE_FILE",
+    "CA_GATEWAY_CERT_DIR",
+    "CA_FRPS_CERT_DIR",
+    "CA_FRPS_SERVER_ADDR",
+    "CA_FRPS_EXTRA_SANS",
+    "CA_TRUST_DIR",
+    "CA_ENABLE_DOCS",
+    "DOMAIN",
+    "EXTRA_SANS",
+    "LOG_LEVEL",
+    "DATABASE_URL",
+)
+for _name in _AMBIENT_VARS:
+    if _name != "DATABASE_URL":
+        os.environ.pop(_name, None)
+
 
 def _postgres_url() -> str | None:
     """The first of DATABASE_URL and AH_TEST_DB that points at a Postgres."""
@@ -46,6 +69,7 @@ def _postgres_url() -> str | None:
 # Read once at import: many tests point DATABASE_URL at an unreachable host or clear it
 # with monkeypatch, and a fixture set up after that must not take their value.
 _POSTGRES_URL = _postgres_url()
+os.environ.pop("DATABASE_URL", None)
 # Tests run without a DATABASE_URL — opt into the in-memory token store (4.17).
 os.environ.setdefault("CA_ALLOW_MEMORY_STORE", "1")
 
