@@ -752,11 +752,13 @@ nx=$(grep -c '^xzf .*adminhelper-' "$TARLOG")
 
 # ── 12c. paths owned by another account are named with the fix (R-1979) ──────
 # Installs before R-1979 left them to the UID of the release runner. A stat stub reports
-# scripts/ and scripts/update.sh as UID 1001; a test user cannot chown for real.
+# scripts/ and scripts/update.sh as another UID; a test user cannot chown for real. Derived
+# from our own UID: a fixed 1001 is the UID of the GitHub runner itself.
+FOREIGN_UID=$(( $(id -u) + 1 ))
 STATBIN="$WORK/statbin"; mkdir -p "$STATBIN"
 cat > "$STATBIN/stat" <<EOF
 #!/usr/bin/env bash
-$(command -v stat) "\$@" | sed -E 's#^[0-9]+ (scripts|scripts/update\.sh)\$#1001 \\1#'
+$(command -v stat) "\$@" | sed -E 's#^[0-9]+ (scripts|scripts/update\.sh)\$#$FOREIGN_UID \\1#'
 EOF
 chmod +x "$STATBIN/stat"
 INST="$WORK/inst12c"; make_install 0.33.0 "$SRC_OLD" "$INST"
