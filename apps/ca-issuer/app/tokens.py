@@ -79,6 +79,12 @@ class RenewalRefused(Exception):
     """The register does not admit the certificate presented for renewal."""
 
 
+# Renewals one device line may take in RENEWAL_WINDOW: far above the regular cadence,
+# and a client that retries after a lost response still gets through.
+RENEWALS_PER_LINE = 10
+RENEWAL_WINDOW = datetime.timedelta(hours=24)
+
+
 def _now_naive() -> datetime.datetime:
     return datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 
@@ -138,6 +144,7 @@ class TokenStore(Protocol):
     ) -> dict[str, str]:
         """Renew a verified certificate onto its own line. Raises RenewalRefused when
         its identity was revoked at or after its notBefore, when its line is revoked,
+        when the line took RENEWALS_PER_LINE renewals in RENEWAL_WINDOW already,
         or when it is not recorded and not taken over (see ``legacy_admitted``; a
         taken-over certificate opens a ``legacy`` line of ``legacy_kind``)."""
         ...
@@ -181,6 +188,7 @@ class InMemoryTokenStore:
         self._deprovisioned: dict[tuple[str, str], datetime.datetime] = {}
         self._lines: dict[str, _Line] = {}
         self._certs: dict[str, str] = {}  # fingerprint -> line id
+        self._renewed: dict[str, list[datetime.datetime]] = {}  # line id -> renewal times
         # When the register "was installed": a fresh store has recorded nothing before.
         self.installed_at = installed_at or _now_naive()
 
@@ -275,11 +283,13 @@ class InMemoryTokenStore:
                 scope,
             ):
                 raise RenewalRefused("the device line is revoked")
+            self._check_quota(line_id)
         leaf, response = sign(line.kind)
         with self._lock:
             # Once more after signing: a deprovisioning that came in meanwhile wins.
             if not self._active(subject_id, scope, current.not_before):
                 raise RenewalRefused("identity is deprovisioned")
+            self._check_quota(line_id)
             if taken_over is not None:
                 # The take-over is recorded only with its successor, as the DbTokenStore
                 # does in one transaction; of two at once, the later one is refused.
@@ -288,7 +298,15 @@ class InMemoryTokenStore:
                 self._lines[line_id] = taken_over
                 self._certs[current.fingerprint] = line_id
             self._certs[CertRecord.of(leaf).fingerprint] = line_id
+            self._renewed.setdefault(line_id, []).append(_now_naive())
         return response
+
+    def _check_quota(self, line_id: str) -> None:
+        since = _now_naive() - RENEWAL_WINDOW
+        recent = [t for t in self._renewed.get(line_id, []) if t > since]
+        self._renewed[line_id] = recent
+        if len(recent) >= RENEWALS_PER_LINE:
+            raise RenewalRefused("too many renewals of this device line, retry later")
 
     def _active(self, subject_id: str, scope: str, not_before: datetime.datetime | None) -> bool:
         revoked_at = self._deprovisioned.get((subject_id, scope))

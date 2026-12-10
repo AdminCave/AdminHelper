@@ -416,3 +416,33 @@ def test_an_enrollment_waits_for_a_revocation_and_enrolls_nothing(pg_engine):
         revocation.close()
         ex.shutdown(wait=True)
     assert signed == [], "nothing was signed"
+
+
+def test_a_line_takes_a_limited_number_of_renewals_a_day(engine, monkeypatch):
+    # R-2018: each renewal records a certificate on the line; past the quota in the
+    # window the line renews nothing more, another line is unaffected, and once the
+    # window has passed the line renews again.
+    from app import tokens
+
+    store = db.DbTokenStore(engine)
+    _mint(engine, "quota-a", "agent-21", "tunnel")
+    _mint(engine, "quota-b", "agent-22", "tunnel")
+    current = _self_signed("agent-21", "tunnel")
+    other = _self_signed("agent-22", "tunnel")
+    store.enroll("quota-a", lambda grant: (current, {}))
+    store.enroll("quota-b", lambda grant: (other, {}))
+
+    def renew(cert, cn):
+        successor = _self_signed(cn, "tunnel")
+        store.renew(CertRecord.of(cert), cn, "tunnel", "agent", lambda _kind: (successor, {}))
+        return successor
+
+    for _ in range(tokens.RENEWALS_PER_LINE):
+        current = renew(current, "agent-21")
+    with pytest.raises(RenewalRefused, match="too many renewals"):
+        renew(current, "agent-21")
+    renew(other, "agent-22")
+
+    later = db._now_naive() + tokens.RENEWAL_WINDOW + datetime.timedelta(minutes=1)
+    monkeypatch.setattr(db, "_now_naive", lambda: later)
+    renew(current, "agent-21")

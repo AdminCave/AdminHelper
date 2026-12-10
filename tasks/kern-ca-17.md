@@ -18,8 +18,10 @@ Review: approve (.ah-out/review/kern-ca-17/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_pki.py tests/test_enroll_renew.py
 Doku: → T4
 
-### T2 — Erneuerungen je Gerätelinie begrenzen  [ ]
+### T2 — Erneuerungen je Gerätelinie begrenzen  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/app/db.py, apps/ca-issuer/app/tokens.py, apps/ca-issuer/tests/test_db_token_store.py, apps/ca-issuer/tests/test_enroll_renew.py, tasks/kern-ca-17.md
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @634be2ed4 2026-12-10T06:15:41+01:00
+Review: approve (.ah-out/review/kern-ca-17/T2.verdict.json)
 Änderung: R-2018: `DbTokenStore.renew` zählt unter der Zeilensperre die Zertifikate der Linie mit `created_at` in den
 letzten 24 h; ab `RENEWALS_PER_LINE_PER_DAY` (10) `RenewalRefused`. `InMemoryTokenStore.renew` gleich. Tests für
 beide Stores (Grenze erreicht, ältere Zeilen zählen nicht, andere Linie unberührt).

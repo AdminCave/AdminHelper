@@ -1258,3 +1258,50 @@ def test_renew_takes_the_presented_certificate_only_within_its_lifetime(
 
     r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
     assert r.status_code == status, r.text
+
+
+def test_the_memory_store_limits_renewals_of_a_line_like_the_db(monkeypatch):
+    # R-2018: the in-memory store keeps the same quota as DbTokenStore.
+    from app import tokens
+
+    def self_signed(cn: str) -> x509.Certificate:
+        key = pki.generate_key()
+        name = x509.Name(
+            [
+                x509.NameAttribute(NameOID.COMMON_NAME, cn),
+                x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, "tunnel"),
+            ]
+        )
+        now = pki._now()
+        return (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=90))
+            .sign(key, hashes.SHA256())
+        )
+
+    store = InMemoryTokenStore()
+    store.mint("qa", EnrollmentGrant(subject_id="agent-31", scope="tunnel"))
+    store.mint("qb", EnrollmentGrant(subject_id="agent-32", scope="tunnel"))
+    current, other = self_signed("agent-31"), self_signed("agent-32")
+    store.enroll("qa", lambda grant: (current, {}))
+    store.enroll("qb", lambda grant: (other, {}))
+
+    def renew(cert, cn):
+        successor = self_signed(cn)
+        store.renew(CertRecord.of(cert), cn, "tunnel", "agent", lambda _kind: (successor, {}))
+        return successor
+
+    for _ in range(tokens.RENEWALS_PER_LINE):
+        current = renew(current, "agent-31")
+    with pytest.raises(RenewalRefused, match="too many renewals"):
+        renew(current, "agent-31")
+    renew(other, "agent-32")
+
+    later = tokens._now_naive() + tokens.RENEWAL_WINDOW + datetime.timedelta(minutes=1)
+    monkeypatch.setattr(tokens, "_now_naive", lambda: later)
+    renew(current, "agent-31")
