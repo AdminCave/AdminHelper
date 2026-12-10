@@ -1,5 +1,5 @@
 # Agent: Identität, Paket-Upgrade, Dienst, Health-Gate — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-36 · Review: pro Task
+Status: erledigt · Branch: feature/kern-agent-36 · Review: pro Task
 Spec: docs/features/kern-agent-36.md (Roadmap R-1960, R-2149, R-2021, R-2023, R-2155, R-2022, R-2026, R-2027, R-2151)
 Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dienst); Sammellauf mit upgrade_path; Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
