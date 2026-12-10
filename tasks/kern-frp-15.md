@@ -20,8 +20,10 @@ wie heute (Desktop). Der Test zeigt: abgelehnt, Linie nicht widerrufen, kein Aud
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_device_api.py
 Doku: → T7
 
-### T2 — Provision-Token löschen, neues Token löst alte ab (R-1999)  [ ]
+### T2 — Provision-Token löschen, neues Token löst alte ab (R-1999)  [x]
 Komponente: server · Dateien: apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning.py, apps/server/tests/test_provision_token_audit.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @d21f827f7 2026-12-10T03:40:10+01:00
+Review: approve (.ah-out/review/kern-frp-15/T2.verdict.json)
 Änderung: Neue Route `DELETE /api/servers/{server_id}/provision/tokens/{token_id}` (Admin und Scope-Guard wie die
 Nachbarn, 204, 404 bei fremdem Server, Audit `provision.token.revoked`). `create_provision_token`
 (`provisioning/router.py:100`) entwertet die offenen Tokens desselben Servers. Tests: ein gelöschtes oder abgelöstes

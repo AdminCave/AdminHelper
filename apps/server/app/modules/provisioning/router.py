@@ -6,6 +6,7 @@
 
 POST /api/servers/{server_id}/provision/token       — create token (admin)
 GET  /api/servers/{server_id}/provision/tokens      — list active tokens (admin)
+DELETE /api/servers/{server_id}/provision/tokens/{token_id} — revoke a token (admin)
 POST /api/servers/{server_id}/provision/activate    — redeem token (X-Provision-Token)
 GET  /api/servers/{server_id}/provision/progress    — provisioning progress (admin, progress.py)
 GET  /api/provisioning/platforms                    — platform catalog (admin, catalog.py)
@@ -38,7 +39,7 @@ import datetime
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core import config
@@ -110,6 +111,13 @@ def create_provision_token(
     if not server:
         raise HTTPException(status_code=404, detail="Server nicht gefunden")
 
+    # One open token per server: a new one replaces those not redeemed yet, so a token
+    # handed out earlier stops working once the admin mints another.
+    superseded = (
+        db.query(ProvisionToken)
+        .filter(ProvisionToken.server_id == server_id, ProvisionToken.used_at.is_(None))
+        .delete(synchronize_session=False)
+    )
     raw_token = f"adminhelper_prov_{secrets.token_urlsafe(32)}"
     hashed = hash_api_key(raw_token)
 
@@ -128,7 +136,7 @@ def create_provision_token(
         object_type="server",
         object_id=server_id,
         object_label=server.name,
-        detail="ttl=24h",
+        detail=f"ttl=24h, superseded={superseded}" if superseded else "ttl=24h",
         actor=actor_from_request(request),
     )
 
@@ -155,6 +163,37 @@ def list_provision_tokens(
         .all()
     )
     return [t.to_dict() for t in tokens]
+
+
+@router.delete("/{server_id}/provision/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_provision_token(
+    server_id: str,
+    token_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+    _scope=Depends(require_scope(SCOPE_ACCESS)),
+):
+    """Revokes a provision token of the server; it can no longer be redeemed."""
+    token = (
+        db.query(ProvisionToken)
+        .filter(ProvisionToken.id == token_id, ProvisionToken.server_id == server_id)
+        .first()
+    )
+    if not token:
+        raise HTTPException(status_code=404, detail="Provision-Token nicht gefunden")
+    label = token.server.name if token.server else None
+    db.delete(token)
+    db.commit()
+    audit.record(
+        db,
+        "provision.token.revoked",
+        object_type="server",
+        object_id=server_id,
+        object_label=label,
+        detail=f"token={token_id}",
+        actor=actor_from_request(request),
+    )
 
 
 @router.post("/{server_id}/provision/activate", response_model=ActivateOut)

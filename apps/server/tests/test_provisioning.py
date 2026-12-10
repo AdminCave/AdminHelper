@@ -120,6 +120,72 @@ class TestProvisionTokenLifecycle:
         assert row["usedAt"] is None
 
 
+class TestProvisionTokenRevocation:
+    @staticmethod
+    def _login(client, username="admin", password="adminpass"):
+        r = client.post("/api/auth/login", json={"username": username, "password": password})
+        assert r.status_code == 200, r.text
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    def test_a_new_token_leaves_the_tokens_of_other_servers(
+        self, test_client, admin_user, db_session
+    ):
+        srv_a = _make_server(db_session, sid="srv-a", name="server-a")
+        srv_b = _make_server(db_session, sid="srv-b", name="server-b")
+        _make_token(db_session, server_id=srv_b.id)
+        _make_token(db_session, server_id=srv_a.id)
+
+        res = test_client.post(
+            f"/api/servers/{srv_a.id}/provision/token", headers=self._login(test_client)
+        )
+        assert res.status_code == 200, res.text
+
+        by_server = {
+            sid: db_session.query(ProvisionToken).filter(ProvisionToken.server_id == sid).count()
+            for sid in (srv_a.id, srv_b.id)
+        }
+        assert by_server == {srv_a.id: 1, srv_b.id: 1}
+
+    def test_a_used_token_stays_when_a_new_one_is_minted(self, test_client, admin_user, db_session):
+        srv = _make_server(db_session)
+        _make_token(db_session, server_id=srv.id)
+        db_session.query(ProvisionToken).update(
+            {ProvisionToken.used_at: datetime.datetime.now(datetime.UTC).replace(tzinfo=None)}
+        )
+        db_session.commit()
+
+        res = test_client.post(
+            f"/api/servers/{srv.id}/provision/token", headers=self._login(test_client)
+        )
+        assert res.status_code == 200, res.text
+        assert db_session.query(ProvisionToken).count() == 2
+
+    def test_a_token_of_another_server_or_an_unknown_one_is_not_found(
+        self, test_client, admin_user, db_session
+    ):
+        srv_a = _make_server(db_session, sid="srv-a", name="server-a")
+        srv_b = _make_server(db_session, sid="srv-b", name="server-b")
+        _make_token(db_session, server_id=srv_b.id)
+        tid = db_session.query(ProvisionToken).one().id
+        h = self._login(test_client)
+
+        for path in (f"{srv_a.id}/provision/tokens/{tid}", f"{srv_b.id}/provision/tokens/nope"):
+            assert test_client.delete(f"/api/servers/{path}", headers=h).status_code == 404
+        assert db_session.query(ProvisionToken).count() == 1
+
+    def test_only_an_admin_revokes_a_token(self, test_client, admin_user, normal_user, db_session):
+        srv = _make_server(db_session)
+        _make_token(db_session, server_id=srv.id)
+        tid = db_session.query(ProvisionToken).one().id
+
+        res = test_client.delete(
+            f"/api/servers/{srv.id}/provision/tokens/{tid}",
+            headers=self._login(test_client, "viewer", "viewerpass"),
+        )
+        assert res.status_code == 403, res.text
+        assert db_session.query(ProvisionToken).count() == 1
+
+
 class TestProvisionActivate:
     def test_activate_minimal_monitor_down(
         self, test_client, db_session, monitor_key_set, httpx_mock
