@@ -20,8 +20,10 @@ Semantik: apps/agent/build-repo.sh setzt `Valid-Until` auf +180 Tage (Kommentar 
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
 Doku: keine (Tests)
 
-### T2 — R-2376: sse_push_e2e ohne feste Ports, Namen und Schlaf  [ ]
+### T2 — R-2376: sse_push_e2e ohne feste Ports, Namen und Schlaf  [x]
 Komponente: scripts · Dateien: scripts/tests/sse_push_e2e.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @cc12d8583 2026-12-10T17:29:27+01:00
+Review: approve (.ah-out/review/klein-tests-skripte-2/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSH-15 · Dedup-Key: ref:scripts-tests:sse_push_e2e.sh:testaudit-2026-12-09-tsh-15
 Semantik: keine Stelle in docs/ — Testhygiene (.claude/rules/testing.md: Abfragen mit mindestens 30 s Obergrenze)
 Änderung: freie Ports und je Lauf eindeutige Containernamen (Muster `lib_e2e_stack.sh:238-252`), Logs nach `$DATA_DIR`; statt `sleep 2` das Ereignis im Abstand von 1 s bis zu 30 s wiederholen, bis der Stream es zeigt. Lauf von Hand (Docker) als Beleg im Ledger.
