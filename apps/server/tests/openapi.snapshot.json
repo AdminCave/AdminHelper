@@ -4416,6 +4416,7 @@
           "email": {
             "anyOf": [
               {
+                "maxLength": 254,
                 "type": "string"
               },
               {
@@ -4519,12 +4520,15 @@
             "items": {
               "$ref": "#/components/schemas/SubscriptionInput"
             },
+            "maxItems": 50,
             "title": "Subscriptions",
             "type": "array"
           },
           "telegram_chat_id": {
             "anyOf": [
               {
+                "maxLength": 33,
+                "pattern": "^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$",
                 "type": "string"
               },
               {
@@ -6600,8 +6604,11 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
                   "type": "string"
                 },
+                "maxItems": 32,
                 "type": "array"
               },
               {

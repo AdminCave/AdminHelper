@@ -32,6 +32,7 @@ from sqlalchemy.sql import false as sa_false
 from sqlalchemy.sql import func
 from sqlalchemy.sql import true as sa_true
 
+from app.core import secretbox
 from app.core.database import Base
 from app.core.time import iso_utc
 
@@ -83,6 +84,16 @@ class NotificationSubscription(Base):
         }
 
 
+def _opened(sealed: bytes | None, purpose: str) -> str | None:
+    """The plain target, or None: not set, or sealed under an earlier SECRET_KEY (it
+    then counts as not set, R-1995)."""
+    return None if sealed is None else secretbox.unseal(sealed, purpose)
+
+
+def _sealed(plain: str | None, purpose: str) -> bytes | None:
+    return None if plain is None else secretbox.seal(plain, purpose)
+
+
 class NotificationSettings(Base):
     """A person's channels (R-1080): the targets the users row does not hold, the
     matrix severity × channel, the channels switched off (their target stays) and the
@@ -92,8 +103,10 @@ class NotificationSettings(Base):
     __tablename__ = "notification_settings"
 
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    ntfy_url = Column(Text, nullable=True)
-    webhook_url = Column(Text, nullable=True)
+    # The ntfy and webhook URLs carry their credentials (?auth=, a token in the path):
+    # sealed like the panel's secrets, read and written through the properties below.
+    ntfy_url_enc = Column(LargeBinary, nullable=True)
+    webhook_url_enc = Column(LargeBinary, nullable=True)
     # {"critical": [...], "warning": [...], "info": [...], "ok": [...]} of CHANNELS.
     matrix = Column(Text, nullable=False)
     disabled_channels = Column(Text, nullable=False, default="[]", server_default="[]")
@@ -111,6 +124,22 @@ class NotificationSettings(Base):
     digest = Column(String, nullable=False, default="off", server_default="off")
     digest_last_at = Column(DateTime(timezone=True), nullable=True)
     sound_critical = Column(Boolean, nullable=False, default=False, server_default=sa_false())
+
+    @property
+    def ntfy_url(self) -> str | None:
+        return _opened(self.ntfy_url_enc, "ntfy_url_enc")
+
+    @ntfy_url.setter
+    def ntfy_url(self, value: str | None) -> None:
+        self.ntfy_url_enc = _sealed(value, "ntfy_url_enc")
+
+    @property
+    def webhook_url(self) -> str | None:
+        return _opened(self.webhook_url_enc, "webhook_url_enc")
+
+    @webhook_url.setter
+    def webhook_url(self, value: str | None) -> None:
+        self.webhook_url_enc = _sealed(value, "webhook_url_enc")
 
 
 class Notification(Base):
@@ -189,8 +218,9 @@ class NotificationOutbox(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     channel = Column(String, nullable=False)  # email | ntfy | telegram | webhook
-    # e-mail address, telegram chat id, or the ntfy/webhook URL (a secret: ?auth=)
-    address = Column(String, nullable=False)
+    # e-mail address, telegram chat id, or the ntfy/webhook URL (a secret: ?auth=),
+    # sealed; read and written through the property address.
+    address_enc = Column(LargeBinary, nullable=False)
     # The text of the ping that queued it, for this channel (incidents._queue): a
     # later ping rewrites the bell row, not this entry. It names the servers the bell
     # row named at that ping (the person's matrix picks the channels, not the
@@ -210,6 +240,16 @@ class NotificationOutbox(Base):
     last_error = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     sent_at = Column(DateTime(timezone=True), nullable=True)
+
+    @property
+    def address(self) -> str | None:
+        """None when it was sealed under an earlier SECRET_KEY: the entry is then
+        discarded, not sent (outbox, digest)."""
+        return _opened(self.address_enc, "address_enc")
+
+    @address.setter
+    def address(self, value: str) -> None:
+        self.address_enc = _sealed(value, "address_enc")
 
     def to_dict(self) -> dict[str, Any]:
         return {

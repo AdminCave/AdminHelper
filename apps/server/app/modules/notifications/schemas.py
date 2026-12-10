@@ -35,12 +35,24 @@ MUTE_MAX = timedelta(days=7)
 
 # Loose e-mail shape check at the boundary — deliberately not pulling in the
 # email-validator dependency for a single optional field; the SMTP server is the
-# real authority on deliverability.
-_EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+# real authority on deliverability. The domain labels exclude the dot, so no two
+# repetitions can take the same characters: the match stays linear in the input. The
+# local part and the domain labels exclude the characters that split or quote a header
+# address list, so the value stays one recipient.
+_EMAIL_PATTERN = r'^[^@\s,;<>"()\[\]\\]+@[^@\s.,;<>"()\[\]\\]+(?:\.[^@\s.,;<>"()\[\]\\]+)+$'
+# RFC 5321: a path holds at most 256 octets, the address without its brackets 254.
+EMAIL_MAX = 254
+# A Telegram chat: its numeric id (groups negative) or the @name of a public channel;
+# "" clears it like null.
+_TELEGRAM_CHAT = r"^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$"
+TELEGRAM_CHAT_MAX = 33
 
 URL_MAX = 2048
 MUTED_CATEGORIES_MAX = 32
 CATEGORY_MAX = 64
+# resolve_recipients walks every enabled rule for every event: the count bounds that walk.
+SUBSCRIPTIONS_MAX = 50
+SUBSCRIPTION_CATEGORIES_MAX = 32
 
 
 def _check_target_url(v: str | None) -> str | None:
@@ -168,7 +180,13 @@ class SubscriptionInput(RequestModel):
     scope_type: ScopeType = "all"
     scope_ref: str | None = Field(default=None, max_length=256)
     min_severity: Severity = "warning"
-    categories: list[str] | None = None
+    categories: (
+        Annotated[
+            list[Annotated[str, Field(min_length=1, max_length=CATEGORY_MAX)]],
+            Field(max_length=SUBSCRIPTION_CATEGORIES_MAX),
+        ]
+        | None
+    ) = None
     enabled: bool = True
 
     @model_validator(mode="after")
@@ -213,9 +231,9 @@ class NotificationPrefsUpdate(RequestModel):
     not sent keeps its stored value, so a caller that sends rules only keeps the
     matrix; sent as null, a URL is cleared."""
 
-    email: str | None = None
-    telegram_chat_id: str | None = None
-    subscriptions: list[SubscriptionInput]
+    email: str | None = Field(None, max_length=EMAIL_MAX)
+    telegram_chat_id: str | None = Field(None, max_length=TELEGRAM_CHAT_MAX, pattern=_TELEGRAM_CHAT)
+    subscriptions: Annotated[list[SubscriptionInput], Field(max_length=SUBSCRIPTIONS_MAX)]
     ntfy_url: str | None = None
     webhook_url: str | None = None
     matrix: dict[MatrixRow, list[Channel]] | None = None
@@ -238,7 +256,7 @@ class NotificationPrefsUpdate(RequestModel):
     def _check_email(cls, v: str | None) -> str | None:
         if v is None or v == "":
             return None
-        if not re.match(_EMAIL_PATTERN, v):
+        if not re.fullmatch(_EMAIL_PATTERN, v):
             raise ValueError("Ungültige E-Mail-Adresse")
         return v
 
@@ -522,7 +540,9 @@ class NotifyChannelTestRequest(RequestModel):
     def _check_target(self) -> "NotifyChannelTestRequest":
         if self.channel == "email" and not re.fullmatch(_EMAIL_PATTERN, self.target):
             raise ValueError("target: an e-mail address")
-        if self.channel == "telegram" and not re.fullmatch(r"^-?[0-9]{1,20}$", self.target):
+        if self.channel == "telegram" and not (
+            self.target and re.fullmatch(_TELEGRAM_CHAT, self.target)
+        ):
             raise ValueError("target: a Telegram chat id")
         return self
 

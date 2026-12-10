@@ -22,7 +22,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.modules.notifications.models import (
     CHANNELS,
@@ -171,20 +171,32 @@ def resolve_recipients(
         targets = [(server, event.source_id or "")]
     tags = [_server_tags(server) for server, _ in targets]
 
-    subs = (
-        db.query(NotificationSubscription).filter(NotificationSubscription.enabled.is_(True)).all()
-    )
+    query = db.query(NotificationSubscription).filter(NotificationSubscription.enabled.is_(True))
+    if event.severity in _SEVERITY_ORDER:
+        # The thresholds above the event's severity, in SQL: an unknown threshold
+        # stays in and passes severity_at_least, as it always has.
+        above = [
+            lv for lv in SEVERITY_LEVELS if _SEVERITY_ORDER[lv] > _SEVERITY_ORDER[event.severity]
+        ]
+        if above:
+            query = query.filter(NotificationSubscription.min_severity.notin_(above))
+    subs = query.all()
+    if not subs:
+        return []
+    users = {
+        u.id: u
+        for u in db.query(User)
+        .options(selectinload(User.servers))
+        .filter(User.id.in_({sub.user_id for sub in subs}))
+    }
 
     per_user: dict[int, User] = {}
     per_user_hits: dict[int, set[int]] = {}  # user → target indices
-    user_cache: dict[int, User | None] = {}  # a user with several subs loads once
     # Server ids assigned to each user, built once rather than scanned per
     # server: a bundle checks up to 500 servers against it. Admins see all.
     assigned: dict[int, set[str]] = {}
     for sub in subs:
-        if sub.user_id not in user_cache:
-            user_cache[sub.user_id] = db.query(User).filter(User.id == sub.user_id).first()
-        user = user_cache[sub.user_id]
+        user = users.get(sub.user_id)
         if user is None:
             continue
         if not severity_at_least(event.severity, sub.min_severity):
