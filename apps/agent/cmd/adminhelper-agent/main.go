@@ -214,6 +214,9 @@ func provisionCmd() *cobra.Command {
 	cmd.Flags().StringVar(&caFP, "ca-fp", "",
 		"SHA-256 fingerprint of the internal CA (shown in the provisioning tab) — verifies the first contact instead of TOFU")
 	cmd.MarkFlagRequired("url")
+	// R-2024: an argument sits in the process list and the shell history. Still accepted for
+	// scripts and older installers, but it warns and the help shows only the stdin form.
+	_ = cmd.Flags().MarkDeprecated("token", "the token is visible in the process list; use --token-stdin")
 	cmd.MarkFlagsOneRequired("token", "token-stdin")
 	cmd.MarkFlagsMutuallyExclusive("token", "token-stdin")
 	cmd.MarkFlagRequired("server-id")
@@ -286,6 +289,7 @@ func monitorInitCmd() *cobra.Command {
 	cmd.Flags().StringVar(&cacert, "cacert", "", "CA certificate for a self-signed server")
 	cmd.Flags().BoolVar(&insecure, "insecure", false, "disable TLS verification for this call (TOFU-pins the presented cert)")
 	cmd.MarkFlagRequired("url")
+	_ = cmd.Flags().MarkDeprecated("api-key", "the key is visible in the process list; use --api-key-stdin")
 	cmd.MarkFlagsOneRequired("api-key", "api-key-stdin")
 	cmd.MarkFlagsMutuallyExclusive("api-key", "api-key-stdin")
 	cmd.MarkFlagRequired("server-id")

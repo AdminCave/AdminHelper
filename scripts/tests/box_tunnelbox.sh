@@ -161,7 +161,7 @@ sudo systemctl enable --now ssh 2>/dev/null || sudo systemctl enable --now sshd 
 if ss -tlnH 'sport = :22' 2>/dev/null | grep -q .; then echo "TUNNEL_SSHD_OK"; else echo "TUNNEL_SSHD_MISSING"; fi
 
 echo "[tunnelbox] provision against https://$SRV_IP (server $SID), its tunnel does not exist yet"
-sudo adminhelper-agent provision --url "https://$SRV_IP" --token "$PTOK" --server-id "$SID" --insecure \
+printf '%s\n' "$PTOK" | sudo adminhelper-agent provision --url "https://$SRV_IP" --token-stdin --server-id "$SID" --insecure \
   && echo "TUNNEL_PROVISION_OK" || { echo "TUNNEL_PROVISION_FAIL"; exit 1; }
 # No tunnel, no frpc. The sync config is written all the same, or a tunnel created later
 # never comes (R-0398).

@@ -90,7 +90,7 @@ DEB="$(vm_build_agent_deb visitorbox)" || exit 1
 sudo apt-get install -y -o DPkg::Lock::Timeout=300 "$DEB" 2>/dev/null || sudo dpkg -i "$DEB" || { echo "[visitorbox] install failed"; exit 1; }
 
 echo "[visitorbox] provision -> CA-signed mTLS identity for the visitor's TLS to frps"
-sudo adminhelper-agent provision --url "https://$SRV_IP" --token "$VPTOK" --server-id "$VSID" --insecure \
+printf '%s\n' "$VPTOK" | sudo adminhelper-agent provision --url "https://$SRV_IP" --token-stdin --server-id "$VSID" --insecure \
   && echo "VIS_PROVISION_OK" || { echo "VIS_PROVISION_FAIL"; exit 1; }
 
 echo "[visitorbox] write + rewire the visitor.toml ({{IDENTITY_DIR}} placeholder -> the provisioned cert)"

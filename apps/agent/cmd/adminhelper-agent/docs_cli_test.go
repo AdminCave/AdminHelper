@@ -134,7 +134,7 @@ adminhelper-agent frpc rotate</code></pre>
 <pre><code>sudo adminhelper-agent run --once --log-level debug
 sudo adminhelper-agent provision \
     --url https://srm.example.com \
-    --token &lt;provision-token&gt;
+    --token-stdin &lt; token.txt
 cd a &amp;&amp; sudo adminhelper-agent diagnostics
 sudo apt install adminhelper-agent     # later
 adminhelper-agent version   # prints the version
@@ -187,8 +187,8 @@ adminhelper-agent.exe version
 	}
 	// The continued lines of provision belong to its call.
 	for _, c := range calls {
-		if c.where == "fixture.html:6" && strings.Join(c.flags, " ") != "--url --token" {
-			t.Errorf("provision: flags %v, want --url --token", c.flags)
+		if c.where == "fixture.html:6" && strings.Join(c.flags, " ") != "--url --token-stdin" {
+			t.Errorf("provision: flags %v, want --url --token-stdin", c.flags)
 		}
 	}
 }
