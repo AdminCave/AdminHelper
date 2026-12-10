@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-ref-desktopui-2 — Kleines im Desktop-UI, Teil 2 — Task-Ledger
-Status: geplant · Branch: feature/klein-ref-desktopui-2 · Review: pro Task
+Status: aktiv · Branch: feature/klein-ref-desktopui-2 · Review: pro Task
 Spec: docs/features/klein-ref-desktopui-2.md (Roadmap R-2198, R-2199, R-2200, R-2201, R-2202, R-2204, R-2205, R-2207, R-2209)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
