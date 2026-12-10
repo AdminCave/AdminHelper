@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-21 — Betriebsskripte härten — Task-Ledger
-Status: erledigt · Branch: feature/ops-21 · Review: pro Task
+Status: aktiv · Branch: feature/ops-21 · Review: pro Task
 Spec: docs/features/ops-21.md (Roadmap R-1979, R-1980, R-1981, R-2102, R-2104)
 Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -68,6 +68,13 @@ steht in der Compose-Konfiguration, nicht in der `.env` (Funde der Abschlussprü
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die genannten Dateien
 Task-Review: am Ende
+
+### T7 — Test 12c: fremde UID nie die eigene  [ ]
+Komponente: scripts · Dateien: scripts/tests/update_test.sh, tasks/ops-21.md
+Änderung: Der stat-Stub in update_test 12c meldete UID 1001 als fremd; auf dem GitHub-Runner ist das die eigene UID
+(PR-CI #780 rot: „foreign owner not named: rc=0“). Die fremde UID wird aus `id -u` abgeleitet und ist nie die eigene.
+Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
+Doku: keine (nur Test)
 
 ## Entscheidungen
 - Kevin 2026-12-10: T3 bekommt eine dritte Prüfrunde desselben Prüfers, nur für das Delta (Duplikate in der Image-Liste, sort -u).
