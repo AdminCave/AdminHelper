@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-notify-7 — Benachrichtigungen: Eingabegrenzen, Regelauswahl, Ziel-URLs verschlüsselt — Task-Ledger
-Status: aktiv · Branch: feature/kern-notify-7 · Review: pro Task
+Status: bereit · Branch: feature/kern-notify-7 · Review: pro Task
 Spec: docs/features/kern-notify-7.md (Roadmap R-1946, R-1950, R-1995)
 Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,8 +74,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/installation.html, docs/en/admin/installation.html, docs/en/admin/operations.html
 Task-Review: am Ende
 
-### T7 — oasdiff: Grenzen an PUT /api/users/me/notification-prefs als angenommene Einschränkung (R-1946, R-1950)  [ ]
+### T7 — oasdiff: Grenzen an PUT /api/users/me/notification-prefs als angenommene Einschränkung (R-1946, R-1950)  [x]
 Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh, docs/developer/cicd.html, docs/en/developer/cicd.html, tasks/kern-notify-7.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @3ac2d973a 2026-12-10T08:02:37+01:00
+Review: approve (.ah-out/review/kern-notify-7/T7.verdict.json)
 Änderung: Die sieben ERR-Funde der neuen Eingabegrenzen (`email` 254, `telegram_chat_id` 33 plus Muster, `subscriptions` 50, Kategorien je Abo 32 mit 1–64 Zeichen) bekommen je eine Zeile in oasdiff-err-ignore.txt; die geschlossene Liste im Test und cicd.html DE+EN ziehen nach. Harness-Pfad auf Kevins Wort.
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html

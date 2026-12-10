@@ -68,3 +68,10 @@
 2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
 2026-12-08 R-1894 bounded check id: GET /objects/history for the `query` request parameter `check_id`, the maxLength was set to `255`
 2026-12-08 R-1894 bounded object key: GET /objects/history for the `query` request parameter `key`, the maxLength was set to `200`
+2026-12-10 R-1946 bounded email: PUT /api/users/me/notification-prefs the `email/anyOf[subschema #1]/` request property's maxLength was set to `254`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs the `telegram_chat_id/anyOf[subschema #1]/` request property's maxLength was set to `33`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs added the pattern `^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$` to the request property `telegram_chat_id/anyOf[subschema #1]/`
+2026-12-10 R-1950 bounded rule list: PUT /api/users/me/notification-prefs the `subscriptions` request property's maxItems was set to `50`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/` request property's maxItems was set to `32`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's minLength was set to `1`

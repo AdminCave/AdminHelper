@@ -216,8 +216,8 @@ fi
 # the line's first field starting with "/" (checker/ignore.go,
 # api_change.go:131 @v1.32.0). So this holds two things. The file, byte for byte,
 # is the list below — date, roadmap id, reason and finding text of all
-# seventy lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
-# 2026-12-07, 2026-12-08); a further
+# seventy-seven lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
+# 2026-12-07, 2026-12-08, 2026-12-10); a further
 # exception is Kevin's call and
 # changes the list. And every line, the next one too, has the form <date> <R-id>
 # <reason>: <METHOD> <path> <text>, its reason only letters, digits, blanks and
@@ -302,13 +302,20 @@ if [ -r "$IGNORE" ]; then
 2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
 2026-12-08 R-1894 bounded check id: GET /objects/history for the `query` request parameter `check_id`, the maxLength was set to `255`
 2026-12-08 R-1894 bounded object key: GET /objects/history for the `query` request parameter `key`, the maxLength was set to `200`
+2026-12-10 R-1946 bounded email: PUT /api/users/me/notification-prefs the `email/anyOf[subschema #1]/` request property's maxLength was set to `254`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs the `telegram_chat_id/anyOf[subschema #1]/` request property's maxLength was set to `33`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs added the pattern `^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$` to the request property `telegram_chat_id/anyOf[subschema #1]/`
+2026-12-10 R-1950 bounded rule list: PUT /api/users/me/notification-prefs the `subscriptions` request property's maxItems was set to `50`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/` request property's maxItems was set to `32`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's minLength was set to `1`
 EXPECTED_EXCEPTIONS
 )
   # diff against the file itself, not a $(…) copy of it: that would drop
   # trailing blank lines, and the comparison must see every byte. Its exit code
   # decides, not an empty output: a diff that could not run prints nothing too.
   DRIFT_RC=0; DRIFT=$(diff <(printf '%s\n' "$EXPECTED_IGNORE") "$IGNORE" 2>&1) || DRIFT_RC=$?
-  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the seventy expected lines, reasons included" \
+  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the seventy-seven expected lines, reasons included" \
     || bad "the exception file drifted from the expected lines (diff rc=$DRIFT_RC): $DRIFT"
   # oasdiff checks no path for a component or a security change: a line with the
   # word "components" or "security" could match one of those by its text alone.
