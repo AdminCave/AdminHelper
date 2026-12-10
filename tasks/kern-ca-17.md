@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-17 — CA-Issuer: Schlüsseltyp, Erneuerungsquote, Root-Passphrase — Task-Ledger
-Status: aktiv · Branch: feature/kern-ca-17 · Review: pro Task
+Status: bereit · Branch: feature/kern-ca-17 · Review: pro Task
 Spec: docs/features/kern-ca-17.md (Roadmap R-2016, R-2018, R-2019)
 Heavy: linux-full — apps/ca-issuer (Enrollment und Erneuerung im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,7 +14,7 @@ Komponente: ca-issuer · Dateien: apps/ca-issuer/app/pki.py, apps/ca-issuer/test
 Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @0f26dd9a9 2026-12-10T06:12:49+01:00
 Review: approve (.ah-out/review/kern-ca-17/T1.verdict.json)
 Änderung: R-2016: `sign_leaf` nimmt nur einen `ec.EllipticCurvePublicKey` auf `pki.CURVE` an, sonst `ValueError`
-(die Aufrufer in `issuer.py` machen daraus 400). Tests: RSA- und P-384-CSR abgelehnt, P-256 signiert, über die API 400.
+(die Aufrufer in `issuer.py` machen daraus 403). Tests: RSA- und P-384-CSR abgelehnt, P-256 signiert, über die API 403.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_pki.py tests/test_enroll_renew.py
 Doku: → T4
 
@@ -23,7 +23,7 @@ Komponente: ca-issuer · Dateien: apps/ca-issuer/app/db.py, apps/ca-issuer/app/t
 Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @634be2ed4 2026-12-10T06:15:41+01:00
 Review: approve (.ah-out/review/kern-ca-17/T2.verdict.json)
 Änderung: R-2018: `DbTokenStore.renew` zählt unter der Zeilensperre die Zertifikate der Linie mit `created_at` in den
-letzten 24 h; ab `RENEWALS_PER_LINE_PER_DAY` (10) `RenewalRefused`. `InMemoryTokenStore.renew` gleich. Tests für
+letzten 24 h; ab `RENEWALS_PER_LINE` (10) je `RENEWAL_WINDOW` `RenewalRefused`. `InMemoryTokenStore.renew` gleich. Tests für
 beide Stores (Grenze erreicht, ältere Zeilen zählen nicht, andere Linie unberührt).
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_db_token_store.py tests/test_enroll_renew.py
 Doku: → T4
@@ -38,8 +38,10 @@ trimmt wie `config._secret`. Test-Fixtures mit kürzeren Passphrasen werden verl
 Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: → T4
 
-### T4 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-ca-17.md, tasks/kern-ca-17.md
+### T4 — Doku und Changelog  [x]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-ca-17.md, tasks/kern-ca-17.md, docs/features/kern-ca-17.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @48517bfc9 2026-12-10T06:27:39+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Mindestlänge der Root-Passphrase (Erstanlage, `stage`), Schlüsseltyp der Clients, Erneuerungsgrenze;
 Changelog-Fragment (umlautfrei, neutral).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test

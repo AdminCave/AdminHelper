@@ -15,7 +15,7 @@ Roadmap R-2016, R-2018, R-2019.
   anders als die Datei (`config._secret`), nicht getrimmt.
 
 ## Ziel & Nicht-Ziele
-- Ziel: CSR nur mit ECDSA P-256 (sonst 400 wie jeder andere ungültige CSR); höchstens `RENEWALS_PER_LINE_PER_DAY`
+- Ziel: CSR nur mit ECDSA P-256 (sonst 403 wie jeder andere ungültige CSR); höchstens `RENEWALS_PER_LINE` je `RENEWAL_WINDOW`
   (10) Erneuerungen je Linie in 24 h, darüber `RenewalRefused`; neue Root-Passphrasen (Erstanlage in
   `storage.ensure_hierarchy`, `rotation.stage_root`) mindestens 20 Zeichen; Terminal-Eingabe getrimmt wie die Datei.
 - Nicht-Ziel: bestehende Root-Passphrasen nachträglich prüfen (laufende Installationen starten weiter); ein anderes
