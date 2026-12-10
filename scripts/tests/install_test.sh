@@ -274,6 +274,39 @@ out=$(AH_RAW_BASE="file://$RAW" run_install --ref devbranch --dir "$INST" --doma
   && [ -f "$INST/docker-compose.yml" ] && [ -f "$INST/scripts/pg-restore.sh" ]; } \
   && ok "branch ref goes through raw_fetch, unsigned" || bad "branch ref not fetched file by file: rc=$rc"
 
+# ── 3.5 a releases/latest tag outside vX.Y.Z aborts, it never reaches raw_fetch (R-1980) ─
+# RAW serves devbranch: without the check the install would succeed unsigned.
+printf '{"tag_name": "devbranch", "prerelease": false, "draft": false}\n' > "$API/repos/$REPO/releases/latest"
+INST="$WORK/inst3g"
+out=$(AH_RAW_BASE="file://$RAW" run_install --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'is not a release tag vX.Y.Z' <<<"$out" && ! grep -q 'Lade Laufzeit-Dateien' <<<"$out" \
+  && [ ! -f "$INST/docker-compose.yml" ]; } \
+  && ok "a latest tag outside vX.Y.Z aborts before any file is fetched" || bad "non-release latest tag not rejected: rc=$rc"
+
+# ── 3.6 the bundle is unpacked with --no-same-owner (R-1979) ─────────────────
+# As root, tar keeps the owners recorded in the archive; the flag makes them the installing user.
+# A tar wrapper logs every call; as a test user the flag changes nothing visible.
+TARLOG="$WORK/tar.log"; TARBIN="$WORK/tarbin"; mkdir -p "$TARBIN"; : > "$TARLOG"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$TARLOG" "$(command -v tar)" > "$TARBIN/tar"
+chmod +x "$TARBIN/tar"
+make_release 0.37.0 0
+# An agent-repo asset next to the bundle, so fetch_repo_into unpacks too (signed again).
+ASSETDIR="$DL/$REPO/releases/download/v0.37.0"
+mkdir -p "$WORK/repostage/dists"; printf 'repo-marker-0.37.0\n' > "$WORK/repostage/dists/Release"
+tar czf "$ASSETDIR/adminhelper-agent-repo-v0.37.0.tar.gz" -C "$WORK/repostage" .
+( cd "$ASSETDIR" && sha256sum "adminhelper-agent-repo-v0.37.0.tar.gz" >> SHA256SUMS )
+minisign -S -s "$WORK/test.key" -m "$ASSETDIR/SHA256SUMS" \
+  -x "$ASSETDIR/SHA256SUMS.minisig" </dev/null >/dev/null 2>&1 \
+  || { echo "FATAL: minisign cannot sign the agent-repo fixture"; exit 1; }
+INST="$WORK/inst3h"
+out=$(PATH="$TARBIN:$PATH" run_install --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+nb=$(grep -c '^xzf .*adminhelper-runtime-v0.37.0.tar.gz .*--no-same-owner' "$TARLOG")
+nr=$(grep -c '^xzf .*adminhelper-agent-repo-v0.37.0.tar.gz .*--no-same-owner' "$TARLOG")
+nx=$(grep -c '^xzf ' "$TARLOG")
+{ [ $rc -eq 0 ] && [ "$nb" -ge 1 ] && [ "$nr" -ge 1 ] && [ "$nx" = $((nb + nr)) ] \
+  && grep -q 'repo-marker-0.37.0' "$INST/repo/dists/Release" 2>/dev/null; } \
+  && ok "bundle and agent repo of the install unpacked with --no-same-owner" || bad "unpack without --no-same-owner: rc=$rc bundle=$nb repo=$nr all=$nx"
+
 # ── 3b. IMAGES in the bundle: pins with the digest, a bad file aborts (R-0460) ─
 # images_for <ver> — a valid IMAGES file for <ver>, image n gets digest 000…0n.
 images_for() {

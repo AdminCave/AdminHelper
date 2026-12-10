@@ -191,7 +191,7 @@ fetch_bundle_into() {
     exp=$(awk -v a="$asset" '$2==a {print $1; exit}' "${tmp}/SHA256SUMS")
     { [ -n "$exp" ] && echo "${exp}  ${tmp}/${asset}" | sha256sum -c - >/dev/null 2>&1; } \
         || { echo "FEHLER: Bundle-Checksumme stimmt nicht." >&2; rm -rf "$tmp"; exit 1; }
-    tar xzf "${tmp}/${asset}" -C "$TARGET_DIR"
+    tar xzf "${tmp}/${asset}" -C "$TARGET_DIR" --no-same-owner
     ( cd "$TARGET_DIR" && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1 ) \
         || { echo "FEHLER: Manifest-Verifikation fehlgeschlagen." >&2; rm -rf "$tmp"; exit 1; }
     if [ -e "$TARGET_DIR/IMAGES" ]; then
@@ -223,7 +223,7 @@ fetch_repo_into() {
     echo "[install] Verifiziere und entpacke Agent-Repo nach ./repo ..." >&2
     mkdir -p repo
     find repo -mindepth 1 -delete 2>/dev/null || true
-    tar xzf "${tmp}/${asset}" -C repo
+    tar xzf "${tmp}/${asset}" -C repo --no-same-owner
     rm -rf "$tmp"
 }
 
@@ -245,6 +245,10 @@ if [ ! -f docker-compose.yml ]; then
                 "${API_BASE}/repos/${REPO}/releases/latest" 2>/dev/null \
               | grep -o '"tag_name":[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
         [ -n "$REF" ] || { echo "FEHLER: konnte das neueste Release nicht ermitteln. Gib --ref vX.Y.Z an." >&2; exit 1; }
+        # Only an exact release tag: anything else would take the unsigned branch path below.
+        # The classes are spelled out (de_DE.UTF-8 ranges match more than ASCII digits).
+        [[ "$REF" =~ ^v[0123456789]+\.[0123456789]+\.[0123456789]+$ ]] \
+            || { echo "ERROR: the latest release (${REF}) is not a release tag vX.Y.Z; aborted. Pass --ref vX.Y.Z." >&2; exit 1; }
     fi
 
     mkdir -p "$TARGET_DIR/scripts"

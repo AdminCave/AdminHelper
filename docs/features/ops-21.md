@@ -32,8 +32,10 @@ Image. Nicht-Ziele: `restore.sh` (eigene Zeilen), neue Optionen, Änderung des B
 Keine.
 
 ## Trade-offs & Alternativen
-- Entpacken: `--no-same-owner` (Eigentümer = ausführender Nutzer), wie `restore.sh` es schon tut.
-- Tag aus `releases/latest`: nur ein exakter Release-Tag (`vX.Y.Z`, optional Vorab-Suffix) gilt; sonst Abbruch mit
+- Entpacken: `--no-same-owner` (Eigentümer = ausführender Nutzer), wie `restore.sh` es schon tut. Bestehende
+  Installationen behalten fremde Eigentümer: `update.sh` nennt sie mit dem `chown`-Befehl, ändert sie aber nicht
+  selbst (eine Installation durch ein Nicht-root-Konto ist gültig).
+- Tag aus `releases/latest`: nur ein exakter Release-Tag (`vX.Y.Z`; `releases/latest` liefert keine Vorabversion) gilt; sonst Abbruch mit
   Hinweis auf `--ref`. Ein ausdrücklich angegebener Branch-Ref bleibt der Dev-Weg.
 - Hilfs-Image in `uninstall.sh`: das postgres-Image der Installation (`docker compose config --images postgres`,
   per Digest gepinnt, wie `update.sh`/`restore.sh`), ohne Netz; ist es nicht ermittelbar, keine Container-Löschung,

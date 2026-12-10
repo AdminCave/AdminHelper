@@ -398,7 +398,26 @@ warn_host_uids() {
     done
     return 0
 }
+# Before R-1979 the bundle was unpacked keeping the owners recorded in the archive: a root
+# install left the directory, scripts/ and their files to a foreign UID, and update.sh keeps
+# directories (repo/ by inode for the bind mount). Whoever owns them can swap what root runs
+# next; name them with the fix, but do not chown: an install by a non-root account is valid.
+warn_foreign_owner() {
+    local me paths=() p uid foreign=()
+    me=$(id -u)
+    for p in . scripts repo docker-compose.yml .env.example scripts/*; do
+        [ -e "$p" ] && paths+=("$p")
+    done
+    while read -r uid p; do
+        [ "$uid" = 0 ] || [ "$uid" = "$me" ] || [ "$uid" = "${SUDO_UID:-}" ] || foreign+=("$p")
+    done < <(stat -c '%u %n' -- "${paths[@]}" 2>/dev/null || true)
+    [ "${#foreign[@]}" = 0 ] && return 0
+    say "WARNING: ${#foreign[@]} path(s) of the install directory belong to another account (${foreign[*]:0:5}); it can change what update and backup run."
+    say "         Fix: chown $(id -u):$(id -g) ${foreign[*]}"
+    return 0
+}
 warn_host_uids
+warn_foreign_owner
 check_env_templates
 command -v docker >/dev/null 2>&1 || die "docker fehlt."
 docker compose version >/dev/null 2>&1 || die "'docker compose' fehlt."
@@ -557,7 +576,7 @@ fetch_bundle() {
     echo "${expected}  ${tmp}/${asset}" | sha256sum -c - >/dev/null 2>&1 \
         || die "Checksumme des Bundles stimmt nicht — Abbruch (nichts veraendert)."
     mkdir -p "${tmp}/extract"
-    tar xzf "${tmp}/${asset}" -C "${tmp}/extract"
+    tar xzf "${tmp}/${asset}" -C "${tmp}/extract" --no-same-owner
     ( cd "${tmp}/extract" && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1 ) \
         || die "Manifest-Verifikation des Bundles fehlgeschlagen."
     ver=$(cat "${tmp}/extract/VERSION" 2>/dev/null || true)
@@ -601,7 +620,7 @@ update_agent_repo() {
     # so a corrupt asset can't leave the gateway serving an empty repo. The
     # dir inode is kept (content swapped in place) so the live bind mount stays valid (4.59).
     local staging; staging=$(mktemp -d "${tmp}/repo.XXXXXX") || return 1
-    tar xzf "${tmp}/${asset}" -C "$staging" \
+    tar xzf "${tmp}/${asset}" -C "$staging" --no-same-owner \
         || { log "Agent-Repo-Asset ${asset} nicht entpackbar."; return 1; }
     mkdir -p repo || return 1
     find repo -mindepth 1 -delete 2>/dev/null || true

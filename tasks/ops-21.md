@@ -9,8 +9,10 @@ Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgr
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Archive mit festen Eigentümern entpacken; ohne --ref nur ein Release-Tag  [ ]
-Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh, tasks/ops-21.md
+### T1 — Archive mit festen Eigentümern entpacken; ohne --ref nur ein Release-Tag  [x]
+Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh, tasks/ops-21.md, docs/features/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @1a1531a76 2026-12-10T05:17:14+01:00
+Review: approve (.ah-out/review/ops-21/T1.verdict.json)
 Änderung: R-1979: `tar` in `fetch_bundle_into`, `fetch_repo_into` (install.sh) und im Bundle-Extrakt sowie
 `update_agent_repo` (update.sh) mit `--no-same-owner`. R-1980: ein aus `releases/latest` ermittelter Tag muss ein
 exakter Release-Tag sein, sonst Abbruch mit Hinweis auf `--ref`; Tests für beides (Eigentümer-Prüfung über den
