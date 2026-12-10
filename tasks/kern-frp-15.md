@@ -10,8 +10,10 @@ Heavy: linux-full — Server-API, Alembic-Migration und FRP-Policy/Tunnel-Konfig
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Selbst-Widerruf prüft die Herkunft der Anfrage (R-1952)  [ ]
+### T1 — Selbst-Widerruf prüft die Herkunft der Anfrage (R-1952)  [x]
 Komponente: server · Dateien: apps/server/app/modules/enrollment/router.py, apps/server/tests/test_device_api.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @e71cc6f08 2026-12-10T03:37:29+01:00
+Review: approve (.ah-out/review/kern-frp-15/T1.verdict.json)
 Änderung: `revoke_own_device` (`enrollment/router.py:142`) lehnt mit 403 ab, wenn `Sec-Fetch-Site` gesetzt und nicht
 `same-origin` ist, oder wenn `Origin` gesetzt ist und nicht zur eigenen Origin passt. Ohne beide Header bleibt alles
 wie heute (Desktop). Der Test zeigt: abgelehnt, Linie nicht widerrufen, kein Audit; ohne Header 204.
