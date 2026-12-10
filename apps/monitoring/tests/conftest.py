@@ -202,6 +202,9 @@ def client_db(monkeypatch, db_engine):
     from app.routers import findings as findings_router
 
     monkeypatch.setattr(agent_router, "_last_reports", {})
+    # So are the names of the push series (R-2006).
+    monkeypatch.setattr(agent_router, "_series_names", {})
+    monkeypatch.setattr(agent_router, "_drops_logged", {})
     monkeypatch.setattr(findings_router, "_check_all_at", {})
 
     yield TestClient(app), factory
