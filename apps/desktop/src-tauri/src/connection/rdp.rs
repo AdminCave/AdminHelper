@@ -1641,7 +1641,7 @@ mod args_tests {
             domain,
             trust_cert,
             "s3cret pw",
-            Duration::from_secs(10),
+            Duration::from_secs(30),
         )
         .unwrap();
         let dir = stub.parent().unwrap().to_path_buf();

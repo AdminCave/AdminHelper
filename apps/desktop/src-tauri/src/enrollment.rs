@@ -1925,7 +1925,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn redeem_posts_the_token_to_the_endpoint_and_returns_the_issued_chains() {
+    async fn redeem_posts_json_to_the_endpoint_and_returns_the_issued_chains() {
         let (url, request) = answer_once(json_response(
             "200 OK",
             r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,

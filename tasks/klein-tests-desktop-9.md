@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktop-9 — Testcode-Audit Desktop-Backend, Teil 9 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktop-9 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-desktop-9 · Review: am Ende
 Spec: docs/features/klein-tests-desktop-9.md (Roadmap R-2262, R-2263, R-2342)
 Heavy: none — nur Rust-Testcode unter apps/desktop/src-tauri, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 TRS-02 · Dedup-Key: bug:desktop:enrollment.rs
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enrollment::
 Doku: keine (nur Tests)
 
-### T4 — R-2263, R-2262 — Abschlussprüfung: Frist 30 s, ehrlicher Testname  [ ]
+### T4 — R-2263, R-2262 — Abschlussprüfung: Frist 30 s, ehrlicher Testname  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/enrollment.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @f8f6849ef 2026-12-10T07:08:25+01:00
+Review: am Ende (Branch-Review)
 Beweis: Abschlussprüfung 2026-12-10 (wichtig 1, Nit 2)
 Änderung: Die Frist von `check_rdp_auth` in `run_auth_probe` ist 30 s statt 10 s; der Redeem-Test heißt nach dem, was er prüft (Methode, Pfad, Content-Type, Ketten).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
