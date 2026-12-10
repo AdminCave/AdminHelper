@@ -55,7 +55,7 @@
           <p>Für Debian/Ubuntu (DEB) und Rocky/Alma/RHEL (RPM) auf amd64. Installiert wird am einfachsten mit einem Befehl, der das Paket-Repo des Servers einrichtet; die übrigen Wege stehen darunter.</p>
 
           <h3 id="schnell-rollout">Schnell-Rollout (ein Befehl, empfohlen)</h3>
-          <p>Das Provisionieren-Fenster des Desktop-Clients (<a href="#provisionieren">Provisionieren im Desktop</a>, Vorgang <em>Installieren</em>) erzeugt einen fertigen Einzeiler auf Basis von <code>scripts/agent-install.sh</code> &mdash; mit Server-ID und dem <strong>CA-Fingerprint</strong> der Installation. Das Einmal-Token steht nicht im Einzeiler: Das Fenster zeigt es daneben zum Kopieren, und das Skript fragt beim Ausf&uuml;hren verdeckt danach.</p>
+          <p>Das Provisionieren-Fenster des Desktop-Clients (<a href="#provisionieren">Provisionieren im Desktop</a>, Vorgang <em>Installieren</em>) erzeugt einen fertigen Einzeiler auf Basis von <code>scripts/agent-install.sh</code> &mdash; mit Server-ID und dem <strong>CA-Fingerprint</strong> der Installation. Das Einmal-Token steht nicht im Einzeiler: Das Fenster zeigt es daneben zum Kopieren, und das Skript fragt beim Ausf&uuml;hren verdeckt danach. Das Installationsskript kommt aus dem Tag der Version, die der Server f&auml;hrt (etwa <code>v0.49.0</code> statt <code>main</code> wie im Beispiel unten), Linux- und FreeBSD-Einzeiler gleich; ein Entwicklungs-Build ohne Release-Version zeigt <code>main</code>.</p>
           <div class="code-header"><span>bash</span></div>
 <pre><code>curl -fsSL https://raw.githubusercontent.com/AdminCave/AdminHelper/main/scripts/agent-install.sh \
   | sudo bash -s -- \
@@ -328,7 +328,7 @@ pkg install -r AdminHelper os-adminhelper     # zieht adminhelper-agent nach</co
           <h2 id="erst-provisionierung">Erst-Provisionierung</h2>
           <p>Nach Installation läuft der Agent noch nicht produktiv – er hat weder einen Server-URL noch ein Client-Zertifikat. Provisionierung in zwei Schritten:</p>
           <ol>
-            <li>Im Desktop-Client, im Server-Workspace der Installation, an die sich der Agent melden soll → <em>Infrastruktur → Server hinzufügen</em>, dann beim Server-Eintrag den Tab <em>Provisionierung</em> öffnen (dort öffnet <em>Provisionieren …</em> das Fenster aus <a href="#provisionieren">Provisionieren im Desktop</a>). Das System legt einen Server-Eintrag an (mit einer <strong>Server-ID</strong>) und generiert einen einmaligen <strong>Provision-Token</strong> (24h gültig). Beide brauchst du im nächsten Schritt.</li>
+            <li>Im Desktop-Client, im Server-Workspace der Installation, an die sich der Agent melden soll → <em>Infrastruktur → Server hinzufügen</em>, dann beim Server-Eintrag den Tab <em>Provisionierung</em> öffnen (dort öffnet <em>Provisionieren …</em> das Fenster aus <a href="#provisionieren">Provisionieren im Desktop</a>). Das System legt einen Server-Eintrag an (mit einer <strong>Server-ID</strong>) und generiert einen einmaligen <strong>Provision-Token</strong> (24h gültig). Beide brauchst du im nächsten Schritt. Je Server gilt nur das zuletzt erzeugte offene Token; ein Token, das du nicht mehr brauchst oder das in falsche Hände geraten ist, entwertest du im Tab mit <em>Widerrufen</em>.</li>
             <li>Auf dem Ziel-Server:
               <div class="code-header"><span>bash</span></div>
 <pre><code># Der Token kommt von stdin (erste Zeile), nicht als Argument: er steht so nicht

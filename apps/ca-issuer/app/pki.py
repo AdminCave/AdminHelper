@@ -51,6 +51,10 @@ EXPIRY_WARN_DAYS = 180
 # their renewals, so a year leaves time to stage it, wait for them and switch.
 ROOT_WARN_DAYS = 365
 
+# A new root key is encrypted with at least this many characters; an existing one loads
+# whatever its passphrase (installations that run keep starting).
+MIN_ROOT_PASSPHRASE_LEN = 20
+
 SCOPES = ("tunnel", "access", "internal")
 
 _ORG = "AdminHelper"
@@ -411,6 +415,14 @@ def read_identity(cert: x509.Certificate) -> tuple[str | None, str | None]:
     return _first(NameOID.COMMON_NAME), _first(NameOID.ORGANIZATIONAL_UNIT_NAME)
 
 
+def check_csr_key(csr: x509.CertificateSigningRequest) -> None:
+    """Raise ValueError unless the CSR carries an ECDSA key on CURVE: every client of
+    the issuer (agent, desktop) generates one, and no other key type is signed (D10)."""
+    key = csr.public_key()
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, CURVE):
+        raise ValueError("CSR key must be ECDSA P-256")
+
+
 def sign_leaf(
     csr: x509.CertificateSigningRequest,
     issuer_cert: x509.Certificate,
@@ -427,6 +439,7 @@ def sign_leaf(
     intermediate that is expired or not yet valid raises IssuerNotValid."""
     if not csr.is_signature_valid:
         raise ValueError("CSR-Signatur ist ungültig")
+    check_csr_key(csr)
 
     ekus = []
     if spec.server_auth:
@@ -506,3 +519,10 @@ def _build_san(spec: LeafSpec) -> x509.SubjectAlternativeName | None:
     for ip in spec.ip_addresses:
         entries.append(x509.IPAddress(ipaddress.ip_address(ip)))
     return x509.SubjectAlternativeName(entries) if entries else None
+
+
+def check_new_root_passphrase(passphrase: bytes) -> None:
+    """Raise ValueError unless `passphrase` may encrypt a new root key."""
+    # Characters, not bytes: ten umlauts are twenty bytes.
+    if len(passphrase.decode("utf-8", "replace")) < MIN_ROOT_PASSPHRASE_LEN:
+        raise ValueError(f"the root passphrase needs at least {MIN_ROOT_PASSPHRASE_LEN} characters")

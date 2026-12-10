@@ -269,10 +269,10 @@ def test_ensure_hierarchy_aborts_on_partial_pki(tmp_path):
     # must abort with a clear error, not skip creation and FileNotFoundError in the load loop.
     from app.storage import ensure_hierarchy
 
-    ensure_hierarchy(tmp_path, root_passphrase=b"pw")  # full first boot
+    ensure_hierarchy(tmp_path, root_passphrase=b"root-passphrase-of-the-tests")  # full first boot
     (tmp_path / f"{pki.SCOPES[0]}.key").unlink()  # simulate a partial dir
     with pytest.raises(RuntimeError, match="unvollständig"):
-        ensure_hierarchy(tmp_path, root_passphrase=b"pw")
+        ensure_hierarchy(tmp_path, root_passphrase=b"root-passphrase-of-the-tests")
 
 
 # --- R-0667: after a rotation (retired access intermediates) ------------------
@@ -346,7 +346,7 @@ def test_fullchain_ends_with_the_root_of_the_hierarchy(tmp_path):
     from app.storage import ensure_hierarchy
 
     pki_dir, out = tmp_path / "pki", tmp_path / "gateway"
-    access = ensure_hierarchy(pki_dir, root_passphrase=b"pw")["access"]
+    access = ensure_hierarchy(pki_dir, root_passphrase=b"root-passphrase-of-the-tests")["access"]
     ensure_gateway_cert(out, access, "localhost")
 
     certs = x509.load_pem_x509_certificates((out / "gateway-fullchain.pem").read_bytes())
@@ -480,7 +480,7 @@ def test_each_phase_change_of_a_root_renewal_remints_what_changed(monkeypatch, t
 @pytest.mark.parametrize("domain", ["FRPS.adminhelper.invalid", "*.adminhelper.invalid"])
 def test_boot_refuses_a_domain_that_covers_the_frps_tls_name(monkeypatch, tmp_path, domain):
     # R-1112: the gateway leaf's primary name cannot be left out, so the boot stops instead.
-    inter = storage.ensure_hierarchy(tmp_path / "pki", b"pw")
+    inter = storage.ensure_hierarchy(tmp_path / "pki", b"root-passphrase-of-the-tests")
     monkeypatch.setenv("DOMAIN", domain)
     monkeypatch.setenv("CA_TRUST_DIR", "")
     monkeypatch.setenv("CA_FRPS_CERT_DIR", "")

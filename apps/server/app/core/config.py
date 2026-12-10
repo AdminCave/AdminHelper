@@ -15,6 +15,9 @@ from ah_common.env import env_int, parse_int
 logger = logging.getLogger("adminhelper.config")
 
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/app/data"))
+# The version the image was built as (Dockerfile ARG VERSION): X.Y.Z for a release, else dev or
+# a branch name.
+APP_VERSION = os.environ.get("APP_VERSION", "dev")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 

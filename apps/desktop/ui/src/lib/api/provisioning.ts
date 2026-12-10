@@ -31,6 +31,13 @@ export const provisioningApi = {
       `/api/servers/${encodeURIComponent(serverId)}/provision/token`,
     );
   },
+  revokeToken(session: AuthSession, serverId: string, tokenId: string): Promise<void> {
+    return apiRequest<void>(
+      session,
+      'DELETE',
+      `/api/servers/${encodeURIComponent(serverId)}/provision/tokens/${encodeURIComponent(tokenId)}`,
+    );
+  },
   platforms(session: AuthSession): Promise<ProvisionPlatformsResponse> {
     return apiRequest<ProvisionPlatformsResponse>(session, 'GET', '/api/provisioning/platforms');
   },

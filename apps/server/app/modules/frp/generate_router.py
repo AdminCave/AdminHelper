@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.core.auth import get_current_admin, get_current_user
 from app.core.bounds import IntPk
@@ -76,10 +76,14 @@ def _visible_stcp_tunnels(db: Session, config: FrpServerConfig, user: User) -> l
     else only those on the user's own servers. Centralised because it is a security
     invariant — a non-admin must never see foreign tunnels, and duplicating it
     risks breaking that at one site (2.44)."""
-    q = db.query(FrpTunnel).filter(
-        FrpTunnel.frp_config_id == config.id,
-        FrpTunnel.tunnel_type == "stcp",
-        FrpTunnel.enabled.is_(True),
+    q = (
+        db.query(FrpTunnel)
+        .options(undefer(FrpTunnel.secret_key))
+        .filter(
+            FrpTunnel.frp_config_id == config.id,
+            FrpTunnel.tunnel_type == "stcp",
+            FrpTunnel.enabled.is_(True),
+        )
     )
     if user.is_admin:
         return q.all()
@@ -195,6 +199,7 @@ def gen_bulk_zip(
 
         all_tunnels = (
             db.query(FrpTunnel)
+            .options(undefer(FrpTunnel.secret_key))
             .filter(
                 FrpTunnel.frp_config_id == config.id,
                 FrpTunnel.enabled.is_(True),

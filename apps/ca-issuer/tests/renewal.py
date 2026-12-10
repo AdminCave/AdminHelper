@@ -14,8 +14,8 @@ from cryptography import x509
 from app import pki, root_rollover, rotation, storage
 from app.storage import Intermediate
 
-PW = b"pw"
-NEXT_PW = b"next-pw"
+PW = b"root-passphrase-of-the-tests"
+NEXT_PW = b"next-root-passphrase-of-tests"
 
 # none and staged: before the switch; switched: with X; no-cross: switched without X;
 # compromised: switched with --compromised for one scope; expired: switched, then R ran

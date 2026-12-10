@@ -165,6 +165,41 @@ def test_a_non_default_repo_port_reaches_the_installers(tmp_path):
     assert "repo" not in {p["purpose"] for p in catalog["windows"]["prerequisites"]["ports"]}
 
 
+def _installer_urls(catalog: dict) -> list[str]:
+    return [
+        word
+        for platform in catalog["platforms"]
+        for command in platform["commands"]
+        for word in command["base"].split()
+        if word.startswith("https://")
+    ]
+
+
+@pytest.mark.parametrize(
+    ("app_version", "ref"),
+    [
+        ("0.48.3", "v0.48.3"),
+        ("0.49.0-beta.1", "v0.49.0-beta.1"),
+        ("dev", "main"),
+        ("", "main"),
+        ("main", "main"),
+        ("feature-x", "main"),
+    ],
+)
+def test_every_installer_url_carries_the_tag_of_the_running_release(tmp_path, app_version, ref):
+    # R-2001: a server shows the installer of its own release, a dev or branch build main.
+    _apt(tmp_path, "0.47.0")
+    _bsd(tmp_path, "FreeBSD:15:amd64", "adminhelper-agent-0.47.0.pkg")
+    _write(tmp_path / "opnsense/FreeBSD:14:amd64/meta.conf", "version = 2;")
+    _write(tmp_path / "opnsense/FreeBSD:14:amd64/All/os-adminhelper-agent-0.47.0.pkg")
+
+    urls = _installer_urls(build_catalog(tmp_path, **PORTS, app_version=app_version))
+
+    assert len(urls) >= 2
+    prefix = f"https://raw.githubusercontent.com/AdminCave/AdminHelper/{ref}/scripts/"
+    assert all(url.startswith(prefix) for url in urls), urls
+
+
 def test_windows_reregister_reads_the_token_hidden_unless_automated(tmp_path):
     win = _by_id(build_catalog(tmp_path, **PORTS))["windows"]
     rereg = next(c for c in win["commands"] if c["action"] == "reregister")
@@ -230,3 +265,11 @@ def test_route_refuses_an_agent_certificate(test_client, admin_user, repo, monke
         headers={**_bearer("admin"), **_gateway_headers(cn="admin", ou=SCOPE_AGENT)},
     )
     assert resp.status_code == 403, resp.text
+
+
+def test_route_serves_the_installer_of_its_own_version(test_client, admin_user, repo, monkeypatch):
+    monkeypatch.setattr(config, "APP_VERSION", "0.48.3")
+    resp = test_client.get("/api/provisioning/platforms", headers=_bearer("admin"))
+    assert resp.status_code == 200, resp.text
+    urls = _installer_urls(resp.json())
+    assert urls and all("/AdminHelper/v0.48.3/scripts/" in url for url in urls), urls

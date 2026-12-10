@@ -181,6 +181,10 @@ class Issuer:
             raise IssuanceError(f"Ungültige CSR: {exc}") from exc
         if not csr.is_signature_valid:
             raise IssuanceError("CSR-Signatur ist ungültig")
+        try:
+            pki.check_csr_key(csr)
+        except ValueError as exc:
+            raise IssuanceError(str(exc)) from exc
         return csr
 
     def enroll(self, token: str, csr_pem: bytes, replaces: str | None = None) -> dict[str, str]:

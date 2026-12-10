@@ -30,7 +30,7 @@ def _sqlite_without_tables():
 @pytest.fixture()
 def pki_tree(tmp_path):
     pki_dir = tmp_path / "pki"
-    intermediates = ensure_hierarchy(pki_dir, b"pw")
+    intermediates = ensure_hierarchy(pki_dir, b"root-passphrase-of-the-tests")
     gateway_dir = tmp_path / "gateway"
     ensure_gateway_cert(gateway_dir, intermediates["access"], "gw.example")
     frps_dir = tmp_path / "frps"

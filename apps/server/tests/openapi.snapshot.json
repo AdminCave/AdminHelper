@@ -11879,6 +11879,56 @@
         ]
       }
     },
+    "/api/servers/{server_id}/provision/tokens/{token_id}": {
+      "delete": {
+        "description": "Revokes a provision token of the server; it can no longer be redeemed.",
+        "operationId": "revoke_provision_token_api_servers__server_id__provision_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Provision Token",
+        "tags": [
+          "provisioning"
+        ]
+      }
+    },
     "/api/users": {
       "get": {
         "operationId": "list_users_api_users_get",

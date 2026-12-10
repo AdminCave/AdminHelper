@@ -55,7 +55,7 @@ s1nQfUzhBA==
 """
 VECTOR_GENERATION = "139a62a94601003257d9e50a799f24575ed90c88d9e7e3802f4fe8a7098da902"
 
-PW, NEXT_PW = b"pw", b"next-pw"
+PW, NEXT_PW = b"root-passphrase-of-the-tests", b"next-root-passphrase-of-tests"
 
 
 def _client_generation(pem: str | bytes) -> str:
