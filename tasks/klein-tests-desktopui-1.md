@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-03 · Dedup-Key: bug:desktop-ui:monitoring
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.lifecycle.test.ts
 Doku: keine (nur Tests)
 
-### T2 — R-2269 — Paritätsscan liest alle Ebenen  [ ]
+### T2 — R-2269 — Paritätsscan liest alle Ebenen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.parity.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @0d52aaf96 2026-12-10T08:26:14+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-1/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-05 · Dedup-Key: bug:desktop-ui:types.parity.test.ts:testaudit-2026-12-09-tua-05
 Änderung: Der Scan von „every serde type under src-tauri“ geht rekursiv und erfasst auch `pub(crate)`; jeder Typ, der nicht über die Bridge geht, steht mit Begründung in `NOT_ON_THE_BRIDGE`; die über die Bridge gehenden Typen aus `connection/` und `rdp_embedded/` kommen in den Feldvergleich. Selbsttest des Scanners mit Beispielbaum. Echte Abweichungen (`SessionEntry`) werden Roadmap-Zeilen, nie abgeschwächt. Gegenprobe: ein Typ in einem Unterverzeichnis ohne Eintrag macht den Scan rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.parity.test.ts
