@@ -148,3 +148,29 @@ func TestMonitorInitAPIKeyTerminalPrompt(t *testing.T) {
 		t.Errorf("API key %q, output %q; want the key read without echo after the prompt", got.APIKey, out)
 	}
 }
+
+// R-2024: like provision --token, --api-key warns and the help offers only --api-key-stdin.
+func TestMonitorInitAPIKeyFlagIsDeprecated(t *testing.T) {
+	stubMonitorInit(t, func(push.InitParams) error { return nil }, nil)
+	out, err := runMonitorInitArgs(strings.NewReader(""), "--api-key", "key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "--api-key has been deprecated") || !strings.Contains(out, "--api-key-stdin") {
+		t.Errorf("--api-key: no deprecation naming --api-key-stdin in %q", out)
+	}
+	out, err = runMonitorInitArgs(strings.NewReader("key\n"), "--api-key-stdin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "deprecated") {
+		t.Errorf("--api-key-stdin warns: %q", out)
+	}
+	out, err = runMonitorInitArgs(strings.NewReader(""), "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "--api-key ") || !strings.Contains(out, "--api-key-stdin") {
+		t.Errorf("help offers --api-key: %q", out)
+	}
+}

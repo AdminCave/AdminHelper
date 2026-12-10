@@ -282,8 +282,8 @@ phase_pkg() {
   echo "[fbsdbox] one agent run against a stand-in monitoring service"
   if start_sink; then
     ok "sink on 127.0.0.1:$SINK_PORT"
-    if adminhelper-agent monitor init --url "https://127.0.0.1:$SINK_PORT/api/monitoring" \
-         --api-key fbsdbox --server-id 7 --insecure >"$WORK/init.log" 2>&1; then
+    if printf '%s\n' fbsdbox | adminhelper-agent monitor init --url "https://127.0.0.1:$SINK_PORT/api/monitoring" \
+         --api-key-stdin --server-id 7 --insecure >"$WORK/init.log" 2>&1; then
       ok "monitor init (TOFU pin, test push)"
     else
       bad "monitor init"; sed 's/^/      /' "$WORK/init.log"

@@ -33,7 +33,7 @@ sudo docker run --rm --network host \
     set -e
     dnf install -y -q "$RPMFILE" >/dev/null 2>&1 || rpm -i --nodeps "$RPMFILE"
     command -v adminhelper-agent >/dev/null || { echo "rpm did not install the binary"; exit 1; }
-    adminhelper-agent provision --url "https://$SRV_IP" --token "$PTOK" --server-id "$SID" --insecure && echo RPM_PROVISION_OK
+    printf "%s\n" "$PTOK" | adminhelper-agent provision --url "https://$SRV_IP" --token-stdin --server-id "$SID" --insecure && echo RPM_PROVISION_OK
     adminhelper-agent run --once && echo RPM_RUN_OK
     test -s /etc/adminhelper/identity/agent.crt && echo RPM_CERT_OK
   ' && echo "RPM_ALL_OK" || { echo "RPM_FAILED"; exit 1; }

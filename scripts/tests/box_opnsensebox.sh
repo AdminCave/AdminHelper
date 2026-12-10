@@ -438,8 +438,8 @@ phase_pkg() {
   echo "[opnsbox] one agent run with the opnsense module's plan"
   if start_sink; then
     ok "sink on 127.0.0.1:$SINK_PORT"
-    if adminhelper-agent monitor init --url "https://127.0.0.1:$SINK_PORT/api/monitoring" \
-         --api-key opnsbox --server-id 7 --insecure >"$WORK/init.log" 2>&1; then
+    if printf '%s\n' opnsbox | adminhelper-agent monitor init --url "https://127.0.0.1:$SINK_PORT/api/monitoring" \
+         --api-key-stdin --server-id 7 --insecure >"$WORK/init.log" 2>&1; then
       ok "monitor init"
     else
       bad "monitor init"; sed 's/^/      /' "$WORK/init.log"
