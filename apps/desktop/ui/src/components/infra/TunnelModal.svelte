@@ -27,6 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { refreshNow } from '$lib/stores/tunnel';
+  import { Eye, EyeOff } from '@lucide/svelte';
   import { t } from '$lib/i18n';
   import { isValidPort } from '$lib/models/portInterval';
   import FormField from '../ui/FormField.svelte';
@@ -261,7 +262,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 onclick={() => (showSecret = !showSecret)}
                 aria-label={showSecret ? $t('infra.tun.secretHide') : $t('infra.tun.secretShow')}
               >
-                {showSecret ? '🙈' : '👁'}
+                {#if showSecret}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
               </button>
             </div>
           </label>

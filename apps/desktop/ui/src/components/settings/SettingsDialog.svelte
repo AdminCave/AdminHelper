@@ -293,7 +293,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .sm-overlay {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: var(--scrim);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -321,7 +321,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .panel-title {
     margin: 0;
-    font-size: 16px;
+    font-size: var(--text-lg);
     font-weight: 600;
   }
   .sm-body {
@@ -345,7 +345,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     cursor: pointer;
   }
   .sm-nav-item:hover {
@@ -375,7 +375,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     gap: var(--sp-2);
   }
   .sm-panel :global(.sm-section-title) {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -390,7 +390,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: center;
   }
   .sm-panel :global(.field-label) {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .sm-panel :global(.field input),
@@ -400,7 +400,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-radius: var(--radius-sm);
     color: var(--text);
     padding: var(--sp-2) var(--sp-3);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-family: inherit;
   }
   .sm-panel :global(.field input:focus),
@@ -414,7 +414,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     gap: var(--sp-2) var(--sp-3);
   }
   .sm-panel :global(.sm-reset-msg) {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--accent);
   }
   .panel-actions {

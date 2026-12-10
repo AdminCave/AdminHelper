@@ -340,7 +340,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .files-progress,
   .files-error {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     overflow-wrap: anywhere;
   }
@@ -379,7 +379,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: none;
     color: var(--text-strong);
     font: inherit;
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     text-align: left;
     cursor: pointer;
   }
@@ -394,14 +394,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     margin-left: auto;
     flex: 0 0 auto;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .files-drop {
     padding: 14px 10px;
     border: 1px dashed var(--border);
     border-radius: var(--radius-md);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
     text-align: center;
   }

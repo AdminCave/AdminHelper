@@ -730,7 +730,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-top: none;
     border-radius: 0 0 var(--radius-md) var(--radius-md);
     background: var(--bg-subtle);
-    box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+    box-shadow: var(--shadow-md);
     transform: translateY(calc(-100% + 4px));
     transition: transform 0.15s ease;
   }
@@ -750,7 +750,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .rdp-target {
     font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     color: var(--text-strong);
     white-space: nowrap;
     /* Shrinks and ellipsizes before the header clips the buttons on the right. */
@@ -777,7 +777,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     flex: 0 0 auto;
   }
   .rdp-label {
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .rdp-view {
@@ -785,7 +785,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     flex: 1;
     min-height: 0;
     display: flex;
-    background: #0b0f14;
+    background: var(--rdp-backdrop);
     outline: none;
   }
   .rdp-view.grabbed {
@@ -803,7 +803,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     min-width: 64px;
     text-align: center;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   /* The canvas has the size of the desktop; the picture keeps its aspect within the box. */
@@ -825,12 +825,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     justify-content: center;
     gap: 12px;
     color: var(--text-muted);
-    font-size: 13px;
+    font-size: var(--text-sm);
     text-align: center;
   }
   .rdp-steps {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .rdp-foot {
@@ -842,7 +842,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-top: 1px solid var(--border);
     background: var(--bg-subtle);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     flex: 0 0 auto;
     overflow: hidden;
@@ -859,7 +859,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .rdp-fingerprint {
     display: block;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     word-break: break-all;
     color: var(--text-strong);
   }
@@ -867,7 +867,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 6px 16px;
-    font-size: 13px;
+    font-size: var(--text-sm);
   }
   .rdp-info dt {
     color: var(--text-muted);

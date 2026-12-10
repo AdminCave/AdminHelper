@@ -217,7 +217,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     white-space: nowrap;
     user-select: none;
