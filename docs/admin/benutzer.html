@@ -127,7 +127,7 @@
             <li>Web-Panel → <em>API-Keys → Neu</em></li>
             <li>Name vergeben und Berechtigung (<code>read</code> oder <code>read_write</code>) wählen</li>
             <li>Klartext-Key <strong>sofort</strong> kopieren – wird nie wieder angezeigt</li>
-            <li>Als HTTP-Header <code>X-API-Key: &lt;key&gt;</code> senden. Der Fallback <code>?api_key=…</code> (für Sync-URLs) landet im Klartext in den Access-Logs und wird serverseitig als Warnung protokolliert — bevorzuge den Header und rotiere einen so exponierten Key.</li>
+            <li>Als HTTP-Header <code>X-API-Key: &lt;key&gt;</code> senden. Der Fallback <code>?api_key=…</code> (für Sync-URLs) ist veraltet und wird serverseitig als Warnung protokolliert. Die Access-Logs von Server und Gateway zeigen die Query einer solchen Anfrage nur noch als <code>?***</code>; Proxys, Browser-Verlauf und ältere Logs können die URL aber weiter im Klartext enthalten — bevorzuge den Header und rotiere einen so exponierten Key.</li>
           </ol>
           <p><strong>Sync-Workspace im Desktop:</strong> Ein Sync-Workspace zeigt nie ein Geräte-Zertifikat. Gegen eine Installation mit erzwungenem mTLS (der Default von <code>scripts/install.sh</code>) scheitert sein Abruf deshalb schon im TLS-Handshake: Für die eigene Installation nimmt man dort einen Server-Workspace, der nach dem Login dieselben Verbindungen lädt. Ein Sync-Workspace gegen die eigene Installation geht nur ohne erzwungenes mTLS (<code>--permissive</code> bzw. <code>MTLS_ENFORCE=false</code>).</p>
 

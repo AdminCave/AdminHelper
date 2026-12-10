@@ -173,6 +173,17 @@ def _require_login_to_trust(auth, sent: bool | None, stored: bool) -> None:
         )
 
 
+def _require_login_for_key_path(auth, sent: str | None, stored: str) -> None:
+    """keyPath names the file the desktop offers as ssh key (R-2434): only a user login sets or
+    changes it; an API key may send it back unchanged or clear it."""
+    _user, api_key = auth
+    if api_key is not None and sent and sent != stored:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a user login may set or change keyPath",
+        )
+
+
 def _reject_unknown_server(db: Session, server_id: str | None) -> None:
     """A serverId no row matches used to reach the INSERT and come back as an
     uncaught ForeignKeyViolation — HTTP 500 before any response existed.
@@ -244,6 +255,7 @@ def create_connection(
     _require_key_server(_auth, connection.serverId)
     _require_login_for_options(_auth, connection.options, None)
     _require_login_to_trust(_auth, connection.trustCert, False)
+    _require_login_for_key_path(_auth, connection.keyPath, "")
     _reject_unknown_server(db, connection.serverId)
     data = connection.model_dump()
     data["id"] = str(uuid.uuid4())
@@ -289,6 +301,8 @@ def update_connection(
         _require_login_for_options(_auth, connection.options, conn.to_dict().get("options"))
     if "trustCert" in connection.model_fields_set:
         _require_login_to_trust(_auth, connection.trustCert, bool(conn.trust_cert))
+    if "keyPath" in connection.model_fields_set:
+        _require_login_for_key_path(_auth, connection.keyPath, conn.key_path or "")
     _require_login_to_move(_auth, conn, connection)
     _reject_unknown_server(db, connection.serverId)
     data = connection.model_dump(exclude_unset=True)

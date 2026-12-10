@@ -283,3 +283,87 @@ def test_a_key_may_not_move_a_trusted_connection(test_client, db_session, admin_
     assert r.status_code == 403, r.text
     assert "trustCert" in r.json()["detail"]
     assert next(iter(move)) in r.json()["detail"]
+
+
+# keyPath names the file the desktop offers as ssh key (R-2434): only a user login sets it.
+def test_a_key_may_not_create_a_connection_with_a_key_path(test_client, db_session):
+    r = test_client.post(
+        "/api/connections",
+        json={"name": "c", "kind": "ssh", "keyPath": "/home/u/.ssh/id_ed25519"},
+        headers=_key(db_session),
+    )
+    assert r.status_code == 403, r.text
+    assert "keyPath" in r.json()["detail"]
+
+
+def test_a_key_creates_a_connection_with_an_empty_key_path(test_client, db_session):
+    r = test_client.post(
+        "/api/connections",
+        json={"name": "c", "kind": "ssh", "keyPath": ""},
+        headers=_key(db_session),
+    )
+    assert r.status_code == 201, r.text
+
+
+def _with_key_path(client, path="/home/u/.ssh/id_ed25519"):
+    r = client.post(
+        "/api/connections",
+        json={"name": "c", "kind": "ssh", "keyPath": path},
+        headers=_admin(client),
+    )
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+@pytest.mark.parametrize("path", ["/tmp/other", "C:\\Users\\u\\.ssh\\id_rsa"])
+def test_a_key_may_not_change_the_key_path(test_client, db_session, admin_user, path):
+    cid = _with_key_path(test_client)
+    r = test_client.put(f"/api/connections/{cid}", json={"keyPath": path}, headers=_key(db_session))
+    assert r.status_code == 403, r.text
+    assert "keyPath" in r.json()["detail"]
+    got = test_client.get("/api/connections", headers=_admin(test_client)).json()
+    assert [c["keyPath"] for c in got if c["id"] == cid] == ["/home/u/.ssh/id_ed25519"]
+
+
+def test_a_key_may_not_set_a_key_path_where_none_was(test_client, db_session, admin_user):
+    cid = _with_key_path(test_client, "")
+    r = test_client.put(
+        f"/api/connections/{cid}", json={"keyPath": "/tmp/k"}, headers=_key(db_session)
+    )
+    assert r.status_code == 403, r.text
+
+
+@pytest.mark.parametrize("path", ["/home/u/.ssh/id_ed25519", "", None])
+def test_a_key_sends_the_key_path_back_or_clears_it(test_client, db_session, admin_user, path):
+    cid = _with_key_path(test_client)
+    r = test_client.put(
+        f"/api/connections/{cid}", json={"keyPath": path, "notes": "n"}, headers=_key(db_session)
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_an_admin_login_changes_the_key_path(test_client, db_session, admin_user):
+    cid = _with_key_path(test_client)
+    h = _admin(test_client)
+    r = test_client.put(f"/api/connections/{cid}", json={"keyPath": "/tmp/k2"}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["keyPath"] == "/tmp/k2"
+
+
+@pytest.mark.parametrize("path", ["x" * 4097, "/tmp/a\nb", "/tmp/a\x00b", "/tmp/a\x7fb"])
+def test_a_bad_key_path_is_refused(test_client, db_session, admin_user, path):
+    h = _admin(test_client)
+    r = test_client.post(
+        "/api/connections", json={"name": "c", "kind": "ssh", "keyPath": path}, headers=h
+    )
+    assert r.status_code == 422, r.text
+    cid = _with_key_path(test_client)
+    r = test_client.put(f"/api/connections/{cid}", json={"keyPath": path}, headers=h)
+    assert r.status_code == 422, r.text
+
+
+def test_a_long_key_path_within_the_limit_is_kept(test_client, db_session, admin_user):
+    path = "/" + "k" * 4095
+    cid = _with_key_path(test_client, path)
+    got = test_client.get("/api/connections", headers=_admin(test_client)).json()
+    assert [c["keyPath"] for c in got if c["id"] == cid] == [path]
