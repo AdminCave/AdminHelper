@@ -63,6 +63,17 @@ in der Betriebsdoku nennt die versiegelten Kanalziele (DE ohne Warnung).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_targets_sealed.py tests/test_migrations_smoke.py tests/test_outbox.py tests/test_notification_digest.py
 Doku: docs/admin/betrieb.html, docs/en/admin/operations.html
 
+### T6 — SECRET_KEY-Doku nennt die FRP-Geheimnisse  [x]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/en/admin/operations.html, tasks/kern-notify-7.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @d23690cee 2026-12-10T07:42:31+01:00
+Review: am Ende (nur Doku, Branch-Review)
+Änderung: Abschlussprüfung (reviewer, wichtig): seit dem eingemergten R-2000 versiegelt derselbe Schlüssel auch die
+FRP-Geheimnisse, deren Folge eine andere ist; die SECRET_KEY-Zeile nennt sie mit Verweis auf `frp-tunnel.html#sealed-secrets`.
+Nit: keine Bitzahl für `.secret_key`.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/installation.html, docs/en/admin/installation.html, docs/en/admin/operations.html
+Task-Review: am Ende
+
 ## Entscheidungen
 - T1: `telegram_chat_id` nimmt neben der numerischen ID auch `@kanalname` (5–32 Zeichen), wie die Telegram-API; `""` leert wie null.
 - T1: Die Testnachricht des Admin-Panels nimmt dieselbe Chat-Form (`_TELEGRAM_CHAT`). Der lokale Teil des E-Mail-Musters schließt Zeichen aus, die eine Adressliste im Header teilen oder quoten (Prüfer-Fund am selben Muster). Ein gespeicherter Altwert der Chat-ID, der die Form nicht hat, verlangt beim nächsten Speichern eine Korrektur (422).
