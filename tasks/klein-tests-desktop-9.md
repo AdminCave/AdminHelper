@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TRS-06 · Dedup-Key: ref:desktop:validation.rs
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation::
 Doku: keine (nur Tests)
 
-### T2 — R-2263 — RDP-Argumente und Passwort nur über stdin  [ ]
+### T2 — R-2263 — RDP-Argumente und Passwort nur über stdin  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @d67ced2da 2026-12-10T06:57:42+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TRS-04 · Dedup-Key: bug:desktop:rdp.rs:testaudit-2026-12-09-trs-04
 Änderung: `password_never_in_argv` hält die ganze Argumentliste von `build_rdp_args` fest statt nur das Fehlen von `/p:`; neu: `/cert:tofu` ist das einzige Plus bei `trust_cert`, leere Nutzer/Domäne ergeben keinen Schalter; `check_rdp_auth` läuft gegen ein Skript als xfreerdp, das Argumente und stdin aufzeichnet (Schalter genau, Passwort mit Zeilenende auf stdin, nie in argv). Gegenprobe: ein zusätzliches Argument, ein zweites `/cert`-Argument und der Wegfall von `/from-stdin:force` machen je einen Test rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
