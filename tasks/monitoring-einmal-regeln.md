@@ -1,5 +1,5 @@
 # Monitoring: Dämpfung je Katalog-Check, Einmal-Regeln der Backups wieder wirksam — Task-Ledger
-Status: geplant · Branch: feature/monitoring-einmal-regeln · Review: am Ende
+Status: aktiv · Branch: feature/monitoring-einmal-regeln · Review: am Ende
 Spec: docs/features/monitoring-einmal-regeln.md (Roadmap R-1957)
 Heavy: none — nur Katalog, Modul-Sync und Check-API des Monitoring-Dienstes, kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit- und DB-Tests
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
