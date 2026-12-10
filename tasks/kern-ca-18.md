@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-18 — PKI/Gateway: Eingaben, Zertifikats-Reload, Timeouts, Härtung — Task-Ledger
-Status: erledigt · Branch: feature/kern-ca-18 · Review: pro Task
+Status: aktiv · Branch: feature/kern-ca-18 · Review: pro Task
 Spec: docs/features/kern-ca-18.md (Roadmap R-2015, R-2017, R-2020, R-2146, R-2147, R-2148, R-2238)
 Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -73,6 +73,15 @@ Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: die Dateien dieser Task
 Task-Review: am Ende
 
+### T7 — Stack-Test: Gateway im Netz front  [ ]
+Komponente: scripts · Dateien: scripts/tests/integration_stack_test.sh, tasks/kern-ca-18.md
+Änderung: Folge von T5 (R-2147), rot in der PR-CI von #784 (`From-outside stack`, 146 passed, 2 failed): 7b und 15
+suchen die Adresse des Gateways im Netz `default`, das es seit T5 nicht mehr hat. Die Adress-Hilfen nehmen das Netz als
+Argument; das Gateway wird in `front` gesucht, der Platzhalter für seine alte Adresse ist ein Einmal-Container von
+`server` (der einzige andere Dienst in `front`), der Scheduler bleibt in `default`.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: keine (Testskript)
+
 ## Entscheidungen
 - Kein Verbindungsdeckel je Adresse auf :443: Agenten hinter einem NAT teilen sich eine Adresse; die kurzen Timeouts
   begrenzen stehende Verbindungen.
@@ -82,3 +91,4 @@ Task-Review: am Ende
 - T1: Hostnamen nach UTS 46 nontransitional (Paket `idna`, jetzt direkt in `requirements.in`; `requirements.txt` zieht T2 mit `pip-compile` nach, die Version ist schon gepinnt), nicht der stdlib-Codec (IDNA 2003, ß→ss). Ein abschließender Punkt fällt weg.
 - T4: `ssl_handshake_timeout` gibt es im http-Modul nicht (nur stream/mail, `nginx -t` 1.30.6: „not allowed here“); dort begrenzt `client_header_timeout` den Handshake, belegt durch den Container-Test auf :443. Das Error-Log zitiert Anfragezeile und Upstream-URI ungefiltert und hat kein Format: die Location mit dem Token im Pfad loggt dort nur `crit`, ein Upstream-Fehler bleibt als 502 im maskierten Access-Log sichtbar.
 - T3: `CERT_CHECK_INTERVAL` (Prüfintervall des Gateways, Standard 60 s) dokumentiert T6.
+- T7: Den Stack-Test selbst fährt kein Verify; Beleg ist ein lokaler Lauf von `scripts/tests/integration_stack_test.sh` (Summary im Commit-Body) und der Job `From-outside stack` der PR-CI.
