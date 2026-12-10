@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-ref-desktopui-1 — Kleines im Desktop-UI, Teil 1 — Task-Ledger
-Status: bereit · Branch: feature/klein-ref-desktopui-1 · Review: pro Task
+Status: aktiv · Branch: feature/klein-ref-desktopui-1 · Review: pro Task
 Spec: docs/features/klein-ref-desktopui-1.md (Roadmap R-2065, R-2083, R-2084, R-2187, R-2188, R-2189, R-2191, R-2193, R-2194, R-2195, R-2197)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -74,6 +74,12 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: python3 scripts/release/changelog-assemble.py --check
 Doku: changelog.d/klein-ref-desktopui-1.md
 Task-Review: am Ende
+
+### T9 — R-2187 — Restliche Listen-Leser über asList (Abschlussprüfung)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, changelog.d/klein-ref-desktopui-1.md
+Änderung: `loadMonitoring`, `loadFindings`, `loadAlerts` und `loadAlertLog` führen die Antwort über `asList`, wie T2 es für servers/maintenance/templates tat; eine falsch geformte Antwort ergibt eine leere Liste statt eines Absturzes in `.map`. Test je Leser mit Gegenprobe. Changelog: Zeitstempel-Eintrag auf den wahren Fehler (Offset `+00:00` ergab ein ungültiges Datum, Zukunft erschien als "nie") korrigiert.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts
+Doku: changelog.d/klein-ref-desktopui-1.md
 
 ## Entscheidungen
 - 2026-12-10 (Session, T6): `deleteChecked` löscht die RDP-Passwörter erst nach `removeMany`. Scheitert ein Request mitten in der Liste, bleiben die Keyring-Einträge der schon gelöschten Verbindungen stehen (vorher je Element direkt nach dem Remove). Bewusster Kompromiss, der Reload zeigt den wahren Stand; Nit des Prüfers.
