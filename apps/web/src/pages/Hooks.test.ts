@@ -12,6 +12,7 @@ const confirmMock = vi.hoisted(() => vi.fn(() => Promise.resolve(true)));
 vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confirmMock }));
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { get } from 'svelte/store';
 
 import Hooks from './Hooks.svelte';
 import { language } from '$lib/i18n';
@@ -27,6 +28,8 @@ function json(body: unknown, status = 200): Response {
 
 let list: Hook[];
 let toggleOk: boolean;
+// What the server answers for `enabled`; null flips the listed value.
+let toggleAnswer: boolean | null;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -43,7 +46,7 @@ function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   if (toggle && init?.method === 'POST') {
     if (!toggleOk) return Promise.resolve(json({ detail: 'nope' }, 400));
     const h = list.find((x) => x.id === toggle[1])!;
-    return Promise.resolve(json({ ...h, enabled: !h.enabled }));
+    return Promise.resolve(json({ ...h, enabled: toggleAnswer ?? !h.enabled }));
   }
   return Promise.resolve(json([]));
 }
@@ -59,6 +62,11 @@ function row(container: HTMLElement, name: string): HTMLElement {
   return tr as HTMLElement;
 }
 
+const callsTo = (suffix: string, method: string) =>
+  fetchMock.mock.calls.filter(
+    ([input, init]) => String(input).endsWith(suffix) && init?.method === method,
+  ).length;
+
 const toggleCalls = () =>
   fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/toggle')).length;
 
@@ -69,6 +77,8 @@ describe('Hooks page', () => {
     // refresh lands, and that late refresh would mask a switch that kept its flipped state.
     hooks.reset();
     toggleOk = true;
+    toggleAnswer = null;
+    confirmMock.mockClear();
     fetchMock = vi.fn(fetchStub);
     vi.stubGlobal('fetch', fetchMock);
   });
@@ -109,6 +119,9 @@ describe('Hooks page', () => {
     sw.focus();
     await fireEvent.click(sw);
     await vi.waitFor(() => expect(toggleCalls()).toBe(1));
+    // The switch flips itself on click, so its own state proves nothing: the store holds the
+    // server's answer.
+    await vi.waitFor(() => expect(get(hooks)[0].enabled).toBe(true));
     await vi.waitFor(() =>
       expect(
         within(row(container, 'hook-a')).getByRole('switch').getAttribute('aria-checked'),
@@ -121,6 +134,46 @@ describe('Hooks page', () => {
     await tick();
     expect(within(row(container, 'hook-a')).getByRole('switch')).toBe(sw);
     expect(document.activeElement).toBe(sw);
+  });
+
+  it('takes the answer of the server, not the clicked state, into the store', async () => {
+    list = [hook('a', 'schedule', false)];
+    toggleAnswer = false; // the server still says "off", e.g. another tab flipped it back
+    const { container, findByText } = render(Hooks);
+    await findByText('hook-a');
+
+    await fireEvent.click(within(row(container, 'hook-a')).getByRole('switch'));
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1));
+    await fetchMock.mock.results.at(-1)!.value;
+    await tick();
+    await tick();
+    expect(get(hooks)[0].enabled).toBe(false);
+  });
+
+  it('asks before rotating a token and sends nothing when declined', async () => {
+    list = [hook('a', 'webhook', true)];
+    const view = render(Hooks);
+    await view.findByText('hook-a');
+
+    confirmMock.mockImplementationOnce(() => Promise.resolve(false));
+    await fireEvent.click(view.getByRole('button', { name: 'Token rotieren' }));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(callsTo('/rotate', 'POST')).toBe(0);
+    expect(view.queryByRole('dialog')).toBeNull();
+  });
+
+  it('asks before deleting a hook and sends nothing when declined', async () => {
+    list = [hook('a', 'webhook', true)];
+    const view = render(Hooks);
+    await view.findByText('hook-a');
+
+    confirmMock.mockImplementationOnce(() => Promise.resolve(false));
+    await fireEvent.click(view.getByRole('button', { name: 'Löschen' }));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(callsTo('/api/hooks/a', 'DELETE')).toBe(0);
+    expect(view.getByText('hook-a')).toBeTruthy();
   });
 
   it('shows the old state again after a failed toggle', async () => {

@@ -29,8 +29,10 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/mocks.contract.te
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T3 — R-2315 — Hooks: Schalter folgt der Serverantwort, Rückfrage wird geprüft  [ ]
+### T3 — R-2315 — Hooks: Schalter folgt der Serverantwort, Rückfrage wird geprüft  [x]
 Komponente: web · Dateien: apps/web/src/pages/Hooks.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @a3c5153ec 2026-12-10T09:38:46+01:00
+Review: approve (.ah-out/review/klein-tests-web-3/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TPW-09 · Dedup-Key: ref:web:hooks.test.ts:testaudit-2026-12-09-tpw-09
 Änderung: Der Schalter-Test wartet auf den Store-Wert (`get(hooks)[0].enabled`), dazu der Fall „Server antwortet unverändert“; die Rückfrage für Rotieren und Löschen wird einmal mit `false` beantwortet und löst keinen Request aus. Gegenprobe: Rückfrage in `Hooks.svelte` entfernt ⇒ rot.
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Hooks.test.ts
