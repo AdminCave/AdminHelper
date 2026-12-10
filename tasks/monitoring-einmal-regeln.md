@@ -5,8 +5,10 @@ Heavy: none — nur Katalog, Modul-Sync und Check-API des Monitoring-Dienstes, k
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Dämpfung je Katalog-Check, Backup-Checks mit 1 (R-1957)  [ ]
+### T1 — Dämpfung je Katalog-Check, Backup-Checks mit 1 (R-1957)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/catalog/model.py, apps/monitoring/app/catalog/modules/gitlab_backup.py, apps/monitoring/app/catalog/modules/gitlab_backup_docker.py, apps/monitoring/app/catalog/modules/threecx_backup.py, apps/monitoring/app/module_sync.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_catalog_backup.py, apps/monitoring/tests/test_module_sync.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @141b45563 2026-12-10T15:46:30+01:00
+Review: am Ende (Branch-Review)
 Beweis: Projekt-Audit 2026-12-09 MOE-02, main@970875b74: check_engine.py:334-336 (same_run), checkers/probe.py:175-178, module_sync._create ohne consecutive_fails, models.py:130 · Dedup-Key: reg:monitoring:check_engine.py:audit-2026-12-09-moe-02
 Semantik: docs/admin/monitoring.html:720 „nur halb so groß wie beim letzten Lauf oder kleiner warning, für ein Intervall“
 Änderung:

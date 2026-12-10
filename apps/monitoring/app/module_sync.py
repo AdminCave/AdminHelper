@@ -152,12 +152,17 @@ def _own_config(config: str | None) -> dict | None:
 
 
 def mark_module_overrides(
-    check: MonitorCheck, *, enabled: bool | None = None, old_config: str | None = None
+    check: MonitorCheck,
+    *,
+    enabled: bool | None = None,
+    old_config: str | None = None,
+    old_fails: int | None = None,
 ) -> None:
     """Record in overridden_fields what the admin made their own on a module check:
-    switched it off ("enabled"), so a returning instance leaves it off (R-1573), or
-    changed its rules ("config"), so a catalog update does not overwrite them (R-1567).
-    Switching it on again drops the mark; changed rules stay the admin's. A check with a
+    switched it off ("enabled"), so a returning instance leaves it off (R-1573), changed
+    its rules ("config"), so a catalog update does not overwrite them (R-1567), or its
+    damping ("consecutive_fails", R-1957), which the update leaves then too. Switching it on
+    again drops the mark; changed rules and damping stay the admin's. A check with a
     rule layer gets the mark from store_layer, which sets it while overrides stand.
     Template and manual checks are left to mark_overrides."""
     if check.module_id is None:
@@ -174,6 +179,8 @@ def mark_module_overrides(
         and _own_config(old_config) != _own_config(check.config)
     ):
         fields.add("config")
+    if old_fails is not None and old_fails != check.consecutive_fails:
+        fields.add("consecutive_fails")
     check.overridden_fields = json.dumps([f for f in TEMPLATE_CHECK_FIELDS if f in fields])
 
 
@@ -527,6 +534,7 @@ def _create(
         config=json.dumps(config),
         enabled=True,
         interval=_INTERVAL_TEXT[check.interval],
+        consecutive_fails=check.fails,
         module_id=module.id,
         module_instance=finding.instance_key,
         module_check_key=check.key,
@@ -585,6 +593,8 @@ def _update(
         return "the updated check does not hold"
     row.config = json.dumps(config)
     row.module_check_hash = definition_hash(check)
+    if "consecutive_fails" not in read_overrides(row):
+        row.consecutive_fails = check.fails
     if not check.central:
         at = iso_utc(now or utcnow_naive())
         store_layer(row, catalog, overrides, [{**c, "at": at} for c in conflicts])

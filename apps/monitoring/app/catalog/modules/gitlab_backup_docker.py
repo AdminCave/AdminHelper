@@ -24,7 +24,7 @@ _DAY_AND_TWO_HOURS = 26 * 3600
 MODULE = {
     "id": "gitlab_backup_docker",
     "name": "GitLab backups (Docker)",
-    "version": 1,
+    "version": 2,
     "description": (
         "GitLab in Docker: age and size of the newest backup. Save gitlab-secrets.json and gitlab.rb yourself."
     ),
@@ -40,6 +40,8 @@ MODULE = {
             "sensor": "file_age",
             "params": {"newest_in": "/srv/gitlab/data/backups"},
             "interval": 3600,
+            # The size rule holds for one run only (R-1957).
+            "fails": 1,
             "fields": ["exists", "age_s", "size_bytes"],
             "rules": [
                 {"field": "exists", "op": "eq", "value": False, "level": "warning"},
