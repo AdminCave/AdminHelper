@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-rdp-12 — Eingebettetes RDP: Tunnelweg, Desktopgröße, Bild-WebSocket — Task-Ledger
-Status: aktiv · Branch: feature/kern-rdp-12 · Review: pro Task
+Status: bereit · Branch: feature/kern-rdp-12 · Review: pro Task
 Spec: docs/features/kern-rdp-12.md (Roadmap R-2053, R-2054, R-2055)
 Heavy: linux-full — Desktop-Journey rdp-embedded.live.js im Sammellauf (Ursprung des Webviews auf Linux)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -55,8 +55,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n
 Doku: → T4
 Abhängt von: T2
 
-### T4 — Doku und Changelog  [ ]
+### T4 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-rdp-12.md, tasks/kern-rdp-12.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @5f9de3a89 2026-12-10T10:18:08+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fehlerbild der neuen Meldung (FRP-Tunnel, DE+EN); Bild-WebSocket und Sitzung in der Entwickler-Doku (DE+EN);
 Changelog-Fragment ohne Umlaute.
 Verify: bash scripts/dev/verify.sh scripts --strict
