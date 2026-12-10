@@ -589,7 +589,7 @@ def update_check(
                     f"change them with PUT /checks/{check_id}/rules",
                 )
 
-    old_config, old_server = check.config, check.server_id
+    old_config, old_server, old_fails = check.config, check.server_id, check.consecutive_fails
     for field in [
         "server_id",
         "name",
@@ -622,7 +622,11 @@ def update_check(
         check,
         {f: config if f == "config" else getattr(data, f) for f in sent - {"enabled"}},
     )
-    mark_module_overrides(check, old_config=old_config if "config" in sent else None)
+    mark_module_overrides(
+        check,
+        old_config=old_config if "config" in sent else None,
+        old_fails=old_fails if "consecutive_fails" in sent else None,
+    )
     clear = None
     # An explicit null leaves the switch as it is, like a key left out.
     if "enabled" in sent and data.enabled is not None and data.enabled != check_runs(db, check):

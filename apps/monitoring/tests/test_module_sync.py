@@ -1744,6 +1744,65 @@ def test_the_admins_switch_on_a_module_check_outlives_gone_and_back(client_db, a
     assert (r.json()["enabled"], r.json()["overriddenFields"]) == (True, [])
 
 
+# --- the damping of a catalog check (R-1957) -----------------------------------------
+
+WEB_ONCE = load_catalog(
+    [_paperless({**WEB, "fails": 1}, BROKER, SCHED), NGINX, ("port", PORT_MODULE)]
+)
+
+
+def test_a_check_takes_the_damping_of_its_catalog_check(db, actions):
+    _inventory(db)
+    finding = _finding(db)
+    adopt(db, finding.id, catalog=WEB_ONCE, now=NOW)
+
+    rows = _checks(db, finding)
+    assert (rows["web"].consecutive_fails, rows["broker"].consecutive_fails) == (1, 3)
+
+
+def test_the_default_damping_leaves_the_hash_as_it_was():
+    web = _catalog_check(V1, "web")
+    assert "fails" not in web.model_dump(mode="json")
+    assert definition_hash(_catalog_check(WEB_ONCE, "web")) != definition_hash(web)
+
+
+@pytest.mark.parametrize("admins", [False, True], ids=["catalog", "admins"])
+def test_a_catalog_update_brings_the_damping_unless_the_admin_changed_it(db, actions, admins):
+    finding = _adopted(db, actions)
+    web = _checks(db, finding)["web"]
+    if admins:
+        web.consecutive_fails = 5
+        mark_module_overrides(web, old_fails=3)
+    db.commit()
+
+    assert sync_catalog(db, catalog=WEB_ONCE) == 1
+    result = adopt(db, finding.id, catalog=WEB_ONCE, now=NOW)
+
+    assert result.updated == [web.id]
+    assert web.consecutive_fails == (5 if admins else 1)
+
+
+def test_the_api_marks_the_admins_damping_on_a_module_check(client_db, actions):
+    client, factory = client_db
+    with factory() as db:
+        _inventory(db)
+        finding = _finding(db)
+        adopt(db, finding.id, catalog=V1, now=NOW)
+        web_id = _checks(db, finding)["web"].id
+
+    # Sent back as it is, the damping marks nothing.
+    r = client.put(f"/checks/{web_id}", json={"consecutive_fails": 3})
+    assert r.json()["overriddenFields"] == []
+    r = client.put(f"/checks/{web_id}", json={"consecutive_fails": 5})
+    assert (r.json()["consecutiveFails"], r.json()["overriddenFields"]) == (
+        5,
+        ["consecutive_fails"],
+    )
+    # A later edit of something else keeps the mark.
+    r = client.put(f"/checks/{web_id}", json={"name": "Paperless web, mine"})
+    assert r.json()["overriddenFields"] == ["consecutive_fails"]
+
+
 # --- a check of one instance, ports chosen at the host (R-1528) ---------------------
 
 _PBX_WEB = {

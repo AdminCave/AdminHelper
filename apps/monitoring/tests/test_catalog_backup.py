@@ -7,7 +7,9 @@ repositories of restic, borg and kopia, duplicati and the app backups of GitLab 
 Their unit or marker finds them, each check binds to the unit or runs on the host, and each
 rule fires at its threshold and not below it."""
 
+import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 
 import pytest
 from pydantic import ValidationError
@@ -16,9 +18,11 @@ from app.catalog.loader import load_catalog
 from app.catalog.model import Check, Rule
 from app.catalog.sensors import PASSWORD_VIEWS, field_allowed, validate_params
 from app.check_configs import ProbeConfig
+from app.check_engine import apply_result
 from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
-from app.module_sync import probe_config
+from app.models import MonitorState
+from app.module_sync import _create, probe_config
 
 CATALOG = load_catalog()
 MODULES = (
@@ -528,6 +532,79 @@ def test_a_fall_of_the_size_is_named_in_percent():
 
 def test_the_first_run_has_nothing_to_compare():
     assert _after("gitlab_backup", None, 10) == "ok"
+
+
+class _Added:
+    """Takes what _create adds and gives it the column defaults a flush would."""
+
+    def __init__(self):
+        self.added = []
+
+    def add(self, obj):
+        for column in obj.__table__.columns:
+            default = column.default
+            if getattr(obj, column.key) is None and default is not None and default.is_scalar:
+                setattr(obj, column.key, default.arg)
+        self.added.append(obj)
+
+    # apply_result reads the check's stored objects; there are none.
+    def query(self, _model):
+        return self
+
+    def filter(self, *_criteria):
+        return self
+
+    def all(self):
+        return []
+
+
+@pytest.mark.parametrize("module_id", sorted(APP_BACKUPS))
+def test_a_shrunk_backup_warns_until_the_next_run(module_id):
+    # R-1957: the size rule holds for one run only, and a run sent again counts once
+    # (R-1931). The check the module creates must let it through: its status is warning
+    # from the run that measures the fall until the next run.
+    block, key = _instance(module_id)
+    module = CATALOG.modules[module_id]
+    check = next(c for c in module.checks if c.key == "newest")
+    finding = SimpleNamespace(server_id="srv-1", instance_key=key)
+    db = _Added()
+    row, why = _create(
+        db, finding, module, check, _found(block, module_id)[key], [], None, silent=False
+    )
+    assert why is None, why
+    state = next(obj for obj in db.added if isinstance(obj, MonitorState))
+    config = {**json.loads(row.config), "_check_id": "chk"}
+
+    def run(hour, size):
+        ts = T0 + hour * 3600
+        stamp = datetime.fromtimestamp(ts + 60, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        result = {"status": "ok", "values": {**NEWEST_OK, "size_bytes": size}, "error": ""}
+        report = {"timestamp": stamp, "probes": {"chk": {"ts": ts, "duration_ms": 40, **result}}}
+        prev = json.loads(state.details) if state.details else None
+        status, message, metrics = ProbeChecker().evaluate(config, report, prev)
+        details = metrics.pop("_details", None) if metrics else None
+        now = datetime.fromtimestamp(ts + 60, UTC).replace(tzinfo=None)
+        apply_result(
+            db, row, state, status, message, details, now, keep_previous_details_when_absent=True
+        )
+        return state.status
+
+    assert run(0, 1000) == "ok"
+    assert run(1, 400) == "warning"
+    # The same run with each further report: the warning stands.
+    assert run(1, 400) == "warning"
+    assert run(1, 400) == "warning"
+    # The next run compares with the small backup: the warning ends.
+    assert run(2, 400) == "ok"
+
+
+def test_each_rule_of_one_run_sits_in_a_check_damped_once():
+    # A drop_pct_gt rule compares with the run before only; a damping above one never lets it
+    # count (R-1957).
+    for module in CATALOG.modules.values():
+        for check in module.checks:
+            if any(rule.op == "drop_pct_gt" for rule in check.rules):
+                assert check.fails == 1, f"{module.id}:{check.key}"
 
 
 @pytest.mark.parametrize("value", [0, 100, -5, 150, "50", True])
