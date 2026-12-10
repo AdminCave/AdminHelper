@@ -11,6 +11,7 @@ import threading
 import time
 
 import pytest
+from starlette.datastructures import Headers
 
 import app.core.middleware as mw
 from app.core.middleware import _in_networks, _parse_networks, resolve_client_ip
@@ -78,7 +79,7 @@ class TestResolveClientIp:
 
         @property
         def headers(self):
-            return self._headers
+            return Headers(headers=self._headers)
 
     def test_direct_ip_no_proxy(self):
         req = self._FakeRequest("1.2.3.4")
@@ -101,7 +102,12 @@ class TestResolveClientIpTrustedProxies:
     class _Req:
         def __init__(self, client_ip, headers=None):
             self.client = type("C", (), {"host": client_ip})()
-            self.headers = headers or {}
+            # A list holds header lines as sent, so one name may come more than once.
+            if isinstance(headers, list):
+                raw = [(k.lower().encode(), v.encode()) for k, v in headers]
+                self.headers = Headers(raw=raw)
+            else:
+                self.headers = Headers(headers=headers or {})
 
     def _trust(self, monkeypatch, raw):
         monkeypatch.setattr(mw, "_TRUSTED_PROXIES", _parse_networks(raw, "TRUSTED_PROXIES"))
@@ -133,10 +139,51 @@ class TestResolveClientIpTrustedProxies:
         req = self._Req("10.0.0.7", {"X-Real-IP": "9.9.9.9"})
         assert resolve_client_ip(req) == "9.9.9.9"
 
-    def test_first_of_multiple_forwarded_for_used(self, monkeypatch):
+    def test_the_nearest_untrusted_hop_of_forwarded_for_is_used(self, monkeypatch):
+        # R-1992: a proxy appends the address it saw; whatever stands left of it came
+        # from the client. Read from the right, the first hop no trusted proxy added wins.
         self._trust(monkeypatch, "10.0.0.5")
-        req = self._Req("10.0.0.5", {"X-Forwarded-For": "1.1.1.1, 2.2.2.2, 3.3.3.3"})
-        assert resolve_client_ip(req) == "1.1.1.1"
+        req = self._Req("10.0.0.5", {"X-Forwarded-For": "192.0.2.1, 198.51.100.2, 203.0.113.3"})
+        assert resolve_client_ip(req) == "203.0.113.3"
+
+    def test_trusted_hops_of_forwarded_for_are_skipped(self, monkeypatch):
+        self._trust(monkeypatch, "10.0.0.0/24")
+        req = self._Req(
+            "10.0.0.5", {"X-Forwarded-For": "192.0.2.1, 198.51.100.2, 10.0.0.9,10.0.0.8"}
+        )
+        assert resolve_client_ip(req) == "198.51.100.2"
+
+    def test_a_proxy_name_counts_as_trusted_hop(self, monkeypatch):
+        self._trust(monkeypatch, "10.0.0.5")
+        monkeypatch.setattr(mw._PROXY_NAMES, "networks", lambda: _parse_networks("10.0.1.7", "T"))
+        req = self._Req("10.0.0.5", {"X-Forwarded-For": "192.0.2.1, 198.51.100.2, 10.0.1.7"})
+        assert resolve_client_ip(req) == "198.51.100.2"
+
+    def test_only_trusted_hops_give_the_leftmost(self, monkeypatch):
+        self._trust(monkeypatch, "10.0.0.0/24")
+        req = self._Req("10.0.0.5", {"X-Forwarded-For": "10.0.0.3, 10.0.0.4"})
+        assert resolve_client_ip(req) == "10.0.0.3"
+
+    def test_empty_hops_of_forwarded_for_are_ignored(self, monkeypatch):
+        self._trust(monkeypatch, "10.0.0.5")
+        req = self._Req("10.0.0.5", {"X-Forwarded-For": "192.0.2.1, ,203.0.113.3, "})
+        assert resolve_client_ip(req) == "203.0.113.3"
+
+    def test_every_forwarded_for_line_counts(self, monkeypatch):
+        # Several header lines are one list in their order (RFC 9110 5.3): a proxy that
+        # adds its own line instead of extending the first stands in the last one.
+        self._trust(monkeypatch, "10.0.0.5")
+        req = self._Req(
+            "10.0.0.5",
+            [("X-Forwarded-For", "198.51.100.7"), ("X-Forwarded-For", "203.0.113.66")],
+        )
+        assert resolve_client_ip(req) == "203.0.113.66"
+
+    def test_trust_proxy_headers_alone_takes_the_rightmost_hop(self, monkeypatch):
+        monkeypatch.setattr(mw, "_TRUSTED_PROXIES", [])
+        monkeypatch.setattr(mw, "TRUST_PROXY_HEADERS", True)
+        req = self._Req("10.0.0.5", {"X-Forwarded-For": "192.0.2.1, 203.0.113.3"})
+        assert resolve_client_ip(req) == "203.0.113.3"
 
 
 def _fake_getaddrinfo(answers):
@@ -168,7 +215,7 @@ class TestTrustedProxyNames:
     class _Req:
         def __init__(self, client_ip, headers=None):
             self.client = type("C", (), {"host": client_ip})()
-            self.headers = headers or {}
+            self.headers = Headers(headers=headers or {})
 
     @pytest.fixture(autouse=True)
     def _no_thread(self, monkeypatch):

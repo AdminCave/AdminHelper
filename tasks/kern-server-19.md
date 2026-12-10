@@ -36,8 +36,10 @@ nachgezogen; Nein → `[~]`, die Warnung bleibt.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_auth.py
 Doku: → T6
 
-### T4 — Client-Adresse aus X-Forwarded-For von rechts  [ ]
+### T4 — Client-Adresse aus X-Forwarded-For von rechts  [x]
 Komponente: server · Dateien: apps/server/app/core/middleware.py, apps/server/tests/test_ip_filter.py, tasks/kern-server-19.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @2b30ce348 2026-12-10T12:24:34+01:00
+Review: approve (.ah-out/review/kern-server-19/T4.verdict.json)
 Änderung: R-1992: `_ip_from_proxy_headers` liest `X-Forwarded-For` von rechts und nimmt den ersten Eintrag, der nicht
 in `TRUSTED_PROXIES` (Adressen, Netze, aufgelöste Namen) liegt; sind alle vertraut, den linken. Mit
 `TRUST_PROXY_HEADERS` ohne Liste zählt der rechte Eintrag. Ein Eintrag hinter dem Gateway: unverändert.
