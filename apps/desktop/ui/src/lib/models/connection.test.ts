@@ -8,6 +8,7 @@ import {
   parseTags,
   validateConnection,
   toCardMeta,
+  displayUrl,
   emptyConnection,
   DEFAULT_PORTS,
   ownTextOf,
@@ -110,6 +111,33 @@ describe('toCardMeta', () => {
   it('uses url for web', () => {
     const c = { ...emptyConnection('web'), url: 'https://x' };
     expect(toCardMeta(c)).toBe('https://x');
+  });
+});
+
+// A stored URL may carry user and password; no display shows them (R-2070).
+describe('displayUrl', () => {
+  it('drops user and password and keeps the rest', () => {
+    expect(displayUrl('https://admin:s3cret@portal.example:8443/ui/?a=1#x')).toBe(
+      'https://portal.example:8443/ui/?a=1#x',
+    );
+    expect(displayUrl('http://admin@portal.example/')).toBe('http://portal.example/');
+  });
+  it('keeps a URL without user unchanged', () => {
+    expect(displayUrl('https://portal.example')).toBe('https://portal.example');
+    expect(displayUrl('intranet.example')).toBe('intranet.example');
+  });
+  it('drops user and password from a URL without scheme', () => {
+    expect(displayUrl('admin:s3cret@intranet.example/x')).toBe('intranet.example/x');
+    expect(displayUrl('admin:p@ss@intranet.example/x@y')).toBe('intranet.example/x@y');
+    expect(displayUrl('//admin:pw@intranet.example/')).toBe('//intranet.example/');
+  });
+  it('is empty for no URL', () => {
+    expect(displayUrl(null)).toBe('');
+    expect(displayUrl(undefined)).toBe('');
+  });
+  it('is what the card shows for web', () => {
+    const c = { ...emptyConnection('web'), url: 'https://admin:s3cret@x.example/' };
+    expect(toCardMeta(c)).toBe('https://x.example/');
   });
 });
 

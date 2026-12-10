@@ -159,7 +159,6 @@ fn only_the_main_window_may_go_full_screen() {
         BTreeSet::from([
             "core:default".to_string(),
             "core:window:allow-set-fullscreen".to_string(),
-            "dialog:allow-save".to_string(),
             "notification:default".to_string(),
         ])
     );

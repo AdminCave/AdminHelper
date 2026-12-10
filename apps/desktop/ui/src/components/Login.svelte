@@ -5,12 +5,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { errCode, errRaw, withoutErrorCodes } from '$lib/utils/errors';
+  import { errCode, errFingerprint, errRaw, withoutErrorCodes } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { login, setAllowSelfSignedCerts, settings } from '$lib/stores/session';
   import { context, openLauncher, reloadContextForUrl } from '$lib/stores/workspace';
   import {
     enrollWithToken,
+    pinServerCert,
     resetServerCertPin,
     resetDeviceIdentity,
     type ResetOutcome,
@@ -56,6 +57,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let trustPrompt = $state<'login' | 'enroll' | null>(null);
   // The original message, shown inline (code stripped) if the user declines.
   let trustError = $state('');
+  // The SHA-256 of the certificate the server presented: shown, and pinned on consent (R-2041).
+  let trustFingerprint = $state('');
+
+  // The fingerprint as certificate viewers show it: upper-case byte pairs.
+  function grouped(fingerprint: string): string {
+    return (fingerprint.toUpperCase().match(/../g) ?? []).join(':');
+  }
 
   function showError(text: string, code?: string): void {
     error = text;
@@ -194,8 +202,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function surfaceError(err: unknown, retry: 'login' | 'enroll'): void {
     const msg = errRaw(err);
     const code = errCode(err);
-    if (code === 'ERR_TLS_UNKNOWN_ISSUER') {
+    const fingerprint = errFingerprint(err);
+    // Without the presented certificate's fingerprint there is nothing to show and pin.
+    if (code === 'ERR_TLS_UNKNOWN_ISSUER' && fingerprint) {
       trustError = msg;
+      trustFingerprint = fingerprint;
       trustPrompt = retry;
     } else {
       showError(msg, code);
@@ -230,14 +241,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  // "Trust anyway": persist the opt-in (the TOFU pin replaces public-CA
-  // validation from here on — doLogin/doEnroll read the store, so the retry
-  // picks it up), then retry what the handshake interrupted.
+  // "Trust anyway": pin the certificate the dialog showed, persist the opt-in (the
+  // TOFU pin replaces public-CA validation from here on — doLogin/doEnroll read
+  // the store, so the retry picks it up), then retry what the handshake
+  // interrupted. Another certificate on the retry is a pin mismatch.
   async function trustServerCert(): Promise<void> {
     const retry = trustPrompt;
     trustPrompt = null;
     busy = true;
     try {
+      await pinServerCert(targetUrl(), trustFingerprint);
       await setAllowSelfSignedCerts(true);
       if (retry === 'login') {
         await doLogin();
@@ -463,6 +476,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <div class="trust-panel">
         <h3 class="trust-title">{$t('login.trust.title')}</h3>
         <p class="trust-body">{$t('login.trust.body')}</p>
+        <p class="trust-body">{$t('login.trust.fingerprint')}</p>
+        <code class="trust-fingerprint" data-testid="trust-fingerprint"
+          >{grouped(trustFingerprint)}</code
+        >
         <div class="trust-actions">
           <button
             type="button"
@@ -538,6 +555,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     margin: 0;
     font-size: 13px;
     line-height: 1.5;
+  }
+  .trust-fingerprint {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    word-break: break-all;
+    user-select: all;
   }
   .trust-actions {
     display: flex;

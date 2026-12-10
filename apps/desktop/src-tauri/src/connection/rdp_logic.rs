@@ -16,12 +16,17 @@ const AUTH_FAILED_MESSAGE: &str =
     "RDP Anmeldung fehlgeschlagen. Bitte Benutzer, Passwort und Domaene pruefen.";
 const CONNECT_FAILED_MESSAGE: &str =
     "RDP Verbindung fehlgeschlagen. Bitte Host, Port und Netzwerk pruefen.";
+const CERT_CHANGED_MESSAGE: &str = "The RDP server presents a different certificate than on the \
+     first connection, so the connection was refused. If its certificate was renewed on purpose, \
+     remove the entry for this host and port from FreeRDP's certificate store under \
+     ~/.config/freerdp (for a tunnel connection: 127.0.0.1 and its local port).";
 
 /// Classification of an xfreerdp error line.
 #[derive(Clone, Copy)]
 enum ErrorClass {
     Auth,
     Connect,
+    CertChanged,
 }
 
 impl ErrorClass {
@@ -29,6 +34,7 @@ impl ErrorClass {
         match self {
             ErrorClass::Auth => AUTH_FAILED_MESSAGE,
             ErrorClass::Connect => CONNECT_FAILED_MESSAGE,
+            ErrorClass::CertChanged => CERT_CHANGED_MESSAGE,
         }
     }
 }
@@ -38,6 +44,13 @@ impl ErrorClass {
 /// rules deliberately come before the broader connect rules (e.g. the plain
 /// `errconnect_` catch-all), mirroring the original if-cascade.
 const ERROR_RULES: &[(&[&str], ErrorClass)] = &[
+    // A certificate other than the pinned one (`/cert:tofu`): FreeRDP's tls.c and client.
+    (&["host key", "has changed"], ErrorClass::CertChanged),
+    (
+        &["remote host identification has changed"],
+        ErrorClass::CertChanged,
+    ),
+    (&["certificate for", "has changed"], ErrorClass::CertChanged),
     (&["errconnect_logon_failure"], ErrorClass::Auth),
     (&["errconnect_authentication_failed"], ErrorClass::Auth),
     (&["errconnect_password_expired"], ErrorClass::Auth),
@@ -311,6 +324,23 @@ mod tests {
             parse_freerdp_error(buffer).as_deref(),
             Some(AUTH_FAILED_MESSAGE)
         );
+    }
+
+    #[test]
+    fn parse_freerdp_error_names_a_changed_certificate_before_the_connect_failure() {
+        // FreeRDP 2 and 3 (tls.c) log the host-key line first; the client prints its own.
+        for output in [
+            "[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed\n\
+             [ERROR][com.freerdp.core] - freerdp_set_last_error_ex ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]",
+            "[ERROR][com.freerdp.crypto] - @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+            "!!!Certificate for 192.0.2.10:3389 (RDP-Server) has changed!!!",
+        ] {
+            assert_eq!(
+                parse_freerdp_error(output.as_bytes()).as_deref(),
+                Some(CERT_CHANGED_MESSAGE),
+                "{output}"
+            );
+        }
     }
 
     #[test]

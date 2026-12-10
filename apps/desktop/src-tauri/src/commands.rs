@@ -105,6 +105,25 @@ fn reset_server_cert_pin_in(base: &Path, sent: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Pin the certificate the user confirmed in the trust dialog, its `fingerprint` from
+/// `ERR_TLS_UNKNOWN_ISSUER` (R-2041), for the server or sync source of this workspace
+/// ([`workspace::own_url`]): the retry on the self-signed path accepts that certificate only.
+#[tauri::command]
+pub async fn pin_server_cert(
+    app: tauri::AppHandle,
+    server_url: String,
+    fingerprint: String,
+) -> Result<(), AppError> {
+    let base = storage::app_data_dir(&app)?;
+    blocking(move || pin_server_cert_in(&base, &server_url, &fingerprint)).await
+}
+
+/// [`pin_server_cert`] in the app data dir `base`.
+fn pin_server_cert_in(base: &Path, sent: &str, fingerprint: &str) -> Result<(), AppError> {
+    let (_, meta) = own_meta(base)?;
+    tofu::confirm_pin(&workspace::own_url(&meta, sent)?, fingerprint)
+}
+
 /// SHA-256 fingerprint of the CA pinned at enrollment (the access
 /// intermediate). The provisioning tab embeds it as the agent's `--ca-fp`, so
 /// the agent's first contact is verified instead of TOFU. None until enrolled.
@@ -266,23 +285,72 @@ where
 }
 
 /// Enroll a long-lived browser cert (A5c) at the signed-in server, write it as a
-/// password-protected PKCS12 (.p12) to the `dest_path` the user picked in the
-/// frontend's save dialog, and return the path for them to import into their
-/// browser's cert store. Does not affect the desktop's own enrolled identity.
+/// password-protected PKCS12 (.p12) to where the user saves it in the save dialog, and return
+/// that path for them to import into their browser's cert store; `None` once the dialog is
+/// cancelled, before anything is enrolled. Does not affect the desktop's own enrolled identity.
 #[tauri::command]
 pub async fn export_browser_p12(
+    window: tauri::Window,
     session: State<'_, SessionState>,
     password: String,
-    dest_path: String,
-) -> Result<String, AppError> {
+) -> Result<Option<String>, AppError> {
+    // The dialog opens here, not in the webview: the webview names no path to write to.
+    let Some(dest) = save_dialog(
+        window,
+        "adminhelper-browser.p12".into(),
+        "PKCS12",
+        &["p12", "pfx"],
+    )
+    .await?
+    else {
+        return Ok(None);
+    };
     let der = enrollment::export_browser_p12(session.inner(), &password).await?;
-    storage::write_browser_p12(&dest_path, &der)
+    blocking(move || storage::write_browser_p12(&dest, &der))
+        .await
+        .map(Some)
 }
 
-/// Saves a CSV export to the path the user picked in the save dialog.
+/// Saves a CSV export to where the user saves it in the save dialog, which suggests `name`;
+/// `None` once the dialog is cancelled.
 #[tauri::command]
-pub async fn write_export_csv(dest_path: String, content: String) -> Result<String, AppError> {
-    blocking(move || storage::write_export_csv(&dest_path, &content)).await
+pub async fn write_export_csv(
+    window: tauri::Window,
+    name: String,
+    content: String,
+) -> Result<Option<String>, AppError> {
+    let Some(dest) = save_dialog(window, name, "CSV", &["csv"]).await? else {
+        return Ok(None);
+    };
+    blocking(move || storage::write_export_csv(&dest, &content))
+        .await
+        .map(Some)
+}
+
+/// The path the user picks in a save dialog over `window` that suggests `name`; `None` once it
+/// is cancelled.
+async fn save_dialog(
+    window: tauri::Window,
+    name: String,
+    filter: &'static str,
+    extensions: &'static [&'static str],
+) -> Result<Option<PathBuf>, AppError> {
+    let chosen = blocking(move || {
+        Ok(window
+            .dialog()
+            .file()
+            .set_parent(&window)
+            .set_file_name(name)
+            .add_filter(filter, extensions)
+            .blocking_save_file())
+    })
+    .await?;
+    chosen
+        .map(|path| {
+            path.into_path()
+                .map_err(|e| AppError::Validation(e.to_string()))
+        })
+        .transpose()
 }
 
 /// TCP reachability of the given targets: connect time in ms, or null.
@@ -1610,10 +1678,10 @@ mod tests {
     use super::{
         ansible_run_with, check_server_cert_in, control_dir, delete_workspace_in, detached_id,
         detached_label, enroll_with_token_in, list_workspaces_in, may_open_terminal, may_reach,
-        open_launcher_with, open_workspace_in, reject_foreign_port, reject_foreign_targets,
-        reset_device_identity_in, reset_server_cert_pin_in, run_with_deadline, save_workspace_in,
-        sign_in_target, ssh_credential_spawn, ssh_journal_spawn, ssh_spawn, sync_source,
-        with_control_master, with_sftp,
+        open_launcher_with, open_workspace_in, pin_server_cert_in, reject_foreign_port,
+        reject_foreign_targets, reset_device_identity_in, reset_server_cert_pin_in,
+        run_with_deadline, save_workspace_in, sign_in_target, ssh_credential_spawn,
+        ssh_journal_spawn, ssh_spawn, sync_source, with_control_master, with_sftp,
     };
 
     const LINUX: crate::connection::ssh::JournalPlatform =
@@ -2799,6 +2867,56 @@ mod tests {
             let _c = entered("w-0000000c");
             reset_server_cert_pin_in(base, "https://other.example.com").unwrap();
             assert_eq!(pinned(), [false, false, false]);
+        }
+    }
+
+    #[tokio::test]
+    async fn login_binding_a_pin_goes_to_the_server_of_the_workspace() {
+        let _keyring = keyring_store::memory();
+        let scratch = Scratch::new("pin-cert");
+        let base = &scratch.0;
+        server_workspaces(
+            base,
+            &[
+                (
+                    "w-0000000a",
+                    "Kunde A",
+                    Some("https://ah.example.com"),
+                    None,
+                ),
+                ("w-0000000c", "Neu", None, None),
+            ],
+        );
+        let fingerprint = "ab".repeat(32);
+        let pinned = || {
+            ["ah.example.com:443", "other.example.com:443"]
+                .map(|host_port| keyring_store::get(&pin(host_port)))
+        };
+
+        // The launcher pins nothing.
+        let no_workspace = workspace::current().unwrap_err().to_string();
+        let refused = pin_server_cert_in(base, "https://ah.example.com", &fingerprint).unwrap_err();
+        assert_eq!(refused.to_string(), no_workspace);
+        assert_eq!(pinned(), [None, None]);
+        {
+            let _a = entered("w-0000000a");
+            assert_refused(
+                pin_server_cert_in(base, "https://other.example.com", &fingerprint),
+                "this workspace belongs to the server https://ah.example.com;",
+                "foreign server",
+            );
+            assert_eq!(pinned(), [None, None]);
+            pin_server_cert_in(base, "https://AH.example.com/", &fingerprint).unwrap();
+            assert_eq!(pinned(), [Some(fingerprint.clone()), None]);
+        }
+        {
+            // Without a URL of its own, the one sent: the login screen before the first sign-in.
+            let _c = entered("w-0000000c");
+            pin_server_cert_in(base, "https://other.example.com", &fingerprint).unwrap();
+            assert_eq!(
+                pinned(),
+                [Some(fingerprint.clone()), Some(fingerprint.clone())]
+            );
         }
     }
 

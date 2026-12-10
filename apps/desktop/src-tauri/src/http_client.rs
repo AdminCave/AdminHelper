@@ -67,18 +67,45 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// this cap. A client-global `timeout()` would instead tear the stream down every cycle.
 const READ_TIMEOUT: Duration = Duration::from_secs(45);
 
-/// Apply the shared connect/read timeouts and the public-CA TLS config. Every client build path
-/// routes through this so no reqwest client is ever built without a timeout (4.2), nor without a
-/// TLS config: reqwest runs without a crypto provider of its own. The TOFU and mTLS paths replace
-/// the TLS config with theirs afterwards.
+/// Apply the shared connect/read timeouts, the redirect policy and the public-CA TLS config.
+/// Every client build path routes through this so no reqwest client is ever built without a
+/// timeout (4.2), nor without a TLS config: reqwest runs without a crypto provider of its own.
+/// The TOFU and mTLS paths replace the TLS config with theirs afterwards.
 pub fn with_timeouts(builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     builder
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
+        .redirect(same_origin_redirects())
         .tls_backend_preconfigured(PUBLIC_CA_TLS.clone())
 }
 
-/// Full validation against the webpki roots, on ring.
+/// As many redirects as reqwest's default policy follows.
+const MAX_REDIRECTS: usize = 10;
+
+/// Redirects only on the origin (scheme, host, port) of the request (R-2040): another host must
+/// not get a request meant for the server, nor an https request turn into http. A redirect
+/// elsewhere fails the request.
+fn same_origin_redirects() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        // `previous` starts with the request itself, which is no redirect.
+        if attempt.previous().len() > MAX_REDIRECTS {
+            attempt.error("too many redirects")
+        } else if follows(attempt.previous(), attempt.url()) {
+            attempt.follow()
+        } else {
+            attempt.error("redirect to another origin refused")
+        }
+    })
+}
+
+fn follows(previous: &[reqwest::Url], next: &reqwest::Url) -> bool {
+    previous
+        .first()
+        .is_some_and(|request| request.origin() == next.origin())
+}
+
+/// Full validation against the webpki roots, on ring; an unknown issuer names the presented
+/// certificate (`tofu::PublicCaVerifier`, R-2041).
 static PUBLIC_CA_TLS: LazyLock<rustls::ClientConfig> = LazyLock::new(|| {
     let roots = rustls::RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
@@ -86,7 +113,10 @@ static PUBLIC_CA_TLS: LazyLock<rustls::ClientConfig> = LazyLock::new(|| {
     rustls::ClientConfig::builder_with_provider(crate::tofu::ring_provider())
         .with_safe_default_protocol_versions()
         .expect("ring supports the default TLS versions")
-        .with_root_certificates(roots)
+        .dangerous()
+        .with_custom_certificate_verifier(std::sync::Arc::new(crate::tofu::PublicCaVerifier::new(
+            roots,
+        )))
         .with_no_client_auth()
 });
 
@@ -216,7 +246,8 @@ pub fn invalidate_client_cache() {
 #[cfg(test)]
 mod tests {
     use super::{
-        build_client, build_client_without_identity, read_within, with_timeouts, ClientCache,
+        build_client, build_client_without_identity, follows, read_within, with_timeouts,
+        ClientCache,
     };
     use crate::keyring_store;
     use std::time::Duration;
@@ -290,6 +321,94 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(body, b"[1,2]");
+    }
+
+    /// A loopback listener that answers every request with `answer(path)` and counts requests.
+    async fn serve_redirects(
+        answer: fn(&str) -> String,
+    ) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::Ordering;
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = hits.clone();
+        tokio::spawn(async move {
+            while let Ok((mut tcp, _)) = listener.accept().await {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match tcp.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => head.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let line = String::from_utf8_lossy(&head).to_string();
+                let path = line.split(' ').nth(1).unwrap_or("/").to_string();
+                let _ = tcp.write_all(answer(&path).as_bytes()).await;
+                let _ = tcp.shutdown().await;
+            }
+        });
+        (base, hits)
+    }
+
+    #[tokio::test]
+    async fn a_redirect_to_another_origin_is_refused() {
+        use std::sync::atomic::Ordering;
+        // R-2040: the other port is another origin; it must not see the request.
+        let (other, other_hits) = serve_redirects(|_| {
+            "HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok".to_string()
+        })
+        .await;
+        static OTHER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        OTHER.set(other).unwrap();
+        let (server, _) = serve_redirects(|_| {
+            format!(
+                "HTTP/1.1 307 Temporary Redirect\r\nlocation: {}/api/x\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+                OTHER.get().unwrap()
+            )
+        })
+        .await;
+        let client = with_timeouts(reqwest::Client::builder()).build().unwrap();
+        let sent = client
+            .post(format!("{server}/api/x"))
+            .body("secret")
+            .send()
+            .await;
+        assert!(sent.is_err(), "{sent:?}");
+        assert_eq!(other_hits.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn a_redirect_on_the_same_origin_is_followed() {
+        let (server, hits) = serve_redirects(|path| {
+            if path == "/old" {
+                "HTTP/1.1 307 Temporary Redirect\r\nlocation: /new\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_string()
+            } else {
+                "HTTP/1.1 200 OK\r\ncontent-length: 3\r\nconnection: close\r\n\r\nnew".to_string()
+            }
+        })
+        .await;
+        let client = with_timeouts(reqwest::Client::builder()).build().unwrap();
+        let answer = client.post(format!("{server}/old")).send().await.unwrap();
+        assert_eq!(answer.text().await.unwrap(), "new");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_redirect_keeps_scheme_host_and_port() {
+        let url = |raw: &str| reqwest::Url::parse(raw).unwrap();
+        let request = [url("https://server.example/api/x")];
+        assert!(follows(&request, &url("https://server.example/api/y")));
+        assert!(follows(&request, &url("https://server.example:443/y")));
+        assert!(!follows(&request, &url("http://server.example/api/x")));
+        assert!(!follows(&request, &url("https://other.example/api/x")));
+        assert!(!follows(
+            &request,
+            &url("https://server.example:8443/api/x")
+        ));
     }
 
     #[test]

@@ -241,6 +241,16 @@ describe('ConnectionInspector recent sessions', () => {
   });
 });
 
+// A stored URL may carry user and password; the inspector shows neither (R-2070).
+describe('ConnectionInspector web URL with user and password', () => {
+  it('shows the URL without them in every place', () => {
+    renderInsp({ conn: { ...WEB, url: 'https://admin:s3cret@portal.example/ui/' } });
+    expect(document.body.textContent).not.toContain('s3cret');
+    expect(document.body.textContent).not.toContain('admin@');
+    expect(field(tNow('connections.insp.url'))).toBe('https://portal.example/ui/');
+  });
+});
+
 // Where a tunnel connection really leads (R-1540).
 describe('ConnectionInspector resolved address', () => {
   const STCP_WEB: Connection = {

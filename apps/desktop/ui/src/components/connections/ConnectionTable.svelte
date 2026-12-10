@@ -125,7 +125,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function target(c: Connection): string {
-    return c.kind === 'web' ? c.url || '-' : toCardMeta(c);
+    return toCardMeta(c);
   }
 
   function onRowKey(e: KeyboardEvent, c: Connection): void {

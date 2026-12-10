@@ -47,6 +47,18 @@ describe('buildEntries', () => {
     entries[3].run();
     expect(action).toHaveBeenCalledOnce();
   });
+  it('shows a web URL without user and password', () => {
+    const entries = buildEntries({
+      connections: [conn({ id: 'w', kind: 'web', url: 'https://admin:s3cret@portal.example/ui/' })],
+      pages: [],
+      actions: [],
+      connect: () => {},
+      navigate: () => {},
+    });
+    expect(entries.map((e) => [e.label, e.hint])).toEqual([
+      ['https://portal.example/ui/', 'https://portal.example/ui/'],
+    ]);
+  });
 });
 
 describe('filterEntries', () => {

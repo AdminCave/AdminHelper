@@ -14,7 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     SshConsole,
   } from '$lib/bridge/types';
   import { commandPreview, type Reach } from '$lib/models/connectionList';
-  import { DEFAULT_PORTS, toCardMeta } from '$lib/models/connection';
+  import { DEFAULT_PORTS, displayUrl, toCardMeta } from '$lib/models/connection';
   import { recentSessions, sessionsVersion } from '$lib/stores/connections';
   import { getMappings } from '$lib/stores/tunnel';
   import * as bridge from '$lib/bridge';
@@ -102,15 +102,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 
-  // A URL is shown without user and password (a stored URL may carry them).
   function target(c: Connection): string {
     if (c.kind !== 'web') return `${c.host ?? ''}:${c.port ?? DEFAULT_PORTS[c.kind]}`;
-    try {
-      const u = new URL(c.url ?? '');
-      return `${u.protocol}//${u.host}${u.pathname}${u.search}${u.hash}`;
-    } catch {
-      return c.url ?? '';
-    }
+    return displayUrl(c.url);
   }
 
   function duration(s: ConnectionSession): string {
@@ -133,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <span class="insp-tile"><Icon size={22} /></span>
       <div class="insp-title">
         <h2>{conn.name || $t('list.noName')}</h2>
-        <div class="insp-target">{conn.kind === 'web' ? conn.url || '-' : toCardMeta(conn)}</div>
+        <div class="insp-target">{toCardMeta(conn)}</div>
       </div>
       <button
         type="button"
@@ -162,7 +156,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <dd>{$t(KIND_LABELS[conn.kind])}</dd>
       {#if conn.kind === 'web'}
         <dt>{$t('connections.insp.url')}</dt>
-        <dd class="mono">{conn.url || '-'}</dd>
+        <dd class="mono">{displayUrl(conn.url) || '-'}</dd>
       {:else}
         <dt>{$t('connections.insp.host')}</dt>
         <dd class="mono">{conn.host || '-'}</dd>

@@ -6,6 +6,7 @@
 // shell feeds it what the current mode shows and the tests drive it directly.
 
 import type { Connection } from '$lib/bridge/types';
+import { displayUrl } from '$lib/models/connection';
 
 export type PaletteKind = 'connection' | 'page' | 'action';
 
@@ -44,8 +45,8 @@ export function buildEntries(input: PaletteInput): PaletteEntry[] {
   const connections = input.connections.map<PaletteEntry>((c) => ({
     id: `connection:${c.id}`,
     kind: 'connection',
-    label: c.name || c.host || c.url || '-',
-    hint: c.kind === 'web' ? (c.url ?? undefined) : (c.host ?? undefined),
+    label: c.name || c.host || displayUrl(c.url) || '-',
+    hint: c.kind === 'web' ? displayUrl(c.url) || undefined : (c.host ?? undefined),
     run: () => input.connect(c),
   }));
   const pages = input.pages.map<PaletteEntry>((p) => ({

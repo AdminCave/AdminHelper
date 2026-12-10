@@ -183,6 +183,101 @@ fn create_run_dir(base: &Path) -> std::io::Result<PathBuf> {
     create_private_dir(base, RUN_DIR_PREFIX)
 }
 
+/// Removes the run directories in the temp dir `base` that a process of this app left behind
+/// and that no run will remove any more: named with [`RUN_DIR_PREFIX`], the pid of a process
+/// that is gone and a time at least [`RUN_DIR_MIN_AGE`] ago, and, on Unix, ours and without group
+/// or other bits, as [`create_run_dir`] makes them. A run on Linux removes its directory when
+/// ansible-playbook ends; this takes the ones of a terminal that was killed and the Windows runs,
+/// whose terminal reports no end. Best-effort: a directory that does not go stays.
+pub fn sweep_left_behind_run_dirs(base: &Path) {
+    let Ok(entries) = std::fs::read_dir(base) else {
+        return;
+    };
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_nanos())
+        .unwrap_or_default();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((pid, made)) = name.to_str().and_then(run_dir_stamp) else {
+            continue;
+        };
+        if now.saturating_sub(made) < RUN_DIR_MIN_AGE.as_nanos()
+            || pid == std::process::id()
+            || process_alive(pid)
+        {
+            continue;
+        }
+        // symlink_metadata: a link with our name is not our directory, and remove_dir_all would
+        // not follow it anyway.
+        let Ok(meta) = entry.path().symlink_metadata() else {
+            continue;
+        };
+        if meta.is_dir() && made_by_us(&meta) {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
+/// How old a run directory of an ended process must be before the sweep takes it. The app
+/// that started a run in an external terminal may end while the run goes on, its directory (on
+/// Linux with the socket of the run's ssh-agent) still in use; a day outlasts any playbook run
+/// from here.
+const RUN_DIR_MIN_AGE: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 60);
+
+/// The pid and the time (nanoseconds since the epoch) in the name of a run directory,
+/// `adminhelper_ansible_<pid>_<n>_<nanos>`.
+fn run_dir_stamp(name: &str) -> Option<(u32, u128)> {
+    let mut parts = name.strip_prefix(RUN_DIR_PREFIX)?.split('_');
+    let pid = parts.next()?.parse().ok()?;
+    let made = parts.nth(1)?.parse().ok()?;
+    Some((pid, made))
+}
+
+#[cfg(unix)]
+fn made_by_us(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    // SAFETY: getuid has no preconditions and cannot fail.
+    meta.uid() == unsafe { libc::getuid() } && meta.permissions().mode() & 0o077 == 0
+}
+
+#[cfg(not(unix))]
+fn made_by_us(_meta: &std::fs::Metadata) -> bool {
+    // The temp dir on Windows is the user's own.
+    true
+}
+
+/// Whether a process with `pid` runs. One we may not signal runs, too.
+#[cfg(unix)]
+fn process_alive(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: signal 0 only checks that the process exists and may be signalled.
+    let sent = unsafe { libc::kill(pid, 0) };
+    sent == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+}
+
+/// Whether a process with `pid` runs. One that cannot be opened for lack of rights runs, too.
+#[cfg(windows)]
+fn process_alive(pid: u32) -> bool {
+    use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, STILL_ACTIVE};
+    use windows::Win32::System::Threading::{
+        GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    // SAFETY: OpenProcess takes no pointers; the handle it returns is closed below.
+    let process = match unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) } {
+        Ok(process) => process,
+        Err(e) => return e.code() == ERROR_ACCESS_DENIED.to_hresult(),
+    };
+    let mut code = 0u32;
+    // SAFETY: the handle is open, and `code` outlives the call.
+    let queried = unsafe { GetExitCodeProcess(process, &mut code) };
+    // SAFETY: the handle is open and owned here alone.
+    let _ = unsafe { CloseHandle(process) };
+    queried.is_err() || code == STILL_ACTIVE.0 as u32
+}
+
 /// Creates `<prefix><pid>_<n>_<nanos>` in `base`, on Unix mode 0700, always afresh: a name that
 /// exists already (a pid of an earlier process, a planted entry) gets a new one, up to 16
 /// tries. The run directory of Ansible and the ControlMaster directory of the embedded
@@ -478,10 +573,16 @@ fn normalize_hop(hop: &str) -> String {
 
 /// [`JumpLookup`] with the real `ssh -G`, which reads the user's and the system's ssh config.
 fn ssh_config_jump(args: &[String]) -> Result<Option<String>, String> {
+    // The host is the last argument; after `--` it cannot read as a switch (R-2047).
+    let (host, switches) = args
+        .split_last()
+        .ok_or_else(|| "ssh -G without a host".to_string())?;
     let mut command = std::process::Command::new("ssh");
     command
         .arg("-G")
-        .args(args)
+        .args(switches)
+        .arg("--")
+        .arg(host)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -950,9 +1051,9 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, jump_chain, launch_ansible_in_pty,
-        launch_ansible_with, playbook_args, proxy_command, pty_spawn, pty_spawn_with, run,
-        run_agent, run_in, ssh_config_jump, write_playbook_temp, AnsibleTarget, JumpLookup,
-        Playbook, RunAgent, RunSwitches,
+        launch_ansible_with, normalize_hop, playbook_args, proxy_command, pty_spawn,
+        pty_spawn_with, run, run_agent, run_in, ssh_config_jump, sweep_left_behind_run_dirs,
+        write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunAgent, RunSwitches,
     };
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
@@ -2228,6 +2329,24 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn ssh_g_reads_the_host_as_a_host() {
+        // R-2047: after `--` a host that looks like a switch is a (bad) host name: `-V` as a
+        // switch would end ssh with 0 and no jump host, as a host it fails the lookup. A switch
+        // in front of the host still counts.
+        let host_only = ssh_config_jump(&["-V".to_string()]);
+        assert!(host_only.is_err(), "{host_only:?}");
+        let switch = ssh_config_jump(&[
+            "-oProxyJump=198.51.100.9".to_string(),
+            "192.0.2.5".to_string(),
+        ]);
+        assert_eq!(
+            switch.map(|jump| jump.as_deref().map(normalize_hop)),
+            Ok(Some("198.51.100.9".to_string()))
+        );
+    }
+
     /// A lookup that answers from `config` (`ssh -G` arguments joined by blanks → its proxyjump)
     /// and fails the test on any other question.
     fn config_lookup(config: &'static [(&'static str, Option<&'static str>)]) -> Box<JumpLookup> {
@@ -2478,8 +2597,10 @@ mod tests {
         jinja_key.key_path = Some("/k/{% if 1 %}x{% endif %}".to_string());
         let mut brace_key = ssh_connection("192.0.2.7", None, serde_json::json!({}));
         brace_key.key_path = Some("/k/}".to_string());
+        // The inventory takes the brackets off (R-2047).
+        let bracketed = ssh_connection("[-oProxyCommand=evil]", None, serde_json::json!({}));
         for connection in [
-            rdp, no_host, bad_user, bad_option, jinja_user, jinja_key, brace_key,
+            rdp, no_host, bad_user, bad_option, jinja_user, jinja_key, brace_key, bracketed,
         ] {
             let targets = vec![reached("web01", &[], connection)];
             assert!(
@@ -3116,5 +3237,98 @@ mod tests {
         );
         assert_eq!(with.program, PathBuf::from("/usr/bin/ssh-agent"));
         assert!(with.env.iter().any(|(key, _)| key == "AH_OUTER_SOCK"));
+    }
+
+    /// The pid of a process that has ended.
+    fn ended_pid() -> u32 {
+        #[cfg(unix)]
+        let mut child = std::process::Command::new("true").spawn().unwrap();
+        #[cfg(windows)]
+        let mut child = std::process::Command::new("cmd")
+            .args(["/C", "exit"])
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        child.wait().unwrap();
+        pid
+    }
+
+    #[test]
+    fn the_sweep_removes_only_run_dirs_of_processes_that_are_gone() {
+        let base = Removed(std::env::temp_dir().join(format!(
+            "ah-ansible-sweep-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        )));
+        fs::create_dir_all(&base.0).unwrap();
+        let gone = ended_pid();
+        let own = create_run_dir(&base.0).unwrap();
+        fs::write(own.join("inventory.yml"), "of a running run").unwrap();
+        let left = create_run_dir(&base.0).unwrap();
+        let dead = base.0.join(format!("adminhelper_ansible_{gone}_0_1"));
+        fs::rename(&left, &dead).unwrap();
+        fs::write(dead.join("inventory.yml"), "of a run left behind").unwrap();
+        // The run in an external terminal may outlive the app that started it.
+        let young = create_run_dir(&base.0).unwrap();
+        let recent = young.file_name().unwrap().to_str().unwrap().replacen(
+            &format!("_{}_", std::process::id()),
+            &format!("_{gone}_"),
+            1,
+        );
+        let recent = base.0.join(recent);
+        fs::rename(&young, &recent).unwrap();
+        // Not a run directory, though the pid is gone.
+        let other = base.0.join(format!("something_{gone}_0_1"));
+        fs::create_dir(&other).unwrap();
+        let file = base.0.join(format!("adminhelper_ansible_{gone}_0_2"));
+        fs::write(&file, "").unwrap();
+        #[cfg(unix)]
+        let (open, link) = {
+            use std::os::unix::fs::PermissionsExt;
+            // Not as a run makes it: group and others may read.
+            let open = base.0.join(format!("adminhelper_ansible_{gone}_0_3"));
+            fs::create_dir(&open).unwrap();
+            fs::set_permissions(&open, fs::Permissions::from_mode(0o755)).unwrap();
+            let target = base.0.join("target");
+            fs::create_dir(&target).unwrap();
+            let link = base.0.join(format!("adminhelper_ansible_{gone}_0_4"));
+            std::os::unix::fs::symlink(&target, &link).unwrap();
+            (open, link)
+        };
+        // A process of another user that runs: pid 1 runs as long as the system does.
+        #[cfg(unix)]
+        let running = {
+            let running = create_run_dir(&base.0).unwrap();
+            let named = base.0.join("adminhelper_ansible_1_0_5");
+            fs::rename(&running, &named).unwrap();
+            named
+        };
+
+        sweep_left_behind_run_dirs(&base.0);
+
+        assert!(!dead.exists(), "a run dir of an ended process stayed");
+        assert!(
+            recent.exists(),
+            "a run dir of an ended process went within a day"
+        );
+        assert!(
+            own.join("inventory.yml").exists(),
+            "the run dir of this process went"
+        );
+        assert!(other.exists());
+        assert!(file.exists());
+        #[cfg(unix)]
+        {
+            assert!(open.exists(), "a run dir not made as runs make them went");
+            assert!(
+                link.symlink_metadata().is_ok(),
+                "a link with the name of a run dir went"
+            );
+            assert!(base.0.join("target").exists());
+            assert!(running.exists(), "the run dir of a running process went");
+        }
     }
 }

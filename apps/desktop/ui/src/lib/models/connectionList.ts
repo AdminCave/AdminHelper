@@ -7,7 +7,7 @@
 
 import type { Connection, ConnectionKind } from '$lib/bridge/types';
 import { csvCell } from '$lib/charts';
-import { DEFAULT_PORTS, connectionGroupingHost } from './connection';
+import { DEFAULT_PORTS, connectionGroupingHost, displayUrl } from './connection';
 
 export type Library = 'all' | 'favorites' | 'recent' | 'tunnel';
 export type SortKey = 'name' | 'ping' | 'lastUsed';
@@ -201,7 +201,7 @@ function webUrl(raw: string): string {
  * options come from the settings and are left out), the URL for web.
  */
 export function commandPreview(c: Connection): string {
-  if (c.kind === 'web') return c.url ? webUrl(c.url.trim()) : '';
+  if (c.kind === 'web') return c.url ? displayUrl(webUrl(c.url.trim())) : '';
   const host = c.host?.trim() ?? '';
   const user = c.username?.trim() ?? '';
   if (c.kind === 'ssh') {

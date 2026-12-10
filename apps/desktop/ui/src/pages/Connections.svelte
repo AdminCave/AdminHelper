@@ -23,7 +23,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleFavorite,
     upsert,
   } from '$lib/stores/connections';
-  import { save } from '@tauri-apps/plugin-dialog';
   import { deletePassword, writeExportCsv } from '$lib/bridge';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { errMsg } from '$lib/utils/errors';
@@ -203,12 +202,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   function exportChecked(): Promise<void> {
     return bulk(async () => {
-      const dest = await save({
-        defaultPath: 'adminhelper-connections.csv',
-        filters: [{ name: 'CSV', extensions: ['csv'] }],
-      });
-      if (!dest) return;
-      const path = await writeExportCsv(dest, connectionsCsv(checkedConns));
+      const path = await writeExportCsv(
+        'adminhelper-connections.csv',
+        connectionsCsv(checkedConns),
+      );
+      if (path === null) return;
       showStatus($t('connections.bulk.saved', { path }));
     });
   }

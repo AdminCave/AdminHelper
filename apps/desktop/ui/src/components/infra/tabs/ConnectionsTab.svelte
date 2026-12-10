@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Panel from '../../ui/Panel.svelte';
   import Pill from '../../ui/Pill.svelte';
   import { t } from '$lib/i18n';
+  import { displayUrl } from '$lib/models/connection';
 
   interface Props {
     server: Server;
@@ -62,7 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function meta(c: Connection): string {
-    if (c.kind === 'web') return c.url || '—';
+    if (c.kind === 'web') return displayUrl(c.url) || '—';
     const host = c.host || '—';
     const user = c.username ? `${c.username}@` : '';
     return c.port ? `${user}${host}:${c.port}` : `${user}${host}`;

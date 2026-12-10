@@ -46,14 +46,14 @@ use commands::{
     device_name, end_session, enroll_with_token, export_browser_p12, fetch_connections_jwt,
     fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions, list_workspaces,
     load_connections, load_settings, login, logout, open_connection, open_connection_stored,
-    open_doc, open_launcher, open_workspace, password_state, pinned_ca_fingerprint, probe_targets,
-    refresh_tunnel, reset_device_identity, reset_server_cert_pin, resolve_connection,
-    save_connections, save_password, save_settings, save_workspace, sftp_download, sftp_list,
-    sftp_mkdir, sftp_upload, sftp_upload_dropped, start_notification_stream, start_session,
-    start_tunnel, stop_notification_stream, stop_tunnel, sync_connections, terminal_attach,
-    terminal_broadcast, terminal_broadcast_state, terminal_close, terminal_close_all,
-    terminal_detach, terminal_dock, terminal_open_ansible, terminal_open_ssh,
-    terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
+    open_doc, open_launcher, open_workspace, password_state, pin_server_cert,
+    pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
+    reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
+    save_workspace, sftp_download, sftp_list, sftp_mkdir, sftp_upload, sftp_upload_dropped,
+    start_notification_stream, start_session, start_tunnel, stop_notification_stream, stop_tunnel,
+    sync_connections, terminal_attach, terminal_broadcast, terminal_broadcast_state,
+    terminal_close, terminal_close_all, terminal_detach, terminal_dock, terminal_open_ansible,
+    terminal_open_ssh, terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
     terminal_set_broadcast, terminal_write, tunnel_status, workspace_context, write_export_csv,
 };
 use tauri::plugin::TauriPlugin;
@@ -218,6 +218,23 @@ fn main() {
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
+                    // Off the setup: stopping a frpc left behind waits for its admin port.
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = handle.state::<frpc::FrpcState>();
+                        let lock = handle.state::<frpc::RefreshLock>();
+                        if let Err(e) = frpc::clean_at_start(&handle, &state, &lock).await {
+                            log::warn!("[frpc] the cleanup at start failed: {e}");
+                        }
+                    });
+                    tauri::async_runtime::spawn_blocking(|| {
+                        ansible::sweep_left_behind_run_dirs(&std::env::temp_dir())
+                    });
+                    #[cfg(unix)]
+                    tauri::async_runtime::spawn(frpc::stop_on_signal(
+                        app.handle().clone(),
+                        app.state::<frpc::FrpcState>().inner().clone(),
+                    ));
                     (title, WORKSPACE_WINDOW)
                 }
             };
@@ -278,6 +295,7 @@ fn main() {
             api_proxy,
             check_server_cert,
             reset_server_cert_pin,
+            pin_server_cert,
             is_device_enrolled,
             device_identity,
             pinned_ca_fingerprint,

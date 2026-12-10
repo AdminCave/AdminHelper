@@ -29,7 +29,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use rustls::{DigitallySignedStruct, Error as TlsError, SignatureScheme};
+use rustls::{
+    CertificateError, DigitallySignedStruct, Error as TlsError, OtherError, SignatureScheme,
+};
 use url::Url;
 
 use crate::error::AppError;
@@ -413,6 +415,126 @@ fn client_with_verifier(
         .tls_backend_preconfigured(tls)
         .build()
         .map_err(AppError::from)
+}
+
+/// The public-CA refusal of a certificate that chains to no trusted root, with the SHA-256
+/// fingerprint of the leaf the server presented (R-2041): the trust dialog shows it, and
+/// "trust" pins exactly it ([`confirm_pin`]), not what the next connection presents.
+#[derive(Debug)]
+pub(crate) struct UnknownIssuer {
+    pub(crate) fingerprint: String,
+}
+
+impl std::fmt::Display for UnknownIssuer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the certificate chains to no trusted root")
+    }
+}
+
+impl std::error::Error for UnknownIssuer {}
+
+/// Full validation against `roots` by rustls' webpki verifier; an unknown issuer refuses as
+/// [`UnknownIssuer`].
+#[derive(Debug)]
+pub(crate) struct PublicCaVerifier(Arc<rustls::client::WebPkiServerVerifier>);
+
+impl PublicCaVerifier {
+    pub(crate) fn new(roots: rustls::RootCertStore) -> Self {
+        let verifier = rustls::client::WebPkiServerVerifier::builder_with_provider(
+            Arc::new(roots),
+            ring_provider(),
+        )
+        .build()
+        .expect("the public-CA roots are not empty");
+        Self(verifier)
+    }
+}
+
+impl ServerCertVerifier for PublicCaVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, TlsError> {
+        self.0
+            .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+            .map_err(|err| match err {
+                TlsError::InvalidCertificate(CertificateError::UnknownIssuer) => {
+                    TlsError::InvalidCertificate(CertificateError::Other(OtherError(Arc::new(
+                        UnknownIssuer {
+                            fingerprint: fingerprint(end_entity.as_ref()),
+                        },
+                    ))))
+                }
+                other => other,
+            })
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        self.0.verify_tls12_signature(message, cert, dss)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        self.0.verify_tls13_signature(message, cert, dss)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.0.supported_verify_schemes()
+    }
+}
+
+/// Pin `fingerprint`, the certificate the user confirmed in the trust dialog, for `server_url`:
+/// the self-signed path then accepts that certificate only (R-2041). Another pin already stored
+/// stays and refuses; resetting it is the settings' pin reset.
+pub fn confirm_pin(server_url: &str, fingerprint: &str) -> Result<(), AppError> {
+    confirm_pin_with(
+        &KeyringPinStore::production(),
+        &pin_identity(server_url),
+        fingerprint,
+    )?;
+    // A cached client may hold a pool from before the pin.
+    crate::http_client::invalidate_client_cache();
+    Ok(())
+}
+
+fn confirm_pin_with(
+    store: &dyn PinStore,
+    identity: &str,
+    fingerprint: &str,
+) -> Result<(), AppError> {
+    // The form `fingerprint()` writes: 64 lower-case hex digits.
+    if fingerprint.len() != 64
+        || !fingerprint
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(AppError::Validation(
+            "the certificate fingerprint is no SHA-256 fingerprint".to_string(),
+        ));
+    }
+    match store.load_or_store(identity, fingerprint) {
+        PinDecision::Trust | PinDecision::Capture => Ok(()),
+        PinDecision::Reject => Err(AppError::Validation(format!(
+            "another certificate is pinned for {identity}; reset the pinned certificate first"
+        ))),
+        PinDecision::Unavailable => Err(AppError::Keyring(format!(
+            "the certificate pin for {identity} could not be read from or stored in the system \
+             keyring"
+        ))),
+    }
 }
 
 /// Build a reqwest client that pins the given server's certificate (TOFU). Used
@@ -902,6 +1024,26 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_pin_is_a_fingerprint_and_keeps_an_other_pin() {
+        let store = InMemoryPinStore::default();
+        for bad in [
+            "",
+            "abc",
+            &FP_A.to_uppercase(),
+            &format!("{FP_A}0"),
+            &FP_A.replace('a', "g"),
+        ] {
+            assert!(confirm_pin_with(&store, "x.example", bad).is_err(), "{bad}");
+        }
+        assert_eq!(store.load("x.example").unwrap(), None);
+
+        store.store("y.example", FP_B).unwrap();
+        assert!(confirm_pin_with(&store, "y.example", FP_A).is_err());
+        assert_eq!(store.load("y.example").unwrap().as_deref(), Some(FP_B));
+        assert!(confirm_pin_with(&store, "y.example", FP_B).is_ok());
+    }
+
+    #[test]
     fn pin_identity_normalizes_host_and_port() {
         assert_eq!(pin_identity("https://h.example:8443/"), "h.example:8443");
         assert_eq!(pin_identity("https://h.example:8443"), "h.example:8443");
@@ -1086,6 +1228,66 @@ mod tests {
             tokio::spawn(serve_once(listener, server_config(CERT_B, KEY_B)));
             let client = pinning_client_for("pin-test", store);
             assert_eq!(get(&client, port).await, Err(()));
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn the_public_ca_path_names_the_presented_certificate() {
+            // A leaf, not the CA certificates of the fixtures: webpki refuses those as a CA used as
+            // end entity before it asks for the issuer.
+            use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
+            let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+            let cert = CertificateParams::new(vec!["localhost".to_string()])
+                .unwrap()
+                .self_signed(&key)
+                .unwrap();
+            let presented = fingerprint(cert.der());
+
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(serve_once(
+                listener,
+                server_config(cert.der(), &key.serialize_der()),
+            ));
+            let client = crate::http_client::with_timeouts(reqwest::Client::builder())
+                .build()
+                .unwrap();
+            let err = client
+                .get(format!("https://127.0.0.1:{port}/"))
+                .send()
+                .await
+                .expect_err("a self-signed certificate fails the public-CA path");
+            let err = AppError::from(err);
+            assert_eq!(err.code(), "ERR_TLS_UNKNOWN_ISSUER");
+            assert_eq!(err.fingerprint(), Some(presented.clone()));
+            assert_eq!(
+                serde_json::to_value(&err).unwrap()["fingerprint"],
+                presented
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_confirmed_pin_admits_that_certificate_only() {
+            let store: Arc<dyn PinStore> = Arc::new(InMemoryPinStore::default());
+            confirm_pin_with(store.as_ref(), "pin-test", FP_A).unwrap();
+
+            // The next contact presents another certificate: refused, not pinned.
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(serve_once(listener, server_config(CERT_B, KEY_B)));
+            let client = pinning_client_for("pin-test", store.clone());
+            let err = client
+                .get(format!("https://127.0.0.1:{port}/"))
+                .send()
+                .await
+                .expect_err("another certificate than the confirmed one must be refused");
+            assert_eq!(AppError::from(err).code(), "ERR_TOFU_PIN_MISMATCH");
+
+            // The confirmed one is accepted.
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            tokio::spawn(serve_once(listener, server_config(CERT_A, KEY_A)));
+            let client = pinning_client_for("pin-test", store);
+            assert_eq!(get(&client, port).await, Ok(reqwest::StatusCode::OK));
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

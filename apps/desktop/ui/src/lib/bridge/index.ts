@@ -160,6 +160,12 @@ export function resetServerCertPin(serverUrl: string): Promise<void> {
   return invoke('reset_server_cert_pin', { serverUrl });
 }
 
+// Pin the certificate the user confirmed in the trust dialog (its fingerprint from
+// ERR_TLS_UNKNOWN_ISSUER): the retry accepts that certificate only (R-2041).
+export function pinServerCert(serverUrl: string, fingerprint: string): Promise<void> {
+  return invoke('pin_server_cert', { serverUrl, fingerprint });
+}
+
 // Whether this device holds an enrolled mTLS identity — gates the
 // "reset device identity" action in the settings UI.
 export function isDeviceEnrolled(): Promise<boolean> {
@@ -203,17 +209,18 @@ export function enrollWithToken(
 }
 
 // Enroll a long-lived browser certificate at the signed-in server and write it as a
-// password-protected .p12 to `destPath` (chosen via the save dialog); resolves to the
-// absolute path the user imports into their browser's certificate store (needed once
-// mTLS is enforced).
-export function exportBrowserP12(password: string, destPath: string): Promise<string> {
-  return invoke<string>('export_browser_p12', { password, destPath });
+// password-protected .p12 where the user saves it in the save dialog the backend opens;
+// resolves to the absolute path the user imports into their browser's certificate store
+// (needed once mTLS is enforced), to null once the dialog is cancelled (nothing enrolled).
+export function exportBrowserP12(password: string): Promise<string | null> {
+  return invoke<string | null>('export_browser_p12', { password });
 }
 
-// Writes a CSV export to `destPath` (chosen via the save dialog; must end in .csv);
-// resolves to the written path.
-export function writeExportCsv(destPath: string, content: string): Promise<string> {
-  return invoke<string>('write_export_csv', { destPath, content });
+// Writes a CSV export where the user saves it in the save dialog the backend opens, which
+// suggests `name` (the file must end in .csv); resolves to the written path, to null once
+// the dialog is cancelled.
+export function writeExportCsv(name: string, content: string): Promise<string | null> {
+  return invoke<string | null>('write_export_csv', { name, content });
 }
 
 // TCP connect time per target in ms, null when it did not answer within 1.5 s; at most 256

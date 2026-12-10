@@ -754,18 +754,27 @@ fn common_part(config: &toml::Value) -> Option<toml::Table> {
 const VISITOR_CONFIG: &str = "visitor.toml";
 
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
-    app.path().app_data_dir().map_err(|e| {
-        AppError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            e.to_string(),
-        ))
-    })
+    app.path().app_data_dir().map_err(path_error)
 }
 
-/// Where the runtime files of the tunnel lie in the app data dir `base`: `run/` of the workspace
-/// of this process. The launcher has none and starts no tunnel.
-fn runtime_dir(base: &Path) -> Result<PathBuf, AppError> {
-    Ok(crate::workspace::current()?.run_dir(base))
+/// The local app data dir: on Windows the one that does not roam with the profile, elsewhere the
+/// app data dir itself.
+fn app_local_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
+    app.path().app_local_data_dir().map_err(path_error)
+}
+
+fn path_error(e: tauri::Error) -> AppError {
+    AppError::Io(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        e.to_string(),
+    ))
+}
+
+/// Where the runtime files of the tunnel lie in the local app data dir `local_base`: `run/` of
+/// the workspace of this process. Local, because a roaming profile would copy the frp token and
+/// the private key in them to the profile server. The launcher has none and starts no tunnel.
+fn runtime_dir(local_base: &Path) -> Result<PathBuf, AppError> {
+    Ok(crate::workspace::current()?.run_dir(local_base))
 }
 
 /// Makes `run_dir` and any parent it lacks, 0700 on Unix: what goes into it is the frp token,
@@ -1343,31 +1352,9 @@ async fn reconcile(
     who: SignedIn,
     since: u64,
 ) -> Result<RefreshOutcome, AppError> {
-    // Before the first reconciliation of this process clears the run dir, the frpc of the one that
-    // wrote it goes, should it still run: frpc does not end with the process that started it, and
-    // it keeps the tunnels of its sign-in open and the visitors' ports taken. The head in its
-    // visitor.toml reaches exactly that frpc, the password is its own. No guard across the await.
-    let left_behind = {
-        let guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
-        if guard.run_dir.is_none() {
-            head_left_behind(sidecar.run_dir())
-        } else {
-            None
-        }
-    };
-    if let Some(head) = left_behind {
-        stop_left_behind(&head).await;
-    }
-    {
-        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
-        if guard.run_dir.is_none() {
-            // No frpc of this process ran yet, so what lies there is left from one that ended
-            // without a stop (a crash, a kill).
-            empty_run_dir(sidecar.run_dir())?;
-            remove_legacy_runtime_files(sidecar.data_dir());
-            guard.run_dir = Some(sidecar.run_dir().to_path_buf());
-        }
-    }
+    // The start of the process cleaned up already (`clean_at_start`); this is for one where that
+    // failed.
+    clean_left_behind(state, sidecar.run_dir(), sidecar.data_dir()).await?;
     let outcome = bring_in_line(state, sidecar, ports, server_toml, who, since).await;
     // A stop meanwhile, a failed write or spawn: the files of a frpc that does not run go. Not
     // while one runs: a reload has it read its config again.
@@ -1379,6 +1366,105 @@ async fn reconcile(
     let outcome = outcome?;
     emptied?;
     Ok(outcome)
+}
+
+/// Clean up, once per process, what an earlier process of this workspace that ended without a
+/// stop (a crash, a kill) left in `run_dir`, and the runtime files of versions before workspaces
+/// in the app data dir `data_dir`. Its frpc goes first, should it still run: frpc does not end with
+/// the process that started it, and it keeps the tunnels of its sign-in open and the visitors'
+/// ports taken. The head in its visitor.toml reaches exactly that frpc, the password is its own.
+/// The caller holds the [`RefreshLock`]: no reconciliation writes meanwhile.
+async fn clean_left_behind(
+    state: &FrpcState,
+    run_dir: &Path,
+    data_dir: &Path,
+) -> Result<(), AppError> {
+    // No guard across the await.
+    let left_behind = {
+        let guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
+        if guard.run_dir.is_none() {
+            head_left_behind(run_dir)
+        } else {
+            None
+        }
+    };
+    if let Some(head) = left_behind {
+        stop_left_behind(&head).await;
+    }
+    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
+    if guard.run_dir.is_none() {
+        // No frpc of this process ran yet, so what lies there is left from one that ended
+        // without a stop.
+        empty_run_dir(run_dir)?;
+        remove_legacy_runtime_files(data_dir);
+        guard.run_dir = Some(run_dir.to_path_buf());
+    }
+    Ok(())
+}
+
+/// Removes `run/` of the workspace in the roaming app data dir `roaming_base`, where versions
+/// before this one kept the runtime files on Windows; `run_dir` is the one in use now. Nothing to
+/// do where both are the same, as on Linux and macOS. A failure is logged only.
+async fn remove_roaming_run_dir(roaming_base: &Path, run_dir: &Path) {
+    let Ok(workspace) = crate::workspace::current() else {
+        return;
+    };
+    let old = workspace.run_dir(roaming_base);
+    if old != run_dir {
+        // Its frpc first: without the config in it nothing finds that frpc's admin port any more.
+        if let Some(head) = head_left_behind(&old) {
+            stop_left_behind(&head).await;
+        }
+        // A symlink here goes itself; remove_dir_all does not follow it.
+        log_unless_gone(&old, std::fs::remove_dir_all(&old));
+    }
+}
+
+/// Clean up at the start of a workspace process, before any sign-in: what an earlier process of
+/// the workspace left behind ([`clean_left_behind`]) would otherwise lie until the first
+/// reconciliation, and its frpc would keep the tunnels open until then.
+pub async fn clean_at_start(
+    app: &tauri::AppHandle,
+    state: &FrpcState,
+    lock: &RefreshLock,
+) -> Result<(), AppError> {
+    let _serial = lock.0.lock().await;
+    let data_dir = app_data_dir(app)?;
+    let run_dir = runtime_dir(&app_local_data_dir(app)?)?;
+    remove_roaming_run_dir(&data_dir, &run_dir).await;
+    clean_left_behind(state, &run_dir, &data_dir).await
+}
+
+/// Stop frpc and end the app in order on SIGTERM, SIGINT or SIGHUP, as on a close of its window:
+/// otherwise the signal ends the process and frpc runs on with the runtime files in place.
+#[cfg(unix)]
+pub async fn stop_on_signal(app: tauri::AppHandle, state: FrpcState) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let streams = [
+        SignalKind::terminate(),
+        SignalKind::interrupt(),
+        SignalKind::hangup(),
+    ]
+    .map(signal);
+    let [Ok(mut term), Ok(mut int), Ok(mut hup)] = streams else {
+        log::warn!("[frpc] no handler for SIGTERM, SIGINT and SIGHUP: frpc outlives such a signal");
+        return;
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+        _ = hup.recv() => {}
+    }
+    log::info!("[frpc] signal received: stopping frpc and ending the app");
+    let _ = stop_frpc(&state);
+    app.exit(0);
+    // The handlers stay installed: a second signal has to end a process whose exit hangs.
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+        _ = hup.recv() => {}
+    }
+    std::process::exit(1);
 }
 
 /// [`reconcile`] without the runtime files.
@@ -1540,7 +1626,7 @@ pub async fn refresh_tunnel(
     let _serial = lock.0.lock().await;
     let since = state.lock().unwrap_or_else(|e| e.into_inner()).generation;
     let data_dir = app_data_dir(&app)?;
-    let run_dir = runtime_dir(&data_dir)?;
+    let run_dir = runtime_dir(&app_local_data_dir(&app)?)?;
     let (reply, who) = fetch_visitor_bundle(session).await?;
     let ports = PortRegistry::new(&data_dir);
     let sidecar = AppSidecar {
@@ -1567,12 +1653,12 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        bindings_for, bundle_from, carries_bundle, fetch_visitor_bundle, frpc_config, login_after,
-        named_server_toml, plan_refresh, reconcile, remap_visitors, request_reload,
-        rewrite_identity_paths, runtime_dir, stop_frpc, stop_left_behind, tunnel_status,
-        validate_visitor_toml, visitor_names, with_local_head, write_visitor_config, Applied,
-        FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding, VisitorBundle,
-        FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
+        bindings_for, bundle_from, carries_bundle, clean_left_behind, fetch_visitor_bundle,
+        frpc_config, login_after, named_server_toml, plan_refresh, reconcile, remap_visitors,
+        request_reload, rewrite_identity_paths, runtime_dir, stop_frpc, stop_left_behind,
+        tunnel_status, validate_visitor_toml, visitor_names, with_local_head, write_visitor_config,
+        Applied, FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding,
+        VisitorBundle, FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
     };
     use crate::error::AppError;
     use crate::keyring_store;
@@ -3910,6 +3996,99 @@ method = "token"
             .expect("did not return after the admin port closed")
             .unwrap();
         server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_cleanup_at_start_stops_the_frpc_left_behind_and_empties_the_run_dir_without_a_session(
+    ) {
+        let ports = TempPorts::new();
+        let _keyring = enrolled();
+        let state = idle();
+        let sidecar = DiskSidecar::new(&ports.dir);
+        let run = sidecar.run_dir();
+        let (port, request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::create_dir_all(run.join("identity")).unwrap();
+        std::fs::write(run.join("identity").join("key.pem"), "the old key").unwrap();
+
+        // No session and no fetch: the cleanup needs neither.
+        clean_left_behind(&state, run, sidecar.data_dir())
+            .await
+            .unwrap();
+
+        let request = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("no stop reached the frpc left behind")
+            .unwrap();
+        assert!(
+            request.starts_with("POST /api/stop HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert!(names_in(run).is_empty(), "{:?}", names_in(run));
+
+        // Once per process: the first reconciliation after it neither stops nor empties.
+        let (port, request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::write(run.join("kept"), "").unwrap();
+        clean_left_behind(&state, run, sidecar.data_dir())
+            .await
+            .unwrap();
+        let outcome = reconcile(
+            &state,
+            &sidecar,
+            &ports.registry,
+            Some(SERVER_TOML),
+            ops_admin(),
+            0,
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, RefreshOutcome::Started);
+        assert!(
+            tokio::time::timeout(NO_STOP_WITHIN, request).await.is_err(),
+            "a later cleanup stopped a frpc"
+        );
+        assert_eq!(
+            *sidecar.found.borrow(),
+            [vec!["kept".to_string(), VISITOR_CONFIG.to_string()]]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local() {
+        let ports = TempPorts::new();
+        let roaming = &ports.dir;
+        let sidecar = DiskSidecar::new(roaming);
+        let old = runtime_dir(roaming).unwrap();
+        assert_eq!(old, sidecar.run_dir());
+        let (port, mut request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::create_dir_all(old.join("identity")).unwrap();
+
+        // Where both are the same (Linux, macOS) it stays: it is the one in use, and its frpc too.
+        super::remove_roaming_run_dir(roaming, &old).await;
+        assert!(old.join(VISITOR_CONFIG).exists());
+        assert!(
+            tokio::time::timeout(NO_STOP_WITHIN, &mut request)
+                .await
+                .is_err(),
+            "the frpc of the run dir in use was stopped"
+        );
+
+        let local = runtime_dir(&roaming.join("local")).unwrap();
+        super::remove_roaming_run_dir(roaming, &local).await;
+        // Its frpc is stopped before the config that leads to it goes.
+        let request = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("no stop reached the frpc in the roaming run dir")
+            .unwrap();
+        assert!(
+            request.starts_with("POST /api/stop HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert!(!old.exists());
+        // Gone already is fine.
+        super::remove_roaming_run_dir(roaming, &local).await;
     }
 
     #[tokio::test]

@@ -177,8 +177,28 @@ export function validateConnection(c: Connection): ValidationResult {
   return validateOptions(c);
 }
 
+// A stored URL may carry user and password: every display shows it without them, while search,
+// export and connecting keep the stored URL.
+export function displayUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    if (u.host) {
+      if (!u.username && !u.password) return url;
+      u.username = '';
+      u.password = '';
+      return u.href;
+    }
+  } catch {
+    // no scheme: fall through to the text form
+  }
+  // Greedy up to the last @ before the path, as the URL parser reads the authority once
+  // webUrl() adds a scheme: a password with @ in it must not show its tail.
+  return url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)?[^/?#\s]*@/i, '$1');
+}
+
 export function toCardMeta(c: Connection): string {
-  if (c.kind === 'web') return c.url || '-';
+  if (c.kind === 'web') return displayUrl(c.url) || '-';
   const host = c.host || '-';
   const port = c.port ?? DEFAULT_PORTS[c.kind as 'ssh' | 'rdp'] ?? '-';
   const user = c.username ? `${c.username}@` : '';

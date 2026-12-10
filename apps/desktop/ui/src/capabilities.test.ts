@@ -55,16 +55,20 @@ const NAMED_IMPORT = /import\s+(type\s+)?\{([^}]*)\}\s*from\s*['"]@tauri-apps\/p
 const ANY_MENTION = /['"]@tauri-apps\/plugin-dialog['"]/g;
 
 /** Plugin function → the files that import it, value imports only. */
-function importedFunctions(): Map<string, string[]> {
+function importedFunctions(
+  sources: [string, string][] = appSources(UI_SRC).map((file) => [
+    rel(file),
+    readFileSync(file, 'utf-8'),
+  ]),
+): Map<string, string[]> {
   const used = new Map<string, string[]>();
-  for (const file of appSources(UI_SRC)) {
-    const src = readFileSync(file, 'utf-8');
+  for (const [file, src] of sources) {
     for (const m of src.matchAll(NAMED_IMPORT)) {
       if (m[1]) continue;
       for (const spec of m[2].split(',')) {
         const name = spec.trim().split(/\s+as\s+/)[0];
         if (!name || name.startsWith('type ')) continue;
-        used.set(name, [...(used.get(name) ?? []), rel(file)]);
+        used.set(name, [...(used.get(name) ?? []), file]);
       }
     }
   }
@@ -80,7 +84,19 @@ function grantedPermissions(): Set<string> {
 
 describe(`${PLUGIN} functions vs. capabilities/default.json`, () => {
   it('finds the dialog functions the UI imports (non-empty guard)', () => {
-    expect([...importedFunctions().keys()]).toContain('save');
+    // No source imports one since the exports open their save dialog in the backend
+    // (R-1967), so the scan proves itself on an import as the UI wrote them.
+    const sample =
+      "import { save, type SaveDialogOptions, ask as askUser } from '@tauri-apps/plugin-dialog';";
+    expect([...importedFunctions([['sample.svelte', sample]]).keys()].sort()).toEqual([
+      'ask',
+      'save',
+    ]);
+  });
+
+  it('grants the window no save dialog: the backend opens it (R-1967)', () => {
+    expect(importedFunctions().has('save')).toBe(false);
+    expect([...grantedPermissions()].filter((p) => p.startsWith('dialog:'))).toEqual([]);
   });
 
   it('imports the plugin by name only, so the scan sees every function', () => {
