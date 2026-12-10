@@ -10,8 +10,10 @@ Heavy: none — nur UI-Testcode unter apps/desktop/ui, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2267 — Monitoring-Takt: 30 s, nicht doppelt, Stopp schweigt  [ ]
+### T1 — R-2267 — Monitoring-Takt: 30 s, nicht doppelt, Stopp schweigt  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.lifecycle.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @6cc6e7011 2026-12-10T08:06:03+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-1/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-03 · Dedup-Key: bug:desktop-ui:monitoring.test.ts:testaudit-2026-12-09-tua-03
 Änderung: Neue Testdatei mit Fake-Timern gegen den echten Store (API gemockt): Start lädt einmal und nach 30 s erneut, ein zweiter Start verdoppelt den Takt nicht, `deactivateMonitoring` beendet Takt und den Nachlade-Timer von `runCheck` (2 s). Gegenprobe: Intervall-Clear, Stopp und `clearTimeout` einzeln entfernen macht je einen Test rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.lifecycle.test.ts
