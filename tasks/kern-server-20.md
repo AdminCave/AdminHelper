@@ -41,8 +41,10 @@ Review: approve (.ah-out/review/kern-server-20/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_import.py
 Doku: → T9
 
-### T5 — PyYAML direkt deklariert (R-2114)  [ ]
+### T5 — PyYAML direkt deklariert (R-2114)  [x]
 Komponente: server · Dateien: apps/server/requirements.in, apps/server/requirements.txt
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @15afb577e 2026-12-10T16:10:52+01:00
+Review: approve (.ah-out/review/kern-server-20/T5.verdict.json)
 Änderung: `pyyaml` in `requirements.in`; `requirements.txt` mit dem Befehl aus seinem Kopf ohne Upgrade neu erzeugen (nur die `via`-Angabe ändert sich, die Pins und Hashes bleiben).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py
 Doku: keine (Abhängigkeit, kein Verhalten)
