@@ -26,10 +26,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/request.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
-### T3 — R-2189, R-2083 — fetchObjects meldet die Kappung; Ausnahme-Dialog lädt nur nötige Server  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte
-Änderung: `fetchObjects` liefert `{objects, truncated}`; die Aufrufer zeigen bei `truncated` einen Hinweis (neuer i18n-Schlüssel DE+EN). Der Ausnahme-Dialog lädt für Geltungen `object`/`check`/`server` nur den Server des Ankers, alle Server erst für `check_type`/`tag`/`all`. Test: Kappung bei 10 Seiten; enge Geltung ruft nur einmal mit `server_id`. Gegenprobe je Zweig.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/monitoring.test.ts src/components/monitoring/ExceptionDialog.test.ts
+### T3 — R-2189 — Gekappte Objektliste wird gemeldet  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/monitoring.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: `objectsCapped` (Seitengrenze erreicht) neben den Seitenkonstanten im Modell; der Store führt `truncated`, die Server-Seite zeigt dann einen Hinweis (neuer i18n-Schlüssel DE+EN). Die Signatur von `fetchObjects` bleibt (acht Testdateien mocken sie mit Array). Gegenprobe je Zweig.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores/monitorObjects.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/api/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
 ### T4 — R-2193, R-2195 — Refresh pausiert bei verborgenem Fenster, runCheck-Timer, loadDiscovery-Reihenfolge  [ ]
@@ -65,3 +65,4 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - 2026-12-10 (Session): R-2206, R-2190 und R-2074 fahren nicht mit, Gründe in der Spec („Zurückgestellt“).
+- Kevin-Bereich (2026-12-10, Session): R-2083 (Ausnahme-Dialog lädt nur den Server des Ankers) fährt nicht mit: die Zählung "betrifft N Objekte" aller Geltungen stünde nicht mehr sofort da, das ändert sichtbares Verhalten. Zeile in `klein-tests-skripte-2`. R-2189: `fetchObjects` behält seine Signatur, der Store leitet die Kappung aus der Länge ab.
