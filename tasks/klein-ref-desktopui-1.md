@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-ref-desktopui-1 — Kleines im Desktop-UI, Teil 1 — Task-Ledger
-Status: aktiv · Branch: feature/klein-ref-desktopui-1 · Review: pro Task
+Status: bereit · Branch: feature/klein-ref-desktopui-1 · Review: pro Task
 Spec: docs/features/klein-ref-desktopui-1.md (Roadmap R-2065, R-2083, R-2084, R-2187, R-2188, R-2189, R-2191, R-2193, R-2194, R-2195, R-2197)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,8 +75,10 @@ Verify: python3 scripts/release/changelog-assemble.py --check
 Doku: changelog.d/klein-ref-desktopui-1.md
 Task-Review: am Ende
 
-### T9 — R-2187 — Restliche Listen-Leser über asList (Abschlussprüfung)  [ ]
+### T9 — R-2187 — Restliche Listen-Leser über asList (Abschlussprüfung)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, changelog.d/klein-ref-desktopui-1.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @ca0218704 2026-12-10T16:00:39+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T9.verdict.json)
 Änderung: `loadMonitoring`, `loadFindings`, `loadAlerts` und `loadAlertLog` führen die Antwort über `asList`, wie T2 es für servers/maintenance/templates tat; eine falsch geformte Antwort ergibt eine leere Liste statt eines Absturzes in `.map`. Test je Leser mit Gegenprobe. Changelog: Zeitstempel-Eintrag auf den wahren Fehler (Offset `+00:00` ergab ein ungültiges Datum, Zukunft erschien als "nie") korrigiert.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts
 Doku: changelog.d/klein-ref-desktopui-1.md

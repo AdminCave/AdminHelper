@@ -269,7 +269,7 @@ export async function loadMonitoring(): Promise<void> {
     // error is NOT cleared here: during an outage the banner must survive the
     // 30s refresh cycle instead of blinking away while the retry is in flight.
     _state.update((s) => ({ ...s, loading: true }));
-    const checks = await monitoringApi.fetchStatus(session);
+    const checks = asList<MonitorCheck>(await monitoringApi.fetchStatus(session));
     if (gen !== statusGen) return;
     _state.update((s) => {
       // Auto-select: if nothing is selected yet, take the server with the worst status.
@@ -321,7 +321,7 @@ export async function loadFindings(): Promise<void> {
   if (!session) return;
   const gen = ++findingsGen;
   try {
-    const findings = await monitoringApi.fetchOpenFindings(session);
+    const findings = asList<MonitorFinding>(await monitoringApi.fetchOpenFindings(session));
     if (gen !== findingsGen) return;
     _state.update((s) => ({ ...s, findings, findingsError: null }));
   } catch (err) {
@@ -443,7 +443,7 @@ export async function loadAlerts(): Promise<void> {
   const session = currentSession();
   if (!session) return;
   try {
-    const alerts = await monitoringApi.fetchAlerts(session);
+    const alerts = asList<AlertRule>(await monitoringApi.fetchAlerts(session));
     _state.update((s) => ({ ...s, alerts }));
   } catch (err) {
     _state.update((s) => ({ ...s, alerts: [] }));
@@ -456,7 +456,7 @@ export async function loadAlertLog(): Promise<void> {
   const session = currentSession();
   if (!session) return;
   try {
-    const log = await monitoringApi.fetchAlertLog(session, 50);
+    const log = asList<AlertLogEntry>(await monitoringApi.fetchAlertLog(session, 50));
     _state.update((s) => ({ ...s, log }));
   } catch (err) {
     _state.update((s) => ({ ...s, log: [] }));
