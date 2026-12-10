@@ -363,7 +363,7 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
 
     from app.core.database import get_db
     from app.main import app
-    from app.modules.users import auth_router
+    from app.modules.users import service as users_service
 
     raw = secrets.token_urlsafe(32)
     BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key(raw))
@@ -377,16 +377,20 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
             session.close()
 
     barrier = threading.Barrier(2)
-    real_hash = auth_router.hash_password
+    real_hash = users_service.hash_password
+
+    hashed: list[str] = []
 
     def _hash_after_both_checked(password):
+        hashed.append(password)
         try:
             barrier.wait(timeout=3)
         except threading.BrokenBarrierError:
             pass
         return real_hash(password)
 
-    monkeypatch.setattr(auth_router, "hash_password", _hash_after_both_checked)
+    # create_user, which the bootstrap route calls, hashes through this name since 2026-11-23.
+    monkeypatch.setattr(users_service, "hash_password", _hash_after_both_checked)
     app.dependency_overrides[get_db] = _own_session
     names = ("first-a", "first-b")
     statuses: dict[str, int] = {}
@@ -426,6 +430,9 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
                 text("DELETE FROM users WHERE username = ANY(:names)").bindparams(names=list(names))
             )
         BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    # The hook sits on the name the route hashes through: if that moves again the barrier
+    # never runs and the test would pass without forcing the overlap.
+    assert hashed, "the bootstrap did not hash through users_service.hash_password"
     assert len(admins) == 1, (admins, statuses)
     assert sorted(statuses.values()) == [201, 409], statuses
 

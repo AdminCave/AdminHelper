@@ -41,6 +41,17 @@ _MUST_BE_ADMIN = {
     ("GET", "/api/ansible/playbooks/{playbook_id}"),
     ("PUT", "/api/ansible/playbooks/{playbook_id}"),
     ("DELETE", "/api/ansible/playbooks/{playbook_id}"),
+    # user and API-key management: a downgrade to get_current_user would hand every user
+    # the roles, passwords, devices and keys of everyone else
+    ("GET", "/api/users"),
+    ("POST", "/api/users"),
+    ("PUT", "/api/users/{user_id}"),
+    ("DELETE", "/api/users/{user_id}"),
+    ("GET", "/api/users/{user_id}/devices"),
+    ("DELETE", "/api/users/{user_id}/devices/{device_id}"),
+    ("GET", "/api/api-keys"),
+    ("POST", "/api/api-keys"),
+    ("DELETE", "/api/api-keys/{key_id}"),
 }
 
 

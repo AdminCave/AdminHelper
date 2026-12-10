@@ -61,6 +61,23 @@ _PUBLIC_ROUTES = {
 }
 
 
+# The same markers without the mTLS scope guard. ``require_scope`` only says which kind of
+# device calls (and in permissive mode lets everyone through); it never names a user or a
+# role. Eight routers are included with it, so for their routes the check above is met by the
+# include alone, whatever the endpoint itself carries.
+_USER_AUTH_TOKENS = tuple(t for t in _AUTH_MARKER_TOKENS if t != "require_scope")
+
+# Routes that rest on the scope guard (and a certificate check of their own) and carry no
+# user, key or shared-secret dependency. Each line is a decision with its reason.
+_CERT_ONLY_ROUTES = {
+    # the device proves itself by its client certificate; no JWT is needed to reset it
+    ("POST", "/api/enrollment/self/revoke"),
+    # the monitoring agent, by the certificate of that very server (require_cert_server)
+    ("POST", "/api/monitoring/agent/{server_id}/report"),
+    ("GET", "/api/monitoring/agent/{server_id}/plan"),
+}
+
+
 def _qualname(call) -> str:
     # Class-based dependencies (HTTPBearer, ApiKeyOrUser instances) have no __qualname__.
     qualname = getattr(call, "__qualname__", None) or type(call).__qualname__
@@ -118,6 +135,14 @@ def _is_guarded(route: APIRoute, app=None) -> bool:
         token in qualname
         for qualname in _dependency_qualnames(route, app)
         for token in _AUTH_MARKER_TOKENS
+    )
+
+
+def _has_user_auth(route: APIRoute, app=None) -> bool:
+    return any(
+        token in qualname
+        for qualname in _dependency_qualnames(route, app)
+        for token in _USER_AUTH_TOKENS
     )
 
 
@@ -197,6 +222,64 @@ def test_every_api_route_is_guarded_or_explicitly_public():
         "endpoint-level auth dependency), or — if the route is intentionally "
         "public — add (METHOD, PATH) to _PUBLIC_ROUTES with a reason."
     )
+
+
+def test_every_api_route_names_a_user_key_or_secret_not_only_the_scope_guard():
+    """The scope guard alone is not authentication: a route in a router included with it must
+    still carry its own dependency, or sit in _CERT_ONLY_ROUTES with a reason."""
+    from app.main import app
+
+    offenders = [
+        f"{method} {path}"
+        for method, path, route in _api_methods(_collect_api_routes(app))
+        if (method, path) not in _PUBLIC_ROUTES
+        and (method, path) not in _CERT_ONLY_ROUTES
+        and not _has_user_auth(route)
+    ]
+    assert not offenders, (
+        "These /api routes rest on the mTLS scope guard alone (it checks the device, not the "
+        "user or the role):\n  "
+        + "\n  ".join(sorted(offenders))
+        + "\n\nAdd Depends(get_current_user/get_current_admin/ApiKeyOrUser), or list the route "
+        "in _CERT_ONLY_ROUTES with a reason."
+    )
+
+
+def test_cert_only_list_has_no_stale_entries():
+    from app.main import app
+
+    live = {(m, p): r for m, p, r in _api_methods(_collect_api_routes(app))}
+    stale = [
+        f"{method} {path}"
+        for method, path in sorted(_CERT_ONLY_ROUTES)
+        if (method, path) not in live or _has_user_auth(live[(method, path)])
+    ]
+    assert not stale, "Stale _CERT_ONLY_ROUTES entries:\n  " + "\n  ".join(stale)
+
+
+def test_detector_does_not_take_the_scope_guard_for_a_user_check():
+    from fastapi import APIRouter, Depends, FastAPI
+
+    from app.core.auth import get_current_user
+    from app.core.identity import SCOPE_ACCESS, require_scope
+
+    router = APIRouter()
+
+    @router.get("/scope-only")
+    def _scope_only():
+        return {}
+
+    @router.get("/with-user", dependencies=[Depends(get_current_user)])
+    def _with_user():
+        return {}
+
+    probe = FastAPI()
+    probe.include_router(router, dependencies=[Depends(require_scope(SCOPE_ACCESS))])
+
+    routes = {r.path: r for r in _collect_api_routes(probe)}
+    assert _is_guarded(routes["/scope-only"], probe) is True
+    assert _has_user_auth(routes["/scope-only"], probe) is False
+    assert _has_user_auth(routes["/with-user"], probe) is True
 
 
 def test_allowlist_has_no_stale_entries():
