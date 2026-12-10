@@ -1,12 +1,14 @@
 # Windows-Runner ohne unzip — Task-Ledger
-Status: aktiv · Branch: feature/reg-ci-unzip · Review: am Ende
+Status: bereit · Branch: feature/reg-ci-unzip · Review: am Ende
 Spec: Roadmap R-2446
 Heavy: none — reine CI-Schritte; Beweis sind die Windows-Jobs der PR-CI (agent-windows, rust-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — frpc-Archiv auf Windows ohne unzip entpacken  [ ]
+### T1 — frpc-Archiv auf Windows ohne unzip entpacken  [x]
 Komponente: server · Dateien: .github/workflows/ci.yml, .github/workflows/release.yml, apps/server/tests/test_ci_workflow.py, tasks/reg-ci-unzip.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @0e633fb20 2026-12-10T05:38:36+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2446: Das Windows-Image der Runner bringt seit 2026-12-10 kein `unzip` mehr mit. agent-windows und
 rust-windows (ci.yml) sowie desktop-windows (release.yml) entpacken das geprüfte frpc-Archiv mit
 `pwsh Expand-Archive`. Ein Test verbietet `unzip` in den Schritten der Windows-Jobs aller Workflows.

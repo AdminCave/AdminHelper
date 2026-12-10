@@ -1275,3 +1275,17 @@ def test_each_release_step_carries_its_own_comment():
     windows = _comment_above(lines, "Build signed Windows update set")
     assert "The agent package repo" in repo and "Windows" not in repo
     assert "The Windows agent updates itself" in windows and "agent package repo" not in windows
+
+
+def test_no_windows_job_needs_unzip():
+    """The Windows image of the runners ships no unzip since 2026-12-10 (R-2446): exit 127."""
+    for path in _WORKFLOWS:
+        for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            if "windows" not in str(job.get("runs-on", "")):
+                continue
+            for step in job.get("steps", []):
+                lines = step.get("run", "").splitlines()
+                code = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+                assert not re.search(r"(^|[\s;&|(])unzip\s", code), (
+                    f"{path.name}:{name}: {step.get('name')}"
+                )
