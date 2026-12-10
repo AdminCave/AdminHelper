@@ -15,7 +15,7 @@ Dedup-Key: bug:server:tunnel_router.py:audit-2026-12-09-frp-03
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frp_toml_roundtrip.py
 Doku: → T12
 
-### T2 — Ausdrückliches null und freies protocol an den Tunnel-Routen (R-1997)  [ ]
+### T2 — Ausdrückliches null und freies protocol an den Tunnel-Routen (R-1997)  [?] (oasdiff-Ausnahmen für null→422 (tunnel_type, protocol, local_ip, name, server_addr) und protocol-Enum ssh|rdp|web in scripts/dev/oasdiff-err-ignore.txt annehmen?)
 Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_router.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_openapi_snapshot.py, apps/server/tests/openapi.snapshot.json
 Änderung: In `FrpTunnelUpdate` und `FrpServerConfigUpdate` gibt ein ausdrückliches `null` für nicht-nullbare Felder (`tunnel_type`, `protocol`, `local_ip`, `name`, `server_addr`) 422, wie es `bind_port` schon tut. `protocol` wird `Literal["ssh", "rdp", "web"]`. `except IntegrityError` meldet nur eine Verletzung von `uq_frp_tunnel_visitor_port` als Port-Konflikt, andere Verletzungen bekommen 409 mit eigenem Text. Test: je Feld ist `null` → 422 und die Zeile bleibt unverändert, dazu eine fremde IntegrityError.
 Beweis: Audit 2026-12-09 FRP-04, main@970875b74 apps/server/app/modules/frp/tunnel_router.py:322-334,385-387
