@@ -10,9 +10,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/pem"
-	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,10 +20,11 @@ import (
 	"time"
 
 	"adminhelper-agent/internal/enroll"
+	"adminhelper-agent/internal/testpki"
 )
 
-// gatewayPKI is the trust of an enrolled agent in small: a CA named like the access
-// intermediate, whose leaf the gateway serves on :8445, and an agent identity.
+// gatewayPKI is the trust of an enrolled agent in small: a CA chain whose intermediate is named like the
+// access intermediate, whose leaf the gateway serves on :8445, and an agent identity.
 type gatewayPKI struct {
 	caPEM, leafPEM, leafKeyPEM, agentPEM, agentKeyPEM []byte
 }
@@ -35,43 +34,16 @@ func newGatewayPKI(t *testing.T) gatewayPKI {
 	return newPKIOf(t, "AdminHelper Access Intermediate")
 }
 
-// newPKIOf is newGatewayPKI with a CA of the given common name.
-func newPKIOf(t *testing.T, caCN string) gatewayPKI {
+// newPKIOf is newGatewayPKI with an intermediate of the given common name.
+func newPKIOf(t *testing.T, interCN string) gatewayPKI {
 	t.Helper()
-	caKey := newKey(t)
-	now := time.Now()
-	caTmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: caCN},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
-	}
-	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ca, _ := x509.ParseCertificate(caDER)
-	leafKey := newKey(t)
-	leafDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "gateway"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		IPAddresses: []net.IP{net.ParseIP("127.0.0.1")},
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-	}, ca, &leafKey.PublicKey, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	agentKey := newKey(t)
-	agentDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
-		SerialNumber: big.NewInt(3), Subject: pkix.Name{CommonName: "agent"},
-		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour),
-		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-	}, ca, &agentKey.PublicKey, caKey)
-	if err != nil {
-		t.Fatal(err)
-	}
+	pki := testpki.NewWithIntermediate(t, interCN)
+	leafKey, agentKey := newKey(t), newKey(t)
+	agent := pki.Issue(t, "agent", &agentKey.PublicKey)
+	gateway := pki.IssueServer(t, &leafKey.PublicKey, net.ParseIP("127.0.0.1"))
 	return gatewayPKI{
-		caPEM: certPEM(caDER), leafPEM: certPEM(leafDER), leafKeyPEM: keyPEM(t, leafKey),
-		agentPEM: certPEM(agentDER), agentKeyPEM: keyPEM(t, agentKey),
+		caPEM: []byte(agent.Chain), leafPEM: []byte(gateway.Fullchain), leafKeyPEM: keyPEM(t, leafKey),
+		agentPEM: []byte(agent.Fullchain), agentKeyPEM: keyPEM(t, agentKey),
 	}
 }
 
@@ -82,10 +54,6 @@ func newKey(t *testing.T) *ecdsa.PrivateKey {
 		t.Fatal(err)
 	}
 	return k
-}
-
-func certPEM(der []byte) []byte {
-	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 }
 
 func keyPEM(t *testing.T, k *ecdsa.PrivateKey) []byte {
