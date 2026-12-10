@@ -34,8 +34,10 @@ Review: approve (.ah-out/review/klein-ref-desktopui-1/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/stores/monitorObjects.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/api/monitoring.test.ts
 Doku: keine (Eintrag in T8)
 
-### T4 — R-2193, R-2195 — Refresh pausiert bei verborgenem Fenster, runCheck-Timer, loadDiscovery-Reihenfolge  [ ]
+### T4 — R-2193, R-2195 — Refresh pausiert bei verborgenem Fenster, runCheck-Timer, loadDiscovery-Reihenfolge  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.lifecycle.test.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @11bd947bb 2026-12-10T14:41:03+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-1/T4.verdict.json)
 Änderung: Der 30-s-Tick überspringt, solange `document.hidden`, und lädt beim Sichtbarwerden einmal nach; `runCheck` setzt den Nachlade-Timer nur bei aktivem Monitoring; `loadDiscovery` trägt eine Generation je Server wie `statusGen`, `requestScan` zählt sie hoch. Test je Punkt, Gegenprobe je Punkt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.lifecycle.test.ts src/lib/stores/monitoring.test.ts
 Doku: keine (Eintrag in T8)

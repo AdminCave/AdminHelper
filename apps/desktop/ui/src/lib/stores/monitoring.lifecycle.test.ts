@@ -87,6 +87,34 @@ describe('monitoring page poll', () => {
     expect(h.fetchStatus).toHaveBeenCalledTimes(1);
   });
 
+  it('skips the tick while the window is hidden and reloads once when it shows again', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    try {
+      activateMonitoring();
+      await settle();
+      h.fetchStatus.mockClear();
+      await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+      expect(h.fetchStatus).not.toHaveBeenCalled();
+
+      hidden.mockReturnValue(false);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await settle();
+      expect(h.fetchStatus).toHaveBeenCalledTimes(1);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
+  it('showing the window after the page was left reloads nothing', async () => {
+    activateMonitoring();
+    await settle();
+    deactivateMonitoring();
+    h.fetchStatus.mockClear();
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(h.fetchStatus).not.toHaveBeenCalled();
+  });
+
   it('stop ends the poll', async () => {
     activateMonitoring();
     await settle();
@@ -100,6 +128,9 @@ describe('monitoring page poll', () => {
 
 describe('reload after runCheck', () => {
   it('reads the status back 2 s after the run was triggered', async () => {
+    activateMonitoring();
+    await settle();
+    h.fetchStatus.mockClear();
     await runCheck('c1');
     expect(h.runCheck).toHaveBeenCalledWith(h.session, 'c1');
     expect(h.fetchStatus).not.toHaveBeenCalled();
@@ -109,6 +140,9 @@ describe('reload after runCheck', () => {
   });
 
   it('a second run restarts the wait instead of reloading twice', async () => {
+    activateMonitoring();
+    await settle();
+    h.fetchStatus.mockClear();
     await runCheck('c1');
     await vi.advanceTimersByTimeAsync(RECHECK_MS - 500);
     await runCheck('c2');
@@ -118,7 +152,16 @@ describe('reload after runCheck', () => {
     expect(h.fetchStatus).toHaveBeenCalledTimes(1);
   });
 
+  it('sets no reload when the page was already left', async () => {
+    await runCheck('c1');
+    await vi.advanceTimersByTimeAsync(RECHECK_MS * 5);
+    expect(h.fetchStatus).not.toHaveBeenCalled();
+  });
+
   it('stop cancels the pending reload', async () => {
+    activateMonitoring();
+    await settle();
+    h.fetchStatus.mockClear();
     await runCheck('c1');
     deactivateMonitoring();
 

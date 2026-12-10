@@ -331,11 +331,22 @@ export async function loadFindings(): Promise<void> {
   }
 }
 
+// Per server, like statusGen: a discovery answer that left before a newer load or scan request
+// came back after it, and must not put the older state back.
+const discoveryGen = new Map<string, number>();
+function nextDiscoveryGen(serverId: string): number {
+  const g = (discoveryGen.get(serverId) ?? 0) + 1;
+  discoveryGen.set(serverId, g);
+  return g;
+}
+
 export async function loadDiscovery(serverId: string): Promise<void> {
   const session = currentSession();
   if (!session || serverId === NO_SERVER) return;
+  const g = nextDiscoveryGen(serverId);
   try {
     const found = await monitoringApi.fetchDiscovery(session, serverId);
+    if (g !== discoveryGen.get(serverId)) return;
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
   } catch {
     // Header data (last scan, scan pending): the previous answer stays until one succeeds.
@@ -349,6 +360,7 @@ export async function requestScan(serverId: string): Promise<boolean> {
   if (!session) return false;
   try {
     const found = await monitoringApi.requestScan(session, serverId);
+    nextDiscoveryGen(serverId);
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
     return true;
   } catch (err) {
@@ -365,6 +377,7 @@ export async function checkAll(serverId: string): Promise<boolean> {
   if (!session) return false;
   try {
     const found = await monitoringApi.checkAll(session, serverId);
+    nextDiscoveryGen(serverId);
     _state.update((s) => ({ ...s, discovery: { ...s.discovery, [serverId]: found } }));
     showStatus(tNow('monitoring.checkAll.started'));
     await loadMonitoring();
@@ -468,6 +481,8 @@ export async function runCheck(checkId: string): Promise<void> {
   if (!session) return;
   try {
     await monitoringApi.runCheck(session, checkId);
+    // The user may have left the page while the run was triggered: no reload then.
+    if (!refreshTimer) return;
     if (runReloadTimer) clearTimeout(runReloadTimer);
     runReloadTimer = setTimeout(() => void loadMonitoring(), RECHECK_DELAY_MS);
   } catch (err) {
@@ -720,9 +735,21 @@ export function activateMonitoring(): void {
   void loadMaintenanceWindows();
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(() => {
-    void loadMonitoring().then(loadModuleData);
-    void loadMaintenanceWindows();
+    // A hidden window needs no fresh data; it reloads once when it shows again.
+    if (document.hidden) return;
+    refresh();
   }, REFRESH_INTERVAL_MS);
+  document.removeEventListener('visibilitychange', onVisible);
+  document.addEventListener('visibilitychange', onVisible);
+}
+
+function refresh(): void {
+  void loadMonitoring().then(loadModuleData);
+  void loadMaintenanceWindows();
+}
+
+function onVisible(): void {
+  if (!document.hidden && refreshTimer) refresh();
 }
 
 export function deactivateMonitoring(): void {
@@ -730,6 +757,7 @@ export function deactivateMonitoring(): void {
     clearInterval(refreshTimer);
     refreshTimer = null;
   }
+  document.removeEventListener('visibilitychange', onVisible);
   if (runReloadTimer) {
     clearTimeout(runReloadTimer);
     runReloadTimer = null;

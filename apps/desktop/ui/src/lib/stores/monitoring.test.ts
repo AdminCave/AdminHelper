@@ -377,6 +377,36 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
     expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
   });
 
+  it('drops a discovery load that a scan request overtook', async () => {
+    let late!: (d: MonitorDiscovery) => void;
+    h.fetchDiscovery.mockReturnValueOnce(
+      new Promise<MonitorDiscovery>((r) => {
+        late = r;
+      }),
+    );
+    h.requestScan.mockResolvedValue(discovery('srv-1', '2026-11-10T10:00:00Z'));
+    const load = loadDiscovery('srv-1');
+    await requestScan('srv-1');
+    late(discovery('srv-1', null)); // the older answer: no scan requested yet
+    await load;
+    expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T10:00:00Z');
+  });
+
+  it('keeps the newest of two discovery loads of one server', async () => {
+    let first!: (d: MonitorDiscovery) => void;
+    h.fetchDiscovery.mockReturnValueOnce(
+      new Promise<MonitorDiscovery>((r) => {
+        first = r;
+      }),
+    );
+    h.fetchDiscovery.mockResolvedValueOnce(discovery('srv-1', '2026-11-10T11:00:00Z'));
+    const older = loadDiscovery('srv-1');
+    await loadDiscovery('srv-1');
+    first(discovery('srv-1', '2026-11-10T09:00:00Z'));
+    await older;
+    expect(get(monitoringDiscovery)['srv-1']?.scanRequestedAt).toBe('2026-11-10T11:00:00Z');
+  });
+
   it('checks everything now: stores the discovery and reloads the status (R-1920)', async () => {
     h.checkAll.mockResolvedValue(discovery('srv-1', '2026-11-10T10:00:00Z'));
     h.fetchStatus.mockResolvedValue([]);
