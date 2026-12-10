@@ -29,7 +29,7 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_pr
 Doku: → T4
 Abhängt von: T1
 
-### T3 — ntfy-/Webhook-Ziele und Outbox-Adressen versiegeln  [?] (Datenmigration: URLs mit SECRET_KEY versiegeln, ein Schlüsselwechsel löscht die Ziele der Nutzer — so umsetzen?)
+### T3 — ntfy-/Webhook-Ziele und Outbox-Adressen versiegeln  [ ]
 Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/alembic/versions/c4e6a8b0d2f4_notification_targets_sealed.py, apps/server/tests/test_notification_targets_sealed.py, apps/server/tests/test_notification_settings.py, tasks/kern-notify-7.md
 Änderung: R-1995: Spalten `ntfy_url_enc`, `webhook_url_enc`, `notification_outbox.address_enc` (`LargeBinary`,
 `secretbox.seal`, Zweck = Spaltenname) statt Klartext; die Modelle behalten `ntfy_url`, `webhook_url`, `address` als
@@ -50,3 +50,4 @@ Task-Review: am Ende
 ## Entscheidungen
 - T1: `telegram_chat_id` nimmt neben der numerischen ID auch `@kanalname` (5–32 Zeichen), wie die Telegram-API; `""` leert wie null.
 - T1: Die Testnachricht des Admin-Panels nimmt dieselbe Chat-Form (`_TELEGRAM_CHAT`). Der lokale Teil des E-Mail-Musters schließt Zeichen aus, die eine Adressliste im Header teilen oder quoten (Prüfer-Fund am selben Muster). Ein gespeicherter Altwert der Chat-ID, der die Form nicht hat, verlangt beim nächsten Speichern eine Korrektur (422).
+- Kevin 2026-12-10: R-1995 so bauen: ntfy-/Webhook-URLs und Outbox-Adressen mit secretbox versiegeln, die Alembic-Migration versiegelt den Bestand (Downgrade entsiegelt), nach einem SECRET_KEY-Wechsel gelten die Ziele als nicht gesetzt und Outbox-Einträge werden verworfen; die SECRET_KEY-Doku nennt die Folge.
