@@ -25,7 +25,7 @@
 #     tab) the agent verifies the internal CA IN the TLS handshake — the
 #     one-time token never leaves this host unverified. Without it the agent
 #     falls back to trust-on-first-use and prints the pinned fingerprint for an
-#     out-of-band check.
+#     out-of-band check. An agent too old for --ca-fp aborts a run that names one.
 #   * Steady state: after a successful mTLS enrollment the repo TLS config is
 #     flipped from "unverified transport" to pinning the enrolled internal CA
 #     (/etc/adminhelper/identity/ca.crt; apt gets a public 0644 copy in
@@ -422,16 +422,10 @@ if [ -n "$CA_FP" ]; then
         PROV_ARGS+=(--ca-fp "$CA_FP")
         log "first contact will be VERIFIED against the CA fingerprint."
     else
-        # An agent that predates --ca-fp: fall back to TOFU rather than failing
-        # the rollout.
-        warn "installed agent predates --ca-fp — falling back to trust-on-first-use."
-        # The desktop shows the CA fingerprint, which never equals the pinned server certificate,
-        # and the notice of an agent this old names no value to compare with. The agent comes from
-        # the server's repo: running this script again installs the same one.
-        warn "compare the fingerprint the agent prints with the SHA-256 of the gateway certificate (not the CA),"
-        warn "on the server: openssl x509 -noout -fingerprint -sha256 -in <gateway certificate>;"
-        warn "or update the AdminHelper server, which ships the agent, and provision again with a new token and --ca-fp."
-        PROV_ARGS+=(--insecure)
+        # A fingerprint was asked for: a first contact that does not check it would take
+        # whatever answers as the server. The agent comes from the server's repo, so running
+        # this script again installs the same one.
+        die "installed agent predates --ca-fp and cannot check the CA fingerprint; update the AdminHelper server, which ships the agent, then run this command again (the token was not used)."
     fi
 else
     warn "no --ca-fp given — first contact is trust-on-first-use; compare the printed fingerprint out-of-band."

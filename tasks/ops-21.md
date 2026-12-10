@@ -38,8 +38,10 @@ vorhandene Warnung greift. Test über den Docker-Stub.
 Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
 Doku: keine (internes Hilfsmittel)
 
-### T4 — agent-install: --ca-fp mit zu altem Agent bricht ab  [ ]
+### T4 — agent-install: --ca-fp mit zu altem Agent bricht ab  [x]
 Komponente: scripts · Dateien: scripts/agent-install.sh, scripts/tests/agent_install_test.sh, tasks/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @9f698936a 2026-12-10T05:42:59+01:00
+Review: approve (.ah-out/review/ops-21/T4.verdict.json)
 Änderung: R-2104: kennt der installierte Agent `--ca-fp` nicht, obwohl ein Fingerprint angegeben ist, bricht das
 Skript mit Hinweis auf das Server-Update ab, statt auf Trust-on-first-use zu fallen. Der Testfall
 „capability fallback“ prüft künftig den Abbruch (gewollte Verhaltensänderung, gleichwertiger Ersatz).
