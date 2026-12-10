@@ -1,5 +1,5 @@
 # Server: Eingaben, Rücknahme, Sperre, Audit, Härtung — Task-Ledger
-Status: bereit · Branch: feature/kern-server-20 · Review: pro Task
+Status: aktiv · Branch: feature/kern-server-20 · Review: pro Task
 Spec: docs/features/kern-server-20.md (Roadmap R-1986, R-1987, R-1988, R-2113, R-2114, R-2115, R-2116, R-2117)
 Heavy: linux-full — Server-API (Update-Routen, Löschen, Export, Admin-Proxy); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -80,6 +80,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fragment (umlautfrei) für T1, T2, T3, T4 und T6.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-server-20.md
+Task-Review: am Ende
+
+### T10 — Doku Audit-Eintrag beim Export (R-2113)  [ ]
+Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Änderung: Fund der Abschlussprüfung: der Audit-Eintrag `connections.exported` aus T4 fehlte in Betrieb/Audit-Log und API-Referenz (DE+EN).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die genannten Seiten DE+EN
 Task-Review: am Ende
 
 ## Entscheidungen
