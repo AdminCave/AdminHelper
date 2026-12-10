@@ -561,6 +561,12 @@ impl Frames {
         self.0.counters.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// How many pixels the picture buffer holds.
+    #[cfg(test)]
+    pub(crate) fn pixels(&self) -> usize {
+        self.buffer().pixels.len()
+    }
+
     /// What the server last measured of the connection; `None` for a connection that has not
     /// measured yet, so a new connection does not show the values of the one before.
     pub(crate) fn network(&self, rtt_ms: Option<u32>, bandwidth_kbps: Option<u32>) {

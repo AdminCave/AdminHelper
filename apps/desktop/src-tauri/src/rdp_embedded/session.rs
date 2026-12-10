@@ -35,7 +35,7 @@ use tokio::task::{JoinHandle, LocalSet};
 use tokio::time::MissedTickBehavior;
 use zeroize::Zeroizing;
 
-use super::frame_ws::{FrameServer, Frames, Input, Tokens, Viewport};
+use super::frame_ws::{FrameServer, Frames, Input, Tokens, Viewport, SCREENS};
 use super::tofu::{validation_callback, CertPolicy, CertProblem, CertReport, CALLBACK_SCOPE};
 use super::watchdog::{Verdict, Watchdog};
 use crate::error::AppError;
@@ -48,6 +48,9 @@ const DESKTOP_HEIGHT: u16 = 720;
 /// even width, a desktop scale factor of 100 to 500 percent.
 const MIN_SIDE: u16 = 200;
 const MAX_SIDE: u16 = 8192;
+/// The largest desktop the server may report: as many monitors of the largest size as there are
+/// screens, side by side or one above the other. The picture buffer holds that many pixels.
+const MAX_DESKTOP_PIXELS: usize = SCREENS * MAX_SIDE as usize * MAX_SIDE as usize;
 const MIN_SCALE: u32 = 100;
 const MAX_SCALE: u32 = 500;
 /// IronRDP's own reconnects of a session that lost its connection, before it gives up.
@@ -279,6 +282,8 @@ pub(crate) enum Code {
     Server,
     /// The connection broke.
     Network,
+    /// The server reported a larger desktop than the picture may hold.
+    Desktop,
 }
 
 /// A phase of the session; the last one ends it.
@@ -375,6 +380,14 @@ impl Machine {
                 Flow::Continue
             }
             RdpOutputEvent::DesktopUpdate(update) => {
+                let (width, height) = (update.width().get(), update.height().get());
+                if !desktop_fits(width, height) {
+                    log::warn!(
+                        "the RDP server reported a desktop of {width} x {height} pixels; an \
+                         embedded session shows at most {MAX_DESKTOP_PIXELS}"
+                    );
+                    return Flow::End(Report::Failed(Code::Desktop));
+                }
                 self.frames.apply(update);
                 self.watchdog.frame();
                 Flow::Continue
@@ -872,6 +885,11 @@ fn forward(machine: &mut Machine, input: &RdpInputSender, message: Input) {
     if !events.is_empty() {
         permit.send(RdpInputEvent::FastPath(events.into()));
     }
+}
+
+/// Whether the picture may hold a desktop of this size.
+fn desktop_fits(width: u16, height: u16) -> bool {
+    usize::from(width) * usize::from(height) <= MAX_DESKTOP_PIXELS
 }
 
 /// Takes the desktop the webview asks for and passes it on (`send_size`).
@@ -1642,6 +1660,48 @@ mod tests {
         )
         .unwrap();
         RdpOutputEvent::DesktopUpdate(update)
+    }
+
+    #[test]
+    fn a_desktop_larger_than_two_monitors_ends_the_session_without_a_picture() {
+        let mut machine = live();
+        // One changed pixel of a desktop one column wider than two 8192 x 8192 monitors.
+        let update = ironrdp_client::rdp::DesktopUpdate::new(
+            vec![0],
+            NonZeroU16::new(2 * MAX_SIDE + 1).unwrap(),
+            NonZeroU16::new(MAX_SIDE).unwrap(),
+            InclusiveRectangle {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            machine.on_event(RdpOutputEvent::DesktopUpdate(update), Instant::now()),
+            Flow::End(Report::Failed(Code::Desktop))
+        );
+        assert_eq!(machine.frames.pixels(), 0);
+        assert_eq!(
+            serde_json::to_value(Code::Desktop).unwrap(),
+            serde_json::json!("desktop")
+        );
+    }
+
+    #[test]
+    fn two_monitors_of_the_largest_size_fit_either_way() {
+        assert!(desktop_fits(2 * MAX_SIDE, MAX_SIDE));
+        assert!(desktop_fits(MAX_SIDE, 2 * MAX_SIDE));
+        assert!(!desktop_fits(2 * MAX_SIDE + 1, MAX_SIDE));
+        assert!(!desktop_fits(MAX_SIDE, 2 * MAX_SIDE + 2));
+        assert!(!desktop_fits(u16::MAX, u16::MAX));
+        let mut machine = live();
+        assert_eq!(
+            machine.on_event(desktop(4, 2), Instant::now()),
+            Flow::Continue
+        );
+        assert_eq!(machine.frames.pixels(), 8);
     }
 
     /// Position, size and scale of a monitor in a layout sent.

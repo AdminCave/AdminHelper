@@ -21,8 +21,10 @@ Beweis: R-2053, Audit 2026-12-09 an main@970875b74 (Code-Lesung, Test `mod.rs:96
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::tests
 Doku: → T4
 
-### T2 — Obergrenze für die vom Server gemeldete Desktopgröße  [ ]
+### T2 — Obergrenze für die vom Server gemeldete Desktopgröße  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, tasks/kern-rdp-12.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @b699b6894 2026-12-10T09:24:06+01:00
+Review: approve (.ah-out/review/kern-rdp-12/T2.verdict.json)
 Änderung: R-2054: Eine Desktopgröße über `SCREENS * 8192 * 8192` Pixeln beendet die Sitzung mit eigener Meldung,
 bevor `Framebuffer` Puffer oder Vollbild dafür anlegt. Test: eine zu große Aktualisierung legt keinen Puffer an und
 beendet die Sitzung; 2 x 8192 x 8192 bleibt erlaubt.
