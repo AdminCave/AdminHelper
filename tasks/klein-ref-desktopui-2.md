@@ -19,8 +19,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-25 · Dedup-Key: ref:desktop-ui:ansible.sve
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Ansible.test.ts
 Doku: keine (kein dokumentiertes Verhalten betroffen; Eintrag in T10)
 
-### T2 — R-2199 — Kopfzeile von Terminal und RDP schrumpft das Ziel statt Knöpfe abzuschneiden  [ ]
+### T2 — R-2199 — Kopfzeile von Terminal und RDP schrumpft das Ziel statt Knöpfe abzuschneiden  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/SshTerminal.svelte, apps/desktop/ui/src/components/terminal/RdpSession.svelte, apps/desktop/ui/src/components/terminal/SshTerminal.test.ts, apps/desktop/ui/src/components/terminal/RdpSession.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @fbdad6cde 2026-12-10T11:06:39+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T2.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-13 · Dedup-Key: ref:desktop-ui:sshterminal.svelte:audit-2026-12-09-uic-13
 Änderung: `.term-target`/`.rdp-target` bekommen `min-width: 0; overflow: hidden; text-overflow: ellipsis`, die Knöpfe der Kopfzeile `flex: 0 0 auto`. jsdom rechnet kein Layout: der Test liest die Komponenten-Quelle und prüft diese Deklarationen (als Quelltext-Test benannt); die optische Abnahme fehlt (kein Display) und steht im PR. Mindestfenstergröße ist nicht Teil (Frage 2 der Spec).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/terminal/SshTerminal.test.ts src/components/terminal/RdpSession.test.ts

@@ -753,6 +753,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 12.5px;
     color: var(--text-strong);
     white-space: nowrap;
+    /* Shrinks and ellipsizes before the header clips the buttons on the right. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .rdp-spacer {
     flex: 1;
