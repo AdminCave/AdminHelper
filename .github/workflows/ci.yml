@@ -817,7 +817,9 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o "$RUNNER_TEMP/frpc.zip" \
             "https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/frp_${FRP_VERSION}_windows_amd64.zip"
           echo "${FRP_SHA256_WINDOWS_AMD64}  $RUNNER_TEMP/frpc.zip" | sha256sum -c -
-          unzip -p "$RUNNER_TEMP/frpc.zip" "frp_${FRP_VERSION}_windows_amd64/frpc.exe" > "$dl/frpc-windows-x86_64.exe"
+          # The Windows image ships no unzip (R-2446).
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath "$env:RUNNER_TEMP/frpc.zip" -DestinationPath "$env:RUNNER_TEMP/frpc" -Force'
+          cp "$RUNNER_TEMP/frpc/frp_${FRP_VERSION}_windows_amd64/frpc.exe" "$dl/frpc-windows-x86_64.exe"
           (cd "$dl" && sha256sum adminhelper-agent-windows-x86_64.exe frpc-windows-x86_64.exe > SHA256SUMS)
           cp "$dl/SHA256SUMS" "$RUNNER_TEMP/SHA256SUMS.good"
       - name: agent-install.ps1 (refuse, install, update)
@@ -1207,7 +1209,8 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o frpc.zip \
             "https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/frp_${FRP_VERSION}_windows_amd64.zip"
           echo "${FRP_SHA256_WINDOWS_AMD64}  frpc.zip" | sha256sum -c -
-          unzip -o frpc.zip
+          # The Windows image ships no unzip (R-2446).
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath frpc.zip -DestinationPath . -Force'
           mkdir -p apps/desktop/src-tauri/binaries
           cp "frp_${FRP_VERSION}_windows_amd64/frpc.exe" \
             apps/desktop/src-tauri/binaries/frpc-x86_64-pc-windows-msvc.exe
