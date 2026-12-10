@@ -49,8 +49,10 @@ Review: approve (.ah-out/review/kern-server-20/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py
 Doku: keine (Abhängigkeit, kein Verhalten)
 
-### T6 — Warnung bei kurzem SECRET_KEY (R-2115)  [ ]
+### T6 — Warnung bei kurzem SECRET_KEY (R-2115)  [x]
 Komponente: server · Dateien: apps/server/app/core/config.py, apps/server/tests/test_secret_key_file.py, docs/admin/installation.html, docs/en/admin/installation.html
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @19cbef6b1 2026-12-10T16:12:14+01:00
+Review: approve (.ah-out/review/kern-server-20/T6.verdict.json)
 Änderung: Ein `SECRET_KEY` aus der Umgebung unter 32 Zeichen wird weiter benutzt, aber der Server warnt beim Start (ohne den Wert zu loggen). Kein Abbruch: bestehende Installationen starten weiter (Spec). Test: kurzer Wert ergibt die Warnung, ein langer keine. Die Zeile `SECRET_KEY` der Installations-Doku DE+EN nennt die Warnung.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_secret_key_file.py
 Doku: docs/admin/installation.html, docs/en/admin/installation.html
