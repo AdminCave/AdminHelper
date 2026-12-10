@@ -1,0 +1,67 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-ca-18 — PKI/Gateway: Eingaben, Zertifikats-Reload, Timeouts, Härtung — Task-Ledger
+Status: geplant · Branch: feature/kern-ca-18 · Review: pro Task
+Spec: docs/features/kern-ca-18.md (Roadmap R-2015, R-2017, R-2020, R-2146, R-2147, R-2148, R-2238)
+Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack im Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — CSR- und Namensprüfung im Issuer  [ ]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/app/issuer.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/app/main.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_gateway_cert.py, tasks/kern-ca-18.md
+Änderung: R-2015: `_load_csr` bildet auch die Fehler von `is_signature_valid` und `check_csr_key` (unbekannter
+Schlüsseltyp) auf `IssuanceError` ab, also 403. R-2017: `_classify_sans` prüft jeden Namen (IDNA zu A-Label, nur
+Hostname-Zeichen, kein Schema, kein Pfad, kein CIDR); ein ungültiger `EXTRA_SANS`-Eintrag wird mit Warnung
+übersprungen, ein ungültiger `DOMAIN` beendet den Start mit einer Fehlerzeile ohne Traceback.
+Beweis: R-2015 und R-2017, Audit 2026-12-09 (PKI-03, PKI-05) an main@970875b74; die neuen Tests sind vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_enroll_renew.py tests/test_gateway_cert.py tests/test_storage.py
+Doku: → T6
+
+### T2 — Issuer ohne uvicorn-Extras  [ ]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/requirements.in, apps/ca-issuer/requirements.txt, tasks/kern-ca-18.md
+Änderung: R-2148: `uvicorn` ohne `[standard]`, Lockfile mit `pip-compile --generate-hashes` neu; `test_entrypoint.py`
+belegt das Verhalten zu Forwarded-Headern weiter.
+Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_entrypoint.py tests/test_enroll_renew.py
+Doku: keine (keine dokumentierte Abhängigkeitsliste)
+
+### T3 — Gateway startet nach dem Material und lädt neues nach  [ ]
+Komponente: server · Dateien: apps/gateway/docker-entrypoint.sh, docker-compose.yml, apps/server/tests/test_gateway_container.py, apps/server/tests/test_compose_startup_order.py, tasks/kern-ca-18.md
+Änderung: R-2238: Gateway `depends_on: ca-issuer: service_healthy`; der Entrypoint startet nginx und prüft danach
+regelmäßig die Prüfsumme der vier Dateien, bei Änderung `nginx -t` und `nginx -s reload` (ein halb geschriebenes Paar
+lädt erst der nächste Durchlauf).
+Beweis: R-2238, Audit 2026-12-09 (PKI-01) an main@970875b74; Test im Gateway-Container: Material tauschen, das
+servierte Zertifikat wechselt ohne Neustart.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_compose_startup_order.py
+Doku: → T6
+
+### T4 — Timeouts der Datenebene, Hook-Token im Access-Log  [ ]
+Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, tasks/kern-ca-18.md
+Änderung: R-2020: :443 mit `ssl_handshake_timeout`, `client_header_timeout` und `keepalive_timeout` wie die
+certlosen Ebenen; `ssl_handshake_timeout` auch auf :8444/:8445. R-2146: eigenes Log-Format, das den Pfad nach
+`/api/hooks/trigger/` maskiert.
+Beweis: R-2020, R-2146, Audit 2026-12-09 (PKI-08, PKI-09) an main@970875b74.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
+Doku: → T6
+
+### T5 — Compose-Härtung angleichen  [ ]
+Komponente: server · Dateien: docker-compose.yml, apps/server/tests/test_compose_hardening.py, tasks/kern-ca-18.md
+Änderung: R-2147: `cap_drop: [ALL]` für jeden Dienst, mit `cap_add` nur, wo ein Entrypoint den Benutzer wechselt oder
+Dateien übernimmt; das Gateway in ein eigenes Netz mit `server` statt `default`; `pg-backup` mit
+`logging: *default-logging`. `read_only` bleibt draußen (Spec, Nicht-Ziele).
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_container.py tests/test_compose_startup_order.py
+Doku: → T6
+
+### T6 — Doku  [ ]
+Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/index.html, docs/en/developer/index.html, changelog.d/kern-ca-18.md, tasks/kern-ca-18.md
+Änderung: Prüfung von `DOMAIN`/`EXTRA_SANS` und Reload des Gateways (Troubleshooting), Timeouts, Log-Maskierung und
+Netze des Gateways (Architektur), Changelog-Fragment.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: die Dateien dieser Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kein Verbindungsdeckel je Adresse auf :443: Agenten hinter einem NAT teilen sich eine Adresse; die kurzen Timeouts
+  begrenzen stehende Verbindungen.
+- R-2014 fährt nicht mit (überlappt `feature/ops-21`), Zug `tasks/kern-ca-19.md`.
