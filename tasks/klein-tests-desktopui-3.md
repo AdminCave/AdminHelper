@@ -24,7 +24,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/Mon
 Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @3376e3d1f 2026-12-10T02:03:32+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TUB-13 · MonHeartbeatBar.test.ts:25-39, 72-77; MonSparkline.test.ts:41-54, 72-80 · Dedup-Key: ref:desktop-ui:monheartbeatbar.test.ts:testaudit-2026-12-09-tub-13
-Änderung: Der Stub meldet „sichtbar“ erst auf Abruf (`reveal()`); ein Test je Komponente prüft, dass vorher kein Abruf läuft und nachher genau einer. Der Fehlerfall prüft die Leere erst, nachdem der Abruf abgelehnt wurde und die Komponente ihn verarbeitet hat; der Erfolgsfall im selben Aufbau zeigt dort Segmente. Gegenprobe: lädt das Produkt sofort statt am Observer, wird der Vorher-Test rot.
+Änderung: Der Stub meldet „sichtbar“ erst auf Abruf (`reveal()`); ein Test je Komponente prüft, dass vorher kein Abruf läuft und nachher genau einer. Der Fehlerfall prüft die Leere erst, nachdem der Abruf abgelehnt wurde und die Komponente ihn verarbeitet hat. Gegenprobe: lädt das Produkt sofort statt am Observer, wird der Vorher-Test rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonSparkline.test.ts
 Doku: keine (nur Tests)
 
@@ -35,6 +35,15 @@ Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TUB-18 · MonitoringOverview.test.ts:104-106; MonitoringAlerts.test.ts:76 · Dedup-Key: ref:desktop-ui:monitoringoverview.test.ts:testaudit-2026-12-09-tub-18
 Änderung: Der Skeleton-Test zieht aus `MonitoringOverview.test.ts` in die neue Datei `MonitoringOverview.firstload.test.ts` (eigenes Modul, `hasLoaded` startet frisch, der Hinweis auf die Reihenfolge entfällt; SPDX-Header). `MonitoringAlerts.test.ts` stellt die gemockten Regeln nach dem Leeren in `afterEach` wieder her. Gegenprobe: der Skeleton-Test läuft einzeln und mit `--sequence.shuffle` grün; ein Lauf der Alerts-Datei in umgekehrter Reihenfolge ist grün.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringOverview.test.ts src/components/monitoring/MonitoringOverview.firstload.test.ts src/components/monitoring/MonitoringAlerts.test.ts
+Doku: keine (nur Tests)
+
+### T4 — R-2364 — Fristen der neuen Lazy-Load-Tests  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.test.ts, apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @73e609cf4 2026-12-10T02:37:37+01:00
+Review: am Ende (Branch-Review)
+Beweis: Abschlussprüfung 2026-12-10: die neuen `waitFor` ohne `timeout` haben nur 1 s (testing.md „Fristen“)
+Änderung: `const WAIT = { timeout: 30_000 }` an jedes in T2 neue `waitFor` und `vi.setConfig({ testTimeout: 60_000 })` in beiden Dateien, wie `ServiceList.test.ts`.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonSparkline.test.ts
 Doku: keine (nur Tests)
 
 ## Entscheidungen

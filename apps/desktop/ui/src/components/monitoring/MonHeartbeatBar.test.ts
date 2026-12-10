@@ -66,6 +66,10 @@ useIO(ImmediateIO);
 
 import MonHeartbeatBar from './MonHeartbeatBar.svelte';
 
+// Under load a lazy load can take longer than waitFor's 1 s default.
+const WAIT = { timeout: 30_000 };
+vi.setConfig({ testTimeout: 60_000 });
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
@@ -124,15 +128,17 @@ describe('MonHeartbeatBar (T22)', () => {
         ],
       });
       const { container } = render(MonHeartbeatBar, { props: { checkId: 'hb-3' } });
-      await waitFor(() => expect(deferred).toHaveLength(1));
+      await waitFor(() => expect(deferred).toHaveLength(1), WAIT);
       await tick();
       expect(mocks.fetchMetrics).not.toHaveBeenCalled();
       expect(container.querySelectorAll('.mon-timeline-seg')).toHaveLength(0);
 
       deferred[0].reveal();
-      await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1));
-      await waitFor(() =>
-        expect(container.querySelectorAll('.mon-timeline-seg').length).toBeGreaterThanOrEqual(3),
+      await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1), WAIT);
+      await waitFor(
+        () =>
+          expect(container.querySelectorAll('.mon-timeline-seg').length).toBeGreaterThanOrEqual(3),
+        WAIT,
       );
     });
   });

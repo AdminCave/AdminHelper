@@ -25,6 +25,10 @@ vi.mock('$lib/stores/session', async () => {
 
 import MonSparkline from './MonSparkline.svelte';
 
+// Under load a lazy load can take longer than waitFor's 1 s default.
+const WAIT = { timeout: 30_000 };
+vi.setConfig({ testTimeout: 60_000 });
+
 const SERIES = {
   data: [
     {
@@ -122,13 +126,13 @@ describe('MonSparkline lazy load', () => {
     mocks.fetchMetrics.mockResolvedValue(SERIES);
 
     const { container } = render(MonSparkline, { props: { checkId: 'c1' } });
-    await waitFor(() => expect(deferred).toHaveLength(1));
+    await waitFor(() => expect(deferred).toHaveLength(1), WAIT);
     await tick();
     expect(mocks.fetchMetrics).not.toHaveBeenCalled();
     expect(container.querySelector('svg path')).toBeNull();
 
     deferred[0].reveal();
-    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1));
-    await waitFor(() => expect(container.querySelector('svg path')).toBeTruthy());
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1), WAIT);
+    await waitFor(() => expect(container.querySelector('svg path')).toBeTruthy(), WAIT);
   });
 });
