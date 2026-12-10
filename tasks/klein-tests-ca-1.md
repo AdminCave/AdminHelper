@@ -19,8 +19,9 @@ Beweis: Testcode-Audit 2026-12-09 TPW-04/20
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_inventory.py tests/test_cli.py
 Doku: keine (nur Tests)
 
-### T2 — R-2321 — KeyUsage und Kritikalität je Zertifikatsart  [ ]
+### T2 — R-2321 — KeyUsage und Kritikalität je Zertifikatsart  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/test_pki.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @abf6b4f32 2026-12-10T05:41:29+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-19
 Änderung: Root, Intermediate, Cross-Zertifikat, Client- und Server-Blatt tragen ihr KeyUsage-Profil, kritisch markiert. Gegenprobe: vier Mutationen in `pki.py` (Blatt mit `key_cert_sign`, Blatt/Cross/Intermediate nicht kritisch): rot.
