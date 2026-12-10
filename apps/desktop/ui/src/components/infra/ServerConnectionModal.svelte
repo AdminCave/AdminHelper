@@ -21,6 +21,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
+  import { isValidPort } from '$lib/models/portInterval';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
 
   interface Props {
     open: boolean;
@@ -57,10 +60,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     confirmDelete = false;
   });
 
+  const portError = $derived(
+    form.kind !== 'web' && form.port !== null && !isValidPort(form.port)
+      ? $t('infra.validation.portRange')
+      : undefined,
+  );
+
   async function onSave(): Promise<void> {
     const s = $session;
     if (!s) return;
     const next: ConnectionForm = { ...form, tags: parseTags(tagsInput) };
+    if (portError) {
+      reportError(portError);
+      return;
+    }
     const result = validateConnectionForm(next);
     if (!result.ok) {
       reportError(result.message ?? $t('infra.validation.failed'));
@@ -171,18 +184,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <input type="text" bind:value={form.host} />
           </label>
 
-          <label class="field">
-            <span class="field-label">{$t('infra.conn.port')}</span>
-            <input
+          <FormField label={$t('infra.conn.port')} error={portError}>
+            <Input
               type="number"
-              value={form.port ?? ''}
+              value={String(form.port ?? '')}
               oninput={(e) => {
                 const v = (e.currentTarget as HTMLInputElement).value;
                 form = { ...form, port: v === '' ? null : Number(v) };
               }}
               placeholder={String(DEFAULT_PORTS[form.kind])}
             />
-          </label>
+          </FormField>
 
           <label class="field">
             <span class="field-label">{$t('infra.conn.username')}</span>

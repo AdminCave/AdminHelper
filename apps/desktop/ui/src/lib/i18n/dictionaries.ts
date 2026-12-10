@@ -190,6 +190,7 @@ export const translations: Translations = {
       'Der Server konnte die frps-Policy nicht schreiben. frps lässt den alten Schlüssel zu, bis ein Abgleich gelingt (der Server versucht es etwa jede Minute); das Server-Log nennt den Grund.',
     'infra.tun.validation.configRequired': 'Bitte eine FRP-Konfiguration wählen',
     'infra.tun.validation.portRequired': 'Lokaler Port erforderlich',
+    'infra.validation.portRange': 'Port muss zwischen 1 und 65535 liegen',
     'infra.tun.validation.visitorPortRange': 'Visitor-Port muss zwischen 1 und 65535 liegen',
     'infra.tun.validation.path':
       'Der Pfad beginnt mit „/“, hat höchstens 255 Zeichen und keine Leer- oder Steuerzeichen und kein „#“',
@@ -2134,6 +2135,7 @@ export const translations: Translations = {
       'The server could not write the frps policy. frps still admits the old key until a sync succeeds (the server retries about every minute); the server log names the reason.',
     'infra.tun.validation.configRequired': 'Please select an FRP configuration',
     'infra.tun.validation.portRequired': 'Local port is required',
+    'infra.validation.portRange': 'The port must be between 1 and 65535',
     'infra.tun.validation.visitorPortRange': 'The visitor port must be between 1 and 65535',
     'infra.tun.validation.path':
       'The path starts with "/", has at most 255 characters and no whitespace, control character or "#"',

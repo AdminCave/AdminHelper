@@ -28,6 +28,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { refreshNow } from '$lib/stores/tunnel';
   import { t } from '$lib/i18n';
+  import { isValidPort } from '$lib/models/portInterval';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
 
   interface Props {
     open: boolean;
@@ -97,10 +100,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  const localPortError = $derived(
+    form.localPort !== null && !isValidPort(form.localPort)
+      ? $t('infra.validation.portRange')
+      : undefined,
+  );
+  const visitorPortError = $derived(
+    isStcp && form.visitorPort !== null && !isValidPort(form.visitorPort)
+      ? $t('infra.tun.validation.visitorPortRange')
+      : undefined,
+  );
+
   async function onSave(): Promise<void> {
     const s = $session;
     if (!s) return;
     const next: TunnelForm = { ...form, tags: parseTags(tagsInput) };
+    if (localPortError || visitorPortError) {
+      reportError((localPortError ?? visitorPortError) as string);
+      return;
+    }
     const result = validateTunnelForm(next);
     if (!result.ok) {
       reportError(result.message ?? $t('infra.validation.failed'));
@@ -215,18 +233,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <input type="text" bind:value={form.localIp} />
         </label>
 
-        <label class="field">
-          <span class="field-label">{$t('infra.tun.localPort')}</span>
-          <input
+        <FormField label={$t('infra.tun.localPort')} error={localPortError} required>
+          <Input
             type="number"
-            value={form.localPort ?? ''}
+            value={String(form.localPort ?? '')}
             oninput={(e) => {
               const v = (e.currentTarget as HTMLInputElement).value;
               form = { ...form, localPort: v === '' ? null : Number(v) };
             }}
-            required
           />
-        </label>
+        </FormField>
 
         {#if isStcp}
           <label class="field span2">
@@ -249,17 +265,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
               </button>
             </div>
           </label>
-          <label class="field">
-            <span class="field-label">{$t('infra.tun.visitorPort')}</span>
-            <input
+          <FormField label={$t('infra.tun.visitorPort')} error={visitorPortError}>
+            <Input
               type="number"
-              value={form.visitorPort ?? ''}
+              value={String(form.visitorPort ?? '')}
               oninput={(e) => {
                 const v = (e.currentTarget as HTMLInputElement).value;
                 form = { ...form, visitorPort: v === '' ? null : Number(v) };
               }}
             />
-          </label>
+          </FormField>
         {:else}
           <label class="field span2">
             <span class="field-label">{$t('infra.tun.customDomains')}</span>

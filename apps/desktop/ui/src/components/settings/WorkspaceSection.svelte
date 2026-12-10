@@ -9,6 +9,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { logoutAndReload } from '$lib/stores/settings';
   import { t } from '$lib/i18n';
   import type { SyncMode, WorkspaceInfo } from '$lib/bridge/types';
+  import { isValidInterval } from '$lib/models/portInterval';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
   import ScopePill from './ScopePill.svelte';
 
   interface Props {
@@ -49,10 +52,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {/if}
 
   {#if mode === 'sync'}
-    <label class="field">
-      <span class="field-label">{$t('settings.interval')}</span>
-      <input type="number" min="1" max="1440" bind:value={intervalMinutes} />
-    </label>
+    <FormField
+      label={$t('settings.interval')}
+      error={isValidInterval(intervalMinutes) ? undefined : $t('validation.interval.invalid')}
+    >
+      <Input
+        type="number"
+        value={String(intervalMinutes ?? '')}
+        oninput={(e) => (intervalMinutes = Number((e.currentTarget as HTMLInputElement).value))}
+      />
+    </FormField>
   {:else if mode === 'server' && $session}
     <div class="sm-session-row">
       <span class="field-label">{$t('settings.loggedInAs')}</span>

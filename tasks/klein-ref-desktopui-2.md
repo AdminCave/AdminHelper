@@ -64,11 +64,13 @@ Beweis: Projekt-Audit 2026-12-09 UIC-20 · Dedup-Key: ref:desktop-ui:generalsect
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/nav.test.ts src/components/ui/Tabs.test.ts src/components/settings
 Doku: keine (Eintrag in T10)
 
-### T7 — R-2207 — Port und Sync-Intervall mit Bereichsprüfung am Feld  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/portInterval.ts, apps/desktop/ui/src/lib/models/portInterval.test.ts, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/settings/WorkspaceSection.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.test.ts, apps/desktop/ui/src/components/infra/TunnelModal.test.ts
+### T7 — R-2207 — Port und Sync-Intervall mit Bereichsprüfung am Feld  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/portInterval.ts, apps/desktop/ui/src/lib/models/portInterval.test.ts, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/settings/WorkspaceSection.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.test.ts, apps/desktop/ui/src/components/infra/TunnelModal.test.ts, apps/desktop/ui/src/lib/models/settings.ts, apps/desktop/ui/src/lib/models/settings.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/settings/WorkspaceSection.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2d1ce74a6 2026-12-10T12:04:57+01:00
+Review: approve (.ah-out/review/klein-ref-desktopui-2/T7.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-22 · Dedup-Key: ref:desktop-ui:serverconnectionmodal.svelte:audit-2026-12-09-uic-22
 Änderung: Neue Datei mit zwei Prüfern (Port ganzzahlig im Bereich, Intervall ganzzahlig im Bereich; Grenzen vorher gegen `apps/server` und `src-tauri` nachlesen, nicht übernehmen), SPDX-Header. Die drei Formulare zeigen den Fehler am Feld (`FormField`) und senden nichts bei ungültigem Wert; `null`, 0, Obergrenze+1 und 1.5 werden abgelehnt. Das Verhalten für den Launcher-Pfad (R-0716) bleibt unberührt. Gegenprobe: Prüfer auf `Number.isFinite` zurücksetzen.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/portInterval.test.ts src/components/infra/ServerConnectionModal.test.ts src/components/infra/TunnelModal.test.ts src/components/settings
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/portInterval.test.ts src/components/infra/ServerConnectionModal.test.ts src/components/infra/TunnelModal.test.ts src/components/settings src/lib/models/settings.test.ts src/components/SettingsModal.workspace.test.ts
 Doku: keine (Eintrag in T10)
 
 ### T8 — R-2209 — Einzelner Messpunkt im TimeChart sichtbar  [ ]
