@@ -65,8 +65,10 @@ Review: approve (.ah-out/review/kern-server-20/T7.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_log_request_path.py
 Doku: keine (Log-Format)
 
-### T8 — Admin-Proxy reicht mehrfache Query-Parameter weiter (R-2117)  [ ]
+### T8 — Admin-Proxy reicht mehrfache Query-Parameter weiter (R-2117)  [x]
 Komponente: server · Dateien: apps/server/app/modules/monitoring_proxy/router.py, apps/server/tests/test_monitoring_proxy_errors.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @6cea19413 2026-12-10T16:14:58+01:00
+Review: approve (.ah-out/review/kern-server-20/T8.verdict.json)
 Änderung: Der Proxy übergibt `request.query_params.multi_items()` an httpx. Test: `?a=1&a=2` kommt am Ziel mit beiden Werten an.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_errors.py
 Doku: keine (internes Verhalten)
