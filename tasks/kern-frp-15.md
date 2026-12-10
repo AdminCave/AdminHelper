@@ -41,14 +41,16 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T7
 Abhängt von: T2
 
-### T4 — FRP-Geheimnisse versiegelt in der Datenbank, mit Migration (R-2000)  [ ]
-Komponente: server · Dateien: apps/server/app/core/secretbox.py, apps/server/app/modules/frp/models.py, apps/server/alembic/versions/, apps/server/tests/test_frp_secret_sealing.py
+### T4 — FRP-Geheimnisse versiegelt in der Datenbank, mit Migration (R-2000)  [x]
+Komponente: server · Dateien: apps/server/app/core/secretbox.py, apps/server/app/modules/frp/models.py, apps/server/tests/test_frp_secret_sealing.py, apps/server/alembic/versions/5fd798499b04_seal_frp_secrets.py, apps/server/app/modules/frp/policy.py, apps/server/app/modules/frp/generate_router.py, apps/server/app/modules/frp/_helpers.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @da19104de 2026-12-10T04:27:42+01:00
+Review: approve (.ah-out/review/kern-frp-15/T4.verdict.json)
 Änderung: Ein Spaltentyp (TypeDecorator) versiegelt beim Schreiben und öffnet beim Lesen; der Zweck ist die Spalte.
 Er gilt für `auth_token`, `dashboard_password` und `secret_key` (`frp/models.py:25,30,102`). Eine neue
 Alembic-Revision versiegelt die Altzeilen, ihr Downgrade öffnet sie. Ein Wert, der nicht öffnet, wird ein lauter
 Fehler, kein leerer String. Test (neue Datei, SPDX): Spalte roh ohne Klartext, Generator-Ausgabe vor und nach der
 Migration gleich, Migration hin und zurück an Altzeilen.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_secret_sealing.py tests/test_frp_config.py tests/test_frp_key_generation_migration.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_secret_sealing.py tests/test_frp_config.py tests/test_frp_key_generation_migration.py tests/test_frp_query_count.py tests/test_config_generator.py tests/test_frp_policy.py
 Doku: → T7
 
 ### T5 — Tunnel-Schlüssel rotieren bei Zugriffsverlust (R-1953)  [ ]
@@ -62,7 +64,7 @@ Doku: → T7
 Abhängt von: T1, T4
 
 ### T6 — Installer-URL an die Server-Version gebunden (R-2001)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/provisioning/catalog.py, apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning_catalog.py
+Komponente: server · Dateien: apps/server/app/modules/provisioning/catalog.py, apps/server/app/modules/provisioning/router.py, apps/server/tests/test_provisioning_catalog.py, apps/server/app/core/config.py
 Änderung: Der Katalog (`catalog.py:24,145,189`) nimmt die Basis-URL aus `APP_VERSION`, das das Image setzt
 (`Dockerfile:16-17`). Bei einer Release-Version (`X.Y.Z`) ist das `…/v<X.Y.Z>/scripts`, sonst bleibt es `main`. Test:
 jede ausgegebene URL trägt den Tag; `dev` und leer ergeben `main`.
@@ -84,3 +86,6 @@ Task-Review: am Ende
 - Kevin 2026-12-10 R-2001: Tag-gebundene URL aus der Server-Version, Entwicklungsbuilds zeigen `main`.
 - Kevin 2026-12-10 R-1953: in diesem Zug nur die Auto-Rotation; der Visitor-Schlüssel je Benutzer wird eine eigene
   Zeile, `zurückgestellt`.
+- T4: die drei versiegelten Spalten laden `deferred`, die Sammel-Leser der Geheimnisse (Policy, Generate, frpc-Eingaben)
+  mit `undefer`: ein Wert, der nach einem `SECRET_KEY`-Wechsel nicht mehr öffnet, legt nur das Lesen des Geheimnisses
+  lahm, nicht Serverliste, Löschen oder Neusetzen (Prüfer T4, wichtig).

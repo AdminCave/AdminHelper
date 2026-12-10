@@ -6,7 +6,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.core.config import VISITOR_PORT_END, VISITOR_PORT_START
 from app.modules.connections.models import Connection
@@ -176,6 +176,7 @@ def frpc_sync_inputs(
 
     tunnels = (
         db.query(FrpTunnel)
+        .options(undefer(FrpTunnel.secret_key))
         .filter(
             FrpTunnel.server_id == server_id,
             FrpTunnel.frp_config_id == config.id,

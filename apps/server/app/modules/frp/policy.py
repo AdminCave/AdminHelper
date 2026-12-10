@@ -27,7 +27,7 @@ import logging
 import tomllib
 from collections import defaultdict
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from app.core import database
 from app.modules.frp._helpers import allow_users_by_server, get_frp_config
@@ -149,7 +149,9 @@ def _servers(db: Session) -> tuple[dict, str]:
     if config is None:
         return servers, ""
     by_server: dict[str, list[FrpTunnel]] = defaultdict(list)
-    for tunnel in db.query(FrpTunnel).filter(FrpTunnel.frp_config_id == config.id):
+    # undefer: the secret is read for every tunnel, in this query rather than one per row.
+    tunnels = db.query(FrpTunnel).options(undefer(FrpTunnel.secret_key))
+    for tunnel in tunnels.filter(FrpTunnel.frp_config_id == config.id):
         by_server[tunnel.server_id].append(tunnel)
     generations = dict(
         db.query(Server.id, Server.frp_key_generation).filter(Server.id.in_(by_server.keys()))
