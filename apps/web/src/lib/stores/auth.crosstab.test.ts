@@ -133,11 +133,13 @@ describe('a session ends in every tab (R-1978)', () => {
   });
 
   // The signal arrives while the server has not answered yet; its answer must not bring back the
-  // session another tab ended.
+  // session another tab ended. A login's answer can set a cookie newer than the one that tab's
+  // logout blocked, so the login tab blocks it with its own logout; a restore holds no cookie the
+  // logout of the other tab missed (the auth lock orders the two).
   it.each([
-    ['a restore', '/api/auth/me', (s: StoreModule) => s.auth.hydrate()],
-    ['a login', '/api/auth/login', (s: StoreModule) => s.auth.login('admin', 'pw')],
-  ])('an end signalled during %s leaves the tab logged out', async (_, path, begin) => {
+    ['a restore', '/api/auth/me', (s: StoreModule) => s.auth.hydrate(), false],
+    ['a login', '/api/auth/login', (s: StoreModule) => s.auth.login('admin', 'pw'), true],
+  ])('an end signalled during %s leaves the tab logged out', async (_, path, begin, ownLogout) => {
     const held = gate();
     const server = stubServer({ path, gate: held.gate });
     const tab = await openTab();
@@ -152,6 +154,7 @@ describe('a session ends in every tab (R-1978)', () => {
 
     expect(get(tab.store.auth)).toEqual({ user: null, ready: true });
     expect(tab.client.getAccessToken()).toBeNull();
+    expect(server.sent.includes('/api/auth/logout')).toBe(ownLogout);
   });
 });
 

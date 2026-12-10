@@ -82,10 +82,11 @@ function clearSession(): void {
   frpConfig.reset();
 }
 
-// Every way out of a session: cleared here and in every other tab, the server told.
-function endSession(): Promise<void> {
+// Every way out of a session: cleared here and in every other tab, the server told. Without
+// announce only here: the other tabs have ended it already.
+function endSession(announce = true): Promise<void> {
   clearSession();
-  announceSessionEnd();
+  if (announce) announceSessionEnd();
   const earlier = pendingLogout;
   const done = (async () => {
     if (await authApi.logout()) {
@@ -148,11 +149,11 @@ export const auth = {
     sessionStartedAt = Date.now();
     const ended = endedElsewhere;
     const user = await authApi.login(username, password);
-    // A logout in another tab while this login was under way sent this login's new cookie: the
-    // session it began is ended already (the token set since goes too), and that tab keeps the
-    // owed-logout mark up to date.
+    // A logout in another tab while this login was under way ends the session it began. That
+    // logout can have reached the server before this login's answer set a new cookie, so this tab
+    // sends its own: the cookie it holds now is the one to block.
     if (endedElsewhere !== ended) {
-      clearTokens();
+      await endSession(false);
       return;
     }
     // The new session replaces the cookie the owed logout was for.
