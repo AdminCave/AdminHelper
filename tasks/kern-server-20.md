@@ -33,8 +33,10 @@ Beweis: Audit 2026-12-09 SRV-04, main@970875b74 users/router.py:168 (keine Sperr
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py tests/test_users.py
 Doku: → T9
 
-### T4 — Export der Verbindungen im Audit-Log (R-2113)  [ ]
+### T4 — Export der Verbindungen im Audit-Log (R-2113)  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_import.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @c3c552f62 2026-12-10T16:09:38+01:00
+Review: approve (.ah-out/review/kern-server-20/T4.verdict.json)
 Änderung: `GET /api/connections/export` schreibt genau eine Audit-Zeile `connections.exported` mit der Anzahl (wie `connections.imported`). Kein Standard-Limit für Listen (Spec, Nicht-Ziel). Test: ein Export schreibt genau eine Audit-Zeile mit Akteur und Anzahl.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_import.py
 Doku: → T9
