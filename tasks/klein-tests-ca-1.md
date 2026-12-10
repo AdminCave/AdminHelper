@@ -37,12 +37,13 @@ Beweis: Testcode-Audit 2026-12-09 TPW-17
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/conftest.py tests/test_conftest_env.py
 Doku: keine (nur Tests)
 
-### T4 — R-2256 — Fuzz-Kontext mit echtem Blatt  [ ]
+### T4 — R-2256 — Fuzz-Kontext mit echtem Blatt  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/test_schemathesis.py
+Evidenz: run.sh[quick] ca-issuer: 4 passed, 0 failed, 14 skipped @03607287e 2026-12-10T05:42:22+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-03
 Änderung: Das Blatt kommt aus `POST /enroll`; ein Lebensbeweis-Test ruft `/trust` mit dem Kontext. Gegenprobe: mit dem selbstsignierten Blatt rot.
-Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_schemathesis.py
+Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: keine (nur Tests)
 
 ### T5 — R-2320, R-2399 — Fristen 30 s, Sperre sichtbar, 403 statt 4xx, Port, Tautologie  [ ]

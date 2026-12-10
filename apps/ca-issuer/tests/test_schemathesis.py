@@ -19,7 +19,6 @@ rejection paths are pinned by hand in test_enroll_renew.py.
 
 from __future__ import annotations
 
-import datetime
 import os
 import tomllib
 import urllib.parse
@@ -27,9 +26,6 @@ from pathlib import Path
 
 import pytest
 import schemathesis
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.x509.oid import NameOID
 from hypothesis import HealthCheck, Phase, settings
 from schemathesis.checks import not_a_server_error
 from schemathesis.specs.openapi.checks import (
@@ -39,9 +35,10 @@ from schemathesis.specs.openapi.checks import (
     use_after_free,
 )
 
-from app import config, pki
+from app import config
 from app.main import app
-from app.tokens import InMemoryTokenStore
+from app.tokens import EnrollmentGrant, InMemoryTokenStore
+from tests import client_keys
 
 _EXCLUDE_FILE = Path(__file__).parent / "schemathesis_exclude.toml"
 
@@ -140,21 +137,18 @@ MAX_EXAMPLES = int(os.environ.get("AH_SCHEMATHESIS_EXAMPLES", "0"))
 _PHASES = [Phase.explicit] if MAX_EXAMPLES == 0 else list(Phase)
 
 
-def _client_cert_pem() -> str:
-    """A self-signed leaf standing in for what the gateway would forward."""
-    key = pki.generate_key()
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "schemathesis-client")])
-    cert = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(datetime.datetime(2026, 1, 1))
-        .not_valid_after(datetime.datetime(2027, 1, 1))
-        .sign(key, hashes.SHA256())
+def _client_cert_pem(client) -> str:
+    """A client certificate the ca-issuer itself issued, as the gateway would forward it.
+    A self-signed stand-in carries no scope, so the issuer refuses it with a 403 on every
+    route that reads it: the context would fuzz only that refusal (R-2256)."""
+    client.app.state.token_store.mint(
+        "fuzz-token", EnrollmentGrant(subject_id="schemathesis-client", scope="access")
     )
-    return cert.public_bytes(serialization.Encoding.PEM).decode()
+    response = client.post(
+        "/enroll", json={"token": "fuzz-token", "csr": client_keys.csr_pem("schemathesis-client")}
+    )
+    assert response.status_code == 200, response.text
+    return response.json()["cert"]
 
 
 @pytest.fixture()
@@ -174,7 +168,7 @@ def auth_headers():
     """
     from fastapi.testclient import TestClient
 
-    with TestClient(app):
+    with TestClient(app) as client:
         store = InMemoryTokenStore()
         app.state.issuer.tokens = store
         app.state.token_store = store
@@ -184,7 +178,7 @@ def auth_headers():
             "verified_without_cert": {config.HEADER_VERIFY: "SUCCESS"},
             "verified_with_cert": {
                 config.HEADER_VERIFY: "SUCCESS",
-                config.HEADER_CERT: urllib.parse.quote(_client_cert_pem()),
+                config.HEADER_CERT: urllib.parse.quote(_client_cert_pem(client)),
             },
         }
 
@@ -210,3 +204,15 @@ def test_api_under_every_auth_context(case, context, auth_headers):
             case.operation.definition.raw.get("operationId") or "", []
         ),
     )
+
+
+@pytest.mark.schemathesis
+def test_the_certificate_context_reaches_the_routes_that_read_the_certificate(auth_headers):
+    # The proof that the context fuzzes something: with a certificate the issuer does not
+    # accept, /trust answers 403 to every example and the fuzz never gets past the check.
+    from fastapi.testclient import TestClient
+
+    # No `with`: the lifespan the fixture entered has built app.state already.
+    response = TestClient(app).get("/trust", headers=auth_headers["verified_with_cert"])
+
+    assert response.status_code == 200, response.text
