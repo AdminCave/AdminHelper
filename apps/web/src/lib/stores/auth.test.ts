@@ -10,10 +10,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import { ApiError, type User } from '$lib/api/types';
+import { tNow } from '$lib/i18n';
 
 vi.mock('$lib/api/client', () => ({
   restoreSession: vi.fn(),
   registerAuthFailureHandler: vi.fn(),
+  clearTokens: vi.fn(),
 }));
 vi.mock('$lib/api/auth', () => ({
   me: vi.fn(),
@@ -226,7 +228,7 @@ describe('auth store session lifecycle (4.77, 6.89)', () => {
       vi.mocked(authApi.logout).mockResolvedValue(false);
       await auth.logout();
       expect(localStorage.getItem(LOGOUT_PENDING)).toBe('1');
-      expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error', 0);
+      expect(showToast).toHaveBeenCalledWith(tNow('toast.logout.unconfirmed'), 'error', 0);
     });
 
     it('a confirmed logout clears the marker without a toast', async () => {
@@ -253,7 +255,7 @@ describe('auth store session lifecycle (4.77, 6.89)', () => {
       expect(restoreSession).not.toHaveBeenCalled();
       expect(get(auth)).toEqual({ user: null, ready: true });
       expect(localStorage.getItem(LOGOUT_PENDING)).toBe('1');
-      expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error', 0);
+      expect(showToast).toHaveBeenCalledWith(tNow('toast.logout.unconfirmed'), 'error', 0);
     });
 
     it('is cleared by a login: the new session replaced the cookie', async () => {

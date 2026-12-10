@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-web-5/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/api/client.crosstab.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T3
 
-### T2 — Sitzungsende an alle Tabs melden (R-1978)  [ ]
+### T2 — Sitzungsende an alle Tabs melden (R-1978)  [x]
 Komponente: web · Dateien: apps/web/src/lib/stores/auth.ts, apps/web/src/lib/stores/auth.test.ts, apps/web/src/lib/stores/auth.crosstab.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @25510e122 2026-12-10T15:15:06+01:00
+Review: approve (.ah-out/review/kern-web-5/T2.verdict.json)
 Änderung: `endSession()` meldet das Sitzungsende über `BroadcastChannel('adminhelper-auth')`, als Rückfall über ein `storage`-Ereignis. Der Empfänger räumt nur lokal auf (Stores, Token) und sendet weder Logout noch Refresh. Ein Signal, das älter ist als der eigene Login des Empfängers, bleibt ohne Wirkung. Neue Testdatei mit SPDX-Header.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/stores/auth.crosstab.test.ts
 Doku: → T3
