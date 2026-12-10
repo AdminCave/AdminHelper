@@ -482,3 +482,44 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 		t.Fatalf("push after the failure: err %v, cpu_percent %v; want 30 since push 2", err, got)
 	}
 }
+
+// The redirects of a saved state go into the run and back into the next state, after a push and
+// after a lost one; a state without them, saved by an older agent, reads (R-2037).
+func TestReportStateKeepsTheRedirectsFromRunToRun(t *testing.T) {
+	stubReportHost(t)
+	stubCPU(t)
+	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	if err := config.WriteKeyValue(config.MonitorConfFile(), []config.KeyValue{
+		{Key: "MONITOR_URL", Value: srv.URL},
+		{Key: "API_KEY", Value: "key"},
+		{Key: "SERVER_ID", Value: "srv-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := config.MonitorReportStateFile()
+	if err := os.WriteFile(statePath, []byte(`{"brake":{"db":"c1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if st := loadReportState(statePath); st.Redirects != nil || st.Brake["db"] != "c1" {
+		t.Fatalf("an older state = %+v, want it read without redirects", st)
+	}
+
+	// One redirect within its hour and one past it: the run keeps the first and drops the second, the
+	// state does not hand them on unread.
+	told := time.Now().Add(-5 * time.Minute).Unix()
+	saved := map[string]int64{"198.51.100.7:3306": told, "198.51.100.8:5432": time.Now().Add(-2 * time.Hour).Unix()}
+	if err := saveReportState(statePath, reportState{Redirects: saved}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"198.51.100.7:3306": told}
+	for _, pushed := range []bool{false, true} {
+		_, _ = runCycle(t, pushed)
+		if got := loadReportState(statePath).Redirects; !reflect.DeepEqual(got, want) {
+			t.Errorf("pushed %v: redirects = %v, want %v", pushed, got, want)
+		}
+	}
+}

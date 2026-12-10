@@ -12,8 +12,21 @@ LimitNOFILE=1048576
 
 # Sandbox: the frpc config is server-driven, so contain a hostile config. frpc only
 # reads /etc/frp, logs to journald, and speaks IP to the FRP server — it needs no new
-# privileges, no home, no writable system, no kernel/namespace access (3.13). Conservative
-# set; SystemCallFilter/MemoryDenyWriteExecute are left out (they need a real frpc run to vet).
+# privileges, no home, no writable system, no kernel/namespace access (3.13).
+# No capabilities (R-2025): root without CAP_SYS_ADMIN cannot undo the mounts below, and
+# frpc binds only its admin port on 127.0.0.1 above 1024; the files it reads (/etc/frp,
+# /etc/adminhelper/identity) are root's own, so reading them needs no CAP_DAC_OVERRIDE.
+# IP only, no local sockets: frpc logs through the stdout journald hands it. A syscall outside @system-service fails
+# with EPERM instead of killing frpc. Older systemd skips a directive it does not know.
+CapabilityBoundingSet=
+AmbientCapabilities=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+PrivateDevices=true
+ProtectKernelLogs=true
+ProtectHostname=true
+ProtectProc=invisible
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -22,7 +35,7 @@ ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
 ProtectClock=true
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6
 RestrictNamespaces=true
 RestrictSUIDSGID=true
 LockPersonality=true

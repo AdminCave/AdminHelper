@@ -1469,6 +1469,81 @@ func TestGuardRemembersARedirectedPort(t *testing.T) {
 	_ = conn.Close()
 }
 
+// TestGuardRemembersARedirectedPortInTheNextRun: the oneshot starts a new process every run; the
+// redirects of the last run come back from the report state (KeptRedirects, LoadRedirects), and the
+// second run refuses the port before it connects (R-2037).
+func TestGuardRemembersARedirectedPortInTheNextRun(t *testing.T) {
+	h := &fakeHost{peer: redirect(peerListener, nil)}
+	address, accepted := takenBy(t, h)
+	if _, err := NewGuard().DialContext(context.Background(), "tcp", address); !errors.Is(err, ErrNotAllowed) {
+		t.Fatalf("first run's dial = %v, want it refused", err)
+	}
+	(<-accepted).Close()
+	saved := KeptRedirects()
+	if _, ok := saved[address]; len(saved) != 1 || !ok {
+		t.Fatalf("kept redirects = %v, want %s alone", saved, address)
+	}
+
+	// The next run: a new process with an empty list, then the saved state.
+	redirected.Lock()
+	redirected.at = nil
+	redirected.Unlock()
+	LoadRedirects(saved)
+	calls := h.peerCalls
+	if _, err := NewGuard().DialContext(context.Background(), "tcp", address); !errors.Is(err, ErrNotAllowed) ||
+		!strings.Contains(err.Error(), "taken by another socket") {
+		t.Fatalf("second run's dial = %v, want the port refused", err)
+	}
+	if h.peerCalls != calls {
+		t.Error("the second run asked the kernel, want the port refused before the connect")
+	}
+	select {
+	case c := <-accepted:
+		c.Close()
+		t.Fatal("the second run connected again to a port a redirect took")
+	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+// LoadRedirects drops what is past redirectTTL or no address:port, counts an entry from the future
+// from now and keeps the later of two times of a port.
+func TestLoadRedirectsKeepsOnlyWhatIsStillDue(t *testing.T) {
+	redirected.Lock()
+	redirected.at = nil
+	redirected.Unlock()
+	t.Cleanup(func() {
+		redirected.Lock()
+		redirected.at = nil
+		redirected.Unlock()
+	})
+	now := time.Now()
+	rememberRedirect(netip.MustParseAddrPort("192.0.2.1:3306"))
+	LoadRedirects(map[string]int64{
+		"192.0.2.1:3306":    now.Add(-30 * time.Minute).Unix(),
+		"192.0.2.2:5432":    now.Add(-10 * time.Minute).Unix(),
+		"192.0.2.3:443":     now.Add(-redirectTTL - time.Second).Unix(),
+		"[2001:db8::1]:993": now.Add(24 * time.Hour).Unix(),
+		"no address":        now.Unix(),
+		"192.0.2.4":         now.Unix(),
+	})
+	got := KeptRedirects()
+	if len(got) != 3 {
+		t.Fatalf("kept = %v, want 192.0.2.1:3306, 192.0.2.2:5432 and [2001:db8::1]:993", got)
+	}
+	if got["192.0.2.1:3306"] < now.Unix() {
+		t.Errorf("192.0.2.1:3306 at %d, want the later time of the process", got["192.0.2.1:3306"])
+	}
+	if got["192.0.2.2:5432"] != now.Add(-10*time.Minute).Unix() {
+		t.Errorf("192.0.2.2:5432 at %d, want its saved time", got["192.0.2.2:5432"])
+	}
+	if at, ok := got["[2001:db8::1]:993"]; !ok || at > time.Now().Unix() {
+		t.Errorf("[2001:db8::1]:993 at %d (%v), want it counted from now", at, ok)
+	}
+	if err := checkRedirected(netip.MustParseAddr("192.0.2.3"), 443); err != nil {
+		t.Errorf("a redirect past redirectTTL still refuses: %v", err)
+	}
+}
+
 // TestGuardWaitsForTheKernelToListTheTaker: the socket that took a connection may show a moment
 // after the connect returns.
 func TestGuardWaitsForTheKernelToListTheTaker(t *testing.T) {

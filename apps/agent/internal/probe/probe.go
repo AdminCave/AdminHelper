@@ -400,10 +400,25 @@ func callSensor(ctx context.Context, sensor Sensor, p Probe, secret string) (val
 	defer func() {
 		if r := recover(); r != nil {
 			logger.Errorf("probe %s: sensor %s panicked: %v\n%s", p.ID, p.Sensor, r, debug.Stack())
-			values, err = nil, errors.New("the sensor failed unexpectedly")
+			values, err = nil, errSensorFailed
 		}
 	}()
 	return sensor(ctx, p, secret)
+}
+
+// errSensorFailed stands for a panic: its value may carry a secret, so it stays in the local log.
+var errSensorFailed = errors.New("the sensor failed unexpectedly")
+
+// recovered runs f for a sensor's helper goroutine (R-2032), which callSensor's recover cannot reach:
+// a panic there would end the agent. It comes back as errSensorFailed, logged like callSensor's.
+func recovered(f func() error) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			logger.Errorf("probe helper goroutine panicked: %v\n%s", r, debug.Stack())
+			err = errSensorFailed
+		}
+	}()
+	return f()
 }
 
 // cleanError makes s fit the report: without NUL, which makes the monitoring service refuse the whole

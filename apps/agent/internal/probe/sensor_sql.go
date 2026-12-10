@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // The sql sensor asks a database server of this host how it fares, with a query the agent holds: the
@@ -258,16 +260,14 @@ func batchRows(out []byte) []map[string]string {
 func askPostgres(ctx context.Context, query string) (map[string]any, error) {
 	conn := fmt.Sprintf("dbname=postgres connect_timeout=%d application_name=adminhelper-agent "+
 		"options='-c statement_timeout=%s'", sqlConnectTimeoutS, pgStatementTimeout)
-	out, err := runTool(ctx, toolTimeout, "runuser", "-u", "postgres", "--", "psql", "--no-psqlrc",
+	out, err := runAs(ctx, toolTimeout, "postgres", "psql", "--no-psqlrc",
 		"--no-align", "--tuples-only", "--quiet", "--field-separator=\t", "--set=ON_ERROR_STOP=1",
 		"--dbname="+conn, "--command="+postgresQueries[query])
-	var exitErr *exec.ExitError
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return nil, fmt.Errorf("%w: runuser is not installed", ErrUnsupported)
-	case errors.As(err, &exitErr) && exitErr.ExitCode() == 127:
-		// runuser could not find the command it was to run.
 		return nil, fmt.Errorf("%w: psql is not installed", ErrUnsupported)
+	case errors.Is(err, execx.ErrUnknownUser):
+		return nil, fmt.Errorf("%w: the user postgres does not exist", ErrUnsupported)
 	case err != nil:
 		return nil, toolError("psql", err)
 	}

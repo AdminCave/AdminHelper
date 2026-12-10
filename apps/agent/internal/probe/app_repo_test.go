@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // TestRepoHelperExit is no test: run as a child (repoExit), it ends with the exit code it is given.
@@ -63,7 +65,16 @@ func stubToolsEnv(t *testing.T, answers ...answer) *[]envCall {
 		a := answers[len(calls)-1]
 		return []byte(a.out), a.err
 	}
-	t.Cleanup(func() { runToolEnv = old })
+	oldCapped := runCappedEnv
+	runCappedEnv = func(ctx context.Context, timeout time.Duration, limit int, env []string, name string,
+		args ...string) ([]byte, error) {
+		out, err := runToolEnv(ctx, timeout, env, name, args...)
+		if len(out) > limit {
+			return nil, execx.ErrOutputLimit
+		}
+		return out, err
+	}
+	t.Cleanup(func() { runToolEnv, runCappedEnv = old, oldCapped })
 	return &calls
 }
 

@@ -5,15 +5,20 @@
 package probe
 
 import (
+	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os/exec"
 	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"adminhelper-agent/internal/allowlist"
 )
 
 // The log sensor counts the entries of the systemd journal since its probe's last run, at a priority
@@ -29,6 +34,11 @@ const (
 	maxCursorBytes = 512
 	// cursorLine starts the line journalctl --show-cursor ends its output with.
 	cursorLine = "-- cursor: "
+	// maxJournalLineBytes bounds a line of journalctl's JSON: an entry holds PRIORITY and the
+	// journal's own fields alone, a few hundred bytes.
+	maxJournalLineBytes = 64 << 10
+	// journalStderrBytes is what the agent keeps of journalctl's stderr for its error.
+	journalStderrBytes = 4 << 10
 	// maxToolLineRunes caps the line of a tool's stderr an error quotes.
 	maxToolLineRunes = 160
 )
@@ -44,6 +54,8 @@ var (
 	// journalHere returns why this host has no journal the sensor reads, nil if it has one; a seam for
 	// the tests.
 	journalHere = journalOfThisHost
+	// runJournal runs journalctl with its stdout as a stream; tests stand in their own.
+	runJournal = allowlist.RunReaderStderr
 )
 
 // logQuery is what one probe of the log sensor counts.
@@ -119,10 +131,14 @@ func logParams(p Probe) (logQuery, error) {
 }
 
 // countJournal counts the entries of q after cursor, or of the last intervalS seconds without one, and
-// returns their number and the cursor journalctl printed, "" for none. journalctl prints each entry's
-// priority alone: what an entry says is never read.
+// returns their number and the cursor journalctl printed, "" for none. journalctl prints each entry as
+// one line of JSON with its priority and the journal's own fields: what an entry says is never read.
+// JSON, not cat (R-2033): before systemd 246, cat ignores --output-fields and prints the message, a
+// line per line of it; json has kept to the fields since the option came (236), and an older
+// journalctl refuses the option. The lines are counted as they come: a busy journal after a long pause is more
+// than the agent holds.
 func countJournal(ctx context.Context, q logQuery, cursor string, intervalS int) (int, string, error) {
-	args := []string{"--no-pager", "--quiet", "--output=cat", "--output-fields=PRIORITY", "--show-cursor",
+	args := []string{"--no-pager", "--quiet", "--output=json", "--output-fields=PRIORITY", "--show-cursor",
 		"--priority=" + strconv.Itoa(q.priority)}
 	if q.unit != "" {
 		args = append(args, "--unit="+q.unit)
@@ -135,30 +151,48 @@ func countJournal(ctx context.Context, q logQuery, cursor string, intervalS int)
 	if q.match != "" {
 		args = append(args, "--", q.match)
 	}
-	out, err := runTool(ctx, toolTimeout, "journalctl", args...)
+	n := 0
+	var last []byte
+	err := runJournal(ctx, toolTimeout, func(r io.Reader) error {
+		lines := bufio.NewScanner(r)
+		lines.Buffer(make([]byte, 0, 4<<10), maxJournalLineBytes)
+		for lines.Scan() {
+			if len(lines.Bytes()) == 0 {
+				continue
+			}
+			// The line before is an entry: the cursor can only be the last one.
+			if isJournalEntry(last) {
+				n++
+			}
+			last = append(last[:0], lines.Bytes()...)
+		}
+		return lines.Err()
+	}, journalStderrBytes, "journalctl", args...)
 	if errors.Is(err, exec.ErrNotFound) {
 		return 0, "", fmt.Errorf("%w: journalctl is not installed", ErrUnsupported)
 	}
 	if err != nil {
 		return 0, "", toolError("journalctl", err)
 	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
 	next := ""
 	// The cursor is the last line: an entry's field may hold a line that looks like one.
-	if last := lines[len(lines)-1]; strings.HasPrefix(last, cursorLine) {
-		lines = lines[:len(lines)-1]
-		next = strings.TrimPrefix(last, cursorLine)
+	if line := string(last); strings.HasPrefix(line, cursorLine) {
+		next = strings.TrimPrefix(line, cursorLine)
 		if len(next) > maxCursorBytes || strings.ContainsFunc(next, unicode.IsSpace) {
 			next = ""
 		}
-	}
-	n := 0
-	for _, line := range lines {
-		if line != "" {
-			n++
-		}
+	} else if isJournalEntry(last) {
+		n++
 	}
 	return n, next, nil
+}
+
+// isJournalEntry tells whether line is an entry of journalctl's JSON with a priority.
+func isJournalEntry(line []byte) bool {
+	var entry struct {
+		Priority json.RawMessage `json:"PRIORITY"`
+	}
+	return json.Unmarshal(line, &entry) == nil && entry.Priority != nil && string(entry.Priority) != "null"
 }
 
 // toolError is err of the external tool name with the first line the tool wrote to stderr, if any,

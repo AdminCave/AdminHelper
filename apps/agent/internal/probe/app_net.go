@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os/exec"
 	"strconv"
@@ -29,11 +30,12 @@ const (
 )
 
 // runAppTool runs a read command of a view through the allowlist; a tool that is not installed makes
-// the view unsupported on this host.
+// the view unsupported on this host. A tool by its absolute path (repadmin, appcmd) that is missing
+// fails with fs.ErrNotExist, not exec.ErrNotFound.
 func runAppTool(ctx context.Context, name string, args ...string) ([]byte, error) {
 	out, err := runTool(ctx, toolTimeout, name, args...)
 	switch {
-	case errors.Is(err, exec.ErrNotFound):
+	case errors.Is(err, exec.ErrNotFound), errors.Is(err, fs.ErrNotExist):
 		return nil, fmt.Errorf("%w: %s is not installed", ErrUnsupported, name)
 	case err != nil:
 		return nil, toolError(name, err)

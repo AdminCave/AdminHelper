@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // backupNow is the clock of the backup views' tests, in local time as the logs write it.
@@ -68,7 +70,7 @@ func TestBackupPCStatusCountsTheHosts(t *testing.T) {
 		t.Fatalf("backuppc_status = %v, %v; want %v", got, err, want)
 	}
 	noneOf(t, got, "buchhaltung", "lager", "chef", "neuer-host", "Unable")
-	wantCall := []string{"runuser", "-u", "backuppc", "--", backuppcMesg[1], "status", "hosts"}
+	wantCall := []string{"as", "backuppc", backuppcMesg[1], "status", "hosts"}
 	if len(*calls) != 1 || !reflect.DeepEqual((*calls)[0], wantCall) {
 		t.Errorf("calls %q, want %q", *calls, wantCall)
 	}
@@ -94,9 +96,9 @@ func TestBackupPCStatusWithoutBackupPCOrRunuser(t *testing.T) {
 		t.Errorf("calls %q, want none", *calls)
 	}
 	stubStatOnly(t, backuppcMesg[0])
-	stubTools(t, answer{err: &exec.Error{Name: "runuser", Err: exec.ErrNotFound}})
+	stubTools(t, answer{err: fmt.Errorf("user backuppc: %w", execx.ErrUnknownUser)})
 	if _, err := backuppcStatus(context.Background(), *unitTarget("backuppc.service")); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("without runuser = %v, want unsupported", err)
+		t.Errorf("without the user backuppc = %v, want unsupported", err)
 	}
 }
 
@@ -260,6 +262,33 @@ func TestUrBackupStatusIsDeniedWithoutAUserItTakes(t *testing.T) {
 	}
 	if _, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor"}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("a credential without password = %v, want invalid", err)
+	}
+}
+
+// TestUrBackupStatusRefusesRoundsPastTheLimit: a salt answer that asks for more PBKDF2 rounds than
+// maxUrBackupRounds is denied before the agent hashes; at the limit it logs in (R-2162).
+func TestUrBackupStatusRefusesRoundsPastTheLimit(t *testing.T) {
+	for rounds, logsIn := range map[int]bool{maxUrBackupRounds: true, maxUrBackupRounds + 1: false} {
+		ub, port := serveUrBackup(t, map[string]func(map[string][]string) string{
+			"login": func(map[string][]string) string { return `{"success":false}` },
+			"salt": func(map[string][]string) string {
+				return fmt.Sprintf(`{"ses":"S","salt":"s","rnd":"r","pbkdf2_rounds":%d}`, rounds)
+			},
+			"status": func(map[string][]string) string { return urbackupStatusAnswer },
+		})
+		_, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor:x"})
+		if !errors.Is(err, ErrDenied) {
+			t.Errorf("%d rounds = %v, want denied", rounds, err)
+		}
+		logins := 0
+		for _, a := range ub.asked() {
+			if strings.HasPrefix(a, "GET /x?a=login&") {
+				logins++
+			}
+		}
+		if (logins == 1) != logsIn {
+			t.Errorf("%d rounds: %d logins with a hash, want the login %v", rounds, logins, logsIn)
+		}
 	}
 }
 

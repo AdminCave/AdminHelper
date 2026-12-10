@@ -42,7 +42,7 @@ func (q wmiQuery) run(ctx context.Context, dst any) error {
 	done := make(chan error, 1)
 	go func() {
 		defer func() { <-wmiSlot }()
-		done <- wmi.QueryNamespace(query, rows.Interface(), q.namespace)
+		done <- recovered(func() error { return wmi.QueryNamespace(query, rows.Interface(), q.namespace) })
 	}()
 	select {
 	case err := <-done:

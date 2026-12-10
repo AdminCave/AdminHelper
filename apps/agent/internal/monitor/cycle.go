@@ -48,8 +48,8 @@ func (c *Cycle) Done(pushed bool) {
 		// own time, and they are not due again before their interval, however long the monitoring service
 		// is away; a counting probe counts on from where the run of its kept result stopped. The
 		// self-throttle counts what the collectors cost, sent or not, a refused credential stays
-		// refused and a bound one stays bound. The load gate counts the runs it read, so a host under
-		// load is not measured in full while the service is away. The hourly update count and the
+		// refused, a bound one stays bound and a redirected port stays refused. The load gate counts the
+		// runs it read, so a host under load is not measured in full while the service is away. The hourly update count and the
 		// backup index stay as read, or every run would read them again until a push goes through
 		// (R-1700), and so does the FreeBSD service block (R-1706). The rest of the state stays as the
 		// last push left it.
@@ -59,6 +59,7 @@ func (c *Cycle) Done(pushed bool) {
 		kept.Brake = c.next.Brake
 		kept.Bindings = c.next.Bindings
 		kept.Cursors = c.next.Cursors
+		kept.Redirects = c.next.Redirects
 		kept.LoadShed = c.next.LoadShed
 		kept.Updates = c.next.Updates
 		kept.ProxmoxBackups = c.next.ProxmoxBackups

@@ -135,6 +135,22 @@ func TestAPanickingSensorIsAnErrorOfItsProbe(t *testing.T) {
 	}
 }
 
+// R-2032: a panic in a helper goroutine (untilDone, the WMI and Windows Update readers) is out of
+// callSensor's reach; before, it ended the whole agent.
+func TestAPanicInAHelperGoroutineIsAnErrorOfItsProbe(t *testing.T) {
+	register(t, "boom", func(ctx context.Context, _ Probe, _ string) (map[string]any, error) {
+		_, err := untilDone(ctx, func() (int, error) { panic("secret-value-in-panic") })
+		return nil, err
+	})
+
+	// untilDone waits for the panic only as long as the probe's timeout: a generous one, for a loaded CI.
+	res := Run(context.Background(), Probe{ID: "c1", Sensor: "boom", TimeoutS: 30}, start, nil)
+
+	if res.Status != StatusError || res.Error != "the sensor failed unexpectedly" {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
 func TestAnErrorIsCleanedForTheReport(t *testing.T) {
 	long := strings.Repeat("ä", 300)
 	register(t, "fake", func(context.Context, Probe, string) (map[string]any, error) {
