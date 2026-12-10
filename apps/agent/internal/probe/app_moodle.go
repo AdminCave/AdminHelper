@@ -115,25 +115,25 @@ func moodleChecks(ctx context.Context, t Target) (map[string]any, error) {
 		return nil, err
 	}
 	script := path.Join(root, "admin/cli/checks.php")
-	out, err := runCapped(ctx, moodleTimeout, moodleMaxOutput, "runuser", "-u", v.user, "--", "php", script)
+	out, err := runCappedAs(ctx, moodleTimeout, moodleMaxOutput, v.user, "php", script)
 	var exitErr *exec.ExitError
 	code := 0
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return nil, fmt.Errorf("%w: runuser is not installed", ErrUnsupported)
+		return nil, fmt.Errorf("%w: php is not installed", ErrUnsupported)
+	case errors.Is(err, execx.ErrUnknownUser):
+		return nil, fmt.Errorf("%w: the web server's user of %s does not exist", ErrUnsupported, t.Name)
 	case errors.Is(err, execx.ErrOutputLimit):
 		return nil, fmt.Errorf("moodle checks.php wrote more than %d KiB", moodleMaxOutput>>10)
-	case errors.As(err, &exitErr) && exitErr.ExitCode() == 127:
-		return nil, fmt.Errorf("%w: php is not installed", ErrUnsupported)
 	case errors.As(err, &exitErr):
 		code = exitErr.ExitCode()
 	case err != nil:
-		return nil, toolError("runuser", err)
+		return nil, toolError("php", err)
 	}
 	state, known := moodleStates[code]
 	at := moodleFirstLine.FindIndex(out)
 	if !known || at == nil {
-		// runuser exits 1 itself (an unknown user), php 255 on a fatal error: no answer of checks.php.
+		// php exits 255 on a fatal error: no answer of checks.php.
 		// Only the code goes out: the output is the site's own text.
 		return nil, fmt.Errorf("moodle checks.php gave no answer of its form (exit %d)", code)
 	}

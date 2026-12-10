@@ -57,11 +57,13 @@ Beweis: Audit 2026-12-09 AGP-04, main@970875b74 app_pm2.go:73 (runTool ohne Deck
 Verify: bash scripts/dev/verify.sh agent --strict -- -run PM2|Pm2|Samba|Smbstatus|RunCapped|Log ./internal/probe/ ./internal/execx/ ./internal/allowlist/
 Doku: keine (interner Deckel)
 
-### T7 — Benutzerwechsel ohne runuser (R-2035)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_unix.go, apps/agent/internal/execx/execx_test.go, apps/agent/internal/probe/sensor_sql.go, apps/agent/internal/probe/app_pm2.go, apps/agent/internal/probe/app_backup.go, apps/agent/internal/probe/app_moodle.go, apps/agent/internal/allowlist/allowlist.go
+### T7 — Benutzerwechsel ohne runuser (R-2035)  [x]
+Komponente: agent · Dateien: apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_unix.go, apps/agent/internal/execx/execx_test.go, apps/agent/internal/probe/sensor_sql.go, apps/agent/internal/probe/app_pm2.go, apps/agent/internal/probe/app_backup.go, apps/agent/internal/probe/app_moodle.go, apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/execx/execx_other.go, apps/agent/internal/execx/execx_unix_test.go, apps/agent/internal/probe/sensor_sql_test.go, apps/agent/internal/probe/app_pm2_unix_test.go, apps/agent/internal/probe/app_backup_test.go, apps/agent/internal/probe/app_moodle_linux_test.go, apps/agent/internal/probe/app_moodle_windows.go, apps/agent/internal/probe/sensor_app.go, apps/agent/internal/probe/sensor_log_test.go, apps/agent/internal/allowlist/allowlist_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @746c313b7 2026-12-10T14:25:37+01:00
+Review: approve (.ah-out/review/kern-agent-38/T7.verdict.json)
 Änderung: `execx` bekommt einen Lauf „als Nutzer“ über `SysProcAttr.Credential` (uid, gid, Gruppen aus `os/user`, dazu `HOME` und `USER`); die vier Aufrufer starten `psql`, `pm2`, BackupPC und `php` damit direkt, die Allowlist führt die Werkzeuge selbst. Das Zeitlimit trifft das Werkzeug; keine PAM-Sitzung mehr.
 Beweis: Audit 2026-12-09 AGP-05, main@970875b74 sensor_sql.go:261 (runuser je Aufruf)
-Verify: bash scripts/dev/verify.sh agent --strict -- -run AsUser|Postgres|Pm2|Backup|Moodle|Allowlist ./internal/execx/ ./internal/probe/ ./internal/allowlist/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run CommandAs|RunAs|Postgres|SqlSensor|PM2|Pm2|Backup|Moodle|Allowlist ./internal/execx/ ./internal/probe/ ./internal/allowlist/
 Doku: → T12
 
 ### T8 — Thin-Pools über dmsetup statt lvs (R-2036)  [ ]
@@ -99,3 +101,5 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - T2: ProtectClock aus dem Audit-Vorschlag bleibt draußen: es impliziert DeviceAllow=char-rtc r, und ein explizites DeviceAllow schließt unter DevicePolicy=auto alle übrigen Geräte (smartctl, ipmitool, RAID-Werkzeuge; systemd.exec(5), systemd.resource-control(5) lokal gelesen, systemd 257).
+- T7: Die Allowlist führt Läufe als anderer Nutzer in einer eigenen Tabelle `asCommands` (exakter Name, erstes Argument der Nutzer, root nie); BackupPC bleibt auf seine zwei Pfade gepinnt. Der Nutzer wird über `os/user` aufgelöst wie schon in `pm2Home`; ein unbekannter Nutzer ist `ErrUnsupported`, kein Start. Kein Test, der nur als root läuft (SKIP = rot): der echte Benutzerwechsel ist Teil der Heavy-Frage an Kevin.
+- T7 (Prüfrunde 1): Der Lauf als Nutzer bekommt eine eigene Sitzung (`Setsid`, ohne `Setpgid` und `Setctty`), gebaut an einer Stelle (`commandAs`) für `RunAs` und `RunCappedAs`; uid 0 wird abgelehnt. Zusatzgruppen kommen aus `/etc/group` (`os/user` ohne cgo), nicht aus NSS (LDAP/sssd) wie bei runuser (initgroups); für postgres, backuppc und Webserver-Nutzer reicht das, T12 nennt es.

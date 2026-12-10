@@ -20,6 +20,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // backupNow is the clock of the backup views' tests, in local time as the logs write it.
@@ -68,7 +70,7 @@ func TestBackupPCStatusCountsTheHosts(t *testing.T) {
 		t.Fatalf("backuppc_status = %v, %v; want %v", got, err, want)
 	}
 	noneOf(t, got, "buchhaltung", "lager", "chef", "neuer-host", "Unable")
-	wantCall := []string{"runuser", "-u", "backuppc", "--", backuppcMesg[1], "status", "hosts"}
+	wantCall := []string{"as", "backuppc", backuppcMesg[1], "status", "hosts"}
 	if len(*calls) != 1 || !reflect.DeepEqual((*calls)[0], wantCall) {
 		t.Errorf("calls %q, want %q", *calls, wantCall)
 	}
@@ -94,9 +96,9 @@ func TestBackupPCStatusWithoutBackupPCOrRunuser(t *testing.T) {
 		t.Errorf("calls %q, want none", *calls)
 	}
 	stubStatOnly(t, backuppcMesg[0])
-	stubTools(t, answer{err: &exec.Error{Name: "runuser", Err: exec.ErrNotFound}})
+	stubTools(t, answer{err: fmt.Errorf("user backuppc: %w", execx.ErrUnknownUser)})
 	if _, err := backuppcStatus(context.Background(), *unitTarget("backuppc.service")); !errors.Is(err, ErrUnsupported) {
-		t.Errorf("without runuser = %v, want unsupported", err)
+		t.Errorf("without the user backuppc = %v, want unsupported", err)
 	}
 }
 

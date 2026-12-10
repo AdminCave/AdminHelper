@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // --- BackupPC ---
@@ -57,11 +59,13 @@ func backuppcStatus(ctx context.Context, _ Target) (map[string]any, error) {
 	if mesg == "" {
 		return nil, fmt.Errorf("%w: BackupPC is not installed", ErrUnsupported)
 	}
-	out, err := runTool(ctx, toolTimeout, "runuser", "-u", "backuppc", "--", mesg, "status", "hosts")
-	if errors.Is(err, exec.ErrNotFound) {
-		return nil, fmt.Errorf("%w: runuser is not installed", ErrUnsupported)
-	}
-	if err != nil {
+	out, err := runAs(ctx, toolTimeout, "backuppc", mesg, "status", "hosts")
+	switch {
+	case errors.Is(err, exec.ErrNotFound):
+		return nil, fmt.Errorf("%w: BackupPC is not installed", ErrUnsupported)
+	case errors.Is(err, execx.ErrUnknownUser):
+		return nil, fmt.Errorf("%w: the user backuppc does not exist", ErrUnsupported)
+	case err != nil:
 		return nil, toolError("BackupPC_serverMesg", err)
 	}
 	hosts, err := backuppcHosts(out)

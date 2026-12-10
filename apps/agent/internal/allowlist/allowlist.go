@@ -162,8 +162,8 @@ var mariadbCalls = func() [][]string {
 	return calls
 }()
 
-// The sql sensor's PostgreSQL calls: psql as the user postgres, with the sensor's own queries
-// (postgresQueries).
+// The sql sensor's PostgreSQL calls: the arguments of psql, run as the user postgres (asCommands),
+// with the sensor's own queries (postgresQueries).
 var postgresCalls = func() [][]string {
 	var calls [][]string
 	for _, query := range []string{
@@ -179,7 +179,7 @@ var postgresCalls = func() [][]string {
 		"SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend' " +
 			"AND xact_start < now() - interval '1 hour'",
 	} {
-		calls = append(calls, []string{"-u", "postgres", "--", "psql", "--no-psqlrc", "--no-align",
+		calls = append(calls, []string{"--no-psqlrc", "--no-align",
 			"--tuples-only", "--quiet", "--field-separator=\t", "--set=ON_ERROR_STOP=1",
 			"--dbname=dbname=postgres connect_timeout=5 application_name=adminhelper-agent " +
 				"options='-c statement_timeout=5s'",
@@ -269,16 +269,6 @@ var commands = map[string][][]string{
 	"journalctl": slices.Concat(journalCalls, [][]string{oomJournalCall, serviceLogJournalCall}),
 	"mariadb":    append(slices.Clone(mariadbCalls), pilerCall),
 	"mysql":      append(slices.Clone(mariadbCalls), pilerCall),
-	// psql as postgres; pm2 jlist as the user of a unit pm2-<user>, which only lists its apps;
-	// BackupPC_serverMesg status hosts as backuppc (Debian's path and EPEL's), which reads the server's
-	// status. Kept out: its other messages (backup, stop, server reload, log).
-	"runuser": append(slices.Clone(postgresCalls),
-		[]string{"-u", "<pmuser>", "--", "pm2", "jlist"},
-		// The status checks of a Moodle as its web server's user (probe's moodleChecks), never root.
-		[]string{"-u", "<pmuser>", "--", "php", "<moodlechecks>"},
-		[]string{"-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
-		[]string{"-u", "backuppc", "--", "/usr/share/BackupPC/bin/BackupPC_serverMesg", "status", "hosts"},
-	),
 	"dpkg-query": {{"--show", `--showformat=${Package}\t${db:Status-Abbrev}\n`, "--", "<package>..."}},
 	"rpm":        {{"--query", `--queryformat=%{NAME}\n`, "<package>..."}},
 	"sc": {
@@ -455,9 +445,30 @@ type call struct {
 	variadic bool
 }
 
+// asCommands is every call the agent starts as another user (RunAs, RunCappedAs): per command, by the
+// exact name it is called with, its argument lists, each led by the user it runs as; the form of an
+// argument is that of commands. psql as postgres; pm2 jlist as the user of a unit pm2-<user>, which
+// only lists its apps; the status checks of a Moodle as its web server's user (probe's moodleChecks);
+// BackupPC_serverMesg status hosts as backuppc (Debian's path and EPEL's), which reads the server's
+// status. Kept out: BackupPC's other messages (backup, stop, server reload, log), and root as the user.
+var asCommands = map[string][][]string{
+	"psql": func() [][]string {
+		var calls [][]string
+		for _, args := range postgresCalls {
+			calls = append(calls, append([]string{"postgres"}, args...))
+		}
+		return calls
+	}(),
+	"pm2": {{"<pmuser>", "jlist"}},
+	"php": {{"<pmuser>", "<moodlechecks>"}},
+	"/usr/share/backuppc/bin/BackupPC_serverMesg": {{"backuppc", "status", "hosts"}},
+	"/usr/share/BackupPC/bin/BackupPC_serverMesg": {{"backuppc", "status", "hosts"}},
+}
+
 var (
-	reClass  = regexp.MustCompile(`<([a-z]+)>`)
-	compiled = compile(commands)
+	reClass    = regexp.MustCompile(`<([a-z]+)>`)
+	compiled   = compile(commands)
+	compiledAs = compile(asCommands)
 )
 
 // compile turns the table into anchored patterns; an unknown class is a programming error.
@@ -498,6 +509,17 @@ func argPattern(arg string) string {
 func Allowed(name string, args []string) bool {
 	for _, c := range compiled[Key(name, runtime.GOOS == "windows")] {
 		if c.matches(args) {
+			return true
+		}
+	}
+	return false
+}
+
+// AllowedAs reports whether name with args, run as the user as, is on the list of asCommands: by the
+// exact name, so a call names its tool as the list does.
+func AllowedAs(as, name string, args []string) bool {
+	for _, c := range compiledAs[name] {
+		if c.matches(append([]string{as}, args...)) {
 			return true
 		}
 	}
@@ -584,4 +606,24 @@ func RunCappedEnv(ctx context.Context, timeout time.Duration, limit int, env []s
 		return nil, fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
 	}
 	return execx.RunCappedEnv(ctx, timeout, limit, env, name, args...)
+}
+
+// RunAs is execx.RunAs for a call on the list of asCommands: the command runs as the user as.
+func RunAs(ctx context.Context, timeout time.Duration, as string, name string, args ...string) ([]byte, error) {
+	if !AllowedAs(as, name, args) {
+		logger.Warnf("%s call as %s refused, %s", filepath.Base(name), as, ErrNotAllowed)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
+	}
+	return execx.RunAs(ctx, timeout, as, name, args...)
+}
+
+// RunCappedAs is execx.RunCappedAs for a call on the list of asCommands: its output bounded, the
+// command run as the user as.
+func RunCappedAs(ctx context.Context, timeout time.Duration, limit int, as string, name string,
+	args ...string) ([]byte, error) {
+	if !AllowedAs(as, name, args) {
+		logger.Warnf("%s call as %s refused, %s", filepath.Base(name), as, ErrNotAllowed)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(name), ErrNotAllowed)
+	}
+	return execx.RunCappedAs(ctx, timeout, limit, as, name, args...)
 }

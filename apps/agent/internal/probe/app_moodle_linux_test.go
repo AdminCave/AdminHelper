@@ -4,7 +4,7 @@
 
 package probe
 
-// The tests of moodle_checks: runuser and the exit codes of a real process are Linux's.
+// The tests of moodle_checks: the exit codes of a real process are Linux's.
 
 import (
 	"context"
@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"adminhelper-agent/internal/allowlist"
 	"adminhelper-agent/internal/execx"
 )
 
@@ -117,14 +118,18 @@ func moodleVhost(root, user string) Vhost {
 		root: root, user: user}
 }
 
-// stubCapped stands in for runCapped as stubTools does for runTool: each call takes the next answer.
+// stubCapped stands in for runCappedAs as stubTools does for runTool: each call takes the next answer
+// and is recorded as {"as", user, name, args...}.
 func stubCapped(t *testing.T, answers ...answer) *[][]string {
 	t.Helper()
 	var calls [][]string
-	old := runCapped
-	runCapped = func(_ context.Context, _ time.Duration, limit int, name string, args ...string) ([]byte, error) {
-		calls = append(calls, append([]string{name}, args...))
-		checkAllowed(t, name, args)
+	old := runCappedAs
+	runCappedAs = func(_ context.Context, _ time.Duration, limit int, as string, name string,
+		args ...string) ([]byte, error) {
+		calls = append(calls, append([]string{"as", as, name}, args...))
+		if !allowlist.AllowedAs(as, name, args) {
+			t.Errorf("call %q as %s is not on the command allowlist", append([]string{name}, args...), as)
+		}
 		if limit != moodleMaxOutput {
 			t.Errorf("output bounded at %d, want %d", limit, moodleMaxOutput)
 		}
@@ -135,7 +140,7 @@ func stubCapped(t *testing.T, answers ...answer) *[][]string {
 		a := answers[len(calls)-1]
 		return []byte(a.out), a.err
 	}
-	t.Cleanup(func() { runCapped = old })
+	t.Cleanup(func() { runCappedAs = old })
 	return &calls
 }
 
@@ -186,7 +191,7 @@ func TestMoodleChecksRunsChecksPHPAsTheWebServersUser(t *testing.T) {
 			if gerr != nil || fmt.Sprint(got) != fmt.Sprint(c.want) {
 				t.Errorf("moodle_checks = %v, %v\nwant %v", got, gerr, c.want)
 			}
-			want := []string{"runuser", "-u", "www-data", "--", "php", resolved(t, root) + "/admin/cli/checks.php"}
+			want := []string{"as", "www-data", "php", resolved(t, root) + "/admin/cli/checks.php"}
 			if len(*calls) != 1 || !slices.Equal((*calls)[0], want) {
 				t.Errorf("calls %q, want %q", *calls, want)
 			}
@@ -228,14 +233,13 @@ func TestMoodleChecksNeedsAMoodleAndAUserOtherThanRoot(t *testing.T) {
 func TestMoodleChecksTakesOnlyAnAnswerOfChecksPHP(t *testing.T) {
 	ctx := context.Background()
 	cases := map[string]answer{
-		"runuser knows no such user": {err: exitWith(t, 1)},
-		"a fatal error of PHP":       {out: "PHP Fatal error:  x\n", err: exitWith(t, 255)},
-		"another script":             {out: "Usage: …\n"},
-		"an exit it does not give":   {out: "WARNING: x (y)\n", err: exitWith(t, 4)},
-		"php not installed":          {err: exitWith(t, 127)},
-		"no runuser":                 {err: notInstalled("runuser")},
-		"hangs":                      {err: context.DeadlineExceeded},
-		"writes without end":         {err: execx.ErrOutputLimit},
+		"no such user":             {err: fmt.Errorf("user www-data: %w", execx.ErrUnknownUser)},
+		"a fatal error of PHP":     {out: "PHP Fatal error:  x\n", err: exitWith(t, 255)},
+		"another script":           {out: "Usage: …\n"},
+		"an exit it does not give": {out: "WARNING: x (y)\n", err: exitWith(t, 4)},
+		"php not installed":        {err: notInstalled("php")},
+		"hangs":                    {err: context.DeadlineExceeded},
+		"writes without end":       {err: execx.ErrOutputLimit},
 	}
 	for name, a := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -378,7 +382,7 @@ func TestMoodleChecksRunsTheScriptOnThePathItChecked(t *testing.T) {
 	if _, err := moodleChecks(context.Background(), moodleTarget); err != nil {
 		t.Fatalf("a link to the user's own tree: %v", err)
 	}
-	want := []string{"runuser", "-u", "www-data", "--", "php", resolved(t, root) + "/admin/cli/checks.php"}
+	want := []string{"as", "www-data", "php", resolved(t, root) + "/admin/cli/checks.php"}
 	if len(*calls) != 1 || !slices.Equal((*calls)[0], want) {
 		t.Errorf("calls %q, want %q: the link resolved", *calls, want)
 	}

@@ -76,16 +76,14 @@ func pm2Apps(ctx context.Context, t Target) (map[string]any, error) {
 		return nil, netErr(ctx, err)
 	}
 	_ = conn.Close()
-	out, err := runCapped(ctx, toolTimeout, pm2MaxOutput, "runuser", "-u", m[1], "--", "pm2", "jlist")
-	var exitErr *exec.ExitError
+	out, err := runCappedAs(ctx, toolTimeout, pm2MaxOutput, m[1], "pm2", "jlist")
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return nil, fmt.Errorf("%w: runuser is not installed", ErrUnsupported)
+		return nil, fmt.Errorf("%w: pm2 is not installed", ErrUnsupported)
+	case errors.Is(err, execx.ErrUnknownUser):
+		return nil, fmt.Errorf("%w: the user of unit %s is unknown", ErrUnsupported, t.Name)
 	case errors.Is(err, execx.ErrOutputLimit):
 		return nil, fmt.Errorf("pm2 jlist wrote more than %d MiB", pm2MaxOutput>>20)
-	case errors.As(err, &exitErr) && exitErr.ExitCode() == 127:
-		// runuser could not find the command it was to run.
-		return nil, fmt.Errorf("%w: pm2 is not installed", ErrUnsupported)
 	case err != nil:
 		return nil, toolError("pm2", err)
 	}

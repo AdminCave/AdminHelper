@@ -10,9 +10,12 @@ package execx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
+	"strconv"
 	"sync/atomic"
 	"time"
 )
@@ -63,18 +66,104 @@ func RunCapped(ctx context.Context, timeout time.Duration, limit int, name strin
 // RunCappedEnv is RunCapped with env added to the agent's environment, as RunEnv has it.
 func RunCappedEnv(ctx context.Context, timeout time.Duration, limit int, env []string, name string,
 	args ...string) ([]byte, error) {
+	return runCappedAs(ctx, timeout, limit, env, "", name, args...)
+}
+
+// RunCappedAs is RunCapped with the command run as the user as (asUser).
+func RunCappedAs(ctx context.Context, timeout time.Duration, limit int, as string, name string,
+	args ...string) ([]byte, error) {
+	return runCappedAs(ctx, timeout, limit, nil, as, name, args...)
+}
+
+// RunAs is Run with the command run as the user as (asUser); stderr stays in the ExitError, as there.
+func RunAs(ctx context.Context, timeout time.Duration, as string, name string, args ...string) ([]byte, error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	cmd, err := commandAs(ctx, nil, as, name, args...)
+	if err != nil {
+		return nil, err
+	}
+	out, err := cmd.Output()
+	return ended(parent, ctx, out, err)
+}
+
+// ErrUnknownUser is the error of a call as a user the host does not know.
+var ErrUnknownUser = errors.New("no such user")
+
+// commandAs is the command of RunAs and RunCappedAs: env added to the agent's, then, with as empty, a
+// process group of its own (ownGroup), else a session of its own as the user as (asUser). Both calls
+// build it here, so none of them starts a tool as the agent's user by the order of two steps.
+func commandAs(ctx context.Context, env []string, as string, name string, args ...string) (*exec.Cmd, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	if env != nil {
 		cmd.Env = append(os.Environ(), env...)
 	}
+	cmd.WaitDelay = WaitDelay
+	if as == "" {
+		ownGroup(cmd)
+		return cmd, nil
+	}
+	if err := asUser(cmd, as); err != nil {
+		return nil, err
+	}
+	return cmd, nil
+}
+
+// asUser makes cmd run with the uid, gid and supplementary groups of the user name, with HOME, USER
+// and LOGNAME set to that user's, in a session of its own (ownSession). The kernel switches the user at
+// exec: no PAM session, so no auth log lines per call and no pam_limits, unlike runuser (R-2035); the
+// timeout reaches the tool itself. A user of uid 0 is refused, whatever its name.
+func asUser(cmd *exec.Cmd, name string) error {
+	u, err := user.Lookup(name)
+	var unknown user.UnknownUserError
+	switch {
+	case errors.As(err, &unknown):
+		return fmt.Errorf("%s: %w", name, ErrUnknownUser)
+	case err != nil:
+		return err
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		return fmt.Errorf("user %s: uid %q: %w", name, u.Uid, err)
+	}
+	if uid == 0 {
+		return fmt.Errorf("user %s: uid 0, the agent's own: refused", name)
+	}
+	gid, err := strconv.ParseUint(u.Gid, 10, 32)
+	if err != nil {
+		return fmt.Errorf("user %s: gid %q: %w", name, u.Gid, err)
+	}
+	ids, err := u.GroupIds()
+	if err != nil {
+		return fmt.Errorf("user %s: groups: %w", name, err)
+	}
+	groups := make([]uint32, 0, len(ids))
+	for _, id := range ids {
+		g, err := strconv.ParseUint(id, 10, 32)
+		if err != nil {
+			return fmt.Errorf("user %s: group %q: %w", name, id, err)
+		}
+		groups = append(groups, uint32(g))
+	}
+	// A later entry of the same key wins (os/exec), so the agent's own HOME and USER give way.
+	cmd.Env = append(cmd.Environ(), "HOME="+u.HomeDir, "USER="+u.Username, "LOGNAME="+u.Username)
+	return ownSession(cmd, uint32(uid), uint32(gid), groups)
+}
+
+// runCappedAs is the call of RunCapped with env added and, unless as is empty, run as the user as.
+func runCappedAs(ctx context.Context, timeout time.Duration, limit int, env []string, as string, name string,
+	args ...string) ([]byte, error) {
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	cmd, err := commandAs(ctx, env, as, name, args...)
+	if err != nil {
+		return nil, err
+	}
 	w := &capWriter{limit: limit, kill: cancel}
 	cmd.Stdout = w
-	cmd.WaitDelay = WaitDelay
-	ownGroup(cmd)
-	err := cmd.Run()
+	err = cmd.Run()
 	if w.over {
 		return nil, ErrOutputLimit
 	}

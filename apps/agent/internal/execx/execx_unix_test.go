@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -131,5 +133,84 @@ func TestRunCappedEnvAddsItsEnvironment(t *testing.T) {
 		`printf "%s%s" "$AH_CAPPED_PROBE" "$AH_CAPPED_PROBE"`)
 	if !errors.Is(err, ErrOutputLimit) {
 		t.Fatalf("err = %v, want ErrOutputLimit", err)
+	}
+}
+
+// The command of RunAs and RunCappedAs (commandAs) gets the user's uid, gid and groups and its HOME,
+// USER and LOGNAME over the agent's, in a session of its own without the agent's terminal, which the
+// kill of its context reaches; the switch itself needs root, so the test reads what the kernel would
+// get. Without a user, the command keeps the agent's user in a process group of its own.
+func TestCommandAsStartsTheToolAsTheUserInASessionOfItsOwn(t *testing.T) {
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HOME", "/agent-home")
+	t.Setenv("USER", "agent")
+	cmd, err := commandAs(context.Background(), []string{"AH_PROBE=yes"}, me.Username, "true")
+	if err != nil {
+		t.Fatalf("commandAs = %v", err)
+	}
+	c := cmd.SysProcAttr.Credential
+	if c == nil || strconv.FormatUint(uint64(c.Uid), 10) != me.Uid || strconv.FormatUint(uint64(c.Gid), 10) != me.Gid {
+		t.Fatalf("credential = %+v, want uid %s gid %s", c, me.Uid, me.Gid)
+	}
+	if !cmd.SysProcAttr.Setsid || cmd.SysProcAttr.Setpgid || cmd.SysProcAttr.Setctty {
+		t.Errorf("SysProcAttr = %+v, want a session of its own (Setsid alone)", cmd.SysProcAttr)
+	}
+	if cmd.Cancel == nil || cmd.WaitDelay != WaitDelay {
+		t.Error("the kill of the context does not reach the session")
+	}
+	if !slices.Contains(cmd.Environ(), "AH_PROBE=yes") {
+		t.Error("the added environment did not reach the command")
+	}
+	ids, _ := me.GroupIds()
+	for _, id := range ids {
+		g, _ := strconv.ParseUint(id, 10, 32)
+		if !slices.Contains(c.Groups, uint32(g)) {
+			t.Errorf("groups %v lack %s", c.Groups, id)
+		}
+	}
+	env := map[string]string{}
+	for _, kv := range cmd.Environ() {
+		k, v, _ := strings.Cut(kv, "=")
+		env[k] = v
+	}
+	if env["HOME"] != me.HomeDir || env["USER"] != me.Username || env["LOGNAME"] != me.Username {
+		t.Errorf("HOME %q USER %q LOGNAME %q, want %q and %q", env["HOME"], env["USER"], env["LOGNAME"],
+			me.HomeDir, me.Username)
+	}
+	if env["PATH"] != os.Getenv("PATH") {
+		t.Error("the agent's PATH did not reach the command")
+	}
+}
+
+// A user the host does not know starts nothing: ErrUnknownUser, from either call.
+func TestRunAsAnUnknownUserStartsNothing(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "started")
+	if _, err := RunAs(context.Background(), time.Minute, "ah-no-such-user", "touch", marker); !errors.Is(err, ErrUnknownUser) {
+		t.Errorf("RunAs = %v, want ErrUnknownUser", err)
+	}
+	if _, err := RunCappedAs(context.Background(), time.Minute, 64, "ah-no-such-user", "touch", marker); !errors.Is(err, ErrUnknownUser) {
+		t.Errorf("RunCappedAs = %v, want ErrUnknownUser", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a call as an unknown user started: %v", err)
+	}
+}
+
+// Without a user the command stays the agent's, in a process group of its own; a user of uid 0 is
+// refused by its uid, whatever its name, and leaves no command.
+func TestCommandAsKeepsTheAgentsUserOnlyWithoutOne(t *testing.T) {
+	cmd, err := commandAs(context.Background(), nil, "", "true")
+	if err != nil || !cmd.SysProcAttr.Setpgid || cmd.SysProcAttr.Credential != nil || cmd.Cancel == nil {
+		t.Errorf("commandAs without a user = %+v, %v; want a process group of its own", cmd.SysProcAttr, err)
+	}
+	root, err := user.LookupId("0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cmd, err := commandAs(context.Background(), nil, root.Username, "true"); err == nil || cmd != nil {
+		t.Errorf("commandAs as %s = %v, %v; want a refusal", root.Username, cmd, err)
 	}
 }

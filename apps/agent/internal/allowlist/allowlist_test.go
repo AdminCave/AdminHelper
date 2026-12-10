@@ -57,13 +57,13 @@ func TestAllowlistTakesEveryProbeAndDiscoveryCall(t *testing.T) {
 		calls = append(calls, append([]string{"mariadb"}, args...), append([]string{"mysql"}, args...))
 	}
 	for _, args := range postgresCalls {
-		calls = append(calls, append([]string{"runuser"}, args...))
+		calls = append(calls, append([]string{"as", "postgres", "psql"}, args...))
 	}
 	for _, user := range []string{"web", "node_1", "_svc", "r", "ro", "roo", "rooter", "rob", "rot", "roox", "deploy-2"} {
-		calls = append(calls, []string{"runuser", "-u", user, "--", "pm2", "jlist"})
+		calls = append(calls, []string{"as", user, "pm2", "jlist"})
 	}
 	for _, call := range calls {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -128,20 +128,23 @@ func TestAllowlistRefusesTheProbeAndDiscoveryTraps(t *testing.T) {
 		{"rpm", "--erase", "nginx"},
 		append([]string{"mariadb"}, append(append([]string{}, sql[:len(sql)-1]...), "--execute=SELECT * FROM mysql.user")...),
 		append([]string{"mysql"}, append(append([]string{}, sql...), "--user=root")...),
-		append([]string{"runuser"}, append(append([]string{}, pg[:len(pg)-1]...), "--command=SELECT * FROM pg_authid")...),
-		append([]string{"runuser", "-u", "root"}, pg[2:]...),
-		{"runuser", "-u", "root", "--", "pm2", "jlist"},
-		{"runuser", "-u", "Root", "--", "pm2", "jlist"},
-		{"runuser", "-u", "-web", "--", "pm2", "jlist"},
-		{"runuser", "-u", "web", "--", "pm2", "restart", "all"},
-		{"runuser", "-u", "web", "--", "pm2", "reload", "all"},
-		{"runuser", "-u", "web", "--", "pm2", "delete", "all"},
-		{"runuser", "-u", "web", "--", "pm2", "flush"},
-		{"runuser", "-u", "web", "--", "pm2", "jlist", "--silent"},
-		{"runuser", "-u", "web", "--", "pm2", "prettylist"},
+		append([]string{"as", "postgres", "psql"}, append(append([]string{}, pg[:len(pg)-1]...), "--command=SELECT * FROM pg_authid")...),
+		append([]string{"as", "root", "psql"}, pg...),
+		// psql runs only as postgres, never as root with the user as an argument.
+		append([]string{"psql", "postgres"}, pg...),
+		append([]string{"psql"}, pg...),
+		{"as", "root", "pm2", "jlist"},
+		{"as", "Root", "pm2", "jlist"},
+		{"as", "-web", "pm2", "jlist"},
+		{"as", "web", "pm2", "restart", "all"},
+		{"as", "web", "pm2", "reload", "all"},
+		{"as", "web", "pm2", "delete", "all"},
+		{"as", "web", "pm2", "flush"},
+		{"as", "web", "pm2", "jlist", "--silent"},
+		{"as", "web", "pm2", "prettylist"},
 		{"runuser", "-u", "web", "pm2", "jlist"},
-		{"runuser", "-u", "web", "--", "psql", "--command=SELECT 1"},
-		{"runuser", "-u", "postgres", "--", "pm2", "jlist", "x"},
+		{"as", "web", "psql", "--command=SELECT 1"},
+		{"as", "postgres", "pm2", "jlist", "x"},
 		{"pm2", "jlist"},
 		{"psql", "--command=SELECT 1"},
 		{"sockstat", "-46", "-l", "-n", "-q", "-w", "-P", "tcp", "-j", "web"},
@@ -158,7 +161,7 @@ func TestAllowlistRefusesTheProbeAndDiscoveryTraps(t *testing.T) {
 		{"sh", "-c", "true"},
 	}
 	for _, call := range calls {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -327,7 +330,7 @@ func TestAllowlistNetSecurityViews(t *testing.T) {
 		{"cscli", "bouncers", "list", "-o", "json"},
 		{"tailscale", "status", "--json", "--peers=false"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -361,7 +364,7 @@ func TestAllowlistNetSecurityViews(t *testing.T) {
 		{"tailscale", "up"},
 		{"tailscale", "down"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -382,7 +385,7 @@ func TestAllowlistWebViews(t *testing.T) {
 		{"apachectl", "-S"},
 		{"haproxy", "-c", "-q", "-f", "/etc/haproxy/haproxy.cfg"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -410,7 +413,7 @@ func TestAllowlistWebViews(t *testing.T) {
 		{"haproxy", "-f", "/etc/haproxy/haproxy.cfg", "-sf", "1234"},
 		{"haproxy", "-c", "-q", "-f", "/etc/haproxy/haproxy.cfg", "-st", "1234"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -429,7 +432,7 @@ func TestAllowlistServiceConfigTests(t *testing.T) {
 		{"fail2ban-client", "--test"},
 		{"dnsmasq", "--test"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -457,7 +460,7 @@ func TestAllowlistServiceConfigTests(t *testing.T) {
 		{"dnsmasq", "--test", "--conf-file=/tmp/x.conf"},
 		{"dnsmasq", "-k"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -475,7 +478,7 @@ func TestAllowlistDNSAndTimeViews(t *testing.T) {
 		{"chronyc", "-c", "tracking"},
 		{"ntpq", "-c", "rv 0 leap,stratum,offset"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -500,7 +503,7 @@ func TestAllowlistDNSAndTimeViews(t *testing.T) {
 		{"ntpq", "-c", "peers"},
 		{"ntpq", "-c", "rv 0 leap,stratum,offset", "-c", "mrulist"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -513,7 +516,7 @@ func TestAllowlistHostStorageViews(t *testing.T) {
 		{"lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"},
 		{"/usr/sbin/lvs", "--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -530,7 +533,7 @@ func TestAllowlistHostStorageViews(t *testing.T) {
 		{"mdadm", "--action", "check", "/dev/md0"},
 		{"mdadm", "/dev/md0", "--fail", "/dev/sda1"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -549,7 +552,7 @@ func TestAllowlistHostHardwareViews(t *testing.T) {
 		{"ipmitool", "-S", "/etc/adminhelper/.ipmi-sdr.cache", "sdr", "elist"},
 		{"ipmitool", "sdr", "dump", "/etc/adminhelper/.ipmi-sdr.cache.new"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -577,7 +580,7 @@ func TestAllowlistHostHardwareViews(t *testing.T) {
 		{"ipmitool", "raw", "0x06", "0x01"},
 		{"ipmitool", "mc", "reset", "cold"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -594,7 +597,7 @@ func TestAllowlistUPSViews(t *testing.T) {
 		{"apcaccess", "-u", "status"},
 		{"/usr/sbin/apcaccess", "-u", "status"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -619,7 +622,7 @@ func TestAllowlistUPSViews(t *testing.T) {
 		{"apcaccess", "-f", "/tmp/x.conf", "-u", "status"},
 		{"apcaccess", "-u", "status", "nas.example"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -634,7 +637,7 @@ func TestAllowlistPVEViews(t *testing.T) {
 		{"pvesh", "get", "/nodes/pve1/apt/update", "--output-format", "json"},
 		{"pvesh", "get", "/nodes/pve1/subscription", "--output-format", "json"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -651,7 +654,7 @@ func TestAllowlistPVEViews(t *testing.T) {
 		{"pvesh", "get", "/nodes/-x/apt/update", "--output-format", "json"},
 		{"pvesh", "get", "/cluster/status"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -669,7 +672,7 @@ func TestAllowlistPBSCephAndSanoidViews(t *testing.T) {
 		{"ceph", "df", "-f", "json"},
 		{"sanoid", "--monitor-snapshots"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -694,7 +697,7 @@ func TestAllowlistPBSCephAndSanoidViews(t *testing.T) {
 		{"sanoid", "--prune-snapshots"},
 		{"sanoid", "--monitor-snapshots", "--configdir", "/tmp/x"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -805,6 +808,34 @@ func TestRunCappedEnvTakesOnlyACallOnTheList(t *testing.T) {
 	}
 }
 
+// TestRunAsTakesOnlyACallOnTheList: RunAs and RunCappedAs start nothing that is not on asCommands, not
+// another tool, not root as the user, not a call of the list as a user it does not name.
+func TestRunAsTakesOnlyACallOnTheList(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("starts a shell")
+	}
+	marker := filepath.Join(t.TempDir(), "started")
+	for _, as := range []string{"nobody", "root"} {
+		if out, err := RunAs(context.Background(), time.Minute, as, "sh", "-c", "touch "+marker); out != nil ||
+			!errors.Is(err, ErrNotAllowed) {
+			t.Errorf("RunAs as %s = %q, %v; want no output and ErrNotAllowed", as, out, err)
+		}
+		if out, err := RunCappedAs(context.Background(), time.Minute, 1<<10, as, "sh", "-c", "touch "+marker); out != nil ||
+			!errors.Is(err, ErrNotAllowed) {
+			t.Errorf("RunCappedAs as %s = %q, %v; want no output and ErrNotAllowed", as, out, err)
+		}
+	}
+	if _, err := RunCappedAs(context.Background(), time.Minute, 1<<10, "root", "pm2", "jlist"); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("RunCappedAs pm2 as root = %v, want ErrNotAllowed", err)
+	}
+	if _, err := RunAs(context.Background(), time.Minute, "nobody", "psql", postgresCalls[0]...); !errors.Is(err, ErrNotAllowed) {
+		t.Errorf("RunAs psql as nobody = %v, want ErrNotAllowed", err)
+	}
+	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a refused call started: %v", err)
+	}
+}
+
 // TestKeyTakesASlashRootedName: the FreeBSD calls' absolute paths count by their base name on every
 // host, Windows included (no volume there); a relative name with a slash stays as it is.
 func TestKeyTakesASlashRootedName(t *testing.T) {
@@ -842,8 +873,8 @@ func TestClassesIsACopy(t *testing.T) {
 
 func TestAllowlistBackupViews(t *testing.T) {
 	for _, call := range [][]string{
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/BackupPC/bin/BackupPC_serverMesg", "status", "hosts"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
+		{"as", "backuppc", "/usr/share/BackupPC/bin/BackupPC_serverMesg", "status", "hosts"},
 		{"veeamconfig", "session", "list"},
 		{"restic", "snapshots", "--json", "--latest", "1", "--no-lock", "--no-cache"},
 		{"borg", "list", "--last", "1", "--json", "--bypass-lock"},
@@ -851,19 +882,20 @@ func TestAllowlistBackupViews(t *testing.T) {
 		{"duplicati-server-util", "health"},
 		{"systemctl", "show", "-p", "LoadState,Environment,EnvironmentFiles", "--", "restic-backup.service"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
 	for _, call := range [][]string{
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "backup", "pc1", "pc1", "backuppc", "1"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "stop", "pc1"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "server", "reload"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "host(pc1)"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts", "x"},
-		{"runuser", "-u", "root", "--", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
-		{"runuser", "-u", "backuppc", "--", "/tmp/BackupPC_serverMesg", "status", "hosts"},
-		{"runuser", "-u", "backuppc", "--", "/usr/share/backuppc/bin/BackupPC_dump", "-f", "pc1"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "backup", "pc1", "pc1", "backuppc", "1"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "stop", "pc1"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "server", "reload"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "host(pc1)"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts", "x"},
+		{"as", "root", "/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
+		{"as", "backuppc", "/tmp/BackupPC_serverMesg", "status", "hosts"},
+		{"as", "backuppc", "BackupPC_serverMesg", "status", "hosts"},
+		{"as", "backuppc", "/usr/share/backuppc/bin/BackupPC_dump", "-f", "pc1"},
 		{"/usr/share/backuppc/bin/BackupPC_serverMesg", "status", "hosts"},
 		{"BackupPC_serverMesg", "backup", "pc1", "pc1", "backuppc", "1"},
 		{"rsnapshot", "alpha"},
@@ -900,7 +932,7 @@ func TestAllowlistBackupViews(t *testing.T) {
 		{"systemctl", "show", "-p", "LoadState,Environment,EnvironmentFiles", "--", "a.service", "b.service"},
 		{"systemctl", "show", "-p", "Environment", "--", "restic-backup.service"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -919,7 +951,7 @@ func TestAllowlistCupsQueues(t *testing.T) {
 		{"cancel", "-a"},
 		{"lpadmin", "-x", "office"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -942,7 +974,7 @@ func TestAllowlistMailViews(t *testing.T) {
 		append([]string{"mariadb"}, piler("/var/run/mysqld/mysqld.sock", "piler", "piler")...),
 		append([]string{"mysql"}, piler("/run/mysqld/mysqld.sock", "piler_ro", "piler2")...),
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -984,7 +1016,7 @@ func TestAllowlistMailViews(t *testing.T) {
 		{"mariadb", "--no-defaults", "--batch", "--skip-column-names", "--connect-timeout=5", "--host=db.example.org",
 			"--user=piler", "--database=piler", "--execute=SELECT MAX(arrived) FROM metadata"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -1000,7 +1032,7 @@ func TestAllowlistSambaViews(t *testing.T) {
 		{"wbinfo", "-P"},
 		{"wbinfo", "-t"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -1032,7 +1064,7 @@ func TestAllowlistSambaViews(t *testing.T) {
 		{"linbo-torrent", "status"},
 		{"sophomorix-check"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -1044,7 +1076,7 @@ func TestAllowlistWindowsViews(t *testing.T) {
 		{"appcmd", "list", "site", "/xml"},
 		{"appcmd", "list", "apppool", "/xml"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -1070,7 +1102,7 @@ func TestAllowlistWindowsViews(t *testing.T) {
 		{"appcmd", "set", "site", "/xml"},
 		{"appcmd", "delete", "site", "Default Web Site"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -1082,31 +1114,31 @@ func TestAllowlistWindowsViews(t *testing.T) {
 // performance), run as root or hand php code of its own.
 func TestAllowlistMoodleChecks(t *testing.T) {
 	for _, call := range [][]string{
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/checks.php"},
-		{"runuser", "-u", "apache", "--", "php", "/srv/moodle_4.5/admin/cli/checks.php"},
-		{"runuser", "-u", "nginx", "--", "php", "/admin/cli/checks.php"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/checks.php"},
+		{"as", "apache", "php", "/srv/moodle_4.5/admin/cli/checks.php"},
+		{"as", "nginx", "php", "/admin/cli/checks.php"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
 	for _, call := range [][]string{
-		{"runuser", "-u", "root", "--", "php", "/var/www/moodle/admin/cli/checks.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/cron.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/scheduled_task.php", "--execute=x"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cron.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/../x/admin/cli/checks.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/.m/admin/cli/checks.php"},
-		{"runuser", "-u", "www-data", "--", "php", "var/www/moodle/admin/cli/checks.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/checks.php", "--type=performance"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/checks.php", "-v"},
-		{"runuser", "-u", "www-data", "--", "php", "-r", "phpinfo();"},
-		{"runuser", "-u", "www-data", "--", "php", "-d", "auto_prepend_file=/tmp/x", "/var/www/moodle/admin/cli/checks.php"},
-		{"runuser", "-u", "www-data", "--", "php", "/var/www/moodle/admin/cli/checks.phpx"},
+		{"as", "root", "php", "/var/www/moodle/admin/cli/checks.php"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/cron.php"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/scheduled_task.php", "--execute=x"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cron.php"},
+		{"as", "www-data", "php", "/var/www/moodle/../x/admin/cli/checks.php"},
+		{"as", "www-data", "php", "/var/www/.m/admin/cli/checks.php"},
+		{"as", "www-data", "php", "var/www/moodle/admin/cli/checks.php"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/checks.php", "--type=performance"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/checks.php", "-v"},
+		{"as", "www-data", "php", "-r", "phpinfo();"},
+		{"as", "www-data", "php", "-d", "auto_prepend_file=/tmp/x", "/var/www/moodle/admin/cli/checks.php"},
+		{"as", "www-data", "php", "/var/www/moodle/admin/cli/checks.phpx"},
 		{"runuser", "-u", "www-data", "php", "/var/www/moodle/admin/cli/checks.php"},
 		{"php", "/var/www/moodle/admin/cli/checks.php"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -1121,7 +1153,7 @@ func TestAllowlistPackageState(t *testing.T) {
 		{"dpkg", "--audit"},
 		{"apt-mark", "showhold"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -1138,7 +1170,7 @@ func TestAllowlistPackageState(t *testing.T) {
 		{"apt-mark", "hold", "nginx"},
 		{"apt-mark", "unhold", "nginx"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
@@ -1152,7 +1184,7 @@ func TestAllowlistNetShareUsage(t *testing.T) {
 		{"stat", "-f", "-c", "%S %b %f %a", "--", "/srv/team share"},
 		{"/usr/bin/stat", "-f", "-c", "%S %b %f %a", "--", "/mnt/smb_3,x@y+z"},
 	} {
-		if !Allowed(call[0], call[1:]) {
+		if !allowed(call) {
 			t.Errorf("refused: %q", call)
 		}
 	}
@@ -1167,8 +1199,16 @@ func TestAllowlistNetShareUsage(t *testing.T) {
 		{"stat", "-f", "-c", "%S %b %f %a", "--", "/mnt/a", "/mnt/b"},
 		{"stat", "-L", "/etc/shadow"},
 	} {
-		if Allowed(call[0], call[1:]) {
+		if allowed(call) {
 			t.Errorf("allowed: %q", call)
 		}
 	}
+}
+
+// allowed is Allowed for a call {name, args...}, and AllowedAs for a call {"as", user, name, args...}.
+func allowed(call []string) bool {
+	if call[0] == "as" {
+		return AllowedAs(call[1], call[2], call[3:])
+	}
+	return Allowed(call[0], call[1:])
 }

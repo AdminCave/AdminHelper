@@ -42,6 +42,13 @@ var runToolEnv = allowlist.RunEnv
 // runCappedEnv is runToolEnv with its output bounded (runCapped); tests stand in their own.
 var runCappedEnv = allowlist.RunCappedEnv
 
+// runAs and runCappedAs start a read command as another user (allowlist.RunAs, RunCappedAs), without
+// runuser and its PAM session (R-2035); tests stand in their own.
+var (
+	runAs       = allowlist.RunAs
+	runCappedAs = allowlist.RunCappedAs
+)
+
 // passwordEnv returns the environment entry name=secret for a credential of use password, nil
 // without a credential. The secret goes to the one command it is handed to and in no argument, where
 // every user of the host could read it (/proc/<pid>/cmdline); no error quotes it.

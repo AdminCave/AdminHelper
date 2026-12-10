@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"adminhelper-agent/internal/allowlist"
 	"adminhelper-agent/internal/execx"
 )
 
@@ -68,6 +69,15 @@ type answer struct {
 func stubTools(t *testing.T, answers ...answer) *[][]string {
 	t.Helper()
 	var calls [][]string
+	next := func(call []string) ([]byte, error) {
+		calls = append(calls, call)
+		if len(calls) > len(answers) {
+			t.Errorf("call %q past the %d answers", call, len(answers))
+			return nil, errors.New("no answer")
+		}
+		a := answers[len(calls)-1]
+		return []byte(a.out), a.err
+	}
 	old := runTool
 	runTool = func(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
 		// The guard reads the listeners through runTool on FreeBSD (listenTCP): those of the test's own
@@ -75,14 +85,8 @@ func stubTools(t *testing.T, answers ...answer) *[][]string {
 		if name == "/usr/bin/sockstat" {
 			return old(ctx, timeout, name, args...)
 		}
-		calls = append(calls, append([]string{name}, args...))
 		checkAllowed(t, name, args)
-		if len(calls) > len(answers) {
-			t.Errorf("call %q past the %d answers", calls[len(calls)-1], len(answers))
-			return nil, errors.New("no answer")
-		}
-		a := answers[len(calls)-1]
-		return []byte(a.out), a.err
+		return next(append([]string{name}, args...))
 	}
 	oldJournal := runJournal
 	runJournal = func(ctx context.Context, timeout time.Duration, read func(io.Reader) error, _ int, name string,
@@ -101,7 +105,25 @@ func stubTools(t *testing.T, answers ...answer) *[][]string {
 		}
 		return out, err
 	}
-	t.Cleanup(func() { runTool, runJournal, runCapped = old, oldJournal, oldCapped })
+	// A call as another user is recorded as {"as", user, name, args...}.
+	oldAs, oldCappedAs := runAs, runCappedAs
+	runAs = func(_ context.Context, _ time.Duration, as string, name string, args ...string) ([]byte, error) {
+		if !allowlist.AllowedAs(as, name, args) {
+			t.Errorf("call %q as %s is not on the command allowlist", append([]string{name}, args...), as)
+		}
+		return next(append([]string{"as", as, name}, args...))
+	}
+	runCappedAs = func(ctx context.Context, timeout time.Duration, limit int, as string, name string,
+		args ...string) ([]byte, error) {
+		out, err := runAs(ctx, timeout, as, name, args...)
+		if len(out) > limit {
+			return nil, execx.ErrOutputLimit
+		}
+		return out, err
+	}
+	t.Cleanup(func() {
+		runTool, runJournal, runCapped, runAs, runCappedAs = old, oldJournal, oldCapped, oldAs, oldCappedAs
+	})
 	return &calls
 }
 

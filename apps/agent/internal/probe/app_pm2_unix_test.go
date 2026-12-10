@@ -9,11 +9,14 @@ package probe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // pm2JList has the form of pm2 jlist (checked against pm2 7.1.2), shortened: an app online with a
@@ -63,7 +66,7 @@ func TestPM2AppsCountsTheAppsAsTheUserOfTheUnit(t *testing.T) {
 		t.Errorf("values = %v, want %v", res.Values, want)
 	}
 	noneOf(t, res.Values, "shop", "worker", "cron", "s3cr3t", "web")
-	if want := [][]string{{"runuser", "-u", "web", "--", "pm2", "jlist"}}; !reflect.DeepEqual(*calls, want) {
+	if want := [][]string{{"as", "web", "pm2", "jlist"}}; !reflect.DeepEqual(*calls, want) {
 		t.Errorf("calls = %q, want %q", *calls, want)
 	}
 	if strings.Join(*dialed, " ") != "/home/web/.pm2/rpc.sock" {
@@ -107,8 +110,8 @@ func TestPM2AppsStartsNoDaemonAndRunsNothingAsRoot(t *testing.T) {
 
 func TestPM2AppsWithoutItsToolsIsUnsupported(t *testing.T) {
 	for name, a := range map[string]answer{
-		"no runuser": {err: notInstalled("runuser")},
-		"no pm2":     {err: toolExit(t, 127, "runuser: failed to execute pm2: No such file or directory")},
+		"no pm2":              {err: notInstalled("pm2")},
+		"no user of the unit": {err: fmt.Errorf("user web: %w", execx.ErrUnknownUser)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubPM2(t, true)
