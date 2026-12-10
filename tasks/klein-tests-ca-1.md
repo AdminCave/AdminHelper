@@ -10,8 +10,9 @@ Heavy: none — nur pytest-Testcode unter apps/ca-issuer/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2257, R-2322 — Log ohne URL und Mock ohne geschluckten AssertionError  [ ]
+### T1 — R-2257, R-2322 — Log ohne URL und Mock ohne geschluckten AssertionError  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/test_inventory.py, apps/ca-issuer/tests/test_cli.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @f87e6fce1 2026-12-10T05:41:18+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-04/20
 Änderung: Der Mock zählt Aufrufe statt zu werfen; der DB-Fehler enthält die URL und das Log zeigt nur den Fehlertyp. Gegenprobe: `exc` statt Typ geloggt, Kurzschluss ohne URL entfernt, `_read_register` in `status` ohne Erneuerung: jeweils rot.

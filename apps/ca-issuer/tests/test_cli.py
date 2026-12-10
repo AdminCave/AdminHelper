@@ -946,14 +946,15 @@ def test_status_warns_of_the_root_a_year_ahead(monkeypatch, pki_dir, capsys, rol
 
 
 def test_status_without_a_renewal_does_not_read_the_register(monkeypatch, pki_dir, capsys):
-    def _no_engine(url):
-        raise AssertionError("no register read in phase none")
-
+    # Counted, not raised: status catches Exception, which includes an AssertionError
+    # from inside a mock.
+    calls = []
     monkeypatch.setenv("DATABASE_URL", "postgresql://ca:pw@db.invalid/ah")
-    monkeypatch.setattr(db, "make_engine", _no_engine)
+    monkeypatch.setattr(db, "make_engine", lambda url: calls.append(url))
 
     assert cli.main(["status"]) == 0
     assert "root renewal" not in capsys.readouterr().out
+    assert calls == []
 
 
 def test_status_of_a_staged_renewal(monkeypatch, pki_dir, capsys):
