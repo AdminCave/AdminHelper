@@ -21,12 +21,14 @@ Beweis: R-2015 und R-2017, Audit 2026-12-09 (PKI-03, PKI-05) an main@970875b74; 
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_enroll_renew.py tests/test_gateway_cert.py tests/test_storage.py
 Doku: → T6
 
-### T2 — Issuer ohne uvicorn-Extras  [ ]
-Komponente: ca-issuer · Dateien: apps/ca-issuer/requirements.in, apps/ca-issuer/requirements.txt, tasks/kern-ca-18.md
+### T2 — Issuer ohne uvicorn-Extras  [x]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/requirements.in, apps/ca-issuer/requirements.txt, tasks/kern-ca-18.md, THIRD_PARTY_LICENSES.md
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @4025fd524 2026-12-10T07:53:16+01:00
+Review: approve (.ah-out/review/kern-ca-18/T2.verdict.json)
 Änderung: R-2148: `uvicorn` ohne `[standard]`, Lockfile mit `pip-compile --generate-hashes` neu; `test_entrypoint.py`
 belegt das Verhalten zu Forwarded-Headern weiter.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_entrypoint.py tests/test_enroll_renew.py
-Doku: keine (keine dokumentierte Abhängigkeitsliste)
+Doku: THIRD_PARTY_LICENSES.md (Spalte C ohne die Extras)
 
 ### T3 — Gateway startet nach dem Material und lädt neues nach  [ ]
 Komponente: server · Dateien: apps/gateway/docker-entrypoint.sh, docker-compose.yml, apps/server/tests/test_gateway_container.py, apps/server/tests/test_compose_startup_order.py, tasks/kern-ca-18.md
