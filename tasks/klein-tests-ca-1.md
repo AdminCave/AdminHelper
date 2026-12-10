@@ -46,8 +46,9 @@ Beweis: Testcode-Audit 2026-12-09 TPW-03
 Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: keine (nur Tests)
 
-### T5 — R-2320, R-2399 — Fristen 30 s, Sperre sichtbar, 403 statt 4xx, Port, Tautologie  [ ]
+### T5 — R-2320, R-2399 — Fristen 30 s, Sperre sichtbar, 403 statt 4xx, Port, Tautologie  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/tests/test_db_token_store.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_entrypoint.py, apps/ca-issuer/tests/test_frps_cert.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped @1f9dcceb5 2026-12-10T05:42:35+01:00
 Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TPW-18/24
 Änderung: Wartestellen 30 s; die Sperre wird über `pg_stat_activity` bewiesen statt über `sleep`; der Thread-Test startet über eine Barriere; drei 4xx-Bereiche sind 403; uvicorn-Log im Test; die Tautologie ist ein Bündel-Test. Gegenprobe: `with_for_update` weg, unsicherer `consume`, `--no-proxy-headers` weg, Blatt von fremder Intermediate: rot.

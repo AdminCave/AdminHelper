@@ -161,7 +161,7 @@ def test_a_line_revoked_during_a_renewal_waits_and_covers_the_successor(pg_engin
 
     def sign(_kind):
         signing.set()  # the line is locked by now
-        release.wait(10)
+        release.wait(30)
         return successor, {}
 
     def revoke_line():
@@ -174,13 +174,13 @@ def test_a_line_revoked_during_a_renewal_waits_and_covers_the_successor(pg_engin
 
     with ThreadPoolExecutor(max_workers=2) as ex:
         renewal = ex.submit(store.renew, current, "agent-11", "tunnel", "agent", sign)
-        assert signing.wait(10)
+        assert signing.wait(30)
         revocation = ex.submit(revoke_line)
-        time.sleep(0.5)
-        assert not revocation.done(), "the revocation must wait for the locked line"
+        assert _some_session_waits(pg_engine), "the revocation must wait for the locked line"
+        assert not revocation.done()
         release.set()
-        renewal.result(10)
-        revocation.result(10)
+        renewal.result(30)
+        revocation.result(30)
 
     assert store.line_of(CertRecord.of(successor).fingerprint).revoked_reason == "admin"
     # Once revoked, the line renews nothing more.
@@ -250,7 +250,7 @@ def _revoke(conn, subject_id: str, scope: str) -> None:
     )
 
 
-def _blocked(engine, pid: int, timeout: float = 10.0) -> bool:
+def _blocked(engine, pid: int, timeout: float = 30.0) -> bool:
     # A fresh connection per look: pg_stat_activity keeps its snapshot for a transaction.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -265,7 +265,24 @@ def _blocked(engine, pid: int, timeout: float = 10.0) -> bool:
     return False
 
 
-def _waits_for(engine, blocker_pid: int, timeout: float = 10.0) -> bool:
+def _some_session_waits(engine, timeout: float = 30.0) -> bool:
+    """Whether a session of this database waits for a lock, whoever holds it."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        with engine.connect() as probe:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                    "AND datname = current_database() AND pid <> pg_backend_pid()"
+                )
+            ).scalar()
+        if waiting:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def _waits_for(engine, blocker_pid: int, timeout: float = 30.0) -> bool:
     """Whether some session waits for a lock that ``blocker_pid`` holds."""
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -304,7 +321,7 @@ def test_a_renewal_that_takes_over_waits_for_a_revocation_and_is_refused(pg_engi
         assert not renewing.done()
         tx.commit()
         with pytest.raises(RenewalRefused):
-            renewing.result(10)
+            renewing.result(30)
     finally:
         revocation.close()
         ex.shutdown(wait=True)
@@ -319,7 +336,7 @@ def test_a_revocation_waits_for_a_renewal_that_takes_over_and_covers_its_line(pg
 
     def sign(_kind):
         signing.set()  # the new line exists, not yet committed
-        release.wait(10)
+        release.wait(30)
         return successor, {}
 
     revocation = pg_engine.connect()
@@ -335,13 +352,13 @@ def test_a_revocation_waits_for_a_renewal_that_takes_over_and_covers_its_line(pg
         renewing = ex.submit(
             store.renew, CertRecord.of(current), "agent-22", "tunnel", "agent", sign
         )
-        assert signing.wait(10)
+        assert signing.wait(30)
         revoking = ex.submit(revoke)
         assert _blocked(pg_engine, revocation_pid), "the revocation must wait for the renewal"
         assert not revoking.done()
         release.set()
-        renewing.result(10)
-        revoking.result(10)
+        renewing.result(30)
+        revoking.result(30)
     finally:
         release.set()
         ex.shutdown(wait=True)
@@ -411,7 +428,7 @@ def test_an_enrollment_waits_for_a_revocation_and_enrolls_nothing(pg_engine):
         assert _waits_for(pg_engine, revocation_pid), "the enrollment must wait for the revocation"
         assert not enrolling.done()
         tx.commit()
-        assert enrolling.result(10) is None
+        assert enrolling.result(30) is None
     finally:
         revocation.close()
         ex.shutdown(wait=True)
