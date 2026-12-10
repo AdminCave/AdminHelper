@@ -252,6 +252,26 @@ def test_the_release_moves_the_pins_into_the_bundle_not_into_the_assets(tmp_path
     assert _run_step(step, tmp_path, work, os.environ["PATH"]).returncode != 0
 
 
+_SIGNING_SECRETS = ("MINISIGN_SECRET_KEY", "REPO_GPG_PRIVATE_KEY", "PKG_REPO_SIGNING_KEY")
+
+
+@pytest.mark.parametrize("workflow", sorted(p.name for p in _WORKFLOWS.glob("*.yml")))
+def test_only_jobs_in_the_release_environment_see_a_signing_key(workflow):
+    """The signing keys live in the environment release, whose rules Kevin keeps (R-1984)."""
+    for name, job in _workflow(workflow)["jobs"].items():
+        named = {key for key in _SIGNING_SECRETS if f"secrets.{key}" in yaml.safe_dump(job)}
+        if named:
+            assert job.get("environment") == "release", (workflow, name, sorted(named))
+
+
+def test_the_release_jobs_with_a_signing_key_are_known():
+    jobs = _workflow("release.yml")["jobs"]
+    assert {name for name, job in jobs.items() if job.get("environment") == "release"} == {
+        "pkg-signing-key",
+        "release",
+    }
+
+
 def test_only_a_stable_release_moves_latest():
     docker = _workflow("docker.yml")
     # YAML 1.1 reads the key `on` as true.
