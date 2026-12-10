@@ -10,8 +10,10 @@ Heavy: none — nur Go-Testcode unter apps/agent/internal, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2338 — Fristen positiver Bedingungen im Sammler-Test: Kontext endet an der Bedingung  [ ]
+### T1 — R-2338 — Fristen positiver Bedingungen im Sammler-Test: Kontext endet an der Bedingung  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/services_linux_test.go, apps/agent/internal/monitor/system_linux_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @039c2b8ba 2026-12-10T01:34:44+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TGB-09 · apps/agent/internal/monitor/services_linux_test.go:1362-1376 · Dedup-Key: ref:agent:services_linux_test.go:testaudit-2026-12-09-tgb-09
 Änderung: Der Fallback-Test wartet nicht mehr 300 ms auf zwei Prozess-Starts: der Kontext endet, sobald das Log den zweiten Aufruf zeigt (Obergrenze 30 s). Die Rückkehr-Frist von `endsWithin` ist 30 s, die Fake-Prozesse schlafen länger (120 s), damit ein Produktfehler (Kontext nicht beachtet) an der Frist rot wird. Gegenprobe: Kontextende im Produkt entfernt ⇒ rot; danach unverändert grün.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
