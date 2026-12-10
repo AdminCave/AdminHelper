@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-1 — Testcode-Audit Desktop-UI, Teil 1 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktopui-1 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-desktopui-1 · Review: pro Task
 Spec: docs/features/klein-tests-desktopui-1.md (Roadmap R-2267, R-2269, R-2351, R-2352)
 Heavy: none — nur UI-Testcode unter apps/desktop/ui, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-07 · Dedup-Key: ref:desktop-ui:ipc.invent
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/ipc.inventory.test.ts
 Doku: keine (nur Tests)
 
-### T4 — R-2352 — HTTP-Pfade, Methoden und Enum-Werte gegen die OpenAPI-Snapshots  [ ]
+### T4 — R-2352 — HTTP-Pfade, Methoden und Enum-Werte gegen die OpenAPI-Snapshots  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.contract.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @348734a99 2026-12-10T09:03:06+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-1/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-08 · Dedup-Key: ref:desktop-ui:types.contract.test.ts:testaudit-2026-12-09-tua-08
 Änderung: Der Vertragstest liest `(Methode, Pfad)` der Wrapper aus `lib/api/*.ts` und verlangt jeden in `paths` der Snapshots (`${id}` zu `{id}` normalisiert); Literal-Unions werden mit `enum` des Servers verglichen. Selbsttest wie die vorhandenen Drift-Regeln. Gegenprobe: ein umbenannter Pfad und ein Enum-Wert weniger machen je einen Test rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/api/types.contract.test.ts
