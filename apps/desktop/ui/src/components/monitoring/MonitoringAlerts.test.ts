@@ -8,22 +8,27 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-const h = vi.hoisted(() => ({ modal: vi.fn(), toggleAlert: vi.fn() }));
+const h = vi.hoisted(() => ({
+  modal: vi.fn(),
+  toggleAlert: vi.fn(),
+  // The rules the store starts with; a test that empties the store gets them back in afterEach.
+  rules: [
+    {
+      id: 'r1',
+      name: 'cpu-high',
+      channel: 'webhook',
+      matchSeverity: 'critical',
+      cooldownMinutes: 15,
+      enabled: true,
+    },
+    { id: 'r2', name: 'disk-full', channel: 'email', cooldownMinutes: 60, enabled: false },
+  ],
+}));
 
 vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
   return {
-    monitoringAlerts: writable([
-      {
-        id: 'r1',
-        name: 'cpu-high',
-        channel: 'webhook',
-        matchSeverity: 'critical',
-        cooldownMinutes: 15,
-        enabled: true,
-      },
-      { id: 'r2', name: 'disk-full', channel: 'email', cooldownMinutes: 60, enabled: false },
-    ]),
+    monitoringAlerts: writable(h.rules),
     monitoringServers: writable([]),
     toggleAlert: h.toggleAlert,
   };
@@ -38,6 +43,7 @@ setLanguage('de');
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set(h.rules);
 });
 
 type ModalProps = { open: boolean; editing: { id: string } | null };

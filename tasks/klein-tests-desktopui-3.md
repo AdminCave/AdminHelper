@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-3 — Testcode-Audit Desktop-UI, Teil C — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktopui-3 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-desktopui-3 · Review: am Ende
 Spec: docs/features/klein-tests-desktopui-3.md (Roadmap R-2362, R-2364, R-2419)
 Heavy: none — nur vitest-Testcode unter apps/desktop/ui/src, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TUB-13 · MonHeartbeatBar.test.ts:25-39, 72-77
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonSparkline.test.ts
 Doku: keine (nur Tests)
 
-### T3 — R-2419 — Reihenfolgeunabhängige Tests in Overview und Alerts  [ ]
+### T3 — R-2419 — Reihenfolgeunabhängige Tests in Overview und Alerts  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.firstload.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @f96ede809 2026-12-10T02:11:08+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TUB-18 · MonitoringOverview.test.ts:104-106; MonitoringAlerts.test.ts:76 · Dedup-Key: ref:desktop-ui:monitoringoverview.test.ts:testaudit-2026-12-09-tub-18
 Änderung: Der Skeleton-Test zieht aus `MonitoringOverview.test.ts` in die neue Datei `MonitoringOverview.firstload.test.ts` (eigenes Modul, `hasLoaded` startet frisch, der Hinweis auf die Reihenfolge entfällt; SPDX-Header). `MonitoringAlerts.test.ts` stellt die gemockten Regeln nach dem Leeren in `afterEach` wieder her. Gegenprobe: der Skeleton-Test läuft einzeln und mit `--sequence.shuffle` grün; ein Lauf der Alerts-Datei in umgekehrter Reihenfolge ist grün.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringOverview.test.ts src/components/monitoring/MonitoringOverview.firstload.test.ts src/components/monitoring/MonitoringAlerts.test.ts
