@@ -30,8 +30,12 @@ const defaultInterval = 5 * time.Minute
 var stopWait = 10 * time.Second
 
 // cycle is the work of one tick of runLoop and the Windows service; a seam for
-// the tests.
-var cycle = func(ctx context.Context) { _ = runOnce(ctx) }
+// the tests. It reports every failed phase, transient ones too: that is what the Windows
+// health gate judges (healthyAfterFirstCycle); serve itself only logs and carries on.
+var cycle = func(ctx context.Context) error {
+	failed, _ := runCycle(ctx)
+	return failed
+}
 
 var logger = logging.For("agent")
 
@@ -103,7 +107,7 @@ func runLoop() error {
 		logger.Infof("%v, stopping (waiting at most %s for a running cycle)", context.Cause(ctx), wait)
 	})
 
-	serve(ctx, defaultInterval, cycle)
+	serve(ctx, defaultInterval, func(ctx context.Context) { _ = cycle(ctx) })
 	return nil
 }
 
@@ -148,13 +152,17 @@ func serve(ctx context.Context, interval time.Duration, cycle func(context.Conte
 	}
 }
 
-// runOnce performs one sync+push cycle. It always attempts both (a broken sync must
-// not skip the monitor push) and logs every error, but RETURNS an error only for a
-// permanent failure (rotated/revoked key, deleted server) so a oneshot run exits
-// non-zero and systemd's OnFailure fires. Transient failures (5xx, network) are
-// logged and swallowed — the next run retries (4.80/4.81). The long-running loop
-// discards the return and keeps ticking.
+// runOnce is one run of `run --once`. Its error, and with it the exit code the timer sees, is
+// only a permanent failure: a transient one is logged and the next run tries again.
 func runOnce(parent context.Context) error {
+	_, permanent := runCycle(parent)
+	return permanent
+}
+
+// runCycle runs renewal, sync and push. failed joins the errors of sync and push, permanent is
+// the first of them that no retry can fix (httpclient.ErrPermanent). It always attempts both
+// phases (a broken sync must not skip the monitor push) and logs every error (4.80/4.81).
+func runCycle(parent context.Context) (failed, permanent error) {
 	ctx, cancel := context.WithTimeout(parent, runBudget)
 	defer cancel()
 
@@ -166,24 +174,24 @@ func runOnce(parent context.Context) error {
 	logPhaseBudget(renewCtx, ctx, "renewal", renewBudget)
 	endRenew()
 
-	var permanent error
 	syncCtx, endSync := context.WithTimeout(ctx, syncBudget)
-	err := syncPhase(syncCtx)
+	syncErr := syncPhase(syncCtx)
 	logPhaseBudget(syncCtx, ctx, "FRP sync", syncBudget)
 	endSync()
-	if err != nil {
-		logger.Errorf("FRPC-Sync Fehler: %v", err)
-		if errors.Is(err, httpclient.ErrPermanent) {
-			permanent = err
+	if syncErr != nil {
+		logger.Errorf("FRPC-Sync Fehler: %v", syncErr)
+		if errors.Is(syncErr, httpclient.ErrPermanent) {
+			permanent = syncErr
 		}
 	}
-	if err := pushPhase(ctx); err != nil {
-		logger.Errorf("Monitor-Push Fehler: %v", err)
-		if permanent == nil && errors.Is(err, httpclient.ErrPermanent) {
-			permanent = err
+	pushErr := pushPhase(ctx)
+	if pushErr != nil {
+		logger.Errorf("Monitor-Push Fehler: %v", pushErr)
+		if permanent == nil && errors.Is(pushErr, httpclient.ErrPermanent) {
+			permanent = pushErr
 		}
 	}
-	return permanent
+	return errors.Join(syncErr, pushErr), permanent
 }
 
 // logPhaseBudget names a phase that ran into its own budget; an end of the run itself

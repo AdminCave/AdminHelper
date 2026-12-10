@@ -7,9 +7,14 @@
 package service
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // agentBinary is where Install puts the agent: root-owned and without spaces, as on Linux.
@@ -19,6 +24,16 @@ const agentBinary = "/usr/local/bin/adminhelper-agent"
 // rereads a new or changed file without a restart; it skips names that start with a dot. A var
 // only so tests can point it elsewhere.
 var cronFile = "/usr/local/etc/cron.d/adminhelper"
+
+// The tunnel's rc.d service (apps/agent/freebsd/adminhelper_frpc, installed by the pkg) and the
+// service(8) call that Uninstall switches it off with. Vars only so tests can point them elsewhere.
+const frpcRcName = "adminhelper_frpc"
+
+var (
+	frpcRcScript   = "/usr/local/etc/rc.d/" + frpcRcName
+	serviceCommand = "/usr/sbin/service"
+	serviceTimeout = 30 * time.Second
+)
 
 // EnableTimer writes the cron file that runs the agent every five minutes; FreeBSD's
 // counterpart of enabling the systemd timer. Only the setup calls it (provision, monitor init,
@@ -54,11 +69,7 @@ func Install() error {
 		return fmt.Errorf("find own path: %w", err)
 	}
 	if exePath != agentBinary {
-		data, err := os.ReadFile(exePath)
-		if err != nil {
-			return fmt.Errorf("read the binary: %w", err)
-		}
-		if err := os.WriteFile(agentBinary, data, 0o755); err != nil {
+		if err := installBinary(exePath, agentBinary); err != nil {
 			return fmt.Errorf("copy the binary to %s: %w", agentBinary, err)
 		}
 	}
@@ -69,10 +80,27 @@ func Install() error {
 	return nil
 }
 
-// Uninstall removes the cron file; cron drops the job within a minute. A missing file is fine.
+// Uninstall removes the cron file, so cron drops the job within a minute, and stops and
+// disables the tunnel, which would otherwise keep the host reachable through a deregistered
+// agent (R-2023). A missing cron file or rc.d script is fine; every other failed step is an
+// error, so no success line covers it.
 func Uninstall() error {
+	var errs []error
 	if err := os.Remove(cronFile); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove %s: %w", cronFile, err)
+		errs = append(errs, fmt.Errorf("remove %s: %w", cronFile, err))
+	}
+	if _, err := os.Stat(frpcRcScript); err == nil {
+		// faststop exits 0 when frpc does not run; a plain stop would fail then.
+		for _, verb := range []string{"faststop", "disable"} {
+			if _, err := execx.Run(context.Background(), serviceTimeout, serviceCommand, frpcRcName, verb); err != nil {
+				errs = append(errs, fmt.Errorf("service %s %s: %w", frpcRcName, verb, err))
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		errs = append(errs, err)
+	}
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("service uninstall: %w", err)
 	}
 	fmt.Println("Service uninstalled.")
 	return nil

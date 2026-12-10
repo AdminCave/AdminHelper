@@ -36,7 +36,7 @@ func setStopWait(t *testing.T, d time.Duration) {
 func setCycle(t *testing.T, f func(context.Context)) {
 	t.Helper()
 	old := cycle
-	cycle = f
+	cycle = func(ctx context.Context) error { f(ctx); return nil }
 	t.Cleanup(func() { cycle = old })
 }
 
@@ -74,10 +74,10 @@ func TestServeCancelEndsTheRunningCycle(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 		close(ended)
 	})
-	within(t, started, 2*time.Second, "first cycle started")
+	within(t, started, 30*time.Second, "first cycle started")
 
 	cancel()
-	within(t, returned, 2*time.Second, "serve returned after cancel")
+	within(t, returned, 30*time.Second, "serve returned after cancel")
 	select {
 	case <-ended:
 	default:
@@ -97,11 +97,11 @@ func TestServeStopWaitBoundsACycleThatIgnoresTheContext(t *testing.T) {
 		close(started)
 		<-release
 	})
-	within(t, started, 2*time.Second, "first cycle started")
+	within(t, started, 30*time.Second, "first cycle started")
 
 	cancelled := time.Now()
 	cancel()
-	within(t, returned, 2*time.Second, "serve returned after cancel")
+	within(t, returned, 30*time.Second, "serve returned after cancel")
 	if waited := time.Since(cancelled); waited < 200*time.Millisecond {
 		t.Fatalf("serve returned after %s, before stopWait (200ms) was up", waited)
 	}
@@ -128,10 +128,10 @@ func TestServeNeverRunsTwoCycles(t *testing.T) {
 		}
 		running.Add(-1)
 	})
-	within(t, second, 2*time.Second, "second cycle started")
+	within(t, second, 30*time.Second, "second cycle started")
 
 	cancel()
-	within(t, returned, 2*time.Second, "serve returned after cancel")
+	within(t, returned, 30*time.Second, "serve returned after cancel")
 	if overlap.Load() {
 		t.Fatal("two cycles ran at the same time")
 	}

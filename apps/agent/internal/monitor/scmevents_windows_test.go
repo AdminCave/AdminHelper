@@ -57,7 +57,8 @@ func TestScmEventsNameServicesByDisplayName(t *testing.T) {
 		t.Fatalf("wevtutil: %v", err)
 	}
 	events, byDisplay := 0, 0
-	d := xml.NewDecoder(bytes.NewReader(out))
+	// As parseScmCrashes reads it: a display name outside ASCII arrives in an undocumented encoding.
+	d := xml.NewDecoder(bytes.NewReader(bytes.ToValidUTF8(out, []byte("\uFFFD"))))
 	for {
 		var ev scmEvent
 		if err := d.Decode(&ev); err == io.EOF {

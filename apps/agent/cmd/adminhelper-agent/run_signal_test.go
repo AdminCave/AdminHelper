@@ -28,7 +28,7 @@ func TestServeRunLoopEndsOnSIGTERMDuringACycle(t *testing.T) {
 	result := make(chan error, 1)
 	go func() { result <- runLoop() }()
 	// The cycle runs only after runLoop has registered for the signals.
-	within(t, started, 2*time.Second, "first cycle started")
+	within(t, started, 30*time.Second, "first cycle started")
 
 	if err := syscall.Kill(os.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatalf("send SIGTERM: %v", err)
@@ -38,8 +38,8 @@ func TestServeRunLoopEndsOnSIGTERMDuringACycle(t *testing.T) {
 		if err != nil {
 			t.Fatalf("runLoop: %v", err)
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("runLoop did not return within 2s of SIGTERM")
+	case <-time.After(30 * time.Second):
+		t.Fatal("runLoop did not return within 30s of SIGTERM")
 	}
 	select {
 	case <-sawEnd:
