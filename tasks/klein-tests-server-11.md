@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-11 — Testcode-Audit Server, Teil A — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-11 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-server-11 · Review: am Ende
 Spec: docs/features/klein-tests-server-11.md (Roadmap R-2241, R-2242, R-2243, R-2245, R-2279, R-2280, R-2281)
 Heavy: none — nur pytest-Testcode unter apps/server/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-10/11/12 · Dedup-Key: ref:server:test_boo
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_bootstrap.py tests/test_mtls_scope.py tests/test_auth.py
 Doku: keine (nur Tests)
 
-### T4 — R-2242 — Abschlussprüfung: Pins statt Doppelmatrix, Fristen 30 s  [ ]
+### T4 — R-2242 — Abschlussprüfung: Pins statt Doppelmatrix, Fristen 30 s  [x]
 Komponente: server · Dateien: apps/server/tests/test_admin_routes_reject_non_admins.py, apps/server/tests/test_users_last_admin.py, apps/server/tests/test_admin_routes_role.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @22a41b4cc 2026-12-10T04:45:48+01:00
+Review: am Ende (Branch-Review)
 Beweis: Abschlussprüfung 2026-12-10 (wichtig 1–3) · Dedup-Key: bug:server:test_users_last_admin.py:testaudit-2026-12-09-tsa-02
 Änderung: Die in T1 angelegte `test_admin_routes_role.py` verdoppelte die bestehende Matrix und fällt weg; ihre Pins (alle neun Routen von `/api/users` und `/api/api-keys`) stehen in `_MUST_BE_ADMIN`. Die Wartestellen der Wettlauf-Probe haben 30 s Frist.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_admin_routes_reject_non_admins.py tests/test_users_last_admin.py

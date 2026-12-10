@@ -145,10 +145,12 @@ def test_a_demotion_waits_for_a_concurrent_change_of_the_other_admin(
             headers=headers,
             json={"is_admin": False},
         )
-        assert _a_session_waits_for(pg_engine, other_pid), "the demotion must wait for the row"
+        assert _a_session_waits_for(pg_engine, other_pid, timeout=30), (
+            "the demotion must wait for the row"
+        )
         rival.is_admin = False
         other.commit()
-        res = putting.result(10)
+        res = putting.result(30)
         assert res.status_code == 400, res.text
     finally:
         other.close()
