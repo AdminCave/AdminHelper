@@ -20,8 +20,10 @@ tar-Aufruf, Tag außerhalb des Musters bricht ab, Branch-Ref per `--ref` bleibt)
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T5
 
-### T2 — Diagnose maskiert alle Schlüssel aus .env.example  [ ]
+### T2 — Diagnose maskiert alle Schlüssel aus .env.example  [x]
 Komponente: scripts · Dateien: scripts/diagnostics.sh, scripts/tests/diagnostics_test.sh, tasks/ops-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @0a7fe864e 2026-12-10T05:23:21+01:00
+Review: approve (.ah-out/review/ops-21/T2.verdict.json)
 Änderung: R-1981: fehlenden Schlüssel in `SECRET_KEYS` aufnehmen; Test, dass sein Wert im Bundle maskiert ist.
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (Verhalten wie dokumentiert: Geheimnisse sind maskiert)
