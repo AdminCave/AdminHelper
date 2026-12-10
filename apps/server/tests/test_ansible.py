@@ -9,6 +9,7 @@ delete roundtrip (content is persisted on disk under DATA_DIR/ansible/playbooks)
 
 import pytest
 
+from app.modules.ansible import router as ansible_router
 from app.modules.ansible.schemas import PlaybookCreate
 
 VALID = {"name": "Site", "filename": "site.yml", "content": "- hosts: all\n  tasks: []\n"}
@@ -132,3 +133,39 @@ class TestPlaybookCrud:
             test_client.get(f"/api/ansible/playbooks/{pid}", headers=h).json()["name"]
             == (VALID["name"])
         )
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"content": "- hosts: other\n"},
+        {"filename": "renamed.yml"},
+        {"filename": "renamed.yml", "content": "- hosts: other\n"},
+    ],
+    ids=["content", "rename", "rename-and-content"],
+)
+def test_a_failed_update_commit_leaves_the_file_as_it_was(
+    test_client, db_session, admin_user, monkeypatch, change
+):
+    # The file follows the row: a commit that fails must not leave new content or a new name
+    # on disk while the row still points at the old ones (R-1987).
+    h = _login(test_client, "admin", "adminpass")
+    created = test_client.post("/api/ansible/playbooks", json=VALID, headers=h)
+    assert created.status_code == 201, created.text
+    pid = created.json()["id"]
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("commit failed")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(db_session, "commit", broken)
+        with pytest.raises(RuntimeError):
+            test_client.put(f"/api/ansible/playbooks/{pid}", json=change, headers=h)
+    db_session.rollback()
+
+    old = ansible_router._playbook_path(pid, VALID["filename"])
+    assert old.read_text(encoding="utf-8") == VALID["content"]
+    assert not ansible_router._playbook_path(pid, "renamed.yml").exists()
+    reread = test_client.get(f"/api/ansible/playbooks/{pid}/content", headers=h)
+    assert reread.status_code == 200, reread.text
+    assert reread.json()["content"] == VALID["content"]

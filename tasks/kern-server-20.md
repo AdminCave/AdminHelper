@@ -14,8 +14,10 @@ Beweis: Audit 2026-12-09 SRV-02, main@970875b74 ansible/router.py:157 (null in N
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
 Doku: → T9
 
-### T2 — Playbook-Update nimmt die Datei bei Commit-Fehler zurück (R-1987)  [ ]
+### T2 — Playbook-Update nimmt die Datei bei Commit-Fehler zurück (R-1987)  [x]
 Komponente: server · Dateien: apps/server/app/modules/ansible/router.py, apps/server/tests/test_ansible.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @fb2d0a2c2 2026-12-10T16:03:40+01:00
+Review: approve (.ah-out/review/kern-server-20/T2.verdict.json)
 Änderung: `update_playbook` fährt erst `db.flush()`, dann die Dateioperation (schreiben, alte Datei löschen, umbenennen), dann den Commit; scheitert der Commit, stellt es Inhalt und Namen wieder her (wie die Anlage-Route aufräumt). Test: Commit per Monkeypatch scheitern lassen, Dateiname und Inhalt bleiben unverändert, für Inhaltsänderung und Umbenennung.
 Beweis: Audit 2026-12-09 SRV-03, main@970875b74 ansible/router.py:175 (Datei vor dem Commit geändert)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py
