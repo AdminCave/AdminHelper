@@ -17,6 +17,7 @@ from app.core.request_context import actor_from_request
 from app.modules.audit import service as audit
 from app.modules.connections.models import Connection, own_text, shown_name
 from app.modules.frp._helpers import create_auto_connection, follow_tunnel, next_visitor_port
+from app.modules.frp.config_generator import https_hostname_set
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.policy import domain_conflicts, sync_policy
 from app.modules.frp.schemas import (
@@ -124,6 +125,25 @@ def _reject_bad_local_port(value: int | None) -> None:
     )
 
 
+def _reject_hostless_https(
+    tunnel_type: str, custom_domains: str | None, extra_config: dict | str | None
+) -> None:
+    """An https tunnel ends with a hostname (custom domain or subdomain): frpc refuses the
+    whole config of a host for one without (https_hostname_set)."""
+    if tunnel_type != "https" or https_hostname_set(custom_domains, extra_config):
+        return
+    raise RequestValidationError(
+        [
+            {
+                "type": "value_error",
+                "loc": ("body", "custom_domains"),
+                "msg": "an https tunnel needs a custom domain or a subdomain in extra_config",
+                "input": custom_domains,
+            }
+        ]
+    )
+
+
 def _reject_unknown_connection(db: Session, connection_id: str | None) -> None:
     """A connection_id no row matches reached the INSERT and failed on its foreign key.
     RequestValidationError, not HTTPException, so the 422 keeps the shape the OpenAPI
@@ -188,6 +208,7 @@ def create_tunnel(
     _admin=Depends(get_current_admin),
 ):
     _reject_bad_local_port(data.local_port)
+    _reject_hostless_https(data.tunnel_type, data.custom_domains, data.extra_config)
     server = db.query(Server).filter(Server.id == data.server_id).first()
     if not server:
         raise HTTPException(status_code=404, detail="Server nicht gefunden")
@@ -289,6 +310,14 @@ def update_tunnel(
     if not tunnel:
         raise HTTPException(status_code=404, detail="Tunnel nicht gefunden")
 
+    if sent & {"tunnel_type", "custom_domains", "extra_config"}:
+        # Only a change of these is held to the rule: an old hostless row keeps its other
+        # edits (the generator leaves it out until it gets a hostname).
+        _reject_hostless_https(
+            data.tunnel_type if "tunnel_type" in sent else tunnel.tunnel_type,
+            data.custom_domains if "custom_domains" in sent else tunnel.custom_domains,
+            data.extra_config if "extra_config" in sent else tunnel.extra_config,
+        )
     if "connection_id" in sent:
         _reject_unknown_connection(db, data.connection_id)
     # Responses never carry the secret, so an editor sends the field back

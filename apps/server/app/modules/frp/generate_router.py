@@ -22,6 +22,7 @@ from app.modules.frp.config_generator import (
     generate_frps_toml,
     generate_visitor_toml,
     name_refused,
+    without_hostless_https,
     without_refused_extra_config,
     without_refused_fields,
     without_secretless_stcp,
@@ -214,11 +215,13 @@ def gen_bulk_zip(
 
         # Together with the line above this is active_tunnels, split so the visitor TOMLs
         # keep what they don't need: a new filter there belongs here as well.
-        # A tunnel without a usable local_port or with a stored extra_config the API would
-        # refuse is left out of the frpc.toml files only, once as well; the visitor TOMLs
+        # A tunnel without a usable local_port, an https tunnel without a hostname, or one
+        # with a stored extra_config the API would refuse is left out of the frpc.toml files only, once as well; the visitor TOMLs
         # below need neither and keep it, like the visitor routes.
         by_server = {}
-        for t in without_refused_extra_config(without_unreachable_local(all_tunnels)):
+        for t in without_hostless_https(
+            without_refused_extra_config(without_unreachable_local(all_tunnels))
+        ):
             by_server.setdefault(t.server_id, []).append(t)
 
         servers = db.query(Server).filter(Server.id.in_(by_server.keys())).all()

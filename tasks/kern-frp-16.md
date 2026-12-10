@@ -5,8 +5,10 @@ Heavy: linux-full — Server-API (FRP, Provisioning) und das frps-Image aus dock
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — HTTPS-Tunnel nur mit Hostname, Generator lässt Altzeilen aus (R-1954)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_generator.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frp_toml_roundtrip.py
+### T1 — HTTPS-Tunnel nur mit Hostname, Generator lässt Altzeilen aus (R-1954)  [x]
+Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_generator.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frp_toml_roundtrip.py, apps/server/app/modules/frp/generate_router.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @96ff0cdf3 2026-12-10T18:13:18+01:00
+Review: approve (.ah-out/review/kern-frp-16/T1.verdict.json)
 Änderung: Für den Endzustand eines Tunnels mit `tunnel_type = "https"` (create und update, auch beim Typwechsel und beim Leeren von `custom_domains`) muss mindestens ein nicht leerer Hostname in `custom_domains` stehen oder `extra_config.subdomain` gesetzt sein, sonst 422. Neuer Filter `without_hostless_https` in `active_tunnels`, nach dem Muster der übrigen `without_*` (einmal gewarnt). Damit wirkt er auch auf Policy und Bulk-ZIP. Das Verhalten von frpc wird vorher an der frp-Quelle nachgelesen und unter `## Entscheidungen` festgehalten.
 Beweis: Audit 2026-12-09 FRP-03, main@970875b74 apps/server/app/modules/frp/config_generator.py:496 (Proxy ohne customDomains geschrieben)
 Dedup-Key: bug:server:tunnel_router.py:audit-2026-12-09-frp-03
@@ -100,3 +102,5 @@ Task-Review: am Ende
 Abhängt von: T11
 
 ## Entscheidungen
+- T1: frp-Quelle `pkg/config/v1/validation/proxy.go` (`validateDomainConfigForClient`): frpc lehnt einen http(s)-Proxy ab, wenn `subDomain` leer und `customDomains` leer ist. Die API verlangt darüber hinaus einen nicht leeren Eintrag (leere Einträge nach dem Komma-Split zählen nicht), `subdomain` in `extra_config` zählt in jeder Schreibweise (frp mappt Felder ohne Rücksicht auf Groß-/Kleinschreibung).
+- T1: Beim Update wird die Regel nur geprüft, wenn `tunnel_type`, `custom_domains` oder `extra_config` gesendet werden. Eine alte Zeile ohne Hostnamen bleibt für andere Änderungen editierbar; der Generator lässt sie aus, bis sie einen Hostnamen bekommt.

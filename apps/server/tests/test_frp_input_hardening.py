@@ -1341,3 +1341,135 @@ def test_bulk_zip_leaves_out_a_stored_user_name_refused_as_a_path(
     assert r.status_code == 200, r.text
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
     assert [n for n in names if n.startswith("visitors/")] == ["visitors/viewer.toml"], names
+
+
+# R-1954: frpc refuses an http(s) proxy without customDomains and subdomain
+# (validateDomainConfigForClient), and with it the whole config of the host. The API holds
+# the end state of an https tunnel to a hostname; rows from before are left out.
+def _https_body(**over):
+    body = {
+        "server_id": "srv-a",
+        "frp_config_id": "cfg-1",
+        "tunnel_type": "https",
+        "protocol": "web",
+        "local_port": 443,
+    }
+    body.update(over)
+    return body
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{}, {"custom_domains": ""}, {"custom_domains": " , "}, {"extra_config": {"subdomain": " "}}],
+    ids=["nothing", "empty", "blank-entries", "blank-subdomain"],
+)
+def test_https_create_without_a_hostname_is_422(test_client, db_session, admin_user, over):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    r = test_client.post("/api/frp/tunnels", json=_https_body(**over), headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "custom_domains"], r.text
+    assert _stored_local_ports(db_session) == {"t-a": 22}
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"custom_domains": "app.example.net"},
+        {"custom_domains": " , app.example.net"},
+        {"extra_config": {"subdomain": "app"}},
+        {"extra_config": {"subDomain": "app"}},
+    ],
+    ids=["domain", "domain-after-blank", "subdomain", "subdomain-any-case"],
+)
+def test_https_create_with_a_hostname_is_stored(test_client, db_session, admin_user, over):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    r = test_client.post("/api/frp/tunnels", json=_https_body(**over), headers=h)
+    assert r.status_code == 201, r.text
+
+
+def test_https_update_holds_the_end_state_to_a_hostname(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    # stcp -> https without a hostname: refused, the row stays stcp.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"tunnel_type": "https"}, headers=h)
+    assert r.status_code == 422, r.text
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").tunnel_type == "stcp"
+
+    r = test_client.put(
+        "/api/frp/tunnels/t-a",
+        json={"tunnel_type": "https", "custom_domains": "app.example.net"},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    # Emptying the only hostname is refused; a subdomain in its place is taken.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"custom_domains": ""}, headers=h)
+    assert r.status_code == 422, r.text
+    r = test_client.put(
+        "/api/frp/tunnels/t-a",
+        json={"custom_domains": "", "extra_config": {"subdomain": "app"}},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    # Taking the subdomain away again leaves no hostname.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"extra_config": None}, headers=h)
+    assert r.status_code == 422, r.text
+    db_session.expire_all()
+    stored = db_session.get(FrpTunnel, "t-a")
+    assert (stored.custom_domains, json.loads(stored.extra_config)) == ("", {"subdomain": "app"})
+
+
+def test_an_old_hostless_https_row_keeps_its_other_edits(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    tunnel = db_session.get(FrpTunnel, "t-a")
+    tunnel.tunnel_type, tunnel.secret_key, tunnel.visitor_port = "https", None, None
+    db_session.commit()
+    h = _login(test_client)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"local_port": 8443}, headers=h)
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").local_port == 8443
+
+
+def _store_hostless_https(db):
+    _seed_stcp_tunnel(db)
+    tunnel = db.get(FrpTunnel, "t-a")
+    tunnel.tunnel_type, tunnel.secret_key, tunnel.visitor_port = "https", None, None
+    tunnel.protocol, tunnel.custom_domains, tunnel.extra_config = "web", None, None
+    db.commit()
+
+
+def test_frpc_toml_route_answers_404_for_a_host_whose_only_tunnel_is_hostless_https(
+    test_client, db_session, admin_user
+):
+    _store_hostless_https(db_session)
+    r = test_client.get("/api/frp/generate/frpc-toml/srv-a", headers=_login(test_client))
+    assert r.status_code == 404, r.text
+
+
+def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_is_hostless_https(
+    test_client, db_session, admin_user, caplog
+):
+    _store_hostless_https(db_session)
+    h = _login(test_client)
+    with caplog.at_level(logging.WARNING, logger=_GENERATOR_LOGGER):
+        r = test_client.get("/api/frp/generate/bulk-zip", headers=h)
+    assert r.status_code == 200, r.text
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    assert "clients/serverA/frpc.toml" not in zf.namelist(), zf.namelist()
+    assert len([m for m in _generator_warnings(caplog) if "t-a" in m]) == 1, caplog.text
+
+
+def test_generator_leaves_out_an_old_hostless_https_row(caplog):
+    https = {"tunnel_type": "https", "protocol": "web", "secret_key": None, "visitor_port": None}
+    hostless = _stored_tunnel(id="t-bare", custom_domains=None, **https)
+    named = _stored_tunnel(id="t-named", custom_domains="a.example.net", **https)
+    sub = _stored_tunnel(id="t-sub", extra_config='{"subdomain": "app"}', **https)
+    with caplog.at_level(logging.WARNING):
+        kept = active_tunnels([hostless, named, sub])
+    assert [t.id for t in kept] == ["t-named", "t-sub"]
+    assert "t-bare" in caplog.text
+    text = generate_frpc_toml(_legacy_row(), [hostless, named, sub], "srv1", key_generation=0)
+    assert [p["name"] for p in tomllib.loads(text)["proxies"]] == ["t-named", "t-sub"]
