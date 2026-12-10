@@ -1,5 +1,5 @@
 # Agent: Identität, Paket-Upgrade, Dienst, Health-Gate — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-36 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-36 · Review: pro Task
 Spec: docs/features/kern-agent-36.md (Roadmap R-1960, R-2149, R-2021, R-2023, R-2155, R-2022, R-2026, R-2027, R-2151)
 Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dienst); Sammellauf mit upgrade_path; Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -95,8 +95,10 @@ Review: approve (.ah-out/review/kern-agent-36/T10.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: keine (stellt das in T9 dokumentierte Verhalten her)
 
-### T11 — SCM-Ereignisse: Bytes ohne UTF-8 beenden das Lesen nicht (Merge Queue #798)  [ ]
+### T11 — SCM-Ereignisse: Bytes ohne UTF-8 beenden das Lesen nicht (Merge Queue #798)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/scmevents_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @489a2b051 2026-12-10T18:46:02+01:00
+Review: approve (.ah-out/review/kern-agent-36/T11.verdict.json)
 Beweis: merge_group-Lauf 48605001804, Job „Go Agent (test, Windows)“: scmevents_windows_test.go:66 „event 15: XML syntax error on line 1: invalid UTF-8“. Der neue TestSelfUpdateChainEndToEnd startet den echten Dienst, dessen Anzeigename einen Gedankenstrich trägt; sein Ereignis 7036 steht danach im System-Log. Auf main 15 von 15 grün.
 Änderung: `parseScmCrashes` ersetzt Bytes ohne UTF-8 vor dem Dekodieren durch U+FFFD wie `parseWinLogEvents`; bisher endete das Lesen am ersten solchen Byte und spätere Absturz-Ereignisse gingen verloren. Der Host-Test liest die Ausgabe ebenso. Test: ein Absturz nach einem Ereignis mit ungültigem Byte wird gefunden.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/

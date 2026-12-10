@@ -53,6 +53,13 @@ func TestParseScmCrashes(t *testing.T) {
 	if got := parseScmCrashes([]byte(out)); !reflect.DeepEqual(got, want) {
 		t.Errorf("parseScmCrashes = %v\nwant %v", got, want)
 	}
+	// A byte that is no UTF-8 in an earlier event does not end the read (merge queue #798: a display
+	// name with a dash in the console code page).
+	dashed := scmEventXML("7036", "2026-11-12T12:00:00Z", "AdminHelper Agent \x97 Sync") +
+		scmEventXML("7034", "2026-11-12T11:00:00Z", "Print Spooler")
+	if got := parseScmCrashes([]byte(dashed)); !reflect.DeepEqual(got, map[string]time.Time{"print spooler": at("2026-11-12T11:00:00Z")}) {
+		t.Errorf("parseScmCrashes past a byte that is no UTF-8 = %v, want the print spooler crash", got)
+	}
 	for _, empty := range []string{"", "\r\n", "not xml"} {
 		if got := parseScmCrashes([]byte(empty)); len(got) != 0 {
 			t.Errorf("parseScmCrashes(%q) = %v, want none", empty, got)
