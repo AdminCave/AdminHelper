@@ -607,14 +607,17 @@ def _passphrase(secret: _Secret, confirm: bool = False) -> bytes:
 def _ask_passphrase(prompt: str = "Root CA passphrase: ", confirm: bool = False) -> bytes:
     if sys.stdin.isatty():
         try:
-            passphrase = getpass.getpass(prompt).encode()
-            again = getpass.getpass("Repeat it: ").encode() if confirm and passphrase else None
+            passphrase = getpass.getpass(prompt).strip().encode()
+            again = (
+                getpass.getpass("Repeat it: ").strip().encode() if confirm and passphrase else None
+            )
         except EOFError:
             return b""
         if again is not None and again != passphrase:
             raise _Refused("the two passphrases entered differ")
         return passphrase
-    return sys.stdin.readline().rstrip("\r\n").encode()
+    # Trimmed like config._secret trims a passphrase file.
+    return sys.stdin.readline().strip().encode()
 
 
 def _name_and_end(cert: x509.Certificate) -> str:

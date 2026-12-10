@@ -193,6 +193,10 @@ def ensure_hierarchy(pki_dir: Path, root_passphrase: bytes | None) -> dict[str, 
             raise RuntimeError(
                 "CA_ROOT_PASSPHRASE muss gesetzt sein, um die PKI erstmalig zu erzeugen."
             )
+        try:
+            pki.check_new_root_passphrase(root_passphrase)
+        except ValueError as exc:
+            raise RuntimeError(f"CA_ROOT_PASSPHRASE: {exc}") from exc
         logger.warning("Keine PKI gefunden — erzeuge Root + Intermediates (einmalig).")
         root_cert, root_key = pki.build_root_ca()
         root_crt.write_bytes(pki.cert_to_pem(root_cert))

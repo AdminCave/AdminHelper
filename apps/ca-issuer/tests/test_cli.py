@@ -28,7 +28,7 @@ from sqlalchemy.pool import StaticPool
 from app import cli, db, inventory, pki, root_rollover, rotation, storage
 from tests import renewal
 
-PW = b"pw"
+PW = b"root-passphrase-of-the-tests"
 NEXT_PW = renewal.NEXT_PW
 
 
@@ -242,7 +242,7 @@ def test_rotate_with_the_secret_file(monkeypatch, pki_dir, tmp_path, capsys):
 
 def test_rotate_compromised_keeps_nothing_of_that_scope(monkeypatch, pki_dir, capsys):
     before = storage.ensure_hierarchy(pki_dir, None)
-    _stdin(monkeypatch, "pw\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\n")
 
     rc = cli.main(["rotate-intermediates", "--compromised", "tunnel"])
 
@@ -257,7 +257,7 @@ def test_rotate_compromised_keeps_nothing_of_that_scope(monkeypatch, pki_dir, ca
 
 def test_rotate_refuses_an_unknown_compromised_scope(monkeypatch, pki_dir, capsys):
     before = _snapshot(pki_dir)
-    _stdin(monkeypatch, "pw\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\n")
 
     with pytest.raises(SystemExit) as exc:
         cli.main(["rotate-intermediates", "--compromised", "acces"])
@@ -269,7 +269,7 @@ def test_rotate_refuses_an_unknown_compromised_scope(monkeypatch, pki_dir, capsy
 
 def test_rotate_reads_the_passphrase_from_stdin(monkeypatch, pki_dir):
     before = storage.ensure_hierarchy(pki_dir, None)
-    _stdin(monkeypatch, "pw\nnext line\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\nnext line\n")
 
     assert cli.main(["rotate-intermediates"]) == 0
 
@@ -285,7 +285,9 @@ def test_rotate_asks_on_a_terminal(monkeypatch, pki_dir):
 
     prompts = []
     monkeypatch.setattr(sys, "stdin", Terminal("not read\n"))
-    monkeypatch.setattr(getpass, "getpass", lambda prompt: prompts.append(prompt) or "pw")
+    monkeypatch.setattr(
+        getpass, "getpass", lambda prompt: prompts.append(prompt) or "root-passphrase-of-the-tests"
+    )
 
     assert cli.main(["rotate-intermediates"]) == 0
     assert len(prompts) == 1
@@ -306,7 +308,7 @@ def test_rotate_with_an_unreadable_secret_file_changes_nothing(
 ):
     before = _snapshot(pki_dir)
     monkeypatch.setenv("CA_ROOT_PASSPHRASE_FILE", str(tmp_path))  # a directory
-    _stdin(monkeypatch, "pw\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\n")
 
     assert cli.main(["rotate-intermediates"]) == 1
 
@@ -505,7 +507,9 @@ def test_rotate_root_stage_with_the_secret_file(monkeypatch, pki_dir, tmp_path, 
 
 
 def test_rotate_root_stage_asks_twice_on_a_terminal(monkeypatch, pki_dir):
-    prompts = _terminal(monkeypatch, "next-pw", "next-pw")
+    prompts = _terminal(
+        monkeypatch, "next-root-passphrase-of-tests", "next-root-passphrase-of-tests"
+    )
 
     assert cli.main(["rotate-root", "stage"]) == 0
 
@@ -515,7 +519,7 @@ def test_rotate_root_stage_asks_twice_on_a_terminal(monkeypatch, pki_dir):
 
 def test_rotate_root_stage_with_two_different_entries_changes_nothing(monkeypatch, pki_dir, capsys):
     before = _snapshot(pki_dir)
-    _terminal(monkeypatch, "next-pw", "next-pv")
+    _terminal(monkeypatch, "next-root-passphrase-of-tests", "next-root-passphrase-of-testz")
 
     assert cli.main(["rotate-root", "stage"]) == 1
 
@@ -524,16 +528,39 @@ def test_rotate_root_stage_with_two_different_entries_changes_nothing(monkeypatc
 
 
 def test_rotate_root_stage_reads_the_first_line_of_stdin(monkeypatch, pki_dir):
-    _stdin(monkeypatch, "next-pw\nnot read\n")
+    _stdin(monkeypatch, "next-root-passphrase-of-tests\nnot read\n")
 
     assert cli.main(["rotate-root", "stage"]) == 0
 
     assert _decrypts(pki_dir / root_rollover.NEXT_KEY, NEXT_PW)
 
 
+def test_rotate_root_stage_trims_the_passphrase_read_from_stdin(monkeypatch, pki_dir):
+    # R-2019: trimmed like a passphrase file (config._secret), on stdin and on a terminal.
+    _stdin(monkeypatch, "  next-root-passphrase-of-tests \t\n")
+    assert cli.main(["rotate-root", "stage"]) == 0
+    assert _decrypts(pki_dir / root_rollover.NEXT_KEY, NEXT_PW)
+
+
+def test_rotate_root_stage_trims_the_passphrase_entered_on_a_terminal(monkeypatch, pki_dir):
+    _terminal(monkeypatch, " next-root-passphrase-of-tests", "next-root-passphrase-of-tests ")
+    assert cli.main(["rotate-root", "stage"]) == 0
+    assert _decrypts(pki_dir / root_rollover.NEXT_KEY, NEXT_PW)
+
+
+def test_rotate_root_stage_refuses_a_short_passphrase(monkeypatch, pki_dir, capsys):
+    before = _snapshot(pki_dir)
+    _stdin(monkeypatch, "short-passphrase\n")
+
+    assert cli.main(["rotate-root", "stage"]) == 1
+
+    assert "at least 20 characters" in capsys.readouterr().err
+    assert _snapshot(pki_dir) == before
+
+
 def test_rotate_root_stage_without_a_passphrase_changes_nothing(monkeypatch, pki_dir, capsys):
     # The root's passphrase is no stand-in for the new root's.
-    monkeypatch.setenv("CA_ROOT_PASSPHRASE", "pw")
+    monkeypatch.setenv("CA_ROOT_PASSPHRASE", "root-passphrase-of-the-tests")
     before = _snapshot(pki_dir)
     _stdin(monkeypatch, "")
 
@@ -588,7 +615,7 @@ def test_rotate_root_switch_reads_the_root_then_the_new_root_from_stdin(
 ):
     rotation.stage_root(pki_dir, NEXT_PW)
     old_root = _root_of(pki_dir)
-    _stdin(monkeypatch, "pw\nnext-pw\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\nnext-root-passphrase-of-tests\n")
 
     assert cli.main(["rotate-root", "switch"]) == 0
 
@@ -611,7 +638,7 @@ def test_rotate_root_switch_with_the_passphrases_swapped_changes_nothing(
 ):
     rotation.stage_root(pki_dir, NEXT_PW)
     before = _snapshot(pki_dir)
-    _stdin(monkeypatch, "next-pw\npw\n")
+    _stdin(monkeypatch, "next-root-passphrase-of-tests\nroot-passphrase-of-the-tests\n")
 
     assert cli.main(["rotate-root", "switch"]) == 1
 
@@ -621,7 +648,9 @@ def test_rotate_root_switch_with_the_passphrases_swapped_changes_nothing(
 
 def test_rotate_root_switch_asks_on_a_terminal_once_each(monkeypatch, pki_dir):
     rotation.stage_root(pki_dir, NEXT_PW)
-    prompts = _terminal(monkeypatch, "pw", "next-pw")
+    prompts = _terminal(
+        monkeypatch, "root-passphrase-of-the-tests", "next-root-passphrase-of-tests"
+    )
 
     assert cli.main(["rotate-root", "switch"]) == 0
 
@@ -631,7 +660,7 @@ def test_rotate_root_switch_asks_on_a_terminal_once_each(monkeypatch, pki_dir):
 def test_rotate_root_switch_with_the_secret_files(monkeypatch, pki_dir, tmp_path):
     rotation.stage_root(pki_dir, NEXT_PW)
     monkeypatch.setenv("CA_ROOT_PASSPHRASE_FILE", str(_secret_file(tmp_path, "root", PW)))
-    monkeypatch.setenv("CA_NEXT_ROOT_PASSPHRASE", "next-pw")
+    monkeypatch.setenv("CA_NEXT_ROOT_PASSPHRASE", "next-root-passphrase-of-tests")
     _no_prompt(monkeypatch)
 
     assert cli.main(["rotate-root", "switch"]) == 0
@@ -641,7 +670,7 @@ def test_rotate_root_switch_with_the_secret_files(monkeypatch, pki_dir, tmp_path
 
 def test_rotate_root_switch_without_cross_asks_only_for_the_new_root(monkeypatch, pki_dir, capsys):
     rotation.stage_root(pki_dir, NEXT_PW)
-    _stdin(monkeypatch, "next-pw\n")
+    _stdin(monkeypatch, "next-root-passphrase-of-tests\n")
 
     assert cli.main(["rotate-root", "switch", "--no-cross"]) == 0
 
@@ -652,7 +681,7 @@ def test_rotate_root_switch_without_cross_asks_only_for_the_new_root(monkeypatch
 
 def test_rotate_root_switch_compromised(monkeypatch, pki_dir, capsys):
     rotation.stage_root(pki_dir, NEXT_PW)
-    _stdin(monkeypatch, "pw\nnext-pw\n")
+    _stdin(monkeypatch, "root-passphrase-of-the-tests\nnext-root-passphrase-of-tests\n")
 
     assert cli.main(["rotate-root", "switch", "--compromised", "access"]) == 0
 
@@ -690,7 +719,9 @@ def test_rotate_root_switch_ends_a_switch_that_stopped_without_the_old_root(
     assert "root renewal: a switch stopped part way" in out
     assert f"{root_rollover.ROTATE_ROOT} switch, with the same options" in out
 
-    _stdin(monkeypatch, "next-pw\n")  # no line for the old root: the cross certificate is there
+    _stdin(
+        monkeypatch, "next-root-passphrase-of-tests\n"
+    )  # no line for the old root: the cross certificate is there
     assert cli.main(["rotate-root", "switch"]) == 0
     assert _phase(pki_dir) == "switched"
 

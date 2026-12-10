@@ -39,7 +39,7 @@ def test_hierarchy_encrypts_root_and_is_idempotent(tmp_path):
     # root key, locks the intermediate keys to 0600 and the PKI dir to 0700, and that a second boot
     # LOADS the existing hierarchy rather than regenerating it (a regression that regenerated would
     # silently invalidate every deployed certificate).
-    inter1 = storage.ensure_hierarchy(tmp_path, b"pw")
+    inter1 = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
 
     assert b"ENCRYPTED" in (tmp_path / "root.key.enc").read_bytes()
     assert (tmp_path / "tunnel.key").stat().st_mode & 0o777 == 0o600
@@ -58,6 +58,26 @@ def test_first_boot_without_passphrase_fails(tmp_path):
         storage.ensure_hierarchy(tmp_path / "fresh", None)
 
 
+def test_first_boot_with_a_short_passphrase_fails_and_writes_nothing(tmp_path):
+    # R-2019: a new root key is encrypted with at least MIN_ROOT_PASSPHRASE_LEN characters.
+    short = b"x" * (pki.MIN_ROOT_PASSPHRASE_LEN - 1)
+    with pytest.raises(RuntimeError, match="at least 20 characters"):
+        storage.ensure_hierarchy(tmp_path / "fresh", short)
+    assert not (tmp_path / "fresh").exists() or not any((tmp_path / "fresh").iterdir())
+    storage.ensure_hierarchy(tmp_path / "fresh", short + b"x")
+
+
+def test_an_existing_root_loads_with_a_short_passphrase(monkeypatch, tmp_path):
+    # R-2019: the minimum applies to new roots only; installations that run keep starting.
+    monkeypatch.setattr(pki, "MIN_ROOT_PASSPHRASE_LEN", 0)
+    first = storage.ensure_hierarchy(tmp_path, b"pw")
+    monkeypatch.undo()
+
+    again = storage.ensure_hierarchy(tmp_path, b"pw")
+    for scope in pki.SCOPES:
+        assert pki.cert_to_pem(again[scope].cert) == pki.cert_to_pem(first[scope].cert)
+
+
 # R-0666: ensure_hierarchy hands out only a hierarchy whose intermediates come from the
 # root, are valid now and match their key and chain; one nearing its end is a WARNING.
 
@@ -67,12 +87,14 @@ def _booted(monkeypatch, pki_dir, days_ago: float) -> None:
     then = pki._now() - datetime.timedelta(days=days_ago)
     with monkeypatch.context() as m:
         m.setattr(pki, "_now", lambda: then)
-        storage.ensure_hierarchy(pki_dir, b"pw")
+        storage.ensure_hierarchy(pki_dir, b"root-passphrase-of-the-tests")
 
 
 def _root(pki_dir):
     root_cert = pki.cert_from_pem((pki_dir / "root.crt").read_bytes())
-    root_key = pki.key_from_pem((pki_dir / "root.key.enc").read_bytes(), passphrase=b"pw")
+    root_key = pki.key_from_pem(
+        (pki_dir / "root.key.enc").read_bytes(), passphrase=b"root-passphrase-of-the-tests"
+    )
     return root_cert, root_key
 
 
@@ -110,7 +132,7 @@ def test_an_expired_intermediate_aborts_the_boot(monkeypatch, tmp_path):
 
 
 def test_a_not_yet_valid_intermediate_aborts_the_boot(monkeypatch, tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     _reissue(monkeypatch, tmp_path, "tunnel", shift_days=10)
 
     with pytest.raises(RuntimeError, match=r"'tunnel'.*tunnel\.crt.*not yet valid") as exc:
@@ -121,7 +143,7 @@ def test_a_not_yet_valid_intermediate_aborts_the_boot(monkeypatch, tmp_path):
 
 
 def test_an_intermediate_from_a_foreign_root_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     root_cert, _ = _root(tmp_path)
     # Same subject as our root, so only the signature tells them apart; key and chain match.
     foreign_root, foreign_key = pki.build_root_ca()
@@ -135,7 +157,7 @@ def test_an_intermediate_from_a_foreign_root_aborts_the_boot(tmp_path):
 
 
 def test_a_key_that_does_not_match_its_intermediate_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / "internal.key").write_bytes(pki.key_to_pem(pki.generate_key()))
 
     with pytest.raises(RuntimeError, match=r"'internal'.*internal\.key.*internal\.crt"):
@@ -143,7 +165,7 @@ def test_a_key_that_does_not_match_its_intermediate_aborts_the_boot(tmp_path):
 
 
 def test_a_chain_of_another_scope_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / "tunnel-chain.pem").write_bytes((tmp_path / "access-chain.pem").read_bytes())
 
     with pytest.raises(RuntimeError, match=r"'tunnel'.*tunnel-chain\.pem"):
@@ -152,7 +174,7 @@ def test_a_chain_of_another_scope_aborts_the_boot(tmp_path):
 
 def test_a_chain_with_other_line_endings_still_loads(tmp_path):
     # Compared parsed, not byte for byte: a restore that rewrote the line endings passes.
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     chain = tmp_path / "tunnel-chain.pem"
     chain.write_bytes(chain.read_bytes().replace(b"\n", b"\r\n"))
 
@@ -162,7 +184,7 @@ def test_a_chain_with_other_line_endings_still_loads(tmp_path):
 def test_the_chain_handed_out_is_built_from_the_checked_certificates(tmp_path):
     # The file passes the parsed check with text around the two certificates; what the
     # issuer hands out (enroll responses, trust bundles) is the canonical chain, not the file.
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     inter_pem = (tmp_path / "tunnel.crt").read_bytes()
     root_pem = (tmp_path / "root.crt").read_bytes()
     (tmp_path / "tunnel-chain.pem").write_bytes(
@@ -182,7 +204,7 @@ def test_an_expired_root_aborts_the_boot(monkeypatch, tmp_path):
 
 
 def test_a_root_that_is_not_self_signed_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / "root.crt").write_bytes((tmp_path / "tunnel.crt").read_bytes())
 
     with pytest.raises(RuntimeError, match=r"root\.crt.*not self-signed"):
@@ -194,7 +216,7 @@ def test_a_root_that_is_not_self_signed_aborts_the_boot(tmp_path):
 
 
 def test_another_scopes_intermediate_as_the_current_one_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     # Cert, key and chain of tunnel under the name of access: signature, key and chain match.
     for suffix in (".crt", ".key", "-chain.pem"):
         (tmp_path / f"access{suffix}").write_bytes((tmp_path / f"tunnel{suffix}").read_bytes())
@@ -204,7 +226,7 @@ def test_another_scopes_intermediate_as_the_current_one_aborts_the_boot(tmp_path
 
 
 def test_a_current_intermediate_that_may_sign_cas_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     root_cert, root_key = _root(tmp_path)
     now = pki._now()
     key = pki.generate_key()
@@ -243,7 +265,7 @@ def test_a_current_intermediate_that_may_sign_cas_aborts_the_boot(tmp_path):
     ],
 )
 def test_an_unreadable_hierarchy_file_aborts_the_boot_naming_it(tmp_path, name, pattern):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / name).write_bytes(b"not a pem\n")
 
     with pytest.raises(RuntimeError, match=pattern) as exc:
@@ -254,7 +276,7 @@ def test_an_unreadable_hierarchy_file_aborts_the_boot_naming_it(tmp_path, name, 
 def test_an_intermediate_key_of_another_type_aborts_the_boot_naming_it(tmp_path):
     from cryptography.hazmat.primitives.asymmetric import ed25519
 
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     other = ed25519.Ed25519PrivateKey.generate().private_bytes(
         serialization.Encoding.PEM,
         serialization.PrivateFormat.PKCS8,
@@ -267,7 +289,7 @@ def test_an_intermediate_key_of_another_type_aborts_the_boot_naming_it(tmp_path)
 
 
 def test_an_encrypted_intermediate_key_aborts_the_boot_naming_it(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     key = pki.key_from_pem((tmp_path / "access.key").read_bytes())
     (tmp_path / "access.key").write_bytes(pki.key_to_pem(key, passphrase=b"other"))
 
@@ -335,7 +357,7 @@ def test_a_root_near_its_end_with_a_staged_one_warns_to_switch(monkeypatch, tmp_
     _booted(monkeypatch, tmp_path, days_ago=pki.VALIDITY_DAYS_ROOT - 30)
     for scope in pki.SCOPES:
         _reissue(monkeypatch, tmp_path, scope)
-    rotation.stage_root(tmp_path, b"next")
+    rotation.stage_root(tmp_path, NEXT_PW)
     caplog.clear()
     caplog.set_level(logging.WARNING, logger="ca-issuer.storage")
 
@@ -355,7 +377,7 @@ def test_a_switched_root_near_its_end_is_finished_before_it_is_renewed():
 
 
 def test_a_fresh_hierarchy_does_not_warn(tmp_path, caplog):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     caplog.clear()
     caplog.set_level(logging.WARNING, logger="ca-issuer.storage")
 
@@ -384,7 +406,7 @@ def _current(pki_dir, scope: str):
 
 
 def test_without_a_retired_file_no_scope_has_retired_intermediates(tmp_path):
-    first = storage.ensure_hierarchy(tmp_path, b"pw")
+    first = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     again = storage.ensure_hierarchy(tmp_path, None)
 
     for inter in (first, again):
@@ -433,7 +455,7 @@ def _skip_warning(caplog, scope: str, cert) -> str:
 
 
 def test_the_root_in_a_retired_file_is_skipped_with_a_warning(tmp_path, caplog):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     root, _ = _root(tmp_path)
     # Self-signed: the root passes a check of its signature against itself.
     (tmp_path / "access-retired.pem").write_bytes(pki.cert_to_pem(root))
@@ -544,7 +566,7 @@ def test_a_retired_intermediate_with_an_unknown_signature_algorithm_is_skipped_w
 def test_a_retired_intermediate_not_valid_yet_is_left_out_with_an_info_line(
     monkeypatch, tmp_path, caplog
 ):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     later = _minted(monkeypatch, tmp_path, "access", shift_days=10)
     (tmp_path / "access-retired.pem").write_bytes(pki.cert_to_pem(later))
     caplog.clear()
@@ -582,14 +604,14 @@ def test_retired_intermediates_come_newest_first_and_once(monkeypatch, tmp_path)
 
 
 def test_an_empty_retired_file_means_none(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / "access-retired.pem").write_bytes(b"\n")
 
     assert storage.ensure_hierarchy(tmp_path, None)["access"].retired == ()
 
 
 def test_a_retired_file_without_a_certificate_aborts_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / "access-retired.pem").write_bytes(b"not a certificate\n")
 
     with pytest.raises(RuntimeError, match=r"'access'.*access-retired\.pem"):
@@ -600,7 +622,7 @@ def test_a_retired_file_without_a_certificate_aborts_the_boot(tmp_path):
 # (trust_bundle, `chain` of /enroll and /renew) follow it, `chain` (what the gateway and
 # frps present) stays the intermediate and root.crt.
 
-NEXT_PW = b"next-pw"
+NEXT_PW = b"next-root-passphrase-of-tests"
 
 
 def _bundle_roots(inter) -> list:
@@ -616,13 +638,13 @@ def _assert_presents_root_crt(pki_dir, inter) -> None:
 
 
 def test_without_a_renewal_the_trust_bundle_is_the_chain(tmp_path):
-    for inter in storage.ensure_hierarchy(tmp_path, b"pw").values():
+    for inter in storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests").values():
         assert inter.roots == (_root(tmp_path)[0],)
         assert inter.trust_bundle == inter.chain
 
 
 def test_a_staged_root_comes_before_the_signing_root(tmp_path):
-    before = storage.ensure_hierarchy(tmp_path, b"pw")
+    before = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     old_root = _root(tmp_path)[0]
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
 
@@ -638,10 +660,12 @@ def test_a_staged_root_comes_before_the_signing_root(tmp_path):
 def test_after_the_switch_the_old_root_comes_first_and_its_intermediates_stay_retired(
     tmp_path, cross
 ):
-    before = storage.ensure_hierarchy(tmp_path, b"pw")
+    before = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     old_root = _root(tmp_path)[0]
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw" if cross else None, cross=cross)
+    rotation.switch_root(
+        tmp_path, NEXT_PW, b"root-passphrase-of-the-tests" if cross else None, cross=cross
+    )
 
     inter = storage.ensure_hierarchy(tmp_path, None)
 
@@ -653,9 +677,11 @@ def test_after_the_switch_the_old_root_comes_first_and_its_intermediates_stay_re
 
 
 def test_a_compromised_scope_takes_the_old_root_out_of_every_trust_bundle(tmp_path, caplog):
-    before = storage.ensure_hierarchy(tmp_path, b"pw")
+    before = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw", compromised=frozenset({"access"}))
+    rotation.switch_root(
+        tmp_path, NEXT_PW, b"root-passphrase-of-the-tests", compromised=frozenset({"access"})
+    )
     caplog.clear()
     caplog.set_level(logging.WARNING, logger="ca-issuer.storage")
 
@@ -675,7 +701,7 @@ def test_an_expired_old_root_leaves_the_trust_bundle_with_a_finish_warning(
     _booted(monkeypatch, tmp_path, days_ago=pki.VALIDITY_DAYS_ROOT - 10)
     old_root = _root(tmp_path)[0]
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+    rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     later = pki._now() + datetime.timedelta(days=11)
     monkeypatch.setattr(pki, "_now", lambda: later)
     caplog.clear()
@@ -692,9 +718,9 @@ def test_an_expired_old_root_leaves_the_trust_bundle_with_a_finish_warning(
 
 
 def test_after_the_finish_only_the_new_root_is_left(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+    rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     rotation.finish_root(tmp_path)
 
     inter = storage.ensure_hierarchy(tmp_path, None)
@@ -726,10 +752,10 @@ def _stopped_finish(pki_dir) -> None:
 def test_a_transition_that_stopped_part_way_aborts_the_boot_with_its_command(
     tmp_path, switched, stop, command
 ):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     rotation.stage_root(tmp_path, NEXT_PW)
     if switched:
-        rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+        rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     stop(tmp_path)
 
     with pytest.raises(RuntimeError, match="stopped part way") as exc:
@@ -738,7 +764,7 @@ def test_a_transition_that_stopped_part_way_aborts_the_boot_with_its_command(
 
 
 def test_renewal_files_no_transition_leaves_abort_the_boot(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     (tmp_path / root_rollover.RETIRED).write_bytes((tmp_path / "root.crt").read_bytes())
 
     with pytest.raises(RuntimeError, match=r"root-retired\.pem without root-switch\.json"):
@@ -755,10 +781,10 @@ def test_renewal_files_no_transition_leaves_abort_the_boot(tmp_path):
 def test_a_staged_or_retired_root_that_is_no_root_aborts_the_boot(
     tmp_path, switched, name, what, hint
 ):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     rotation.stage_root(tmp_path, NEXT_PW)
     if switched:
-        rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+        rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     # An intermediate: a CA, but signed by the root.
     (tmp_path / name).write_bytes((tmp_path / "tunnel.crt").read_bytes())
 
@@ -809,10 +835,10 @@ def _forged_cross(new_root, issuer, issuer_key, key=None, path_length=1) -> x509
 def test_a_cross_certificate_that_is_not_the_new_root_under_the_old_aborts_the_boot(
     tmp_path, forge, reason
 ):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     old_root, old_key = _root(tmp_path)
     new_root = rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+    rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     (tmp_path / root_rollover.CROSS).write_bytes(
         pki.cert_to_pem(forge(new_root, old_root, old_key))
     )
@@ -826,10 +852,10 @@ def test_a_cross_certificate_that_is_not_the_new_root_under_the_old_aborts_the_b
 
 
 def test_after_the_switch_the_cross_certificate_and_the_old_root_go_to_the_servers(tmp_path):
-    storage.ensure_hierarchy(tmp_path, b"pw")
+    storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     old_root = _root(tmp_path)[0]
     rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw")
+    rotation.switch_root(tmp_path, NEXT_PW, b"root-passphrase-of-the-tests")
     cross = pki.cert_from_pem((tmp_path / root_rollover.CROSS).read_bytes())
 
     for inter in storage.ensure_hierarchy(tmp_path, None).values():
@@ -837,9 +863,11 @@ def test_after_the_switch_the_cross_certificate_and_the_old_root_go_to_the_serve
 
 
 def test_an_old_intermediate_written_back_for_a_compromised_scope_is_skipped(tmp_path, caplog):
-    before = storage.ensure_hierarchy(tmp_path, b"pw")
+    before = storage.ensure_hierarchy(tmp_path, b"root-passphrase-of-the-tests")
     rotation.stage_root(tmp_path, NEXT_PW)
-    rotation.switch_root(tmp_path, NEXT_PW, b"pw", compromised=frozenset({"access"}))
+    rotation.switch_root(
+        tmp_path, NEXT_PW, b"root-passphrase-of-the-tests", compromised=frozenset({"access"})
+    )
     # A partial restore puts the replaced intermediate under R back into the file.
     (tmp_path / "access-retired.pem").write_bytes(pki.cert_to_pem(before["access"].cert))
     caplog.clear()
