@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-05 · Dedup-Key: bug:desktop-ui:types.pari
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/types.parity.test.ts
 Doku: keine (nur Tests)
 
-### T3 — R-2351 — Event-Namen, Argumente und WebSocket-Nachrichten gegen Rust  [ ]
+### T3 — R-2351 — Event-Namen, Argumente und WebSocket-Nachrichten gegen Rust  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/ipc.inventory.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e4fdfd448 2026-12-10T08:49:30+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-1/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-07 · Dedup-Key: ref:desktop-ui:ipc.inventory.test.ts:testaudit-2026-12-09-tua-07
 Änderung: Der Inventartest prüft zusätzlich: jedes `listen('x')` hat ein `emit` in Rust und umgekehrt (Mindestzähler 14); die `t`-Varianten von `ClientMessage` in `frame_ws.rs` gegen die der UI; die Argumentschlüssel je `invoke` gegen die Parameter des `#[tauri::command]` (camelCase). Selbsttest: ein erfundener Name wird gemeldet. Gegenprobe: umbenannter Event-Name, Parameter und `t`-Variante machen je einen Test rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/bridge/ipc.inventory.test.ts
