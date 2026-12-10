@@ -81,3 +81,23 @@ def test_refused_certificate_escapes_the_path(caplog):
         identity._deny_refused(_request(), client)
 
     _assert_escaped(caplog)
+
+
+def test_a_certificate_of_another_user_escapes_the_username(monkeypatch, caplog):
+    """R-2116: the username comes from the login body; a line break in it must not start a
+    second, forged log line."""
+    client = identity.ClientIdentity(verified=True, cn="alice", scope=identity.SCOPE_ACCESS)
+    monkeypatch.setattr(identity, "get_client_identity", lambda _request: client)
+    monkeypatch.setattr(identity, "_refused", lambda *_args: False)
+
+    with (
+        caplog.at_level(logging.WARNING, logger=identity.logger.name),
+        pytest.raises(HTTPException),
+    ):
+        identity.require_cert_user(_request("/api/auth/login"), "bob\nFORGED line", db=None)
+
+    records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "\n" not in message
+    assert "'bob\\nFORGED line'" in message

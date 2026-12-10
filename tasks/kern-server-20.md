@@ -57,8 +57,10 @@ Review: approve (.ah-out/review/kern-server-20/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_secret_key_file.py
 Doku: docs/admin/installation.html, docs/en/admin/installation.html
 
-### T7 — Login-Benutzername maskiert im Log (R-2116)  [ ]
+### T7 — Login-Benutzername maskiert im Log (R-2116)  [x]
 Komponente: server · Dateien: apps/server/app/core/identity.py, apps/server/tests/test_log_request_path.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @af60e49ae 2026-12-10T16:13:32+01:00
+Review: approve (.ah-out/review/kern-server-20/T7.verdict.json)
 Änderung: Die Log-Zeile zum Client-Cert, das nicht zum Benutzer gehört, gibt den Benutzernamen mit `%r` aus. Test: ein Benutzername mit Zeilenumbruch erzeugt keine zweite Log-Zeile.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_log_request_path.py
 Doku: keine (Log-Format)
