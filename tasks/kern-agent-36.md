@@ -1,5 +1,5 @@
 # Agent: Identität, Paket-Upgrade, Dienst, Health-Gate — Task-Ledger
-Status: erledigt · Branch: feature/kern-agent-36 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-36 · Review: pro Task
 Spec: docs/features/kern-agent-36.md (Roadmap R-1960, R-2149, R-2021, R-2023, R-2155, R-2022, R-2026, R-2027, R-2151)
 Heavy: linux-full — apps/agent (Enrollment/Renew, deb-Maintainer-Skripte, Dienst); Sammellauf mit upgrade_path; Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -95,6 +95,13 @@ Review: approve (.ah-out/review/kern-agent-36/T10.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: keine (stellt das in T9 dokumentierte Verhalten her)
 
+### T11 — SCM-Ereignisse: Bytes ohne UTF-8 beenden das Lesen nicht (Merge Queue #798)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/scmevents_windows_test.go
+Beweis: merge_group-Lauf 48605001804, Job „Go Agent (test, Windows)“: scmevents_windows_test.go:66 „event 15: XML syntax error on line 1: invalid UTF-8“. Der neue TestSelfUpdateChainEndToEnd startet den echten Dienst, dessen Anzeigename einen Gedankenstrich trägt; sein Ereignis 7036 steht danach im System-Log. Auf main 15 von 15 grün.
+Änderung: `parseScmCrashes` ersetzt Bytes ohne UTF-8 vor dem Dekodieren durch U+FFFD wie `parseWinLogEvents`; bisher endete das Lesen am ersten solchen Byte und spätere Absturz-Ereignisse gingen verloren. Der Host-Test liest die Ausgabe ebenso. Test: ein Absturz nach einem Ereignis mit ungültigem Byte wird gefunden.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: keine (Fehlerbehebung ohne dokumentiertes Verhalten)
+
 ## Entscheidungen
 - R-2150, R-2152, R-2153 fahren in kern-agent-37 (überlappen feature/kern-agent-38: execx.go, systemd-Units, service_linux_test.go); R-2154 dort nach Kevins Antwort (Release-Schlüssel).
 - T4 testet Linux in einer neuen Datei `service_linux_uninstall_test.go`, weil `service_linux_test.go` auf feature/kern-agent-38 geändert wird.
@@ -103,3 +110,4 @@ Doku: keine (stellt das in T9 dokumentierte Verhalten her)
 - T5: `runCycle` liefert jeden Phasenfehler (`failed`) neben dem permanenten; das Health-Gate wertet `failed`, `run --once` behält als Exit-Code nur den permanenten (Prüfer-Blocker Runde 1).
 - T6: Der Kettentest startet den Helfer `self-update-apply` selbst; den signierten Fetch und den Start durch den Dienst lässt er aus (kein Release-Schlüssel im Test). Die Test-Binaries baut er mit Build-Tag `e2e`: kürzere Health-Frist (`selfupdate/e2e_windows.go`, dafür `healthTimeout`/`healthPoll` als var) und `main.e2eBrokenCycle` für den Rollback (`cmd/adminhelper-agent/e2e.go`). Release-Builds tragen beides nicht. Er braucht Admin und einen Host ohne Agent (sonst Fatal, kein Skip); lokal nur `GOOS=windows go vet`, Beleg ist der Job `agent-windows` im PR.
 - T7: Die Frist in `frpc/sync_flow_test.go` und `enroll/renew_test.go` wird 15 s statt 30 s: sie muss das Ende des ctx vom eigenen 30-s-Timeout des Clients unterscheiden. T7 nimmt die Prüfer-Nits aus T5 (doppelter Doc-Kommentar in `run.go`) und T6 (Kettentest prüft den Health-Rollback und das Datenverzeichnis, räumt mit `--purge` auf; Kommentar zu `healthTimeout`) mit.
+- T11: Aus der Merge Queue (Abschnitt 4.7, echt rot): der Branch macht den Fehler sichtbar, der auf main schon steckt. Der Abgleich nicht-ASCII-Anzeigenamen zwischen sc query und wevtutil (verschiedene Codepages) bleibt außerhalb; eigene Roadmap-Zeile.
