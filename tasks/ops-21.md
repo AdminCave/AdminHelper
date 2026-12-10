@@ -1,0 +1,52 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# ops-21 — Betriebsskripte härten — Task-Ledger
+Status: geplant · Branch: feature/ops-21 · Review: pro Task
+Spec: docs/features/ops-21.md (Roadmap R-1979, R-1980, R-1981, R-2102, R-2104)
+Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgrade_path im Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Archive mit festen Eigentümern entpacken; ohne --ref nur ein Release-Tag  [ ]
+Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh, tasks/ops-21.md
+Änderung: R-1979: `tar` in `fetch_bundle_into`, `fetch_repo_into` (install.sh) und im Bundle-Extrakt sowie
+`update_agent_repo` (update.sh) mit `--no-same-owner`. R-1980: ein aus `releases/latest` ermittelter Tag muss ein
+exakter Release-Tag sein, sonst Abbruch mit Hinweis auf `--ref`; Tests für beides (Eigentümer-Prüfung über den
+tar-Aufruf, Tag außerhalb des Musters bricht ab, Branch-Ref per `--ref` bleibt).
+Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
+Doku: → T5
+
+### T2 — Diagnose maskiert alle Schlüssel aus .env.example  [ ]
+Komponente: scripts · Dateien: scripts/diagnostics.sh, scripts/tests/diagnostics_test.sh, tasks/ops-21.md
+Änderung: R-1981: fehlenden Schlüssel in `SECRET_KEYS` aufnehmen; Test, dass sein Wert im Bundle maskiert ist.
+Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
+Doku: keine (Verhalten wie dokumentiert: Geheimnisse sind maskiert)
+
+### T3 — uninstall: gepinntes Hilfs-Image ohne Netz  [ ]
+Komponente: scripts · Dateien: scripts/uninstall.sh, scripts/tests/uninstall_test.sh, tasks/ops-21.md
+Änderung: R-2102: `nuke_path` nutzt statt `alpine` das per Digest gepinnte postgres-Image der Installation (vor
+`compose down` ermittelt) mit `--network none`; ist es nicht ermittelbar, entfällt der Container-Schritt und die
+vorhandene Warnung greift. Test über den Docker-Stub.
+Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
+Doku: keine (internes Hilfsmittel)
+
+### T4 — agent-install: --ca-fp mit zu altem Agent bricht ab  [ ]
+Komponente: scripts · Dateien: scripts/agent-install.sh, scripts/tests/agent_install_test.sh, tasks/ops-21.md
+Änderung: R-2104: kennt der installierte Agent `--ca-fp` nicht, obwohl ein Fingerprint angegeben ist, bricht das
+Skript mit Hinweis auf das Server-Update ab, statt auf Trust-on-first-use zu fallen. Der Testfall
+„capability fallback“ prüft künftig den Abbruch (gewollte Verhaltensänderung, gleichwertiger Ersatz).
+Verify: bash scripts/dev/verify.sh scripts --strict -- agent_install_test
+Doku: → T5
+
+### T5 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/installation.html, docs/en/admin/installation.html, changelog.d/ops-21.md, tasks/ops-21.md
+Änderung: agent-deployment (DE+EN): zu alter Agent mit `--ca-fp` bricht ab; installation (DE+EN): ohne `--ref` nur
+ein Release-Tag; Changelog-Fragment (umlautfrei, Security neutral).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke
+Doku: die genannten Dateien
+Task-Review: am Ende
+Abhängt von: T1, T4
+
+## Entscheidungen
