@@ -1,5 +1,5 @@
 # Web: Abmelden über alle Tabs, unbestätigte Abmeldung — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-5 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-5 · Review: pro Task
 Spec: docs/features/kern-web-5.md (Roadmap R-1978, R-2085)
 Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit zwei Modulinstanzen als Tabs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -22,8 +22,10 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts s
 Doku: → T3
 Abhängt von: T1
 
-### T3 — Doku: Abmelden in allen Tabs, unbestätigte Abmeldung  [ ]
+### T3 — Doku: Abmelden in allen Tabs, unbestätigte Abmeldung  [x]
 Komponente: web · Dateien: docs/developer/webui.html, docs/en/developer/webui.html, docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-web-5.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @61acfe923 2026-12-10T15:16:01+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Zeile `auth` der Store-Tabelle und der Abschnitt zur Sitzung in der Benutzer-Doku, jeweils DE und EN. Dazu das Changelog-Fragment, umlautfrei.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts
 Doku: diese Task
