@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-18 — PKI/Gateway: Eingaben, Zertifikats-Reload, Timeouts, Härtung — Task-Ledger
-Status: aktiv · Branch: feature/kern-ca-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-ca-18 · Review: pro Task
 Spec: docs/features/kern-ca-18.md (Roadmap R-2015, R-2017, R-2020, R-2146, R-2147, R-2148, R-2238)
 Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -73,8 +73,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: die Dateien dieser Task
 Task-Review: am Ende
 
-### T7 — Stack-Test: Gateway im Netz front  [ ]
+### T7 — Stack-Test: Gateway im Netz front  [x]
 Komponente: scripts · Dateien: scripts/tests/integration_stack_test.sh, tasks/kern-ca-18.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @92a516568 2026-12-10T10:08:15+01:00
+Review: approve (.ah-out/review/kern-ca-18/T7.verdict.json)
 Änderung: Folge von T5 (R-2147), rot in der PR-CI von #784 (`From-outside stack`, 146 passed, 2 failed): 7b und 15
 suchen die Adresse des Gateways im Netz `default`, das es seit T5 nicht mehr hat. Die Adress-Hilfen nehmen das Netz als
 Argument; das Gateway wird in `front` gesucht, der Platzhalter für seine alte Adresse ist ein Einmal-Container von

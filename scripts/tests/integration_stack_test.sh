@@ -159,19 +159,20 @@ code=$(curl -k -s "${CERT[@]}" \
 # a new address (a placeholder holds its old one), and the server has to take its headers from
 # the first request on.
 
-# default_ip <service> — the address of the service's container in the project's default
-# network; empty when it is not running, has none there or a lookup fails.
-default_ip() { container_ip "$(e2e_dc ps -q "$1" 2>/dev/null)"; }
+# service_ip <network> <service> — the address of the service's container in the project's
+# network of that name (compose's key: default, front, …); empty when it is not running, has none
+# there or a lookup fails. The gateway is on front with the server only, not on default.
+service_ip() { container_ip "$1" "$(e2e_dc ps -q "$2" 2>/dev/null)"; }
 
-# container_ip <container> — the same for a container by ID or name.
+# container_ip <network> <container> — the same for a container by ID or name.
 container_ip() {
     local net
     net=$(docker network ls -q --no-trunc --filter "label=com.docker.compose.project=$E2E_PROJECT" \
-        --filter "label=com.docker.compose.network=default" 2>/dev/null)
-    [ -n "$1" ] && [ -n "$net" ] && [ "$(wc -l <<<"$net")" = 1 ] || return 0
+        --filter "label=com.docker.compose.network=$1" 2>/dev/null)
+    [ -n "$2" ] && [ -n "$net" ] && [ "$(wc -l <<<"$net")" = 1 ] || return 0
     docker inspect --format \
         "{{range .NetworkSettings.Networks}}{{if eq .NetworkID \"$net\"}}{{.IPAddress}}{{end}}{{end}}" \
-        "$1" 2>/dev/null
+        "$2" 2>/dev/null
 }
 
 # direct_servers <with|without> — "<status> <body>" of GET /api/servers with the JWT of step 5,
@@ -203,8 +204,8 @@ via_gateway() {
         -o /dev/null -w '%{http_code}' --max-time 5 "$E2E_SERVER_URL/api/servers" 2>/dev/null || echo 000
 }
 
-# The container that holds the gateway's old address in (d): a one-off of the service victoria,
-# which is on the default network alone, so the teardown's `down` removes it with the stack. A
+# The container that holds the gateway's old address in (d): a one-off of the service server, the
+# only other one on the network front, so the teardown's `down` removes it with the stack. A
 # container compose did not start would stay behind and keep the network in use, with `down`
 # still exiting 0.
 IP_PLACEHOLDER="$E2E_PROJECT-ip-placeholder"
@@ -215,16 +216,16 @@ IP_PLACEHOLDER="$E2E_PROJECT-ip-placeholder"
 # to the caller.
 gateway_moved() {
     local old held new code deadline log="$E2E_WORK/gateway-recreate.log"
-    old=$(default_ip gateway)
-    [ -n "$old" ] || { bad "the gateway has no address in the default network before the recreate"; return; }
+    old=$(service_ip front gateway)
+    [ -n "$old" ] || { bad "the gateway has no address in the network front before the recreate"; return; }
     if ! e2e_dc stop gateway >"$log" 2>&1; then
         bad "stopping the gateway failed"; tail -20 "$log"; return
     fi
     # No fixed address: compose run takes none, and docker run --ip on a network without a subnet
     # of its own needs Docker 29.0.4 (moby#51583). Docker hands out the lowest free address (seen
     # on Docker 29; in CI the recreated gateway got its own back), the one the gateway just freed.
-    e2e_dc run -d --no-deps --name "$IP_PLACEHOLDER" --entrypoint sleep victoria 600 >>"$log" 2>&1
-    held=$(container_ip "$IP_PLACEHOLDER")
+    e2e_dc run -d --no-deps --name "$IP_PLACEHOLDER" --entrypoint sleep server 600 >>"$log" 2>&1
+    held=$(container_ip front "$IP_PLACEHOLDER")
     echo "  info address the stopped gateway freed / the placeholder holds: '$old' / '$held'"
     [ "$held" = "$old" ] && ok "a placeholder holds the address the stopped gateway freed" \
         || { bad "the placeholder does not hold the address the stopped gateway freed"; tail -20 "$log"; }
@@ -242,8 +243,8 @@ gateway_moved() {
         sleep 1
     done
     code=$(via_gateway)
-    new=$(default_ip gateway)
-    echo "  info gateway address in the default network before/after the recreate: '$old' -> '$new'"
+    new=$(service_ip front gateway)
+    echo "  info gateway address in the network front before/after the recreate: '$old' -> '$new'"
     [ -n "$new" ] && [ "$new" != "$old" ] && ok "the recreated gateway came back on another address" \
         || bad "the recreated gateway did not come back on another address: the fresh lookup goes unproven"
     [ "$code" = 200 ] && ok "right after the gateway was recreated: cert + JWT through it -> 200" \
@@ -1312,8 +1313,8 @@ client_login_seen() {
 client_address() {
     local server_env token before row code scheduler
 
-    GATEWAY_IP=$(default_ip gateway)
-    [ -n "$GATEWAY_IP" ] || { bad "client address: the gateway has no address in the default network"; return; }
+    GATEWAY_IP=$(service_ip front gateway)
+    [ -n "$GATEWAY_IP" ] || { bad "client address: the gateway has no address in the network front"; return; }
     # One worker, so the logins before the checks reach the resolver the checks reach.
     server_env=$(env_lines server)
     grep -qx 'WEB_CONCURRENCY=1' <<<"$server_env" \
@@ -1349,7 +1350,7 @@ client_address() {
     # b. Counter-check: the same login straight to server:8080 from the scheduler, with an
     #    X-Forwarded-For of its own, is recorded with the scheduler's address. Without a client
     #    certificate the enforced server refuses it with 403 before the password (R-0900).
-    scheduler=$(default_ip scheduler)
+    scheduler=$(service_ip default scheduler)
     [ -n "$scheduler" ] || { bad "client address: the scheduler has no address in the default network"; return; }
     before=$(audit_last auth.login_failed)
     code=$(e2e_dc exec -T scheduler python -c '
