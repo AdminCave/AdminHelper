@@ -1,0 +1,102 @@
+# FRP-Server: Eingaben, Bulk-ZIP, Policy-Kosten, Abgleich, Aktivierung, frps-Image — Task-Ledger
+Status: geplant · Branch: feature/kern-frp-16 · Review: pro Task
+Spec: docs/features/kern-frp-16.md (Roadmap R-1954, R-1997, R-1998, R-2002, R-2126, R-2127, R-2128, R-2129, R-2130, R-2131, R-2132, R-2133, R-2134)
+Heavy: linux-full — Server-API (FRP, Provisioning) und das frps-Image aus docker-compose; Sammellauf
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — HTTPS-Tunnel nur mit Hostname, Generator lässt Altzeilen aus (R-1954)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_generator.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frp_toml_roundtrip.py
+Änderung: Für den Endzustand eines Tunnels mit `tunnel_type = "https"` (create und update, auch beim Typwechsel und beim Leeren von `custom_domains`) muss mindestens ein nicht leerer Hostname in `custom_domains` stehen oder `extra_config.subdomain` gesetzt sein, sonst 422. Neuer Filter `without_hostless_https` in `active_tunnels`, nach dem Muster der übrigen `without_*` (einmal gewarnt). Damit wirkt er auch auf Policy und Bulk-ZIP. Das Verhalten von frpc wird vorher an der frp-Quelle nachgelesen und unter `## Entscheidungen` festgehalten.
+Beweis: Audit 2026-12-09 FRP-03, main@970875b74 apps/server/app/modules/frp/config_generator.py:496 (Proxy ohne customDomains geschrieben)
+Dedup-Key: bug:server:tunnel_router.py:audit-2026-12-09-frp-03
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frp_toml_roundtrip.py
+Doku: → T12
+
+### T2 — Ausdrückliches null und freies protocol an den Tunnel-Routen (R-1997)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_router.py, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_openapi_snapshot.py, apps/server/tests/openapi.snapshot.json
+Änderung: In `FrpTunnelUpdate` und `FrpServerConfigUpdate` gibt ein ausdrückliches `null` für nicht-nullbare Felder (`tunnel_type`, `protocol`, `local_ip`, `name`, `server_addr`) 422, wie es `bind_port` schon tut. `protocol` wird `Literal["ssh", "rdp", "web"]`. `except IntegrityError` meldet nur eine Verletzung von `uq_frp_tunnel_visitor_port` als Port-Konflikt, andere Verletzungen bekommen 409 mit eigenem Text. Test: je Feld ist `null` → 422 und die Zeile bleibt unverändert, dazu eine fremde IntegrityError.
+Beweis: Audit 2026-12-09 FRP-04, main@970875b74 apps/server/app/modules/frp/tunnel_router.py:322-334,385-387
+Dedup-Key: bug:server:tunnel_router.py:audit-2026-12-09-frp-04
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_openapi_snapshot.py
+Doku: → T12
+Abhängt von: T1
+
+### T3 — dashboard_user ohne Doppelpunkt, dashboard_port nicht gleich vhost_https_port (R-2131)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/schemas.py, apps/frps/frps-supervisor.sh, apps/server/tests/test_frp_input_hardening.py, apps/server/tests/test_frps_supervisor.py
+Änderung: `:` in `dashboard_user` → 422 (Create und Update). `dashboard_port_refused` nimmt `vhost_https_port` mit auf (Create, Update gegen den gespeicherten Wert). `check_config` des Supervisors weist denselben Port-Fall und einen Benutzer mit `:` mit eigenem Grund-Code ab, damit Altzeilen gemeldet werden.
+Beweis: Audit 2026-12-09 FRP-16, main@970875b74 apps/frps/frps-supervisor.sh:857-859; apps/server/app/modules/frp/schemas.py:242-258
+Dedup-Key: bug:server:frps-supervisor.sh:audit-2026-12-09-frp-16
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frps_supervisor.py
+Doku: → T12
+Abhängt von: T2
+
+### T4 — Bulk-ZIP: eine Visitor-Datei je berechtigtem Benutzer (R-1998)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/generate_router.py, apps/server/tests/test_frp_permissions.py, apps/server/tests/test_frp_input_hardening.py
+Änderung: `gen_bulk_zip` schreibt für jeden Admin und jeden zugeordneten Benutzer `visitors/<name>.toml` mit dem STCP-Satz, den dieser Benutzer sehen darf. Der namenlose Rückfall `visitor.toml` (Benutzer `ops-admin`) entfällt. Die zwei Tests, die `visitor.toml` pinnen, ziehen mit. Neuer Test: Für jede `visitors/*.toml` steht ihr `user` in `allowUsers` jedes Tunnels, den sie trägt.
+Beweis: Audit 2026-12-09 FRP-05, main@970875b74 apps/server/app/modules/frp/generate_router.py:240-257
+Dedup-Key: bug:server:generate_router.py:audit-2026-12-09-frp-05
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_permissions.py tests/test_frp_input_hardening.py
+Doku: → T12
+
+### T5 — FrpServerConfig.tunnels nicht mehr eager (R-2002)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/models.py, apps/server/app/modules/frp/config_router.py, apps/server/tests/test_frp_query_count.py, apps/server/tests/test_frp_config.py
+Änderung: Die Beziehung verliert `lazy="selectin"`, `passive_deletes="all"` bleibt. Wer `config.tunnels` liest, lädt die Tunnel ausdrücklich. Test: Query-Count um `config-hash` zeigt kein ungefiltertes `SELECT … FROM frp_tunnels`. Löschen der Config mit Tunneln setzt `frp_config_id` nicht auf NULL.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_query_count.py tests/test_frp_config.py
+Doku: keine (interne Ladestrategie)
+
+### T6 — Policy: Konfliktsuche indexiert, Vorab-Bau wiederverwendet (R-2129)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/policy.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/tests/test_frp_policy.py
+Änderung: `_conflicts` indexiert exakte Hostnamen in einem Dict und hält Wildcards in einer eigenen Liste. Damit ist es nicht mehr quadratisch. Die Konfliktprüfung vor dem Schreiben und `sync_policy` danach bauen die Proxies nur einmal je Anfrage. Test: Äquivalenz der neuen gegen die alte `_conflicts` auf den bestehenden Fällen und auf zufälligen Hostnamen-Mengen (fester Seed); ein Größentest mit 2 000 Hostnamen und Zeitgrenze.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_policy.py
+Doku: keine (gleiche Ergebnisse, nur schneller)
+Abhängt von: T1
+
+### T7 — FRP-Schreibpfade unter einem Advisory-Lock, Visitor-Port mit Wiederholung (R-2132)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/_helpers.py, apps/server/app/modules/frp/config_router.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/tests/test_frp_tunnels.py, apps/server/tests/test_frp_config.py
+Änderung: Create der Config und Create/Update eines Tunnels nehmen zuerst `pg_advisory_xact_lock` mit einem festen Schlüssel. Ein automatisch vergebener Visitor-Port, der an `uq_frp_tunnel_visitor_port` scheitert, wird einmal neu vergeben. Test: Zwei Sessions gegeneinander (Muster der Race-Tests des Provision-Tokens). Ergebnis: genau eine Config, genau ein Tunnel je Hostname, beide automatisch vergebenen Ports belegt.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_tunnels.py tests/test_frp_config.py
+Doku: keine (Nebenläufigkeit, kein sichtbares Verhalten außer dem behobenen)
+Abhängt von: T6
+
+### T8 — frps.toml im Minutenlauf abgleichen, Minutenlauf auf einen Worker (R-2127, R-2129)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/policy.py, apps/server/app/modules/frp/docker_manager.py, apps/server/tests/test_frp_policy.py, apps/server/tests/test_frp_docker_manager.py
+Änderung: `keep_policy_current` gleicht je Runde auch `frps.toml` ab: Es vergleicht den Inhalt und schreibt nur bei einer Abweichung, atomar. Das Schreiben startet frps neu, deshalb gilt `warn_restart` wie bisher. Die Runde nimmt `pg_try_advisory_lock`, Worker ohne Lock überspringen sie. Test: Ein gescheitertes Schreiben wird in der nächsten Runde nachgeholt. Eine unveränderte Datei behält ihre mtime. Ein zweiter Worker ohne Lock baut nichts.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_policy.py tests/test_frp_docker_manager.py
+Doku: → T12
+Abhängt von: T7
+
+### T9 — Aktivierung: Monitor-Key erst nach den DB-Schritten ersetzen (R-2126)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/provisioning/router.py, apps/server/app/modules/provisioning/helpers.py, apps/server/app/modules/enrollment/service.py, apps/server/tests/test_provisioning.py
+Änderung: `activate_provision` führt alle DB-Schritte mit `flush` aus: `frp_key_generation`, `build_frp_bundle` und `mint_enrollment_token` mit einem neuen Schalter `commit=False` (Standard bleibt `True`). Erst danach kommt `fetch_or_skip_monitor_key`, dann der Commit. Die Zeilensperre hält bis zum Commit. `fetch_or_skip_monitor_key` fängt `ValueError` aus `resp.json()` wie einen Transportfehler. Test (zuerst rot): Wirft `build_frp_bundle`, dann sieht der Monitoring-Stub keinen POST. Scheitert der Monitoring-Aufruf, rollt die Aktivierung zurück wie bisher.
+Beweis: Audit 2026-12-09 FRP-11, main@970875b74 apps/server/app/modules/provisioning/router.py:227-244
+Dedup-Key: bug:server:router.py:audit-2026-12-09-frp-11
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_provisioning.py
+Doku: keine (Reihenfolge intern)
+
+### T10 — Fremde JSON-Antworten prüfen, Progress gibt die Session vor dem HTTP-Aufruf frei (R-2130, R-2128)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/frp/status_router.py, apps/server/app/modules/provisioning/progress.py, apps/server/app/modules/provisioning/router.py, apps/server/tests/test_frp_status.py, apps/server/tests/test_provisioning_progress.py
+Änderung: `_from_dashboard` behandelt eine Nicht-JSON-Antwort oder eine falsche Form (Liste statt Objekt) wie einen Transportfehler und gibt einen Fehlertext statt 500. `_monitor_state` lässt bei `hostFacts` nur `str` durch. `provision_progress` liest den DB-Teil, gibt die Session frei (Muster `require_scope_brief`, R-1695) und fragt erst dann den Monitoring-Dienst. Test (zuerst rot): ein Stub mit HTML, einer mit JSON-Liste und einer mit Zahl in `hostFacts.os` ergeben 200 mit Fehlertext bzw. `null`. Während `_monitor_state` ist keine Verbindung ausgecheckt.
+Beweis: Audit 2026-12-09 FRP-15, main@970875b74 apps/server/app/modules/frp/status_router.py:71,79; FRP-13 provisioning/router.py:86-97
+Dedup-Key: bug:server:status_router.py:audit-2026-12-09-frp-15
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_status.py tests/test_provisioning_progress.py
+Doku: keine (Fehlerbehandlung)
+Abhängt von: T9
+
+### T11 — frps-Image: Werkzeuge selbst installieren, Healthcheck mit Heartbeat-Alter und Zertifikatsablauf (R-2133, R-2134)  [ ]
+Komponente: server · Dateien: apps/frps/Dockerfile, apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, apps/server/tests/test_frps_policy_image.py
+Änderung: Das Dockerfile installiert `su-exec`, `openssl`, `curl` und `gawk`/`awk` ausdrücklich (`apk add --no-cache`). `health` gibt Exit 1, wenn der Heartbeat in `status.json` älter als drei Poll-Intervalle ist. `poll` prüft das Zertifikat der laufenden Kopie mit `openssl x509 -checkend 0` und wechselt bei Ablauf auf den Grund `cert_expired`. Test: Bei alter Statusdatei Exit 1, bei frischer Exit 0. Das abgelaufene Zertifikat der laufenden Kopie wechselt Zustand und Grund. Ein Image-Test findet jedes vom Supervisor gerufene Programm im Image (Docker auf der Dev-Box vorhanden; ein SKIP ist rot).
+Beweis: Audit 2026-12-09 FRP-19, main@970875b74 apps/frps/frps-supervisor.sh:969-976,390-393; FRP-18 apps/frps/Dockerfile:31-35
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py tests/test_frps_policy_image.py
+Doku: → T12
+Abhängt von: T3
+
+### T12 — Doku: Hostname-Pflicht, Bulk-ZIP, frps.toml-Abgleich, Healthcheck  [ ]
+Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-16.md
+Änderung: Die Admin-Doku nennt die Hostname-Pflicht für HTTPS-Tunnel und die `visitors/<name>.toml` im Bulk-ZIP. Die Entwickler-Doku beschreibt den `frps.toml`-Abgleich im Minutenlauf (ein Worker) und den Healthcheck mit Heartbeat-Alter. Das Changelog-Fragment ist umlautfrei und trägt die Einträge unter `### Fixed`/`### Changed`.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/frp-tunnel.html DE+EN · docs/developer/server.html DE+EN · changelog.d/kern-frp-16.md
+Task-Review: am Ende
+Abhängt von: T11
+
+## Entscheidungen
