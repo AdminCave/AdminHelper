@@ -96,7 +96,7 @@ Doku: keine (interne Grenze)
 
 ### T12 — Doku und Changelog  [ ]
 Komponente: scripts · Dateien: changelog.d/kern-agent-38.md
-Änderung: Changelog-Fragment (umlautfrei); die Absätze zur Sandbox der Units und zum Benutzerwechsel ohne runuser in der Agent-Doku DE+EN, falls dort beschrieben (Dateien per set-files).
+Änderung: Changelog-Fragment (umlautfrei); die Absätze zur Sandbox der Units und zum Benutzerwechsel ohne runuser in der Agent-Doku DE+EN, falls dort beschrieben (Dateien per set-files); dazu T8: Zeile `lvm-thin` in `docs/admin/monitoring.html` (dmsetup statt lvs, nur aktive Pools, kein LVM-Lock mehr) und die Freigabeliste in `docs/developer/agent.html`, DE+EN; T7: Zusatzgruppen nur aus `/etc/group`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-agent-38.md · docs/ DE+EN
 Task-Review: am Ende
