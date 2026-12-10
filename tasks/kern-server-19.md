@@ -29,7 +29,7 @@ und der Container-Test des Access-Logs um einen Fall mit `?api_key=` erweitert.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
 Doku: → T6
 
-### T3 — Fallback ?api_key= abschaffen  [?] (Fällt der Query-Fallback ?api_key= ganz weg (API-Vertrag)? Empfehlung: nein, bleibt, maskiert durch T1/T2, Doku nennt ihn veraltet)
+### T3 — Fallback ?api_key= abschaffen  [~] (verschoben in R-2457: Wegfall von ?api_key= ist Kevins API-Vertragsfrage; der Log-Klartext aus R-1990 ist mit T1/T2 behoben)
 Komponente: server · Dateien: apps/server/app/core/auth.py, tasks/kern-server-19.md
 Änderung: R-1990: nur nach Kevins Wort. Ja → `?api_key=` wird nicht mehr ausgewertet (401), Tests und Doku
 nachgezogen; Nein → `[~]`, die Warnung bleibt.
