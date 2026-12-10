@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-18 — PKI/Gateway: Eingaben, Zertifikats-Reload, Timeouts, Härtung — Task-Ledger
-Status: erledigt · Branch: feature/kern-ca-18 · Review: pro Task
+Status: aktiv · Branch: feature/kern-ca-18 · Review: pro Task
 Spec: docs/features/kern-ca-18.md (Roadmap R-2015, R-2017, R-2020, R-2146, R-2147, R-2148, R-2238)
 Heavy: linux-full — apps/ca-issuer, apps/gateway und docker-compose.yml (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -83,6 +83,18 @@ Argument; das Gateway wird in `front` gesucht, der Platzhalter für seine alte A
 `server` (der einzige andere Dienst in `front`), der Scheduler bleibt in `default`.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (Testskript)
+
+### T8 — Reload liest gleich datiertes Material neu  [ ]
+Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, tasks/kern-ca-18.md
+Änderung: Folge von T3, rot in der Merge Queue von #784 (2 von 3 Läufen, `assert serves(sets[1])`): nginx erbt beim
+Reload Zertifikat, Schlüssel und CA-Datei aus dem Objekt-Cache, solange Inode und mtime (Sekunden) gleich sind
+(`ssl_object_cache_inheritable`, Voreinstellung on); der ca-issuer schreibt in place. `ssl_object_cache_inheritable
+off;` im Main-Kontext; der Test füllt das Material mit gleichem Inode und gleicher mtime (schlechtester Fall), damit er
+ohne Fix immer rot ist.
+Beweis: R-2454; merge_group-Lauf 48516520434 (Server shard 2/4, 1 failed); Repro am Image mit `touch -r` rot, mit der
+Direktive grün (Gegenprobe ohne wieder rot). Doku: https://nginx.org/en/docs/ngx_core_module.html#ssl_object_cache_inheritable
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
+Doku: keine (Verhalten wie in T6 dokumentiert: neues Material wird ohne Neustart geladen)
 
 ## Entscheidungen
 - Kein Verbindungsdeckel je Adresse auf :443: Agenten hinter einem NAT teilen sich eine Adresse; die kurzen Timeouts
