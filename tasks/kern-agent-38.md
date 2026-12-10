@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/kern-agent-38/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestPackagedUnit ./internal/service/
 Doku: → T12
 
-### T3 — Panic-Schutz für Hilfs-Goroutinen (R-2032)  [ ]
+### T3 — Panic-Schutz für Hilfs-Goroutinen (R-2032)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/sensor_local.go, apps/agent/internal/probe/wmi_windows.go, apps/agent/internal/probe/winviews_windows.go, apps/agent/internal/probe/probe.go, apps/agent/internal/probe/probe_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @a1faafd24 2026-12-10T13:44:45+01:00
+Review: approve (.ah-out/review/kern-agent-38/T3.verdict.json)
 Änderung: Ein gemeinsamer Helfer fängt eine Panic in `untilDone`, `wmiQuery.run` und `winUpdates` wie `callSensor` (lokales Log, fester Fehler über den Kanal); der WMI-Slot wird weiter frei. Test: eine Panic unter `untilDone` über `callSensor` liefert den Fehler, der Prozess lebt.
 Beweis: Audit 2026-12-09 AGP-01, main@970875b74 sensor_local.go:716 (Goroutine ohne recover)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Panic ./internal/probe/

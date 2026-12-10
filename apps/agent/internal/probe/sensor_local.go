@@ -714,7 +714,11 @@ func untilDone[T any](ctx context.Context, f func() (T, error)) (T, error) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		v, err := f()
+		var v T
+		err := recovered(func() (err error) {
+			v, err = f()
+			return err
+		})
 		done <- result{v, err}
 	}()
 	select {

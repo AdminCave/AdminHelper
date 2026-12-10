@@ -103,7 +103,11 @@ func winUpdates(ctx context.Context) (map[string]any, error) {
 	done := make(chan result, 1)
 	go func() {
 		defer func() { <-wuaSlot }()
-		s, err := wuaRead()
+		var s wuaState
+		err := recovered(func() (err error) {
+			s, err = wuaRead()
+			return err
+		})
 		done <- result{s, err}
 	}()
 	select {
