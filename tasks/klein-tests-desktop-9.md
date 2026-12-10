@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktop-9 — Testcode-Audit Desktop-Backend, Teil 9 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-desktop-9 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-desktop-9 · Review: am Ende
 Spec: docs/features/klein-tests-desktop-9.md (Roadmap R-2262, R-2263, R-2342)
 Heavy: none — nur Rust-Testcode unter apps/desktop/src-tauri, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
