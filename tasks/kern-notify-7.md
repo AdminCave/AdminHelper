@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-notify-7 — Benachrichtigungen: Eingabegrenzen, Regelauswahl, Ziel-URLs verschlüsselt — Task-Ledger
-Status: bereit · Branch: feature/kern-notify-7 · Review: pro Task
+Status: erledigt · Branch: feature/kern-notify-7 · Review: pro Task
 Spec: docs/features/kern-notify-7.md (Roadmap R-1946, R-1950, R-1995)
 Heavy: linux-full — Server-API und Alembic-Migration (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
