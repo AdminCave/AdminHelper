@@ -340,7 +340,7 @@ def _dns_names(path) -> list[str]:
 def test_boot_gives_only_the_frps_leaf_the_frps_tls_name(monkeypatch, tmp_path):
     # R-1112: frpc asks for the name, so the gateway leaf (same root, same DOMAIN) must lack it,
     # even when EXTRA_SANS names it.
-    inter = storage.ensure_hierarchy(tmp_path / "pki", b"pw")
+    inter = storage.ensure_hierarchy(tmp_path / "pki", b"root-passphrase-of-the-tests")
     _boot_env(monkeypatch, tmp_path, extra_sans="frps.adminhelper.invalid")
 
     main.provision_boot_material(inter)
@@ -353,7 +353,7 @@ def test_boot_gives_only_the_frps_leaf_the_frps_tls_name(monkeypatch, tmp_path):
 
 def test_boot_remints_an_frps_leaf_without_the_frps_tls_name(monkeypatch, tmp_path):
     # An frps leaf from before R-1112 carries DOMAIN only; the next boot replaces it.
-    inter = storage.ensure_hierarchy(tmp_path / "pki", b"pw")
+    inter = storage.ensure_hierarchy(tmp_path / "pki", b"root-passphrase-of-the-tests")
     _boot_env(monkeypatch, tmp_path)
     ensure_frps_cert(tmp_path / "frps", inter["tunnel"], "gw.example")
     assert "frps.adminhelper.invalid" not in _dns_names(tmp_path / "frps" / "frps.crt")

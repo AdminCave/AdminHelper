@@ -28,12 +28,14 @@ beide Stores (Grenze erreicht, ältere Zeilen zählen nicht, andere Linie unber�
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_db_token_store.py tests/test_enroll_renew.py
 Doku: → T4
 
-### T3 — Neue Root-Passphrase: Mindestlänge, Terminal-Eingabe getrimmt  [ ]
-Komponente: ca-issuer · Dateien: apps/ca-issuer/app/pki.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/app/rotation.py, apps/ca-issuer/app/cli.py, apps/ca-issuer/tests/test_storage.py, apps/ca-issuer/tests/test_rotation.py, apps/ca-issuer/tests/test_root_rollover.py, apps/ca-issuer/tests/test_cli.py, tasks/kern-ca-17.md
+### T3 — Neue Root-Passphrase: Mindestlänge, Terminal-Eingabe getrimmt  [x]
+Komponente: ca-issuer · Dateien: apps/ca-issuer/app/pki.py, apps/ca-issuer/app/storage.py, apps/ca-issuer/app/rotation.py, apps/ca-issuer/app/cli.py, apps/ca-issuer/tests/test_storage.py, apps/ca-issuer/tests/test_rotation.py, apps/ca-issuer/tests/test_root_rollover.py, apps/ca-issuer/tests/test_cli.py, tasks/kern-ca-17.md, apps/ca-issuer/tests/renewal.py, apps/ca-issuer/tests/test_enroll_renew.py, apps/ca-issuer/tests/test_frps_cert.py, apps/ca-issuer/tests/test_gateway_cert.py, apps/ca-issuer/tests/test_inventory.py, apps/ca-issuer/tests/test_trust.py, apps/ca-issuer/tests/test_trust_generation.py
+Evidenz: run.sh[quick] ca-issuer: 4 passed, 0 failed, 14 skipped @776daa262 2026-12-10T06:22:22+01:00
+Review: approve (.ah-out/review/kern-ca-17/T3.verdict.json)
 Änderung: R-2019: `ensure_hierarchy` (Erstanlage des Root) und `stage_root` verlangen mindestens
 `MIN_ROOT_PASSPHRASE_LEN` (20) Zeichen; das Laden eines bestehenden Root prüft die Länge nicht. `_ask_passphrase`
 trimmt wie `config._secret`. Test-Fixtures mit kürzeren Passphrasen werden verlängert.
-Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_storage.py tests/test_rotation.py tests/test_root_rollover.py tests/test_cli.py
+Verify: bash scripts/dev/verify.sh ca-issuer --strict
 Doku: → T4
 
 ### T4 — Doku und Changelog  [ ]
@@ -47,3 +49,4 @@ Task-Review: am Ende
 ## Entscheidungen
 - 2026-12-10: Quote 10 Erneuerungen je Linie in 24 h statt Mindestalter (Spec, Trade-offs).
 - 2026-12-10: KDF-Format von `root.key.enc` nicht in diesem Zug; Frage an Kevin, eigene Roadmap-Zeile.
+- T3: die kurzen Passphrasen stecken in elf Testdateien; die Task nimmt sie alle auf und fährt deshalb die ganze ca-issuer-Suite als Verify. `stage_root` prüft die Länge vor dem Zustand der Erneuerung (ohne Lock).

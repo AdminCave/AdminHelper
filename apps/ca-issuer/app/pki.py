@@ -51,6 +51,10 @@ EXPIRY_WARN_DAYS = 180
 # their renewals, so a year leaves time to stage it, wait for them and switch.
 ROOT_WARN_DAYS = 365
 
+# A new root key is encrypted with at least this many characters; an existing one loads
+# whatever its passphrase (installations that run keep starting).
+MIN_ROOT_PASSPHRASE_LEN = 20
+
 SCOPES = ("tunnel", "access", "internal")
 
 _ORG = "AdminHelper"
@@ -515,3 +519,10 @@ def _build_san(spec: LeafSpec) -> x509.SubjectAlternativeName | None:
     for ip in spec.ip_addresses:
         entries.append(x509.IPAddress(ipaddress.ip_address(ip)))
     return x509.SubjectAlternativeName(entries) if entries else None
+
+
+def check_new_root_passphrase(passphrase: bytes) -> None:
+    """Raise ValueError unless `passphrase` may encrypt a new root key."""
+    # Characters, not bytes: ten umlauts are twenty bytes.
+    if len(passphrase.decode("utf-8", "replace")) < MIN_ROOT_PASSPHRASE_LEN:
+        raise ValueError(f"the root passphrase needs at least {MIN_ROOT_PASSPHRASE_LEN} characters")

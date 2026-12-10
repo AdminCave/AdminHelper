@@ -1168,7 +1168,7 @@ def test_only_a_valid_retired_intermediate_of_its_own_scope_vouches_for_a_leaf(
 # the other roots to trust, last root.crt (the root :8444 serves); a leaf from before the
 # switch renews under the new root unless its scope was switched as compromised.
 
-ROOT_PW, NEXT_PW = b"pw", b"next-pw"
+ROOT_PW, NEXT_PW = b"root-passphrase-of-the-tests", b"next-root-passphrase-of-tests"
 
 
 def _boot(client, pki_dir) -> dict[str, Intermediate]:

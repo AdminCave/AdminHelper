@@ -22,8 +22,8 @@ from cryptography.x509.verification import PolicyBuilder, Store, VerificationErr
 from app import pki, root_rollover, rotation, storage
 from app.root_rollover import CROSS, NEXT_CRT, NEXT_KEY, RETIRED, STATE
 
-PW = b"pw"  # root.key.enc of the old root R
-NEXT_PW = b"next-pw"  # root-next.key.enc of the new root N, root.key.enc after the switch
+PW = b"root-passphrase-of-the-tests"  # root.key.enc of the old root R
+NEXT_PW = b"next-root-passphrase-of-tests"  # root-next.key.enc of the new root N, root.key.enc after the switch
 
 
 @pytest.fixture
@@ -180,6 +180,20 @@ def test_stage_is_refused_twice_and_without_a_passphrase(now, tmp_path):
         rotation.stage_root(tmp_path, b"")
 
     assert _snapshot(tmp_path) == before
+
+
+def test_stage_refuses_a_short_passphrase(now, tmp_path):
+    # R-2019: the new root key gets at least MIN_ROOT_PASSPHRASE_LEN characters.
+    storage.ensure_hierarchy(tmp_path, PW)
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="at least 20 characters"):
+        rotation.stage_root(tmp_path, b"x" * (pki.MIN_ROOT_PASSPHRASE_LEN - 1))
+
+    with pytest.raises(rotation.RotationError, match="at least 20 characters"):
+        rotation.stage_root(tmp_path, "ä".encode() * (pki.MIN_ROOT_PASSPHRASE_LEN - 1))
+    assert _snapshot(tmp_path) == before
+    rotation.stage_root(tmp_path, b"x" * pki.MIN_ROOT_PASSPHRASE_LEN)
 
 
 def test_a_stage_that_stopped_before_the_certificate_is_staged_again(monkeypatch, now, tmp_path):
@@ -368,7 +382,7 @@ def test_after_the_switch_only_finish_is_left(now, tmp_path):
     with pytest.raises(rotation.RotationError, match="cannot abort: the switch has run"):
         rotation.abort_root(tmp_path)
     with pytest.raises(rotation.RotationError, match="cannot stage: the root switch has run"):
-        rotation.stage_root(tmp_path, b"third")
+        rotation.stage_root(tmp_path, b"third-root-passphrase-of-tests")
 
     assert _snapshot(tmp_path) == before
 
@@ -545,7 +559,7 @@ def test_a_second_stage_on_the_day_of_the_first_is_refused(now, tmp_path):
     before = _snapshot(tmp_path)
 
     with pytest.raises(rotation.RotationError, match="like root.crt; stage on another day"):
-        rotation.stage_root(tmp_path, b"third")
+        rotation.stage_root(tmp_path, b"third-root-passphrase-of-tests")
 
     assert _snapshot(tmp_path) == before
 

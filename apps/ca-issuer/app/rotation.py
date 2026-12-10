@@ -155,6 +155,10 @@ def stage_root(pki_dir: Path, next_passphrase: bytes) -> x509.Certificate:
     before. Returns N."""
     if not next_passphrase:
         raise RotationError("cannot stage: the new root needs a passphrase")
+    try:
+        pki.check_new_root_passphrase(next_passphrase)
+    except ValueError as exc:
+        raise RotationError(f"cannot stage: {exc}") from exc
     with _locked(pki_dir):
         state = _state(pki_dir)
         if state.phase != "none":
