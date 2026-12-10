@@ -183,25 +183,18 @@ grep -qi "mismatch" <<<"$out" && ok "names the mismatch" || bad "no mismatch mes
 [ ! -e "$WORK/apt-get.calls" ] || ! grep -q "install -y adminhelper-agent" "$WORK/apt-get.calls" \
     && ok "no package installed" || bad "package installed despite mismatch"
 
-echo "── capability fallback: old agent without --ca-fp -> TOFU + warning ──"
+echo "── old agent without --ca-fp: a given fingerprint aborts, no TOFU ──"
 fresh_env; export AH_PKG_MGR=apt AH_STUB_NO_CAFP=1
 out=$(run_script --server https://srm.example.com --token t --server-id s \
     --ca-fp bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb --gpg-fp "$FP"); rc=$?
-[ $rc -eq 0 ] && ok "exits 0" || bad "exit=$rc"
-grep -q -- "--insecure" "$WORK/provision.args" && ! grep -q -- "--ca-fp" "$WORK/provision.args" \
-    && ok "fell back to --insecure" || bad "fallback args wrong: $(cat "$WORK/provision.args" 2>/dev/null)"
-grep -qi "predates --ca-fp" <<<"$out" && ok "warns about the version skew" || bad "no skew warning"
-# The desktop tab shows the CA fingerprint, never the pinned server certificate's.
-grep -iE 'fingerprint.*(tab|desktop)' <<<"$out" >/dev/null \
-    && bad "TOFU warning compares with the desktop tab" || ok "TOFU warning does not send the admin to the desktop tab"
-grep -qF "openssl x509 -noout -fingerprint -sha256" <<<"$out" \
-    && ok "TOFU warning names the command for the gateway certificate" || bad "TOFU warning names no command"
+[ $rc -ne 0 ] && ok "exits non-zero" || bad "old agent with --ca-fp exited 0"
+[ ! -e "$WORK/provision.args" ] && ok "provision never runs (no --insecure fallback)" \
+    || bad "provision ran: $(cat "$WORK/provision.args" 2>/dev/null)"
+grep -qi "predates --ca-fp" <<<"$out" && ok "names the version skew" || bad "no skew message"
 # The agent comes from the server's repo: rerunning the script would install the same old one.
 grep -qi "update the AdminHelper server" <<<"$out" && ! grep -qi "update the agent" <<<"$out" \
-    && ok "TOFU warning names the server update as the way out" || bad "TOFU warning sends the admin in a circle"
-# Without --ca-fp the new provisioning is trust-on-first-use again (R-1648).
-grep -qiE "provision again.*--ca-fp" <<<"$out" \
-    && ok "TOFU warning says to provision again with --ca-fp" || bad "TOFU warning leaves --ca-fp out of the way out"
+    && ok "names the server update as the way out" || bad "abort sends the admin in a circle"
+grep -qi "trust-on-first-use" <<<"$out" && bad "still mentions a TOFU fallback" || ok "no TOFU fallback offered"
 
 echo "── token over stdin: the agent reads it from stdin, never as an argument ──"
 fresh_env; export AH_PKG_MGR=apt
