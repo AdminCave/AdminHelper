@@ -1,0 +1,28 @@
+# Web: Abmelden über alle Tabs, unbestätigte Abmeldung — Task-Ledger
+Status: geplant · Branch: feature/kern-web-5 · Review: pro Task
+Spec: docs/features/kern-web-5.md (Roadmap R-1978, R-2085)
+Heavy: none — nur Web-Client (Stores, API-Wrapper), kein Stack-, Gateway-, PKI- oder Install-Pfad; Unit-Tests mit zwei Modulinstanzen als Tabs
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Unbestätigte Abmeldung sichtbar machen und nachholen (R-2085)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/lib/stores/auth.ts, apps/web/src/lib/stores/auth.test.ts, apps/web/src/lib/api/client.crosstab.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Änderung: `logout()` meldet, ob der Server die Abmeldung beantwortet hat. Ohne Bestätigung setzt der Store einen Merker in `localStorage` und zeigt einen bleibenden Hinweis. `hydrate()` holt bei gesetztem Merker zuerst die Abmeldung nach und startet abgemeldet, ohne die Sitzung wiederherzustellen. Ein Login und eine bestätigte Abmeldung löschen den Merker.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/api/client.crosstab.test.ts src/lib/i18n/i18n.test.ts
+Doku: → T3
+
+### T2 — Sitzungsende an alle Tabs melden (R-1978)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/stores/auth.ts, apps/web/src/lib/stores/auth.test.ts, apps/web/src/lib/stores/auth.crosstab.test.ts
+Änderung: `endSession()` meldet das Sitzungsende über `BroadcastChannel('adminhelper-auth')`, als Rückfall über ein `storage`-Ereignis. Der Empfänger räumt nur lokal auf (Stores, Token) und sendet weder Logout noch Refresh. Ein Signal, das älter ist als der eigene Login des Empfängers, bleibt ohne Wirkung. Neue Testdatei mit SPDX-Header.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts src/lib/stores/auth.crosstab.test.ts
+Doku: → T3
+Abhängt von: T1
+
+### T3 — Doku: Abmelden in allen Tabs, unbestätigte Abmeldung  [ ]
+Komponente: web · Dateien: docs/developer/webui.html, docs/en/developer/webui.html, docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-web-5.md
+Änderung: Zeile `auth` der Store-Tabelle und der Abschnitt zur Sitzung in der Benutzer-Doku, jeweils DE und EN. Dazu das Changelog-Fragment, umlautfrei.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
