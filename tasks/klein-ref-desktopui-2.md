@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-ref-desktopui-2 — Kleines im Desktop-UI, Teil 2 — Task-Ledger
-Status: aktiv · Branch: feature/klein-ref-desktopui-2 · Review: pro Task
+Status: bereit · Branch: feature/klein-ref-desktopui-2 · Review: pro Task
 Spec: docs/features/klein-ref-desktopui-2.md (Roadmap R-2198, R-2199, R-2200, R-2201, R-2202, R-2204, R-2205, R-2207, R-2209)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -91,8 +91,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-18 · Dedup-Key: ref:desktop-ui:.svelte:aud
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Eintrag in T10)
 
-### T10 — Changelog-Fragment  [ ]
+### T10 — Changelog-Fragment  [x]
 Komponente: desktop-ui · Dateien: changelog.d/klein-ref-desktopui-2.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @48cc117e9 2026-12-10T12:40:37+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: `### Fixed`/`### Changed`-Einträge für R-2198, R-2199, R-2200, R-2201, R-2205, R-2207, R-2209 und die Build-Hygiene, umlautfrei (ae/oe/ue), nach `changelog.d/README.md`.
 Verify: python3 scripts/release/changelog-assemble.py --check
 Doku: changelog.d/klein-ref-desktopui-2.md
