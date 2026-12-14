@@ -9,6 +9,7 @@ answer (424) too; the database container of the project, the runners and other i
 not taken."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -17,6 +18,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
 from ._catalog_helpers import block as _block
 from ._catalog_helpers import unit as _unit
 
@@ -57,13 +59,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "gitea"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

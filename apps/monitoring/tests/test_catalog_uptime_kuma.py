@@ -8,6 +8,7 @@ ghcr.io gets the container check and GET /api/entry-page on 3001 in plain HTTP, 
 warning; other images are not taken."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
 from ._catalog_helpers import block as _block
 
 CATALOG = load_catalog()
@@ -52,13 +54,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _status(check_key, values, status="ok", error=""):

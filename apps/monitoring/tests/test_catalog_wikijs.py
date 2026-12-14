@@ -9,6 +9,7 @@ the project and other images are not taken. An image tagged 2 or 2.x also gets G
 (R-1397), which Wiki.js 3 does not have; one tagged 3 or 3.x gets GET /_ready (R-1445)."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -17,6 +18,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
 from ._catalog_helpers import block as _block
 
 CATALOG = load_catalog()
@@ -55,13 +57,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "wikijs"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _status(check_key, values, status="ok", error=""):

@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-8 — Katalog-Testhelfer teilen — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-monitoring-8 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-monitoring-8 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-8.md (Roadmap R-2397)
 Heavy: none — nur pytest-Testcode unter apps/monitoring/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict --  tests/test_catalog_co
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T4 — R-2397 — _bind aus dem gemeinsamen Modul (19 Dateien)  [ ]
+### T4 — R-2397 — _bind aus dem gemeinsamen Modul (19 Dateien)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_catalog_bitwarden.py, apps/monitoring/tests/test_catalog_bookstack.py, apps/monitoring/tests/test_catalog_collabora.py, apps/monitoring/tests/test_catalog_gitea.py, apps/monitoring/tests/test_catalog_gitlab.py, apps/monitoring/tests/test_catalog_home_assistant.py, apps/monitoring/tests/test_catalog_keycloak.py, apps/monitoring/tests/test_catalog_mattermost.py, apps/monitoring/tests/test_catalog_nextcloud.py, apps/monitoring/tests/test_catalog_odoo.py, apps/monitoring/tests/test_catalog_onlyoffice.py, apps/monitoring/tests/test_catalog_openldap.py, apps/monitoring/tests/test_catalog_rocketchat.py, apps/monitoring/tests/test_catalog_synapse.py, apps/monitoring/tests/test_catalog_uptime_kuma.py, apps/monitoring/tests/test_catalog_vaultwarden.py, apps/monitoring/tests/test_catalog_wikijs.py, apps/monitoring/tests/test_catalog_wordpress.py, apps/monitoring/tests/test_catalog_zammad.py
+Evidenz: run.sh[quick] monitoring: 4 passed, 0 failed, 14 skipped @0247e9f38 2026-12-14T14:00:42+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-8/T4.verdict.json)
 Änderung: Die wortgleiche `_bind(block, key)`-Kopie wird durch `_bind = partial(bind, MODULE, _found)` ersetzt. `test_catalog_nextcloud.py` trägt denselben Körper mit einem Docstring und fährt mit (der Docstring entfällt). Die vier abweichenden Fassungen (`nextcloud_aio`, `adminhelper`, `db`, `jitsi`) bleiben, weil Rückgabewert oder Signatur anders sind. Gegenprobe: `bind` im Modul auf das falsche Zielfeld mutieren, die Gruppe wird rot, zurück.
 Verify: bash scripts/dev/verify.sh monitoring --strict --  tests/test_catalog_bitwarden.py tests/test_catalog_bookstack.py tests/test_catalog_collabora.py tests/test_catalog_gitea.py tests/test_catalog_gitlab.py tests/test_catalog_home_assistant.py tests/test_catalog_keycloak.py tests/test_catalog_mattermost.py tests/test_catalog_nextcloud.py tests/test_catalog_odoo.py tests/test_catalog_onlyoffice.py tests/test_catalog_openldap.py tests/test_catalog_rocketchat.py tests/test_catalog_synapse.py tests/test_catalog_uptime_kuma.py tests/test_catalog_vaultwarden.py tests/test_catalog_wikijs.py tests/test_catalog_wordpress.py tests/test_catalog_zammad.py
 Doku: keine (nur Tests)

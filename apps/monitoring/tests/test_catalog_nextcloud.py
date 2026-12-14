@@ -8,6 +8,7 @@ where it serves HTTP, the snap's unit check only to the snap, and each rule fire
 value and not on the one beside it."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
 from ._catalog_helpers import block as _block
 from ._catalog_helpers import unit as _unit
 
@@ -48,14 +50,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    """check key → (target name, None) or (None, why) for the instance `key` of the block."""
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _status(check_key, **values):
