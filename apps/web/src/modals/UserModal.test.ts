@@ -51,14 +51,17 @@ function renderModal(editing: User) {
 }
 
 beforeEach(async () => {
-  // The server answers a PUT with the user as stored.
+  // The server answers a PUT with the user as stored: a field left out keeps its value.
   vi.mocked(update)
     .mockReset()
-    .mockImplementation(async (id, data) => ({
-      ...(id === SELF.id ? SELF : OTHER),
-      is_admin: data.is_admin,
-      server_ids: data.server_ids,
-    }));
+    .mockImplementation(async (id, data) => {
+      const stored = id === SELF.id ? SELF : OTHER;
+      return {
+        ...stored,
+        is_admin: data.is_admin ?? stored.is_admin,
+        server_ids: data.server_ids ?? stored.server_ids,
+      };
+    });
   vi.mocked(authApi.logout).mockClear();
   language.set('de');
   await auth.hydrate();
@@ -120,10 +123,20 @@ describe('UserModal editing the signed-in admin', () => {
     await m.submit();
 
     await waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(update).mock.calls[0][1]).toEqual({ is_admin: false, server_ids: [] });
+    expect(vi.mocked(update).mock.calls[0][1]).toEqual({ is_admin: false });
     expect(get(isAdmin)).toBe(false);
     expect(get(auth).user).toMatchObject({ id: 1, username: 'admin', is_admin: false });
     expect(authApi.logout).not.toHaveBeenCalled();
+  });
+
+  it('a new password for another user sends no rights along (R-2086)', async () => {
+    const m = renderModal(OTHER);
+    await m.typePassword('a-new-password');
+
+    await m.submit();
+
+    await waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(update).mock.calls[0]).toEqual([2, { password: 'a-new-password' }]);
   });
 
   it('leaves the session alone when another user gets a new password', async () => {
@@ -215,7 +228,7 @@ describe('UserModal form and server list', () => {
     await m.submit();
 
     await waitFor(() => expect(m.onClose).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(update).mock.calls[0]).toEqual([2, { is_admin: false, server_ids: ['s2'] }]);
+    expect(vi.mocked(update).mock.calls[0]).toEqual([2, { server_ids: ['s2'] }]);
     expect(get(toasts).map((t) => t.message)).toContain(de['toast.user.saved']);
   });
 

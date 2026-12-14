@@ -5,12 +5,14 @@ Heavy: none — nur Web-Frontend (Svelte); kein Server-, Gateway-, Stack-, PKI- 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2086: Benutzer bearbeiten schickt nur geänderte Rechte  [ ]
-Komponente: web · Dateien: apps/web/src/lib/utils/userForm.ts, apps/web/src/lib/utils/userForm.test.ts, apps/web/src/modals/UserModal.svelte, apps/web/src/modals/UserModal.test.ts
+### T1 — R-2086: Benutzer bearbeiten schickt nur geänderte Rechte  [x]
+Komponente: web · Dateien: apps/web/src/lib/utils/userForm.ts, apps/web/src/lib/utils/userForm.test.ts, apps/web/src/modals/UserModal.svelte, apps/web/src/modals/UserModal.test.ts, apps/web/src/lib/api/types.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @148feb276 2026-12-14T22:37:08+01:00
+Review: approve (.ah-out/review/kern-web-6/T1.verdict.json)
 Änderung: `userUpdatePayload` vergleicht mit dem Stand beim Öffnen und schickt `is_admin` und `server_ids` nur, wenn sie sich geändert haben (`server_ids` ohne Reihenfolge).
 Beweis: Audit 2026-12-09 WEB-03, main@970875b74 userForm.ts:32-36, Users.svelte:46-49 · Dedup-Key: bug:web:userform.ts:audit-2026-12-09-web-03
 Test: reiner Passwortwechsel sendet keine Rechte; geänderte Rechte werden gesendet (erst rot).
-Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts src/modals/UserModal.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts src/modals/UserModal.test.ts src/lib/api/types.contract.test.ts
 Doku: keine (Verhalten wie dokumentiert)
 
 ### T2 — R-2087: FRP-Status zeigt den Ladefehler  [ ]
