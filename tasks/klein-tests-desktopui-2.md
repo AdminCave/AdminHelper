@@ -46,8 +46,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-15 · Dedup-Key: ref:desktop-ui:connectflo
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connectFlow.test.ts monitoring.test.ts
 Doku: keine (Tests)
 
-### T5 — R-2415: tokens.test.ts ohne Mockup-Baum, mit Mindestzähler  [ ]
+### T5 — R-2415: tokens.test.ts ohne Mockup-Baum, mit Mindestzähler  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/tokens.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @3776c3e7c 2026-12-14T08:55:55+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-16 · Dedup-Key: ref:desktop-ui:tokens.test.ts:testaudit-2026-12-09-tua-16
 Änderung: Deklarationen nur aus Produktdateien außerhalb von `mockups/` sammeln, Mockup-Nutzungen gegen beide Mengen prüfen, `used.size` über einer Untergrenze; Selbsttest mit erfundener Eigenschaft. Gegenprobe: eine nur im Mockup deklarierte Eigenschaft in einer Produktkomponente → rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- tokens.test.ts
