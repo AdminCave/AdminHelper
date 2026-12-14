@@ -32,11 +32,13 @@ Beweis: R-1963 disks_other.go:11-28; Test mit hängender Usage-Naht.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: → T13
 
-### T4 — Lastabwurf mit Pflichtlauf (R-1964)  [ ]
+### T4 — Lastabwurf mit Pflichtlauf (R-1964)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/loadgate.go, apps/agent/internal/monitor/loadgate_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @a05e97f93 2026-12-14T09:59:34+01:00
+Review: approve (.ah-out/review/kern-agent-37/T4.verdict.json)
 Änderung: Nach einer Stunde ununterbrochenen Abwurfs misst jeder vierte Lauf wieder alles; gilt für jeden Grund.
 Beweis: R-1964 loadgate.go:16-22, :103-105; Test: dauerhaft voller Host wirft nie wieder ab.
-Verify: bash scripts/dev/verify.sh agent --strict -- -run 'TestLoad' ./internal/monitor/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run TestLoad ./internal/monitor/
 Doku: → T13
 
 ### T5 — systemd: Fehler von list-unit-files nicht als gesund melden (R-2028)  [ ]
