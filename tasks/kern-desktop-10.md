@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-10 — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-10 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-10 · Review: pro Task
 Spec: docs/features/kern-desktop-10.md (Roadmap R-1948, R-2039, R-2042, R-2163, R-2164, R-2165, R-2166, R-2167, R-2168, R-2174)
 Heavy: linux-full — Desktop-Journeys (Login, Enrollment, TOFU-Handshake, Tunnel); Windows über die CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
