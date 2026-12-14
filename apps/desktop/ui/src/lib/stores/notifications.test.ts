@@ -61,6 +61,7 @@ vi.mock('$lib/stores/session', async () => {
 });
 
 import { get } from 'svelte/store';
+import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 import {
   loadFeed,
   markAllRead,
@@ -75,6 +76,8 @@ import {
   loadCenter,
   centerItems,
   centerHasMore,
+  centerLoading,
+  centerError,
   CENTER_PAGE,
   hide,
   markUnread,
@@ -595,5 +598,54 @@ describe('notifications store', () => {
       expect(await muteServer('srv-1', '2026-11-06T08:00:00.000Z')).toBe(true);
       expect(h.fetchFeed).not.toHaveBeenCalledWith(expect.anything(), CENTER_PAGE, 0);
     });
+  });
+});
+
+// R-2061: the center page tells a load on its way and a failed one apart from an empty list.
+describe('notifications center load states (R-2061)', () => {
+  beforeEach(() => {
+    h.fetchFeed.mockReset();
+    deactivateNotifications();
+  });
+
+  it('is loading while the request runs and keeps the list when it fails', async () => {
+    h.fetchFeed.mockResolvedValueOnce([item({ id: 1 })]);
+    await loadCenter();
+    let fail!: (err: unknown) => void;
+    h.fetchFeed.mockImplementationOnce(
+      () => new Promise<NotificationItem[]>((_resolve, reject) => (fail = reject)),
+    );
+    const run = loadCenter();
+    expect(get(centerLoading)).toBe(true);
+    fail(new Error('hub down'));
+    await run;
+    expect(get(centerLoading)).toBe(false);
+    expect(get(centerError)).toBe('hub down');
+    expect(get(centerItems).map((n) => n.id)).toEqual([1]);
+
+    h.fetchFeed.mockResolvedValueOnce([item({ id: 2 })]);
+    await loadCenter();
+    expect(get(centerError)).toBeNull();
+    expect(get(centerItems).map((n) => n.id)).toEqual([2]);
+  });
+
+  it('names no error for an expired session: the login follows', async () => {
+    h.fetchFeed.mockRejectedValueOnce(new IpcError('Session expired', SESSION_EXPIRED));
+    await loadCenter();
+    expect(get(centerError)).toBeNull();
+    expect(get(centerLoading)).toBe(false);
+  });
+
+  it('a request that fails after a logout leaves neither error nor loading behind', async () => {
+    let fail!: (err: unknown) => void;
+    h.fetchFeed.mockImplementationOnce(
+      () => new Promise<NotificationItem[]>((_resolve, reject) => (fail = reject)),
+    );
+    const run = loadCenter();
+    deactivateNotifications();
+    fail(new Error('hub down'));
+    await run;
+    expect(get(centerError)).toBeNull();
+    expect(get(centerLoading)).toBe(false);
   });
 });

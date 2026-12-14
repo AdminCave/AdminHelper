@@ -37,8 +37,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-05 · Infrastructure.svelte:66-67, infra.ts
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/infra.test.ts src/pages/Infrastructure.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T4 — R-2061 — Benachrichtigungszentrale: Lade- und Fehlerzustand  [ ]
+### T4 — R-2061 — Benachrichtigungszentrale: Lade- und Fehlerzustand  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/notifications.ts, apps/desktop/ui/src/lib/stores/notifications.test.ts, apps/desktop/ui/src/pages/Notifications.svelte, apps/desktop/ui/src/pages/Notifications.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/kern-desktopui-3.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @dd5345025 2026-12-14T18:16:27+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T4.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-06 · notifications.ts:362-364, Notifications.svelte:221-224 · Dedup-Key: bug:desktop-ui:notifications.ts:audit-2026-12-09-uil-06
 Änderung: `loadCenter` führt Laden und Fehler (Sitzungsablauf ausgenommen, `logoutGen`-Wächter auch im Fehlerpfad); die Seite zeigt Ladehinweis und Fehlerzeile mit „Erneut versuchen“ statt „leer“. Rote Tests zuerst.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/notifications.test.ts src/pages/Notifications.test.ts
