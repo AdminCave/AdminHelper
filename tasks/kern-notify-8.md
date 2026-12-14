@@ -34,8 +34,10 @@ Dedup-Key: bug:server:escalation.py:audit-2026-12-09-not-04
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_escalation.py
 Doku: → T8
 
-### T3 — R-1994: Intervall-Hooks beginnen nach einem Neustart bei last_run + Intervall  [ ]
+### T3 — R-1994: Intervall-Hooks beginnen nach einem Neustart bei last_run + Intervall  [x]
 Komponente: server · Dateien: apps/server/app/modules/hooks/scheduler.py, apps/server/tests/test_scheduler_reconcile.py, changelog.d/kern-notify-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @c702baa98 2026-12-14T19:08:34+01:00
+Review: approve (.ah-out/review/kern-notify-8/T3.verdict.json)
 Änderung: Der Reconcile gibt einem neu angelegten Intervall-Job `start_date = max(jetzt + kurzer Versatz,
 last_run + Intervall)` mit; der Vergleich `str(job.trigger)` bleibt (er enthält nur das Intervall). Test: ein
 Hook mit `last_run` vor 10 min und Intervall 1 h läuft nach dem Reconcile in 50 min, nicht in 60.
