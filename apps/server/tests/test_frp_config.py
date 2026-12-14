@@ -842,3 +842,86 @@ def test_a_second_config_create_waits_for_the_first_and_is_a_conflict(
                     (FrpServerConfig.id == cid) | (FrpServerConfig.name == "second")
                 )
             )
+
+
+def test_a_round_that_read_a_config_does_not_put_it_back_after_its_delete(
+    pg_engine, monkeypatch, tmp_path
+):
+    # R-2127: the periodic sync rewrites frps.toml from the config it read. The delete removes
+    # the file after its commit; both under the FRP lock, so the round cannot write the deleted
+    # config back between them. Rows written here are removed at the end.
+    import threading
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete, func
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core import database
+    from app.core.auth import get_current_admin
+    from app.core.database import get_db
+    from app.main import app
+    from app.modules.audit.models import AuditLog
+    from app.modules.frp import docker_manager, policy
+    from tests.test_frp_tunnels import _waits_for_the_frp_lock
+
+    monkeypatch.setattr(docker_manager, "FRP_CONFIG_DIR", tmp_path)
+    new_session = sessionmaker(bind=pg_engine)
+    monkeypatch.setattr(database, "SessionLocal", new_session)
+    cid = f"cfg-{uuid.uuid4().hex[:6]}"
+    with new_session() as setup:
+        audit_before = setup.query(func.coalesce(func.max(AuditLog.id), 0)).scalar()
+        setup.add(
+            FrpServerConfig(
+                id=cid,
+                name=cid,
+                server_addr="frps.example.net",
+                bind_port=7000,
+                auth_token="t" * 32,
+            )
+        )
+        setup.commit()
+
+    read, go = threading.Event(), threading.Event()
+    real = policy.sync_frps_config
+
+    def _sync(config):
+        read.set()
+        assert go.wait(30)
+        return real(config)
+
+    monkeypatch.setattr(policy, "sync_frps_config", _sync)
+
+    def _db():
+        session = new_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    ex = ThreadPoolExecutor(max_workers=2)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_current_admin] = lambda: SimpleNamespace(
+        username="admin", is_admin=True
+    )
+    try:
+        round_ = ex.submit(policy._sync_in_own_session)
+        assert read.wait(30)
+        deleted = ex.submit(TestClient(app).delete, f"/api/frp/server-config/{cid}")
+        assert _waits_for_the_frp_lock(pg_engine), "the delete must wait for the round"
+        assert not deleted.done()
+        go.set()
+        round_.result(30)
+        assert deleted.result(30).status_code == 204
+
+        assert not (tmp_path / "frps.toml").exists()
+    finally:
+        go.set()
+        ex.shutdown(wait=True)
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_admin, None)
+        with pg_engine.begin() as conn:
+            conn.execute(delete(AuditLog).where(AuditLog.id > audit_before))
+            conn.execute(delete(FrpServerConfig).where(FrpServerConfig.id == cid))

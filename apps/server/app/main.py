@@ -236,8 +236,9 @@ async def lifespan(app: FastAPI):
             "MONITOR_API_KEY is empty: the monitoring proxy cannot authenticate; "
             "run scripts/init-secrets.sh and restart"
         )
-    # Every worker keeps the policy of frps' plugin in step with the DB; the hooks of the
-    # routers write it at once, this catches what they miss and a file changed on disk.
+    # One worker (the one holding the round lock) keeps the policy of frps' plugin and
+    # frps.toml in step with the DB; the routers write them at once, this catches what they
+    # miss and a file changed on disk.
     policy_task = asyncio.create_task(frp_policy.keep_policy_current())
     monitoring_proxy_mod.open_client()
     # Looked up before the first request: it would otherwise find no address of a proxy name

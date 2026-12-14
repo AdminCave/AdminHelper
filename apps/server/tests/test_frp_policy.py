@@ -9,6 +9,7 @@ and a failure to write never fails the request that changed the DB."""
 
 import asyncio
 import contextlib
+import errno
 import json
 import logging
 import os
@@ -21,6 +22,7 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import sessionmaker
 
 import app.main as m
@@ -649,7 +651,15 @@ def _own_sessions(db_session):
     return sessionmaker(bind=db_session.connection(), autoflush=False)
 
 
-async def _until(condition, rounds: int = 500) -> bool:
+@pytest.fixture()
+def _round_engine(monkeypatch, pg_engine):
+    # The round lock of keep_policy_current is taken on the app engine, which tests may not use
+    # (conftest._no_app_engine); this engine reaches the same test database.
+    monkeypatch.setattr(database, "engine", pg_engine)
+    return pg_engine
+
+
+async def _until(condition, rounds: int = 3000) -> bool:
     for _ in range(rounds):
         if condition():
             return True
@@ -658,7 +668,7 @@ async def _until(condition, rounds: int = 500) -> bool:
 
 
 def test_periodic_sync_puts_back_a_removed_or_changed_file(
-    db_session, monkeypatch, caplog, _policy_dir
+    db_session, monkeypatch, caplog, _policy_dir, _round_engine
 ):
     _seed(db_session)
     sessions = _own_sessions(db_session)
@@ -733,3 +743,82 @@ def test_lifespan_starts_and_cancels_the_periodic_sync(test_client, monkeypatch)
         pass
 
     assert seen == ["started", "cancelled"]
+
+
+def test_a_failed_frps_toml_write_is_caught_up_next_round(
+    db_session, monkeypatch, caplog, _policy_dir, _round_engine
+):
+    # R-2127: a write that failed (after a commit, or in a round) comes back in a later round.
+    _seed(db_session)
+    monkeypatch.setattr(database, "SessionLocal", _own_sessions(db_session))
+    monkeypatch.setattr(policy, "SYNC_INTERVAL", 0)
+    frps_toml = _policy_dir.parent / "frps.toml"
+    real = docker_manager.write_frps_config
+    calls = []
+
+    def _write(config, **kwargs):
+        calls.append(None)
+        if len(calls) == 1:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(config, **kwargs)
+
+    monkeypatch.setattr(docker_manager, "write_frps_config", _write)
+
+    async def _run():
+        task = asyncio.create_task(policy.keep_policy_current())
+        try:
+            assert await _until(frps_toml.exists)
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    with caplog.at_level(logging.ERROR, logger="app.modules.frp.policy"):
+        asyncio.run(_run())
+
+    assert len(calls) == 2
+    assert "frps.toml not synced (OSError)" in caplog.text
+
+
+def test_a_worker_without_the_round_lock_builds_nothing(
+    db_session, monkeypatch, _round_engine, _policy_dir
+):
+    # R-2129: one worker does the rounds; the lock is taken here on a connection of its own,
+    # as by another worker. Released, this worker takes the rounds over.
+    _seed(db_session)
+    sessions = _own_sessions(db_session)
+    opened = []
+
+    def _session():
+        opened.append(None)
+        return sessions()
+
+    monkeypatch.setattr(database, "SessionLocal", _session)
+    monkeypatch.setattr(policy, "SYNC_INTERVAL", 0)
+    other = _round_engine.connect()
+    try:
+        assert other.execute(sql_text(policy._ROUND_LOCK_SQL)).scalar() is True
+        other.commit()
+
+        async def _run():
+            task = asyncio.create_task(policy.keep_policy_current())
+            try:
+                # A fixed span on purpose: it watches for something that must not happen.
+                await asyncio.sleep(0.5)
+                assert opened == []
+                assert not _policy_dir.exists()
+                # Invalidated, the connection's session ends and with it the lock; closed
+                # alone, it would go back to the pool still holding it.
+                other.invalidate()
+                other.close()
+                assert await _until(_policy_dir.exists)
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+        asyncio.run(_run())
+    finally:
+        if not other.closed:
+            other.invalidate()
+            other.close()

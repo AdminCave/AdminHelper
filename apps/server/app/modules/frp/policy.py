@@ -24,16 +24,18 @@ import asyncio
 import hashlib
 import json
 import logging
+import threading
 import tomllib
 from collections import defaultdict
 from typing import NamedTuple
 
+from sqlalchemy import Connection, text
 from sqlalchemy.orm import Session, undefer
 
 from app.core import database
-from app.modules.frp._helpers import allow_users_by_server, get_frp_config
+from app.modules.frp._helpers import allow_users_by_server, get_frp_config, lock_frp_writes
 from app.modules.frp.config_generator import _first_warning, generate_frpc_toml
-from app.modules.frp.docker_manager import write_frps_policy
+from app.modules.frp.docker_manager import sync_frps_config, write_frps_policy
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.proxy_key import proxy_key_hash
 from app.modules.servers.models import Server
@@ -47,6 +49,8 @@ POLICY_VERSION = 2
 _TYPES = ("stcp", "https")
 # Seconds between two syncs of keep_policy_current; read at each round.
 SYNC_INTERVAL = 60
+# Held by one worker for as long as its connection lives; the others skip the rounds.
+_ROUND_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext('adminhelper.frp.sync'))"
 
 
 def _flat(table: dict, prefix: str = "") -> dict:
@@ -309,16 +313,86 @@ def _sync_in_own_session() -> None:
     db = database.SessionLocal()
     try:
         sync_policy(db)
+        # Under the FRP write lock until the session closes: a config update or delete
+        # writes or removes frps.toml after its commit, so without it a round could put back
+        # the config it read just before (R-2127).
+        lock_frp_writes(db)
+        config = get_frp_config(db)
+        if config is not None:
+            try:
+                sync_frps_config(config)
+            except Exception as exc:
+                logger.error("frps.toml not synced (%s)", type(exc).__name__)
     finally:
         db.close()
 
 
+class _RoundLock:
+    """The session-level lock that makes this worker the one doing the rounds, held on a
+    connection of its own. Released, the connection is invalidated, not handed back to the
+    pool, where its session would keep the lock. A thread takes it, the event loop releases
+    it; both under one mutex, as a connection is used by one thread at a time."""
+
+    def __init__(self) -> None:
+        self._mutex = threading.Lock()
+        self._conn: Connection | None = None
+        self._stopped = False
+
+    def take(self) -> bool:
+        """Whether this worker holds the lock, trying to take it if not. A held connection
+        is probed first: when it is gone, Postgres has dropped its lock too."""
+        with self._mutex:
+            if self._stopped:
+                return False
+            if self._conn is not None:
+                try:
+                    self._conn.execute(text("SELECT 1"))
+                    self._conn.commit()
+                    return True
+                except Exception:
+                    self._drop()
+            conn = database.engine.connect()
+            try:
+                held = conn.execute(text(_ROUND_LOCK_SQL)).scalar()
+                conn.commit()  # ends the transaction; the session-level lock stays
+            except BaseException:
+                conn.invalidate()
+                conn.close()
+                raise
+            if held:
+                self._conn = conn
+                return True
+            conn.close()
+            return False
+
+    def release(self) -> None:
+        with self._mutex:
+            self._stopped = True
+            self._drop()
+
+    def _drop(self) -> None:
+        if self._conn is not None:
+            self._conn.invalidate()
+            self._conn.close()
+            self._conn = None
+
+
+def _round(lock: _RoundLock) -> None:
+    if lock.take():
+        _sync_in_own_session()
+
+
 async def keep_policy_current() -> None:
-    """Syncs the policy every SYNC_INTERVAL seconds until cancelled: it puts back a file
-    that was removed or changed and takes over a change no hook saw (a restored DB)."""
-    while True:
-        await asyncio.sleep(SYNC_INTERVAL)
-        try:
-            await asyncio.to_thread(_sync_in_own_session)
-        except Exception as exc:
-            logger.error("frps policy sync failed (%s)", type(exc).__name__)
+    """Syncs the policy and frps.toml every SYNC_INTERVAL seconds until cancelled: it puts back
+    a file that was removed or changed, writes what a failed write after a commit left out and
+    takes over a change no hook saw (a restored DB). One worker does the rounds (_RoundLock)."""
+    lock = _RoundLock()
+    try:
+        while True:
+            await asyncio.sleep(SYNC_INTERVAL)
+            try:
+                await asyncio.to_thread(_round, lock)
+            except Exception as exc:
+                logger.error("frps policy sync failed (%s)", type(exc).__name__)
+    finally:
+        lock.release()

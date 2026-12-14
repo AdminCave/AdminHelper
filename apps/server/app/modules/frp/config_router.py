@@ -124,6 +124,8 @@ def update_server_config(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
+    # The periodic sync rewrites frps.toml under this lock (policy._sync_in_own_session).
+    lock_frp_writes(db)
     config = db.query(FrpServerConfig).filter(FrpServerConfig.id == config_id).first()
     if not config:
         raise HTTPException(status_code=404, detail="FRP-Config nicht gefunden")
@@ -210,6 +212,8 @@ def delete_server_config(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
+    # The periodic sync rewrites frps.toml under this lock (policy._sync_in_own_session).
+    lock_frp_writes(db)
     config = db.query(FrpServerConfig).filter(FrpServerConfig.id == config_id).first()
     if not config:
         raise HTTPException(status_code=404, detail="FRP-Config nicht gefunden")
