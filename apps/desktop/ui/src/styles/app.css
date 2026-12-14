@@ -1611,6 +1611,7 @@ body {
 }
 
 .mon-line {
+  position: relative;
   display: grid;
   grid-template-columns: 12px 1fr auto auto auto 14px;
   gap: var(--sp-3);
@@ -1627,9 +1628,25 @@ body {
 .mon-line:hover {
   background: var(--hover);
 }
-.mon-line:focus-visible {
+/* The opener lies under the row's content and takes every click outside the actions (R-2082). */
+.mon-line-toggle {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mon-line-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* Positioned after the opener, these paint above it: a button or a tooltip inside the row keeps
+   its own click and hover instead of opening the row. */
+.mon-line button:not(.mon-line-toggle),
+.mon-line [title] {
+  position: relative;
 }
 .mon-line-wrapper.open .mon-line {
   background: rgba(77, 159, 255, 0.06);
@@ -1728,13 +1745,14 @@ body {
 }
 
 .mon-line-actions {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 .mon-line:hover .mon-line-actions,
-.mon-line:focus-visible .mon-line-actions,
+.mon-line:focus-within .mon-line-actions,
 .mon-line-wrapper.open .mon-line-actions {
   opacity: 1;
 }

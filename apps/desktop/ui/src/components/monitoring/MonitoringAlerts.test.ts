@@ -5,7 +5,7 @@
 // The alert rules panel (R-1064): one row per rule with a switch for its state, the
 // "+ Alert" action and the edit button. The rule modal is stubbed.
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
+import { render, cleanup, screen, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
 const h = vi.hoisted(() => ({
@@ -87,6 +87,21 @@ describe('MonitoringAlerts (R-1064)', () => {
     await tick();
     await fireEvent.click(screen.getAllByRole('switch')[1]);
     expect(h.toggleAlert).toHaveBeenCalledWith('r2');
+  });
+
+  // R-2078: a second click before /toggle answered would flip the rule straight back.
+  it('locks the switch until the toggle answered', async () => {
+    let answer: () => void = () => {};
+    h.toggleAlert.mockReturnValueOnce(new Promise<void>((r) => (answer = r)));
+    render(MonitoringAlerts);
+    await tick();
+    const sw = () => screen.getAllByRole('switch')[1] as HTMLButtonElement;
+    await fireEvent.click(sw());
+    await fireEvent.click(sw());
+    expect(h.toggleAlert).toHaveBeenCalledTimes(1);
+    expect(sw().disabled).toBe(true);
+    answer();
+    await waitFor(() => expect(sw().disabled).toBe(false));
   });
 
   it('"+ Alert" opens an empty rule, edit opens the rule', async () => {

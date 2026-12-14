@@ -207,8 +207,8 @@ describe('MonCheckLine — reset to the template (T9)', () => {
     await fireEvent.keyDown(resetButton(container)!, { key: 'Enter' });
     expect(get(monitoring).expandedCheckId).toBeNull();
 
-    // The same key on the row itself does expand it: the probe can see an expansion.
-    await fireEvent.keyDown(container.querySelector<HTMLElement>('.mon-line')!, { key: 'Enter' });
+    // The row's own button does expand it: the probe can see an expansion.
+    await fireEvent.click(container.querySelector<HTMLElement>('.mon-line-toggle')!);
     expect(get(monitoring).expandedCheckId).toBe('chk-1');
   });
 

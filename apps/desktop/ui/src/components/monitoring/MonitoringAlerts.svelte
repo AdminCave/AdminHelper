@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleAlert,
   } from '$lib/stores/monitoring';
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { AlertRule } from '$lib/api/types';
   import { Bell, BellRing, Pencil, Plus } from '@lucide/svelte';
   import Button from '../ui/Button.svelte';
@@ -59,6 +60,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function openEdit(rule: AlertRule): void {
     editing = rule;
     modalOpen = true;
+  }
+
+  // A switch stays locked until /toggle answered (R-2078): a second click before that would
+  // send a second toggle and flip the rule straight back.
+  const toggling = new SvelteSet<string>();
+  async function onToggle(id: string): Promise<void> {
+    if (toggling.has(id)) return;
+    toggling.add(id);
+    try {
+      await toggleAlert(id);
+    } finally {
+      toggling.delete(id);
+    }
   }
 </script>
 
@@ -105,7 +119,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             size="sm"
             checked={!!rule.enabled}
             label={$t('monitoring.alerts.active')}
-            onChange={() => void toggleAlert(rule.id)}
+            disabled={toggling.has(rule.id)}
+            onChange={() => void onToggle(rule.id)}
           />
           <IconButton
             size="sm"
