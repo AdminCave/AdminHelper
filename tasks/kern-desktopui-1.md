@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-1 — Monitoring im Desktop-UI: Daten bleiben stehen, Bedienung sicher — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-1 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-1 · Review: pro Task
 Spec: docs/features/kern-desktopui-1.md (Roadmap R-1974, R-1975, R-1976, R-1977, R-2075, R-2076, R-2077, R-2078, R-2079, R-2080, R-2081, R-2082)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -113,8 +113,10 @@ Beweis: Projekt-Audit 2026-12-09 UIM-11 (MonStatusTimeline.svelte:31-52,55-66) �
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonStatusTimeline.test.ts src/lib/i18n/i18n.test.ts src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/section/ExpandChart.test.ts
 Doku: → T12
 
-### T12 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: changelog.d/kern-desktopui-1.md
+### T12 — Doku und Changelog  [x]
+Komponente: scripts · Dateien: changelog.d/kern-desktopui-1.md, docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @8f216593f 2026-12-14T12:53:16+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: `docs/admin/monitoring.html` DE+EN, wo sich sichtbares Verhalten ändert (Rückfrage beim Entfernen einer Vorlage, Fehlerhinweis über alten Daten, Statusleiste nach Zeit); Changelog-Fragment umlautfrei; Seiten per set-files.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-desktopui-1.md
