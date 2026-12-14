@@ -10,8 +10,10 @@ Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI-
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-1972 — Web-URL host:port wird angenommen  [ ]
+### T1 — R-1972 — Web-URL host:port wird angenommen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connection.test.ts, changelog.d/kern-desktopui-3.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @197b2958a 2026-12-14T17:34:41+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T1.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-01 · connection.ts:161-173 · Dedup-Key: bug:desktop-ui:connection.ts:audit-2026-12-09-uil-01
 Änderung: Ohne `://` wird `https://` vorangestellt, bevor das Schema geprüft wird (wie `validate_web_url` in Rust). Roter Test zuerst: `host:8080` gilt heute als ungültig; `javascript:` bleibt abgelehnt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts
