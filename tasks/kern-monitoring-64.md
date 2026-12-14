@@ -1,5 +1,5 @@
 # Monitoring: Alarm-Cooldown, eingefrorene Checks, Mail-Fairness, Pools — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-64 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-64 · Review: pro Task
 Spec: docs/features/kern-monitoring-64.md (Roadmap R-1947, R-1958, R-1959, R-2008, R-2009, R-2010, R-2011, R-2012)
 Heavy: none — Logik des Monitoring-Dienstes (Alerter, Engine, Scheduler, Configs); kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -93,8 +93,10 @@ Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/fe
 Task-Review: am Ende
 
 
-### T10 — Admin-Doku DE+EN: Cooldown hält zurück, Mail-Zug reihum  [ ]
+### T10 — Admin-Doku DE+EN: Cooldown hält zurück, Mail-Zug reihum  [x]
 Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6caa2db1e 2026-12-14T21:33:42+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Funde der Abschlussprüfung: Cooldown-Absatz (R-1947) und Abstände am Mail-Ziel (R-1959) im Admin-Handbuch.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
