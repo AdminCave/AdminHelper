@@ -12,7 +12,10 @@ import contextlib
 import json
 import logging
 import os
+import random
 import stat
+import time
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -320,6 +323,153 @@ def test_a_wildcard_conflicts_with_a_name_below_it_in_the_same_group(db_session)
         (SERVER_A, "t-web"),
         (SERVER_B, "t-wild"),
     }
+
+
+def _reference_conflicts(servers: dict, subdomain_host: str) -> dict[str, set[tuple[str, str]]]:
+    """_conflicts as it was before R-2129, pair by pair: the indexed one must agree with it."""
+    carriers = [
+        (name, server_id, proxy_name, proxy["group"])
+        for server_id, entry in servers.items()
+        for proxy_name, proxy in entry["proxies"].items()
+        if proxy["type"] == "https"
+        for name in policy._hostnames(proxy, subdomain_host)
+    ]
+    conflicts: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for i, (name, server_id, proxy_name, group) in enumerate(carriers):
+        for other, other_server, other_proxy, other_group in carriers[i + 1 :]:
+            if server_id == other_server:
+                continue
+            if not (policy._covers(name, other) or policy._covers(other, name)):
+                continue
+            if name == other and group and group == other_group:
+                continue
+            for conflict in (name, other):
+                conflicts[conflict] |= {(server_id, proxy_name), (other_server, other_proxy)}
+    return dict(conflicts)
+
+
+def _https(domains: list[str], subdomain: str = "", group: str = "", kind: str = "https") -> dict:
+    return {"type": kind, "customDomains": domains, "subdomain": subdomain, "group": group}
+
+
+_NAMES = [
+    "*",
+    "*.",
+    "*.example.net",
+    "*.a.example.net",
+    "*.example.com",
+    "example.net",
+    "a.example.net",
+    "b.a.example.net",
+    "A.Example.net ",
+    "example.com",
+    "x.example.com",
+    "net",
+    ".example.net",
+    "web.example.",
+]
+
+
+def _random_servers(rng: random.Random) -> tuple[dict, str]:
+    servers: dict = {}
+    for n in range(rng.randrange(1, 9)):
+        proxy = _https(
+            rng.sample(_NAMES, rng.randrange(0, 3)),
+            subdomain=rng.choice(["", "", "a", "x", "*"]),
+            group=rng.choice(["", "", "g1", "g2"]),
+            kind=rng.choice(["https", "https", "https", "stcp"]),
+        )
+        entry = servers.setdefault(f"srv-{rng.randrange(4)}", {"proxies": {}})
+        entry["proxies"][f"p-{n}"] = proxy
+    return servers, rng.choice(["", "example.net", "example.com"])
+
+
+def test_the_indexed_conflicts_agree_with_the_pairwise_ones():
+    # R-2129: the same result as before, on hand-made overlaps and on random sets of names,
+    # wildcards, subdomains and groups (fixed seed).
+    fixed = [
+        ({"s1": {"proxies": {"p": _https(["*"])}}, "s2": {"proxies": {"q": _https(["a.b"])}}}, ""),
+        (
+            {
+                "s1": {"proxies": {"p": _https(["w.example"], group="g")}},
+                "s2": {"proxies": {"q": _https(["w.example"], group="g")}},
+                "s3": {"proxies": {"r": _https(["*.example"], group="g")}},
+            },
+            "",
+        ),
+        (
+            {
+                "s1": {"proxies": {"p": _https([], subdomain="a")}},
+                "s2": {"proxies": {"q": _https(["a.h"])}},
+            },
+            "h",
+        ),
+        (
+            {
+                "s1": {"proxies": {"p": _https(["*.h", "h"])}},
+                "s2": {"proxies": {"q": _https(["h"])}},
+            },
+            "",
+        ),
+        ({"s1": {"proxies": {"p": _https(["x.h"]), "q": _https(["*.h"])}}}, ""),
+    ]
+    rng = random.Random(2129)
+    cases = fixed + [_random_servers(rng) for _ in range(400)]
+    assert sum(bool(_reference_conflicts(*case)) for case in cases) > 100
+    for servers, subdomain_host in cases:
+        assert policy._conflicts(servers, subdomain_host) == _reference_conflicts(
+            servers, subdomain_host
+        ), (servers, subdomain_host)
+
+
+def test_the_conflicts_of_2000_hostnames_take_no_quadratic_time():
+    # Pairwise, 2 000 names took about 0.8 s on the dev box; indexed about 0.01 s.
+    rng = random.Random(2000)
+    servers: dict = {}
+    for n in range(2000):
+        name = f"h{n}.d{rng.randrange(40)}.example.net"
+        entry = servers.setdefault(f"srv-{n % 50}", {"proxies": {}})
+        entry["proxies"][f"p-{n}"] = _https([name])
+    servers["srv-wild"] = {"proxies": {"w": _https(["*.d7.example.net"])}}
+
+    start = time.perf_counter()
+    conflicts = policy._conflicts(servers, "")
+    elapsed = time.perf_counter() - start
+
+    assert "*.d7.example.net" in conflicts
+    assert elapsed < 0.25, elapsed
+
+
+def test_a_tunnel_route_reads_the_policy_inputs_once(
+    test_client, db_session, admin_user, monkeypatch
+):
+    # R-2129: the conflict check before the commit and sync_policy after it share one read.
+    _seed(db_session)
+    h = _login(test_client)
+    reads = []
+    servers = policy._servers
+    monkeypatch.setattr(policy, "_servers", lambda db: reads.append(1) or servers(db))
+    body = {
+        "server_id": SERVER_B,
+        "frp_config_id": "cfg-1",
+        "name": "web-b",
+        "tunnel_type": "https",
+        "protocol": "web",
+        "local_port": 8443,
+        "custom_domains": "b.example",
+    }
+
+    created = test_client.post("/api/frp/tunnels", json=body, headers=h)
+    assert created.status_code == 201, created.text
+    assert len(reads) == 1
+    updated = test_client.put(
+        f"/api/frp/tunnels/{created.json()['id']}", json={"custom_domains": "c.example"}, headers=h
+    )
+    assert updated.status_code == 200, updated.text
+    assert len(reads) == 2
+    assert policy.build_policy(db_session) == json.loads(
+        (docker_manager.FRP_CONFIG_DIR / docker_manager.POLICY_FILE).read_text()
+    )
 
 
 def test_a_subdomain_on_an_stcp_tunnel_is_no_hostname(db_session):

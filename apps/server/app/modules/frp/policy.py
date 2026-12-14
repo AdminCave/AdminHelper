@@ -26,6 +26,7 @@ import json
 import logging
 import tomllib
 from collections import defaultdict
+from typing import NamedTuple
 
 from sqlalchemy.orm import Session, undefer
 
@@ -199,43 +200,76 @@ def _covers(pattern: str, name: str) -> bool:
     )
 
 
+def _covering(name: str) -> set[str]:
+    """Every pattern _covers(pattern, name) holds for: the name, "*", and "*" before each
+    suffix of the name that starts with a dot."""
+    return {name, "*"} | {"*" + name[i:] for i, c in enumerate(name) if c == "."}
+
+
 def _conflicts(servers: dict, subdomain_host: str) -> dict[str, set[tuple[str, str]]]:
     """The hostnames frps would route to proxies of more than one server, with those
     proxies as (server ID, proxy name). Only the same exact name in one non-empty group
-    is no conflict: frps balances a group, and a wildcard is a router of its own."""
-    carriers = [
-        (name, server_id, proxy_name, proxy["group"])
-        for server_id, entry in servers.items()
-        for proxy_name, proxy in entry["proxies"].items()
-        # frps builds hostnames only for HTTP(S) proxies; a subdomain on an STCP proxy routes nothing.
-        if proxy["type"] == "https"
-        for name in _hostnames(proxy, subdomain_host)
-    ]
+    is no conflict: frps balances a group, and a wildcard is a router of its own.
+
+    Indexed by name (R-2129): a name meets only the carriers of the patterns that cover
+    it (_covering), not every other carrier."""
+    carriers: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    for server_id, entry in servers.items():
+        for proxy_name, proxy in entry["proxies"].items():
+            # frps builds hostnames only for HTTP(S) proxies; a subdomain on an STCP proxy
+            # routes nothing.
+            if proxy["type"] != "https":
+                continue
+            for name in _hostnames(proxy, subdomain_host):
+                carriers[name].append((server_id, proxy_name, proxy["group"]))
     conflicts: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for i, (name, server_id, proxy_name, group) in enumerate(carriers):
-        for other, other_server, other_proxy, other_group in carriers[i + 1 :]:
-            if server_id == other_server:
-                continue
-            if not (_covers(name, other) or _covers(other, name)):
-                continue
-            if name == other and group and group == other_group:
-                continue
-            for conflict in (name, other):
-                conflicts[conflict] |= {(server_id, proxy_name), (other_server, other_proxy)}
+    for name, on_name in carriers.items():
+        for pattern in _covering(name) & carriers.keys():
+            same = pattern == name
+            for i, (server_id, proxy_name, group) in enumerate(on_name):
+                # The same name pairs each two carriers once, a pattern every pair.
+                for other_server, other_proxy, other_group in (
+                    on_name[i + 1 :] if same else carriers[pattern]
+                ):
+                    if server_id == other_server:
+                        continue
+                    if same and group and group == other_group:
+                        continue
+                    for conflict in (name, pattern):
+                        conflicts[conflict] |= {
+                            (server_id, proxy_name),
+                            (other_server, other_proxy),
+                        }
     return dict(conflicts)
+
+
+class PolicyInputs(NamedTuple):
+    """What the policy is built from, read once: a tunnel route checks the conflicts of
+    its flushed state and hands the same inputs to sync_policy after the commit (R-2129)."""
+
+    servers: dict
+    subdomain_host: str
+    conflicts: dict[str, set[tuple[str, str]]]
+
+
+def policy_inputs(db: Session) -> PolicyInputs:
+    servers, subdomain_host = _servers(db)
+    return PolicyInputs(servers, subdomain_host, _conflicts(servers, subdomain_host))
 
 
 def domain_conflicts(db: Session) -> dict[str, set[tuple[str, str]]]:
     """The hostnames the policy leaves out, with the proxies (server ID, proxy name) that
     carry them."""
-    return _conflicts(*_servers(db))
+    return policy_inputs(db).conflicts
 
 
-def build_policy(db: Session) -> dict:
-    """The policy for the DB's state: the hosts with at least one proxy, by server ID,
-    without the proxies that carry a conflicting domain (domain_conflicts)."""
-    servers, subdomain_host = _servers(db)
-    conflicts = _conflicts(servers, subdomain_host)
+def build_policy(db: Session, inputs: PolicyInputs | None = None) -> dict:
+    """The policy for the DB's state, or for inputs read from it before: the hosts with at
+    least one proxy, by server ID, without the proxies that carry a conflicting domain
+    (domain_conflicts)."""
+    servers, _, conflicts = inputs or policy_inputs(db)
+    # The proxies are taken out of copies: the inputs stay as they were read.
+    servers = {sid: {**entry, "proxies": dict(entry["proxies"])} for sid, entry in servers.items()}
     for name in sorted(conflicts):
         if _first_warning(repr(name), ("policy", "domain")):
             logger.warning(
@@ -252,18 +286,18 @@ def build_policy(db: Session) -> dict:
     return {"servers": servers, "version": POLICY_VERSION}
 
 
-def policy_text(db: Session) -> str:
+def policy_text(db: Session, inputs: PolicyInputs | None = None) -> str:
     """The file's text: sorted keys, so the same state gives the same bytes."""
-    return json.dumps(build_policy(db), sort_keys=True, indent=2) + "\n"
+    return json.dumps(build_policy(db, inputs), sort_keys=True, indent=2) + "\n"
 
 
-def sync_policy(db: Session) -> bool:
+def sync_policy(db: Session, inputs: PolicyInputs | None = None) -> bool:
     """Writes the policy for the DB's state, best effort: the DB stays the source of truth
     and the next sync writes what this one could not. A failure rolls db back and is logged
     with its type alone (a psycopg error quotes the connection string), so a request goes on
     with its own work. Returns whether the policy was written."""
     try:
-        write_frps_policy(policy_text(db))
+        write_frps_policy(policy_text(db, inputs))
     except Exception as exc:
         db.rollback()
         logger.error("frps policy not written (%s)", type(exc).__name__)

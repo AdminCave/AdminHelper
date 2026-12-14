@@ -52,8 +52,10 @@ Review: approve (.ah-out/review/kern-frp-16/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_query_count.py tests/test_frp_config.py
 Doku: keine (interne Ladestrategie)
 
-### T6 — Policy: Konfliktsuche indexiert, Vorab-Bau wiederverwendet (R-2129)  [ ]
+### T6 — Policy: Konfliktsuche indexiert, Vorab-Bau wiederverwendet (R-2129)  [x]
 Komponente: server · Dateien: apps/server/app/modules/frp/policy.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/tests/test_frp_policy.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @0b14b4c0b 2026-12-14T08:08:48+01:00
+Review: approve (.ah-out/review/kern-frp-16/T6.verdict.json)
 Änderung: `_conflicts` indexiert exakte Hostnamen in einem Dict und hält Wildcards in einer eigenen Liste. Damit ist es nicht mehr quadratisch. Die Konfliktprüfung vor dem Schreiben und `sync_policy` danach bauen die Proxies nur einmal je Anfrage. Test: Äquivalenz der neuen gegen die alte `_conflicts` auf den bestehenden Fällen und auf zufälligen Hostnamen-Mengen (fester Seed); ein Größentest mit 2 000 Hostnamen und Zeitgrenze.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_policy.py
 Doku: keine (gleiche Ergebnisse, nur schneller)
@@ -111,3 +113,4 @@ Abhängt von: T11
 - T1: Beim Update wird die Regel nur geprüft, wenn `tunnel_type`, `custom_domains` oder `extra_config` gesendet werden. Eine alte Zeile ohne Hostnamen bleibt für andere Änderungen editierbar; der Generator lässt sie aus, bis sie einen Hostnamen bekommt.
 - T3: Kein neuer Grund-Code im Supervisor: ein neuer Code änderte den Statusvertrag (`REASONS` in `supervisor_status.py`, Web-Zuordnung, Betriebsdoku). `check_config` meldet beide Fälle als `verify_failed` wie die übrigen Port-Regeln; die Altzeile nennt `_report_rejected_fields` beim Start mit Feld und Regel (`dashboard_user`: „ohne Doppelpunkt“, `dashboard_port` mit dem Vhost HTTPS Port).
 - T3: `Abhängt von: T2` entfällt: T2 wartet auf Kevins Antwort zur oasdiff-Ausnahme, T3 berührt in `schemas.py` andere Stellen. Das Update prüft den Dashboard-Port jetzt auch, wenn nur `vhost_https_port` gesendet wird; der 422 nennt das erste gesendete Feld in der Reihenfolge dashboard_port, bind_port, vhost_https_port.
+- T6: Die Tunnel-Routen geben die Policy-Eingaben ihrer Konfliktprüfung (vor dem Commit gelesen) an `sync_policy` nach dem Commit weiter. Zwischen Prüfung und Commit ändern `_attach_auto_connection` und `follow_tunnel` nur `connection_id` bzw. die Verbindung, die der Generator nicht liest. Committet eine andere Anfrage dazwischen und schreibt zuerst, überschreibt der ältere Stand ihre Policy, bis der Minutenlauf (60 s) ihn ersetzt; dasselbe Fenster gab es schon zwischen Lesen und Schreiben einer Synchronisation, es wird um den Commit länger. T7 sperrt die Schreibpfade der Tunnel gegeneinander.
