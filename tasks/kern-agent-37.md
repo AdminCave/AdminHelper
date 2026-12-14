@@ -14,8 +14,10 @@ Beweis: R-1961 temperatures.go:22-25, R-2029 temperatures.go:32-37 (main@970875b
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectTemperatures ./internal/monitor/
 Doku: → T13
 
-### T2 — Windows-Dienste über die Dienst-API statt sc-query-Etiketten (R-1962)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/scquery.go, apps/agent/internal/monitor/scquery_test.go, apps/agent/internal/monitor/services_windows.go
+### T2 — Windows-Dienste über die Dienst-API statt sc-query-Etiketten (R-1962)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/scquery.go, apps/agent/internal/monitor/scquery_test.go, apps/agent/internal/monitor/services_windows.go, apps/agent/internal/monitor/inventory.go, apps/agent/internal/monitor/report_golden_test.go, apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/scmevents_windows_test.go, apps/agent/internal/monitor/servicelogs_windows.go, apps/agent/internal/monitor/services.go, apps/agent/internal/monitor/services_test.go, apps/agent/internal/monitor/services_windows_test.go, apps/agent/internal/monitor/testdata/report/systemd_windows_sc_failed.json, apps/agent/internal/monitor/winevents.go, apps/agent/internal/monitor/winevents_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @af661345b 2026-12-14T09:48:31+01:00
+Review: approve (.ah-out/review/kern-agent-37/T2.verdict.json)
 Änderung: Inventar über `EnumServicesStatusEx` (golang.org/x/sys/windows); `scServiceHealth` nimmt eine strukturierte Liste (Name, Anzeigename, Status, Exit-Codes) statt Text und bleibt plattformfrei getestet.
 Beweis: R-1962 scquery.go:100-121, services_windows.go:36; Test: übersetzte Ausgabe ergab leeres Inventar.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
@@ -103,3 +105,4 @@ Task-Review: am Ende
 ## Entscheidungen
 - Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.
 - Werte: vier smartctl gleichzeitig, needs-restarting eine Stunde, Plan-Höchstalter sieben Tage, Pflichtlauf jeder vierte nach einer Stunde Abwurf; doppelte Sensornamen per Suffix in Lesereihenfolge (hwmon-Nummern können über Neustarts wandern).
+- T2: auch die beobachteten Dienste (`collectWatchedServices`) fragen den Dienst-Manager (`QueryServiceStatusEx`, PID) statt `sc queryex`, damit kein Windows-Pfad mehr übersetzte sc-Etiketten liest; die Namensprüfung `reWinServiceName` bleibt. Der Log-Leser bekommt die Dienstliste als Funktion (`windowsLogReader(run, services)`). 15 Dateien, weil jeder Aufrufer und jede Fixture von `parseScQuery` mitzieht; `TestParseScQuery*`, `TestScCode` und `TestScServiceHealthTimedOut` entfallen mit dem Text-Parser bzw. dem sc-Prozess, Ersatz: `TestWindowsServiceEntries*`, `TestScServiceHealthListError`, `TestScServiceHealthIgnoresTheDisplayLanguage`. Fehlertext jetzt `service list failed: <API-Fehler>` (Golden `systemd_windows_sc_failed` nachgezogen). Die sc-Einträge der Allowlist bleiben (nicht Teil der Task, Nachlese).

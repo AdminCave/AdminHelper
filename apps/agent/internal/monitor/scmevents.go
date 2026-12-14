@@ -69,7 +69,7 @@ func parseScmCrashes(out []byte) map[string]time.Time {
 
 // addScmCrashes marks the services that carry an exit and have a crash event: result crashed, since
 // the time of the latest one. byName resolves a folded service or display name to the service name
-// (parseScQuery); a running service with a crash event was restarted and stays as it is.
+// (windowsServiceEntries); a running service with a crash event was restarted and stays as it is.
 func addScmCrashes(services []ServiceEntry, byName map[string]string, crashes map[string]time.Time) {
 	latest := map[string]time.Time{}
 	for name, at := range crashes {

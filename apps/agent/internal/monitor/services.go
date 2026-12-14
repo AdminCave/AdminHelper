@@ -61,7 +61,7 @@ type WatchedService struct {
 // whose active_state is "active", total all of them. Callers pass the loaded services only: on
 // Linux the units list-units reports as loaded (not its not-found and masked units, nor the
 // templates, aliases and unloaded unit files the inventory also lists), on Windows every service
-// sc query lists. No .service suffix filter: Linux lists service units only (--type=service), and
+// the Service Control Manager lists. No .service suffix filter: Linux lists service units only (--type=service), and
 // Windows service names carry no suffix.
 func serviceCounts(entries []ServiceEntry) *ServiceCounts {
 	active := 0
