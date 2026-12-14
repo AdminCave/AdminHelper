@@ -55,6 +55,10 @@ let loadGen = 0;
 // empties it, so the list of another server, user or URL never stays visible (R-0658).
 let loadedFrom: string | null = null;
 
+// Whether the last read of the connections file failed. The Rust side sets a local store that
+// does not parse aside before the next save writes over it (R-1968); the user is told so then.
+let fileLoadFailed = false;
+
 export async function load(): Promise<void> {
   const gen = ++loadGen;
   _state.update((s) => ({ ...s, loading: true, error: null }));
@@ -62,10 +66,12 @@ export async function load(): Promise<void> {
     const items = await bridge.loadConnections();
     if (gen !== loadGen) return;
     loadedFrom = null;
+    fileLoadFailed = false;
     _state.set({ items, loading: false, error: null });
   } catch (err) {
     if (gen !== loadGen) return;
     loadedFrom = null;
+    fileLoadFailed = true;
     _state.set({ items: [], loading: false, error: errMsg(err) });
   }
 }
@@ -100,10 +106,13 @@ export async function reloadForMode(
     }
     if (gen !== loadGen) return;
     loadedFrom = source;
+    fileLoadFailed = false;
     if (settings.mode === 'sync' && settings.url) _lastSyncedAt.set(new Date().toISOString());
     _state.set({ items, loading: false, error: null });
   } catch (err) {
     if (gen !== loadGen) return;
+    // Only a local workspace keeps a store that is set aside; a cache is overwritten.
+    fileLoadFailed = settings.mode === 'local';
     const keep = loadedFrom === source;
     if (!keep) {
       loadedFrom = null;
@@ -116,7 +125,10 @@ export async function reloadForMode(
 
 export async function saveAll(items: Connection[]): Promise<void> {
   await bridge.saveConnections(items);
-  _state.update((s) => ({ ...s, items }));
+  const setAside = fileLoadFailed;
+  fileLoadFailed = false;
+  _state.update((s) => ({ ...s, items, error: setAside ? null : s.error }));
+  if (setAside) showStatus(tNow('status.unreadableStoreSetAside'));
 }
 
 /** Clears the in-memory connection list WITHOUT touching connections.json.
@@ -126,6 +138,7 @@ export async function saveAll(items: Connection[]): Promise<void> {
  * would erase the user's locally saved connections. */
 export function clearInMemory(): void {
   loadedFrom = null;
+  fileLoadFailed = false;
   _state.set({ items: [], loading: false, error: null });
 }
 

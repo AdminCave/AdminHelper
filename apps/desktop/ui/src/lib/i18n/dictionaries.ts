@@ -1720,6 +1720,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Verbindung gestartet',
     'status.syncSuccess': 'Sync erfolgreich.',
     'status.syncEditVolatile': 'Änderung nur temporär — der nächste Sync überschreibt sie.',
+    'status.unreadableStoreSetAside':
+      'Die Verbindungsdatei war unlesbar; ihr alter Inhalt liegt als connections.local.json.unreadable-… im Workspace-Ordner.',
     'status.ansibleStarted': 'Ansible gestartet: {name}',
     'error.invalidConnection': 'Ungültige Verbindung',
     'error.invalidSettings': 'Ungültige Einstellungen.',
@@ -3666,6 +3668,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Connection started',
     'status.syncSuccess': 'Sync successful.',
     'status.syncEditVolatile': 'Change is temporary — the next sync will overwrite it.',
+    'status.unreadableStoreSetAside':
+      'The connections file was unreadable; its old content is kept as connections.local.json.unreadable-… in the workspace folder.',
     'status.ansibleStarted': 'Ansible started: {name}',
     'error.invalidConnection': 'Invalid connection',
     'error.invalidSettings': 'Invalid settings.',

@@ -27,8 +27,10 @@ Dedup-Key: bug:desktop:storage.rs:audit-2026-12-09-dsb-03
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-11.md · → T10
 
-### T2 — Verbindungsliste: Hinweis, wenn ein unlesbarer Speicher beiseitegelegt wurde (R-1968)  [ ]
+### T2 — Verbindungsliste: Hinweis, wenn ein unlesbarer Speicher beiseitegelegt wurde (R-1968)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @4add8d654 2026-12-14T15:29:52+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T2.verdict.json)
 Änderung: Ist das letzte Laden der Datei gescheitert (`connections.ts:69`), meldet `saveAll` nach dem Speichern, dass
 der alte Inhalt beiseitegelegt wurde, und nimmt den Ladefehler weg. Test (vitest): Nach einem gescheiterten Laden
 zeigt `upsert` den Hinweis und leert den Fehler (rot vorher); nach erfolgreichem Laden kommt kein Hinweis.

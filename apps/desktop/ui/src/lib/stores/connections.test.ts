@@ -37,6 +37,8 @@ import * as bridge from '$lib/bridge';
 import {
   searchTerm,
   connections,
+  connectionsStore,
+  loadForCurrentMode,
   saveAll,
   upsert,
   upsertMany,
@@ -281,6 +283,60 @@ describe('sync-mode edits are volatile (4.40)', () => {
     expect(get(connections)).toEqual([]);
     expect(h.showStatus).toHaveBeenCalledTimes(2);
     expect(bridge.saveConnections).not.toHaveBeenCalled();
+  });
+});
+
+describe('saving after an unreadable local store (R-1968)', () => {
+  beforeEach(() => {
+    h.sess = { settings: null, session: null };
+    h.showStatus.mockClear();
+  });
+
+  it('reports that the old store was set aside and clears the load error', async () => {
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await load();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'n', name: 'New' })]);
+    expect(h.showStatus).toHaveBeenCalledWith('status.unreadableStoreSetAside');
+    expect(get(connectionsStore).error).toBeNull();
+
+    h.showStatus.mockClear();
+    await upsert(conn({ id: 'm', name: 'More' }));
+    expect(h.showStatus).not.toHaveBeenCalled();
+  });
+
+  it('reports it after a failed load of the local workspace on the page mount path', async () => {
+    h.sess = { settings: { mode: 'local' }, session: null };
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await loadForCurrentMode();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(h.showStatus).toHaveBeenCalledWith('status.unreadableStoreSetAside');
+    expect(get(connectionsStore).error).toBeNull();
+  });
+
+  it('says nothing when the cache of a server workspace failed to load', async () => {
+    h.sess = { settings: { mode: 'server' }, session: null };
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await loadForCurrentMode();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'n', name: 'New' })]);
+    expect(h.showStatus).not.toHaveBeenCalled();
+  });
+
+  it('says nothing after a load that worked', async () => {
+    vi.mocked(bridge.loadConnections).mockResolvedValueOnce([]);
+    await load();
+    await upsert(conn({ id: 'n', name: 'New' }));
+    expect(h.showStatus).not.toHaveBeenCalled();
   });
 });
 
