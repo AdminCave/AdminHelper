@@ -1,0 +1,97 @@
+# Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
+Status: geplant · Branch: feature/kern-agent-37 · Review: pro Task
+Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
+Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Temperaturen: Teilergebnis behalten, doppelte Sensornamen unterscheiden (R-1961, R-2029)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go
+Änderung: Ein `*sensors.Warnings` als Fehler behält die gelesenen Werte und loggt die Zahl der Warnungen; doppelte `SensorKey` bekommen in Lesereihenfolge `_2`, `_3`. gopsutil-Aufruf über eine Test-Naht.
+Beweis: R-1961 temperatures.go:22-25, R-2029 temperatures.go:32-37 (main@970875b74); Test zuerst rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectTemperatures ./internal/monitor/
+Doku: → T13
+
+### T2 — Windows-Dienste über die Dienst-API statt sc-query-Etiketten (R-1962)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/scquery.go, apps/agent/internal/monitor/scquery_test.go, apps/agent/internal/monitor/services_windows.go
+Änderung: Inventar über `EnumServicesStatusEx` (golang.org/x/sys/windows); `scServiceHealth` nimmt eine strukturierte Liste (Name, Anzeigename, Status, Exit-Codes) statt Text und bleibt plattformfrei getestet.
+Beweis: R-1962 scquery.go:100-121, services_windows.go:36; Test: übersetzte Ausgabe ergab leeres Inventar.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: → T13
+
+### T3 — Kernsammler resources: Plattenbelegung mit Frist (R-1963)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_other_test.go
+Änderung: `disk.Usage` je Partition in einer Goroutine mit Frist; eine hängende Partition wird ausgelassen und im Prozess gemerkt, bis ihr Aufruf zurückkehrt. `report.go` bleibt unberührt (PR #792).
+Beweis: R-1963 disks_other.go:11-28; Test mit hängender Usage-Naht.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: → T13
+
+### T4 — Lastabwurf mit Pflichtlauf (R-1964)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/loadgate.go, apps/agent/internal/monitor/loadgate_test.go
+Änderung: Nach einer Stunde ununterbrochenen Abwurfs misst jeder vierte Lauf wieder alles; gilt für jeden Grund.
+Beweis: R-1964 loadgate.go:16-22, :103-105; Test: dauerhaft voller Host wirft nie wieder ab.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run 'TestLoad' ./internal/monitor/
+Doku: → T13
+
+### T5 — systemd: Fehler von list-unit-files nicht als gesund melden (R-2028)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/services_linux.go, apps/agent/internal/monitor/services_linux_test.go
+Änderung: Schlägt `list-unit-files` fehl, fehlt `enabled_inactive` im Block (statt leer) und eine Logzeile nennt den Fehler.
+Beweis: R-2028 services_linux.go:49-50.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: keine (Feld fehlt bei Fehler; der Monitoring-Dienst liest das als nicht erhoben)
+
+### T6 — needs-restarting höchstens stündlich (R-2030)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/system_linux.go, apps/agent/internal/monitor/system_linux_test.go
+Änderung: Das Ergebnis von `needs-restarting -r` gilt eine Stunde, gemerkt im Report-Zustand.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: → T13
+
+### T7 — Netzsummen unter Windows nur über Hardware-Adapter (R-2031)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/collector_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_other.go
+Änderung: Unter Windows zählen nur Adapter mit `HardwareInterface` (`GetIfEntry2Ex`); neue Dateien mit SPDX-Header; andere Systeme wie bisher.
+Beweis: R-2031 collector.go:209-230.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: → T13
+
+### T8 — smartctl höchstens vierfach parallel, überholte Kommentare (R-2156, R-2159)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/smart.go, apps/agent/internal/monitor/smart_test.go, apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/hostfacts.go
+Änderung: Semaphor mit vier Plätzen um `querySmartDevice`; Kommentare collector.go:79, hostfacts.go:35, smart.go:101-103 auf den heutigen Stand.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: keine (internes Verhalten)
+Abhängt von: T7
+
+### T9 — Marker-Pfade begrenzen, gespeicherter Plan mit Höchstalter (R-2157)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go, apps/agent/internal/monitor/plan.go, apps/agent/internal/monitor/plan_test.go
+Änderung: `cleanPath` lehnt Pfade unter /home, /root, /proc, /sys, /dev, /run/user, /tmp ab; ein gespeicherter Plan älter als sieben Tage gilt nicht mehr (keine Proben ohne neuen Plan). Risikopfad: security.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/ ./internal/monitor/
+Doku: → T13
+
+### T10 — serverID im Report-Pfad kodieren (R-2158)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/send/send.go, apps/agent/internal/monitor/send/send_test.go
+Änderung: `url.PathEscape(serverID)` wie im Plan-Pfad.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/send/
+Doku: keine (Server-IDs sind heute pfadsicher)
+
+### T11 — OPNsense: leere Instanz-ID ergibt keinen Namen name[] (R-2160)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/opnsense/parse.go, apps/agent/internal/opnsense/parse_test.go
+Änderung: `null` oder `""` als ID ergibt den Dienstnamen ohne Klammern.
+Beweis: R-2160 parse.go:375-385; Test zuerst rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/opnsense/
+Doku: keine
+
+### T12 — Timer ohne wirkungsloses Persistent, Kommentare nennen die echten Stellen (R-2153)  [ ]
+Komponente: agent · Dateien: apps/agent/systemd/adminhelper-agent.timer, apps/agent/systemd/adminhelper-agent.service, apps/agent/internal/httpclient/httpclient.go
+Änderung: `Persistent=true` entfällt; die Kommentare zur „dynamic unit“ und zu `OnFailure` werden richtiggestellt. httpclient.go ist Risikopfad (nur Kommentar): security.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/httpclient/ ./internal/service/
+Doku: keine (Verhalten unverändert)
+
+### T13 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: changelog.d/kern-agent-37.md
+Änderung: Agent-Monitoring-Doku DE+EN (Temperaturen, Windows-Dienste, Plattenfrist, Lastabwurf, needs-restarting, Netzsummen, Marker-Pfade, Plan-Höchstalter) und Changelog-Fragment (umlautfrei); Seiten per set-files.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/ DE+EN · changelog.d/kern-agent-37.md
+Task-Review: am Ende
+
+## Entscheidungen
+- Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.
+- Werte: vier smartctl gleichzeitig, needs-restarting eine Stunde, Plan-Höchstalter sieben Tage, Pflichtlauf jeder vierte nach einer Stunde Abwurf; doppelte Sensornamen per Suffix in Lesereihenfolge (hwmon-Nummern können über Neustarts wandern).
