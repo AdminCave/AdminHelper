@@ -710,3 +710,22 @@ def test_taking_the_update_decides_on_the_row_a_startup_reconcile_committed(clie
 
         assert builtin_templates.apply_builtin_update(stale, tid) is None
         assert loaded.builtin_version == v2["version"]
+
+
+def test_unassign_deletes_the_checks_of_that_server_only(client):
+    c, _factory = client
+    tid = _template(c, _PING_DEF, _HEARTBEAT_DEF)
+    _assign(c, tid, "srv-1")
+    _assign(c, tid, "srv-2")
+    # A check the admin changed goes with the assignment: nothing of it is kept.
+    edited = _checks(c, "srv-1")["def-ping"]["id"]
+    assert c.put(f"/checks/{edited}", json={"name": "Mine", "interval": "15m"}).status_code == 200
+
+    assert c.delete(f"/templates/{tid}/assign/srv-1").status_code == 204
+
+    assert _checks(c, "srv-1") == {}
+    assert c.get("/templates/assignments/srv-1").json() == []
+    assert set(_checks(c, "srv-2")) == {"def-ping", "def-heartbeat"}
+    assert [a["serverId"] for a in c.get(f"/templates/{tid}").json()["assignments"]] == ["srv-2"]
+    # The assignment is gone, so a second removal has nothing to remove.
+    assert c.delete(f"/templates/{tid}/assign/srv-1").status_code == 404

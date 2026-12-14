@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-13 · test_tag_sync.py:291-307, app/tag_sy
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_tag_sync.py
 Doku: keine (nur Tests)
 
-### T2 — R-2310 — Unassign-Route hat ihren Erfolgsfall  [ ]
+### T2 — R-2310 — Unassign-Route hat ihren Erfolgsfall  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_templates_router.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @ffe972fb4 2026-12-14T11:16:00+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-14 · test_api_error_texts.py:250-257, app/routers/templates.py:471-489 · Dedup-Key: ref:monitoring:test_templates_router.py:testaudit-2026-12-09-tmb-14
 Änderung: Router-Test: eine Vorlage mit Check an zwei Servern zuweisen, `DELETE …/assign/srv-1` gibt 204, `GET /checks?server_id=srv-1` ist leer, die Zuweisung ist weg, ein zweiter `DELETE` gibt 404, die Checks von srv-2 bleiben. Gegenprobe: `remove_template(db, template_id, server_id)` in der Route auskommentieren.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py
