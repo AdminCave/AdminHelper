@@ -167,6 +167,21 @@ def pooled_engine(db_engine, tmp_path):
     engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_process_state(monkeypatch):
+    """The reports and counters the routers keep in the process start empty in every test,
+    also in the suites that define their own client_db."""
+    from app.routers import agent as agent_router
+    from app.routers import findings as findings_router
+
+    # The last reports (R-1917): one test's must not rate another's checks.
+    monkeypatch.setattr(agent_router, "_last_reports", {})
+    # The names of the push series (R-2006).
+    monkeypatch.setattr(agent_router, "_series_names", {})
+    monkeypatch.setattr(agent_router, "_drops_logged", {})
+    monkeypatch.setattr(findings_router, "_check_all_at", {})
+
+
 @pytest.fixture()
 def client_db(monkeypatch, db_engine):
     """Shared TestClient against the real app on `db_engine`: agent auth bypassed, VictoriaMetrics writes and
@@ -197,16 +212,6 @@ def client_db(monkeypatch, db_engine):
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(victoria_mod.victoria, "write", lambda lines: None)
     monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
-    # The last reports live in the process (R-1917): one test's must not rate another's checks.
-    from app.routers import agent as agent_router
-    from app.routers import findings as findings_router
-
-    monkeypatch.setattr(agent_router, "_last_reports", {})
-    # So are the names of the push series (R-2006).
-    monkeypatch.setattr(agent_router, "_series_names", {})
-    monkeypatch.setattr(agent_router, "_drops_logged", {})
-    monkeypatch.setattr(findings_router, "_check_all_at", {})
-
     yield TestClient(app), factory
 
     app.dependency_overrides.clear()

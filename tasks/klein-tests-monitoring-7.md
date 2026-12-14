@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-15 · test_internal_key_routes.py:70-76 ·
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_internal_key_routes.py
 Doku: keine (nur Tests)
 
-### T4 — R-2312 — Prozess-Globale werden in jedem Test zurückgesetzt  [ ]
+### T4 — R-2312 — Prozess-Globale werden in jedem Test zurückgesetzt  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/conftest.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_pagination.py, apps/monitoring/tests/test_service_process_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @e09068bdc 2026-12-14T11:28:59+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-16 · conftest.py:200-205, test_agent_report.py:37-65,1164-1177 · Dedup-Key: ref:monitoring:test_agent_report.py:testaudit-2026-12-09-tmb-16
 Änderung: Der Reset von `_last_reports`, `_series_names`, `_drops_logged` und `_check_all_at` wandert aus der `conftest`-Fixture `client_db` in eine autouse-Fixture; die drei lokalen `client_db`-Kopien behalten ihre Auth-Überschreibungen (`test_pagination.py` überschreibt `require_agent` bewusst nicht). `test_agent_report.py:1169` setzt `_last_reports` über `monkeypatch.setattr` statt direkt. Gegenprobe: umgekehrte Dateireihenfolge (`-p no:randomly` mit `test_agent_report.py` hinter `test_agent_load_shed.py`) und die autouse-Fixture entfernt zeigt den Unterschied.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_pagination.py tests/test_service_process_checker.py tests/test_agent_load_shed.py
