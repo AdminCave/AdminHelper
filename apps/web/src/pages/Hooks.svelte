@@ -103,7 +103,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeHook(h: Hook) {
-    if (!(await confirmDialog($t('confirm.hook.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.hook.delete', { name: h.name }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await hooks.remove(h.id);

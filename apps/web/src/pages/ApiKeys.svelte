@@ -63,7 +63,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeKey(k: ApiKey) {
-    if (!(await confirmDialog($t('confirm.apikey.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.apikey.delete', { name: k.name }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await apikeys.remove(k.id);

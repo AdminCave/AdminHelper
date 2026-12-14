@@ -114,7 +114,7 @@ export const translations: Translations = {
       'Eigenes Passwort geändert – bitte mit dem neuen Passwort anmelden.',
     'toast.user.created': 'Benutzer erstellt',
     'toast.user.deleted': 'Benutzer gelöscht',
-    'confirm.user.delete': 'Benutzer wirklich löschen?',
+    'confirm.user.delete': 'Benutzer \u201E{name}\u201C wirklich löschen?',
 
     // ── Audit ──────────────────────────────────────────────────────────
     'page.audit.title': 'Audit-Log',
@@ -244,7 +244,7 @@ export const translations: Translations = {
     'toast.copied': 'In Zwischenablage kopiert',
     'toast.copyFailed': 'Kopieren fehlgeschlagen',
     'toast.apikey.deleted': 'API-Key gelöscht',
-    'confirm.apikey.delete': 'API-Key wirklich löschen?',
+    'confirm.apikey.delete': 'API-Key \u201E{name}\u201C wirklich löschen?',
 
     // ── Hooks Page ────────────────────────────────────────────────────
     'page.hooks.title': 'Hooks',
@@ -320,7 +320,7 @@ export const translations: Translations = {
     'toast.hook.running': 'Hook wird ausgeführt…',
     'toast.hook.tokenCopied': 'Token kopiert',
     'toast.hook.tokenGenerated': 'Neuer Token generiert',
-    'confirm.hook.delete': 'Hook wirklich löschen?',
+    'confirm.hook.delete': 'Hook \u201E{name}\u201C wirklich löschen?',
     'confirm.hook.rotateToken':
       'Token fuer \u201E{name}\u201C wirklich neu generieren? Der alte Token wird ungueltig.',
     'hook.result.title': 'Ergebnis: {name}',
@@ -519,7 +519,7 @@ export const translations: Translations = {
     'toast.user.ownPasswordChanged': 'Your password was changed – sign in with the new password.',
     'toast.user.created': 'User created',
     'toast.user.deleted': 'User deleted',
-    'confirm.user.delete': 'Really delete this user?',
+    'confirm.user.delete': 'Really delete user "{name}"?',
 
     // ── Audit ──────────────────────────────────────────────────────────
     'page.audit.title': 'Audit log',
@@ -647,7 +647,7 @@ export const translations: Translations = {
     'toast.copied': 'Copied to clipboard',
     'toast.copyFailed': 'Copy failed',
     'toast.apikey.deleted': 'API key deleted',
-    'confirm.apikey.delete': 'Really delete this API key?',
+    'confirm.apikey.delete': 'Really delete API key "{name}"?',
 
     // ── Hooks Page ────────────────────────────────────────────────────
     'page.hooks.title': 'Hooks',
@@ -723,7 +723,7 @@ export const translations: Translations = {
     'toast.hook.running': 'Running hook…',
     'toast.hook.tokenCopied': 'Token copied',
     'toast.hook.tokenGenerated': 'New token generated',
-    'confirm.hook.delete': 'Really delete this hook?',
+    'confirm.hook.delete': 'Really delete hook "{name}"?',
     'confirm.hook.rotateToken':
       'Really regenerate token for "{name}"? The old token will be invalidated.',
     'hook.result.title': 'Result: {name}',

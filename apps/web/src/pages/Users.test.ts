@@ -6,6 +6,9 @@
 // the empty state for an empty list and opens the dialogs from the header and the row.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const confirmMock = vi.hoisted(() => vi.fn((_msg: string) => Promise.resolve(false)));
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confirmMock }));
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 
 import Users from './Users.svelte';
@@ -81,6 +84,18 @@ describe('Users page', () => {
     expect(bob.getByText('Benutzer').closest('.pill-accent')).not.toBeNull();
     expect(bob.getByRole('button', { name: 'Löschen' })).toBeTruthy();
     expect(bob.getByRole('button', { name: 'Registrierungs-Token' })).toBeTruthy();
+  });
+
+  it('names the user in the delete question and deletes nothing when declined', async () => {
+    list = [{ id: 2, username: 'bob', is_admin: false, created_at: '2026-10-02T00:00:00Z' }];
+    confirmMock.mockClear();
+    const { container, findByText } = render(Users);
+    await findByText('bob');
+
+    await fireEvent.click(within(row(container, 'bob')).getByRole('button', { name: 'Löschen' }));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+    expect(confirmMock.mock.calls[0][0]).toBe('Benutzer \u201Ebob\u201C wirklich löschen?');
+    expect(container.textContent).toContain('bob');
   });
 
   it('shows a failed load with a retry instead of the empty state (R-2088)', async () => {

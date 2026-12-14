@@ -224,6 +224,9 @@ describe('Hooks page', () => {
     confirmMock.mockImplementationOnce(() => Promise.resolve(false));
     await fireEvent.click(view.getByRole('button', { name: 'Löschen' }));
     await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+    expect((confirmMock.mock.calls[0] as unknown[])[0]).toBe(
+      'Hook \u201Ehook-a\u201C wirklich löschen?',
+    );
     await tick();
     expect(callsTo('/api/hooks/a', 'DELETE')).toBe(0);
     expect(view.getByText('hook-a')).toBeTruthy();

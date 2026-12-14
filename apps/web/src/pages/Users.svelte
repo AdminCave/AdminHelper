@@ -64,7 +64,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeUser(u: User) {
-    if (!(await confirmDialog($t('confirm.user.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.user.delete', { name: u.username }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await users.remove(u.id);

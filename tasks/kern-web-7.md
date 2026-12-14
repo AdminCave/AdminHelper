@@ -45,8 +45,10 @@ Test: späte erste Antwort nach zweitem Aufruf bzw. nach Schließen öffnet nich
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Frp.preview.test.ts src/pages/Hooks.test.ts
 Doku: keine (Fehlerfall)
 
-### T5 — R-2214: Lösch-Rückfragen nennen das Objekt  [ ]
+### T5 — R-2214: Lösch-Rückfragen nennen das Objekt  [x]
 Komponente: web · Dateien: apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Users.test.ts, apps/web/src/pages/ApiKeys.test.ts, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @2bbbe7881 2026-12-15T00:46:02+01:00
+Review: approve (.ah-out/review/kern-web-7/T5.verdict.json)
 Änderung: Die Rückfragen tragen Benutzername, Schlüssel- bzw. Hook-Namen (DE + EN).
 Beweis: Audit 2026-12-09 WEB-16, main@970875b74 Users.svelte:57, ApiKeys.svelte:56, Hooks.svelte:88 · Dedup-Key: ref:web:users.svelte:audit-2026-12-09-web-16
 Test: die Rückfrage enthält den Namen.
