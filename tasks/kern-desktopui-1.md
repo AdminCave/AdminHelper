@@ -1,0 +1,101 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-desktopui-1 — Monitoring im Desktop-UI: Daten bleiben stehen, Bedienung sicher — Task-Ledger
+Status: geplant · Branch: feature/kern-desktopui-1 · Review: pro Task
+Spec: docs/features/kern-desktopui-1.md (Roadmap R-1974, R-1975, R-1976, R-1977, R-2075, R-2076, R-2077, R-2078, R-2079, R-2080, R-2081, R-2082)
+Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — R-1974 — Vorlagen-Zuweisung erst nach Rückfrage entfernen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIC-01 (MonitoringTab.svelte:144-157, 317-323) · Dedup-Key: bug:desktop-ui:monitoringtab.svelte:audit-2026-12-09-uic-01
+Änderung: Das `×` der Vorlagen-Zuweisung öffnet eine Bestätigung, die nennt, dass Checks und Alarmregeln der Vorlage für den Server gelöscht werden; erst die Bestätigung ruft die Entfernung; der Knopf bekommt einen Namen und eine bedienbare Größe. Test: Klick ohne Bestätigung ruft die API nicht, mit Bestätigung genau einmal (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs/MonitoringTab.test.ts
+Doku: → T12
+
+### T2 — R-1975 — Gescheiterter Status-Poll behält die letzten Checks  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-01 (MonitoringOverview.svelte:170-174, pages/Monitoring.svelte:102-116, Ursache lib/stores/monitoring.ts:295-301) · Dedup-Key: bug:desktop-ui:monitoringoverview.svelte:audit-2026-12-09-uim-01
+Änderung: Nach einem gescheiterten Poll bleiben `checks` (und die Auswahl) stehen, nur `error` wird gesetzt; vor dem ersten Erfolg bleibt der heutige Fehlerzustand. Die Übersicht zeigt den Fehler als Hinweis mit Wiederholen über den alten Daten statt sie abzubauen. Test: Store nach Erfolg + Fehler behält Checks; Übersicht zeigt Hinweis und Daten (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringOverview.test.ts src/components/monitoring/MonitoringOverview.firstload.test.ts
+Doku: → T12
+
+### T3 — R-2075 — Alerts, Log, Vorlagen: Laden und Ladefehler statt „Keine …“  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-05 (MonitoringAlerts.svelte:39-40, MonitoringLog.svelte:18-19, MonitoringTemplates.svelte:43-44) · Dedup-Key: bug:desktop-ui:monitoringalerts.svelte:audit-2026-12-09-uim-05
+Änderung: Der Store führt je Liste (Regeln, Log, Vorlagen) geladen/Fehler; die drei Ansichten zeigen „Lädt …“ vor der ersten Antwort, einen Fehler mit Wiederholen nach einem Ladefehler und „Keine …“ nur bei leerer Antwort. Neue Testdatei `MonitoringTemplates.test.ts` mit SPDX-Header. Test je Ansicht: laden, Fehler, leer (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringAlerts.test.ts src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringTemplates.test.ts
+Doku: keine (kein dokumentiertes Verhalten betroffen; Eintrag in T12)
+Abhängt von: T2
+
+### T4 — R-1976 — Kosten-Karte lädt nur bei neuem Server neu  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/card/MonCosts.svelte, apps/desktop/ui/src/components/monitoring/card/MonCosts.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-02 (ServerObjectsPage.svelte:88,484-486, MonCosts.svelte:44-59) · Dedup-Key: bug:desktop-ui:serverobjectspage.svelte:audit-2026-12-09-uim-02
+Änderung: Die Kosten-Karte hängt nur an der Server-ID, nicht an jeder Emission des Objekt-Stores; aufgeklappt bleibt aufgeklappt, geladene Kosten bleiben stehen. Test: zwei Emissionen mit derselben Server-ID lösen keinen zweiten Abruf aus und lassen die Karte offen; ein Serverwechsel lädt neu (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/card/MonCosts.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts
+Doku: keine (Eintrag in T12)
+
+### T5 — R-1977 — Heartbeat, Sparklines, Detailgrafik: nicht mit jedem Poll leeren und neu laden  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.svelte, apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.test.ts, apps/desktop/ui/src/components/monitoring/MonServerGrid.svelte, apps/desktop/ui/src/components/monitoring/MonServerGrid.test.ts, apps/desktop/ui/src/components/monitoring/MonSparkline.svelte, apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts, apps/desktop/ui/src/components/monitoring/section/ExpandChart.svelte, apps/desktop/ui/src/components/monitoring/section/ExpandChart.test.ts, apps/desktop/ui/src/components/monitoring/MonServerDashboard.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte
+Beweis: Projekt-Audit 2026-12-09 UIM-03 (MonHeartbeatBar.svelte:28-48, MonServerGrid.svelte:64-66, ServerObjectsPage.svelte:313, MonServerDashboard.svelte:379, MonSparkline.svelte:34-58, ExpandChart.svelte:33-59) · Dedup-Key: bug:desktop-ui:monheartbeatbar.svelte:audit-2026-12-09-uim-03
+Änderung: Die Grafiken laden nur bei neuer Check-ID oder neuem Zeitraum oder wenn ihre Daten älter als ihr Raster sind, und zeigen bis zur Antwort die alten Punkte; ein Generationszähler je Komponente verwirft späte Antworten (auch in der Heartbeat-Leiste). Zehn Dateien, weil dasselbe Muster in sechs Komponenten steckt. Neue Testdatei `ExpandChart.test.ts` mit SPDX-Header. Test: ein Poll mit unveränderten Eingaben ruft keine Metriken ab und behält die Punkte; eine späte Antwort überschreibt keine neuere (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonServerGrid.test.ts src/components/monitoring/MonSparkline.test.ts src/components/monitoring/section/ExpandChart.test.ts src/components/monitoring/MonServerDashboard.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts
+Doku: keine (Eintrag in T12)
+Abhängt von: T4
+
+### T6 — R-2076 — Alert-Log nennt Check, Server und Regel; Regelliste zeigt den Server-Bezug  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-06 (MonitoringLog.svelte:21-30, MonitoringAlerts.svelte:45-51) · Dedup-Key: bug:desktop-ui:monitoringlog.svelte:audit-2026-12-09-uim-06
+Änderung: Jede Log-Zeile löst `checkId` und `alertRuleId` über die geladenen Checks, Server und Regeln auf und zeigt Check, Server und Regel (unbekannte als gekürzte ID); jede Regel zeigt, ob sie global, an einem Server oder aus einer Vorlage gilt. Keine API-Änderung. Test: Zeile mit bekannten und unbekannten IDs, Regel mit und ohne Server (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringAlerts.test.ts
+Doku: keine (Eintrag in T12)
+Abhängt von: T3
+
+### T7 — R-2077 — Compose-Gruppen behalten offen/zu über Polls  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/SecDocker.svelte, apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-07 (SecDocker.svelte:262-268) · Dedup-Key: bug:desktop-ui:secdocker.svelte:audit-2026-12-09-uim-07
+Änderung: Der Offen-Zustand jeder Compose-Gruppe liegt in einem Zustand je Gruppenname (wie bei R-1918), der Ausgangswert gilt nur beim ersten Erscheinen. Test: Gruppe zuklappen, neue Daten reichen, sie bleibt zu (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/SecDocker.test.ts
+Doku: keine (Eintrag in T12)
+
+### T8 — R-2078, R-2082 — Check-Zeile: Umschalter gesperrt, Tastatur und Screenreader  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/MonCheckLine.svelte, apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-08 (MonCheckLine.svelte:85-88, MonitoringAlerts.svelte:53-58), UIM-12 (MonCheckLine.svelte:81-83,112-120) · Dedup-Key: bug:desktop-ui:moncheckline.svelte:audit-2026-12-09-uim-08, bug:desktop-ui:moncheckline.svelte:audit-2026-12-09-uim-12
+Änderung: Ein Umschalter ist gesperrt, bis die Antwort von `/toggle` da ist (Check-Zeile und Regelliste). Die Zeile wird ein eigener Knopf für das Aufklappen neben den Aktionsknöpfen (keine verschachtelten Knöpfe), mit `aria-expanded`, Enter und Leertaste; der Statuspunkt bekommt einen Namen. Test: Doppelklick ruft `/toggle` einmal; Leertaste klappt auf, `aria-expanded` folgt; Statuspunkt hat einen Namen (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/MonCheckLine.test.ts src/components/monitoring/MonCheckLine.edit.test.ts src/components/monitoring/MonCheckLine.run.test.ts src/components/monitoring/MonCheckLine.template.test.ts src/components/monitoring/MonitoringAlerts.test.ts
+Doku: keine (Eintrag in T12)
+Abhängt von: T6
+
+### T9 — R-2079 — Einheit und Achse je Reihe  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonCurrentValues.svelte, apps/desktop/ui/src/components/monitoring/MonCurrentValues.test.ts, apps/desktop/ui/src/components/monitoring/MonChart.svelte, apps/desktop/ui/src/components/monitoring/MonChart.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-09 (MonCurrentValues.svelte:25,35, MonChart.svelte:93-94,115,121) · Dedup-Key: bug:desktop-ui:moncurrentvalues.svelte:audit-2026-12-09-uim-09
+Änderung: Einheit und Achsenbereich kommen aus der Reihe (Metrikname bzw. ihre Einheit), nicht aus dem Check-Typ: eine Temperatur zeigt °C auf einer Achse nach ihren Werten, ein Prozentwert bleibt 0–100. Neue Testdateien mit SPDX-Header. Test: Temperaturreihe zeigt °C und keine feste 100-Grenze; Prozentreihe bleibt 0–100 (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonCurrentValues.test.ts src/components/monitoring/MonChart.test.ts
+Doku: keine (Eintrag in T12)
+
+### T10 — R-2080 — Fehlende SMART-Temperatur als „—“  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/SecSmart.svelte, apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-10 (SecSmart.svelte:31-38,101,110,131) · Dedup-Key: bug:desktop-ui:secsmart.svelte:audit-2026-12-09-uim-10
+Änderung: Ohne Temperaturwert zeigt die Platte „—“ statt „0°C“ und lässt „max“ weg; 0 °C als echter Wert bleibt sichtbar. Test: Platte ohne Temperatur, mit 0 und mit Wert (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/SecSmart.test.ts
+Doku: keine (Eintrag in T12)
+
+### T11 — R-2081 — Statusleiste nach Zeit, mit Lücken und Textersatz  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonStatusTimeline.svelte, apps/desktop/ui/src/components/monitoring/MonStatusTimeline.test.ts
+Beweis: Projekt-Audit 2026-12-09 UIM-11 (MonStatusTimeline.svelte:31-52,55-66) · Dedup-Key: bug:desktop-ui:monstatustimeline.svelte:audit-2026-12-09-uim-11
+Änderung: Jeder Abschnitt ist so breit wie sein Zeitanteil am Fenster; eine Lücke ohne Stichprobe (länger als das erwartete Intervall) wird ein neutraler Abschnitt; jeder Abschnitt trägt Zustand und Zeitraum als Text (`aria-label`/`title`), die Leiste eine Beschreibung. Neue Testdatei mit SPDX-Header. Test: ungleich verteilte Stichproben ergeben zeitproportionale Breiten, eine Lücke erscheint, Abschnitte haben Text (erst rot).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonStatusTimeline.test.ts
+Doku: → T12
+
+### T12 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: changelog.d/kern-desktopui-1.md
+Änderung: `docs/admin/monitoring.html` DE+EN, wo sich sichtbares Verhalten ändert (Rückfrage beim Entfernen einer Vorlage, Fehlerhinweis über alten Daten, Statusleiste nach Zeit); Changelog-Fragment umlautfrei; Seiten per set-files.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/monitoring.html DE+EN · changelog.d/kern-desktopui-1.md
+Task-Review: am Ende
+
+## Entscheidungen
