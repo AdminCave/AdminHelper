@@ -55,8 +55,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-16 · Dedup-Key: ref:desktop-ui:tokens.tes
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- tokens.test.ts
 Doku: keine (Tests)
 
-### T6 — R-2417: Platzhalter-Adressen nach RFC 5737  [ ]
+### T6 — R-2417: Platzhalter-Adressen nach RFC 5737  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/ServerConnectionModal.test.ts, apps/desktop/ui/src/lib/models/frpTunnel.test.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @7f869962c 2026-12-14T09:00:49+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-19 · Dedup-Key: ref:desktop-ui:connection.test.ts:testaudit-2026-12-09-tua-19
 Änderung: `1.2.3.4` und `10.0.0.x` durch 192.0.2.x ersetzen (gleiche Werte je Datei einheitlich). Gegenprobe: Grep über `src/` nach den alten Werten leer; Tests grün.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ServerConnectionModal.test.ts frpTunnel.test.ts connection.test.ts api/monitoring.test.ts
