@@ -692,4 +692,33 @@ mod tests {
         // Without a guard the read reaches the Credential Manager again.
         assert_eq!(os_try_get(&key).unwrap().as_deref(), Some("pin"));
     }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn on_windows_a_value_of_chain_length_is_stored_read_and_deleted_in_parts() {
+        /// Deletes the value with all its parts, also after a failed assertion.
+        struct PartedEntry(String);
+        impl Drop for PartedEntry {
+            fn drop(&mut self) {
+                let _ = os_delete(&self.0);
+            }
+        }
+
+        let key = probe_key();
+        let _entry = PartedEntry(key.clone());
+        // é is one UTF-16 unit of two bytes: every piece but the last fills an entry to
+        // the byte, about 10 KiB in all as a chain with a renewed root would be.
+        let value = "\u{e9}".repeat(4 * parted::MAX_UNITS + 7);
+        let first_part = format!("{key}|part|0|0");
+        os_set(&key, &value).unwrap();
+        assert_eq!(os_try_get(&key).unwrap().as_deref(), Some(value.as_str()));
+        assert!(crate::password::windows_try_read_credential(&first_part)
+            .unwrap()
+            .is_some());
+        os_delete(&key).unwrap();
+        assert!(matches!(os_try_get(&key), Ok(None)));
+        assert!(crate::password::windows_try_read_credential(&first_part)
+            .unwrap()
+            .is_none());
+    }
 }

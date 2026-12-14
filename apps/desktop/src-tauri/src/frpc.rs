@@ -2188,7 +2188,6 @@ bindPort = 6000
         assert_eq!(ports, [Some(23000), Some(23001)]);
     }
 
-    /// A fresh directory for one test case under the system temp dir.
     #[cfg(unix)]
     #[test]
     fn a_secret_written_over_an_open_file_is_the_owners_alone() {
@@ -2281,6 +2280,7 @@ bindPort = 6000
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// A fresh directory for one test case under the system temp dir.
     fn scratch_dir(case: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("ah-frpc-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
