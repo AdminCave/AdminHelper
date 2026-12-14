@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { get } from 'svelte/store';
 import type { Server } from '$lib/api/types';
-import { IpcError } from '$lib/utils/errors';
+import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
 // Infra store selection invariants (6.117): a selection that survives a reload/delete decides whether
 // ServerDetail shows a live server or crashes on a null lookup. The sibling stores test this; infra
@@ -34,7 +34,15 @@ vi.mock('./session', () => ({
 vi.mock('./statusBar', () => ({ showStatus: vi.fn(), reportError: h.reportError }));
 vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k }));
 
-import { loadServers, deleteServer, saveServer, setSelectedServer, infraSelectedId } from './infra';
+import {
+  loadServers,
+  deleteServer,
+  saveServer,
+  setSelectedServer,
+  infraSelectedId,
+  infraServers,
+  infraError,
+} from './infra';
 
 const server = (id: string): Server => ({ id, name: id, hostname: 'h' });
 
@@ -76,6 +84,40 @@ describe('infra store selection invariants', () => {
 
     await deleteServer('s2'); // the selected one -> cleared
     expect(get(infraSelectedId)).toBeNull();
+  });
+});
+
+describe('infra store load failure (R-2060)', () => {
+  beforeEach(() => {
+    h.list.mockReset();
+    h.reportError.mockReset();
+  });
+
+  it('a failed reload keeps the list, names the error and a good one clears it', async () => {
+    h.list.mockResolvedValueOnce([server('s1'), server('s2')]);
+    await loadServers();
+    expect(get(infraError)).toBeNull();
+
+    h.list.mockRejectedValueOnce(new Error('hub down'));
+    await loadServers();
+    expect(get(infraServers).map((s) => s.id)).toEqual(['s1', 's2']);
+    expect(get(infraError)).toBe('hub down');
+    expect(h.reportError).toHaveBeenCalledWith('infra.error.load');
+
+    h.list.mockResolvedValueOnce([server('s2')]);
+    await loadServers();
+    expect(get(infraError)).toBeNull();
+    expect(get(infraServers).map((s) => s.id)).toEqual(['s2']);
+  });
+
+  it('an expired session takes the list along and names no error', async () => {
+    h.list.mockResolvedValueOnce([server('s1')]);
+    await loadServers();
+    h.list.mockRejectedValueOnce(new IpcError('Session expired', SESSION_EXPIRED));
+    await loadServers();
+    expect(get(infraServers)).toEqual([]);
+    expect(get(infraError)).toBeNull();
+    expect(h.reportError).not.toHaveBeenCalled();
   });
 });
 

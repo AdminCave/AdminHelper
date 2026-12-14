@@ -28,8 +28,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-02 · Dashboard.svelte:53-56 · Dedup-Key: 
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Dashboard.refresh.test.ts src/pages/Dashboard.load.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T3 — R-2060 — Infrastruktur: Lade- und Fehlerzustand  [ ]
+### T3 — R-2060 — Infrastruktur: Lade- und Fehlerzustand  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/infra.ts, apps/desktop/ui/src/lib/stores/infra.test.ts, apps/desktop/ui/src/pages/Infrastructure.svelte, apps/desktop/ui/src/pages/Infrastructure.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/kern-desktopui-3.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @57c59d97e 2026-12-14T18:07:28+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T3.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-05 · Infrastructure.svelte:66-67, infra.ts:87-89 · Dedup-Key: bug:desktop-ui:infrastructure.svelte:audit-2026-12-09-uil-05
 Änderung: Ein Fehler behält die alte Liste und setzt einen Fehler im Store; die Seite unterscheidet Laden, Fehler mit „Erneut versuchen“ und leer. Rote Tests zuerst (Store und Seite).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/infra.test.ts src/pages/Infrastructure.test.ts

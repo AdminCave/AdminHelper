@@ -2,3 +2,4 @@
 
 - **Desktop: Web-URL host:port:** Eine Web-URL der Form `host:port` ohne Schema gilt wie im Backend als gueltig, statt als unbekanntes Schema abgelehnt zu werden (R-1972).
 - **Desktop: Startseite aktualisiert das Monitoring:** Die Startseite laedt den Monitoring-Stand alle 30 Sekunden neu, solange das Fenster sichtbar ist, und einmal beim Wiedersichtbarwerden, statt nur beim Oeffnen (R-1973).
+- **Desktop: Infrastruktur zeigt Laden und Fehler:** Die Infrastruktur-Seite zeigt beim ersten Laden einen Ladehinweis statt „Keine Server“; scheitert das Laden, nennt sie den Fehler mit „Erneut versuchen“ und behaelt die bisherige Liste (R-2060).
