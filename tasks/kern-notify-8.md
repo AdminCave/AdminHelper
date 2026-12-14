@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-notify-8 — Benachrichtigungen, Hooks und Indizes (Server) — Task-Ledger
-Status: aktiv · Branch: feature/kern-notify-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-notify-8 · Review: pro Task
 Spec: docs/features/kern-notify-8.md (Roadmap R-1951, R-1993, R-1994, R-1996, R-2120, R-2121, R-2122, R-2123, R-2124, R-2125)
 Heavy: linux-full — Server-API (Hooks-Webhook, Schemas), Outbox und eine Alembic-Migration; kein Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -92,8 +92,10 @@ Dedup-Key: ref:server:schemas.py:audit-2026-12-09-not-13
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_hooks.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T8 — Doku DE und EN  [ ]
+### T8 — Doku DE und EN  [x]
 Komponente: server · Dateien: docs/developer/hooks.html, docs/en/developer/hooks.html, docs/developer/server.html, docs/en/developer/server.html
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @1ba4a2934 2026-12-14T20:12:44+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Hooks: Intervall nach Neustart, Antwort bei Worker-Absturz, Längengrenzen. Server: Stall-Schutz der
 Outbox für das Relay, Eskalationstext vom Incident, Konvention 4.130 mit Test.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_snapshot.py
