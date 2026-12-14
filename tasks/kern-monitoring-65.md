@@ -15,8 +15,10 @@ Test: Abfragezähler des Sammelalarms für 1 und 50 Kandidaten wächst nicht lin
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_bundle.py tests/test_template_sync.py tests/test_exception_scope.py
 Doku: keine (interne Abfragen)
 
-### T2 — R-2139: Ping-Ziel streng, IPv6, RTT 0.0  [ ]
+### T2 — R-2139: Ping-Ziel streng, IPv6, RTT 0.0  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/ping.py, apps/monitoring/tests/test_ping.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @3c2c95572 2026-12-14T22:10:46+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T2.verdict.json)
 Änderung: `fullmatch`, erstes Zeichen alphanumerisch, IPv6-Literale über `ipaddress`, `--` vor dem Ziel; eine RTT von `0.0` bleibt erhalten.
 Beweis: Audit 2026-12-09 MOE-14, main@970875b74 checkers/ping.py:10, 23, 37, 47-48 · Dedup-Key: ref:monitoring:ping.py:audit-2026-12-09-moe-14
 Test: parametrisiert `-f`, `--help`, `"host\n"` abgelehnt, `2001:db8::1` angenommen, Aufruf mit `--`, RTT 0.0 in den Metriken (erst rot).
