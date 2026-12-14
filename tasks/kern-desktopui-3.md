@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-3 — Desktop-UI: Eingabe, Ladezustände, Fehlerbehandlung — Task-Ledger
-Status: geplant · Branch: feature/kern-desktopui-3 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-3 · Review: pro Task
 Spec: docs/features/kern-desktopui-3.md (Roadmap R-1972, R-1973, R-2060, R-2061, R-2062, R-2063, R-2064)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
