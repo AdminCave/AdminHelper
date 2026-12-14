@@ -1142,7 +1142,9 @@ func TestCleanPathRefusesThePrivateTrees(t *testing.T) {
 	for _, p := range []string{"/home", "/home/alice/.ssh/id_ed25519", "/root/.bash_history", "/tmp/x", "/var/tmp/x",
 		"/run/user/1000/bus", "/proc/1/environ", "/proc/4242", "/proc/self/cwd", "/proc/thread-self/fd/0",
 		"/dev/shm/sem.x", "/run/media/alice/usb", "/var/lib/lxc/100/rootfs/root/.ssh/id_ed25519",
-		"/var/spool/cron/crontabs/alice", "/var/mail/alice"} {
+		"/var/spool/cron/crontabs/alice", "/var/mail/alice", "/var/lib/vz/images/100/subvol-100-disk-0/etc/shadow",
+		"/var/lib/machines/c1/root", "/var/lib/containers/storage/overlay", "/var/lib/docker/overlay2/x/merged/root",
+		"/var/lib/docker/volumes/v/_data", "/var/lib/incus/containers/c1", "/var/lib/lxd/containers/c1"} {
 		if cleanPath(p) {
 			t.Errorf("cleanPath(%q) = true, want refused", p)
 		}
@@ -1174,5 +1176,44 @@ func TestPresentPathsCountsALinkIntoAPrivateTreeAsAbsent(t *testing.T) {
 	present, whole := presentPaths(context.Background(), []string{"/etc/plain", "/var/run/user/1000/bus", "/etc/unresolvable"})
 	if !whole || len(present) != 1 || !present["/etc/plain"] {
 		t.Errorf("present = %v, whole %v; want only /etc/plain", present, whole)
+	}
+}
+
+func TestPresentPathsRefusesTheLinkTargetOfAPrivateTree(t *testing.T) {
+	// Where /home or /root is itself a link (FreeBSD /usr/home, ostree /var/home and /var/roothome),
+	// the plan may name the target directly: it is as private as the tree (R-2157).
+	h := stubHost(t)
+	h.paths = map[string]bool{"/etc/plain": true, "/usr/home/alice/.ssh/id_ed25519": true,
+		"/var/roothome/.bash_history": true, "/usr/homework": true}
+	resolvePath = func(p string) (string, error) {
+		switch p {
+		case "/home":
+			return "/usr/home", nil
+		case "/root":
+			return "/var/roothome", nil
+		}
+		return p, nil
+	}
+	present, whole := presentPaths(context.Background(), []string{"/etc/plain", "/usr/home/alice/.ssh/id_ed25519",
+		"/var/roothome/.bash_history", "/usr/homework"})
+	if !whole || len(present) != 2 || !present["/etc/plain"] || !present["/usr/homework"] {
+		t.Errorf("present = %v, whole %v; want only /etc/plain and /usr/homework", present, whole)
+	}
+}
+
+func TestPresentPathsStatsTheResolvedPath(t *testing.T) {
+	// The path checked against the private trees is the one statted, not the link that a local user
+	// could turn elsewhere in between (R-2157).
+	h := stubHost(t)
+	h.paths = map[string]bool{"/srv/real": true}
+	resolvePath = func(p string) (string, error) {
+		if p == "/srv/link" {
+			return "/srv/real", nil
+		}
+		return p, nil
+	}
+	present, _ := presentPaths(context.Background(), []string{"/srv/link"})
+	if !present["/srv/link"] {
+		t.Errorf("present = %v; want /srv/link answered by its target", present)
 	}
 }

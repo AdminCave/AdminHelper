@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-37 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -118,11 +118,13 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/ DE+EN · changelog.d/kern-agent-37.md
 Task-Review: am Ende
 
-### T14 — Marker-Sperre auch für Link-Ziele der privaten Bäume und weitere Container-Bäume (R-2157)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go
+### T14 — Marker-Sperre auch für Link-Ziele der privaten Bäume und weitere Container-Bäume (R-2157)  [x]
+Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go, docs/developer/agent.html, docs/en/developer/agent.html, docs/features/kern-agent-37.md, docs/admin/monitoring.html, docs/en/admin/monitoring.html
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @0694c903e 2026-12-14T10:51:41+01:00
+Review: approve (.ah-out/review/kern-agent-37/T14.verdict.json)
 Änderung: Aus der Abschlussprüfung: `presentPaths` sperrt auch die aufgelösten Ziele der privaten Bäume (ein Baum, der selbst ein Link ist, etwa auf ein Verzeichnis unter /usr oder /var); die Liste nimmt die üblichen Container- und VM-Bäume unter /var/lib auf; gestat't wird der aufgelöste Pfad. Test mit gestubbtem `resolvePath` (erst rot). Risikopfad: security.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
-Doku: keine (Verhalten wie in T13 beschrieben)
+Doku: docs/developer/agent.html DE+EN (dazu Windows-Dienste per QueryServiceStatusEx, /proc/thread-self), docs/admin/monitoring.html DE+EN (Pflichtlauf nach einer Stunde Schonung), docs/features/kern-agent-37.md
 
 ## Entscheidungen
 - Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.

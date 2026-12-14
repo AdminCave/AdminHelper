@@ -696,18 +696,29 @@ func cleanPath(p string) bool {
 		!strings.ContainsAny(p, "\x00\\:") && !privatePath(p)
 }
 
-// privateTrees hold what is a user's, a container's or a process's own: the agent, run as root, does
-// not tell the monitoring service whether a path there exists (R-2157). The catalog's markers stay in
+// privateTrees hold what is a user's or a process's own, and the usual places of container and VM
+// file systems: the agent, run as root, does not tell the monitoring service whether a path there
+// exists (R-2157). A storage pool mounted elsewhere is not on the list. The catalog's markers stay in
 // the shared trees (/etc, /usr, /proc/sys, /proc/mdstat, /dev). Only Linux and FreeBSD check markers.
 var privateTrees = []string{"/home", "/root", "/tmp", "/var/tmp", "/dev/shm", "/run/user", "/run/media",
-	"/var/lib/lxc", "/var/spool/cron", "/var/mail", "/proc/self", "/proc/thread-self"}
+	"/var/lib/lxc", "/var/lib/vz", "/var/lib/machines", "/var/lib/containers", "/var/lib/docker/overlay2",
+	"/var/lib/docker/volumes", "/var/lib/incus", "/var/lib/lxd", "/var/spool/cron", "/var/mail", "/proc/self",
+	"/proc/thread-self"}
 
-// privatePath is true for a path in one of the privateTrees or a process's own /proc/<pid>.
-func privatePath(p string) bool {
-	for _, tree := range privateTrees {
+// inTrees is true for a path that is one of trees or lies below one.
+func inTrees(p string, trees []string) bool {
+	for _, tree := range trees {
 		if p == tree || strings.HasPrefix(p, tree+"/") {
 			return true
 		}
+	}
+	return false
+}
+
+// privatePath is true for a path in one of the privateTrees or a process's own /proc/<pid>.
+func privatePath(p string) bool {
+	if inTrees(p, privateTrees) {
+		return true
 	}
 	if rest, ok := strings.CutPrefix(p, "/proc/"); ok {
 		first, _, _ := strings.Cut(rest, "/")
@@ -726,17 +737,27 @@ func presentPaths(ctx context.Context, paths []string) (map[string]bool, bool) {
 	results := make(chan result, len(paths))
 	stat, resolve := statPath, resolvePath // the goroutine may outlive the call
 	go func() {
+		// A private tree that is itself a link (FreeBSD /home -> /usr/home) is private under its
+		// target's name too.
+		var targets []string
+		for _, tree := range privateTrees {
+			if real, err := resolve(tree); err == nil && real != tree {
+				targets = append(targets, real)
+			}
+		}
 		for _, p := range paths {
 			if ctx.Err() != nil {
 				return
 			}
 			// A link such as /var/run -> /run reaches a private tree under another name: it counts as
-			// absent, the same answer as a missing path.
-			if real, err := resolve(p); err != nil || privatePath(real) {
+			// absent, the same answer as a missing path. The resolved path is the one statted, so a
+			// link turned elsewhere after the check is not followed.
+			real, err := resolve(p)
+			if err != nil || privatePath(real) || inTrees(real, targets) {
 				results <- result{p, false}
 				continue
 			}
-			_, err := stat(p)
+			_, err = stat(real)
 			results <- result{p, err == nil}
 		}
 	}()

@@ -66,8 +66,9 @@ hinaus, was eine Zeile braucht, `report.go` (überlappt PR #792), Paketierung (`
   über `GetIfTable2Ex`); ein Team- oder vSwitch-Adapter ist keiner, seine Mitglieder sind es. Andere Systeme wie bisher.
 - **R-2156:** höchstens vier `smartctl` gleichzeitig (Semaphor).
 - **R-2157:** Marker-Pfade unter privaten Bäumen (`/home`, `/root`, `/tmp`, `/var/tmp`, `/dev/shm`, `/run/user`,
-  `/run/media`, `/var/lib/lxc`, `/var/spool/cron`, `/var/mail`, `/proc/<pid>`, `/proc/self`, `/proc/thread-self`) lehnt
-  der Agent ab (wie heute schon `\` und `:`), ebenso einen Pfad, dessen Link-Ziel dort liegt; `/proc`, `/sys` und
+  `/run/media`, `/var/lib/lxc`, `/var/lib/vz`, `/var/lib/machines`, `/var/lib/containers`,
+  `/var/lib/docker/overlay2`, `/var/lib/docker/volumes`, `/var/lib/incus`, `/var/lib/lxd`, `/var/spool/cron`, `/var/mail`, `/proc/<pid>`, `/proc/self`, `/proc/thread-self`) lehnt
+  der Agent ab (wie heute schon `\` und `:`), ebenso einen Pfad, dessen Link-Ziel dort liegt, und einen unter dem Link-Ziel eines Baums, der selbst ein Link ist; `/proc`, `/sys` und
   `/dev` bleiben sonst prüfbar, weil Katalog-Marker dort liegen (Entscheidung T9 im Ledger); der gespeicherte Plan gilt höchstens sieben Tage, danach laufen ohne neuen Plan keine
   Proben.
 - **R-2158:** `url.PathEscape(serverID)` wie im Plan-Pfad.
