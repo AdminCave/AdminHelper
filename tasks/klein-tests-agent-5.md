@@ -1,5 +1,5 @@
 # Testcode-Audit Agent, Teil E — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-agent-5 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-agent-5 · Review: am Ende
 Spec: docs/features/klein-tests-agent-5.md (Roadmap R-2408, R-2341, R-2410)
 Heavy: none — nur Go-Testcode in apps/agent, kein Stack-, Gateway-, PKI-Produkt- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
