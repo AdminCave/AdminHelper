@@ -5,8 +5,10 @@ Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units);
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Temperaturen: Teilergebnis behalten, doppelte Sensornamen unterscheiden (R-1961, R-2029)  [ ]
+### T1 — Temperaturen: Teilergebnis behalten, doppelte Sensornamen unterscheiden (R-1961, R-2029)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @4a95f09b5 2026-12-14T09:36:17+01:00
+Review: approve (.ah-out/review/kern-agent-37/T1.verdict.json)
 Änderung: Ein `*sensors.Warnings` als Fehler behält die gelesenen Werte und loggt die Zahl der Warnungen; doppelte `SensorKey` bekommen in Lesereihenfolge `_2`, `_3`. gopsutil-Aufruf über eine Test-Naht.
 Beweis: R-1961 temperatures.go:22-25, R-2029 temperatures.go:32-37 (main@970875b74); Test zuerst rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectTemperatures ./internal/monitor/
