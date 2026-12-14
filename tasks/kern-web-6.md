@@ -25,8 +25,10 @@ Test: abgelehntes `status()` zeigt Fehler und Wiederholen; Wiederholen lädt neu
 Verify: bash scripts/dev/verify.sh web --strict -- src/modals/FrpStatusModal.test.ts src/lib/i18n/i18n.test.ts
 Doku: keine (Fehlerzustand)
 
-### T3 — R-2088: Laden, Fehler und leer unterscheiden (Users, ApiKeys, Hooks)  [ ]
+### T3 — R-2088: Laden, Fehler und leer unterscheiden (Users, ApiKeys, Hooks)  [x]
 Komponente: web · Dateien: apps/web/src/lib/components/ui/LoadState.svelte, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Users.test.ts, apps/web/src/pages/ApiKeys.test.ts, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @df9fc4870 2026-12-14T22:46:38+01:00
+Review: approve (.ah-out/review/kern-web-6/T3.verdict.json)
 Änderung: Neue Komponente `LoadState` (SPDX-Header) zeigt Laden oder Fehler mit „Erneut versuchen“; die drei Seiten führen einen Ladezustand und zeigen nach einem Fehler nicht „keine Daten“.
 Beweis: Audit 2026-12-09 WEB-05, main@970875b74 Users.svelte:33-39,78, ApiKeys.svelte:77, Hooks.svelte:153 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-05
 Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (erst rot).

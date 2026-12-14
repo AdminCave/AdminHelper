@@ -32,9 +32,18 @@ let toggleOk: boolean;
 let toggleAnswer: boolean | null;
 let fetchMock: ReturnType<typeof vi.fn>;
 
+let listFails = 0;
+
 function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input).split('?')[0];
-  if (path === '/api/hooks' && init?.method !== 'POST') return Promise.resolve(json(list));
+  if (path === '/api/hooks' && init?.method !== 'POST') {
+    // A failed load answers 500 as often as listFails says, then the list.
+    if (listFails > 0) {
+      listFails--;
+      return Promise.resolve(json({ detail: 'boom' }, 500));
+    }
+    return Promise.resolve(json(list));
+  }
   if (path === '/api/hooks' && init?.method === 'POST')
     return Promise.resolve(
       json({ ...hook('new', 'webhook', true), token: 'tok-new', trigger_port: 9444 }),
@@ -81,6 +90,7 @@ describe('Hooks page', () => {
     confirmMock.mockClear();
     fetchMock = vi.fn(fetchStub);
     vi.stubGlobal('fetch', fetchMock);
+    listFails = 0;
   });
 
   afterEach(() => {
@@ -193,6 +203,17 @@ describe('Hooks page', () => {
         ).toBe('true'),
       { timeout: 30_000 },
     );
+  });
+
+  it('shows a failed load with a retry instead of the empty state (R-2088)', async () => {
+    list = [hook('a', 'webhook', true)];
+    listFails = 1;
+    const { findByRole, findByText, queryByText, getByRole } = render(Hooks);
+    await findByRole('alert');
+    expect(queryByText(/keine .* vorhanden/i)).toBeNull();
+    await fireEvent.click(getByRole('button', { name: 'Erneut versuchen' }));
+    await findByText('hook-a');
+    expect(queryByText(/laden fehlgeschlagen/i)).toBeNull();
   });
 
   it('shows the empty state and opens the create dialog', async () => {
