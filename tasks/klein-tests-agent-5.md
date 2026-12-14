@@ -5,8 +5,10 @@ Heavy: none — nur Go-Testcode in apps/agent, kein Stack-, Gateway-, PKI-Produk
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2408 — pvesh-Tests ohne Hostname der Testmaschine  [ ]
+### T1 — R-2408 — pvesh-Tests ohne Hostname der Testmaschine  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/plugins_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @49f83edd2 2026-12-14T10:23:28+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TGB-16 · apps/agent/internal/monitor/plugins_test.go:1039-1047 · Dedup-Key: ref:agent:plugins_test.go:testaudit-2026-12-09-tgb-16
 Änderung: `stubPvesh` setzt `pveshCLI.hostname` auf einen festen Namen, `pveshNode` liefert ihn statt `os.Hostname()`; ein Test mit FQDN bleibt. Gegenprobe: `pveshCLI.hostname` im Produkt auf `os.Hostname` zurückgebogen bzw. der Stub-Name geändert ⇒ die Tests werden rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
