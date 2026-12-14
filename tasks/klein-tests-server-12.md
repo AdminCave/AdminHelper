@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-12 — Testcode-Audit Server, Teil A — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-12 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-server-12 · Review: pro Task
 Spec: docs/features/klein-tests-server-12.md (Roadmap R-2282, R-2283, R-2284, R-2386, R-2387, R-2388, R-2389, R-2390)
 Heavy: none — nur pytest-Testcode unter apps/server/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -87,12 +87,15 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_migrations_smok
 Doku: keine (nur Tests)
 Test-Löschung: apps/server/tests/test_migrations_smoke.py::test_uniq_visitor_port_frees_younger_duplicate_instead_of_deleting — gleicher Fall wie test_alembic_builtin.py::test_duplicate_visitor_ports_are_defused_oldest_wins (vor dem Löschen Zeile für Zeile verglichen; welcher von beiden fällt, entscheidet der Vergleich)
 
-### T9 — R-2390 — Gemeinsame Header-Fixtures  [ ]
-Komponente: server · Dateien: apps/server/tests/conftest.py, apps/server/tests/test_users_last_admin.py
+### T9 — R-2390 — Gemeinsame Header-Fixtures  [x]
+Komponente: server · Dateien: apps/server/tests/conftest.py, apps/server/tests/test_users_last_admin.py, apps/server/tests/test_frp_tunnel_access.py, apps/server/tests/test_frp_tunnels.py, apps/server/tests/test_pagination.py, apps/server/tests/test_connections_import.py, apps/server/tests/test_frp_auto_connection.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @5a32a77b8 2026-12-14T12:47:21+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T9.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-20 · test_users_last_admin.py:11-14 (`def _login(` in 43 Dateien) · Dedup-Key: ref:server:test_users_last_admin.py:testaudit-2026-12-09-tsa-20
 Änderung: Fixtures `admin_headers` und `normal_headers` in der conftest (Token direkt signiert, Muster `test_schemathesis.py:245-247`, kein bcrypt-Login); die Dateien mit identischem `_login`-Körper (größte Gruppe, sechs Kopien, beim Bauen per `ledger.sh set-files` eingetragen) nutzen sie. Der Rest bleibt „bei Gelegenheit“; Tests, die den Login-Weg selbst brauchen, werden nicht umgestellt. Gegenprobe: ein Test der Gruppe mit Fixture eines gesperrten Nutzers statt Admin muss 401/403 sehen.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_users_last_admin.py tests/test_frp_tunnel_access.py tests/test_frp_tunnels.py tests/test_pagination.py tests/test_connections_import.py tests/test_frp_auto_connection.py
 Doku: keine (nur Tests)
 
 ## Entscheidungen
 - Teil (a)/(b) von R-2282 und `waiting.py` statt conftest-Konstante: Tests importieren aus `conftest` nicht (Session, 2026-12-14).
+- T9: umgestellt sind test_users_last_admin.py und die fuenf Dateien mit identischem `_login`-Koerper (test_frp_tunnel_access, test_frp_tunnels, test_pagination, test_connections_import, test_frp_auto_connection); test_auth_query_count.py bleibt beim Login (es misst den Login-Weg eines Nutzers `user0`), der Race-Test in test_users_last_admin.py behaelt sein `_login` fuer den committeten Aufrufer (Session, 2026-12-14).

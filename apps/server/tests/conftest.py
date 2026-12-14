@@ -451,6 +451,26 @@ def normal_user(db_session):
     return user
 
 
+def _bearer_for(username: str) -> dict[str, str]:
+    from app.core.auth import create_access_token
+
+    return {"Authorization": f"Bearer {create_access_token(token_claims.claims_for(username))}"}
+
+
+@pytest.fixture()
+def admin_headers(admin_user) -> dict[str, str]:
+    """Authorization header of `admin_user`, the token signed directly instead of fetched from
+    /api/auth/login (the same function the endpoint calls, minus a bcrypt verify per test).
+    A test about the login path itself keeps posting to the endpoint."""
+    return _bearer_for(admin_user.username)
+
+
+@pytest.fixture()
+def normal_headers(normal_user) -> dict[str, str]:
+    """Authorization header of `normal_user` (a non-admin), signed like `admin_headers`."""
+    return _bearer_for(normal_user.username)
+
+
 @pytest.fixture
 def scope_session_on_test_db(db_session, monkeypatch):
     """require_scope_brief opens a SessionLocal of its own (R-1695): bind it to the test
