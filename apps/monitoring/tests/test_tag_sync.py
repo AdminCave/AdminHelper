@@ -13,10 +13,12 @@ import logging
 import uuid
 from datetime import datetime
 
+import httpx
 import pytest
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import sessionmaker
 
+from app import tag_sync as tag_sync_mod
 from app.core.actor import Actor
 from app.models import (
     MonitorAgentLiveness,
@@ -29,7 +31,7 @@ from app.models import (
 )
 from app.routers import checks as checks_router
 from app.schemas import CheckUpdate
-from app.tag_sync import sync_tag_assignments
+from app.tag_sync import fetch_inventory, sync_tag_assignments
 from app.template_sync import apply_template
 
 
@@ -570,3 +572,79 @@ def test_failed_tag_store_is_logged_and_the_sync_goes_on(db, monkeypatch, caplog
     assert "storing the server tags failed" in caplog.text
     assert _tags(db) == set()
     assert _assignments(db) == {}
+
+
+def _hub(monkeypatch, handler):
+    """Point fetch_inventory at a hub that answers with `handler`. The request goes through
+    a real httpx client on a MockTransport, with the arguments fetch_inventory passes, so a
+    redirect is followed or not exactly as it would be on the wire."""
+    monkeypatch.setattr(tag_sync_mod, "SERVER_HUB_URL", "https://hub.example")
+    monkeypatch.setattr(tag_sync_mod, "INTERNAL_API_KEY", "internal-key")
+    requests: list[httpx.Request] = []
+
+    def _answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return handler(request)
+
+    def _get(url, *, headers, timeout, follow_redirects):
+        with httpx.Client(
+            transport=httpx.MockTransport(_answer), follow_redirects=follow_redirects
+        ) as client:
+            return client.get(url, headers=headers, timeout=timeout)
+
+    monkeypatch.setattr(tag_sync_mod.httpx, "get", _get)
+    return requests
+
+
+def test_fetch_inventory_returns_the_list_and_sends_the_internal_key(monkeypatch):
+    inventory = [{"id": "srv-1", "name": "web01"}]
+    requests = _hub(monkeypatch, lambda request: httpx.Response(200, json=inventory))
+
+    assert fetch_inventory() == inventory
+    assert [str(r.url) for r in requests] == ["https://hub.example/api/internal/servers"]
+    assert requests[0].headers["X-Internal-Key"] == "internal-key"
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        pytest.param(lambda request: httpx.Response(500, json=[]), id="status-500"),
+        pytest.param(lambda request: httpx.Response(200, json={"detail": "x"}), id="not-a-list"),
+        pytest.param(lambda request: httpx.Response(200, text="not json"), id="not-json"),
+        pytest.param(
+            # The target answers 200 with a list: followed, the redirect would yield one.
+            lambda request: (
+                httpx.Response(200, json=[{"id": "srv-9"}])
+                if request.url.host == "other.example"
+                else httpx.Response(302, headers={"Location": "https://other.example/"})
+            ),
+            id="redirect-not-followed",
+        ),
+    ],
+)
+def test_fetch_inventory_is_unknown_not_empty_on_a_bad_answer(monkeypatch, answer):
+    # None means "unknown", so the sync leaves every assignment alone; [] would tear them down.
+    _hub(monkeypatch, answer)
+
+    assert fetch_inventory() is None
+
+
+def test_fetch_inventory_is_unknown_when_the_hub_is_unreachable(monkeypatch):
+    def _refuse(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("connection refused", request=request)
+
+    _hub(monkeypatch, _refuse)
+
+    assert fetch_inventory() is None
+
+
+@pytest.mark.parametrize(
+    "url,key", [("", "internal-key"), ("https://hub.example", "")], ids=["no-url", "no-key"]
+)
+def test_fetch_inventory_without_hub_url_or_key_sends_nothing(monkeypatch, url, key):
+    requests = _hub(monkeypatch, lambda request: httpx.Response(200, json=[]))
+    monkeypatch.setattr(tag_sync_mod, "SERVER_HUB_URL", url)
+    monkeypatch.setattr(tag_sync_mod, "INTERNAL_API_KEY", key)
+
+    assert fetch_inventory() is None
+    assert requests == []

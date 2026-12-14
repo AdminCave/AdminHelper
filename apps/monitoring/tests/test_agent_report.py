@@ -59,13 +59,6 @@ def client_db(monkeypatch, db_engine):
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(victoria_mod.victoria, "write", lambda lines: None)
     monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
-    # The names of the push series live in the process (R-2006): one test's must not count
-    # against another's.
-    from app.routers import agent as agent_router
-
-    monkeypatch.setattr(agent_router, "_series_names", {})
-    monkeypatch.setattr(agent_router, "_drops_logged", {})
-
     yield TestClient(app), factory
 
     app.dependency_overrides.clear()
@@ -1282,15 +1275,15 @@ def test_a_rerating_does_not_count_as_a_run_of_the_damping(client_db):
     assert (state.status, state.fail_count) == ("ok", 1)
 
 
-def test_a_report_drops_the_reports_too_old_to_rate_again(client_db):
+def test_a_report_drops_the_reports_too_old_to_rate_again(client_db, monkeypatch):
     # R-1930: a deleted server's last report does not stay in memory.
     client, _ = client_db
     from app.routers import agent as agent_router
 
-    agent_router._last_reports["srv-gone"] = (
-        utcnow_naive() - timedelta(minutes=16),
-        {},
-        {},
+    monkeypatch.setattr(
+        agent_router,
+        "_last_reports",
+        {"srv-gone": (utcnow_naive() - timedelta(minutes=16), {}, {})},
     )
 
     assert client.post("/agent/srv-1/report", json=_docker_report(0)).status_code == 200
