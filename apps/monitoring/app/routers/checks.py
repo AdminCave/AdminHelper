@@ -17,7 +17,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ah_common.pagination import paginate
 from app.alerter import emit_to_hub, muted_reasons
@@ -106,7 +106,11 @@ def _serialize_with_states(db: Session, checks: list[MonitorCheck]) -> list[dict
     states = (
         {
             s.check_id: s
-            for s in db.query(MonitorState).filter(MonitorState.check_id.in_(check_ids)).all()
+            # object_values holds every object of a check and no listing shows it (R-1956).
+            for s in db.query(MonitorState)
+            .options(defer(MonitorState.object_values))
+            .filter(MonitorState.check_id.in_(check_ids))
+            .all()
         }
         if check_ids
         else {}

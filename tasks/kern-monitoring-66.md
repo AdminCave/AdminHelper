@@ -15,8 +15,10 @@ Test: PUT mit je einem null-Feld → 422, der Check bleibt unverändert (erst ro
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_checks_crud.py tests/test_templates_router.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T2 — R-1956: object_values einmal je Check  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/models.py, apps/monitoring/tests/test_objects_api.py
+### T2 — R-1956: object_values einmal je Check  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_objects_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @c47464a19 2026-12-14T23:31:22+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T2.verdict.json)
 Änderung: `GET /objects` lädt `object_values` je Check der Seite in einer Abfrage statt je Objektzeile; `_serialize_with_states` und `/status` laden die Spalte nicht (deferred).
 Beweis: Audit 2026-12-09 MON-02, main@970875b74 routers/objects.py:176-187, routers/checks.py:106-110 · Dedup-Key: bug:monitoring:objects.py:audit-2026-12-09-mon-02
 Test: Seite mit mehreren Objekten eines Checks: die Spalte wird einmal je Check gelesen (Abfrage-Zähler), Antwort unverändert (erst rot).
@@ -71,3 +73,5 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/
 Task-Review: am Ende
 
 ## Entscheidungen
+
+- T2: `object_values` wird nur in der Abfrage von `_serialize_with_states` per `defer` ausgelassen, nicht im Modell: ein `deferred()` am Modell brach Leser, die `state.object_values` nach dem Schließen der Session lesen (DetachedInstanceError in test_object_state.py); `models.py` bleibt unverändert.
