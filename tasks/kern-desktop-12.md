@@ -1,0 +1,35 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-desktop-12 — Task-Ledger
+Status: geplant · Branch: feature/kern-desktop-12 · Review: am Ende
+Spec: docs/features/kern-desktop-12.md (Roadmap R-2050, R-2177, R-2179)
+Heavy: linux-full — Desktop-Journeys (Workspace löschen, öffnen, Doku-Link)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Purge nach der Frist weiter beaufsichtigen (R-2050)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+Änderung: `DELETE_GUARD` wird ein Token (Mutex + Condvar); überzieht der Purge die Frist, gehen Kind und Token an einen Wächter-Thread, der auf das Ende wartet, bei einem Lösch-Exit-Code `unregister` ruft und erst dann das Token freigibt. Die Meldung sagt, dass der Purge weiterläuft. Test: ein Purge, der nach der Frist endet, nimmt den Eintrag aus der Registry; ein zweiter Delete wartet auf ihn.
+Beweis: Projekt-Audit 2026-12-09 (DSC-06), main@96264746b launcher.rs:273-303, 75.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
+Doku: docs/developer/desktop.html DE+EN (Löschen), changelog.d/kern-desktop-12.md
+
+### T2 — Nach einem Update das neue Programm starten (R-2177)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+Änderung: `AppSpawner::new` nimmt unter Linux den Pfad ohne den Zusatz ` (deleted)`, wenn es ihn gibt; reine Funktion mit Test.
+Beweis: Projekt-Audit 2026-12-09 (DSC-12), main@96264746b launcher.rs:544-549.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
+Doku: docs/developer/desktop.html DE+EN, changelog.d/kern-desktop-12.md
+
+### T3 — Doku-Links auf die installierte Version (R-2179)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/doc_link.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+Änderung: `DOCS_BASE` aus `CARGO_PKG_VERSION`: `blob/v<version>/docs/`; Tests nehmen die Version.
+Beweis: Projekt-Audit 2026-12-09 (DSC-14), main@96264746b doc_link.rs:12-13.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- doc_link::
+Doku: docs/developer/desktop.html DE+EN (open_doc), changelog.d/kern-desktop-12.md
+
+## Entscheidungen
+- Plan: R-1970, R-2049, R-2051, R-2175, R-2176, R-2178 überlappen feature/kern-desktop-10 (#808), R-2046 und R-2163 warten auf Kevin; alle in tasks/kern-desktop-13.md.
