@@ -38,6 +38,19 @@ def _collect_proxies(items: list[dict], proxy_type: str) -> list[dict]:
     ]
 
 
+def _proxy_items(resp: httpx.Response) -> list[dict] | None:
+    """The proxy list of a dashboard answer, or None when the answer is none (HTML of
+    something else at that address, another JSON shape)."""
+    try:
+        data = resp.json()
+    except ValueError:
+        return None
+    items = data.get("proxies", []) if isinstance(data, dict) else None
+    if not isinstance(items, list) or not all(isinstance(p, dict) for p in items):
+        return None
+    return items
+
+
 def _from_supervisor() -> tuple[list[dict], str | None]:
     """The proxies from the lists the frps supervisor fetched from the dashboard over
     loopback (proxy_status.py); in compose the server cannot reach the dashboard, frps sits
@@ -68,15 +81,19 @@ def _from_dashboard(base: str, config: FrpServerConfig) -> tuple[list[dict], str
         # failure from an unreachable host — report it as such.
         if resp.status_code != 200:
             return [], f"frps-Dashboard: HTTP {resp.status_code}"
-        proxies.extend(_collect_proxies(resp.json().get("proxies", []), _PROXY_TYPES[0]))
+        items = _proxy_items(resp)
+        if items is None:
+            return [], "frps dashboard: the answer is no proxy list"
+        proxies.extend(_collect_proxies(items, _PROXY_TYPES[0]))
 
         for proxy_type in _PROXY_TYPES[1:]:
             try:
                 resp = client.get(f"{base}/api/proxy/{proxy_type}", auth=auth)
             except httpx.HTTPError:
                 continue
-            if resp.status_code == 200:
-                proxies.extend(_collect_proxies(resp.json().get("proxies", []), proxy_type))
+            items = _proxy_items(resp) if resp.status_code == 200 else None
+            if items is not None:
+                proxies.extend(_collect_proxies(items, proxy_type))
     return proxies, None
 
 

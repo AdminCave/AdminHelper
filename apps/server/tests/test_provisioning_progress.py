@@ -381,3 +381,50 @@ def test_reported_platform(facts, expected):
 )
 def test_platform_mismatch(chosen, reported, mismatch):
     assert platform_mismatch(chosen, reported) is mismatch
+
+
+def test_a_host_fact_that_is_no_string_is_left_out(
+    test_client, admin_user, db_session, monitor, httpx_mock
+):
+    # R-2130: the monitoring service is another process; a value of another type in its
+    # answer is no 500 here.
+    _server(db_session, os_type="linux")
+    httpx_mock.add_response(
+        url=_STATE_URL,
+        json={
+            "lastReportAt": "2026-11-18T12:02:00Z",
+            "hostFacts": {"os": 7, "platform": ["debian"], "platformVersion": "13.1"},
+        },
+    )
+
+    resp = _get(test_client)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["report"]["hostFacts"] == {
+        "os": None,
+        "platform": None,
+        "platformVersion": "13.1",
+    }
+    assert resp.json()["reportedPlatform"] is None
+
+
+def test_the_route_holds_no_connection_while_it_asks_the_monitoring(
+    test_client, admin_user, db_session, monkeypatch
+):
+    # R-2128: the monitoring request may take seconds; the request's session (also the one of
+    # the login check) has given its connection back by then.
+    from app.modules.provisioning import progress
+
+    _server(db_session)
+    seen = []
+
+    def _state(server_id):
+        seen.append(db_session.in_transaction())
+        return None, True
+
+    monkeypatch.setattr(progress, "_monitor_state", _state)
+
+    resp = _get(test_client)
+
+    assert resp.status_code == 200, resp.text
+    assert seen == [False]

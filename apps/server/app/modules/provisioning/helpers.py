@@ -66,8 +66,8 @@ def fetch_or_skip_monitor_key(server_id: str, timeout: float = 5.0) -> str | Non
         key = data.get("apiKey") if isinstance(data, dict) else None
         if not isinstance(key, str):
             logger.warning(
-                "Provisioning: Monitor-Service unter %s gab keinen Key in erwarteter Form — "
-                "kein Monitor-Key in Antwort enthalten",
+                "Provisioning: the monitor service at %s answered no key in the expected "
+                "form; the answer carries no monitor key",
                 url,
             )
             return None
