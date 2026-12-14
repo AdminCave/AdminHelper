@@ -53,12 +53,14 @@ func TestCollectDisksLeavesOutAHangingMountUntilItsCallReturns(t *testing.T) {
 	var released atomic.Bool
 	var mu sync.Mutex
 	calls := map[string]int{}
+	hanging := make(chan struct{})
 	stubDisks(t, []string{"/data", "/share"}, func(path string) (*disk.UsageStat, error) {
 		mu.Lock()
 		calls[path]++
 		hang := path == "/share" && calls[path] == 1
 		mu.Unlock()
 		if hang {
+			close(hanging)
 			<-release
 		}
 		return &disk.UsageStat{Path: path, Total: 100, Used: 40, Free: 60, UsedPercent: 40}, nil
@@ -68,6 +70,12 @@ func TestCollectDisksLeavesOutAHangingMountUntilItsCallReturns(t *testing.T) {
 
 	if got := diskMounts(collectDisks()); len(got) != 1 || got[0] != "/data" {
 		t.Fatalf("first run = %v, want only /data", got)
+	}
+	// The expired deadline may win before the goroutine has made the call.
+	select {
+	case <-hanging:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the call on /share never started")
 	}
 	// The call is still pending: the mount stays out and no second call starts on it.
 	if got := diskMounts(collectDisks()); len(got) != 1 || got[0] != "/data" {
