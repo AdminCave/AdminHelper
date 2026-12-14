@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-rdp-13 — Desktop: Sitzungsende, Broadcast, Pin-Bestätigung, Host-Form, OpenH264-I/O — Task-Ledger
-Status: aktiv · Branch: feature/kern-rdp-13 · Review: pro Task
+Status: bereit · Branch: feature/kern-rdp-13 · Review: pro Task
 Spec: docs/features/kern-rdp-13.md (Roadmap R-2180, R-2181, R-2183, R-2185, R-2186)
 Heavy: linux-full — Terminal- und RDP-Pfad des Desktops laufen in den GUI-Journeys des Sammellaufs; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -45,11 +45,14 @@ Beweis: Projekt-Audit 2026-12-09 DSR-14, DSR-15 · Dedup-Key: bug:desktop:mod.rs
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
 Doku: → T5
 
-### T5 — Doku DE+EN  [ ]
+### T5 — Doku DE+EN  [x]
 Komponente: desktop-rs · Dateien: docs/admin/index.html, docs/en/admin/index.html, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-13.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @1568dcb82 2026-12-14T21:57:46+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Broadcast-Satz im Admin-Handbuch, Sitzungsende in arch-ssh-terminal.md, Changelog-Fragment (umlautfrei).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
 Doku: docs/admin/index.html, docs/en/admin/index.html, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-13.md
 Task-Review: am Ende
 
 ## Entscheidungen
+- T4 (R-2186): kein eigener Test fuer `spawn_blocking` in `ensure_on`, reines Wiring von Datei-I/O (CLAUDE.md §5 Ausnahme); die `openh264`-Tests decken Pruefen, Entpacken und Schreiben weiter ab.
