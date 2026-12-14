@@ -67,8 +67,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: keine (Eintrag in T12)
 Abhängt von: T3
 
-### T7 — R-2077 — Compose-Gruppen behalten offen/zu über Polls  [ ]
+### T7 — R-2077 — Compose-Gruppen behalten offen/zu über Polls  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/SecDocker.svelte, apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2d3b9ef51 2026-12-14T12:06:12+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T7.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-07 (SecDocker.svelte:262-268) · Dedup-Key: bug:desktop-ui:secdocker.svelte:audit-2026-12-09-uim-07
 Änderung: Der Offen-Zustand jeder Compose-Gruppe liegt in einem Zustand je Gruppenname (wie bei R-1918), der Ausgangswert gilt nur beim ersten Erscheinen. Test: Gruppe zuklappen, neue Daten reichen, sie bleibt zu (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/SecDocker.test.ts
