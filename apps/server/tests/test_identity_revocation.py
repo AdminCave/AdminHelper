@@ -40,6 +40,7 @@ from app.modules.servers.models import Server
 from tests.test_certificate_check import _assert_revoked, _fp, _leaf, _record
 from tests.test_mtls_scope import _client_cert_pem, _gateway_headers
 from tests.token_claims import claims_for
+from tests.waiting import WAIT
 
 
 def _login(client, username: str, password: str) -> str:
@@ -240,7 +241,7 @@ def test_deleting_a_server_revokes_the_line_of_its_agent(
     assert line.revoked_reason == "admin"
 
 
-def _a_session_waits_for(engine, blocker_pid: int, timeout: float = 10.0) -> bool:
+def _a_session_waits_for(engine, blocker_pid: int, timeout: float = WAIT) -> bool:
     # A fresh connection per look: pg_stat_activity keeps its snapshot for a transaction.
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -296,7 +297,7 @@ def test_a_deletion_waits_for_a_renewal_that_holds_the_line_and_revokes_its_succ
             )
         )
         renewal.commit()
-        deleting.result(10)
+        deleting.result(WAIT)
 
         with new_session() as check:
             assert check.get(DeviceLine, line_id).revoked_reason == "admin"

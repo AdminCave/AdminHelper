@@ -21,6 +21,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from tests.waiting import WAIT
+
 _ENTRYPOINT = Path(__file__).resolve().parents[1] / "docker-entrypoint.sh"
 
 _ECHO_APP = """
@@ -95,6 +97,6 @@ def test_uvicorn_as_started_ignores_forwarded_headers_even_from_loopback(tmp_pat
                 time.sleep(0.1)
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        server.wait(timeout=WAIT)
 
     assert seen == {"client": "127.0.0.1", "scheme": "http"}

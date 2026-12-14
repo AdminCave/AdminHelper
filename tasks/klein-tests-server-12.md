@@ -29,8 +29,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T3 — R-2282 (b) — Wartefristen ≥ 30 s: Redis, Sperren, Entrypoint  [ ]
+### T3 — R-2282 (b) — Wartefristen ≥ 30 s: Redis, Sperren, Entrypoint  [x]
 Komponente: server · Dateien: apps/server/tests/test_stream_redis.py, apps/server/tests/test_identity_revocation.py, apps/server/tests/test_users_promotion_event.py, apps/server/tests/test_secret_key_file.py, apps/server/tests/test_ssrf_pin.py, apps/server/tests/test_server_entrypoint.py, apps/server/tests/test_events_after_commit.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @74b67e763 2026-12-14T12:25:47+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-13 · test_stream_redis.py:47,67, test_identity_revocation.py:243,299,380, test_users_promotion_event.py:158, test_secret_key_file.py:228,248, test_ssrf_pin.py:688, test_server_entrypoint.py:98, test_events_after_commit.py:246 · Dedup-Key: ref:server:test_stream_redis.py:testaudit-2026-12-09-tsa-13
 Änderung: Dieselbe Umstellung auf `waiting.WAIT`; `test_events_after_commit.py:277` bleibt (Frist ist der Prüfgegenstand, Kommentar steht schon). Nebenbei der Docstring `test_stream_redis.py:8` („Skipped … e.g. PR CI“ stimmt nicht mehr, die PR-CI hat Redis und verbietet Skips). Sieben Dateien, eine Umstellung ohne Logik.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_stream_redis.py tests/test_identity_revocation.py tests/test_users_promotion_event.py tests/test_secret_key_file.py tests/test_ssrf_pin.py tests/test_server_entrypoint.py tests/test_events_after_commit.py
