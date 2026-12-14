@@ -91,8 +91,10 @@ Beweis: Projekt-Audit 2026-12-09 UIM-09 (MonCurrentValues.svelte:25,35, MonChart
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonCurrentValues.test.ts src/components/monitoring/MonChart.test.ts
 Doku: keine (Eintrag in T12)
 
-### T10 — R-2080 — Fehlende SMART-Temperatur als „—“  [ ]
+### T10 — R-2080 — Fehlende SMART-Temperatur als „—“  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/SecSmart.svelte, apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @eae975fcf 2026-12-14T12:13:21+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T10.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-10 (SecSmart.svelte:31-38,101,110,131) · Dedup-Key: bug:desktop-ui:secsmart.svelte:audit-2026-12-09-uim-10
 Änderung: Ohne Temperaturwert zeigt die Platte „—“ statt „0°C“ und lässt „max“ weg; 0 °C als echter Wert bleibt sichtbar. Test: Platte ohne Temperatur, mit 0 und mit Wert (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/SecSmart.test.ts
@@ -116,3 +118,4 @@ Task-Review: am Ende
 - 2026-12-14 T5: Raster je Zeitraum aus apps/monitoring period_map (1h 1 min, 6h 5 min, 24h 15 min, 7d 1 h) als METRICS_RASTER_MS in lib/charts.ts; jede Grafik lädt in diesem Takt neu und behält bis zur Antwort ihre Punkte, ein Wechsel auf einen anderen Check leert sie (fremde Punkte wären irreführend). Der Raster-Reload setzt bei verdecktem Fenster (wie der Seiten-Poll) und außerhalb des sichtbaren Bereichs aus, der nächste Takt holt nach; die Sparkline beobachtet dafür weiter. Eine Antwort ohne Kurve leert die Sparkline wie beim ersten Laden. Die Seiten bleiben unverändert: die Ursache war die Prop-Abhängigkeit am ganzen Check-Objekt.
 - 2026-12-14 T6: Die Log-Ansicht lädt die Regeln, die Regelliste die Vorlagen nach, wenn sie noch nicht geladen sind; ohne sie fiele der Name auf die gekürzte ID zurück. Neue Texte (Regel, Vorlage, Alle Server) über das Wörterbuch, daher i18n.test.ts im Verify.
 - 2026-12-14 T7: Offen/zu je Compose-Gruppe (Schlüssel Check-ID und Projekt) in einem nicht-reaktiven Objekt: der erste Zustand gilt beim ersten Erscheinen (offen bei warn/crit), danach nur das Toggle des Nutzers; eine später kritische Gruppe öffnet sich nicht von selbst (wie R-1918).
+- 2026-12-14 T10: Abweichung vom Task-Text: 0 °C gilt als keine Messung und zeigt „—“. Der Agent sendet temp_c immer (0, wenn smartctl nichts meldet, smart.go), der Checker liest 0 ebenso (smart.py, Metrik nur bei temp_c > 0); eine echte Anzeige von 0 °C kommt bei laufenden Platten nicht vor. Den Wire-Vertrag (Pointer/None) zu ändern wäre eine API-Frage an Kevin und nicht nötig.
