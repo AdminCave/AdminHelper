@@ -4,14 +4,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-12 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-12 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktop-12 · Review: am Ende
 Spec: docs/features/kern-desktop-12.md (Roadmap R-2050, R-2177, R-2179)
 Heavy: linux-full — Desktop-Journeys (Workspace löschen, öffnen, Doku-Link)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Purge nach der Frist weiter beaufsichtigen (R-2050)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+### T1 — Purge nach der Frist weiter beaufsichtigen (R-2050)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md, apps/desktop/src-tauri/src/commands.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @2320aa342 2026-12-14T17:18:03+01:00
+Review: am Ende (Branch-Review)
 Änderung: `DELETE_GUARD` wird ein Token (Mutex + Condvar); überzieht der Purge die Frist, gehen Kind und Token an einen Wächter-Thread, der auf das Ende wartet, bei einem Lösch-Exit-Code `unregister` ruft und erst dann das Token freigibt. Die Meldung sagt, dass der Purge weiterläuft. Test: ein Purge, der nach der Frist endet, nimmt den Eintrag aus der Registry; ein zweiter Delete wartet auf ihn.
 Beweis: Projekt-Audit 2026-12-09 (DSC-06), main@96264746b launcher.rs:273-303, 75.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
