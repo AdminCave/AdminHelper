@@ -10,8 +10,10 @@ Heavy: none — nur pytest-Testcode unter apps/monitoring/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2309 — `fetch_inventory` hat Tests für jeden Fehlerweg  [ ]
+### T1 — R-2309 — `fetch_inventory` hat Tests für jeden Fehlerweg  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_tag_sync.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @d196cae6b 2026-12-14T11:14:23+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-13 · test_tag_sync.py:291-307, app/tag_sync.py:53-74 · Dedup-Key: ref:monitoring:test_tag_sync.py:testaudit-2026-12-09-tmb-13
 Änderung: Fünf Tests mit `httpx.MockTransport` (Muster `test_api_error_texts.py:286-300`): 200 mit Liste liefert sie, Status 500, 200 mit Objekt und Verbindungsfehler liefern `None`, ohne `SERVER_HUB_URL` oder Key kein Request; dazu Header `X-Internal-Key` und `follow_redirects=False` am gesendeten Request. Gegenprobe: `return data if isinstance(data, list) else None` zu `return data` und `return None` im Fehlerzweig zu `return []` lassen die Tests rot werden.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_tag_sync.py
