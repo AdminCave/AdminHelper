@@ -15,8 +15,10 @@ Test: die drei Pfade lösen auf `*` auf (erst rot).
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/routeGuard.test.ts
 Doku: keine (Fehlerfall)
 
-### T2 — R-2217: formatBytes für alle Größen  [ ]
+### T2 — R-2217: formatBytes für alle Größen  [x]
 Komponente: web · Dateien: apps/web/src/lib/utils/formatBytes.ts, apps/web/src/lib/utils/formatBytes.test.ts, apps/web/src/modals/FrpStatusModal.svelte
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @ffab5c5fe 2026-12-15T00:29:07+01:00
+Review: approve (.ah-out/review/kern-web-7/T2.verdict.json)
 Änderung: `formatBytes` zieht als reine Funktion nach `lib/utils/formatBytes.ts` (neue Dateien mit SPDX-Header), kennt TB und PB und klemmt den Index auf 0 bis zur größten Einheit.
 Beweis: Audit 2026-12-09 WEB-19, main@970875b74 FrpStatusModal.svelte:54-60 · Dedup-Key: bug:web:frpstatusmodal.svelte:audit-2026-12-09-web-19
 Test: 0, 0.5, 1023, 1 TiB, 5 PiB, 2^70 ohne `undefined` (erst rot gegen die alte Logik).
