@@ -1,5 +1,5 @@
 # Monitoring: Check-Update, Objektliste, Ausnahmen, Waisen, Listen, Entwarnung, Wettläufe — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-66 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-66 · Review: pro Task
 Spec: docs/features/kern-monitoring-66.md (Roadmap R-1955, R-1956, R-2004, R-2005, R-2135, R-2136, R-2137)
 Heavy: none — Logik und Routen des Monitoring-Dienstes; kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,8 +75,10 @@ Test: zwei parallele Aufrufe (Threads, Postgres) enden ohne 500 und mit genau ei
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_admin_router.py tests/test_exceptions_api.py
 Doku: keine (Wettlauf)
 
-### T8 — Doku DE+EN  [ ]
+### T8 — Doku DE+EN  [x]
 Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-66.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @993b77ce8 2026-12-15T00:02:06+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: API-Teil (Paginierung der drei Listen, 422 bei null) und Betrieb (Karenz vor dem Aufräumen, Verfall abgelaufener Ausnahmen) DE+EN; Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_openapi_snapshot.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-66.md
