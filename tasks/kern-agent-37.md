@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-37 · Review: pro Task
+Status: erledigt · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
