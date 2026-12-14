@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-notify-8 — Benachrichtigungen, Hooks und Indizes (Server) — Task-Ledger
-Status: bereit · Branch: feature/kern-notify-8 · Review: pro Task
+Status: erledigt · Branch: feature/kern-notify-8 · Review: pro Task
 Spec: docs/features/kern-notify-8.md (Roadmap R-1951, R-1993, R-1994, R-1996, R-2120, R-2121, R-2122, R-2123, R-2124, R-2125)
 Heavy: linux-full — Server-API (Hooks-Webhook, Schemas), Outbox und eine Alembic-Migration; kein Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
