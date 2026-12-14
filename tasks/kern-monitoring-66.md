@@ -25,8 +25,10 @@ Test: Seite mit mehreren Objekten eines Checks: die Spalte wird einmal je Check 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_objects_api.py tests/test_checks_crud.py
 Doku: keine (Leistung)
 
-### T3 — R-2005: abgelaufene einmalige Ausnahmen und Wartungen enden und verfallen  [ ]
+### T3 — R-2005: abgelaufene einmalige Ausnahmen und Wartungen enden und verfallen  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/scheduler.py, apps/monitoring/tests/test_scheduler.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @b5ac973e5 2026-12-14T23:36:29+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T3.verdict.json)
 Änderung: Die Aufräumung setzt `ended_at = ends_at` und `ended_reason = "expired"` bei einmaligen Ausnahmen nach ihrem Ende; einmalige Wartungen löscht sie 90 Tage nach `ends_at`.
 Beweis: Audit 2026-12-09 MON-05, main@970875b74 scheduler.py:264-269, exception_scope.py:291-293 · Dedup-Key: bug:monitoring:scheduler.py:audit-2026-12-09-mon-05
 Test: abgelaufene Ausnahme trägt nach dem Lauf `ended_at`, eine 91 Tage alte wird gelöscht, eine laufende bleibt (erst rot).

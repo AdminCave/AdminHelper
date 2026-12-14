@@ -268,9 +268,15 @@ EXCEPTION_ENDED_RETENTION_DAYS = 90
 def _run_history_cleanup() -> None:
     """Delete status changes older than STATUS_LOG_RETENTION_DAYS, objects gone for
     longer than OBJECT_GONE_RETENTION_DAYS and exceptions ended longer than
-    EXCEPTION_ENDED_RETENTION_DAYS ago."""
+    EXCEPTION_ENDED_RETENTION_DAYS ago. A once exception past its end is ended first
+    (expired), and a once maintenance window goes as long after its end."""
     from app.core.database import SessionLocal
-    from app.models import MonitorException, MonitorObjectState, MonitorStatusChange
+    from app.models import (
+        MonitorException,
+        MonitorMaintenance,
+        MonitorObjectState,
+        MonitorStatusChange,
+    )
 
     now = utcnow_naive()
     db = SessionLocal()
@@ -280,11 +286,36 @@ def _run_history_cleanup() -> None:
             .filter(MonitorStatusChange.at < now - timedelta(days=STATUS_LOG_RETENTION_DAYS))
             .delete(synchronize_session=False)
         )
-        ended = (
+        # A once exception past its end counts as ended (exception_scope.state) but kept no
+        # ended_at, so the retention below never reached it and every alert decision loaded
+        # it again (R-2005). Only a row still open: a user's end keeps who set it.
+        expired = (
             db.query(MonitorException)
             .filter(
-                MonitorException.ended_at < now - timedelta(days=EXCEPTION_ENDED_RETENTION_DAYS)
+                MonitorException.duration_kind == "once",
+                MonitorException.ends_at <= now,
+                MonitorException.ended_at.is_(None),
             )
+            .update(
+                {
+                    MonitorException.ended_at: MonitorException.ends_at,
+                    MonitorException.ended_by: "system",
+                    MonitorException.ended_by_id: None,
+                    MonitorException.ended_reason: "expired",
+                },
+                synchronize_session=False,
+            )
+        )
+        cutoff_ended = now - timedelta(days=EXCEPTION_ENDED_RETENTION_DAYS)
+        ended = (
+            db.query(MonitorException)
+            .filter(MonitorException.ended_at < cutoff_ended)
+            .delete(synchronize_session=False)
+        )
+        # The frozen maintenance table has no ended_at: a once window is over at ends_at.
+        windows = (
+            db.query(MonitorMaintenance)
+            .filter(MonitorMaintenance.kind == "once", MonitorMaintenance.ends_at < cutoff_ended)
             .delete(synchronize_session=False)
         )
         db.commit()
@@ -325,6 +356,14 @@ def _run_history_cleanup() -> None:
             logger.info(
                 "History cleanup: removed %d exceptions ended more than %d days ago",
                 ended,
+                EXCEPTION_ENDED_RETENTION_DAYS,
+            )
+        if expired:
+            logger.info("History cleanup: ended %d once exceptions past their end", expired)
+        if windows:
+            logger.info(
+                "History cleanup: removed %d once maintenance windows ended more than %d days ago",
+                windows,
                 EXCEPTION_ENDED_RETENTION_DAYS,
             )
     except Exception:
