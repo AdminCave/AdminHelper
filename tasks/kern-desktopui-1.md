@@ -28,8 +28,10 @@ Beweis: Projekt-Audit 2026-12-09 UIM-01 (MonitoringOverview.svelte:170-174, page
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringOverview.test.ts src/components/monitoring/MonitoringOverview.firstload.test.ts
 Doku: → T12
 
-### T3 — R-2075 — Alerts, Log, Vorlagen: Laden und Ladefehler statt „Keine …“  [ ]
+### T3 — R-2075 — Alerts, Log, Vorlagen: Laden und Ladefehler statt „Keine …“  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @4b8d00adb 2026-12-14T11:22:45+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T3.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-05 (MonitoringAlerts.svelte:39-40, MonitoringLog.svelte:18-19, MonitoringTemplates.svelte:43-44) · Dedup-Key: bug:desktop-ui:monitoringalerts.svelte:audit-2026-12-09-uim-05
 Änderung: Der Store führt je Liste (Regeln, Log, Vorlagen) geladen/Fehler; die drei Ansichten zeigen „Lädt …“ vor der ersten Antwort, einen Fehler mit Wiederholen nach einem Ladefehler und „Keine …“ nur bei leerer Antwort. Neue Testdatei `MonitoringTemplates.test.ts` mit SPDX-Header. Test je Ansicht: laden, Fehler, leer (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringAlerts.test.ts src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringTemplates.test.ts

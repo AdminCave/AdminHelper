@@ -6,21 +6,30 @@
 // transition, whether sending worked and the error of a failed one.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, screen } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { Writable } from 'svelte/store';
 import type { AlertLogEntry } from '$lib/api/types';
+import type { ListStatus } from '$lib/stores/monitoring';
 
+const h = vi.hoisted(() => ({ loadAlertLog: vi.fn() }));
 vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
-  return { monitoringLog: writable([]) };
+  const loaded = { loaded: true, error: null };
+  return {
+    monitoringLog: writable([]),
+    monitoringLists: writable({ alerts: loaded, log: loaded, templates: loaded }),
+    loadAlertLog: h.loadAlertLog,
+  };
 });
 
-import { monitoringLog } from '$lib/stores/monitoring';
+import { monitoringLists, monitoringLog } from '$lib/stores/monitoring';
 import { setLanguage } from '$lib/i18n';
 import MonitoringLog from './MonitoringLog.svelte';
 
 const log = monitoringLog as unknown as Writable<AlertLogEntry[]>;
+const lists = monitoringLists as unknown as Writable<Record<string, ListStatus>>;
+const loaded: ListStatus = { loaded: true, error: null };
 const entry = (id: number, over: Partial<AlertLogEntry> = {}): AlertLogEntry => ({
   id,
   sentAt: '2026-11-30T11:00:00Z',
@@ -37,6 +46,7 @@ setLanguage('de');
 afterEach(() => {
   cleanup();
   log.set([]);
+  lists.set({ alerts: loaded, log: loaded, templates: loaded });
 });
 
 describe('MonitoringLog', () => {
@@ -63,5 +73,32 @@ describe('MonitoringLog', () => {
     expect(lines[1].querySelector('.mon-log-result')?.classList.contains('failed')).toBe(true);
     expect(lines[1].querySelector('.mon-log-error')?.textContent).toBe('SMTP down');
     expect(container.textContent).not.toContain('Keine Einträge');
+  });
+});
+
+describe('MonitoringLog before and after a failed load (R-2075)', () => {
+  it('says it loads while no answer came yet', () => {
+    lists.update((l) => ({ ...l, log: { loaded: false, error: null } }));
+    const { container } = render(MonitoringLog);
+    expect(container.textContent).toContain('Lädt …');
+    expect(container.textContent).not.toContain('Keine Einträge');
+  });
+
+  it('shows the error with a retry instead of "no entries"', async () => {
+    lists.update((l) => ({ ...l, log: { loaded: false, error: 'timeout' } }));
+    const { container } = render(MonitoringLog);
+    expect(screen.getByRole('alert').textContent).toContain('timeout');
+    expect(container.textContent).not.toContain('Keine Einträge');
+    expect(container.textContent).not.toContain('Lädt …');
+    await fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    expect(h.loadAlertLog).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the entries it had under the error', () => {
+    log.set([entry(1)]);
+    lists.update((l) => ({ ...l, log: { loaded: true, error: 'timeout' } }));
+    const { container } = render(MonitoringLog);
+    expect(screen.getByRole('alert')).not.toBeNull();
+    expect(container.querySelectorAll('.mon-log-entry')).toHaveLength(1);
   });
 });

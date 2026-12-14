@@ -5,10 +5,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { monitoringAlerts, monitoringServers, toggleAlert } from '$lib/stores/monitoring';
+  import {
+    loadAlerts,
+    monitoringAlerts,
+    monitoringLists,
+    monitoringServers,
+    toggleAlert,
+  } from '$lib/stores/monitoring';
   import type { AlertRule } from '$lib/api/types';
   import { Bell, BellRing, Pencil, Plus } from '@lucide/svelte';
   import Button from '../ui/Button.svelte';
+  import Callout from '../ui/Callout.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Panel from '../ui/Panel.svelte';
   import Switch from '../ui/Switch.svelte';
@@ -36,8 +43,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <Panel title={$t('monitoring.alerts.title')} icon={BellRing} pad={0} action={newAction}>
   <div class="mon-alert-list" id="monAlertList">
-    {#if $monitoringAlerts.length === 0}
-      <div class="mon-empty">{$t('monitoring.alerts.empty')}</div>
+    {#if $monitoringLists.alerts.error}
+      <div class="mon-list-error" role="alert">
+        <Callout tone="danger">
+          {$t('error.monitoring', { message: $monitoringLists.alerts.error })}
+          {#snippet action()}
+            <Button size="sm" variant="secondary" onclick={() => void loadAlerts()}
+              >{$t('action.retry')}</Button
+            >
+          {/snippet}
+        </Callout>
+      </div>
+    {/if}
+    {#if !$monitoringLists.alerts.loaded && !$monitoringLists.alerts.error}
+      <div class="mon-empty">{$t('monitoring.lists.loading')}</div>
+    {:else if $monitoringAlerts.length === 0}
+      {#if !$monitoringLists.alerts.error}<div class="mon-empty">
+          {$t('monitoring.alerts.empty')}
+        </div>{/if}
     {:else}
       {#each $monitoringAlerts as rule (rule.id)}
         <div class="mon-alert-row" class:inactive={!rule.enabled}>
@@ -77,6 +100,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 />
 
 <style>
+  .mon-list-error {
+    margin-bottom: 14px;
+  }
   .mon-alert-row {
     display: flex;
     align-items: center;

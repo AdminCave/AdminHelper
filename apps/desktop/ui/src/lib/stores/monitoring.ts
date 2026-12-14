@@ -111,8 +111,18 @@ interface MonitoringState {
   findings: MonitorFinding[];
   // Like `error`: survives the refresh cycle until a load succeeds (T19).
   findingsError: string | null;
+  // Per list of a tab (R-2075): whether an answer came yet and the error of the last load,
+  // so a view says "loading" or the error instead of "none" for a list it never got.
+  lists: Record<MonitoringList, ListStatus>;
   discovery: Record<string, MonitorDiscovery>;
 }
+
+export type MonitoringList = 'alerts' | 'log' | 'templates';
+export interface ListStatus {
+  loaded: boolean;
+  error: string | null;
+}
+const unloaded: ListStatus = { loaded: false, error: null };
 
 const initial: MonitoringState = {
   tab: 'overview',
@@ -134,6 +144,7 @@ const initial: MonitoringState = {
   catalog: null,
   findings: [],
   findingsError: null,
+  lists: { alerts: unloaded, log: unloaded, templates: unloaded },
   discovery: {},
 };
 
@@ -158,6 +169,7 @@ export const monitoringServersLoaded = derived(_state, ($s) => $s.serversLoaded)
 export const monitoringAlerts = derived(_state, ($s) => $s.alerts);
 export const monitoringTemplates = derived(_state, ($s) => $s.templates);
 export const monitoringLog = derived(_state, ($s) => $s.log);
+export const monitoringLists = derived(_state, ($s) => $s.lists);
 export const monitoringLoading = derived(_state, ($s) => $s.loading);
 export const monitoringHasLoaded = derived(_state, ($s) => $s.hasLoaded);
 export const monitoringError = derived(_state, ($s) => $s.error);
@@ -442,15 +454,36 @@ function loadModuleData(): void {
   if (selected) void loadDiscovery(selected);
 }
 
+function listLoaded(
+  lists: Record<MonitoringList, ListStatus>,
+  list: MonitoringList,
+): Record<MonitoringList, ListStatus> {
+  return { ...lists, [list]: { loaded: true, error: null } };
+}
+
+// A failed load keeps what the list had; an expired session leaves no error behind.
+function listFailed(
+  lists: Record<MonitoringList, ListStatus>,
+  list: MonitoringList,
+  err: unknown,
+): Record<MonitoringList, ListStatus> {
+  const error = isSessionExpired(err) ? null : errMsg(err);
+  return { ...lists, [list]: { ...lists[list], error } };
+}
+
 export async function loadAlerts(): Promise<void> {
   const session = currentSession();
   if (!session) return;
   try {
     const alerts = asList<AlertRule>(await monitoringApi.fetchAlerts(session));
-    _state.update((s) => ({ ...s, alerts }));
+    _state.update((s) => ({ ...s, alerts, lists: listLoaded(s.lists, 'alerts') }));
   } catch (err) {
-    _state.update((s) => ({ ...s, alerts: [] }));
     const msg = errMsg(err);
+    _state.update((s) => ({
+      ...s,
+      alerts: isSessionExpired(err) ? [] : s.alerts,
+      lists: listFailed(s.lists, 'alerts', err),
+    }));
     if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
@@ -460,10 +493,14 @@ export async function loadAlertLog(): Promise<void> {
   if (!session) return;
   try {
     const log = asList<AlertLogEntry>(await monitoringApi.fetchAlertLog(session, 50));
-    _state.update((s) => ({ ...s, log }));
+    _state.update((s) => ({ ...s, log, lists: listLoaded(s.lists, 'log') }));
   } catch (err) {
-    _state.update((s) => ({ ...s, log: [] }));
     const msg = errMsg(err);
+    _state.update((s) => ({
+      ...s,
+      log: isSessionExpired(err) ? [] : s.log,
+      lists: listFailed(s.lists, 'log', err),
+    }));
     if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
@@ -616,10 +653,18 @@ export async function loadTemplates(): Promise<void> {
   if (!session) return;
   try {
     const templates = await monitoringApi.fetchTemplates(session);
-    _state.update((s) => ({ ...s, templates: asList(templates) }));
+    _state.update((s) => ({
+      ...s,
+      templates: asList(templates),
+      lists: listLoaded(s.lists, 'templates'),
+    }));
   } catch (err) {
-    _state.update((s) => ({ ...s, templates: [] }));
     const msg = errMsg(err);
+    _state.update((s) => ({
+      ...s,
+      templates: isSessionExpired(err) ? [] : s.templates,
+      lists: listFailed(s.lists, 'templates', err),
+    }));
     if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }

@@ -5,9 +5,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { monitoringLog } from '$lib/stores/monitoring';
+  import { loadAlertLog, monitoringLists, monitoringLog } from '$lib/stores/monitoring';
   import { formatCheckTime } from '$lib/models/monitoring';
   import { ScrollText } from '@lucide/svelte';
+  import Button from '../ui/Button.svelte';
+  import Callout from '../ui/Callout.svelte';
   import Dot from '../ui/Dot.svelte';
   import Panel from '../ui/Panel.svelte';
   import { t } from '$lib/i18n';
@@ -15,8 +17,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <Panel title={$t('monitoring.log.title')} icon={ScrollText} pad={0}>
   <div class="mon-alert-log" id="monAlertLog">
-    {#if $monitoringLog.length === 0}
-      <div class="mon-empty">{$t('monitoring.log.empty')}</div>
+    {#if $monitoringLists.log.error}
+      <div class="mon-list-error" role="alert">
+        <Callout tone="danger">
+          {$t('error.monitoring', { message: $monitoringLists.log.error })}
+          {#snippet action()}
+            <Button size="sm" variant="secondary" onclick={() => void loadAlertLog()}
+              >{$t('action.retry')}</Button
+            >
+          {/snippet}
+        </Callout>
+      </div>
+    {/if}
+    {#if !$monitoringLists.log.loaded && !$monitoringLists.log.error}
+      <div class="mon-empty">{$t('monitoring.lists.loading')}</div>
+    {:else if $monitoringLog.length === 0}
+      {#if !$monitoringLists.log.error}<div class="mon-empty">
+          {$t('monitoring.log.empty')}
+        </div>{/if}
     {:else}
       {#each $monitoringLog as entry (entry.id)}
         <div class="mon-log-entry">
@@ -34,6 +52,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </Panel>
 
 <style>
+  .mon-list-error {
+    margin-bottom: 14px;
+  }
   .mon-log-entry {
     display: grid;
     grid-template-columns: auto 12px minmax(130px, auto) auto 1fr;

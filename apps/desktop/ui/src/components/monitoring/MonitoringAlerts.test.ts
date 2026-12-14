@@ -11,6 +11,7 @@ import { tick } from 'svelte';
 const h = vi.hoisted(() => ({
   modal: vi.fn(),
   toggleAlert: vi.fn(),
+  loadAlerts: vi.fn(),
   // The rules the store starts with; a test that empties the store gets them back in afterEach.
   rules: [
     {
@@ -30,13 +31,19 @@ vi.mock('$lib/stores/monitoring', async () => {
   return {
     monitoringAlerts: writable(h.rules),
     monitoringServers: writable([]),
+    monitoringLists: writable({
+      alerts: { loaded: true, error: null },
+      log: { loaded: true, error: null },
+      templates: { loaded: true, error: null },
+    }),
+    loadAlerts: h.loadAlerts,
     toggleAlert: h.toggleAlert,
   };
 });
 vi.mock('./AlertRuleModal.svelte', () => ({ default: h.modal }));
 
 import { setLanguage } from '$lib/i18n';
-import { monitoringAlerts } from '$lib/stores/monitoring';
+import { monitoringAlerts, monitoringLists } from '$lib/stores/monitoring';
 import MonitoringAlerts from './MonitoringAlerts.svelte';
 
 setLanguage('de');
@@ -44,7 +51,15 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set(h.rules);
+  setAlertsList({ loaded: true, error: null });
 });
+
+function setAlertsList(alerts: { loaded: boolean; error: string | null }): void {
+  (monitoringLists as unknown as { update: (f: (l: object) => object) => void }).update((l) => ({
+    ...l,
+    alerts,
+  }));
+}
 
 type ModalProps = { open: boolean; editing: { id: string } | null };
 const modalProps = (): ModalProps => h.modal.mock.calls.at(-1)?.[1] as ModalProps;
@@ -84,5 +99,34 @@ describe('MonitoringAlerts (R-1064)', () => {
     await tick();
     expect(container.querySelector('.mon-empty')?.textContent).toBe('Keine Alert-Regeln');
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
+  });
+});
+
+describe('MonitoringAlerts before and after a failed load (R-2075)', () => {
+  it('says it loads while no answer came yet', async () => {
+    (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set([]);
+    setAlertsList({ loaded: false, error: null });
+    const { container } = render(MonitoringAlerts);
+    await tick();
+    expect(container.querySelector('.mon-empty')?.textContent).toBe('Lädt …');
+  });
+
+  it('shows the error with a retry instead of "no rules"', async () => {
+    (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set([]);
+    setAlertsList({ loaded: false, error: 'timeout' });
+    const { container } = render(MonitoringAlerts);
+    await tick();
+    expect(screen.getByRole('alert').textContent).toContain('timeout');
+    expect(container.querySelector('.mon-empty')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    expect(h.loadAlerts).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the rules it had under the error', async () => {
+    setAlertsList({ loaded: true, error: 'timeout' });
+    render(MonitoringAlerts);
+    await tick();
+    expect(screen.getByRole('alert')).not.toBeNull();
+    expect(screen.getAllByRole('switch')).toHaveLength(2);
   });
 });
