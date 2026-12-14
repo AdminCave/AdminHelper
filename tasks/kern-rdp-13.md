@@ -36,8 +36,10 @@ Beweis: Projekt-Audit 2026-12-09 DSR-12 · Dedup-Key: ref:desktop:tofu.rs:audit-
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::tofu::
 Doku: → T5
 
-### T4 — R-2185, R-2186: Host `name:port` mit klarer Meldung, OpenH264-I/O blockierend  [ ]
+### T4 — R-2185, R-2186: Host `name:port` mit klarer Meldung, OpenH264-I/O blockierend  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @8e9bc703a 2026-12-14T21:57:23+01:00
+Review: approve (.ah-out/review/kern-rdp-13/T4.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 DSR-14, DSR-15 · Dedup-Key: bug:desktop:mod.rs:audit-2026-12-09-dsr-14, ref:desktop:openh264.rs:audit-2026-12-09-dsr-15
 Änderung: `prepare` lehnt einen Host mit genau einem `:` mit Hinweis aufs Port-Feld ab, `session_info` klammert nur IPv6; Tests mit `name:3390`, `2001:db8::10`, `[2001:db8::10]`. `ensure` prüft, entpackt und schreibt in `spawn_blocking`; die `openh264`-Tests bleiben grün.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::

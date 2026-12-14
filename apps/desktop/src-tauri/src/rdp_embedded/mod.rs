@@ -168,7 +168,7 @@ fn session_info(
     target: &Target,
 ) -> SessionInfo {
     let host = listed.host.as_deref().unwrap_or_default().trim();
-    let host = if host.contains(':') && !host.starts_with('[') {
+    let host = if host.matches(':').count() > 1 && !host.starts_with('[') {
         format!("[{host}]")
     } else {
         host.to_string()
@@ -281,6 +281,14 @@ fn prepare(
     if listed.kind != ConnectionKind::Rdp {
         return Err(AppError::Validation(
             "an embedded RDP session needs an RDP connection".to_string(),
+        ));
+    }
+    // One colon is a name or IPv4 address with a port, which `validate_host` may take for an
+    // IPv6 address (`cafe:3390`); an IPv6 address has at least two.
+    let stored_host = listed.host.as_deref().unwrap_or_default().trim();
+    if stored_host.matches(':').count() == 1 {
+        return Err(AppError::Validation(
+            "the host contains a port; put the port in the port field".to_string(),
         ));
     }
     validate_connection_input(listed)?;
@@ -976,6 +984,39 @@ mod tests {
             typed(),
         ));
         assert!(refused.contains("needs an RDP connection"), "{refused}");
+    }
+
+    #[test]
+    fn a_host_with_a_port_is_refused_and_ipv6_stays() {
+        let scratch = Scratch::new("host-port");
+        let _keyring = crate::keyring_store::memory();
+        let _ws = entered("w-0000000a");
+        // `cafe:3390` passes the host check as an IPv6 address and failed late, when resolved.
+        for host in ["rdp-host:3390", "cafe:3390"] {
+            let listed = rdp(host, None);
+            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            let refused = refusal(prepare(
+                &scratch.0,
+                &listed,
+                &[],
+                &[],
+                &[],
+                &no_pins(),
+                None,
+            ));
+            assert!(refused.contains("port field"), "{host}: {refused}");
+        }
+
+        for (host, shown) in [
+            ("2001:db8::10", "[2001:db8::10]:3389"),
+            ("[2001:db8::10]", "[2001:db8::10]:3389"),
+        ] {
+            let listed = rdp(host, None);
+            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            let (target, resolved) = prepare(&scratch.0, &listed, &[], &[], &[], &no_pins(), None)
+                .unwrap_or_else(|e| panic!("{host}: {e}"));
+            assert_eq!(session_info(&listed, &resolved, &target).target, shown);
+        }
     }
 
     fn visitor(server_port: u16, local_port: u16) -> VisitorBinding {
