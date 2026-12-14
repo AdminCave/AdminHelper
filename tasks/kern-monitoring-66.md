@@ -35,8 +35,10 @@ Test: abgelaufene Ausnahme trägt nach dem Lauf `ended_at`, eine 91 Tage alte wi
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_scheduler.py tests/test_exceptions_api.py
 Doku: → T8
 
-### T4 — R-2004: Karenz vor dem Aufräumen fehlender Server  [ ]
+### T4 — R-2004: Karenz vor dem Aufräumen fehlender Server  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/tag_sync.py, apps/monitoring/tests/test_tag_sync.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @ce5300c20 2026-12-14T23:37:58+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T4.verdict.json)
 Änderung: `_cleanup_orphans` löscht eine `server_id` erst, wenn sie 24 Stunden lang in jedem nicht leeren Inventar fehlte (Zeitpunkt im Speicher des Dienstes); taucht sie wieder auf, verfällt die Uhr.
 Beweis: Audit 2026-12-09 MON-04, main@970875b74 tag_sync.py:153-155,208-215, server_cleanup.py:45-68 · Dedup-Key: bug:monitoring:tag_sync.py:audit-2026-12-09-mon-04
 Test: ein Sync ohne den Server löscht nichts, einer nach Ablauf löscht, ein Wiederauftauchen setzt zurück (erst rot).

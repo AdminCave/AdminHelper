@@ -45,6 +45,10 @@ def db(monkeypatch, db_engine):
     # So does a user's change through the check routes.
     monkeypatch.setattr(checks_router, "add_check", lambda *a, **k: None)
     monkeypatch.setattr(checks_router, "remove_check", lambda *a, **k: None)
+    # Each test starts without a missing server; the cleanup tests clean up at once, the
+    # grace of R-2004 has its own test that sets it.
+    monkeypatch.setattr(tag_sync_mod, "_missing_since", {})
+    monkeypatch.setattr(tag_sync_mod, "ORPHAN_GRACE_SECONDS", 0)
 
     session = sessionmaker(bind=db_engine)()
     try:
@@ -648,3 +652,29 @@ def test_fetch_inventory_without_hub_url_or_key_sends_nothing(monkeypatch, url, 
 
     assert fetch_inventory() is None
     assert requests == []
+
+
+def test_server_missing_is_cleaned_up_only_after_the_grace(db, monkeypatch):
+    """R-2004: one inventory without a server deletes nothing; it goes once it has been
+    missing for the grace, and an inventory that lists it again restarts the wait."""
+    clock = [1000.0]
+    monkeypatch.setattr(tag_sync_mod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(tag_sync_mod, "ORPHAN_GRACE_SECONDS", 24 * 3600)
+    tid = _template(db, defs=[PING_DEF])
+    _apply(db, tid, "srv-9", "old.example", "Old")
+    without, with_it = [_srv("srv-1", [])], [_srv("srv-1", []), _srv("srv-9", [])]
+
+    sync_tag_assignments(db, without)
+    clock[0] += 23 * 3600
+    sync_tag_assignments(db, without)
+    assert (tid, "srv-9") in _assignments(db)
+
+    sync_tag_assignments(db, with_it)
+    clock[0] += 2 * 3600
+    sync_tag_assignments(db, without)
+    assert (tid, "srv-9") in _assignments(db)
+
+    clock[0] += 24 * 3600
+    sync_tag_assignments(db, without)
+    assert (tid, "srv-9") not in _assignments(db)
+    assert db.query(MonitorCheck).count() == 0
