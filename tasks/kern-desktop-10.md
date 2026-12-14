@@ -56,8 +56,8 @@ Dedup-Key: bug:desktop:tofu.rs:audit-2026-12-09-dsa-06
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-10.md
 
-### T4 — Lesefehler der Identität nicht als „nicht registriert“ (R-2163)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs
+### T4 — Lesefehler der Identität nicht als „nicht registriert“ (R-2163)  [?] (Ohne erreichbaren Secret Service (Linux) bricht dann jeder build_client ab, auch Login/Proxy eines nie registrierten Geraets gegen einen Server mit oeffentlicher CA (TOFU-Pfad tut das seit 3.60 schon). So fail-closed hinnehmen, oder enger fassen (z.B. Marker-Datei fuer registriert)?)
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, changelog.d/kern-desktop-10.md
 Änderung: Es gibt eine Lesefunktion, die den Keyring-Fehler weitergibt. `client_for` mit Identität bricht damit ab
 (`AppError::Keyring`), statt den Client ohne Zertifikat und Pin zu bauen. `is_enrolled` und `load_identity` bleiben bei
 `None`. Test: Liefert die Lesefunktion `Err`, bricht `client_for` mit dem Keyring-Fehler ab; ohne Eintrag baut es wie
