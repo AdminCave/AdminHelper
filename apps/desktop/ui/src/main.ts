@@ -7,6 +7,7 @@ import App from './App.svelte';
 import { registerConnectionsSync } from '$lib/stores/session';
 import { reloadForMode, clearInMemory } from '$lib/stores/connections';
 import { closeAllTerminals, detachedRdpRoute, detachedRoute } from '$lib/stores/terminals';
+import { installErrorReporting } from '$lib/stores/statusBar';
 import DetachedRdp from './components/terminal/DetachedRdp.svelte';
 import DetachedTerminal from './components/terminal/DetachedTerminal.svelte';
 import '@fontsource-variable/geist';
@@ -40,6 +41,9 @@ function mountWindow(target: HTMLElement) {
   if (detachedRdp !== null) return mount(DetachedRdp, { target, props: detachedRdp });
   return mountApp(target);
 }
+
+// Every window, the detached ones too: what nothing caught goes to the status bar (R-2064).
+installErrorReporting(window);
 
 const app = mountWindow(target);
 

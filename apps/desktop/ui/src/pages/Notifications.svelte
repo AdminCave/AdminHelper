@@ -33,6 +33,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ackIncidents,
     centerItems,
     centerHasMore,
+    centerLoading,
+    centerError,
     hide,
     notificationItems,
     loadCenter,
@@ -219,7 +221,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/if}
 
     <div class="nc-scroll">
-      {#if groups.length === 0}
+      {#if $centerError}
+        <!-- R-2061: a failed load is named, the list from before stays below. -->
+        <div class="nc-error" role="alert">
+          <span>{$t('notifications.error.load', { message: $centerError })}</span>
+          <Button size="sm" variant="secondary" onclick={() => loadCenter()}>
+            {$t('action.retry')}
+          </Button>
+        </div>
+      {/if}
+      {#if groups.length === 0 && $centerLoading}
+        <div class="nc-empty" role="status">{$t('loading.generic')}</div>
+      {:else if groups.length === 0 && $centerError}
+        <!-- The error above says it all: no "no notifications" below it. -->
+      {:else if groups.length === 0}
         <div class="nc-empty">
           <EmptyState title={$t('notifications.empty.all')} framed={false} />
         </div>
@@ -424,6 +439,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .nc-empty {
     padding: var(--sp-5);
+  }
+  .nc-error {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--danger);
+    font-size: var(--text-sm);
   }
   .nc-detail {
     display: none;

@@ -95,6 +95,19 @@ describe('validateConnection', () => {
     expect(validateConnection(c).ok).toBe(true);
   });
 
+  it('web takes host:port without scheme as the backend does (R-1972)', () => {
+    const c = { ...emptyConnection('web'), name: 'Docs', url: 'nas.example:8080' };
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'localhost:5000/path';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = '192.0.2.4:8443';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'javascript:alert';
+    expect(validateConnection(c).ok).toBe(false);
+    c.url = 'mailto://x@y';
+    expect(validateConnection(c).ok).toBe(false);
+  });
+
   it('ssh/rdp need host', () => {
     const c = { ...emptyConnection('ssh'), name: 'srv' };
     expect(validateConnection(c).ok).toBe(false);
