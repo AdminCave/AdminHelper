@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-1 — Monitoring im Desktop-UI: Daten bleiben stehen, Bedienung sicher — Task-Ledger
-Status: geplant · Branch: feature/kern-desktopui-1 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-1 · Review: pro Task
 Spec: docs/features/kern-desktopui-1.md (Roadmap R-1974, R-1975, R-1976, R-1977, R-2075, R-2076, R-2077, R-2078, R-2079, R-2080, R-2081, R-2082)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
