@@ -996,6 +996,37 @@ def test_a_move_to_another_major_changes_the_finding_and_removes_its_tag_check(d
     assert all(row.enabled for row in checks.values())
 
 
+@pytest.mark.parametrize("adopt_all_of_server", [False, True], ids=["adopt", "adopt-all"])
+def test_a_tag_check_a_major_move_deletes_sends_its_all_clear_after_the_commit(
+    db, actions, monkeypatch, adopt_all_of_server
+):
+    # R-2142: the row goes, and with it what the bell catch-up would close the alarm by;
+    # the all-clear is taken before and sent once the delete has committed.
+    _scan(db, 0, SHIPPED, _wiki("2"))
+    finding = db.query(MonitorFinding).filter_by(module_id="wikijs").one()
+    adopt(db, finding.id, catalog=SHIPPED, now=NOW)
+    healthz = _checks(db, finding)["healthz"]
+    db.get(MonitorState, healthz.id).hub_status = "critical"
+    db.commit()
+    _scan(db, 2, SHIPPED, _wiki("3"))
+    other = sessionmaker(bind=db.get_bind())
+    sent = []
+
+    def send(clears):
+        with other() as fresh:
+            gone = fresh.get(MonitorCheck, healthz.id) is None
+        sent.extend((clear.check.id, clear.shown, gone) for clear in clears)
+
+    monkeypatch.setattr(module_sync, "send_all_clears", send)
+
+    if adopt_all_of_server:
+        module_sync.adopt_all(db, finding.server_id, catalog=SHIPPED, now=NOW)
+    else:
+        adopt(db, finding.id, catalog=SHIPPED, now=NOW)
+
+    assert sent == [(healthz.id, "critical", True)]
+
+
 def test_a_skipped_tag_check_a_major_move_removes_is_not_reported_switched_off(db, actions):
     _scan(db, 0, SHIPPED, _wiki("2"))
     finding = db.query(MonitorFinding).filter_by(module_id="wikijs").one()

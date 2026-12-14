@@ -755,10 +755,11 @@ def test_a_created_state_carries_its_ok_count(result, ok_count):
     assert db.added[0].ok_count == ok_count
 
 
-def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine):
-    # R-0517, scheduler path: "Unexpected error: {exc}" carries the whole exception text.
-    # The state and the transition log line (and from the state webhook and mail) get it
-    # cut to 2000 characters.
+def test_a_checker_error_names_its_type_and_logs_its_text(monkeypatch, caplog, db_engine):
+    # R-2141: the text of an exception may carry what the check was configured with (a
+    # URL with its credentials, a header); the message goes from the state into the
+    # transition log, webhook and mail, so it names the type only. The text, at any
+    # length (R-0517), goes to the service log.
     from sqlalchemy.orm import sessionmaker
 
     import app.check_engine as ce
@@ -784,7 +785,7 @@ def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine)
 
     class _Raises:
         def run(self, config):
-            raise RuntimeError("x" * 10_000)
+            raise RuntimeError("token=hunter2 " + "x" * 10_000)
 
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(ce, "get_checker", lambda _ct: _Raises())
@@ -796,10 +797,9 @@ def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine)
 
     with factory() as db:
         state = db.query(MonitorState).filter_by(check_id="c1").one()
-    assert state.status == "unknown"
-    prefix = "Unexpected error: "
-    assert state.message == prefix + "x" * (1999 - len(prefix)) + "…"
-    assert len(state.message) == 2000
+    assert (state.status, state.message) == ("unknown", "Unexpected error: RuntimeError")
+    assert not any("hunter2" in r.getMessage() for r in caplog.records)
+    assert any(r.exc_info and "hunter2" in str(r.exc_info[1]) for r in caplog.records)
     transitions = [
         r.getMessage()
         for r in caplog.records
@@ -907,3 +907,67 @@ def test_execute_check_stores_a_text_the_database_cannot_take_replaced(monkeypat
         "k\ufffd": ["a\ufffdb", {"x": "\U0001f600\ufffd"}],
         "n": 3,
     }
+
+
+# --- R-2143: a stop waits briefly for the queued alert dispatches ----------------------
+
+
+@pytest.fixture()
+def alert_pool(monkeypatch):
+    """A pool of its own: drain_alerts shuts down the one it finds."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import app.check_engine as ce
+
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="alert-test")
+    monkeypatch.setattr(ce, "_alert_pool", pool)
+    yield pool
+    pool.shutdown(wait=False, cancel_futures=True)
+
+
+def test_a_stop_sends_the_queued_dispatches_first(alert_pool):
+    import time
+
+    import app.check_engine as ce
+
+    sent = []
+    for n in range(3):
+        alert_pool.submit(lambda n=n: (time.sleep(0.1), sent.append(n)))
+
+    ce.drain_alerts(lambda: None, timeout=30)
+
+    assert sent == [0, 1, 2]
+
+
+def test_a_check_still_running_at_the_stop_gets_its_dispatch_out(alert_pool):
+    import app.check_engine as ce
+
+    sent = []
+
+    def last_check_applies_its_result():
+        # A check that ends only while the scheduler stops submits after that.
+        alert_pool.submit(sent.append, "late")
+
+    ce.drain_alerts(last_check_applies_its_result, timeout=30)
+
+    assert sent == ["late"]
+
+
+def test_a_hung_dispatch_holds_the_stop_no_longer_than_the_deadline(alert_pool, caplog):
+    import threading
+    import time
+
+    import app.check_engine as ce
+
+    release = threading.Event()
+    alert_pool.submit(release.wait, 10)
+    started = time.monotonic()
+    try:
+        # The deadline itself is under test, so it is short on purpose.
+        ce.drain_alerts(lambda: None, timeout=0.3)
+        took = time.monotonic() - started
+    finally:
+        release.set()
+
+    assert 0.3 <= took < 2
+    assert "still running" in caplog.text

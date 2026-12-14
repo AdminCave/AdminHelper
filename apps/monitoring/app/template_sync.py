@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session
 
 from app.bell_catch_up import AllClear, deleted_all_clear, send_all_clears
 from app.check_configs import validate_check_config
-from app.exception_scope import check_runs
+from app.exception_scope import check_runs, load_skips
 from app.models import (
     MonitorAlertRule,
     MonitorCheck,
@@ -462,6 +462,11 @@ def _sync_checks_for_server(
             MonitorCheckTombstone.server_id == server_id,
         )
     }
+    # Once per server, not once per check (R-2138): check_runs without a query each.
+    skips = load_skips(db)
+
+    def running(check: MonitorCheck) -> bool:
+        return check.enabled is True and check.id not in skips
 
     target_def_ids = set()
     created = 0
@@ -502,7 +507,7 @@ def _sync_checks_for_server(
                 if field not in overridden:
                     setattr(check, field, value)
 
-            if check_runs(db, check):
+            if running(check):
                 actions.append(("add", check.id, check.interval, check.check_type))
             else:
                 actions.append(("remove", check.id, None, None))
@@ -513,7 +518,7 @@ def _sync_checks_for_server(
         else:
             # Create
             check = _create_check(db, template_id, server_id, def_id, resolved)
-            if check_runs(db, check):
+            if running(check):
                 actions.append(("add", check.id, check.interval, check.check_type))
             created += 1
 

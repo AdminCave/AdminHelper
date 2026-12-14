@@ -25,6 +25,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.bell_catch_up import AllClear, deleted_all_clear, send_all_clears
 from app.catalog.loader import Catalog, get_catalog
 from app.catalog.model import Alternative, Check, Module, Rule, rule_problems
 from app.check_configs import CENTRAL_SENSORS, CentralConfig, ProbeConfig
@@ -610,9 +611,12 @@ def _update(
 
 def _adopt(
     db: Session, finding: MonitorFinding, catalog: Catalog, now: datetime
-) -> tuple[AdoptResult, list[SchedulerAction]]:
+) -> tuple[AdoptResult, list[SchedulerAction], list[AllClear]]:
+    """The result, the scheduler mutations and the all-clears of deleted checks, the
+    last two for the caller to hand on after its commit."""
     result = AdoptResult(finding)
     actions: list[SchedulerAction] = []
+    clears: list[AllClear] = []
     checks = instance_checks(db, finding, lock=True)
     if finding.kind == "gone":
         for row in checks:
@@ -651,6 +655,8 @@ def _adopt(
                 if check_runs(db, row):
                     result.disabled.append(row.id)
                     actions.append(("remove", row.id, None, None))
+                if (clear := deleted_all_clear(db, row)) is not None:
+                    clears.append(clear)
                 db.delete(row)
                 continue
             kept.append(row)
@@ -695,7 +701,7 @@ def _adopt(
             actions.append(("add", row.id, row.interval, row.check_type))
         finding.catalog_version = catalog.version
     finding.status, finding.decided_at = "adopted", now
-    return result, actions
+    return result, actions, clears
 
 
 def adopt(
@@ -707,9 +713,10 @@ def adopt(
     )
     if finding is None:
         return None
-    result, actions = _adopt(db, finding, catalog or get_catalog(), now or utcnow_naive())
+    result, actions, clears = _adopt(db, finding, catalog or get_catalog(), now or utcnow_naive())
     db.commit()
     apply_scheduler_actions(actions)
+    send_all_clears(clears)
     return result
 
 
@@ -730,16 +737,19 @@ def adopt_all(
     results: list[AdoptResult] = []
     failed: list[dict] = []
     actions: list[SchedulerAction] = []
+    clears: list[AllClear] = []
     for finding in findings:
         try:
-            result, more = _adopt(db, finding, catalog, now)
+            result, more, more_clears = _adopt(db, finding, catalog, now)
         except AdoptError as exc:
             failed.append({"findingId": finding.id, "reason": str(exc)})
             continue
         results.append(result)
         actions.extend(more)
+        clears.extend(more_clears)
     db.commit()
     apply_scheduler_actions(actions)
+    send_all_clears(clears)
     return results, failed
 
 

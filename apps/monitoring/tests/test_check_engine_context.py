@@ -303,7 +303,7 @@ def test_a_failing_context_run_is_unknown(monkeypatch, db_engine):
 
     with factory() as db:
         st = db.get(MonitorState, "c1")
-        assert (st.status, st.message) == ("unknown", "Unexpected error: bad")
+        assert (st.status, st.message) == ("unknown", "Unexpected error: RuntimeError")
 
 
 # --- R-0615: the context is read before the rollback, no connection during the run ---
