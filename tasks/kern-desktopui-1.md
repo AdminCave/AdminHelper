@@ -57,11 +57,13 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: keine (Eintrag in T12)
 Abhängt von: T4
 
-### T6 — R-2076 — Alert-Log nennt Check, Server und Regel; Regelliste zeigt den Server-Bezug  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts
+### T6 — R-2076 — Alert-Log nennt Check, Server und Regel; Regelliste zeigt den Server-Bezug  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @b1e3339d8 2026-12-14T11:58:55+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T6.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-06 (MonitoringLog.svelte:21-30, MonitoringAlerts.svelte:45-51) · Dedup-Key: bug:desktop-ui:monitoringlog.svelte:audit-2026-12-09-uim-06
 Änderung: Jede Log-Zeile löst `checkId` und `alertRuleId` über die geladenen Checks, Server und Regeln auf und zeigt Check, Server und Regel (unbekannte als gekürzte ID); jede Regel zeigt, ob sie global, an einem Server oder aus einer Vorlage gilt. Keine API-Änderung. Test: Zeile mit bekannten und unbekannten IDs, Regel mit und ohne Server (erst rot).
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringAlerts.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringAlerts.test.ts src/lib/i18n/i18n.test.ts
 Doku: keine (Eintrag in T12)
 Abhängt von: T3
 
@@ -110,3 +112,5 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - 2026-12-14 T5: Raster je Zeitraum aus apps/monitoring period_map (1h 1 min, 6h 5 min, 24h 15 min, 7d 1 h) als METRICS_RASTER_MS in lib/charts.ts; jede Grafik lädt in diesem Takt neu und behält bis zur Antwort ihre Punkte, ein Wechsel auf einen anderen Check leert sie (fremde Punkte wären irreführend). Der Raster-Reload setzt bei verdecktem Fenster (wie der Seiten-Poll) und außerhalb des sichtbaren Bereichs aus, der nächste Takt holt nach; die Sparkline beobachtet dafür weiter. Eine Antwort ohne Kurve leert die Sparkline wie beim ersten Laden. Die Seiten bleiben unverändert: die Ursache war die Prop-Abhängigkeit am ganzen Check-Objekt.
+- 2026-12-14 T6: Die Log-Ansicht lädt die Regeln, die Regelliste die Vorlagen nach, wenn sie noch nicht geladen sind; ohne sie fiele der Name auf die gekürzte ID zurück. Neue Texte (Regel, Vorlage, Alle Server) über das Wörterbuch, daher i18n.test.ts im Verify.
+- 2026-12-14 T7: Offen/zu je Compose-Gruppe (Schlüssel Check-ID und Projekt) in einem nicht-reaktiven Objekt: der erste Zustand gilt beim ersten Erscheinen (offen bei warn/crit), danach nur das Toggle des Nutzers; eine später kritische Gruppe öffnet sich nicht von selbst (wie R-1918).

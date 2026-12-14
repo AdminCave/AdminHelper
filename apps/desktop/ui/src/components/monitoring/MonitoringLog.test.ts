@@ -12,18 +12,28 @@ import type { Writable } from 'svelte/store';
 import type { AlertLogEntry } from '$lib/api/types';
 import type { ListStatus } from '$lib/stores/monitoring';
 
-const h = vi.hoisted(() => ({ loadAlertLog: vi.fn() }));
+const h = vi.hoisted(() => ({ loadAlertLog: vi.fn(), loadAlerts: vi.fn() }));
 vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
   const loaded = { loaded: true, error: null };
   return {
     monitoringLog: writable([]),
     monitoringLists: writable({ alerts: loaded, log: loaded, templates: loaded }),
+    monitoringChecks: writable([]),
+    monitoringServers: writable([]),
+    monitoringAlerts: writable([]),
     loadAlertLog: h.loadAlertLog,
+    loadAlerts: h.loadAlerts,
   };
 });
 
-import { monitoringLists, monitoringLog } from '$lib/stores/monitoring';
+import {
+  monitoringAlerts,
+  monitoringChecks,
+  monitoringLists,
+  monitoringLog,
+  monitoringServers,
+} from '$lib/stores/monitoring';
 import { setLanguage } from '$lib/i18n';
 import MonitoringLog from './MonitoringLog.svelte';
 
@@ -47,6 +57,10 @@ afterEach(() => {
   cleanup();
   log.set([]);
   lists.set({ alerts: loaded, log: loaded, templates: loaded });
+  (monitoringChecks as unknown as Writable<unknown[]>).set([]);
+  (monitoringServers as unknown as Writable<unknown[]>).set([]);
+  (monitoringAlerts as unknown as Writable<unknown[]>).set([]);
+  vi.clearAllMocks();
 });
 
 describe('MonitoringLog', () => {
@@ -100,5 +114,43 @@ describe('MonitoringLog before and after a failed load (R-2075)', () => {
     const { container } = render(MonitoringLog);
     expect(screen.getByRole('alert')).not.toBeNull();
     expect(container.querySelectorAll('.mon-log-entry')).toHaveLength(1);
+  });
+});
+
+describe('MonitoringLog names check, server and rule of an entry (R-2076)', () => {
+  it('resolves the ids over the loaded checks, servers and rules', () => {
+    (monitoringChecks as unknown as Writable<unknown[]>).set([
+      { id: 'c1', name: 'cpu-load', serverId: 's1' },
+    ]);
+    (monitoringServers as unknown as Writable<unknown[]>).set([
+      { id: 's1', name: 'web01', hostname: 'web01.example' },
+    ]);
+    (monitoringAlerts as unknown as Writable<unknown[]>).set([{ id: 'r1', name: 'ops-mail' }]);
+    log.set([entry(1)]);
+    const { container } = render(MonitoringLog);
+    const line = container.querySelector('.mon-log-entry');
+    expect(line?.querySelector('.mon-log-check')?.textContent).toBe('cpu-load');
+    expect(line?.querySelector('.mon-log-server')?.textContent).toBe('web01');
+    expect(line?.querySelector('.mon-log-rule')?.textContent).toContain('ops-mail');
+  });
+
+  it('shows an unknown check and rule as a shortened id', () => {
+    log.set([entry(1, { checkId: 'abcdef12-3456-7890', alertRuleId: '98765432-aaaa-bbbb' })]);
+    const { container } = render(MonitoringLog);
+    const line = container.querySelector('.mon-log-entry');
+    expect(line?.querySelector('.mon-log-check')?.textContent).toBe('abcdef12…');
+    expect(line?.querySelector('.mon-log-rule')?.textContent).toContain('98765432…');
+    expect(line?.querySelector('.mon-log-server')).toBeNull();
+  });
+
+  it('loads the rules once when the alerts tab never did', () => {
+    lists.update((l) => ({ ...l, alerts: { loaded: false, error: null } }));
+    render(MonitoringLog);
+    expect(h.loadAlerts).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not load the rules again when they are there', () => {
+    render(MonitoringLog);
+    expect(h.loadAlerts).not.toHaveBeenCalled();
   });
 });

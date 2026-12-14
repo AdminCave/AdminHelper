@@ -7,11 +7,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import {
     loadAlerts,
+    loadTemplates,
     monitoringAlerts,
     monitoringLists,
     monitoringServers,
+    monitoringTemplates,
     toggleAlert,
   } from '$lib/stores/monitoring';
+  import { onMount } from 'svelte';
   import type { AlertRule } from '$lib/api/types';
   import { Bell, BellRing, Pencil, Plus } from '@lucide/svelte';
   import Button from '../ui/Button.svelte';
@@ -24,6 +27,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let modalOpen = $state(false);
   let editing = $state<AlertRule | null>(null);
+
+  // Where a rule applies: one server, a template it came from, or every server (R-2076).
+  const shortId = (id: string): string => (id.length > 8 ? `${id.slice(0, 8)}…` : id);
+
+  onMount(() => {
+    if (!$monitoringLists.templates.loaded) void loadTemplates();
+  });
+
+  function scopeOf(rule: AlertRule): string {
+    const parts: string[] = [];
+    if (rule.templateId) {
+      const tpl = $monitoringTemplates.find((x) => x.id === rule.templateId);
+      parts.push(
+        `${$t('monitoring.alerts.scopeTemplate')}: ${tpl?.name || shortId(rule.templateId)}`,
+      );
+    }
+    if (rule.matchServerId) {
+      const srv = $monitoringServers.find((x) => x.id === rule.matchServerId);
+      parts.push(
+        `${$t('monitoring.alerts.matchServer')}: ${srv?.name || shortId(rule.matchServerId)}`,
+      );
+    }
+    return parts.length ? parts.join(' · ') : $t('monitoring.alerts.scopeAll');
+  }
 
   function openNew(): void {
     editing = null;
@@ -67,6 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <span class="mon-alert-icon" aria-hidden="true"><Bell size={16} /></span>
           <div class="mon-alert-info">
             <div class="mon-alert-name">{rule.name}</div>
+            <div class="mon-alert-scope">{scopeOf(rule)}</div>
             <div class="mon-alert-meta">
               {$t('monitoring.alerts.channel')}: {rule.channel}
               {#if rule.matchSeverity}· {$t('monitoring.alerts.severity')}: {rule.matchSeverity}{/if}
@@ -132,6 +160,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .mon-alert-scope {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12px;
   }
   .mon-alert-meta {
     margin-top: 2px;

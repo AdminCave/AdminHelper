@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   modal: vi.fn(),
   toggleAlert: vi.fn(),
   loadAlerts: vi.fn(),
+  loadTemplates: vi.fn(),
   // The rules the store starts with; a test that empties the store gets them back in afterEach.
   rules: [
     {
@@ -30,13 +31,15 @@ vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
   return {
     monitoringAlerts: writable(h.rules),
-    monitoringServers: writable([]),
+    monitoringServers: writable([{ id: 's1', name: 'web01', hostname: 'web01.example' }]),
+    monitoringTemplates: writable([{ id: 't1', name: 'Linux Basis' }]),
     monitoringLists: writable({
       alerts: { loaded: true, error: null },
       log: { loaded: true, error: null },
       templates: { loaded: true, error: null },
     }),
     loadAlerts: h.loadAlerts,
+    loadTemplates: h.loadTemplates,
     toggleAlert: h.toggleAlert,
   };
 });
@@ -52,6 +55,10 @@ afterEach(() => {
   vi.clearAllMocks();
   (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set(h.rules);
   setAlertsList({ loaded: true, error: null });
+  (monitoringLists as unknown as { update: (f: (l: object) => object) => void }).update((l) => ({
+    ...l,
+    templates: { loaded: true, error: null },
+  }));
 });
 
 function setAlertsList(alerts: { loaded: boolean; error: string | null }): void {
@@ -128,5 +135,60 @@ describe('MonitoringAlerts before and after a failed load (R-2075)', () => {
     await tick();
     expect(screen.getByRole('alert')).not.toBeNull();
     expect(screen.getAllByRole('switch')).toHaveLength(2);
+  });
+});
+
+describe('MonitoringAlerts says where a rule applies (R-2076)', () => {
+  function scopeOf(container: HTMLElement, name: string): string | undefined {
+    const row = [...container.querySelectorAll('.mon-alert-row')].find(
+      (r) => r.querySelector('.mon-alert-name')?.textContent === name,
+    );
+    return row?.querySelector('.mon-alert-scope')?.textContent?.trim();
+  }
+
+  it('names the server, the template or all servers', async () => {
+    const { container } = render(MonitoringAlerts);
+    (monitoringAlerts as unknown as { set: (v: unknown[]) => void }).set([
+      { id: 'a', name: 'global', channel: 'email', cooldownMinutes: 5, enabled: true },
+      {
+        id: 'b',
+        name: 'one-server',
+        channel: 'email',
+        cooldownMinutes: 5,
+        enabled: true,
+        matchServerId: 's1',
+      },
+      {
+        id: 'c',
+        name: 'from-template',
+        channel: 'email',
+        cooldownMinutes: 5,
+        enabled: true,
+        matchServerId: 's1',
+        templateId: 't1',
+      },
+      {
+        id: 'd',
+        name: 'gone-server',
+        channel: 'email',
+        cooldownMinutes: 5,
+        enabled: true,
+        matchServerId: 'fedcba98-0000-1111',
+      },
+    ]);
+    await tick();
+    expect(scopeOf(container, 'global')).toBe('Alle Server');
+    expect(scopeOf(container, 'one-server')).toBe('Server: web01');
+    expect(scopeOf(container, 'from-template')).toBe('Vorlage: Linux Basis · Server: web01');
+    expect(scopeOf(container, 'gone-server')).toBe('Server: fedcba98…');
+  });
+
+  it('loads the templates once when the templates tab never did', () => {
+    (monitoringLists as unknown as { update: (f: (l: object) => object) => void }).update((l) => ({
+      ...l,
+      templates: { loaded: false, error: null },
+    }));
+    render(MonitoringAlerts);
+    expect(h.loadTemplates).toHaveBeenCalledTimes(1);
   });
 });
