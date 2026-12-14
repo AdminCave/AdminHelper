@@ -77,8 +77,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_servers_authz.p
 Doku: keine (nur Tests)
 Abhängt von: T1
 
-### T8 — R-2389 — Migrations-Fixture räumt auf, Datentest nur einmal  [ ]
+### T8 — R-2389 — Migrations-Fixture räumt auf, Datentest nur einmal  [x]
 Komponente: server · Dateien: apps/server/tests/test_migrations_smoke.py, apps/server/tests/test_alembic_builtin.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @eda577cc9 2026-12-14T12:40:13+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T8.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-19 · test_migrations_smoke.py:44-69 (Zeile 61), test_alembic_builtin.py:95-166 gegen test_migrations_smoke.py:142-187 · Dedup-Key: ref:server:test_migrations_smoke.py:testaudit-2026-12-09-tsa-19
 Änderung: `command.upgrade` und `create_engine` ziehen in den `try`-Block von `migrated_engine`; der doppelte Visitor-Port-Datentest bleibt in einer der beiden Dateien (vorher prüfen, dass der gestrichene nichts Eigenes abdeckt, und die Test-Löschung im Commit-Body nennen). Gegenprobe: eine Revision mit Fehler stellen, die Wegwerf-Datenbank `alembic_smoke_*` ist danach weg (vorher bleibt sie stehen).
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py
