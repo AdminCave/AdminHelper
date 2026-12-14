@@ -43,8 +43,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-10.md
 Abhängt von: T1
 
-### T3 — Keyring-Aufrufe nicht auf async-Workern (R-2042)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-10.md
+### T3 — Keyring-Aufrufe nicht auf async-Workern (R-2042)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-10.md, apps/desktop/src-tauri/Cargo.toml
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @2da58aced 2026-12-14T13:47:58+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T3.verdict.json)
 Änderung: Ein Helfer `keyring_store::blocking` ruft auf einer Multi-Thread-Laufzeit über `block_in_place`, sonst
 direkt. Ihn nutzen `KeyringPinStore` (Lesen und Schreiben im Handshake) und `held_identity`. `enroll_with_token` und
 `renew` schreiben über `off_worker`. Test: Der Helfer läuft auf `current_thread` und auf `multi_thread` ohne Panik,

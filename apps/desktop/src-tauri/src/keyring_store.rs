@@ -27,6 +27,19 @@ pub const SERVICE: &str = "com.admincave.adminhelper";
 /// Why `set` fails in a test that took no [`memory`] guard.
 const NO_KEYRING_IN_TESTS: &str = "no keyring in tests: take keyring_store::memory()";
 
+/// Run the keyring call `f` from synchronous code that may sit on a worker of the async
+/// runtime (the TLS handshake, the first read of the identity): a keyring call blocks its
+/// thread (D-Bus under Linux), so on a multi-thread runtime the worker hands its tasks on
+/// first (`block_in_place`, R-2042). A current-thread runtime cannot do that and no runtime
+/// needs it: there `f` runs directly. Async code uses `spawn_blocking` instead.
+pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
+    use tokio::runtime::{Handle, RuntimeFlavor};
+    match Handle::try_current().map(|handle| handle.runtime_flavor()) {
+        Ok(RuntimeFlavor::MultiThread) => tokio::task::block_in_place(f),
+        _ => f(),
+    }
+}
+
 /// Store a secret under `key`.
 pub fn set(key: &str, value: &str) -> Result<(), AppError> {
     #[cfg(test)]
@@ -488,6 +501,35 @@ mod tests {
             .keys()
             .iter()
             .all(|k| !before.contains(k) || k == "enroll|cert"));
+    }
+
+    #[test]
+    fn blocking_runs_without_a_runtime() {
+        assert_eq!(blocking(|| 7), 7);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn blocking_runs_directly_on_a_current_thread_runtime() {
+        assert_eq!(blocking(|| 7), 7);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn blocking_on_a_multi_thread_worker_does_not_hold_up_another_task() {
+        // The blocking call waits until the other task ran. Without block_in_place the
+        // other task, spawned on this worker, would wait for the call: a deadlock.
+        let (ran_tx, ran_rx) = std::sync::mpsc::channel();
+        let outcome = tokio::spawn(async move {
+            let other = tokio::spawn(async move { ran_tx.send(()).unwrap() });
+            let waited = blocking(|| ran_rx.recv_timeout(std::time::Duration::from_secs(30)));
+            other.await.unwrap();
+            waited
+        })
+        .await
+        .unwrap();
+        assert!(
+            outcome.is_ok(),
+            "the other task did not run while the call blocked"
+        );
     }
 
     #[test]

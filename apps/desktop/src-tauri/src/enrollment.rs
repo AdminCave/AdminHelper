@@ -252,7 +252,7 @@ fn with_cell<T>(f: impl FnOnce(&mut IdentityCell) -> T) -> T {
 /// The identity of the workspace of this process, read once; none in the launcher and
 /// none for a call whose keyring read failed (warned once, not held, read again next time).
 fn held_identity() -> Option<HeldIdentity> {
-    held_identity_with(keyring_store::try_get)
+    held_identity_with(|key| keyring_store::blocking(|| keyring_store::try_get(key)))
 }
 
 fn held_identity_with(
@@ -576,7 +576,7 @@ where
         .await
         .map_err(|e| {
             AppError::Io(std::io::Error::other(format!(
-                "resetting the device identity did not finish: {e}"
+                "a keyring call of the device identity did not finish: {e}"
             )))
         })
 }
@@ -726,7 +726,8 @@ async fn enroll_at(
     // identity, a keyring that cannot hold one would lose it, and a redeemed
     // one-time token is spent.
     let prefix = keyring_prefix()?;
-    probe_keyring(&prefix)?;
+    let probed = prefix.clone();
+    off_worker(move || probe_keyring(&probed)).await??;
     let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let replaces = pending_replaces(EnrollmentKind::Device);
     let issued = redeem(
@@ -738,12 +739,17 @@ async fn enroll_at(
         allow_self_signed,
     )
     .await?;
-    let stored = replace_identity(
-        &key_and_csr.key_pem,
-        &issued,
-        |entry| keyring_store::delete(&format!("{prefix}{entry}")),
-        |entry, value| keyring_store::set(&format!("{prefix}{entry}"), value),
-    );
+    let key_pem = key_and_csr.key_pem;
+    let stored = off_worker(move || {
+        replace_identity(
+            &key_pem,
+            &issued,
+            |entry| keyring_store::delete(&format!("{prefix}{entry}")),
+            |entry, value| keyring_store::set(&format!("{prefix}{entry}"), value),
+        )
+    })
+    .await
+    .and_then(|stored| stored);
     // Even a failed replace may have deleted the old entries: drop the held identity and the
     // cached client either way, so the next build_client sees what is there (5.1).
     reload_identity();
@@ -899,7 +905,7 @@ async fn renew(server_url: &str) -> Result<(), AppError> {
         ));
     }
     // Same key, new cert + chain — the pair stays consistent through the write.
-    store_identity(&key_pem, &issued)
+    off_worker(move || store_identity(&key_pem, &issued)).await?
 }
 
 /// Why [`maybe_renew`] renewed the identity.
