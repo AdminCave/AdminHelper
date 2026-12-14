@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-14 · test_identity_source.py:285, test_ss
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source.py tests/test_ssrf.py tests/test_tag_sync_notify.py
 Doku: keine (nur Tests)
 
-### T2 — R-2282 (a) — Wartefristen ≥ 30 s: Identität, SSRF, IP-Filter  [ ]
+### T2 — R-2282 (a) — Wartefristen ≥ 30 s: Identität, SSRF, IP-Filter  [x]
 Komponente: server · Dateien: apps/server/tests/waiting.py, apps/server/tests/test_identity_source.py, apps/server/tests/test_ssrf.py, apps/server/tests/test_ip_filter.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @2e3c294b5 2026-12-14T12:21:16+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-13 · test_identity_source.py:63,225,234,252,260,261, test_ssrf.py:84,92,117,130,135, test_ip_filter.py:314,327,333,386,415 (Zeilen neu greppen) · Dedup-Key: ref:server:test_identity_source.py:testaudit-2026-12-09-tsa-13
 Änderung: Neues `tests/waiting.py` (SPDX-Header) mit `WAIT = 30`; die genannten Fristen (`join`, `acquire`, `wait`, Polling-Deadline) nutzen es. Ein Test, der die Frist selbst prüft, behält sie und sagt das im Kommentar.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source.py tests/test_ssrf.py tests/test_ip_filter.py

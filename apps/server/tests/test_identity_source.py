@@ -31,6 +31,7 @@ from app.core.database import get_db
 from app.core.identity import SCOPE_ACCESS, get_client_identity
 from tests.test_mtls_scope import _client_cert_pem, _gateway_headers
 from tests.token_claims import claims_for
+from tests.waiting import WAIT
 
 # Lifts _every_peer_is_the_gateway (conftest): here the real check runs.
 pytestmark = pytest.mark.identity_source
@@ -60,7 +61,7 @@ class _Dns:
         self.asked.append(host)
         answer, gate = self.answer, self.gate
         if gate is not None:
-            gate.wait(timeout=10)
+            gate.wait(timeout=WAIT)
         if isinstance(answer, OSError):
             raise answer
         return [
@@ -222,7 +223,7 @@ def test_misses_during_a_running_lookup_wait_for_it(dns):
     threads = [threading.Thread(target=call) for _ in range(3)]
     try:
         threads[0].start()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while dns.calls < 2 and time.monotonic() < deadline:
             time.sleep(0.005)
         for t in threads[1:]:
@@ -231,7 +232,7 @@ def test_misses_during_a_running_lookup_wait_for_it(dns):
     finally:
         dns.gate.set()
         for t in threads:
-            t.join(timeout=5)
+            t.join(timeout=WAIT)
     assert results == [True, True, True]
     assert dns.calls == 2
 
@@ -249,7 +250,7 @@ def test_a_late_round_does_not_publish_over_a_newer_one(dns):
     request = threading.Thread(target=call)
     try:
         late.start()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while dns.calls < 1 and time.monotonic() < deadline:
             time.sleep(0.005)
         dns.answer, dns.gate = [NEW_GATEWAY], None
@@ -257,8 +258,8 @@ def test_a_late_round_does_not_publish_over_a_newer_one(dns):
         time.sleep(0.05)
     finally:
         gate.set()
-        late.join(timeout=5)
-        request.join(timeout=5)
+        late.join(timeout=WAIT)
+        request.join(timeout=WAIT)
     assert results == [True]
     assert identity._GATEWAY.networks() == [ipaddress.ip_network(NEW_GATEWAY)]
 

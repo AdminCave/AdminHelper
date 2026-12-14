@@ -15,6 +15,7 @@ from starlette.datastructures import Headers
 
 import app.core.middleware as mw
 from app.core.middleware import _in_networks, _parse_networks, resolve_client_ip
+from tests.waiting import WAIT
 
 
 class TestParseNetworks:
@@ -358,7 +359,7 @@ def test_the_thread_local_sleep_fake_ignores_other_threads(monkeypatch):
     _sleep_in_this_thread_only(monkeypatch, calls.append)
     other = threading.Thread(target=time.sleep, args=(0,))
     other.start()
-    other.join(timeout=5)
+    other.join(timeout=WAIT)
     assert calls == []
     time.sleep(0.25)
     assert calls == [0.25]
@@ -371,13 +372,13 @@ class TestTrustedProxyNameThread:
         def getaddrinfo(host, port, *args, **kwargs):
             # Bounded: a read that waited on the lookup fails the first assert
             # below instead of hanging the suite.
-            release.wait(timeout=5)
+            release.wait(timeout=WAIT)
             return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("192.0.2.10", 0))]
 
         resolver = mw._NameResolver(["gateway"], getaddrinfo)
         assert resolver.networks() == []
         release.set()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while not resolver.networks() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert resolver.networks() == [ipaddress.ip_network("192.0.2.10")]
@@ -430,7 +431,7 @@ class TestTrustedProxyNameThread:
         def log_exception(*args, **kwargs):
             # The round out of turn runs to its end before _run handles the error.
             out_of_turn.start()
-            out_of_turn.join(timeout=5)
+            out_of_turn.join(timeout=WAIT)
 
         class _Stop(Exception):
             pass
@@ -459,7 +460,7 @@ class TestTrustedProxyNameThread:
 
         resolver = mw._NameResolver(["gateway"], getaddrinfo, thread_name="names-survive-test")
         resolver.networks()  # the first read starts the thread
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while not resolver.networks() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert resolver.networks() == [ipaddress.ip_network("192.0.2.10")]

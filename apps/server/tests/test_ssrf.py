@@ -20,6 +20,7 @@ import types
 import pytest
 
 import ah_common.ssrf as ssrf_mod
+from tests.waiting import WAIT
 
 # One public A record, so a stubbed resolution that succeeds is distinguishable
 # from a fail-closed one: the guard answers False only on a real, public result.
@@ -33,7 +34,7 @@ def _hanging_resolver(release: threading.Event, entered: threading.Semaphore):
         if not host.startswith("hang"):
             return _PUBLIC_ADDRINFO
         entered.release()
-        release.wait(10)  # bounded, so a failing test cannot leave the thread behind forever
+        release.wait(WAIT)  # bounded, so a failing test cannot leave the thread behind forever
         _stub.left.set()
         return _PUBLIC_ADDRINFO
 
@@ -86,7 +87,7 @@ def test_hung_resolutions_do_not_block_a_healthy_one(monkeypatch):
         for thread in hung:
             thread.start()
         for _ in hung:  # all four are really inside getaddrinfo, not merely started
-            assert entered.acquire(timeout=5)
+            assert entered.acquire(timeout=WAIT)
 
         # "Not private" can only come from a finished lookup of its own; the four hung
         # ones have not given up yet, so it did not queue behind them.
@@ -95,7 +96,7 @@ def test_hung_resolutions_do_not_block_a_healthy_one(monkeypatch):
     finally:
         release.set()
         for thread in hung:
-            thread.join(5)
+            thread.join(WAIT)
 
 
 def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monkeypatch, caplog):
@@ -106,7 +107,7 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
     entered = threading.Semaphore(0)
     resolver = _hanging_resolver(release, entered)
     monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", resolver)
-    # Longer than the stub's own 10 s bound: whatever waits for a permit or a lookup comes
+    # Longer than the stub's own bound (WAIT): whatever waits for a permit or a lookup comes
     # back only after the hung lookups have left, which `resolver.left` shows.
     monkeypatch.setattr(ssrf_mod, "_DNS_TIMEOUT_S", 60)
     monkeypatch.setattr(ssrf_mod, "_DNS_MAX_INFLIGHT", 2)
@@ -123,7 +124,7 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
         for thread in hung:
             thread.start()
         for _ in hung:
-            assert entered.acquire(timeout=5)
+            assert entered.acquire(timeout=WAIT)
 
         with caplog.at_level(logging.WARNING, logger=ssrf_mod.__name__):
             assert ssrf_mod.is_private_url("http://hang-over-cap.example") is True
@@ -137,12 +138,12 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
     finally:
         release.set()
         for thread in hung:
-            thread.join(5)
+            thread.join(WAIT)
         # Both permits have to be back before monkeypatch restores the real semaphore —
         # a release arriving later would land on the 64-permit one and raise. Reclaiming
         # them here is also the in-flight balance check for the hung path.
         for _ in hung:
-            assert ssrf_mod._DNS_INFLIGHT.acquire(timeout=5)
+            assert ssrf_mod._DNS_INFLIGHT.acquire(timeout=WAIT)
 
 
 def test_resolution_runs_in_a_daemon_thread(monkeypatch):
