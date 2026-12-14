@@ -67,8 +67,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-17 · test_ip_filter.py:84-139 (39 Treffer
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter.py tests/test_audit.py tests/test_connections_isolation.py tests/test_auth_token_lifecycle.py
 Doku: keine (nur Tests)
 
-### T7 — R-2388 — Ein Erfolgscode je Status-Assertion  [ ]
+### T7 — R-2388 — Ein Erfolgscode je Status-Assertion  [x]
 Komponente: server · Dateien: apps/server/tests/test_servers_authz.py, apps/server/tests/test_tag_sync_notify.py, apps/server/tests/test_connection_derived_names.py, apps/server/tests/test_response_shapes.py, apps/server/tests/test_token_uid.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @4ab40a071 2026-12-14T12:37:31+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T7.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-18 · test_servers_authz.py:28, test_tag_sync_notify.py:52,114,147, test_connection_derived_names.py:128, test_response_shapes.py:796, test_token_uid.py:84 · Dedup-Key: ref:server:test_servers_authz.py:testaudit-2026-12-09-tsa-18
 Änderung: Jede der sieben Stellen prüft den Code, den die Route deklariert (z. B. `DELETE /api/users/{id}` → 204, `users/router.py:161`), gegen den Routen-Code geprüft. Gegenprobe an einer Stelle: den Erfolgscode der Route ändern, Assertion rot, zurück. Gleiche Muster in weiteren Dateien (`test_hooks_*`, `test_monitoring_client.py`) gehören nicht zur Zeile und werden erwähnt, nicht angefasst.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_servers_authz.py tests/test_tag_sync_notify.py tests/test_connection_derived_names.py tests/test_response_shapes.py tests/test_token_uid.py

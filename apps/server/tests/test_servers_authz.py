@@ -25,7 +25,7 @@ def _auth(token):
 def test_admin_can_create_and_list_servers(test_client, db_session, admin_user):
     headers = _auth(_login(test_client, "admin", "adminpass"))
     created = test_client.post("/api/servers", json=SERVER, headers=headers)
-    assert created.status_code in (200, 201), created.text
+    assert created.status_code == 201, created.text
     listed = test_client.get("/api/servers", headers=headers)
     assert listed.status_code == 200, listed.text
     assert any(s["name"] == "authz-srv" for s in listed.json())

@@ -6,6 +6,8 @@
 the monitoring service (POST /templates/tag-sync) best-effort — a down
 monitoring service must never fail the server operation."""
 
+from tests.waiting import WAIT
+
 
 def _login(client, username, password):
     r = client.post("/api/auth/login", json={"username": username, "password": password})
@@ -49,7 +51,7 @@ def _create(client, headers, name="tsn-srv"):
         json={"name": name, "hostname": "tsn.example", "tags": ["web"]},
         headers=headers,
     )
-    assert r.status_code in (200, 201), r.text
+    assert r.status_code == 201, r.text
     _drain_notify()
     return r.json()["id"]
 
@@ -111,7 +113,7 @@ def test_raising_notify_never_fails_the_operation(test_client, db_session, admin
         json={"name": "tsn-broken", "hostname": "x.example", "tags": ["web"]},
         headers=headers,
     )
-    assert r.status_code in (200, 201), r.text
+    assert r.status_code == 201, r.text
     # Barrier before the monkeypatch teardown: the queued notify must run
     # against the raising spy, not the real client afterwards.
     _drain_notify()
@@ -132,7 +134,7 @@ def test_notify_does_not_block_the_request(test_client, db_session, admin_user, 
         status_code = 200
 
     def slow_post(method, path, **kw):
-        release.wait(timeout=10)
+        release.wait(timeout=WAIT)
         spy_returned.set()
         return _Resp()
 
@@ -143,8 +145,8 @@ def test_notify_does_not_block_the_request(test_client, db_session, admin_user, 
         json={"name": "tsn-slow", "hostname": "slow.example", "tags": ["web"]},
         headers=headers,
     )
-    assert r.status_code in (200, 201), r.text
-    # Synchronous notify would sit in release.wait's 10s timeout — the
+    assert r.status_code == 201, r.text
+    # Synchronous notify would sit in release.wait's timeout — the
     # request must return while the spy is still blocked.
     assert not spy_returned.is_set(), "request blocked on the notify"
     release.set()
