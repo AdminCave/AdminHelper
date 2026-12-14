@@ -71,6 +71,14 @@ Test: parametrisiert über alle Paare beider Modelle, mit NVMe-Reserve (erst rot
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py tests/test_openapi_snapshot.py
 Doku: → T8
 
+### T9 — Korrektur T3: Kontext-Tests mit Check-ID und Intervall  [x]
+Komponente: monitoring · Dateien: apps/monitoring/tests/test_check_engine_context.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @1904975a4 2026-12-14T21:05:54+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T9.verdict.json)
+Änderung: T3 gibt CheckContext check_id und interval_s mit; vier Erwartungen in test_check_engine_context.py (14 Fälle) kannten die Felder nicht und waren seit 60b34b312 rot (reviewer T5). Die Erwartungen nehmen den Kontext von c1 mit 5m.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_context.py
+Doku: keine (nur Tests)
+
 ### T8 — Doku DE+EN  [ ]
 Komponente: monitoring · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/features/alert-sent-state.md
 Änderung: Alerter (Cooldown verzögert), Auswertungsfehler → `unknown`, Mail-Zug reihum, Executor `system`, Dispatch-Entdoppelung, Nachholjob, Schwellen-Validierung.

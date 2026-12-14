@@ -77,6 +77,11 @@ def _wire(monkeypatch, factory, checker):
     monkeypatch.setattr(ce, "_alert_pool", SimpleNamespace(submit=lambda *a: None))
 
 
+def _own_context(**fields) -> CheckContext:
+    """The context of c1, which _seed_pair stores with the default period of 5m."""
+    return CheckContext(check_id="c1", interval_s=300.0, **fields)
+
+
 def _seed_pair(factory, *, partner=None, partner_state=True, own_details=None):
     """c1 (central, paired with p1 on server s1) and the partner p1 as `partner` overrides;
     `skip` puts a skip in force on p1."""
@@ -103,7 +108,7 @@ def test_previous_details_and_partner_arrive(monkeypatch, db_engine):
     ce.execute_check("c1")
 
     assert checker.contexts == [
-        CheckContext(
+        _own_context(
             prev_details={"public_since": "2026-11-01T00:00:00"},
             partner=PartnerState(
                 check_id="p1",
@@ -174,7 +179,7 @@ def test_a_partner_that_does_not_qualify_is_none(monkeypatch, partner, db_engine
 
     ce.execute_check("c1")
 
-    assert checker.contexts == [CheckContext(prev_details=None, partner=None)]
+    assert checker.contexts == [_own_context(prev_details=None, partner=None)]
 
 
 @pytest.mark.parametrize(
@@ -194,7 +199,7 @@ def test_a_missing_or_malformed_pair_id_means_no_partner(monkeypatch, pair_check
 
     ce.execute_check("c1")
 
-    assert checker.contexts == [CheckContext()]
+    assert checker.contexts == [_own_context()]
 
 
 def test_a_central_check_without_a_server_has_no_partner(monkeypatch, db_engine):
@@ -238,7 +243,7 @@ def test_unreadable_stored_json_degrades_to_none(
     ce.execute_check("c1")
 
     assert checker.contexts == [
-        CheckContext(
+        _own_context(
             prev_details=None,
             partner=PartnerState("p1", None, "ok", None, SEEN),
         )
