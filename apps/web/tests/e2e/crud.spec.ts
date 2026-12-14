@@ -35,7 +35,9 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await modal.locator('#ufPassword').fill('secret123');
     await modal.getByRole('button', { name: 'Speichern' }).click();
     await expect(modal).toBeHidden();
-    await expect(page.locator('.toast-stack .toast.success')).toHaveText('Benutzer erstellt');
+    await expect(page.locator('.toast-stack .toast.success')).toHaveText(
+      'Erfolg: Benutzer erstellt',
+    );
 
     // Erscheint in der Liste (kommt nach dem Modal-Close per frischem GET)
     const row = page.locator('tbody tr', { hasText: 'e2e-user' });
@@ -124,9 +126,14 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await modal.locator('textarea').first().fill('print("hi")');
     await modal.getByRole('button', { name: 'Speichern' }).click();
 
-    // A webhook hook's token is revealed once; dismiss it with Escape.
+    // A webhook hook's token is revealed once: Escape asks before it is gone (R-2090).
     await expect(page.locator('.key-reveal')).toContainText('whk_');
     await page.keyboard.press('Escape');
+    const ask = page
+      .getByRole('dialog')
+      .filter({ hasText: 'Der Schlüssel wird danach nicht mehr angezeigt' });
+    await ask.getByRole('button', { name: 'Trotzdem schließen' }).click();
+    await expect(page.locator('.key-reveal')).toHaveCount(0);
 
     await expect(page.locator('tbody tr', { hasText: 'e2e-hook' })).toBeVisible();
 
@@ -216,7 +223,7 @@ test.describe('Fehler-Flows', () => {
 
     const errorToast = page.locator('.toast-stack .toast.error');
     await expect(errorToast).toBeVisible();
-    await expect(errorToast).toHaveText('Interner Serverfehler (E2E)');
+    await expect(errorToast).toHaveText('Fehler: Interner Serverfehler (E2E)');
 
     // Kein Eintrag entstanden, Modal bleibt offen
     await expect(modal).toBeVisible();

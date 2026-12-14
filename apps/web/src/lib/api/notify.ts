@@ -23,8 +23,15 @@ export function saveChannels(data: NotifyChannelsInput): Promise<NotifyChannels>
   return http.put<NotifyChannels>('/api/admin/notify/channels', data);
 }
 
+// A test send waits on the target: the server gives it up to 30 s
+// (apps/server/app/modules/notifications/sender.py, _SEND_DEADLINE). The client's 15 s default
+// gave up first and reported a failure for a send that was still running (R-2091).
+const TEST_TIMEOUT_MS = 45_000;
+
 export function testChannel(data: NotifyChannelTest): Promise<NotifyTestResult> {
-  return http.post<NotifyTestResult>('/api/admin/notify/channels/test', data);
+  return http.post<NotifyTestResult>('/api/admin/notify/channels/test', data, {
+    timeoutMs: TEST_TIMEOUT_MS,
+  });
 }
 
 export function getTemplate(): Promise<NotifyTemplate> {
@@ -44,7 +51,9 @@ export function previewTemplate(data: NotifyTemplateInput): Promise<NotifyTempla
 }
 
 export function testTemplate(data: NotifyTemplateTest): Promise<NotifyTestResult> {
-  return http.post<NotifyTestResult>('/api/admin/notify/template/test', data);
+  return http.post<NotifyTestResult>('/api/admin/notify/template/test', data, {
+    timeoutMs: TEST_TIMEOUT_MS,
+  });
 }
 
 export function saveLogo(data: NotifyTemplateLogo): Promise<NotifyTemplate> {

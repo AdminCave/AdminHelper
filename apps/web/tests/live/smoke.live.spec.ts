@@ -69,7 +69,7 @@ test('Benutzer anlegen -> erscheint in der Liste -> loeschen -> verschwindet', a
   await modal.locator('#ufPassword').fill('live-secret-123');
   await modal.getByRole('button', { name: 'Speichern' }).click();
   await expect(modal).toBeHidden();
-  await expect(page.locator('.toast-stack .toast.success')).toHaveText('Benutzer erstellt');
+  await expect(page.locator('.toast-stack .toast.success')).toHaveText('Erfolg: Benutzer erstellt');
 
   const row = page.locator('tbody tr', { hasText: name });
   await expect(row).toBeVisible();

@@ -9,8 +9,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '$lib/i18n';
   import { formatDate } from '$lib/utils/datetime';
   import * as certificatesApi from '$lib/api/certificates';
-  import { showError } from '$lib/stores/notifications';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
   import Pill from '$lib/components/ui/Pill.svelte';
   import type { CertificateOverview, ExpiryStatus } from '$lib/api/types';
@@ -29,16 +29,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let data = $state<CertificateOverview | null>(null);
   let loading = $state(true);
+  let loadError = $state<unknown>(null);
 
-  onMount(async () => {
+  onMount(load);
+
+  async function load() {
+    loading = true;
+    loadError = null;
     try {
       data = await certificatesApi.overview();
     } catch (err) {
-      showError(err);
+      data = null;
+      loadError = err;
     } finally {
       loading = false;
     }
-  });
+  }
 
   function daysText(days: number): string {
     return days < 0 ? $t('page.certificates.expired') : String(days);
@@ -55,6 +61,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   {#if loading}
     <Panel pad={0}><EmptyState framed={false} message={$t('page.certificates.loading')} /></Panel>
+  {:else if loadError}
+    <Panel><LoadState loading={false} error={loadError} onRetry={load} /></Panel>
   {:else if data}
     <div data-section="infrastructure">
       <Panel title={$t('page.certificates.infra')} pad={0}>

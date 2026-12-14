@@ -14,6 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { formatDateTime } from '$lib/utils/datetime';
   import Button from '$lib/components/ui/Button.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import FrpConfigModal from '$modals/FrpConfigModal.svelte';
   import FrpConfigPreviewModal from '$modals/FrpConfigPreviewModal.svelte';
   import FrpStatusModal from '$modals/FrpStatusModal.svelte';
@@ -94,11 +95,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 
+  // Until the config has loaded, an empty store says nothing: a failed load must not read as
+  // "no config yet" and offer to create one.
+  let configLoading = $state(true);
+  let configError = $state<unknown>(null);
+
   async function load() {
+    configLoading = true;
+    configError = null;
     try {
       await frpConfig.refresh();
     } catch (err) {
-      showError(err);
+      configError = err;
+    } finally {
+      configLoading = false;
     }
   }
 
@@ -163,10 +173,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <div class="page-subtitle">{$t('page.frp.subtitle')}</div>
     </div>
     <div class="header-actions">
-      <Button variant="ghost" onclick={() => (configModalOpen = true)}>
-        {$frpConfig ? $t('page.frp.editConfig') : $t('page.frp.createConfig')}
-      </Button>
-      {#if $frpConfig}
+      {#if !configLoading && !configError}
+        <Button variant="ghost" onclick={() => (configModalOpen = true)}>
+          {$frpConfig ? $t('page.frp.editConfig') : $t('page.frp.createConfig')}
+        </Button>
+      {/if}
+      {#if $frpConfig && !configError}
         <Button variant="ghost" onclick={() => showPreview('frps.toml', api.getFrpsToml)}>
           frps.toml
         </Button>
@@ -184,7 +196,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 
   <Panel>
-    {#if $frpConfig}
+    {#if configLoading || configError}
+      <LoadState loading={configLoading} error={configError} onRetry={load} />
+    {:else if $frpConfig}
       <div class="facts">
         <div><strong>{$t('label.name')}:</strong> {$frpConfig.name}</div>
         <div><strong>{$t('modal.frpConfig.serverAddr')}:</strong> {$frpConfig.serverAddr}</div>

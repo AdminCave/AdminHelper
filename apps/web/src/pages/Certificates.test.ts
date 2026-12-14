@@ -6,14 +6,12 @@
 // when the ca-issuer recorded nothing, and names and subjects shown as text.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { render, cleanup, waitFor, fireEvent } from '@testing-library/svelte';
 
 vi.mock('$lib/api/certificates', () => ({ overview: vi.fn() }));
-vi.mock('$lib/stores/notifications', () => ({ showError: vi.fn() }));
 
 import Certificates from './Certificates.svelte';
 import { overview } from '$lib/api/certificates';
-import { showError } from '$lib/stores/notifications';
 import { language } from '$lib/i18n';
 import type { AgentCertificate, InfraCertificate } from '$lib/api/types';
 
@@ -54,7 +52,6 @@ function cells(el: HTMLElement): string[][] {
 beforeEach(() => {
   language.set('de');
   vi.mocked(overview).mockReset();
-  vi.mocked(showError).mockReset();
 });
 
 afterEach(() => cleanup());
@@ -122,13 +119,17 @@ describe('Certificates page', () => {
     expect(container.querySelector('tbody b, tbody img')).toBeNull();
   });
 
-  it('reports a failed load and shows no table', async () => {
-    const err = new Error('boom');
-    vi.mocked(overview).mockRejectedValue(err);
-    const { container } = render(Certificates);
-    await waitFor(() => expect(showError).toHaveBeenCalledWith(err));
+  it('reports a failed load with a retry and shows no table (R-2088)', async () => {
+    vi.mocked(overview).mockRejectedValue(new Error('boom'));
+    const { container, findByRole, getByRole } = render(Certificates);
+    expect((await findByRole('alert')).textContent).toContain('boom');
 
     expect(container.textContent).not.toContain('Lädt');
     expect(container.querySelector('table')).toBeNull();
+
+    vi.mocked(overview).mockResolvedValue({ infrastructure: [], agents: [] });
+    await fireEvent.click(getByRole('button', { name: 'Erneut versuchen' }));
+    await waitFor(() => expect(container.querySelector('[role="alert"]')).toBeNull());
+    expect(container.querySelector('[data-section="infrastructure"]')).not.toBeNull();
   });
 });

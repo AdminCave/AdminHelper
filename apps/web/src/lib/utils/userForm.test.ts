@@ -38,19 +38,36 @@ describe('userCreatePayload', () => {
   });
 });
 
-describe('userUpdatePayload', () => {
-  it('without a password: no password key', () => {
-    expect(userUpdatePayload(form({ serverIds: ['s2'] }))).toStrictEqual({
-      is_admin: false,
+describe('userUpdatePayload (R-2086)', () => {
+  it('a password change alone sends no rights', () => {
+    expect(userUpdatePayload(form({ password: 'new-pw', serverIds: ['s1'] }), OTHER)).toStrictEqual(
+      { password: 'new-pw' },
+    );
+  });
+
+  it('nothing changed: nothing is sent', () => {
+    expect(userUpdatePayload(form({ isAdmin: true }), SELF)).toStrictEqual({});
+  });
+
+  it('a changed admin flag goes along, the unchanged servers do not', () => {
+    expect(userUpdatePayload(form({ isAdmin: true, serverIds: ['s1'] }), OTHER)).toStrictEqual({
+      is_admin: true,
+    });
+  });
+
+  it('changed servers go along, compared without order', () => {
+    const two: User = { ...OTHER, server_ids: ['s1', 's2'] };
+    expect(userUpdatePayload(form({ serverIds: ['s2', 's1'] }), two)).toStrictEqual({});
+    expect(userUpdatePayload(form({ serverIds: ['s2'] }), two)).toStrictEqual({
       server_ids: ['s2'],
     });
   });
 
-  it('with a password: the password goes along', () => {
-    expect(userUpdatePayload(form({ isAdmin: true, password: 'new-pw' }))).toStrictEqual({
-      is_admin: true,
-      server_ids: [],
-      password: 'new-pw',
+  it('a user without server_ids in the list counts as none', () => {
+    const bare: User = { id: 3, username: 'bob', is_admin: false };
+    expect(userUpdatePayload(form({}), bare)).toStrictEqual({});
+    expect(userUpdatePayload(form({ serverIds: ['s1'] }), bare)).toStrictEqual({
+      server_ids: ['s1'],
     });
   });
 });

@@ -20,6 +20,9 @@ export const translations: Translations = {
     'login.submit': 'Anmelden',
     'login.failed': 'Anmeldung fehlgeschlagen',
     'toast.session.idle': 'Nach {minutes} Minuten ohne Bedienung abgemeldet.',
+    'toast.kind.success': 'Erfolg',
+    'toast.kind.error': 'Fehler',
+    'toast.kind.info': 'Hinweis',
     'toast.logout.unconfirmed':
       'Der Server hat die Abmeldung nicht bestätigt. Sie wird beim nächsten Laden der Seite nachgeholt.',
 
@@ -46,12 +49,16 @@ export const translations: Translations = {
     'action.delete': 'Löschen',
     'action.edit': 'Bearbeiten',
     'action.close': 'Schließen',
+    'modal.guard.form': 'Dialog schließen? Die Eingaben gehen verloren.',
+    'modal.guard.confirm': 'Trotzdem schließen',
+    'modal.guard.secret': 'Dialog schließen? Der Schlüssel wird danach nicht mehr angezeigt.',
     'ui.search': 'Suchen',
     'ui.clear': 'Leeren',
     'ui.select': 'Auswählen …',
     'action.copy': 'Kopieren',
     'action.create': 'Erstellen',
     'action.refresh': 'Aktualisieren',
+    'action.retry': 'Erneut versuchen',
     'action.run': 'Ausführen',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -406,6 +413,7 @@ export const translations: Translations = {
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Wird geladen...',
+    'state.loadFailed': 'Laden fehlgeschlagen: {error}',
   },
 
   en: {
@@ -418,6 +426,9 @@ export const translations: Translations = {
     'login.submit': 'Sign in',
     'login.failed': 'Login failed',
     'toast.session.idle': 'Signed out after {minutes} minutes without activity.',
+    'toast.kind.success': 'Success',
+    'toast.kind.error': 'Error',
+    'toast.kind.info': 'Notice',
     'toast.logout.unconfirmed':
       'The server did not confirm the sign-out. It is retried the next time the page loads.',
 
@@ -444,12 +455,16 @@ export const translations: Translations = {
     'action.delete': 'Delete',
     'action.edit': 'Edit',
     'action.close': 'Close',
+    'modal.guard.form': 'Close the dialog? Your input will be lost.',
+    'modal.guard.confirm': 'Close anyway',
+    'modal.guard.secret': 'Close the dialog? The key will not be shown again.',
     'ui.search': 'Search',
     'ui.clear': 'Clear',
     'ui.select': 'Choose …',
     'action.copy': 'Copy',
     'action.create': 'Create',
     'action.refresh': 'Refresh',
+    'action.retry': 'Try again',
     'action.run': 'Run',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -800,5 +815,6 @@ export const translations: Translations = {
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Loading...',
+    'state.loadFailed': 'Loading failed: {error}',
   },
 };

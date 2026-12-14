@@ -9,8 +9,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Button from '$lib/components/ui/Button.svelte';
   import Dot from '$lib/components/ui/Dot.svelte';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import { t } from '$lib/i18n';
-  import { showError } from '$lib/stores/notifications';
   import * as api from '$lib/api/frp';
   import type { FrpStatus } from '$lib/api/types';
 
@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let status = $state<FrpStatus | null>(null);
   let loading = $state(false);
+  let loadError = $state<unknown>(null);
 
   // Sequence guard: repeatedly opening/refreshing can leave several status
   // requests in flight; a stale response must not overwrite a newer one.
@@ -33,6 +34,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       void refresh();
     } else {
       status = null;
+      loadError = null;
     }
   });
 
@@ -43,9 +45,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const result = await api.status();
       if (gen !== refreshGen) return;
       status = result;
+      loadError = null;
     } catch (err) {
       if (gen !== refreshGen) return;
-      showError(err);
+      // A failed refresh must not leave the last good table up as if it were current.
+      status = null;
+      loadError = err;
     } finally {
       if (gen === refreshGen) loading = false;
     }
@@ -62,7 +67,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <Modal {open} title={$t('frp.status.title')} width="820px" {onClose}>
   {#if loading || !status}
-    <p class="muted">{$t('state.loading')}</p>
+    <LoadState {loading} error={loadError} onRetry={refresh} />
   {:else if status.error}
     <p class="failed" role="alert">
       {$t('frp.status.unreachable', { error: status.error })}
@@ -106,9 +111,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </Modal>
 
 <style>
-  .muted {
-    color: var(--text-muted);
-  }
   .failed {
     color: var(--danger);
   }
