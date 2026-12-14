@@ -95,6 +95,27 @@ fn remove_key_log_file_env() {
     std::env::remove_var("SSLKEYLOGFILE");
 }
 
+/// The dev server of `tauri dev`, the `devUrl` of `tauri.conf.json`.
+const DEV_URL: &str = "http://localhost:1420";
+
+/// Whether `url` is the app itself: `tauri://localhost` (Linux, macOS) or `tauri.localhost` over
+/// http(s) (Windows), and in a dev build also the dev server. Anything else would load a foreign
+/// page into a window that holds the app's IPC.
+pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
+    let host = url.host_str();
+    match url.scheme() {
+        // A port leaves the app's own scheme handler for whatever listens there.
+        "tauri" => host == Some("localhost") && url.port().is_none(),
+        "http" | "https" if host == Some("tauri.localhost") => url.port().is_none(),
+        _ => dev && url.origin() == tauri::Url::parse(DEV_URL).unwrap().origin(),
+    }
+}
+
+/// The navigation guard of every window.
+pub(crate) fn stay_on_app(url: &tauri::Url) -> bool {
+    app_origin(url, cfg!(dev))
+}
+
 fn main() {
     remove_key_log_file_env();
 
@@ -259,6 +280,7 @@ fn main() {
             // The window last, so its title is right from the first frame and a process that
             // does not start never shows one.
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .on_navigation(stay_on_app)
                 .title(title)
                 .inner_size(width, height)
                 .resizable(true);
@@ -367,7 +389,81 @@ fn main() {
 mod tests {
     use std::process::Command;
 
+    use super::{app_origin, DEV_URL};
+
     const CHILD: &str = "AH_TEST_KEY_LOG_CHILD";
+
+    #[test]
+    fn the_webview_config_closes_objects_bases_forms_frames_and_shell_open() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let directives: Vec<&str> = csp.split(';').map(str::trim).collect();
+        for directive in [
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(
+                directives.contains(&directive),
+                "{directive} missing: {csp}"
+            );
+        }
+        // Left out, the shell plugin enables `open` with its default pattern.
+        assert_eq!(config["plugins"]["shell"]["open"], serde_json::json!(false));
+        assert_eq!(config["build"]["devUrl"], serde_json::json!(DEV_URL));
+    }
+
+    #[test]
+    fn every_window_gets_the_navigation_guard() {
+        for (file, text) in [
+            ("main.rs", include_str!("main.rs")),
+            ("commands.rs", include_str!("commands.rs")),
+            (
+                "rdp_embedded/window.rs",
+                include_str!("rdp_embedded/window.rs"),
+            ),
+        ] {
+            let code = text.replace("\r\n", "\n");
+            let code = code.split("#[cfg(test)]\nmod tests").next().unwrap();
+            let builders = code.matches("WebviewWindowBuilder::new(").count();
+            let guards = code.matches("on_navigation(").count();
+            assert!(builders > 0, "{file}: no window builder");
+            assert_eq!(
+                builders, guards,
+                "{file}: a window without the navigation guard"
+            );
+        }
+    }
+
+    #[test]
+    fn the_navigation_guard_keeps_a_window_on_the_app() {
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        for app in [
+            "tauri://localhost/",
+            "tauri://localhost/index.html#/detached/3",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/",
+        ] {
+            assert!(app_origin(&url(app), false), "{app}");
+        }
+        for foreign in [
+            "https://example.com/",
+            "http://localhost:1420/",
+            "http://tauri.localhost.example.com/",
+            "tauri://example.com/",
+            "tauri://localhost:1234/",
+            "http://tauri.localhost:8080/",
+            "https://tauri.localhost:8443/",
+            "file:///etc/passwd",
+            "about:blank",
+        ] {
+            assert!(!app_origin(&url(foreign), false), "{foreign}");
+        }
+        assert!(app_origin(&url("http://localhost:1420/index.html"), true));
+        assert!(!app_origin(&url("http://localhost:1421/"), true));
+    }
 
     #[test]
     fn release_build_has_no_console() {

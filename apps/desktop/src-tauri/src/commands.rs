@@ -1099,6 +1099,7 @@ pub async fn terminal_detach(
     }
     let url = tauri::WebviewUrl::App(format!("index.html#/detached/{id}").into());
     tauri::WebviewWindowBuilder::new(app, label, url)
+        .on_navigation(crate::stay_on_app)
         .title(title)
         .inner_size(900.0, 560.0)
         .resizable(true)

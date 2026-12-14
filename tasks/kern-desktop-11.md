@@ -138,8 +138,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T10
 Abhängt von: T7
 
-### T9 — WebView härten: CSP, kein `shell.open`, Navigations-Guard (R-2171)  [ ]
+### T9 — WebView härten: CSP, kein `shell.open`, Navigations-Guard (R-2171)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/rdp_embedded/window.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @be57c4b36 2026-12-14T16:36:38+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T9.verdict.json)
 Änderung:
 - Die CSP bekommt `object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
 - `plugins.shell.open` fällt weg (vorher die Tauri-Doku zur Plugin-Konfiguration lesen).
@@ -177,3 +179,6 @@ Task-Review: am Ende
   auch eins. Die Migration legt daher vor dem Aufräumen `migrate.started` im App-Datenordner an und entfernt es nach der
   Registry. Fehlt die Markierung und trägt ein Template-Verzeichnis ein `workspace.json`, hält sie an. T5 zieht dazu
   die Kommentar-Nits aus T4 in `storage.rs` nach.
+- T9 setzt `plugins.shell.open` auf `false`, statt den Eintrag zu streichen: Fehlt er, schaltet tauri-plugin-shell
+  `open` mit seinem Standardmuster ein (`ShellAllowlistOpen::Unset`). Der Guard lässt in einem Dev-Build zusätzlich die
+  `devUrl` zu; ein Test hält Konstante und `tauri.conf.json` gleich.
