@@ -240,12 +240,12 @@ fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), Ap
 /// shows the load error) is renamed, as it is, to `connections.local.json.unreadable-<now>` before
 /// a save replaces it. The sync cache is refetched, so it is simply overwritten.
 fn set_aside_if_unreadable(dir: &Path, path: &Path) -> Result<(), AppError> {
-    let data = match fs::read_to_string(path) {
+    let data = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e.into()),
     };
-    if serde_json::from_str::<Vec<Connection>>(&data).is_ok() {
+    if serde_json::from_slice::<Vec<Connection>>(&data).is_ok() {
         return Ok(());
     }
     let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
@@ -288,10 +288,10 @@ pub fn load_settings(app: &tauri::AppHandle) -> Result<Settings, AppError> {
     load_settings_in(&app_data_dir(app)?, None)
 }
 
-/// [`load_settings`] for the webview: what it returns is the base against which
-/// [`save_settings`] tells what the webview changed.
-pub fn load_settings_for_webview(app: &tauri::AppHandle) -> Result<Settings, AppError> {
-    load_settings_in(&app_data_dir(app)?, Some(&SEEN_PREFS))
+/// [`load_settings`] for the webview of the window `label`: what the main window gets is the
+/// base against which [`save_settings`] tells what the webview changed.
+pub fn load_settings_for_window(app: &tauri::AppHandle, label: &str) -> Result<Settings, AppError> {
+    load_settings_in(&app_data_dir(app)?, base_for(label, &SEEN_PREFS))
 }
 
 /// `webview`: the base this read sets, if it is for the webview.
@@ -397,8 +397,10 @@ pub(crate) fn keep_enrolled_url(base: &Path, url: &str) -> Result<(), AppError> 
 fn settings_of(prefs: Prefs, meta: Option<&Meta>) -> Settings {
     let defaults = Settings::default();
     let url_of = |kind: SyncMode| {
+        // As the workspace list shows it: user, password, query values and fragment masked.
         meta.filter(|meta| meta.kind == kind)
-            .and_then(|meta| meta.url.clone())
+            .and_then(|meta| meta.url.as_deref())
+            .and_then(workspace::shown_url)
     };
     // Each field by name: a field added to either half does not compile until it is placed.
     let Prefs {
@@ -495,7 +497,12 @@ fn meta_with(
             }
             Some(first.to_string())
         }
-        (Some(kept), Some(url)) if same(kept, url) => Some(kept.clone()),
+        // The webview got the URL masked (`settings_of`) and sends it back so when left alone.
+        (Some(kept), Some(url))
+            if same(kept, url) || workspace::shown_url(kept).as_deref() == Some(url) =>
+        {
+            Some(kept.clone())
+        }
         (Some(_), Some(_)) => return Err(AppError::Validation(URL_KEPT.to_string())),
     };
     Ok(Meta {
@@ -511,7 +518,7 @@ fn meta_with(
     })
 }
 
-/// The prefs this process last handed the webview ([`load_settings_for_webview`]) or took from
+/// The prefs this process last handed the webview ([`load_settings_for_window`]) or took from
 /// it: the base against which [`save_settings`] tells which fields the webview changed. Another
 /// process of the device may have saved the others since; they stay as it left them. Without a
 /// base a save takes every pref.
@@ -527,6 +534,14 @@ impl SeenPrefs {
         // writes a field or two the webview did not change, as every save did before R-0431.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The base a read of the settings for the window `label` sets: only the main window saves
+/// them (no other capability grants `save_settings`), and the base is one for the process, so
+/// a detached window that read the prefs later would make the main window take a change of
+/// another process for its own and undo it.
+fn base_for<'a>(label: &str, seen: &'a SeenPrefs) -> Option<&'a SeenPrefs> {
+    (label == crate::pty::MAIN).then_some(seen)
 }
 
 /// The [`SeenPrefs`] of this process.
@@ -1017,7 +1032,7 @@ mod settings_tests {
     use serde_json::{json, Value};
 
     use super::{
-        keep_enrolled_url, load_connections_in, load_settings_in, save_connections_in,
+        base_for, keep_enrolled_url, load_connections_in, load_settings_in, save_connections_in,
         save_settings_in, write_json_atomic, write_json_pretty, Prefs, PrefsLock, SeenPrefs,
         IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
     };
@@ -1427,6 +1442,45 @@ mod settings_tests {
             !base.join(PREFS_FILE).exists(),
             "the language was not saved either"
         );
+    }
+
+    #[test]
+    fn only_the_main_window_sets_the_base_of_the_prefs() {
+        let scratch = Scratch::new("settings-window-base");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let _a = enter("a");
+        let process = SeenPrefs::new();
+
+        for label in ["terminal-3", "rdp-7", "launcher"] {
+            load_settings_in(base, base_for(label, &process)).unwrap();
+            assert!(process.lock().is_none(), "{label} set the base");
+        }
+        load_settings_in(base, base_for(crate::pty::MAIN, &process)).unwrap();
+        assert!(process.lock().is_some());
+    }
+
+    #[test]
+    fn the_webview_gets_the_url_masked_and_may_send_it_back() {
+        let scratch = Scratch::new("settings-masked-url");
+        let base = &scratch.0;
+        let kept = "https://ops:geheim@sync.example.com/c.json?token=t0ken";
+        make(base, "s", &meta(SyncMode::Sync, Some(kept)));
+        let _s = enter("s");
+        let process = SeenPrefs::new();
+
+        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let shown = settings.sync_url.clone().unwrap();
+        assert!(
+            !shown.contains("geheim") && !shown.contains("t0ken"),
+            "{shown}"
+        );
+        assert_eq!(Some(shown), workspace::shown_url(kept));
+
+        settings.interval_minutes = 7;
+        save_settings_in(base, &process, &settings).unwrap();
+        assert_eq!(meta_in(base, "s").url.as_deref(), Some(kept));
+        assert_eq!(meta_in(base, "s").interval_minutes, 7);
     }
 
     #[test]

@@ -39,8 +39,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T10
 Abhängt von: T1
 
-### T3 — Einstellungen je Fenster: Basis nur für `main`, URLs maskiert (R-2043, R-2169)  [ ]
+### T3 — Einstellungen je Fenster: Basis nur für `main`, URLs maskiert (R-2043, R-2169)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/workspace.rs, changelog.d/kern-desktop-11.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @fef550ae6 2026-12-14T15:36:05+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T3.verdict.json)
 Änderung:
 - `load_settings` (`commands.rs:381`) nimmt das Fenster. Nur `main` liest über `load_settings_for_webview` und setzt
   damit die Basis; jedes andere Fenster liest über `load_settings`.

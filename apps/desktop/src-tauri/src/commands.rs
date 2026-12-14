@@ -376,10 +376,14 @@ pub fn load_connections(app: tauri::AppHandle) -> Result<Vec<Connection>, AppErr
     storage::load_connections(&app)
 }
 
-/// What the webview reads is the base against which `save_settings` tells what it changed.
+/// What the main window reads is the base against which `save_settings` tells what it changed.
 #[tauri::command]
-pub async fn load_settings(app: tauri::AppHandle) -> Result<Settings, AppError> {
-    blocking(move || storage::load_settings_for_webview(&app)).await
+pub async fn load_settings(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+) -> Result<Settings, AppError> {
+    let label = window.label().to_string();
+    blocking(move || storage::load_settings_for_window(&app, &label)).await
 }
 
 #[tauri::command]
