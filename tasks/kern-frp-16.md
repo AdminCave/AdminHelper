@@ -1,5 +1,5 @@
 # FRP-Server: Eingaben, Bulk-ZIP, Policy-Kosten, Abgleich, Aktivierung, frps-Image — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-16 · Review: pro Task
+Status: bereit · Branch: feature/kern-frp-16 · Review: pro Task
 Spec: docs/features/kern-frp-16.md (Roadmap R-1954, R-1997, R-1998, R-2002, R-2126, R-2127, R-2128, R-2129, R-2130, R-2131, R-2132, R-2133, R-2134)
 Heavy: linux-full — Server-API (FRP, Provisioning) und das frps-Image aus docker-compose; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -110,11 +110,13 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor
 Doku: → T12
 Abhängt von: T3
 
-### T12 — Doku: Hostname-Pflicht, Bulk-ZIP, frps.toml-Abgleich, Healthcheck  [ ]
-Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-16.md
+### T12 — Doku: Hostname-Pflicht, Bulk-ZIP, frps.toml-Abgleich, Healthcheck  [x]
+Komponente: scripts · Dateien: docs/admin/frp-tunnel.html, docs/en/admin/frp-tunnel.html, docs/developer/server.html, docs/en/developer/server.html, changelog.d/kern-frp-16.md, docs/admin/betrieb.html, docker-compose.yml, docs/en/admin/operations.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @96583e869 2026-12-14T09:26:35+01:00
+Review: approve (.ah-out/review/kern-frp-16/T12.verdict.json)
 Änderung: Die Admin-Doku nennt die Hostname-Pflicht für HTTPS-Tunnel und die `visitors/<name>.toml` im Bulk-ZIP. Die Entwickler-Doku beschreibt den `frps.toml`-Abgleich im Minutenlauf (ein Worker) und den Healthcheck mit Heartbeat-Alter. Das Changelog-Fragment ist umlautfrei und trägt die Einträge unter `### Fixed`/`### Changed`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
-Doku: docs/admin/frp-tunnel.html DE+EN · docs/developer/server.html DE+EN · changelog.d/kern-frp-16.md
+Doku: docs/admin/frp-tunnel.html DE+EN · docs/admin/betrieb.html + docs/en/admin/operations.html · docs/developer/server.html DE+EN · docker-compose.yml (Kommentar) · changelog.d/kern-frp-16.md
 Task-Review: am Ende
 Abhängt von: T11
 
@@ -129,3 +131,4 @@ Abhängt von: T11
 - T9: `fetch_or_skip_monitor_key` nimmt nur einen String unter `apiKey` aus einem JSON-Objekt; HTML, eine Liste oder ein Nicht-String geben `None` mit Warnung (vorher 500 bzw. eine Antwort, die die Response-Validierung verwirft). Der Rollback-Test zählt Commits statt Zeilen, weil die Route im Test die geteilte `db_session` nutzt und ein Rollback dort die Testdaten des Savepoints mitnähme.
 - T10: `build_progress` schließt die Request-Session nach seinen Lesezugriffen selbst und fragt erst dann den Monitoring-Dienst; `require_scope_brief` allein reichte nicht, weil `get_current_admin` über `get_db` liest und die Session damit ihre Verbindung hielte. `provisioning/router.py` bleibt daher unverändert, dafür übersetzt die Task die neue Logzeile aus T9 in `provisioning/helpers.py` ins Englische (Reviewer-Nit T9). Eine Dashboard-Antwort, die keine Proxy-Liste ist, gilt beim ersten Typ als Fehler, bei den übrigen wird der Typ ausgelassen, wie bei einem Transportfehler.
 - T11: Das Dockerfile installiert `su-exec`, `openssl` und `curl` ausdrücklich; `awk` und die übrigen Werkzeuge bleiben bei busybox, denn ein `gawk` würde das awk der Tests ersetzen, ohne etwas zu beheben. Den Bestand prüft ein Image-Test gegen die Liste aller Programme, die der Supervisor aufruft. Läuft das Zertifikat der laufenden Kopie ab, meldet `report` `degraded`/`cert_expired`, und frps läuft weiter: Ein Stopp brächte nichts zurück, und ein erneuertes Zertifikat in der Eingabe ersetzt die Kopie beim nächsten Poll. Der Test-Helfer `_status_doc` schreibt jetzt einen frischen Heartbeat, weil sein fester Zeitstempel nach der neuen Regel veraltet wäre.
+- T12: Der Healthcheck mit Heartbeat-Alter und `cert_expired` steht in der Betriebsdoku (`betrieb.html#frps-supervisor`, EN `operations.html`), wo der Healthcheck schon beschrieben war, nicht in der Entwickler-Doku; die Entwickler-Doku beschreibt den `frps.toml`-Abgleich und die Visitor-Dateien des Bulk-ZIP. Der Kommentar am frps-Healthcheck in `docker-compose.yml` nennt jetzt das Heartbeat-Alter (Reviewer-Nit T11); deshalb braucht T12 ein Task-Urteil. Die Dashboard-Regeln aus T3 stehen unter „Dashboard-Port“ in `frp-tunnel.html`.
