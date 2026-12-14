@@ -35,6 +35,9 @@ const RING: usize = 1024 * 1024;
 /// the app, the session itself once nobody listens or once it is closed with the query open.
 const CURSOR_QUERY: &[u8] = b"\x1b[6n";
 const CURSOR_ANSWER: &[u8] = b"\x1b[1;1R";
+/// How long a closed program has to end after its hangup before it is killed (Unix).
+#[cfg(unix)]
+const KILL_GRACE: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// Whether `data` is a cursor position report (`ESC [ row ; col R`), as xterm.js answers.
 fn is_cursor_answer(data: &[u8]) -> bool {
@@ -140,6 +143,9 @@ struct Session {
     /// takes the killer, and a `close()` in that gap can still signal it. Closing the gap needs
     /// the kill and the wait under one lock, which a blocking `wait()` rules out.
     killer: Mutex<Option<Box<dyn ChildKiller + Send + Sync>>>,
+    /// The program's process id, for the SIGKILL after [`KILL_GRACE`] (Unix).
+    #[cfg(unix)]
+    pid: Option<u32>,
 }
 
 impl Session {
@@ -160,6 +166,23 @@ impl Session {
         }
         self.kill();
     }
+}
+
+/// SIGKILL for a program that is still there [`KILL_GRACE`] after its hangup: one that ignores
+/// SIGHUP would otherwise keep its session and both threads. The killer goes when the program is
+/// reaped, so a reaped id is not signalled (with the window described at `killer`).
+#[cfg(unix)]
+fn kill_after_grace(session: Arc<Session>) {
+    let Some(pid) = session.pid else {
+        return;
+    };
+    std::thread::spawn(move || {
+        std::thread::sleep(KILL_GRACE);
+        let killer = lock(&session.killer);
+        if killer.is_some() {
+            crate::process::kill_hard(pid);
+        }
+    });
 }
 
 type Sessions = Arc<Mutex<HashMap<u64, Arc<Session>>>>;
@@ -249,6 +272,8 @@ impl PtyRegistry {
             writer: Mutex::new(writer),
             master: Mutex::new(Some(pair.master)),
             killer: Mutex::new(Some(child.clone_killer())),
+            #[cfg(unix)]
+            pid: child.process_id(),
         });
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         lock(&self.sessions).insert(id, session.clone());
@@ -415,13 +440,15 @@ impl PtyRegistry {
         Ok(())
     }
 
-    /// Ends the program of session `id` (SIGHUP on Unix, as when a terminal closes); its end
-    /// follows through the sink. A session whose end nobody heard leaves the registry.
+    /// Ends the program of session `id` (SIGHUP on Unix, as when a terminal closes, and SIGKILL
+    /// once [`KILL_GRACE`] has passed without its end); its end follows through the sink. A session whose end nobody heard leaves the registry.
     pub fn close(&self, id: u64) {
         let Some(session) = self.session(id) else {
             return;
         };
         session.close();
+        #[cfg(unix)]
+        kill_after_grace(session.clone());
         if lock(&session.stream).ended.is_some() {
             lock(&self.sessions).remove(&id);
         }
@@ -1140,6 +1167,19 @@ mod tests {
             !dir.exists(),
             "the run directory is left after the app exit"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_a_program_that_ignores_the_hangup_ends_it_after_the_grace() {
+        let registry = PtyRegistry::default();
+        let (id, rx) = open(&registry, shell("trap '' HUP; echo ready; exec sleep 60"));
+        until_text(&registry, id, &rx, "ready");
+        let closed = Instant::now();
+        registry.close(id);
+        until_exit(&registry, id, &rx, Vec::new());
+        assert!(closed.elapsed() >= KILL_GRACE, "ended before the grace");
+        until_gone(&registry);
     }
 
     #[cfg(unix)]

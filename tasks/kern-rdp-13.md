@@ -9,8 +9,10 @@ Heavy: linux-full — Terminal- und RDP-Pfad des Desktops laufen in den GUI-Jour
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2180: Sitzungsende eskaliert nach einer Schonfrist zu SIGKILL  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs
+### T1 — R-2180: Sitzungsende eskaliert nach einer Schonfrist zu SIGKILL  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs, apps/desktop/src-tauri/src/process.rs, apps/desktop/src-tauri/src/main.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @aba816808 2026-12-14T21:45:37+01:00
+Review: approve (.ah-out/review/kern-rdp-13/T1.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 DSR-08 · Dedup-Key: ref:desktop:pty.rs:audit-2026-12-09-dsr-08
 Änderung: `close` sendet SIGHUP; ist das Programm nach der Schonfrist nicht beendet und nicht abgeholt, folgt SIGKILL (Unix). Test: ein Programm mit `trap '' HUP` endet nach der Schonfrist, ein normales wie bisher.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
