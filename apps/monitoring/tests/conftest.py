@@ -184,6 +184,10 @@ def _fresh_process_state(monkeypatch):
     from app import check_engine
 
     monkeypatch.setattr(check_engine, "_queued_dispatches", set())
+    # The checks whose catch-up the hub refused (R-2011).
+    from app import bell_catch_up
+
+    monkeypatch.setattr(bell_catch_up, "_refused", set())
 
 
 @pytest.fixture()

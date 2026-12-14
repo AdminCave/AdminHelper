@@ -10,7 +10,8 @@ does not accept hands back only the bell's slot, and the next evaluation of the
 check finds nothing new to report. catch_up_bell, the job system:bell-catch-up,
 sends what the bell lags behind: for a running check the status last reported,
 for one switched off or skipped the all-clear of the problem the bell still shows. At most
-CATCH_UP_MAX checks per run, oldest first; the outbox (R-1561) replaces it later.
+CATCH_UP_MAX checks per run, oldest first, those the hub refused last; the outbox
+(R-1561) replaces it later.
 """
 
 from __future__ import annotations
@@ -33,6 +34,11 @@ logger = logging.getLogger(__name__)
 # Checks one run sends at most: a hub that is down costs at most this many POSTs
 # (5 s timeout each) per run.
 CATCH_UP_MAX = 20
+
+# The checks whose catch-up the hub refused: the next run takes them last, so a
+# check the hub keeps refusing cannot take every run's budget from the others
+# (R-2011). Only checks still lagging stay in it.
+_refused: set[str] = set()
 CATCH_UP_SECONDS = 60
 
 _PROBLEMS = ("warning", "critical")
@@ -121,9 +127,10 @@ def _candidates(db: Session) -> list[str]:
     return [row.check_id for row in rows]
 
 
-def _catch_up_one(db: Session, check_id: str) -> bool:
-    """Send what the bell lags behind of one check; False when nothing was sent
-    (another session holds the row, nothing lags, the check is muted)."""
+def _catch_up_one(db: Session, check_id: str) -> bool | None:
+    """Send what the bell lags behind of one check: whether the hub took it, None
+    when nothing was sent (another session holds the row, nothing lags, the check
+    is muted)."""
     state = (
         db.query(MonitorState)
         .filter(MonitorState.check_id == check_id)
@@ -133,13 +140,13 @@ def _catch_up_one(db: Session, check_id: str) -> bool:
     check = db.get(MonitorCheck, check_id)
     if state is None or check is None:
         db.rollback()
-        return False
+        return None
     running = check_runs(db, check)
     target = lag_target(check, state, running)
     now = utcnow_naive()
     if target is None or alerter.muted_reason(db, check, now) is not None:
         db.rollback()
-        return False
+        return None
 
     old = alerter.alert_status(alerter.reported_status(state.hub_status))
     severity = alerter.bell_severity(state.hub_status, old, target, check.severity)
@@ -158,7 +165,7 @@ def _catch_up_one(db: Session, check_id: str) -> bool:
         return True
     alerter.release_hub_slot(db, check_id, reserved, before)
     db.commit()
-    return True
+    return False
 
 
 def catch_up_bell() -> None:
@@ -166,17 +173,28 @@ def catch_up_bell() -> None:
     bell, oldest first. Each check is claimed under its own row lock (FOR UPDATE
     SKIP LOCKED), so a dispatch that holds the row is left alone. A failed POST
     hands the slot back and counts against the cap: the check waits for the next
-    run. Errors are logged and rolled back."""
+    run, behind the others. Without a hub nothing could be sent, so the job does
+    nothing. Errors are logged and rolled back."""
+    if not alerter.SERVER_HUB_URL or not alerter.INTERNAL_API_KEY:
+        return
     db = database.SessionLocal()
     try:
         ids = _candidates(db)
         db.rollback()
+        _refused.intersection_update(ids)
+        ids.sort(key=lambda check_id: check_id in _refused)
         sent = 0
         for check_id in ids:
             if sent >= CATCH_UP_MAX:
                 break
-            if _catch_up_one(db, check_id):
-                sent += 1
+            taken = _catch_up_one(db, check_id)
+            if taken is None:
+                continue
+            sent += 1
+            if taken:
+                _refused.discard(check_id)
+            else:
+                _refused.add(check_id)
     except Exception:
         logger.exception("Bell catch-up failed")
         db.rollback()
