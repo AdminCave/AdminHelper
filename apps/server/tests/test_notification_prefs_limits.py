@@ -160,3 +160,15 @@ def test_an_unknown_threshold_still_delivers(db_session):
     db_session.commit()
     got = resolve_recipients(db_session, _event(severity="info", source_id=None))
     assert [u.username for u, _ in got] == ["alice"]
+
+
+def test_the_body_of_an_event_is_bounded():
+    import pytest
+    from pydantic import ValidationError
+
+    from app.modules.notifications.schemas import EVENT_BODY_MAX, IncomingEvent
+
+    event = {"event_type": "x.y", "severity": "warning", "category": "monitoring", "title": "t"}
+    assert IncomingEvent(**event, body="b" * EVENT_BODY_MAX).body == "b" * EVENT_BODY_MAX
+    with pytest.raises(ValidationError, match="body"):
+        IncomingEvent(**event, body="b" * (EVENT_BODY_MAX + 1))

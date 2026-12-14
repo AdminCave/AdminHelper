@@ -84,6 +84,8 @@ class IncidentRule(RequestModel):
 
 
 IncidentKey = Annotated[str, Field(min_length=1, max_length=200)]
+# The body is stored and mailed as it comes; a monitoring alert fits in a fraction of this.
+EVENT_BODY_MAX = 8192
 
 
 class IncomingEvent(RequestModel):
@@ -94,7 +96,7 @@ class IncomingEvent(RequestModel):
     severity: Severity
     category: str = Field(min_length=1, max_length=64)
     title: str = Field(min_length=1, max_length=512)
-    body: str | None = None
+    body: str | None = Field(default=None, max_length=EVENT_BODY_MAX)
     source_type: str | None = Field(default=None, max_length=64)
     source_id: str | None = Field(default=None, max_length=256)
     # A bundled monitoring alert (several agents at once) names its servers

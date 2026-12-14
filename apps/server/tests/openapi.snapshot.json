@@ -2754,6 +2754,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2786,6 +2787,7 @@
             "type": "string"
           },
           "name": {
+            "maxLength": 200,
             "title": "Name",
             "type": "string"
           },
@@ -2801,6 +2803,7 @@
             "title": "Schedule Interval"
           },
           "script": {
+            "maxLength": 262144,
             "title": "Script",
             "type": "string"
           }
@@ -3168,6 +3171,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -3204,6 +3208,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -3226,6 +3231,7 @@
           "script": {
             "anyOf": [
               {
+                "maxLength": 262144,
                 "type": "string"
               },
               {
@@ -3655,6 +3661,7 @@
           "body": {
             "anyOf": [
               {
+                "maxLength": 8192,
                 "type": "string"
               },
               {
