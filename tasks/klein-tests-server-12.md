@@ -10,8 +10,10 @@ Heavy: none — nur pytest-Testcode unter apps/server/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2283 — Keine Assertion auf gemessene Wanduhr-Zeit  [ ]
+### T1 — R-2283 — Keine Assertion auf gemessene Wanduhr-Zeit  [x]
 Komponente: server · Dateien: apps/server/tests/test_identity_source.py, apps/server/tests/test_ssrf.py, apps/server/tests/test_tag_sync_notify.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @4f0ea7cc9 2026-12-14T12:19:17+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-14 · test_identity_source.py:285, test_ssrf.py:56,88,122, test_tag_sync_notify.py:150 · Dedup-Key: ref:server:test_identity_source.py:testaudit-2026-12-09-tsa-14
 Änderung: Die fünf Dauer-Assertions werden strukturell geprüft (Zahl der Lookups bzw. Wartevorgänge, wie `dns.asked` es erlaubt; ein Ereignis statt der Uhr); bleibt eine Zeitgrenze, steht sie großzügig und mit Begründung. Gegenprobe je Eigenschaft: den Produktcode so mutieren, dass die Eigenschaft fällt (z. B. Lookup je Aufruf statt einmal), Test rot, zurück.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source.py tests/test_ssrf.py tests/test_tag_sync_notify.py

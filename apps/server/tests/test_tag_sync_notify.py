@@ -122,32 +122,31 @@ def test_notify_does_not_block_the_request(test_client, db_session, admin_user, 
     # stall server CRUD. The spy blocks until released; the request has to
     # return while it is still blocked.
     import threading
-    import time
 
     import app.modules.servers.router as servers_router
 
     release = threading.Event()
+    spy_returned = threading.Event()
 
     class _Resp:
         status_code = 200
 
     def slow_post(method, path, **kw):
         release.wait(timeout=10)
+        spy_returned.set()
         return _Resp()
 
     monkeypatch.setattr(servers_router, "monitoring_request", slow_post)
     headers = _auth(_login(test_client, "admin", "adminpass"))
-    t0 = time.monotonic()
     r = test_client.post(
         "/api/servers",
         json={"name": "tsn-slow", "hostname": "slow.example", "tags": ["web"]},
         headers=headers,
     )
-    elapsed = time.monotonic() - t0
     assert r.status_code in (200, 201), r.text
     # Synchronous notify would sit in release.wait's 10s timeout — the
     # request must return while the spy is still blocked.
-    assert elapsed < 5, f"request blocked on the notify ({elapsed:.1f}s)"
+    assert not spy_returned.is_set(), "request blocked on the notify"
     release.set()
     _drain_notify()
 

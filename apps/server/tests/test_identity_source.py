@@ -270,19 +270,29 @@ def test_a_failing_lookup_leaves_the_request_unverified(dns, caplog):
     assert [r for r in caplog.records if r.getMessage().startswith("mTLS identity: cannot resolve")]
 
 
-def test_a_slow_lookup_holds_the_request_at_most_a_second(dns):
+def test_a_slow_lookup_holds_the_request_for_one_bounded_wait(dns, monkeypatch):
     # The request reads its identity twice, as the scope guard and the binding to the
-    # user do; it waits for the lookup once, not once per read.
+    # user do; it waits for the lookup once, not once per read, and the wait is bounded
+    # to a second. Counted, not timed: a clock would make the test depend on the load.
+    assert identity._GATEWAY_WAIT <= 1.0
+    waits: list[float | None] = []
+    has_address = identity._GATEWAY.has_address
+
+    def counting(peer, wait=None):
+        waits.append(wait)
+        return has_address(peer, wait=0.05)
+
+    monkeypatch.setattr(identity._GATEWAY, "has_address", counting)
     dns.gate = threading.Event()
     request = _req(GATEWAY, _gateway_headers())
     try:
-        start = time.monotonic()
         for _ in range(2):
             assert get_client_identity(request).verified is False
-        waited = time.monotonic() - start
+        # Back while the lookup still runs: the bound held, the request did not outwait it.
+        assert identity._GATEWAY._urgent.is_alive()
     finally:
         dns.gate.set()
-    assert 0.9 <= waited < 1.5
+    assert waits == [identity._GATEWAY_WAIT]
 
 
 def test_one_request_keeps_its_first_answer(dns):

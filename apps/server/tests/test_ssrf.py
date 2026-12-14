@@ -15,7 +15,6 @@ import ipaddress
 import logging
 import socket
 import threading
-import time
 import types
 
 import pytest
@@ -35,8 +34,12 @@ def _hanging_resolver(release: threading.Event, entered: threading.Semaphore):
             return _PUBLIC_ADDRINFO
         entered.release()
         release.wait(10)  # bounded, so a failing test cannot leave the thread behind forever
+        _stub.left.set()
         return _PUBLIC_ADDRINFO
 
+    # Set once a hung lookup has given up waiting: a guard that returned before that did
+    # not wait for the lookup, which is "promptly" without reading the clock.
+    _stub.left = threading.Event()
     return _stub
 
 
@@ -46,14 +49,15 @@ def test_dns_resolution_times_out_and_fails_closed(monkeypatch):
     # uncapped getaddrinfo parks the worker for ~30 s per request (4.111).
     release = threading.Event()
     entered = threading.Semaphore(0)
-    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", _hanging_resolver(release, entered))
+    resolver = _hanging_resolver(release, entered)
+    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", resolver)
     monkeypatch.setattr(ssrf_mod, "_DNS_TIMEOUT_S", 0.1)
 
     try:
-        start = time.monotonic()
         assert ssrf_mod.is_private_url("http://hang-forever.example") is True
-        # Fail-closed is only half the guarantee; returning promptly is the other.
-        assert time.monotonic() - start < 1.0
+        # Fail-closed is only half the guarantee; returning without waiting for the
+        # lookup is the other.
+        assert not resolver.left.is_set()
     finally:
         # Released here rather than slept out, so no resolver thread outlives the test
         # holding a permit while a later test rebinds the semaphore.
@@ -68,7 +72,8 @@ def test_hung_resolutions_do_not_block_a_healthy_one(monkeypatch):
     # Either way four hung resolutions must cost the fifth nothing.
     release = threading.Event()
     entered = threading.Semaphore(0)
-    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", _hanging_resolver(release, entered))
+    resolver = _hanging_resolver(release, entered)
+    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", resolver)
     monkeypatch.setattr(ssrf_mod, "_DNS_TIMEOUT_S", 5)
 
     hung = [
@@ -83,9 +88,10 @@ def test_hung_resolutions_do_not_block_a_healthy_one(monkeypatch):
         for _ in hung:  # all four are really inside getaddrinfo, not merely started
             assert entered.acquire(timeout=5)
 
-        start = time.monotonic()
+        # "Not private" can only come from a finished lookup of its own; the four hung
+        # ones have not given up yet, so it did not queue behind them.
         assert ssrf_mod.is_private_url("http://healthy.example") is False
-        assert time.monotonic() - start < 0.5
+        assert not resolver.left.is_set()
     finally:
         release.set()
         for thread in hung:
@@ -98,8 +104,11 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
     # without waiting out the deadline it could not start anyway.
     release = threading.Event()
     entered = threading.Semaphore(0)
-    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", _hanging_resolver(release, entered))
-    monkeypatch.setattr(ssrf_mod, "_DNS_TIMEOUT_S", 5)
+    resolver = _hanging_resolver(release, entered)
+    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", resolver)
+    # Longer than the stub's own 10 s bound: whatever waits for a permit or a lookup comes
+    # back only after the hung lookups have left, which `resolver.left` shows.
+    monkeypatch.setattr(ssrf_mod, "_DNS_TIMEOUT_S", 60)
     monkeypatch.setattr(ssrf_mod, "_DNS_MAX_INFLIGHT", 2)
     monkeypatch.setattr(ssrf_mod, "_DNS_INFLIGHT", threading.BoundedSemaphore(2))
     monkeypatch.setattr(ssrf_mod, "_dns_cap_warned_at", None)
@@ -117,10 +126,11 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
             assert entered.acquire(timeout=5)
 
         with caplog.at_level(logging.WARNING, logger=ssrf_mod.__name__):
-            start = time.monotonic()
-            assert ssrf_mod.is_private_url("http://over-cap.example") is True
-            assert time.monotonic() - start < 0.5
-            assert ssrf_mod.is_private_url("http://over-cap-again.example") is True
+            assert ssrf_mod.is_private_url("http://hang-over-cap.example") is True
+            # Rejected without starting a lookup (no third entry), not by waiting out the deadline.
+            assert not entered.acquire(blocking=False)
+            assert not resolver.left.is_set()
+            assert ssrf_mod.is_private_url("http://hang-over-cap-again.example") is True
 
         capped = [r for r in caplog.records if "in flight" in r.getMessage()]
         assert len(capped) == 1, f"one warning per interval, not per rejected call: {capped}"
