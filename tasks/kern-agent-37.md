@@ -50,8 +50,10 @@ Beweis: R-2028 services_linux.go:49-50.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: keine (Feld fehlt bei Fehler; der Monitoring-Dienst liest das als nicht erhoben)
 
-### T6 — needs-restarting höchstens stündlich (R-2030)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/system_linux.go, apps/agent/internal/monitor/system_linux_test.go
+### T6 — needs-restarting höchstens stündlich (R-2030)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/system_linux.go, apps/agent/internal/monitor/system_linux_test.go, apps/agent/internal/monitor/reportstate.go, apps/agent/internal/monitor/cycle.go, apps/agent/internal/monitor/reportstate_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @5f5061fa0 2026-12-14T10:08:04+01:00
+Review: approve (.ah-out/review/kern-agent-37/T6.verdict.json)
 Änderung: Das Ergebnis von `needs-restarting -r` gilt eine Stunde, gemerkt im Report-Zustand.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: → T13
