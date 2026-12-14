@@ -34,9 +34,10 @@ import uuid
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.bell_catch_up import send_all_clears
 from app.models import MonitorSeedState, MonitorTemplate
 from app.schemas import TemplateAlertDef, TemplateCheckDef
-from app.template_sync import record_override_baseline, sync_template
+from app.template_sync import SendClears, record_override_baseline, sync_template
 
 logger = logging.getLogger("monitor.seed")
 
@@ -386,7 +387,9 @@ def _lock_builtin(db: Session, template_id: str) -> MonitorTemplate | None:
     )
 
 
-def _roll_out(db: Session, template: MonitorTemplate, tpl: dict) -> dict:
+def _roll_out(
+    db: Session, template: MonitorTemplate, tpl: dict, send_clears: SendClears = send_all_clears
+) -> dict:
     """Give a built-in the shipped definitions, version and hash and sync it to
     its servers (commits, which releases the row lock); the fields a user changed
     on a check stay (template_sync). Name and description stay as well. Returns
@@ -395,7 +398,7 @@ def _roll_out(db: Session, template: MonitorTemplate, tpl: dict) -> dict:
     template.alert_definitions = json.dumps(tpl["alert_definitions"])
     template.builtin_version = tpl["version"]
     template.builtin_hash = _shipped_hash(tpl)
-    result = sync_template(db, template)
+    result = sync_template(db, template, send_clears)
     logger.info(
         "Standard template '%s' updated to version %d on %d server(s)",
         tpl["slug"],
@@ -444,7 +447,9 @@ def reconcile_builtin_templates(db: Session) -> int:
     return updated
 
 
-def apply_builtin_update(db: Session, template_id: str) -> dict | None:
+def apply_builtin_update(
+    db: Session, template_id: str, send_clears: SendClears = send_all_clears
+) -> dict | None:
     """Move a built-in to its shipped version on the user's request, edited or
     not; the definitions the user changed on the template go, the fields changed
     on a check stay. Returns the result of sync_template, or None when no newer
@@ -455,4 +460,4 @@ def apply_builtin_update(db: Session, template_id: str) -> dict | None:
     if tpl is None or not builtin_update_available(template):
         db.rollback()
         return None
-    return _roll_out(db, template, tpl)
+    return _roll_out(db, template, tpl, send_clears)

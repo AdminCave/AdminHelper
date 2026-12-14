@@ -470,7 +470,7 @@ def test_failed_refresh_does_not_stop_the_refresh_of_the_next_assignment(db, mon
     real_sync = tag_sync_mod.sync_assignment
     failed = []
 
-    def fail_first(db_, template, assignment):
+    def fail_first(db_, template, assignment, **_kw):
         if not failed:
             failed.append(assignment.server_id)
             raise RuntimeError("sync failed")

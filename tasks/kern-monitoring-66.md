@@ -55,12 +55,14 @@ Test: limit/offset liefern die Seite und den Gesamtzähler; ohne Angabe alle (er
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_maintenance_router.py tests/test_status_page_api.py tests/test_exception_scope.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T6 — R-2136: Entwarnungen beim Template-Löschen im Hintergrund  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/templates.py, apps/monitoring/tests/test_templates_router.py
+### T6 — R-2136: Entwarnungen beim Template-Löschen im Hintergrund  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/templates.py, apps/monitoring/tests/test_templates_router.py, apps/monitoring/app/template_sync.py, apps/monitoring/app/builtin_templates.py, apps/monitoring/app/tag_sync.py, apps/monitoring/tests/test_tag_sync.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @a0fd6dcc0 2026-12-14T23:52:43+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T6.verdict.json)
 Änderung: `delete_template` und die Sync-Routen geben die Entwarnungen an `BackgroundTasks`, wie `delete_check`.
 Beweis: Audit 2026-12-09 MON-08, main@970875b74 routers/templates.py:369-373 · Dedup-Key: ref:monitoring:templates.py:audit-2026-12-09-mon-08
 Test: die Antwort kommt, bevor der Versand läuft (Versand als Hintergrund-Task registriert) (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py tests/test_tag_sync.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_module_boundaries.py
 Doku: keine (Ablauf)
 
 ### T7 — R-2137: Agent-Schlüssel und Skip ohne Wettlauf  [ ]
