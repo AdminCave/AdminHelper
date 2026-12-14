@@ -14,8 +14,10 @@ Beweis: Testcode-Audit 2026-12-09 TGB-16 · apps/agent/internal/monitor/plugins_
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/...
 Doku: keine (nur Tests)
 
-### T2 — R-2341 — Fehlende Vorbedingung ist in der CI ein Fehler, kein Skip  [ ]
+### T2 — R-2341 — Fehlende Vorbedingung ist in der CI ein Fehler, kein Skip  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/peer_linux_test.go, apps/agent/internal/probe/sensor_local_linux_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @8d74bec71 2026-12-14T10:26:39+01:00
+Review: am Ende (Branch-Review)
 Beweis: Testcode-Audit 2026-12-09 TGB-13 · apps/agent/internal/probe/sensor_local_linux_test.go:691-696, peer_linux_test.go:23-26 · Dedup-Key: ref:agent:peer_linux_test.go:testaudit-2026-12-09-tgb-13
 Änderung: busybox-Test und `connectedPair` rufen bei gesetztem `CI` `t.Fatal`, sonst `t.Skip` (Muster `guard_windows_test.go`). Gegenprobe: `CI=1` ohne busybox im PATH ⇒ rot; ohne `CI` ⇒ Skip.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/probe/...
