@@ -17,6 +17,7 @@ import types
 import pytest
 
 from app.core import config
+from tests.waiting import WAIT
 
 
 @pytest.fixture()
@@ -225,7 +226,7 @@ def empty_key_env(monkeypatch, tmp_path):
 
 
 def test_two_concurrent_starts_end_up_with_one_key(empty_key_env, monkeypatch):
-    barrier = threading.Barrier(2, timeout=10)
+    barrier = threading.Barrier(2, timeout=WAIT)
     counter = iter(range(2))
     lock = threading.Lock()
 
@@ -245,7 +246,7 @@ def test_two_concurrent_starts_end_up_with_one_key(empty_key_env, monkeypatch):
     for t in threads:
         t.start()
     for t in threads:
-        t.join(timeout=20)
+        t.join(timeout=WAIT)
     assert results[0] == results[1], results
     assert (empty_key_env / ".secret_key").read_text() == results[0]
     assert _names(empty_key_env) == [".secret_key"]

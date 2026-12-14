@@ -57,12 +57,6 @@ _TUNNEL_RS = (
 )
 
 
-def _login(client, username: str, password: str) -> dict:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
 def _make_tunnel(
     db, *, tid: str, server_id: str, name: str, visitor_port: int, enabled: bool = True
 ) -> None:
@@ -129,10 +123,10 @@ def _stored_tunnels(db) -> dict[str, dict]:
 
 
 def test_admin_lists_every_tunnel_in_the_full_shape_without_secret(
-    test_client, db_session, admin_user, more_tunnels
+    test_client, db_session, admin_user, more_tunnels, admin_headers
 ):
     # Disabled ones included: the desktop's tunnel tab shows them to admins.
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.get("/api/frp/tunnels", headers=h)
     assert r.status_code == 200, r.text
     listed = r.json()
@@ -167,21 +161,20 @@ _STCP_BODY_FOR_SRV_A = {
     ],
 )
 def test_non_admin_with_the_server_assigned_is_refused_and_nothing_changes(
-    test_client, db_session, normal_user, tunnels, method, path, body
+    test_client, db_session, normal_user, tunnels, method, path, body, normal_headers
 ):
     normal_user.servers.append(db_session.get(Server, "srv-a"))
     db_session.commit()
     before = _stored_tunnels(db_session)
     assert set(before) == {"t-a", "t-b"}
 
-    h = _login(test_client, "viewer", "viewerpass")
+    h = normal_headers
     r = test_client.request(method, path, json=body, headers=h)
     assert r.status_code == 403, r.text
     assert _stored_tunnels(db_session) == before
 
 
-def _list_as_viewer(client, params: dict | None = None) -> list[dict]:
-    h = _login(client, "viewer", "viewerpass")
+def _list_as_viewer(client, h, params: dict | None = None) -> list[dict]:
     r = client.get("/api/frp/tunnels", params=params, headers=h)
     assert r.status_code == 200, r.text
     assert "do-not-leak" not in r.text
@@ -189,13 +182,13 @@ def _list_as_viewer(client, params: dict | None = None) -> list[dict]:
 
 
 def test_non_admin_lists_the_enabled_tunnels_of_his_servers_in_the_mapping_shape(
-    test_client, db_session, normal_user, more_tunnels
+    test_client, db_session, normal_user, more_tunnels, normal_headers
 ):
     normal_user.servers.append(db_session.get(Server, "srv-a"))
     db_session.commit()
     stored = {t.id: t.to_dict(mask_secrets=True) for t in db_session.query(FrpTunnel).all()}
 
-    listed = _list_as_viewer(test_client)
+    listed = _list_as_viewer(test_client, normal_headers)
     assert {t["id"] for t in listed} == {"t-a", "t-web"}
     for t in listed:
         assert set(t) == _MAPPING_KEYS, t["id"]
@@ -206,9 +199,9 @@ def test_non_admin_lists_the_enabled_tunnels_of_his_servers_in_the_mapping_shape
 
 
 def test_non_admin_without_assigned_server_lists_nothing(
-    test_client, db_session, normal_user, more_tunnels
+    test_client, db_session, normal_user, more_tunnels, normal_headers
 ):
-    assert _list_as_viewer(test_client) == []
+    assert _list_as_viewer(test_client, normal_headers) == []
 
 
 @pytest.mark.parametrize(
@@ -221,11 +214,11 @@ def test_non_admin_without_assigned_server_lists_nothing(
     ],
 )
 def test_non_admin_query_parameters_only_narrow(
-    test_client, db_session, normal_user, more_tunnels, params, expected
+    test_client, db_session, normal_user, more_tunnels, params, expected, normal_headers
 ):
     normal_user.servers.append(db_session.get(Server, "srv-a"))
     db_session.commit()
-    assert {t["id"] for t in _list_as_viewer(test_client, params)} == expected
+    assert {t["id"] for t in _list_as_viewer(test_client, normal_headers, params)} == expected
 
 
 def _camel(snake: str) -> str:

@@ -13,7 +13,6 @@ import pytest
 from app.cli import create_admin
 from app.core import events
 from app.core.auth import hash_api_key
-from app.core.config import BOOTSTRAP_SETUP_FILE, BOOTSTRAP_TOKEN_FILE
 from app.core.request_context import Actor
 from app.modules.audit.models import AuditLog
 from app.modules.users import service as users_service
@@ -73,16 +72,13 @@ def test_api_create(test_client, db_session, admin_user, fired, synced):
     assert synced == [["admin", "alice"]]
 
 
-def test_bootstrap(test_client, db_session, fired, synced):
+def test_bootstrap(test_client, db_session, fired, synced, bootstrap_dir):
     raw = secrets.token_urlsafe(32)
-    BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key(raw))
-    try:
-        res = test_client.post(
-            "/api/auth/bootstrap",
-            json={"token": raw, "username": "first", "password": "abcdefgh"},
-        )
-    finally:
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    bootstrap_dir[0].write_text(hash_api_key(raw))
+    res = test_client.post(
+        "/api/auth/bootstrap",
+        json={"token": raw, "username": "first", "password": "abcdefgh"},
+    )
     assert res.status_code == 201, res.text
     user = db_session.query(User).filter_by(username="first").one()
     assert _created(fired, "first") == [{"id": user.id, "username": "first", "is_admin": True}]
@@ -105,15 +101,11 @@ def test_cli_create_admin(db_session, fired, synced):
     assert synced == [["kevin"]]
 
 
-def test_env_admin_at_startup(db_session, monkeypatch, fired, synced):
+def test_env_admin_at_startup(db_session, monkeypatch, fired, synced, bootstrap_dir):
     import app.main as m
 
     monkeypatch.setattr(m, "ADMIN_PASSWORD", "startpass1")
-    try:
-        m._ensure_admin(db_session)
-    finally:
-        BOOTSTRAP_SETUP_FILE.unlink(missing_ok=True)
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    m._ensure_admin(db_session)
     user = db_session.query(User).filter_by(username="admin").one()
     assert user.is_admin
     assert _created(fired, "admin") == [{"id": user.id, "username": "admin", "is_admin": True}]

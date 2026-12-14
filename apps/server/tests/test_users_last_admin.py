@@ -22,34 +22,32 @@ def _login(client, username: str, password: str) -> str:
     return r.json()["access_token"]
 
 
-def test_cannot_demote_last_admin(test_client, db_session, admin_user):
-    token = _login(test_client, "admin", "adminpass")
+def test_cannot_demote_last_admin(test_client, db_session, admin_user, admin_headers):
     r = test_client.put(
         f"/api/users/{admin_user.id}",
         json={"is_admin": False},
-        headers={"Authorization": f"Bearer {token}"},
+        headers=admin_headers,
     )
     assert r.status_code == 400, r.text
     db_session.refresh(admin_user)
     assert admin_user.is_admin is True
 
 
-def test_can_demote_admin_when_another_exists(test_client, db_session, admin_user):
+def test_can_demote_admin_when_another_exists(test_client, db_session, admin_user, admin_headers):
     db_session.add(
         User(username="admin2", hashed_password=hash_password("x2pass99"), is_admin=True)
     )
     db_session.commit()
-    token = _login(test_client, "admin", "adminpass")
     r = test_client.put(
         f"/api/users/{admin_user.id}",
         json={"is_admin": False},
-        headers={"Authorization": f"Bearer {token}"},
+        headers=admin_headers,
     )
     assert r.status_code == 200, r.text
 
 
 def test_a_name_taken_after_the_route_check_answers_409(
-    test_client, db_session, admin_user, monkeypatch
+    test_client, db_session, admin_user, monkeypatch, admin_headers
 ):
     """R-1734: a user of the same name created between the route's check and its insert
     makes the insert fail on the unique name; the route answers 409, not 500."""
@@ -66,44 +64,43 @@ def test_a_name_taken_after_the_route_check_answers_409(
         return create_user(db, **kwargs)
 
     monkeypatch.setattr(users_service, "create_user", _competitor_first)
-    token = _login(test_client, "admin", "adminpass")
 
     r = test_client.post(
         "/api/users",
         json={"username": "bob", "password": "bobpass99", "is_admin": False},
-        headers={"Authorization": f"Bearer {token}"},
+        headers=admin_headers,
     )
 
     assert r.status_code == 409, r.text
     assert r.json()["detail"] == "Benutzername bereits vergeben"
 
 
-def _bearer(client):
-    return {"Authorization": f"Bearer {_login(client, 'admin', 'adminpass')}"}
-
-
-def test_an_admin_cannot_delete_their_own_account(test_client, db_session, admin_user):
+def test_an_admin_cannot_delete_their_own_account(
+    test_client, db_session, admin_user, admin_headers
+):
     # The only guard of the delete path: without it, deleting oneself as the last admin
     # leaves no admin and no way back short of a database edit.
-    r = test_client.delete(f"/api/users/{admin_user.id}", headers=_bearer(test_client))
+    r = test_client.delete(f"/api/users/{admin_user.id}", headers=admin_headers)
     assert r.status_code == 400, r.text
     assert db_session.query(User).filter(User.id == admin_user.id).count() == 1
 
 
-def test_the_self_delete_guard_holds_with_a_second_admin_too(test_client, db_session, admin_user):
+def test_the_self_delete_guard_holds_with_a_second_admin_too(
+    test_client, db_session, admin_user, admin_headers
+):
     db_session.add(
         User(username="admin2", hashed_password=hash_password("x2pass99"), is_admin=True)
     )
     db_session.commit()
-    r = test_client.delete(f"/api/users/{admin_user.id}", headers=_bearer(test_client))
+    r = test_client.delete(f"/api/users/{admin_user.id}", headers=admin_headers)
     assert r.status_code == 400, r.text
 
 
-def test_an_admin_can_delete_another_admin(test_client, db_session, admin_user):
+def test_an_admin_can_delete_another_admin(test_client, db_session, admin_user, admin_headers):
     other = User(username="admin2", hashed_password=hash_password("x2pass99"), is_admin=True)
     db_session.add(other)
     db_session.commit()
-    r = test_client.delete(f"/api/users/{other.id}", headers=_bearer(test_client))
+    r = test_client.delete(f"/api/users/{other.id}", headers=admin_headers)
     assert r.status_code == 204, r.text
     db_session.refresh(admin_user)
     assert admin_user.is_admin is True
@@ -128,12 +125,12 @@ def second_admin(pg_engine):
 
 
 def test_a_demotion_waits_for_a_concurrent_change_of_the_other_admin(
-    second_admin, pg_engine, test_client, db_session, admin_user
+    second_admin, pg_engine, test_client, db_session, admin_user, admin_headers
 ):
     """4.142: the demotion locks the admin rows, so it sees what a concurrent transaction
     did to the other admin. Without the lock it counts two admins from its snapshot, answers
     200 at once, and the two parallel demotions leave zero admins."""
-    headers = _bearer(test_client)
+    headers = admin_headers
     other = sessionmaker(bind=pg_engine)()
     ex = ThreadPoolExecutor(max_workers=1)
     try:

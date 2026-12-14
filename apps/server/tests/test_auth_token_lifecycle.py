@@ -173,6 +173,6 @@ def test_redis_backend_degrades_to_inmemory_not_fail_open():
     # disabling the limit (fail-open). Now they degrade to a local counter so the
     # limit stays enforced during an outage.
     b = RedisBackend(_RedisDown())
-    counts = [b.increment("brute:1.2.3.4", 60) for _ in range(5)]
+    counts = [b.increment("brute:203.0.113.4", 60) for _ in range(5)]
     assert counts == [1, 2, 3, 4, 5], counts  # real counting, NOT stuck at 0
-    assert b.get_count("brute:1.2.3.4") == 5
+    assert b.get_count("brute:203.0.113.4") == 5

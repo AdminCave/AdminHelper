@@ -18,12 +18,6 @@ from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.servers.models import Server
 
 
-def _login(client, username: str, password: str) -> dict:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
 def _seed(db) -> None:
     db.add(
         FrpServerConfig(
@@ -65,18 +59,18 @@ def _body(**over) -> dict:
     return body
 
 
-def test_visitor_port_conflict_is_409(test_client, db_session, admin_user):
+def test_visitor_port_conflict_is_409(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.post("/api/frp/tunnels", json=_body(visitor_port=6000), headers=h)
     assert r.status_code == 409, r.text  # 6000 is already bound by t-a
 
 
-def test_a_repeated_name_is_no_conflict(test_client, db_session, admin_user):
+def test_a_repeated_name_is_no_conflict(test_client, db_session, admin_user, admin_headers):
     # The proxy name is the tunnel's ID (R-1210): a second tunnel with the same own text is
     # a tunnel of its own, not a clash in frps.
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.post("/api/frp/tunnels", json=_body(name="a-ssh", visitor_port=6002), headers=h)
     assert r.status_code == 201, r.text
     assert r.json()["id"] != "t-a"
@@ -88,23 +82,25 @@ def _stored_secret(db, tunnel_id: str) -> str | None:
     return db.query(FrpTunnel).filter(FrpTunnel.id == tunnel_id).one().secret_key
 
 
-def test_put_null_secret_keeps_the_stored_one(test_client, db_session, admin_user):
+def test_put_null_secret_keeps_the_stored_one(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={"secret_key": None}, headers=h)
     assert r.status_code == 200, r.text
     assert _stored_secret(db_session, "t-a") == "existing-secret"
 
 
-def test_put_empty_secret_keeps_the_stored_one(test_client, db_session, admin_user):
+def test_put_empty_secret_keeps_the_stored_one(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={"secret_key": ""}, headers=h)
     assert r.status_code == 200, r.text
     assert _stored_secret(db_session, "t-a") == "existing-secret"
 
 
-def test_put_switch_to_stcp_without_secret_generates_one(test_client, db_session, admin_user):
+def test_put_switch_to_stcp_without_secret_generates_one(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
     db_session.add(
         FrpTunnel(
@@ -120,33 +116,37 @@ def test_put_switch_to_stcp_without_secret_generates_one(test_client, db_session
         )
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-web", json={"tunnel_type": "stcp"}, headers=h)
     assert r.status_code == 200, r.text
     secret = _stored_secret(db_session, "t-web")
     assert secret is not None and len(secret) >= 32
 
 
-def test_put_new_secret_replaces_the_stored_one(test_client, db_session, admin_user):
+def test_put_new_secret_replaces_the_stored_one(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     new = "a-new-rotated-secret-0123456789"
     r = test_client.put("/api/frp/tunnels/t-a", json={"secret_key": new}, headers=h)
     assert r.status_code == 200, r.text
     assert _stored_secret(db_session, "t-a") == new
 
 
-def test_put_without_secret_keeps_the_stored_one(test_client, db_session, admin_user):
+def test_put_without_secret_keeps_the_stored_one(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={"local_port": 2222}, headers=h)
     assert r.status_code == 200, r.text
     assert _stored_secret(db_session, "t-a") == "existing-secret"
 
 
-def test_get_list_get_and_put_answer_without_the_secret(test_client, db_session, admin_user):
+def test_get_list_get_and_put_answer_without_the_secret(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     listed = test_client.get("/api/frp/tunnels", headers=h)
     assert listed.status_code == 200, listed.text
     assert [t["secretKey"] for t in listed.json()] == [None]
@@ -160,12 +160,12 @@ def test_get_list_get_and_put_answer_without_the_secret(test_client, db_session,
 
 
 def test_provision_config_and_visitor_bundle_still_carry_the_secret(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     # The secret is needed on both tunnel ends: frpc gets it through the provision config,
     # the desktop visitor through the visitor bundle. Only the JSON answers mask it.
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     frpc = test_client.get("/api/frp/provision/srv-a/config", headers=h)
     assert frpc.status_code == 200, frpc.text
     assert 'secretKey = "existing-secret"' in frpc.text
@@ -174,11 +174,13 @@ def test_provision_config_and_visitor_bundle_still_carry_the_secret(
     assert 'secretKey = "existing-secret"' in bundle.json()["toml"]
 
 
-def test_visitor_bundle_names_the_frps_leaf_beside_the_toml(test_client, db_session, admin_user):
+def test_visitor_bundle_names_the_frps_leaf_beside_the_toml(
+    test_client, db_session, admin_user, admin_headers
+):
     # The desktop sets the name as transport.tls.serverName itself (R-1121); the text keeps
     # leaving serverName out of [transport.tls], which the desktop's allow-list refuses.
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     bundle = test_client.get("/api/frp/generate/visitor-bundle", headers=h)
     assert bundle.status_code == 200, bundle.text
     assert bundle.json()["frps_tls_name"] == "frps.adminhelper.invalid"
@@ -187,10 +189,10 @@ def test_visitor_bundle_names_the_frps_leaf_beside_the_toml(test_client, db_sess
 
 
 def test_stcp_create_generates_secret_and_port_and_masks_the_secret(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     # No visitor_port, no secret_key -> both auto-assigned; the answer carries no secret.
     r = test_client.post("/api/frp/tunnels", json=_body(name="auto"), headers=h)
     assert r.status_code == 201, r.text
@@ -215,18 +217,20 @@ def _stored(db, tunnel_id: str) -> FrpTunnel:
     return db.query(FrpTunnel).filter(FrpTunnel.id == tunnel_id).one()
 
 
-def test_put_to_https_clears_secret_and_visitor_port(test_client, db_session, admin_user):
+def test_put_to_https_clears_secret_and_visitor_port(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json=_HTTPS, headers=h)
     assert r.status_code == 200, r.text
     row = _stored(db_session, "t-a")
     assert (row.secret_key, row.visitor_port) == (None, None)
 
 
-def test_https_post_stores_no_stcp_fields(test_client, db_session, admin_user):
+def test_https_post_stores_no_stcp_fields(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     body = _body(name="web", local_port=443, secret_key="s" * 32, visitor_port=6010, **_HTTPS)
     r = test_client.post("/api/frp/tunnels", json=body, headers=h)
     assert r.status_code == 201, r.text
@@ -234,9 +238,11 @@ def test_https_post_stores_no_stcp_fields(test_client, db_session, admin_user):
     assert (row.secret_key, row.visitor_port) == (None, None)
 
 
-def test_switch_back_to_stcp_gets_a_new_secret_and_a_free_port(test_client, db_session, admin_user):
+def test_switch_back_to_stcp_gets_a_new_secret_and_a_free_port(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     assert test_client.put("/api/frp/tunnels/t-a", json=_HTTPS, headers=h).status_code == 200
     taken = test_client.post("/api/frp/tunnels", json=_body(name="other"), headers=h)
     assert taken.status_code == 201, taken.text
@@ -248,7 +254,9 @@ def test_switch_back_to_stcp_gets_a_new_secret_and_a_free_port(test_client, db_s
     assert row.secret_key and row.secret_key != "existing-secret"
 
 
-def test_old_https_row_with_stcp_fields_heals_on_switch(test_client, db_session, admin_user):
+def test_old_https_row_with_stcp_fields_heals_on_switch(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)  # t-a: stcp on 6000
     db_session.add(
         FrpTunnel(
@@ -265,7 +273,7 @@ def test_old_https_row_with_stcp_fields_heals_on_switch(test_client, db_session,
         )
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-old", json={"tunnel_type": "stcp"}, headers=h)
     assert r.status_code == 200, r.text
     row = _stored(db_session, "t-old")
@@ -273,7 +281,9 @@ def test_old_https_row_with_stcp_fields_heals_on_switch(test_client, db_session,
     assert row.secret_key and row.secret_key != "an-old-secret-from-before-0123"
 
 
-def test_an_explicitly_sent_taken_port_stays_409(test_client, db_session, admin_user):
+def test_an_explicitly_sent_taken_port_stays_409(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
     db_session.add(
         FrpTunnel(
@@ -288,14 +298,16 @@ def test_an_explicitly_sent_taken_port_stays_409(test_client, db_session, admin_
         )
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put(
         "/api/frp/tunnels/t-old", json={"tunnel_type": "stcp", "visitor_port": 6000}, headers=h
     )
     assert r.status_code == 409, r.text
 
 
-def test_put_to_https_with_a_taken_port_is_not_a_409(test_client, db_session, admin_user):
+def test_put_to_https_with_a_taken_port_is_not_a_409(
+    test_client, db_session, admin_user, admin_headers
+):
     # The port check applies only to a tunnel that ends up stcp: for https the field is
     # dropped anyway, so a port another stcp tunnel holds is no conflict.
     _seed(db_session)
@@ -314,7 +326,7 @@ def test_put_to_https_with_a_taken_port_is_not_a_409(test_client, db_session, ad
         )
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={**_HTTPS, "visitor_port": 6001}, headers=h)
     assert r.status_code == 200, r.text
     assert _stored(db_session, "t-a").visitor_port is None
@@ -323,18 +335,20 @@ def test_put_to_https_with_a_taken_port_is_not_a_409(test_client, db_session, ad
 # --- R-0656: an unknown connection_id is a 422, a lost race a 409 --------------
 
 
-def test_create_with_an_unknown_connection_is_422(test_client, db_session, admin_user):
+def test_create_with_an_unknown_connection_is_422(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.post("/api/frp/tunnels", json=_body(connection_id="missing"), headers=h)
     assert r.status_code == 422, r.text
     assert r.json()["detail"][0]["loc"] == ["body", "connection_id"]
     assert db_session.query(FrpTunnel).filter_by(name="neu").first() is None
 
 
-def test_update_to_an_unknown_connection_is_422(test_client, db_session, admin_user):
+def test_update_to_an_unknown_connection_is_422(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={"connection_id": "missing"}, headers=h)
     assert r.status_code == 422, r.text
     assert r.json()["detail"][0]["loc"] == ["body", "connection_id"]
@@ -342,7 +356,9 @@ def test_update_to_an_unknown_connection_is_422(test_client, db_session, admin_u
     assert db_session.get(FrpTunnel, "t-a").connection_id is None
 
 
-def test_create_with_an_existing_connection_is_stored(test_client, db_session, admin_user):
+def test_create_with_an_existing_connection_is_stored(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
     db_session.add(
         Connection(
@@ -350,24 +366,26 @@ def test_create_with_an_existing_connection_is_stored(test_client, db_session, a
         )
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.post("/api/frp/tunnels", json=_body(connection_id="c-1"), headers=h)
     assert r.status_code == 201, r.text
     assert db_session.query(FrpTunnel).filter_by(name="neu").one().connection_id == "c-1"
 
 
-def test_a_lost_race_on_create_is_409(test_client, db_session, admin_user, monkeypatch):
+def test_a_lost_race_on_create_is_409(
+    test_client, db_session, admin_user, monkeypatch, admin_headers
+):
     # The read-then-check misses a concurrent insert; the flush hits the unique constraint.
     _seed(db_session)
     monkeypatch.setattr(tunnel_router, "next_visitor_port", lambda db, **kw: 6000)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.post("/api/frp/tunnels", json=_body(), headers=h)
     assert r.status_code == 409, r.text
     assert db_session.query(FrpTunnel).filter_by(name="neu").first() is None
 
 
 def test_a_lost_race_on_update_with_an_auto_connection_is_409(
-    test_client, db_session, admin_user, monkeypatch
+    test_client, db_session, admin_user, monkeypatch, admin_headers
 ):
     _seed(db_session)
     db_session.add(
@@ -386,7 +404,7 @@ def test_a_lost_race_on_update_with_an_auto_connection_is_409(
     )
     db_session.commit()
     monkeypatch.setattr(tunnel_router, "_port_taken", lambda *a: False)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put(
         "/api/frp/tunnels/t-b",
         json={"visitor_port": 6000, "auto_create_connection": True},
@@ -438,10 +456,10 @@ def _auto_connection(db, tunnel_id: str) -> Connection:
 
 @pytest.mark.parametrize("legacy", [70000, -1])
 def test_a_stored_port_outside_the_range_is_replaced_for_the_auto_connection(
-    test_client, db_session, admin_user, legacy
+    test_client, db_session, admin_user, legacy, admin_headers
 ):
     _seed_legacy_port(db_session, legacy)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-old", json={"auto_create_connection": True}, headers=h)
     assert r.status_code == 200, r.text
     port = _assigned_port(r)
@@ -450,10 +468,10 @@ def test_a_stored_port_outside_the_range_is_replaced_for_the_auto_connection(
 
 
 def test_a_stored_port_outside_the_range_is_replaced_on_any_update(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     _seed_legacy_port(db_session, 70000)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-old", json={"name": "old-renamed"}, headers=h)
     assert r.status_code == 200, r.text
     port = _assigned_port(r)
@@ -462,10 +480,10 @@ def test_a_stored_port_outside_the_range_is_replaced_on_any_update(
 
 
 def test_a_stored_port_in_the_range_stays_for_the_auto_connection(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     _seed(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put("/api/frp/tunnels/t-a", json={"auto_create_connection": True}, headers=h)
     assert r.status_code == 200, r.text
     assert r.json()["visitorPort"] == 6000
@@ -496,11 +514,11 @@ def _second_server(db) -> None:
 
 
 def test_a_domain_of_another_server_is_409_and_nothing_is_stored(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     _seed(db_session)
     _second_server(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     body = _body(
         name="web", local_port=443, **{**_HTTPS, "custom_domains": "x.test, Shop.Example.Test"}
     )
@@ -511,10 +529,12 @@ def test_a_domain_of_another_server_is_409_and_nothing_is_stored(
     assert db_session.query(FrpTunnel).count() == 2
 
 
-def test_a_domain_of_another_server_is_409_on_update(test_client, db_session, admin_user):
+def test_a_domain_of_another_server_is_409_on_update(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
     _second_server(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     r = test_client.put(
         "/api/frp/tunnels/t-a", json={**_HTTPS, "custom_domains": "shop.example.test"}, headers=h
     )
@@ -523,10 +543,12 @@ def test_a_domain_of_another_server_is_409_on_update(test_client, db_session, ad
     assert (row.tunnel_type, row.custom_domains) == ("stcp", None)
 
 
-def test_a_shared_group_or_the_same_server_may_carry_a_domain(test_client, db_session, admin_user):
+def test_a_shared_group_or_the_same_server_may_carry_a_domain(
+    test_client, db_session, admin_user, admin_headers
+):
     _seed(db_session)
     _second_server(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     same_server = _body(
         server_id="srv-b",
         name="web2",
@@ -553,13 +575,13 @@ def test_a_shared_group_or_the_same_server_may_carry_a_domain(test_client, db_se
 
 
 def test_a_wildcard_or_subdomain_over_a_name_of_another_server_is_409(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     _seed(db_session)
     _second_server(db_session)
     db_session.get(FrpServerConfig, "cfg-1").subdomain_host = "example.test"
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     wildcard = _body(name="web", local_port=443, **{**_HTTPS, "custom_domains": "*.example.test"})
     r = test_client.post("/api/frp/tunnels", json=wildcard, headers=h)
     assert r.status_code == 409, r.text
@@ -573,10 +595,10 @@ def test_a_wildcard_or_subdomain_over_a_name_of_another_server_is_409(
     assert db_session.query(FrpTunnel).count() == 2
 
 
-def test_a_disabled_tunnel_carries_no_domain(test_client, db_session, admin_user):
+def test_a_disabled_tunnel_carries_no_domain(test_client, db_session, admin_user, admin_headers):
     _seed(db_session)
     _second_server(db_session)
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     assert (
         test_client.put("/api/frp/tunnels/t-b", json={"enabled": False}, headers=h).status_code
         == 200
@@ -589,7 +611,7 @@ def test_a_disabled_tunnel_carries_no_domain(test_client, db_session, admin_user
 
 
 def test_the_config_detail_loads_the_servers_of_its_tunnels_in_one_query(
-    test_client, db_session, admin_user
+    test_client, db_session, admin_user, admin_headers
 ):
     # display_name() reads target_server; without a preload that is one query per tunnel.
     _seed(db_session)
@@ -609,7 +631,7 @@ def test_the_config_detail_loads_the_servers_of_its_tunnels_in_one_query(
         )
     db_session.commit()
     db_session.expire_all()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     statements = []
 
