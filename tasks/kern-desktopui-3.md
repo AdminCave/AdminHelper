@@ -46,8 +46,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-06 · notifications.ts:362-364, Notificatio
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/notifications.test.ts src/pages/Notifications.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T5 — R-2062 — RDP-Mausrad proportional  [ ]
+### T5 — R-2062 — RDP-Mausrad proportional  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/rdp/input.ts, apps/desktop/ui/src/lib/rdp/input.test.ts, apps/desktop/ui/src/components/terminal/RdpSession.svelte, changelog.d/kern-desktopui-3.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @a8a6626cb 2026-12-14T18:34:12+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T5.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-08 · input.ts:167-171 · Dedup-Key: bug:desktop-ui:input.ts:audit-2026-12-09-uil-08
 Änderung: Der Wheel-Betrag folgt `deltaY` (Zeilen- und Seitenmodus umgerechnet), Reste unter einer Einheit werden aufsummiert; eine Raste (100 px) bleibt 120. Roter Test zuerst: kleine Touchpad-Deltas ergeben heute je 120.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/rdp/input.test.ts
