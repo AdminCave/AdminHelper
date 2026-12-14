@@ -90,3 +90,17 @@ describe('Audit view: actor filter', () => {
     expect(vi.mocked(list).mock.calls[2][0]?.actorType).toBeUndefined();
   });
 });
+
+describe('Audit view: a failed load', () => {
+  it('shows the reason and a retry instead of "no entries" (R-2088)', async () => {
+    vi.mocked(list)
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce([entry(1, null)]);
+    const view = render(Audit);
+    expect((await view.findByRole('alert')).textContent).toContain('boom');
+    expect(view.queryByText('Keine Audit-Einträge gefunden.')).toBeNull();
+    await fireEvent.click(view.getByRole('button', { name: 'Erneut versuchen' }));
+    await rows(view.container);
+    expect(view.queryByRole('alert')).toBeNull();
+  });
+});

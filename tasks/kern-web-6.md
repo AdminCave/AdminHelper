@@ -35,8 +35,10 @@ Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (er
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Users.test.ts src/pages/ApiKeys.test.ts src/pages/Hooks.test.ts
 Doku: keine (Fehlerzustand)
 
-### T4 — R-2088: Laden, Fehler und leer unterscheiden (Audit, Frp, Certificates)  [ ]
+### T4 — R-2088: Laden, Fehler und leer unterscheiden (Audit, Frp, Certificates)  [x]
 Komponente: web · Dateien: apps/web/src/pages/Audit.svelte, apps/web/src/pages/Frp.svelte, apps/web/src/pages/Certificates.svelte, apps/web/src/pages/Audit.test.ts, apps/web/src/pages/Frp.test.ts, apps/web/src/pages/Certificates.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @c83a8d872 2026-12-14T22:51:37+01:00
+Review: approve (.ah-out/review/kern-web-6/T4.verdict.json)
 Änderung: Dieselbe Unterscheidung mit `LoadState` für die übrigen drei Seiten.
 Beweis: Audit 2026-12-09 WEB-05, main@970875b74 Audit.svelte:122, Frp.svelte:206, Certificates.svelte:56-58 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-05
 Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (erst rot).
@@ -85,3 +87,4 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - T2: Die gemeinsame Komponente `LoadState` (Laden oder Fehler mit „Erneut versuchen“) entsteht schon in T2, der FRP-Status-Dialog nutzt sie als erster; T3 und T4 binden sie nur ein. Ein gescheitertes Aktualisieren verwirft die alte Tabelle, statt sie als aktuell stehen zu lassen.
+- T4: Der alte Certificates-Test „reports a failed load and shows no table“ erwartete den Fehler-Toast; er prüft jetzt dieselbe Lage am neuen Verhalten (Meldung im Panel, Erneut versuchen, keine Tabelle). Frp blendet den Konfig-Knopf aus, solange die Konfiguration lädt oder nicht geladen werden konnte.
