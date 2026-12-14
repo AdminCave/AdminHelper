@@ -35,6 +35,7 @@ from app.models import (
     MonitorAlertLog,
     MonitorAlertRule,
     MonitorCheck,
+    MonitorException,
     MonitorState,
     MonitorTemplate,
     MonitorTemplateAssignment,
@@ -1490,3 +1491,49 @@ class TestAfterMuting:
         assert mails(channels) == [("chk-01", _BUNDLE_SUBJECT[SILENT].format(n=3))]
         assert bell(channels) == [["srv-01", "srv-02", "srv-03"]]
         assert heartbeats(db)["chk-04"] == ("critical", "ok")
+
+
+def _queries(db, fn):
+    """The number of SQL statements fn runs on db's engine."""
+    engine = db.get_bind()
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        fn()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return len(statements)
+
+
+@pytest.mark.parametrize("muted", [False, True])
+def test_the_candidates_cost_the_same_queries_for_one_and_fifty(db, muted):
+    # R-2138: the muting and the Host Ping changes load once per run, not once per
+    # open heartbeat: a mass outage or a long window ran five queries per agent.
+    def candidates_of(count):
+        db.query(MonitorState).delete()
+        db.query(MonitorCheck).delete()
+        db.commit()
+        for i in range(1, count + 1):
+            open_heartbeat(db, i, at(-10))
+            host_ping(db, i, "ok", at(-60))
+        if muted:
+            db.query(MonitorException).delete()
+            db.add(
+                maintenance_window(
+                    id="mw", server_id="srv-01", kind="once", starts_at=at(-30), ends_at=at(30)
+                )
+            )
+            db.commit()
+        found = {}
+        count_queries = _queries(db, lambda: found.update(alert_bundle._candidates(db, _NOW)))
+        return count_queries, len(found[SILENT])
+
+    one, reported_one = candidates_of(1)
+    fifty, reported_fifty = candidates_of(50)
+
+    assert (reported_one, reported_fifty) == ((0, 49) if muted else (1, 50))
+    assert fifty == one

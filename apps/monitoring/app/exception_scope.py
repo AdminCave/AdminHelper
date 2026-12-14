@@ -359,21 +359,17 @@ def _fresh(
     return now_utc - last_check <= 2 * (interval_timedelta(interval) or run) + run
 
 
-def load_observed(
-    db: Session, exceptions: Iterable[MonitorException], now_utc: datetime
-) -> dict[tuple[str, str], Observed]:
-    """The objects the conditions of ``exceptions`` read, by (check id, object key): those
-    present of a check that runs and whose last result is fresh at ``now_utc`` (_fresh),
-    with the metrics that result named for them (MonitorState.object_values). No query
-    while none has a condition."""
+def _observed_rows(db: Session, exceptions: Iterable[MonitorException]) -> list:
+    """The objects present that the conditions of ``exceptions`` read, of checks that run,
+    fresh or not, with what _fresh weighs. No query while none has a condition."""
     wanted = {
         (e.cond_check_id, e.cond_object_key)
         for e in exceptions
         if e.cond_check_id is not None and e.cond_object_key is not None
     }
     if not wanted:
-        return {}
-    rows = [
+        return []
+    return [
         row
         for row in db.query(
             MonitorObjectState.check_id,
@@ -395,17 +391,37 @@ def load_observed(
             runs,
         )
         if (row.check_id, row.object_key) in wanted
-        and _fresh(row.check_type, row.interval, row.last_check, row.last_report_at, now_utc)
     ]
-    if not rows:
-        return {}
-    stored = _stored_values(db, {row.check_id for row in rows})
+
+
+def _fresh_rows(rows: list, now_utc: datetime) -> list:
+    return [
+        row
+        for row in rows
+        if _fresh(row.check_type, row.interval, row.last_check, row.last_report_at, now_utc)
+    ]
+
+
+def _observed_of(rows: list, stored: dict[str, dict]) -> dict[tuple[str, str], Observed]:
     return {
         (row.check_id, row.object_key): Observed(
             row.server_id, row.status, _metric_texts(stored.get(row.check_id, {}), row.object_key)
         )
         for row in rows
     }
+
+
+def load_observed(
+    db: Session, exceptions: Iterable[MonitorException], now_utc: datetime
+) -> dict[tuple[str, str], Observed]:
+    """The objects the conditions of ``exceptions`` read, by (check id, object key): those
+    present of a check that runs and whose last result is fresh at ``now_utc`` (_fresh),
+    with the metrics that result named for them (MonitorState.object_values). No query
+    while none has a condition."""
+    rows = _fresh_rows(_observed_rows(db, exceptions), now_utc)
+    if not rows:
+        return {}
+    return _observed_of(rows, _stored_values(db, {row.check_id for row in rows}))
 
 
 def load_tags(db: Session, exceptions: Iterable[MonitorException]) -> dict[str, frozenset[str]]:
@@ -670,6 +686,28 @@ def load_muting(db: Session, now_utc: datetime) -> Muting:
     observed = load_observed(db, rows, now_utc)
     active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
     return Muting(active, load_tags(db, active))
+
+
+def load_mutings(db: Session, times: Iterable[datetime]) -> dict[datetime, Muting]:
+    """load_muting at each of ``times``, by time, for a reader of many checks each
+    weighed at a time of its own: the exceptions, the objects their conditions read and
+    the tags they name load once for all times, not once per time (R-2138)."""
+    times = set(times)
+    if not times:
+        return {}
+    rows = load_no_notify(db)
+    candidates = _observed_rows(db, rows)
+    fresh = {now_utc: _fresh_rows(candidates, now_utc) for now_utc in times}
+    read = {row.check_id for at in fresh.values() for row in at}
+    stored = _stored_values(db, read) if read else {}
+    # The tags of every exception loaded: Muting.over weighs only the active ones.
+    tags = load_tags(db, rows)
+    mutings = {}
+    for now_utc in times:
+        observed = _observed_of(fresh[now_utc], stored)
+        active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
+        mutings[now_utc] = Muting(active, tags)
+    return mutings
 
 
 def check_runs(db: Session, check: MonitorCheck) -> bool:

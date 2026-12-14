@@ -5,12 +5,14 @@ Heavy: none — Logik des Monitoring-Dienstes (Sammelalarm, Checker, Sync, Lifes
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2138: Sammelalarm und Template-Sync ohne Abfrage je Zeile  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/alert_bundle.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_alert_bundle.py, apps/monitoring/tests/test_template_sync.py
+### T1 — R-2138: Sammelalarm und Template-Sync ohne Abfrage je Zeile  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/alert_bundle.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_alert_bundle.py, apps/monitoring/tests/test_template_sync.py, apps/monitoring/app/exception_scope.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @312dcad7f 2026-12-14T22:09:31+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T1.verdict.json)
 Änderung: `_candidates` holt die Muting-Gründe einmal über `alerter.muted_reasons` und lädt `load_muting` je Zeitpunkt einmal; die Prüfung unter der Sperre in `_claim` bleibt frisch. Der Template-Sync prüft `check_runs` gebündelt.
 Beweis: Audit 2026-12-09 MOE-13, main@970875b74 alert_bundle.py:172-187, 206-207, template_sync.py:505, 516 · Dedup-Key: ref:monitoring:alert_bundle.py:audit-2026-12-09-moe-13
 Test: Abfragezähler des Sammelalarms für 1 und 50 Kandidaten wächst nicht linear; bestehende Bündel- und Sync-Tests grün.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_bundle.py tests/test_template_sync.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_bundle.py tests/test_template_sync.py tests/test_exception_scope.py
 Doku: keine (interne Abfragen)
 
 ### T2 — R-2139: Ping-Ziel streng, IPv6, RTT 0.0  [ ]
