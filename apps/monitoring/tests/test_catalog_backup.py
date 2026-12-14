@@ -24,6 +24,8 @@ from app.discovery import match_inventory
 from app.models import MonitorState
 from app.module_sync import _create, probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULES = (
     "urbackup",
@@ -71,10 +73,6 @@ def _block(units=(), markers=None):
         "markers": markers or {},
         "ports": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 def _found(block, module_id):

@@ -15,25 +15,14 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["moodle"]
 CHECKS = {c.key: c for c in MODULE.checks}
 T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "erseco/alpine-moodle:v5.3.0"
-
-
-def _block(containers=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": [],
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", health="healthy"):

@@ -17,24 +17,14 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULES = ("mariadb", "postgres", "redis", "elasticsearch")
 # Far from the test machine's clock, so only the report's own time makes a result fresh.
 T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image, project="", service="", ports=()):
@@ -49,10 +39,6 @@ def _container(name, image, project="", service="", ports=()):
         "ports": [{"private": p, "public": None, "proto": "tcp"} for p in ports],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 def _found(block, module_id):
