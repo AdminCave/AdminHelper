@@ -17,6 +17,7 @@ export const translations: Translations = {
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Verbindungen',
+    'page.connections': 'Verbindungen',
     'nav.infrastructure': 'Infrastruktur',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',
@@ -1977,6 +1978,7 @@ export const translations: Translations = {
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Connections',
+    'page.connections': 'Connections',
     'nav.infrastructure': 'Infrastructure',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',

@@ -55,8 +55,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-08 · input.ts:167-171 · Dedup-Key: bug:de
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/rdp/input.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T6 — R-2063 — Test gegen fehlende Übersetzungsschlüssel  [ ]
+### T6 — R-2063 — Test gegen fehlende Übersetzungsschlüssel  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/i18n/i18n.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/kern-desktopui-3.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e934b9e62 2026-12-14T18:42:14+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T6.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-09 · i18n/index.ts:29-32, Beleg page.connections · Dedup-Key: bug:desktop-ui:index.ts:audit-2026-12-09-uil-09
 Änderung: Ein Test sammelt literale Schlüssel aus `t`/`$t`/`tNow` unter `src/` und prüft sie in beiden Sprachen (dynamische Präfixe als Ausnahme-Liste); fehlende Schlüssel wie `page.connections` werden ergänzt. Erst rot mit den heutigen Lücken.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n/i18n.test.ts

@@ -5,3 +5,4 @@
 - **Desktop: Infrastruktur zeigt Laden und Fehler:** Die Infrastruktur-Seite zeigt beim ersten Laden einen Ladehinweis statt „Keine Server“; scheitert das Laden, nennt sie den Fehler mit „Erneut versuchen“ und behaelt die bisherige Liste (R-2060).
 - **Desktop: Benachrichtigungszentrale zeigt Laden und Fehler:** Die Benachrichtigungszentrale zeigt beim Laden einen Ladehinweis statt „Keine Benachrichtigungen“; scheitert das Laden, nennt sie den Fehler mit „Erneut versuchen“ und behaelt die bisherige Liste (R-2061).
 - **Desktop: RDP-Mausrad proportional:** Im eingebetteten RDP folgt das Scrollen dem Ausschlag des Rads oder Touchpads; kleine Touchpad-Schritte summieren sich, statt jeder eine ganze Raste zu scrollen (R-2062).
+- **Desktop: fehlende Uebersetzung der Verbindungsliste:** Die Verbindungsliste nennt Screenreadern ihren Namen statt des rohen Schluessels `page.connections`; ein Test prueft jeden im Code angefragten Schluessel in beiden Sprachen (R-2063).

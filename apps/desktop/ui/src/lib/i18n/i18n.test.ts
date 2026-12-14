@@ -61,6 +61,24 @@ const DYNAMIC_PREFIXES = [
   'infra.prov.stageState.',
 ];
 
+// Literal keys handed to t, $t or tNow (R-2063); a template literal with ${…} does not match.
+function collectCalledKeys(dir: string, acc: Map<string, string>): void {
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) collectCalledKeys(full, acc);
+    else if (
+      (entry.endsWith('.svelte') || entry.endsWith('.ts')) &&
+      !entry.includes('.test.') &&
+      entry !== 'dictionaries.ts'
+    ) {
+      const text = readFileSync(full, 'utf8');
+      for (const m of text.matchAll(/(?<![\w$.])(?:\$t|tNow|t)\(\s*['"`]([a-zA-Z][\w.-]*)['"`]/g)) {
+        acc.set(m[1], full.slice(SRC_DIR.length + 1));
+      }
+    }
+  }
+}
+
 function collectUsedStrings(dir: string, acc: Set<string>): void {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -197,6 +215,18 @@ describe('dictionary parity', () => {
         .filter((lang) => !translations[lang][`rdp.end.${code}`])
         .map((lang) => `${lang}:${code}`),
     );
+    expect(missing).toEqual([]);
+  });
+
+  // R-2063: a missing key shows the raw key in the UI; parity alone does not see it.
+  it('has a text in both languages for every literal key the code asks for', () => {
+    const called = new Map<string, string>();
+    collectCalledKeys(SRC_DIR, called);
+    // The scan must see the code, or an empty result would pass.
+    expect(called.size).toBeGreaterThan(500);
+    const missing = [...called]
+      .filter(([k]) => !(k in translations.de) || !(k in translations.en))
+      .map(([k, file]) => `${file}: ${k}`);
     expect(missing).toEqual([]);
   });
 
