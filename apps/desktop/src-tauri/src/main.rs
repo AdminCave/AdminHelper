@@ -49,12 +49,13 @@ use commands::{
     open_doc, open_launcher, open_workspace, password_state, pin_server_cert,
     pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
     reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
-    save_workspace, sftp_download, sftp_list, sftp_mkdir, sftp_upload, sftp_upload_dropped,
-    start_notification_stream, start_session, start_tunnel, stop_notification_stream, stop_tunnel,
-    sync_connections, terminal_attach, terminal_broadcast, terminal_broadcast_state,
-    terminal_close, terminal_close_all, terminal_detach, terminal_dock, terminal_open_ansible,
-    terminal_open_ssh, terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
-    terminal_set_broadcast, terminal_write, tunnel_status, workspace_context, write_export_csv,
+    save_workspace, sftp_cancel, sftp_download, sftp_list, sftp_mkdir, sftp_upload,
+    sftp_upload_dropped, start_notification_stream, start_session, start_tunnel,
+    stop_notification_stream, stop_tunnel, sync_connections, terminal_attach, terminal_broadcast,
+    terminal_broadcast_state, terminal_close, terminal_close_all, terminal_detach, terminal_dock,
+    terminal_open_ansible, terminal_open_ssh, terminal_open_ssh_credential,
+    terminal_open_ssh_journal, terminal_resize, terminal_set_broadcast, terminal_write,
+    tunnel_status, workspace_context, write_export_csv,
 };
 use tauri::plugin::TauriPlugin;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -156,6 +157,7 @@ fn main() {
         .manage(pty::PtyRegistry::default())
         .manage(rdp_embedded::RdpSessions::default())
         .manage(sftp::Picks::default())
+        .manage(sftp::Transfers::default())
         .on_window_event(|window, event| {
             commands::on_detached_window_event(window, event);
             rdp_embedded::window::on_window_event(window, event);
@@ -333,6 +335,7 @@ fn main() {
             sftp_upload,
             sftp_upload_dropped,
             sftp_download,
+            sftp_cancel,
             rdp_embedded::tofu::rdp_trust_certificate,
             rdp_embedded::rdp_session_start,
             rdp_embedded::rdp_session_stop,

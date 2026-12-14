@@ -108,8 +108,10 @@ Beweis: Audit 2026-12-09 DSB-13
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (Fehlercode, schon dokumentiert)
 
-### T7 — SFTP: Übertragung abbrechen, Liste fürs UI gedeckelt (R-2057, Rust)  [ ]
+### T7 — SFTP: Übertragung abbrechen, Liste fürs UI gedeckelt (R-2057, Rust)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sftp.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/build.rs, apps/desktop/src-tauri/capabilities/default.json
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @64269d3f4 2026-12-14T15:56:48+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T7.verdict.json)
 Änderung:
 - Je Übertragung ein Abbruch-Token; `pump` (`sftp.rs:584`) bricht per `select!` ab, die `.part`-Datei geht wie im
   Fehlerfall.

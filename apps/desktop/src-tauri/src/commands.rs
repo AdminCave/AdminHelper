@@ -1274,9 +1274,12 @@ pub async fn sftp_upload(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let drop = window.state::<sftp::Picks>().put(pty::MAIN, paths).drop;
-    upload_picked(&window, &program, &args, &dir, drop, false, &progress)
-        .await
-        .map(Some)
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    upload_picked(
+        &window, &program, &args, &dir, drop, false, &cancel, &progress,
+    )
+    .await
+    .map(Some)
 }
 
 /// Uploads the files of `drop` that are not there yet into `dir` on the host of `session`:
@@ -1297,11 +1300,17 @@ pub async fn sftp_upload_dropped(
         ));
     }
     let (program, args) = sftp_channel(&window, session).await?;
-    upload_picked(&window, &program, &args, &dir, drop, overwrite, &progress).await
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    upload_picked(
+        &window, &program, &args, &dir, drop, overwrite, &cancel, &progress,
+    )
+    .await
 }
 
 /// Uploads what is left of `drop`, one file after the other; each one done leaves the drop, so
-/// a second call with `overwrite` replaces only those that existed.
+/// a second call with `overwrite` replaces only those that existed. A cancel ends the file in
+/// work and leaves the rest.
+#[allow(clippy::too_many_arguments)]
 async fn upload_picked(
     window: &tauri::Window,
     program: &Path,
@@ -1309,6 +1318,7 @@ async fn upload_picked(
     dir: &str,
     drop: u64,
     overwrite: bool,
+    cancel: &sftp::Cancel,
     progress: &Channel<sftp::SftpTransfer>,
 ) -> Result<sftp::SftpUploaded, AppError> {
     let picks = window.state::<sftp::Picks>();
@@ -1332,6 +1342,7 @@ async fn upload_picked(
             &file,
             dir,
             overwrite,
+            cancel,
             &mut report,
         )
         .await
@@ -1387,8 +1398,30 @@ pub async fn sftp_download(
             total,
         });
     };
-    sftp::download(program.as_os_str(), &args, &path, &local, &mut report).await?;
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    sftp::download(
+        program.as_os_str(),
+        &args,
+        &path,
+        &local,
+        &cancel,
+        &mut report,
+    )
+    .await?;
     Ok(true)
+}
+
+/// Stops the transfers running for `session`: the file in work stays as it was, and an upload
+/// of several files ends with it.
+#[tauri::command]
+pub fn sftp_cancel(window: tauri::Window, session: u64) -> Result<(), AppError> {
+    if window.label() != pty::MAIN {
+        return Err(AppError::Validation(
+            "only the main window reaches the files of a session".into(),
+        ));
+    }
+    window.state::<sftp::Transfers>().cancel(session);
+    Ok(())
 }
 
 /// Files dropped on main (R-1072) stay here, under a new number; main hears the number and their
@@ -3414,6 +3447,7 @@ mod tests {
             "sftp_upload",
             "sftp_upload_dropped",
             "sftp_download",
+            "sftp_cancel",
         ] {
             assert!(
                 body(name).contains("if window.label() != pty::MAIN {"),
