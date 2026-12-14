@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-12 — Testcode-Audit Server, Teil A — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-server-12 · Review: pro Task
+Status: erledigt · Branch: feature/klein-tests-server-12 · Review: pro Task
 Spec: docs/features/klein-tests-server-12.md (Roadmap R-2282, R-2283, R-2284, R-2386, R-2387, R-2388, R-2389, R-2390)
 Heavy: none — nur pytest-Testcode unter apps/server/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
