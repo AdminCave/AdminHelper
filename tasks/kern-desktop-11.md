@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-11 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-11 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-11 · Review: pro Task
 Spec: docs/features/kern-desktop-11.md (Roadmap R-1968, R-2043, R-2045, R-2057, R-2169, R-2170, R-2171, R-2172, R-2173)
 Heavy: linux-full — Desktop-Journeys (Einstellungen, Verbindungsliste, Terminal-Dateien, abgelöste Fenster, CSP und Navigations-Guard)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
