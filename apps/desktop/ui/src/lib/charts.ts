@@ -7,6 +7,15 @@
 // per grid point of the monitoring history API; a missing sample is null.
 
 export type Value = number | null;
+
+// Grid of the metrics answer per period (apps/monitoring routers/checks.py, period_map): a chart's
+// data only goes stale once its grid moved on, so a chart loads again at that pace (R-1977).
+export const METRICS_RASTER_MS = {
+  '1h': 60_000,
+  '6h': 300_000,
+  '24h': 900_000,
+  '7d': 3_600_000,
+} as const;
 export type ChartUnit = '%' | 'ms' | 'Mbit/s' | '';
 
 export interface ChartSeries {

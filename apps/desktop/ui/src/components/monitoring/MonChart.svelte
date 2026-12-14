@@ -8,12 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy } from 'svelte';
   import uPlot, { type Options } from 'uplot';
   import type { MonitoringMetricsResponse, MonitoringMetricSeries } from '$lib/api/types';
-  import {
-    buildAlignedData,
-    checkTypeUnit,
-    isPercentCheck,
-    metricSeriesLabel,
-  } from '$lib/models/monitoring';
+  import { buildAlignedData, metricSeriesLabel, metricUnit } from '$lib/models/monitoring';
   import { tNow } from '$lib/i18n';
 
   interface Props {
@@ -78,10 +73,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // mapped to the wrong x-values or truncated (4.102, see buildAlignedData).
     const aligned = buildAlignedData(series);
     const uplotSeries: Options['series'] = [{}];
+    // One scale and axis per unit (R-2079): a temperature next to percentages keeps its own
+    // range instead of being squeezed onto 0-100. A unitless series uses the default scale y.
+    const units: string[] = [];
 
     for (let i = 0; i < series.length; i++) {
+      const unit = metricUnit(series[i].metric?.__name__ || '');
+      if (!units.includes(unit)) units.push(unit);
       uplotSeries.push({
         label: metricSeriesLabel(series[i].metric) || `Series ${i + 1}`,
+        scale: unit || 'y',
         stroke: COLORS[i % COLORS.length],
         width: 2,
         fill: ['service_process', 'proxmox_backup', 'docker_health'].includes(checkType)
@@ -90,8 +91,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       });
     }
 
-    const unit = checkTypeUnit(checkType);
-    const pctCheck = isPercentCheck(checkType);
     // Axis/grid colours from the theme tokens (read live so a data-theme toggle re-themes
     // the canvas on the next render); fall back to the old slate values if unresolved.
     const cs = getComputedStyle(document.documentElement);
@@ -109,16 +108,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
       series: uplotSeries,
       axes: [
         axisStyle,
-        {
+        ...units.map((unit, i) => ({
           ...axisStyle,
+          scale: unit || 'y',
           label: unit || undefined,
-          ...(pctCheck ? { range: [0, 100] } : {}),
-        },
+          // The first unit keeps the left side, every further one goes right.
+          ...(i > 0 ? { side: 1, grid: { show: false } } : {}),
+        })),
       ],
       cursor: { drag: { x: false, y: false } },
       scales: {
         x: { time: true },
-        ...(pctCheck ? { y: { min: 0, max: 100 } } : {}),
+        ...Object.fromEntries(
+          units.map((unit) => [unit || 'y', unit === '%' ? { min: 0, max: 100 } : {}]),
+        ),
       },
     };
 
@@ -148,7 +151,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   $effect(() => {
-    // Track checkType too: render() reads it (fill/unit/scale) but only `metrics`
+    // Track checkType too: render() reads it (fill) but only `metrics`
     // would otherwise be a dependency, so a pure checkType change must re-render.
     void checkType;
     void themeVersion;

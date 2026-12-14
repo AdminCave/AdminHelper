@@ -88,6 +88,9 @@ import {
   monitoringFindings,
   monitoringAlerts,
   monitoringLog,
+  monitoringLists,
+  loadTemplates,
+  monitoringTemplates,
   monitoringFindingsError,
   monitoringDiscovery,
   monitoring,
@@ -221,7 +224,19 @@ describe('monitoring store: a failed load without the machine codes (R-0261)', (
     );
     await loadMonitoring();
     expect(get(monitoringError)).toBeNull();
+    expect(get(monitoringChecks)).toEqual([]);
     expect(h.reportError).not.toHaveBeenCalled();
+  });
+
+  it('a failed poll after a load keeps the checks and the selection (R-1975)', async () => {
+    setSelectedServer(null);
+    h.fetchStatus.mockResolvedValueOnce([check('srv-a', 'warning')]);
+    await loadMonitoring();
+    h.fetchStatus.mockRejectedValueOnce(new Error('proxy down'));
+    await loadMonitoring();
+    expect(get(monitoringChecks).map((c) => c.serverId)).toEqual(['srv-a']);
+    expect(get(selectedServerId)).toBe('srv-a');
+    expect(get(monitoringError)).toBe('proxy down');
   });
 
   it('shows a text that only names the code', async () => {
@@ -550,5 +565,47 @@ describe('list readers with a malformed answer (R-2187)', () => {
     h.fetchAlertLog.mockResolvedValue(null);
     await loadAlertLog();
     expect(get(monitoringLog)).toEqual([]);
+  });
+});
+
+describe('the lists of the tabs through a failed load (R-2075)', () => {
+  const expired = () => new IpcError('Session expired, please sign in again', SESSION_EXPIRED);
+
+  it('keeps the alert rules through a failed reload and names the error', async () => {
+    h.fetchAlerts.mockResolvedValueOnce([{ id: 'r1' }]);
+    await loadAlerts();
+    expect(get(monitoringLists).alerts).toEqual({ loaded: true, error: null });
+    h.fetchAlerts.mockRejectedValueOnce(new Error('proxy down'));
+    await loadAlerts();
+    expect(get(monitoringAlerts).map((r) => r.id)).toEqual(['r1']);
+    expect(get(monitoringLists).alerts).toEqual({ loaded: true, error: 'proxy down' });
+    h.fetchAlerts.mockResolvedValueOnce([]);
+    await loadAlerts();
+    expect(get(monitoringLists).alerts).toEqual({ loaded: true, error: null });
+  });
+
+  it('keeps the log and the templates through a failed reload', async () => {
+    h.fetchAlertLog.mockResolvedValueOnce([{ id: 1 }]);
+    await loadAlertLog();
+    h.fetchAlertLog.mockRejectedValueOnce(new Error('timeout'));
+    await loadAlertLog();
+    expect(get(monitoringLog)).toHaveLength(1);
+    expect(get(monitoringLists).log.error).toBe('timeout');
+
+    h.fetchTemplates.mockResolvedValueOnce([{ id: 't1' }]);
+    await loadTemplates();
+    h.fetchTemplates.mockRejectedValueOnce(new Error('timeout'));
+    await loadTemplates();
+    expect(get(monitoringTemplates)).toHaveLength(1);
+    expect(get(monitoringLists).templates).toEqual({ loaded: true, error: 'timeout' });
+  });
+
+  it('an expired session takes the list along and leaves no error', async () => {
+    h.fetchAlerts.mockResolvedValueOnce([{ id: 'r1' }]);
+    await loadAlerts();
+    h.fetchAlerts.mockRejectedValueOnce(expired());
+    await loadAlerts();
+    expect(get(monitoringAlerts)).toEqual([]);
+    expect(get(monitoringLists).alerts.error).toBeNull();
   });
 });

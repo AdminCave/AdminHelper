@@ -72,19 +72,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
       .join(', '),
   );
 
+  // The row opens through a button of its own that lies under the content (R-2082): the action
+  // buttons sit beside it instead of inside a role=button row, and the browser gives the
+  // opener Enter and Space. It takes its name from the label.
+  const labelId = $props.id();
+
   function onClick(): void {
     toggleExpanded(check.id);
   }
 
-  // Enter on an action button is clicked by the browser itself; only the row's own
-  // Enter expands, or the keydown would bubble up from the button and run twice.
-  function onRowKey(e: KeyboardEvent): void {
-    if (e.key === 'Enter' && e.target === e.currentTarget) onClick();
-  }
-
-  function onToggle(e: MouseEvent): void {
+  // Locked until /toggle answered (R-2078): a second click before that flipped the check back.
+  let toggling = $state(false);
+  async function onToggle(e: MouseEvent): Promise<void> {
     e.stopPropagation();
-    void toggleCheck(check.id);
+    if (toggling) return;
+    toggling = true;
+    try {
+      await toggleCheck(check.id);
+    } finally {
+      toggling = false;
+    }
   }
 
   function onEdit(e: MouseEvent): void {
@@ -109,16 +116,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <div class="mon-line-wrapper" class:open={expanded} class:disabled={!check.enabled}>
-  <div
-    class="mon-line"
-    class:dense
-    role="button"
-    tabindex="0"
-    onclick={onClick}
-    onkeydown={onRowKey}
-  >
-    <span class="mon-dot {statusClass(status)}"></span>
-    <span class="mon-line-label">
+  <div class="mon-line" class:dense>
+    <button
+      type="button"
+      class="mon-line-toggle"
+      aria-expanded={expanded}
+      aria-labelledby="{labelId}-label"
+      onclick={onClick}
+    ></button>
+    <span
+      class="mon-dot {statusClass(status)}"
+      role="img"
+      aria-label={$t(`monitoring.status.${status}`)}
+    ></span>
+    <span class="mon-line-label" id="{labelId}-label">
       {@render label()}
       {#if overridden.length > 0}
         <span
@@ -164,6 +175,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <button
         class="mon-line-action"
         class:muted={!check.enabled}
+        disabled={toggling}
         onclick={onToggle}
         title={check.enabled ? $t('monitoring.check.disable') : $t('monitoring.check.enable')}
         aria-label={check.enabled ? $t('monitoring.check.disable') : $t('monitoring.check.enable')}

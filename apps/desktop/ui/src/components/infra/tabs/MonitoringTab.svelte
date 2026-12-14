@@ -26,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MaintenanceModal from '../../monitoring/MaintenanceModal.svelte';
   import { Pencil, Play, Plus } from '@lucide/svelte';
   import Button from '../../ui/Button.svelte';
+  import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import Dot from '../../ui/Dot.svelte';
   import Panel from '../../ui/Panel.svelte';
   import Pill from '../../ui/Pill.svelte';
@@ -143,9 +144,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  async function onUnassignTemplate(templateId: string): Promise<void> {
+  async function onUnassignTemplate(templateId: string, name: string): Promise<void> {
     const s = $session;
     if (!s || assignBusy) return;
+    // The server deletes the template's checks and alert rules for this server with it.
+    const ok = await confirmDialog($t('infra.monTab.unassignConfirm', { name }), {
+      confirmLabel: $t('monitoring.tplEdit.remove'),
+    });
+    if (!ok || assignBusy) return;
     assignBusy = true;
     try {
       await monitoringApi.unassignTemplate(s, templateId, server.id);
@@ -321,7 +327,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 title={$t('monitoring.tplEdit.remove')}
                 aria-label={`${$t('monitoring.tplEdit.remove')} ${a.templateName ?? a.templateId}`}
                 disabled={assignBusy}
-                onclick={() => onUnassignTemplate(a.templateId)}>×</button
+                onclick={() => onUnassignTemplate(a.templateId, a.templateName ?? a.templateId)}
+                >×</button
               >
             {/if}
           </span>
@@ -514,8 +521,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border: none;
     color: var(--text-muted);
     cursor: pointer;
-    padding: 0;
-    font-size: 13px;
+    padding: 2px 6px;
+    font-size: 15px;
     line-height: 1;
   }
   .tpl-remove:hover:not(:disabled) {
