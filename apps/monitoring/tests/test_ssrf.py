@@ -54,13 +54,22 @@ def _hanging_resolver(release: threading.Event, entered: threading.Semaphore):
         "http://[fe80::1]",  # link-local IPv6
         "http://[fec0::1]",  # deprecated site-local IPv6, global to ipaddress
         "http://168.63.129.16",  # cloud metadata on a public address
-        "http://nonexistent.invalid.example",  # unresolvable -> fail closed (was allowed)
         "",  # no hostname
         "not-a-url",
     ],
 )
 def test_blocks_private_reserved_and_unresolvable(url):
     assert is_private_url(url) is True
+
+
+def test_a_name_that_does_not_resolve_is_blocked(monkeypatch):
+    # Fail closed (was allowed). The resolver is faked: a real lookup would depend on the
+    # nameserver of the machine running the test.
+    def _nxdomain(*_args, **_kwargs):
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(ssrf_mod.socket, "getaddrinfo", _nxdomain)
+    assert is_private_url("http://nonexistent.invalid.example") is True
 
 
 @pytest.mark.parametrize(
@@ -115,11 +124,11 @@ def test_hung_resolutions_do_not_block_a_healthy_one(monkeypatch):
         for thread in hung:
             thread.start()
         for _ in hung:  # all four are really inside getaddrinfo, not merely started
-            assert entered.acquire(timeout=5)
+            assert entered.acquire(timeout=30)
 
         start = time.monotonic()
         assert ssrf_mod.is_private_url("http://healthy.example") is False
-        assert time.monotonic() - start < 0.5
+        assert time.monotonic() - start < 4
     finally:
         release.set()
         for thread in hung:
@@ -148,12 +157,12 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
         for thread in hung:
             thread.start()
         for _ in hung:
-            assert entered.acquire(timeout=5)
+            assert entered.acquire(timeout=30)
 
         with caplog.at_level(logging.WARNING, logger=ssrf_mod.__name__):
             start = time.monotonic()
             assert ssrf_mod.is_private_url("http://over-cap.example") is True
-            assert time.monotonic() - start < 0.5
+            assert time.monotonic() - start < 4
             assert ssrf_mod.is_private_url("http://over-cap-again.example") is True
 
         capped = [r for r in caplog.records if "in flight" in r.getMessage()]
@@ -166,7 +175,7 @@ def test_in_flight_cap_rejects_at_once_and_warns_at_most_once_per_interval(monke
         # a release arriving later would land on the 64-permit one and raise. Reclaiming
         # them here is also the in-flight balance check for the hung path.
         for _ in hung:
-            assert ssrf_mod._DNS_INFLIGHT.acquire(timeout=5)
+            assert ssrf_mod._DNS_INFLIGHT.acquire(timeout=30)
 
 
 def test_resolution_runs_in_a_daemon_thread(monkeypatch):

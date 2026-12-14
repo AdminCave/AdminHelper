@@ -46,8 +46,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-16 · conftest.py:200-205, test_agent_repo
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_pagination.py tests/test_service_process_checker.py tests/test_agent_load_shed.py
 Doku: keine (nur Tests)
 
-### T5 — R-2313 — `test_ssrf.py` mit großzügigen Fristen und ohne echten Resolver  [ ]
+### T5 — R-2313 — `test_ssrf.py` mit großzügigen Fristen und ohne echten Resolver  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_ssrf.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6bdce9e80 2026-12-14T11:31:19+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-17 · test_ssrf.py:57,118-122,151-156,169 · Dedup-Key: ref:monitoring:test_ssrf.py:testaudit-2026-12-09-tmb-17
 Änderung: Die Wanduhrschranken `< 0.5` werden `< 4` (bei `_DNS_TIMEOUT_S = 5` beweist das dasselbe: ein blockierter Pool kostet 5 s), die `acquire(timeout=5)` werden `timeout=30`, `http://nonexistent.invalid.example` läuft über einen gepatchten `getaddrinfo` mit `socket.gaierror`. Gegenprobe: ein blockierter Pool (Semaphore ohne Freigabe) lässt den `< 4`-Test rot werden.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ssrf.py
