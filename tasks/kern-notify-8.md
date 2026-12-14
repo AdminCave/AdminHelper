@@ -22,8 +22,10 @@ Dedup-Key: bug:server:outbox.py:audit-2026-12-09-not-03
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_outbox.py tests/test_notification_channels.py
 Doku: → T8
 
-### T2 — R-1993: Eskalation nimmt den Text des Incidents  [ ]
+### T2 — R-1993: Eskalation nimmt den Text des Incidents  [x]
 Komponente: server · Dateien: apps/server/app/modules/notifications/escalation.py, apps/server/tests/test_notification_escalation.py, changelog.d/kern-notify-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @299ee1f3b 2026-12-14T19:06:29+01:00
+Review: approve (.ah-out/review/kern-notify-8/T2.verdict.json)
 Änderung: Titel und Text der Eskalation kommen vom Incident (bei einem Bündel der Text, den `detail` dem Leser
 zeigt, `_bundle_text`), nicht von der Glocken-Zeile. Test: nach Entwarnung und stillem Reopen nennt die
 Eskalation das Problem, nicht „RECOVERY“.
