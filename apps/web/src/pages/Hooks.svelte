@@ -140,9 +140,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // would drop the keyboard focus.
   let toggleFailures = $state(0);
 
-  async function toggleEnabled(h: Hook) {
+  async function setEnabled(h: Hook, enabled: boolean) {
     try {
-      await hooks.toggle(h.id);
+      await hooks.setEnabled(h.id, enabled);
     } catch (err) {
       toggleFailures++;
       showError(err);
@@ -212,7 +212,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     size="sm"
                     checked={h.enabled}
                     label={$t('page.hooks.active')}
-                    onChange={() => toggleEnabled(h)}
+                    onChange={(checked) => setEnabled(h, checked)}
                   />
                 {/key}
               </td>

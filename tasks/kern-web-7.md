@@ -25,12 +25,14 @@ Test: 0, 0.5, 1023, 1 TiB, 5 PiB, 2^70 ohne `undefined` (erst rot gegen die alte
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/formatBytes.test.ts src/modals/FrpStatusModal.test.ts
 Doku: keine (Anzeige)
 
-### T3 — R-2213: Hook-Schalter setzt den gewählten Zustand  [ ]
-Komponente: web · Dateien: apps/web/src/lib/stores/hooks.ts, apps/web/src/lib/stores/hooks.test.ts, apps/web/src/lib/api/hooks.ts, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Hooks.test.ts
+### T3 — R-2213: Hook-Schalter setzt den gewählten Zustand  [x]
+Komponente: web · Dateien: apps/web/src/lib/stores/hooks.ts, apps/web/src/lib/stores/hooks.test.ts, apps/web/src/lib/api/hooks.ts, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/stores/refreshGuard.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @cf6c5dd04 2026-12-15T00:36:55+01:00
+Review: approve (.ah-out/review/kern-web-7/T3.verdict.json)
 Änderung: Der Schalter schickt `PUT /api/hooks/{id}` mit `enabled: <gewählt>` statt `POST …/toggle`; die Antwort ersetzt den Eintrag.
 Beweis: Audit 2026-12-09 WEB-15, main@970875b74 hooks.ts:63-68, Hooks.svelte:133-140,198-205, hooks/router.py:436 · Dedup-Key: bug:web:hooks.ts:audit-2026-12-09-web-15
 Test: veraltete Liste (angezeigt aus, Server an) → Klick auf „an“ sendet `enabled: true` (erst rot).
-Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/hooks.test.ts src/pages/Hooks.test.ts src/lib/api/client.paths.contract.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/hooks.test.ts src/pages/Hooks.test.ts src/lib/api/client.paths.contract.test.ts src/lib/stores/refreshGuard.test.ts
 Doku: keine (Verhalten wie angezeigt)
 
 ### T4 — R-2215: Reihenfolge-Sicherung für Vorschau und Bearbeiten  [ ]
@@ -90,3 +92,4 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - R-2096: Nur Chromium bleibt (dokumentierte CI-Entscheidung); der Logout-Mock ist schon serverkonform.
+- R-2213: `api.toggle` entfällt (kein Aufrufer mehr). `PUT` leert `next_run` beim Ausschalten nicht sofort wie `/toggle`, das tut der Abgleich des Schedulers; eigene Server-Zeile statt Server-Änderung in diesem Web-Zug.

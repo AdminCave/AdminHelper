@@ -28,7 +28,7 @@ function json(body: unknown, status = 200): Response {
 
 let list: Hook[];
 let toggleOk: boolean;
-// What the server answers for `enabled`; null flips the listed value.
+// What the server answers for `enabled`; null echoes the sent value.
 let toggleAnswer: boolean | null;
 let fetchMock: ReturnType<typeof vi.fn>;
 
@@ -51,11 +51,12 @@ function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   const rotate = path.match(/^\/api\/hooks\/([^/]+)\/rotate$/);
   if (rotate && init?.method === 'POST')
     return Promise.resolve(json({ token: 'tok-rotated', trigger_port: 9444 }));
-  const toggle = path.match(/^\/api\/hooks\/([^/]+)\/toggle$/);
-  if (toggle && init?.method === 'POST') {
+  const one = path.match(/^\/api\/hooks\/([^/]+)$/);
+  if (one && init?.method === 'PUT') {
     if (!toggleOk) return Promise.resolve(json({ detail: 'nope' }, 400));
-    const h = list.find((x) => x.id === toggle[1])!;
-    return Promise.resolve(json({ ...h, enabled: toggleAnswer ?? !h.enabled }));
+    const h = list.find((x) => x.id === one[1])!;
+    const sent = JSON.parse(String(init.body)) as { enabled: boolean };
+    return Promise.resolve(json({ ...h, script: '', enabled: toggleAnswer ?? sent.enabled }));
   }
   return Promise.resolve(json([]));
 }
@@ -76,8 +77,11 @@ const callsTo = (suffix: string, method: string) =>
     ([input, init]) => String(input).endsWith(suffix) && init?.method === method,
   ).length;
 
-const toggleCalls = () =>
-  fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/toggle')).length;
+const toggleBodies = () =>
+  fetchMock.mock.calls
+    .filter(([input, init]) => /\/api\/hooks\/[^/]+$/.test(String(input)) && init?.method === 'PUT')
+    .map(([, init]) => JSON.parse(String(init.body)) as { enabled: boolean });
+const toggleCalls = () => toggleBodies().length;
 
 describe('Hooks page', () => {
   beforeEach(() => {
@@ -146,6 +150,19 @@ describe('Hooks page', () => {
     await tick();
     expect(within(row(container, 'hook-a')).getByRole('switch')).toBe(sw);
     expect(document.activeElement).toBe(sw);
+  });
+
+  it('sends the state the switch shows after the click, even on a stale list', async () => {
+    // The list says off, the server already says on (another tab switched it): a flip on the
+    // server would turn the hook off although the user switched it on.
+    list = [hook('a', 'schedule', false)];
+    const { container, findByText } = render(Hooks);
+    await findByText('hook-a');
+
+    await fireEvent.click(within(row(container, 'hook-a')).getByRole('switch'));
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1), { timeout: 30_000 });
+    expect(toggleBodies()).toEqual([{ enabled: true }]);
+    expect(callsTo('/toggle', 'POST')).toBe(0);
   });
 
   it('takes the answer of the server, not the clicked state, into the store', async () => {
