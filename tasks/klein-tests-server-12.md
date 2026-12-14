@@ -49,8 +49,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source
 Doku: keine (nur Tests)
 Abhängt von: T2
 
-### T5 — R-2284 — Bootstrap-Tests schreiben nicht in das geteilte `DATA_DIR`  [ ]
+### T5 — R-2284 — Bootstrap-Tests schreiben nicht in das geteilte `DATA_DIR`  [x]
 Komponente: server · Dateien: apps/server/tests/test_bootstrap.py, apps/server/tests/test_users_service.py, apps/server/tests/conftest.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @b31f4dbc4 2026-12-14T12:30:17+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T5.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-15 · conftest.py:20, test_bootstrap.py:27-44,369,428, test_users_service.py:78-85,115-116 · Dedup-Key: ref:server:conftest.py:testaudit-2026-12-09-tsa-15
 Änderung: `fresh_token`, `no_token_file` und die übrigen Stellen schreiben und löschen die Dateien in `tmp_path` per `monkeypatch` (Muster `bootstrap_files`, `test_bootstrap.py:155-164`), nicht in `BOOTSTRAP_*_FILE` unter `/tmp/adminhelper-test-data`. Dazu ein Selbsttest in `conftest`/`test_bootstrap`: nach dem Lauf der Datei liegt keine `.bootstrap_token` im `DATA_DIR`. Gegenprobe: eine Fixture wieder auf den festen Pfad stellen, Selbsttest rot, zurück. Die CI setzt `DATA_DIR` ausdrücklich (`ci.yml`); Tests des Nachbar-Zuschnitts, die auf den festen Pfad bauen, werden vorher gegrept.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_bootstrap.py tests/test_users_service.py

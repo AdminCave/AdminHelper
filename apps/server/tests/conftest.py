@@ -608,6 +608,23 @@ def pytest_collection_modifyitems(config, items):
         items[:] = keep
 
 
+@pytest.fixture()
+def bootstrap_dir(tmp_path, monkeypatch):
+    """The bootstrap files in tmp_path instead of the DATA_DIR of the tests, which every
+    worktree and every test shares: a file left there leaks into the next test.
+
+    The names are bound where they are used, in app.main and in the bootstrap route."""
+    from app import main
+    from app.modules.users import auth_router
+
+    token_file = tmp_path / ".bootstrap_token"
+    setup_file = tmp_path / ".bootstrap_setup"
+    for module in (main, auth_router):
+        monkeypatch.setattr(module, "BOOTSTRAP_TOKEN_FILE", token_file)
+        monkeypatch.setattr(module, "BOOTSTRAP_SETUP_FILE", setup_file)
+    return token_file, setup_file
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _bootstrap_lock_of_the_session(tmp_path_factory):
     # DATA_DIR of the tests is shared between worktrees (above), and the process that emits the
