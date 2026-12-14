@@ -1,0 +1,80 @@
+# Web: Benutzerformular, FRP-Status, Ladefehler, Toasts, Dialoge, Test-Versand, schmale Ansicht, Kontrast — Task-Ledger
+Status: geplant · Branch: feature/kern-web-6 · Review: pro Task
+Spec: docs/features/kern-web-6.md (Roadmap R-2086, R-2087, R-2088, R-2089, R-2090, R-2091, R-2093, R-2094)
+Heavy: none — nur Web-Frontend (Svelte); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — R-2086: Benutzer bearbeiten schickt nur geänderte Rechte  [ ]
+Komponente: web · Dateien: apps/web/src/lib/utils/userForm.ts, apps/web/src/lib/utils/userForm.test.ts, apps/web/src/modals/UserModal.svelte, apps/web/src/modals/UserModal.test.ts
+Änderung: `userUpdatePayload` vergleicht mit dem Stand beim Öffnen und schickt `is_admin` und `server_ids` nur, wenn sie sich geändert haben (`server_ids` ohne Reihenfolge).
+Beweis: Audit 2026-12-09 WEB-03, main@970875b74 userForm.ts:32-36, Users.svelte:46-49 · Dedup-Key: bug:web:userform.ts:audit-2026-12-09-web-03
+Test: reiner Passwortwechsel sendet keine Rechte; geänderte Rechte werden gesendet (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts src/modals/UserModal.test.ts
+Doku: keine (Verhalten wie dokumentiert)
+
+### T2 — R-2087: FRP-Status zeigt den Ladefehler  [ ]
+Komponente: web · Dateien: apps/web/src/modals/FrpStatusModal.svelte, apps/web/src/modals/FrpStatusModal.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Änderung: Ein Fehler von `api.status()` setzt einen Fehlerzustand; der Dialog zeigt die Meldung und „Erneut versuchen“ statt dauerhaft „Wird geladen…“.
+Beweis: Audit 2026-12-09 WEB-04, main@970875b74 FrpStatusModal.svelte:39-52,64 · Dedup-Key: bug:web:frpstatusmodal.svelte:audit-2026-12-09-web-04
+Test: abgelehntes `status()` zeigt Fehler und Wiederholen; Wiederholen lädt neu (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/modals/FrpStatusModal.test.ts
+Doku: keine (Fehlerzustand)
+
+### T3 — R-2088: Laden, Fehler und leer unterscheiden (Users, ApiKeys, Hooks)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/components/ui/LoadState.svelte, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Users.test.ts, apps/web/src/pages/ApiKeys.test.ts, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Änderung: Neue Komponente `LoadState` (SPDX-Header) zeigt Laden oder Fehler mit „Erneut versuchen“; die drei Seiten führen einen Ladezustand und zeigen nach einem Fehler nicht „keine Daten“.
+Beweis: Audit 2026-12-09 WEB-05, main@970875b74 Users.svelte:33-39,78, ApiKeys.svelte:77, Hooks.svelte:153 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-05
+Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Users.test.ts src/pages/ApiKeys.test.ts src/pages/Hooks.test.ts
+Doku: keine (Fehlerzustand)
+
+### T4 — R-2088: Laden, Fehler und leer unterscheiden (Audit, Frp, Certificates)  [ ]
+Komponente: web · Dateien: apps/web/src/pages/Audit.svelte, apps/web/src/pages/Frp.svelte, apps/web/src/pages/Certificates.svelte, apps/web/src/pages/Audit.test.ts, apps/web/src/pages/Frp.test.ts, apps/web/src/pages/Certificates.test.ts
+Änderung: Dieselbe Unterscheidung mit `LoadState` für die übrigen drei Seiten.
+Beweis: Audit 2026-12-09 WEB-05, main@970875b74 Audit.svelte:122, Frp.svelte:206, Certificates.svelte:56-58 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-05
+Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Audit.test.ts src/pages/Frp.test.ts src/pages/Certificates.test.ts
+Doku: keine (Fehlerzustand)
+Abhängt von: T3
+
+### T5 — R-2089: Fehler-Toasts bleiben und werden angesagt  [ ]
+Komponente: web · Dateien: apps/web/src/lib/stores/notifications.ts, apps/web/src/lib/components/ui/Toast.svelte, apps/web/src/lib/stores/notifications.test.ts, apps/web/src/lib/components/ui/Toast.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Änderung: Fehler-Toasts bleiben, bis sie weggeklickt werden (neue Testdatei `Toast.test.ts` mit SPDX-Header); jeder Toast trägt seine Art als Text für Screenreader; Fehler stehen in einer `role="alert"`-Region.
+Beweis: Audit 2026-12-09 WEB-06, main@970875b74 notifications.ts:22,35-37, Toast.svelte:13-19 · Dedup-Key: bug:web:notifications.ts:audit-2026-12-09-web-06
+Test: Fehler-Toast nach Ablauf der Zeit noch da, Erfolg weg; Art als Text, Fehler in alert-Region (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/notifications.test.ts src/lib/components/ui/Toast.test.ts
+Doku: → T9
+
+### T6 — R-2090: Dialoge schließen nicht versehentlich  [ ]
+Komponente: web · Dateien: apps/web/src/lib/components/ui/Modal.svelte, apps/web/src/lib/components/ui/primitives.test.ts, apps/web/src/modals/ApiKeyModal.svelte, apps/web/src/modals/EnrollTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Änderung: Der Hintergrund schließt nur, wenn Drücken und Loslassen auf ihm liegen; ein Prop `guarded` lässt Hintergrund-Klick und Escape erst nach Rückfrage schließen; die Dialoge mit Einmal-Geheimnis setzen ihn, solange das Geheimnis angezeigt wird.
+Beweis: Audit 2026-12-09 WEB-07, main@970875b74 Modal.svelte:100-102,155 · Dedup-Key: bug:web:modal.svelte:audit-2026-12-09-web-07
+Test: Drücken im Dialog, Loslassen draußen schließt nicht; geschützt: Escape fragt, Abbrechen lässt offen (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts src/modals/ApiKeyModal.test.ts src/modals/EnrollTokenModal.test.ts src/modals/WebhookTokenModal.test.ts
+Doku: → T9
+
+### T7 — R-2091: Test-Versand wartet länger als der Server  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/notify.ts, apps/web/src/lib/api/notify.test.ts
+Änderung: `testChannel` und `testTemplate` übergeben `timeoutMs` über der Frist des Servers (30 s): 45 s. Neue Testdatei `notify.test.ts` mit SPDX-Header.
+Beweis: Audit 2026-12-09 WEB-08, main@970875b74 notify.ts:26-28,46-48, client.ts:27 · Dedup-Key: bug:web:notify.ts:audit-2026-12-09-web-08
+Test: beide Aufrufe tragen das längere Zeitlimit (erst rot).
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/notify.test.ts
+Doku: keine (Zeitlimit)
+
+### T8 — R-2093, R-2094: schmale Ansicht und Kontrast  [ ]
+Komponente: web · Dateien: apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/styles/global.css, apps/web/src/styles/tokens.test.ts, apps/web/src/lib/components/layout/Sidebar.test.ts
+Änderung: Unter 768 px klappt die Seitenleiste auf Symbolbreite ein, Tabellen scrollen in ihrem Container; `--text-subtle` und helles `--warning` erreichen 4,5:1 auf ihren Flächen.
+Beweis: Audit 2026-12-09 WEB-10, WEB-11, main@970875b74 Sidebar.svelte:110-121,268-272, global.css:27,138,154,285-289,344-355 · Dedup-Key: bug:web:sidebar.svelte:audit-2026-12-09-web-10, bug:web:global.css:audit-2026-12-09-web-11
+Test: Kontrastverhältnis aus den Tokens ≥ 4,5:1 (erst rot); Regel für die schmale Seitenleiste und den Tabellen-Container im Stylesheet.
+Verify: bash scripts/dev/verify.sh web --strict -- src/styles/tokens.test.ts src/lib/components/layout/Sidebar.test.ts
+Doku: keine (Darstellung)
+
+### T9 — Doku DE+EN  [ ]
+Komponente: web · Dateien: docs/admin/benutzer.html, docs/en/admin/benutzer.html, changelog.d/kern-web-6.md
+Änderung: Bedienhinweise zu Fehlermeldungen und geschützten Dialogen, falls die Seiten sie beschreiben; Changelog-Fragment (umlautfrei) für alle Zeilen.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts
+Doku: docs/admin/benutzer.html, docs/en/admin/benutzer.html, changelog.d/kern-web-6.md
+Task-Review: am Ende
+
+## Entscheidungen
