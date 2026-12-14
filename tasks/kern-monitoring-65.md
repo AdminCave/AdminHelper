@@ -55,12 +55,14 @@ Test: Adopt mit Tag-Wechsel und `hub_status="critical"` ergibt eine Entwarnung, 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_module_sync.py tests/test_bell_removed_checks.py tests/test_check_rules_api.py
 Doku: keine (Verhalten wie beim Löschen über Sync und API)
 
-### T6 — R-2143: Stopp wartet kurz auf wartende Alarme  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/main.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine_concurrency.py
+### T6 — R-2143: Stopp wartet kurz auf wartende Alarme  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/main.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine.py, tasks/kern-monitoring-65.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @e1d2d2cb2 2026-12-14T22:23:07+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T6.verdict.json)
 Änderung: Der Lifespan beendet den Scheduler und danach `_alert_pool` mit kurzer Frist, vor `victoria.close()`.
 Beweis: Audit 2026-12-09 MOE-18, main@970875b74 main.py:126-130, check_engine.py:42 · Dedup-Key: ref:monitoring:main.py:audit-2026-12-09-moe-18
 Test: Ein wartender Dispatch läuft vor dem Ende des Lifespans durch; ein hängender hält den Stopp höchstens um die Frist auf (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_concurrency.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
 Doku: keine (Betriebsdetail)
 
 ### T7 — R-2144: Compose-Zweig der Erkennung linear  [ ]

@@ -907,3 +907,67 @@ def test_execute_check_stores_a_text_the_database_cannot_take_replaced(monkeypat
         "k\ufffd": ["a\ufffdb", {"x": "\U0001f600\ufffd"}],
         "n": 3,
     }
+
+
+# --- R-2143: a stop waits briefly for the queued alert dispatches ----------------------
+
+
+@pytest.fixture()
+def alert_pool(monkeypatch):
+    """A pool of its own: drain_alerts shuts down the one it finds."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import app.check_engine as ce
+
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="alert-test")
+    monkeypatch.setattr(ce, "_alert_pool", pool)
+    yield pool
+    pool.shutdown(wait=False, cancel_futures=True)
+
+
+def test_a_stop_sends_the_queued_dispatches_first(alert_pool):
+    import time
+
+    import app.check_engine as ce
+
+    sent = []
+    for n in range(3):
+        alert_pool.submit(lambda n=n: (time.sleep(0.1), sent.append(n)))
+
+    ce.drain_alerts(lambda: None, timeout=30)
+
+    assert sent == [0, 1, 2]
+
+
+def test_a_check_still_running_at_the_stop_gets_its_dispatch_out(alert_pool):
+    import app.check_engine as ce
+
+    sent = []
+
+    def last_check_applies_its_result():
+        # A check that ends only while the scheduler stops submits after that.
+        alert_pool.submit(sent.append, "late")
+
+    ce.drain_alerts(last_check_applies_its_result, timeout=30)
+
+    assert sent == ["late"]
+
+
+def test_a_hung_dispatch_holds_the_stop_no_longer_than_the_deadline(alert_pool, caplog):
+    import threading
+    import time
+
+    import app.check_engine as ce
+
+    release = threading.Event()
+    alert_pool.submit(release.wait, 10)
+    started = time.monotonic()
+    try:
+        # The deadline itself is under test, so it is short on purpose.
+        ce.drain_alerts(lambda: None, timeout=0.3)
+        took = time.monotonic() - started
+    finally:
+        release.set()
+
+    assert 0.3 <= took < 2
+    assert "still running" in caplog.text

@@ -43,6 +43,7 @@ async def lifespan(app: FastAPI):
     Historical SQLite PRAGMA migrations have been removed without replacement —
     pre-release, no existing data."""
     from app.builtin_templates import reconcile_builtin_templates, seed_builtin_templates
+    from app.check_engine import drain_alerts
     from app.checkers.agent import hydrate_agent_liveness
     from app.core.database import SessionLocal
     from app.core.victoria import victoria
@@ -125,7 +126,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    scheduler.shutdown(wait=False)
+    drain_alerts(lambda: scheduler.shutdown(wait=True))
     logger.info("Scheduler gestoppt")
     victoria.close()
 

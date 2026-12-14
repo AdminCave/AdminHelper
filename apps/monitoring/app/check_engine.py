@@ -13,6 +13,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import NamedTuple
@@ -41,6 +42,11 @@ logger = logging.getLogger("monitor.engine")
 # isolation the agent push path needs too — since harness 8a T4 both paths share
 # the one dispatch_alert_bg below, each scheduling it its own way (5.3).
 _alert_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="alert")
+
+# How long a stop waits for the dispatches queued or running in _alert_pool: a claimed
+# alert not yet sent would be lost with the process. Below the 10 s a container stop
+# grants before SIGKILL, so the rest of the shutdown still runs (R-2143).
+ALERT_DRAIN_SECONDS = 5.0
 
 # The checks with a dispatch queued in _alert_pool that has not started yet (R-2010). A
 # dispatch reads the current state when it starts, so the queued one covers every later
@@ -756,6 +762,24 @@ def execute_check(check_id: str) -> None:
             _record_failure(db, check_id, exc)
     finally:
         db.close()
+
+
+def drain_alerts(stop_jobs: Callable[[], None], timeout: float = ALERT_DRAIN_SECONDS) -> None:
+    """Run ``stop_jobs``, then shut _alert_pool down, and wait up to ``timeout`` for
+    both. ``stop_jobs`` must wait for the running checks: one that applies its result
+    after the pool is shut down cannot submit its dispatch, and the alert it claimed is
+    lost. ThreadPoolExecutor.shutdown has no timeout, so both run in a thread of their
+    own; a hung check or webhook holds the stop no longer than the timeout."""
+
+    def stop() -> None:
+        stop_jobs()
+        _alert_pool.shutdown(wait=True)
+
+    stopper = threading.Thread(target=stop, name="alert-drain", daemon=True)
+    stopper.start()
+    stopper.join(timeout)
+    if stopper.is_alive():
+        logger.warning("Stop: checks or alert dispatches still running after %.0f s", timeout)
 
 
 def _record_failure(db: Session, check_id: str, exc: Exception) -> None:
