@@ -410,6 +410,7 @@ export const translations: Translations = {
     'frp.status.unreachable': 'frps nicht erreichbar: {error}',
     'frp.status.noProxies': 'Keine aktiven Proxies auf dem frps-Server.',
     'frp.status.connections': 'Verbindungen',
+    'frp.status.state': 'Zustand',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Wird geladen...',
@@ -812,6 +813,7 @@ export const translations: Translations = {
     'frp.status.unreachable': 'frps not reachable: {error}',
     'frp.status.noProxies': 'No active proxies on the frps server.',
     'frp.status.connections': 'Connections',
+    'frp.status.state': 'State',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Loading...',

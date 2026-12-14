@@ -30,6 +30,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // requests in flight; a stale response must not overwrite a newer one.
   let refreshGen = 0;
 
+  let content = $state<HTMLElement>();
+
+  // The retry button leaves the page while the status loads: focus would drop to the body,
+  // outside the dialog. It waits on the content instead.
+  function retry() {
+    content?.focus();
+    void refresh();
+  }
+
   $effect(() => {
     if (open) {
       void refresh();
@@ -59,44 +68,49 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal {open} title={$t('frp.status.title')} width="820px" {onClose}>
-  {#if loading || !status}
-    <LoadState {loading} error={loadError} onRetry={refresh} />
-  {:else if status.error}
-    <p class="failed" role="alert">
-      {$t('frp.status.unreachable', { error: status.error })}
-    </p>
-  {:else if !status.proxies || status.proxies.length === 0}
-    <EmptyState message={$t('frp.status.noProxies')} framed={false} />
-  {:else}
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th></th>
-          <th>{$t('label.name')}</th>
-          <th>{$t('label.type')}</th>
-          <th>{$t('frp.status.connections')}</th>
-          <th>Traffic In</th>
-          <th>Traffic Out</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#each status.proxies as p (p.name)}
-          {@const online = p.status === 'online'}
+  <div class="content" tabindex="-1" bind:this={content}>
+    {#if loading || !status}
+      <LoadState {loading} error={loadError} onRetry={retry} />
+    {:else if status.error}
+      <p class="failed" role="alert">
+        {$t('frp.status.unreachable', { error: status.error })}
+      </p>
+    {:else if !status.proxies || status.proxies.length === 0}
+      <EmptyState message={$t('frp.status.noProxies')} framed={false} />
+    {:else}
+      <table class="data-table">
+        <thead>
           <tr>
-            <td>
-              <Dot st={online ? 'ok' : 'crit'} label={online ? 'Online' : 'Offline'} />
-            </td>
-            <!-- frps knows the proxy as "{server-id}.{tunnel-id}" (R-1210): the tunnel's name reads. -->
-            <td>{p.tunnel?.name ?? p.name}</td>
-            <td>{p.type || '-'}</td>
-            <td>{p.curConns ?? 0}</td>
-            <td>{formatBytes(p.todayTrafficIn ?? 0)}</td>
-            <td>{formatBytes(p.todayTrafficOut ?? 0)}</td>
+            <th>{$t('frp.status.state')}</th>
+            <th>{$t('label.name')}</th>
+            <th>{$t('label.type')}</th>
+            <th>{$t('frp.status.connections')}</th>
+            <th>Traffic In</th>
+            <th>Traffic Out</th>
           </tr>
-        {/each}
-      </tbody>
-    </table>
-  {/if}
+        </thead>
+        <tbody>
+          {#each status.proxies as p (p.name)}
+            {@const online = p.status === 'online'}
+            <tr>
+              <td>
+                <span class="state">
+                  <Dot st={online ? 'ok' : 'crit'} />
+                  {online ? 'Online' : 'Offline'}
+                </span>
+              </td>
+              <!-- frps knows the proxy as "{server-id}.{tunnel-id}" (R-1210): the tunnel's name reads. -->
+              <td>{p.tunnel?.name ?? p.name}</td>
+              <td>{p.type || '-'}</td>
+              <td>{p.curConns ?? 0}</td>
+              <td>{formatBytes(p.todayTrafficIn ?? 0)}</td>
+              <td>{formatBytes(p.todayTrafficOut ?? 0)}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+  </div>
   {#snippet footer()}
     <Button variant="ghost" onclick={refresh}>{$t('action.refresh')}</Button>
     <Button variant="secondary" onclick={onClose}>{$t('action.close')}</Button>
@@ -106,5 +120,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <style>
   .failed {
     color: var(--danger);
+  }
+
+  .content:focus {
+    outline: none;
+  }
+
+  .state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--sp-2);
   }
 </style>

@@ -75,8 +75,10 @@ Test: je Route eine `h1` und der passende `document.title`.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/layout src/pages
 Doku: keine (Struktur)
 
-### T8 — R-2095 (2): Zustand nicht nur über Farbe, Spaltenköpfe, Fokus im Dialog  [ ]
+### T8 — R-2095 (2): Zustand nicht nur über Farbe, Spaltenköpfe, Fokus im Dialog  [x]
 Komponente: web · Dateien: apps/web/src/modals/FrpStatusModal.svelte, apps/web/src/modals/FrpStatusModal.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @86db50c8a 2026-12-15T00:57:56+01:00
+Review: approve (.ah-out/review/kern-web-7/T8.verdict.json)
 Änderung: Zustände tragen Text neben der Farbe, leere Spaltenköpfe bekommen einen für Screenreader lesbaren Namen, beim Wechsel von Laden zu Inhalt bleibt der Fokus im Dialog.
 Beweis: Audit 2026-12-09 WEB-12, main@970875b74 FrpStatusModal.svelte:89 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-12
 Test: Zustandstext vorhanden, kein leerer `th`, Fokus nach dem Laden im Dialog.
