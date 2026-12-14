@@ -262,25 +262,26 @@ def activate_provision(
     db.add(api_key)
     replaced_keys = [(old_key.id, old_key.name) for old_key in replaced]
 
-    # 2. Monitor agent key (resilient: None on error). The monitoring service keeps one
-    # key per server and replaces it here; it does not call back into this database.
-    monitor_key = fetch_or_skip_monitor_key(server_id)
-
-    # 3. FRP bundle (only if FRP is configured; the frpc.toml the sync serves). A new
+    # 2. FRP bundle (only if FRP is configured; the frpc.toml the sync serves). A new
     # provisioning gets a new proxy key along with the new API key (R-1316): the key the
     # host held before stops at frps once the policy below is written.
     server.frp_key_generation += 1
     frp_bundle = build_frp_bundle(server_id, db)
 
-    # 4. One-time enrollment token (tunnel scope = agent, ADR 0001 §3.1 / A3).
+    # 3. One-time enrollment token (tunnel scope = agent, ADR 0001 §3.1 / A3).
     # The agent enrolls its mTLS client cert at the ca-issuer right after this.
     # Minted via the shared service so the hashing (the SHA-256 the ca-issuer
     # consumes by) and TTL stay in lockstep with the HTTP enrollment path (2.51);
     # identity (CN) is the stable server_id, not the client's CSR.
-    raw_enroll_token = mint_enrollment_token(db, server_id, SCOPE_AGENT)
+    raw_enroll_token = mint_enrollment_token(db, server_id, SCOPE_AGENT, commit=False)
+
+    # 4. Monitor agent key (resilient: None on error). The monitoring service keeps one
+    # key per server and replaces the running agent's key here, so it comes after every DB
+    # step that may still fail (R-2126); it does not call back into this database.
+    monitor_key = fetch_or_skip_monitor_key(server_id)
     # The end of the activation: the spent provision token, the keys and the enrollment
-    # token at once (mint_enrollment_token commits as well), and the server row is free
-    # again. The audit entries commit on their own, so they come after it.
+    # token at once, and the server row is free again. The audit entries commit on their
+    # own, so they come after it.
     db.commit()
     sync_policy(db)
     for key_id, key_name in replaced_keys:

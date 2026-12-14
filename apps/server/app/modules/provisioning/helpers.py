@@ -63,8 +63,16 @@ def fetch_or_skip_monitor_key(server_id: str, timeout: float = 5.0) -> str | Non
             return None
         data = resp.json()
         # The monitoring-service response contains 'apiKey' (raw) as a one-time value
-        return data.get("apiKey")
-    except httpx.HTTPError as exc:
+        key = data.get("apiKey") if isinstance(data, dict) else None
+        if not isinstance(key, str):
+            logger.warning(
+                "Provisioning: Monitor-Service unter %s gab keinen Key in erwarteter Form — "
+                "kein Monitor-Key in Antwort enthalten",
+                url,
+            )
+            return None
+        return key
+    except (httpx.HTTPError, ValueError) as exc:
         logger.warning(
             "Provisioning: Monitor-Service unter %s nicht erreichbar (%s) — "
             "kein Monitor-Key in Antwort enthalten",
