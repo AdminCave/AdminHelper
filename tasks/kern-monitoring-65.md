@@ -1,5 +1,5 @@
 # Monitoring: Abfragen, Ping-Ziel, Metriknamen, Fehlertexte, Entwarnung, Stopp, Erkennung — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-65 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-65 · Review: pro Task
 Spec: docs/features/kern-monitoring-65.md (Roadmap R-2138, R-2139, R-2140, R-2141, R-2142, R-2143, R-2144)
 Heavy: none — Logik des Monitoring-Dienstes (Sammelalarm, Checker, Sync, Lifespan, Erkennung); kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,11 +75,13 @@ Test: gleiches Ergebnis wie vorher für mehrere Projekte; große Liste mit Zähl
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_discovery_match.py
 Doku: keine (interne Laufzeit)
 
-### T8 — Doku DE+EN  [ ]
-Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-65.md
+### T8 — Doku DE+EN  [x]
+Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-65.md, docs/developer/monitoring.html, docs/en/developer/monitoring.html, tasks/kern-monitoring-65.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @105f965c6 2026-12-14T22:25:34+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der Hinweis „kein IPv6-Literal“ beim Host Ping entfällt (IPv6 erlaubt); Changelog-Fragment (umlautfrei) für alle Zeilen.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ping.py
-Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/kern-monitoring-65.md
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-65.md
 Task-Review: am Ende
 
 ## Entscheidungen
