@@ -88,7 +88,9 @@ func stubHost(t *testing.T) *fakeHost {
 		linuxHost, markerHost, runTool, statPath, listSockets, processName, recognizePort, cgroupsOf, containerListening
 	oldWindows, oldServices, oldVhosts, oldShares := windowsHost, listServices, webVhosts, netMounts
 	oldFreeBSD, oldRCUnits := freebsdHost, listRCUnits
+	oldResolve := resolvePath
 	t.Cleanup(func() {
+		resolvePath = oldResolve
 		webVhosts, netMounts = oldVhosts, oldShares
 		linuxHost, markerHost, runTool, statPath, listSockets, processName, recognizePort, cgroupsOf, containerListening =
 			oldLinux, oldMarker, oldRun, oldStat, oldList, oldName, oldRecognize, oldCgroups, oldListening
@@ -117,6 +119,7 @@ func stubHost(t *testing.T) *fakeHost {
 		}
 		return tool(args)
 	}
+	resolvePath = func(p string) (string, error) { return p, nil }
 	statPath = func(p string) (os.FileInfo, error) {
 		if h.stat != nil {
 			return h.stat(p)
@@ -1131,5 +1134,45 @@ func TestNoSharesAreReadOffLinux(t *testing.T) {
 	inv := Run(context.Background(), nil)
 	if inv.Shares == nil || len(inv.Shares) != 0 || !inv.Complete["shares"] {
 		t.Errorf("shares = %#v, complete %v; want an empty, whole list", inv.Shares, inv.Complete["shares"])
+	}
+}
+
+func TestCleanPathRefusesThePrivateTrees(t *testing.T) {
+	// The agent tells nobody whether a user's or a process's own path exists (R-2157).
+	for _, p := range []string{"/home", "/home/alice/.ssh/id_ed25519", "/root/.bash_history", "/tmp/x", "/var/tmp/x",
+		"/run/user/1000/bus", "/proc/1/environ", "/proc/4242", "/proc/self/cwd", "/proc/thread-self/fd/0",
+		"/dev/shm/sem.x", "/run/media/alice/usb", "/var/lib/lxc/100/rootfs/root/.ssh/id_ed25519",
+		"/var/spool/cron/crontabs/alice", "/var/mail/alice"} {
+		if cleanPath(p) {
+			t.Errorf("cleanPath(%q) = true, want refused", p)
+		}
+	}
+	// The catalog's markers (apps/monitoring/app/catalog/modules) and their neighbours stay checked.
+	for _, p := range []string{"/etc/nginx/nginx.conf", "/proc/mdstat", "/proc/sys/kernel/tainted", "/dev/ipmi0",
+		"/dev/ipmi/0", "/sys/class/hwmon", "/homeassistant", "/rooted", "/run/docker.sock", "/proc/1x", "/var/lib/docker",
+		"/var/lib/lxcfs"} {
+		if !cleanPath(p) {
+			t.Errorf("cleanPath(%q) = false, want checked", p)
+		}
+	}
+}
+
+func TestPresentPathsCountsALinkIntoAPrivateTreeAsAbsent(t *testing.T) {
+	// A path that only a link turns private, like /var/run/user -> /run/user, answers as a missing
+	// path does; one that cannot be resolved too (R-2157).
+	h := stubHost(t)
+	h.paths = map[string]bool{"/etc/plain": true, "/var/run/user/1000/bus": true, "/etc/unresolvable": true}
+	resolvePath = func(p string) (string, error) {
+		switch p {
+		case "/var/run/user/1000/bus":
+			return "/run/user/1000/bus", nil
+		case "/etc/unresolvable":
+			return "", fs.ErrPermission
+		}
+		return p, nil
+	}
+	present, whole := presentPaths(context.Background(), []string{"/etc/plain", "/var/run/user/1000/bus", "/etc/unresolvable"})
+	if !whole || len(present) != 1 || !present["/etc/plain"] {
+		t.Errorf("present = %v, whole %v; want only /etc/plain", present, whole)
 	}
 }

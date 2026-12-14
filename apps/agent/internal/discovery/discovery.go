@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"slices"
@@ -79,9 +80,11 @@ var (
 	freebsdHost = runtime.GOOS == "freebsd"
 	// markerHost says whether the markers of this host can be checked: the catalog writes Unix paths,
 	// on FreeBSD those of OPNsense (/usr/local/opnsense/…) among them.
-	markerHost    = linuxHost || runtime.GOOS == "freebsd"
-	runTool       = allowlist.Run
-	statPath      = os.Stat
+	markerHost = linuxHost || runtime.GOOS == "freebsd"
+	runTool    = allowlist.Run
+	statPath   = os.Stat
+	// resolvePath gives the path statPath reaches once every link on the way is followed.
+	resolvePath   = filepath.EvalSymlinks
 	listSockets   = probe.Listeners
 	processName   = probe.ProcessName
 	recognizePort = probe.RecognizePort
@@ -684,12 +687,33 @@ func validMarkers(markers []probe.Marker) []probe.Marker {
 	return valid
 }
 
-// cleanPath says whether p is an absolute path in its shortest form, without NUL. The catalog writes
-// Linux paths: path.Clean keeps their slashes on every OS, filepath.Clean turns them into "\" on Windows.
-// "\" and ":" are refused on every OS: on Windows they would turn a catalog path into a drive or a
-// network path the SYSTEM agent stats.
+// cleanPath says whether p is an absolute path in its shortest form, without NUL, outside the
+// private trees. The catalog writes Linux paths: path.Clean keeps their slashes on every OS,
+// filepath.Clean turns them into "\" on Windows. "\" and ":" are refused on every OS: on Windows they
+// would turn a catalog path into a drive or a network path the SYSTEM agent stats.
 func cleanPath(p string) bool {
-	return len(p) <= maxPathLen && strings.HasPrefix(p, "/") && path.Clean(p) == p && !strings.ContainsAny(p, "\x00\\:")
+	return len(p) <= maxPathLen && strings.HasPrefix(p, "/") && path.Clean(p) == p &&
+		!strings.ContainsAny(p, "\x00\\:") && !privatePath(p)
+}
+
+// privateTrees hold what is a user's, a container's or a process's own: the agent, run as root, does
+// not tell the monitoring service whether a path there exists (R-2157). The catalog's markers stay in
+// the shared trees (/etc, /usr, /proc/sys, /proc/mdstat, /dev). Only Linux and FreeBSD check markers.
+var privateTrees = []string{"/home", "/root", "/tmp", "/var/tmp", "/dev/shm", "/run/user", "/run/media",
+	"/var/lib/lxc", "/var/spool/cron", "/var/mail", "/proc/self", "/proc/thread-self"}
+
+// privatePath is true for a path in one of the privateTrees or a process's own /proc/<pid>.
+func privatePath(p string) bool {
+	for _, tree := range privateTrees {
+		if p == tree || strings.HasPrefix(p, tree+"/") {
+			return true
+		}
+	}
+	if rest, ok := strings.CutPrefix(p, "/proc/"); ok {
+		first, _, _ := strings.Cut(rest, "/")
+		return first != "" && strings.Trim(first, "0123456789") == ""
+	}
+	return false
 }
 
 // presentPaths returns which of paths exist and whether it got to check all of them. A stat that
@@ -700,11 +724,17 @@ func presentPaths(ctx context.Context, paths []string) (map[string]bool, bool) {
 		ok   bool
 	}
 	results := make(chan result, len(paths))
-	stat := statPath // the goroutine may outlive the call
+	stat, resolve := statPath, resolvePath // the goroutine may outlive the call
 	go func() {
 		for _, p := range paths {
 			if ctx.Err() != nil {
 				return
+			}
+			// A link such as /var/run -> /run reaches a private tree under another name: it counts as
+			// absent, the same answer as a missing path.
+			if real, err := resolve(p); err != nil || privatePath(real) {
+				results <- result{p, false}
+				continue
 			}
 			_, err := stat(p)
 			results <- result{p, err == nil}
