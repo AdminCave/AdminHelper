@@ -34,13 +34,13 @@ def test_actor_defaults_to_system_when_unbound():
 
 def test_bind_and_read_actor():
     req = _fake_request()
-    bind_actor(req, Actor("user", "7", "alice", "10.0.0.5"))
+    bind_actor(req, Actor("user", "7", "alice", "198.51.100.5"))
     a = actor_from_request(req)
     assert (a.actor_type, a.actor_id, a.actor_label, a.source_ip) == (
         "user",
         "7",
         "alice",
-        "10.0.0.5",
+        "198.51.100.5",
     )
 
 
@@ -48,7 +48,7 @@ def test_record_writes_row(db_session):
     service.record(
         db_session,
         "connection.created",
-        actor=Actor("user", "7", "alice", "10.0.0.5"),
+        actor=Actor("user", "7", "alice", "198.51.100.5"),
         object_type="connection",
         object_id="abc-123",
         object_label="prod-db",
@@ -57,7 +57,7 @@ def test_record_writes_row(db_session):
     assert row.actor_type == "user"
     assert row.actor_id == "7"
     assert row.actor_label == "alice"
-    assert row.source_ip == "10.0.0.5"
+    assert row.source_ip == "198.51.100.5"
     assert row.object_type == "connection"
     assert row.object_id == "abc-123"
     assert row.object_label == "prod-db"

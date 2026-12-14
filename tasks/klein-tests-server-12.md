@@ -58,8 +58,10 @@ Beweis: Testcode-Audit 2026-12-09 TSA-15 · conftest.py:20, test_bootstrap.py:27
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_bootstrap.py tests/test_users_service.py
 Doku: keine (nur Tests)
 
-### T6 — R-2387 — Test-Adressen nach RFC 5737  [ ]
+### T6 — R-2387 — Test-Adressen nach RFC 5737  [x]
 Komponente: server · Dateien: apps/server/tests/test_ip_filter.py, apps/server/tests/test_audit.py, apps/server/tests/test_connections_isolation.py, apps/server/tests/test_auth_token_lifecycle.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @139011957 2026-12-14T12:32:55+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-17 · test_ip_filter.py:84-139 (39 Treffer), test_audit.py (4), test_connections_isolation.py:31,34, test_auth_token_lifecycle.py:176 · Dedup-Key: ref:server:test_ip_filter.py:testaudit-2026-12-09-tsa-17
 Änderung: `1.2.3.4`, `5.6.7.8`, `9.9.9.9`, `1.1.1.1`, `10.0.0.x` werden zu 192.0.2.x/198.51.100.x/203.0.113.x; ein vertrauter Proxy-Bereich bleibt ein /24 aus diesen Netzen. Beziehungen zwischen Adressen (gleiches Netz, anderes Netz) bleiben erhalten. Die SSRF-Tests mit öffentlichen Adressen bleiben außen vor.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter.py tests/test_audit.py tests/test_connections_isolation.py tests/test_auth_token_lifecycle.py
