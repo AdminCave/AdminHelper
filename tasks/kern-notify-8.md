@@ -10,8 +10,10 @@ Heavy: linux-full — Server-API (Hooks-Webhook, Schemas), Outbox und eine Alemb
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-1951: das SMTP-Relay als ein Ziel im Stall-Schutz der Outbox  [ ]
+### T1 — R-1951: das SMTP-Relay als ein Ziel im Stall-Schutz der Outbox  [x]
 Komponente: server · Dateien: apps/server/app/modules/notifications/outbox.py, apps/server/tests/test_outbox.py, changelog.d/kern-notify-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @4a339d47f 2026-12-14T19:02:06+01:00
+Review: approve (.ah-out/review/kern-notify-8/T1.verdict.json)
 Änderung: Ein E-Mail-Versuch, der mit Verbindungs- oder Zeitfehler endet oder `_SLOW_SEND` dauert, markiert das
 Relay als hängend; die übrigen E-Mail-Einträge dieses Laufs warten ohne Versuch, ntfy, Telegram und Webhook laufen
 weiter. Test: ein hängendes Relay hält im selben Lauf einen ntfy-Eintrag nicht auf und wird nur einmal versucht.
