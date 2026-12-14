@@ -42,6 +42,7 @@ func openvpnV2(sep string, written time.Time, clients ...string) string {
 	s += j("TIME", written.Format("2006-01-02 15:04:05"), fmt.Sprint(written.Unix()))
 	s += j("HEADER", "CLIENT_LIST", "Common Name", "Real Address", "Virtual Address")
 	for i, c := range clients {
+		// 10.8.0.x is the tunnel network OpenVPN hands out by default, not a placeholder.
 		s += j("CLIENT_LIST", c, fmt.Sprintf("198.51.100.%d:1194", i+7), fmt.Sprintf("10.8.0.%d", i+2))
 	}
 	s += j("HEADER", "ROUTING_TABLE", "Virtual Address", "Common Name")

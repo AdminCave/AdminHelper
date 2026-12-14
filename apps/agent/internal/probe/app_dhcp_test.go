@@ -154,7 +154,7 @@ duid 00:01:00:01:2c:5f:aa:bb:52:54:00:aa:bb:01
 
 func TestDnsmasqLeasesCountsLeasesAgainstTheDynamicRanges(t *testing.T) {
 	stubDnsmasq(t, map[string]string{
-		"conf": `# dhcp-range=10.0.0.1,10.0.0.254
+		"conf": `# dhcp-range=203.0.113.1,203.0.113.254
 dhcp-range=tag:lan,set:office,192.0.2.10,192.0.2.19,255.255.255.0,12h
 dhcp-range=192.0.2.15,192.0.2.24
 dhcp-range=198.51.100.0,static
