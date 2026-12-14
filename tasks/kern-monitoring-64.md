@@ -65,8 +65,10 @@ Test: Hub aus → kein Schreibzugriff; 25 Kandidaten, die ersten 20 scheitern �
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_bell_catch_up.py tests/test_alerter_hub.py tests/test_module_sync.py tests/test_scheduler.py
 Doku: → T8
 
-### T7 — R-2012: Schwellenpaare prüfen  [ ]
+### T7 — R-2012: Schwellenpaare prüfen  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_configs.py, apps/monitoring/tests/test_check_configs.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @bab1be380 2026-12-14T21:22:58+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T7.verdict.json)
 Änderung: `model_validator` in `AgentResourcesConfig` und `SmartHealthConfig`: Warnschwelle unter Kritisch (bei „kleiner ist schlechter" umgekehrt), `hysteresis_pp` unter der kleinsten Warnschwelle in Prozent; Overrides gegen die wirksamen Werte.
 Beweis: Audit MOE-11, check_configs.py:92-117, 140-155 · Dedup-Key: bug:monitoring:check_configs.py:audit-2026-12-09-moe-11
 Test: parametrisiert über alle Paare beider Modelle, mit NVMe-Reserve (erst rot).
@@ -89,6 +91,7 @@ Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/fe
 Task-Review: am Ende
 
 ## Entscheidungen
+- T7 (R-2012): Abgelehnt wird nur eine Warnschwelle jenseits der kritischen; gleiche Werte bleiben erlaubt (sie ueberspringen die Warnstufe). Die Hysterese prueft jede Kennzahl, auf die der Checker sie anwendet, also auch die Temperaturen (Grad, nicht Prozent), nur die Last nicht; eine Warnschwelle 0 bleibt erlaubt, sie warnt ohnehin immer. Die Grenz-Tests einzelner Felder (TestStrictNumberFields, V3-Schwellen, Disk-Overrides) setzen das Partnerfeld ueber den Helfer _paired auf denselben Wert und die Hysterese auf 0, ihre Grenzen pruefen sie unveraendert.
 - T6 (R-2011): Abweichung vom Plan: ein gescheiterter POST zählt weiter gegen CATCH_UP_MAX. Zählte er nicht, kostete ein ausgefallener Hub je Lauf einen POST (5 s Timeout) je Kandidat statt höchstens 20, länger als der Takt von 60 s; abgelehnte Checks gehen statt dessen im nächsten Lauf ans Ende, so hungert keiner die übrigen aus. Die Checks, deren Nachholung der Hub ablehnte, merkt sich der Prozess (Menge _refused), nicht die DB: der naechste Lauf nimmt sie zuletzt, ein Neustart vergisst nur die Reihenfolge. Die Menge haelt nur Checks, die noch nachhinken. Ohne SERVER_HUB_URL oder internen Schluessel kehrt der Job sofort zurueck; die Hub-Fixtures in test_alerter_hub.py und test_module_sync.py setzen beides deshalb, Verify um diese Dateien und test_scheduler.py erweitert.
 - T5 (R-2010): Die Markierung je Check leert dispatch_alert_bg an seinem Anfang, nicht im finally: ein Dispatch liest den Zustand erst beim Start, ein Lauf waehrend eines laufenden Versands braucht seinen eigenen. Eingereicht wird weiter dispatch_alert_bg (bestehende Tests pruefen fn). Der Test liegt in test_check_engine.py (SQLite genuegt), conftest setzt die Menge je Test zurueck; Verify um die Datei ergaenzt.
 - T3 (R-1959): Limits führt je Adresse:Port jeden Mail-Check mit Rang (noch nie gemessen vor gemessen, dann ältester letzter Zug) und nächstem Lauf (Intervall aus CheckContext.interval_s). Ein freier Zug geht an den Aufrufer, außer ein Check mit älterem Rang läuft vor dem nächsten freien Zug wieder; ein Eintrag verfällt, wenn sein Lauf einen Abstand überfällig ist. Erste Fassung (Warteschlange nur abgewiesener Checks, feste Haltezeit) hungerte Checks mit 30m/60m weiter aus (reviewer T3 Runde 1). Simuliert über 8 h: 15m+60m 18/32 und 7/8, 15m+30m 16/32 und 8/16, 15m+15m mit über 30 s Versatz je 11/32. Check-ID und Intervall reichen über den Params-Schlüssel _mail_queue an mail.probe, wie INSIDE_SHA256.

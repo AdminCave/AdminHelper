@@ -78,6 +78,24 @@ class AgentPingConfig(_StrictConfig):
     stale_minutes: float = Field(15, ge=1, le=1440, strict=True)
 
 
+def _check_pair(name: str, warn: float, crit: float, *, lower_is_worse: bool = False) -> None:
+    """Raise when the warning threshold lies past the critical one: the warning
+    stage could then never be reached (R-2012). Equal thresholds skip the stage."""
+    if (warn < crit) if lower_is_worse else (warn > crit):
+        side = "below" if lower_is_worse else "above"
+        raise ValueError(f"{name}: the warning threshold {warn} lies {side} the critical {crit}")
+
+
+def _check_release(name: str, warn: float, hysteresis_pp: float) -> None:
+    """Raise when the hysteresis takes the warning threshold to zero or below: a
+    metric that once warned could then never clear (R-2012). A threshold of 0
+    warns always and never clears anyway."""
+    if warn > 0 and hysteresis_pp >= warn:
+        raise ValueError(
+            f"{name}: hysteresis_pp {hysteresis_pp} must stay below the warning threshold {warn}"
+        )
+
+
 class _TempOverride(_StrictConfig):
     warn: float | None = Field(None, ge=0, le=200, strict=True)
     crit: float | None = Field(None, ge=0, le=200, strict=True)
@@ -116,6 +134,29 @@ class AgentResourcesConfig(_StrictConfig):
     # the load, which is no percentage.
     hysteresis_pp: float = Field(10, ge=0, le=50, strict=True)
 
+    @model_validator(mode="after")
+    def _consistent_thresholds(self) -> AgentResourcesConfig:
+        # Overrides are checked against the values that take effect: an override key
+        # left out (or null) falls back to the check-wide one, as the checker reads it.
+        pairs = [
+            (name, getattr(self, f"{name}_warn"), getattr(self, f"{name}_crit"))
+            for name in ("cpu", "memory", "disk", "swap", "inode", "temp")
+        ]
+        for mount, ov in self.disk_overrides.items():
+            warn = self.disk_warn if ov.warn is None else ov.warn
+            crit = self.disk_crit if ov.crit is None else ov.crit
+            pairs.append((f"disk_overrides.{mount}", warn, crit))
+        for sensor, tov in self.temp_overrides.items():
+            warn = self.temp_warn if tov.warn is None else tov.warn
+            crit = self.temp_crit if tov.crit is None else tov.crit
+            pairs.append((f"temp_overrides.{sensor}", warn, crit))
+        _check_pair("load", self.load_warn, self.load_crit)
+        for name, warn, crit in pairs:
+            _check_pair(name, warn, crit)
+            # The checker applies the hysteresis to every metric but the load.
+            _check_release(name, warn, self.hysteresis_pp)
+        return self
+
 
 class ServiceProcessConfig(_StrictConfig):
     mode: Literal["auto", "list"] = "list"
@@ -153,6 +194,14 @@ class SmartHealthConfig(_StrictConfig):
     temp_ssd_crit: float = Field(70, ge=0, le=200, strict=True)
     temp_nvme_warn: float = Field(65, ge=0, le=200, strict=True)
     temp_nvme_crit: float = Field(75, ge=0, le=200, strict=True)
+
+    @model_validator(mode="after")
+    def _consistent_thresholds(self) -> SmartHealthConfig:
+        for name in ("reallocated", "pending", "nvme_used", "temp_hdd", "temp_ssd", "temp_nvme"):
+            _check_pair(name, getattr(self, f"{name}_warn"), getattr(self, f"{name}_crit"))
+        # Less available spare is worse.
+        _check_pair("nvme_spare", self.nvme_spare_warn, self.nvme_spare_crit, lower_is_worse=True)
+        return self
 
 
 class ProxmoxBackupConfig(_StrictConfig):
