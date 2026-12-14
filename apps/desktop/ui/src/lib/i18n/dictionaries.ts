@@ -1401,6 +1401,8 @@ export const translations: Translations = {
     'infra.monTab.templates': 'Monitoring-Templates',
     'infra.monTab.checks': 'Checks',
     'infra.monTab.noTemplates': 'Keine Templates zugewiesen',
+    'infra.monTab.unassignConfirm':
+      'Template „{name}“ von diesem Server entfernen? Seine Checks und Alarmregeln für diesen Server werden gelöscht.',
     'infra.monTab.selectTemplate': 'Template wählen …',
     'infra.monTab.assign': 'Zuweisen',
     'infra.monTab.builtin': 'Standard',
@@ -3340,6 +3342,8 @@ export const translations: Translations = {
     'infra.monTab.templates': 'Monitoring templates',
     'infra.monTab.checks': 'Checks',
     'infra.monTab.noTemplates': 'No templates assigned',
+    'infra.monTab.unassignConfirm':
+      'Remove template “{name}” from this server? Its checks and alert rules for this server are deleted.',
     'infra.monTab.selectTemplate': 'Select template…',
     'infra.monTab.assign': 'Assign',
     'infra.monTab.builtin': 'Standard',

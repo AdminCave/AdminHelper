@@ -10,8 +10,10 @@ Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, G
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-1974 — Vorlagen-Zuweisung erst nach Rückfrage entfernen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts
+### T1 — R-1974 — Vorlagen-Zuweisung erst nach Rückfrage entfernen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2b756b95d 2026-12-14T10:59:59+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T1.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIC-01 (MonitoringTab.svelte:144-157, 317-323) · Dedup-Key: bug:desktop-ui:monitoringtab.svelte:audit-2026-12-09-uic-01
 Änderung: Das `×` der Vorlagen-Zuweisung öffnet eine Bestätigung, die nennt, dass Checks und Alarmregeln der Vorlage für den Server gelöscht werden; erst die Bestätigung ruft die Entfernung; der Knopf bekommt einen Namen und eine bedienbare Größe. Test: Klick ohne Bestätigung ruft die API nicht, mit Bestätigung genau einmal (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs/MonitoringTab.test.ts

@@ -29,6 +29,7 @@ const mocks = vi.hoisted(() => ({
   fetchTemplateSuggestions: vi.fn().mockResolvedValue([]),
   dismissTemplateSuggestion: vi.fn().mockResolvedValue(null),
   runCheck: vi.fn(),
+  confirm: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('$lib/api/monitoring', () => ({ monitoringApi: mocks }));
@@ -36,6 +37,10 @@ vi.mock('$lib/stores/session', async () => {
   const { writable } = await import('svelte/store');
   return { session: writable({ session: {}, settings: {} }) };
 });
+vi.mock('../../ui/ConfirmDialog.svelte', async (orig) => ({
+  ...(await orig<typeof import('../../ui/ConfirmDialog.svelte')>()),
+  confirmDialog: mocks.confirm,
+}));
 vi.mock('$lib/stores/statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
 
 import { setLanguage } from '$lib/i18n';
@@ -77,6 +82,22 @@ describe('MonitoringTab templates section', () => {
     await waitFor(() =>
       expect(mocks.unassignTemplate).toHaveBeenCalledWith(expect.anything(), 'tpl-1', 'srv-1'),
     );
+    // The question names what goes with the assignment (R-1974).
+    expect(mocks.confirm).toHaveBeenCalledWith(
+      expect.stringContaining('Linux Base'),
+      expect.objectContaining({ confirmLabel: 'Entfernen' }),
+    );
+    expect(mocks.confirm.mock.calls[0][0]).toContain('Alarmregeln');
+  });
+
+  it('keeps the assignment when the question is cancelled', async () => {
+    mocks.confirm.mockResolvedValueOnce(false);
+    const { getByLabelText } = mount();
+    await waitFor(() => expect(getByLabelText('Entfernen Linux Base')).toBeTruthy());
+    await fireEvent.click(getByLabelText('Entfernen Linux Base'));
+    await waitFor(() => expect(mocks.confirm).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(mocks.unassignTemplate).not.toHaveBeenCalled();
   });
 
   it('dropdown offers only unassigned templates and assigns with server data', async () => {
