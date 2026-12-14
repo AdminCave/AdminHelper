@@ -24,8 +24,10 @@ Beweis: Projekt-Audit 2026-12-09 (DSC-12), main@96264746b launcher.rs:544-549.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
 Doku: docs/developer/desktop.html DE+EN, changelog.d/kern-desktop-12.md
 
-### T3 — Doku-Links auf die installierte Version (R-2179)  [ ]
+### T3 — Doku-Links auf die installierte Version (R-2179)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/doc_link.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @0cb83a93c 2026-12-14T17:13:11+01:00
+Review: am Ende (Branch-Review)
 Änderung: `DOCS_BASE` aus `CARGO_PKG_VERSION`: `blob/v<version>/docs/`; Tests nehmen die Version.
 Beweis: Projekt-Audit 2026-12-09 (DSC-14), main@96264746b doc_link.rs:12-13.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- doc_link::
