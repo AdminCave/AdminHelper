@@ -10,8 +10,10 @@ Heavy: none — nur pytest-Testcode unter apps/monitoring/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2397 — Gemeinsames Modul _catalog_helpers mit block, unit, bind  [ ]
+### T1 — R-2397 — Gemeinsames Modul _catalog_helpers mit block, unit, bind  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/_catalog_helpers.py, apps/monitoring/tests/test_catalog_helpers.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @bdd095b46 2026-12-14T13:33:09+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-8/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-18 · test_catalog_zammad.py:28-111 (Muster) · Dedup-Key: ref:monitoring:test_catalog_zammad.py:testaudit-2026-12-09-tmb-18
 Änderung: Neues Modul mit `block(containers=(), units=())`, `unit(name, state="active")` und `bind(module, found, block, key)`, Körper wortgleich zu den Kopien (`T0` wie dort); SPDX-Header; ein Test prüft die Form von `block`/`unit` und dass `bind` an einer echten Katalog-Instanz (zammad) je Check den Zielnamen oder den Grund liefert. Gegenprobe: `block` ohne `partial` bzw. `bind` mit falschem Zielfeld macht den Test rot.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_catalog_helpers.py
