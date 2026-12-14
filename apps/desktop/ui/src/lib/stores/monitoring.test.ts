@@ -221,7 +221,19 @@ describe('monitoring store: a failed load without the machine codes (R-0261)', (
     );
     await loadMonitoring();
     expect(get(monitoringError)).toBeNull();
+    expect(get(monitoringChecks)).toEqual([]);
     expect(h.reportError).not.toHaveBeenCalled();
+  });
+
+  it('a failed poll after a load keeps the checks and the selection (R-1975)', async () => {
+    setSelectedServer(null);
+    h.fetchStatus.mockResolvedValueOnce([check('srv-a', 'warning')]);
+    await loadMonitoring();
+    h.fetchStatus.mockRejectedValueOnce(new Error('proxy down'));
+    await loadMonitoring();
+    expect(get(monitoringChecks).map((c) => c.serverId)).toEqual(['srv-a']);
+    expect(get(selectedServerId)).toBe('srv-a');
+    expect(get(monitoringError)).toBe('proxy down');
   });
 
   it('shows a text that only names the code', async () => {

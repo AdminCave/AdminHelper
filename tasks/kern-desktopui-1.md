@@ -19,8 +19,10 @@ Beweis: Projekt-Audit 2026-12-09 UIC-01 (MonitoringTab.svelte:144-157, 317-323) 
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs/MonitoringTab.test.ts
 Doku: → T12
 
-### T2 — R-1975 — Gescheiterter Status-Poll behält die letzten Checks  [ ]
+### T2 — R-1975 — Gescheiterter Status-Poll behält die letzten Checks  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @7f8da19df 2026-12-14T11:06:46+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T2.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-01 (MonitoringOverview.svelte:170-174, pages/Monitoring.svelte:102-116, Ursache lib/stores/monitoring.ts:295-301) · Dedup-Key: bug:desktop-ui:monitoringoverview.svelte:audit-2026-12-09-uim-01
 Änderung: Nach einem gescheiterten Poll bleiben `checks` (und die Auswahl) stehen, nur `error` wird gesetzt; vor dem ersten Erfolg bleibt der heutige Fehlerzustand. Die Übersicht zeigt den Fehler als Hinweis mit Wiederholen über den alten Daten statt sie abzubauen. Test: Store nach Erfolg + Fehler behält Checks; Übersicht zeigt Hinweis und Daten (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringOverview.test.ts src/components/monitoring/MonitoringOverview.firstload.test.ts

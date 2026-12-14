@@ -293,12 +293,15 @@ export async function loadMonitoring(): Promise<void> {
     const msg = errMsg(err);
     // Inline error state instead of a toast (T19): the overview renders the
     // failure with a retry — a vanished toast is no help on the primary view.
+    // The checks of the last good load stay: one failed poll must not empty the
+    // dashboard or drop the selection (R-1975). An expired session takes them along.
+    const expired = isSessionExpired(err);
     _state.update((s) => ({
       ...s,
-      checks: [],
+      checks: expired ? [] : s.checks,
       loading: false,
       hasLoaded: true,
-      error: isSessionExpired(err) ? null : msg,
+      error: expired ? null : msg,
     }));
   }
 }
