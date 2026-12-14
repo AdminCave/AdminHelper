@@ -93,7 +93,7 @@ Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/fe
 Task-Review: am Ende
 
 
-### T9 — Admin-Doku DE+EN: Cooldown hält zurück, Mail-Zug reihum  [ ]
+### T10 — Admin-Doku DE+EN: Cooldown hält zurück, Mail-Zug reihum  [ ]
 Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html
 Änderung: Funde der Abschlussprüfung: Cooldown-Absatz (R-1947) und Abstände am Mail-Ziel (R-1959) im Admin-Handbuch.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_configs.py
