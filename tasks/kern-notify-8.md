@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-notify-8 — Benachrichtigungen, Hooks und Indizes (Server) — Task-Ledger
-Status: bereit · Branch: feature/kern-notify-8 · Review: pro Task
+Status: aktiv · Branch: feature/kern-notify-8 · Review: pro Task
 Spec: docs/features/kern-notify-8.md (Roadmap R-1951, R-1993, R-1994, R-1996, R-2120, R-2121, R-2122, R-2123, R-2124, R-2125)
 Heavy: linux-full — Server-API (Hooks-Webhook, Schemas), Outbox und eine Alembic-Migration; kein Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -102,9 +102,16 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_snapsho
 Doku: docs/developer/hooks.html, docs/en/developer/hooks.html, docs/developer/server.html, docs/en/developer/server.html
 Task-Review: am Ende
 
+### T9 — R-2125: Ein zu langer Event-Text wird gekürzt statt abgelehnt  [ ]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, changelog.d/kern-notify-8.md
+Änderung: `IncomingEvent.body` über 8 KiB kürzt der Server auf 8 KiB (Ende `…`) statt 422: das eigene Monitoring schickt den Text mit dem unbegrenzten Check-Namen, ein langer Name ließe sonst jede Glocke dieses Checks fallen (Abschlussprüfung). Test: Text eins über der Grenze kommt gekürzt an, auch über `/api/internal/events`.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_openapi_snapshot.py
+Doku: changelog.d/kern-notify-8.md
+
 ## Entscheidungen
 - R-1951: Stall-Schutz für das Relay statt Gesamtfrist im gemeinsamen `ah_common.smtp` (Spec, Trade-offs).
 - R-2120: Der Trigger beendet die Transaktion der get_db-Session mit `rollback` vor dem Lauf, statt für den Lookup eine eigene Session zu öffnen: Tests überschreiben get_db, eine eigene Session sähe deren Daten nicht.
 - R-2121: Eigener Parameter `public` in `run_hook_script`, weil der Admin-Lauf (`run_hook_manually`) ebenfalls `hook_type="webhook"` übergibt und den stderr weiter zeigen soll.
 - T6: Der CONCURRENTLY-Block steht am Anfang von upgrade/downgrade und loescht vorher einen liegengebliebenen Index gleichen Namens (if_exists): autocommit_block committet die offene Transaktion des Laufs, sonst blieben die Schritte davor ohne Versionsstempel stehen und jeder Neustart scheiterte an DuplicateTable (reviewer T6). Rot-Probe ohne den Drop: DuplicateTable.
 - T7: Die Chat-ID-Grenze (`^-?[0-9]{1,20}$`) steht schon auf main (50b486bb9) samt Test; T7 zieht nur Event-Text und Hook-Felder nach. Die Grenzen zaehlen Zeichen (pydantic max_length), nicht Bytes.
+- T9: Kürzen im Server statt im Alerter: der Alerter liegt im offenen Zug kern-monitoring-64, und jeder Erzeuger bleibt so ohne 422; die Grenze schützt weiter Speicher und Mail.
