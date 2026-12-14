@@ -128,8 +128,10 @@ Dedup-Key: bug:desktop:sftp.rs:audit-2026-12-09-dsr-06
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T8 — Datei-Panel: Abbrechen-Knopf und Hinweis auf gekürzte Liste (R-2057, UI)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/FilesPanel.svelte, apps/desktop/ui/src/components/terminal/FilesPanel.test.ts, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T8 — Datei-Panel: Abbrechen-Knopf und Hinweis auf gekürzte Liste (R-2057, UI)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/FilesPanel.svelte, apps/desktop/ui/src/components/terminal/FilesPanel.test.ts, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/bridge/invoke.test.ts, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @c66fa56a1 2026-12-14T16:29:07+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T8.verdict.json)
 Änderung: Während einer Übertragung zeigt das Panel „Abbrechen“ und ruft `sftp_cancel`. Eine gekürzte Liste zeigt
 einen Hinweis mit der Zahl. Tests (vitest): Der Knopf ruft das Kommando; der Hinweis erscheint bei `truncated > 0`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict

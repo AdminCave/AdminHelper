@@ -1947,6 +1947,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Schon vorhanden: {names}. Ersetzen?',
     'terminal.files.overwrite': 'Ersetzen',
     'terminal.files.busy': 'Warte, bis die laufende Aktion fertig ist.',
+    'terminal.files.truncated': 'Der Ordner ist zu groß, nicht gezeigte Einträge: {count}',
     'terminal.files.notRunning': 'Die Dateien sind erreichbar, solange die Sitzung läuft.',
     'terminal.files.windowsKey':
       'Unter Windows meldet sich SFTP für jede Aktion neu an und braucht dafür einen SSH-Schlüssel oder den SSH-Agent.',
@@ -3892,6 +3893,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Already there: {names}. Replace?',
     'terminal.files.overwrite': 'Replace',
     'terminal.files.busy': 'Wait until the running action is done.',
+    'terminal.files.truncated': 'The folder is too large, entries not shown: {count}',
     'terminal.files.notRunning': 'The files can be reached while the session runs.',
     'terminal.files.windowsKey':
       'On Windows, SFTP logs in again for each action and needs an SSH key or the SSH agent for it.',
