@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-3 — Desktop-UI: Eingabe, Ladezustände, Fehlerbehandlung — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-3 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-3 · Review: pro Task
 Spec: docs/features/kern-desktopui-3.md (Roadmap R-1972, R-1973, R-2060, R-2061, R-2062, R-2063, R-2064)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -73,8 +73,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-10 · session.ts:92-95, App.svelte:17-19, m
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/lib/stores/statusBar.test.ts src/App.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-3.md
 
-### T8 — R-2064 — Session-Mocks der App-Tests um loadError ergänzen  [ ]
+### T8 — R-2064 — Session-Mocks der App-Tests um loadError ergänzen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/Picker.test.ts, apps/desktop/ui/src/components/Login.dialog.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @1ca74d051 2026-12-14T19:26:21+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T8.verdict.json)
 Beweis: PR #811, CI-Job Desktop-UI (vitest): 3 failed, 3617 passed. Die zwei Dateien rendern App.svelte mit einem Mock von $lib/stores/session ohne loadError, den T7 neu liest.
 Änderung: Beide Mocks liefern `loadError: writable(null)`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Picker.test.ts src/components/Login.dialog.test.ts src/App.test.ts
