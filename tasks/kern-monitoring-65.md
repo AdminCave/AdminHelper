@@ -65,8 +65,10 @@ Test: Ein wartender Dispatch läuft vor dem Ende des Lifespans durch; ein hänge
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
 Doku: keine (Betriebsdetail)
 
-### T7 — R-2144: Compose-Zweig der Erkennung linear  [ ]
+### T7 — R-2144: Compose-Zweig der Erkennung linear  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/discovery.py, apps/monitoring/tests/test_discovery_match.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @6f9b46e57 2026-12-14T22:25:08+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T7.verdict.json)
 Änderung: Container einmal je Scan nach Compose-Projekt gruppieren und sortieren statt je Container die ganze Liste zu filtern.
 Beweis: Audit 2026-12-09 MOE-19, main@970875b74 discovery.py:445-468 · Dedup-Key: ref:monitoring:discovery.py:audit-2026-12-09-moe-19
 Test: gleiches Ergebnis wie vorher für mehrere Projekte; große Liste mit Zählung der Filteraufrufe.

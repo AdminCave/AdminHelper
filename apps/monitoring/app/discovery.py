@@ -442,30 +442,34 @@ def _instances(module: Module, inv: dict) -> tuple[dict[str, dict], list[dict], 
     # finding; only for modules that have such checks, the others keep their summaries.
     tagged = any(check.image_tags for check in module.checks)
     if module.instance == "compose_project":
+        # Grouped once per scan, not filtered per matched container: a host with many
+        # containers of one project made this quadratic (R-2144).
+        in_project: dict[str, list[dict]] = {}
+        for o in inv["containers"]:
+            in_project.setdefault(o["compose_project"], []).append(o)
+        matched: dict[str, list[dict]] = {}
+        for c in containers:
+            matched.setdefault(c["compose_project"], []).append(c)
         for c in containers:
             project = c["compose_project"]
+            if project and project in found:
+                continue  # the instance of an earlier container of the project
             if project:
+                members = in_project[project]
                 # Every service of the project, not only the matched one: a check may ask
                 # another service of the instance (target.service).
-                services = {
-                    o["compose_service"]: image_repo(o["image"])
-                    for o in inv["containers"]
-                    if o["compose_project"] == project
-                }
+                services = {o["compose_service"]: image_repo(o["image"]) for o in members}
                 # The container each service runs in, by name: a renamed or recreated
                 # container is no change of the instance (_seen_again leaves it out).
                 names: dict[str, str] = {}
-                for o in sorted(inv["containers"], key=lambda o: o["name"]):
-                    if o["compose_project"] == project:
-                        names.setdefault(o["compose_service"], o["name"])
+                for o in sorted(members, key=lambda o: o["name"]):
+                    names.setdefault(o["compose_service"], o["name"])
                 found[project] = {
                     "services": dict(sorted(services.items())),
                     "containers": dict(sorted(names.items())),
                 }
                 if tagged:
-                    found[project]["tag_checks"] = _tag_checks(
-                        module, [o for o in containers if o["compose_project"] == project]
-                    )
+                    found[project]["tag_checks"] = _tag_checks(module, matched[project])
             else:
                 found[c["name"]] = {"container": c["name"], "image": image_repo(c["image"])}
                 if tagged:
