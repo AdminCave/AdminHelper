@@ -66,8 +66,10 @@ Test: Drücken im Dialog, Loslassen draußen schließt nicht; geschützt: Escape
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts src/modals/ApiKeyModal.test.ts src/modals/EnrollTokenModal.test.ts src/modals/WebhookTokenModal.test.ts src/modals/KeyRevealModal.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T9
 
-### T7 — R-2091: Test-Versand wartet länger als der Server  [ ]
+### T7 — R-2091: Test-Versand wartet länger als der Server  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/notify.ts, apps/web/src/lib/api/notify.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @c55f245b4 2026-12-14T23:18:37+01:00
+Review: approve (.ah-out/review/kern-web-6/T7.verdict.json)
 Änderung: `testChannel` und `testTemplate` übergeben `timeoutMs` über der Frist des Servers (30 s): 45 s. Neue Testdatei `notify.test.ts` mit SPDX-Header.
 Beweis: Audit 2026-12-09 WEB-08, main@970875b74 notify.ts:26-28,46-48, client.ts:27 · Dedup-Key: bug:web:notify.ts:audit-2026-12-09-web-08
 Test: beide Aufrufe tragen das längere Zeitlimit (erst rot).
