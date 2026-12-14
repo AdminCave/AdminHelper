@@ -15,6 +15,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["mattermost"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -49,10 +51,6 @@ def _container(name, image=IMAGE, project="", service="", health="healthy"):
         "ports": [{"private": 8065, "public": 8065, "proto": "tcp"}],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 COMPOSE = [

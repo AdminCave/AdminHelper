@@ -16,6 +16,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["gitlab"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -51,10 +53,6 @@ def _container(name, image=IMAGE, project="", service=""):
         "ports": [{"private": p, "public": None, "proto": "tcp"} for p in (22, 80, 443)],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 COMPOSE = [

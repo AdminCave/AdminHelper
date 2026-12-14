@@ -17,6 +17,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["collabora"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -52,10 +54,6 @@ def _container(name, image=IMAGE, project="", service="", ports=((9980, "tcp"),)
         "ports": [{"private": p, "public": p, "proto": proto} for p, proto in ports],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 # Collabora next to Nextcloud in one compose project.

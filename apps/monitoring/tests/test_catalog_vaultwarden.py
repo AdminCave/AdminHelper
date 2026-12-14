@@ -15,6 +15,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["vaultwarden"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -50,10 +52,6 @@ def _container(name, image=IMAGE, project="", service=""):
         "ports": [{"private": 80, "public": 8080, "proto": "tcp"}],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 COMPOSE = [_container("vw-vaultwarden-1", project="vw", service="vaultwarden")]

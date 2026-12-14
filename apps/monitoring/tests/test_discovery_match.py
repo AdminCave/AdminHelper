@@ -34,6 +34,7 @@ from app.discovery import (
 )
 from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding
 
+from ._catalog_helpers import unit as _unit
 from ._helpers import standing_skip
 
 # Far from the real clock: nothing here may depend on today.
@@ -142,10 +143,6 @@ def _socket(port, process="", container="", addr="0.0.0.0", proto="tcp", unit=""
         "container": container,
         "unit": unit,
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 def _recognised(port, protocol="https", proto="tcp"):

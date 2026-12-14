@@ -19,6 +19,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["openldap"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -53,10 +55,6 @@ def _container(name, image=IMAGE, project="", service="", ports=(389, 636)):
         "ports": [{"private": p, "public": p, "proto": "tcp"} for p in ports],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 # slapd with phpLDAPadmin in one compose project.
