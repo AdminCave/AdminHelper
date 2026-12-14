@@ -80,8 +80,10 @@ Beweis: Audit 2026-12-09 DSB-10, DSB-14
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interne Ausführung, kein dokumentiertes Verhalten)
 
-### T5 — Migration löscht keinen fertigen Workspace ohne Registry (R-2045)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/migration.rs
+### T5 — Migration löscht keinen fertigen Workspace ohne Registry (R-2045)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @0aac5c0f1 2026-12-14T15:46:24+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T5.verdict.json)
 Änderung: Vor dem Aufräumen (`migration.rs:160-165`) prüft `migrate_with` je Template-Verzeichnis, ob es ein fertiges
 `workspace.json` trägt. Dann hält es mit einem eigenen Fehler an („Workspaces ohne `workspaces.json`“, mit dem Pfad)
 und löscht nichts. `.partial`-Reste werden weiter entfernt. Tests:
@@ -147,12 +149,15 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
 ### T10 — Doku: lokale Dateien, Fenster, SFTP-Abbruch, WebView (DE + EN)  [ ]
-Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-11.md
+Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, changelog.d/kern-desktop-11.md
 Änderung: Die Developer-Doku nennt das Beiseitelegen eines unlesbaren lokalen Speichers und das Anhalten der Migration
 ohne Registry. Dazu: nur `main` setzt die Merge-Basis, Fenster bekommen maskierte URLs, SFTP-Abbruch und Listendeckel,
-CSP und Navigations-Guard. Benutzerdoku zum Datei-Panel, falls sie es beschreibt. Changelog-Fragment vollständig.
+CSP und Navigations-Guard. Benutzerdoku zum Datei-Panel, falls sie es beschreibt. Die Admin-Fehlersuche
+(`docs/admin/troubleshooting.html`, EN) beschreibt statt des Neubaus nach gelöschtem `workspaces.json` das Anhalten
+samt Ausweg (Reste eines vor T5 abgebrochenen Laufs: welche Ordner zu löschen sind). Changelog-Fragment vollständig.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
-Doku: docs/developer/desktop.html · docs/en/developer/desktop.html · changelog.d/kern-desktop-11.md
+Doku: docs/developer/desktop.html · docs/en/developer/desktop.html · docs/admin/troubleshooting.html ·
+docs/en/admin/troubleshooting.html · changelog.d/kern-desktop-11.md
 Task-Review: am Ende
 
 ## Entscheidungen
@@ -162,3 +167,7 @@ Task-Review: am Ende
   einen unlesbaren Speicher nichts mehr, und eine Sperre ließe den Nutzer ohne Ausweg in der App.
 - Die Nits aus T1 (ungültiges UTF-8 wird nicht beiseitegelegt; Changelog-Eintrag ohne Titel) zieht T3 nach, das
   `storage.rs` ohnehin ändert.
+- T5 erkennt einen fertigen Workspace nicht am `workspace.json` allein: Ein Lauf, der nach „placed“ abbricht, hinterlässt
+  auch eins. Die Migration legt daher vor dem Aufräumen `migrate.started` im App-Datenordner an und entfernt es nach der
+  Registry. Fehlt die Markierung und trägt ein Template-Verzeichnis ein `workspace.json`, hält sie an. T5 zieht dazu
+  die Kommentar-Nits aus T4 in `storage.rs` nach.

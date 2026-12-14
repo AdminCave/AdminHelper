@@ -27,11 +27,16 @@ use crate::storage::{
     PREFS_FILE,
 };
 use crate::workspace::{
-    workspaces_dir, Meta, Registry, RegistryEntry, Workspace, WorkspaceId, PALETTE, REGISTRY_FILE,
+    workspaces_dir, Meta, Registry, RegistryEntry, Workspace, WorkspaceId, META_FILE, PALETTE,
+    REGISTRY_FILE,
 };
 
 /// In the app data dir: the lock every migration takes.
 const LOCK_FILE: &str = "migrate.lock";
+
+/// In the app data dir while a run builds the workspaces: what lies in the directories of the
+/// templates is then the leftover of an aborted run, not a workspace of a finished one.
+const STARTED_FILE: &str = "migrate.started";
 
 /// In the app data dir: the settings of the one workspace before R-0431, as older versions named
 /// them.
@@ -147,6 +152,8 @@ fn migrate_with(
     // Whether the registry parses is for its readers: a run here would build over the
     // workspaces it names.
     if base.join(REGISTRY_FILE).try_exists()? {
+        // A run that ended between its registry and this.
+        remove_file(&base.join(STARTED_FILE))?;
         return Ok(());
     }
     // Before the settings are set aside: a run that stops here changes nothing.
@@ -157,6 +164,20 @@ fn migrate_with(
     }
     let planned = plan(base, &settings)?;
 
+    // A finished workspace whose registry is gone holds data no run here could build again.
+    if !base.join(STARTED_FILE).try_exists()? {
+        for template in TEMPLATES {
+            let dir = data_dir(base, &WorkspaceId::parse(template.id)?);
+            if dir.join(META_FILE).try_exists()? {
+                return Err(AppError::Io(io::Error::other(format!(
+                    "{} holds a workspace, but {REGISTRY_FILE} is missing; nothing was moved or \
+                     deleted",
+                    dir.display()
+                ))));
+            }
+        }
+        fs::write(base.join(STARTED_FILE), "")?;
+    }
     // What an aborted run left. No process opens a workspace the registry does not name.
     for template in TEMPLATES {
         let dir = data_dir(base, &WorkspaceId::parse(template.id)?);
@@ -198,6 +219,7 @@ fn migrate_with(
         unreadable_settings: set_aside,
     }
     .store(base)?;
+    remove_file(&base.join(STARTED_FILE))?;
     let ids: Vec<String> = planned.iter().map(|ws| ws.id.to_string()).collect();
     log::info!("moved the data into the workspaces {}", ids.join(", "));
     Ok(())
@@ -1311,10 +1333,32 @@ mod tests {
             fs::write(path, content).unwrap();
         }
         fs::create_dir_all(dir_of(base, "sync.partial")).unwrap();
+        // The run that left them had begun.
+        fs::write(base.join("migrate.started"), "").unwrap();
 
         migrate(base).unwrap();
 
         assert_eq!(snapshot(base), expected);
+    }
+
+    #[test]
+    fn a_finished_workspace_without_a_registry_stops_the_migration_and_stays() {
+        let scratch = Scratch::new("no-registry");
+        let base = &scratch.0;
+        server_install(base);
+        migrate(base).unwrap();
+        fs::write(dir_of(base, "lokal").join("mine"), "data").unwrap();
+        fs::remove_file(base.join("workspaces.json")).unwrap();
+        let before = snapshot(base);
+
+        let err = migrate(base).unwrap_err().to_string();
+
+        assert!(err.contains("workspaces.json"), "{err}");
+        assert!(
+            err.contains(&dir_of(base, "standard").display().to_string()),
+            "{err}"
+        );
+        assert_eq!(snapshot(base), before);
     }
 
     #[test]

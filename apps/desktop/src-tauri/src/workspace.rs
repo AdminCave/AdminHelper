@@ -57,7 +57,7 @@ const ACQUIRE_RETRY: Duration = Duration::from_millis(50);
 /// In the app data dir: which workspaces exist ([`Registry`]).
 pub(crate) const REGISTRY_FILE: &str = "workspaces.json";
 /// In the data dir of a workspace: what it is ([`Meta`]).
-const META_FILE: &str = "workspace.json";
+pub(crate) const META_FILE: &str = "workspace.json";
 
 /// The colours a workspace can take, as CSS hex: mid tones that read on the dark and the light
 /// theme alike. The UI keeps the same list.

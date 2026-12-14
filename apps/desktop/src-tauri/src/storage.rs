@@ -216,13 +216,13 @@ fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
     read_json_or_default(&connections_path(base)?)
 }
 
+/// Held around every save of the connections: the command runs them on the blocking pool,
+/// where two saves could otherwise interleave (the set-aside, the temp file, the rename).
+static SAVING_CONNECTIONS: Mutex<()> = Mutex::new(());
+
 /// Persists connections to the file of the workspace of this process. In a server workspace
 /// the connections are owned by the server (written through the API), so this is hit only for
 /// a local workspace (the local store) and a sync workspace (the cache).
-/// Held around every save of the connections: the command runs them on the blocking pool,
-/// where two saves of the webview could otherwise land in the other order.
-static SAVING_CONNECTIONS: Mutex<()> = Mutex::new(());
-
 pub fn save_connections(
     app: &tauri::AppHandle,
     connections: &[Connection],
