@@ -25,6 +25,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import X from '@lucide/svelte/icons/x';
   import { t } from '$lib/i18n';
   import IconButton from './IconButton.svelte';
+  import { confirmDialog } from './ConfirmDialog.svelte';
 
   interface Props {
     open: boolean;
@@ -32,6 +33,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     description?: string;
     width?: string;
     onClose?: () => void;
+    // Backdrop click and Escape ask before closing: a filled form or a secret shown only once.
+    // The close button and the footer stay explicit and close at once.
+    guarded?: boolean;
+    guardMessage?: string;
     children: Snippet;
     footer?: Snippet;
   }
@@ -42,6 +47,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     description,
     width = '520px',
     onClose,
+    guarded = false,
+    guardMessage,
     children,
     footer,
   }: Props = $props();
@@ -81,6 +88,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     onClose?.();
   }
 
+  // The implicit ways out (backdrop, Escape): a guarded dialog asks first.
+  async function dismiss() {
+    if (guarded) {
+      const ok = await confirmDialog(guardMessage ?? $t('modal.guard.form'), {
+        confirmLabel: $t('modal.guard.confirm'),
+      });
+      if (!ok) return;
+    }
+    close();
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Tab' && open) {
       if (modalStack[modalStack.length - 1] === instance) trapTab(e);
@@ -93,12 +111,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // its own document keydown listener, so one Escape must not close two
       // stacked modals at once (2.136).
       e.stopImmediatePropagation();
-      close();
+      void dismiss();
     }
   }
 
+  // A click counts only if it also started on the backdrop: selecting text in a field and letting
+  // go outside the panel fires a click on the backdrop too.
+  let pressedOnBackdrop = false;
+  function onBackdropMousedown(e: MouseEvent) {
+    pressedOnBackdrop = e.target === e.currentTarget;
+  }
   function onBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
+    const onBackdrop = pressedOnBackdrop && e.target === e.currentTarget;
+    pressedOnBackdrop = false;
+    if (onBackdrop) void dismiss();
   }
 
   // Escape listener only while open — a closed modal must not keep a document
@@ -152,7 +178,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if open}
-  <div class="modal-backdrop" onclick={onBackdropClick} role="presentation">
+  <div
+    class="modal-backdrop"
+    onmousedown={onBackdropMousedown}
+    onclick={onBackdropClick}
+    role="presentation"
+  >
     <div
       bind:this={panel}
       class="modal-panel"

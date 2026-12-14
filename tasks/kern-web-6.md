@@ -56,12 +56,14 @@ Test: Fehler-Toast nach Ablauf der Zeit noch da, Erfolg weg; Art als Text, Fehle
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/notifications.test.ts src/lib/components/ui/Toast.test.ts src/pages.load.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T9
 
-### T6 — R-2090: Dialoge schließen nicht versehentlich  [ ]
-Komponente: web · Dateien: apps/web/src/lib/components/ui/Modal.svelte, apps/web/src/lib/components/ui/primitives.test.ts, apps/web/src/modals/ApiKeyModal.svelte, apps/web/src/modals/EnrollTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/lib/i18n/dictionaries.ts
+### T6 — R-2090: Dialoge schließen nicht versehentlich  [x]
+Komponente: web · Dateien: apps/web/src/lib/components/ui/Modal.svelte, apps/web/src/lib/components/ui/primitives.test.ts, apps/web/src/modals/ApiKeyModal.svelte, apps/web/src/modals/EnrollTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/modals/KeyRevealModal.svelte, apps/web/src/modals/KeyRevealModal.test.ts, apps/web/src/modals/ApiKeyModal.test.ts, apps/web/src/modals/EnrollTokenModal.test.ts, apps/web/src/modals/WebhookTokenModal.test.ts, apps/web/tests/e2e/crud.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @3b8c4fb44 2026-12-14T23:14:05+01:00
+Review: approve (.ah-out/review/kern-web-6/T6.verdict.json)
 Änderung: Der Hintergrund schließt nur, wenn Drücken und Loslassen auf ihm liegen; ein Prop `guarded` lässt Hintergrund-Klick und Escape erst nach Rückfrage schließen; die Dialoge mit Einmal-Geheimnis setzen ihn, solange das Geheimnis angezeigt wird.
 Beweis: Audit 2026-12-09 WEB-07, main@970875b74 Modal.svelte:100-102,155 · Dedup-Key: bug:web:modal.svelte:audit-2026-12-09-web-07
 Test: Drücken im Dialog, Loslassen draußen schließt nicht; geschützt: Escape fragt, Abbrechen lässt offen (erst rot).
-Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts src/modals/ApiKeyModal.test.ts src/modals/EnrollTokenModal.test.ts src/modals/WebhookTokenModal.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts src/modals/ApiKeyModal.test.ts src/modals/EnrollTokenModal.test.ts src/modals/WebhookTokenModal.test.ts src/modals/KeyRevealModal.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T9
 
 ### T7 — R-2091: Test-Versand wartet länger als der Server  [ ]
@@ -92,3 +94,5 @@ Task-Review: am Ende
 - T4: Der alte Certificates-Test „reports a failed load and shows no table“ erwartete den Fehler-Toast; er prüft jetzt dieselbe Lage am neuen Verhalten (Meldung im Panel, Erneut versuchen, keine Tabelle). Frp blendet den Konfig-Knopf aus, solange die Konfiguration lädt oder nicht geladen werden konnte.
 - T5: `pages.load.test.ts` erwartete noch den Fehler-Toast beim Laden von Users, ApiKeys, Hooks und Audit; seit T3/T4 zeigen diese Seiten den Ladefehler als `LoadState` (Alert mit Grund und Retry) statt Toast plus Leerzustand. Der Test prüft jetzt Alert mit Grund, Titel und das Fehlen des Leerzustands; er stand in keinem Verify von T3/T4 und fiel erst im vollen vitest-Lauf auf, daher hier nachgezogen und ins Verify von T5 genommen.
 - T5: Der Toast-Text trägt jetzt die Art („Erfolg: …“, „Fehler: …“); die Playwright-Erwartungen in `tests/e2e/crud.spec.ts` und `tests/live/smoke.live.spec.ts` prüfen den vollen Text und damit die Ansage im echten Browser. E2E (chromium) lokal: 27 passed; das Live-Projekt läuft erst im Sammellauf. Die Regionen haben eigene Flex-Boxen statt `display: contents`, damit ältere Engines die Rolle nicht aus dem Accessibility-Tree nehmen.
+- T6: Das Einmal-Geheimnis eines neuen API-Keys zeigt `KeyRevealModal`, nicht `ApiKeyModal`; geschützt sind daher `KeyRevealModal` (immer), `EnrollTokenModal` (sobald das Token steht), `WebhookTokenModal` (solange ein Token da ist) und `ApiKeyModal` als ausgefülltes Formular (Name nicht leer). Die Rückfrage nutzt den gemeinsamen `confirmDialog`; Schließen-Knopf und Footer bleiben ausdrücklich und schließen sofort.
+- T6: Der Bestätigungs-Knopf der Rückfrage heißt „Trotzdem schließen“, nicht „Schließen“: das X der Rückfrage trägt schon diesen Namen und bricht nur ab. `tests/e2e/crud.spec.ts` schloss den Webhook-Token mit Escape und bestätigt jetzt die Rückfrage; E2E chromium lokal 27 passed.
