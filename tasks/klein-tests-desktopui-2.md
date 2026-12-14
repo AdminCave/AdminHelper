@@ -1,0 +1,63 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# klein-tests-desktopui-2 — Task-Ledger
+Status: geplant · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
+Spec: docs/features/klein-tests-desktopui-2.md (Roadmap R-2355, R-2356, R-2357, R-2358, R-2415, R-2416, R-2417)
+Heavy: none — nur jsdom-Tests und ein Kommentar, kein Stack-, Gateway- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — R-2355: Zeitstempel mit Offset an den Aufrufern  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/lib/models/maintenance.test.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-11 · Dedup-Key: ref:desktop-ui:monitoring.test.ts:testaudit-2026-12-09-tua-11
+Änderung: Falltabelle (ohne Zone, `Z`, `+00:00`, `+0200`, Bruchteile, leer, Unsinn) für `formatCheckTime` mit `TZ=Europe/Berlin`, dazu je ein Offset-Fall für die Aufrufer in `maintenance.ts` und `monitorExceptions.ts`. Gegenprobe: `withZone` hängt immer `Z` an → rot.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- monitoring.test.ts maintenance.test.ts monitorExceptions.test.ts
+Doku: keine (Tests)
+
+### T2 — R-2356: globale Frist 30 s, Settle-Helfer  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/vitest.setup.ts, apps/desktop/ui/vitest.config.ts, apps/desktop/ui/src/lib/stores/terminals.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-12 · Dedup-Key: ref:desktop-ui:connections.test.ts:testaudit-2026-12-09-tua-12
+Änderung: `configure({ asyncUtilTimeout: 30_000 })` in `vitest.setup.ts`, `testTimeout` in `vitest.config.ts` passend (Kommentar: Regel testing.md), der Settle-Helfer in `terminals.test.ts` wartet per `vi.waitFor` auf die Wirkung. Gegenprobe: ein `waitFor` auf eine nie erfüllte Bedingung wartet nachweislich länger als 1 s (Probe-Datei, nicht committet).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- 
+Doku: keine (Tests)
+
+### T3 — R-2357: Sitzungs-Invariante am Verhalten  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/session.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-14 · Dedup-Key: ref:desktop-ui:session.test.ts:testaudit-2026-12-09-tua-14
+Änderung: Neuer Test: `hydrate()` im Server-Modus ohne Anmeldung ruft über die Bridge nur `workspaceContext` und `loadSettings` auf (aufzeichnender Proxy), `session` bleibt null; der Namenstest bleibt. Gegenprobe: `hydrate` ruft `bridge.fetchConnectionsJwt` → rot.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- session.test.ts
+Doku: keine (Tests)
+
+### T4 — R-2358: Fake-Timer und Singleton-Zustand  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connectFlow.test.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-15 · Dedup-Key: ref:desktop-ui:connectflow.test.ts:testaudit-2026-12-09-tua-15
+Änderung: `afterEach(() => vi.useRealTimers())` im Block `markRdpError race guard` (die Aufrufe im Testkörper entfallen); der Test „server list signal“ stellt seinen Ausgangszustand her (fehlgeschlagenes `loadServers` vorweg) statt ihn anzunehmen. Gegenprobe: `-t` auf den Test allein und die Datei mit `--sequence.shuffle` laufen grün; eine fehlschlagende Assertion im ersten Test lässt den zweiten grün.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connectFlow.test.ts monitoring.test.ts
+Doku: keine (Tests)
+
+### T5 — R-2415: tokens.test.ts ohne Mockup-Baum, mit Mindestzähler  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/tokens.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-16 · Dedup-Key: ref:desktop-ui:tokens.test.ts:testaudit-2026-12-09-tua-16
+Änderung: Deklarationen nur aus Produktdateien außerhalb von `mockups/` sammeln, Mockup-Nutzungen gegen beide Mengen prüfen, `used.size` über einer Untergrenze; Selbsttest mit erfundener Eigenschaft. Gegenprobe: eine nur im Mockup deklarierte Eigenschaft in einer Produktkomponente → rot.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- tokens.test.ts
+Doku: keine (Tests)
+
+### T6 — R-2417: Platzhalter-Adressen nach RFC 5737  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/ServerConnectionModal.test.ts, apps/desktop/ui/src/lib/models/frpTunnel.test.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/api/monitoring.test.ts
+Beweis: Testcode-Audit 2026-12-09 TUA-19 · Dedup-Key: ref:desktop-ui:connection.test.ts:testaudit-2026-12-09-tua-19
+Änderung: `1.2.3.4` und `10.0.0.x` durch 192.0.2.x ersetzen (gleiche Werte je Datei einheitlich). Gegenprobe: Grep über `src/` nach den alten Werten leer; Tests grün.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ServerConnectionModal.test.ts frpTunnel.test.ts connection.test.ts api/monitoring.test.ts
+Doku: keine (Tests)
+
+### T7 — R-2416: Kommentar zu CHECK_SHARED  [ ]
+Komponente: scripts · Dateien: apps/desktop/ui/scripts/sync-from-web.sh
+Beweis: Testcode-Audit 2026-12-09 TUA-18 · Dedup-Key: ref:desktop-ui:sync-from-web.sh:testaudit-2026-12-09-tua-18
+Änderung: Der Kommentar vor `CHECK_SHARED` nennt, dass `types.contract.test.ts` in Web und Desktop dieselben drei Typen feldweise gegen den Server-Snapshot hält und die Liste bewusst nicht wächst. Nur Kommentar, kein Verhalten.
+Verify: bash scripts/dev/verify.sh scripts --strict -- sync_check_test
+Doku: keine (Tests)
+
+## Entscheidungen
+- 2026-12-14 (Session): R-2354 → kern-desktopui-3 (Tests zu UIL-03..06 mit den Produktkorrekturen R-2058..R-2061); R-2074, R-2190 → klein-nachlese-32 (E2E braucht Display, IPC-Vertrag ist Kevins Bereich).
