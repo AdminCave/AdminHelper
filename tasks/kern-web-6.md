@@ -76,8 +76,10 @@ Test: beide Aufrufe tragen das längere Zeitlimit (erst rot).
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/notify.test.ts
 Doku: keine (Zeitlimit)
 
-### T8 — R-2093, R-2094: schmale Ansicht und Kontrast  [ ]
+### T8 — R-2093, R-2094: schmale Ansicht und Kontrast  [x]
 Komponente: web · Dateien: apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/styles/global.css, apps/web/src/styles/tokens.test.ts, apps/web/src/lib/components/layout/Sidebar.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @ecd4dcea9 2026-12-14T23:30:36+01:00
+Review: approve (.ah-out/review/kern-web-6/T8.verdict.json)
 Änderung: Unter 768 px klappt die Seitenleiste auf Symbolbreite ein, Tabellen scrollen in ihrem Container; `--text-subtle` und helles `--warning` erreichen 4,5:1 auf ihren Flächen.
 Beweis: Audit 2026-12-09 WEB-10, WEB-11, main@970875b74 Sidebar.svelte:110-121,268-272, global.css:27,138,154,285-289,344-355 · Dedup-Key: bug:web:sidebar.svelte:audit-2026-12-09-web-10, bug:web:global.css:audit-2026-12-09-web-11
 Test: Kontrastverhältnis aus den Tokens ≥ 4,5:1 (erst rot); Regel für die schmale Seitenleiste und den Tabellen-Container im Stylesheet.
