@@ -15,12 +15,14 @@ Test: Rückfall critical → ok → critical im Cooldown wird nach dessen Ende g
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_cooldown.py tests/test_alerter_sent_state.py tests/test_alert_bundle.py
 Doku: → T8
 
-### T2 — R-1958, R-2008: Ausnahme bei der Auswertung setzt `unknown`, `null` in Temperatur-Overrides  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_check_engine.py, apps/monitoring/tests/test_agent_resources_checker.py
+### T2 — R-1958, R-2008: Ausnahme bei der Auswertung setzt `unknown`, `null` in Temperatur-Overrides  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_agent_resources_checker.py, apps/monitoring/tests/test_execute_check.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @9e9f21a49 2026-12-14T20:37:51+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T2.verdict.json)
 Änderung: Die Push-Schleife schreibt bei einer Ausnahme in einem Savepoint ein `unknown`-Ergebnis über `apply_result` (Meldung nur mit Ausnahmetyp); `execute_check` versucht nach einer Ausnahme nach dem Checker-Lauf einen minimalen `unknown`-Schreibversuch in frischer Transaktion; scheitert auch der, bleibt es beim Log. Temperatur-Overrides filtern `None` wie die Disks.
 Beweis: Audit MOE-03 (routers/agent.py:190-199, check_engine.py:722-724), MOE-07 (checkers/agent.py:563-565) · Dedup-Key: bug:monitoring:agent.py:audit-2026-12-09-moe-03, bug:monitoring:agent.py:audit-2026-12-09-moe-07
 Test: Push-Bericht mit werfendem Checker → `unknown`, übrige Checks unberührt; `execute_check` mit Ausnahme in `apply_result` → `unknown`; Override `{"crit": null}` → Check-Schwellen (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_check_engine.py tests/test_agent_resources_checker.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_execute_check.py tests/test_agent_resources_checker.py
 Doku: → T8
 
 ### T3 — R-1959: Mail-Mindestabstand gibt den Zug reihum  [ ]

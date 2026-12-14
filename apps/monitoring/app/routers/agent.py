@@ -195,9 +195,24 @@ def agent_report(
             result_lines, transition, alert = _evaluate_push_check(
                 db, check, server_id, report, now, unmeasured, prevs=prevs
             )
-        except Exception:
+        except Exception as exc:
             logger.exception("Auswertung von Check '%s' fehlgeschlagen", check.name)
-            continue
+            # Without a result the state would keep claiming the last one: rate the check
+            # unknown instead, through the same savepoint and pipeline. The message names
+            # only the type, the text may carry report data.
+            try:
+                result_lines, transition, alert = _evaluate_push_check(
+                    db,
+                    check,
+                    server_id,
+                    report,
+                    now,
+                    f"Evaluation failed: {type(exc).__name__}",
+                    prevs=prevs,
+                )
+            except Exception:
+                logger.exception("Check '%s' could not be rated unknown either", check.name)
+                continue
         check_lines.extend(result_lines)
         if transition is not None:
             transitions.append(transition)
@@ -613,26 +628,6 @@ def _evaluate_push_check(
     failed and the whole report was lost (R-0635). The release flushes too, so
     nothing of a check is returned before its block has ended."""
     with db.begin_nested():
-        config = json.loads(check.config) if check.config else {}
-        if check.check_type == "probe":
-            # A probe's result sits under its check id in the report; the config, stored
-            # as written, cannot carry the id of its own row.
-            config["_check_id"] = check.id
-            siblings = _probe_siblings(db, check, config)
-            if siblings is not None:
-                config["_siblings"] = siblings
-            # Set for every run, as EXCEPTED_RULES: a key of that name in the stored config
-            # counts for nothing.
-            config[FINGERPRINTS] = web_proxy.fingerprints(db, check, report)
-        # Set for every run, so a key of that name in the stored config counts for nothing.
-        excepted: list[MonitorException] = []
-        if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
-            excepted = load_rating_exceptions(db, check.id, now)
-        if check.check_type == "probe":
-            config[EXCEPTED_RULES] = {e.rule_key: e.id for e in excepted if e.scope_kind == "rule"}
-        if check.check_type in _OBJECT_CHECK_TYPES:
-            config[NO_RATING] = _no_rating(excepted)
-
         # Reuse the checker registry instead of a hand-written if/elif that
         # duplicated the push-checker list across imports, the in_-filter and
         # the dispatch. The filter guarantees check_type is a push type,
@@ -640,6 +635,30 @@ def _evaluate_push_check(
         checker = get_checker(check.check_type)
         state = _locked_state(db, check.id)
         if unmeasured is None:
+            # Only a rating reads the config: an unknown in its place must not fail on
+            # what failed the rating (R-1958).
+            config = json.loads(check.config) if check.config else {}
+            if check.check_type == "probe":
+                # A probe's result sits under its check id in the report; the config, stored
+                # as written, cannot carry the id of its own row.
+                config["_check_id"] = check.id
+                siblings = _probe_siblings(db, check, config)
+                if siblings is not None:
+                    config["_siblings"] = siblings
+                # Set for every run, as EXCEPTED_RULES: a key of that name in the stored config
+                # counts for nothing.
+                config[FINGERPRINTS] = web_proxy.fingerprints(db, check, report)
+            # Set for every run, so a key of that name in the stored config counts for nothing.
+            excepted: list[MonitorException] = []
+            if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
+                excepted = load_rating_exceptions(db, check.id, now)
+            if check.check_type == "probe":
+                config[EXCEPTED_RULES] = {
+                    e.rule_key: e.id for e in excepted if e.scope_kind == "rule"
+                }
+            if check.check_type in _OBJECT_CHECK_TYPES:
+                config[NO_RATING] = _no_rating(excepted)
+
             if quiet and prevs is not None and check.id in prevs:
                 prev = prevs[check.id]
             else:
