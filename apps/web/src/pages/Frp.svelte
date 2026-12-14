@@ -130,20 +130,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     configModalOpen = false;
   }
 
+  // Bumped by every open and close: an answer that arrives after either belongs to a preview
+  // the user has already left and must not open or replace one.
+  let previewGen = 0;
+
   async function showPreview(title: string, fetcher: () => Promise<string>) {
+    const gen = ++previewGen;
     try {
       const content = await fetcher();
+      if (gen !== previewGen) return;
       previewTitle = title;
       previewContent = content;
       previewOpen = true;
     } catch (err) {
-      showError(err);
+      if (gen === previewGen) showError(err);
     }
   }
 
   // The text carries the FRP credentials (auth token, dashboard password, STCP secret keys); it
   // goes with the preview instead of staying until the page is left. Opening fetches it again.
   function closePreview() {
+    previewGen++;
     previewOpen = false;
     previewContent = '';
   }

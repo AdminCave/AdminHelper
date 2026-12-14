@@ -67,22 +67,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // Bumped by every open and close of the dialog: a late edit answer must not swap the dialog
+  // the user opened since, or reopen a closed one.
+  let editGen = 0;
+
   function openCreate() {
+    editGen++;
     editing = null;
     modalOpen = true;
   }
 
   async function openEdit(h: Hook) {
+    const gen = ++editGen;
     try {
       const full = await hookApi.get(h.id);
+      if (gen !== editGen) return;
       editing = full;
       modalOpen = true;
     } catch (err) {
-      showError(err);
+      if (gen === editGen) showError(err);
     }
   }
 
   function handleModalClose(created?: { token?: string | null; trigger_port?: number | null }) {
+    editGen++;
     modalOpen = false;
     editing = null;
     if (created?.token) {

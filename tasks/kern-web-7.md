@@ -35,8 +35,10 @@ Test: veraltete Liste (angezeigt aus, Server an) → Klick auf „an“ sendet `
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/hooks.test.ts src/pages/Hooks.test.ts src/lib/api/client.paths.contract.test.ts src/lib/stores/refreshGuard.test.ts
 Doku: keine (Verhalten wie angezeigt)
 
-### T4 — R-2215: Reihenfolge-Sicherung für Vorschau und Bearbeiten  [ ]
+### T4 — R-2215: Reihenfolge-Sicherung für Vorschau und Bearbeiten  [x]
 Komponente: web · Dateien: apps/web/src/pages/Frp.svelte, apps/web/src/pages/Frp.preview.test.ts, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Hooks.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @9a30f0210 2026-12-15T00:43:02+01:00
+Review: approve (.ah-out/review/kern-web-7/T4.verdict.json)
 Änderung: `showPreview` und `openEdit` bekommen einen Generationszähler wie `load()` in Audit; eine Antwort, die nach Schließen oder einem neueren Aufruf kommt, wird verworfen.
 Beweis: Audit 2026-12-09 WEB-17, main@970875b74 Frp.svelte:123-132, Hooks.svelte:65-73 · Dedup-Key: bug:web:frp.svelte:audit-2026-12-09-web-17
 Test: späte erste Antwort nach zweitem Aufruf bzw. nach Schließen öffnet nichts (erst rot).
