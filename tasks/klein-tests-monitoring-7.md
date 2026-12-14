@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-14 · test_api_error_texts.py:250-257, app
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py
 Doku: keine (nur Tests)
 
-### T3 — R-2311 — Interne Routen lehnen einen gültigen Agent-Key ab  [ ]
+### T3 — R-2311 — Interne Routen lehnen einen gültigen Agent-Key ab  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_internal_key_routes.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @e2486f774 2026-12-14T11:18:10+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-15 · test_internal_key_routes.py:70-76 · Dedup-Key: ref:monitoring:test_internal_key_routes.py:testaudit-2026-12-09-tmb-15
 Änderung: Derselbe Routen-Lauf ein zweites Mal mit einem in der Test-DB angelegten Agent-Key im Header `X-API-Key`: 401 überall außer der ausgeschriebenen Menge `_AGENT` (`GET /agent/{server_id}/plan`, `POST /agent/{server_id}/report`, `/agent/{server_id}/state`, soweit sie `require_agent` tragen; die Menge gegen die Routen prüfen). Gegenprobe: `require_internal` einer Admin-Route durch `require_agent` ersetzen.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_internal_key_routes.py
