@@ -43,8 +43,8 @@ keine Feldbeschreibung ändern.
 - R-1947: Cooldown vor dem Claim prüfen (kleiner Schritt aus dem Audit). Bei mehreren Regeln mit
   verschiedenem Cooldown bleibt ein Feld je Check ungenau, bis R-1561 den Stand je Regel bringt.
   Empfehlung: der kleine Schritt; der Hub-Slot bleibt getrennt verbucht.
-- R-1959: Fairness über eine Warteliste je Adresse:Port in `Limits`; jeder Check misst dann
-  mindestens alle zwei Perioden.
+- R-1959: Fairness über eine Warteliste je Adresse:Port in `Limits`; der Zug geht reihum an
+  den Check, der am längsten nicht gemessen hat.
 - R-2009: eigener Executor für System-Jobs; Pool und Grace-Zeit der Checks bleiben.
 
 ## Risiken und Rollback
