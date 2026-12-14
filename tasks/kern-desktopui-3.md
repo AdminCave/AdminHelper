@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-3 — Desktop-UI: Eingabe, Ladezustände, Fehlerbehandlung — Task-Ledger
-Status: erledigt · Branch: feature/kern-desktopui-3 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-3 · Review: pro Task
 Spec: docs/features/kern-desktopui-3.md (Roadmap R-1972, R-1973, R-2060, R-2061, R-2062, R-2063, R-2064)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -72,6 +72,13 @@ Beweis: Projekt-Audit 2026-12-09 UIL-10 · session.ts:92-95, App.svelte:17-19, m
 Änderung: `error` und `unhandledrejection` gehen an `reportError`; `AppShell` sitzt in `<svelte:boundary>` mit Fehleransicht und „Neu laden“; ein Fehler in `hydrate` wird ein eigener Zustand mit Meldung statt stillem Weiterlaufen. Rote Tests zuerst (Store, App).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/lib/stores/statusBar.test.ts src/App.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-3.md
+
+### T8 — R-2064 — Session-Mocks der App-Tests um loadError ergänzen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/Picker.test.ts, apps/desktop/ui/src/components/Login.dialog.test.ts
+Beweis: PR #811, CI-Job Desktop-UI (vitest): 3 failed, 3617 passed. Die zwei Dateien rendern App.svelte mit einem Mock von $lib/stores/session ohne loadError, den T7 neu liest.
+Änderung: Beide Mocks liefern `loadError: writable(null)`.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Picker.test.ts src/components/Login.dialog.test.ts src/App.test.ts
+Doku: keine (nur Tests)
 
 ## Entscheidungen
 - 2026-12-14: overlap.sh meldet feature/kern-desktop-11 (#809) auf apps/desktop/ui/src/lib/i18n/dictionaries.ts. Dessen Diff fuegt nur status.unreadableStoreSetAside und terminal.files.truncated hinzu; dieser Zug ergaenzt Schluessel in anderen Abschnitten (infra, notifications, app, page). Die Zeilen fahren deshalb mit; vor dem PR prueft git merge-tree gegen den Stand von #809.
