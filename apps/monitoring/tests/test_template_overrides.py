@@ -236,7 +236,7 @@ def test_setting_a_field_back_to_the_template_value_clears_it(client):
     assert r.json()["overriddenFields"] == []
 
 
-def test_toggle_marks_enabled_and_toggling_back_clears_it(client):
+def test_toggle_is_a_skip_and_marks_no_override(client):
     # R-1637: the admin's off is a skip, the column stays the template's, so neither
     # toggle marks it; the next sync has nothing of the admin's to keep.
     c, factory = client

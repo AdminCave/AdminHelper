@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-7 — Testcode-Audit Monitoring, Teil G — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-monitoring-7 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-monitoring-7 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-7.md (Roadmap R-2309, R-2310, R-2311, R-2312, R-2313, R-2398)
 Heavy: none — nur pytest-Testcode unter apps/monitoring/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -55,8 +55,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-17 · test_ssrf.py:57,118-122,151-156,169 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ssrf.py
 Doku: keine (nur Tests)
 
-### T6 — R-2398 — Testname sagt, was der Test prüft  [ ]
+### T6 — R-2398 — Testname sagt, was der Test prüft  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_template_overrides.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @a295d537f 2026-12-14T11:32:13+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-7/T6.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TMB-19 · test_template_overrides.py:239-249 · Dedup-Key: ref:monitoring:test_template_overrides.py:testaudit-2026-12-09-tmb-19
 Änderung: `test_toggle_marks_enabled_and_toggling_back_clears_it` heißt `test_toggle_is_a_skip_and_marks_no_override`. Reiner Rename, keine Gegenprobe nötig; der Lauf zeigt den Test unter dem neuen Namen.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_overrides.py
