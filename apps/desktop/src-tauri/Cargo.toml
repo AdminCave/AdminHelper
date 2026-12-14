@@ -150,7 +150,9 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # ends with the desktop process (frpc.rs, end_with_this_process).
 # WindowsAndMessaging: the message loop of the embedded RDP session's clipboard thread
 # (rdp_embedded/clipboard_win.rs).
-windows = { version = "0.62", features = ["Win32_Security", "Win32_Security_Credentials", "Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
+# Security_Authorization + Storage_FileSystem: the DACL of a secret file for the user alone
+# (frpc.rs, only_for_current_user).
+windows = { version = "0.62", features = ["Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
 # The Windows clipboard of the embedded RDP session runs on a thread of its own with a message
 # loop (rdp_embedded/clipboard_win.rs); both crates are in the lockfile through ironrdp-client.
 ironrdp-cliprdr = { git = "https://github.com/AdminCave/IronRDP", rev = "2f1f0e30aea4461722179c4d37ef2fb627651bff" }

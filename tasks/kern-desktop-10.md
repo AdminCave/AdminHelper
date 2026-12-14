@@ -89,8 +89,10 @@ Dedup-Key: ref:desktop:enrollment.rs:audit-2026-12-09-dsa-10
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (Speicherhygiene ohne sichtbares Verhalten)
 
-### T7 — write_secret: kein Symlink, Rechte auch auf bestehender Datei, Windows-ACL (R-2166)  [ ]
+### T7 — write_secret: kein Symlink, Rechte auch auf bestehender Datei, Windows-ACL (R-2166)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/Cargo.toml, apps/desktop/src-tauri/Cargo.lock
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @72a83cd0c 2026-12-14T14:17:11+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T7.verdict.json)
 Änderung: Unter Unix wird mit `O_NOFOLLOW` geöffnet, danach `set_permissions(0600)` auf der offenen Datei. Unter
 Windows: Ein Symlink an der Stelle ist ein Fehler, danach bekommt die Datei eine geschützte DACL nur für den aktuellen
 Benutzer (`SetNamedSecurityInfoW`, nötige windows-Features in `Cargo.toml`). Tests (Unix): Eine bestehende 0644-Datei

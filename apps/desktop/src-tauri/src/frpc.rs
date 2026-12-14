@@ -11,25 +11,122 @@ use tauri::{Emitter, Manager};
 use tauri_plugin_shell::ShellExt;
 use zeroize::{Zeroize, Zeroizing};
 
-/// Writes data with restrictive permissions (0600 on Unix).
-/// On Windows the default user ACLs of the AppData folder apply.
+/// Writes data only the user of this process can read: 0600 on Unix, a protected DACL with
+/// the user alone on Windows; a file there from before gets the same. A symbolic link at
+/// `path` is an error, the file it points to stays as it is.
 fn write_secret(path: &Path, content: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
             .open(path)?;
+        // The mode of open applies to a new file only.
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         f.write_all(content)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        std::fs::write(path, content)
+        use std::io::Write;
+        if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} is a symbolic link", path.display()),
+            ));
+        }
+        // Empty and the user's alone before the secret goes in.
+        std::fs::File::create(path)?;
+        only_for_current_user(path)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .write_all(content)
     }
+}
+
+/// The `TOKEN_USER` of this process, in a buffer aligned for it.
+#[cfg(windows)]
+fn current_user() -> std::io::Result<Vec<u64>> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    // SAFETY: the token handle is closed before return; the buffer has the length the first
+    // call asked for.
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let mut len = 0u32;
+        // Fails with ERROR_INSUFFICIENT_BUFFER by design and reports the size.
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
+        let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
+        let read = GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buffer.as_mut_ptr().cast()),
+            len,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        read?;
+        Ok(buffer)
+    }
+}
+
+/// Gives `path` a protected DACL (nothing inherited) with one entry: full access for the user
+/// of this process.
+#[cfg(windows)]
+fn only_for_current_user(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Authorization::{
+        SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, SET_ACCESS, SE_FILE_OBJECT,
+        TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
+    };
+    use windows::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PROTECTED_DACL_SECURITY_INFORMATION,
+        TOKEN_USER,
+    };
+    use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+
+    let user = current_user()?;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `user` holds a TOKEN_USER and outlives the SID pointer; the ACL from
+    // SetEntriesInAclW is freed with LocalFree, as its documentation asks.
+    unsafe {
+        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: FILE_ALL_ACCESS.0,
+            grfAccessMode: SET_ACCESS,
+            grfInheritance: NO_INHERITANCE,
+            Trustee: TRUSTEE_W {
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_USER,
+                ptstrName: PWSTR(sid.0.cast()),
+                ..Default::default()
+            },
+        };
+        let mut acl: *mut ACL = std::ptr::null_mut();
+        SetEntriesInAclW(Some(&[entry]), None, &mut acl).ok()?;
+        let set = SetNamedSecurityInfoW(
+            PCWSTR(wide.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(acl),
+            None,
+        );
+        let _ = LocalFree(Some(HLOCAL(acl.cast())));
+        set.ok()?;
+    }
+    Ok(())
 }
 
 use crate::auth;
@@ -2092,6 +2189,98 @@ bindPort = 6000
     }
 
     /// A fresh directory for one test case under the system temp dir.
+    #[cfg(unix)]
+    #[test]
+    fn a_secret_written_over_an_open_file_is_the_owners_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("secret-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("key.pem");
+        std::fs::write(&path, b"old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        super::write_secret(&path, b"new").unwrap();
+
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_secret_is_not_written_through_a_symbolic_link() {
+        let dir = scratch_dir("secret-link");
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("elsewhere");
+        std::fs::write(&target, b"untouched").unwrap();
+        let path = dir.join("key.pem");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+
+        assert!(super::write_secret(&path, b"secret").is_err());
+
+        assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_secret_carries_one_entry_for_the_current_user_alone() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{LocalFree, HLOCAL};
+        use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows::Win32::Security::{
+            AclSizeInformation, EqualSid, GetAce, GetAclInformation, ACCESS_ALLOWED_ACE, ACL,
+            ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            TOKEN_USER,
+        };
+
+        let dir = scratch_dir("secret-dacl");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("key.pem");
+        std::fs::write(&path, b"old").unwrap();
+
+        super::write_secret(&path, b"new").unwrap();
+
+        let user = super::current_user().unwrap();
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        unsafe {
+            let me = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            let mut dacl: *mut ACL = std::ptr::null_mut();
+            let mut descriptor = PSECURITY_DESCRIPTOR::default();
+            GetNamedSecurityInfoW(
+                PCWSTR(wide.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(&mut dacl),
+                None,
+                &mut descriptor,
+            )
+            .ok()
+            .unwrap();
+            let mut size = ACL_SIZE_INFORMATION::default();
+            GetAclInformation(
+                dacl,
+                (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
+                std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+                AclSizeInformation,
+            )
+            .unwrap();
+            assert_eq!(size.AceCount, 1);
+            let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+            GetAce(dacl, 0, &mut ace).unwrap();
+            let ace = ace.cast::<ACCESS_ALLOWED_ACE>();
+            let sid = PSID(std::ptr::addr_of_mut!((*ace).SidStart).cast());
+            assert!(EqualSid(sid, me).is_ok());
+            let _ = LocalFree(Some(HLOCAL(descriptor.0)));
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     fn scratch_dir(case: &str) -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!("ah-frpc-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
