@@ -19,11 +19,13 @@ Beweis: Projekt-Audit 2026-12-09 UIL-01 · connection.ts:161-173 · Dedup-Key: b
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T2 — R-1973 — Startseite aktualisiert den Monitoring-Stand  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/pages/Dashboard.svelte, apps/desktop/ui/src/pages/Dashboard.load.test.ts, changelog.d/kern-desktopui-3.md
+### T2 — R-1973 — Startseite aktualisiert den Monitoring-Stand  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/pages/Dashboard.svelte, apps/desktop/ui/src/pages/Dashboard.load.test.ts, changelog.d/kern-desktopui-3.md, apps/desktop/ui/src/pages/Dashboard.refresh.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @629a13bec 2026-12-14T17:52:53+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T2.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-02 · Dashboard.svelte:53-56 · Dedup-Key: bug:desktop-ui:dashboard.svelte:audit-2026-12-09-uil-02
 Änderung: Bei sichtbarem Monitoring lädt die Startseite alle 30 s neu (nicht bei `document.hidden`, einmal beim Wiedersichtbarwerden), der Timer endet beim Verlassen. Roter Test zuerst mit Fake-Timern.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Dashboard.load.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Dashboard.refresh.test.ts src/pages/Dashboard.load.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
 ### T3 — R-2060 — Infrastruktur: Lade- und Fehlerzustand  [ ]
