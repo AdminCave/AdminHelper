@@ -1,5 +1,5 @@
 # Monitoring: Abfragen, Ping-Ziel, Metriknamen, Fehlertexte, Entwarnung, Stopp, Erkennung — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-65 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-65 · Review: pro Task
 Spec: docs/features/kern-monitoring-65.md (Roadmap R-2138, R-2139, R-2140, R-2141, R-2142, R-2143, R-2144)
 Heavy: none — Logik des Monitoring-Dienstes (Sammelalarm, Checker, Sync, Lifespan, Erkennung); kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -84,8 +84,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ping.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-65.md
 Task-Review: am Ende
 
-### T9 — Branch-Review: Entwicklerdoku zu Metrikname und Bündel-Lesern  [ ]
+### T9 — Branch-Review: Entwicklerdoku zu Metrikname und Bündel-Lesern  [x]
 Komponente: monitoring · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @870c3065e 2026-12-14T22:34:36+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der Metrikname `zfs_capacity_<name>` nennt `safe_metric_part` statt des vollen Poolnamens (seit T3); der Sammelalarm nennt `_reportable_ids` und `load_mutings`.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ping.py
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html
