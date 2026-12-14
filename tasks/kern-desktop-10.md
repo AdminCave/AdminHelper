@@ -102,8 +102,10 @@ Dedup-Key: ref:desktop:frpc.rs:audit-2026-12-09-dsa-11
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T8 — Login meldet Tokens ab, wenn /me scheitert (R-2168)  [ ]
+### T8 — Login meldet Tokens ab, wenn /me scheitert (R-2168)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/auth.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @58a4d2534 2026-12-14T14:21:00+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T8.verdict.json)
 Änderung: Scheitert `fetch_me` nach erfolgreichem Login, ruft `login` `notify_server_logout` mit den frischen Tokens
 (best effort) und gibt den Fehler von `/me` zurück. Test: Testserver mit 500 auf `/me` sieht danach
 `POST /api/auth/logout`.

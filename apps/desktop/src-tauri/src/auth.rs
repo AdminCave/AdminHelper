@@ -99,7 +99,20 @@ pub async fn login(
     )
     .await?;
 
-    let me = fetch_me(server_url, &login_resp.access_token, allow_self_signed).await?;
+    let me = match fetch_me(server_url, &login_resp.access_token, allow_self_signed).await {
+        Ok(me) => me,
+        Err(err) => {
+            // No session keeps these tokens: the server blacklists them, best effort.
+            let _ = notify_server_logout(
+                server_url,
+                &login_resp.access_token,
+                &login_resp.refresh_token,
+                allow_self_signed,
+            )
+            .await;
+            return Err(err);
+        }
+    };
 
     let user = AuthSession {
         server_url: server_url.trim_end_matches('/').to_string(),
@@ -617,6 +630,45 @@ mod tests {
             !err.to_string().contains("xxxx"),
             "the refusal was read whole"
         );
+    }
+
+    #[tokio::test]
+    async fn a_login_whose_account_answer_fails_signs_its_tokens_out() {
+        let _keyring = keyring_store::memory();
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/login ") {
+                reply(
+                    "200 OK",
+                    r#"{"access_token":"access-1","refresh_token":"refresh-1"}"#,
+                )
+            } else if request.starts_with("GET /api/auth/me ") {
+                reply("500 Internal Server Error", "")
+            } else {
+                reply("200 OK", "")
+            }
+        })
+        .await;
+        let session = SessionState::default();
+
+        assert!(login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .is_err());
+
+        assert_eq!(
+            request_lines(&log),
+            [
+                "POST /api/auth/login HTTP/1.1",
+                "GET /api/auth/me HTTP/1.1",
+                "POST /api/auth/logout HTTP/1.1"
+            ]
+        );
+        let logout = log.lock().unwrap()[2].clone();
+        assert_eq!(authorization(&logout), Some("Bearer access-1"));
+        assert!(
+            logout.contains(r#""refresh_token":"refresh-1""#),
+            "{logout}"
+        );
+        assert!(session.current().await.is_none());
     }
 
     #[tokio::test]
