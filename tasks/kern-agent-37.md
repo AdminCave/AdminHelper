@@ -85,8 +85,10 @@ Beweis: R-2160 parse.go:375-385; Test zuerst rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/opnsense/
 Doku: keine
 
-### T12 — Timer ohne wirkungsloses Persistent, Kommentare nennen die echten Stellen (R-2153)  [ ]
+### T12 — Timer ohne wirkungsloses Persistent, Kommentare nennen die echten Stellen (R-2153)  [x]
 Komponente: agent · Dateien: apps/agent/systemd/adminhelper-agent.timer, apps/agent/systemd/adminhelper-agent.service, apps/agent/internal/httpclient/httpclient.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @755f32421 2026-12-14T09:43:31+01:00
+Review: approve (.ah-out/review/kern-agent-37/T12.verdict.json)
 Änderung: `Persistent=true` entfällt; die Kommentare zur „dynamic unit“ und zu `OnFailure` werden richtiggestellt. httpclient.go ist Risikopfad (nur Kommentar): security.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/httpclient/ ./internal/service/
 Doku: keine (Verhalten unverändert)
