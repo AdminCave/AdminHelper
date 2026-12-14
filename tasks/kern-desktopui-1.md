@@ -102,11 +102,13 @@ Beweis: Projekt-Audit 2026-12-09 UIM-10 (SecSmart.svelte:31-38,101,110,131) · D
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/section/SecSmart.test.ts
 Doku: keine (Eintrag in T12)
 
-### T11 — R-2081 — Statusleiste nach Zeit, mit Lücken und Textersatz  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonStatusTimeline.svelte, apps/desktop/ui/src/components/monitoring/MonStatusTimeline.test.ts
+### T11 — R-2081 — Statusleiste nach Zeit, mit Lücken und Textersatz  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonStatusTimeline.svelte, apps/desktop/ui/src/components/monitoring/MonStatusTimeline.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.svelte, apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.test.ts, apps/desktop/ui/src/components/monitoring/section/ExpandChart.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @472101d1c 2026-12-14T12:33:53+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T11.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-11 (MonStatusTimeline.svelte:31-52,55-66) · Dedup-Key: bug:desktop-ui:monstatustimeline.svelte:audit-2026-12-09-uim-11
 Änderung: Jeder Abschnitt ist so breit wie sein Zeitanteil am Fenster; eine Lücke ohne Stichprobe (länger als das erwartete Intervall) wird ein neutraler Abschnitt; jeder Abschnitt trägt Zustand und Zeitraum als Text (`aria-label`/`title`), die Leiste eine Beschreibung. Neue Testdatei mit SPDX-Header. Test: ungleich verteilte Stichproben ergeben zeitproportionale Breiten, eine Lücke erscheint, Abschnitte haben Text (erst rot).
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonStatusTimeline.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonStatusTimeline.test.ts src/lib/i18n/i18n.test.ts src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/section/ExpandChart.test.ts
 Doku: → T12
 
 ### T12 — Doku und Changelog  [ ]
@@ -122,3 +124,5 @@ Task-Review: am Ende
 - 2026-12-14 T7: Offen/zu je Compose-Gruppe (Schlüssel Check-ID und Projekt) in einem nicht-reaktiven Objekt: der erste Zustand gilt beim ersten Erscheinen (offen bei warn/crit), danach nur das Toggle des Nutzers; eine später kritische Gruppe öffnet sich nicht von selbst (wie R-1918).
 - 2026-12-14 T10: Abweichung vom Task-Text: 0 °C gilt als keine Messung und zeigt „—“. Der Agent sendet temp_c immer (0, wenn smartctl nichts meldet, smart.go), der Checker liest 0 ebenso (smart.py, Metrik nur bei temp_c > 0); eine echte Anzeige von 0 °C kommt bei laufenden Platten nicht vor. Den Wire-Vertrag (Pointer/None) zu ändern wäre eine API-Frage an Kevin und nicht nötig.
 - 2026-12-14 T9: Die Einheit kommt aus dem Metriknamen (metricUnit in lib/models/monitoring.ts: _percent/_pct/_capacity_ → %, _temp → °C, _ms → ms, _seconds → s); je Einheit eine eigene Skala, die zweite und jede weitere mit Achse rechts, nur % fest 0–100. checkTypeUnit und isPercentCheck sind danach ohne Aufrufer, bleiben aber stehen: sie sind in monitoring.test.ts getestet, und das Löschen der Tests müsste der Plan ankündigen (Roadmap-Zeile).
+- 2026-12-14 T11: Das erwartete Intervall ist der kleinste Abstand zweier Stichproben (die Historie trägt kein Intervall); das Fenster reicht von der ersten bis eine Intervalllänge nach der letzten Stichprobe, ein Abstand über dem Doppelten wird ein grauer Abschnitt „Keine Daten“, gleiche Nachbarn werden zusammengelegt. Leiste role=list mit Namen, Abschnitte role=listitem mit Zustand und Zeitraum; neue Texte über das Wörterbuch, daher i18n.test.ts im Verify.
+- 2026-12-14 T11: Die Leiste spannt den angefragten Zeitraum bis jetzt (Prop `period`, Uhr als Prop `now`); fehlende Stichproben vorn und hinten werden Lücken, weniger als ein Schritt am Rand gilt als Rasterversatz. ExpandChart reicht den Zeitraum der gezeigten Daten weiter, nicht den gerade gewählten, damit die Leiste bis zur Antwort im alten Fenster bleibt.

@@ -110,7 +110,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <div class="mon-heartbeat" bind:this={host}>
-  <MonStatusTimeline statusHistory={history} />
+  <MonStatusTimeline statusHistory={history} period={shownPeriod} />
 </div>
 
 <style>

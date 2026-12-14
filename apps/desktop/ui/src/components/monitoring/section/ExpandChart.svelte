@@ -23,6 +23,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const PERIODS = ['1h', '6h', '24h', '7d'] as const;
   let activePeriod = $state<(typeof PERIODS)[number]>('1h');
+  // The period of the data shown: until a switch answered, the bar keeps the old data's window.
+  let metricsPeriod = $state<(typeof PERIODS)[number]>('1h');
   let metrics = $state<MonitoringMetricsResponse | null>(null);
   let loading = $state(false);
   let error = $state<string | null>(null);
@@ -45,6 +47,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const res = await monitoringApi.fetchMetrics(session, id, period);
       if (gen !== loadGen) return;
       metrics = res;
+      metricsPeriod = period;
     } catch (err) {
       if (gen !== loadGen) return;
       error = errMsg(err);
@@ -95,6 +98,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="mon-chart-loading">{$t('monitoring.detail.error')}</div>
   {:else}
     <MonChart {metrics} checkType={check.checkType} />
-    <MonStatusTimeline statusHistory={metrics?.statusHistory} />
+    <MonStatusTimeline statusHistory={metrics?.statusHistory} period={metricsPeriod} />
   {/if}
 </div>

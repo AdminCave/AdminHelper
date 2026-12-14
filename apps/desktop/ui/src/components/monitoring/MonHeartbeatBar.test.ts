@@ -147,12 +147,15 @@ describe('MonHeartbeatBar (T22)', () => {
 
 // R-1977: the bar of a page that polls every 30 s keeps its timeline and loads again only for
 // another check or once its 15-min grid moved on; a late answer for the check before is dropped.
+// The samples cover the 24h window up to now, so the bar shows no gap before or after them.
 function history(values: string[]) {
+  const step = 86400 / values.length;
+  const from = Date.now() / 1000 - 86400;
   return {
     statusHistory: [
       {
         metric: { __name__: 'monitor_check_status_value' },
-        values: values.map((v, i) => [i + 1, v]),
+        values: values.map((v, i) => [from + i * step, v]),
       },
     ],
   };
