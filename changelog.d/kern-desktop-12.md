@@ -1,4 +1,5 @@
 ### Fixed
-- Desktop: links into the documentation open the pages of the installed version instead of the current main branch (R-2179).
-- Desktop on Linux: after a package update while the app runs, opening a workspace, deleting one and starting the picker work again instead of failing with "not found" (R-2177).
-- Desktop: a workspace purge that runs past its two minutes is still watched; when it succeeds the workspace leaves the list, and a second delete waits for it (R-2050).
+
+- **Desktop: Doku-Links der installierten Version:** Links in die Dokumentation oeffnen die Seiten der installierten Version statt des aktuellen Hauptzweigs (R-2179).
+- **Desktop: Start nach einem Paket-Update:** Unter Linux funktionieren nach einem Paket-Update bei laufender App das Oeffnen und Loeschen eines Workspace und der Start des Pickers wieder, statt mit "nicht gefunden" zu scheitern (R-2177).
+- **Desktop: Loeschen ueber die Frist hinaus:** Ein Workspace-Purge, der laenger als zwei Minuten laeuft, wird weiter beaufsichtigt; bei Erfolg verschwindet der Workspace aus der Liste, ein zweites Loeschen wartet auf ihn, und endet der Launcher vorher, raeumt sein naechster Start den Eintrag (R-2050).

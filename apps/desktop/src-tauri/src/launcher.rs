@@ -181,20 +181,37 @@ pub fn save(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError
     edit(base, &registry, id, draft, name, url)
 }
 
-/// Drops the port map entries of every owner that is no workspace in the app data dir `base`:
-/// one whose delete did not reach the map, or what an older version wrote after a downgrade.
-/// For the start of the launcher, after the migration handed over the entries from before
-/// workspaces; without a registry it is an error and drops nothing.
+/// Drops from the registry of the app data dir `base` every workspace whose directory is gone,
+/// and from the port map the entries of every owner that is no workspace: one whose delete did
+/// not reach them (a purge that ended after its launcher, [`delete`]), or what an older version
+/// wrote after a downgrade. For the start of the launcher, after the migration handed over the
+/// entries from before workspaces; without a registry it is an error and drops nothing.
 pub fn drop_orphan_ports(base: &Path) -> Result<(), AppError> {
-    // Held throughout, so no workspace this launcher makes meanwhile loses its entries.
+    // Held throughout, so no workspace this launcher makes meanwhile loses its entries. A
+    // registry entry without its directory is no workspace in the making: `create` names it only
+    // once the directory is in place, and only the launcher, one at a time, writes the registry.
     let _guard = registry_guard();
-    let registry = load_registry(base)?;
+    let mut registry = load_registry(base)?;
     let mut owners = Vec::with_capacity(registry.workspaces.len());
     for entry in &registry.workspaces {
         if paths_of(&entry.id).data_dir(base).try_exists()? {
-            owners.push(entry.id.to_string());
+            owners.push(entry.id.clone());
         }
     }
+    if owners.len() < registry.workspaces.len() {
+        registry
+            .workspaces
+            .retain(|entry| owners.contains(&entry.id));
+        if registry
+            .last_used
+            .as_ref()
+            .is_some_and(|id| !owners.contains(id))
+        {
+            registry.last_used = None;
+        }
+        registry.store(base)?;
+    }
+    let owners: Vec<String> = owners.iter().map(ToString::to_string).collect();
     let owners: Vec<&str> = owners.iter().map(String::as_str).collect();
     PortRegistry::new(base).retain_owners(&owners)
 }
@@ -2124,6 +2141,41 @@ mod tests {
         drop_orphan_ports(base).unwrap();
 
         assert_eq!(port_owners(base), ["standard", "w-0a1b2c3d", "standard"]);
+    }
+
+    #[test]
+    fn the_start_drops_a_workspace_whose_purge_ended_after_its_launcher() {
+        let scratch = Scratch::new("gone");
+        let base = &scratch.0;
+        install(
+            base,
+            &[
+                ("standard", meta(SyncMode::Server, "Standard", None)),
+                ("w-0a1b2c3d", meta(SyncMode::Server, "Kunde A", None)),
+            ],
+            false,
+        );
+        // The purge deleted the directory after its launcher had ended: the registry still names
+        // it, as the last used one.
+        let mut registry = registry_of(base);
+        registry.workspaces.push(RegistryEntry {
+            id: id("w-deadbeef"),
+        });
+        registry.last_used = Some(id("w-deadbeef"));
+        registry.store(base).unwrap();
+
+        drop_orphan_ports(base).unwrap();
+
+        let registry = registry_of(base);
+        let ids: Vec<String> = registry
+            .workspaces
+            .iter()
+            .map(|entry| entry.id.to_string())
+            .collect();
+        assert_eq!(ids, ["standard", "w-0a1b2c3d"]);
+        assert_eq!(registry.last_used, None);
+        // Gone from the registry, the id is free and no listing has to step over it.
+        assert!(!is_taken(base, &registry, &id("w-deadbeef")).unwrap());
     }
 
     #[test]
