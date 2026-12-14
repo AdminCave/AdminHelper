@@ -5,8 +5,10 @@ Heavy: none — Logik und Routen des Monitoring-Dienstes; kein Stack-, Gateway-,
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-1955: explizites null im Check- und Template-Update  [ ]
+### T1 — R-1955: explizites null im Check- und Template-Update  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/schemas.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_templates_router.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @da03159cb 2026-12-14T23:25:25+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T1.verdict.json)
 Änderung: `CheckUpdate` weist `null` für `name`, `config`, `consecutive_fails` ab (422, wie schon `consecutive_oks`), das Template-Update `null` für `check_definitions`; Weglassen lässt den Wert wie heute.
 Beweis: Audit 2026-12-09 MON-01, main@970875b74 schemas.py:85,89, routers/checks.py:603-604,614-615 · Dedup-Key: bug:monitoring:schemas.py:audit-2026-12-09-mon-01
 Test: PUT mit je einem null-Feld → 422, der Check bleibt unverändert (erst rot).

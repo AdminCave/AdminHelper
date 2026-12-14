@@ -729,3 +729,14 @@ def test_unassign_deletes_the_checks_of_that_server_only(client):
     assert [a["serverId"] for a in c.get(f"/templates/{tid}").json()["assignments"]] == ["srv-2"]
     # The assignment is gone, so a second removal has nothing to remove.
     assert c.delete(f"/templates/{tid}/assign/srv-1").status_code == 404
+
+
+# A null list or name is refused, not iterated or stored as a 500 (R-1955).
+@pytest.mark.parametrize("field", ["name", "check_definitions", "alert_definitions"])
+def test_template_update_refuses_null(client, field):
+    c, _ = client
+    tid = _template(c)
+    before = c.get(f"/templates/{tid}").json()
+    r = c.put(f"/templates/{tid}", json={field: None})
+    assert r.status_code == 422, r.text
+    assert c.get(f"/templates/{tid}").json() == before
