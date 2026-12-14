@@ -175,14 +175,16 @@ class _Turns:
 
     def __init__(self, *, address=True, mail=True):
         self.calls: list[tuple] = []
+        self.check_ids: list[str | None] = []
         self.address, self.mail = address, mail
 
     def address_turn(self, address):
         self.calls.append(("address", address))
         return self.address
 
-    def mail_turn(self, address, port):
+    def mail_turn(self, address, port, check_id=None, interval_s=None):
         self.calls.append(("mail", address, port))
+        self.check_ids.append(check_id)
         return self.mail
 
 
@@ -766,6 +768,24 @@ def test_an_address_or_mail_port_without_its_turn_skips_the_run(serve, pki, refu
     assert [c[0] for c in turns.calls] == asked
     server.close()
     assert server.peers == []
+
+
+def test_the_mail_turn_is_asked_for_the_check(serve, pki):
+    server = serve(_smtp(), mail.SMTP)
+    turns = _Turns()
+
+    mail.probe(
+        MX,
+        ("127.0.0.1",),
+        server.port,
+        store=Store([pki[0].cert]),
+        now=NOW,
+        limits=turns,
+        check_id="chk-mx",
+    )
+
+    assert turns.check_ids == ["chk-mx"]
+    server.close()
 
 
 def test_one_connection_per_address_and_port_in_15_minutes(serve, pki):

@@ -25,12 +25,14 @@ Test: Push-Bericht mit werfendem Checker → `unknown`, übrige Checks unberühr
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_execute_check.py tests/test_agent_resources_checker.py
 Doku: → T8
 
-### T3 — R-1959: Mail-Mindestabstand gibt den Zug reihum  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/central/limits.py, apps/monitoring/app/central/mail.py, apps/monitoring/tests/test_central_limits.py, apps/monitoring/tests/test_central_mail.py
+### T3 — R-1959: Mail-Mindestabstand gibt den Zug reihum  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/central/limits.py, apps/monitoring/app/central/mail.py, apps/monitoring/tests/test_central_net.py, apps/monitoring/tests/test_central_mail.py, apps/monitoring/app/checkers/central.py, apps/monitoring/app/checkers/context.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_central_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @591b3c5f4 2026-12-14T20:48:35+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T3.verdict.json)
 Änderung: `mail_turn` bekommt die Check-ID; ein abgewiesener Check trägt sich je Adresse:Port als wartend ein, der nächste Zug geht an den ältesten Wartenden; verwaiste Einträge verfallen mit dem Abstand. `unknown` nach Skips bleibt außen vor (Frage an Kevin).
 Beweis: Audit MOE-04, central/limits.py:87-96, central/mail.py:338-340 · Dedup-Key: bug:monitoring:limits.py:audit-2026-12-09-moe-04
 Test: injizierte Uhr, zwei Checks gleicher Periode über mehrere Phasenabstände → beide messen abwechselnd (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_central_limits.py tests/test_central_mail.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_central_net.py tests/test_central_mail.py tests/test_central_checker.py
 Doku: → T8
 
 ### T4 — R-2009: System-Jobs in eigenem Executor  [ ]
@@ -73,3 +75,4 @@ Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/fe
 Task-Review: am Ende
 
 ## Entscheidungen
+- T3 (R-1959): Limits führt je Adresse:Port jeden Mail-Check mit Rang (noch nie gemessen vor gemessen, dann ältester letzter Zug) und nächstem Lauf (Intervall aus CheckContext.interval_s). Ein freier Zug geht an den Aufrufer, außer ein Check mit älterem Rang läuft vor dem nächsten freien Zug wieder; ein Eintrag verfällt, wenn sein Lauf einen Abstand überfällig ist. Erste Fassung (Warteschlange nur abgewiesener Checks, feste Haltezeit) hungerte Checks mit 30m/60m weiter aus (reviewer T3 Runde 1). Simuliert über 8 h: 15m+60m 18/32 und 7/8, 15m+30m 16/32 und 8/16, 15m+15m mit über 30 s Versatz je 11/32. Check-ID und Intervall reichen über den Params-Schlüssel _mail_queue an mail.probe, wie INSIDE_SHA256.

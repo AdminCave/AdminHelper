@@ -448,7 +448,17 @@ def _load_context(db: Session, check: MonitorCheck, config: dict) -> CheckContex
         partner=partner,
         disk_rules=disk_rules,
         inside_sha256=web_proxy.inside_sha256(db, check),
+        check_id=check.id,
+        interval_s=_interval_s(check.interval),
     )
+
+
+def _interval_s(interval: str) -> float | None:
+    # Function-local: the scheduler imports this module for the job.
+    from app.scheduler import interval_timedelta
+
+    period = interval_timedelta(interval)
+    return period.total_seconds() if period else None
 
 
 def _number(value) -> float | None:
