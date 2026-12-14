@@ -29,15 +29,17 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitor
 Doku: → T12
 
 ### T3 — R-2075 — Alerts, Log, Vorlagen: Laden und Ladefehler statt „Keine …“  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.test.ts
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.svelte, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.svelte, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
 Beweis: Projekt-Audit 2026-12-09 UIM-05 (MonitoringAlerts.svelte:39-40, MonitoringLog.svelte:18-19, MonitoringTemplates.svelte:43-44) · Dedup-Key: bug:desktop-ui:monitoringalerts.svelte:audit-2026-12-09-uim-05
 Änderung: Der Store führt je Liste (Regeln, Log, Vorlagen) geladen/Fehler; die drei Ansichten zeigen „Lädt …“ vor der ersten Antwort, einen Fehler mit Wiederholen nach einem Ladefehler und „Keine …“ nur bei leerer Antwort. Neue Testdatei `MonitoringTemplates.test.ts` mit SPDX-Header. Test je Ansicht: laden, Fehler, leer (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitoring.test.ts src/components/monitoring/MonitoringAlerts.test.ts src/components/monitoring/MonitoringLog.test.ts src/components/monitoring/MonitoringTemplates.test.ts
 Doku: keine (kein dokumentiertes Verhalten betroffen; Eintrag in T12)
 Abhängt von: T2
 
-### T4 — R-1976 — Kosten-Karte lädt nur bei neuem Server neu  [ ]
+### T4 — R-1976 — Kosten-Karte lädt nur bei neuem Server neu  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/card/MonCosts.svelte, apps/desktop/ui/src/components/monitoring/card/MonCosts.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @1935bee6a 2026-12-14T11:12:48+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T4.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-02 (ServerObjectsPage.svelte:88,484-486, MonCosts.svelte:44-59) · Dedup-Key: bug:desktop-ui:serverobjectspage.svelte:audit-2026-12-09-uim-02
 Änderung: Die Kosten-Karte hängt nur an der Server-ID, nicht an jeder Emission des Objekt-Stores; aufgeklappt bleibt aufgeklappt, geladene Kosten bleiben stehen. Test: zwei Emissionen mit derselben Server-ID lösen keinen zweiten Abruf aus und lassen die Karte offen; ein Serverwechsel lädt neu (erst rot).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/card/MonCosts.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts

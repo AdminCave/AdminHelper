@@ -40,9 +40,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let costs = $state<MonitorServerCosts | undefined>(undefined);
   let error = $state<string | null>(null);
   let gen = 0;
+  // The page hands the id over from a store that emits with every poll: a derived only
+  // passes a changed id on, so a poll neither refetches nor folds the open card (R-1976).
+  const shownId = $derived(serverId);
 
   $effect(() => {
-    const id = serverId;
+    const id = shownId;
     const g = ++gen;
     costs = undefined;
     error = null;
