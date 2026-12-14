@@ -18,8 +18,10 @@ Beweis: Projekt-Audit 2026-12-09 DSR-08 · Dedup-Key: ref:desktop:pty.rs:audit-2
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
 Doku: → T5
 
-### T2 — R-2181: Broadcast wartet nicht auf eine Sitzung, die nicht liest  [ ]
+### T2 — R-2181: Broadcast wartet nicht auf eine Sitzung, die nicht liest  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @289be219c 2026-12-14T21:57:07+01:00
+Review: approve (.ah-out/review/kern-rdp-13/T2.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 DSR-09 · Dedup-Key: ref:desktop:pty.rs:audit-2026-12-09-dsr-09
 Änderung: Schreiben je Sitzung ohne gegenseitiges Warten, Rückgabe zählt die binnen der Frist erreichten. Test: eine nicht lesende Sitzung hält den Broadcast an die übrigen nicht auf.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
