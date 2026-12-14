@@ -95,8 +95,10 @@ Dedup-Key: bug:desktop:migration.rs:audit-2026-12-09-dsb-07
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T6 — Serverliste: 401/403 als HTTP-Fehler, verworfene Zeilen gezählt (R-2172)  [ ]
+### T6 — Serverliste: 401/403 als HTTP-Fehler, verworfene Zeilen gezählt (R-2172)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sync.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @edc375843 2026-12-14T15:48:21+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T6.verdict.json)
 Änderung: `fetch_server_connections` (`sync.rs:97`) liefert bei Nicht-2xx den HTTP-Fehler aus `error.rs` (Code samt
 Status) statt eines Transportfehlers. `parse_launchable_connections` loggt die Zahl der verworfenen Zeilen, ohne ihren
 Inhalt. Tests:
