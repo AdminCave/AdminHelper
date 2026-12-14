@@ -74,8 +74,10 @@ Komponente: agent · Dateien: apps/agent/internal/monitor/send/send.go, apps/age
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/send/
 Doku: keine (Server-IDs sind heute pfadsicher)
 
-### T11 — OPNsense: leere Instanz-ID ergibt keinen Namen name[] (R-2160)  [ ]
+### T11 — OPNsense: leere Instanz-ID ergibt keinen Namen name[] (R-2160)  [x]
 Komponente: agent · Dateien: apps/agent/internal/opnsense/parse.go, apps/agent/internal/opnsense/parse_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @ddc7bb083 2026-12-14T09:37:30+01:00
+Review: approve (.ah-out/review/kern-agent-37/T11.verdict.json)
 Änderung: `null` oder `""` als ID ergibt den Dienstnamen ohne Klammern.
 Beweis: R-2160 parse.go:375-385; Test zuerst rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/opnsense/
