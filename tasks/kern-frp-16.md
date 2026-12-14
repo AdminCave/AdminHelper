@@ -1,5 +1,5 @@
 # FRP-Server: Eingaben, Bulk-ZIP, Policy-Kosten, Abgleich, Aktivierung, frps-Image — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-16 · Review: pro Task
+Status: erledigt · Branch: feature/kern-frp-16 · Review: pro Task
 Spec: docs/features/kern-frp-16.md (Roadmap R-1954, R-1997, R-1998, R-2002, R-2126, R-2127, R-2128, R-2129, R-2130, R-2131, R-2132, R-2133, R-2134)
 Heavy: linux-full — Server-API (FRP, Provisioning) und das frps-Image aus docker-compose; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
