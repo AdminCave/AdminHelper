@@ -1,5 +1,5 @@
 # Web: Benutzerformular, FRP-Status, Ladefehler, Toasts, Dialoge, Test-Versand, schmale Ansicht, Kontrast — Task-Ledger
-Status: geplant · Branch: feature/kern-web-6 · Review: pro Task
+Status: aktiv · Branch: feature/kern-web-6 · Review: pro Task
 Spec: docs/features/kern-web-6.md (Roadmap R-2086, R-2087, R-2088, R-2089, R-2090, R-2091, R-2093, R-2094)
 Heavy: none — nur Web-Frontend (Svelte); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
