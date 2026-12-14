@@ -165,10 +165,11 @@ var resourceCalls = struct {
 	netIO    func(pernic bool) ([]gnet.IOCountersStat, error)
 	loopback func() (map[string]bool, error)
 	device   func(name string) bool
+	hwNet    func() (rx, tx uint64, n int, err error)
 	// arc is the ZFS ARC the kernel gives back under memory pressure (arcReclaimable).
 	arc  func() uint64
 	vmem func() (*mem.VirtualMemoryStat, error)
-}{runtime.GOOS, mem.SwapMemory, cpu.Counts, gnet.IOCounters, loopbackNames, hasNetDevice, arcReclaimable, mem.VirtualMemory}
+}{runtime.GOOS, mem.SwapMemory, cpu.Counts, gnet.IOCounters, loopbackNames, hasNetDevice, hardwareNetTotals, arcReclaimable, mem.VirtualMemory}
 
 // loopbackNames are the interfaces flagged loopback. gopsutil names its counters like the standard
 // library on Windows and like /proc/net/dev on Linux, both the names net.Interfaces returns.
@@ -194,10 +195,20 @@ func hasNetDevice(name string) bool {
 }
 
 // collectNetwork sums the byte counters since boot over the counted interfaces: on Linux those
-// with a device, or every non-loopback one if there is none (a container sees only its veth); on
-// Windows every non-loopback one. A Proxmox host so counts eno1 but not again vmbr0 and the guests'
-// tap devices. Any failed read drops both fields: a partial sum would read as a traffic drop.
+// with a device, on Windows the hardware adapters (hardwareNetTotals), or every non-loopback one if
+// there is none (a container sees only its veth); elsewhere every non-loopback one. A Proxmox host so
+// counts eno1 but not again vmbr0 and the guests' tap devices, a Hyper-V host its NIC but not again
+// the vEthernet adapter. Any failed read drops both fields: a partial sum would read as a traffic drop.
 func collectNetwork() *NetTotals {
+	if resourceCalls.goos == "windows" {
+		rx, tx, n, err := resourceCalls.hwNet()
+		if err != nil {
+			return nil
+		}
+		if n > 0 {
+			return &NetTotals{NetRxBytesTotal: rx, NetTxBytesTotal: tx}
+		}
+	}
 	counters, err := resourceCalls.netIO(true)
 	if err != nil {
 		return nil

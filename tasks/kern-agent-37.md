@@ -58,8 +58,10 @@ Review: approve (.ah-out/review/kern-agent-37/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: → T13
 
-### T7 — Netzsummen unter Windows nur über Hardware-Adapter (R-2031)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/collector_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_other.go
+### T7 — Netzsummen unter Windows nur über Hardware-Adapter (R-2031)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/collector_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_other.go, apps/agent/internal/monitor/netphys_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @3717f8c09 2026-12-14T10:17:31+01:00
+Review: approve (.ah-out/review/kern-agent-37/T7.verdict.json)
 Änderung: Unter Windows zählen nur Adapter mit `HardwareInterface` (`GetIfEntry2Ex`); neue Dateien mit SPDX-Header; andere Systeme wie bisher.
 Beweis: R-2031 collector.go:209-230.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
