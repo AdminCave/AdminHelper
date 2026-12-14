@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-3 — Desktop-UI: Eingabe, Ladezustände, Fehlerbehandlung — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-3 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-3 · Review: pro Task
 Spec: docs/features/kern-desktopui-3.md (Roadmap R-1972, R-1973, R-2060, R-2061, R-2062, R-2063, R-2064)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -64,11 +64,13 @@ Beweis: Projekt-Audit 2026-12-09 UIL-09 · i18n/index.ts:29-32, Beleg page.conne
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n/i18n.test.ts
 Doku: changelog.d/kern-desktopui-3.md
 
-### T7 — R-2064 — Globale Fehlerbehandlung  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/main.ts, apps/desktop/ui/src/App.svelte, apps/desktop/ui/src/lib/stores/session.ts, apps/desktop/ui/src/lib/stores/session.test.ts, apps/desktop/ui/src/App.test.ts (neu, SPDX), apps/desktop/ui/src/lib/i18n/dictionaries.ts, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-3.md
+### T7 — R-2064 — Globale Fehlerbehandlung  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/main.ts, apps/desktop/ui/src/App.svelte, apps/desktop/ui/src/lib/stores/session.ts, apps/desktop/ui/src/lib/stores/session.test.ts, apps/desktop/ui/src/App.test.ts (neu, SPDX), apps/desktop/ui/src/lib/i18n/dictionaries.ts, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-3.md, apps/desktop/ui/src/lib/stores/statusBar.ts, apps/desktop/ui/src/lib/stores/statusBar.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @be7cee39c 2026-12-14T18:52:44+01:00
+Review: approve (.ah-out/review/kern-desktopui-3/T7.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIL-10 · session.ts:92-95, App.svelte:17-19, main.ts:35 · Dedup-Key: bug:desktop-ui:session.ts:audit-2026-12-09-uil-10
 Änderung: `error` und `unhandledrejection` gehen an `reportError`; `AppShell` sitzt in `<svelte:boundary>` mit Fehleransicht und „Neu laden“; ein Fehler in `hydrate` wird ein eigener Zustand mit Meldung statt stillem Weiterlaufen. Rote Tests zuerst (Store, App).
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/App.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/lib/stores/statusBar.test.ts src/App.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-3.md
 
 ## Entscheidungen

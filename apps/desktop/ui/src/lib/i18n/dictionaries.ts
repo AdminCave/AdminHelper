@@ -18,6 +18,10 @@ export const translations: Translations = {
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Verbindungen',
     'page.connections': 'Verbindungen',
+    'app.error.load': 'Die Einstellungen konnten nicht geladen werden: {message}',
+    'app.error.render': 'Diese Ansicht ist mit einem Fehler abgebrochen: {message}',
+    'app.error.reload': 'Neu laden',
+    'app.error.uncaught': 'Unerwarteter Fehler: {message}',
     'nav.infrastructure': 'Infrastruktur',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',
@@ -1979,6 +1983,10 @@ export const translations: Translations = {
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Connections',
     'page.connections': 'Connections',
+    'app.error.load': 'Could not load the settings: {message}',
+    'app.error.render': 'This view stopped with an error: {message}',
+    'app.error.reload': 'Reload',
+    'app.error.uncaught': 'Unexpected error: {message}',
     'nav.infrastructure': 'Infrastructure',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',
