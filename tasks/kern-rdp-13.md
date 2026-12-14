@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-rdp-13 — Desktop: Sitzungsende, Broadcast, Pin-Bestätigung, Host-Form, OpenH264-I/O — Task-Ledger
-Status: bereit · Branch: feature/kern-rdp-13 · Review: pro Task
+Status: aktiv · Branch: feature/kern-rdp-13 · Review: pro Task
 Spec: docs/features/kern-rdp-13.md (Roadmap R-2180, R-2181, R-2183, R-2185, R-2186)
 Heavy: linux-full — Terminal- und RDP-Pfad des Desktops laufen in den GUI-Journeys des Sammellaufs; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -52,6 +52,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Broadcast-Satz im Admin-Handbuch, Sitzungsende in arch-ssh-terminal.md, Changelog-Fragment (umlautfrei).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
 Doku: docs/admin/index.html, docs/en/admin/index.html, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-13.md
+Task-Review: am Ende
+
+### T6 — Entwickler-Doku: Pin-Bestätigung und Broadcast-Zahl  [ ]
+Komponente: desktop-rs · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html
+Änderung: Fund der Abschlussprüfung: Die Befehlstabelle zu `rdp_trust_certificate` nennt den Vertrag aus T3 (nur ein gemeldetes Paar, einmal), `terminal_broadcast` die Zahl der binnen zwei Sekunden erreichten Sitzungen (T2).
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
+Doku: docs/developer/desktop.html, docs/en/developer/desktop.html
 Task-Review: am Ende
 
 ## Entscheidungen
