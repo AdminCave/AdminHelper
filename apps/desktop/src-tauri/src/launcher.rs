@@ -543,9 +543,28 @@ pub struct AppSpawner {
 impl AppSpawner {
     /// The spawner of this program ([`std::env::current_exe`]).
     pub fn new() -> io::Result<Self> {
-        Ok(Self {
-            program: std::env::current_exe()?,
-        })
+        let program = std::env::current_exe()?;
+        #[cfg(target_os = "linux")]
+        let program = program_after_update(program, |path| path.exists());
+        Ok(Self { program })
+    }
+}
+
+/// The program a package update put at the path of this one. Linux reads `current_exe` from
+/// `/proc/self/exe`, which names a replaced file with the suffix ` (deleted)`; that path does not
+/// exist, and every start would fail. The path without the suffix is taken when it exists, else
+/// the one given: the update may have moved the program, and the error then names the old path.
+#[cfg(any(target_os = "linux", test))]
+fn program_after_update(program: PathBuf, exists: impl Fn(&Path) -> bool) -> PathBuf {
+    const DELETED: &str = " (deleted)";
+    let Some(stripped) = program.to_str().and_then(|path| path.strip_suffix(DELETED)) else {
+        return program;
+    };
+    let stripped = PathBuf::from(stripped);
+    if exists(&stripped) {
+        stripped
+    } else {
+        program
     }
 }
 
@@ -3984,5 +4003,25 @@ exit 3"#;
         let mut child = spawner.spawn(&["/c", "exit", "3"]).unwrap();
 
         assert_eq!(ended(&mut child).code(), Some(3));
+    }
+
+    #[test]
+    fn after_an_update_the_program_at_the_old_path_starts() {
+        use super::program_after_update;
+
+        let replaced = PathBuf::from("/usr/bin/adminhelper-desktop (deleted)");
+        let installed = Path::new("/usr/bin/adminhelper-desktop");
+
+        assert_eq!(
+            program_after_update(replaced.clone(), |path| path == installed),
+            installed
+        );
+        // Gone without a successor: the path stays as it was, and the start names it.
+        assert_eq!(program_after_update(replaced.clone(), |_| false), replaced);
+        // A program that was not replaced is never asked about.
+        assert_eq!(
+            program_after_update(installed.to_path_buf(), |_| panic!("asked")),
+            installed
+        );
     }
 }

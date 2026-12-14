@@ -17,8 +17,10 @@ Beweis: Projekt-Audit 2026-12-09 (DSC-06), main@96264746b launcher.rs:273-303, 7
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
 Doku: docs/developer/desktop.html DE+EN (Löschen), changelog.d/kern-desktop-12.md
 
-### T2 — Nach einem Update das neue Programm starten (R-2177)  [ ]
+### T2 — Nach einem Update das neue Programm starten (R-2177)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-12.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @a19a87d4a 2026-12-14T17:14:57+01:00
+Review: am Ende (Branch-Review)
 Änderung: `AppSpawner::new` nimmt unter Linux den Pfad ohne den Zusatz ` (deleted)`, wenn es ihn gibt; reine Funktion mit Test.
 Beweis: Projekt-Audit 2026-12-09 (DSC-12), main@96264746b launcher.rs:544-549.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher::
