@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDateTime } from '$lib/utils/datetime';
   import { hooks } from '$lib/stores/hooks';
   import { showToast, showError } from '$lib/stores/notifications';
@@ -165,7 +166,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.hooks.title')}</div>
+      <PageTitle key="page.hooks.title" />
       <div class="page-subtitle">{$t('page.hooks.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.hooks.add')}</Button>

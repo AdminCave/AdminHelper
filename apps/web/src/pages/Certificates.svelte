@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDate } from '$lib/utils/datetime';
   import * as certificatesApi from '$lib/api/certificates';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
@@ -54,7 +55,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.certificates.title')}</div>
+      <PageTitle key="page.certificates.title" />
       <div class="page-subtitle">{$t('page.certificates.subtitle')}</div>
     </div>
   </div>

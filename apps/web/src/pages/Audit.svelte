@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDateTime } from '$lib/utils/datetime';
   import * as auditApi from '$lib/api/audit';
   import Button from '$lib/components/ui/Button.svelte';
@@ -91,7 +92,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.audit.title')}</div>
+      <PageTitle key="page.audit.title" />
       <div class="page-subtitle">{$t('page.audit.subtitle')}</div>
     </div>
   </div>

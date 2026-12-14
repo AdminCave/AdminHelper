@@ -65,8 +65,10 @@ Test: der Vertragstest selbst; Gegenprobe mit einem entfernten Ereignis ist rot.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/constants.contract.test.ts
 Doku: keine (Test)
 
-### T7 — R-2095 (1): Überschriften und Dokumenttitel  [ ]
-Komponente: web · Dateien: apps/web/src/lib/components/layout/Router.svelte, apps/web/src/lib/components/layout/Router.test.ts, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Frp.svelte, apps/web/src/pages/Audit.svelte, apps/web/src/pages/Login.svelte
+### T7 — R-2095 (1): Überschriften und Dokumenttitel  [x]
+Komponente: web · Dateien: apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Frp.svelte, apps/web/src/pages/Audit.svelte, apps/web/src/pages/Login.svelte, apps/web/src/lib/components/layout/PageTitle.svelte, apps/web/src/lib/components/layout/PageTitle.test.ts, apps/web/src/pages/Certificates.svelte, apps/web/src/pages/Notifications.svelte, apps/web/src/pages/Placeholder.svelte, apps/web/src/pages/Placeholder.test.ts, apps/web/src/pages/Login.test.ts, apps/web/src/pages/Notifications.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @32e5fd0ab 2026-12-15T00:54:32+01:00
+Review: approve (.ah-out/review/kern-web-7/T7.verdict.json)
 Änderung: Jede Seite hat eine `h1` (neue Testdatei mit SPDX-Header), der Dokumenttitel folgt der Route („<Seite> · AdminHelper“). Mehr als acht Dateien, falls Certificates und Notifications dazukommen: eine Änderung je Seite, gemeinsam getestet.
 Beweis: Audit 2026-12-09 WEB-12, main@970875b74 Users.svelte:71, Login.svelte:40-56, index.html:9 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-12
 Test: je Route eine `h1` und der passende `document.title`.
@@ -98,4 +100,5 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - R-2096: Nur Chromium bleibt (dokumentierte CI-Entscheidung); der Logout-Mock ist schon serverkonform.
+- R-2095: Überschrift und Dokumenttitel setzt eine Komponente `PageTitle` aus einem Schlüssel statt der Router (der kennt den Titel nicht, der Platzhalter zeigt je Rolle zwei); Router.svelte bleibt unverändert, ein Quelltext-Test hält jede Seite an `PageTitle`.
 - R-2213: `api.toggle` entfällt (kein Aufrufer mehr). `PUT` leert `next_run` beim Ausschalten nicht sofort wie `/toggle`, das tut der Abgleich des Schedulers; eigene Server-Zeile statt Server-Änderung in diesem Web-Zug.

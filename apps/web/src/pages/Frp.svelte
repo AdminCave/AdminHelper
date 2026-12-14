@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { frpConfig } from '$lib/stores/frp';
   import { showToast, showError } from '$lib/stores/notifications';
   import * as api from '$lib/api/frp';
@@ -176,7 +177,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.frp.title')}</div>
+      <PageTitle key="page.frp.title" />
       <div class="page-subtitle">{$t('page.frp.subtitle')}</div>
     </div>
     <div class="header-actions">

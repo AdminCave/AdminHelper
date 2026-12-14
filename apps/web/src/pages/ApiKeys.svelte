@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDate } from '$lib/utils/datetime';
   import { apikeys } from '$lib/stores/apikeys';
   import { showToast, showError } from '$lib/stores/notifications';
@@ -81,7 +82,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.apikeys.title')}</div>
+      <PageTitle key="page.apikeys.title" />
       <div class="page-subtitle">{$t('page.apikeys.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.apikeys.add')}</Button>
