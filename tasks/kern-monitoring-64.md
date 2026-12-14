@@ -5,8 +5,10 @@ Heavy: none — Logik des Monitoring-Dienstes (Alerter, Engine, Scheduler, Confi
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-1947: Cooldown verzögert die Meldung statt sie zu verwerfen  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_alerter_cooldown.py, apps/monitoring/tests/test_alerter_sent_state.py, changelog.d/kern-monitoring-64.md
+### T1 — R-1947: Cooldown verzögert die Meldung statt sie zu verwerfen  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_alerter_cooldown.py, apps/monitoring/tests/test_alerter_sent_state.py, changelog.d/kern-monitoring-64.md, apps/monitoring/tests/test_alert_bundle.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @f73f1980d 2026-12-14T20:28:53+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T1.verdict.json)
 Änderung: `_claim_transition` prüft vor dem Claim, ob eine passende Regel fällig ist (Recovery immer, sonst nicht im Cooldown). Ist jede passende Regel im Cooldown, bleibt `notified_status` stehen (der Hub-Slot wird wie bisher getrennt verbucht), der nächste Lauf versucht es wieder. Dasselbe im Bündel-Pfad.
 Beweis: Audit 2026-12-09 MOE-01, main@970875b74 alerter.py:134-143, 301-305, 678-702 · Dedup-Key: bug:monitoring:alerter.py:audit-2026-12-09-moe-01
 Test: Rückfall critical → ok → critical im Cooldown wird nach dessen Ende gemeldet; warning → critical im Cooldown ebenso; Bündel-Pfad gleich (erst rot).

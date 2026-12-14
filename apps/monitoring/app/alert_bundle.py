@@ -245,8 +245,9 @@ def _claim(db: Session, kind: str, check_ids: list[str]) -> list[Entry]:
     lock the state rows in check_id order, re-read them and decide again, the
     muting and the evaluation after one included (_reportable); a heartbeat that
     moved on or got muted since the selection drops out and stays open. The rest
-    is marked reported and committed before any channel I/O, so no row lock is
-    held across it.
+    is marked reported, except a member every matching rule holds back in its
+    cooldown (R-1947): it stays open and goes to the bell only. The claim is
+    committed before any channel I/O, so no row lock is held across it.
 
     The muting is decided at the time of the claim, not at the start of the run:
     a maintenance window started while the run sent the other kind (each rule up
@@ -277,8 +278,10 @@ def _claim(db: Session, kind: str, check_ids: list[str]) -> list[Entry]:
     if len(entries) < BUNDLE_MIN:
         db.rollback()
         return []
+    rules = alerter.enabled_rules(db)
     for entry in entries:
-        entry.state.notified_status = status
+        if not alerter.held_by_cooldown(db, rules, entry.check, status):
+            entry.state.notified_status = status
     db.commit()
     return entries
 
@@ -289,7 +292,9 @@ def send_bundle(db: Session, kind: str, entries: list[Entry], now: datetime) -> 
 
     ``entries`` are (check, state, old_status) of members whose claim the caller
     has committed (notified_status set, as in process_alert); old_status is the
-    status last reported before it. An alert rule's members are those it matches,
+    status last reported before it. A member the claim left open (its rules all in
+    their cooldown) goes to the bell only: a rule whose cooldown ended since would
+    send it, and the next run again. An alert rule's members are those it matches,
     when SILENT without those in its cooldown (a return passes the cooldown, as in
     process_alert); the bell's are those hub_decision lets through, split by the
     level they reach the bell with. A rule or a level with BUNDLE_MIN or more
@@ -312,7 +317,10 @@ def send_bundle(db: Session, kind: str, entries: list[Entry], now: datetime) -> 
             )
         return singles[entry.check.id]
 
-    results = _send_rules(db, spec, members, names, single, now)
+    claimed = [m for m in members if m.state.notified_status == spec.status]
+    results = _send_rules(db, spec, claimed, names, single, now)
+    for m in members:
+        results.setdefault(m.check.id, [])
     _send_bell(spec, members, single, results, now)
     db.flush()
 
