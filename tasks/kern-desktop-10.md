@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-10 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-10 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-10 · Review: pro Task
 Spec: docs/features/kern-desktop-10.md (Roadmap R-1948, R-2039, R-2042, R-2163, R-2164, R-2165, R-2166, R-2167, R-2168, R-2174)
 Heavy: linux-full — Desktop-Journeys (Login, Enrollment, TOFU-Handshake, Tunnel); Windows über die CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -135,3 +135,12 @@ Clients ab, die Schlüsseldatei des Tunnels liegt mit Benutzer-ACL bzw. 0600 ab.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/adr/0001-unified-pki-and-secure-deployment.md · docs/developer/desktop.html · docs/en/developer/desktop.html
 Task-Review: am Ende
+
+### T11 — Abschlussprüfung: Teilung im echten Credential Manager testen, Nits (R-1948)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/frpc.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, docs/features/kern-desktop-10.md, changelog.d/kern-desktop-10.md
+Änderung: Ein Windows-Test schreibt einen Wert in Kettenlänge über `os_set` in den echten Credential Manager, liest ihn
+über `os_try_get` zurück und prüft nach `os_delete`, dass kein Teil bleibt (Fund der Abschlussprüfung). Dazu die Nits:
+Doc-Kommentar von `scratch_dir` wieder an die Funktion, Doku ohne „unpassender Teil“, Spec nennt T4 als verschoben,
+Changelog-Zeile umbrechen.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: docs/developer/desktop.html · docs/en/developer/desktop.html · changelog.d/kern-desktop-10.md
