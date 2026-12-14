@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -40,6 +41,12 @@ logger = logging.getLogger("monitor.engine")
 # isolation the agent push path needs too — since harness 8a T4 both paths share
 # the one dispatch_alert_bg below, each scheduling it its own way (5.3).
 _alert_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="alert")
+
+# The checks with a dispatch queued in _alert_pool that has not started yet (R-2010). A
+# dispatch reads the current state when it starts, so the queued one covers every later
+# run of its check; without this a muted problem check queued one per run, unbounded.
+_queued_dispatches: set[str] = set()
+_queued_lock = threading.Lock()
 
 # Longest message apply_result stores, the "…" included. The checkers cap what they copy
 # from a report (MAX_AGENT_TEXT, join_capped), but a message with two full lists or a
@@ -75,6 +82,8 @@ def dispatch_alert_bg(check_id: str, old_status: str, new_status: str) -> None:
     silently opens a connection to the real DATABASE_URL and, because every
     exception here is swallowed, stays green while the alert path never ran.
     """
+    with _queued_lock:
+        _queued_dispatches.discard(check_id)
     db = database.SessionLocal()
     try:
         check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
@@ -732,7 +741,11 @@ def execute_check(check_id: str) -> None:
         # (alert_bundle.flush_agent_alerts), which reports agents that go silent
         # or come back together in one message.
         if decision == "notify" and run.check_type != "agent_ping":
-            _alert_pool.submit(dispatch_alert_bg, check_id, old_status, eff_status)
+            with _queued_lock:
+                queue = check_id not in _queued_dispatches
+                _queued_dispatches.add(check_id)
+            if queue:
+                _alert_pool.submit(dispatch_alert_bg, check_id, old_status, eff_status)
 
     except Exception as exc:
         logger.exception("execute_check(%s) fehlgeschlagen", check_id)

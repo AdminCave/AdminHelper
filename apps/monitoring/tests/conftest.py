@@ -180,6 +180,10 @@ def _fresh_process_state(monkeypatch):
     monkeypatch.setattr(agent_router, "_series_names", {})
     monkeypatch.setattr(agent_router, "_drops_logged", {})
     monkeypatch.setattr(findings_router, "_check_all_at", {})
+    # The queued alert dispatches (R-2010): a stubbed pool never starts one.
+    from app import check_engine
+
+    monkeypatch.setattr(check_engine, "_queued_dispatches", set())
 
 
 @pytest.fixture()

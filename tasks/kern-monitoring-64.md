@@ -45,12 +45,14 @@ Test: jeder System-Job hat `executor == "system"`; ein System-Job läuft, währe
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_scheduler.py
 Doku: → T8
 
-### T5 — R-2010: Höchstens ein wartender Alarm-Dispatch je Check  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine_concurrency.py
-Änderung: `execute_check` reiht einen Dispatch nur ein, wenn für den Check keiner wartet; das Set wird im `finally` des Dispatch geleert.
+### T5 — R-2010: Höchstens ein wartender Alarm-Dispatch je Check  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine_concurrency.py, apps/monitoring/tests/test_check_engine.py, apps/monitoring/tests/conftest.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @462225e5d 2026-12-14T20:56:55+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T5.verdict.json)
+Änderung: `execute_check` reiht einen Dispatch nur ein, wenn für den Check keiner wartet; das Set leert der Dispatch an seinem Anfang (Entscheidungen).
 Beweis: Audit MOE-09, check_engine.py:42, 719-720 · Dedup-Key: bug:monitoring:check_engine.py:audit-2026-12-09-moe-09
 Test: zweiter Submit desselben Checks während eines wartenden Dispatch wird nicht eingereiht; nach dem Dispatch wieder (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_concurrency.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py tests/test_check_engine_concurrency.py
 Doku: → T8
 
 ### T6 — R-2011: Nachholjob ohne Hub still, gescheiterte ans Ende  [ ]
@@ -77,4 +79,5 @@ Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/fe
 Task-Review: am Ende
 
 ## Entscheidungen
+- T5 (R-2010): Die Markierung je Check leert dispatch_alert_bg an seinem Anfang, nicht im finally: ein Dispatch liest den Zustand erst beim Start, ein Lauf waehrend eines laufenden Versands braucht seinen eigenen. Eingereicht wird weiter dispatch_alert_bg (bestehende Tests pruefen fn). Der Test liegt in test_check_engine.py (SQLite genuegt), conftest setzt die Menge je Test zurueck; Verify um die Datei ergaenzt.
 - T3 (R-1959): Limits führt je Adresse:Port jeden Mail-Check mit Rang (noch nie gemessen vor gemessen, dann ältester letzter Zug) und nächstem Lauf (Intervall aus CheckContext.interval_s). Ein freier Zug geht an den Aufrufer, außer ein Check mit älterem Rang läuft vor dem nächsten freien Zug wieder; ein Eintrag verfällt, wenn sein Lauf einen Abstand überfällig ist. Erste Fassung (Warteschlange nur abgewiesener Checks, feste Haltezeit) hungerte Checks mit 30m/60m weiter aus (reviewer T3 Runde 1). Simuliert über 8 h: 15m+60m 18/32 und 7/8, 15m+30m 16/32 und 8/16, 15m+15m mit über 30 s Versatz je 11/32. Check-ID und Intervall reichen über den Params-Schlüssel _mail_queue an mail.probe, wie INSIDE_SHA256.

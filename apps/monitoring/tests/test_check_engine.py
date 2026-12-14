@@ -274,6 +274,52 @@ def test_execute_check_dispatches_alert_off_the_worker_thread(monkeypatch, db_en
     assert args == ("c1", "ok", "critical")
 
 
+def test_a_check_queues_one_dispatch_until_it_starts(monkeypatch, db_engine):
+    # R-2010: a problem check whose alert waits (cooldown, slow channel) asks for a
+    # dispatch on every run. The waiting one reads the current state when it starts,
+    # so it covers the later runs; only a run after it started queues another.
+    from sqlalchemy.orm import sessionmaker
+
+    import app.check_engine as ce
+    import app.core.database as database_mod
+    from app.core import victoria as victoria_mod
+    from app.models import MonitorCheck, MonitorState
+
+    factory = sessionmaker(bind=db_engine)
+    monkeypatch.setattr(database_mod, "SessionLocal", factory)
+    monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
+    monkeypatch.setattr(
+        ce, "get_checker", lambda _ct: SimpleNamespace(run=lambda cfg: ("critical", "down", None))
+    )
+    monkeypatch.setattr(ce, "process_alert", lambda *a: None)
+    queued = []
+    monkeypatch.setattr(
+        ce, "_alert_pool", SimpleNamespace(submit=lambda fn, *a: queued.append((fn, a)))
+    )
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="c1",
+                name="c1",
+                check_type="ping",
+                config="{}",
+                enabled=True,
+                consecutive_fails=1,
+            )
+        )
+        db.add(MonitorState(check_id="c1", status="ok", notified_status="ok"))
+        db.commit()
+
+    ce.execute_check("c1")
+    ce.execute_check("c1")
+    assert len(queued) == 1, queued
+
+    fn, args = queued[0]
+    fn(*args)
+    ce.execute_check("c1")
+    assert len(queued) == 2, queued
+
+
 @pytest.mark.parametrize(("check_type", "dispatched"), [("agent_ping", 0), ("ping", 1)])
 def test_execute_check_leaves_a_heartbeat_to_the_agent_alert_bundle(
     monkeypatch, check_type, dispatched, db_engine
