@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-37 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -134,6 +134,13 @@ Review: approve (.ah-out/review/kern-agent-37/T15.verdict.json)
 Beweis: PR #803 Lauf 49260167136 (agent-windows, disks_other_test.go:78); lokal `go test -run TestCollectDisksLeavesOutAHangingMount -count=300 -cpu 1,2` 525 rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectDisks -count=300 -cpu 1,2 ./internal/monitor/
 Doku: keine (nur Test)
+
+### T16 — Windows-Netzsumme ohne abwesende Hardware-Adapter (R-2031)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_windows_test.go, docs/developer/agent.html, docs/en/developer/agent.html
+Änderung: Aus der PR-CI (Windows rot): `GetIfTable2Ex` liefert auch Phantom-Zeilen entfernter oder abgeschalteter NICs (`HardwareInterface`, `OperStatus` NotPresent), die Get-NetAdapter nicht führt; `hardwareNetTotals` zählte 4 statt 2. Zeilen mit `IfOperStatusNotPresent` fallen weg, der Test vergleicht mit den anwesenden Hardware-Adaptern.
+Beweis: PR #803 Lauf 49260167136 (agent-windows, netphys_windows_test.go:33); Probe-Lauf 49326050501 (zwei Zeilen „Microsoft Hyper-V Network Adapter“ mit flags=0x1, oper=6, 0 Byte).
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
+Doku: docs/developer/agent.html DE+EN (Satz zu hardwareNetTotals)
 
 ## Entscheidungen
 - Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.
