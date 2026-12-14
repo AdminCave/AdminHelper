@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-8 — Katalog-Testhelfer teilen — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-monitoring-8 · Review: pro Task
+Status: erledigt · Branch: feature/klein-tests-monitoring-8 · Review: pro Task
 Spec: docs/features/klein-tests-monitoring-8.md (Roadmap R-2397)
 Heavy: none — nur pytest-Testcode unter apps/monitoring/tests, hermetisch
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
