@@ -279,7 +279,7 @@ mod tests {
                 "the body is missing: {request}"
             );
         }
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 
@@ -368,7 +368,7 @@ mod tests {
         }
         assert_eq!(request_lines(&foreign_log), Vec::<String>::new());
         assert_eq!(request_lines(&log), Vec::<String>::new());
-        assert_eq!(session.current().await.unwrap().access, "expired");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "expired");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 

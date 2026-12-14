@@ -14,6 +14,7 @@
 //! login — can export a long-lived browser cert as a PKCS12.
 
 use std::sync::Arc;
+use zeroize::Zeroizing;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
@@ -45,7 +46,7 @@ const KEYRING_REPLACES: &str = "enroll|replaces";
 /// The grant the server returns from `POST /api/enrollment/token`. The host is
 /// not carried — the desktop reuses the (already TLS-trusted) server URL it is
 /// logged into + `enroll_port`, mirroring the Go agent.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct EnrollGrant {
     pub token: String,
     #[serde(rename = "subjectId")]
@@ -56,7 +57,7 @@ pub struct EnrollGrant {
 }
 
 /// Body for the ca-issuer `/enroll` (token + PEM CSR).
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 pub struct EnrollRequest<'a> {
     pub token: &'a str,
     pub csr: &'a str,
@@ -65,6 +66,28 @@ pub struct EnrollRequest<'a> {
     /// of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<&'a str>,
+}
+
+// The token redeems a certificate once: no Debug output carries it.
+impl std::fmt::Debug for EnrollGrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrollGrant")
+            .field("token", &"<redacted>")
+            .field("subject_id", &self.subject_id)
+            .field("scope", &self.scope)
+            .field("enroll_port", &self.enroll_port)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for EnrollRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrollRequest")
+            .field("token", &"<redacted>")
+            .field("csr", &self.csr)
+            .field("replaces", &self.replaces)
+            .finish()
+    }
 }
 
 /// Body for `/ca/renew` (CSR only; the issuer derives the identity from the
@@ -102,7 +125,7 @@ pub struct IssuedIdentity {
 /// dictates the real identity (CN + scope) from the server-minted grant, so the
 /// CSR subject is only cosmetic — a client cannot widen its identity via the CSR.
 pub struct KeyAndCsr {
-    pub key_pem: String,
+    pub key_pem: Zeroizing<String>,
     pub csr_pem: String,
 }
 
@@ -134,7 +157,7 @@ pub fn generate_key_and_csr(common_name: &str) -> Result<KeyAndCsr, AppError> {
     let csr_pem = build_csr(&key_pair, common_name)?;
 
     Ok(KeyAndCsr {
-        key_pem: key_pair.serialize_pem(),
+        key_pem: Zeroizing::new(key_pair.serialize_pem()),
         csr_pem,
     })
 }
@@ -205,11 +228,11 @@ fn read(entry: &str) -> Option<String> {
 // process (per thread in test builds, like keyring_store::memory) and again only after
 // enrolling, renewing or resetting the identity, through `reload_identity`.
 
-/// Key, fullchain and CA chain of the workspace behind `prefix`, as read.
-#[derive(Clone)]
+/// Key, fullchain and CA chain of the workspace behind `prefix`, as read; shared, so the
+/// key is not copied for every request, and wiped when the last holder lets go.
 struct HeldIdentity {
     prefix: String,
-    key: Option<String>,
+    key: Option<Zeroizing<String>>,
     cert: Option<String>,
     ca: Option<String>,
 }
@@ -219,7 +242,7 @@ struct HeldIdentity {
 #[derive(Default)]
 struct IdentityCell {
     generation: u64,
-    held: Option<HeldIdentity>,
+    held: Option<Arc<HeldIdentity>>,
 }
 
 #[cfg(not(test))]
@@ -251,13 +274,13 @@ fn with_cell<T>(f: impl FnOnce(&mut IdentityCell) -> T) -> T {
 
 /// The identity of the workspace of this process, read once; none in the launcher and
 /// none for a call whose keyring read failed (warned once, not held, read again next time).
-fn held_identity() -> Option<HeldIdentity> {
+fn held_identity() -> Option<Arc<HeldIdentity>> {
     held_identity_with(|key| keyring_store::blocking(|| keyring_store::try_get(key)))
 }
 
 fn held_identity_with(
     read: impl Fn(&str) -> Result<Option<String>, AppError>,
-) -> Option<HeldIdentity> {
+) -> Option<Arc<HeldIdentity>> {
     let prefix = keyring_prefix().ok()?;
     let (generation, held) = with_cell(|cell| (cell.generation, cell.held.clone()));
     if let Some(held) = held.filter(|held| held.prefix == prefix) {
@@ -265,19 +288,19 @@ fn held_identity_with(
     }
     // No lock across the keyring: it may take its time, and the cell only guards itself.
     let entry = |name: &str| read(&format!("{prefix}{name}"));
-    let read_all = || -> Result<HeldIdentity, AppError> {
-        Ok(HeldIdentity {
+    let read_all = || -> Result<Arc<HeldIdentity>, AppError> {
+        Ok(Arc::new(HeldIdentity {
             prefix: prefix.clone(),
-            key: entry(KEYRING_KEY)?,
+            key: entry(KEYRING_KEY)?.map(Zeroizing::new),
             cert: entry(KEYRING_CERT)?,
             ca: entry(KEYRING_CA)?,
-        })
+        }))
     };
     match read_all() {
         Ok(held) => {
             with_cell(|cell| {
                 if cell.generation == generation {
-                    cell.held = Some(held.clone());
+                    cell.held = Some(Arc::clone(&held));
                 }
             });
             Some(held)
@@ -356,9 +379,9 @@ fn replace_identity(
 /// fullchain_pem, ca_pem)`, if enrolled; none in the launcher. Used
 /// internally and by the frpc visitor (F2) to present the desktop's access cert
 /// on the frp plane (frps trusts the access intermediate).
-pub(crate) fn load_identity() -> Option<(String, String, String)> {
+pub(crate) fn load_identity() -> Option<(Zeroizing<String>, String, String)> {
     let held = held_identity()?;
-    Some((held.key?, held.cert?, held.ca?))
+    Some((held.key.clone()?, held.cert.clone()?, held.ca.clone()?))
 }
 
 /// Whether the workspace of this process has an enrolled mTLS identity (key +
@@ -388,7 +411,7 @@ pub fn holds_identity(prefix: &str) -> Result<bool, AppError> {
 /// presents the root in its TLS chain (leaf + intermediate + root), and the
 /// root survives every intermediate rotation. `None` until enrolled.
 pub fn pinned_ca_fingerprint() -> Option<String> {
-    root_fingerprint_of_chain(&held_identity()?.ca?)
+    root_fingerprint_of_chain(held_identity()?.ca.as_ref()?)
 }
 
 /// The fingerprint of the last PEM certificate in `chain_pem`.
@@ -410,7 +433,7 @@ fn ca_fingerprint_of_chain(chain_pem: &str) -> Option<String> {
 
 /// SHA-256 (lowercase hex) of the stored leaf: the fullchain begins with it.
 fn leaf_fingerprint() -> Option<String> {
-    ca_fingerprint_of_chain(&held_identity()?.cert?)
+    ca_fingerprint_of_chain(held_identity()?.cert.as_ref()?)
 }
 
 /// What the settings and the renewal read from a leaf: its common name, if it
@@ -465,7 +488,7 @@ fn leaf_expired_at(cert_pem: &str, now: i64) -> bool {
 /// it would only meet the gateway's certificate error page (R-1689).
 pub(crate) fn held_leaf_expired_at(now: i64) -> bool {
     held_identity()
-        .and_then(|held| held.key.and(held.cert))
+        .and_then(|held| held.key.as_ref().and(held.cert.clone()))
         .is_some_and(|cert| leaf_expired_at(&cert, now))
 }
 
@@ -476,10 +499,10 @@ pub fn device_identity() -> Result<Option<DeviceIdentity>, AppError> {
     let Some(held) = held_identity() else {
         return Ok(None);
     };
-    let (Some(_), Some(cert_pem)) = (held.key, held.cert) else {
+    let (Some(_), Some(cert_pem)) = (&held.key, &held.cert) else {
         return Ok(None);
     };
-    identity_of(&cert_pem).map(Some)
+    identity_of(cert_pem).map(Some)
 }
 
 /// What an enrollment is for: this device's own identity, or a browser
@@ -1388,7 +1411,7 @@ mod tests {
         assert!(
             a.key_pem.contains("PRIVATE KEY"),
             "kein Key-PEM: {}",
-            a.key_pem
+            a.key_pem.as_str()
         );
         assert!(
             a.csr_pem.contains("CERTIFICATE REQUEST"),
@@ -1900,6 +1923,26 @@ mod tests {
             enroll_endpoint("https://srm.example", DEFAULT_ENROLL_PORT).unwrap(),
             "https://srm.example:8444/enroll"
         );
+    }
+
+    #[test]
+    fn neither_grant_nor_request_shows_its_token_in_debug_output() {
+        let grant: EnrollGrant = serde_json::from_str(
+            r#"{"token":"grant-secret","subjectId":"admin","scope":"access","enrollPort":8444}"#,
+        )
+        .unwrap();
+        let shown = format!("{grant:?}");
+        assert!(!shown.contains("grant-secret"), "{shown}");
+        assert!(shown.contains("admin"), "{shown}");
+
+        let request = EnrollRequest {
+            token: "request-secret",
+            csr: "CSR",
+            replaces: None,
+        };
+        let shown = format!("{request:?}");
+        assert!(!shown.contains("request-secret"), "{shown}");
+        assert!(shown.contains("CSR"), "{shown}");
     }
 
     #[test]
@@ -3049,6 +3092,16 @@ mod tests {
     // R-0644: the identity is read once, and again after enrolling, renewing and resetting.
 
     #[test]
+    fn two_calls_share_the_held_identity_instead_of_copying_the_key() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        enrolled_before_workspaces();
+        let first = held_identity().unwrap();
+        let second = held_identity().unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
     fn the_identity_is_read_once_not_on_every_call() {
         let _keyring = keyring_store::memory();
         let _standard = workspace::enter(standard());
@@ -3060,7 +3113,10 @@ mod tests {
             keyring_store::delete(entry).unwrap();
         }
         assert!(is_enrolled());
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
         assert_eq!(
             device_identity().unwrap().map(|i| i.name),
             identity.map(|i| i.name)
@@ -3099,7 +3155,10 @@ mod tests {
 
         let (cert, key, _) = leaf();
         store_identity(&key, &issued(&cert)).unwrap();
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
 
         purge_identity().unwrap();
         assert!(load_identity().is_none());
@@ -3153,7 +3212,10 @@ mod tests {
         let _standard = workspace::enter(standard());
 
         assert!(is_enrolled());
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
         assert!(pinned_ca_fingerprint().is_some());
     }
 

@@ -9,6 +9,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{Emitter, Manager};
 use tauri_plugin_shell::ShellExt;
+use zeroize::{Zeroize, Zeroizing};
 
 /// Writes data with restrictive permissions (0600 on Unix).
 /// On Windows the default user ACLs of the AppData folder apply.
@@ -87,7 +88,7 @@ struct Remapped {
 #[derive(Clone)]
 struct LocalHead {
     port: u16,
-    password: String,
+    password: Zeroizing<String>,
 }
 
 impl LocalHead {
@@ -106,7 +107,8 @@ impl LocalHead {
             .map_err(|_| {
                 AppError::Connection("no randomness for the frpc admin API password".to_string())
             })?;
-        let password = secret.iter().map(|b| format!("{b:02x}")).collect();
+        let password = Zeroizing::new(secret.iter().map(|b| format!("{b:02x}")).collect());
+        secret.zeroize();
         Ok(Self { port, password })
     }
 }
@@ -1186,7 +1188,7 @@ fn admin_api_client(timeout: Duration) -> Result<reqwest::Client, AppError> {
 async fn request_reload(head: &LocalHead) -> Result<(), AppError> {
     let response = admin_api_client(RELOAD_TIMEOUT)?
         .get(format!("http://127.0.0.1:{}/api/reload", head.port))
-        .basic_auth(ADMIN_API_USER, Some(&head.password))
+        .basic_auth(ADMIN_API_USER, Some(head.password.as_str()))
         .send()
         .await?;
     if !response.status().is_success() {
@@ -1202,7 +1204,7 @@ async fn request_reload(head: &LocalHead) -> Result<(), AppError> {
 async fn request_stop(head: &LocalHead) -> Result<(), AppError> {
     let response = admin_api_client(STOP_TIMEOUT)?
         .post(format!("http://127.0.0.1:{}/api/stop", head.port))
-        .basic_auth(ADMIN_API_USER, Some(&head.password))
+        .basic_auth(ADMIN_API_USER, Some(head.password.as_str()))
         .send()
         .await?;
     if !response.status().is_success() {
@@ -1236,7 +1238,7 @@ fn local_head_in(config: &str) -> Result<LocalHead, AppError> {
         {
             Ok(LocalHead {
                 port,
-                password: password.to_string(),
+                password: Zeroizing::new(password.to_string()),
             })
         }
         _ => Err(AppError::Validation(
@@ -2659,7 +2661,7 @@ method = "token"
     fn head(port: u16, password: &str) -> LocalHead {
         LocalHead {
             port,
-            password: password.to_string(),
+            password: zeroize::Zeroizing::new(password.to_string()),
         }
     }
 
@@ -4238,7 +4240,11 @@ method = "token"
                 assert_eq!(outcome, RefreshOutcome::Restarted, "{case}");
                 let writes = sidecar.writes.borrow();
                 assert_eq!(writes.len(), 1, "{case}: the restart's write, no reload's");
-                assert_ne!(writes[0].1.password, "c0ffee", "{case}: a new head");
+                assert_ne!(
+                    writes[0].1.password.as_str(),
+                    "c0ffee",
+                    "{case}: a new head"
+                );
                 assert_eq!(writes[0].0, written_at(&next, running.locals), "{case}");
                 assert_eq!(sidecar.spawns.get(), 1, "{case}");
                 assert_eq!(

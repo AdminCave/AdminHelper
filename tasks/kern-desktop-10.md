@@ -77,8 +77,10 @@ Dedup-Key: ref:desktop:proxy.rs:audit-2026-12-09-dsa-09
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interne Grenze, gleiche Fehlerform)
 
-### T6 — Geheimnisse nullen, Identität nicht klonen, Token aus Debug (R-2165, R-2167)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs
+### T6 — Geheimnisse nullen, Identität nicht klonen, Token aus Debug (R-2165, R-2167)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/notifications.rs, apps/desktop/src-tauri/src/proxy.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @64865cb62 2026-12-14T14:10:53+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T6.verdict.json)
 Änderung: Die gehaltene Identität wird als `Arc` geteilt, der Schlüssel liegt als `Zeroizing<String>`; `KeyAndCsr`,
 die Tokens der Sitzung und das frpc-Admin-Passwort kommen in `Zeroizing`. `EnrollGrant` und `EnrollRequest` bekommen
 ein eigenes `Debug` ohne Token. Tests: `format!("{:?}")` beider Strukturen enthält das Token nicht; zwei Aufrufe von
