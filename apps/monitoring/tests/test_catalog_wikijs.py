@@ -17,6 +17,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["wikijs"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -25,19 +27,6 @@ STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "ghcr.io/requarks/wiki:2"
 # 3000 published, 3443 only exposed (EXPOSE 3000 3443).
 PORTS = ((3000, 3000), (3443, None))
-
-
-def _block(containers=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": [],
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):

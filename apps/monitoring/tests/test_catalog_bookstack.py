@@ -17,6 +17,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["bookstack"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -28,19 +30,6 @@ SOLIDNERD = "solidnerd/bookstack:25.7"
 LSIO_PORTS = ((80, 6875), (443, None))
 # solidnerd: EXPOSE 8080.
 SOLIDNERD_PORTS = ((8080, 8080),)
-
-
-def _block(containers=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": [],
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=LSIO, project="", service="", ports=LSIO_PORTS):

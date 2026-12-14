@@ -17,6 +17,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
 from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
@@ -27,19 +28,6 @@ STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "docker.gitea.com/gitea:1.25"
 # 3000 and SSH published (EXPOSE 22 3000; the rootless images 2222 3000).
 PORTS = ((22, 2222), (3000, 3000))
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):

@@ -17,6 +17,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
 from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
@@ -28,19 +29,6 @@ IMAGE = "odoo:18.0"
 UNIT = "odoo.service"
 # 8069 published, the other two only exposed (EXPOSE 8069 8071 8072).
 PORTS = ((8069, 8069), (8071, None), (8072, None))
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):

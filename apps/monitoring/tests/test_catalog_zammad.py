@@ -16,6 +16,7 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
 from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
@@ -25,19 +26,6 @@ T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "ghcr.io/zammad/zammad:7.2.3-0000"
 WEB_UNIT = "zammad-web-1.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(service, image=IMAGE, ports=(), state="running"):
