@@ -755,10 +755,11 @@ def test_a_created_state_carries_its_ok_count(result, ok_count):
     assert db.added[0].ok_count == ok_count
 
 
-def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine):
-    # R-0517, scheduler path: "Unexpected error: {exc}" carries the whole exception text.
-    # The state and the transition log line (and from the state webhook and mail) get it
-    # cut to 2000 characters.
+def test_a_checker_error_names_its_type_and_logs_its_text(monkeypatch, caplog, db_engine):
+    # R-2141: the text of an exception may carry what the check was configured with (a
+    # URL with its credentials, a header); the message goes from the state into the
+    # transition log, webhook and mail, so it names the type only. The text, at any
+    # length (R-0517), goes to the service log.
     from sqlalchemy.orm import sessionmaker
 
     import app.check_engine as ce
@@ -784,7 +785,7 @@ def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine)
 
     class _Raises:
         def run(self, config):
-            raise RuntimeError("x" * 10_000)
+            raise RuntimeError("token=hunter2 " + "x" * 10_000)
 
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(ce, "get_checker", lambda _ct: _Raises())
@@ -796,10 +797,9 @@ def test_execute_check_cuts_a_long_checker_error(monkeypatch, caplog, db_engine)
 
     with factory() as db:
         state = db.query(MonitorState).filter_by(check_id="c1").one()
-    assert state.status == "unknown"
-    prefix = "Unexpected error: "
-    assert state.message == prefix + "x" * (1999 - len(prefix)) + "…"
-    assert len(state.message) == 2000
+    assert (state.status, state.message) == ("unknown", "Unexpected error: RuntimeError")
+    assert not any("hunter2" in r.getMessage() for r in caplog.records)
+    assert any(r.exc_info and "hunter2" in str(r.exc_info[1]) for r in caplog.records)
     transitions = [
         r.getMessage()
         for r in caplog.records

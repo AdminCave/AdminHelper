@@ -49,10 +49,9 @@ _queued_dispatches: set[str] = set()
 _queued_lock = threading.Lock()
 
 # Longest message apply_result stores, the "…" included. The checkers cap what they copy
-# from a report (MAX_AGENT_TEXT, join_capped), but a message with two full lists or a
-# scheduler check's "Unexpected error: {exc}" can still be longer, and the message goes
-# from MonitorState.message into the transition log, webhook and mail. Four agent texts
-# of 500 (R-0517).
+# from a report (MAX_AGENT_TEXT, join_capped), but a message with two full lists can
+# still be longer, and the message goes from MonitorState.message into the transition
+# log, webhook and mail. Four agent texts of 500 (R-0517).
 MAX_MESSAGE = 2000
 
 # The note a skipped central run leaves behind the message; the next one replaces it.
@@ -626,7 +625,10 @@ def _run_checker(run: _Run) -> tuple[str, str, dict | None, int]:
             raise
         except Exception as exc:
             result_status = "unknown"
-            message = f"Unexpected error: {exc}"
+            # The type only: the text may carry what the check was configured with (a
+            # URL with credentials), and the message goes on to the log, webhook and
+            # mail. logger.exception keeps the text (R-2141).
+            message = f"Unexpected error: {type(exc).__name__}"
             metrics = None
             logger.exception("Check %s fehlgeschlagen", run.name)
     duration_ms = int((time.monotonic() - start) * 1000)

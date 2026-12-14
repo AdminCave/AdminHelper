@@ -35,12 +35,14 @@ Test: Poolname mit Leerzeichen, Komma und Nicht-String ergibt einen bereinigten 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_plugin_checkers.py
 Doku: → T8
 
-### T4 — R-2141: Ausnahme eines Checkers nur mit Typ in der Meldung  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine.py
+### T4 — R-2141: Ausnahme eines Checkers nur mit Typ in der Meldung  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_checker_messages.py, tasks/kern-monitoring-65.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @4f41af9ad 2026-12-14T22:14:23+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T4.verdict.json)
 Änderung: Eine unerwartete Ausnahme in `_run_checker` ergibt `unknown` mit dem Ausnahmetyp in der Meldung; der volle Text geht ins Log.
 Beweis: Audit 2026-12-09 MOE-16, main@970875b74 check_engine.py:608-612 · Dedup-Key: ref:monitoring:check_engine.py:audit-2026-12-09-moe-16
 Test: Checker wirft mit geheimem Text; Meldung trägt den Typ, nicht den Text, das Log den Text (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py tests/test_checker_messages.py tests/test_check_engine_context.py
 Doku: → T8
 
 ### T5 — R-2142: `_adopt` schickt die Entwarnung eines gelöschten Checks  [ ]
