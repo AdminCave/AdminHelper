@@ -163,7 +163,7 @@ fn os_set(key: &str, value: &str) -> Result<(), AppError> {
 
 #[cfg(target_os = "windows")]
 fn os_set(key: &str, value: &str) -> Result<(), AppError> {
-    crate::password::windows_store_credential(key, "adminhelper", value)
+    parted::set(&parted::CredentialManager, key, value)
 }
 
 #[cfg(not(any(unix, target_os = "windows")))]
@@ -181,8 +181,9 @@ fn os_get(key: &str) -> Option<String> {
 
 #[cfg(target_os = "windows")]
 fn os_get(key: &str) -> Option<String> {
-    crate::password::windows_read_credential(key)
+    parted::get(&parted::CredentialManager, key)
         .ok()
+        .flatten()
         .filter(|v| !v.is_empty())
 }
 
@@ -210,7 +211,7 @@ fn os_try_get(key: &str) -> Result<Option<String>, AppError> {
 fn os_try_get(key: &str) -> Result<Option<String>, AppError> {
     // CredReadW reports a missing entry as ERROR_NOT_FOUND, which is "no entry"; any
     // other failure is an `Err`. An empty value counts as no entry, as in `os_get`.
-    Ok(crate::password::windows_try_read_credential(key)?.filter(|v| !v.is_empty()))
+    Ok(parted::get(&parted::CredentialManager, key)?.filter(|v| !v.is_empty()))
 }
 
 #[cfg(not(any(unix, target_os = "windows")))]
@@ -234,7 +235,7 @@ fn os_delete(key: &str) -> Result<(), AppError> {
 
 #[cfg(target_os = "windows")]
 fn os_delete(key: &str) -> Result<(), AppError> {
-    crate::password::windows_delete_credential(key)
+    parted::delete(&parted::CredentialManager, key)
 }
 
 #[cfg(not(any(unix, target_os = "windows")))]
@@ -242,9 +243,260 @@ fn os_delete(_key: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Values too large for one Credential Manager entry, stored in parts (R-1948). An entry holds
+/// at most `CRED_MAX_CREDENTIAL_BLOB_SIZE` = 2560 bytes, and a value goes in as UTF-16: 1280
+/// units. The certificate chains of the device identity are larger (two or three PEM
+/// certificates). A larger value goes into the entries `<key>|part|<generation>|<i>`, and the
+/// entry `<key>` itself holds a head naming generation and count, written after the parts, so a
+/// reader sees the old value or the new one, never a mix. Only the Windows store uses it; the
+/// logic is platform-independent so every platform tests it.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+mod parted {
+    use crate::error::AppError;
+
+    /// UTF-16 units one entry holds.
+    pub(super) const MAX_UNITS: usize = 2560 / 2;
+    /// Starts the head of a parted value. A NUL starts no stored secret: the app writes PEM,
+    /// tokens, fingerprints and passwords typed into a form.
+    const HEAD: &str = "\u{0}adminhelper-parts:";
+
+    /// The store underneath: one entry per key.
+    pub(super) trait Entries {
+        fn write(&self, key: &str, value: &str) -> Result<(), AppError>;
+        /// `Ok(None)` for no entry, `Err` for a failed read.
+        fn read(&self, key: &str) -> Result<Option<String>, AppError>;
+        /// A missing entry is no error.
+        fn remove(&self, key: &str) -> Result<(), AppError>;
+    }
+
+    #[cfg(target_os = "windows")]
+    pub(super) struct CredentialManager;
+
+    #[cfg(target_os = "windows")]
+    impl Entries for CredentialManager {
+        fn write(&self, key: &str, value: &str) -> Result<(), AppError> {
+            crate::password::windows_store_credential(key, "adminhelper", value)
+        }
+        fn read(&self, key: &str) -> Result<Option<String>, AppError> {
+            crate::password::windows_try_read_credential(key)
+        }
+        fn remove(&self, key: &str) -> Result<(), AppError> {
+            crate::password::windows_delete_credential(key)
+        }
+    }
+
+    fn part_key(key: &str, generation: u64, index: usize) -> String {
+        format!("{key}|part|{generation}|{index}")
+    }
+
+    /// `(generation, count)` of a head, `None` for a plain value.
+    fn head_of(value: &str) -> Option<Result<(u64, usize), AppError>> {
+        let rest = value.strip_prefix(HEAD)?;
+        let parsed = rest
+            .split_once(':')
+            .and_then(|(generation, count)| Some((generation.parse().ok()?, count.parse().ok()?)));
+        Some(parsed.ok_or_else(|| AppError::Keyring("unreadable head of a parted value".into())))
+    }
+
+    /// `value` cut into pieces of at most [`MAX_UNITS`] UTF-16 units, never inside a character.
+    fn pieces(value: &str) -> Vec<&str> {
+        let mut pieces = Vec::new();
+        let (mut start, mut units) = (0, 0);
+        for (at, c) in value.char_indices() {
+            if units + c.len_utf16() > MAX_UNITS {
+                pieces.push(&value[start..at]);
+                (start, units) = (at, 0);
+            }
+            units += c.len_utf16();
+        }
+        pieces.push(&value[start..]);
+        pieces
+    }
+
+    pub(super) fn set(store: &impl Entries, key: &str, value: &str) -> Result<(), AppError> {
+        // What the entry held before: its parts go once the new value stands. An unreadable
+        // old entry leaves its parts behind, which costs space only.
+        let old = match store.read(key) {
+            Ok(Some(old)) => head_of(&old).and_then(Result::ok),
+            _ => None,
+        };
+        if value.encode_utf16().count() <= MAX_UNITS {
+            store.write(key, value)?;
+        } else {
+            let generation = old.map_or(0, |(generation, _)| generation.wrapping_add(1));
+            let pieces = pieces(value);
+            for (index, piece) in pieces.iter().enumerate() {
+                store.write(&part_key(key, generation, index), piece)?;
+            }
+            store.write(key, &format!("{HEAD}{generation}:{}", pieces.len()))?;
+        }
+        if let Some((generation, count)) = old {
+            for index in 0..count {
+                store.remove(&part_key(key, generation, index))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The value of `key`; a part missing under a head is a failed read, not "no entry".
+    pub(super) fn get(store: &impl Entries, key: &str) -> Result<Option<String>, AppError> {
+        let Some(value) = store.read(key)? else {
+            return Ok(None);
+        };
+        let Some(head) = head_of(&value) else {
+            return Ok(Some(value));
+        };
+        let (generation, count) = head?;
+        let mut whole = String::new();
+        for index in 0..count {
+            let piece = store
+                .read(&part_key(key, generation, index))?
+                .ok_or_else(|| {
+                    AppError::Keyring(format!(
+                        "part {index} of {count} of a stored value is missing"
+                    ))
+                })?;
+            whole.push_str(&piece);
+        }
+        Ok(Some(whole))
+    }
+
+    /// Removes `key` first, so no reader finds a head without its parts, then the parts.
+    /// Parts of an unreadable head stay behind, which costs space only.
+    pub(super) fn delete(store: &impl Entries, key: &str) -> Result<(), AppError> {
+        let old = match store.read(key) {
+            Ok(Some(old)) => head_of(&old).and_then(Result::ok),
+            _ => None,
+        };
+        store.remove(key)?;
+        if let Some((generation, count)) = old {
+            for index in 0..count {
+                store.remove(&part_key(key, generation, index))?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A store like the Credential Manager: an entry takes at most 2560 bytes of UTF-16.
+    #[derive(Default)]
+    struct LimitedStore(std::cell::RefCell<std::collections::BTreeMap<String, String>>);
+
+    impl parted::Entries for LimitedStore {
+        fn write(&self, key: &str, value: &str) -> Result<(), AppError> {
+            if value.encode_utf16().count() * 2 > 2560 {
+                return Err(AppError::Keyring(
+                    "Credential Manager Fehler: too large".into(),
+                ));
+            }
+            self.0.borrow_mut().insert(key.into(), value.into());
+            Ok(())
+        }
+        fn read(&self, key: &str) -> Result<Option<String>, AppError> {
+            Ok(self.0.borrow().get(key).cloned())
+        }
+        fn remove(&self, key: &str) -> Result<(), AppError> {
+            self.0.borrow_mut().remove(key);
+            Ok(())
+        }
+    }
+
+    impl LimitedStore {
+        fn keys(&self) -> Vec<String> {
+            self.0.borrow().keys().cloned().collect()
+        }
+    }
+
+    /// A PEM bundle of `certs` certificates about the size the issuer hands out (one P-256
+    /// certificate is some 650 to 800 characters).
+    fn chain(certs: usize) -> String {
+        let body = "MIIB".to_string() + &"q".repeat(60);
+        let cert = format!(
+            "-----BEGIN CERTIFICATE-----\n{}-----END CERTIFICATE-----\n",
+            format!("{body}\n").repeat(11)
+        );
+        cert.repeat(certs)
+    }
+
+    #[test]
+    fn a_certificate_chain_is_stored_read_and_deleted_in_parts() {
+        let store = LimitedStore::default();
+        for certs in [2, 3] {
+            let value = chain(certs);
+            assert!(
+                value.encode_utf16().count() > parted::MAX_UNITS,
+                "test value too small"
+            );
+            parted::set(&store, "enroll|ca", &value).expect("a chain fits in parts");
+            assert_eq!(parted::get(&store, "enroll|ca").unwrap(), Some(value));
+        }
+        parted::delete(&store, "enroll|ca").unwrap();
+        assert_eq!(store.keys(), Vec::<String>::new());
+        assert_eq!(parted::get(&store, "enroll|ca").unwrap(), None);
+    }
+
+    #[test]
+    fn a_small_value_stays_one_plain_entry() {
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|key", "secret").unwrap();
+        assert_eq!(store.keys(), ["enroll|key"]);
+        assert_eq!(store.0.borrow()["enroll|key"], "secret");
+        assert_eq!(
+            parted::get(&store, "enroll|key").unwrap(),
+            Some("secret".into())
+        );
+    }
+
+    #[test]
+    fn overwriting_a_parted_value_leaves_no_parts_behind() {
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|cert", &chain(3)).unwrap();
+        parted::set(&store, "enroll|cert", &chain(2)).unwrap();
+        // The head and the two parts of the two-certificate value, none of the three before.
+        assert_eq!(store.keys().len(), 3, "{:?}", store.keys());
+        parted::set(&store, "enroll|cert", "short").unwrap();
+        assert_eq!(store.keys(), ["enroll|cert"]);
+    }
+
+    #[test]
+    fn a_missing_part_is_a_failed_read_not_no_entry() {
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|ca", &chain(2)).unwrap();
+        let part = store
+            .keys()
+            .into_iter()
+            .find(|k| k.contains("|part|"))
+            .unwrap();
+        store.0.borrow_mut().remove(&part);
+        assert!(parted::get(&store, "enroll|ca").is_err());
+    }
+
+    #[test]
+    fn a_new_value_is_written_beside_the_old_until_its_head_stands() {
+        // The parts of the new value go under another generation, so a write that stops
+        // before the head leaves the old value whole.
+        let store = LimitedStore::default();
+        let old = chain(2);
+        parted::set(&store, "enroll|cert", &old).unwrap();
+        let before: Vec<String> = store.keys();
+        parted::set(&store, "enroll|cert", &chain(3)).unwrap();
+        assert!(store
+            .keys()
+            .iter()
+            .all(|k| !before.contains(k) || k == "enroll|cert"));
+    }
+
+    #[test]
+    fn pieces_never_split_a_character() {
+        let store = LimitedStore::default();
+        let value = "\u{1F512}".repeat(parted::MAX_UNITS);
+        parted::set(&store, "k", &value).unwrap();
+        assert_eq!(parted::get(&store, "k").unwrap(), Some(value));
+    }
 
     #[test]
     fn the_memory_keyring_stores_reads_and_deletes() {

@@ -13,8 +13,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 Zeilenangaben `origin/main@e5ecaada7`, Pfade unter `apps/desktop/src-tauri/src/`. Jede Task: erst der rote Test, dann
 der Fix; `security` je Task (Enrollment, Keyring, TLS).
 
-### T1 — Große Keyring-Werte unter Windows in Teilen ablegen (R-1948)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-10.md
+### T1 — Große Keyring-Werte unter Windows in Teilen ablegen (R-1948)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-10.md, apps/desktop/src-tauri/src/password.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @b0de3c476 2026-12-14T13:32:53+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T1.verdict.json)
 Änderung: Eine plattformunabhängige Teilungslogik in `keyring_store` (über Lese-, Schreib- und Löschfunktionen
 parametrisiert) legt Werte über 1280 UTF-16-Einheiten in `<key>|part|<i>` ab. Der Haupteintrag trägt einen Kopf mit
 Teilezahl und wird zuletzt geschrieben; überzählige alte Teile gehen danach. Lesen setzt zusammen, ein fehlender Teil

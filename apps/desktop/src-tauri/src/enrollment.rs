@@ -30,10 +30,10 @@ use crate::keyring_store;
 use crate::models::DeviceIdentity;
 use crate::session::{SessionState, SignedIn};
 
-// Three small entries (ECDSA fits the Windows 2560-byte limit, D10/V4) — the key
-// is the only secret; cert/ca are public but kept in the same secure store so
-// `build_client` can load the identity without an AppHandle. Each workspace has
-// its own identity: the entries lie behind its keyring prefix (`keyring_key`).
+// Three entries — the key is the only secret; cert/ca are public but kept in the same secure
+// store so `build_client` can load the identity without an AppHandle. The chains exceed one
+// Windows Credential Manager entry; `keyring_store` stores them in parts there (R-1948). Each
+// workspace has its own identity: the entries lie behind its keyring prefix (`keyring_key`).
 const KEYRING_KEY: &str = "enroll|key"; // the EC private key (PKCS#8 PEM)
 const KEYRING_CERT: &str = "enroll|cert"; // fullchain: leaf + access intermediate
 const KEYRING_CA: &str = "enroll|ca"; // chain: access intermediate + root
