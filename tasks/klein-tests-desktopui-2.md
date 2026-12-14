@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-2 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
 Spec: docs/features/klein-tests-desktopui-2.md (Roadmap R-2355, R-2356, R-2357, R-2358, R-2415, R-2416, R-2417)
 Heavy: none — nur jsdom-Tests und ein Kommentar, kein Stack-, Gateway- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
