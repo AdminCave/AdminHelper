@@ -66,8 +66,10 @@ Dedup-Key: ref:desktop:enrollment.rs:audit-2026-12-09-dsa-08
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T5 — Antwortkörper begrenzt lesen (R-2164)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/proxy.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/enrollment.rs
+### T5 — Antwortkörper begrenzt lesen (R-2164)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/proxy.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, changelog.d/kern-desktop-10.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @813b829fb 2026-12-14T14:00:03+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T5.verdict.json)
 Änderung: Login-, `/me`-, Refresh-, Enrollment- und Renew-Antworten (Fehler- und Erfolgskörper) gehen über
 `read_bounded` (64 KiB), Proxy-Antworten auch (16 MiB). JSON wird aus den gelesenen Bytes geparst, die Fehlerformen
 bleiben gleich. Test: Je Pfad ein Testserver mit zu großem Körper führt zur Größenmeldung statt zum vollen Lesen.

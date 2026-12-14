@@ -87,11 +87,17 @@ pub async fn login(
 
     if !response.status().is_success() {
         let status = response.status();
-        let text = response.text().await.unwrap_or_default();
+        let text =
+            crate::http_client::error_text(response, crate::http_client::MAX_AUTH_ANSWER).await;
         return Err(login_failure(status, &text));
     }
 
-    let login_resp: LoginResponse = response.json().await?;
+    let login_resp: LoginResponse = crate::http_client::read_json(
+        response,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "login answer",
+    )
+    .await?;
 
     let me = fetch_me(server_url, &login_resp.access_token, allow_self_signed).await?;
 
@@ -136,7 +142,7 @@ async fn fetch_me(
         return Err(AppError::Validation("Session ungültig".to_string()));
     }
 
-    Ok(response.json().await?)
+    crate::http_client::read_json(response, crate::http_client::MAX_AUTH_ANSWER, "account").await
 }
 
 /// Whether a request that failed in transport leaves the refresh token without a verdict.
@@ -189,7 +195,14 @@ pub async fn try_refresh(
 
     // Not the decode error itself: serde quotes the value it could not take, and the answer
     // carries tokens.
-    let resp: RefreshResponse = response.json().await.map_err(|_| {
+    let body = crate::http_client::read_bounded(
+        response,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "refresh answer",
+    )
+    .await
+    .map_err(RenewalFailure::Refused)?;
+    let resp: RefreshResponse = serde_json::from_slice(&body).map_err(|_| {
         RenewalFailure::Refused(AppError::Validation(
             "Refresh answer unreadable".to_string(),
         ))
@@ -570,6 +583,79 @@ mod tests {
             let now = session.current().await.expect("a session");
             assert_eq!(now.allow_self_signed, choice);
         }
+    }
+
+    /// A body one byte over the limit for answers of the auth routes.
+    fn oversized() -> String {
+        "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1)
+    }
+
+    #[tokio::test]
+    async fn an_oversized_login_answer_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+        assert!(session.current().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_oversized_login_refusal_is_not_read_into_the_message() {
+        let body = format!(r#"{{"detail":"{}"}}"#, oversized());
+        let (server, _log) = serve(move |_| reply("401 Unauthorized", &body)).await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(
+            !err.to_string().contains("xxxx"),
+            "the refusal was read whole"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_oversized_account_answer_is_refused_by_its_size() {
+        let _keyring = keyring_store::memory();
+        let (server, _log) = serve(|request| {
+            if request.starts_with("POST /api/auth/login ") {
+                reply(
+                    "200 OK",
+                    r#"{"access_token":"access-1","refresh_token":"refresh-1"}"#,
+                )
+            } else {
+                reply("200 OK", &oversized())
+            }
+        })
+        .await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_refresh_answer_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
+
+        let result = try_refresh(&server, "refresh", false).await;
+
+        assert!(
+            matches!(
+                &result,
+                Err(RenewalFailure::Refused(e)) if e.to_string().contains("larger than 64 KiB")
+            ),
+            "{:?}",
+            result.err()
+        );
     }
 
     #[tokio::test]

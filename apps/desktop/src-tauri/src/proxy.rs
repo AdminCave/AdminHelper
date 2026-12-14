@@ -67,17 +67,23 @@ pub async fn forward(
     }
 
     if !status.is_success() {
-        let text = response.text().await.unwrap_or_default();
+        let text =
+            crate::http_client::error_text(response, crate::http_client::MAX_PROXY_ANSWER).await;
         return Err(AppError::http(status.as_u16(), &text));
     }
 
     // An empty 2xx body (no JSON payload) stays Null; an actually malformed
     // body is a real error and must not be silently mapped to Null.
-    let text = response.text().await?;
-    if text.is_empty() {
+    let body = crate::http_client::read_bounded(
+        response,
+        crate::http_client::MAX_PROXY_ANSWER,
+        "server answer",
+    )
+    .await?;
+    if body.is_empty() {
         return Ok(serde_json::Value::Null);
     }
-    let value: serde_json::Value = serde_json::from_str(&text)?;
+    let value: serde_json::Value = serde_json::from_slice(&body)?;
     Ok(value)
 }
 
@@ -208,6 +214,24 @@ mod tests {
             heard.fetch_add(1, Ordering::Relaxed);
         });
         count
+    }
+
+    #[tokio::test]
+    async fn an_answer_over_the_proxy_limit_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| {
+            format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{{}}",
+                crate::http_client::MAX_PROXY_ANSWER + 1
+            )
+        })
+        .await;
+        let session = signed_in(&server).await;
+
+        let err = forward(&session, "GET", "/api/servers", None)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 16 MiB"), "{err}");
     }
 
     #[tokio::test]

@@ -640,7 +640,7 @@ async fn revoke_on_server(server_url: &str) -> Result<bool, AppError> {
     );
     let resp = client.post(&url).send().await?;
     let status = resp.status().as_u16();
-    let body = resp.text().await.unwrap_or_default();
+    let body = crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await;
     Ok(revoked_by(status, &body))
 }
 
@@ -800,12 +800,20 @@ async fn mint_token(session: &SessionState) -> Result<(EnrollGrant, SignedIn), A
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Enrollment-Token anfordern fehlgeschlagen ({status}): {text}"
         )));
     }
-    Ok((resp.json().await?, minted_for))
+    let minted = crate::http_client::read_json(
+        resp,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "enrollment token",
+    )
+    .await?;
+    Ok((minted, minted_for))
 }
 
 async fn redeem(
@@ -830,12 +838,19 @@ async fn redeem(
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Enrollment am ca-issuer fehlgeschlagen ({status}): {text}"
         )));
     }
-    let issued: IssuedIdentity = resp.json().await?;
+    let issued: IssuedIdentity = crate::http_client::read_json(
+        resp,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "enrollment answer",
+    )
+    .await?;
     if issued.fullchain.is_empty() || issued.chain.is_empty() {
         return Err(AppError::Validation(
             "Unvollständige Enrollment-Antwort (fullchain/chain fehlt)".to_string(),
@@ -893,12 +908,16 @@ async fn renew(server_url: &str) -> Result<(), AppError> {
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Zertifikat-Renew fehlgeschlagen ({status}): {text}"
         )));
     }
-    let issued: IssuedIdentity = resp.json().await?;
+    let issued: IssuedIdentity =
+        crate::http_client::read_json(resp, crate::http_client::MAX_AUTH_ANSWER, "renewal answer")
+            .await?;
     if issued.fullchain.is_empty() || issued.chain.is_empty() {
         return Err(AppError::Validation(
             "Unvollständige Renew-Antwort".to_string(),
@@ -2008,6 +2027,40 @@ mod tests {
         assert!(message.contains("403"), "{message}");
         assert!(message.contains("token expired"), "{message}");
         assert!(!message.contains("abc.def.ghi"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn redeem_refuses_an_oversized_answer_by_its_size() {
+        let body = "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1);
+        let (url, _request) = answer_once(json_response("200 OK", &body)).await;
+
+        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_grant_is_refused_by_its_size() {
+        let body = "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1);
+        let (server, _request) = answer_once(json_response("200 OK", &body)).await;
+        let session = SessionState::default();
+        session
+            .set(
+                server.clone(),
+                "access-1".to_string(),
+                "refresh-1".to_string(),
+                "ops-admin".to_string(),
+                true,
+            )
+            .await;
+
+        let Err(err) = mint_token(&session).await else {
+            panic!("an oversized grant was taken");
+        };
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
     }
 
     #[tokio::test]
