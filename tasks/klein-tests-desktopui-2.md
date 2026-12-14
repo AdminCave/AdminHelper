@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-2 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
 Spec: docs/features/klein-tests-desktopui-2.md (Roadmap R-2355, R-2356, R-2357, R-2358, R-2415, R-2416, R-2417)
 Heavy: none — nur jsdom-Tests und ein Kommentar, kein Stack-, Gateway- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -64,8 +64,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-19 · Dedup-Key: ref:desktop-ui:connection
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ServerConnectionModal.test.ts frpTunnel.test.ts connection.test.ts api/monitoring.test.ts
 Doku: keine (Tests)
 
-### T7 — R-2416: Kommentar zu CHECK_SHARED  [ ]
+### T7 — R-2416: Kommentar zu CHECK_SHARED  [x]
 Komponente: scripts · Dateien: apps/desktop/ui/scripts/sync-from-web.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @06fc850aa 2026-12-14T09:05:58+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T7.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-18 · Dedup-Key: ref:desktop-ui:sync-from-web.sh:testaudit-2026-12-09-tua-18
 Änderung: Der Kommentar vor `CHECK_SHARED` nennt, dass `types.contract.test.ts` in Web und Desktop dieselben drei Typen feldweise gegen den Server-Snapshot hält und die Liste bewusst nicht wächst. Nur Kommentar, kein Verhalten.
 Verify: bash scripts/dev/verify.sh scripts --strict -- sync_check_test
