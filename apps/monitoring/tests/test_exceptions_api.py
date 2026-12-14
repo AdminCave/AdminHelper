@@ -18,7 +18,7 @@ import pytest
 from app import scheduler as sched
 from app.alerter import muted_reason
 from app.core.time import utcnow_naive
-from app.exception_scope import OBJECT_KINDS, check_runs
+from app.exception_scope import OBJECT_KINDS, check_runs, check_skips
 from app.models import MonitorCheck, MonitorException, MonitorObjectState, MonitorState
 
 from ._helpers import seed_bell_check
@@ -1481,3 +1481,83 @@ def test_a_failing_rating_keeps_the_answer(client_db, monkeypatch):
     assert client.delete(f"/exceptions/{eid}").status_code == 204
     with factory() as db:
         assert db.query(MonitorException).count() == 1
+
+
+# --- Two skips at once (R-2137) ----------------------------------------------------
+
+
+def _meet_first(monkeypatch, module, name):
+    """Each of two threads waits at its first call of module.name until the other comes
+    too, at most two seconds: without a lock both read before either writes."""
+    import threading
+
+    barrier = threading.Barrier(2)
+    seen = threading.local()
+    real = getattr(module, name)
+
+    def meet(*args, **kwargs):
+        if not getattr(seen, "met", False):
+            seen.met = True
+            try:
+                barrier.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, meet)
+
+
+def _at_once(*calls):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [f.result() for f in [pool.submit(call) for call in calls]]
+
+
+def _skips(factory, check_id="c1"):
+    """The skips in force on the check."""
+    with factory() as db:
+        return len(check_skips(db, check_id))
+
+
+@pytest.fixture()
+def racing_client(client_db, db_engine):
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("the row lock needs Postgres")
+    from fastapi.testclient import TestClient
+
+    c, factory = client_db
+    return TestClient(c.app, raise_server_exceptions=False), factory
+
+
+def test_two_skips_at_once_leave_one_in_force(racing_client, monkeypatch):
+    from app.routers import exceptions as exceptions_router
+
+    c, factory = racing_client
+    _check(factory)
+    _scheduler_calls(monkeypatch)
+    _meet_first(monkeypatch, exceptions_router, "check_skips")
+
+    codes = sorted(
+        r.status_code for r in _at_once(*[lambda: c.post("/exceptions", json=_skip())] * 2)
+    )
+
+    assert codes == [201, 409]
+    assert _skips(factory) == 1
+
+
+def test_two_toggles_at_once_never_leave_two_skips(racing_client, monkeypatch):
+    from app.routers import checks as checks_router
+
+    c, factory = racing_client
+    _check(factory)
+    monkeypatch.setattr(checks_router, "add_check", lambda *a, **k: None)
+    monkeypatch.setattr(checks_router, "remove_check", lambda *a, **k: None)
+    _meet_first(monkeypatch, checks_router, "check_runs")
+
+    answers = _at_once(*[lambda: c.post("/checks/c1/toggle")] * 2)
+
+    assert [r.status_code for r in answers] == [200, 200]
+    # One switched it off, the other, after it, on again.
+    assert sorted(r.json()["enabled"] for r in answers) == [False, True]
+    assert _skips(factory) == 0

@@ -775,7 +775,8 @@ def toggle_check(
     actor: Actor = Depends(request_actor),
 ):
     """Enables/disables a check."""
-    check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
+    # Locked: a parallel toggle waits and then sees this one's skip (R-2137).
+    check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).with_for_update().first()
     if not check:
         raise HTTPException(404, "Check not found")
 

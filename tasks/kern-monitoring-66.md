@@ -65,8 +65,10 @@ Test: die Antwort kommt, bevor der Versand läuft (Versand als Hintergrund-Task 
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py tests/test_tag_sync.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_module_boundaries.py
 Doku: keine (Ablauf)
 
-### T7 — R-2137: Agent-Schlüssel und Skip ohne Wettlauf  [ ]
+### T7 — R-2137: Agent-Schlüssel und Skip ohne Wettlauf  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/admin.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_admin_router.py, apps/monitoring/tests/test_exceptions_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @3b1ce965c 2026-12-15T00:01:18+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T7.verdict.json)
 Änderung: `create_agent_key` sperrt bzw. fängt den Unique-Konflikt und antwortet mit dem neuen Schlüssel statt 500; Abschalten und Skip-Anlage sperren die Check-Zeile (`with_for_update`), bevor sie nach einem Skip suchen.
 Beweis: Audit 2026-12-09 MON-09, main@970875b74 routers/admin.py:37-49, routers/checks.py:770-779, routers/exceptions.py:160-165 · Dedup-Key: ref:monitoring:admin.py:audit-2026-12-09-mon-09
 Test: zwei parallele Aufrufe (Threads, Postgres) enden ohne 500 und mit genau einem Schlüssel bzw. einem Skip (erst rot).

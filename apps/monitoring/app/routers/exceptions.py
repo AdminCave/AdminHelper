@@ -141,7 +141,8 @@ def _bound(db: Session, row: MonitorException, data: ExceptionInput, check: Moni
 def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     check = None
     if data.scope_kind in ("check", "object", "rule"):
-        check = db.get(MonitorCheck, data.scope_value)
+        # A skip locks its check: a parallel one waits and then finds it in force (R-2137).
+        check = db.get(MonitorCheck, data.scope_value, with_for_update=data.effect == "skip")
         if check is None:
             raise HTTPException(422, "Unknown check")
     if data.scope_kind == "object":
