@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-rdp-13 — Desktop: Sitzungsende, Broadcast, Pin-Bestätigung, Host-Form, OpenH264-I/O — Task-Ledger
-Status: bereit · Branch: feature/kern-rdp-13 · Review: pro Task
+Status: erledigt · Branch: feature/kern-rdp-13 · Review: pro Task
 Spec: docs/features/kern-rdp-13.md (Roadmap R-2180, R-2181, R-2183, R-2185, R-2186)
 Heavy: linux-full — Terminal- und RDP-Pfad des Desktops laufen in den GUI-Journeys des Sammellaufs; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
