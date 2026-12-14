@@ -12,3 +12,6 @@
 - **Hooks:** Stuerzt der Worker eines Webhooks ab, bekommt der Aufrufer nur noch "Script mit Fehler beendet";
   die Fehlerausgabe steht gekuerzt im Server-Log, der Admin-Lauf zeigt sie weiter (R-2121).
 - **Hooks:** Ein Webhook haelt waehrend des Skriptlaufs keine Datenbankverbindung mehr (R-2120).
+- **Datenbank:** Loeschen eines Nutzers oder Servers durchsucht die Incident-, Sitzungs- und
+  Zuweisungstabellen nicht mehr vollstaendig; fuenf Fremdschluessel haben einen Index, zwei doppelte Indizes
+  auf Primaerschluesseln sind weg (R-2122, R-2124).

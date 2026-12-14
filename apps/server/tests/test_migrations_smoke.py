@@ -365,3 +365,44 @@ def test_outbox_text_columns_come_and_go(pg_engine, monkeypatch):
         engine.dispose()
         _drop_database(admin_engine, dbname)
         admin_engine.dispose()
+
+
+def test_fk_index_revision_survives_a_failed_concurrent_build(pg_engine, monkeypatch):
+    # kern-notify-8 T6: the revision builds one index CONCURRENTLY inside autocommit_block,
+    # which commits the open transaction of the run. A build cut off there leaves an INVALID
+    # index of the same name and the version stamp on the down_revision; the next start must
+    # pass anyway instead of stopping at "relation already exists".
+    admin_url = pg_engine.url
+    dbname = f"alembic_fkindex_{uuid.uuid4().hex[:8]}"
+    admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin_engine.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{dbname}"'))
+    smoke_url = admin_url.set(database=dbname).render_as_string(hide_password=False)
+    monkeypatch.setattr(app_config, "DATABASE_URL", smoke_url)
+    cfg = Config(str(SERVER_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(SERVER_DIR / "alembic"))
+    engine = create_engine(smoke_url)
+    try:
+        command.upgrade(cfg, "c4e6a8b0d2f4")  # the down_revision
+        with engine.begin() as conn:
+            # What an interrupted build leaves behind: an index of that name (Postgres marks it
+            # invalid; flipping indisvalid needs a superuser, and the name is what collides).
+            conn.execute(
+                text(
+                    "CREATE INDEX ix_notification_incident_event_actor_id"
+                    " ON notification_incident_event (actor_id)"
+                )
+            )
+        command.upgrade(cfg, "3e3ef2aa9214")
+        valid_sql = text(
+            "SELECT indisvalid FROM pg_index WHERE indexrelid ="
+            " 'ix_notification_incident_event_actor_id'::regclass"
+        )
+        with engine.connect() as conn:
+            assert conn.execute(valid_sql).scalar_one() is True
+        command.downgrade(cfg, "c4e6a8b0d2f4")
+        command.upgrade(cfg, "3e3ef2aa9214")
+    finally:
+        engine.dispose()
+        _drop_database(admin_engine, dbname)
+        admin_engine.dispose()

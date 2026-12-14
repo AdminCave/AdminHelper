@@ -68,8 +68,10 @@ Dedup-Key: ref:server:router.py:audit-2026-12-09-not-08, ref:server:script_runne
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hooks_webhook_dos.py tests/test_hooks_webhook_payload.py
 Doku: → T8
 
-### T6 — R-2122, R-2124, R-2123: Indizes für Fremdschlüssel, redundante weg, Konvention 4.130 als Test  [ ]
-Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/app/modules/connections/models.py, apps/server/app/modules/users/models.py, apps/server/app/modules/api_keys/models.py, apps/server/alembic/versions/<neu>_fk_indexes_and_pk_dupes.py (neu, SPDX), apps/server/tests/test_alembic_concurrent_index.py (neu, SPDX), changelog.d/kern-notify-8.md
+### T6 — R-2122, R-2124, R-2123: Indizes für Fremdschlüssel, redundante weg, Konvention 4.130 als Test  [x]
+Komponente: server · Dateien: apps/server/app/modules/notifications/models.py, apps/server/app/modules/connections/models.py, apps/server/app/modules/users/models.py, apps/server/app/modules/api_keys/models.py, apps/server/tests/test_alembic_concurrent_index.py (neu, SPDX), changelog.d/kern-notify-8.md, apps/server/alembic/versions/3e3ef2aa9214_fk_indexes_and_pk_dupes.py, apps/server/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @001a7f9ea 2026-12-14T20:04:03+01:00
+Review: approve (.ah-out/review/kern-notify-8/T6.verdict.json)
 Änderung: Eine Revision nach `c4e6a8b0d2f4` legt die fünf Indizes an (`notification_incident_event.actor_id`
 `CONCURRENTLY` im Autocommit-Block) und löscht `ix_users_id` und `ix_api_keys_id`; die Modelle ziehen nach
 (`index=True` an den FK-Spalten, weg an den Primärschlüsseln), sodass `alembic check` keine Drift sieht. Ein Test
@@ -100,3 +102,4 @@ Task-Review: am Ende
 - R-1951: Stall-Schutz für das Relay statt Gesamtfrist im gemeinsamen `ah_common.smtp` (Spec, Trade-offs).
 - R-2120: Der Trigger beendet die Transaktion der get_db-Session mit `rollback` vor dem Lauf, statt für den Lookup eine eigene Session zu öffnen: Tests überschreiben get_db, eine eigene Session sähe deren Daten nicht.
 - R-2121: Eigener Parameter `public` in `run_hook_script`, weil der Admin-Lauf (`run_hook_manually`) ebenfalls `hook_type="webhook"` übergibt und den stderr weiter zeigen soll.
+- T6: Der CONCURRENTLY-Block steht am Anfang von upgrade/downgrade und loescht vorher einen liegengebliebenen Index gleichen Namens (if_exists): autocommit_block committet die offene Transaktion des Laufs, sonst blieben die Schritte davor ohne Versionsstempel stehen und jeder Neustart scheiterte an DuplicateTable (reviewer T6). Rot-Probe ohne den Drop: DuplicateTable.

@@ -296,10 +296,14 @@ class NotificationIncident(Base):
     event_count = Column(Integer, nullable=False, default=1)
     first_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     last_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
-    acked_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    acked_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     acked_at = Column(DateTime(timezone=True), nullable=True)
     # NULL with resolved_at set: resolved by the check turning green.
-    resolved_by = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    resolved_by = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     resolved_at = Column(DateTime(timezone=True), nullable=True)
 
 
@@ -337,7 +341,9 @@ class NotificationIncidentEvent(Base):
     # triggered | notified | escalated | acked | resolved | reopened | note
     kind = Column(String, nullable=False)
     # NULL: done by the hub itself (a check event, the green check).
-    actor_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    actor_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     text = Column(Text, nullable=True)
     severity = Column(String, nullable=True)
     server_id = Column(String, nullable=True)
