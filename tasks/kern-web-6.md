@@ -1,5 +1,5 @@
 # Web: Benutzerformular, FRP-Status, Ladefehler, Toasts, Dialoge, Test-Versand, schmale Ansicht, Kontrast — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-6 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-6 · Review: pro Task
 Spec: docs/features/kern-web-6.md (Roadmap R-2086, R-2087, R-2088, R-2089, R-2090, R-2091, R-2093, R-2094)
 Heavy: none — nur Web-Frontend (Svelte); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -86,11 +86,13 @@ Test: Kontrastverhältnis aus den Tokens ≥ 4,5:1 (erst rot); Regel für die sc
 Verify: bash scripts/dev/verify.sh web --strict -- src/styles/tokens.test.ts src/lib/components/layout/Sidebar.test.ts
 Doku: keine (Darstellung)
 
-### T9 — Doku DE+EN  [ ]
-Komponente: web · Dateien: docs/admin/benutzer.html, docs/en/admin/benutzer.html, changelog.d/kern-web-6.md
+### T9 — Doku DE+EN  [x]
+Komponente: web · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-web-6.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @06f6c6230 2026-12-14T23:32:09+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Bedienhinweise zu Fehlermeldungen und geschützten Dialogen, falls die Seiten sie beschreiben; Changelog-Fragment (umlautfrei) für alle Zeilen.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts
-Doku: docs/admin/benutzer.html, docs/en/admin/benutzer.html, changelog.d/kern-web-6.md
+Doku: docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-web-6.md
 Task-Review: am Ende
 
 ## Entscheidungen
