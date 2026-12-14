@@ -45,12 +45,14 @@ Test: ein Sync ohne den Server löscht nichts, einer nach Ablauf löscht, ein Wi
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_tag_sync.py
 Doku: → T8
 
-### T5 — R-2135: Paginierung der Ausnahmen-, Wartungs- und Server-Statusliste  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/maintenance.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_maintenance_router.py, apps/monitoring/tests/test_status_page_api.py, apps/monitoring/tests/openapi.snapshot.json
+### T5 — R-2135: Paginierung der Ausnahmen-, Wartungs- und Server-Statusliste  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/maintenance.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/exception_scope.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_maintenance_router.py, apps/monitoring/tests/test_status_page_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_exception_scope.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @97cac1965 2026-12-14T23:46:25+01:00
+Review: approve (.ah-out/review/kern-monitoring-66/T5.verdict.json)
 Änderung: Optionale `limit`/`offset` mit `X-Total-Count` (`ah_common.pagination.paginate`), ohne Angabe wie heute; `count_affected` zählt nur die Objekte im Bereich der Ausnahme.
 Beweis: Audit 2026-12-09 MON-07, main@970875b74 exception_scope.py:498-503, routers/exceptions.py:301-316, routers/maintenance.py:81-89 · Dedup-Key: ref:monitoring:exception_scope.py:audit-2026-12-09-mon-07
 Test: limit/offset liefern die Seite und den Gesamtzähler; ohne Angabe alle (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_maintenance_router.py tests/test_status_page_api.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exceptions_api.py tests/test_maintenance_router.py tests/test_status_page_api.py tests/test_exception_scope.py tests/test_openapi_snapshot.py
 Doku: → T8
 
 ### T6 — R-2136: Entwarnungen beim Template-Löschen im Hintergrund  [ ]

@@ -941,15 +941,20 @@ def get_all_status(
     response_model_exclude_unset=True,
     dependencies=[Depends(require_internal)],
 )
-def get_server_status(server_id: str, db: Session = Depends(get_db)):
+def get_server_status(
+    server_id: str,
+    response: Response,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: Annotated[Offset, Query()] = 0,
+    db: Session = Depends(get_db),
+):
     """Returns check states for a specific server."""
-    checks = (
+    query = (
         db.query(MonitorCheck)
         .filter(MonitorCheck.server_id == server_id)
-        .order_by(MonitorCheck.name)
-        .all()
+        .order_by(MonitorCheck.name, MonitorCheck.id)
     )
-    return _serialize_status(db, checks)
+    return _serialize_status(db, paginate(query, response, limit, offset).all())
 
 
 def _known_server(db: Session, server_id: str) -> bool:

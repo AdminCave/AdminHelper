@@ -185,6 +185,15 @@ def test_filters_and_order(client_db):
     assert listed(check_id="c2") == ["e-c2"]
     assert listed(server_id="srv-1", check_id="c2") == []
 
+    # limit and offset page the filtered list; X-Total-Count counts all of it (R-2135).
+    page = client.get("/exceptions", params={"limit": 2, "offset": 1})
+    assert [e["id"] for e in page.json()] == ["e-s1", "e-c1"]
+    assert page.headers["X-Total-Count"] == "4"
+    page = client.get("/exceptions", params={"server_id": "srv-1", "limit": 1})
+    assert [e["id"] for e in page.json()] == ["e-s1"]
+    assert page.headers["X-Total-Count"] == "2"
+    assert client.get("/exceptions").headers["X-Total-Count"] == "4"
+
 
 @pytest.mark.parametrize(
     "over",
