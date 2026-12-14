@@ -1,0 +1,47 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-rdp-13 — Desktop: Sitzungsende, Broadcast, Pin-Bestätigung, Host-Form, OpenH264-I/O — Task-Ledger
+Status: geplant · Branch: feature/kern-rdp-13 · Review: pro Task
+Spec: docs/features/kern-rdp-13.md (Roadmap R-2180, R-2181, R-2183, R-2185, R-2186)
+Heavy: linux-full — Terminal- und RDP-Pfad des Desktops laufen in den GUI-Journeys des Sammellaufs; kein Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — R-2180: Sitzungsende eskaliert nach einer Schonfrist zu SIGKILL  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs
+Beweis: Projekt-Audit 2026-12-09 DSR-08 · Dedup-Key: ref:desktop:pty.rs:audit-2026-12-09-dsr-08
+Änderung: `close` sendet SIGHUP; ist das Programm nach der Schonfrist nicht beendet und nicht abgeholt, folgt SIGKILL (Unix). Test: ein Programm mit `trap '' HUP` endet nach der Schonfrist, ein normales wie bisher.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
+Doku: → T5
+
+### T2 — R-2181: Broadcast wartet nicht auf eine Sitzung, die nicht liest  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs
+Beweis: Projekt-Audit 2026-12-09 DSR-09 · Dedup-Key: ref:desktop:pty.rs:audit-2026-12-09-dsr-09
+Änderung: Schreiben je Sitzung ohne gegenseitiges Warten, Rückgabe zählt die binnen der Frist erreichten. Test: eine nicht lesende Sitzung hält den Broadcast an die übrigen nicht auf.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
+Doku: → T5
+
+### T3 — R-2183: Pin-Bestätigung nur für das gemeldete Zertifikat  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/tofu.rs
+Beweis: Projekt-Audit 2026-12-09 DSR-12 · Dedup-Key: ref:desktop:tofu.rs:audit-2026-12-09-dsr-12
+Änderung: Das Melden einer Zertifikatsablehnung merkt Identität und Fingerabdruck im Prozess; `trust_with` nimmt nur dieses Paar an und verbraucht es. Test: nicht gemeldetes Paar abgelehnt, gemeldetes genau einmal angenommen.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::tofu::
+Doku: → T5
+
+### T4 — R-2185, R-2186: Host `name:port` mit klarer Meldung, OpenH264-I/O blockierend  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/openh264.rs
+Beweis: Projekt-Audit 2026-12-09 DSR-14, DSR-15 · Dedup-Key: bug:desktop:mod.rs:audit-2026-12-09-dsr-14, ref:desktop:openh264.rs:audit-2026-12-09-dsr-15
+Änderung: `prepare` lehnt einen Host mit genau einem `:` mit Hinweis aufs Port-Feld ab, `session_info` klammert nur IPv6; Tests mit `name:3390`, `2001:db8::10`, `[2001:db8::10]`. `ensure` prüft, entpackt und schreibt in `spawn_blocking`; die `openh264`-Tests bleiben grün.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::
+Doku: → T5
+
+### T5 — Doku DE+EN  [ ]
+Komponente: desktop-rs · Dateien: docs/admin/index.html, docs/en/admin/index.html, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-13.md
+Änderung: Broadcast-Satz im Admin-Handbuch, Sitzungsende in arch-ssh-terminal.md, Changelog-Fragment (umlautfrei).
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
+Doku: docs/admin/index.html, docs/en/admin/index.html, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-13.md
+Task-Review: am Ende
+
+## Entscheidungen
