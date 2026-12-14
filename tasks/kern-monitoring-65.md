@@ -25,8 +25,10 @@ Test: parametrisiert `-f`, `--help`, `"host\n"` abgelehnt, `2001:db8::1` angenom
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_ping.py
 Doku: → T8
 
-### T3 — R-2140: ZFS-Metrikname bereinigt  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py
+### T3 — R-2140: ZFS-Metrikname bereinigt  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py, tasks/kern-monitoring-65.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @7fc873a97 2026-12-14T22:12:10+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T3.verdict.json)
 Änderung: `zfs_capacity_<pool>` mit `safe_metric_part(name)` wie bei SMART.
 Beweis: Audit 2026-12-09 MOE-15, main@970875b74 checkers/plugins.py:466-470 · Dedup-Key: ref:monitoring:plugins.py:audit-2026-12-09-moe-15
 Test: Poolname mit Leerzeichen, Komma und Nicht-String ergibt einen bereinigten Schlüssel (erst rot).
@@ -73,3 +75,4 @@ Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/ker
 Task-Review: am Ende
 
 ## Entscheidungen
+- T3 (R-2140): Ein Poolname mit Zeichen ausserhalb von [A-Za-z0-9_] (etwa `data-pool`) bekommt eine neue Reihe `zfs_capacity_data_pool`; der Verlauf der alten Reihe endet dort. Wie bei SMART hingenommen, Hinweis im Changelog (T8).

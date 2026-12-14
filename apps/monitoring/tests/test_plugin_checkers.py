@@ -56,6 +56,24 @@ def _pool(name="tank", health="ONLINE", capacity_percent=20):
     return {"name": name, "health": health, "capacity_percent": capacity_percent}
 
 
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("tank", "zfs_capacity_tank"),
+        ("data pool,x=1", "zfs_capacity_data_pool_x_1"),
+        ("tank\nmonitor_fake", "zfs_capacity_tank_monitor_fake"),
+        (7, "zfs_capacity_7"),
+        ("?", "zfs_capacity_unknown"),  # the name of a pool reported without one
+    ],
+)
+def test_zfs_capacity_metric_names_hold_only_safe_characters(name, key):
+    # R-2140: the pool name the agent reports becomes part of the series name, as
+    # the device in SMART's: only letters, digits and underscores.
+    _, _, metrics = ZfsHealthChecker().evaluate({}, _zfs(_pool(name=name)))
+
+    assert [k for k in metrics if k.startswith("zfs_capacity_")] == [key]
+
+
 def test_zfs_healthy_pools_stay_ok_and_details_carry_available():
     status, msg, metrics = ZfsHealthChecker().evaluate(
         {}, _zfs(_pool(), _pool("backup", capacity_percent=55))
