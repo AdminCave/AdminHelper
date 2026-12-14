@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: erledigt · Branch: feature/kern-agent-37 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -125,6 +125,13 @@ Review: approve (.ah-out/review/kern-agent-37/T14.verdict.json)
 Änderung: Aus der Abschlussprüfung: `presentPaths` sperrt auch die aufgelösten Ziele der privaten Bäume (ein Baum, der selbst ein Link ist, etwa auf ein Verzeichnis unter /usr oder /var); die Liste nimmt die üblichen Container- und VM-Bäume unter /var/lib auf; gestat't wird der aufgelöste Pfad. Test mit gestubbtem `resolvePath` (erst rot). Risikopfad: security.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
 Doku: docs/developer/agent.html DE+EN (dazu Windows-Dienste per QueryServiceStatusEx, /proc/thread-self), docs/admin/monitoring.html DE+EN (Pflichtlauf nach einer Stunde Schonung), docs/features/kern-agent-37.md
+
+### T15 — Plattenfrist-Test wartet auf den Start des hängenden Aufrufs (R-1963)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/disks_other_test.go
+Änderung: Aus der PR-CI (Windows rot): Die sofort abgelaufene Frist kann gewinnen, bevor die Goroutine `usage` aufruft; der Test zählte dann 0 Aufrufe. Der Stub meldet den Start des hängenden Aufrufs, der Test wartet darauf vor der Zählung.
+Beweis: PR #803 Lauf 49260167136 (agent-windows, disks_other_test.go:78); lokal `go test -run TestCollectDisksLeavesOutAHangingMount -count=300 -cpu 1,2` 525 rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectDisks -count=300 -cpu 1,2 ./internal/monitor/
+Doku: keine (nur Test)
 
 ## Entscheidungen
 - Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.
