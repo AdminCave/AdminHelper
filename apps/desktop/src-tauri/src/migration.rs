@@ -228,7 +228,7 @@ fn legacy_settings(base: &Path, now: &str) -> Result<(Settings, Option<String>),
         }
         Err(e) => format!("does not read ({:?})", e.kind()),
     };
-    let name = free_name(base, now)?;
+    let name = free_name(base, SET_ASIDE_PREFIX, now)?;
     if let Err(e) = fs::rename(&path, base.join(&name)) {
         return Err(AppError::Io(io::Error::new(
             e.kind(),
@@ -255,15 +255,15 @@ fn set_aside_before(base: &Path) -> Result<Option<String>, AppError> {
     Ok(latest)
 }
 
-/// `settings.json.unreadable-<now>`, with `-2`, `-3`… after it while that name is taken: a rename
+/// `<prefix><now>` in `base`, with `-2`, `-3`… after it while that name is taken: a rename
 /// replaces what has the name it gives.
-fn free_name(base: &Path, now: &str) -> Result<String, AppError> {
-    let mut name = format!("{SET_ASIDE_PREFIX}{now}");
+pub(crate) fn free_name(base: &Path, prefix: &str, now: &str) -> Result<String, AppError> {
+    let mut name = format!("{prefix}{now}");
     for n in 2.. {
         match fs::symlink_metadata(base.join(&name)) {
             Err(e) if e.kind() == io::ErrorKind::NotFound => break,
             Err(e) => return Err(e.into()),
-            Ok(_) => name = format!("{SET_ASIDE_PREFIX}{now}-{n}"),
+            Ok(_) => name = format!("{prefix}{now}-{n}"),
         }
     }
     Ok(name)

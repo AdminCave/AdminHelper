@@ -13,8 +13,10 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 Zeilenangaben `origin/main@96264746b`, Pfade unter `apps/desktop/src-tauri/src/`, sofern nicht anders genannt. Jede
 BUG-Task: erst der rote Test, dann der Fix.
 
-### T1 — Unlesbaren lokalen Verbindungsspeicher vor dem Überschreiben beiseitelegen (R-1968)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/storage.rs, changelog.d/kern-desktop-11.md
+### T1 — Unlesbaren lokalen Verbindungsspeicher vor dem Überschreiben beiseitelegen (R-1968)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/storage.rs, changelog.d/kern-desktop-11.md, apps/desktop/src-tauri/src/migration.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @3badf1944 2026-12-14T15:03:32+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T1.verdict.json)
 Änderung: `save_connections_in` (`storage.rs:229`) liest im lokalen Workspace den Bestand zuerst. Parst er nicht, wird
 er unverändert zu `connections.local.json.unreadable-<UTC>` umbenannt (freier Name wie `migration::free_name`), dann
 wird geschrieben. Der Sync-Cache wird wie bisher überschrieben. Tests: Speichern über einen nicht parsenden lokalen

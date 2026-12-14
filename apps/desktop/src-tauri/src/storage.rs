@@ -227,7 +227,33 @@ pub fn save_connections(
 }
 
 fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), AppError> {
-    write_json_pretty(&connections_path(base)?, connections)
+    let dir = workspace_dir(base)?;
+    let mode = current_mode(base)?;
+    let path = dir.join(connections_file_name(&mode));
+    if matches!(mode, SyncMode::Local) {
+        set_aside_if_unreadable(&dir, &path)?;
+    }
+    write_json_pretty(&path, connections)
+}
+
+/// The local store is the only copy of its connections: one that does not parse (the list then
+/// shows the load error) is renamed, as it is, to `connections.local.json.unreadable-<now>` before
+/// a save replaces it. The sync cache is refetched, so it is simply overwritten.
+fn set_aside_if_unreadable(dir: &Path, path: &Path) -> Result<(), AppError> {
+    let data = match fs::read_to_string(path) {
+        Ok(data) => data,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if serde_json::from_str::<Vec<Connection>>(&data).is_ok() {
+        return Ok(());
+    }
+    let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    let prefix = format!("{}.unreadable-", connections_file_name(&SyncMode::Local));
+    let name = crate::migration::free_name(dir, &prefix, &now)?;
+    log::warn!("connections: the local store does not parse, set aside as {name}");
+    fs::rename(path, dir.join(name))?;
+    Ok(())
 }
 
 // Copies the legacy store to the local store ONLY when: mode is Local, the local target does not yet
@@ -2024,6 +2050,48 @@ mod settings_tests {
                 LEGACY_CONNECTIONS
             );
         }
+    }
+
+    #[test]
+    fn saving_over_an_unreadable_local_store_sets_it_aside_first() {
+        let scratch = Scratch::new("settings-unreadable-store");
+        let base = &scratch.0;
+        make(base, "l", &meta(SyncMode::Local, None));
+        let _ws = enter("l");
+        let dir = workspace("l").data_dir(base);
+        let broken = "[{\"id\": \"mine\", \"name\": ";
+        fs::write(dir.join("connections.local.json"), broken).unwrap();
+        assert!(load_connections_in(base).is_err());
+
+        save_connections_in(base, &connections(&["new"])).unwrap();
+
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["new"]);
+        let aside: Vec<String> = names_in(&dir)
+            .into_iter()
+            .filter(|n| n.starts_with("connections.local.json.unreadable-"))
+            .collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(fs::read_to_string(dir.join(&aside[0])).unwrap(), broken);
+
+        // A readable store is replaced, with no copy beside it.
+        save_connections_in(base, &connections(&["newer"])).unwrap();
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["newer"]);
+        assert_eq!(names_in(&dir).len(), 3, "{:?}", names_in(&dir));
+    }
+
+    #[test]
+    fn the_sync_cache_is_overwritten_without_a_copy() {
+        let scratch = Scratch::new("settings-unreadable-cache");
+        let base = &scratch.0;
+        make(base, "s", &meta(SyncMode::Sync, Some(SYNC_URL)));
+        let _ws = enter("s");
+        let dir = workspace("s").data_dir(base);
+        fs::write(dir.join("connections.json"), "not json").unwrap();
+
+        save_connections_in(base, &connections(&["theirs"])).unwrap();
+
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["theirs"]);
+        assert_eq!(names_in(&dir), ["connections.json", "workspace.json"]);
     }
 
     #[test]
