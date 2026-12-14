@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-11 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-11 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-11 · Review: pro Task
 Spec: docs/features/kern-desktop-11.md (Roadmap R-1968, R-2043, R-2045, R-2057, R-2169, R-2170, R-2171, R-2172, R-2173)
 Heavy: linux-full — Desktop-Journeys (Einstellungen, Verbindungsliste, Terminal-Dateien, abgelöste Fenster, CSP und Navigations-Guard)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -156,8 +156,10 @@ Beweis: Audit 2026-12-09 DSB-12
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T10 — Doku: lokale Dateien, Fenster, SFTP-Abbruch, WebView (DE + EN)  [ ]
+### T10 — Doku: lokale Dateien, Fenster, SFTP-Abbruch, WebView (DE + EN)  [x]
 Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, changelog.d/kern-desktop-11.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @b345953bc 2026-12-14T16:43:55+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Die Developer-Doku nennt das Beiseitelegen eines unlesbaren lokalen Speichers und das Anhalten der Migration
 ohne Registry. Dazu: nur `main` setzt die Merge-Basis, Fenster bekommen maskierte URLs, SFTP-Abbruch und Listendeckel,
 CSP und Navigations-Guard. Benutzerdoku zum Datei-Panel, falls sie es beschreibt. Die Admin-Fehlersuche
