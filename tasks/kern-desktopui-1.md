@@ -84,11 +84,13 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: keine (Eintrag in T12)
 Abhängt von: T6
 
-### T9 — R-2079 — Einheit und Achse je Reihe  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonCurrentValues.svelte, apps/desktop/ui/src/components/monitoring/MonCurrentValues.test.ts, apps/desktop/ui/src/components/monitoring/MonChart.svelte, apps/desktop/ui/src/components/monitoring/MonChart.test.ts
+### T9 — R-2079 — Einheit und Achse je Reihe  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonCurrentValues.svelte, apps/desktop/ui/src/components/monitoring/MonCurrentValues.test.ts, apps/desktop/ui/src/components/monitoring/MonChart.svelte, apps/desktop/ui/src/components/monitoring/MonChart.test.ts, apps/desktop/ui/src/lib/models/monitoring.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @38b1616a7 2026-12-14T12:20:27+01:00
+Review: approve (.ah-out/review/kern-desktopui-1/T9.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 UIM-09 (MonCurrentValues.svelte:25,35, MonChart.svelte:93-94,115,121) · Dedup-Key: bug:desktop-ui:moncurrentvalues.svelte:audit-2026-12-09-uim-09
 Änderung: Einheit und Achsenbereich kommen aus der Reihe (Metrikname bzw. ihre Einheit), nicht aus dem Check-Typ: eine Temperatur zeigt °C auf einer Achse nach ihren Werten, ein Prozentwert bleibt 0–100. Neue Testdateien mit SPDX-Header. Test: Temperaturreihe zeigt °C und keine feste 100-Grenze; Prozentreihe bleibt 0–100 (erst rot).
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonCurrentValues.test.ts src/components/monitoring/MonChart.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonCurrentValues.test.ts src/components/monitoring/MonChart.test.ts src/lib/models/monitoring.test.ts
 Doku: keine (Eintrag in T12)
 
 ### T10 — R-2080 — Fehlende SMART-Temperatur als „—“  [x]
@@ -119,3 +121,4 @@ Task-Review: am Ende
 - 2026-12-14 T6: Die Log-Ansicht lädt die Regeln, die Regelliste die Vorlagen nach, wenn sie noch nicht geladen sind; ohne sie fiele der Name auf die gekürzte ID zurück. Neue Texte (Regel, Vorlage, Alle Server) über das Wörterbuch, daher i18n.test.ts im Verify.
 - 2026-12-14 T7: Offen/zu je Compose-Gruppe (Schlüssel Check-ID und Projekt) in einem nicht-reaktiven Objekt: der erste Zustand gilt beim ersten Erscheinen (offen bei warn/crit), danach nur das Toggle des Nutzers; eine später kritische Gruppe öffnet sich nicht von selbst (wie R-1918).
 - 2026-12-14 T10: Abweichung vom Task-Text: 0 °C gilt als keine Messung und zeigt „—“. Der Agent sendet temp_c immer (0, wenn smartctl nichts meldet, smart.go), der Checker liest 0 ebenso (smart.py, Metrik nur bei temp_c > 0); eine echte Anzeige von 0 °C kommt bei laufenden Platten nicht vor. Den Wire-Vertrag (Pointer/None) zu ändern wäre eine API-Frage an Kevin und nicht nötig.
+- 2026-12-14 T9: Die Einheit kommt aus dem Metriknamen (metricUnit in lib/models/monitoring.ts: _percent/_pct/_capacity_ → %, _temp → °C, _ms → ms, _seconds → s); je Einheit eine eigene Skala, die zweite und jede weitere mit Achse rechts, nur % fest 0–100. checkTypeUnit und isPercentCheck sind danach ohne Aufrufer, bleiben aber stehen: sie sind in monitoring.test.ts getestet, und das Löschen der Tests müsste der Plan ankündigen (Roadmap-Zeile).
