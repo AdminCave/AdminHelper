@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-12 · Dedup-Key: ref:desktop-ui:connection
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- 
 Doku: keine (Tests)
 
-### T3 — R-2357: Sitzungs-Invariante am Verhalten  [ ]
+### T3 — R-2357: Sitzungs-Invariante am Verhalten  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/session.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @5e93112c5 2026-12-14T08:40:05+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T3.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-14 · Dedup-Key: ref:desktop-ui:session.test.ts:testaudit-2026-12-09-tua-14
 Änderung: Neuer Test: `hydrate()` im Server-Modus ohne Anmeldung ruft über die Bridge nur `workspaceContext` und `loadSettings` auf (aufzeichnender Proxy), `session` bleibt null; der Namenstest bleibt. Gegenprobe: `hydrate` ruft `bridge.fetchConnectionsJwt` → rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- session.test.ts
