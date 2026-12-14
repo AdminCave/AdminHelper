@@ -27,18 +27,18 @@ Dedup-Key: bug:desktop:storage.rs:audit-2026-12-09-dsb-03
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-11.md · → T10
 
-### T2 — Verbindungsliste: kein Anlegen und Speichern während eines Ladefehlers (R-1968)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.test.ts, apps/desktop/ui/src/pages/Connections.svelte
-Änderung: Solange `connections` nach einem Ladefehler steht (`connections.ts:69`), ruft `upsert`/`remove` kein
-`saveConnections` auf und meldet den Fehler. „Neu“ in `Connections.svelte` ist dann gesperrt. Test (vitest): bei
-`error` nach fehlgeschlagenem Laden ruft `upsert` `saveConnections` nicht (rot vorher).
+### T2 — Verbindungsliste: Hinweis, wenn ein unlesbarer Speicher beiseitegelegt wurde (R-1968)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Ist das letzte Laden der Datei gescheitert (`connections.ts:69`), meldet `saveAll` nach dem Speichern, dass
+der alte Inhalt beiseitegelegt wurde, und nimmt den Ladefehler weg. Test (vitest): Nach einem gescheiterten Laden
+zeigt `upsert` den Hinweis und leert den Fehler (rot vorher); nach erfolgreichem Laden kommt kein Hinweis.
 Beweis: Audit 2026-12-09 DSB-03 (UI-Teil)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T10
 Abhängt von: T1
 
 ### T3 — Einstellungen je Fenster: Basis nur für `main`, URLs maskiert (R-2043, R-2169)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/workspace.rs
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/workspace.rs, changelog.d/kern-desktop-11.md
 Änderung:
 - `load_settings` (`commands.rs:381`) nimmt das Fenster. Nur `main` liest über `load_settings_for_webview` und setzt
   damit die Basis; jedes andere Fenster liest über `load_settings`.
@@ -152,3 +152,7 @@ Task-Review: am Ende
 ## Entscheidungen
 - R-2046 (Schemaversion) und R-2163 (Lesefehler der Identität) fahren nicht mit: offene Fragen aus Kevins Bereich,
   verschoben in kern-desktop-12.
+- T2 meldet das Beiseitelegen, statt „Neu“ nach einem Ladefehler zu sperren. Seit T1 verliert ein Speichern über
+  einen unlesbaren Speicher nichts mehr, und eine Sperre ließe den Nutzer ohne Ausweg in der App.
+- Die Nits aus T1 (ungültiges UTF-8 wird nicht beiseitegelegt; Changelog-Eintrag ohne Titel) zieht T3 nach, das
+  `storage.rs` ohnehin ändert.
