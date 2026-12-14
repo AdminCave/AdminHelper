@@ -711,14 +711,26 @@ pub async fn enroll_with_token(
     token: &str,
     allow_self_signed: bool,
 ) -> Result<(), AppError> {
-    // Before the token reaches the server: the launcher has nowhere to keep an
-    // identity, and a redeemed one-time token is spent.
-    let prefix = keyring_prefix()?;
-    let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let endpoint = enroll_endpoint(server_url, DEFAULT_ENROLL_PORT)?;
+    enroll_at(&endpoint, server_url, token, allow_self_signed).await
+}
+
+/// [`enroll_with_token`] against `endpoint`, which a test points at its own listener.
+async fn enroll_at(
+    endpoint: &str,
+    server_url: &str,
+    token: &str,
+    allow_self_signed: bool,
+) -> Result<(), AppError> {
+    // Before the token reaches the server: the launcher has nowhere to keep an
+    // identity, a keyring that cannot hold one would lose it, and a redeemed
+    // one-time token is spent.
+    let prefix = keyring_prefix()?;
+    probe_keyring(&prefix)?;
+    let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let replaces = pending_replaces(EnrollmentKind::Device);
     let issued = redeem(
-        &endpoint,
+        endpoint,
         token,
         &key_and_csr.csr_pem,
         replaces.as_deref(),
@@ -737,6 +749,29 @@ pub async fn enroll_with_token(
     reload_identity();
     settle_replaces(&stored);
     stored
+}
+
+/// The probe entry of [`probe_keyring`], beside the identity entries.
+const KEYRING_PROBE: &str = "enroll|probe";
+
+/// Longer than the longest chain the identity stores (`KEYRING_CERT`, three certificates
+/// with an RSA root), so a store that refuses the chains refuses the probe too.
+const PROBE_LEN: usize = 8 * 1024;
+
+/// Write an entry of chain length under `prefix`, read it back and delete it: a keyring
+/// that cannot hold the identity fails here, before a one-time token is spent (R-2039).
+fn probe_keyring(prefix: &str) -> Result<(), AppError> {
+    let key = format!("{prefix}{KEYRING_PROBE}");
+    let value = "p".repeat(PROBE_LEN);
+    keyring_store::set(&key, &value)?;
+    let read = keyring_store::try_get(&key);
+    let deleted = keyring_store::delete(&key);
+    if read?.as_deref() != Some(value.as_str()) {
+        return Err(AppError::Keyring(
+            "the keyring did not return the entry it was given".to_string(),
+        ));
+    }
+    deleted
 }
 
 /// Mint the long-lived browser grant (`?browser=true`, D5) with the session's token —
@@ -1984,6 +2019,62 @@ mod tests {
                 "{body}: {err:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_keyring_that_refuses_writes_spends_no_token() {
+        // No memory guard: the keyring of a test build refuses every write.
+        let _standard = workspace::enter(standard());
+        // Nobody accepts: a request that went out would sit in the backlog when enroll_at
+        // returns. The timeout only keeps such a run from waiting for an answer forever.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            enroll_at(&format!("{url}/enroll"), &url, "one-time", false),
+        )
+        .await;
+
+        let accepted = listener.accept();
+        assert!(
+            matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "the token reached the endpoint: {accepted:?}"
+        );
+        let err = outcome.expect("enroll_at returned").unwrap_err();
+        assert!(matches!(err, AppError::Keyring(_)), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn the_keyring_probe_leaves_no_entry_and_lets_the_token_through() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (url, request) = answer_once(json_response(
+            "200 OK",
+            r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,
+        ))
+        .await;
+
+        enroll_at(&format!("{url}/enroll"), &url, "one-time", false)
+            .await
+            .unwrap();
+
+        assert!(request
+            .await
+            .unwrap()
+            .starts_with("POST /enroll HTTP/1.1\r\n"));
+        assert_eq!(read(KEYRING_CERT).as_deref(), Some("LEAF+ACCESS"));
+        assert_eq!(read(KEYRING_PROBE), None);
+    }
+
+    #[test]
+    fn the_probe_overwrites_a_stale_entry_and_removes_it() {
+        let _keyring = keyring_store::memory();
+        // The value stored under the probe key before is overwritten, read back and gone.
+        keyring_store::set(KEYRING_PROBE, "stale").unwrap();
+        probe_keyring("").unwrap();
+        assert_eq!(keyring_store::get(KEYRING_PROBE), None);
     }
 
     #[tokio::test]

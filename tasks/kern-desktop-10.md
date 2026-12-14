@@ -29,8 +29,10 @@ Dedup-Key: bug:desktop:enrollment.rs:audit-2026-12-09-dsa-01
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-10.md · → T10
 
-### T2 — Keyring vor dem Einlösen des Tokens prüfen (R-2039)  [ ]
+### T2 — Keyring vor dem Einlösen des Tokens prüfen (R-2039)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-10.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @07959eaed 2026-12-14T13:40:32+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T2.verdict.json)
 Änderung: `enroll_with_token` schreibt vor `redeem` einen Probe-Eintrag in Kettenlänge unter dem Workspace-Präfix,
 liest ihn zurück und löscht ihn. Scheitert ein Schritt, endet die Funktion mit dem Keyring-Fehler, ohne den
 Endpunkt zu kontaktieren. Test: ein Keyring, der Schreiben verweigert, lässt den Enroll-Endpunkt (Testserver)
