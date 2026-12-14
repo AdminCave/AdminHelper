@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-10 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-10 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-10 · Review: pro Task
 Spec: docs/features/kern-desktop-10.md (Roadmap R-1948, R-2039, R-2042, R-2163, R-2164, R-2165, R-2166, R-2167, R-2168, R-2174)
 Heavy: linux-full — Desktop-Journeys (Login, Enrollment, TOFU-Handshake, Tunnel); Windows über die CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -125,8 +125,10 @@ Dedup-Key: ref:desktop:rdp.rs:audit-2026-12-09-dsc-09
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (gleiches Verhalten, anderer Startpfad)
 
-### T10 — Doku: ADR 0001 und Entwickler-Doku Desktop (DE+EN)  [ ]
+### T10 — Doku: ADR 0001 und Entwickler-Doku Desktop (DE+EN)  [x]
 Komponente: desktop-rs · Dateien: docs/adr/0001-unified-pki-and-secure-deployment.md, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-10.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @a6d75b339 2026-12-14T14:27:59+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: ADR 0001 D10/V4-Folgerung: echte Größen (Ketten in UTF-16 über dem Limit) und die Teilung unter Windows.
 Desktop-Doku Abschnitt Keyring: Teilung großer Werte unter Windows, Lesefehler der Identität bricht den Aufbau des
 Clients ab, die Schlüsseldatei des Tunnels liegt mit Benutzer-ACL bzw. 0600 ab.
