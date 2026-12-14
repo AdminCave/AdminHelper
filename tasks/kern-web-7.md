@@ -55,8 +55,10 @@ Test: die Rückfrage enthält den Namen.
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Users.test.ts src/pages/ApiKeys.test.ts src/pages/Hooks.test.ts src/lib/i18n/i18n.test.ts
 Doku: keine (Text der Rückfrage)
 
-### T6 — R-2218: Vertragstest für gespiegelte Server-Werte  [ ]
+### T6 — R-2218: Vertragstest für gespiegelte Server-Werte  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/constants.contract.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @332ccd15a 2026-12-15T00:49:12+01:00
+Review: approve (.ah-out/review/kern-web-7/T6.verdict.json)
 Änderung: Ein Vertragstest (neue Datei mit SPDX-Header) vergleicht `HOOK_EVENTS` mit `VALID_EVENTS` (`apps/server/app/modules/hooks/schemas.py`), die Felder von `FrpSupervisorStatus` mit dem Schema im OpenAPI-Snapshot und `LOGO_MAX_BYTES` mit dem Server-Wert, wie `client.paths.contract.test.ts` aus dem Quelltext gelesen.
 Beweis: Audit 2026-12-09 WEB-21, main@970875b74 utils/hooks.ts:7-31, api/frp.ts:55-63, Notifications.svelte:63 · Dedup-Key: ref:web:hooks.ts:audit-2026-12-09-web-21
 Test: der Vertragstest selbst; Gegenprobe mit einem entfernten Ereignis ist rot.
