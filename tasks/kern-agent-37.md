@@ -68,8 +68,10 @@ Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/a
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/ ./internal/monitor/
 Doku: → T13
 
-### T10 — serverID im Report-Pfad kodieren (R-2158)  [ ]
+### T10 — serverID im Report-Pfad kodieren (R-2158)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/send/send.go, apps/agent/internal/monitor/send/send_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @98fb3058f 2026-12-14T09:38:27+01:00
+Review: approve (.ah-out/review/kern-agent-37/T10.verdict.json)
 Änderung: `url.PathEscape(serverID)` wie im Plan-Pfad.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/send/
 Doku: keine (Server-IDs sind heute pfadsicher)
