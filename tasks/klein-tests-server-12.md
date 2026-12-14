@@ -39,8 +39,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_stream_redis.py
 Doku: keine (nur Tests)
 Abhängt von: T2
 
-### T4 — R-2386 — Zeit in `parametrize` entsteht im Test  [ ]
+### T4 — R-2386 — Zeit in `parametrize` entsteht im Test  [x]
 Komponente: server · Dateien: apps/server/tests/test_identity_source.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @83940bf71 2026-12-14T12:27:12+01:00
+Review: approve (.ah-out/review/klein-tests-server-12/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TSA-16 · test_identity_source.py:114-121 · Dedup-Key: ref:server:test_identity_source.py:testaudit-2026-12-09-tsa-16
 Änderung: `parametrize` trägt `timedelta`-Offsets (`-2 Tage`, `+1 Stunde`), `datetime.now()` wird im Test gebildet. Gegenprobe: den Produktcode, der die Gültigkeit prüft, so mutieren, dass beide Fälle zählen; beide Fälle rot, zurück.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_identity_source.py

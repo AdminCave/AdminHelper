@@ -113,20 +113,19 @@ def test_headers_from_the_gateway_count(dns):
 
 
 @pytest.mark.parametrize(
-    ("not_before", "days"),
-    [
-        (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2), 1),
-        (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1), 1),
-    ],
+    "offset",
+    [datetime.timedelta(days=-2), datetime.timedelta(hours=1)],
     ids=["expired", "not-yet-valid"],
 )
-def test_a_certificate_outside_its_validity_does_not_count(dns, not_before, days):
+def test_a_certificate_outside_its_validity_does_not_count(dns, offset):
     # The gateway checks the validity at the handshake only; a resumed session can carry
     # a certificate that has expired since.
     identity._GATEWAY.refresh()
     headers = {
         "X-Client-Verify": "SUCCESS",
-        "X-Client-Cert": _client_cert_pem("user-01", SCOPE_ACCESS, not_before, days),
+        "X-Client-Cert": _client_cert_pem(
+            "user-01", SCOPE_ACCESS, datetime.datetime.now(datetime.UTC) + offset, 1
+        ),
     }
     assert get_client_identity(_req(GATEWAY, headers)).verified is False
 
