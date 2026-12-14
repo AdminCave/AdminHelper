@@ -25,8 +25,10 @@ Beweis: Projekt-Audit 2026-12-09 DSR-09 · Dedup-Key: ref:desktop:pty.rs:audit-2
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::
 Doku: → T5
 
-### T3 — R-2183: Pin-Bestätigung nur für das gemeldete Zertifikat  [ ]
+### T3 — R-2183: Pin-Bestätigung nur für das gemeldete Zertifikat  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/tofu.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @24a648491 2026-12-14T21:48:04+01:00
+Review: approve (.ah-out/review/kern-rdp-13/T3.verdict.json)
 Beweis: Projekt-Audit 2026-12-09 DSR-12 · Dedup-Key: ref:desktop:tofu.rs:audit-2026-12-09-dsr-12
 Änderung: Das Melden einer Zertifikatsablehnung merkt Identität und Fingerabdruck im Prozess; `trust_with` nimmt nur dieses Paar an und verbraucht es. Test: nicht gemeldetes Paar abgelehnt, gemeldetes genau einmal angenommen.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp_embedded::tofu::
