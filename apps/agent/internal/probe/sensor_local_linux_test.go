@@ -691,7 +691,11 @@ func TestDialUnixFollowsTheSocketNotItsName(t *testing.T) {
 func TestProcessesNamedFindsABusyboxApplet(t *testing.T) {
 	bin, err := exec.LookPath("busybox")
 	if err != nil {
-		// The CI Linux job runs go test without -v: whether its runner has busybox is not verified.
+		// Whether the CI runner has busybox is not verified: if it has not, this fails there rather
+		// than passing as a skip nobody sees (the job runs go test without -v).
+		if os.Getenv("CI") != "" {
+			t.Fatal("the CI job needs busybox: the applet metrics have no other test")
+		}
 		t.Skip("no busybox on this host")
 	}
 	cmd := exec.Command(bin, "sleep", "60")
