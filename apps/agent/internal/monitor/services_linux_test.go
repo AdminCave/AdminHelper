@@ -8,6 +8,7 @@ package monitor
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -1469,5 +1470,29 @@ func TestBuildReportPassesItsContextToTheServiceCollectors(t *testing.T) {
 		if got == nil || got.Value(ctxKey{}) != t.Name() {
 			t.Errorf("%s collector got context %v, want the report's", name, got)
 		}
+	}
+}
+
+func TestServiceHealthUnitFilesErrorLeavesOutEnabledInactive(t *testing.T) {
+	// Without list-unit-files no unit is known as enabled: an empty enabled_inactive would read as a
+	// healthy host, so the report leaves the field out (R-2028).
+	stubCollector(t, map[string]systemctlReply{
+		listUnitsArgs:     {out: collectorListUnits},
+		listUnitFilesArgs: {err: exitError(t, "exit 1")},
+		listFailedArgs:    {out: ""},
+		recheckShow:       {out: showBlocks257},
+		aliasShow:         {out: aliasBlocks},
+		factShow:          {},
+	})
+	got := collectServiceHealth(context.Background())
+	if got.EnabledInactive != nil {
+		t.Errorf("enabled_inactive = %q, want it left out", got.EnabledInactive)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "enabled_inactive") {
+		t.Errorf("report carries enabled_inactive: %s", raw)
 	}
 }

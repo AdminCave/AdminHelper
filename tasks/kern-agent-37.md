@@ -41,8 +41,10 @@ Beweis: R-1964 loadgate.go:16-22, :103-105; Test: dauerhaft voller Host wirft ni
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestLoad ./internal/monitor/
 Doku: → T13
 
-### T5 — systemd: Fehler von list-unit-files nicht als gesund melden (R-2028)  [ ]
+### T5 — systemd: Fehler von list-unit-files nicht als gesund melden (R-2028)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/services_linux.go, apps/agent/internal/monitor/services_linux_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @2b089c07e 2026-12-14T10:02:25+01:00
+Review: approve (.ah-out/review/kern-agent-37/T5.verdict.json)
 Änderung: Schlägt `list-unit-files` fehl, fehlt `enabled_inactive` im Block (statt leer) und eine Logzeile nennt den Fehler.
 Beweis: R-2028 services_linux.go:49-50.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
