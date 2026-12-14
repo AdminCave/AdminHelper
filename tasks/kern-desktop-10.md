@@ -113,8 +113,10 @@ Dedup-Key: ref:desktop:auth.rs:audit-2026-12-09-dsa-14
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (Server-Abmeldung ohne sichtbare Änderung)
 
-### T9 — Programme über den gefundenen Pfad starten (R-2174)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/connection/sessions.rs
+### T9 — Programme über den gefundenen Pfad starten (R-2174)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/connection/sessions.rs, apps/desktop/src-tauri/src/terminal.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @00e19a2d3 2026-12-14T14:25:25+01:00
+Review: approve (.ah-out/review/kern-desktop-10/T9.verdict.json)
 Änderung: `detect_rdp_binary` gibt den `PathBuf` aus `which()` zurück; die Starts in `rdp.rs` nutzen ihn,
 `freerdp_major` prüft den Dateinamen. `mstsc`, `ssh -G` und `hostname` starten über `which()`; fehlt das Programm,
 bleibt das heutige Verhalten (Fehler bzw. kein Name). Test: Liegt im relativen PATH-Eintrag `xfreerdp3`, im
