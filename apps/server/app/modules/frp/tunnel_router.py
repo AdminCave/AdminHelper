@@ -16,7 +16,12 @@ from app.core.events import queue_event
 from app.core.request_context import actor_from_request
 from app.modules.audit import service as audit
 from app.modules.connections.models import Connection, own_text, shown_name
-from app.modules.frp._helpers import create_auto_connection, follow_tunnel, next_visitor_port
+from app.modules.frp._helpers import (
+    create_auto_connection,
+    follow_tunnel,
+    lock_frp_writes,
+    next_visitor_port,
+)
 from app.modules.frp.config_generator import https_hostname_set
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.policy import PolicyInputs, policy_inputs, sync_policy
@@ -203,6 +208,23 @@ def _attach_auto_connection(
         tunnel.connection_id = auto_conn.id
 
 
+def _add_with_a_free_port(db: Session, tunnel: FrpTunnel, chosen: bool) -> None:
+    """Add and flush `tunnel`. A visitor port the server chose that a writer outside the FRP
+    lock took meanwhile is chosen anew, once (R-2132)."""
+    if not chosen:
+        db.add(tunnel)
+        db.flush()
+        return
+    try:
+        with db.begin_nested():
+            db.add(tunnel)
+            db.flush()
+    except IntegrityError:
+        tunnel.visitor_port = next_visitor_port(db)
+        db.add(tunnel)
+        db.flush()
+
+
 @router.post("/tunnels", status_code=status.HTTP_201_CREATED, response_model=FrpTunnelOut)
 def create_tunnel(
     data: FrpTunnelCreate,
@@ -212,6 +234,7 @@ def create_tunnel(
 ):
     _reject_bad_local_port(data.local_port)
     _reject_hostless_https(data.tunnel_type, data.custom_domains, data.extra_config)
+    lock_frp_writes(db)
     server = db.query(Server).filter(Server.id == data.server_id).first()
     if not server:
         raise HTTPException(status_code=404, detail="Server nicht gefunden")
@@ -259,9 +282,8 @@ def create_tunnel(
         extra_config=json.dumps(data.extra_config) if data.extra_config else None,
         tags=json.dumps(data.tags) if data.tags else None,
     )
-    db.add(tunnel)
     try:
-        db.flush()
+        _add_with_a_free_port(db, tunnel, chosen=is_stcp and not data.visitor_port)
         inputs = _reject_domain_conflict(db, tunnel)
         if data.auto_create_connection:
             _attach_auto_connection(db, tunnel, data)
@@ -309,6 +331,7 @@ def update_tunnel(
     sent = data.model_fields_set
     if "local_port" in sent:
         _reject_bad_local_port(data.local_port)
+    lock_frp_writes(db)
     tunnel = db.query(FrpTunnel).filter(FrpTunnel.id == tunnel_id).first()
     if not tunnel:
         raise HTTPException(status_code=404, detail="Tunnel nicht gefunden")

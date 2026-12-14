@@ -763,3 +763,82 @@ class TestConfigResponseShape:
         db_session.expire_all()
         assert db_session.get(FrpServerConfig, cid) is None
         assert db_session.query(FrpTunnel).filter(FrpTunnel.frp_config_id == cid).count() == 0
+
+
+def test_a_second_config_create_waits_for_the_first_and_is_a_conflict(
+    pg_engine, monkeypatch, tmp_path
+):
+    # R-2132: two real connections. The first holds the FRP lock and has written a config;
+    # the second goes through the route, waits, and then finds it. Rows written here are
+    # removed at the end.
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.auth import get_current_admin
+    from app.core.database import get_db
+    from app.main import app
+    from app.modules.frp import docker_manager
+    from app.modules.frp._helpers import lock_frp_writes
+    from tests.test_frp_tunnels import _waits_for_the_frp_lock
+
+    monkeypatch.setattr(docker_manager, "FRP_CONFIG_DIR", tmp_path)
+    cid = f"cfg-{uuid.uuid4().hex[:6]}"
+    new_session = sessionmaker(bind=pg_engine)
+    with new_session() as check:
+        assert check.query(FrpServerConfig).count() == 0
+
+    def _db():
+        session = new_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    first = new_session()
+    ex = ThreadPoolExecutor(max_workers=1)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_current_admin] = lambda: SimpleNamespace(
+        username="admin", is_admin=True
+    )
+    try:
+        lock_frp_writes(first)
+        first.add(
+            FrpServerConfig(
+                id=cid,
+                name=cid,
+                server_addr="frps.example.net",
+                bind_port=7000,
+                auth_token="t" * 32,
+            )
+        )
+        first.flush()
+
+        second = ex.submit(
+            TestClient(app).post,
+            "/api/frp/server-config",
+            json={"name": "second", "server_addr": "frps.example.net"},
+        )
+        assert _waits_for_the_frp_lock(pg_engine), "the second create must wait for the first"
+        assert not second.done()
+        first.commit()
+        resp = second.result(30)
+
+        assert resp.status_code == 409, resp.text
+        with new_session() as check:
+            assert [c.id for c in check.query(FrpServerConfig).all()] == [cid]
+    finally:
+        first.close()
+        ex.shutdown(wait=True)
+        app.dependency_overrides.clear()
+        with pg_engine.begin() as conn:
+            # Without the lock the second create also commits its config.
+            conn.execute(
+                delete(FrpServerConfig).where(
+                    (FrpServerConfig.id == cid) | (FrpServerConfig.name == "second")
+                )
+            )

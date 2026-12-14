@@ -7,7 +7,9 @@ STCP secret autogeneration — none of which had a test, so a regression removin
 would only surface as frps misbehaviour in production (6.74). Names may repeat since frpc knows a
 tunnel by its ID (R-1210)."""
 
+import contextlib
 import tomllib
+import uuid
 
 import pytest
 from sqlalchemy import event
@@ -627,3 +629,183 @@ def test_the_config_detail_loads_the_servers_of_its_tunnels_in_one_query(
     assert len(r.json()["tunnels"]) == 4
     on_servers = [s for s in statements if "FROM servers" in s]
     assert len(on_servers) == 1, on_servers
+
+
+# --- R-2132: FRP writes that check before they write wait for each other -----
+
+
+def _waits_for_the_frp_lock(engine, timeout: float = 30.0) -> bool:
+    """Whether some session waits for an advisory lock (not for a row or a unique index)."""
+    import time
+
+    from sqlalchemy import text
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        # A fresh connection per look: pg_stat_activity keeps its snapshot for a transaction.
+        with engine.connect() as probe:
+            waiting = probe.execute(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    " AND wait_event_type = 'Lock' AND wait_event = 'advisory'"
+                )
+            ).scalar()
+        if waiting:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+@contextlib.contextmanager
+def _a_writer_holds_the_frp_lock(pg_engine, monkeypatch, tmp_path):
+    """A first session holds the FRP lock; requests go through the tunnel route on connections
+    of their own. Rows written here are removed at the end."""
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete, func, select
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.auth import get_current_admin
+    from app.core.database import get_db
+    from app.main import app
+    from app.modules.audit.models import AuditLog
+    from app.modules.frp import docker_manager
+    from app.modules.frp._helpers import lock_frp_writes
+
+    monkeypatch.setattr(docker_manager, "FRP_CONFIG_DIR", tmp_path)
+    tag = uuid.uuid4().hex[:6]
+    cfg, a, b = f"cfg-{tag}", f"srv-a-{tag}", f"srv-b-{tag}"
+    new_session = sessionmaker(bind=pg_engine)
+    with new_session() as setup:
+        audit_before = setup.execute(select(func.coalesce(func.max(AuditLog.id), 0))).scalar()
+        setup.add(
+            FrpServerConfig(
+                id=cfg,
+                name=cfg,
+                server_addr="frps.example.net",
+                bind_port=7000,
+                auth_token="t" * 32,
+            )
+        )
+        setup.add_all([Server(id=s, name=s, hostname=f"{s}.example.test") for s in (a, b)])
+        setup.commit()
+
+    def _db():
+        session = new_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    def tunnels() -> list[tuple[str, int | None]]:
+        with new_session() as check:
+            rows = check.query(FrpTunnel).filter_by(frp_config_id=cfg).order_by(FrpTunnel.name)
+            return [(t.name, t.visitor_port) for t in rows]
+
+    first = new_session()
+    ex = ThreadPoolExecutor(max_workers=1)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_current_admin] = lambda: SimpleNamespace(
+        username="admin", is_admin=True
+    )
+    try:
+        lock_frp_writes(first)
+        yield SimpleNamespace(
+            first=first,
+            cfg=cfg,
+            a=a,
+            b=b,
+            post=lambda body: ex.submit(TestClient(app).post, "/api/frp/tunnels", json=body),
+            tunnels=tunnels,
+        )
+    finally:
+        # Release the lock first: a waiting request would hold the shutdown.
+        first.close()
+        ex.shutdown(wait=True)
+        app.dependency_overrides.clear()
+        with pg_engine.begin() as conn:
+            conn.execute(delete(AuditLog).where(AuditLog.id > audit_before))
+            conn.execute(delete(FrpTunnel).where(FrpTunnel.frp_config_id == cfg))
+            conn.execute(delete(FrpServerConfig).where(FrpServerConfig.id == cfg))
+            conn.execute(delete(Server).where(Server.id.in_([a, b])))
+
+
+def test_a_tunnel_create_waits_for_the_frp_lock_and_takes_the_next_free_port(
+    pg_engine, monkeypatch, tmp_path
+):
+    with _a_writer_holds_the_frp_lock(pg_engine, monkeypatch, tmp_path) as w:
+        port = tunnel_router.next_visitor_port(w.first)
+        w.first.add(
+            FrpTunnel(
+                id=f"t-{w.cfg}",
+                server_id=w.a,
+                frp_config_id=w.cfg,
+                name="first",
+                tunnel_type="stcp",
+                protocol="ssh",
+                local_port=22,
+                secret_key="first-secret-key-0123",
+                visitor_port=port,
+                enabled=True,
+            )
+        )
+        w.first.flush()
+
+        second = w.post(_body(server_id=w.b, frp_config_id=w.cfg, name="second"))
+        assert _waits_for_the_frp_lock(pg_engine), "the second create must wait for the first"
+        assert not second.done()
+        w.first.commit()
+        resp = second.result(30)
+
+        assert resp.status_code == 201, resp.text
+        ports = sorted(port for _, port in w.tunnels())
+        assert len(ports) == 2 and len(set(ports)) == 2 and port in ports
+
+
+def test_a_hostname_on_a_tunnel_created_meanwhile_is_a_conflict(pg_engine, monkeypatch, tmp_path):
+    https = {"tunnel_type": "https", "protocol": "web", "local_port": 443}
+    with _a_writer_holds_the_frp_lock(pg_engine, monkeypatch, tmp_path) as w:
+        w.first.add(
+            FrpTunnel(
+                id=f"t-{w.cfg}",
+                server_id=w.a,
+                frp_config_id=w.cfg,
+                name="first",
+                custom_domains="race.example.net",
+                enabled=True,
+                **https,
+            )
+        )
+        w.first.flush()
+
+        second = w.post(
+            _body(
+                server_id=w.b,
+                frp_config_id=w.cfg,
+                name="second",
+                custom_domains="race.example.net",
+                **https,
+            )
+        )
+        assert _waits_for_the_frp_lock(pg_engine), "the second create must wait for the first"
+        assert not second.done()
+        w.first.commit()
+        resp = second.result(30)
+
+        assert resp.status_code == 409, resp.text
+        assert [name for name, _ in w.tunnels()] == ["first"]
+
+
+def test_a_chosen_port_taken_meanwhile_is_chosen_anew_once(
+    test_client, db_session, admin_user, monkeypatch
+):
+    # A writer outside the lock took the port between the choice and the flush.
+    _seed(db_session)
+    choices = iter([6000, 6001])
+    monkeypatch.setattr(tunnel_router, "next_visitor_port", lambda db, **kw: next(choices))
+    h = _login(test_client, "admin", "adminpass")
+    r = test_client.post("/api/frp/tunnels", json=_body(), headers=h)
+    assert r.status_code == 201, r.text
+    assert db_session.query(FrpTunnel).filter_by(name="neu").one().visitor_port == 6001
