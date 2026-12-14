@@ -19,8 +19,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-11 · Dedup-Key: ref:desktop-ui:monitoring
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- monitoring.test.ts maintenance.test.ts monitorExceptions.test.ts
 Doku: keine (Tests)
 
-### T2 — R-2356: globale Frist 30 s, Settle-Helfer  [ ]
+### T2 — R-2356: globale Frist 30 s, Settle-Helfer  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/vitest.setup.ts, apps/desktop/ui/vitest.config.ts, apps/desktop/ui/src/lib/stores/terminals.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @f15b5f6ff 2026-12-14T08:28:59+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T2.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-12 · Dedup-Key: ref:desktop-ui:connections.test.ts:testaudit-2026-12-09-tua-12
 Änderung: `configure({ asyncUtilTimeout: 30_000 })` in `vitest.setup.ts`, `testTimeout` in `vitest.config.ts` passend (Kommentar: Regel testing.md), der Settle-Helfer in `terminals.test.ts` wartet per `vi.waitFor` auf die Wirkung. Gegenprobe: ein `waitFor` auf eine nie erfüllte Bedingung wartet nachweislich länger als 1 s (Probe-Datei, nicht committet).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- 
