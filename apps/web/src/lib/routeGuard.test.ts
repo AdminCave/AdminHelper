@@ -36,6 +36,13 @@ describe('resolveRoute', () => {
     expect(resolveRoute(table, '/frp/detail', false)).toBe(table['*']);
   });
 
+  it('never resolves a prototype key as a route (#constructor, #__proto__)', () => {
+    for (const p of ['constructor', '__proto__', 'toString', '/constructor', 'hasOwnProperty/x']) {
+      expect(resolveRoute(table, p, true)).toBe(table['*']);
+      expect(resolveRoute(table, p, false)).toBe(table['*']);
+    }
+  });
+
   it('falls an unknown path to the catch-all for either role', () => {
     expect(resolveRoute(table, '/nope', true)).toBe(table['*']);
     expect(resolveRoute(table, '/nope', false)).toBe(table['*']);

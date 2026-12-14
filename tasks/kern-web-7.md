@@ -5,8 +5,10 @@ Heavy: none — nur Web-Frontend (Svelte, Playwright-Specs); kein Server-, Gatew
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2216: Prototyp-Schlüssel sind keine Routen  [ ]
+### T1 — R-2216: Prototyp-Schlüssel sind keine Routen  [x]
 Komponente: web · Dateien: apps/web/src/lib/routeGuard.ts, apps/web/src/lib/routeGuard.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @e5faa270f 2026-12-15T00:25:04+01:00
+Review: approve (.ah-out/review/kern-web-7/T1.verdict.json)
 Änderung: `resolveRoute` schlägt nur eigene Schlüssel der Tabelle nach (`Object.hasOwn`); `#constructor`, `#__proto__`, `#toString` landen auf `*`.
 Beweis: Audit 2026-12-09 WEB-18, main@970875b74 routeGuard.ts:25-28 · Dedup-Key: bug:web:routeguard.ts:audit-2026-12-09-web-18
 Test: die drei Pfade lösen auf `*` auf (erst rot).
