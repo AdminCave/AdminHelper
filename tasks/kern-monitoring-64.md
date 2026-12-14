@@ -35,9 +35,11 @@ Test: injizierte Uhr, zwei Checks gleicher Periode über mehrere Phasenabstände
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_central_net.py tests/test_central_mail.py tests/test_central_checker.py
 Doku: → T8
 
-### T4 — R-2009: System-Jobs in eigenem Executor  [ ]
+### T4 — R-2009: System-Jobs in eigenem Executor  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/scheduler.py, apps/monitoring/tests/test_scheduler.py
-Änderung: Sammelmeldung, Glocken-Nachholjob und Aufräumjobs laufen im Executor `system` (2 Worker); Check-Läufe behalten `default`. Kommentar zu Timeouts nach den Schema-Grenzen. Timeout-Deckel bleibt außen vor (API-Vertrag, Frage an Kevin).
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @60b34b312 2026-12-14T20:52:03+01:00
+Review: approve (.ah-out/review/kern-monitoring-64/T4.verdict.json)
+Änderung: Sammelmeldung, Glocken-Nachholjob und Aufräumjobs laufen im Executor `system` (3 Worker, beide Cleanups starten zugleich; reviewer T4); Check-Läufe behalten `default`. Kommentar zu Timeouts nach den Schema-Grenzen. Timeout-Deckel bleibt außen vor (API-Vertrag, Frage an Kevin).
 Beweis: Audit MOE-08, scheduler.py:31-47 · Dedup-Key: bug:monitoring:scheduler.py:audit-2026-12-09-moe-08
 Test: jeder System-Job hat `executor == "system"`; ein System-Job läuft, während alle Check-Worker blockiert sind (erst rot).
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_scheduler.py
