@@ -1,5 +1,5 @@
 # Monitoring: Abfragen, Ping-Ziel, Metriknamen, Fehlertexte, Entwarnung, Stopp, Erkennung — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-65 · Review: pro Task
+Status: erledigt · Branch: feature/kern-monitoring-65 · Review: pro Task
 Spec: docs/features/kern-monitoring-65.md (Roadmap R-2138, R-2139, R-2140, R-2141, R-2142, R-2143, R-2144)
 Heavy: none — Logik des Monitoring-Dienstes (Sammelalarm, Checker, Sync, Lifespan, Erkennung); kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
