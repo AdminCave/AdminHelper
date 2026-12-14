@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-14 · Dedup-Key: ref:desktop-ui:session.te
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- session.test.ts
 Doku: keine (Tests)
 
-### T4 — R-2358: Fake-Timer und Singleton-Zustand  [ ]
+### T4 — R-2358: Fake-Timer und Singleton-Zustand  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connectFlow.test.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @8237bbe89 2026-12-14T08:50:05+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T4.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-15 · Dedup-Key: ref:desktop-ui:connectflow.test.ts:testaudit-2026-12-09-tua-15
 Änderung: `afterEach(() => vi.useRealTimers())` im Block `markRdpError race guard` (die Aufrufe im Testkörper entfallen); der Test „server list signal“ stellt seinen Ausgangszustand her (fehlgeschlagenes `loadServers` vorweg) statt ihn anzunehmen. Gegenprobe: `-t` auf den Test allein und die Datei mit `--sequence.shuffle` laufen grün; eine fehlschlagende Assertion im ersten Test lässt den zweiten grün.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connectFlow.test.ts monitoring.test.ts

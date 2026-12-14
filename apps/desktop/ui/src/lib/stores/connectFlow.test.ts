@@ -131,13 +131,18 @@ beforeEach(() => {
 });
 
 describe('markRdpError race guard', () => {
+  // In afterEach, not at the end of a test body: a failed assertion would skip it and leave
+  // the fake timers on for every test after.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('markRdpError(null) suppresses the delayed rdpStarting status', async () => {
     vi.useFakeTimers();
     await initiateConnect(rdpConn);
     markRdpError(null, 'auth failed'); // aborts every running attempt before the 800ms timer fires
     vi.advanceTimersByTime(800);
     expect(showStatus).not.toHaveBeenCalledWith('status.rdpStarting');
-    vi.useRealTimers();
   });
 
   it('without an abort, the rdpStarting status fires after the delay', async () => {
@@ -145,7 +150,6 @@ describe('markRdpError race guard', () => {
     await initiateConnect(rdpConn);
     vi.advanceTimersByTime(800);
     expect(showStatus).toHaveBeenCalledWith('status.rdpStarting');
-    vi.useRealTimers();
   });
 });
 

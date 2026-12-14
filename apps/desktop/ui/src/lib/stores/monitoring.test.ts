@@ -458,7 +458,13 @@ describe('server link of the cross views (arch-monitoring-ui T7)', () => {
 });
 
 describe('monitoring store: the server list signal (R-1675)', () => {
-  beforeEach(() => h.fetchServers.mockReset());
+  // The signal is module state that earlier tests may have left set: a failed load is how it is
+  // cleared, so the test starts from there instead of assuming it.
+  beforeEach(async () => {
+    h.fetchServers.mockReset();
+    h.fetchServers.mockRejectedValueOnce(new Error('start state'));
+    await loadServers();
+  });
 
   it('is set by a successful load and cleared, with the list, by a failed one', async () => {
     expect(get(monitoringServersLoaded)).toBe(false);
