@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-37 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -109,8 +109,10 @@ Review: approve (.ah-out/review/kern-agent-37/T12.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/httpclient/ ./internal/service/
 Doku: keine (Verhalten unverändert)
 
-### T13 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: changelog.d/kern-agent-37.md
+### T13 — Doku und Changelog  [x]
+Komponente: scripts · Dateien: changelog.d/kern-agent-37.md, docs/developer/agent.html, docs/en/developer/agent.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/features/kern-agent-37.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @a7aa3831a 2026-12-14T10:40:44+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Agent-Monitoring-Doku DE+EN (Temperaturen, Windows-Dienste, Plattenfrist, Lastabwurf, needs-restarting, Netzsummen, Marker-Pfade, Plan-Höchstalter) und Changelog-Fragment (umlautfrei); Seiten per set-files.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/ DE+EN · changelog.d/kern-agent-37.md

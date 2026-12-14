@@ -63,10 +63,12 @@ hinaus, was eine Zeile braucht, `report.go` (überlappt PR #792), Paketierung (`
 - **R-2028:** schlägt `list-unit-files` fehl, fehlt `enabled_inactive` im Block (nicht leer) und es gibt eine Logzeile.
 - **R-2030:** das Ergebnis von `needs-restarting -r` gilt eine Stunde (im Report-Zustand gemerkt, wie andere Zähler).
 - **R-2031:** unter Windows zählen nur Hardware-Adapter (`MIB_IF_ROW2.InterfaceAndOperStatusFlags.HardwareInterface`
-  über `GetIfEntry2Ex`); ein Team- oder vSwitch-Adapter ist keiner, seine Mitglieder sind es. Andere Systeme wie bisher.
+  über `GetIfTable2Ex`); ein Team- oder vSwitch-Adapter ist keiner, seine Mitglieder sind es. Andere Systeme wie bisher.
 - **R-2156:** höchstens vier `smartctl` gleichzeitig (Semaphor).
-- **R-2157:** Marker-Pfade unter `/home`, `/root`, `/proc`, `/sys`, `/dev`, `/run/user` und `/tmp` lehnt der Agent ab
-  (wie heute schon `\` und `:`); der gespeicherte Plan gilt höchstens sieben Tage, danach laufen ohne neuen Plan keine
+- **R-2157:** Marker-Pfade unter privaten Bäumen (`/home`, `/root`, `/tmp`, `/var/tmp`, `/dev/shm`, `/run/user`,
+  `/run/media`, `/var/lib/lxc`, `/var/spool/cron`, `/var/mail`, `/proc/<pid>`, `/proc/self`, `/proc/thread-self`) lehnt
+  der Agent ab (wie heute schon `\` und `:`), ebenso einen Pfad, dessen Link-Ziel dort liegt; `/proc`, `/sys` und
+  `/dev` bleiben sonst prüfbar, weil Katalog-Marker dort liegen (Entscheidung T9 im Ledger); der gespeicherte Plan gilt höchstens sieben Tage, danach laufen ohne neuen Plan keine
   Proben.
 - **R-2158:** `url.PathEscape(serverID)` wie im Plan-Pfad.
 - **R-2160:** leere oder `null`-ID ergibt den Namen ohne Klammern.
