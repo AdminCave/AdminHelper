@@ -1,5 +1,5 @@
 # Web: Benutzerformular, FRP-Status, Ladefehler, Toasts, Dialoge, Test-Versand, schmale Ansicht, Kontrast — Task-Ledger
-Status: erledigt · Branch: feature/kern-web-6 · Review: pro Task
+Status: aktiv · Branch: feature/kern-web-6 · Review: pro Task
 Spec: docs/features/kern-web-6.md (Roadmap R-2086, R-2087, R-2088, R-2089, R-2090, R-2091, R-2093, R-2094)
 Heavy: none — nur Web-Frontend (Svelte); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -103,6 +103,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/components/ui/primitives.test.ts
 Doku: docs/developer/webui.html, docs/en/developer/webui.html
 Task-Review: am Ende
+
+### T11 — Mock in copyButtons.test.ts nach Modal-Import (PR-CI #816)  [ ]
+Komponente: web · Dateien: apps/web/src/modals/copyButtons.test.ts
+Änderung: `Modal` importiert seit T5 `ConfirmDialog` und damit `stores/auth` → `stores/users`, das beim Laden `api.list` liest; der Mock von `$lib/api/users` bekommt `list`, wie in `UserModal.test.ts`.
+Beweis: PR-CI #816, Job Web-Frontend: No "list" export is defined on the "$lib/api/users" mock (src/lib/stores/users.ts:9).
+Verify: bash scripts/dev/verify.sh web --strict -- src/modals/copyButtons.test.ts src/modals/EnrollTokenModal.test.ts
+Doku: keine (Test)
 
 ## Entscheidungen
 - T2: Die gemeinsame Komponente `LoadState` (Laden oder Fehler mit „Erneut versuchen“) entsteht schon in T2, der FRP-Status-Dialog nutzt sie als erster; T3 und T4 binden sie nur ein. Ein gescheitertes Aktualisieren verwirft die alte Tabelle, statt sie als aktuell stehen zu lassen.
