@@ -1,5 +1,5 @@
 # Monitoring: Alarm-Cooldown, eingefrorene Checks, Mail-Fairness, Pools — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-64 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-64 · Review: pro Task
 Spec: docs/features/kern-monitoring-64.md (Roadmap R-1947, R-1958, R-1959, R-2008, R-2009, R-2010, R-2011, R-2012)
 Heavy: none — Logik des Monitoring-Dienstes (Alerter, Engine, Scheduler, Configs); kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
