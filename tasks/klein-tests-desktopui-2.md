@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-desktopui-2 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-desktopui-2 · Review: pro Task
 Spec: docs/features/klein-tests-desktopui-2.md (Roadmap R-2355, R-2356, R-2357, R-2358, R-2415, R-2416, R-2417)
 Heavy: none — nur jsdom-Tests und ein Kommentar, kein Stack-, Gateway- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -73,8 +73,10 @@ Beweis: Testcode-Audit 2026-12-09 TUA-18 · Dedup-Key: ref:desktop-ui:sync-from-
 Verify: bash scripts/dev/verify.sh scripts --strict -- sync_check_test
 Doku: keine (Tests)
 
-### T8 — R-2356: Frist auch fuer vi.waitFor  [ ]
+### T8 — R-2356: Frist auch fuer vi.waitFor  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/vitest.setup.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @7e36cc3e3 2026-12-14T09:34:12+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T8.verdict.json)
 Beweis: Abschlusspruefung 2026-12-14: `asyncUtilTimeout` wirkt nur auf testing-library; `vi.waitFor` behaelt 1 s (vitest `timeout = 1e3`), 65 von 66 Stellen unter `src/` ohne Frist, darunter die sechs in `connectFlow.test.ts` (TUA-12)
 Aenderung: `vitest.setup.ts` setzt fuer `vi.waitFor` ohne eigene Frist 30 s (Optionsobjekt oder Zahl bleiben gueltig); Kommentar nennt beide Wege. Gegenprobe: ein `vi.waitFor` auf eine erst nach 1,5 s erfuellte Bedingung besteht (Probe-Datei, nicht committet); ohne die Zeile in `vitest.setup.ts` rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connectFlow.test.ts terminals.test.ts
