@@ -336,6 +336,19 @@ describe('formatCheckTime (R-0202)', () => {
     expect(formatCheckTime('2026-10-09T08:15:30')).toContain('10:15:30');
   });
 
+  it.each([
+    ['2026-10-09T08:15:30Z', '10:15:30'],
+    ['2026-10-09T08:15:30+00:00', '10:15:30'],
+    ['2026-10-09T08:15:30+0000', '10:15:30'],
+    ['2026-10-09T10:15:30+0200', '10:15:30'],
+    ['2026-10-09T10:15:30+02:00', '10:15:30'],
+    ['2026-10-09T05:15:30-03:00', '10:15:30'],
+    ['2026-10-09T08:15:30.987654Z', '10:15:30'],
+    ['2026-10-09T08:15:30.987654+00:00', '10:15:30'],
+  ])('reads the offset of %s as given, not as UTC again', (iso, clock) => {
+    expect(formatCheckTime(iso)).toContain(clock);
+  });
+
   it('shows a dash for a missing or unreadable value', () => {
     expect(formatCheckTime(null)).toBe('-');
     expect(formatCheckTime(undefined)).toBe('-');

@@ -110,6 +110,25 @@ describe('session store', () => {
       // surface invariant is asserted against the REAL bridge module below (not this mock).
     });
 
+    it('startup in server mode asks the bridge only for the context and the settings', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ mode: 'server', serverUrl: 'https://srv.example.com' }),
+      );
+      await hydrate();
+      // The invariant is behaviour, not an export name: whatever a renamed restore call would be
+      // called, hydrate must not reach for the server, the login or the keyring session.
+      const called = Object.entries(bridge)
+        .filter(([, fn]) => vi.isMockFunction(fn) && fn.mock.calls.length > 0)
+        .map(([name]) => name)
+        .sort();
+      expect(called).toEqual(['loadSettings', 'workspaceContext']);
+      // A call to an export the mock lacks throws inside hydrate and never shows in `calls`; hydrate
+      // then ends with no settings. A run that went through ends with the settings and a login wall.
+      expect(get(settings)?.mode).toBe('server');
+      expect(get(needsLogin)).toBe(true);
+      expect(get(session)).toBeNull();
+    });
+
     it('does not require login in local mode', async () => {
       vi.mocked(bridge.loadSettings).mockResolvedValue(baseSettings({ mode: 'local' }));
       await hydrate();
