@@ -49,6 +49,15 @@ describe('notifications store', () => {
     expect(get(toasts)).toHaveLength(0);
   });
 
+  it('keeps an error until it is clicked away, a success leaves after 3 s (R-2089)', () => {
+    showToast('saved');
+    showError(new Error('boom'));
+    vi.advanceTimersByTime(3000);
+    expect(get(toasts).map((x) => x.message)).toEqual(['boom']);
+    vi.advanceTimersByTime(600000);
+    expect(get(toasts)).toHaveLength(1);
+  });
+
   it('does not auto-dismiss when duration is 0', () => {
     showToast('sticky', 'info', 0);
     vi.advanceTimersByTime(100000);

@@ -46,12 +46,14 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Audit.test.ts src/p
 Doku: keine (Fehlerzustand)
 Abhängt von: T3
 
-### T5 — R-2089: Fehler-Toasts bleiben und werden angesagt  [ ]
-Komponente: web · Dateien: apps/web/src/lib/stores/notifications.ts, apps/web/src/lib/components/ui/Toast.svelte, apps/web/src/lib/stores/notifications.test.ts, apps/web/src/lib/components/ui/Toast.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+### T5 — R-2089: Fehler-Toasts bleiben und werden angesagt  [x]
+Komponente: web · Dateien: apps/web/src/lib/stores/notifications.ts, apps/web/src/lib/components/ui/Toast.svelte, apps/web/src/lib/stores/notifications.test.ts, apps/web/src/lib/components/ui/Toast.test.ts, apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/pages.load.test.ts, apps/web/tests/e2e/crud.spec.ts, apps/web/tests/live/smoke.live.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @56134e0ea 2026-12-14T23:04:34+01:00
+Review: approve (.ah-out/review/kern-web-6/T5.verdict.json)
 Änderung: Fehler-Toasts bleiben, bis sie weggeklickt werden (neue Testdatei `Toast.test.ts` mit SPDX-Header); jeder Toast trägt seine Art als Text für Screenreader; Fehler stehen in einer `role="alert"`-Region.
 Beweis: Audit 2026-12-09 WEB-06, main@970875b74 notifications.ts:22,35-37, Toast.svelte:13-19 · Dedup-Key: bug:web:notifications.ts:audit-2026-12-09-web-06
 Test: Fehler-Toast nach Ablauf der Zeit noch da, Erfolg weg; Art als Text, Fehler in alert-Region (erst rot).
-Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/notifications.test.ts src/lib/components/ui/Toast.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/notifications.test.ts src/lib/components/ui/Toast.test.ts src/pages.load.test.ts src/lib/i18n/i18n.test.ts
 Doku: → T9
 
 ### T6 — R-2090: Dialoge schließen nicht versehentlich  [ ]
@@ -88,3 +90,5 @@ Task-Review: am Ende
 ## Entscheidungen
 - T2: Die gemeinsame Komponente `LoadState` (Laden oder Fehler mit „Erneut versuchen“) entsteht schon in T2, der FRP-Status-Dialog nutzt sie als erster; T3 und T4 binden sie nur ein. Ein gescheitertes Aktualisieren verwirft die alte Tabelle, statt sie als aktuell stehen zu lassen.
 - T4: Der alte Certificates-Test „reports a failed load and shows no table“ erwartete den Fehler-Toast; er prüft jetzt dieselbe Lage am neuen Verhalten (Meldung im Panel, Erneut versuchen, keine Tabelle). Frp blendet den Konfig-Knopf aus, solange die Konfiguration lädt oder nicht geladen werden konnte.
+- T5: `pages.load.test.ts` erwartete noch den Fehler-Toast beim Laden von Users, ApiKeys, Hooks und Audit; seit T3/T4 zeigen diese Seiten den Ladefehler als `LoadState` (Alert mit Grund und Retry) statt Toast plus Leerzustand. Der Test prüft jetzt Alert mit Grund, Titel und das Fehlen des Leerzustands; er stand in keinem Verify von T3/T4 und fiel erst im vollen vitest-Lauf auf, daher hier nachgezogen und ins Verify von T5 genommen.
+- T5: Der Toast-Text trägt jetzt die Art („Erfolg: …“, „Fehler: …“); die Playwright-Erwartungen in `tests/e2e/crud.spec.ts` und `tests/live/smoke.live.spec.ts` prüfen den vollen Text und damit die Ansage im echten Browser. E2E (chromium) lokal: 27 passed; das Live-Projekt läuft erst im Sammellauf. Die Regionen haben eigene Flex-Boxen statt `display: contents`, damit ältere Engines die Rolle nicht aus dem Accessibility-Tree nehmen.

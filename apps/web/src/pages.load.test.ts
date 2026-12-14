@@ -12,14 +12,15 @@
  * (reading 'length')"). mount.smoke.test.ts leaves the pages out on purpose
  * because they need an API stub; this is that stub, for the one failure mode that
  * matters here: a 2xx whose body cannot be read. Expected is a page that stays
- * standing — title, empty state — and says what went wrong in an error toast.
+ * standing — title — and says in place what went wrong, with a retry, instead of an
+ * empty state that would claim there is no data (R-2088).
  *
  * Each case is a thunk, like in the mount smoke: one table type for four page
  * components would otherwise have to be `any`.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { render, cleanup, screen } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
 import Users from './pages/Users.svelte';
@@ -94,14 +95,13 @@ const PAGES: Array<{ name: string; mount: () => ReturnType<typeof render> }> = [
 
 describe('admin pages with an unreadable list body', () => {
   for (const { name, mount } of PAGES) {
-    it(`${name} stays standing and shows an error toast`, async () => {
+    it(`${name} stays standing and says the list failed to load`, async () => {
       const { container } = mount();
 
-      await waitFor(() => expect(get(toasts).map((t) => t.kind)).toContain('error'));
-
-      expect(get(toasts).find((t) => t.kind === 'error')?.message).toBe('Invalid response body');
+      const alert = await screen.findByRole('alert');
+      expect(alert.textContent).toContain('Invalid response body');
       expect(container.querySelector('.page-title'), `${name} has no title`).not.toBeNull();
-      expect(container.querySelector('.empty-state'), `${name} has no empty state`).not.toBeNull();
+      expect(container.querySelector('.empty-state'), `${name} claims there is no data`).toBeNull();
       expect(errors, `${name} raised an error`).toEqual([]);
       expect(unexpected, `${name} made requests the stub does not know`).toEqual([]);
     });

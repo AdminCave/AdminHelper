@@ -20,6 +20,9 @@ export const translations: Translations = {
     'login.submit': 'Anmelden',
     'login.failed': 'Anmeldung fehlgeschlagen',
     'toast.session.idle': 'Nach {minutes} Minuten ohne Bedienung abgemeldet.',
+    'toast.kind.success': 'Erfolg',
+    'toast.kind.error': 'Fehler',
+    'toast.kind.info': 'Hinweis',
     'toast.logout.unconfirmed':
       'Der Server hat die Abmeldung nicht bestätigt. Sie wird beim nächsten Laden der Seite nachgeholt.',
 
@@ -420,6 +423,9 @@ export const translations: Translations = {
     'login.submit': 'Sign in',
     'login.failed': 'Login failed',
     'toast.session.idle': 'Signed out after {minutes} minutes without activity.',
+    'toast.kind.success': 'Success',
+    'toast.kind.error': 'Error',
+    'toast.kind.info': 'Notice',
     'toast.logout.unconfirmed':
       'The server did not confirm the sign-out. It is retried the next time the page loads.',
 

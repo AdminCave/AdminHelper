@@ -35,7 +35,9 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await modal.locator('#ufPassword').fill('secret123');
     await modal.getByRole('button', { name: 'Speichern' }).click();
     await expect(modal).toBeHidden();
-    await expect(page.locator('.toast-stack .toast.success')).toHaveText('Benutzer erstellt');
+    await expect(page.locator('.toast-stack .toast.success')).toHaveText(
+      'Erfolg: Benutzer erstellt',
+    );
 
     // Erscheint in der Liste (kommt nach dem Modal-Close per frischem GET)
     const row = page.locator('tbody tr', { hasText: 'e2e-user' });
@@ -216,7 +218,7 @@ test.describe('Fehler-Flows', () => {
 
     const errorToast = page.locator('.toast-stack .toast.error');
     await expect(errorToast).toBeVisible();
-    await expect(errorToast).toHaveText('Interner Serverfehler (E2E)');
+    await expect(errorToast).toHaveText('Fehler: Interner Serverfehler (E2E)');
 
     // Kein Eintrag entstanden, Modal bleibt offen
     await expect(modal).toBeVisible();
