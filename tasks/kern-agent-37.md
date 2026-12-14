@@ -23,8 +23,10 @@ Beweis: R-1962 scquery.go:100-121, services_windows.go:36; Test: übersetzte Aus
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: → T13
 
-### T3 — Kernsammler resources: Plattenbelegung mit Frist (R-1963)  [ ]
+### T3 — Kernsammler resources: Plattenbelegung mit Frist (R-1963)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_other_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @781467b75 2026-12-14T09:55:33+01:00
+Review: approve (.ah-out/review/kern-agent-37/T3.verdict.json)
 Änderung: `disk.Usage` je Partition in einer Goroutine mit Frist; eine hängende Partition wird ausgelassen und im Prozess gemerkt, bis ihr Aufruf zurückkehrt. `report.go` bleibt unberührt (PR #792).
 Beweis: R-1963 disks_other.go:11-28; Test mit hängender Usage-Naht.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
@@ -106,3 +108,4 @@ Task-Review: am Ende
 - Plan: R-2150 (execx.go, PR #792), R-2152 (build-deb.sh, Kevin reiht ein), R-2154 (Kevin-Frage) und R-2021 (mit R-2468) fahren in tasks/kern-agent-39.md.
 - Werte: vier smartctl gleichzeitig, needs-restarting eine Stunde, Plan-Höchstalter sieben Tage, Pflichtlauf jeder vierte nach einer Stunde Abwurf; doppelte Sensornamen per Suffix in Lesereihenfolge (hwmon-Nummern können über Neustarts wandern).
 - T2: auch die beobachteten Dienste (`collectWatchedServices`) fragen den Dienst-Manager (`QueryServiceStatusEx`, PID) statt `sc queryex`, damit kein Windows-Pfad mehr übersetzte sc-Etiketten liest; die Namensprüfung `reWinServiceName` bleibt. Der Log-Leser bekommt die Dienstliste als Funktion (`windowsLogReader(run, services)`). 15 Dateien, weil jeder Aufrufer und jede Fixture von `parseScQuery` mitzieht; `TestParseScQuery*`, `TestScCode` und `TestScServiceHealthTimedOut` entfallen mit dem Text-Parser bzw. dem sc-Prozess, Ersatz: `TestWindowsServiceEntries*`, `TestScServiceHealthListError`, `TestScServiceHealthIgnoresTheDisplayLanguage`. Fehlertext jetzt `service list failed: <API-Fehler>` (Golden `systemd_windows_sc_failed` nachgezogen). Die sc-Einträge der Allowlist bleiben (nicht Teil der Task, Nachlese).
+- T3 (R-1963): Die Frist gilt nur für `disk.Usage`. `disk.Partitions` fragt unter Windows je Netzlaufwerk `GetVolumeInformationW` und kann auf derselben hängenden Freigabe blockieren; das bleibt Restrisiko dieses Zugs und fährt mit dem Windows-Partitionsfund als R-2480 (eigene Zeile, betrifft auch das Verwerfen aller Platten bei einer Warnung). Der Test nutzt eine Fristen-Naht statt einer Uhr, damit kein gesunder Aufruf an eine Zeitgrenze gebunden ist.
