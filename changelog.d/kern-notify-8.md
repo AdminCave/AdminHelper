@@ -7,3 +7,5 @@
   nach Entwarnung und stillem Wiederoeffnen stand dort bisher die Entwarnung (R-1993).
 - **Hooks:** Ein Zeitplan-Hook mit Intervall wartet nach einem Neustart des Servers nicht mehr ein ganzes
   Intervall von vorn; er laeuft ein Intervall nach seinem letzten Lauf, und ist das vorbei, bald (R-1994).
+- **Benachrichtigungen:** Die Sichtpruefung liest die zugewiesenen Server-IDs direkt, statt jeden zugewiesenen
+  Server samt Verbindungen und Tunneln zu laden (R-1996).

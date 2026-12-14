@@ -46,8 +46,10 @@ Dedup-Key: bug:server:scheduler.py:audit-2026-12-09-not-05
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_reconcile.py tests/test_scheduler_cron.py
 Doku: → T8
 
-### T4 — R-1996: zugewiesene Server-IDs aus user_servers  [ ]
+### T4 — R-1996: zugewiesene Server-IDs aus user_servers  [x]
 Komponente: server · Dateien: apps/server/app/modules/notifications/incidents.py, apps/server/app/modules/notifications/escalation.py, apps/server/app/modules/notifications/service.py, apps/server/tests/test_notification_incidents.py, changelog.d/kern-notify-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @cd097cb74 2026-12-14T19:17:54+01:00
+Review: approve (.ah-out/review/kern-notify-8/T4.verdict.json)
 Änderung: `_assigned` und `resolve_recipients` lesen die Server-IDs direkt aus `user_servers` (für
 `resolve_recipients` einmal für alle betroffenen Nutzer) statt über `user.servers` samt selectin-Kaskade. Test:
 dieselben Empfänger und Sichten wie vorher, und kein `Server`-Objekt wird dafür geladen.

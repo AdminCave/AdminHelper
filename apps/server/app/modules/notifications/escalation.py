@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 
 from app.modules.notifications.channel_config import resolve
 from app.modules.notifications.incidents import (
-    _assigned,
     _incident_servers,
     _sight,
     finish_actions,
@@ -38,7 +37,7 @@ from app.modules.notifications.models import (
     NotificationSettings,
 )
 from app.modules.notifications.quiet import quiet_end
-from app.modules.notifications.service import _bundle_text
+from app.modules.notifications.service import _bundle_text, assigned_servers
 from app.modules.servers.models import Server
 from app.modules.users.models import User
 
@@ -91,6 +90,7 @@ def escalate_due(db: Session, now: datetime) -> int:
         for sid, name in db.query(Server.id, Server.name).filter(Server.id.in_(bundled))
         if name
     }
+    assigned = assigned_servers(db, {user.id: user for *_, user in due}.values())
     escalated: set[int] = set()
     sent = 0
     telegram = bool(resolve(db).telegram_token)
@@ -98,7 +98,7 @@ def escalate_due(db: Session, now: datetime) -> int:
         if (row.user_id, row.source_id) in muted:
             continue
         servers = _incident_servers(incident, members.get(incident.id, []))
-        sight = _sight(user, _assigned(user), servers)
+        sight = _sight(user, assigned[user.id], servers)
         if sight is None:
             continue
         channel = settings.escalation_channel
