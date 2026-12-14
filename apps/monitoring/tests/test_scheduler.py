@@ -359,3 +359,43 @@ def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):
     sched.load_all_checks()
 
     assert added == {"ran": last, "never": None}
+
+
+# --- system executor (R-2009) ---------------------------------------------------
+
+_SYSTEM_JOBS = (
+    sched.schedule_alert_log_cleanup,
+    sched.schedule_history_cleanup,
+    sched.schedule_tag_sync,
+    sched.schedule_agent_alert_bundle,
+    sched.schedule_bell_catch_up,
+)
+
+
+def test_every_system_job_runs_in_the_system_executor(paused_scheduler):
+    for schedule in _SYSTEM_JOBS:
+        schedule()
+    sched.add_check("t-ping", "5m", "ping")
+
+    executors = {job.id: job.executor for job in paused_scheduler.get_jobs()}
+    assert executors.pop("mon_t-ping") == "default"
+    assert len(executors) == len(_SYSTEM_JOBS)
+    assert set(executors.values()) == {"system"}
+
+
+def test_a_system_job_runs_while_every_check_worker_is_busy(monkeypatch):
+    import threading
+
+    live = BackgroundScheduler(timezone="UTC", executors=sched.executors())
+    monkeypatch.setattr(sched, "scheduler", live)
+    release, ran = threading.Event(), threading.Event()
+    monkeypatch.setattr(sched, "catch_up_bell", ran.set)
+    live.start()
+    try:
+        for n in range(sched.CHECK_WORKERS):
+            live.add_job(release.wait, id=f"mon_busy-{n}", args=[120])
+        sched.schedule_bell_catch_up(seconds=1)
+        assert ran.wait(30)
+    finally:
+        release.set()
+        live.shutdown(wait=False)

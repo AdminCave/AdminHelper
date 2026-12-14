@@ -571,6 +571,8 @@ def test_adopting_gone_leaves_the_all_clear_to_the_bell_catch_up(db, actions, mo
         "post_hub_event",
         lambda payload, label: posts.append(payload["new_status"]) or True,
     )
+    monkeypatch.setattr(alerter, "SERVER_HUB_URL", "http://hub:8080")
+    monkeypatch.setattr(alerter, "INTERNAL_API_KEY", "secret")
     monkeypatch.setattr(database_mod, "SessionLocal", sessionmaker(bind=db.get_bind()))
 
     _inventory(db)

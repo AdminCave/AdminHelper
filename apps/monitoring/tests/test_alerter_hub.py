@@ -901,6 +901,8 @@ def bell_api(client_db, monkeypatch):
         return True
 
     monkeypatch.setattr("app.alerter.post_hub_event", post)
+    monkeypatch.setattr("app.alerter.SERVER_HUB_URL", "http://hub:8080")
+    monkeypatch.setattr("app.alerter.INTERNAL_API_KEY", "secret")
     monkeypatch.setattr("app.routers.checks.remove_check", lambda *a, **k: None)
     monkeypatch.setattr("app.routers.checks.add_check", lambda *a, **k: None)
     monkeypatch.setattr("app.routers.checks.utcnow_naive", lambda: _NOW)
