@@ -15,6 +15,6 @@
 - **Datenbank:** Loeschen eines Nutzers oder Servers durchsucht die Incident-, Sitzungs- und
   Zuweisungstabellen nicht mehr vollstaendig; fuenf Fremdschluessel haben einen Index, zwei doppelte Indizes
   auf Primaerschluesseln sind weg (R-2122, R-2124).
-- **Benachrichtigungen und Hooks:** Der Text eines eingehenden Ereignisses ist auf 8 KiB begrenzt, Name,
-  Beschreibung und Skript eines Hooks auf 200 Zeichen, 2000 Zeichen und 256 KiB; laengere Eingaben lehnt der
-  Server mit 422 ab (R-2125).
+- **Benachrichtigungen und Hooks:** Der Text eines eingehenden Ereignisses ist auf 8 KiB begrenzt, ein laengerer
+  wird gekuerzt. Name, Beschreibung und Skript eines Hooks sind auf 200 Zeichen, 2000 Zeichen und 256 KiB
+  begrenzt; laengere Eingaben lehnt der Server mit 422 ab (R-2125).

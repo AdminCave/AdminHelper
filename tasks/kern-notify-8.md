@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-notify-8 — Benachrichtigungen, Hooks und Indizes (Server) — Task-Ledger
-Status: aktiv · Branch: feature/kern-notify-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-notify-8 · Review: pro Task
 Spec: docs/features/kern-notify-8.md (Roadmap R-1951, R-1993, R-1994, R-1996, R-2120, R-2121, R-2122, R-2123, R-2124, R-2125)
 Heavy: linux-full — Server-API (Hooks-Webhook, Schemas), Outbox und eine Alembic-Migration; kein Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -102,10 +102,12 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_openapi_snapsho
 Doku: docs/developer/hooks.html, docs/en/developer/hooks.html, docs/developer/server.html, docs/en/developer/server.html
 Task-Review: am Ende
 
-### T9 — R-2125: Ein zu langer Event-Text wird gekürzt statt abgelehnt  [ ]
-Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, changelog.d/kern-notify-8.md
+### T9 — R-2125: Ein zu langer Event-Text wird gekürzt statt abgelehnt  [x]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py, apps/server/tests/openapi.snapshot.json, changelog.d/kern-notify-8.md, apps/server/tests/test_notifications.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @e0e6615f5 2026-12-14T20:28:18+01:00
+Review: approve (.ah-out/review/kern-notify-8/T9.verdict.json)
 Änderung: `IncomingEvent.body` über 8 KiB kürzt der Server auf 8 KiB (Ende `…`) statt 422: das eigene Monitoring schickt den Text mit dem unbegrenzten Check-Namen, ein langer Name ließe sonst jede Glocke dieses Checks fallen (Abschlussprüfung). Test: Text eins über der Grenze kommt gekürzt an, auch über `/api/internal/events`.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py tests/test_notifications.py tests/test_openapi_snapshot.py
 Doku: changelog.d/kern-notify-8.md
 
 ## Entscheidungen

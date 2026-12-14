@@ -162,13 +162,13 @@ def test_an_unknown_threshold_still_delivers(db_session):
     assert [u.username for u, _ in got] == ["alice"]
 
 
-def test_the_body_of_an_event_is_bounded():
-    import pytest
-    from pydantic import ValidationError
-
+def test_the_body_of_an_event_is_cut_to_its_bound():
+    # Cut, not refused: the monitoring service sends the text with the check name,
+    # which has no bound, and a 422 would drop the event from the bell (T9).
     from app.modules.notifications.schemas import EVENT_BODY_MAX, IncomingEvent
 
     event = {"event_type": "x.y", "severity": "warning", "category": "monitoring", "title": "t"}
     assert IncomingEvent(**event, body="b" * EVENT_BODY_MAX).body == "b" * EVENT_BODY_MAX
-    with pytest.raises(ValidationError, match="body"):
-        IncomingEvent(**event, body="b" * (EVENT_BODY_MAX + 1))
+    cut = IncomingEvent(**event, body="b" * (EVENT_BODY_MAX + 1)).body
+    assert cut == "b" * (EVENT_BODY_MAX - 1) + "\u2026"
+    assert IncomingEvent(**event).body is None
