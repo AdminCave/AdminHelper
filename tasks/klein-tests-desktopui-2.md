@@ -10,8 +10,10 @@ Heavy: none — nur jsdom-Tests und ein Kommentar, kein Stack-, Gateway- oder In
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2355: Zeitstempel mit Offset an den Aufrufern  [ ]
+### T1 — R-2355: Zeitstempel mit Offset an den Aufrufern  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/lib/models/maintenance.test.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @e821241ef 2026-12-14T08:16:17+01:00
+Review: approve (.ah-out/review/klein-tests-desktopui-2/T1.verdict.json)
 Beweis: Testcode-Audit 2026-12-09 TUA-11 · Dedup-Key: ref:desktop-ui:monitoring.test.ts:testaudit-2026-12-09-tua-11
 Änderung: Falltabelle (ohne Zone, `Z`, `+00:00`, `+0200`, Bruchteile, leer, Unsinn) für `formatCheckTime` mit `TZ=Europe/Berlin`, dazu je ein Offset-Fall für die Aufrufer in `maintenance.ts` und `monitorExceptions.ts`. Gegenprobe: `withZone` hängt immer `Z` an → rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- monitoring.test.ts maintenance.test.ts monitorExceptions.test.ts

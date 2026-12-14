@@ -550,6 +550,8 @@ describe('times between the API and a datetime-local input', () => {
     const local = utcIsoToLocalInput('2026-11-30T12:34:00Z');
     expect(local).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d$/);
     expect(utcIsoToLocalInput('2026-11-30T12:34:00')).toBe(local);
+    expect(utcIsoToLocalInput('2026-11-30T14:34:00+02:00')).toBe(local);
+    expect(utcIsoToLocalInput('2026-11-30T12:34:00+00:00')).toBe(local);
     expect(localInputToUtcIso(local)).toBe('2026-11-30T12:34:00.000Z');
     expect(utcIsoToLocalInput(null)).toBe('');
     expect(utcIsoToLocalInput('kaputt')).toBe('');
