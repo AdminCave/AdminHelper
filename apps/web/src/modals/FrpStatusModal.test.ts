@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { render, cleanup, waitFor, screen, fireEvent } from '@testing-library/svelte';
 import type * as FrpApi from '$lib/api/frp';
 
 vi.mock('$lib/api/frp', async (importOriginal) => ({
@@ -50,5 +50,28 @@ describe('FrpStatusModal', () => {
       row.querySelectorAll('td')[1].textContent?.trim(),
     );
     expect(names).toEqual(['web01.example.org · SSH (FRP)', 'other.legacy']);
+  });
+
+  it('shows why the status did not load and loads again on retry (R-2087)', async () => {
+    vi.mocked(status)
+      .mockRejectedValueOnce(new Error('frps down'))
+      .mockResolvedValueOnce({ proxies: [proxy('other.legacy', null)], total: 1 });
+    const { container } = render(FrpStatusModal, { props: { open: true, onClose: vi.fn() } });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('frps down');
+    await fireEvent.click(screen.getByRole('button', { name: /erneut versuchen|try again/i }));
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('drops the last table when a refresh fails (R-2087)', async () => {
+    vi.mocked(status)
+      .mockResolvedValueOnce({ proxies: [proxy('other.legacy', null)], total: 1 })
+      .mockRejectedValueOnce(new Error('frps down'));
+    const { container } = render(FrpStatusModal, { props: { open: true, onClose: vi.fn() } });
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(1));
+    await fireEvent.click(screen.getByRole('button', { name: /aktualisieren|refresh/i }));
+    expect((await screen.findByRole('alert')).textContent).toContain('frps down');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(0);
   });
 });

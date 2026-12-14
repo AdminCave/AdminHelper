@@ -15,16 +15,18 @@ Test: reiner Passwortwechsel sendet keine Rechte; geänderte Rechte werden gesen
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/utils/userForm.test.ts src/modals/UserModal.test.ts src/lib/api/types.contract.test.ts
 Doku: keine (Verhalten wie dokumentiert)
 
-### T2 — R-2087: FRP-Status zeigt den Ladefehler  [ ]
-Komponente: web · Dateien: apps/web/src/modals/FrpStatusModal.svelte, apps/web/src/modals/FrpStatusModal.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+### T2 — R-2087: FRP-Status zeigt den Ladefehler  [x]
+Komponente: web · Dateien: apps/web/src/modals/FrpStatusModal.svelte, apps/web/src/modals/FrpStatusModal.test.ts, apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/lib/components/ui/LoadState.svelte
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @9cb84cc3b 2026-12-14T22:42:13+01:00
+Review: approve (.ah-out/review/kern-web-6/T2.verdict.json)
 Änderung: Ein Fehler von `api.status()` setzt einen Fehlerzustand; der Dialog zeigt die Meldung und „Erneut versuchen“ statt dauerhaft „Wird geladen…“.
 Beweis: Audit 2026-12-09 WEB-04, main@970875b74 FrpStatusModal.svelte:39-52,64 · Dedup-Key: bug:web:frpstatusmodal.svelte:audit-2026-12-09-web-04
 Test: abgelehntes `status()` zeigt Fehler und Wiederholen; Wiederholen lädt neu (erst rot).
-Verify: bash scripts/dev/verify.sh web --strict -- src/modals/FrpStatusModal.test.ts
+Verify: bash scripts/dev/verify.sh web --strict -- src/modals/FrpStatusModal.test.ts src/lib/i18n/i18n.test.ts
 Doku: keine (Fehlerzustand)
 
 ### T3 — R-2088: Laden, Fehler und leer unterscheiden (Users, ApiKeys, Hooks)  [ ]
-Komponente: web · Dateien: apps/web/src/lib/components/ui/LoadState.svelte, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Users.test.ts, apps/web/src/pages/ApiKeys.test.ts, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Komponente: web · Dateien: apps/web/src/lib/components/ui/LoadState.svelte, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Users.test.ts, apps/web/src/pages/ApiKeys.test.ts, apps/web/src/pages/Hooks.test.ts, apps/web/src/lib/i18n/dictionaries.ts
 Änderung: Neue Komponente `LoadState` (SPDX-Header) zeigt Laden oder Fehler mit „Erneut versuchen“; die drei Seiten führen einen Ladezustand und zeigen nach einem Fehler nicht „keine Daten“.
 Beweis: Audit 2026-12-09 WEB-05, main@970875b74 Users.svelte:33-39,78, ApiKeys.svelte:77, Hooks.svelte:153 · Dedup-Key: bug:web:users.svelte:audit-2026-12-09-web-05
 Test: je Seite: Ladefehler zeigt Fehler statt Leerzustand, Wiederholen lädt (erst rot).
@@ -41,7 +43,7 @@ Doku: keine (Fehlerzustand)
 Abhängt von: T3
 
 ### T5 — R-2089: Fehler-Toasts bleiben und werden angesagt  [ ]
-Komponente: web · Dateien: apps/web/src/lib/stores/notifications.ts, apps/web/src/lib/components/ui/Toast.svelte, apps/web/src/lib/stores/notifications.test.ts, apps/web/src/lib/components/ui/Toast.test.ts, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Komponente: web · Dateien: apps/web/src/lib/stores/notifications.ts, apps/web/src/lib/components/ui/Toast.svelte, apps/web/src/lib/stores/notifications.test.ts, apps/web/src/lib/components/ui/Toast.test.ts, apps/web/src/lib/i18n/dictionaries.ts
 Änderung: Fehler-Toasts bleiben, bis sie weggeklickt werden (neue Testdatei `Toast.test.ts` mit SPDX-Header); jeder Toast trägt seine Art als Text für Screenreader; Fehler stehen in einer `role="alert"`-Region.
 Beweis: Audit 2026-12-09 WEB-06, main@970875b74 notifications.ts:22,35-37, Toast.svelte:13-19 · Dedup-Key: bug:web:notifications.ts:audit-2026-12-09-web-06
 Test: Fehler-Toast nach Ablauf der Zeit noch da, Erfolg weg; Art als Text, Fehler in alert-Region (erst rot).
@@ -49,7 +51,7 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/notifications.
 Doku: → T9
 
 ### T6 — R-2090: Dialoge schließen nicht versehentlich  [ ]
-Komponente: web · Dateien: apps/web/src/lib/components/ui/Modal.svelte, apps/web/src/lib/components/ui/primitives.test.ts, apps/web/src/modals/ApiKeyModal.svelte, apps/web/src/modals/EnrollTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/lib/i18n/de.json, apps/web/src/lib/i18n/en.json
+Komponente: web · Dateien: apps/web/src/lib/components/ui/Modal.svelte, apps/web/src/lib/components/ui/primitives.test.ts, apps/web/src/modals/ApiKeyModal.svelte, apps/web/src/modals/EnrollTokenModal.svelte, apps/web/src/modals/WebhookTokenModal.svelte, apps/web/src/lib/i18n/dictionaries.ts
 Änderung: Der Hintergrund schließt nur, wenn Drücken und Loslassen auf ihm liegen; ein Prop `guarded` lässt Hintergrund-Klick und Escape erst nach Rückfrage schließen; die Dialoge mit Einmal-Geheimnis setzen ihn, solange das Geheimnis angezeigt wird.
 Beweis: Audit 2026-12-09 WEB-07, main@970875b74 Modal.svelte:100-102,155 · Dedup-Key: bug:web:modal.svelte:audit-2026-12-09-web-07
 Test: Drücken im Dialog, Loslassen draußen schließt nicht; geschützt: Escape fragt, Abbrechen lässt offen (erst rot).
@@ -80,3 +82,4 @@ Doku: docs/admin/benutzer.html, docs/en/admin/benutzer.html, changelog.d/kern-we
 Task-Review: am Ende
 
 ## Entscheidungen
+- T2: Die gemeinsame Komponente `LoadState` (Laden oder Fehler mit „Erneut versuchen“) entsteht schon in T2, der FRP-Status-Dialog nutzt sie als erster; T3 und T4 binden sie nur ein. Ein gescheitertes Aktualisieren verwirft die alte Tabelle, statt sie als aktuell stehen zu lassen.

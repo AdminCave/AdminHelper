@@ -52,6 +52,7 @@ export const translations: Translations = {
     'action.copy': 'Kopieren',
     'action.create': 'Erstellen',
     'action.refresh': 'Aktualisieren',
+    'action.retry': 'Erneut versuchen',
     'action.run': 'Ausführen',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -406,6 +407,7 @@ export const translations: Translations = {
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Wird geladen...',
+    'state.loadFailed': 'Laden fehlgeschlagen: {error}',
   },
 
   en: {
@@ -450,6 +452,7 @@ export const translations: Translations = {
     'action.copy': 'Copy',
     'action.create': 'Create',
     'action.refresh': 'Refresh',
+    'action.retry': 'Try again',
     'action.run': 'Run',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -800,5 +803,6 @@ export const translations: Translations = {
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Loading...',
+    'state.loadFailed': 'Loading failed: {error}',
   },
 };
