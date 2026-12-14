@@ -76,7 +76,7 @@ func collectCPUSince(prev *cpuSample, now time.Time) (float64, *cpuSample) {
 	return collectCPU(), cur
 }
 
-// cpuBusyTimes sums t as gopsutil's getAllBusy does for cpu.Percent (v4.26.5 cpu/cpu.go:106-116, not
+// cpuBusyTimes sums t as gopsutil's getAllBusy does for cpu.Percent (v4.26.10 cpu/cpu.go:106-116, not
 // exported): the total leaves out the guest times on Linux, busy is the total without idle and iowait.
 // Total() is not used, gopsutil marks it as internal.
 func cpuBusyTimes(t cpu.TimesStat) (total, busy float64) {

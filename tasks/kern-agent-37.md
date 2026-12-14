@@ -67,8 +67,10 @@ Beweis: R-2031 collector.go:209-230.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: → T13
 
-### T8 — smartctl höchstens vierfach parallel, überholte Kommentare (R-2156, R-2159)  [ ]
+### T8 — smartctl höchstens vierfach parallel, überholte Kommentare (R-2156, R-2159)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/smart.go, apps/agent/internal/monitor/smart_test.go, apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/hostfacts.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @d1271dde1 2026-12-14T10:22:54+01:00
+Review: approve (.ah-out/review/kern-agent-37/T8.verdict.json)
 Änderung: Semaphor mit vier Plätzen um `querySmartDevice`; Kommentare collector.go:79, hostfacts.go:35, smart.go:101-103 auf den heutigen Stand.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/
 Doku: keine (internes Verhalten)
