@@ -61,8 +61,10 @@ Beweis: Audit 2026-12-09 DSB-05, DSB-09; main@970875b74 storage.rs:283-285,373-3
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T10
 
-### T4 — Datei-Kommandos über `blocking()`, `may_open_terminal` nur für `main` (R-2170, R-2173)  [ ]
+### T4 — Datei-Kommandos über `blocking()`, `may_open_terminal` nur für `main` (R-2170, R-2173)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/storage.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped @298e035ab 2026-12-14T15:40:16+01:00
+Review: approve (.ah-out/review/kern-desktop-11/T4.verdict.json)
 Änderung:
 - `load_connections`, `save_connections`, `generate_diagnostics`, `workspace_context` und `open_launcher` werden
   `async` und laufen über `blocking()`.
