@@ -1,5 +1,5 @@
 # Agent-Monitoring: Sammler robuster, Lastabwurf begrenzt — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-37 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-37 · Review: pro Task
 Spec: docs/features/kern-agent-37.md (Roadmap R-1961, R-2029, R-1962, R-1963, R-1964, R-2028, R-2030, R-2031, R-2156, R-2159, R-2157, R-2158, R-2160, R-2153)
 Heavy: linux-full — apps/agent (Monitoring-Sammler, Discovery, systemd-Units); Windows über den PR-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -135,8 +135,10 @@ Beweis: PR #803 Lauf 49260167136 (agent-windows, disks_other_test.go:78); lokal 
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestCollectDisks -count=300 -cpu 1,2 ./internal/monitor/
 Doku: keine (nur Test)
 
-### T16 — Windows-Netzsumme ohne abwesende Hardware-Adapter (R-2031)  [ ]
+### T16 — Windows-Netzsumme ohne abwesende Hardware-Adapter (R-2031)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_windows_test.go, docs/developer/agent.html, docs/en/developer/agent.html
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped @957737b73 2026-12-14T17:03:08+01:00
+Review: approve (.ah-out/review/kern-agent-37/T16.verdict.json)
 Änderung: Aus der PR-CI (Windows rot): `GetIfTable2Ex` liefert auch Phantom-Zeilen entfernter oder abgeschalteter NICs (`HardwareInterface`, `OperStatus` NotPresent), die Get-NetAdapter nicht führt; `hardwareNetTotals` zählte 4 statt 2. Zeilen mit `IfOperStatusNotPresent` fallen weg, der Test vergleicht mit den anwesenden Hardware-Adaptern.
 Beweis: PR #803 Lauf 49260167136 (agent-windows, netphys_windows_test.go:33); Probe-Lauf 49326050501 (zwei Zeilen „Microsoft Hyper-V Network Adapter“ mit flags=0x1, oper=6, 0 Byte).
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/monitor/

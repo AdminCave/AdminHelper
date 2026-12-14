@@ -15,9 +15,10 @@ import (
 
 func TestHardwareNetTotalsWindows(t *testing.T) {
 	// Get-NetAdapter reads the same flag (MSFT_NetAdapter.HardwareInterface) and lists no filter
-	// module rows: both count the same hardware adapters, hidden ones included.
+	// module rows: both count the same present hardware adapters, hidden ones included. The GitHub
+	// runner carries two NotPresent NIC rows that Get-NetAdapter leaves out.
 	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		`@(Get-NetAdapter -IncludeHidden | Where-Object HardwareInterface).Count`).Output()
+		`@(Get-NetAdapter -IncludeHidden | Where-Object { $_.HardwareInterface -and $_.Status -ne 'Not Present' }).Count`).Output()
 	if err != nil {
 		t.Fatalf("Get-NetAdapter: %v", err)
 	}
