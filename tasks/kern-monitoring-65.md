@@ -45,12 +45,14 @@ Test: Checker wirft mit geheimem Text; Meldung trägt den Typ, nicht den Text, d
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py tests/test_checker_messages.py tests/test_check_engine_context.py
 Doku: → T8
 
-### T5 — R-2142: `_adopt` schickt die Entwarnung eines gelöschten Checks  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/module_sync.py, apps/monitoring/tests/test_module_sync.py
+### T5 — R-2142: `_adopt` schickt die Entwarnung eines gelöschten Checks  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/module_sync.py, apps/monitoring/tests/test_module_sync.py, tasks/kern-monitoring-65.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped @abc79b0c3 2026-12-14T22:18:44+01:00
+Review: approve (.ah-out/review/kern-monitoring-65/T5.verdict.json)
 Änderung: `_adopt` sammelt `deleted_all_clear` vor `db.delete(row)`, der Aufrufer schickt `send_all_clears` nach seinem Commit, wie Template-Sync und `delete_check`.
 Beweis: Audit 2026-12-09 MOE-17, main@970875b74 module_sync.py:641-645 · Dedup-Key: ref:monitoring:module_sync.py:audit-2026-12-09-moe-17
 Test: Adopt mit Tag-Wechsel und `hub_status="critical"` ergibt eine Entwarnung, nach dem Commit (erst rot).
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_module_sync.py tests/test_bell_removed_checks.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_module_sync.py tests/test_bell_removed_checks.py tests/test_check_rules_api.py
 Doku: keine (Verhalten wie beim Löschen über Sync und API)
 
 ### T6 — R-2143: Stopp wartet kurz auf wartende Alarme  [ ]
