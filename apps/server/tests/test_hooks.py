@@ -869,3 +869,73 @@ class TestHookDescription:
         r = test_client.put(f"/api/hooks/{hid}", json={"description": "neu"}, headers=h)
         assert r.status_code == 200, r.text
         assert r.json()["description"] == "neu"
+
+
+class TestWebhookTriggerRun:
+    # R-2121: a crashed worker's stderr (traceback, server paths) went to the webhook caller.
+    _CRASH = (
+        "import os, sys\n"
+        "sys.stderr.write('Traceback: /srv/hooks/secret-path.py line 7')\n"
+        "sys.stderr.flush()\n"
+        "os._exit(3)\n"
+    )
+
+    def test_the_caller_of_a_crashed_webhook_gets_no_stderr(
+        self, test_client, db_session, admin_user, caplog
+    ):
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post(
+            "/api/hooks", json={**WEBHOOK, "name": "wh-crash", "script": self._CRASH}, headers=h
+        )
+        assert r.status_code == 201, r.text
+
+        with caplog.at_level(logging.WARNING, logger="app.modules.hooks.script_runner"):
+            trig = test_client.post(
+                "/api/hooks/trigger", json={}, headers={"X-Hook-Token": r.json()["token"]}
+            )
+
+        assert trig.status_code == 200, trig.text
+        assert trig.json() == {
+            "success": False,
+            "result": {},
+            "logs": [],
+            "error": "Script mit Fehler beendet",
+        }
+        assert "secret-path" in caplog.text
+
+    def test_the_admin_run_still_shows_the_stderr(self, test_client, db_session, admin_user):
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post(
+            "/api/hooks", json={**WEBHOOK, "name": "wh-crash", "script": self._CRASH}, headers=h
+        )
+        assert r.status_code == 201, r.text
+
+        run = test_client.post(f"/api/hooks/{r.json()['id']}/run", headers=h)
+
+        assert run.status_code == 200, run.text
+        assert "secret-path" in run.json()["error"]
+
+    def test_the_script_runs_without_an_open_transaction(
+        self, test_client, db_session, admin_user, monkeypatch
+    ):
+        # R-2120: the trigger held its session's transaction, and so a pool connection,
+        # for the whole run of the script.
+        from app.modules.hooks import router
+
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post("/api/hooks", json={**WEBHOOK, "name": "wh-tx"}, headers=h)
+        assert r.status_code == 201, r.text
+        seen = []
+
+        def run(**kw):
+            seen.append(db_session.in_transaction())
+            return {"success": True, "result": {}, "logs": []}
+
+        monkeypatch.setattr(router, "run_hook_script", run)
+
+        trig = test_client.post(
+            "/api/hooks/trigger", json={}, headers={"X-Hook-Token": r.json()["token"]}
+        )
+
+        assert trig.status_code == 200, trig.text
+        assert seen == [False]

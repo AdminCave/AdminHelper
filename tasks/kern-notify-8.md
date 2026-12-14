@@ -57,8 +57,10 @@ Dedup-Key: ref:server:incidents.py:audit-2026-12-09-not-07
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_incidents.py tests/test_notifications.py tests/test_notification_escalation.py
 Doku: keine (interne Abfrage, kein Verhalten neu)
 
-### T5 — R-2120, R-2121: Webhook-Trigger mit kurzer Session und ohne stderr an den Aufrufer  [ ]
+### T5 — R-2120, R-2121: Webhook-Trigger mit kurzer Session und ohne stderr an den Aufrufer  [x]
 Komponente: server · Dateien: apps/server/app/modules/hooks/router.py, apps/server/app/modules/hooks/script_runner.py, apps/server/tests/test_hooks.py, changelog.d/kern-notify-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped @204a2ee39 2026-12-14T19:32:18+01:00
+Review: approve (.ah-out/review/kern-notify-8/T5.verdict.json)
 Änderung: `_do_trigger` liest Hook und Status in einer eigenen kurzen Session und schließt sie vor dem Lauf.
 Endet der Worker mit Exit ≠ 0, bekommt der Webhook-Aufrufer einen festen Text, der stderr geht gekürzt ins
 Server-Log; der Admin-Lauf (`run_hook_manually`) zeigt ihn weiter. Tests für beides.
@@ -96,3 +98,5 @@ Task-Review: am Ende
 
 ## Entscheidungen
 - R-1951: Stall-Schutz für das Relay statt Gesamtfrist im gemeinsamen `ah_common.smtp` (Spec, Trade-offs).
+- R-2120: Der Trigger beendet die Transaktion der get_db-Session mit `rollback` vor dem Lauf, statt für den Lookup eine eigene Session zu öffnen: Tests überschreiben get_db, eine eigene Session sähe deren Daten nicht.
+- R-2121: Eigener Parameter `public` in `run_hook_script`, weil der Admin-Lauf (`run_hook_manually`) ebenfalls `hook_type="webhook"` übergibt und den stderr weiter zeigen soll.

@@ -9,3 +9,6 @@
   Intervall von vorn; er laeuft ein Intervall nach seinem letzten Lauf, und ist das vorbei, bald (R-1994).
 - **Benachrichtigungen:** Die Sichtpruefung liest die zugewiesenen Server-IDs direkt, statt jeden zugewiesenen
   Server samt Verbindungen und Tunneln zu laden (R-1996).
+- **Hooks:** Stuerzt der Worker eines Webhooks ab, bekommt der Aufrufer nur noch "Script mit Fehler beendet";
+  die Fehlerausgabe steht gekuerzt im Server-Log, der Admin-Lauf zeigt sie weiter (R-2121).
+- **Hooks:** Ein Webhook haelt waehrend des Skriptlaufs keine Datenbankverbindung mehr (R-2120).
