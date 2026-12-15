@@ -1,5 +1,5 @@
 # Monitoring: Check-Update, Objektliste, Ausnahmen, Waisen, Listen, Entwarnung, Wettläufe — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-66 · Review: pro Task
+Status: erledigt · Branch: feature/kern-monitoring-66 · Review: pro Task
 Spec: docs/features/kern-monitoring-66.md (Roadmap R-1955, R-1956, R-2004, R-2005, R-2135, R-2136, R-2137)
 Heavy: none — Logik und Routen des Monitoring-Dienstes; kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
