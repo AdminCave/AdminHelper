@@ -15,3 +15,4 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Test-Spec)
 
 ## Entscheidungen
+- Beweis vor dem Merge (Heavy, REG): `iter.sh --step desktop_e2e_monitoring` auf einer Box der Lane über ed2fd6d8f, 2026-12-15: `desktop_e2e_monitoring: 18 passed, 0 failed`, `run.sh[all]: 1 passed, 0 failed, 0 skipped, 0 test-skips, 0 reruns`.
