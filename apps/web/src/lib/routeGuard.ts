@@ -23,7 +23,10 @@ export function resolveRoute(
   isAdmin: boolean,
 ): RouteDef {
   const base = '/' + current.split('/').filter(Boolean)[0];
-  const def = table[current] ?? table[base] ?? table['*'];
+  // Own keys only: a plain object lookup would hand back Object.prototype members for
+  // #constructor or #__proto__ and render an empty page instead of the catch-all.
+  const own = (key: string) => (Object.hasOwn(table, key) ? table[key] : undefined);
+  const def = own(current) ?? own(base) ?? table['*'];
   if (def.adminOnly && !isAdmin) return table['*'];
   return def;
 }

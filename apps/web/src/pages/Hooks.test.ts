@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The hooks page shows each hook's type, its triggers and an "active" switch. The switch posts
-// the toggle and follows the server's answer; after a failed toggle it shows the old state
+// The hooks page shows each hook's type, its triggers and an "active" switch. The switch sends
+// the chosen state and follows the server's answer; after a failed toggle it shows the old state
 // again. An empty list shows the empty state, and "+ Hook" opens the dialog.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -28,11 +28,15 @@ function json(body: unknown, status = 200): Response {
 
 let list: Hook[];
 let toggleOk: boolean;
-// What the server answers for `enabled`; null flips the listed value.
+// What the server answers for `enabled`; null echoes the sent value.
 let toggleAnswer: boolean | null;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 let listFails = 0;
+// Hook ids whose GET answers only when the test calls the stored function.
+let heldGets: Map<string, () => void>;
+// Held ids whose answer the client has parsed.
+let parsedGets: Set<string>;
 
 function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input).split('?')[0];
@@ -51,11 +55,23 @@ function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Respon
   const rotate = path.match(/^\/api\/hooks\/([^/]+)\/rotate$/);
   if (rotate && init?.method === 'POST')
     return Promise.resolve(json({ token: 'tok-rotated', trigger_port: 9444 }));
-  const toggle = path.match(/^\/api\/hooks\/([^/]+)\/toggle$/);
-  if (toggle && init?.method === 'POST') {
+  const one = path.match(/^\/api\/hooks\/([^/]+)$/);
+  if (one && (init?.method ?? 'GET') === 'GET') {
+    const detail = json({ ...list.find((x) => x.id === one[1])!, script: '' });
+    if (!heldGets.has(one[1])) return Promise.resolve(detail);
+    const parse = detail.json.bind(detail);
+    detail.json = async () => {
+      const body: unknown = await parse();
+      parsedGets.add(one[1]);
+      return body;
+    };
+    return new Promise((resolve) => heldGets.set(one[1], () => resolve(detail)));
+  }
+  if (one && init?.method === 'PUT') {
     if (!toggleOk) return Promise.resolve(json({ detail: 'nope' }, 400));
-    const h = list.find((x) => x.id === toggle[1])!;
-    return Promise.resolve(json({ ...h, enabled: toggleAnswer ?? !h.enabled }));
+    const h = list.find((x) => x.id === one[1])!;
+    const sent = JSON.parse(String(init.body)) as { enabled: boolean };
+    return Promise.resolve(json({ ...h, script: '', enabled: toggleAnswer ?? sent.enabled }));
   }
   return Promise.resolve(json([]));
 }
@@ -76,8 +92,18 @@ const callsTo = (suffix: string, method: string) =>
     ([input, init]) => String(input).endsWith(suffix) && init?.method === method,
   ).length;
 
-const toggleCalls = () =>
-  fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/toggle')).length;
+const toggleBodies = () =>
+  fetchMock.mock.calls
+    .filter(([input, init]) => /\/api\/hooks\/[^/]+$/.test(String(input)) && init?.method === 'PUT')
+    .map(([, init]) => JSON.parse(String(init.body)) as { enabled: boolean });
+const toggleCalls = () => toggleBodies().length;
+
+// Waits until the client has parsed the released answer, then lets the page take it: a negative
+// check before that point would pass with the answer still out.
+async function settle(id: string) {
+  await vi.waitFor(() => expect(parsedGets.has(id)).toBe(true), { timeout: 30_000 });
+  for (let i = 0; i < 5; i++) await tick();
+}
 
 describe('Hooks page', () => {
   beforeEach(() => {
@@ -91,6 +117,8 @@ describe('Hooks page', () => {
     fetchMock = vi.fn(fetchStub);
     vi.stubGlobal('fetch', fetchMock);
     listFails = 0;
+    heldGets = new Map();
+    parsedGets = new Set();
   });
 
   afterEach(() => {
@@ -148,6 +176,19 @@ describe('Hooks page', () => {
     expect(document.activeElement).toBe(sw);
   });
 
+  it('sends the state the switch shows after the click, even on a stale list', async () => {
+    // The list says off, the server already says on (another tab switched it): a flip on the
+    // server would turn the hook off although the user switched it on.
+    list = [hook('a', 'schedule', false)];
+    const { container, findByText } = render(Hooks);
+    await findByText('hook-a');
+
+    await fireEvent.click(within(row(container, 'hook-a')).getByRole('switch'));
+    await vi.waitFor(() => expect(toggleCalls()).toBe(1), { timeout: 30_000 });
+    expect(toggleBodies()).toEqual([{ enabled: true }]);
+    expect(callsTo('/toggle', 'POST')).toBe(0);
+  });
+
   it('takes the answer of the server, not the clicked state, into the store', async () => {
     list = [hook('a', 'schedule', false)];
     toggleAnswer = false; // the server still says "off", e.g. another tab flipped it back
@@ -183,6 +224,9 @@ describe('Hooks page', () => {
     confirmMock.mockImplementationOnce(() => Promise.resolve(false));
     await fireEvent.click(view.getByRole('button', { name: 'Löschen' }));
     await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+    expect((confirmMock.mock.calls[0] as unknown[])[0]).toBe(
+      'Hook \u201Ehook-a\u201C wirklich löschen?',
+    );
     await tick();
     expect(callsTo('/api/hooks/a', 'DELETE')).toBe(0);
     expect(view.getByText('hook-a')).toBeTruthy();
@@ -214,6 +258,45 @@ describe('Hooks page', () => {
     await fireEvent.click(getByRole('button', { name: 'Erneut versuchen' }));
     await findByText('hook-a');
     expect(queryByText(/laden fehlgeschlagen/i)).toBeNull();
+  });
+
+  it('keeps the newer dialog when an earlier edit answers late', async () => {
+    list = [hook('a', 'webhook', true), hook('b', 'webhook', true)];
+    heldGets.set('a', () => {});
+    const view = render(Hooks);
+    await view.findByText('hook-b');
+    const edit = (name: string) =>
+      fireEvent.click(
+        within(row(view.container, name)).getByRole('button', { name: 'Bearbeiten' }),
+      );
+
+    // Edit a is still loading when edit b is clicked and answers first.
+    await edit('hook-a');
+    await edit('hook-b');
+    const dialog = await view.findByRole('dialog');
+    const name = () =>
+      (within(dialog).getByRole('textbox', { name: /Name/ }) as HTMLInputElement).value;
+    expect(name()).toBe('hook-b');
+    heldGets.get('a')!();
+    await settle('a');
+    expect(name()).toBe('hook-b');
+  });
+
+  it('keeps the create dialog when an edit answers after it opened', async () => {
+    list = [hook('a', 'webhook', true)];
+    heldGets.set('a', () => {});
+    const view = render(Hooks);
+    await view.findByText('hook-a');
+
+    await fireEvent.click(
+      within(row(view.container, 'hook-a')).getByRole('button', { name: 'Bearbeiten' }),
+    );
+    await fireEvent.click(view.getByRole('button', { name: '+ Hook' }));
+    const dialog = await view.findByRole('dialog');
+    expect(dialog.textContent).toContain('Neuer Hook');
+    heldGets.get('a')!();
+    await settle('a');
+    expect(view.getByRole('dialog').textContent).toContain('Neuer Hook');
   });
 
   it('shows the empty state and opens the create dialog', async () => {

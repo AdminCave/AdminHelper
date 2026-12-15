@@ -10,7 +10,15 @@ import { test, expect, type Page } from '@playwright/test';
 // checked here against the API itself.
 const ADMIN_PW = process.env.ITEST_ADMIN_PW ?? '';
 
-const ADMIN_PAGES = ['#/users', '#/apikeys', '#/hooks', '#/frp', '#/audit'];
+const ADMIN_PAGES = [
+  '#/users',
+  '#/apikeys',
+  '#/hooks',
+  '#/frp',
+  '#/notifications',
+  '#/certificates',
+  '#/audit',
+];
 
 // Uncaught exceptions only: a real API answers 401 before the login and 404 for
 // what is not configured yet, and the browser logs each as a console error.
@@ -82,7 +90,7 @@ test('Benutzer anlegen -> erscheint in der Liste -> loeschen -> verschwindet', a
     .getByRole('button', { name: 'Löschen' })
     .click();
   const confirm = page.getByRole('dialog');
-  await expect(confirm).toContainText('Benutzer wirklich löschen?');
+  await expect(confirm).toContainText(`Benutzer \u201E${name}\u201C wirklich löschen?`);
   await confirm.getByRole('button', { name: 'Löschen' }).click();
 
   await expect(page.locator('tbody tr', { hasText: name })).toHaveCount(0);

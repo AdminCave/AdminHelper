@@ -54,10 +54,9 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 2 : 0,
-  // A test that passes only on a retry fails the run: the retries keep the CI
-  // log of the first failure, they do not turn a wobble into green.
+  // A test green only on a retry is a flaky test: the run fails instead of hiding it.
   failOnFlakyTests: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: [['html', { open: 'never' }], ['list'], ...junit],
   use: {

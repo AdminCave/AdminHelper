@@ -6,6 +6,9 @@
 // list and opens the create dialog from the header.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const confirmMock = vi.hoisted(() => vi.fn((_msg: string) => Promise.resolve(false)));
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confirmMock }));
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 
 import ApiKeys from './ApiKeys.svelte';
@@ -63,6 +66,18 @@ describe('ApiKeys page', () => {
     for (const r of rows) {
       expect(within(r).getByRole('button', { name: 'Löschen' })).toBeTruthy();
     }
+  });
+
+  it('names the key in the delete question', async () => {
+    list = [{ id: 2, name: 'grafana', permission: 'read', created_at: '2026-10-02T00:00:00Z' }];
+    confirmMock.mockClear();
+    const { container, findByText } = render(ApiKeys);
+    await findByText('grafana');
+
+    const r = container.querySelector<HTMLElement>('tbody tr')!;
+    await fireEvent.click(within(r).getByRole('button', { name: 'Löschen' }));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+    expect(confirmMock.mock.calls[0][0]).toBe('API-Key \u201Egrafana\u201C wirklich löschen?');
   });
 
   it('shows a failed load with a retry instead of the empty state (R-2088)', async () => {
