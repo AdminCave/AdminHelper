@@ -1,5 +1,5 @@
 # kern-desktopui-2 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-2 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-2 · Review: pro Task
 Spec: docs/features/kern-desktopui-2.md (Roadmap R-2066, R-2067, R-2068, R-2069, R-2071, R-2072, R-2073)
 Heavy: linux-full — Dialoge, Tabelle und Knöpfe liegen auf den Desktop-Journeys (E2E-Specs wählen `.btn.danger` und Modal-Knöpfe)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -61,6 +61,12 @@ Review: approve (.ah-out/review/kern-desktopui-2/T7.verdict.json)
 Änderung: R-2072: die globalen Regeln, die gescopte Klassen treffen (Versalien der Namensvorschau, `.hidden` auf `canvas`), auf ihre eigentlichen Container beschränken; `.chip`, `.list`, `.card`, `.status` nur löschen, wo `grep` über `apps/desktop/ui/` keinen Benutzer findet, sonst eng fassen. Test in `globalcss.test.ts`: die gelöschten Selektoren fehlen, die engeren treffen die gescopten Klassen nicht. Changelog-Fragment für den Zug (umlautfrei).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/globalcss.test.ts src/styles/tokens.test.ts
 Doku: changelog.d/kern-desktopui-2.md
+
+### T8 — Formulare auf `ui/Modal` fragen vor dem Verwerfen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/ui/primitives.test.ts, apps/desktop/ui/src/components/WorkspaceEditor.svelte, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/ui/modal-discard.test.ts
+Änderung: R-2066 (Rest aus der Abschlussprüfung): `Modal` bekommt `canDismiss`; Hintergrund und Escape schließen erst nach seiner Zustimmung, × bleibt ein schlichtes Schließen. Die Formulare auf `Modal` geben ihren Schnappschuss-Vergleich mit `discardGuard` hinein. Zehn Dateien, weil es dieselbe Ergänzung je Formular ist.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/primitives.test.ts src/components/ui/modal-discard.test.ts
+Doku: keine (Verhalten wie T2, Changelog-Eintrag aus T7 deckt es)
 
 ## Entscheidungen
 - 2026-12-15: R-2066 fragt bei Änderungen nach (vorhandener `confirmDialog`) statt Hintergrund-Klicks bei Formularen ganz zu ignorieren — der Titel benennt die fehlende Prüfung auf Änderungen als Fehler.
