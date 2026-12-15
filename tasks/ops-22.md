@@ -1,0 +1,72 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# ops-22 — Backup und Restore: Prüfen vor dem Löschen, Staging, Versionen — Task-Ledger
+Status: geplant · Branch: feature/ops-22 · Review: pro Task
+Spec: docs/features/ops-22.md (Roadmap R-2097, R-2100, R-2101, R-2220)
+Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_restore im Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — backup.sh: Staging im Ziel, lesbare Teilarchive, Versionen im Manifest  [ ]
+Komponente: scripts · Dateien: scripts/backup.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+Änderung:
+- R-2100: `STAGE` entsteht als verborgenes Verzeichnis im Ausgabeverzeichnis (nach `mkdir -p`), nicht in `$TMPDIR`.
+- R-2097: `dump_dir` prüft jedes Teilarchiv nach dem Schreiben mit `gzip -t` und `tar tzf` und bricht sonst ab.
+- R-2101: Das Manifest nennt `app_version` (Tag von `SERVER_IMAGE` wie `update.sh`), die Alembic-Revisionen beider
+  DBs und `pg_version`.
+- Tests über den Docker-Stub: Staging nicht in `TMPDIR`, ein kaputtes Teilarchiv bricht ab, die Manifest-Felder
+  stehen im Archiv.
+Beweis: Projekt-Audit 2026-12-09 OPS-05/08/09 · main@970875b74 scripts/backup.sh:50, :66-77, :328-338
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
+Doku: → T4
+
+### T2 — restore.sh: Staging neben der Installation, alles prüfen vor der ersten Änderung, env.new außerhalb  [ ]
+Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+Änderung:
+- R-2100: `STAGE`/`HOLD` im Installationsverzeichnis (übersteuerbar mit `AH_STAGE_DIR`) mit absolutem Pfad
+  (Docker-Mounts).
+- R-2097: Vor der Rückfrage prüft das Skript jedes innere Teilarchiv mit `gzip -t`/`tar tzf`, die Dumps mit
+  `pg_restore -l` im Hilfs-Image. Die Pfad- und Link-Prüfung von `server-data.tar.gz` läuft auch vorher. Ein Fehler
+  bricht mit „nothing was changed“ ab.
+- R-2220: `env.new` entsteht in `HOLD`, nicht im entpackten Archiv.
+- Tests: kaputtes inneres Archiv und kaputter Dump brechen vor jedem ändernden Docker-Aufruf ab; ein Archivmitglied
+  `env.new` ohne `env.sanitized` wird keine `.env`; Staging nicht in `TMPDIR`.
+Beweis: Projekt-Audit 2026-12-09 OPS-05/08/16 · main@970875b74 scripts/restore.sh:44-45, :513-514, :317-318
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
+Doku: → T4
+
+### T3 — restore.sh: Versionsprüfung vor der Rückfrage, Start mit --wait  [ ]
+Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+Änderung:
+- R-2101: `app_version` aus dem Manifest wird mit der Installation verglichen (Tag von `SERVER_IMAGE` der
+  maßgeblichen env-Datei).
+  - Ist das Backup neuer, bricht das Skript vor jeder Änderung ab, mit dem Hinweis auf `update.sh --ref v<version>`.
+  - Fehlt eine Seite, gibt es eine Warnung und es geht weiter.
+- Der Schlussstart läuft mit `up -d --wait --wait-timeout "${AH_WAIT_TIMEOUT:-600}"`. Ein Fehlschlag meldet „Daten
+  eingespielt, Stack nicht gesund“ mit Exit 1.
+- Tests: neueres Backup bricht ab; älteres und Manifest ohne Felder laufen (Warnung); `--wait` wird aufgerufen, sein
+  Fehlschlag ergibt Exit 1.
+Beweis: Projekt-Audit 2026-12-09 OPS-09 · main@970875b74 scripts/restore.sh:669
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
+Doku: → T4
+Abhängt von: T1
+
+### T4 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-22.md, tasks/ops-22.md
+Änderung:
+- Betrieb (DE+EN), Backup und Restore:
+  - Staging-Ort und `AH_STAGE_DIR`
+  - Prüfung vor jeder Änderung
+  - Versionsfelder und Abbruch bei neuerem Backup
+  - Warten auf gesunden Stack
+- Changelog-Fragment (umlautfrei).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die genannten Dateien
+Task-Review: am Ende
+Abhängt von: T1, T2, T3
+
+## Entscheidungen
+- Die Doku-Seiten teilt der Zug mit feature/kern-frp-16 (#801), aber in anderen Abschnitten (dort Zeile 367/404,
+  hier Backup/Restore um Zeile 91–110). Ein Konflikt wird beim Merge gelöst, darum kein Verschieben.
