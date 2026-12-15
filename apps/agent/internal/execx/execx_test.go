@@ -222,3 +222,26 @@ func TestRunCappedTimeoutIsDeadlineExceeded(t *testing.T) {
 		t.Errorf("err = %v, want context.DeadlineExceeded", err)
 	}
 }
+
+func TestRunStopsAnOutputPastItsLimit(t *testing.T) {
+	// A tool that writes without end grows no buffer of the agent's past OutputLimit.
+	out, err, elapsed := runHelper(t, context.Background(), "flood", time.Minute)
+	if !errors.Is(err, ErrOutputLimit) || out != nil {
+		t.Errorf("Run = %d bytes, %v, want ErrOutputLimit and no output", len(out), err)
+	}
+	if elapsed > 20*time.Second {
+		t.Errorf("Run returned after %s, the flood was not stopped", elapsed)
+	}
+}
+
+func TestRunKeepsTheStderrOfAFailingTool(t *testing.T) {
+	// systemd.Run reads why systemctl failed from the ExitError: the cap on stdout must not lose it.
+	_, err, _ := runHelper(t, context.Background(), "fail-loud", time.Minute)
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
+		t.Fatalf("err = %v, want the ExitError with code 3", err)
+	}
+	if !strings.Contains(string(exitErr.Stderr), "a secret of the site") {
+		t.Errorf("ExitError.Stderr = %q, want the stderr of the tool", exitErr.Stderr)
+	}
+}

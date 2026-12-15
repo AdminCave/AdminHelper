@@ -25,6 +25,13 @@ import (
 // kept the pipe open, and Output read it past the timeout until the grandchild ended.
 const WaitDelay = 2 * time.Second
 
+// OutputLimit bounds the stdout Run, RunEnv and RunAs keep: a tool that writes more is killed and the
+// call returns ErrOutputLimit, so a runaway tool never grows the agent's memory without end.
+const OutputLimit = 16 << 20
+
+// stderrLimit bounds the stderr Run, RunEnv and RunAs keep in an ExitError: why a tool failed, not a dump.
+const stderrLimit = 64 << 10
+
 // Run runs a command under timeout and ctx, whichever ends first. A call either ended returns the
 // context's error (context.DeadlineExceeded at the timeout or the deadline of ctx, context.Canceled
 // when ctx was canceled): exec itself reports it as the ExitError "signal: killed", which would pass a
@@ -37,7 +44,8 @@ func Run(ctx context.Context, timeout time.Duration, name string, args ...string
 }
 
 // RunEnv is Run with env added to the agent's environment; a later entry of the same key wins
-// (os/exec), so the agent's own LC_ALL is overridden.
+// (os/exec), so the agent's own LC_ALL is overridden. Past OutputLimit of stdout it returns
+// ErrOutputLimit; the head of stderr stays in the ExitError.
 func RunEnv(ctx context.Context, timeout time.Duration, env []string, name string, args ...string) ([]byte, error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -47,8 +55,25 @@ func RunEnv(ctx context.Context, timeout time.Duration, env []string, name strin
 		cmd.Env = append(os.Environ(), env...)
 	}
 	cmd.WaitDelay = WaitDelay
-	out, err := cmd.Output()
-	return ended(parent, ctx, out, err)
+	return output(parent, ctx, cancel, cmd)
+}
+
+// output runs cmd, a command under ctx whose cancel is cancel, keeping at most OutputLimit of its stdout
+// and the head of its stderr in the ExitError.
+func output(parent, ctx context.Context, cancel context.CancelFunc, cmd *exec.Cmd) ([]byte, error) {
+	w := &capWriter{limit: OutputLimit, kill: cancel}
+	stderr := &headWriter{limit: stderrLimit}
+	cmd.Stdout = w
+	cmd.Stderr = stderr
+	err := cmd.Run()
+	if w.over {
+		return nil, ErrOutputLimit
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		exitErr.Stderr = stderr.buf
+	}
+	return ended(parent, ctx, w.buf, err)
 }
 
 // ErrOutputLimit is the error of RunCapped for a command that wrote more than its limit.
@@ -84,8 +109,7 @@ func RunAs(ctx context.Context, timeout time.Duration, as string, name string, a
 	if err != nil {
 		return nil, err
 	}
-	out, err := cmd.Output()
-	return ended(parent, ctx, out, err)
+	return output(parent, ctx, cancel, cmd)
 }
 
 // ErrUnknownUser is the error of a call as a user the host does not know.
@@ -204,6 +228,11 @@ func runReader(ctx context.Context, timeout time.Duration, read func(io.Reader) 
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	// WaitDelay ends only Wait, not a read of the pipe: a grandchild outside the process group (setsid)
+	// that keeps stdout would else hold read, or the drain below, past the timeout. Closing the read end
+	// at the end of ctx ends both.
+	stopClose := context.AfterFunc(ctx, func() { _ = out.Close() })
+	defer stopClose()
 	rerr := read(out)
 	expired := ctx.Err() // before the cancel below: a read the timeout cut short is a timeout
 	if rerr != nil {

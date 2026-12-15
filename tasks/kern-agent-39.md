@@ -10,8 +10,10 @@ Heavy: linux-full — apps/agent (execx trägt alle Collector, Sonden und system
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2150 — execx: Lesen endet zur Zeitgrenze, Ausgabe mit Obergrenze  [ ]
-Komponente: agent · Dateien: apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_test.go, changelog.d/kern-agent-39.md
+### T1 — R-2150 — execx: Lesen endet zur Zeitgrenze, Ausgabe mit Obergrenze  [x]
+Komponente: agent · Dateien: apps/agent/internal/execx/execx.go, apps/agent/internal/execx/execx_test.go, apps/agent/internal/execx/execx_unix_test.go, changelog.d/kern-agent-39.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/execx/) @113752e26 2026-12-15T15:06:27+01:00
+Review: am Ende (Branch-Review)
 Beweis: Projekt-Audit 2026-12-09 AGT-10 · execx.go:93-99 · Dedup-Key: ref:agent:execx.go:audit-2026-12-09-agt-10
 Änderung: `runReader` schließt das Lese-Ende per `context.AfterFunc` zur Zeitgrenze; `Run`/`RunEnv`/`RunAs` lesen stdout über einen `capWriter` mit 16 MiB und melden darüber `ErrOutputLimit` (stderr bleibt im ExitError). Roter Test zuerst: ein Helfer startet einen Enkel mit geerbtem stdout und endet; `RunReader` mit kurzer Zeitgrenze kehrt binnen Zeitgrenze plus `WaitDelay` zurück.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/execx/
