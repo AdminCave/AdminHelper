@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type { Connection, ConnectionKind, Server } from '$lib/api/types';
   import {
@@ -42,6 +43,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let confirmDelete = $state(false);
   let saving = $state(false);
 
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: ConnectionForm, tags: string): string => JSON.stringify([f, tags]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
+  }
+
   let isNew = $derived(target === null);
   // A tunnel leads to it: the server marks its display name so (R-1210).
   let viaFrp = $derived(target?.name.endsWith(' (FRP)') ?? false);
@@ -56,8 +67,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const next = target
       ? connectionToForm(target)
       : emptyConnectionForm(server.id, server.hostname);
+    const tags = (next.tags ?? []).join(', ');
     form = next;
-    tagsInput = (next.tags ?? []).join(', ');
+    tagsInput = tags;
+    pristine = snapshot(next, tags);
     confirmDelete = false;
   });
 
@@ -125,8 +138,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    use:backdropDismiss={onClose}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">

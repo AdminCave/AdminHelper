@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import type { MonitoringTemplateFull, ServerInput, ServerPlatform } from '$lib/api/types';
   import {
     emptyServerInput,
@@ -29,6 +30,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let saving = $state(false);
   let monitoringTemplateId = $state('');
   let templates = $state<MonitoringTemplateFull[]>([]);
+
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: ServerInput, tags: string, tpl: string): string =>
+    JSON.stringify([f, tags, tpl]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput, monitoringTemplateId) !== pristine))
+      closeServerEditor();
+  }
 
   // Built-ins first, then alphabetically — the standard templates are the
   // expected choice for a fresh server.
@@ -57,13 +70,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const st = $serverEditor;
     if (!st.open) return;
     if (st.target) {
-      form = serverToInput(st.target);
-      tagsInput = (st.target.tags ?? []).join(', ');
+      const next = serverToInput(st.target);
+      const tags = (st.target.tags ?? []).join(', ');
+      form = next;
+      tagsInput = tags;
+      pristine = snapshot(next, tags, '');
       editingId = st.target.id;
       isNew = false;
     } else {
-      form = emptyServerInput();
+      const next = emptyServerInput();
+      form = next;
       tagsInput = '';
+      pristine = snapshot(next, '', '');
       editingId = null;
       isNew = true;
       void loadTemplateOptions();
@@ -103,8 +121,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    use:backdropDismiss={closeServerEditor}
-    onkeydown={(e) => e.key === 'Escape' && closeServerEditor()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">

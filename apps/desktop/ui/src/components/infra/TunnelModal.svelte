@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type { FrpConfig, FrpProtocol, FrpTunnel, FrpTunnelType, Server } from '$lib/api/types';
   import {
@@ -51,6 +52,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The STCP secret is masked like every other secret field; reveal on demand (3.63).
   let showSecret = $state(false);
 
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: TunnelForm, tags: string): string => JSON.stringify([f, tags]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
+  }
+
   let isNew = $derived(editing === null);
   let isStcp = $derived(form.tunnelType === 'stcp');
 
@@ -64,8 +75,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ? tunnelToForm(editing)
       : // Preselect the only config so the common single-config setup is one click.
         emptyTunnelForm(server.id, configs.length === 1 ? configs[0].id : '');
+    const tags = (next.tags ?? []).join(', ');
     form = next;
-    tagsInput = (next.tags ?? []).join(', ');
+    tagsInput = tags;
+    pristine = snapshot(next, tags);
     confirmDelete = false;
   });
 
@@ -152,8 +165,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    use:backdropDismiss={onClose}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">

@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type { Playbook } from '$lib/api/types';
   import {
@@ -34,6 +35,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let confirmDelete = $state(false);
   let saving = $state(false);
 
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: PlaybookForm, tags: string): string => JSON.stringify([f, tags]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
+  }
+
   let isNew = $derived(target === null);
 
   $effect(() => {
@@ -41,20 +52,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const pb = target;
     confirmDelete = false;
     if (pb) {
-      form = playbookToForm(pb, '');
-      tagsInput = (pb.tags ?? []).join(', ');
+      const next = playbookToForm(pb, '');
+      const tags = (pb.tags ?? []).join(', ');
+      form = next;
+      tagsInput = tags;
+      pristine = snapshot(next, tags);
       const s = $session;
       if (s) {
         ansibleApi
           .fetchContent(s, pb.id)
           .then((data) => {
             form = { ...form, content: data.content };
+            // The content arrives later; what was typed meanwhile still counts as a change.
+            pristine = snapshot({ ...next, content: data.content }, tags);
           })
           .catch((err) => reportError(errMsg(err)));
       }
     } else {
-      form = emptyPlaybookForm();
+      const next = emptyPlaybookForm();
+      form = next;
       tagsInput = '';
+      pristine = snapshot(next, '');
     }
   });
 
@@ -112,8 +130,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    use:backdropDismiss={onClose}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">

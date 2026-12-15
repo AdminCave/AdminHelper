@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { get } from 'svelte/store';
   import { settings, session } from '$lib/stores/session';
   import { closeSettings, saveSettings } from '$lib/stores/settings';
@@ -71,6 +72,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let probeReachability = $state(stored.probeReachability ?? true);
   // What the terminals show, so a change made in one while its save runs is not undone here.
   let terminal = $state<TerminalPrefs>(get(terminalPrefs));
+  // What the dialog held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and Close stay a plain close.
+  const fields = (): string =>
+    JSON.stringify([
+      intervalMinutes,
+      language,
+      storePasswords,
+      allowSelfSignedCerts,
+      rdpClient,
+      rdpScalingMode,
+      rdpWindowMode,
+      rdpCustomSize,
+      rdpPerformanceProfile,
+      rdpH264,
+      osNotifications,
+      sshConsole,
+      ansibleConsole,
+      terminal,
+      restoreSessions,
+      probeReachability,
+    ]);
+  const pristine = fields();
+  const discard = discardGuard();
+  async function dismiss(): Promise<void> {
+    if (asking || discard.busy) return;
+    if (await discard.confirm(fields() !== pristine)) closeSettings();
+  }
 
   // A reset question sits in App's layer, outside this overlay, but the focus stays on the
   // reset button in here: its Escape reaches the overlay's handler before the dialog's own and
@@ -151,9 +179,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   class="sm-overlay"
   role="dialog"
   aria-modal="true"
-  use:backdropDismiss={closeSettings}
+  use:backdropDismiss={() => void dismiss()}
   onkeydown={(e) => {
-    if (e.key === 'Escape' && !asking) closeSettings();
+    if (e.key === 'Escape') void dismiss();
   }}
   tabindex="-1"
 >

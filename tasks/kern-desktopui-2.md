@@ -13,10 +13,12 @@ Review: approve (.ah-out/review/kern-desktopui-2/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/backdrop.test.ts src/components/ui/primitives.test.ts
 Doku: → T7
 
-### T2 — Formulare mit Änderungen fragen vor dem Verwerfen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/infra/modals.regression.test.ts
+### T2 — Formulare mit Änderungen fragen vor dem Verwerfen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/infra/modals.regression.test.ts, apps/desktop/ui/src/components/ui/discard.ts, apps/desktop/ui/src/components/ConnectionEditor.delete.test.ts, apps/desktop/ui/src/components/SettingsModal.save.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @04e473d8d 2026-12-15T07:14:18+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T2.verdict.json)
 Änderung: R-2066 (Teil Prüfung): jedes Formular hält beim Öffnen einen Schnappschuss seiner Felder; Hintergrund-Klick und Escape bei Abweichung fragen per `confirmDialog` („Änderungen verwerfen?“, DE+EN), unverändert schließt es wie bisher. Test je Modal-Art in `modals.regression.test.ts`: geändert + Hintergrund fragt, Ablehnen lässt offen; ungeändert schließt sofort.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/modals.regression.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/modals.regression.test.ts src/components/ConnectionEditor.delete.test.ts src/components/SettingsModal.save.test.ts
 Doku: → T7
 Abhängt von: T1
 
