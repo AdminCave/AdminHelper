@@ -20,6 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ansibleSelectedPlaybook,
     ansibleCanRun,
     ansibleCheck,
+    ansibleAskBecomePass,
+    ansibleAskVaultPass,
     ansibleConsole,
     ansibleServerConnections,
     activateAnsible,
@@ -31,6 +33,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleTag,
     runPlaybook,
     setCheck,
+    setAskBecomePass,
+    setAskVaultPass,
     setConsole,
     type AnsibleTargetMode,
   } from '$lib/stores/ansible';
@@ -220,6 +224,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
               label={$t('ansible.run.check')}
               description={$t('ansible.run.checkHint')}
               onChange={setCheck}
+            />
+            <Checkbox
+              checked={$ansibleAskBecomePass}
+              label={$t('ansible.run.askBecomePass')}
+              description={$t('ansible.run.askBecomePassHint')}
+              onChange={setAskBecomePass}
+            />
+            <Checkbox
+              checked={$ansibleAskVaultPass}
+              label={$t('ansible.run.askVaultPass')}
+              description={$t('ansible.run.askVaultPassHint')}
+              onChange={setAskVaultPass}
             />
 
             <label class="pb-console">

@@ -754,6 +754,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Playbook ausfuehren',
     'ansible.run.check': 'Probelauf (--check)',
     'ansible.run.checkHint': 'Zeigt, was sich aendern wuerde, ohne etwas zu aendern.',
+    'ansible.run.askBecomePass': 'become-Passwort abfragen (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Passwort fuer become (sudo, su …); es wird nicht gespeichert.',
+    'ansible.run.askVaultPass': 'Vault-Passwort abfragen (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Vault-Passwort; es wird nicht gespeichert.',
     'ansible.run.console': 'Konsole für diesen Lauf',
     'ansible.run.noVisitor':
       'Ansible startet nicht: der Tunnel zu {name} laeuft nicht. Starte den Tunnel und versuche es erneut.',
@@ -2722,6 +2728,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Run playbook',
     'ansible.run.check': 'Dry run (--check)',
     'ansible.run.checkHint': 'Shows what would change, without changing anything.',
+    'ansible.run.askBecomePass': 'Ask for the become password (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible asks for the become password (sudo, su …) in the terminal of the run; it is not stored.',
+    'ansible.run.askVaultPass': 'Ask for the vault password (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible asks for the vault password in the terminal of the run; it is not stored.',
     'ansible.run.console': 'Console for this run',
     'ansible.run.noVisitor':
       'Ansible does not start: the tunnel to {name} is not running. Start the tunnel and try again.',

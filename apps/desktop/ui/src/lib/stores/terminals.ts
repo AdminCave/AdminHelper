@@ -18,6 +18,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import * as bridge from '$lib/bridge';
 import type { JournalPlatform, TerminalMessage } from '$lib/bridge';
 import type {
+  AnsibleRunSwitches,
   AnsibleTarget,
   Connection,
   RdpEndCode,
@@ -333,15 +334,15 @@ function sshLaunch(session: TerminalSession, resolved: Connection): Launch {
 }
 
 /**
- * Runs the playbook `playbookId`, named `name`, on `targets` in a new tab in front, as a dry run
- * with `check`. False when it did not start: the tab then shows it disconnected, the status bar
- * why.
+ * Runs the playbook `playbookId`, named `name`, on `targets` in a new tab in front, with
+ * `switches` (dry run, the passwords Ansible asks for). False when it did not start: the tab then
+ * shows it disconnected, the status bar why.
  */
 export function openAnsible(
   playbookId: string,
   name: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
 ): Promise<boolean> {
   opened += 1;
   const key = `terminal-${opened}`;
@@ -356,11 +357,11 @@ export function openAnsible(
     exitCode: null,
     connectedAt: null,
     backendId: null,
-    ansible: { check },
+    ansible: { check: switches.check },
   };
   state.update((s) => ({ sessions: [...s.sessions, session], active: key }));
   return start(key, runtime, begin(runtime), (cols, rows, onMessage) =>
-    bridge.terminalOpenAnsible(playbookId, targets, check, cols, rows, onMessage),
+    bridge.terminalOpenAnsible(playbookId, targets, switches, cols, rows, onMessage),
   );
 }
 

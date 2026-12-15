@@ -250,6 +250,14 @@ export interface ResolvedConnection {
   viaVisitor?: boolean;
 }
 
+// The switches of a run (ansible.rs RunSwitches): a dry run (`--check`), and Ansible asking for
+// the become and the vault password in the terminal of the run (R-2178). Per run, never stored.
+export interface AnsibleRunSwitches {
+  check: boolean;
+  askBecomePass: boolean;
+  askVaultPass: boolean;
+}
+
 export interface AnsibleTarget {
   hostname: string;
   groups: string[];

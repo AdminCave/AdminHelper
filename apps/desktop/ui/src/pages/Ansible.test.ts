@@ -175,7 +175,11 @@ describe('Ansible', () => {
     await fireEvent.click(action('playbook-run'));
     await waitFor(() => expect(h.ansibleRun).toHaveBeenCalledTimes(1));
     expect(h.ansibleRun.mock.calls[0][0]).toBe('p1');
-    expect(h.ansibleRun.mock.calls[0][2]).toBe(false);
+    expect(h.ansibleRun.mock.calls[0][2]).toEqual({
+      check: false,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
     expect(h.openAnsible).not.toHaveBeenCalled();
   });
 
@@ -194,7 +198,7 @@ describe('Ansible', () => {
       'p1',
       'apt-upgrade',
       [{ hostname: 'db-01.example', groups: ['prod', 'db'] }],
-      true,
+      { check: true, askBecomePass: false, askVaultPass: false },
     );
     expect(h.ansibleRun).not.toHaveBeenCalled();
   });
@@ -206,16 +210,40 @@ describe('Ansible', () => {
     await fireEvent.click(screen.getByRole('checkbox', { name: /--check/ }));
     await fireEvent.click(action('playbook-run'));
     await waitFor(() => expect(h.ansibleRun).toHaveBeenCalledTimes(1));
-    expect(h.ansibleRun.mock.calls[0][2]).toBe(true);
+    expect(h.ansibleRun.mock.calls[0][2]).toEqual({
+      check: true,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
+  });
+
+  it('hands the become and the vault switch to the run (R-2178)', async () => {
+    await mount();
+    await fireEvent.click(items()[0]);
+    await fireEvent.click(screen.getByRole('checkbox', { name: /web-01/ }));
+    const become = screen.getByRole('checkbox', { name: /--ask-become-pass/ }) as HTMLInputElement;
+    const vault = screen.getByRole('checkbox', { name: /--ask-vault-pass/ }) as HTMLInputElement;
+    expect([become.checked, vault.checked]).toEqual([false, false]);
+    await fireEvent.click(become);
+    await fireEvent.click(vault);
+    await fireEvent.click(action('playbook-run'));
+    await waitFor(() => expect(h.ansibleRun).toHaveBeenCalledTimes(1));
+    expect(h.ansibleRun.mock.calls[0][2]).toEqual({
+      check: false,
+      askBecomePass: true,
+      askVaultPass: true,
+    });
   });
 
   it('switches to tag targets and selects every server of a tag', async () => {
     await mount();
     await fireEvent.click(items()[0]);
     await fireEvent.click(screen.getByRole('radio', { name: 'Nach Tags' }));
-    // No server checkboxes left; the dry run (R-1073) is the only one.
+    // No server checkboxes left; the switches of the run (R-1073, R-2178) are the only ones.
     expect(screen.getAllByRole('checkbox')).toEqual([
       screen.getByRole('checkbox', { name: /--check/ }),
+      screen.getByRole('checkbox', { name: /--ask-become-pass/ }),
+      screen.getByRole('checkbox', { name: /--ask-vault-pass/ }),
     ]);
     const chips = Array.from(document.querySelectorAll<HTMLButtonElement>('.pb-tag-chip'));
     expect(chips.map((c) => c.textContent?.trim())).toEqual(['db (1)', 'prod (2)']);

@@ -22,6 +22,7 @@ import {
 } from '@tauri-apps/api/window';
 import { fromIpc } from '$lib/utils/errors';
 import type {
+  AnsibleRunSwitches,
   AnsibleTarget,
   AuthSession,
   ClientInfo,
@@ -590,14 +591,20 @@ export function fetchTunnels(): Promise<TunnelMapping[]> {
 // ─────────────────────────── Ansible ──────────────────────────────
 
 // The backend loads file name and content of the playbook from the signed-in server itself.
-// `check` runs it as a dry run (`--check`), in the terminal of the OS. A target's connection
-// (resolved, R-1202) is checked there as Verbinden checks it.
+// `switches` pick a dry run and the passwords Ansible asks for, in the terminal of the OS. A
+// target's connection (resolved, R-1202) is checked there as Verbinden checks it.
 export function ansibleRun(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
 ): Promise<void> {
-  return invoke('ansible_run', { playbookId, targets, check });
+  return invoke('ansible_run', {
+    playbookId,
+    targets,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
+  });
 }
 
 // The same run in a pseudo console of cols×rows, main window only; returns the id of the
@@ -605,7 +612,7 @@ export function ansibleRun(
 export function terminalOpenAnsible(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
   cols: number,
   rows: number,
   onMessage: (message: TerminalMessage) => void,
@@ -614,7 +621,9 @@ export function terminalOpenAnsible(
   return invoke<number>('terminal_open_ansible', {
     playbookId,
     targets,
-    check,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
     cols,
     rows,
     output,

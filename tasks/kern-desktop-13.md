@@ -77,8 +77,10 @@ Parameter. Tests: Argumentliste je Kombination.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-13.md · → T8
 
-### T7 — Ansible-Seite: Schalter „become-Passwort abfragen“ und „Vault-Passwort abfragen“ (R-2178)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/stores/ansible.ts, apps/desktop/ui/src/pages/Ansible.svelte
+### T7 — Ansible-Seite: Schalter „become-Passwort abfragen“ und „Vault-Passwort abfragen“ (R-2178)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/stores/ansible.ts, apps/desktop/ui/src/lib/stores/terminals.ts, apps/desktop/ui/src/pages/Ansible.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/stores/ansible.pipeline.test.ts, apps/desktop/ui/src/pages/Ansible.test.ts, apps/desktop/ui/src/lib/stores/terminals.test.ts, apps/desktop/ui/src/components/AppShell.sessions.test.ts, apps/desktop/ui/src/lib/bridge/invoke.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @558fefbec 2026-12-15T13:14:25+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T7.verdict.json)
 Änderung: Neben *Probelauf* zwei Schalter, je Lauf, nicht gespeichert; Store und Bridge reichen sie an beide Wege
 (OS-Terminal, eingebettetes Terminal) durch; i18n DE+EN. Tests: Store übergibt die Schalter an beide Wege.
 Abhängt von: T6
