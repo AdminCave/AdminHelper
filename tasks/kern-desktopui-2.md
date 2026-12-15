@@ -1,5 +1,5 @@
 # kern-desktopui-2 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-2 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktopui-2 · Review: pro Task
 Spec: docs/features/kern-desktopui-2.md (Roadmap R-2066, R-2067, R-2068, R-2069, R-2071, R-2072, R-2073)
 Heavy: linux-full — Dialoge, Tabelle und Knöpfe liegen auf den Desktop-Journeys (E2E-Specs wählen `.btn.danger` und Modal-Knöpfe)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
