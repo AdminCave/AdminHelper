@@ -23,8 +23,10 @@ Dedup-Key: bug:desktop:rdp_logic.rs:audit-2026-12-09-dsc-02
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-13.md · → T8
 
-### T2 — .rdp-Datei: UTF-16LE mit BOM, exklusiv angelegt (R-2049)  [ ]
+### T2 — .rdp-Datei: UTF-16LE mit BOM, exklusiv angelegt (R-2049)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-13.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @fd3936de8 2026-12-15T12:21:53+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T2.verdict.json)
 Änderung: Inhalt und Kodierung der `.rdp` werden eine plattformunabhängige Funktion (testbar auf Linux): UTF-16LE mit
 BOM. `write_rdp_file` (`rdp.rs:972`) legt die Datei mit `OpenOptions::create_new` und einem Zufallsanteil im Namen
 an; der Sweep der Reste (`adminhelper-*.rdp`) bleibt. Tests: Umlaute in Benutzer/Domäne kodiert, BOM vorn (rot

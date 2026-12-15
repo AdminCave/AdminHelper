@@ -941,6 +941,52 @@ fn sweep_stale_rdp_files(dir: &std::path::Path) {
     }
 }
 
+/// The bytes of an `.rdp` file: UTF-16LE with a byte order mark, the form mstsc writes itself.
+/// Without the mark mstsc reads the file in the ANSI code page, and an umlaut in the user or
+/// domain arrives garbled.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn rdp_file_bytes(contents: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in contents.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
+/// Creates `adminhelper-<random>.rdp` in `dir` with `bytes`. The name is not foreseeable and the
+/// file is new (`create_new`): a file or link already under that name is never written through.
+/// The prefix and suffix stay those [`sweep_stale_rdp_files`] reaps.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn create_rdp_file(dir: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, AppError> {
+    use std::io::Write as _;
+    for _ in 0..8 {
+        let mut random = [0u8; 16];
+        crate::tofu::ring_provider()
+            .secure_random
+            .fill(&mut random)
+            .map_err(|_| {
+                AppError::Connection("no randomness for the .rdp file name".to_string())
+            })?;
+        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let path = dir.join(format!("adminhelper-{suffix}.rdp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::Connection(
+        "no free name for the .rdp file".to_string(),
+    ))
+}
+
 /// `.rdp` lines for the connection's own redirections, security and gateway (R-1066), as
 /// "Supported RDP properties" and `IRemoteDesktopClientSettings::SetRdpProperty` (MS Learn)
 /// name them. A field left out adds nothing, so mstsc's default holds.
@@ -985,15 +1031,9 @@ pub fn write_rdp_file(
     rdp_performance_profile: RdpPerformanceProfile,
     own: Option<&RdpConnectionOptions>,
 ) -> Result<std::path::PathBuf, AppError> {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let mut path = std::env::temp_dir();
+    let dir = std::env::temp_dir();
     // Reap any .rdp a previously killed session leaked before its cleanup ran (4.93).
-    sweep_stale_rdp_files(&path);
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    path.push(format!("adminhelper-{suffix}.rdp"));
+    sweep_stale_rdp_files(&dir);
 
     let mut lines = Vec::new();
     lines.push(format!("full address:s:{host}:{port}"));
@@ -1038,7 +1078,7 @@ pub fn write_rdp_file(
     }
 
     let contents = lines.join("\r\n");
-    std::fs::write(&path, contents)?;
+    let path = create_rdp_file(&dir, &rdp_file_bytes(&contents))?;
 
     let cleanup_path = path.clone();
     std::thread::spawn(move || {
@@ -1052,6 +1092,45 @@ pub fn write_rdp_file(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    // R-2049: the file was UTF-8 without a mark, which mstsc reads in the ANSI code page.
+    #[test]
+    fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
+        let bytes = rdp_file_bytes("username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen");
+        assert_eq!(&bytes[..2], &[0xFF, 0xFE]);
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            "username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen"
+        );
+    }
+
+    // R-2049: the name came from the clock alone and `fs::write` wrote through whatever lay there.
+    #[test]
+    fn each_rdp_file_gets_a_new_random_name() {
+        let dir = std::env::temp_dir().join(format!("ah-rdp-create-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = create_rdp_file(&dir, b"one").unwrap();
+        let second = create_rdp_file(&dir, b"two").unwrap();
+        assert_ne!(first, second);
+        for path in [&first, &second] {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let suffix = name
+                .strip_prefix("adminhelper-")
+                .and_then(|rest| rest.strip_suffix(".rdp"))
+                .unwrap();
+            assert_eq!(suffix.len(), 32, "{name}");
+            assert!(suffix.chars().all(|c| c.is_ascii_hexdigit()), "{name}");
+        }
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn feed_password_stdin_writes_and_returns_ok() {
@@ -1832,6 +1911,7 @@ mod rdp_file_tests {
             "write_rdp_file must reap prior stale leftovers"
         );
         assert!(written.exists(), "the freshly written .rdp must exist");
+        assert_eq!(&std::fs::read(&written).unwrap()[..2], &[0xFF, 0xFE]);
         let _ = std::fs::remove_file(&written);
     }
 }
