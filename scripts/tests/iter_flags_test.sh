@@ -235,6 +235,21 @@ grep -q -- '--timeout 9000 ' "$REC" && ok "the 'all' layer gets its own headroom
 
 : > "$REC"; AH_NO_SYNC=1 bash "$ITER" quick >/dev/null 2>&1
 grep -q -- '--sync' "$REC" && bad "AH_NO_SYNC still synced: $(grep '^run' "$REC")"   || ok "AH_NO_SYNC drops the sync"
+# Without the sync the box runs the tree it last got, not this checkout: the green
+# line has to say so, or a retry after an edit reads as green for code that never ran
+# (R-2426). The synced run above must not carry the note.
+OUT=$(AH_NO_SYNC=1 bash "$ITER" quick 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && grep -qF 'AH_NO_SYNC' <<<"$LINE" && grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "AH_NO_SYNC: the green line names the unsynced box tree" || bad "no-sync green line: rc=$rc [$LINE]"
+OUT=$(AH_NO_SYNC=1 bash "$ITER" --cmd 'echo hi' 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "AH_NO_SYNC: the green line of --cmd names it too" || bad "no-sync --cmd green line: rc=$rc [$LINE]"
+OUT=$(bash "$ITER" quick 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && [ -n "$LINE" ] && ! grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "a synced run's green line carries no such note" || bad "synced green line: rc=$rc [$LINE]"
 
 : > "$REC"; OUT=$(bash "$ITER" --cmd 'echo hi' 2>&1); rc=$?
 [ $rc -eq 0 ] && grep -qE "^run 3001 --sync --timeout 3000 .* -- .*echo hi$" "$REC"   && ok "--cmd runs the command with the box venv bridged" || bad "--cmd: rc=$rc $(grep '^run' "$REC")"
