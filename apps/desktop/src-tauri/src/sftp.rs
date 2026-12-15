@@ -1375,6 +1375,35 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn a_backup_without_its_file_is_kept() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("note.txt");
+            std::fs::write(&local, b"new").unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            // A break between the two renames left the old file only here.
+            std::fs::write(remote_dir.join(".note.txt.ah-old"), b"old").unwrap();
+            let (program, args) = server(&scratch.0);
+
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
+            assert_eq!(
+                std::fs::read(remote_dir.join(".note.txt.ah-old")).unwrap(),
+                b"old"
+            );
+        }
+
+        #[tokio::test]
         async fn a_part_file_left_on_the_server_is_replaced_not_appended_to() {
             let scratch = Scratch::new();
             let local = scratch.0.join("note.txt");
