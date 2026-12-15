@@ -10,6 +10,7 @@ import secrets
 import uuid
 
 from fastapi import APIRouter, BackgroundTasks, Depends
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.bell_catch_up import send_all_clears
@@ -33,12 +34,21 @@ def create_agent_key(server_id: str, db: Session = Depends(get_db)):
     The raw key is only returned on creation. For an existing key it must be
     regenerated (DELETE + POST).
     """
-    # If a key exists: delete the old one and regenerate
-    existing = db.query(MonitorAgentKey).filter(MonitorAgentKey.server_id == server_id).first()
-    if existing:
-        db.delete(existing)
-        db.flush()
+    try:
+        key, raw_key = _replace_agent_key(db, server_id)
+    except IntegrityError:
+        # A parallel call stored its key between our delete and insert (R-2137): the
+        # unique server_id refuses ours. Once more, now deleting that key.
+        db.rollback()
+        key, raw_key = _replace_agent_key(db, server_id)
+    d = key.to_dict()
+    d["apiKey"] = raw_key  # Return the raw key once
+    return d
 
+
+def _replace_agent_key(db: Session, server_id: str) -> tuple[MonitorAgentKey, str]:
+    """Deletes the server's key, if any, stores a new one and commits."""
+    db.query(MonitorAgentKey).filter(MonitorAgentKey.server_id == server_id).delete()
     raw_key = secrets.token_urlsafe(48)
     key = MonitorAgentKey(
         id=str(uuid.uuid4()),
@@ -48,9 +58,7 @@ def create_agent_key(server_id: str, db: Session = Depends(get_db)):
     db.add(key)
     db.commit()
     db.refresh(key)
-    d = key.to_dict()
-    d["apiKey"] = raw_key  # Return the raw key once
-    return d
+    return key, raw_key
 
 
 @router.delete(

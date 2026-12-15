@@ -37,6 +37,37 @@ from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding
 from ._catalog_helpers import unit as _unit
 from ._helpers import standing_skip
 
+
+def test_a_compose_project_of_many_containers_is_matched_in_linear_time(monkeypatch):
+    n = 300
+    inv = clean_inventory(
+        _block(
+            containers=[
+                _container(f"big-web-{i}", PAPERLESS_IMAGE, "big", f"web{i:03}") for i in range(n)
+            ]
+            + [_container("other-web-1", PAPERLESS_IMAGE, "other", "webserver")]
+        )
+    )
+    calls = 0
+    real = discovery.image_repo
+
+    def counted(image):
+        nonlocal calls
+        calls += 1
+        return real(image)
+
+    monkeypatch.setattr(discovery, "image_repo", counted)
+
+    found = match_inventory(inv, CATALOG)
+
+    assert found[("paperless", "big")]["services"] == {
+        f"web{i:03}": PAPERLESS_IMAGE for i in range(n)
+    }
+    assert found[("paperless", "other")]["containers"] == {"webserver": "other-web-1"}
+    # A filter of the whole list per matched container made this n * n (R-2144).
+    assert calls < 10 * n
+
+
 # Far from the real clock: nothing here may depend on today.
 T0 = datetime(2020, 1, 1)
 DAY = timedelta(days=1)

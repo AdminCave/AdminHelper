@@ -23,6 +23,7 @@ vi.mock('$lib/i18n', () => ({ setLanguage: vi.fn(), tNow: (key: string) => key }
 import * as bridge from '$lib/bridge';
 import {
   hydrate,
+  loadError,
   login,
   logout,
   needsLogin,
@@ -127,6 +128,18 @@ describe('session store', () => {
       expect(get(settings)?.mode).toBe('server');
       expect(get(needsLogin)).toBe(true);
       expect(get(session)).toBeNull();
+    });
+
+    // R-2064: unreadable settings used to start the app silently without any.
+    it('names a failed settings load and clears it once a retry loads them', async () => {
+      vi.mocked(bridge.loadSettings).mockRejectedValueOnce(new Error('settings unreadable'));
+      await hydrate();
+      expect(get(ready)).toBe(true);
+      expect(get(loadError)).toBe('settings unreadable');
+      vi.mocked(bridge.loadSettings).mockResolvedValueOnce(baseSettings({ mode: 'local' }));
+      await hydrate();
+      expect(get(loadError)).toBeNull();
+      expect(get(settings)?.mode).toBe('local');
     });
 
     it('does not require login in local mode', async () => {

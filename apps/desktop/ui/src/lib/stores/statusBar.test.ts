@@ -14,6 +14,7 @@ import {
   clearStatus,
   dismissStatus,
   MAX_TOASTS,
+  installErrorReporting,
 } from './statusBar';
 
 describe('statusBar store', () => {
@@ -220,5 +221,44 @@ describe('statusBar store', () => {
     expect(get(overflow)).toBe(0);
     showNotice({ title: 'n5', tone: 'info' });
     expect(get(overflow)).toBe(0);
+  });
+});
+
+// R-2064: an uncaught error or rejection used to end up in the console only.
+describe('installErrorReporting', () => {
+  let uninstall: () => void = () => {};
+  beforeEach(() => clearStatus());
+  afterEach(() => {
+    uninstall();
+    clearStatus();
+  });
+
+  it('reports an uncaught error and an unhandled rejection in the status bar', () => {
+    uninstall = installErrorReporting(window);
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('boom'), message: 'boom' }));
+    expect(get(status)?.isError).toBe(true);
+    expect(get(status)?.text).toContain('boom');
+    const rejection = new Event('unhandledrejection') as Event & { reason?: unknown };
+    rejection.reason = new Error('lost promise');
+    window.dispatchEvent(rejection);
+    expect(get(status)?.text).toContain('lost promise');
+  });
+
+  it('leaves an error event without an error object alone (ResizeObserver loop notices)', () => {
+    uninstall = installErrorReporting(window);
+    window.dispatchEvent(
+      new ErrorEvent('error', { message: 'ResizeObserver loop limit exceeded' }),
+    );
+    expect(get(status)).toBeNull();
+  });
+
+  it('stops reporting once uninstalled', () => {
+    installErrorReporting(window)();
+    // vitest reports an error event nobody else listens to as unhandled; this listener stands in.
+    const bystander = () => {};
+    window.addEventListener('error', bystander);
+    window.dispatchEvent(new ErrorEvent('error', { error: new Error('boom') }));
+    window.removeEventListener('error', bystander);
+    expect(get(status)).toBeNull();
   });
 });

@@ -1537,11 +1537,15 @@ pub async fn save_workspace(
     blocking(move || save_workspace_in(&base, &draft)).await
 }
 
-fn delete_workspace_in(
+fn delete_workspace_in<S>(
     base: &Path,
     id: &str,
-    spawner: &impl Spawner,
-) -> Result<enrollment::ResetOutcome, AppError> {
+    spawner: &S,
+) -> Result<enrollment::ResetOutcome, AppError>
+where
+    S: Spawner,
+    S::Child: Send + 'static,
+{
     only(Side::Launcher)?;
     launcher::delete(base, &WorkspaceId::parse(id)?, spawner)
 }

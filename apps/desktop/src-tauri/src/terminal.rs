@@ -31,7 +31,7 @@ pub fn which(binary: &str) -> Option<PathBuf> {
     which_in(binary, &std::env::var_os("PATH")?)
 }
 
-fn which_in(binary: &str, path_var: &std::ffi::OsStr) -> Option<PathBuf> {
+pub(crate) fn which_in(binary: &str, path_var: &std::ffi::OsStr) -> Option<PathBuf> {
     for path in std::env::split_paths(path_var).filter(|path| path.is_absolute()) {
         let candidate = path.join(binary);
         if candidate.is_file() {

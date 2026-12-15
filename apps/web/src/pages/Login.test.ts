@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 import { get } from 'svelte/store';
+import { tick } from 'svelte';
 
 import Login from './Login.svelte';
 import { auth, isAuthenticated } from '$lib/stores/auth';
@@ -69,6 +70,15 @@ describe('Login', () => {
     expect(view.getByLabelText('Passwort').id).toBe('loginPass');
     expect((view.getByLabelText('Passwort') as HTMLInputElement).type).toBe('password');
     expect((view.getByLabelText('Benutzername') as HTMLInputElement).required).toBe(true);
+  });
+
+  it('names the page in a heading and in the tab', async () => {
+    const view = render(Login);
+    expect(view.getByRole('heading', { level: 1 }).textContent).toBe('AdminHelper');
+    expect(document.title).toBe('Anmelden · AdminHelper');
+    language.set('en');
+    await tick();
+    expect(document.title).toBe('Sign in · AdminHelper');
   });
 
   it('signs in with the entered credentials', async () => {

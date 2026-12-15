@@ -8,7 +8,8 @@ At most MAX_PARALLEL central runs at a time, at least ADDRESS_SPACING_S between 
 connections to one address, and at least MAIL_SPACING_S between two SMTP/IMAP
 connections to one address and port, over all checks. A run that cannot keep to
 this is skipped and the check keeps its state: a missing data point is better than
-a target that blocks us (postscreen) or slows down.
+a target that blocks us (postscreen) or slows down. Checks refused a mail turn queue
+for the next one, so that one check cannot take every turn from another (R-1959).
 """
 
 from __future__ import annotations
@@ -56,6 +57,9 @@ class Limits:
         self._lock = threading.Lock()
         self._next_start: dict[str, float] = {}
         self._last_mail: dict[tuple[str, int], float] = {}
+        # Per address and port: the checks that asked, each with its rank (whether it
+        # measured, and when it last did or was first refused) and its next run.
+        self._mail_queue: dict[tuple[str, int], dict[str, tuple[tuple[bool, float], float]]] = {}
 
     @contextmanager
     def slot(self, timeout: float = SLOT_WAIT_S) -> Iterator[bool]:
@@ -84,16 +88,46 @@ class Limits:
             self._sleep(start - now)
         return True
 
-    def mail_turn(self, address: str, port: int) -> bool:
-        """True and recorded when no SMTP/IMAP connection to `address`:`port` is in the last MAIL_SPACING_S."""
+    def mail_turn(
+        self,
+        address: str,
+        port: int,
+        check_id: str | None = None,
+        interval_s: float = MAIL_SPACING_S,
+    ) -> bool:
+        """True and recorded when no SMTP/IMAP connection to `address`:`port` is in the last
+        MAIL_SPACING_S and no check that waited longer asks again within the spacing.
+
+        Each `check_id`, run every `interval_s`, is kept with its next run: a free turn is
+        held for a check that has not measured longer (never measured first) and comes
+        before the next turn is free again, else it goes to the caller. A check of 1h would
+        otherwise lose every turn to one of 15 minutes a few minutes ahead of it. A caller
+        without an id yields to every check due within the spacing.
+        """
+        key = (address, port)
         with self._lock:
             now = self._clock()
             self._prune(now)
-            last = self._last_mail.get((address, port))
-            if last is not None and now - last < MAIL_SPACING_S - MAIL_SPACING_SLACK_S:
-                return False
-            self._last_mail[(address, port)] = now
-            return True
+            last = self._last_mail.get(key)
+            free = last is None or now - last >= MAIL_SPACING_S - MAIL_SPACING_SLACK_S
+            queue = self._mail_queue.setdefault(key, {})
+            rank = queue[check_id][0] if check_id in queue else (False, now)
+            if check_id is None:
+                rank = (True, now)
+            ahead = any(
+                other_rank < rank and due < now + MAIL_SPACING_S
+                for other, (other_rank, due) in queue.items()
+                if other != check_id
+            )
+            granted = free and not ahead
+            if granted:
+                self._last_mail[key] = now
+                rank = (True, now)
+            if check_id is not None:
+                queue[check_id] = (rank, now + interval_s)
+            elif not queue:
+                del self._mail_queue[key]
+            return granted
 
     def _prune(self, now: float) -> None:
         # Entries that no longer hold anything back go, so the tables stay as small
@@ -102,6 +136,13 @@ class Limits:
             del self._next_start[address]
         for key in [k for k, last in self._last_mail.items() if now - last >= MAIL_SPACING_S]:
             del self._last_mail[key]
+        # A check that missed its next run by a spacing is gone (deleted, disabled, its
+        # interval changed): it holds nothing back any more.
+        for key, queue in list(self._mail_queue.items()):
+            for check_id in [c for c, (_, due) in queue.items() if now - due >= MAIL_SPACING_S]:
+                del queue[check_id]
+            if not queue:
+                del self._mail_queue[key]
 
 
 LIMITS = Limits()

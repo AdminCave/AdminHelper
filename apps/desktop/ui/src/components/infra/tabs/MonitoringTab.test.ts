@@ -43,7 +43,7 @@ vi.mock('../../ui/ConfirmDialog.svelte', async (orig) => ({
 }));
 vi.mock('$lib/stores/statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
 
-import { setLanguage } from '$lib/i18n';
+import { setLanguage, tNow } from '$lib/i18n';
 import { reportError } from '$lib/stores/statusBar';
 import MonitoringTab from './MonitoringTab.svelte';
 
@@ -550,5 +550,23 @@ describe('MonitoringTab design anchors (R-1064)', () => {
     expect(within(row).getByRole('img').getAttribute('aria-label')).toBe('critical');
     expect(container.querySelector('[data-action="check-new"]')).not.toBeNull();
     expect(container.querySelector('[data-action="tpl-assign"]')).not.toBeNull();
+  });
+});
+
+describe('MonitoringTab load error (R-2071)', () => {
+  it('shows the error with a retry instead of the empty state, and the retry shows the list', async () => {
+    mocks.fetchStatus.mockRejectedValueOnce(new Error('HTTP 502'));
+    const view = mount();
+    const alert = await view.findByTestId('tab-load-error');
+    expect(alert.textContent).toContain('HTTP 502');
+    expect(view.queryByText(tNow('monitoring.checkEdit.empty'))).toBeNull();
+
+    mocks.fetchStatus.mockResolvedValueOnce([
+      { id: 'k1', name: 'disk-root', serverId: 'srv-1', checkType: 'disk', enabled: true },
+    ]);
+    await fireEvent.click(within(alert).getByRole('button', { name: tNow('action.retry') }));
+    await waitFor(() => expect(view.getByText('disk-root')).not.toBeNull());
+    expect(view.queryByTestId('tab-load-error')).toBeNull();
+    expect(mocks.fetchStatus).toHaveBeenCalledTimes(2);
   });
 });

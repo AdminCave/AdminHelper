@@ -17,6 +17,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let error = $state('');
   let submitting = $state(false);
 
+  $effect(() => {
+    document.title = `${$t('login.submit')} · AdminHelper`;
+  });
+
   async function onSubmit(e: SubmitEvent) {
     e.preventDefault();
     error = '';
@@ -48,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             d="M28 0C12.536 0 0 12.536 0 28v44c0 15.464 12.536 28 28 28h44c15.464 0 28-12.536 28-28V28C100 12.536 87.464 0 72 0H28Zm22 26.5L24.5 52a6 6 0 0 0 8.485 8.485L50 43.97l16.515 16.515A6 6 0 0 0 75 51.999L50 26.5ZM31 66a6 6 0 0 0 0 12h38a6 6 0 0 0 0-12H31Z"
           />
         </svg>
-        <div class="brand-text">Admin<span class="brand-light">Helper</span></div>
+        <h1 class="brand-text">Admin<span class="brand-light">Helper</span></h1>
         <Button variant="ghost" size="sm" class="lang" onclick={toggleLanguage}>
           {$language === 'de' ? 'EN' : 'DE'}
         </Button>

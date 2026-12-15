@@ -32,8 +32,8 @@ export interface UserCreate {
 }
 
 export interface UserUpdate {
-  is_admin: boolean;
-  server_ids: string[];
+  is_admin?: boolean;
+  server_ids?: string[];
   password?: string;
 }
 

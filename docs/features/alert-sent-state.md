@@ -122,6 +122,8 @@ dort level-triggered mit Re-Fire; kein Wire-Kontakt.)
   Rules mit engen `match_severity`-Filtern können eine Nachmeldung „verpassen",
   wenn sich nur die Severity-Stufe ändert; das nimmt der Cooldown heute schon
   in Kauf. Per-Rule-State wäre eine neue Tabelle für einen Randfall (YAGNI).
+  Nachtrag R-1947: Hält jede passende Rule ein Problem im Cooldown zurück, bleibt
+  `notified_status` stehen, bis der Cooldown endet (sonst ginge ein Rückfall verloren).
 - **Backfill = status vs. NULL:** `status` verhindert einen Meldesturm beim
   Deploy (jeder bestehende warning/critical würde sonst „nachgemeldet"). Der
   Preis: ein zum Deploy-Zeitpunkt real nie gemeldeter Altzustand wird auch

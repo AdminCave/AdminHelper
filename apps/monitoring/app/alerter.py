@@ -143,6 +143,17 @@ def rule_applies(
     return True
 
 
+def held_by_cooldown(
+    db: Session, rules: Iterable[MonitorAlertRule], check: MonitorCheck, status: str
+) -> bool:
+    """Whether a problem of `status` reaches no rule now only because each rule that
+    matches the check is in its cooldown. A recovery passes the cooldown."""
+    if status == "ok":
+        return False
+    matching = [rule for rule in rules if _rule_matches(rule, check)]
+    return bool(matching) and all(_is_in_cooldown(db, rule, check) for rule in matching)
+
+
 class RuleResult(NamedTuple):
     """What one send of an alert rule did, for the hub's incident (hub_rules).
     server_id is the server the rule is bound to (match_server_id): a bundle never
@@ -208,7 +219,8 @@ def process_alert(
     row exists. ``new_status`` is likewise only a snapshot — the CURRENT
     state.status re-read under the lock is authoritative.
 
-    Claim-then-dispatch: the claim (notified_status = current) is committed by
+    Claim-then-dispatch: the claim (notified_status = current, unless every
+    matching rule is in its cooldown: then it stays open) is committed by
     THIS function BEFORE any channel I/O, so the row lock never spans
     webhook/SMTP timeouts and a later commit failure cannot re-fire an
     already-sent alert (at-most-once). The alert-log rows written afterwards
@@ -298,8 +310,15 @@ def _claim_transition(
     # (the 5.3 isolation stays intact), and a commit failure after the send can
     # no longer re-fire an already-sent alert — at-most-once by design
     # ("reported" = the claim persisted).
+    # A problem every matching rule holds back stays open instead of counting as
+    # reported (R-1947): a relapse or an escalation in the cooldown would otherwise
+    # never reach a channel. The next evaluation tries again; the bell keeps its own
+    # slot. A held claim sends to no rule, even one whose cooldown ends before the
+    # send: it is still open and would go out a second time.
+    held = state is not None and held_by_cooldown(db, rules, check, current)
     if state is not None:
-        state.notified_status = current
+        if not held:
+            state.notified_status = current
         if hub_emit:
             state.hub_status, state.hub_sent_at = hub_reserved
         db.commit()
@@ -307,7 +326,13 @@ def _claim_transition(
     # transition: a catch-up after host-down reads ok -> critical, a
     # post-maintenance recovery critical -> ok.
     return _Claim(
-        state, rules, reported_status(notified), current, hub_emit, hub_before, hub_reserved
+        state,
+        [] if held else rules,
+        reported_status(notified),
+        current,
+        hub_emit,
+        hub_before,
+        hub_reserved,
     )
 
 

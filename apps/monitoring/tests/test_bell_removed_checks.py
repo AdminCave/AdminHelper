@@ -91,7 +91,9 @@ def _closed(hub):
 def test_deleting_the_template_closes_the_incident(db, hub):
     tpl = _assigned(db, PING, HTTP)
 
-    templates_router.delete_template(tpl.id, db)
+    tasks = BackgroundTasks()
+    templates_router.delete_template(tpl.id, tasks, db)
+    asyncio.run(tasks())
 
     assert _closed(hub) == [("ok", "critical", True)]
 

@@ -26,7 +26,10 @@ Versions-Trio tauri.conf/Agent-Tag/FRP_VERSION).
 **Einsatzart `task`:** `git -C WT diff HEAD -- <pfade>` plus die genannten neuen Dateien gegen die Task. Keine vollen
 Suiten; die Summary-Zeile gegen den Diff halten, einzelne Tests fahren ist erlaubt. Urteil zusätzlich als JSON nach
 `WT/.ah-out/review/<slug>/<id>.verdict.json`:
-`{"mode":"task","verdict":"approve|request_changes","findings":[{"severity":"blocker|wichtig|nit","file":"…","line":0,"what":"…"}],"checked":["1","2","3","4","5","6","7"]}`.
+`{"mode":"task","verdict":"approve|request_changes","tree":"<id>","findings":[{"severity":"blocker|wichtig|nit","file":"…","line":0,"what":"…"}],"checked":["1","2","3","4","5","6","7"]}`.
+`tree` ist der Stand, den du beurteilst: `bash scripts/dev/review-snap.sh WT <pfade>`, unmittelbar vor dem Schreiben
+neu gezogen, mit genau den Pfaden der Task (ohne das Ledger). `task-close.sh` zieht denselben Baum über die gestagten
+Dateien und nimmt das Urteil nur bei Gleichheit an; ohne `tree` gilt es nicht.
 **Mehrere Tasks eines Zugs:** setzt die Session dich mit einer neuen Task-ID fort, prüfst du diese Task wie eine
 neue (eigener Stand `<scratch>/<neue-id>.snap`, ihr Diff, ihre Urteilsdatei); Regeln, Ledger-Kopf und Spec kennst du
 schon, nachlesen nur, was die Task neu berührt. Frühere Tasks sind committet und nicht mehr Gegenstand. Bist du

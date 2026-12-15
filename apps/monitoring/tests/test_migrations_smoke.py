@@ -558,6 +558,7 @@ def test_exceptions_take_over_the_maintenance_windows(monkeypatch):
     from datetime import datetime
 
     from alembic import command
+    from fastapi import Response
     from sqlalchemy import inspect, text
     from sqlalchemy.orm import sessionmaker
 
@@ -623,7 +624,9 @@ def test_exceptions_take_over_the_maintenance_windows(monkeypatch):
         db = sessionmaker(bind=engine)()
         new = {e.id: e for e in db.query(MonitorException).all()}
         # The facade answers as the old router did; enabled NULL is false now.
-        assert list_maintenance(db) == [dict(w, enabled=bool(w["enabled"])) for w in answered]
+        assert list_maintenance(Response(), limit=None, offset=0, db=db) == [
+            dict(w, enabled=bool(w["enabled"])) for w in answered
+        ]
         assert any(w["enabled"] is None for w in answered)
         db.close()
 

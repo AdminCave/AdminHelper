@@ -10,7 +10,7 @@ import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 import type { Component } from 'svelte';
 
-vi.mock('$lib/api/users', () => ({ mintEnrollToken: vi.fn() }));
+vi.mock('$lib/api/users', () => ({ list: vi.fn(), mintEnrollToken: vi.fn() }));
 
 import KeyRevealModal from './KeyRevealModal.svelte';
 import WebhookTokenModal from './WebhookTokenModal.svelte';

@@ -68,8 +68,22 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
 
     const backdrop = container.querySelector('.modal-backdrop') as HTMLElement;
+    await fireEvent.mouseDown(backdrop);
     await fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('stays open when the press starts in the panel and ends on the backdrop (R-2090)', async () => {
+    const onClose = vi.fn();
+    const { container, getByRole } = render(Modal, {
+      props: { open: true, title: 'T', onClose, children: bodySnippet },
+    });
+    await tick();
+    const backdrop = container.querySelector('.modal-backdrop') as HTMLElement;
+    // A drag out of a field: mousedown in the panel, the click lands on the common ancestor.
+    await fireEvent.mouseDown(getByRole('dialog'));
+    await fireEvent.click(backdrop);
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it('does not render anything while closed', () => {
@@ -78,6 +92,59 @@ describe('Modal', () => {
     });
     expect(container.querySelector('.modal-backdrop')).toBeNull();
     expect(document.body.style.overflow).toBe('');
+  });
+});
+
+describe('guarded Modal (R-2090)', () => {
+  it('asks on Escape and stays open when the question is cancelled', async () => {
+    const onClose = vi.fn();
+    const { getByText } = render(ConfirmDialog);
+    render(Modal, {
+      props: { open: true, title: 'T', onClose, guarded: true, children: bodySnippet },
+    });
+    await tick();
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() =>
+      expect(getByText('Dialog schließen? Die Eingaben gehen verloren.')).toBeTruthy(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    await fireEvent.click(getByText('Abbrechen'));
+    await tick();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes after the question is confirmed, also from the backdrop', async () => {
+    const onClose = vi.fn();
+    const { getByRole } = render(ConfirmDialog);
+    const { container } = render(Modal, {
+      props: {
+        open: true,
+        title: 'T',
+        onClose,
+        guarded: true,
+        guardMessage: 'Schlüssel weg?',
+        children: bodySnippet,
+      },
+    });
+    await tick();
+    const backdrop = container.querySelector('.modal-backdrop') as HTMLElement;
+    await fireEvent.mouseDown(backdrop);
+    await fireEvent.click(backdrop);
+    await waitFor(() => expect(document.body.textContent).toContain('Schlüssel weg?'));
+    // Not a second plain "Schließen": the question's own X already carries that name.
+    await fireEvent.click(getByRole('button', { name: 'Trotzdem schließen' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes at once through the close button', async () => {
+    const onClose = vi.fn();
+    const { getByRole } = render(Modal, {
+      props: { open: true, title: 'T', onClose, guarded: true, children: bodySnippet },
+    });
+    await tick();
+    await fireEvent.click(getByRole('button', { name: 'Schließen' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

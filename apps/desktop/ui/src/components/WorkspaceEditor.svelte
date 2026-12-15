@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { errMsg } from '$lib/utils/errors';
   import { t } from '$lib/i18n';
   import Modal from './ui/Modal.svelte';
+  import { discardGuard } from './ui/discard';
 
   interface Props {
     open: boolean;
@@ -41,6 +42,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let touched = $state(false);
   let saving = $state(false);
   let saveError = $state('');
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (): string => JSON.stringify([kind, url, typedName, color]);
 
   $effect(() => {
     if (!open) return;
@@ -57,6 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     touched = false;
     saving = false;
     saveError = '';
+    pristine = snapshot();
   }
 
   let isNew = $derived(original === null);
@@ -110,6 +116,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {open}
   title={isNew ? $t('workspace.editor.title.new') : $t('workspace.editor.title.edit')}
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="ws-form">
     <label class="field">

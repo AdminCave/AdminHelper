@@ -33,10 +33,6 @@ export function remove(id: string): Promise<void> {
   return http.del<void>(`/api/hooks/${encodeURIComponent(id)}`);
 }
 
-export function toggle(id: string): Promise<Hook> {
-  return http.post<Hook>(`/api/hooks/${encodeURIComponent(id)}/toggle`, {});
-}
-
 // The server runs the hook synchronously: up to 30 s of script
 // (apps/server/app/modules/hooks/script_runner.py, SCRIPT_TIMEOUT_SECONDS), then bounded joins
 // of its output threads. The gateway cuts a silent response after nginx's default 60 s

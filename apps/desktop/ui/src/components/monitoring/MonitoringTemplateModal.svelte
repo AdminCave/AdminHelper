@@ -41,7 +41,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
   import CheckConfigFields from './CheckConfigFields.svelte';
+  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
+  import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
@@ -66,6 +68,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let newTag = $state('');
   let assignBusy = $state(false);
 
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (): string => JSON.stringify([name, description, checkDefs, alertDefs]);
+
   let isNew = $derived(editing === null);
   // Assignments come from the LIVE store copy, not the editing snapshot —
   // assign/unassign reload the templates and the section must follow.
@@ -87,6 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     alertDefs = form.alertDefs;
     selectedServerIds = [];
     newTag = '';
+    pristine = untrack(snapshot);
   });
 
   async function onAssignSelected(): Promise<void> {
@@ -188,6 +196,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   title={isNew ? $t('monitoring.tplEdit.new') : name || $t('monitoring.tplEdit.edit')}
   width="760px"
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
     <label class="field">

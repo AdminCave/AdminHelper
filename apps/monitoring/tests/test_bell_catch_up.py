@@ -48,6 +48,9 @@ def hub(monkeypatch):
         return hub.answers.pop(0) if hub.answers else True
 
     monkeypatch.setattr(alerter, "post_hub_event", post)
+    # The job only runs with a hub configured (R-2011).
+    monkeypatch.setattr(alerter, "SERVER_HUB_URL", "http://hub:8080")
+    monkeypatch.setattr(alerter, "INTERNAL_API_KEY", "secret")
     return hub
 
 
@@ -190,6 +193,29 @@ def test_a_run_sends_at_most_the_cap_oldest_first(bell_db, hub):
 
     assert len(hub.posts) == CATCH_UP_MAX + 8
     assert all(bell_record(bell_db, cid)[0] == "critical" for cid in ids)
+
+
+def test_checks_the_hub_refused_go_last_in_the_next_run(bell_db, hub):
+    # R-2011: refused checks taking the whole budget again would starve the rest.
+    ids = [seed(bell_db, n, status="critical", notified="critical") for n in range(25)]
+    hub.answers = [False] * CATCH_UP_MAX
+
+    catch_up_bell()
+    catch_up_bell()
+
+    assert all(bell_record(bell_db, cid)[0] == "critical" for cid in ids[CATCH_UP_MAX:])
+    assert len(hub.posts) == 2 * CATCH_UP_MAX
+
+
+def test_without_a_hub_the_job_does_nothing(bell_db, hub, monkeypatch):
+    # R-2011: no POST could succeed, so reserving and handing back slots is churn.
+    cid = seed(bell_db, 0, status="critical", notified="critical")
+    monkeypatch.setattr(alerter, "SERVER_HUB_URL", "")
+
+    catch_up_bell()
+
+    assert hub.posts == []
+    assert bell_record(bell_db, cid) == (None, None)
 
 
 def test_a_refused_catch_up_hands_the_slot_back(bell_db, hub):

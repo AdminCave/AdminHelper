@@ -27,6 +27,7 @@ from app.checkers.agent import (
     join_capped,
     whole_list,
 )
+from app.core.victoria import safe_metric_part
 from app.exception_scope import mask
 
 # The codes the agent sends for a block it could not read (dockerUnavailable,
@@ -467,7 +468,7 @@ class ZfsHealthChecker:
             shown_name = _pool_name(pool)
             health = pool.get("health", "UNKNOWN")
             cap = _pool_capacity(pool)
-            metrics[f"zfs_capacity_{name}"] = cap
+            metrics[f"zfs_capacity_{safe_metric_part(name)}"] = cap
             pool_status = "ok"
             first_problem = len(problems)
 

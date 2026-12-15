@@ -29,10 +29,19 @@ export function userCreatePayload(form: UserForm): UserCreate {
   };
 }
 
-export function userUpdatePayload(form: UserForm): UserUpdate {
-  const payload: UserUpdate = { is_admin: form.isAdmin, server_ids: [...form.serverIds] };
+// Only what the dialog changed against `editing`, the user as it was when the dialog opened:
+// a field sent unchanged would overwrite what another admin set in the meantime.
+export function userUpdatePayload(form: UserForm, editing: User): UserUpdate {
+  const payload: UserUpdate = {};
+  if (form.isAdmin !== editing.is_admin) payload.is_admin = form.isAdmin;
+  if (!sameIds(form.serverIds, editing.server_ids ?? [])) payload.server_ids = [...form.serverIds];
   if (form.password) payload.password = form.password;
   return payload;
+}
+
+function sameIds(a: string[], b: string[]): boolean {
+  const set = new Set(a);
+  return set.size === new Set(b).size && b.every((id) => set.has(id));
 }
 
 // A new password for the signed-in account: the server then ends every session of it
