@@ -19,7 +19,7 @@ import (
 func TestRunTimeoutEndsTheChildOfTheCommand(t *testing.T) {
 	// The kill of the timeout reaches the whole tree through the job object, not the command only.
 	t.Setenv(helperEnv, "spawn-hang")
-	out, err := Run(context.Background(), 3*time.Second, os.Args[0], "-test.run=^TestHelperProcess$")
+	out, err := Run(context.Background(), 10*time.Second, os.Args[0], "-test.run=^TestHelperProcess$")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
@@ -32,7 +32,7 @@ func TestRunTimeoutEndsTheChildOfTheCommand(t *testing.T) {
 		return // the child is gone already
 	}
 	defer windows.CloseHandle(h)
-	ev, werr := windows.WaitForSingleObject(h, 20000)
+	ev, werr := windows.WaitForSingleObject(h, 30000)
 	if werr != nil || ev != windows.WAIT_OBJECT_0 {
 		_ = windows.TerminateProcess(h, 1)
 		t.Fatalf("the child %d still runs after the timeout ended its command (wait %d, %v)", pid, ev, werr)

@@ -88,7 +88,8 @@ func run(cmd *exec.Cmd) error {
 	return cmd.Wait()
 }
 
-// ErrOutputLimit is the error of RunCapped for a command that wrote more than its limit.
+// ErrOutputLimit is the error of a call whose command wrote more than its limit: OutputLimit for Run,
+// RunEnv and RunAs, the limit of the call for RunCapped.
 var ErrOutputLimit = errors.New("the output exceeded its limit")
 
 // RunCapped is Run for a command whose output the agent does not trust to stay small (code of a site
