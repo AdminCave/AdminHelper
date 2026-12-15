@@ -1,5 +1,5 @@
 # Web: Routen, Hook-Schalter, Lösch-Rückfragen, Reihenfolge, Verträge, Barrierefreiheit, E2E — Task-Ledger
-Status: bereit · Branch: feature/kern-web-7 · Review: pro Task
+Status: erledigt · Branch: feature/kern-web-7 · Review: pro Task
 Spec: docs/features/kern-web-7.md (Roadmap R-2095, R-2096, R-2213, R-2214, R-2215, R-2216, R-2217, R-2218)
 Heavy: none — nur Web-Frontend (Svelte, Playwright-Specs); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
