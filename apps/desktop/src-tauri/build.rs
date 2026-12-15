@@ -72,6 +72,7 @@ const COMMANDS: &[&str] = &[
     "sftp_upload",
     "sftp_upload_dropped",
     "sftp_download",
+    "sftp_cancel",
     "rdp_trust_certificate",
     "rdp_session_start",
     "rdp_session_stop",

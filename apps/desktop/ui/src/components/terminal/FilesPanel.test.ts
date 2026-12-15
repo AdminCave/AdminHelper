@@ -6,7 +6,8 @@
 // folders and back up, downloads a file on a click, uploads from the dialog and from files
 // dropped on the window (only into the session shown), replaces a file that exists only after a
 // question with the same number, shows progress and errors, and on Windows points a refused
-// login to a key or the agent. Names a host sends are shown as text without control characters.
+// login to a key or the agent. A running transfer can be stopped, and a folder cut short says how
+// many entries it leaves out. Names a host sends are shown as text without control characters.
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { render, cleanup, screen, fireEvent, within } from '@testing-library/svelte';
@@ -32,6 +33,7 @@ const h = vi.hoisted(() => ({
       ) => Promise<SftpUploaded>
     >(),
   sftpDownload: vi.fn<(session: number, path: string, onProgress: Progress) => Promise<boolean>>(),
+  sftpCancel: vi.fn<(session: number) => Promise<void>>(async () => {}),
   confirm: vi.fn<(message: string) => Promise<boolean>>(async () => true),
   drop: null as ((event: { payload: SftpDrop }) => void) | null,
   unlisten: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock('$lib/bridge', () => ({
   sftpUpload: h.sftpUpload,
   sftpUploadDropped: h.sftpUploadDropped,
   sftpDownload: h.sftpDownload,
+  sftpCancel: h.sftpCancel,
 }));
 vi.mock('@tauri-apps/api/event', () => ({
   listen: vi.fn(async (event: string, handler: (event: { payload: SftpDrop }) => void) => {
@@ -61,6 +64,7 @@ function listing(path: string): SftpListing {
   if (path === `${HOME}/www`) {
     return {
       path,
+      truncated: 0,
       entries: [
         { name: '..', kind: 'dir', size: 0 },
         { name: 'index.html', kind: 'file', size: 2048 },
@@ -70,6 +74,7 @@ function listing(path: string): SftpListing {
   if (path === `${HOME}/www/..` || path === '.' || path === HOME) {
     return {
       path: HOME,
+      truncated: 0,
       entries: [
         { name: '..', kind: 'dir', size: 0 },
         { name: 'www', kind: 'dir', size: 4096 },
@@ -78,7 +83,7 @@ function listing(path: string): SftpListing {
       ],
     };
   }
-  return { path, entries: [] };
+  return { path, truncated: 0, entries: [] };
 }
 
 function uploaded(over: Partial<SftpUploaded> = {}): SftpUploaded {
@@ -179,6 +184,50 @@ describe('FilesPanel', () => {
     await vi.waitFor(() =>
       expect(h.sftpDownload).toHaveBeenLastCalledWith(ID, `${HOME}/current`, expect.any(Function)),
     );
+  });
+
+  it('stops a running transfer on cancel and shows no error for it', async () => {
+    await mount();
+    let step: Progress = () => {};
+    let fail: (err: unknown) => void = () => {};
+    h.sftpDownload.mockImplementationOnce(
+      (_session, _path, onProgress) =>
+        new Promise((_resolve, reject) => {
+          step = onProgress;
+          fail = reject;
+        }),
+    );
+
+    await fireEvent.click(entry('notes.txt'));
+    step({ name: 'notes.txt', done: 256, total: 512 });
+    const shown = await screen.findByRole('status');
+    expect(shown.textContent).not.toContain(tNow('action.cancel'));
+    await fireEvent.click(button('action.cancel'));
+    expect(h.sftpCancel).toHaveBeenCalledWith(ID);
+
+    fail(new IpcError('the transfer was cancelled', 'ERR_VALIDATION'));
+    await idle();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    // The next failure is shown again.
+    h.sftpDownload.mockRejectedValueOnce(new IpcError('no such file', 'ERR_VALIDATION'));
+    await fireEvent.click(entry('notes.txt'));
+    expect((await screen.findByRole('alert')).textContent).toBe('no such file');
+  });
+
+  it('says how many entries a folder cut short leaves out', async () => {
+    await mount();
+    expect(screen.queryByText(tNow('terminal.files.truncated', { count: '1,200' }))).toBeNull();
+    h.sftpList.mockResolvedValueOnce({
+      path: `${HOME}/big`,
+      truncated: 1200,
+      entries: [{ name: 'a.log', kind: 'file', size: 1 }],
+    });
+
+    await fireEvent.click(entry('www'));
+    await screen.findByText('a.log');
+    expect(screen.getByText(tNow('terminal.files.truncated', { count: '1,200' }))).toBeTruthy();
   });
 
   it('uploads from the dialog and replaces what exists only after the question', async () => {
@@ -335,6 +384,7 @@ describe('FilesPanel', () => {
     const name = 'a\u202etxt.exe\u001b[31m\u061c';
     h.sftpList.mockImplementation(async (_session, path) => ({
       path: HOME,
+      truncated: 0,
       entries: [
         ...listing(path).entries,
         { name: '<img src=x onerror=alert(1)>', kind: 'file', size: 1 },

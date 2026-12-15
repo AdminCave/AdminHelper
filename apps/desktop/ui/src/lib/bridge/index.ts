@@ -448,6 +448,12 @@ export function sftpDownload(
   return invoke<boolean>('sftp_download', { session, path, progress });
 }
 
+// Stops the transfers running for `session`: the file in work stays as it was, and the call that
+// started the transfer fails.
+export function sftpCancel(session: number): Promise<void> {
+  return invoke('sftp_cancel', { session });
+}
+
 // Moves session `id` to this window and `onMessage`; the channel before hears nothing more.
 export function terminalAttach(
   id: number,

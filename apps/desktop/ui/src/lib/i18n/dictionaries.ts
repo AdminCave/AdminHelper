@@ -1729,6 +1729,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Verbindung gestartet',
     'status.syncSuccess': 'Sync erfolgreich.',
     'status.syncEditVolatile': 'Änderung nur temporär — der nächste Sync überschreibt sie.',
+    'status.unreadableStoreSetAside':
+      'Die Verbindungsdatei war unlesbar; ihr alter Inhalt liegt als connections.local.json.unreadable-… im Workspace-Ordner.',
     'status.ansibleStarted': 'Ansible gestartet: {name}',
     'error.invalidConnection': 'Ungültige Verbindung',
     'error.invalidSettings': 'Ungültige Einstellungen.',
@@ -1954,6 +1956,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Schon vorhanden: {names}. Ersetzen?',
     'terminal.files.overwrite': 'Ersetzen',
     'terminal.files.busy': 'Warte, bis die laufende Aktion fertig ist.',
+    'terminal.files.truncated': 'Der Ordner ist zu groß, nicht gezeigte Einträge: {count}',
     'terminal.files.notRunning': 'Die Dateien sind erreichbar, solange die Sitzung läuft.',
     'terminal.files.windowsKey':
       'Unter Windows meldet sich SFTP für jede Aktion neu an und braucht dafür einen SSH-Schlüssel oder den SSH-Agent.',
@@ -3684,6 +3687,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Connection started',
     'status.syncSuccess': 'Sync successful.',
     'status.syncEditVolatile': 'Change is temporary — the next sync will overwrite it.',
+    'status.unreadableStoreSetAside':
+      'The connections file was unreadable; its old content is kept as connections.local.json.unreadable-… in the workspace folder.',
     'status.ansibleStarted': 'Ansible started: {name}',
     'error.invalidConnection': 'Invalid connection',
     'error.invalidSettings': 'Invalid settings.',
@@ -3906,6 +3911,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Already there: {names}. Replace?',
     'terminal.files.overwrite': 'Replace',
     'terminal.files.busy': 'Wait until the running action is done.',
+    'terminal.files.truncated': 'The folder is too large, entries not shown: {count}',
     'terminal.files.notRunning': 'The files can be reached while the session runs.',
     'terminal.files.windowsKey':
       'On Windows, SFTP logs in again for each action and needs an SSH key or the SSH agent for it.',

@@ -333,10 +333,12 @@ export interface SftpEntry {
   size: number;
 }
 
-// A directory: its resolved path and its entries, folders first, `..` on top below `/`.
+// A directory: its resolved path and its entries, folders first, `..` on top below `/`; past the
+// bound in sftp.rs only the first ones, and how many were left out.
 export interface SftpListing {
   path: string;
   entries: SftpEntry[];
+  truncated: number;
 }
 
 // Files dropped on the main window (event `sftp-drop`): their number for sftpUploadDropped and
