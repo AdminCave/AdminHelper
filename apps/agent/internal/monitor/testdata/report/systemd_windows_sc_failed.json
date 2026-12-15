@@ -1,6 +1,6 @@
 {
   "all_services": [],
   "enabled_inactive": [],
-  "error": "sc query failed: sc did not start",
+  "error": "service list failed: Access is denied.",
   "failed": []
 }

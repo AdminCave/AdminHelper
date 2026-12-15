@@ -381,6 +381,10 @@ func serviceName(name string, rawID json.RawMessage) string {
 		}
 		id = n.String()
 	}
+	// JSON null unmarshals into the string without an error and leaves it empty.
+	if strings.TrimSpace(id) == "" {
+		return name
+	}
 	return name + "[" + id + "]"
 }
 

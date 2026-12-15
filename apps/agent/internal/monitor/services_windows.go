@@ -8,19 +8,21 @@ package monitor
 
 import (
 	"context"
+	"errors"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
 // reWinServiceName matches the characters a real Windows service name uses
-// (including `$` for named instances like MSSQL$SQLEXPRESS). `sc` has no `--` option
-// terminator (unlike the systemctl path in services_linux.go), so a server-supplied
-// name that looks like an sc query option (type=, state=, bufsize=) would otherwise
-// change the command's behaviour — the dangerous characters are `=` and whitespace,
-// which this class excludes (3.44).
+// (including `$` for named instances like MSSQL$SQLEXPRESS). A watched name outside it is no
+// service name and is reported not running without asking the Service Control Manager; it once
+// kept option-like names (type=, state=) away from sc, which has no `--` (3.44).
 var reWinServiceName = regexp.MustCompile(`^[A-Za-z0-9._$-]+$`)
 
 // collectServiceHealthCached is collectServiceHealth: one call costs little here, nothing is cached.
@@ -28,15 +30,59 @@ func collectServiceHealthCached(ctx context.Context, _ *serviceCache, _ time.Tim
 	return collectServiceHealth(ctx), nil
 }
 
-// collectServiceHealth collects Windows service status; ctx ends the sc call.
+// collectServiceHealth collects Windows service status from the Service Control Manager's list.
 // The format is compatible with the systemd format for the monitoring server.
 func collectServiceHealth(ctx context.Context) *ServiceHealth {
 	// The block is built in scServiceHealth (no build tag) so it is unit-tested on any platform —
 	// see scquery.go / scquery_test.go (6.20).
-	out, err := runWithTimeout(ctx, "sc", "query", "state=", "all")
-	return scServiceHealth(out, err, func() ([]byte, error) {
+	list, err := enumWindowsServices()
+	return scServiceHealth(list, err, func() ([]byte, error) {
 		return runWithTimeout(ctx, "wevtutil", scmCrashArgs...)
 	}, serviceStartStates)
+}
+
+// enumWindowsServices lists every Win32 service with its state and exit codes through
+// EnumServicesStatusEx, as sc query state= all does, but without sc's translated labels (R-1962).
+// The buffer grows until the list fits; services added between two calls make it grow again.
+func enumWindowsServices() ([]winService, error) {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
+	if err != nil {
+		return nil, err
+	}
+	defer windows.CloseServiceHandle(m)
+	var buf []byte
+	var needed, returned uint32
+	for {
+		var p *byte
+		if len(buf) > 0 {
+			p = &buf[0]
+		}
+		err = windows.EnumServicesStatusEx(m, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32,
+			windows.SERVICE_STATE_ALL, p, uint32(len(buf)), &needed, &returned, nil, nil)
+		if err == nil {
+			break
+		}
+		if !errors.Is(err, windows.ERROR_MORE_DATA) || needed <= uint32(len(buf)) {
+			return nil, err
+		}
+		buf = make([]byte, needed)
+	}
+	if returned == 0 {
+		return nil, nil
+	}
+	entries := unsafe.Slice((*windows.ENUM_SERVICE_STATUS_PROCESS)(unsafe.Pointer(&buf[0])), int(returned))
+	list := make([]winService, 0, len(entries))
+	for _, e := range entries {
+		st := e.ServiceStatusProcess
+		list = append(list, winService{
+			Name:         windows.UTF16PtrToString(e.ServiceName),
+			Display:      windows.UTF16PtrToString(e.DisplayName),
+			State:        st.CurrentState,
+			Win32Exit:    st.Win32ExitCode,
+			SpecificExit: st.ServiceSpecificExitCode,
+		})
+	}
+	return list, nil
 }
 
 // servicesKey is the registry key under which every service has its own key with its Start value.
@@ -83,34 +129,28 @@ func serviceHasTriggers(name string) bool {
 	return err == nil && info.SubKeyCount > 0
 }
 
-// collectWatchedServices checks the status of specific Windows services; ctx ends every sc call.
-func collectWatchedServices(ctx context.Context, names []string) []WatchedService {
+// collectWatchedServices checks the status of specific Windows services through the Service Control
+// Manager (QueryServiceStatusEx): running and, while it runs, the process id. A service that does not
+// exist or cannot be queried is reported not running. ctx is unused: each call answers at once.
+func collectWatchedServices(_ context.Context, names []string) []WatchedService {
 	var services []WatchedService
+	var m windows.Handle
 	for _, name := range names {
 		svc := WatchedService{Name: name}
-		// Reject names that aren't plain service names rather than passing an
-		// option-looking string to sc (which has no `--`) — report not-running (3.44).
-		if !reWinServiceName.MatchString(name) {
-			services = append(services, svc)
-			continue
-		}
-		out, err := runWithTimeout(ctx, "sc", "query", name)
-		if err == nil {
-			output := string(out)
-			if strings.Contains(output, "RUNNING") {
-				svc.Running = true
-				exOut, err := runWithTimeout(ctx, "sc", "queryex", name)
+		if reWinServiceName.MatchString(name) {
+			if m == 0 {
+				h, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
 				if err == nil {
-					for _, line := range strings.Split(string(exOut), "\n") {
-						if strings.Contains(line, "PID") && !strings.Contains(line, "FLAGS") {
-							parts := strings.Fields(line)
-							if len(parts) >= 3 {
-								pid := parts[len(parts)-1]
-								if pid != "0" {
-									svc.PID = &pid
-								}
-							}
-						}
+					m = h
+					defer windows.CloseServiceHandle(m)
+				}
+			}
+			if m != 0 {
+				if st, ok := queryWindowsService(m, name); ok && st.CurrentState == winServiceRunning {
+					svc.Running = true
+					if st.ProcessId != 0 {
+						pid := strconv.FormatUint(uint64(st.ProcessId), 10)
+						svc.PID = &pid
 					}
 				}
 			}
@@ -118,4 +158,22 @@ func collectWatchedServices(ctx context.Context, names []string) []WatchedServic
 		services = append(services, svc)
 	}
 	return services
+}
+
+// queryWindowsService reads the status of one service, with its process id.
+func queryWindowsService(m windows.Handle, name string) (windows.SERVICE_STATUS_PROCESS, bool) {
+	var st windows.SERVICE_STATUS_PROCESS
+	n, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return st, false
+	}
+	h, err := windows.OpenService(m, n, windows.SERVICE_QUERY_STATUS)
+	if err != nil {
+		return st, false
+	}
+	defer windows.CloseServiceHandle(h)
+	var needed uint32
+	err = windows.QueryServiceStatusEx(h, windows.SC_STATUS_PROCESS_INFO, (*byte)(unsafe.Pointer(&st)),
+		uint32(unsafe.Sizeof(st)), &needed)
+	return st, err == nil
 }

@@ -12,13 +12,17 @@ import (
 // The load gate: a host under load sheds the optional collectors, the probe phase and a discovery, so
 // the monitoring takes nothing from the services it watches when they need it most. It sheds from the
 // second run in a row with a reading over a limit and measures everything again in the third run in a
-// row without one.
+// row without one. After an hour of shedding without a break, every fourth run measures everything
+// again (R-1964): a host that stays that full (a database, ZFS) does not lose its plugins, probes and
+// discovery for good. That holds for every reason the gate sheds for.
 const (
 	shedLoadPerCPU      = 2.0
 	shedIowaitPercent   = 25.0
 	shedMemAvailPercent = 10.0
 	shedEnter           = 2
 	shedLeave           = 3
+	shedPassAfter       = time.Hour
+	shedPassEvery       = 4
 )
 
 // shedReason is the reason of a collector the load gate held back, in self.collectors.
@@ -32,11 +36,14 @@ type loadShed struct {
 	// Hits and Clean count the runs in a row over and under the limits.
 	Hits  int `json:"hits,omitempty"`
 	Clean int `json:"clean,omitempty"`
+	// Late counts the runs while shedding once shedPassAfter has passed since Since. A run that
+	// measures everything has Active false and keeps Since: the shedding goes on in the next run.
+	Late int `json:"late,omitempty"`
 }
 
 // after is s once a run read the load as over a limit or not, at now.
 func (s loadShed) after(over bool, now time.Time) loadShed {
-	if !s.Active {
+	if !s.Active && s.Since == 0 {
 		if !over {
 			return loadShed{}
 		}
@@ -48,11 +55,16 @@ func (s loadShed) after(over bool, now time.Time) loadShed {
 	}
 	if over {
 		s.Clean = 0
-		return s
+	} else {
+		s.Clean++
+		if s.Clean >= shedLeave {
+			return loadShed{}
+		}
 	}
-	s.Clean++
-	if s.Clean >= shedLeave {
-		return loadShed{}
+	s.Active = true
+	if now.Sub(time.Unix(s.Since, 0)) >= shedPassAfter {
+		s.Late++
+		s.Active = s.Late%shedPassEvery != 0
 	}
 	return s
 }
@@ -66,10 +78,12 @@ type LoadShedBlock struct {
 	Since  string      `json:"since,omitempty"`
 }
 
-// block is s's self.load_shed block for the reading r.
+// block is s's self.load_shed block for the reading r. Active and Since cover the whole shedding,
+// its runs that measure everything included: the monitoring service warns for the shedding, and a
+// warning that drops out every fourth run would flap and mail a recovery each time.
 func (s loadShed) block(r loadReading) LoadShedBlock {
-	b := LoadShedBlock{Active: s.Active, Over: r.over(), Values: r}
-	if s.Active && s.Since > 0 {
+	b := LoadShedBlock{Active: s.Active || s.Since > 0, Over: r.over(), Values: r}
+	if s.Since > 0 {
 		b.Since = time.Unix(s.Since, 0).UTC().Format("2006-01-02T15:04:05Z")
 	}
 	return b

@@ -83,7 +83,9 @@ func collectSystemState(ctx context.Context, st reportState) (*SystemState, repo
 		st.OOMKill = &count
 		st.OOMKillSource = source
 	}
-	if required, packages, ok := rebootRequired(ctx); ok {
+	required, packages, ok, reboot := heldRebootRequired(ctx, st.Reboot)
+	st.Reboot = reboot
+	if ok {
 		block.RebootRequired = &required
 		if len(packages) > 0 {
 			block.RebootPackages = packages
@@ -228,6 +230,40 @@ func rebootRequired(ctx context.Context) (required bool, packages []string, ok b
 	logger.Warnf("system state: needs-restarting -r failed: %s, reboot_required left out",
 		commandFailure("needs-restarting", pluginTimeout, err))
 	return false, nil, false
+}
+
+// rebootCheckEvery is how long an answer of needs-restarting -r holds: it reads every process's maps
+// and the rpm database, too much for every five-minute run (R-2030), and a pending reboot does not go
+// away without one.
+const rebootCheckEvery = time.Hour
+
+// heldRebootRequired is rebootRequired with the answer of needs-restarting -r held for
+// rebootCheckEvery: it returns the check to save, nil where no tool is asked or the Debian flag file
+// answers, which costs a stat and is read every run. A saved check from the future (the clock was set
+// back) asks anew.
+func heldRebootRequired(ctx context.Context, saved *rebootCheck) (bool, []string, bool, *rebootCheck) {
+	if _, err := systemCLI.lookPath("apt-get"); err == nil {
+		required, packages, ok := rebootRequired(ctx)
+		return required, packages, ok, nil
+	}
+	if _, err := systemCLI.lookPath("needs-restarting"); err != nil {
+		return false, nil, false, nil
+	}
+	now := systemCLI.now()
+	if saved != nil {
+		if age := now.Sub(time.Unix(saved.CheckedUnix, 0)); age >= 0 && age < rebootCheckEvery {
+			if saved.Required == nil {
+				return false, nil, false, saved
+			}
+			return *saved.Required, saved.Packages, true, saved
+		}
+	}
+	required, packages, ok := rebootRequired(ctx)
+	check := &rebootCheck{CheckedUnix: now.Unix(), Packages: packages}
+	if ok {
+		check.Required = &required
+	}
+	return required, packages, ok, check
 }
 
 // debianRebootPackages reads the packages that set the Debian reboot flag, one per line: each
