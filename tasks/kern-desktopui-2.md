@@ -46,9 +46,11 @@ Review: approve (.ah-out/review/kern-desktopui-2/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/connections/ConnectionTable.test.ts src/pages/Connections.test.ts
 Doku: → T7
 
-### T6 — Tabs zeigen Ladefehler mit Wiederholen statt Leerzustand  [ ]
+### T6 — Tabs zeigen Ladefehler mit Wiederholen statt Leerzustand  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.test.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/infra/tabs/TabLoadError.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.test.ts
-Änderung: R-2071: jeder Tab hält einen Ladefehler als Zustand und zeigt ihn mit „Erneut versuchen“ (vorhandener Key `action.retry`) an Stelle des Leerzustands; Erfolg nach Wiederholen zeigt die Liste. Tests je Tab: Ladefehler zeigt Fehlerzustand, nicht den Leerzustand; Wiederholen lädt erneut. ConnectionsTab hat keine eigene Testdatei: der Fall kommt in `ServerDetail.test.ts` (per `set-files`).
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @150d3c7ad 2026-12-15T08:05:33+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T6.verdict.json)
+Änderung: R-2071: jeder Tab hält einen Ladefehler als Zustand und zeigt ihn mit „Erneut versuchen“ (vorhandener Key `action.retry`) an Stelle des Leerzustands; Erfolg nach Wiederholen zeigt die Liste. Tests je Tab: Ladefehler zeigt Fehlerzustand, nicht den Leerzustand; Wiederholen lädt erneut. ConnectionsTab bekommt eine eigene Testdatei `ConnectionsTab.test.ts`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs
 Doku: → T7
 
@@ -61,3 +63,4 @@ Doku: changelog.d/kern-desktopui-2.md
 ## Entscheidungen
 - 2026-12-15: R-2066 fragt bei Änderungen nach (vorhandener `confirmDialog`) statt Hintergrund-Klicks bei Formularen ganz zu ignorieren — der Titel benennt die fehlende Prüfung auf Änderungen als Fehler.
 - 2026-12-15: R-2069 und R-2073 in einer Task: beide ändern nur `ConnectionTable.svelte`.
+- 2026-12-15: R-2071 mit einer gemeinsamen Komponente `TabLoadError.svelte` für alle vier Tabs; ein Ladefehler der Hauptliste zeigt keinen Toast mehr, der Zustand steht im Tab. ConnectionsTab bekommt eine eigene Testdatei statt eines Falls in `ServerDetail.test.ts` (kleiner, ohne die Server-Seite zu mounten).
