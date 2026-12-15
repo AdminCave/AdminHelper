@@ -38,14 +38,16 @@ Review: approve (.ah-out/review/kern-desktopui-2/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/styles/tokens.source.test.ts src/styles/tokens.test.ts
 Doku: → T7
 
-### T5 — Verbindungstabelle: Doppelklick auf Knöpfe und Rollen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/connections/ConnectionTable.svelte, apps/desktop/ui/src/components/connections/ConnectionTable.test.ts
+### T5 — Verbindungstabelle: Doppelklick auf Knöpfe und Rollen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/connections/ConnectionTable.svelte, apps/desktop/ui/src/components/connections/ConnectionTable.test.ts, apps/desktop/ui/src/pages/Connections.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @0c8f7558a 2026-12-15T08:01:51+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T5.verdict.json)
 Änderung: R-2069: das `ondblclick` der Zeile ignoriert Ereignisse aus Knöpfen und Checkboxen (`closest('button, input')`). R-2073: `grid`/`row`/`gridcell` statt `listbox`/`option`, `aria-selected` und Tastatur bleiben. Neue Testdatei (SPDX): Doppelklick auf Stern/Bearbeiten startet keine Verbindung, Doppelklick auf die Zeile startet genau eine; Knöpfe sind über `getByRole('button')` innerhalb der Zeile erreichbar.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/connections/ConnectionTable.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/connections/ConnectionTable.test.ts src/pages/Connections.test.ts
 Doku: → T7
 
 ### T6 — Tabs zeigen Ladefehler mit Wiederholen statt Leerzustand  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.test.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/infra/tabs/ProvisioningTab.test.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/infra/tabs/TabLoadError.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.test.ts
 Änderung: R-2071: jeder Tab hält einen Ladefehler als Zustand und zeigt ihn mit „Erneut versuchen“ (vorhandener Key `action.retry`) an Stelle des Leerzustands; Erfolg nach Wiederholen zeigt die Liste. Tests je Tab: Ladefehler zeigt Fehlerzustand, nicht den Leerzustand; Wiederholen lädt erneut. ConnectionsTab hat keine eigene Testdatei: der Fall kommt in `ServerDetail.test.ts` (per `set-files`).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs
 Doku: → T7
