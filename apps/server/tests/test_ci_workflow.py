@@ -1446,7 +1446,7 @@ def test_govulncheck_scans_each_goos_and_fails_if_one_of_them_does(tmp_path):
     stub.chmod(0o755)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     done = subprocess.run(
-        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30
     )
     assert done.returncode == 1, done
     assert seen.read_text(encoding="utf-8").split("\n")[:3] == [
@@ -1455,4 +1455,33 @@ def test_govulncheck_scans_each_goos_and_fails_if_one_of_them_does(tmp_path):
         "freebsd ./...",
     ]
     stub.write_text(f'#!/bin/sh\necho "$GOOS" >> {seen}\n', encoding="utf-8")
-    assert subprocess.run(["bash", "-e", "-c", step["run"]], env=env).returncode == 0
+    assert subprocess.run(["bash", "-e", "-c", step["run"]], env=env, timeout=30).returncode == 0
+
+
+def test_the_image_scan_covers_each_published_image_weekly_with_a_pinned_scanner():
+    audit = _audit_workflow()
+    job = audit["jobs"]["images"]
+    docker = yaml.safe_load((_CI.parent / "docker.yml").read_text(encoding="utf-8"))
+    assert (
+        job["strategy"]["matrix"]["include"]
+        == (docker["jobs"]["build"]["strategy"]["matrix"]["include"])
+    )
+    # Not on the lockfile PRs of the other jobs: five image builds per PR.
+    assert job["if"] == "${{ github.event_name != 'pull_request' }}"
+    assert {"schedule", "workflow_dispatch"} <= set(audit[True])
+    env = job["env"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", env["TRIVY_VERSION"]), env
+    assert re.fullmatch(r"[0-9a-f]{64}", env["TRIVY_SHA256"]), env
+    steps = {step.get("name"): step for step in job["steps"]}
+    install = steps["Install trivy"]["run"]
+    assert 'echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -' in install
+    assert "/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit" in install
+    scan = steps["Scan image"]["run"].split()
+    for flag in ("--exit-code", "--severity", "--ignore-unfixed"):
+        assert flag in scan, scan
+    assert scan[scan.index("--exit-code") + 1] == "1"
+    assert scan[scan.index("--severity") + 1] == "HIGH,CRITICAL"
+    # Matrix values reach the shell as variables, never spliced into the script.
+    for step in job["steps"]:
+        assert "${{" not in step.get("run", ""), step
+        assert "continue-on-error" not in step, step
