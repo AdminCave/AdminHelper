@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # Harness-Nachlese Testcode-Audit, Teil 1 — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-19 · Review: pro Task
+Status: bereit · Branch: feature/kern-harness-19 · Review: pro Task
 Spec: docs/features/kern-harness-19.md (Roadmap R-2427, R-2428, R-2431, R-2432)
 Heavy: none — nur hermetische Skript- und pytest-Tests der Harness, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Beweis: Testcode-Audit 2026-12-09 THX-15 · main@970875b74 scripts/dev/format-fi
 Verify: bash scripts/dev/verify.sh scripts --strict -- dev_vm_helpers_test
 Doku: keine (neuer Test)
 
-### T4 — R-2432: Sperr-Test ohne feste Frist  [ ]
+### T4 — R-2432: Sperr-Test ohne feste Frist  [x]
 Komponente: scripts · Dateien: scripts/dev/tests/test_roadmap.py
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- log_digest_test) @ea059bde6 2026-12-15T14:10:48+01:00
+Review: approve (.ah-out/review/kern-harness-19/T4.verdict.json)
 Änderung: `test_a_writer_waits_for_the_lock` wartet nicht mehr fest eine Sekunde, sondern auf ein Signal, dass der Schreiber die Sperre angefragt hat (etwa über einen Marker oder `/proc/<pid>/wchan` bzw. die Sperrliste), und prüft erst dann, dass er wartet. Gegenprobe: ein Schreiber ohne Sperre macht den Test rot.
 Beweis: Testcode-Audit 2026-12-09 THX-16 · main@970875b74 scripts/dev/tests/test_roadmap.py:608
 Verify: bash scripts/dev/verify.sh scripts --strict -- log_digest_test
