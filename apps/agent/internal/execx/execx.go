@@ -65,7 +65,7 @@ func output(parent, ctx context.Context, cancel context.CancelFunc, cmd *exec.Cm
 	stderr := &headWriter{limit: stderrLimit}
 	cmd.Stdout = w
 	cmd.Stderr = stderr
-	err := cmd.Run()
+	err := run(cmd)
 	if w.over {
 		return nil, ErrOutputLimit
 	}
@@ -74,6 +74,18 @@ func output(parent, ctx context.Context, cancel context.CancelFunc, cmd *exec.Cm
 		exitErr.Stderr = stderr.buf
 	}
 	return ended(parent, ctx, w.buf, err)
+}
+
+// run starts cmd and waits for it, with its process tree under the kill of its context where the
+// platform needs a step for that around the start (ownTree).
+func run(cmd *exec.Cmd) error {
+	t := ownTree(cmd)
+	defer t.close()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	t.started(cmd)
+	return cmd.Wait()
 }
 
 // ErrOutputLimit is the error of RunCapped for a command that wrote more than its limit.
@@ -187,7 +199,7 @@ func runCappedAs(ctx context.Context, timeout time.Duration, limit int, env []st
 	}
 	w := &capWriter{limit: limit, kill: cancel}
 	cmd.Stdout = w
-	err = cmd.Run()
+	err = run(cmd)
 	if w.over {
 		return nil, ErrOutputLimit
 	}
@@ -225,9 +237,12 @@ func runReader(ctx context.Context, timeout time.Duration, read func(io.Reader) 
 	}
 	cmd.WaitDelay = WaitDelay
 	ownGroup(cmd)
+	t := ownTree(cmd)
+	defer t.close()
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	t.started(cmd)
 	// WaitDelay ends only Wait, not a read of the pipe: a grandchild outside the process group (setsid)
 	// that keeps stdout would else hold read, or the drain below, past the timeout. Closing the read end
 	// at the end of ctx ends both.

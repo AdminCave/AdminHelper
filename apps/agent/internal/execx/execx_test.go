@@ -58,6 +58,15 @@ func TestHelperProcess(t *testing.T) {
 		}
 		fmt.Print(helperOutput)
 		os.Exit(0)
+	case "spawn-hang":
+		// A tool that starts a child of its own (powershell running a tool), says its pid and hangs.
+		child := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+		child.Env = append(os.Environ(), helperEnv+"=hang")
+		if err := child.Start(); err != nil {
+			os.Exit(4)
+		}
+		fmt.Println(child.Process.Pid)
+		time.Sleep(time.Minute)
 	case "chatter":
 		for end := time.Now().Add(grandchildLifetime); time.Now().Before(end); {
 			if _, err := fmt.Println("chatter"); err != nil {
