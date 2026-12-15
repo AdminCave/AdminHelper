@@ -1,5 +1,5 @@
 # REG desktop_e2e_monitoring — Task-Ledger
-Status: bereit · Branch: feature/reg-desktop-e2e-monitoring · Review: am Ende
+Status: erledigt · Branch: feature/reg-desktop-e2e-monitoring · Review: am Ende
 Spec: docs/features/reg-desktop-e2e-monitoring.md (Roadmap R-2520)
 Heavy: linux-full — Desktop-Journey; Beweis vor dem Merge mit `--step desktop_e2e_monitoring` (REG aus dem Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
