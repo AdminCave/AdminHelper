@@ -1,5 +1,5 @@
 # Monitoring: Check-Update, Objektliste, Ausnahmen, Waisen, Listen, Entwarnung, Wettläufe — Task-Ledger
-Status: erledigt · Branch: feature/kern-monitoring-66 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-66 · Review: pro Task
 Spec: docs/features/kern-monitoring-66.md (Roadmap R-1955, R-1956, R-2004, R-2005, R-2135, R-2136, R-2137)
 Heavy: none — Logik und Routen des Monitoring-Dienstes; kein Stack-, Gateway-, PKI- oder Install-Pfad, keine Migration
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -83,6 +83,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_openapi_snapshot.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-66.md
 Task-Review: am Ende
+
+### T9 — PR-CI: Test-Aufrufer der geänderten Routen-Signaturen  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/tests/test_bell_removed_checks.py, apps/monitoring/tests/test_response_shapes.py, apps/monitoring/tests/test_seed.py, apps/monitoring/tests/test_migrations_smoke.py
+Änderung: Die PR-CI (#817, Lauf 49416843540) ist rot: vier Tests rufen `delete_template`, `update_template`, `list_maintenance` direkt bzw. ersetzen `_tag_sync_best_effort` mit der Signatur vor T5/T6. Die Aufrufer übergeben `BackgroundTasks` (und führen sie aus, wo die Entwarnung geprüft wird) bzw. die neuen Paging-Argumente; die Erwartungen bleiben.
+Beweis: PR-CI #817 @d4f928d00: 4 failed (test_bell_removed_checks, test_response_shapes, test_seed, test_migrations_smoke)
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_bell_removed_checks.py tests/test_response_shapes.py tests/test_seed.py tests/test_migrations_smoke.py tests/test_templates_router.py tests/test_maintenance_router.py
+Doku: keine (nur Tests)
 
 ## Entscheidungen
 
