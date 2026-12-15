@@ -25,6 +25,7 @@ mod notifications;
 mod password;
 mod port_registry;
 mod probe;
+mod process;
 mod proxy;
 mod pty;
 mod rdp_embedded;

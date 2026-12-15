@@ -99,7 +99,8 @@ Keine Alembic-Migration, kein Server-Vertrag. Neu ist ein Tauri-IPC-Vertrag (Rus
   absolut sein), baut argv aus `build_ssh_args` (kein `bash -c`, keine Shell), setzt `TERM=xterm-256color`, startet in
   einer Pseudo-Konsole der Größe `cols×rows` und gibt die Sitzungs-Id zurück.
 - `terminal_write(id: u64, data: Vec<u8>)` — Tastatureingabe (xterm `onData` als UTF-8, `onBinary` bytegenau).
-- `terminal_resize(id: u64, cols: u16, rows: u16)`, `terminal_close(id: u64)` (beendet den Prozess),
+- `terminal_resize(id: u64, cols: u16, rows: u16)`, `terminal_close(id: u64)` (beendet den Prozess: unter Unix SIGHUP,
+  nach drei Sekunden ohne Ende SIGKILL),
   `terminal_close_all()` (beim Start der Oberfläche und vor dem Neuladen beim Abmelden).
 - Eingaben und Ausgaben werden nie geloggt (Passwörter laufen durch `terminal_write`).
 
