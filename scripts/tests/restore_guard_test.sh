@@ -1150,6 +1150,18 @@ mkdir -p "$WORK/fresh/f"
 fresh_run "$WORK/fresh/f" "$WORK/fresh/without.tar.gz" $ROLE_ENV POSTGRES_PASSWORD=pw-pg
 { [ $rc -eq 0 ] && grep -q '^compose up -d postgres' <<<"$calls" && [ ! -e "$WORK/fresh/f/.env" ]; } \
   && ok "no volume, no .env, POSTGRES_PASSWORD in the environment restores" || bad "no volume with POSTGRES_PASSWORD: rc=$rc out=[$out]"
+# (f2) the .env of the backup cannot take its place (mv fails, as on a full disk): the
+# restore stops, and its working copy with every secret of the backup is gone (R-2225)
+mkdir -p "$WORK/fresh/f2" "$WORK/fresh/f2bin"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/fresh/f2bin/mv"; chmod +x "$WORK/fresh/f2bin/mv"
+out=$( cd "$WORK/fresh/f2" && STUB_DIR="$WORK/fresh/f2" PATH="$WORK/fresh/f2bin:$WORK/cfg/bin:$PATH" \
+    bash "$RESTORE" "$WORK/fresh/with.tar.gz" --yes </dev/null 2>&1 ); rc=$?
+calls=$(cat "$WORK/fresh/f2/calls.log" 2>/dev/null)
+left=0; for f in "$WORK/fresh/f2"/.env*; do [ -e "$f" ] && left=$((left + 1)); done
+{ [ $rc -ne 0 ] && [ "$left" = 0 ]; } \
+  && ok "the .env of the backup cannot be moved into place: the restore stops and leaves no .env file" \
+  || bad "failed .env move: rc=$rc files=[$(ls -A "$WORK/fresh/f2" | tr '\n' ' ')]"
+untouched "a failed .env move"
 # (g) the .env of the backup lacks a role password: the message names the backup, not a file
 mkdir -p "$WORK/fresh/g/arch"; grep -v '^CA_DB_PASSWORD=' "$WORK/fresh/arch/env.sanitized" > "$WORK/fresh/g/arch/env.sanitized"
 cp "$WORK/fresh/arch/ca-pki.tar.gz" "$WORK/fresh/arch/adminhelper.dump" "$WORK/fresh/g/arch/"

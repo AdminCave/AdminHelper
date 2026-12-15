@@ -5,8 +5,10 @@ Heavy: none — nur scripts/restore.sh (hermetisch über restore_guard_test) und
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2225: Arbeitskopie der `.env` beim Restore mit gemeinsamem Präfix und im EXIT-Trap  [ ]
+### T1 — R-2225: Arbeitskopie der `.env` beim Restore mit gemeinsamem Präfix und im EXIT-Trap  [x]
 Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, changelog.d/ops-23.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- restore_guard_test) @29854712e 2026-12-15T15:51:43+01:00
+Review: am Ende (Branch-Review)
 Änderung: `mktemp ./.env.ah-restore.XXXXXX` statt `./.env.restore.XXXXXX`, der Pfad steht im EXIT-Trap. Neuer Fall in restore_guard_test: frischer Host, das Schreiben der Arbeitskopie scheitert; erwartet: Restore rot, keine `.env*`-Datei im Verzeichnis. Erst rot gegen den alten Stand.
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Doku: changelog.d/ops-23.md

@@ -43,7 +43,10 @@ fi
 
 STAGE=$(mktemp -d)
 HOLD=$(mktemp -d)
-trap 'rm -rf "$STAGE" "$HOLD"' EXIT
+env_tmp=""
+# env_tmp holds every secret of the backup until it becomes .env; the prefix .env.ah-
+# is what uninstall.sh sweeps, should even the trap not run (kill -9).
+trap 'rm -rf "$STAGE" "$HOLD"; [ -z "$env_tmp" ] || rm -f "$env_tmp"' EXIT
 
 # Where the archive comes from (R-1786): opened once, the checks look at the open file
 # and every later read goes to the copy in $HOLD, so nothing swapped in between counts.
@@ -496,9 +499,10 @@ if [ "$ASSUME_YES" != 1 ]; then
 fi
 
 if [ "$FRESH" = 1 ]; then
-    env_tmp=$(mktemp ./.env.restore.XXXXXX)
+    env_tmp=$(mktemp ./.env.ah-restore.XXXXXX)
     cat "$NEW_ENV" > "$env_tmp"
     mv -f "$env_tmp" .env
+    env_tmp=""
     echo "[restore] .env created from the backup (CA_ROOT_PASSPHRASE= empty)."
 fi
 
