@@ -210,7 +210,7 @@ fn main() {
                     // After the migration, which hands the entries from before workspaces on.
                     if let Err(e) = launcher::drop_orphan_ports(&base) {
                         log::warn!(
-                            "the port map keeps the entries of removed workspaces: {}",
+                            "the registry or the port map keeps what removed workspaces left: {}",
                             workspace::failure(&e)
                         );
                     }
