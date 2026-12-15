@@ -28,7 +28,7 @@ gen_python() {
   [ -f "$req" ] || { echo "skip python/$app (no requirements.txt)"; return; }
   local venv; venv="$(mktemp -d)/venv"
   python3 -m venv "$venv"
-  "$venv/bin/pip" install -q --upgrade pip pip-licenses >/dev/null
+  "$venv/bin/pip" install -q --upgrade pip pip-licenses==6.0.2 >/dev/null
   "$venv/bin/pip" install -q -r "$req" >/dev/null
   "$venv/bin/pip-licenses" --format=csv --order=license --with-urls \
     --ignore-packages pip setuptools > "$OUT/python-$app.csv"
@@ -43,7 +43,7 @@ gen_python ca-issuer
 # Report per target OS — the //go:build tags pull in different packages.
 gen_go() {
   command -v go >/dev/null || { echo "skip go (no toolchain)"; return; }
-  go install github.com/google/go-licenses@latest
+  go install github.com/google/go-licenses@v1.6.0
   local gl; gl="$(go env GOPATH)/bin/go-licenses"
   for os in linux windows; do
     ( cd "$REPO_ROOT/apps/agent" \
@@ -58,7 +58,7 @@ gen_go
 # The whole crate graph (all targets), grouped by license.
 gen_rust() {
   command -v cargo >/dev/null || { echo "skip rust (no cargo)"; return; }
-  command -v cargo-license >/dev/null || cargo install cargo-license >/dev/null 2>&1
+  command -v cargo-license >/dev/null || cargo install cargo-license --locked --version 0.7.0 >/dev/null 2>&1
   ( cd "$REPO_ROOT/apps/desktop/src-tauri" && cargo license --json > "$OUT/rust.json" )
   echo "rust -> $(cd "$REPO_ROOT/apps/desktop/src-tauri" && cargo license 2>/dev/null | grep -c '' ) license groups"
 }
@@ -70,7 +70,7 @@ gen_js() {
   local app="$1"
   local dir="$REPO_ROOT/apps/$app" tag="${1//\//-}"
   [ -d "$dir/node_modules" ] || { echo "skip js/$app (run npm ci first)"; return; }
-  ( cd "$dir" && npx --yes license-checker --production --json > "$OUT/js-$tag.json" )
+  ( cd "$dir" && npx --yes license-checker@25.0.1 --production --json > "$OUT/js-$tag.json" )
   echo "js/$app -> $(grep -c '"licenses"' "$OUT/js-$tag.json" 2>/dev/null || echo 0) packages"
 }
 gen_js desktop/ui
