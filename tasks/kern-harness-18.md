@@ -1,5 +1,5 @@
 # kern-harness-18 — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-harness-18 · Review: pro Task
 Spec: docs/features/kern-harness-18.md (Roadmap R-2381, R-2382, R-2383, R-2384, R-2385, R-2424)
 Heavy: none — nur Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -35,8 +35,10 @@ Komponente: scripts · Dateien: scripts/vm/warm.sh, scripts/tests/vm_wrappers_te
 Verify: bash scripts/dev/verify.sh scripts --strict -- vm_wrappers_test
 Doku: keine (internes Verhalten der VM-Wrapper)
 
-### T5 — vm.py: Test, dass run --sync nach rotem rsync nichts startet  [ ]
+### T5 — vm.py: Test, dass run --sync nach rotem rsync nichts startet  [x]
 Komponente: scripts · Dateien: scripts/vm/tests/test_vm.py
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @ae0abdb64 2026-12-15T07:10:41+01:00
+Review: approve (.ah-out/review/kern-harness-18/T5.verdict.json)
 Änderung: R-2385: Test mit rsync-Exit 23 bei `run --sync`: `vm.Infra`, und kein ssh-Aufruf in `shell.runs`. Gegenprobe gegen eine Variante, die nach rotem Sync weiterläuft.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Test)
