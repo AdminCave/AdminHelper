@@ -5,8 +5,10 @@ Heavy: none — nur Harness-Skripte und ihre hermetischen Tests; kein Stack-, Ga
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — task-close: Evidenz nennt Argumente und Test-Skips; Verify-Form ehrlich  [ ]
+### T1 — task-close: Evidenz nennt Argumente und Test-Skips; Verify-Form ehrlich  [x]
 Komponente: scripts · Dateien: scripts/dev/task-close.sh, scripts/tests/task_close_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- task_close_test) @ffadc1f0e 2026-12-15T06:26:12+01:00
+Review: approve (.ah-out/review/kern-harness-18/T1.verdict.json)
 Änderung: R-2381: die Evidenz-Zeile trägt `test_skips` aus dem Artefakt und die Argumente eines engen Laufs in Klammern. R-2383: eine `run.sh`-Zeile mit anderer Ebene als quick ist ein Eingabefehler (Verweis auf `Heavy:`); der Rest nach dem ersten Kommando erscheint als `(not run: …)` in der Ausgabe. Tests für beides in `task_close_test.sh`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
 Doku: keine (Ausgabeform der Harness, `tasks/README.md` beschreibt die Evidenz nur als Summary-Zeile)

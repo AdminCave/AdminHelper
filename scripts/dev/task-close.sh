@@ -207,15 +207,40 @@ bash scripts/dev/review.sh sec --staged || { rc=$?; [ "$rc" = 2 ] && die "review
 # the suite's arguments. A Verify: line may carry a SECOND command ("… -- x.py
 # und bash …"); the ledgers separate those with a run of spaces, so the first
 # command ends at the first one. Prose keeps the task's component, with a note.
-VERIFY_COMPONENTS="" VERIFY_ARGS=""
+# What does not run is said, not dropped (R-2383): the rest of the line after the
+# first command, and words a verify.sh call carries past its flags.
+VERIFY_COMPONENTS="" VERIFY_ARGS="" NOT_RUN=""
 FIRST_CMD="${VERIFY_LINE%%  *}"
+REST="${VERIFY_LINE#"$FIRST_CMD"}"
+REST="${REST#"${REST%%[![:space:]]*}"}"
 read -ra VW <<<"$FIRST_CMD"
 case "$FIRST_CMD" in
   "bash scripts/dev/verify.sh "*) k=2 ;;
   "bash scripts/tests/run.sh "*)
-    k=2
-    while [ "$k" -lt "${#VW[@]}" ] && [ "${VW[$k]}" != "--only" ]; do k=$((k + 1)); done
-    k=$((k + 1)) ;;
+    # The close runs quick, whatever layer the line names: another layer would
+    # close the task on a different suite than the one the line promises; a
+    # heavier run belongs in Heavy:. Read with run.sh's own grammar — the layer
+    # is any free word, before or after --only, and --only/--exclude take the
+    # free words that follow them, --step/--part one.
+    k=2 layer=""
+    while [ "$k" -lt "${#VW[@]}" ]; do
+      case "${VW[$k]}" in
+        --only|--exclude)
+          w="${VW[$k]}"; k=$((k + 1))
+          while [ "$k" -lt "${#VW[@]}" ] && [ "${VW[$k]#-}" = "${VW[$k]}" ]; do
+            [ "$w" = --exclude ] || VERIFY_COMPONENTS="${VERIFY_COMPONENTS:+$VERIFY_COMPONENTS }${VW[$k]}"
+            k=$((k + 1))
+          done
+          continue ;;
+        --step|--part) k=$((k + 1)) ;;
+        -*) ;;
+        *) [ -n "$layer" ] || layer="${VW[$k]}" ;;
+      esac
+      k=$((k + 1))
+    done
+    layer="${layer:-quick}"
+    [ "$layer" = quick ] \
+      || die "the Verify: line runs run.sh '$layer' — task-close runs the quick layer only; other layers belong in Heavy: or a manual run" ;;
   *) k="${#VW[@]}" ;;
 esac
 while [ "$k" -lt "${#VW[@]}" ] && [ "${VW[$k]#-}" = "${VW[$k]}" ]; do
@@ -230,7 +255,7 @@ case "$FIRST_CMD" in
         --strict) k=$((k + 1)) ;;
         --tree) k=$((k + 2)) ;;
         --) VERIFY_ARGS="${VW[*]:$((k + 1))}"; break ;;
-        *) break ;;
+        *) NOT_RUN="${VW[*]:$k}"; break ;;
       esac
     done ;;
 esac
@@ -259,6 +284,8 @@ else
   esac
 fi
 echo "── verify.sh $VERIFY_COMPONENTS --strict ${VERIFY_ARGS:+-- $VERIFY_ARGS}"
+NOT_RUN="${NOT_RUN:+$NOT_RUN${REST:+  }}$REST"
+[ -z "$NOT_RUN" ] || echo "   (not run: $NOT_RUN)"
 # The tree check after the run needs the hash run.sh measures over THIS checkout.
 # run.sh stamps a client's AH_TREE_HASH/AH_HEAD instead (what iter.sh passes to a
 # box), so values left in this environment would stand in for the measurement.
@@ -343,13 +370,17 @@ fi
   || die "the index changed under the run — what was checked is not what would be committed; close again"
 
 # ── 9. ledger ────────────────────────────────────────────────────────────────
-SUMMARY="$(python3 - "$ARTIFACT" <<'PY' 2>/dev/null
+SUMMARY="$(python3 - "$ARTIFACT" "$VERIFY_ARGS" <<'PY' 2>/dev/null
 import json, sys
 d = json.load(open(sys.argv[1]))
-# The components that ran belong to the evidence (R-0104).
+# The components that ran belong to the evidence (R-0104); so do the tests a
+# narrow run was limited to and the tests the suite skipped inside its steps —
+# without them a narrow run reads like the whole suite (R-2381).
 comp = (" " + d["component"]) if d.get("component") else ""
-print("run.sh[%s]%s: %d passed, %d failed, %d skipped"
-      % (d.get("layer", "?"), comp, d.get("passed", 0), d.get("failed", 0), d.get("skipped", 0)))
+args = (" (-- %s)" % sys.argv[2]) if sys.argv[2] else ""
+print("run.sh[%s]%s: %d passed, %d failed, %d skipped, %d test-skips%s"
+      % (d.get("layer", "?"), comp, d.get("passed", 0), d.get("failed", 0), d.get("skipped", 0),
+         len(d.get("test_skips") or []), args))
 PY
 )"
 [ -n "$SUMMARY" ] || infra "could not read the summary line out of $ARTIFACT"
