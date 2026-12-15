@@ -61,6 +61,31 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it('asks canDismiss before backdrop and Escape close, the × closes plainly', async () => {
+    const onClose = vi.fn();
+    let answer = false;
+    const canDismiss = vi.fn(async () => answer);
+    const { container, getByLabelText } = render(Modal, {
+      props: { open: true, title: 'T', onClose, canDismiss, children: bodySnippet },
+    });
+    await tick();
+    const backdrop = container.querySelector('.modal-backdrop') as HTMLElement;
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await fireEvent.pointerDown(backdrop);
+    await fireEvent.click(backdrop);
+    await waitFor(() => expect(canDismiss).toHaveBeenCalledTimes(2));
+    expect(onClose).not.toHaveBeenCalled();
+
+    answer = true;
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+
+    await fireEvent.click(getByLabelText('Schliessen'));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(canDismiss).toHaveBeenCalledTimes(3);
+  });
+
   it('does not render anything while closed', () => {
     const { container } = render(Modal, {
       props: { open: false, children: bodySnippet },

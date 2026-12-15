@@ -1,5 +1,5 @@
 # kern-desktopui-2 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-2 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-2 · Review: pro Task
 Spec: docs/features/kern-desktopui-2.md (Roadmap R-2066, R-2067, R-2068, R-2069, R-2071, R-2072, R-2073)
 Heavy: linux-full — Dialoge, Tabelle und Knöpfe liegen auf den Desktop-Journeys (E2E-Specs wählen `.btn.danger` und Modal-Knöpfe)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -62,10 +62,12 @@ Review: approve (.ah-out/review/kern-desktopui-2/T7.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/globalcss.test.ts src/styles/tokens.test.ts
 Doku: changelog.d/kern-desktopui-2.md
 
-### T8 — Formulare auf `ui/Modal` fragen vor dem Verwerfen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/ui/primitives.test.ts, apps/desktop/ui/src/components/WorkspaceEditor.svelte, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/ui/modal-discard.test.ts
-Änderung: R-2066 (Rest aus der Abschlussprüfung): `Modal` bekommt `canDismiss`; Hintergrund und Escape schließen erst nach seiner Zustimmung, × bleibt ein schlichtes Schließen. Die Formulare auf `Modal` geben ihren Schnappschuss-Vergleich mit `discardGuard` hinein. Zehn Dateien, weil es dieselbe Ergänzung je Formular ist.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/primitives.test.ts src/components/ui/modal-discard.test.ts
+### T8 — Formulare auf `ui/Modal` fragen vor dem Verwerfen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/ui/primitives.test.ts, apps/desktop/ui/src/components/WorkspaceEditor.svelte, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte, apps/desktop/ui/src/components/monitoring/MonitoringTemplateModal.svelte, apps/desktop/ui/src/components/monitoring/MaintenanceModal.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/ui/modal-discard.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @6db45c31b 2026-12-15T08:56:43+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T8.verdict.json)
+Änderung: R-2066 (Rest aus der Abschlussprüfung): `Modal` bekommt `canDismiss`; Hintergrund und Escape schließen erst nach seiner Zustimmung, × bleibt ein schlichtes Schließen. Die Formulare auf `Modal` geben ihren Schnappschuss-Vergleich mit `discardGuard` hinein. Elf Dateien, weil es dieselbe Ergänzung je Formular ist.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/primitives.test.ts src/components/ui/modal-discard.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/modal-effect.regression.test.ts src/components/WorkspaceEditor.test.ts src/components/monitoring/MonitorCheckModal.test.ts src/components/monitoring/MonitoringTemplateModal.test.ts src/components/monitoring/MaintenanceModal.test.ts
 Doku: keine (Verhalten wie T2, Changelog-Eintrag aus T7 deckt es)
 
 ## Entscheidungen
@@ -73,3 +75,4 @@ Doku: keine (Verhalten wie T2, Changelog-Eintrag aus T7 deckt es)
 - 2026-12-15: R-2069 und R-2073 in einer Task: beide ändern nur `ConnectionTable.svelte`.
 - 2026-12-15: R-2071 mit einer gemeinsamen Komponente `TabLoadError.svelte` für alle vier Tabs; ein Ladefehler der Hauptliste zeigt keinen Toast mehr, der Zustand steht im Tab. ConnectionsTab bekommt eine eigene Testdatei statt eines Falls in `ServerDetail.test.ts` (kleiner, ohne die Server-Seite zu mounten).
 - 2026-12-15: R-2072: `.chip`, `.list`, `.card`, `.status`, `.editor`, `.editor-backdrop` und `.hidden` haben unter `apps/desktop/ui/` keinen globalen Benutzer mehr und sind gelöscht; `AppShell` und `RdpSession` setzen `.hidden` gescopt, `RdpSession.svelte` bleibt deshalb unverändert. Die Namensvorschau bekommt in beiden Dialogen eine gescopte `.field-hint`-Regel statt einer engeren globalen `.field`-Regel, die die alten Seiten mit ändern würde.
+- T8 (R-2066, Abschlussprüfung): `Modal` fragt über `canDismiss` nur bei Hintergrund und Escape, das × bleibt ein schlichtes Schließen wie bei T2. CredentialDialog und ProvisioningDialog bekommen keine Rückfrage: sie haben keine getippten Eingaben, nur eine Auswahl, deren Verlust nichts kostet.
