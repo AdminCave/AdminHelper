@@ -10,8 +10,10 @@ Heavy: linux-full — Desktop-Journeys (RDP-Start, Ansible-Lauf); der Windows-Pf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — xfreerdp-Ausgabe: gutartige Zeilen, Schweigen nach dem Verbinden, echte Testzeilen (R-1970)  [ ]
+### T1 — xfreerdp-Ausgabe: gutartige Zeilen, Schweigen nach dem Verbinden, echte Testzeilen (R-1970)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp_logic.rs, apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-13.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @d4276c49f 2026-12-15T12:18:20+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T1.verdict.json)
 Änderung: `ERROR_RULES` bekommt Ausnahmen vor den Regeln für die gutartigen Zeilen (Logon-Error-Info mit
 `LOGON_MSG_SESSION_CONTINUE`, `ERRCONNECT_CONNECT_CANCELLED`). Der Ausgabe-Monitor (`rdp.rs:531-560`) klassifiziert
 nach `connected` keine Zeilen mehr. Tests mit Zeilen in der Form, die FreeRDP tatsächlich ausgibt (aus dem

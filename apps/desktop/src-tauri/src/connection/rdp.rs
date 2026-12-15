@@ -552,6 +552,11 @@ fn spawn_output_monitor(
                 watch.connected_at_ms.store(elapsed_ms, Ordering::SeqCst);
                 watch.connected.store(true, Ordering::SeqCst);
             }
+            // Once connected, the session's later output is no verdict on the attempt: its end
+            // decides (`monitor_rdp_exit`). The reader goes on draining the pipe.
+            if watch.connected.load(Ordering::SeqCst) {
+                continue;
+            }
             if let Some(message) = parse_freerdp_error(&buffer) {
                 watch.report_error_once(&message);
                 break;
@@ -1197,6 +1202,35 @@ mod tests {
                 RdpReport::Error(RDP_LOGIN_FAILED.to_string()),
                 RdpReport::Exit
             ]
+        );
+    }
+
+    // R-1970: a failure line after the connect reported an error for a running session.
+    #[cfg(unix)]
+    #[test]
+    fn the_output_after_the_connect_reports_no_error() {
+        let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = reports.clone();
+        let watch = RdpWatch {
+            emitted: Arc::new(AtomicBool::new(false)),
+            connected: Arc::new(AtomicBool::new(false)),
+            connected_at_ms: Arc::new(AtomicU64::new(0)),
+            started_at: Instant::now(),
+            connect_timeout: NO_TIMEOUT,
+            report: Arc::new(move |r| sink.lock().unwrap().push(r)),
+        };
+        let output = b"[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389\n\
+            [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+            ERRCONNECT_CONNECT_FAILED [0x00020006]\n"
+            .to_vec();
+        spawn_output_monitor(std::io::Cursor::new(output), watch.clone())
+            .join()
+            .unwrap();
+        assert!(watch.connected.load(Ordering::SeqCst));
+        assert!(
+            reports.lock().unwrap().is_empty(),
+            "{:?}",
+            reports.lock().unwrap()
         );
     }
 
