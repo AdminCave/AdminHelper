@@ -46,6 +46,7 @@ vi.mock('./session', () => ({
     },
   },
   refreshSettings: h.refreshSettings,
+  queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
 }));
 vi.mock('./statusBar', () => ({ reportError: h.reportError, showStatus: h.showStatus }));
 vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k, setLanguage: vi.fn() }));
@@ -142,7 +143,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
     // the tunnel, it only writes and reads back the settings.
     settingsModalOpen.set(true);
     const next = base({ mode: 'server', serverUrl: 'https://alt', language: 'de' });
-    const result = await saveSettings(next);
+    const result = await saveSettings(() => next);
 
     expect(result.ok).toBe(true);
     expect(h.saveSettingsBridge).toHaveBeenCalledExactlyOnceWith(next);
@@ -167,7 +168,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
       h.sess.settings = next;
     });
 
-    expect((await saveSettings(next)).ok).toBe(true);
+    expect((await saveSettings(() => next)).ok).toBe(true);
     expect(h.reloadForMode).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -179,7 +180,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
     settingsModalOpen.set(true);
     h.saveSettingsBridge.mockRejectedValueOnce(new Error('disk full'));
 
-    const result = await saveSettings(base({ mode: 'server', serverUrl: 'https://alt' }));
+    const result = await saveSettings(() => base({ mode: 'server', serverUrl: 'https://alt' }));
 
     expect(result.ok).toBe(false);
     expect(h.reportError).toHaveBeenCalledWith('disk full');

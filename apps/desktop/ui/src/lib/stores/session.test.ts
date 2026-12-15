@@ -33,6 +33,7 @@ import {
   settings,
   setAllowSelfSignedCerts,
   setFavoriteConnections,
+  setOpenSessions,
   setSnippets,
   registerConnectionsSync,
 } from './session';
@@ -439,6 +440,47 @@ describe('session store', () => {
 
       await expect(setSnippets([])).rejects.toThrow('too many snippets');
       expect(get(settings)?.snippets).toEqual([DF]);
+    });
+  });
+
+  // Rust writes the settings whole: two writers that overlap must not save what they read before
+  // the other one finished (R-2058).
+  describe('overlapping writers (R-2058)', () => {
+    const slowSave = () =>
+      vi
+        .mocked(bridge.saveSettings)
+        .mockImplementationOnce(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+
+    it('keeps the change of each writer', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ favoriteConnections: ['a'] }),
+      );
+      await hydrate();
+      slowSave();
+      slowSave();
+
+      await Promise.all([setFavoriteConnections(['a', 'b']), setOpenSessions(['tab-1'])]);
+
+      const both = baseSettings({ favoriteConnections: ['a', 'b'], openSessions: ['tab-1'] });
+      expect(vi.mocked(bridge.saveSettings).mock.calls.at(-1)?.[0]).toEqual(both);
+      expect(get(settings)).toEqual(both);
+    });
+
+    it('goes on with the next writer after a failed save', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ favoriteConnections: ['a'] }),
+      );
+      await hydrate();
+      vi.mocked(bridge.saveSettings).mockRejectedValueOnce(new Error('disk full'));
+
+      const star = setFavoriteConnections(['a', 'b']);
+      const tabs = setOpenSessions(['tab-1']);
+
+      await expect(star).rejects.toThrow('disk full');
+      await tabs;
+      expect(get(settings)).toEqual(
+        baseSettings({ favoriteConnections: ['a'], openSessions: ['tab-1'] }),
+      );
     });
   });
 });

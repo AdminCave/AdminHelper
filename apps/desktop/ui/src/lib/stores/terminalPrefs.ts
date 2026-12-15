@@ -11,13 +11,12 @@ import * as bridge from '$lib/bridge';
 import type { TerminalPrefs } from '$lib/bridge/types';
 import { clampTerminalPrefs, getTerminalDefaults } from '$lib/models/settings';
 import { errMsg } from '$lib/utils/errors';
-import { refreshSettings, settings } from './session';
+import { queueSettingsWrite, refreshSettings, settings } from './session';
 import { reportError } from './statusBar';
 
 // What a terminal changed last while its saves are still going: a second click on "larger"
 // builds on the first, not on settings that have not loaded again yet.
 const latest = writable<TerminalPrefs | null>(null);
-let saves: Promise<void> = Promise.resolve();
 let unsettled = 0;
 
 /** The options the terminals show: the last change made in one, else those of the settings. */
@@ -33,7 +32,7 @@ export function saveTerminalPrefs(prefs: TerminalPrefs): Promise<void> {
   const next = clampTerminalPrefs(prefs);
   latest.set(next);
   unsettled += 1;
-  saves = saves.then(async () => {
+  return queueSettingsWrite(async () => {
     try {
       // Taken when this save starts, so it keeps what another save changed meanwhile.
       // Before the settings have loaded there is nothing to save the options into.
@@ -49,5 +48,4 @@ export function saveTerminalPrefs(prefs: TerminalPrefs): Promise<void> {
       if (unsettled === 0) latest.set(null);
     }
   });
-  return saves;
 }

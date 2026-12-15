@@ -106,6 +106,7 @@ vi.mock('$lib/stores/session', async () => {
     session: readable(session),
     currentSession: () => session,
     refreshSettings: vi.fn(async () => undefined),
+    queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
   };
 });
 

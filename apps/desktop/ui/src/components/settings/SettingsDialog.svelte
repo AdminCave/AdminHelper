@@ -23,7 +23,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     RDP_CLIENT_DEFAULT,
   } from '$lib/models/settings';
   import type {
-    Settings,
     RdpWindowMode,
     RdpPerformanceProfile,
     RdpClient,
@@ -141,10 +140,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function onSave(): Promise<void> {
     // Rust writes the fields of the workspace whole: one this dialog does not edit
-    // (lastUsername) has to come from the current settings, or saving drops it. The kind and
-    // the URL go back as they came.
-    const next: Settings = {
-      ...($settings ?? getSettingsDefaults()),
+    // (lastUsername, the stars) has to come from the settings as the save finds them, or saving
+    // drops it. The kind and the URL go back as they came.
+    const saved = await saveSettings((current) => ({
+      ...current,
       intervalMinutes,
       language,
       storePasswords,
@@ -165,8 +164,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       restoreSessions: restoreSessions || undefined,
       // Unset is on, so a dialog saved without touching it writes nothing new.
       probeReachability: probeReachability ? undefined : false,
-    };
-    const saved = await saveSettings(next);
+    }));
     // Off means the library is gone from the device too (Cisco's condition 2, R-1102); a no-op
     // when it never came, so no need to know whether it did.
     if (saved.ok && !rdpH264) {
