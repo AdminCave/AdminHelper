@@ -86,6 +86,17 @@ describe('ui library vs. global app.css', () => {
     expect(hits).toEqual([]);
   });
 
+  // Delete and confirm buttons of the old pages carry class="btn danger"; without a rule they
+  // looked like any other button (R-2067).
+  it('.btn.danger has its rule, with the tokens of the library danger button', () => {
+    const rule = (sel: string) => RULES.find((r) => r.selectors.includes(sel))?.text ?? '';
+    const base = rule('.btn.danger');
+    expect(base).toContain('var(--danger-bg)');
+    expect(base).toContain('var(--danger-border)');
+    expect(base).toMatch(/color:\s*var\(--danger\)/);
+    expect(rule('.btn.danger:hover:not(:disabled)')).toMatch(/border-color:\s*var\(--danger\)/);
+  });
+
   it('a FormField label keeps its own case under the global field rule', () => {
     const { getByText } = render(FormsHarness);
     const field = getByText('Farbe').closest('div')!;

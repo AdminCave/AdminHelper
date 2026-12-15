@@ -22,8 +22,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/m
 Doku: → T7
 Abhängt von: T1
 
-### T3 — `.btn.danger` bekommt seine Regel  [ ]
+### T3 — `.btn.danger` bekommt seine Regel  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/globalcss.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @de13eb9df 2026-12-15T07:23:37+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T3.verdict.json)
 Änderung: R-2067: `.btn.danger` (und `:hover`, `:disabled`) mit denselben Tokens wie `.ui-btn-danger` in `Button.svelte`; die Klasse bleibt (E2E-Selektoren). Test: die Regel existiert und nutzt die Danger-Tokens; `tokens.test.ts` deckt `var(--x)` ab.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/globalcss.test.ts src/styles/tokens.test.ts
 Doku: → T7

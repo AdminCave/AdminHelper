@@ -719,6 +719,18 @@ body {
   border-color: var(--border-hover);
 }
 
+/* Same look as the library's danger button (Button.svelte .ui-btn-danger). */
+.btn.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+
 .btn.icon {
   padding: 6px;
   border: none;
