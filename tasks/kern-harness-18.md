@@ -18,14 +18,14 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
 Doku: .claude/agents/reviewer.md
 Abhängt von: T1
 
-### T3 — Evidenz-Pflicht in lint und final  [ ]
+### T3 — Evidenz-Pflicht in lint und final  [~] (verschoben in kern-harness-19: überlappt feature/klein-tests-skripte-2 (ledger_test.sh, review_scripts_test.sh))
 Komponente: scripts · Dateien: scripts/dev/ledger.sh, scripts/tests/ledger_test.sh, scripts/dev/review.sh, scripts/tests/review_scripts_test.sh, tasks/README.md
 Änderung: R-2424: `ledger.sh lint` meldet `[x]` ohne `Evidenz:` als Fehler statt WARN; `review.sh final` verlangt je `[x]` eine Evidenz in der Form von `task-close.sh` mit `0 failed`, sonst Exit 3 mit der Task-ID. Tests in beiden Testskripten.
 Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test review_scripts_test
 Doku: tasks/README.md
 Abhängt von: T1
 
-### T4 — warm_server verlangt Exit 0 des Box-Laufs  [ ]
+### T4 — warm_server verlangt Exit 0 des Box-Laufs  [~] (verschoben in kern-harness-19: überlappt feature/klein-tests-skripte-2 (vm_wrappers_test.sh))
 Komponente: scripts · Dateien: scripts/vm/warm.sh, scripts/tests/vm_wrappers_test.sh
 Änderung: R-2384: `warm_server` fängt den Exit-Code von `vm_py run … box_serverbox.sh`; ungleich 0 behandelt es wie fehlende Marker (Box behalten, Slot nicht warm). Test mit Fake, der Marker druckt und rot endet.
 Verify: bash scripts/dev/verify.sh scripts --strict -- vm_wrappers_test
