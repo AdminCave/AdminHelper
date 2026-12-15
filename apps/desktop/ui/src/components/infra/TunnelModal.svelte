@@ -411,6 +411,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 12px;
     color: var(--text-muted);
   }
+  /* The global .field rule sets capitals for the old pages; the preview shows the name as typed. */
+  .field-hint {
+    text-transform: none;
+    letter-spacing: normal;
+  }
   .field input,
   .field select {
     background: var(--bg-input, var(--bg-panel));

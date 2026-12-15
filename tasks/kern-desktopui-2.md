@@ -1,5 +1,5 @@
 # kern-desktopui-2 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-2 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-2 · Review: pro Task
 Spec: docs/features/kern-desktopui-2.md (Roadmap R-2066, R-2067, R-2068, R-2069, R-2071, R-2072, R-2073)
 Heavy: linux-full — Dialoge, Tabelle und Knöpfe liegen auf den Desktop-Journeys (E2E-Specs wählen `.btn.danger` und Modal-Knöpfe)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -54,8 +54,10 @@ Review: approve (.ah-out/review/kern-desktopui-2/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs
 Doku: → T7
 
-### T7 — Globale Klassenregeln enger, tote Altregeln weg; Changelog  [ ]
+### T7 — Globale Klassenregeln enger, tote Altregeln weg; Changelog  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/globalcss.test.ts, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/terminal/RdpSession.svelte, changelog.d/kern-desktopui-2.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @59076023b 2026-12-15T08:23:50+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T7.verdict.json)
 Änderung: R-2072: die globalen Regeln, die gescopte Klassen treffen (Versalien der Namensvorschau, `.hidden` auf `canvas`), auf ihre eigentlichen Container beschränken; `.chip`, `.list`, `.card`, `.status` nur löschen, wo `grep` über `apps/desktop/ui/` keinen Benutzer findet, sonst eng fassen. Test in `globalcss.test.ts`: die gelöschten Selektoren fehlen, die engeren treffen die gescopten Klassen nicht. Changelog-Fragment für den Zug (umlautfrei).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/globalcss.test.ts src/styles/tokens.test.ts
 Doku: changelog.d/kern-desktopui-2.md
@@ -64,3 +66,4 @@ Doku: changelog.d/kern-desktopui-2.md
 - 2026-12-15: R-2066 fragt bei Änderungen nach (vorhandener `confirmDialog`) statt Hintergrund-Klicks bei Formularen ganz zu ignorieren — der Titel benennt die fehlende Prüfung auf Änderungen als Fehler.
 - 2026-12-15: R-2069 und R-2073 in einer Task: beide ändern nur `ConnectionTable.svelte`.
 - 2026-12-15: R-2071 mit einer gemeinsamen Komponente `TabLoadError.svelte` für alle vier Tabs; ein Ladefehler der Hauptliste zeigt keinen Toast mehr, der Zustand steht im Tab. ConnectionsTab bekommt eine eigene Testdatei statt eines Falls in `ServerDetail.test.ts` (kleiner, ohne die Server-Seite zu mounten).
+- 2026-12-15: R-2072: `.chip`, `.list`, `.card`, `.status`, `.editor`, `.editor-backdrop` und `.hidden` haben unter `apps/desktop/ui/` keinen globalen Benutzer mehr und sind gelöscht; `AppShell` und `RdpSession` setzen `.hidden` gescopt, `RdpSession.svelte` bleibt deshalb unverändert. Die Namensvorschau bekommt in beiden Dialogen eine gescopte `.field-hint`-Regel statt einer engeren globalen `.field`-Regel, die die alten Seiten mit ändern würde.
