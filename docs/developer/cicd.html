@@ -151,7 +151,7 @@
           die einen Test wirklich nicht fahren kann, bleibt er ein sichtbarer SKIP. In CI pr&uuml;ft die
           3.14-Leg des server-Jobs jeden Skip, nicht nur die Pflicht-Tests: sie hat alle Vorbedingungen
           (Postgres, Redis, die Basis-Images), also macht dort jeder &uuml;bersprungene Test den Job rot
-          (Schritt <code>No test skipped</code>, liest das JUnit-XML von <code>pytest</code>, in jedem Shard f&uuml;r dessen Teil). Denselben Schritt fahren die Jobs <code>monitoring</code>, <code>ca-issuer</code>, <code>python-lock-monitoring</code> und <code>python-lock-ca-issuer</code>, die ebenfalls einen Postgres-Service haben. Lokal kennt <code>run.sh</code> alle neun Postgres-Testgruppen des Monitorings: unter einer Postgres-<code>DATABASE_URL</code> ist ihr Skip ein Fehler, unter SQLite ein ehrlicher test-skip. Die 3.15-Leg und
+          (Schritt <code>No test skipped</code>, liest das JUnit-XML von <code>pytest</code>, in jedem Shard f&uuml;r dessen Teil). Denselben Schritt fahren die Jobs <code>monitoring</code>, <code>ca-issuer</code>, <code>python-lock-monitoring</code> und <code>python-lock-ca-issuer</code>, die ebenfalls einen Postgres-Service haben. Lokal kennt <code>run.sh</code> alle neun Postgres-Testgruppen des Monitorings: unter einer Postgres-<code>DATABASE_URL</code> ist ihr Skip ein Fehler, unter SQLite ein ehrlicher test-skip. <code>test_findings_api</code> und <code>test_check_rules_api</code> folgen wie die Fixture <code>db_engine</code> der ersten Postgres-Adresse aus <code>DATABASE_URL</code> oder <code>AH_TEST_DB</code>. Die 3.15-Leg und
           <code>python-lock-server</code> ziehen keine Images und &uuml;berspringen die Image-Tests mit
           Absicht.</p>
           <p>Die Summary lautet deshalb

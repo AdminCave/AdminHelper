@@ -387,17 +387,41 @@ for t in "test_bell_catch_up.py:272: SQLite has no row locks" \
          "test_service_tables.py:102: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres" \
          "test_module_tables.py:121: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres"; do
   OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
-        DATABASE_URL="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+        DATABASE_URL="postgresql://x@localhost/y" AH_TEST_DB="" SHIM_SKIP="tests/$t" \
         "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
   [ $rc -eq 1 ] && grep -q "strict-failed: .*${t%%.py*}.*(test-skip)" <<<"$OUT" \
     && ok "a ${t%%.py*} skip under a Postgres DATABASE_URL fails the run" \
     || bad "${t%%.py*} skip, postgres: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
   OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
-        DATABASE_URL="sqlite:///$WORK/x.db" SHIM_SKIP="tests/$t" \
+        DATABASE_URL="sqlite:///$WORK/x.db" AH_TEST_DB="" SHIM_SKIP="tests/$t" \
         "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
   [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
     && ok "a ${t%%.py*} skip under a SQLite URL is an honest test-skip" \
     || bad "${t%%.py*} skip, sqlite: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+done
+
+# test_findings_api and test_check_rules_api skip on db_engine, which follows
+# _postgres_url of the monitoring conftest: AH_TEST_DB counts when DATABASE_URL is no
+# Postgres. The DATABASE_URL-only groups stay honest there.
+for t in "test_findings_api.py:461: pg_stat_activity is Postgres only" \
+         "test_check_rules_api.py:237: SQLite has no row locks"; do
+  for du in "" "sqlite:///$WORK/x.db"; do
+    OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+          DATABASE_URL="$du" AH_TEST_DB="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+          "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+    [ $rc -eq 1 ] && grep -q "strict-failed: .*${t%%.py*}.*(test-skip)" <<<"$OUT" \
+      && ok "a ${t%%.py*} skip with DATABASE_URL '${du%%:*}' and a Postgres AH_TEST_DB fails the run" \
+      || bad "${t%%.py*} skip, AH_TEST_DB postgres, DATABASE_URL '${du%%:*}': rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+  done
+done
+for t in "test_bell_catch_up.py:272: SQLite has no row locks" \
+         "test_service_tables.py:102: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="" AH_TEST_DB="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip with only a Postgres AH_TEST_DB is an honest test-skip" \
+    || bad "${t%%.py*} skip, AH_TEST_DB only: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
 done
 
 # test_db_token_store follows _postgres_url of the ca-issuer conftest: the first of

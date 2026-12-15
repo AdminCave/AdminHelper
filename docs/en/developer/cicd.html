@@ -148,7 +148,7 @@
           that genuinely cannot run a test it stays a visible SKIP. In CI the 3.14 leg of the server job
           checks every skip, not just the required tests: it has every precondition (Postgres, Redis, the
           base images), so any skipped test there turns the job red (step <code>No test skipped</code>,
-          which reads the JUnit XML of <code>pytest</code>, in each shard for its part). The jobs <code>monitoring</code>, <code>ca-issuer</code>, <code>python-lock-monitoring</code> and <code>python-lock-ca-issuer</code>, which have a Postgres service too, run the same step. Locally <code>run.sh</code> knows all nine Postgres test groups of the monitoring: under a Postgres <code>DATABASE_URL</code> their skip is an error, under SQLite an honest test-skip. The 3.15 leg and <code>python-lock-server</code>
+          which reads the JUnit XML of <code>pytest</code>, in each shard for its part). The jobs <code>monitoring</code>, <code>ca-issuer</code>, <code>python-lock-monitoring</code> and <code>python-lock-ca-issuer</code>, which have a Postgres service too, run the same step. Locally <code>run.sh</code> knows all nine Postgres test groups of the monitoring: under a Postgres <code>DATABASE_URL</code> their skip is an error, under SQLite an honest test-skip. <code>test_findings_api</code> and <code>test_check_rules_api</code> follow the first Postgres URL in <code>DATABASE_URL</code> or <code>AH_TEST_DB</code>, as their fixture <code>db_engine</code> does. The 3.15 leg and <code>python-lock-server</code>
           pull no images and skip the image tests on purpose.</p>
           <p>The summary line is therefore
           <code>N passed, M failed, K skipped, J test-skips, R reruns</code>. <code>reruns</code> stays 0 on
