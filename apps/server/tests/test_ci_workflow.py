@@ -1289,3 +1289,114 @@ def test_no_windows_job_needs_unzip():
                 assert not re.search(r"(^|[\s;&|(])unzip\s", code), (
                     f"{path.name}:{name}: {step.get('name')}"
                 )
+
+
+_ROOT = _CI.parents[2]
+_ALLOW = _ROOT / "apps" / "desktop" / "src-tauri" / ".cargo" / "audit-warnings.txt"
+_WARNINGS_SCRIPT = _ROOT / ".github" / "scripts" / "cargo_audit_warnings.py"
+
+
+def _audit_report(*warnings: tuple[str, str, str | None]) -> dict:
+    """A cargo audit --json report with (kind, crate, advisory id or None) as its warnings."""
+    out: dict[str, list] = {}
+    for kind, crate, advisory in warnings:
+        entry = {
+            "kind": kind,
+            "package": {"name": crate, "version": "1.0.0"},
+            "advisory": {"id": advisory, "title": f"{crate} title"} if advisory else None,
+        }
+        out.setdefault(kind, []).append(entry)
+    return {"vulnerabilities": {"found": False, "count": 0, "list": []}, "warnings": out}
+
+
+def _compare(tmp_path: Path, report: dict | str, allow: str) -> subprocess.CompletedProcess:
+    audit = tmp_path / "audit.json"
+    audit.write_text(report if isinstance(report, str) else json.dumps(report), encoding="utf-8")
+    allow_file = tmp_path / "allow.txt"
+    allow_file.write_text(allow, encoding="utf-8")
+    return subprocess.run(
+        ["python3", str(_WARNINGS_SCRIPT), str(audit), str(allow_file)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_the_cargo_audit_warnings_pass_when_each_has_its_line_and_each_line_its_warning(tmp_path):
+    report = _audit_report(("unsound", "heapless", "RUSTSEC-2026-0574"), ("yanked", "serde", None))
+    allow = "# comment\nRUSTSEC-2026-0574 via winscard  # trailing\n\nyanked:serde@1.0.0 pinned\n"
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "2 warnings, each on the allow list" in run.stdout
+
+
+def test_a_new_cargo_audit_warning_fails_and_is_named(tmp_path):
+    report = _audit_report(
+        ("unmaintained", "chrono", "RUSTSEC-2026-0543"), ("yanked", "ecdsa", None)
+    )
+    run = _compare(tmp_path, report, "RUSTSEC-2026-0543 direct dependency\n")
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::new warning yanked:ecdsa@1.0.0: yanked ecdsa@1.0.0" in run.stdout, run.stdout
+
+
+def test_an_allow_list_line_without_its_warning_fails_and_is_named(tmp_path):
+    report = _audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))
+    allow = "RUSTSEC-2026-0543 direct dependency\nRUSTSEC-2024-0429 glib 0.18\n"
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::allow-list entry RUSTSEC-2024-0429 has no warning any more" in run.stdout
+
+
+@pytest.mark.parametrize(
+    ("report", "allow"),
+    [
+        ("", "RUSTSEC-2026-0543 reason\n"),
+        ('{"warnings": {"unsound": [{"advisory": null}]}}', ""),
+        (
+            json.dumps(_audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))),
+            "RUSTSEC-2026-0543\n",
+        ),
+        (
+            json.dumps(_audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))),
+            "RUSTSEC-2026-0543 a\nRUSTSEC-2026-0543 b\n",
+        ),
+    ],
+    ids=["no-json", "no-package", "no-reason", "twice"],
+)
+def test_the_cargo_audit_comparison_fails_closed_on_input_it_cannot_read(tmp_path, report, allow):
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::cannot compare the cargo audit warnings" in run.stdout, run.stdout
+
+
+def test_the_repo_allow_list_reads_and_gives_each_entry_a_reason(tmp_path):
+    keys = [
+        line.split("#", 1)[0].split()[0]
+        for line in _ALLOW.read_text(encoding="utf-8").splitlines()
+        if line.split("#", 1)[0].strip()
+    ]
+    assert keys, "empty allow list"
+    report = _audit_report(*(("unsound", f"crate{n}", key) for n, key in enumerate(keys)))
+    run = _compare(tmp_path, report, _ALLOW.read_text(encoding="utf-8"))
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_the_rust_audit_compares_its_warnings_after_the_vulnerability_check():
+    audit = yaml.safe_load((_CI.parent / "audit.yml").read_text(encoding="utf-8"))
+    steps = audit["jobs"]["rust"]["steps"]
+    names = [step.get("name") for step in steps]
+    check = steps[names.index("Audit Cargo.lock") + 1]
+    assert check["name"] == "Warnings against the allow list", names
+    assert check["working-directory"] == "apps/desktop/src-tauri"
+    assert "if" not in check and "continue-on-error" not in check, check
+    lines = [line.strip() for line in check["run"].splitlines() if line.strip()]
+    json_out = '"$RUNNER_TEMP/cargo-audit.json"'
+    assert lines == [
+        f"cargo audit --no-fetch --json > {json_out}",
+        f"python3 ../../../.github/scripts/cargo_audit_warnings.py {json_out} "
+        ".cargo/audit-warnings.txt",
+    ], lines
+    # The paths of the step, read from its working directory, are the files of this test.
+    work = _ROOT / check["working-directory"]
+    assert (work / "../../../.github/scripts/cargo_audit_warnings.py").resolve() == _WARNINGS_SCRIPT
+    assert (work / ".cargo/audit-warnings.txt").resolve() == _ALLOW

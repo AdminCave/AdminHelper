@@ -67,6 +67,13 @@ jobs:
       - name: Audit Cargo.lock
         working-directory: apps/desktop/src-tauri
         run: cargo audit
+      - name: Warnings against the allow list
+        # cargo audit fails on a vulnerability only; each warning needs its line with a reason in
+        # .cargo/audit-warnings.txt, and each line its warning (.github/scripts/cargo_audit_warnings.py).
+        working-directory: apps/desktop/src-tauri
+        run: |
+          cargo audit --no-fetch --json > "$RUNNER_TEMP/cargo-audit.json"
+          python3 ../../../.github/scripts/cargo_audit_warnings.py "$RUNNER_TEMP/cargo-audit.json" .cargo/audit-warnings.txt
 
   go:
     name: govulncheck (agent)
