@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { get } from 'svelte/store';
   import { settings, session } from '$lib/stores/session';
   import { closeSettings, saveSettings } from '$lib/stores/settings';
@@ -150,9 +151,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   class="sm-overlay"
   role="dialog"
   aria-modal="true"
-  onclick={(e) => {
-    if (e.target === e.currentTarget) closeSettings();
-  }}
+  use:backdropDismiss={closeSettings}
   onkeydown={(e) => {
     if (e.key === 'Escape' && !asking) closeSettings();
   }}

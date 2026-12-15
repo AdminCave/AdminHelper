@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { type Snippet } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -96,10 +97,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  function onBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
-  }
-
   // Escape listener only while open — a closed modal must not keep a document
   // listener around (web 4.144).
   $effect(() => {
@@ -151,7 +148,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if open}
-  <div class="modal-backdrop" onclick={onBackdropClick} role="presentation">
+  <div class="modal-backdrop" use:backdropDismiss={close} role="presentation">
     <div
       bind:this={panel}
       class="modal-panel"

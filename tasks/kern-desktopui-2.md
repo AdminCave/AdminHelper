@@ -5,10 +5,12 @@ Heavy: linux-full — Dialoge, Tabelle und Knöpfe liegen auf den Desktop-Journe
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Hintergrund schließt nur bei Drücken und Loslassen auf dem Hintergrund  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/utils/backdrop.ts, apps/desktop/ui/src/lib/utils/backdrop.test.ts, apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte
+### T1 — Hintergrund schließt nur bei Drücken und Loslassen auf dem Hintergrund  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/utils/backdrop.ts, apps/desktop/ui/src/lib/utils/backdrop.test.ts, apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte, apps/desktop/ui/src/components/PasswordPrompt.svelte, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/ui/primitives.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @2cd577b8c 2026-12-15T06:44:54+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T1.verdict.json)
 Änderung: R-2066 (Teil Markier-Zug): eine Svelte-Action `backdropDismiss` (neue Datei mit SPDX-Header) schließt nur, wenn `pointerdown` und `click` beide auf dem Hintergrund selbst liegen; alle Dialoge mit eigenem Hintergrund-Handler benutzen sie. Neun Dateien, weil es dieselbe mechanische Ersetzung in jedem Dialog ist. Test: Zug aus dem Feld auf den Hintergrund schließt nicht, Klick auf den Hintergrund schließt.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/backdrop.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/utils/backdrop.test.ts src/components/ui/primitives.test.ts
 Doku: → T7
 
 ### T2 — Formulare mit Änderungen fragen vor dem Verwerfen  [ ]

@@ -51,6 +51,12 @@ describe('Modal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
 
     const backdrop = container.querySelector('.modal-backdrop') as HTMLElement;
+    await fireEvent.pointerDown(backdrop);
+    await fireEvent.click(backdrop);
+    expect(onClose).toHaveBeenCalledTimes(2);
+
+    // A selection dragged out of the dialog ends on the backdrop: no close.
+    await fireEvent.pointerDown(container.querySelector('.modal-panel') as HTMLElement);
     await fireEvent.click(backdrop);
     expect(onClose).toHaveBeenCalledTimes(2);
   });

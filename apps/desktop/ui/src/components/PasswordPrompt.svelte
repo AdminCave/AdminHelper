@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { passwordPromptState, resolvePrompt } from '$lib/stores/passwordPrompt';
   import { t } from '$lib/i18n';
 
@@ -60,9 +61,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="pw-overlay"
     role="dialog"
     aria-modal="true"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onCancel();
-    }}
+    use:backdropDismiss={onCancel}
     onkeydown={onKeydown}
     tabindex="-1"
   >

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { errMsg } from '$lib/utils/errors';
   import type { Connection, ConnectionKind, Server } from '$lib/api/types';
   import {
@@ -124,9 +125,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onClose();
-    }}
+    use:backdropDismiss={onClose}
     onkeydown={(e) => e.key === 'Escape' && onClose()}
     tabindex="-1"
   >

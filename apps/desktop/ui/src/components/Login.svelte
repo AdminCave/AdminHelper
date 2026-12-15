@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { errCode, errFingerprint, errRaw, withoutErrorCodes } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { login, setAllowSelfSignedCerts, settings } from '$lib/stores/session';
@@ -466,9 +467,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       aria-modal="true"
       data-testid="trust-dialog"
       tabindex="-1"
-      onclick={(e) => {
-        if (e.target === e.currentTarget) declineServerCert();
-      }}
+      use:backdropDismiss={declineServerCert}
       onkeydown={(e) => {
         if (e.key === 'Escape') declineServerCert();
       }}
