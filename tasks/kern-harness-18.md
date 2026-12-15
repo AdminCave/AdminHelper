@@ -13,11 +13,13 @@ Review: approve (.ah-out/review/kern-harness-18/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
 Doku: keine (Ausgabeform der Harness, `tasks/README.md` beschreibt die Evidenz nur als Summary-Zeile)
 
-### T2 — task-close: Task-Urteil an den geprüften Stand binden  [ ]
-Komponente: scripts · Dateien: scripts/dev/task-close.sh, scripts/tests/task_close_test.sh, .claude/agents/reviewer.md
+### T2 — task-close: Task-Urteil an den geprüften Stand binden  [x]
+Komponente: scripts · Dateien: scripts/dev/task-close.sh, scripts/tests/task_close_test.sh, .claude/agents/reviewer.md, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- task_close_test) @ee014f18d 2026-12-15T06:36:37+01:00
+Review: approve (.ah-out/review/kern-harness-18/T2.verdict.json)
 Änderung: R-2382: das Task-Urteil trägt `"tree"` (Ausgabe von `review-snap.sh WT <pfade>` beim Schreiben); `task-close.sh` zieht denselben Baum über die gestagten Dateien ohne Ledger und verlangt Gleichheit, sonst Exit 3 mit Grund. Die mtime-Prüfung bleibt. Tests: gleicher Stand grün, geänderter Inhalt nach dem Urteil rot, Urteil ohne `tree` rot.
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
-Doku: .claude/agents/reviewer.md
+Doku: .claude/agents/reviewer.md, docs/developer/cicd.html, docs/en/developer/cicd.html
 Abhängt von: T1
 
 ### T3 — Evidenz-Pflicht in lint und final  [~] (verschoben in kern-harness-19: überlappt feature/klein-tests-skripte-2 (ledger_test.sh, review_scripts_test.sh))

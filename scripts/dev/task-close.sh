@@ -27,7 +27,8 @@
 #    6. Verify:           the task's line, --strict; red exit 3, not runnable 74;
 #                         its summary line is the evidence
 #    7. verdict           .ah-out/review/<slug>/<id>.verdict.json of the reviewer,
-#                         newer than every staged file, `"verdict": "approve"`
+#                         newer than every staged file, `"verdict": "approve"`,
+#                         its `"tree"` the review-snap.sh tree of the staged paths
 #                         (exit 3); not with `Review: am Ende` in the ledger head,
 #                         nor for a task marked `Task-Review: am Ende` whose
 #                         staged files are all documentation (else as above)
@@ -362,6 +363,22 @@ else
   done
   V="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("verdict", ""))' "$VERDICT" 2>/dev/null)"
   [ "$V" = approve ] || { echo "task-close: the verdict in $VERDICT is '${V:-unreadable}', not approve" >&2; exit 3; }
+  # The mtime alone says nothing about content: the verdict names the tree the
+  # reviewer snapped (review-snap.sh: HEAD plus the task's paths), and the same
+  # snap over the staged paths must give it back. The ledger is left out on
+  # both sides — the session marks it between review and close.
+  VTREE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("tree", ""))' "$VERDICT" 2>/dev/null)"
+  [ -n "$VTREE" ] || { echo "task-close: $VERDICT carries no tree — the reviewer text predates it; fast-forward the main checkout and let the reviewer write the verdict again" >&2; exit 3; }
+  SNAP_PATHS=()
+  while IFS= read -r -d '' f; do
+    [ "$f" = "$LEDGER" ] || SNAP_PATHS+=("$f")
+  done < <(git diff --staged --name-only --no-renames -z)
+  if [ "${#SNAP_PATHS[@]}" -gt 0 ]; then
+    NOW_TREE="$(bash scripts/dev/review-snap.sh . "${SNAP_PATHS[@]}")" || infra "review-snap.sh failed"
+  else
+    NOW_TREE="$(git rev-parse 'HEAD^{tree}')"
+  fi
+  [ "$NOW_TREE" = "$VTREE" ] || { echo "task-close: the staged state ($NOW_TREE) is not the one the reviewer judged ($VTREE) — let the reviewer read the delta and write the verdict again" >&2; exit 3; }
   REVIEW_TEXT="approve ($VERDICT)"
 fi
 

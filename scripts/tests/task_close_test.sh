@@ -32,7 +32,7 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FIX="$WORK/repo"
 mkdir -p "$FIX/scripts/dev" "$FIX/scripts/tests" "$FIX/tasks" "$WORK/nohooks" "$WORK/redhook"
-for f in task-close.sh ledger.sh review.sh tree-hash.sh; do cp "$REPO_ROOT/scripts/dev/$f" "$FIX/scripts/dev/$f"; done
+for f in task-close.sh ledger.sh review.sh review-snap.sh tree-hash.sh; do cp "$REPO_ROOT/scripts/dev/$f" "$FIX/scripts/dev/$f"; done
 # The fake suite: records its arguments, writes the artifact the closer reads.
 # FIXTURE_VRC decides the run, FIXTURE_TOUCH writes into the tree while it runs,
 # FIXTURE_STAGE stages a file meanwhile (the worktree, and its hash, stay),
@@ -183,10 +183,28 @@ reset_repo() {
 }
 heads() { git -C "$FIX" rev-list --count HEAD; }
 edit() { echo "echo $RANDOM" >> "$FIX/$1"; }
-# verdict <ledger-slug> <id> <verdict> [<touch -d offset>] — the reviewer's file.
+# verdict <ledger-slug> <id> <verdict> [<touch -d offset>] — the reviewer's file,
+# with the tree a reviewer snaps: review-snap.sh over every changed path but the
+# ledger and .ah-out/, or over VERDICT_PATHS (space-separated) — the task's paths
+# a session hands its reviewer. VERDICT_TREE overrides the tree, =none leaves it out.
 verdict() {
-  local f="$FIX/.ah-out/review/$1/$2.verdict.json"
-  mkdir -p "${f%/*}"; printf '{"verdict": "%s", "findings": [], "checked": ["1"]}\n' "$3" > "$f"
+  local f="$FIX/.ah-out/review/$1/$2.verdict.json" tree p paths=()
+  while IFS= read -r p; do
+    case "$p" in "tasks/$1.md"|.ah-out/*) ;; *) paths+=("$p") ;; esac
+  done < <(if [ -n "${VERDICT_PATHS:-}" ]; then tr ' ' '\n' <<<"$VERDICT_PATHS"
+           else git -C "$FIX" diff HEAD --name-only --no-renames; git -C "$FIX" ls-files -o --exclude-standard; fi)
+  if [ "${#paths[@]}" -gt 0 ]; then
+    tree="$(bash "$FIX/scripts/dev/review-snap.sh" "$FIX" "${paths[@]}")"
+  else
+    tree="$(git -C "$FIX" rev-parse 'HEAD^{tree}')"
+  fi
+  tree="${VERDICT_TREE:-$tree}"
+  mkdir -p "${f%/*}"
+  if [ "$tree" = none ]; then
+    printf '{"verdict": "%s", "findings": [], "checked": ["1"]}\n' "$3" > "$f"
+  else
+    printf '{"verdict": "%s", "tree": "%s", "findings": [], "checked": ["1"]}\n' "$3" "$tree" > "$f"
+  fi
   touch -d "${4:-now + 5 seconds}" "$f"
 }
 
@@ -337,6 +355,14 @@ verdict fix T1 approve 'now - 60 seconds'; c fix T1 --stage -m "test: x"
 [ $rc -eq 3 ] && grep -q 'older than scripts/dev/tool.sh' <<<"$OUT" && ok "a verdict older than a staged file -> 3" || bad "old: rc=$rc $OUT"
 verdict fix T1 request_changes; c fix T1 --stage -m "test: x"
 [ $rc -eq 3 ] && grep -q "is 'request_changes', not approve" <<<"$OUT" && [ "$(heads)" = 1 ] && ok "request_changes -> 3" || bad "rc: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; VERDICT_TREE=none verdict fix T1 approve; c fix T1 --stage -m "test: x"
+[ $rc -eq 3 ] && grep -q 'carries no tree' <<<"$OUT" && [ "$(heads)" = 1 ] && ok "a verdict without tree -> 3" || bad "no tree: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T1 approve; edit scripts/dev/tool.sh
+touch -d 'now + 10 seconds' "$FIX/.ah-out/review/fix/T1.verdict.json"; c fix T1 --stage -m "test: x"
+[ $rc -eq 3 ] && grep -q 'is not the one the reviewer judged' <<<"$OUT" && [ "$(heads)" = 1 ] \
+  && ok "content changed after the verdict, mtime still newer -> 3" || bad "tree: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T1 approve; c fix T1 --stage -m "test: x"
+[ $rc -eq 0 ] && [ "$(heads)" = 2 ] && ok "the judged tree closes" || bad "same tree: rc=$rc $OUT"
 reset_repo; edit scripts/dev/tool.sh; c late T1 --stage -m "feat: late"
 [ $rc -eq 0 ] && grep -q '^Review: am Ende' "$FIX/tasks/late.md" && ok "Review: am Ende commits without a verdict file" || bad "late: rc=$rc $OUT"
 reset_repo; edit docs/guide.html; edit README.md; edit docs/admin/note.md; c fix T11 --stage -m "docs: guide"
@@ -367,7 +393,7 @@ reset_repo; edit scripts/dev/tool.sh; edit scripts/dev/other.sh; verdict fix T1 
 FIXTURE_STAGE=scripts/dev/other.sh c fix T1 --stage -m "test: x"
 [ $rc -eq 2 ] && grep -q 'index changed under the run' <<<"$OUT" && ! grep -q '\[x\]' "$FIX/tasks/fix.md" \
   && ok "the index changed during the run -> 2, no box ticked" || bad "index: rc=$rc $OUT"
-git -C "$FIX" reset -q -- scripts/dev/other.sh; verdict fix T1 approve
+git -C "$FIX" reset -q -- scripts/dev/other.sh; VERDICT_PATHS=scripts/dev/tool.sh verdict fix T1 approve
 FIXTURE_SKIPS='["tests/test_a.py::test_x", "tests/test_b.py::test_y"]' c fix T1 --stage -m "feat: one"
 files="$(git -C "$FIX" show --name-only --format= HEAD | sort | tr '\n' ' ')"
 [ $rc -eq 0 ] && [ "$(heads)" = 2 ] && [ "$files" = "scripts/dev/tool.sh tasks/fix.md " ] \

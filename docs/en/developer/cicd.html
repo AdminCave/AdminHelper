@@ -387,7 +387,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base &lt;sha&gt;] [--no-secon
           exactly the <code>Dateien:</code>, a deleted test file only with a committed
           <code>Test-L&ouml;schung:</code> line (exit&nbsp;3), <code>sec</code> (exit&nbsp;4), the <code>Verify:</code>
           line with <code>--strict</code> (red exit&nbsp;3, not runnable 74), the reviewer's verdict (present, newer
-          than every staged file, <code>approve</code>; not with <code>Review: am Ende</code>), the index unchanged,
+          than every staged file, <code>approve</code>, its <code>tree</code> field equal to the tree
+          <code>review-snap.sh</code> takes over the staged files without the ledger; not with
+          <code>Review: am Ende</code>), the index unchanged,
           the box with the summary line, the commit. A commit that changes a <code>Test-L&ouml;schung:</code> line is
           taken back (exit&nbsp;4). The details are in <code>DEVELOPMENT.md</code>, section &ldquo;Task
           schliessen&rdquo;.</p>
