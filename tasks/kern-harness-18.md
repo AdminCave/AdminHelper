@@ -1,5 +1,5 @@
 # kern-harness-18 — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-18 · Review: pro Task
+Status: aktiv · Branch: feature/kern-harness-18 · Review: pro Task
 Spec: docs/features/kern-harness-18.md (Roadmap R-2381, R-2382, R-2383, R-2384, R-2385, R-2424)
 Heavy: none — nur Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -42,6 +42,13 @@ Review: approve (.ah-out/review/kern-harness-18/T5.verdict.json)
 Änderung: R-2385: Test mit rsync-Exit 23 bei `run --sync`: `vm.Infra`, und kein ssh-Aufruf in `shell.runs`. Gegenprobe gegen eine Variante, die nach rotem Sync weiterläuft.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Test)
+
+### T6 — DEVELOPMENT.md: Task schliessen nach T1 und T2  [ ]
+Komponente: scripts · Dateien: DEVELOPMENT.md
+Änderung: Fund der Abschlussprüfung: Schritt 6 im Abschnitt „Task schliessen“ nennt die Verify-Form ohne die quick-Pflicht (andere Ebene Exit 2), ohne „(not run: …)“ und ohne die Evidenz-Form mit `test-skips` und Argumenten; Schritt 7 nennt das Feld `tree` nicht.
+Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
+Doku: DEVELOPMENT.md
+Task-Review: am Ende
 
 ## Entscheidungen
 - 2026-12-15: R-2276 und R-2277 in den Zug `kern-harness-19`: sie ändern `scripts/tests/run.sh`, das feature/ci-31 offen ändert.
