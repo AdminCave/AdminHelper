@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-4 — Desktop-UI: Schreiber auf Settings und lokale Verbindungen serialisieren — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-4 · Review: am Ende
+Status: aktiv · Branch: feature/kern-desktopui-4 · Review: am Ende
 Spec: docs/features/kern-desktopui-4.md (Roadmap R-2058)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,6 +28,12 @@ Beweis: Projekt-Audit 2026-12-09 UIL-03 · connections.ts:168-277 · Dedup-Key: 
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.test.ts
 Doku: changelog.d/kern-desktopui-4.md
 Abhängt von: T1
+
+### T3 — R-2058 — Test: alle Settings-Schreiber teilen eine Kette über die Modulgrenzen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/session.test.ts, apps/desktop/ui/src/lib/stores/settings.test.ts
+Änderung: Fund der Abschlussprüfung (wichtig): kein Test sah, dass `saveTerminalPrefs` und `saveSettings` über die Kette von `session.ts` schreiben. session.test.ts lässt das echte `saveTerminalPrefs` mit `setFavoriteConnections` überlappen; settings.test.ts prüft, dass `bridge.saveSettings` innerhalb von `queueSettingsWrite` läuft.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/lib/stores/settings.test.ts
+Doku: keine (nur Tests)
 
 ## Entscheidungen
 - R-2059 und R-2354 fahren nicht mit (Frage an Kevin zu R-2059 offen; der UIL-03-Test aus R-2354 entsteht in T1/T2): nächster Zug tasks/kern-desktopui-5.md.
