@@ -642,8 +642,10 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
         payload.zeroize();
         if let Err(e) = write_result {
             // A BrokenPipe (child already exited / refused stdin) would otherwise
-            // leave the spawned process around — reap it before propagating.
+            // leave the spawned process around: kill it, then wait so it does not stay
+            // behind as a zombie (R-2175).
             let _ = child.kill();
+            let _ = child.wait();
             return Err(e.into());
         }
     }
@@ -1148,6 +1150,33 @@ mod tests {
         // stdin was consumed by the helper, so cat sees EOF and exits.
         let output = child.wait_with_output().expect("cat exits");
         assert_eq!(output.stdout, b"s3cret-passphrase\n");
+    }
+
+    // R-2175: after a failed write the child was killed but never waited for, a zombie.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn feed_password_stdin_reaps_the_child_after_a_failed_write() {
+        use std::io::BufRead as _;
+        // The child closes its stdin and says so; the write after that hits a closed pipe.
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg("exec 0<&-; echo ready; exec sleep 30")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh available");
+        let mut ready = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready, "ready\n");
+        let proc_entry = format!("/proc/{}", child.id());
+        assert!(feed_password_stdin(&mut child, "s3cret-passphrase").is_err());
+        // A killed child that nobody waited for keeps its /proc entry as a zombie.
+        assert!(
+            !std::path::Path::new(&proc_entry).exists(),
+            "the child must be reaped, not left as a zombie"
+        );
     }
 
     /// Runs `script` as a stand-in for xfreerdp through `wait_interactive`; a

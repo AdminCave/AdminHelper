@@ -48,8 +48,10 @@ Dedup-Key: bug:desktop:rdp.rs:audit-2026-12-09-dsc-07
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-13.md · → T8
 
-### T4 — feed_password_stdin: Kind nach kill auch reapen (R-2175)  [ ]
+### T4 — feed_password_stdin: Kind nach kill auch reapen (R-2175)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @1f49fb0be 2026-12-15T12:31:16+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T4.verdict.json)
 Änderung: Nach `child.kill()` im Fehlerzweig (`rdp.rs:638`) folgt `child.wait()`. Test: ein Kind, das stdin schließt,
 ist nach dem Fehler beendet und gereapt (`try_wait` liefert den Status).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
