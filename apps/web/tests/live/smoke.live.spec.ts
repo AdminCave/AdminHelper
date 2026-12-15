@@ -90,7 +90,7 @@ test('Benutzer anlegen -> erscheint in der Liste -> loeschen -> verschwindet', a
     .getByRole('button', { name: 'Löschen' })
     .click();
   const confirm = page.getByRole('dialog');
-  await expect(confirm).toContainText('Benutzer wirklich löschen?');
+  await expect(confirm).toContainText(`Benutzer \u201E${name}\u201C wirklich löschen?`);
   await confirm.getByRole('button', { name: 'Löschen' }).click();
 
   await expect(page.locator('tbody tr', { hasText: name })).toHaveCount(0);

@@ -1,5 +1,5 @@
 # Web: Routen, Hook-Schalter, Lösch-Rückfragen, Reihenfolge, Verträge, Barrierefreiheit, E2E — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-7 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-7 · Review: pro Task
 Spec: docs/features/kern-web-7.md (Roadmap R-2095, R-2096, R-2213, R-2214, R-2215, R-2216, R-2217, R-2218)
 Heavy: none — nur Web-Frontend (Svelte, Playwright-Specs); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -104,8 +104,10 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/lib/routeGuard.test.ts
 Doku: changelog.d/kern-web-7.md
 Task-Review: am Ende
 
-### T11 — R-2214: E2E-Specs erwarten den Dialogtext mit Namen  [ ]
+### T11 — R-2214: E2E-Specs erwarten den Dialogtext mit Namen  [x]
 Komponente: web · Dateien: apps/web/tests/e2e/crud.spec.ts, apps/web/tests/live/smoke.live.spec.ts, tasks/kern-web-7.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @4808d47ba 2026-12-15T01:20:35+01:00
+Review: approve (.ah-out/review/kern-web-7/T11.verdict.json)
 Änderung: Die Lösch-Rückfragen nennen seit T5 das Objekt („Benutzer „e2e-user“ wirklich löschen?“); `crud.spec.ts` (Benutzer, API-Key) und der Live-Smoke erwarten noch den alten Text. Die Specs erwarten den neuen Text mit dem Namen.
 Beweis: PR #818, Job „Web-Frontend (Playwright E2E)“ rot: crud.spec.ts:27 und :57, `Expected substring: "Benutzer wirklich löschen?"`
 Test: `npm run test:e2e -- tests/e2e/crud.spec.ts` lokal (Summary in den Commit-Body); der Live-Smoke läuft im Stack-Job der PR-CI.
