@@ -379,6 +379,27 @@ for t in "test_db_session_utc.py:26: needs a postgres DATABASE_URL: the app engi
     || bad "${t%%.py*} skip, sqlite path with postgres: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
 done
 
+# Monitoring's other Postgres-only groups: under a Postgres URL their skip is a hole,
+# under SQLite an honest test-skip.
+for t in "test_bell_catch_up.py:272: SQLite has no row locks" \
+         "test_findings_api.py:461: pg_stat_activity is Postgres only" \
+         "test_check_rules_api.py:237: SQLite has no row locks" \
+         "test_service_tables.py:102: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres" \
+         "test_module_tables.py:121: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 1 ] && grep -q "strict-failed: .*${t%%.py*}.*(test-skip)" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip under a Postgres DATABASE_URL fails the run" \
+    || bad "${t%%.py*} skip, postgres: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="sqlite:///$WORK/x.db" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip under a SQLite URL is an honest test-skip" \
+    || bad "${t%%.py*} skip, sqlite: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+done
+
 # test_db_token_store follows _postgres_url of the ca-issuer conftest: the first of
 # DATABASE_URL and AH_TEST_DB that starts with postgres (R-1748).
 TS="tests/test_db_token_store.py:101: kein Postgres (AH_TEST_DB) — der TOCTOU-Test braucht echte Nebenläufigkeit"
@@ -1458,6 +1479,19 @@ go_step "-run TestLoad ./internal/config/..." "$RAN"
 go_step "" "$NORUN"
 [ $rc -eq 0 ] && [ "$(go_test_call)" = "go test -cover ./..." ] \
   && ok "go agent: without AH_ARGS nothing is checked (a full run)" || bad "go unfiltered: rc=$rc $(go_test_call)"
+
+echo "── reruns: why RERUNS=0 is true ──"
+# The summary prints "0 reruns" from a constant. It stays true only while no step of
+# run.sh repeats a test: Playwright retries only under CI, a pass on a retry fails
+# the run there, and run.sh never sets CI itself.
+PWCFG="$REPO_ROOT/apps/web/playwright.config.ts"
+grep -qE '^ *retries: process\.env\.CI \? [0-9]+ : 0,' "$PWCFG" \
+  && ok "Playwright retries only under CI" || bad "playwright.config.ts: retries outside CI"
+grep -qE '^ *failOnFlakyTests: !!process\.env\.CI,' "$PWCFG" \
+  && ok "under CI a pass on a retry fails the run" || bad "playwright.config.ts: failOnFlakyTests missing"
+grep -qE '(^|[^A-Za-z_])(export +)?CI=' "$RUN" \
+  && bad "run.sh sets CI, so Playwright would retry and RERUNS=0 would lie" \
+  || ok "run.sh never sets CI"
 
 echo ""
 echo "run_flags_test: $PASS passed, $FAIL failed"

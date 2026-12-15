@@ -223,7 +223,10 @@ FAILED_STEPS=()
 STRICT_FAILED=()
 STEP_RESULTS=()   # "name|result|seconds" per step, for the run artifact
 TEST_SKIPS=()     # tests pytest itself skipped (-rs), invisible in the summary before
-RERUNS=0          # always 0 in stage 1; the field exists so stage 3 can fill it
+# RERUNS stays 0 and is true at 0: run.sh repeats no step, and the one runner
+# with retries, Playwright, retries only under CI, where failOnFlakyTests turns a
+# test that passed on a retry red. A green run thus had no rerun to count.
+RERUNS=0
 SKIP_VERDICT=""   # set by _skip: "skip" or "strict-failed"
 STEP_NAMES=()
 STEP_IDS=" "   # every step id the dry pass met, for --exclude
@@ -479,6 +482,9 @@ test_skip_is_required() {  # test_skip_is_required <step id> <skip line> -> 0 if
     *test_check_engine_concurrency*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_alembic_builtin*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_db_session_utc*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
+    # Monitoring's other Postgres-only groups (row locks, pg_stat_activity, migrations).
+    *test_bell_catch_up*|*test_findings_api*|*test_check_rules_api*|*test_service_tables*|*test_module_tables*)
+                                 case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *) return 1 ;;
   esac
 }

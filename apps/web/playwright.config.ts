@@ -55,6 +55,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
+  // A test that passes only on a retry fails the run: the retries keep the CI
+  // log of the first failure, they do not turn a wobble into green.
+  failOnFlakyTests: !!process.env.CI,
   workers: process.env.CI ? 1 : undefined,
   reporter: [['html', { open: 'never' }], ['list'], ...junit],
   use: {
