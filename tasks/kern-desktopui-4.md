@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-4 — Desktop-UI: Schreiber auf Settings und lokale Verbindungen serialisieren — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-4 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktopui-4 · Review: am Ende
 Spec: docs/features/kern-desktopui-4.md (Roadmap R-2058)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -19,8 +19,10 @@ Beweis: Projekt-Audit 2026-12-09 UIL-03 · session.ts:151-185 · Dedup-Key: bug:
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/session.test.ts src/lib/stores/settings.test.ts src/lib/stores/terminalPrefs.test.ts src/components/SettingsModal.save.test.ts src/components/SettingsModal.nav.test.ts src/components/SettingsModal.workspace.test.ts src/components/terminal/SshTerminal.test.ts
 Doku: changelog.d/kern-desktopui-4.md
 
-### T2 — R-2058 — Lokale Verbindungen: ein Schreiber nach dem anderen  [ ]
+### T2 — R-2058 — Lokale Verbindungen: ein Schreiber nach dem anderen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connections.ts, apps/desktop/ui/src/lib/stores/connections.test.ts, changelog.d/kern-desktopui-4.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/stores/connections.test.ts) @80de41067 2026-12-15T14:59:10+01:00
+Review: am Ende (Branch-Review)
 Beweis: Projekt-Audit 2026-12-09 UIL-03 · connections.ts:168-277 · Dedup-Key: bug:desktop-ui:session.ts:audit-2026-12-09-uil-03
 Änderung: Im lokalen Modus rechnen `upsert`, `upsertMany`, `remove`, `removeMany` die neue Liste in einer Schreibkette aus dem Stand nach dem vorigen `saveConnections`. Roter Test zuerst: zwei überlappende `upsert` mit verzögertem `bridge.saveConnections`, beide Verbindungen bleiben.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connections.test.ts

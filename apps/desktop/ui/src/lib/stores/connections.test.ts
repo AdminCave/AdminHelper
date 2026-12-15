@@ -522,3 +522,43 @@ describe('reachability (R-1067)', () => {
     });
   });
 });
+
+describe('overlapping local writers (R-2058)', () => {
+  beforeEach(async () => {
+    h.sess = { settings: null, session: null };
+    await saveAll([]);
+  });
+
+  const slowSave = (fail = false) =>
+    vi
+      .mocked(bridge.saveConnections)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) =>
+            setTimeout(() => (fail ? reject(new Error('disk full')) : resolve()), 5),
+          ),
+      );
+
+  it('keeps the connection of each upsert while the first save is still running', async () => {
+    slowSave();
+    await Promise.all([upsert(conn({ id: 'a' })), upsert(conn({ id: 'b' }))]);
+    expect(get(connections).map((c) => c.id)).toEqual(['a', 'b']);
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'a' }), conn({ id: 'b' })]);
+  });
+
+  it('removes from the list the write before it left, not from the one it started on', async () => {
+    await seed([conn({ id: 'a' }), conn({ id: 'b' })]);
+    slowSave();
+    await Promise.all([upsertMany([conn({ id: 'c' })]), remove('a'), removeMany(['b'])]);
+    expect(get(connections).map((c) => c.id)).toEqual(['c']);
+  });
+
+  it('goes on with the next write after a failed save', async () => {
+    slowSave(true);
+    const first = upsert(conn({ id: 'a' }));
+    const second = upsert(conn({ id: 'b' }));
+    await expect(first).rejects.toThrow('disk full');
+    await second;
+    expect(get(connections).map((c) => c.id)).toEqual(['b']);
+  });
+});
