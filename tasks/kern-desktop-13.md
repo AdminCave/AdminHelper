@@ -57,8 +57,10 @@ ist nach dem Fehler beendet und gereapt (`try_wait` liefert den Status).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Aufräumen)
 
-### T5 — Notification-Stream: Backoff nach gesunder Verbindung auch nach Fehler zurücksetzen (R-2176)  [ ]
+### T5 — Notification-Stream: Backoff nach gesunder Verbindung auch nach Fehler zurücksetzen (R-2176)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/notifications.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @dca369df8 2026-12-15T12:34:54+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T5.verdict.json)
 Änderung: Die Entscheidung über den nächsten Backoff wird eine reine Funktion (Ende, Dauer der Verbindung, bisheriger
 Backoff); sie setzt nach `MIN_HEALTHY_UPTIME` bei `Closed` und bei `Err` zurück. Tests: Fehler nach langer Verbindung
 setzt zurück (rot vorher), Fehler nach kurzer Verbindung nicht, sofortiges Schließen nicht.
