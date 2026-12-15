@@ -286,9 +286,46 @@ fn open_rdp_with_stored_password(
     )
 }
 
+/// A host as ssh takes it: without spaces around it, an IPv6 literal without its brackets
+/// (R-2051).
+pub(crate) fn bare_host(host: &str) -> &str {
+    let host = host.trim();
+    host.strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(host)
+}
+
+/// A host for a `host:port` address (xfreerdp `/v:`, the `.rdp` `full address`): an IPv6
+/// literal in brackets, which keep its colons apart from the port. Every other host stays as it
+/// is, a host that carries a port of its own (`127.0.0.1:6000`, `[::1]:6000`) too.
+pub(crate) fn address_host(host: &str) -> String {
+    let host = bare_host(host);
+    if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_host_is_trimmed_and_an_ipv6_literal_bare_for_ssh_and_bracketed_for_an_address() {
+        for (input, bare, address) in [
+            (" host ", "host", "host"),
+            ("192.0.2.10", "192.0.2.10", "192.0.2.10"),
+            ("[2001:db8::1]", "2001:db8::1", "[2001:db8::1]"),
+            ("2001:db8::1", "2001:db8::1", "[2001:db8::1]"),
+            (" [2001:db8::1] ", "2001:db8::1", "[2001:db8::1]"),
+            ("127.0.0.1:6000", "127.0.0.1:6000", "127.0.0.1:6000"),
+            ("[::1]:6000", "[::1]:6000", "[::1]:6000"),
+        ] {
+            assert_eq!(bare_host(input), bare, "{input:?}");
+            assert_eq!(address_host(input), address, "{input:?}");
+        }
+    }
 
     #[test]
     fn deadline_start_in_time_is_ok_and_holds_after_the_time() {

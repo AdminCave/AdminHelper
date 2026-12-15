@@ -36,8 +36,10 @@ Dedup-Key: bug:desktop:rdp.rs:audit-2026-12-09-dsc-05
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-desktop-13.md · → T8
 
-### T3 — Host-Form je Ziel: getrimmt, IPv6 nackt für SSH, geklammert für RDP (R-2051)  [ ]
+### T3 — Host-Form je Ziel: getrimmt, IPv6 nackt für SSH, geklammert für RDP (R-2051)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/mod.rs, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/ssh.rs, apps/desktop/src-tauri/src/ansible.rs, changelog.d/kern-desktop-13.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @d8e469e48 2026-12-15T12:28:46+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T3.verdict.json)
 Änderung: Ein Helfer in `connection/mod.rs` trimmt den Host und entklammert ein IPv6-Literal; SSH und Ansible nehmen
 die nackte Form, RDP (xfreerdp `/v:`, `.rdp` `full address`) klammert ein IPv6-Literal. Tests je Ziel mit
 ` host `, `[2001:db8::1]` und `2001:db8::1` (rot vorher für Unix-RDP und SSH).

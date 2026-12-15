@@ -438,12 +438,8 @@ fn host_vars(
 
 /// Address, port, user and key of `connection` into `vars`; returns its other ssh switches.
 fn connection_vars(connection: &Connection, vars: &mut Map<String, Value>) -> Vec<String> {
-    let host = connection.host.as_deref().unwrap_or_default().trim();
     // ssh takes an IPv6 address bare; the brackets only keep it apart from a port elsewhere.
-    let host = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
+    let host = crate::connection::bare_host(connection.host.as_deref().unwrap_or_default());
     vars.insert("ansible_host".into(), host.into());
     // Like Verbinden's `-p`: port 22 stays unset, so a port from ~/.ssh/config still applies.
     if let Some(port) = connection.port.filter(|port| *port != 22) {
@@ -528,11 +524,7 @@ fn target_args(target: &AnsibleTarget) -> Vec<String> {
     if let Some(port) = connection.port.filter(|port| *port != 22) {
         args.extend(["-p".to_string(), port.to_string()]);
     }
-    let host = connection.host.as_deref().unwrap_or_default().trim();
-    let host = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .unwrap_or(host);
+    let host = crate::connection::bare_host(connection.host.as_deref().unwrap_or_default());
     args.push(host.to_string());
     args
 }

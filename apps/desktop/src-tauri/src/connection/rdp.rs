@@ -104,6 +104,9 @@ pub fn open_rdp(
         .host
         .as_ref()
         .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
+    // Every use below is an address with the port: xfreerdp's `/v:`, the probe, the `.rdp` file
+    // and its `TERMSRV/…` names (R-2051).
+    let host = &super::address_host(host);
     let port = connection.port.unwrap_or(3389);
     let username = connection
         .username
