@@ -38,6 +38,7 @@ import {
   registerConnectionsSync,
 } from './session';
 import { context } from './workspace';
+import { saveTerminalPrefs } from './terminalPrefs';
 
 const baseSettings = (over: Partial<Settings> = {}): Settings => ({
   mode: 'local',
@@ -464,6 +465,29 @@ describe('session store', () => {
       const both = baseSettings({ favoriteConnections: ['a', 'b'], openSessions: ['tab-1'] });
       expect(vi.mocked(bridge.saveSettings).mock.calls.at(-1)?.[0]).toEqual(both);
       expect(get(settings)).toEqual(both);
+    });
+
+    it('keeps a terminal change saved by terminalPrefs while another writer saves', async () => {
+      // terminalPrefs.ts writes through the chain of this module: with a chain of its own both
+      // writers would read the same settings and the later save would drop the earlier change.
+      let saved = baseSettings({ favoriteConnections: ['a'] });
+      vi.mocked(bridge.loadSettings).mockImplementation(async () => saved);
+      vi.mocked(bridge.saveSettings).mockImplementation(
+        (next: Settings) =>
+          new Promise<void>((resolve) =>
+            setTimeout(() => {
+              saved = next;
+              resolve();
+            }, 5),
+          ),
+      );
+      await hydrate();
+      const terminal = { ...baseSettings().terminal, fontSize: 20 };
+
+      await Promise.all([saveTerminalPrefs(terminal), setFavoriteConnections(['a', 'b'])]);
+
+      expect(saved.terminal.fontSize).toBe(20);
+      expect(saved.favoriteConnections).toEqual(['a', 'b']);
     });
 
     it('goes on with the next writer after a failed save', async () => {
