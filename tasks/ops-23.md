@@ -1,5 +1,5 @@
 # ops-23 — Betriebsskripte: Restore-Arbeitskopie, Werkzeug-Pins — Task-Ledger
-Status: geplant · Branch: feature/ops-23 · Review: am Ende
+Status: aktiv · Branch: feature/ops-23 · Review: am Ende
 Spec: docs/features/ops-23.md (Roadmap R-2225, R-2227)
 Heavy: none — nur scripts/restore.sh (hermetisch über restore_guard_test) und ein Entwicklerwerkzeug; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
