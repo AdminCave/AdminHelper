@@ -14,7 +14,8 @@
 #   - per red or self-skipped step: its error lines (at most 60) and the last 20
 #     lines of its section, each with its line number in the log
 #   - pytest SKIPPED lines: the first 10, then their number
-#   - run.sh's closing block: the summary, the strict-failed list, the failed list
+#   - run.sh's closing block: the summary, the excluded steps, the strict-failed
+#     list, the failed list
 #     (the required set only on a red run)
 #   - no closing block at the end of the log: every strict-failed line and the last
 #     40 lines (the run ended early or broke)
@@ -84,11 +85,11 @@ FNR == 1 { pass++ }
 pass == 1 {
   l = clean($0); total = FNR
   if (l ~ /^  run\.sh\[[^]]*\]: /) { lastsum = FNR; after = 0; foreign = 0 }
-  else if (l ~ /[^ \t]/) { after++; if (l !~ /^  (required \(strict\)|strict-failed|artifact|failed): /) foreign++ }
+  else if (l ~ /[^ \t]/) { after++; if (l !~ /^  (excluded|required \(strict\)|strict-failed|artifact|failed): /) foreign++ }
   next
 }
-# After its summary run.sh writes only the required set, the strict-failed list,
-# the artifact line and the failed list. A summary followed by anything else is
+# After its summary run.sh writes only the excluded steps (--exclude), the
+# required set, the strict-failed list, the artifact line and the failed list. A summary followed by anything else is
 # captured output, and the run ended without its own.
 pass == 2 && FNR == 1 { top = (lastsum && after <= 6 && !foreign) ? lastsum : total + 1 }
 pass == 2 {
@@ -118,7 +119,7 @@ pass == 3 {
   l = clean($0)
   lastno[FNR % ENDN] = FNR; lasttxt[FNR % ENDN] = l
   if (FNR >= top) {
-    if (l ~ /^  run\.sh\[[^]]*\]: / || l ~ /^  strict-failed: / || l ~ /^  failed: / \
+    if (l ~ /^  run\.sh\[[^]]*\]: / || l ~ /^  excluded: / || l ~ /^  strict-failed: / || l ~ /^  failed: / \
         || (rc != "" && rc != 0 && l ~ /^  required \(strict\): /)) closing[++ncl] = l
     next
   }

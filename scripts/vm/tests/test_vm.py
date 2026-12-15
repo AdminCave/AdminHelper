@@ -1631,9 +1631,17 @@ def test_the_exclude_list_never_hides_tracked_source():
             ["git", "-C", vm.ROOT, "ls-files"], capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError) as exc:
-        # A tarball checkout has no index to ask. Skipping says that; erroring
-        # would claim the property was violated.
-        pytest.skip("cannot read the index: %s" % exc)
+        # A tarball checkout, or a box synced from a worktree (only the .git
+        # pointer file arrives, its gitdir does not), has no index to ask:
+        # skipping says that. A repository git itself recognises, whose index
+        # still cannot be read, is a broken run, not a skip.
+        if isinstance(exc, subprocess.CalledProcessError):
+            repo = subprocess.run(
+                ["git", "-C", vm.ROOT, "rev-parse", "--git-dir"], capture_output=True
+            )
+            if repo.returncode == 0:
+                pytest.fail("cannot read the index of a git repository: %s" % exc)
+        pytest.skip("not a git repository, no index to read: %s" % exc)
     tracked = done.stdout.split()
     # The one documented exception: its only tracked entry is an empty .gitkeep,
     # and the directory itself is runtime data the box must not inherit.

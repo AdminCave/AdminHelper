@@ -600,12 +600,31 @@ def test_a_write_that_loses_a_row_is_undone(
     assert p.read_text(encoding="utf-8") == CLEAN
 
 
+def blocked_on(pid: int, lock: pathlib.Path) -> bool:
+    # /proc/locks marks a waiter with "->": the line names its pid and the
+    # lock file as major:minor:inode.
+    ino = ":%d " % lock.stat().st_ino
+    with open("/proc/locks") as fh:
+        return any(
+            " -> " in line and line.split("->")[1].split()[3] == str(pid) and ino in line
+            for line in fh
+        )
+
+
 def test_a_writer_waits_for_the_lock(tmp_path: pathlib.Path) -> None:
     p = aged(write(tmp_path, CLEAN))
-    with open(tmp_path / "ROADMAP.md.lock", "a+") as held:
+    lock = tmp_path / "ROADMAP.md.lock"
+    with open(lock, "a+") as held:
         fcntl.flock(held, fcntl.LOCK_EX)
         proc = spawn_add(p, "Wartet")
-        time.sleep(1.0)
+        # Wait for the writer to ask for the lock, not for a fixed second: a
+        # slow start must not pass as waiting, a writer that skips the lock must
+        # finish here and fail.
+        deadline = time.monotonic() + 30
+        while not blocked_on(proc.pid, lock):
+            assert proc.poll() is None, ("finished without waiting", proc.communicate())
+            assert time.monotonic() < deadline, "the writer never asked for the lock"
+            time.sleep(0.01)
         assert proc.poll() is None, proc.communicate()
         assert p.read_text(encoding="utf-8") == CLEAN
     out, err = proc.communicate(timeout=30)
