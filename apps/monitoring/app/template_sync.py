@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
@@ -38,6 +39,10 @@ from app.models import (
 )
 from app.scheduler import add_check, remove_check
 from app.schemas import DEFAULT_CONSECUTIVE_OKS
+
+# Who sends the all-clears of the checks a sync deleted, after its commit: right away by
+# default, a route hands them to its BackgroundTasks to answer first (R-2136).
+SendClears = Callable[[list[AllClear]], None]
 
 logger = logging.getLogger("monitor.template_sync")
 
@@ -360,7 +365,9 @@ def _create_alert(
 # ---------------------------------------------------------------------------
 
 
-def sync_template(db: Session, template: MonitorTemplate) -> dict:
+def sync_template(
+    db: Session, template: MonitorTemplate, send_clears: SendClears = send_all_clears
+) -> dict:
     """Synchronizes all checks/alerts for all servers that use this template.
     A caller that changes the template first takes the baseline before that
     change (record_override_baseline); here it is only a lookup then."""
@@ -398,7 +405,7 @@ def sync_template(db: Session, template: MonitorTemplate) -> dict:
 
     db.commit()
     apply_scheduler_actions(actions)
-    send_all_clears(clears)
+    send_clears(clears)
 
     logger.info(
         "Template '%s' sync: %d erstellt, %d aktualisiert, %d geloescht (ueber %d Server)",
@@ -417,7 +424,10 @@ def sync_template(db: Session, template: MonitorTemplate) -> dict:
 
 
 def sync_assignment(
-    db: Session, template: MonitorTemplate, assignment: MonitorTemplateAssignment
+    db: Session,
+    template: MonitorTemplate,
+    assignment: MonitorTemplateAssignment,
+    send_clears: SendClears = send_all_clears,
 ) -> None:
     """Synchronizes the checks/alerts of one assignment, leaving the template's
     other servers alone. A caller that changes the assignment first takes the
@@ -434,7 +444,7 @@ def sync_assignment(
     _sync_alerts_for_server(db, template.id, assignment.server_id, alert_defs, variables)
     db.commit()
     apply_scheduler_actions(actions)
-    send_all_clears(clears)
+    send_clears(clears)
 
 
 def _sync_checks_for_server(
@@ -658,7 +668,9 @@ def apply_template(
 # ---------------------------------------------------------------------------
 
 
-def remove_template(db: Session, template_id: str, server_id: str) -> dict:
+def remove_template(
+    db: Session, template_id: str, server_id: str, send_clears: SendClears = send_all_clears
+) -> dict:
     """Removes the template assignment and deletes all associated checks/alerts."""
     actions: list[SchedulerAction] = []
     # Delete checks
@@ -696,7 +708,7 @@ def remove_template(db: Session, template_id: str, server_id: str) -> dict:
 
     db.commit()
     apply_scheduler_actions(actions)
-    send_all_clears(clears)
+    send_clears(clears)
     logger.info(
         "Template %s removed from server %s: %d checks, %d alerts deleted",
         template_id,
@@ -713,7 +725,10 @@ def remove_template(db: Session, template_id: str, server_id: str) -> dict:
 
 
 def restore_checks(
-    db: Session, template: MonitorTemplate, assignment: MonitorTemplateAssignment
+    db: Session,
+    template: MonitorTemplate,
+    assignment: MonitorTemplateAssignment,
+    send_clears: SendClears = send_all_clears,
 ) -> int:
     """Drops the tombstones of an assignment and syncs its server, which creates
     the deleted checks again. Returns how many: a tombstone whose definition has
@@ -726,7 +741,7 @@ def restore_checks(
     )
     restored = len({t.def_id for t in tombstones} & check_def_ids(template))
     tombstones.delete()
-    sync_assignment(db, template, assignment)
+    sync_assignment(db, template, assignment, send_clears=send_clears)
     logger.info(
         "Template '%s' on server %s: %d deleted checks restored",
         template.name,

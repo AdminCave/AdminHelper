@@ -23,6 +23,7 @@ from app.models import (
     MonitorCheck,
     MonitorCheckTombstone,
     MonitorSeedState,
+    MonitorState,
     MonitorTemplate,
     MonitorTemplateAssignment,
 )
@@ -191,7 +192,7 @@ class TestTagAssignments:
         client, _factory = client
         import app.routers.templates as templates_mod
 
-        monkeypatch.setattr(templates_mod, "sync_tag_assignments", lambda db: None)
+        monkeypatch.setattr(templates_mod, "sync_tag_assignments", lambda db, **_kw: None)
         assert client.post("/templates/tag-sync").status_code == 502
 
     def test_tag_sync_endpoint_returns_counts(self, client, monkeypatch):
@@ -201,7 +202,7 @@ class TestTagAssignments:
         monkeypatch.setattr(
             templates_mod,
             "sync_tag_assignments",
-            lambda db: {"created": 2, "removed": 1, "refreshed": 0},
+            lambda db, **_kw: {"created": 2, "removed": 1, "refreshed": 0},
         )
         r = client.post("/templates/tag-sync")
         assert r.status_code == 200
@@ -215,7 +216,9 @@ class TestTagAssignments:
         monkeypatch.setattr(
             templates_mod,
             "sync_tag_assignments",
-            lambda db: calls.__setitem__("n", calls["n"] + 1) or {"created": 0, "removed": 0},
+            lambda db, **_kw: (
+                calls.__setitem__("n", calls["n"] + 1) or {"created": 0, "removed": 0}
+            ),
         )
         tid = self._mk_template(client)
         client.post(f"/templates/{tid}/assign-tag", json={"tag": "web"})
@@ -227,7 +230,7 @@ class TestTagAssignments:
         client, _factory = client
         import app.routers.templates as templates_mod
 
-        def boom(db):
+        def boom(db, **_kw):
             raise RuntimeError("sync exploded")
 
         monkeypatch.setattr(templates_mod, "sync_tag_assignments", boom)
@@ -729,3 +732,58 @@ def test_unassign_deletes_the_checks_of_that_server_only(client):
     assert [a["serverId"] for a in c.get(f"/templates/{tid}").json()["assignments"]] == ["srv-2"]
     # The assignment is gone, so a second removal has nothing to remove.
     assert c.delete(f"/templates/{tid}/assign/srv-1").status_code == 404
+
+
+# A null list or name is refused, not iterated or stored as a 500 (R-1955).
+@pytest.mark.parametrize("field", ["name", "check_definitions", "alert_definitions"])
+def test_template_update_refuses_null(client, field):
+    c, _ = client
+    tid = _template(c)
+    before = c.get(f"/templates/{tid}").json()
+    r = c.put(f"/templates/{tid}", json={field: None})
+    assert r.status_code == 422, r.text
+    assert c.get(f"/templates/{tid}").json() == before
+
+
+# --- All-clears after the answer (R-2136) ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    "remove",
+    [
+        lambda c, tid: c.delete(f"/templates/{tid}"),
+        lambda c, tid: c.delete(f"/templates/{tid}/assign/srv-1"),
+        lambda c, tid: c.put(f"/templates/{tid}", json={"check_definitions": []}),
+    ],
+    ids=["delete", "unassign", "update"],
+)
+def test_the_all_clear_of_a_deleted_check_goes_out_after_the_answer(client, monkeypatch, remove):
+    """A route that deletes a check with an alarm on the bell hands its all-clear to
+    BackgroundTasks, as delete_check does: the answer does not wait on the hub."""
+    from fastapi.background import BackgroundTasks
+
+    from app.bell_catch_up import send_all_clears
+
+    c, factory = client
+    tid = _template(c, _PING_DEF)
+    _assign(c, tid)
+    cid = _checks(c)["def-ping"]["id"]
+    with factory() as db:
+        db.merge(MonitorState(check_id=cid, status="critical", hub_status="critical"))
+        db.commit()
+
+    queued, emitted = [], []
+    add_task = BackgroundTasks.add_task
+
+    def record(self, func, *args, **kwargs):
+        queued.append(func)
+        return add_task(self, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", record)
+    monkeypatch.setattr(
+        "app.alerter.emit_to_hub", lambda check, *a, **k: emitted.append(check.id) or True
+    )
+
+    assert remove(c, tid).status_code in (200, 204)
+    assert queued == [send_all_clears]
+    assert emitted == [cid]
