@@ -133,6 +133,7 @@ vi.mock('$lib/stores/session', async () => {
   return {
     settings: writable(null),
     refreshSettings: h.refreshSettings,
+    queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
     setSnippets: h.setSnippets,
   };
 });
