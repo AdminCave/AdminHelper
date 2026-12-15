@@ -67,8 +67,10 @@ setzt zurück (rot vorher), Fehler nach kurzer Verbindung nicht, sofortiges Schl
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (internes Verhalten)
 
-### T6 — Ansible-Lauf: Schalter für become- und Vault-Passwort im Backend (R-2178)  [ ]
+### T6 — Ansible-Lauf: Schalter für become- und Vault-Passwort im Backend (R-2178)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/commands.rs, changelog.d/kern-desktop-13.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @ab910e0ed 2026-12-15T12:38:31+01:00
+Review: approve (.ah-out/review/kern-desktop-13/T6.verdict.json)
 Änderung: `RunSwitches` (`ansible.rs:724`) bekommt `become` und `vault`; `playbook_args` hängt `--ask-become-pass`
 bzw. `--ask-vault-pass` an. `ansible_run` und `terminal_open_ansible` (`commands.rs:1595, 1626`) nehmen beide als
 Parameter. Tests: Argumentliste je Kombination.

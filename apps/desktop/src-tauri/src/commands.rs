@@ -1589,8 +1589,10 @@ pub async fn open_launcher() -> Result<(), AppError> {
 }
 
 /// Workspace only: runs the playbook `playbook_id` of the signed-in server on `targets` in a
-/// terminal, with `check` as a dry run (`--check`). File name and content come from the
+/// terminal, with `check` as a dry run (`--check`); `ask_become_pass` and `ask_vault_pass` have
+/// Ansible ask for those passwords in the terminal (R-2178). File name and content come from the
 /// server, not from the webview ([`ansible::fetch_playbook`], [`ansible_run_with`]).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn ansible_run(
     app: tauri::AppHandle,
@@ -1599,10 +1601,14 @@ pub async fn ansible_run(
     playbook_id: String,
     targets: Vec<ansible::AnsibleTarget>,
     check: bool,
+    ask_become_pass: bool,
+    ask_vault_pass: bool,
 ) -> Result<(), AppError> {
     let switches = ansible::RunSwitches {
         check,
         ask_pass: ansible::asks_password(&targets),
+        ask_become_pass,
+        ask_vault_pass,
     };
     let agent = ansible::run_agent(&targets);
     let guard = foreign_port_guard(&app, state.inner(), session.inner()).await;
@@ -1629,6 +1635,8 @@ pub async fn terminal_open_ansible(
     playbook_id: String,
     targets: Vec<ansible::AnsibleTarget>,
     check: bool,
+    ask_become_pass: bool,
+    ask_vault_pass: bool,
     cols: u16,
     rows: u16,
     output: Channel<InvokeResponseBody>,
@@ -1641,6 +1649,8 @@ pub async fn terminal_open_ansible(
     let switches = ansible::RunSwitches {
         check,
         ask_pass: ansible::asks_password(&targets),
+        ask_become_pass,
+        ask_vault_pass,
     };
     let agent = ansible::run_agent(&targets);
     let app = window.app_handle().clone();

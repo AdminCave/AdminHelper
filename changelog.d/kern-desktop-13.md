@@ -1,3 +1,9 @@
+### Added
+
+- **Desktop: Ansible-Lauf mit become- und Vault-Passwort:** Ein Playbook-Lauf kann Ansible das become-Passwort
+  (`--ask-become-pass`) und das Vault-Passwort (`--ask-vault-pass`) im Terminal des Laufs abfragen lassen; beides
+  wird nicht gespeichert (R-2178).
+
 ### Fixed
 
 - **Desktop: RDP-Fehlermeldungen:** xfreerdp-Meldungen, die keinen Fehler bedeuten (der Hinweis, dass die Sitzung weiterlaeuft,

@@ -711,11 +711,15 @@ fn confined_run_dir(path: &str) -> Option<PathBuf> {
 }
 
 /// The switches of a run besides its files: `check` for a dry run (`--check`), `ask_pass` when
-/// a target logs in with a password (`--ask-pass`, [`asks_password`]).
+/// a target logs in with a password (`--ask-pass`, [`asks_password`]), `ask_become_pass` and
+/// `ask_vault_pass` when the user wants Ansible to ask for the become or the vault password in the
+/// terminal of the run (`--ask-become-pass`, `--ask-vault-pass`; R-2178).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct RunSwitches {
     pub check: bool,
     pub ask_pass: bool,
+    pub ask_become_pass: bool,
+    pub ask_vault_pass: bool,
 }
 
 /// Whether one of `targets` logs in with a password. Ansible then asks for it once in the
@@ -826,6 +830,12 @@ pub fn playbook_args(
     ];
     if switches.ask_pass {
         args.push("--ask-pass".to_string());
+    }
+    if switches.ask_become_pass {
+        args.push("--ask-become-pass".to_string());
+    }
+    if switches.ask_vault_pass {
+        args.push("--ask-vault-pass".to_string());
     }
     if switches.check {
         args.push("--check".to_string());
@@ -1526,8 +1536,22 @@ mod tests {
         let both = RunSwitches {
             check: true,
             ask_pass: true,
+            ..plain
         };
-        for (code, switches) in [(0, plain), (2, plain), (0, check), (0, ask_pass), (0, both)] {
+        let all = RunSwitches {
+            check: true,
+            ask_pass: true,
+            ask_become_pass: true,
+            ask_vault_pass: true,
+        };
+        for (code, switches) in [
+            (0, plain),
+            (2, plain),
+            (0, check),
+            (0, ask_pass),
+            (0, both),
+            (0, all),
+        ] {
             let stub = stub_ansible_playbook(&format!("exit{code}"), "", &format!("exit {code}"));
             let dir = run_dir();
             let inventory = generate_inventory(&dir.0, &one_target()).unwrap();
@@ -1546,8 +1570,18 @@ mod tests {
             assert_eq!(
                 args,
                 format!(
-                    "-i {inventory} {playbook}{}{}\n",
+                    "-i {inventory} {playbook}{}{}{}{}\n",
                     if switches.ask_pass { " --ask-pass" } else { "" },
+                    if switches.ask_become_pass {
+                        " --ask-become-pass"
+                    } else {
+                        ""
+                    },
+                    if switches.ask_vault_pass {
+                        " --ask-vault-pass"
+                    } else {
+                        ""
+                    },
                     if switches.check { " --check" } else { "" }
                 ),
                 "the stub did not run on both files (exit {code}, bash {status})"
@@ -1686,17 +1720,49 @@ mod tests {
 
     #[test]
     fn playbook_args_add_each_switch_only_when_set_and_check_last() {
-        let args =
-            |check, ask_pass| playbook_args("/r/inv", "/r/pb.yml", RunSwitches { check, ask_pass });
-        assert_eq!(args(false, false), ["-i", "/r/inv", "/r/pb.yml"]);
-        assert_eq!(args(true, false), ["-i", "/r/inv", "/r/pb.yml", "--check"]);
+        // Every combination of the four switches: each flag only when its switch is set, in a
+        // fixed order with --check last.
+        for bits in 0..16u8 {
+            let switches = RunSwitches {
+                check: bits & 1 != 0,
+                ask_pass: bits & 2 != 0,
+                ask_become_pass: bits & 4 != 0,
+                ask_vault_pass: bits & 8 != 0,
+            };
+            let mut want = vec!["-i", "/r/inv", "/r/pb.yml"];
+            for (set, flag) in [
+                (switches.ask_pass, "--ask-pass"),
+                (switches.ask_become_pass, "--ask-become-pass"),
+                (switches.ask_vault_pass, "--ask-vault-pass"),
+                (switches.check, "--check"),
+            ] {
+                if set {
+                    want.push(flag);
+                }
+            }
+            assert_eq!(
+                playbook_args("/r/inv", "/r/pb.yml", switches),
+                want,
+                "{switches:?}"
+            );
+        }
         assert_eq!(
-            args(false, true),
-            ["-i", "/r/inv", "/r/pb.yml", "--ask-pass"]
-        );
-        assert_eq!(
-            args(true, true),
-            ["-i", "/r/inv", "/r/pb.yml", "--ask-pass", "--check"]
+            playbook_args(
+                "/r/inv",
+                "/r/pb.yml",
+                RunSwitches {
+                    ask_become_pass: true,
+                    ask_vault_pass: true,
+                    ..RunSwitches::default()
+                }
+            ),
+            [
+                "-i",
+                "/r/inv",
+                "/r/pb.yml",
+                "--ask-become-pass",
+                "--ask-vault-pass"
+            ]
         );
     }
 
@@ -1738,6 +1804,7 @@ mod tests {
             let switches = RunSwitches {
                 check: true,
                 ask_pass: true,
+                ..RunSwitches::default()
             };
             let spawn = pty_spawn(stub.0.join("ansible-playbook"), inv, pb, switches, None);
             assert!(!spawn.broadcast, "a run takes no broadcast");
