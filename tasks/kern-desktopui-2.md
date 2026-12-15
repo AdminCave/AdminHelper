@@ -30,8 +30,10 @@ Review: approve (.ah-out/review/kern-desktopui-2/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ui/globalcss.test.ts src/styles/tokens.test.ts
 Doku: → T7
 
-### T4 — Ebenen-Skala; RDP-Vollbild unter Dialogen und Toasts  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/terminal/RdpSession.svelte, apps/desktop/ui/src/components/StatusBar.svelte, apps/desktop/ui/src/App.svelte, apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/ui/Menu.svelte, apps/desktop/ui/src/components/NotificationBell.svelte, apps/desktop/ui/src/styles/tokens.source.test.ts
+### T4 — Ebenen-Skala; RDP-Vollbild unter Dialogen und Toasts  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/terminal/RdpSession.svelte, apps/desktop/ui/src/components/StatusBar.svelte, apps/desktop/ui/src/App.svelte, apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/ui/Menu.svelte, apps/desktop/ui/src/components/NotificationBell.svelte, apps/desktop/ui/src/styles/tokens.source.test.ts, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/PasswordPrompt.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/components/ui/Tooltip.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped @051f28897 2026-12-15T07:38:31+01:00
+Review: approve (.ah-out/review/kern-desktopui-2/T4.verdict.json)
 Änderung: R-2068: Tokens `--z-*` in `:root` (Vollbild < Dialog < Menü < Toast < Login < Rückfrage < Benachrichtigungen); die Overlay-Ebenen benutzen sie statt Zahlen, das RDP-Vollbild liegt unter Dialog und Toast. Weitere Overlay-Komponenten mit eigener Zahl (Login, PasswordPrompt, SettingsDialog, Dialog-Modals) zieht die Task per `set-files` nach, wenn der Test sie findet. Test (Quelltext): Overlay-Komponenten setzen `z-index` nur über `var(--z-…)`, und die Reihenfolge der Tokens stimmt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/styles/tokens.source.test.ts src/styles/tokens.test.ts
 Doku: → T7

@@ -459,7 +459,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </button>
     {/if}
   </div>
-  <!-- Inside .login-screen on purpose: its z-index 300 and opaque background cover any sibling. -->
+  <!-- Inside .login-screen on purpose: its --z-login layer and opaque background cover any sibling. -->
   {#if trustPrompt}
     <div
       class="trust-overlay"
@@ -530,7 +530,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 60;
+    z-index: var(--z-dialog-top);
     padding: var(--sp-4);
   }
   .trust-panel {

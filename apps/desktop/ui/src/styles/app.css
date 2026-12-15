@@ -131,6 +131,17 @@
   --sidebar-width: 232px;
   --header-height: 56px;
   --footer-height: 28px;
+
+  /* Layers of what sits over the app, low to high. A z-index under --z-fullscreen stays a
+     number inside its page; everything over the page takes one of these (R-2068). */
+  --z-fullscreen: 45; /* RDP full screen: over the app, under every dialog and toast */
+  --z-dialog: 50;
+  --z-dialog-top: 60; /* opened over a dialog: settings, password, trust question, tooltip */
+  --z-menu: 70;
+  --z-toast: 80;
+  --z-login: 300;
+  --z-confirm: 310; /* the question sits over the screen that asks it, login included */
+  --z-notifications: 900;
 }
 
 /* ── Light theme ────────────────────────────────────────────────────── */
@@ -832,7 +843,7 @@ body {
   inset: 0;
   display: grid;
   place-items: center;
-  z-index: 100;
+  z-index: var(--z-dialog);
 }
 
 .editor.hidden {
@@ -1071,7 +1082,7 @@ body {
   position: fixed;
   left: calc(var(--sidebar-width) + var(--sp-5));
   bottom: var(--sp-5);
-  z-index: 200;
+  z-index: var(--z-toast);
   max-width: min(480px, 60vw);
   margin-top: 0;
   box-shadow: var(--shadow);
@@ -1151,7 +1162,7 @@ body {
 .login-screen {
   position: fixed;
   inset: 0;
-  z-index: 300;
+  z-index: var(--z-login);
   display: flex;
   align-items: center;
   justify-content: center;
