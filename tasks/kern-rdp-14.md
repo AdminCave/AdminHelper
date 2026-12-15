@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # Desktop: SFTP-Überschreiben ohne Datenverlust — Task-Ledger
-Status: geplant · Branch: feature/kern-rdp-14 · Review: am Ende
+Status: aktiv · Branch: feature/kern-rdp-14 · Review: am Ende
 Spec: docs/features/kern-rdp-14.md (Roadmap R-2056)
 Heavy: none — nur der SFTP-Upload im Desktop-Backend, real gegen OpenSSHs sftp-server in cargo test; keine Journey, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
