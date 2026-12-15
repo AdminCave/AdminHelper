@@ -25,8 +25,8 @@ func TestServiceHealthCounts(t *testing.T) {
 	if got := serviceCounts(linux); !reflect.DeepEqual(got, &ServiceCounts{Active: 2, Total: 5}) {
 		t.Errorf("linux counts = %v, want active 2 of 5", got)
 	}
-	// Windows service names carry no .service suffix (parseScQuery): they count all the same.
-	windows, _ := parseScQuery(scFixture)
+	// Windows service names carry no .service suffix (windowsServiceEntries): they count all the same.
+	windows, _ := windowsServiceEntries(scFixture)
 	if got := serviceCounts(windows); !reflect.DeepEqual(got, &ServiceCounts{Active: 1, Total: 2}) {
 		t.Errorf("windows counts = %v, want active 1 of 2", got)
 	}

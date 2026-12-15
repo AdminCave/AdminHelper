@@ -71,7 +71,7 @@ describe('ServerConnectionModal create flow', () => {
 
     const [name, host, username, keyPath] = textInputs(container);
     await fireEvent.input(name, { target: { value: 'db' } });
-    await fireEvent.input(host, { target: { value: '10.0.0.5' } });
+    await fireEvent.input(host, { target: { value: '192.0.2.5' } });
     await fireEvent.input(numberInputs(container)[0], { target: { value: '22' } });
     await fireEvent.input(username, { target: { value: 'root' } });
     await fireEvent.input(keyPath, { target: { value: '/home/me/.ssh/id_ed25519' } });
@@ -83,7 +83,7 @@ describe('ServerConnectionModal create flow', () => {
       name: 'db',
       label: 'db',
       kind: 'ssh',
-      host: '10.0.0.5',
+      host: '192.0.2.5',
       port: 22,
       username: 'root',
       domain: null,

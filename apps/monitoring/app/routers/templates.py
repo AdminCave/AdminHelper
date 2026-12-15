@@ -11,7 +11,7 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Path, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -54,6 +54,7 @@ from app.schemas import (
 from app.tag_sync import sync_tag_assignments
 from app.template_suggestions import SuggestionDismiss, dismiss_suggestion, suggest_templates
 from app.template_sync import (
+    SendClears,
     apply_template,
     check_def_ids,
     record_override_baseline,
@@ -71,11 +72,22 @@ router = APIRouter()
 ServerIdPath = Annotated[str, Path(min_length=1, max_length=36)]
 
 
-def _tag_sync_best_effort(db: Session) -> None:
+def _after_answer(background_tasks: BackgroundTasks) -> SendClears:
+    """Sends the all-clears of the checks a route deleted after its answer, as
+    delete_check does: each may wait seconds on the hub (R-2136)."""
+
+    def send(clears):
+        if clears:
+            background_tasks.add_task(send_all_clears, clears)
+
+    return send
+
+
+def _tag_sync_best_effort(db: Session, background_tasks: BackgroundTasks) -> None:
     """Materialize after a binding change; a hub outage must not fail the CRUD
     call — the 15-minute scheduler safety net catches up later."""
     try:
-        sync_tag_assignments(db)
+        sync_tag_assignments(db, send_clears=_after_answer(background_tasks))
     except Exception:
         db.rollback()
         logger.exception("Tag-sync after binding change failed")
@@ -304,7 +316,12 @@ def get_template(template_id: str, db: Session = Depends(get_db)):
     response_model_exclude_unset=True,
     dependencies=[Depends(require_internal)],
 )
-def update_template(template_id: str, data: TemplateUpdate, db: Session = Depends(get_db)):
+def update_template(
+    template_id: str,
+    data: TemplateUpdate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """Updates a template — triggers a live sync to all assigned servers."""
     template = db.query(MonitorTemplate).filter(MonitorTemplate.id == template_id).first()
     if not template:
@@ -339,7 +356,7 @@ def update_template(template_id: str, data: TemplateUpdate, db: Session = Depend
     db.commit()
     db.refresh(template)
 
-    sync_result = sync_template(db, template)
+    sync_result = sync_template(db, template, _after_answer(background_tasks))
 
     result = _template_dict(template)
     result["syncResult"] = sync_result
@@ -351,7 +368,9 @@ def update_template(template_id: str, data: TemplateUpdate, db: Session = Depend
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_internal)],
 )
-def delete_template(template_id: str, db: Session = Depends(get_db)):
+def delete_template(
+    template_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
     """Deletes a template — removes all generated checks/alerts on all servers."""
     template = db.query(MonitorTemplate).filter(MonitorTemplate.id == template_id).first()
     if not template:
@@ -370,7 +389,7 @@ def delete_template(template_id: str, db: Session = Depends(get_db)):
     # Only now: if the commit fails, the checks stay and their jobs must keep running.
     for check_id in check_ids:
         remove_check(check_id)
-    send_all_clears(clears)
+    _after_answer(background_tasks)(clears)
 
 
 # ---------------------------------------------------------------------------
@@ -414,14 +433,16 @@ def dismiss_template_suggestion(
     response_model_exclude_unset=True,
     dependencies=[Depends(require_internal)],
 )
-def take_builtin_update(template_id: str, db: Session = Depends(get_db)):
+def take_builtin_update(
+    template_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
     """Takes the shipped version of a standard template, edited or not — triggers a
     live sync to all assigned servers; the fields a user changed on a check stay."""
     template = db.query(MonitorTemplate).filter(MonitorTemplate.id == template_id).first()
     if not template or shipped_builtin(template.builtin_slug) is None:
         raise HTTPException(404, "Standard template not found")
 
-    sync_result = apply_builtin_update(db, template_id)
+    sync_result = apply_builtin_update(db, template_id, _after_answer(background_tasks))
     if sync_result is None:
         raise HTTPException(409, "No update available")
 
@@ -473,7 +494,12 @@ def assign_template(template_id: str, data: TemplateAssign, db: Session = Depend
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_internal)],
 )
-def unassign_template(template_id: str, server_id: str, db: Session = Depends(get_db)):
+def unassign_template(
+    template_id: str,
+    server_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """Removes a template assignment — deletes all associated checks/alerts."""
     assignment = (
         db.query(MonitorTemplateAssignment)
@@ -486,7 +512,7 @@ def unassign_template(template_id: str, server_id: str, db: Session = Depends(ge
     if not assignment:
         raise HTTPException(404, "Assignment not found")
 
-    remove_template(db, template_id, server_id)
+    remove_template(db, template_id, server_id, _after_answer(background_tasks))
 
 
 @router.post(
@@ -494,7 +520,12 @@ def unassign_template(template_id: str, server_id: str, db: Session = Depends(ge
     response_model=RestoreOut,
     dependencies=[Depends(require_internal)],
 )
-def restore_template_checks(template_id: str, server_id: str, db: Session = Depends(get_db)):
+def restore_template_checks(
+    template_id: str,
+    server_id: str,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """Creates the template checks deleted on this server again."""
     assignment = (
         db.query(MonitorTemplateAssignment)
@@ -508,7 +539,8 @@ def restore_template_checks(template_id: str, server_id: str, db: Session = Depe
         raise HTTPException(404, "Assignment not found")
     template = db.query(MonitorTemplate).filter(MonitorTemplate.id == template_id).one()
 
-    return {"restored": restore_checks(db, template, assignment)}
+    restored = restore_checks(db, template, assignment, _after_answer(background_tasks))
+    return {"restored": restored}
 
 
 # ---------------------------------------------------------------------------
@@ -522,7 +554,12 @@ def restore_template_checks(template_id: str, server_id: str, db: Session = Depe
     response_model=TagAssignmentOut,
     dependencies=[Depends(require_internal)],
 )
-def assign_template_tag(template_id: str, data: TemplateTagAssign, db: Session = Depends(get_db)):
+def assign_template_tag(
+    template_id: str,
+    data: TemplateTagAssign,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     """Binds a template to a server tag. Materialization into per-server
     assignments happens in tag_sync (triggered separately)."""
     template = db.query(MonitorTemplate).filter(MonitorTemplate.id == template_id).first()
@@ -536,7 +573,7 @@ def assign_template_tag(template_id: str, data: TemplateTagAssign, db: Session =
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Template already assigned to this tag")
-    _tag_sync_best_effort(db)
+    _tag_sync_best_effort(db, background_tasks)
     return row.to_dict()
 
 
@@ -545,7 +582,9 @@ def assign_template_tag(template_id: str, data: TemplateTagAssign, db: Session =
     status_code=status.HTTP_204_NO_CONTENT,
     dependencies=[Depends(require_internal)],
 )
-def unassign_template_tag(template_id: str, tag: str, db: Session = Depends(get_db)):
+def unassign_template_tag(
+    template_id: str, tag: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)
+):
     """Removes a template→tag binding. Materialized per-server assignments are
     cleaned up by the next tag_sync run."""
     deleted = (
@@ -559,17 +598,17 @@ def unassign_template_tag(template_id: str, tag: str, db: Session = Depends(get_
     if not deleted:
         raise HTTPException(404, "Tag assignment not found")
     db.commit()
-    _tag_sync_best_effort(db)
+    _tag_sync_best_effort(db, background_tasks)
 
 
 @router.post(
     "/templates/tag-sync", response_model=TagSyncOut, dependencies=[Depends(require_internal)]
 )
-def trigger_tag_sync(db: Session = Depends(get_db)):
+def trigger_tag_sync(background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     """Reconcile materialized tag assignments now. Called by the server after
     inventory changes (create/update/delete); the scheduler runs the same
     reconciliation as a 15-minute safety net."""
-    result = sync_tag_assignments(db)
+    result = sync_tag_assignments(db, send_clears=_after_answer(background_tasks))
     if result is None:
         raise HTTPException(502, "Server inventory unavailable")
     return result

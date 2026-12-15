@@ -15,6 +15,7 @@ import hashlib
 import json
 
 import pytest
+from fastapi import BackgroundTasks
 from sqlalchemy.orm import sessionmaker
 
 from app import builtin_templates, template_sync
@@ -532,6 +533,7 @@ def test_builtin_saved_unchanged_in_the_editor_still_follows_a_new_version(
             check_definitions=[TemplateCheckDef(**d) for d in shipped["check_definitions"]],
             alert_definitions=[],
         ),
+        BackgroundTasks(),
         db,
     )
     assert json.loads(_row(db, "linux-base").check_definitions) != shipped["check_definitions"]

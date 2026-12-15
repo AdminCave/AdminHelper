@@ -31,7 +31,7 @@ type inventoryState struct {
 // inventoryHash computes a SHA-256 over a normalized, deterministically
 // sorted representation of all_services, alias_of and the state facts
 // included. The Linux collector sends the entries sorted by unit, the Windows
-// one in sc query order; sorting here keeps the hash independent of either.
+// one in the Service Control Manager's order; sorting here keeps the hash independent of either.
 // Left out: memory_bytes, which moves on every push and would send the full
 // inventory each time, and the since of an inactive unit, which a timer-driven
 // oneshot moves on every run; a restart of a running unit still changes its

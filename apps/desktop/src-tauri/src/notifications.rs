@@ -474,7 +474,7 @@ mod tests {
                 Some("Bearer renewed".to_string()),
             ]
         );
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 
@@ -517,7 +517,7 @@ mod tests {
         assert!(matches!(end, Ok(StreamEnd::Refused)), "{end:?}");
         assert_eq!(next_step(&end, true), Next::Stop);
         assert_eq!(request_lines(&log), [STREAM, REFRESH, STREAM]);
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 

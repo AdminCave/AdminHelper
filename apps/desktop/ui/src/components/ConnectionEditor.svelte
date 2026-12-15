@@ -5,6 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from './ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type {
     Connection,
@@ -90,6 +92,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // would close the editor under the question. A count, as in SettingsModal: a second click
   // replaces the open question, and the first one's end must not lift the second one's guard.
   let asking = 0;
+  // What the editor held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close. The raw fields, not collect(): its name
+  // follows the server list, which may load only after the opening.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (...fields: unknown[]): string => JSON.stringify(fields);
+  async function dismiss(): Promise<void> {
+    if (asking || discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput, ownInput, ssh, rdp) !== pristine)) {
+      onClose();
+    }
+  }
 
   $effect(() => {
     const st = $editorState;
@@ -98,10 +112,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     form = base;
     opened = st.target ?? null;
     ownInput = null;
-    tagsInput = (base.tags ?? []).join(', ');
+    const tags = (base.tags ?? []).join(', ');
+    tagsInput = tags;
     const own = base.options ?? {};
-    ssh = { ...own.ssh, forwards: (own.ssh?.forwards ?? []).map((f) => ({ ...f })) };
-    rdp = { ...own.rdp };
+    const nextSsh = { ...own.ssh, forwards: (own.ssh?.forwards ?? []).map((f) => ({ ...f })) };
+    const nextRdp = { ...own.rdp };
+    ssh = nextSsh;
+    rdp = nextRdp;
+    pristine = snapshot(base, tags, null, nextSsh, nextRdp);
     isNew = st.target === null;
     tab = 'general';
   });
@@ -213,11 +231,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onClose();
-    }}
+    use:backdropDismiss={() => void dismiss()}
     onkeydown={(e) => {
-      if (e.key === 'Escape' && !asking) onClose();
+      if (e.key === 'Escape') void dismiss();
     }}
     tabindex="-1"
   >
@@ -670,7 +686,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 50;
+    z-index: var(--z-dialog);
     padding: var(--sp-4);
   }
   .editor-panel {

@@ -38,12 +38,6 @@ PAGINATED_PATHS = (
 )
 
 
-def _login(client, username: str, password: str) -> dict:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
 def _read_api_key(db) -> dict:
     raw = f"ah_{secrets.token_urlsafe(16)}"
     db.add(ApiKey(name="k-read", hashed_key=hash_api_key(raw), permission="read"))
@@ -58,7 +52,7 @@ def _make_servers(db, n: int = 5) -> None:
 
 
 @pytest.mark.parametrize("path", PAGINATED_PATHS)
-def test_offset_bound_holds_at_both_edges(path, test_client, db_session, admin_user):
+def test_offset_bound_holds_at_both_edges(path, test_client, db_session, admin_user, admin_headers):
     """The highest allowed offset still answers, the first one past it is a 422.
 
     The bound is the design gate's choice, not the point where anything breaks:
@@ -67,7 +61,7 @@ def test_offset_bound_holds_at_both_edges(path, test_client, db_session, admin_u
     offset=2**63-1 answered, offset=2**63 died in the driver before a response
     existed (tests/schemathesis_exclude.toml, runs of 2026-09-21/22). Capping at
     INTEGER puts the rejection at the edge for every value beyond it."""
-    headers = _login(test_client, "admin", "adminpass")
+    headers = admin_headers
 
     highest = test_client.get(f"{path}?offset={OFFSET_MAX}", headers=headers)
     assert highest.status_code == 200, f"{path}: {highest.status_code} {highest.text}"
@@ -77,32 +71,32 @@ def test_offset_bound_holds_at_both_edges(path, test_client, db_session, admin_u
 
 
 class TestServersPagination:
-    def test_no_params_returns_full_list(self, test_client, db_session, admin_user):
+    def test_no_params_returns_full_list(self, test_client, db_session, admin_user, admin_headers):
         _make_servers(db_session)
-        headers = _login(test_client, "admin", "adminpass")
+        headers = admin_headers
         r = test_client.get("/api/servers", headers=headers)
         assert r.status_code == 200, r.text
         assert [s["name"] for s in r.json()] == [f"server-{i}" for i in range(5)]
         assert r.headers["X-Total-Count"] == "5"
 
-    def test_limit_offset_slice(self, test_client, db_session, admin_user):
+    def test_limit_offset_slice(self, test_client, db_session, admin_user, admin_headers):
         _make_servers(db_session)
-        headers = _login(test_client, "admin", "adminpass")
+        headers = admin_headers
         r = test_client.get("/api/servers?limit=2&offset=1", headers=headers)
         assert r.status_code == 200, r.text
         assert [s["name"] for s in r.json()] == ["server-1", "server-2"]
         assert r.headers["X-Total-Count"] == "5"
 
-    def test_offset_without_limit(self, test_client, db_session, admin_user):
+    def test_offset_without_limit(self, test_client, db_session, admin_user, admin_headers):
         _make_servers(db_session)
-        headers = _login(test_client, "admin", "adminpass")
+        headers = admin_headers
         r = test_client.get("/api/servers?offset=3", headers=headers)
         assert r.status_code == 200, r.text
         assert [s["name"] for s in r.json()] == ["server-3", "server-4"]
         assert r.headers["X-Total-Count"] == "5"
 
-    def test_invalid_params_rejected(self, test_client, db_session, admin_user):
-        headers = _login(test_client, "admin", "adminpass")
+    def test_invalid_params_rejected(self, test_client, db_session, admin_user, admin_headers):
+        headers = admin_headers
         for q in INVALID_QUERIES:
             r = test_client.get(f"/api/servers?{q}", headers=headers)
             assert r.status_code == 422, f"{q}: {r.status_code} {r.text}"
@@ -142,7 +136,9 @@ class TestConnectionsPagination:
             r = test_client.get(f"/api/connections?{q}", headers=headers)
             assert r.status_code == 422, f"{q}: {r.status_code} {r.text}"
 
-    def test_pagination_applies_after_user_scoping(self, test_client, db_session, normal_user):
+    def test_pagination_applies_after_user_scoping(
+        self, test_client, db_session, normal_user, normal_headers
+    ):
         # 3 connections on the user's server, 3 on a foreign one. The page and
         # X-Total-Count must only ever see the scoped 3 — not the full table.
         own = Server(id="srv-own", name="own", hostname="own.example")
@@ -153,7 +149,7 @@ class TestConnectionsPagination:
         self._make_connections(db_session, n=3, server_id="srv-own", prefix="own")
         self._make_connections(db_session, n=3, server_id="srv-foreign", prefix="foreign")
 
-        headers = _login(test_client, "viewer", "viewerpass")
+        headers = normal_headers
         r = test_client.get("/api/connections?limit=2&offset=1", headers=headers)
         assert r.status_code == 200, r.text
         # The own text, after the name of the server (R-1210).
@@ -179,24 +175,24 @@ class TestHooksPagination:
             )
         db.commit()
 
-    def test_no_params_returns_full_list(self, test_client, db_session, admin_user):
+    def test_no_params_returns_full_list(self, test_client, db_session, admin_user, admin_headers):
         self._make_hooks(db_session)
-        headers = _login(test_client, "admin", "adminpass")
+        headers = admin_headers
         r = test_client.get("/api/hooks", headers=headers)
         assert r.status_code == 200, r.text
         assert [h["name"] for h in r.json()] == [f"hook-{i}" for i in range(5)]
         assert r.headers["X-Total-Count"] == "5"
 
-    def test_limit_offset_slice(self, test_client, db_session, admin_user):
+    def test_limit_offset_slice(self, test_client, db_session, admin_user, admin_headers):
         self._make_hooks(db_session)
-        headers = _login(test_client, "admin", "adminpass")
+        headers = admin_headers
         r = test_client.get("/api/hooks?limit=3&offset=1", headers=headers)
         assert r.status_code == 200, r.text
         assert [h["name"] for h in r.json()] == ["hook-1", "hook-2", "hook-3"]
         assert r.headers["X-Total-Count"] == "5"
 
-    def test_invalid_params_rejected(self, test_client, db_session, admin_user):
-        headers = _login(test_client, "admin", "adminpass")
+    def test_invalid_params_rejected(self, test_client, db_session, admin_user, admin_headers):
+        headers = admin_headers
         for q in INVALID_QUERIES:
             r = test_client.get(f"/api/hooks?{q}", headers=headers)
             assert r.status_code == 422, f"{q}: {r.status_code} {r.text}"

@@ -46,7 +46,7 @@ func collectServiceHealth(ctx context.Context) *ServiceHealth {
 	}
 
 	// 2) Enabled state for all unit files (col 1 = UNIT STATE)
-	enabledStates, _ := parseSystemctlColumns(ctx, 1, "list-unit-files", "--type=service",
+	enabledStates, filesErr := parseSystemctlColumns(ctx, 1, "list-unit-files", "--type=service",
 		"--no-legend", "--no-pager")
 
 	// 3) Failed units
@@ -63,7 +63,15 @@ func collectServiceHealth(ctx context.Context) *ServiceHealth {
 	// The failed/enabled_inactive/all_services derivation lives in assembleServiceHealth (pure) so
 	// it is unit-tested without running systemctl (6.19).
 	health := assembleServiceHealth(unitStates, enabledStates, failed)
-	health.EnabledInactive = filterEnabledInactive(ctx, health.EnabledInactive)
+	if filesErr != nil {
+		// Without the unit files no unit is known as enabled: an empty enabled_inactive would read as
+		// a healthy host. Leaving it out says it was not collected (R-2028).
+		logger.Warnf("services: systemctl list-unit-files failed, enabled_inactive left out: %s",
+			commandFailure("systemctl", pluginTimeout, filesErr))
+		health.EnabledInactive = nil
+	} else {
+		health.EnabledInactive = filterEnabledInactive(ctx, health.EnabledInactive)
+	}
 	resolveAliases(ctx, health.AllServices)
 	// Without list-units every active state is unknown and no unit is a candidate: counts would
 	// claim zero active units, and without the error the server would report "all OK".

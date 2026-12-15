@@ -40,7 +40,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<Modal {open} title={title ?? $t('hook.webhookToken.title')} width="560px" {onClose}>
+<Modal
+  {open}
+  title={title ?? $t('hook.webhookToken.title')}
+  width="560px"
+  {onClose}
+  guarded={token !== ''}
+  guardMessage={$t('modal.guard.secret')}
+>
   <p class="hint">
     {$t('hook.webhookToken.hint')}
   </p>

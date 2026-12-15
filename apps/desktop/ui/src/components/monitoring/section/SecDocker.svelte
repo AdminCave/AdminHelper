@@ -181,6 +181,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     if (status === 'warning') return 'pill-warn';
     return '';
   }
+
+  // Open or closed per check and project. The attribute is set again whenever a poll redraws
+  // the group, so it reads the state from here: a group starts open when it first appears with
+  // a problem, after that only the user opens or closes it (R-2077, like R-1918). Not reactive
+  // on purpose: the element itself already shows a toggle, the value only has to survive the
+  // next redraw, and the first value is recorded while the group renders.
+  const groupOpen: Record<string, boolean> = {};
+  function isOpen(key: string, level: Level): boolean {
+    groupOpen[key] ??= level === 'crit' || level === 'warn';
+    return groupOpen[key];
+  }
 </script>
 
 {#snippet containerRow(r: Row)}
@@ -260,11 +271,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
               {/if}
               {#if i.groups}
                 {#each i.groups as g (g.project ?? '')}
-                  <!-- A project with a problem starts open. -->
+                  {@const key = `${check.id}\u0000${g.project ?? ''}`}
                   <details
                     class="mon-expand-group"
                     data-project={g.project ?? ''}
-                    open={g.level === 'crit' || g.level === 'warn'}
+                    open={isOpen(key, g.level)}
+                    ontoggle={(e) => (groupOpen[key] = e.currentTarget.open)}
                   >
                     <summary class="mon-expand-group-head level-{g.level}">
                       <span class="mon-dot {DOT[g.level]}"></span>

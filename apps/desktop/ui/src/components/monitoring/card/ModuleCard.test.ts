@@ -162,7 +162,7 @@ describe('ModuleCard', () => {
 
   it('opens a problem card and says the sensor status in plain text', () => {
     const broken = check('c1', 'status', 'critical', probe({ status: 'no_credential' }));
-    const { getByRole, getAllByText, queryByText } = render(ModuleCard, {
+    const { getByRole, getAllByRole, getAllByText, queryByText } = render(ModuleCard, {
       module: MODULE,
       moduleId: 'nginx',
       instance: 'proxy',
@@ -171,7 +171,8 @@ describe('ModuleCard', () => {
     expect(toggle(getByRole).getAttribute('aria-expanded')).toBe('true');
     // Once as the card's line, once on the check's row.
     expect(getAllByText('Zugangsdaten fehlen')).toHaveLength(2);
-    expect(getByRole('img', { name: 'Kritisch' })).toBeTruthy();
+    // The card's dot and the check row's dot.
+    expect(getAllByRole('img', { name: 'Kritisch' })).toHaveLength(2);
     expect(queryByText('raw checker text')).toBeNull();
   });
 

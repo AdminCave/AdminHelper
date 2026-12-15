@@ -142,20 +142,49 @@ function sources(dir: string): string[] {
   });
 }
 
+const SRC = join(HERE, '..');
+const inMockups = (file: string) => /[\\/]mockups[\\/]/.test(file);
+
+/** What each file declares and uses: a custom property is declared as `--x:` or `style:--x`. */
+function scanTokens(text: string): { declared: string[]; used: string[] } {
+  const declared: string[] = [];
+  for (const re of [/(?<![\w-])(--[\w-]+)\s*:/g, /style:(--[\w-]+)/g])
+    for (const m of text.matchAll(re)) declared.push(m[1]);
+  return { declared, used: [...text.matchAll(/var\(\s*(--[\w-]+)/g)].map((m) => m[1]) };
+}
+
 describe('custom property uses under src/', () => {
-  it('every var() names a property declared somewhere under src/', () => {
-    const declared = new Set<string>();
-    const used = new Map<string, string>();
-    for (const file of sources(join(HERE, '..'))) {
-      const text = readFileSync(file, 'utf-8');
-      for (const re of [/(?<![\w-])(--[\w-]+)\s*:/g, /style:(--[\w-]+)/g])
-        for (const m of text.matchAll(re)) declared.add(m[1]);
-      for (const m of text.matchAll(/var\(\s*(--[\w-]+)/g))
-        if (!used.has(m[1])) used.set(m[1], file.slice(HERE.length - 'styles'.length));
+  it('every var() names a property declared by the app, a mockup also by a mockup', () => {
+    // Mockups are throw-away pages: a property only a mockup declares must not make a
+    // product component pass, so the product set is built without them.
+    const product = new Set<string>();
+    const mockup = new Set<string>();
+    const used = new Map<string, { file: string; mockup: boolean }>();
+    for (const file of sources(SRC)) {
+      const { declared, used: uses } = scanTokens(readFileSync(file, 'utf-8'));
+      const m = inMockups(file);
+      for (const name of declared) (m ? mockup : product).add(name);
+      for (const name of uses) {
+        const prev = used.get(name);
+        // A name used by a product file is checked against the product set even if a mockup uses it too.
+        if (!prev || (prev.mockup && !m))
+          used.set(name, { file: file.slice(HERE.length - 'styles'.length), mockup: m });
+      }
     }
+    // A pattern that stops matching would leave the check empty and green.
+    expect(used.size).toBeGreaterThan(80);
+    expect(product.size).toBeGreaterThan(80);
     const missing = [...used]
-      .filter(([name]) => !declared.has(name))
-      .map(([n, f]) => `${n} (${f})`);
+      .filter(([name, u]) => !(product.has(name) || (u.mockup && mockup.has(name))))
+      .map(([n, u]) => `${n} (${u.file})`);
     expect(missing).toEqual([]);
+  });
+
+  it('reads declarations and uses the way the check needs', () => {
+    const { declared, used } = scanTokens(
+      '.a { --made-up-prop: 1; color: var(--made-up-use); } <i style:--inline="x">',
+    );
+    expect(declared).toEqual(['--made-up-prop', '--inline']);
+    expect(used).toEqual(['--made-up-use']);
   });
 });

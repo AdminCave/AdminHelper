@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onDestroy, untrack } from 'svelte';
   import { sessionStore } from '$lib/stores/session';
   import { monitoringApi } from '$lib/api/monitoring';
+  import { METRICS_RASTER_MS } from '$lib/charts';
 
   interface Props {
     checkId: string;
@@ -22,6 +23,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let points = $state<number[]>([]);
   let loaded = $state(false);
   let observer: IntersectionObserver | null = null;
+  // Same as MonHeartbeatBar (R-1977): deriveds only pass a changed check or period on, the
+  // points stay until the answer unless they belong to another check, and a generation drops
+  // an answer for the check or period before.
+  const shownId = $derived(checkId);
+  const shownPeriod = $derived(period);
+  let pointsOf: string | null = null;
+  let gen = 0;
 
   const STROKE: Record<string, string> = {
     ok: 'var(--success)',
@@ -31,32 +39,41 @@ SPDX-License-Identifier: GPL-3.0-or-later
     pending: 'var(--text-muted)',
   };
 
-  async function load(): Promise<void> {
-    if (loaded) return;
+  // Without an observer (unreachable in a browser) the element counts as in view.
+  let inView = true;
+
+  async function load(force = false): Promise<void> {
+    if (loaded && !force) return;
     const { session } = $sessionStore;
     if (!session) return;
     loaded = true;
+    const mine = ++gen;
+    const id = shownId;
     try {
-      const res = await monitoringApi.fetchMetrics(session, checkId, period);
+      const res = await monitoringApi.fetchMetrics(session, id, shownPeriod);
+      if (mine !== gen) return;
       const series = (res.data ?? []).filter((s) => !(s.metric?.__name__ || '').includes('status'));
-      if (series.length === 0) return;
-      const vals = series[0].values.map((v) => parseFloat(v[1])).filter((n) => !Number.isNaN(n));
-      if (vals.length < 2) return;
-      points = vals;
+      const vals = (series[0]?.values ?? [])
+        .map((v) => parseFloat(v[1]))
+        .filter((n) => !Number.isNaN(n));
+      // An answer without a curve empties it, as on a first load.
+      points = vals.length < 2 ? [] : vals;
+      pointsOf = id;
     } catch {
       // Sparkline is allowed to fail — stays empty
     }
   }
 
   $effect(() => {
-    // Track checkId/period so the curve reloads when either prop changes; load()
-    // early-returns on `loaded`, so reset that (and the points/observer) first.
-    void checkId;
-    void period;
+    // load() early-returns on `loaded`, so reset that (and the observer) first.
+    const id = shownId;
+    void shownPeriod;
+    gen++;
     loaded = false;
-    points = [];
+    if (pointsOf !== id) points = [];
     observer?.disconnect();
     observer = null;
+    inView = true;
 
     if (!host) return;
     if (!('IntersectionObserver' in window)) {
@@ -73,15 +90,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     observer = new IntersectionObserver(
       (entries) => {
+        // The observer stays: the grid reload only runs while the element is in view.
         for (const e of entries) {
-          if (e.isIntersecting) {
-            // untrack for the same reason as the fallback path: an observer
-            // implementation may fire this callback synchronously.
-            untrack(() => void load());
-            observer?.disconnect();
-            observer = null;
-            break;
-          }
+          inView = e.isIntersecting;
+          // untrack for the same reason as the fallback path: an observer
+          // implementation may fire this callback synchronously.
+          if (inView) untrack(() => void load());
         }
       },
       { rootMargin: '120px' },
@@ -92,6 +106,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
       observer?.disconnect();
       observer = null;
     };
+  });
+
+  $effect(() => {
+    const timer = setInterval(() => {
+      // Like the page poll, a hidden window or an element out of view loads nothing; the
+      // next tick after that catches up.
+      if (loaded && inView && !document.hidden) void load(true);
+    }, METRICS_RASTER_MS[shownPeriod]);
+    return () => clearInterval(timer);
   });
 
   onDestroy(() => {

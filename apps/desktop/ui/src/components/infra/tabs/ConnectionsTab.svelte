@@ -11,11 +11,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { connectionsApi } from '$lib/api/connections';
   import { session } from '$lib/stores/session';
   import { refreshFromServer } from '$lib/stores/connections';
-  import { reportError } from '$lib/stores/statusBar';
   import { Pencil, Plus } from '@lucide/svelte';
   import ServerConnectionModal from '../ServerConnectionModal.svelte';
   import Button from '../../ui/Button.svelte';
   import Panel from '../../ui/Panel.svelte';
+  import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
   import { t } from '$lib/i18n';
   import { displayUrl } from '$lib/models/connection';
@@ -27,6 +27,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let items = $state<Connection[]>([]);
   let loading = $state(false);
+  // A failed load shows in the tab, not only as a toast: the empty state would claim there is nothing.
+  let loadError = $state<string | null>(null);
   let modalOpen = $state(false);
   let editing = $state<Connection | null>(null);
 
@@ -34,13 +36,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     loading = true;
+    loadError = null;
     try {
       const all = await connectionsApi.list(s);
       items = (Array.isArray(all) ? all : [])
         .filter((c) => c.serverId === server.id)
         .sort((a, b) => a.name.localeCompare(b.name));
     } catch (err) {
-      reportError(errMsg(err));
+      loadError = errMsg(err);
     } finally {
       loading = false;
     }
@@ -83,6 +86,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <Panel title={$t('infra.tab.connections')} action={toolbar} pad={6}>
   {#if loading}
     <p class="muted">{$t('loading.generic')}</p>
+  {:else if loadError !== null}
+    <TabLoadError message={loadError} onRetry={() => void load()} />
   {:else if items.length === 0}
     <p class="muted">{$t('infra.conn.empty')}</p>
   {:else}

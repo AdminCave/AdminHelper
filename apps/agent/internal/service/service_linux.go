@@ -10,11 +10,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
+	"adminhelper-agent/internal/execx"
 	"adminhelper-agent/internal/systemd"
 )
 
@@ -48,32 +47,42 @@ func Install() error {
 	return errors.New("service install is not available on Linux: install the agent with the deb/rpm package or scripts/agent-install.sh, then run provision")
 }
 
-// Uninstall deregisters the AdminHelper agent service.
+// uninstallUnits are the units service uninstall switches off: the agent's timer and service, and
+// the tunnel, which would otherwise keep the host reachable through a deregistered agent (R-2023).
+var uninstallUnits = []string{serviceName + ".timer", serviceName + ".service", "frpc.service"}
+
+// Uninstall stops and disables the agent's units and the tunnel. The unit files stay: they belong
+// to the package, which removes them with itself. A unit that is not installed is not a failure;
+// every other failed step is, so no success line covers a timer that keeps firing.
 func Uninstall() error {
-	// Best-effort teardown: a missing/already-stopped unit is fine, but a real
-	// failure (e.g. no root -> disable fails, timer keeps firing) must be visible
-	// rather than masked by the success line below.
-	for _, args := range [][]string{
-		{"stop", serviceName + ".timer"},
-		{"disable", serviceName + ".timer"},
-		{"stop", serviceName + ".service"},
-		{"disable", serviceName + ".service"},
-	} {
-		if err := systemctl(args...); err != nil {
-			fmt.Printf("WARNUNG: systemctl %s: %v\n", strings.Join(args, " "), err)
+	var errs []error
+	for _, unit := range uninstallUnits {
+		if err := disableUnit(unit); err != nil {
+			errs = append(errs, err)
 		}
 	}
-
-	unitDir := "/etc/systemd/system"
-	for _, unit := range []string{serviceName + ".service", serviceName + ".timer"} {
-		if err := os.Remove(filepath.Join(unitDir, unit)); err != nil && !os.IsNotExist(err) {
-			fmt.Printf("WARNUNG: %s entfernen: %v\n", unit, err)
-		}
-	}
-
 	if err := systemctl("daemon-reload"); err != nil {
-		fmt.Printf("WARNUNG: systemctl daemon-reload: %v\n", err)
+		errs = append(errs, fmt.Errorf("systemctl daemon-reload: %w", err))
 	}
-	fmt.Println("Service deinstalliert.")
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("service uninstall: %w", err)
+	}
+	fmt.Println("Service uninstalled.")
+	return nil
+}
+
+// disableUnit stops and disables unit, unless systemd does not know it. --value with
+// --property, not -P: -P needs systemd 246.
+func disableUnit(unit string) error {
+	out, err := execx.Run(context.Background(), systemctlTimeout, "systemctl", "show", "--property=LoadState", "--value", "--", unit)
+	if err != nil {
+		return fmt.Errorf("systemctl show %s: %w", unit, err)
+	}
+	if strings.TrimSpace(string(out)) == "not-found" {
+		return nil
+	}
+	if err := systemctl("disable", "--now", unit); err != nil {
+		return fmt.Errorf("systemctl disable --now %s: %w", unit, err)
+	}
 	return nil
 }

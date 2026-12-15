@@ -7,12 +7,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDate } from '$lib/utils/datetime';
   import { apikeys } from '$lib/stores/apikeys';
   import { showToast, showError } from '$lib/stores/notifications';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Button from '$lib/components/ui/Button.svelte';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import IconButton from '$lib/components/ui/IconButton.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
   import Pill from '$lib/components/ui/Pill.svelte';
@@ -29,11 +31,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     load();
   });
 
+  // Until the list has loaded, an empty store says nothing: a failed load must not read as
+  // "there are none".
+  let listLoading = $state(true);
+  let listError = $state<unknown>(null);
+
   async function load() {
+    listLoading = true;
+    listError = null;
     try {
       await apikeys.refresh();
     } catch (err) {
-      showError(err);
+      listError = err;
+    } finally {
+      listLoading = false;
     }
   }
 
@@ -53,7 +64,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeKey(k: ApiKey) {
-    if (!(await confirmDialog($t('confirm.apikey.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.apikey.delete', { name: k.name }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await apikeys.remove(k.id);
@@ -67,14 +82,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.apikeys.title')}</div>
+      <PageTitle key="page.apikeys.title" />
       <div class="page-subtitle">{$t('page.apikeys.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.apikeys.add')}</Button>
   </div>
 
   <Panel pad={0}>
-    {#if $apikeys.length === 0}
+    {#if listLoading || listError}
+      <LoadState loading={listLoading} error={listError} onRetry={load} />
+    {:else if $apikeys.length === 0}
       <EmptyState framed={false} message={$t('page.apikeys.empty')} />
     {:else}
       <table class="data-table">

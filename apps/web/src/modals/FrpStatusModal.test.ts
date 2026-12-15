@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, waitFor } from '@testing-library/svelte';
+import { render, cleanup, waitFor, screen, fireEvent } from '@testing-library/svelte';
 import type * as FrpApi from '$lib/api/frp';
 
 vi.mock('$lib/api/frp', async (importOriginal) => ({
@@ -50,5 +50,57 @@ describe('FrpStatusModal', () => {
       row.querySelectorAll('td')[1].textContent?.trim(),
     );
     expect(names).toEqual(['web01.example.org · SSH (FRP)', 'other.legacy']);
+  });
+
+  it('shows why the status did not load and loads again on retry (R-2087)', async () => {
+    vi.mocked(status)
+      .mockRejectedValueOnce(new Error('frps down'))
+      .mockResolvedValueOnce({ proxies: [proxy('other.legacy', null)], total: 1 });
+    const { container } = render(FrpStatusModal, { props: { open: true, onClose: vi.fn() } });
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('frps down');
+    await fireEvent.click(screen.getByRole('button', { name: /erneut versuchen|try again/i }));
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(1));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('names each state in text and every column, and keeps focus in the dialog on retry', async () => {
+    let answer!: (v: Awaited<ReturnType<typeof status>>) => void;
+    vi.mocked(status)
+      .mockRejectedValueOnce(new Error('frps down'))
+      .mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const { container } = render(FrpStatusModal, { props: { open: true, onClose: vi.fn() } });
+    await screen.findByRole('alert');
+    const retry = screen.getByRole('button', { name: /erneut versuchen|try again/i });
+    retry.focus();
+    await fireEvent.click(retry);
+    const dialog = screen.getByRole('dialog');
+    // While it loads the retry button is gone; focus must not have dropped to the body.
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    answer({
+      proxies: [proxy('up', null), { ...proxy('down', null), status: 'offline' }],
+      total: 2,
+    });
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(2));
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const states = [...container.querySelectorAll('tbody tr')].map((row) =>
+      row.querySelectorAll('td')[0].textContent?.trim(),
+    );
+    expect(states).toEqual(['Online', 'Offline']);
+    const heads = [...container.querySelectorAll('thead th')].map((th) => th.textContent?.trim());
+    expect(heads.every(Boolean)).toBe(true);
+    expect(heads[0]).toMatch(/^(Zustand|State)$/);
+  });
+
+  it('drops the last table when a refresh fails (R-2087)', async () => {
+    vi.mocked(status)
+      .mockResolvedValueOnce({ proxies: [proxy('other.legacy', null)], total: 1 })
+      .mockRejectedValueOnce(new Error('frps down'));
+    const { container } = render(FrpStatusModal, { props: { open: true, onClose: vi.fn() } });
+    await waitFor(() => expect(container.querySelectorAll('tbody tr')).toHaveLength(1));
+    await fireEvent.click(screen.getByRole('button', { name: /aktualisieren|refresh/i }));
+    expect((await screen.findByRole('alert')).textContent).toContain('frps down');
+    expect(container.querySelectorAll('tbody tr')).toHaveLength(0);
   });
 });

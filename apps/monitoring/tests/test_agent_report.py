@@ -59,13 +59,6 @@ def client_db(monkeypatch, db_engine):
     monkeypatch.setattr(database_mod, "SessionLocal", factory)
     monkeypatch.setattr(victoria_mod.victoria, "write", lambda lines: None)
     monkeypatch.setattr(victoria_mod.victoria, "write_check_result", lambda **kw: None)
-    # The names of the push series live in the process (R-2006): one test's must not count
-    # against another's.
-    from app.routers import agent as agent_router
-
-    monkeypatch.setattr(agent_router, "_series_names", {})
-    monkeypatch.setattr(agent_router, "_drops_logged", {})
-
     yield TestClient(app), factory
 
     app.dependency_overrides.clear()
@@ -1282,15 +1275,15 @@ def test_a_rerating_does_not_count_as_a_run_of_the_damping(client_db):
     assert (state.status, state.fail_count) == ("ok", 1)
 
 
-def test_a_report_drops_the_reports_too_old_to_rate_again(client_db):
+def test_a_report_drops_the_reports_too_old_to_rate_again(client_db, monkeypatch):
     # R-1930: a deleted server's last report does not stay in memory.
     client, _ = client_db
     from app.routers import agent as agent_router
 
-    agent_router._last_reports["srv-gone"] = (
-        utcnow_naive() - timedelta(minutes=16),
-        {},
-        {},
+    monkeypatch.setattr(
+        agent_router,
+        "_last_reports",
+        {"srv-gone": (utcnow_naive() - timedelta(minutes=16), {}, {})},
     )
 
     assert client.post("/agent/srv-1/report", json=_docker_report(0)).status_code == 200
@@ -2060,3 +2053,51 @@ def test_a_rule_exception_takes_its_rule_out_of_the_probes_rating(client_db, val
     assert "gt 0" not in state.message
     assert details["excepted"] == [{"key": "errors.critical", "exception": "exc-r"}]
     assert "errors.critical" not in details["firing"]
+
+
+def test_a_check_whose_evaluation_raises_is_rated_unknown(client_db, monkeypatch, caplog):
+    # R-1958: the state kept claiming its last result; the others are rated as before.
+    from app.routers import agent as agent_router
+
+    client, factory = client_db
+    _add_push_check(factory, "chk-a", "agent_resources")
+    _add_push_check(factory, "chk-b", "agent_resources")
+    real_get_checker = agent_router.get_checker
+    calls = {"n": 0}
+
+    class RaisingOnce:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def evaluate(self, *args):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                raise RuntimeError("report data /secret")
+            return self.inner.evaluate(*args)
+
+    monkeypatch.setattr(agent_router, "get_checker", lambda t: RaisingOnce(real_get_checker(t)))
+
+    with caplog.at_level(logging.ERROR, logger="app.routers.agent"):
+        r = client.post("/agent/srv-1/report", json=_report(cpu=99))
+    assert r.status_code == 200, r.text
+    assert r.json()["checksUpdated"] == 2
+    with factory() as db:
+        states = {s.check_id: s for s in db.query(MonitorState).all()}
+    rated = sorted((s.status, s.message) for s in states.values())
+    assert [status for status, _ in rated] == ["critical", "unknown"]
+    assert rated[1][1] == "Evaluation failed: RuntimeError"
+
+
+def test_a_check_with_a_broken_config_is_rated_unknown(client_db):
+    # The unknown in place of the rating must not read what failed the rating.
+    client, factory = client_db
+    _add_push_check(factory, "chk-a", "agent_resources")
+    with factory() as db:
+        db.get(MonitorCheck, "chk-a").config = "not json"
+        db.commit()
+
+    r = client.post("/agent/srv-1/report", json=_report(cpu=99))
+    assert r.status_code == 200, r.text
+    with factory() as db:
+        st = db.query(MonitorState).filter_by(check_id="chk-a").one()
+    assert (st.status, st.message) == ("unknown", "Evaluation failed: JSONDecodeError")

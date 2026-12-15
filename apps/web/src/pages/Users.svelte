@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDate } from '$lib/utils/datetime';
   import { users } from '$lib/stores/users';
   import { currentUser } from '$lib/stores/auth';
@@ -14,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Button from '$lib/components/ui/Button.svelte';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import IconButton from '$lib/components/ui/IconButton.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
   import Pill from '$lib/components/ui/Pill.svelte';
@@ -30,11 +32,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     load();
   });
 
+  // Until the list has loaded, an empty store says nothing: a failed load must not read as
+  // "there are none".
+  let listLoading = $state(true);
+  let listError = $state<unknown>(null);
+
   async function load() {
+    listLoading = true;
+    listError = null;
     try {
       await users.refresh();
     } catch (err) {
-      showError(err);
+      listError = err;
+    } finally {
+      listLoading = false;
     }
   }
 
@@ -54,7 +65,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeUser(u: User) {
-    if (!(await confirmDialog($t('confirm.user.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.user.delete', { name: u.username }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await users.remove(u.id);
@@ -68,14 +83,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.users.title')}</div>
+      <PageTitle key="page.users.title" />
       <div class="page-subtitle">{$t('page.users.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.users.add')}</Button>
   </div>
 
   <Panel pad={0}>
-    {#if $users.length === 0}
+    {#if listLoading || listError}
+      <LoadState loading={listLoading} error={listError} onRetry={load} />
+    {:else if $users.length === 0}
       <EmptyState framed={false} message={$t('page.users.empty')} />
     {:else}
       <table class="data-table">

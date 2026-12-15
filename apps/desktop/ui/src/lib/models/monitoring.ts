@@ -184,6 +184,19 @@ export function checkTypeUnit(checkType: MonitorCheckType | string): string {
   return '';
 }
 
+/**
+ * Unit of one returned series, read from its metric name (R-2079): one check can return series
+ * of different units (a resources check carries percentages and temperatures), so the check type
+ * cannot name it. A name without a known unit gets none rather than a guess.
+ */
+export function metricUnit(name: string): string {
+  if (/_(percent|pct)(_|$)|_capacity_/.test(name)) return '%';
+  if (/_temp(_|$)/.test(name)) return '°C';
+  if (/_ms(_value)?$/.test(name)) return 'ms';
+  if (/_seconds(_value)?$/.test(name)) return 's';
+  return '';
+}
+
 export function isPercentCheck(checkType: MonitorCheckType | string): boolean {
   return ['agent_resources', 'zfs_health'].includes(checkType);
 }

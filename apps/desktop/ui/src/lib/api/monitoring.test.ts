@@ -32,7 +32,7 @@ const checkInput: MonitorCheckInput = {
   consecutive_fails: 2,
   consecutive_oks: 2,
   description: null,
-  config: { target: '10.0.0.1' },
+  config: { target: '192.0.2.1' },
 };
 const alertInput: AlertRuleInput = {
   name: 'webhook',

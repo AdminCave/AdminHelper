@@ -67,17 +67,23 @@ pub async fn forward(
     }
 
     if !status.is_success() {
-        let text = response.text().await.unwrap_or_default();
+        let text =
+            crate::http_client::error_text(response, crate::http_client::MAX_PROXY_ANSWER).await;
         return Err(AppError::http(status.as_u16(), &text));
     }
 
     // An empty 2xx body (no JSON payload) stays Null; an actually malformed
     // body is a real error and must not be silently mapped to Null.
-    let text = response.text().await?;
-    if text.is_empty() {
+    let body = crate::http_client::read_bounded(
+        response,
+        crate::http_client::MAX_PROXY_ANSWER,
+        "server answer",
+    )
+    .await?;
+    if body.is_empty() {
         return Ok(serde_json::Value::Null);
     }
-    let value: serde_json::Value = serde_json::from_str(&text)?;
+    let value: serde_json::Value = serde_json::from_slice(&body)?;
     Ok(value)
 }
 
@@ -211,6 +217,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_over_the_proxy_limit_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| {
+            format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{{}}",
+                crate::http_client::MAX_PROXY_ANSWER + 1
+            )
+        })
+        .await;
+        let session = signed_in(&server).await;
+
+        let err = forward(&session, "GET", "/api/servers", None)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 16 MiB"), "{err}");
+    }
+
+    #[tokio::test]
     async fn a_401_renews_the_session_and_the_retry_answers() {
         let (server, log) = serve(|request| {
             if request.starts_with("POST /api/auth/refresh ") {
@@ -255,7 +279,7 @@ mod tests {
                 "the body is missing: {request}"
             );
         }
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 
@@ -344,7 +368,7 @@ mod tests {
         }
         assert_eq!(request_lines(&foreign_log), Vec::<String>::new());
         assert_eq!(request_lines(&log), Vec::<String>::new());
-        assert_eq!(session.current().await.unwrap().access, "expired");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "expired");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 

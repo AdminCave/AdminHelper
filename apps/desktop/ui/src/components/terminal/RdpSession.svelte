@@ -56,7 +56,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     zoomedSize,
   } from '$lib/rdp/display';
   import { FrameSocket, type FrameInput, type FrameStats } from '$lib/rdp/frameSocket';
-  import { buttonsOf, grabKeyboard, toDesktop, wheelOf, type KeyboardGrab } from '$lib/rdp/input';
+  import {
+    buttonsOf,
+    grabKeyboard,
+    toDesktop,
+    wheelChunks,
+    wheelSteps,
+    type KeyboardGrab,
+  } from '$lib/rdp/input';
   import { createRenderer, type Renderer } from '$lib/rdp/renderer';
   import { reconnectRdpTab } from '$lib/stores/connectFlow';
   import { settings } from '$lib/stores/session';
@@ -353,10 +360,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     point(e);
   }
 
+  const wheel = wheelSteps();
+
   function onwheel(e: WheelEvent): void {
     if (!connected) return;
     e.preventDefault();
-    point(e, wheelOf(e.deltaY));
+    for (const units of wheelChunks(wheel(e.deltaY, e.deltaMode))) point(e, units);
   }
 
   async function screenshot(): Promise<void> {
@@ -702,11 +711,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     min-height: 0;
     background: var(--bg);
   }
-  /* Over the whole window, which is in full screen: the app around the tab is not seen. */
+  /* Over the whole window, which is in full screen: the app around the tab is not seen.
+     Dialogs, toasts and questions still come over it (R-2068). */
   .rdp.fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: var(--z-fullscreen);
   }
   .rdp.fullscreen .rdp-head,
   .rdp.fullscreen .rdp-bar,

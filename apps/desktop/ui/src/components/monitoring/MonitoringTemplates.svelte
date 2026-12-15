@@ -6,12 +6,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { monitoringTemplates, loadTemplates } from '$lib/stores/monitoring';
+  import { monitoringLists, monitoringTemplates, loadTemplates } from '$lib/stores/monitoring';
   import type { MonitoringTemplateFull } from '$lib/api/types';
   import MonitoringTemplateModal from './MonitoringTemplateModal.svelte';
   import BuiltinUpdateModal from './BuiltinUpdateModal.svelte';
   import { Pencil, Plus } from '@lucide/svelte';
   import Button from '../ui/Button.svelte';
+  import Callout from '../ui/Callout.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Pill from '../ui/Pill.svelte';
   import { t } from '$lib/i18n';
@@ -40,8 +41,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
   >
 </div>
 
-{#if $monitoringTemplates.length === 0}
-  <div class="mon-empty">{$t('monitoring.tplEdit.empty')}</div>
+{#if $monitoringLists.templates.error}
+  <div class="mon-list-error" role="alert">
+    <Callout tone="danger">
+      {$t('error.monitoring', { message: $monitoringLists.templates.error })}
+      {#snippet action()}
+        <Button size="sm" variant="secondary" onclick={() => void loadTemplates()}
+          >{$t('action.retry')}</Button
+        >
+      {/snippet}
+    </Callout>
+  </div>
+{/if}
+{#if !$monitoringLists.templates.loaded && !$monitoringLists.templates.error}
+  <div class="mon-empty">{$t('monitoring.lists.loading')}</div>
+{:else if $monitoringTemplates.length === 0}
+  {#if !$monitoringLists.templates.error}<div class="mon-empty">
+      {$t('monitoring.tplEdit.empty')}
+    </div>{/if}
 {:else}
   <div class="mon-tpl-grid">
     {#each $monitoringTemplates as tpl (tpl.id)}
@@ -85,6 +102,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <BuiltinUpdateModal template={updating} onClose={() => (updating = null)} />
 
 <style>
+  .mon-list-error {
+    margin-bottom: 14px;
+  }
   .mon-tpl-toolbar {
     display: flex;
     justify-content: flex-end;

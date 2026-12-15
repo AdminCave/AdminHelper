@@ -20,16 +20,18 @@ from __future__ import annotations
 import json
 import logging
 import uuid
-from typing import NamedTuple
+from typing import Annotated, NamedTuple
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from ah_common.pagination import paginate
 from app.check_engine import dispatch_alert_bg
 from app.check_switch import AllClear, send_all_clear, started, stopped
 from app.checkers.probe import rule_key
 from app.core.actor import Actor, request_actor
 from app.core.auth import require_internal
+from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import utcnow_naive
 from app.exception_scope import (
@@ -139,7 +141,8 @@ def _bound(db: Session, row: MonitorException, data: ExceptionInput, check: Moni
 def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     check = None
     if data.scope_kind in ("check", "object", "rule"):
-        check = db.get(MonitorCheck, data.scope_value)
+        # A skip locks its check: a parallel one waits and then finds it in force (R-2137).
+        check = db.get(MonitorCheck, data.scope_value, with_for_update=data.effect == "skip")
         if check is None:
             raise HTTPException(422, "Unknown check")
     if data.scope_kind == "object":
@@ -299,12 +302,16 @@ def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTask
     dependencies=[Depends(require_internal)],
 )
 def list_exceptions(
+    response: Response,
     include_ended: bool = False,
     server_id: str | None = None,
     check_id: str | None = None,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: Annotated[Offset, Query()] = 0,
     db: Session = Depends(get_db),
 ):
-    """Lists the exceptions, oldest first; ended ones only with include_ended."""
+    """Lists the exceptions, oldest first; ended ones only with include_ended. limit and
+    offset page the list, X-Total-Count carries the whole count."""
     query = db.query(MonitorException)
     if not include_ended:
         query = query.filter(MonitorException.ended_at.is_(None))
@@ -312,8 +319,8 @@ def list_exceptions(
         query = query.filter(MonitorException.server_id == server_id)
     if check_id is not None:
         query = query.filter(MonitorException.check_id == check_id)
-    rows = query.order_by(MonitorException.created_at, MonitorException.id).all()
-    return _described(db, rows)
+    query = query.order_by(MonitorException.created_at, MonitorException.id)
+    return _described(db, paginate(query, response, limit, offset).all())
 
 
 @router.post(

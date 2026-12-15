@@ -4,10 +4,25 @@
 
 from __future__ import annotations
 
+import ipaddress
 import re
 import subprocess
 
-_VALID_TARGET = re.compile(r"^[a-zA-Z0-9._-]+$")
+# A hostname or IPv4 address: it starts with a letter or a digit, so ping never reads
+# it as an option. fullmatch, since $ also matches before a trailing newline.
+_VALID_HOST = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
+
+
+def _valid_target(target: str) -> bool:
+    """A hostname, an IPv4 address or an IPv6 address without a zone index."""
+    if len(target) > 253:
+        return False
+    if _VALID_HOST.fullmatch(target):
+        return True
+    try:
+        return ipaddress.IPv6Address(target).scope_id is None
+    except ValueError:
+        return False
 
 
 class PingChecker:
@@ -20,7 +35,7 @@ class PingChecker:
         if not target:
             return "unknown", "No target given", None
 
-        if not _VALID_TARGET.match(target) or len(target) > 253:
+        if not _valid_target(target):
             return "unknown", "Invalid target (only hostnames and IPs allowed)", None
 
         # NO private/reserved block here (unlike the http checker): monitoring
@@ -34,7 +49,7 @@ class PingChecker:
 
         try:
             result = subprocess.run(
-                ["ping", "-c", "1", "-W", str(timeout), target],
+                ["ping", "-c", "1", "-W", str(timeout), "--", target],
                 capture_output=True,
                 text=True,
                 timeout=timeout + 2,
@@ -44,8 +59,8 @@ class PingChecker:
                 rtt = _parse_rtt(result.stdout)
                 return (
                     "ok",
-                    f"Reachable ({rtt:.1f} ms)" if rtt else "Reachable",
-                    {"ping_rtt_ms": rtt} if rtt else None,
+                    f"Reachable ({rtt:.1f} ms)" if rtt is not None else "Reachable",
+                    {"ping_rtt_ms": rtt} if rtt is not None else None,
                 )
             else:
                 return "critical", f"{target} unreachable", None

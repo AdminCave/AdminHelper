@@ -958,3 +958,41 @@ def test_an_object_carries_the_pattern_that_names_it_alone(client_db):
         "srv-1/guest-backup/101": "101",
         f"srv-1/{FALLBACK_KIND}/p1": None,
     }
+
+
+# object_values holds every object of a check: the listing reads it once per check of the
+# page instead of with each object row, and the check listings and /status leave it out
+# (R-1956).
+def test_object_values_are_read_once_per_check_and_only_by_the_objects(client_db, db_engine):
+    from sqlalchemy import event
+
+    client, factory = client_db
+    with factory() as db:
+        for check_id in ("c1", "c2"):
+            _check(db, check_id)
+            db.flush()
+            for disk in ("sda", "sdb", "sdc"):
+                _object(db, check_id, f"{check_id}-{disk}")
+            _values(db, check_id, {f"srv-1/disk/{check_id}-sda": {"metrics": [USED]}})
+        db.commit()
+
+    seen: list[str] = []
+
+    def count(conn, cursor, statement, *args):
+        seen.append(statement)
+
+    event.listen(db_engine, "before_cursor_execute", count)
+    try:
+        shown = _shown(client)
+        reads = [s for s in seen if "object_values" in s]
+        assert len(reads) == 1, reads
+        assert "monitor_object_state" not in reads[0]
+        seen.clear()
+        for path in ("/checks", "/status"):
+            assert client.get(path).status_code == 200
+        assert [s for s in seen if "object_values" in s] == []
+    finally:
+        event.remove(db_engine, "before_cursor_execute", count)
+    metrics, attributes = shown[("c1", "srv-1/disk/c1-sda")]
+    assert [(m["key"], m["value"]) for m in metrics] == [("used", 91.5)] and attributes == []
+    assert shown[("c2", "srv-1/disk/c2-sdb")] == ([], [])

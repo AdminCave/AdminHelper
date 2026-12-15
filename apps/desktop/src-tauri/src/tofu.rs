@@ -281,7 +281,8 @@ fn keyring_key(identity: &str) -> String {
 /// The keyring helpers log a failure with the pin identity, never the fingerprint
 /// (R-0771).
 fn keyring_read(identity: &str) -> Result<Option<String>, ()> {
-    crate::keyring_store::try_get(&keyring_key(identity)).map_err(|e| {
+    let key = keyring_key(identity);
+    crate::keyring_store::blocking(|| crate::keyring_store::try_get(&key)).map_err(|e| {
         log::warn!("the TOFU pin of {identity} could not be read from the keyring: {e}");
     })
 }
@@ -289,7 +290,8 @@ fn keyring_read(identity: &str) -> Result<Option<String>, ()> {
 /// `Err(())` = the keyring did not store the pin; the caller must then not trust
 /// the presented certificate.
 fn keyring_write(identity: &str, fingerprint: &str) -> Result<(), ()> {
-    crate::keyring_store::set(&keyring_key(identity), fingerprint).map_err(|e| {
+    let key = keyring_key(identity);
+    crate::keyring_store::blocking(|| crate::keyring_store::set(&key, fingerprint)).map_err(|e| {
         log::warn!("the TOFU pin of {identity} could not be stored in the keyring: {e}");
     })
 }

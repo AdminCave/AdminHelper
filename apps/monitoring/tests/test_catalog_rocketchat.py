@@ -8,6 +8,7 @@ unit check and /livez on 3000; /livez rates MongoDB critical and memory and even
 warning; the microservices and MongoDB are not Rocket.Chat."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -15,6 +16,10 @@ from app.catalog.loader import load_catalog
 from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
+
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["rocketchat"]
@@ -24,19 +29,6 @@ STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "registry.rocket.chat/rocketchat/rocket.chat:8.9.1"
 SNAP = "snap.rocketchat-server.rocketchat-server.service"
 UNIT = "rocketchat.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=((3000, "tcp"),)):
@@ -52,10 +44,6 @@ def _container(name, image=IMAGE, project="", service="", ports=((3000, "tcp"),)
         "ports": [{"private": p, "public": p, "proto": proto} for p, proto in ports],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 # Rocket.Chat's compose file: the server publishes 3000 and its metrics on 9458.
@@ -83,13 +71,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

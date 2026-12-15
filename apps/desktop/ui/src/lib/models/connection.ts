@@ -156,17 +156,14 @@ export function validateConnection(c: Connection): ValidationResult {
     if (!c.url) return { ok: false, message: tNow('validation.url.empty') };
     // Only http/https reach open_connection (the browser); reject javascript:/file:/…
     // at the form boundary instead of relying solely on the Rust validate_web_url (3.67).
-    // A scheme-less value (a bare domain) is accepted the same way the backend does it:
-    // it prepends https:// before validating, so mirror that here.
+    // A value without "://" gets https:// in front, as the backend does it: `new URL` alone
+    // would read the host of `host:8080` as a scheme and refuse it.
+    const raw = c.url.trim();
     let proto: string;
     try {
-      proto = new URL(c.url).protocol;
+      proto = new URL(raw.includes('://') ? raw : `https://${raw}`).protocol;
     } catch {
-      try {
-        proto = new URL(`https://${c.url}`).protocol;
-      } catch {
-        return { ok: false, message: tNow('validation.url.scheme') };
-      }
+      return { ok: false, message: tNow('validation.url.scheme') };
     }
     if (proto !== 'http:' && proto !== 'https:') {
       return { ok: false, message: tNow('validation.url.scheme') };

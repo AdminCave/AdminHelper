@@ -9,6 +9,7 @@ without health-enabled too; an image before 25.0 has no 9000 and gets no readine
 the operator image and the discontinued images are not Keycloak."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,10 @@ from app.catalog.loader import load_catalog
 from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
+
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["keycloak"]
@@ -26,19 +31,6 @@ IMAGE = "quay.io/keycloak/keycloak:26.4.2"
 UNIT = "keycloak.service"
 # 8080 published, the management port only exposed (EXPOSE 8080 8443 9000 from 25.0 on).
 PORTS = ((8080, 8080), (8443, None), (9000, None))
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):
@@ -56,10 +48,6 @@ def _container(name, image=IMAGE, project="", service="", ports=PORTS):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 # Keycloak with its database in one compose project.
 COMPOSE = [
     _container("sso-keycloak-1", project="sso", service="keycloak"),
@@ -73,13 +61,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

@@ -15,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { KeyRound } from '@lucide/svelte';
   import Button from '../../ui/Button.svelte';
   import Panel from '../../ui/Panel.svelte';
+  import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
   import ProvisioningDialog from '../provisioning/ProvisioningDialog.svelte';
 
@@ -26,6 +27,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let tokens = $state<FrpProvisionToken[]>([]);
   let loading = $state(false);
+  // A failed load shows in the tab, not only as a toast: the empty state would claim there is nothing.
+  let loadError = $state<string | null>(null);
   let dialogOpen = $state(false);
   // Two clicks revoke a token, like deleting a server: the first one asks.
   let confirmRevoke = $state<string | null>(null);
@@ -36,10 +39,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     loading = true;
+    loadError = null;
     try {
       tokens = await provisioningApi.listTokens(s, server.id);
     } catch (err) {
-      reportError(errMsg(err));
+      loadError = errMsg(err);
     } finally {
       loading = false;
     }
@@ -99,6 +103,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <Panel title={$t('infra.prov.existingTokens')} pad={6}>
     {#if loading}
       <p class="muted">{$t('loading.generic')}</p>
+    {:else if loadError !== null}
+      <TabLoadError message={loadError} onRetry={() => void loadTokens()} />
     {:else if tokens.length === 0}
       <p class="muted">{$t('infra.prov.noTokens')}</p>
     {:else}

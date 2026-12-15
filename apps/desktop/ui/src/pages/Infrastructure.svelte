@@ -9,6 +9,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { Plus } from '@lucide/svelte';
   import {
     infraServers,
+    infraLoading,
+    infraError,
     infraSearch,
     infraSelectedId,
     infraSelectedServer,
@@ -63,7 +65,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </div>
 
       <div class="infra-list">
-        {#if servers.length === 0}
+        {#if $infraError}
+          <!-- A failed reload keeps the list from before below; no list is no "no servers". -->
+          <div class="infra-empty error" role="alert">
+            <div>{$t('infra.error.load', { message: $infraError })}</div>
+            <Button size="sm" variant="secondary" data-action="infra-retry" onclick={activateInfra}
+              >{$t('action.retry')}</Button
+            >
+          </div>
+        {/if}
+        {#if $infraServers.length === 0 && $infraLoading}
+          <div class="infra-empty">{$t('loading.generic')}</div>
+        {:else if $infraServers.length === 0 && $infraError}
+          <!-- The error above says it all. -->
+        {:else if servers.length === 0}
           <div class="infra-empty">{$t('infra.empty')}</div>
         {:else}
           {#each servers as server (server.id)}
@@ -144,6 +159,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: var(--text-sm);
     padding: var(--sp-5) var(--sp-3);
     text-align: center;
+  }
+  .infra-empty.error {
+    color: var(--danger);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-3);
   }
   .srv-item {
     display: flex;

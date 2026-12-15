@@ -20,6 +20,7 @@
 //! configuration writes the TLS session keys to the file `SSLKEYLOGFILE` names, but `main` removes
 //! that variable before the app starts a thread.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use ironrdp_client::config::Destination;
@@ -143,11 +144,40 @@ pub(crate) struct CertReport(Arc<Mutex<Option<CertProblem>>>);
 
 impl CertReport {
     fn put(&self, problem: CertProblem) {
+        REPORTED.put(&problem.identity, &problem.fingerprint);
         *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(problem);
     }
 
     pub(crate) fn take(&self) -> Option<CertProblem> {
         self.0.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+}
+
+/// The certificate each identity last refused in this process: `rdp_trust_certificate` pins only
+/// such a pair, and only once, so the webview cannot pin a fingerprint no handshake showed.
+#[derive(Default)]
+struct Reported(Mutex<Option<HashMap<String, String>>>);
+
+static REPORTED: Reported = Reported(Mutex::new(None));
+
+impl Reported {
+    fn put(&self, identity: &str, fingerprint: &str) {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get_or_insert_with(HashMap::new)
+            .insert(identity.to_string(), fingerprint.to_string());
+    }
+
+    /// Whether `fingerprint` is the one reported for `identity`; a match is used up.
+    fn take(&self, identity: &str, fingerprint: &str) -> bool {
+        let mut reported = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let reported = reported.get_or_insert_with(HashMap::new);
+        if reported.get(identity).map(String::as_str) != Some(fingerprint) {
+            return false;
+        }
+        reported.remove(identity);
+        true
     }
 }
 
@@ -208,8 +238,9 @@ pub(crate) fn validation_callback(
     })
 }
 
-/// Stores the fingerprint the user confirmed as the pin of `identity`; the webview then starts
-/// the session again. Only RDP identities of this process's workspace: the server pins live in
+/// Stores the fingerprint the user confirmed as the pin of `identity`, if a session of this
+/// process reported that certificate for it (once per report); the webview then starts the
+/// session again. Only RDP identities of this process's workspace: the server pins live in
 /// the same namespace, and the pins of another workspace are not this one's to set.
 #[tauri::command]
 pub(crate) async fn rdp_trust_certificate(
@@ -222,6 +253,7 @@ pub(crate) async fn rdp_trust_certificate(
     tauri::async_runtime::spawn_blocking(move || {
         trust_with(
             &KeyringPinStore::production(),
+            &REPORTED,
             &workspace.id,
             &identity,
             &fingerprint,
@@ -237,6 +269,7 @@ pub(crate) async fn rdp_trust_certificate(
 
 fn trust_with(
     store: &dyn PinStore,
+    reported: &Reported,
     workspace: &WorkspaceId,
     identity: &str,
     fingerprint: &str,
@@ -251,7 +284,14 @@ fn trust_with(
             "a certificate fingerprint is 64 lower-case hex characters".to_string(),
         ));
     }
+    if !reported.take(identity, fingerprint) {
+        return Err(AppError::Validation(
+            "no session of this app reported that certificate for the target".to_string(),
+        ));
+    }
     store.store(identity, fingerprint).map_err(|()| {
+        // A failed store leaves the user's confirmation open for another try.
+        reported.put(identity, fingerprint);
         AppError::Keyring(format!(
             "The certificate pin for {identity} could not be stored in the system keyring."
         ))
@@ -449,8 +489,12 @@ mod tests {
         let a = pin_identity(&ws("kunde-a"), &stored, &resolved);
         let b = pin_identity(&ws("kunde-b"), &stored, &resolved);
         assert_ne!(a, b, "the same tunnel name and address in two workspaces");
-        assert!(trust_with(&MemoryStore::default(), &ws("kunde-a"), &a, FP_A).is_ok());
-        let err = trust_with(&MemoryStore::default(), &ws("kunde-a"), &b, FP_A).unwrap_err();
+        let reported = Reported::default();
+        reported.put(&a, FP_A);
+        reported.put(&b, FP_A);
+        assert!(trust_with(&MemoryStore::default(), &reported, &ws("kunde-a"), &a, FP_A).is_ok());
+        let err =
+            trust_with(&MemoryStore::default(), &reported, &ws("kunde-a"), &b, FP_A).unwrap_err();
         assert_eq!(err.code(), "ERR_VALIDATION");
     }
 
@@ -643,23 +687,71 @@ mod tests {
             ("rdp/kunde-a/h:3389", &FP_A.to_ascii_uppercase()),
             ("rdp/kunde-a/h:3389", &FP_A.replace('e', "g")),
         ];
+        // Each pair reported: what refuses it is its form, not a missing report.
+        let reported = Reported::default();
         for (identity, fingerprint) in refused {
-            let err = trust_with(&store, &ws, identity, fingerprint).unwrap_err();
+            reported.put(identity, fingerprint);
+            let err = trust_with(&store, &reported, &ws, identity, fingerprint).unwrap_err();
             assert_eq!(err.code(), "ERR_VALIDATION", "{identity} {fingerprint}");
         }
         let long = format!("rdp/kunde-a/{}:3389", "h".repeat(MAX_IDENTITY_LEN));
-        assert!(trust_with(&store, &ws, &long, FP_A).is_err());
+        reported.put(&long, FP_A);
+        assert!(trust_with(&store, &reported, &ws, &long, FP_A).is_err());
         assert!(
             store.0.lock().unwrap().is_empty(),
             "a refused pin was stored"
         );
 
+        reported.put("rdp/kunde-a/h:3389", FP_A);
         assert_eq!(
-            trust_with(&BrokenStore, &ws, "rdp/kunde-a/h:3389", FP_A)
+            trust_with(&BrokenStore, &reported, &ws, "rdp/kunde-a/h:3389", FP_A)
                 .unwrap_err()
                 .code(),
             "ERR_KEYRING"
         );
+    }
+
+    #[test]
+    fn tofu_trust_command_takes_only_a_reported_certificate_once() {
+        let store = MemoryStore::default();
+        let reported = Reported::default();
+        let ws = ws("kunde-a");
+        let identity = "rdp/kunde-a/reported:3389";
+        let err = trust_with(&store, &reported, &ws, identity, FP_A).unwrap_err();
+        assert_eq!(err.code(), "ERR_VALIDATION", "a pin no session reported");
+        assert_eq!(store.load(identity), Ok(None));
+
+        reported.put(identity, FP_B);
+        reported.put("rdp/kunde-a/other:3389", FP_A);
+        let err = trust_with(&store, &reported, &ws, identity, FP_A).unwrap_err();
+        assert_eq!(
+            err.code(),
+            "ERR_VALIDATION",
+            "another fingerprint was reported"
+        );
+        assert_eq!(store.load(identity), Ok(None));
+
+        trust_with(&store, &reported, &ws, identity, FP_B).unwrap();
+        assert_eq!(store.load(identity), Ok(Some(FP_B.to_string())));
+        let err = trust_with(&store, &reported, &ws, identity, FP_B).unwrap_err();
+        assert_eq!(err.code(), "ERR_VALIDATION", "a report confirms once");
+
+        // A keyring that fails keeps the report for another try.
+        reported.put(identity, FP_A);
+        assert!(trust_with(&BrokenStore, &reported, &ws, identity, FP_A).is_err());
+        trust_with(&store, &reported, &ws, identity, FP_A).unwrap();
+        assert_eq!(store.load(identity), Ok(Some(FP_A.to_string())));
+    }
+
+    #[test]
+    fn tofu_callback_reports_its_refusal_for_the_trust_command() {
+        let identity = "rdp/kunde-a/callback-report:3389";
+        let callback = validation_callback(
+            pinned(identity, None, "192.0.2.10:3389"),
+            CertReport::default(),
+        );
+        assert!(!callback(CERT_A, "192.0.2.10:3389", "UnknownIssuer"));
+        assert!(REPORTED.take(identity, FP_A));
     }
 
     #[tokio::test]
@@ -689,7 +781,16 @@ mod tests {
         // The production store caches pins process-wide: a workspace no other test uses.
         let ws = ws("trust-command");
         let identity = "rdp/trust-command/site-77/192.0.2.77:3389";
-        trust_with(&KeyringPinStore::production(), &ws, identity, FP_A).unwrap();
+        let reported = Reported::default();
+        reported.put(identity, FP_A);
+        trust_with(
+            &KeyringPinStore::production(),
+            &reported,
+            &ws,
+            identity,
+            FP_A,
+        )
+        .unwrap();
         assert_eq!(
             crate::keyring_store::try_get(&format!("tofu|cert|{identity}"))
                 .unwrap()

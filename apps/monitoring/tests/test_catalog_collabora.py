@@ -9,6 +9,7 @@ critical as a refused port; the images of Nextcloud AIO and the Helm chart's nam
 Collabora's image."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -17,6 +18,10 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["collabora"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -24,19 +29,6 @@ T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "collabora/code:25.04.10.3.1"
 UNIT = "coolwsd.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=((9980, "tcp"),)):
@@ -54,10 +46,6 @@ def _container(name, image=IMAGE, project="", service="", ports=((9980, "tcp"),)
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 # Collabora next to Nextcloud in one compose project.
 COMPOSE = [
     _container("nextcloud-app-1", "nextcloud:31-apache", "nextcloud", "app", [(80, "tcp")]),
@@ -72,13 +60,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

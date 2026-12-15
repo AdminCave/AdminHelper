@@ -12,12 +12,6 @@ from app.modules.audit.models import AuditLog
 from app.modules.connections.models import Connection
 
 
-def _login(client, username: str, password: str) -> dict:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
 def _assert_declared_422(body) -> None:
     """The body has the shape the OpenAPI schema declares for 422 (HTTPValidationError),
     read from the live schema rather than restated here."""
@@ -50,11 +44,11 @@ def _assert_declared_422(body) -> None:
     ],
 )
 def test_import_reports_rejected_entries_in_the_declared_422(
-    test_client, db_session, admin_user, bad
+    test_client, db_session, admin_user, bad, admin_headers
 ):
     """Validation and server errors mixed: each error is located at its entry, in import
     order, in the 422 form the schema declares — and nothing is written."""
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     body = {
         "mode": "merge",
         "connections": [bad.get(i, {"name": f"ok{i}", "kind": "ssh"}) for i in range(5)],
@@ -70,9 +64,11 @@ def test_import_reports_rejected_entries_in_the_declared_422(
     assert db_session.query(Connection).count() == 0
 
 
-def test_import_rejects_a_snake_case_field_at_its_entry(test_client, db_session, admin_user):
+def test_import_rejects_a_snake_case_field_at_its_entry(
+    test_client, db_session, admin_user, admin_headers
+):
     """Only the camelCase spelling of a mapped field is accepted, in the import too."""
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     body = {
         "mode": "merge",
         "connections": [
@@ -89,10 +85,12 @@ def test_import_rejects_a_snake_case_field_at_its_entry(test_client, db_session,
     assert db_session.query(Connection).count() == 0
 
 
-def test_replace_import_with_invalid_entry_wipes_nothing(test_client, db_session, admin_user):
+def test_replace_import_with_invalid_entry_wipes_nothing(
+    test_client, db_session, admin_user, admin_headers
+):
     db_session.add(Connection(id="keep", name="keep", kind="ssh"))
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     r = test_client.post(
         "/api/connections/import",
@@ -105,10 +103,10 @@ def test_replace_import_with_invalid_entry_wipes_nothing(test_client, db_session
     assert db_session.query(Connection).first().id == "keep"
 
 
-def test_merge_import_appends_valid_entries(test_client, db_session, admin_user):
+def test_merge_import_appends_valid_entries(test_client, db_session, admin_user, admin_headers):
     db_session.add(Connection(id="keep", name="keep", kind="ssh"))
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     r = test_client.post(
         "/api/connections/import",
@@ -119,10 +117,10 @@ def test_merge_import_appends_valid_entries(test_client, db_session, admin_user)
     assert {c.name for c in db_session.query(Connection).all()} == {"keep", "new"}
 
 
-def test_replace_import_replaces_all(test_client, db_session, admin_user):
+def test_replace_import_replaces_all(test_client, db_session, admin_user, admin_headers):
     db_session.add(Connection(id="old", name="old", kind="ssh"))
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     r = test_client.post(
         "/api/connections/import",
@@ -136,10 +134,10 @@ def test_replace_import_replaces_all(test_client, db_session, admin_user):
     assert {c.name for c in db_session.query(Connection).all()} == {"fresh"}  # old is gone
 
 
-def test_export_roundtrips_through_import(test_client, db_session, admin_user):
+def test_export_roundtrips_through_import(test_client, db_session, admin_user, admin_headers):
     db_session.add(Connection(id="c1", name="conn1", kind="ssh", host="host1"))
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     exported = test_client.get("/api/connections/export", headers=h)
     assert exported.status_code == 200, exported.text
@@ -155,7 +153,9 @@ def test_export_roundtrips_through_import(test_client, db_session, admin_user):
     assert "conn1" in {c.name for c in db_session.query(Connection).all()}
 
 
-def test_import_checks_server_ids_with_one_query(test_client, db_session, admin_user):
+def test_import_checks_server_ids_with_one_query(
+    test_client, db_session, admin_user, admin_headers
+):
     """R-0068: the import resolves every serverId with ONE query, not one per entry."""
     from sqlalchemy import event
 
@@ -166,7 +166,7 @@ def test_import_checks_server_ids_with_one_query(test_client, db_session, admin_
         [Server(id=f"srv-{i}", name=f"s{i}", hostname=f"s{i}.example") for i in range(n)]
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
     body = {
         "mode": "merge",
         "connections": [{"name": f"c{i}", "kind": "ssh", "serverId": f"srv-{i}"} for i in range(n)],
@@ -190,7 +190,9 @@ def test_import_checks_server_ids_with_one_query(test_client, db_session, admin_
     assert len(on_servers) == 1, on_servers
 
 
-def test_an_export_writes_one_audit_row_with_actor_and_count(test_client, db_session, admin_user):
+def test_an_export_writes_one_audit_row_with_actor_and_count(
+    test_client, db_session, admin_user, admin_headers
+):
     """R-2113: the export hands out every connection; it is audited like the import."""
     db_session.add_all(
         [
@@ -199,7 +201,7 @@ def test_an_export_writes_one_audit_row_with_actor_and_count(test_client, db_ses
         ]
     )
     db_session.commit()
-    h = _login(test_client, "admin", "adminpass")
+    h = admin_headers
 
     exported = test_client.get("/api/connections/export", headers=h)
     assert exported.status_code == 200, exported.text

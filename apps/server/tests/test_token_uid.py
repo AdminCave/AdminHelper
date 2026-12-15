@@ -81,7 +81,7 @@ def test_a_replayed_token_of_a_deleted_namesake_leaves_the_new_account_alone(
 
     old_id = _user(db_session, "bob").id
     deleted = test_client.delete(f"/api/users/{old_id}", headers=admin)
-    assert deleted.status_code in (200, 204), deleted.text
+    assert deleted.status_code == 204, deleted.text
     created = test_client.post(
         "/api/users", json={"username": "bob", "password": "password2"}, headers=admin
     )

@@ -1145,8 +1145,9 @@ pub(crate) fn windows_try_read_credential(target: &str) -> Result<Option<String>
 /// Reads the secret stored under `target` by `windows_store_credential`. The
 /// blob is the value encoded as UTF-16LE bytes (see `utf16_bytes`), so decode it
 /// back the same way. Mirrors the `CredReadW`/`CredFree` pattern of
-/// `windows_generic_read`.
-#[cfg(target_os = "windows")]
+/// `windows_generic_read`. Only the tests read a single entry this way; the app reads through
+/// `keyring_store`, which puts a large value back together from its parts.
+#[cfg(all(target_os = "windows", test))]
 pub fn windows_read_credential(target: &str) -> Result<String, AppError> {
     use std::ptr::null_mut;
     use windows::core::PCWSTR;

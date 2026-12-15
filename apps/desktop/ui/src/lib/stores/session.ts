@@ -27,6 +27,8 @@ interface SessionState {
   settings: Settings | null;
   session: AuthSession | null;
   ready: boolean;
+  /** Why the settings did not load at start (R-2064); the app shows it instead of going on. */
+  loadError: string | null;
 }
 
 // The session store must not import ./connections: that module imports
@@ -43,7 +45,7 @@ export function registerConnectionsSync(hooks: ConnectionsSync): void {
   connectionsSync = hooks;
 }
 
-const initial: SessionState = { settings: null, session: null, ready: false };
+const initial: SessionState = { settings: null, session: null, ready: false, loadError: null };
 const _state = writable<SessionState>(initial);
 
 export const sessionStore = { subscribe: _state.subscribe };
@@ -57,6 +59,7 @@ export function currentSession(): AuthSession | null {
   return get(_state).session;
 }
 export const ready = derived(_state, ($s) => $s.ready);
+export const loadError = derived(_state, ($s) => $s.loadError);
 
 /** Returns true if the current mode requires auth AND a session exists. */
 export const isAuthenticated = derived(_state, ($s) => {
@@ -88,10 +91,10 @@ export async function hydrate(): Promise<void> {
     // requires a fresh password login every time the app is opened (the login
     // screen pre-fills server URL + username). The enrolled mTLS device cert
     // stays in the keyring; the session is renewed in Rust while the app runs.
-    _state.set({ settings: s, session: null, ready: true });
+    _state.set({ settings: s, session: null, ready: true, loadError: null });
   } catch (err) {
     console.error('hydrate failed', err);
-    _state.set({ settings: null, session: null, ready: true });
+    _state.set({ settings: null, session: null, ready: true, loadError: errMsg(err) });
   }
 }
 

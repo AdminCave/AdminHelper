@@ -1814,6 +1814,16 @@ def test_run_syncs_first_when_asked(cfg, api, reachable, shell):
     assert [r["argv"][0] for r in shell.runs] == ["rsync", "ssh"]
 
 
+def test_run_starts_nothing_after_a_failed_sync(cfg, api, reachable, shell):
+    # A suite on a half-synced checkout tests a tree nobody wrote; the run must
+    # stop at the sync, not go on to ssh.
+    shell.codes["rsync"] = 23
+    with pytest.raises(vm.Infra) as caught:
+        verb("run", cfg, api, "3000", "--sync", "--", "true")
+    assert "sync failed: rsync exited 23" in str(caught.value)
+    assert [r["argv"][0] for r in shell.runs] == ["rsync"]
+
+
 def test_run_pulls_the_output_directory(cfg, api, reachable, shell, tmp_path):
     out = tmp_path / "artifacts"
     verb("run", cfg, api, "3000", "--out", str(out), "--", "true")

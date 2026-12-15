@@ -167,7 +167,28 @@ function startLater(): (id: number) => void {
 const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const out = (text: string) => bytes(text).buffer as ArrayBuffer;
 const text = (data: Uint8Array) => String.fromCharCode(...data);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Waits until the mocks and the store stop moving: two macrotask turns in a row with the same
+// number of calls and sessions. Not a fixed pause, so a slow host only costs time, not a verdict.
+const activity = () =>
+  Object.values(h).reduce(
+    (n, v) => n + (vi.isMockFunction(v) ? v.mock.calls.length : 0),
+    get(terminals).sessions.length,
+  );
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function settle(): Promise<void> {
+  let last = -1;
+  let calm = 0;
+  await vi.waitFor(
+    async () => {
+      const now = activity();
+      calm = now === last ? calm + 1 : 0;
+      last = now;
+      await turn();
+      if (calm < 2) throw new Error('still moving');
+    },
+    { timeout: 30_000, interval: 1 },
+  );
+}
 
 function only(): TerminalSession {
   const { sessions } = get(terminals);

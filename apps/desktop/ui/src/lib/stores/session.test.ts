@@ -23,6 +23,7 @@ vi.mock('$lib/i18n', () => ({ setLanguage: vi.fn(), tNow: (key: string) => key }
 import * as bridge from '$lib/bridge';
 import {
   hydrate,
+  loadError,
   login,
   logout,
   needsLogin,
@@ -108,6 +109,37 @@ describe('session store', () => {
       expect(get(needsLogin)).toBe(true);
       // The whole point: startup must not pull a session from the keyring. The "no keyring restore"
       // surface invariant is asserted against the REAL bridge module below (not this mock).
+    });
+
+    it('startup in server mode asks the bridge only for the context and the settings', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ mode: 'server', serverUrl: 'https://srv.example.com' }),
+      );
+      await hydrate();
+      // The invariant is behaviour, not an export name: whatever a renamed restore call would be
+      // called, hydrate must not reach for the server, the login or the keyring session.
+      const called = Object.entries(bridge)
+        .filter(([, fn]) => vi.isMockFunction(fn) && fn.mock.calls.length > 0)
+        .map(([name]) => name)
+        .sort();
+      expect(called).toEqual(['loadSettings', 'workspaceContext']);
+      // A call to an export the mock lacks throws inside hydrate and never shows in `calls`; hydrate
+      // then ends with no settings. A run that went through ends with the settings and a login wall.
+      expect(get(settings)?.mode).toBe('server');
+      expect(get(needsLogin)).toBe(true);
+      expect(get(session)).toBeNull();
+    });
+
+    // R-2064: unreadable settings used to start the app silently without any.
+    it('names a failed settings load and clears it once a retry loads them', async () => {
+      vi.mocked(bridge.loadSettings).mockRejectedValueOnce(new Error('settings unreadable'));
+      await hydrate();
+      expect(get(ready)).toBe(true);
+      expect(get(loadError)).toBe('settings unreadable');
+      vi.mocked(bridge.loadSettings).mockResolvedValueOnce(baseSettings({ mode: 'local' }));
+      await hydrate();
+      expect(get(loadError)).toBeNull();
+      expect(get(settings)?.mode).toBe('local');
     });
 
     it('does not require login in local mode', async () => {

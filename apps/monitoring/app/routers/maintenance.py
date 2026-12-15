@@ -13,15 +13,18 @@ from __future__ import annotations
 
 import json
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
+from ah_common.pagination import paginate
 from app.core.actor import Actor, request_actor
 from app.core.auth import require_internal
+from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
-from app.exception_scope import is_maintenance_shaped
+from app.exception_scope import MAINTENANCE_SHAPED, is_maintenance_shaped
 from app.models import MonitorException
 from app.schemas import MaintenanceInput, MaintenanceOut
 
@@ -78,15 +81,20 @@ def _window(db: Session, maintenance_id: str) -> MonitorException:
     response_model=list[MaintenanceOut],
     dependencies=[Depends(require_internal)],
 )
-def list_maintenance(db: Session = Depends(get_db)):
-    """Lists all maintenance windows."""
-    rows = (
+def list_maintenance(
+    response: Response,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: Annotated[Offset, Query()] = 0,
+    db: Session = Depends(get_db),
+):
+    """Lists all maintenance windows; limit and offset page the list, X-Total-Count
+    carries the whole count."""
+    query = (
         db.query(MonitorException)
-        .filter(MonitorException.ended_at.is_(None))
+        .filter(MAINTENANCE_SHAPED)
         .order_by(MonitorException.created_at, MonitorException.id)
-        .all()
     )
-    return [as_maintenance(r) for r in rows if is_maintenance_shaped(r)]
+    return [as_maintenance(r) for r in paginate(query, response, limit, offset).all()]
 
 
 @router.post(

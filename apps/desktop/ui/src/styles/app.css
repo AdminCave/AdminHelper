@@ -131,6 +131,17 @@
   --sidebar-width: 232px;
   --header-height: 56px;
   --footer-height: 28px;
+
+  /* Layers of what sits over the app, low to high. A z-index under --z-fullscreen stays a
+     number inside its page; everything over the page takes one of these (R-2068). */
+  --z-fullscreen: 45; /* RDP full screen: over the app, under every dialog and toast */
+  --z-dialog: 50;
+  --z-dialog-top: 60; /* opened over a dialog: settings, password, trust question, tooltip */
+  --z-menu: 70;
+  --z-toast: 80;
+  --z-login: 300;
+  --z-confirm: 310; /* the question sits over the screen that asks it, login included */
+  --z-notifications: 900;
 }
 
 /* ── Light theme ────────────────────────────────────────────────────── */
@@ -628,25 +639,6 @@ body {
   gap: 6px;
 }
 
-.chip {
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  background: transparent;
-  border-radius: var(--radius-pill);
-  padding: 5px 12px;
-  cursor: pointer;
-  font-size: var(--text-sm);
-  font-family: var(--font);
-  transition: all 0.15s ease;
-}
-
-.chip.active,
-.chip:hover {
-  color: var(--text);
-  border-color: var(--accent);
-  background: var(--accent-bg);
-}
-
 /* ── Counter ───────────────────────────────────────────────────────── */
 .counter {
   background: var(--accent-bg);
@@ -719,6 +711,18 @@ body {
   border-color: var(--border-hover);
 }
 
+/* Same look as the library's danger button (Button.svelte .ui-btn-danger). */
+.btn.danger {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.btn.danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  border-color: var(--danger);
+}
+
 .btn.icon {
   padding: 6px;
   border: none;
@@ -749,54 +753,7 @@ body {
   height: 22px;
 }
 
-/* ── Cards (Connections) ───────────────────────────────────────────── */
-.list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.card {
-  border-radius: var(--radius-lg);
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
-  padding: var(--sp-3) var(--sp-4);
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: var(--sp-4);
-  align-items: center;
-}
-
-.card:hover {
-  border-color: rgba(52, 211, 153, 0.35);
-  background: var(--bg-elevated);
-  box-shadow: inset 3px 0 0 var(--success);
-}
-
-.card:focus-visible {
-  outline: none;
-  border-color: rgba(52, 211, 153, 0.5);
-  box-shadow:
-    inset 3px 0 0 var(--success),
-    0 0 0 2px rgba(52, 211, 153, 0.2);
-}
-
-.card:active {
-  transform: translateY(1px);
-}
-
-.card.active {
-  background: var(--accent-bg);
-  border-color: rgba(77, 159, 255, 0.35);
-}
-
+/* ── Tags ──────────────────────────────────────────────────────────── */
 .tag {
   font-size: 10px;
   padding: 2px 8px;
@@ -815,25 +772,6 @@ body {
 }
 
 /* ── Editor / Modal Overlays ───────────────────────────────────────── */
-.editor {
-  position: fixed;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  z-index: 100;
-}
-
-.editor.hidden {
-  display: none;
-}
-
-.editor-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-}
-
 .editor-panel {
   position: relative;
   width: min(900px, 92vw);
@@ -1040,33 +978,6 @@ body {
   border: 1px solid rgba(77, 159, 255, 0.15);
 }
 
-/* ── Status / Toast ────────────────────────────────────────────────── */
-.status {
-  margin-top: var(--sp-3);
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  color: var(--text-muted);
-  background: var(--bg-elevated);
-  display: none;
-}
-
-.status.show {
-  display: block;
-}
-
-.status.toast {
-  position: fixed;
-  left: calc(var(--sidebar-width) + var(--sp-5));
-  bottom: var(--sp-5);
-  z-index: 200;
-  max-width: min(480px, 60vw);
-  margin-top: 0;
-  box-shadow: var(--shadow);
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-}
-
 /* ── Server Session Info ───────────────────────────────────────────── */
 .server-session-info {
   display: flex;
@@ -1139,7 +1050,7 @@ body {
 .login-screen {
   position: fixed;
   inset: 0;
-  z-index: 300;
+  z-index: var(--z-login);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1611,6 +1522,7 @@ body {
 }
 
 .mon-line {
+  position: relative;
   display: grid;
   grid-template-columns: 12px 1fr auto auto auto 14px;
   gap: var(--sp-3);
@@ -1627,9 +1539,25 @@ body {
 .mon-line:hover {
   background: var(--hover);
 }
-.mon-line:focus-visible {
+/* The opener lies under the row's content and takes every click outside the actions (R-2082). */
+.mon-line-toggle {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.mon-line-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+/* Positioned after the opener, these paint above it: a button or a tooltip inside the row keeps
+   its own click and hover instead of opening the row. */
+.mon-line button:not(.mon-line-toggle),
+.mon-line [title] {
+  position: relative;
 }
 .mon-line-wrapper.open .mon-line {
   background: rgba(77, 159, 255, 0.06);
@@ -1728,13 +1656,14 @@ body {
 }
 
 .mon-line-actions {
+  position: relative;
   display: inline-flex;
   gap: 2px;
   opacity: 0;
   transition: opacity 0.15s ease;
 }
 .mon-line:hover .mon-line-actions,
-.mon-line:focus-visible .mon-line-actions,
+.mon-line:focus-within .mon-line-actions,
 .mon-line-wrapper.open .mon-line-actions {
   opacity: 1;
 }
@@ -1957,10 +1886,6 @@ body {
 }
 
 /* ── Utility ───────────────────────────────────────────────────────── */
-.hidden {
-  display: none;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -2008,11 +1933,5 @@ body {
   }
   .mon-line-time {
     display: none;
-  }
-}
-
-@media (max-width: 720px) {
-  .card {
-    grid-template-columns: 1fr;
   }
 }

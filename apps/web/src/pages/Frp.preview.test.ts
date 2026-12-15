@@ -155,3 +155,35 @@ describe.each(FILES)('the $file preview', ({ file, fetcher, text }) => {
     expect(props.content).toBe(text);
   });
 });
+
+describe('a late answer', () => {
+  it('neither replaces a newer preview nor reopens a closed one', async () => {
+    let answerFirst!: (text: string) => void;
+    vi.mocked(getFrpsToml).mockReturnValue(new Promise((r) => (answerFirst = r)));
+    vi.mocked(getVisitorToml).mockResolvedValue('visitor text');
+    const view = await mount();
+
+    // frps.toml is still loading when visitor.toml is asked for and answers first.
+    await fireEvent.click(view.getByRole('button', { name: 'frps.toml' }));
+    await open(view, 'visitor.toml');
+    expect(previewProps().title).toBe('visitor.toml');
+
+    answerFirst('frps text');
+    await tick();
+    await tick();
+    expect(previewProps().title).toBe('visitor.toml');
+    expect(previewProps().content).toBe('visitor text');
+
+    // Closed while a request is out: its answer opens nothing.
+    let answerLate!: (text: string) => void;
+    vi.mocked(getFrpsToml).mockReturnValue(new Promise((r) => (answerLate = r)));
+    await fireEvent.click(view.getByRole('button', { name: 'frps.toml' }));
+    previewProps().onClose();
+    await tick();
+    answerLate('frps text');
+    await tick();
+    await tick();
+    expect(previewProps().open).toBe(false);
+    expect(previewProps().content).toBe('');
+  });
+});

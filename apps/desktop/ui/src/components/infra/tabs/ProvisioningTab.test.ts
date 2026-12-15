@@ -6,8 +6,8 @@
 // commands themselves are the dialog's (ProvisioningDialog.test.ts).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
-import { setLanguage } from '$lib/i18n';
+import { render, cleanup, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { setLanguage, tNow } from '$lib/i18n';
 
 const SERVER_ID = '3f2b8c1e-5d4a-4b6f-9e2d-7a1c0b9e8f42';
 
@@ -143,5 +143,20 @@ describe('ProvisioningTab', () => {
     await fireEvent.click(buttons[0] as HTMLElement);
     await waitFor(() => expect(h.listTokens).toHaveBeenCalledTimes(2));
     expect(h.revokeToken).toHaveBeenCalledWith(expect.anything(), SERVER_ID, 'open');
+  });
+});
+
+describe('ProvisioningTab load error (R-2071)', () => {
+  it('shows the error with a retry instead of the empty state, and the retry loads again', async () => {
+    h.listTokens.mockRejectedValueOnce(new Error('HTTP 502'));
+    const view = render(ProvisioningTab, { server });
+    const alert = await view.findByTestId('tab-load-error');
+    expect(alert.textContent).toContain('HTTP 502');
+    expect(view.queryByText(tNow('infra.prov.noTokens'))).toBeNull();
+
+    await fireEvent.click(within(alert).getByRole('button', { name: tNow('action.retry') }));
+    await waitFor(() => expect(view.getByText(tNow('infra.prov.noTokens'))).not.toBeNull());
+    expect(view.queryByTestId('tab-load-error')).toBeNull();
+    expect(h.listTokens).toHaveBeenCalledTimes(2);
   });
 });

@@ -19,6 +19,7 @@ from app.modules.notifications.service import default_admin_subscription
 from app.modules.servers.models import Server
 from app.modules.users.models import User
 from tests.test_identity_revocation import _a_session_waits_for
+from tests.waiting import WAIT
 
 EVENT = "user.promoted"
 
@@ -155,7 +156,7 @@ def test_a_concurrent_promotion_adds_no_second_rule_and_no_second_event(
         target.is_admin = True
         other.add(default_admin_subscription(race_target))
         other.commit()
-        res = putting.result(10)
+        res = putting.result(WAIT)
         assert res.status_code == 200, res.text
     finally:
         other.close()
