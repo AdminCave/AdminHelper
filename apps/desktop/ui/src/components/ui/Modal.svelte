@@ -22,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { type Snippet } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -31,6 +32,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     description?: string;
     width?: string;
     onClose?: () => void;
+    /** Asked before the backdrop or Escape closes: a form with changes asks first (R-2066). */
+    canDismiss?: () => Promise<boolean>;
     children: Snippet;
     footer?: Snippet;
   }
@@ -41,6 +44,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     description,
     width = '520px',
     onClose,
+    canDismiss,
     children,
     footer,
   }: Props = $props();
@@ -80,6 +84,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     onClose?.();
   }
 
+  // The × stays a plain close, like a form's Cancel; backdrop and Escape may lose typed input.
+  let asking = false;
+  async function dismiss(): Promise<void> {
+    if (asking) return;
+    asking = true;
+    try {
+      if (!canDismiss || (await canDismiss())) close();
+    } finally {
+      asking = false;
+    }
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (e.key === 'Tab' && open) {
       if (modalStack[modalStack.length - 1] === instance) trapTab(e);
@@ -92,12 +108,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       // its own document keydown listener, so one Escape must not close two
       // stacked modals at once (web 2.136).
       e.stopImmediatePropagation();
-      close();
+      void dismiss();
     }
-  }
-
-  function onBackdropClick(e: MouseEvent) {
-    if (e.target === e.currentTarget) close();
   }
 
   // Escape listener only while open — a closed modal must not keep a document
@@ -151,7 +163,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if open}
-  <div class="modal-backdrop" onclick={onBackdropClick} role="presentation">
+  <div class="modal-backdrop" use:backdropDismiss={() => void dismiss()} role="presentation">
     <div
       bind:this={panel}
       class="modal-panel"
@@ -195,7 +207,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 50;
+    z-index: var(--z-dialog);
     padding: var(--sp-4);
   }
   .modal-panel {

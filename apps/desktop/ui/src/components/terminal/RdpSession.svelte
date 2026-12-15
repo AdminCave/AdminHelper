@@ -711,11 +711,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     min-height: 0;
     background: var(--bg);
   }
-  /* Over the whole window, which is in full screen: the app around the tab is not seen. */
+  /* Over the whole window, which is in full screen: the app around the tab is not seen.
+     Dialogs, toasts and questions still come over it (R-2068). */
   .rdp.fullscreen {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: var(--z-fullscreen);
   }
   .rdp.fullscreen .rdp-head,
   .rdp.fullscreen .rdp-bar,

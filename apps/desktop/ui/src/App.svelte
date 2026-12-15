@@ -48,8 +48,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </svelte:boundary>
 {/if}
 
-<!-- The login screen (z-index 300) and the settings overlay cover the dialog's own
-     layer (50): lifted here, a question always sits above the screen that asks it. -->
+<!-- The login screen and the settings overlay cover the dialog's own layer: lifted to
+     --z-confirm here, a question always sits above the screen that asks it. -->
 <div class="confirm-layer">
   <ConfirmDialog />
 </div>
@@ -68,6 +68,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .confirm-layer {
     position: relative;
-    z-index: 310;
+    z-index: var(--z-confirm);
   }
 </style>

@@ -86,9 +86,77 @@ describe('ui library vs. global app.css', () => {
     expect(hits).toEqual([]);
   });
 
+  // Delete and confirm buttons of the old pages carry class="btn danger"; without a rule they
+  // looked like any other button (R-2067).
+  it('.btn.danger has its rule, with the tokens of the library danger button', () => {
+    const rule = (sel: string) => RULES.find((r) => r.selectors.includes(sel))?.text ?? '';
+    const base = rule('.btn.danger');
+    expect(base).toContain('var(--danger-bg)');
+    expect(base).toContain('var(--danger-border)');
+    expect(base).toMatch(/color:\s*var\(--danger\)/);
+    expect(rule('.btn.danger:hover:not(:disabled)')).toMatch(/border-color:\s*var\(--danger\)/);
+  });
+
   it('a FormField label keeps its own case under the global field rule', () => {
     const { getByText } = render(FormsHarness);
     const field = getByText('Farbe').closest('div')!;
     expect(getComputedStyle(field).textTransform).not.toBe('uppercase');
   });
+});
+
+// Every selector of app.css, inside @media blocks too.
+const ALL_SELECTORS = [...APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]+)\{/g)]
+  .flatMap((m) => m[1].split(','))
+  .map((s) => s.trim())
+  .filter((s) => s.startsWith('.'));
+
+const source = (rel: string) =>
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', rel), 'utf-8');
+
+// Global rules on short class names reached into scoped components: a canvas with class
+// "hidden" lost its size, a skeleton block with class "card" got a hover frame (R-2072).
+describe('global app.css leaves short scoped class names alone', () => {
+  it('found the selectors it checks', () => {
+    expect(ALL_SELECTORS).toContain('.btn');
+    expect(ALL_SELECTORS).toContain('.content-section.hidden');
+  });
+
+  it.each(['chip', 'list', 'card', 'status', 'editor', 'editor-backdrop', 'hidden'])(
+    'has no rule led by .%s',
+    (name) => {
+      const lead = new RegExp(`^\\.${name}(?![\\w-])`);
+      expect(ALL_SELECTORS.filter((s) => lead.test(s))).toEqual([]);
+    },
+  );
+
+  it('no global rule matches a scoped canvas.hidden or a skeleton .card', () => {
+    const host = document.createElement('div');
+    host.innerHTML =
+      '<div class="rdp-view"><canvas class="hidden"></canvas></div>' +
+      '<div class="mon-skeleton-block card"></div>';
+    document.body.append(host);
+    const hits: string[] = [];
+    for (const el of host.querySelectorAll('canvas, .card'))
+      for (const sel of ALL_SELECTORS) {
+        let match: boolean;
+        try {
+          match = el.matches(sel.replace(/::?[a-z-]+(\([^)]*\))?/g, ''));
+        } catch {
+          continue;
+        }
+        if (match) hits.push(sel);
+      }
+    host.remove();
+    expect(hits).toEqual([]);
+  });
+
+  it.each(['infra/ServerConnectionModal.svelte', 'infra/TunnelModal.svelte'])(
+    '%s shows the name preview in its own case under the global field rule',
+    (rel) => {
+      const style = source(rel).split('<style>')[1] ?? '';
+      const hint = /\.field-hint\s*\{([^}]*)\}/.exec(style)?.[1] ?? '';
+      expect(hint).toMatch(/text-transform:\s*none/);
+      expect(hint).toMatch(/letter-spacing:\s*normal/);
+    },
+  );
 });

@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
   import { errCode, errFingerprint, errRaw, withoutErrorCodes } from '$lib/utils/errors';
   import { get } from 'svelte/store';
   import { login, setAllowSelfSignedCerts, settings } from '$lib/stores/session';
@@ -458,7 +459,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </button>
     {/if}
   </div>
-  <!-- Inside .login-screen on purpose: its z-index 300 and opaque background cover any sibling. -->
+  <!-- Inside .login-screen on purpose: its --z-login layer and opaque background cover any sibling. -->
   {#if trustPrompt}
     <div
       class="trust-overlay"
@@ -466,9 +467,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       aria-modal="true"
       data-testid="trust-dialog"
       tabindex="-1"
-      onclick={(e) => {
-        if (e.target === e.currentTarget) declineServerCert();
-      }}
+      use:backdropDismiss={declineServerCert}
       onkeydown={(e) => {
         if (e.key === 'Escape') declineServerCert();
       }}
@@ -531,7 +530,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 60;
+    z-index: var(--z-dialog-top);
     padding: var(--sp-4);
   }
   .trust-panel {

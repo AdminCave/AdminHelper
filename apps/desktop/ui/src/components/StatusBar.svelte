@@ -52,7 +52,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     position: fixed;
     right: var(--space-4);
     bottom: 44px;
-    z-index: 80;
+    z-index: var(--z-toast);
     display: flex;
     flex-direction: column;
     gap: var(--space-2);

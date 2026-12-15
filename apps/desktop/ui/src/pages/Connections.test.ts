@@ -335,7 +335,7 @@ describe('Connections page', () => {
   it('walks the rows with the arrow keys, connects with Enter and clears with Escape', async () => {
     await renderPage();
     await selectGrouping('none');
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     const selected = () =>
       screen
         .getAllByTestId('conn-row')
@@ -391,7 +391,7 @@ describe('Connections page', () => {
     await renderPage([X, Y, Z]);
     await selectGrouping('tag');
     expect(names()).toEqual(['xx', 'yy', 'xx', 'zz']);
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     const visited: string[] = [];
     for (let i = 0; i < 4; i++) {
       await fireEvent.keyDown(
@@ -409,7 +409,7 @@ describe('Connections page', () => {
     await renderPage();
     const heads = screen.getAllByRole('button', { expanded: true });
     await fireEvent.click(heads.find((b) => b.textContent?.includes('db01.example'))!);
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     for (let i = 0; i < 4; i++) await fireEvent.keyDown(list, { key: 'ArrowDown' });
     const sel = screen
       .getAllByTestId('conn-row')

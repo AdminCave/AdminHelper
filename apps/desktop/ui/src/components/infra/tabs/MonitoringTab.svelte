@@ -29,6 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import Dot from '../../ui/Dot.svelte';
   import Panel from '../../ui/Panel.svelte';
+  import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
   import { t } from '$lib/i18n';
 
@@ -39,6 +40,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let items = $state<MonitorCheck[]>([]);
   let loading = $state(false);
+  // A failed load shows in the tab, not only as a toast: the empty state would claim there is nothing.
+  let loadError = $state<string | null>(null);
   let modalOpen = $state(false);
   let editing = $state<MonitorCheck | null>(null);
   const running = new SvelteSet<string>();
@@ -71,13 +74,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     loading = true;
+    loadError = null;
     try {
       const all = await monitoringApi.fetchStatus(s);
       items = (Array.isArray(all) ? all : [])
         .filter((c) => c.serverId === server.id)
         .sort((a, b) => a.name.localeCompare(b.name));
     } catch (err) {
-      reportError(errMsg(err));
+      loadError = errMsg(err);
     } finally {
       loading = false;
     }
@@ -408,6 +412,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <Panel title={$t('infra.monTab.checks')} action={checkAction} pad={6}>
     {#if loading}
       <p class="muted">{$t('loading.generic')}</p>
+    {:else if loadError !== null}
+      <TabLoadError message={loadError} onRetry={() => void load()} />
     {:else if items.length === 0}
       <p class="muted">{$t('monitoring.checkEdit.empty')}</p>
     {:else}
