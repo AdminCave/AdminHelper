@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # Harness-Nachlese Testcode-Audit, Teil 1 — Task-Ledger
-Status: geplant · Branch: feature/kern-harness-19 · Review: pro Task
+Status: aktiv · Branch: feature/kern-harness-19 · Review: pro Task
 Spec: docs/features/kern-harness-19.md (Roadmap R-2427, R-2428, R-2431, R-2432)
 Heavy: none — nur hermetische Skript- und pytest-Tests der Harness, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
