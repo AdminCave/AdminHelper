@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-13 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-13 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-13 · Review: pro Task
 Spec: docs/features/kern-desktop-13.md (Roadmap R-1970, R-2049, R-2051, R-2175, R-2176, R-2178)
 Heavy: linux-full — Desktop-Journeys (RDP-Start, Ansible-Lauf); der Windows-Pfad der .rdp-Datei läuft in den CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -87,8 +87,10 @@ Abhängt von: T6
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T8
 
-### T8 — Doku: RDP-Ausgabe, .rdp-Datei, Host-Form, Ansible-Schalter (DE + EN)  [ ]
+### T8 — Doku: RDP-Ausgabe, .rdp-Datei, Host-Form, Ansible-Schalter (DE + EN)  [x]
 Komponente: scripts · Dateien: docs/admin/ansible.html, docs/en/admin/ansible.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-13.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @ff7ba64f3 2026-12-15T13:20:51+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Admin-Doku Ansible nennt die beiden Schalter neben *Probelauf*; Developer-Doku nennt die Heuristik nach dem
 Verbinden, die `.rdp` in UTF-16LE und die Host-Form je Ziel. Changelog-Fragment vollständig.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
