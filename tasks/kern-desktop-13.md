@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-13 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-13 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-13 · Review: pro Task
 Spec: docs/features/kern-desktop-13.md (Roadmap R-1970, R-2049, R-2051, R-2175, R-2176, R-2178)
 Heavy: linux-full — Desktop-Journeys (RDP-Start, Ansible-Lauf); der Windows-Pfad der .rdp-Datei läuft in den CI-Jobs rust-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
