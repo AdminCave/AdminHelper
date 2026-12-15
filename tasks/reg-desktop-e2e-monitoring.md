@@ -1,5 +1,5 @@
 # REG desktop_e2e_monitoring — Task-Ledger
-Status: aktiv · Branch: feature/reg-desktop-e2e-monitoring · Review: am Ende
+Status: bereit · Branch: feature/reg-desktop-e2e-monitoring · Review: am Ende
 Spec: docs/features/reg-desktop-e2e-monitoring.md (Roadmap R-2520)
 Heavy: linux-full — Desktop-Journey; Beweis vor dem Merge mit `--step desktop_e2e_monitoring` (REG aus dem Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,8 +14,10 @@ Beweis: weekly 2026-12-15 retry-desktop_e2e_monitoring-1.log: Error: row "Agent 
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Test-Spec)
 
-### T2 — Fristen der neuen Wartestellen auf 30 s, Spec ohne Lab-Kennung  [ ]
+### T2 — Fristen der neuen Wartestellen auf 30 s, Spec ohne Lab-Kennung  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, docs/features/reg-desktop-e2e-monitoring.md
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @23a8ce7f5 2026-12-15T08:56:21+01:00
+Review: am Ende (Branch-Review)
 Änderung: Aus der Abschlussprüfung: die beiden Wartestellen aus T1 auf die Konstante `WAIT = 30000` (Untergrenze aus testing.md) samt `timeoutMsg`; die Spec nennt keine Box-Kennung mehr.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Test-Spec)
