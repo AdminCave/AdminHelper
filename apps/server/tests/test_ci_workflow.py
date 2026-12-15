@@ -1400,3 +1400,59 @@ def test_the_rust_audit_compares_its_warnings_after_the_vulnerability_check():
     work = _ROOT / check["working-directory"]
     assert (work / "../../../.github/scripts/cargo_audit_warnings.py").resolve() == _WARNINGS_SCRIPT
     assert (work / ".cargo/audit-warnings.txt").resolve() == _ALLOW
+
+
+def _audit_workflow():
+    return yaml.safe_load((_CI.parent / "audit.yml").read_text(encoding="utf-8"))
+
+
+def test_the_dependency_audit_runs_on_each_pr_that_changes_what_it_reads():
+    audit = _audit_workflow()
+    # PyYAML reads the bare key `on` as the boolean True.
+    triggers = audit[True]
+    assert {"schedule", "workflow_dispatch", "pull_request"} <= set(triggers), triggers
+    paths = set(triggers["pull_request"]["paths"])
+    read = {".github/workflows/audit.yml"}
+    for job in audit["jobs"].values():
+        for step in job["steps"]:
+            run, work = step.get("run", ""), step.get("working-directory")
+            read.update(re.findall(r"pip-audit -r (\S+)", run))
+            if "npm audit" in run:
+                read.add(f"{work}/package-lock.json")
+            if "cargo audit" in run:
+                read.add(f"{work}/Cargo.lock")
+                read.add(f"{work}/.cargo/audit.toml")
+            if "govulncheck ./..." in run:
+                read.update({f"{work}/go.mod", f"{work}/go.sum"})
+            for rel in re.findall(r"(\S*\.github/scripts/\S+\.py|\.cargo/\S+\.txt)", run):
+                read.add(os.path.normpath(f"{work}/{rel}"))
+    assert len(read) > 10, read
+    assert read <= paths, sorted(read - paths)
+    missing = sorted(p for p in paths if not (_ROOT / p).is_file())
+    assert not missing, missing
+
+
+def test_govulncheck_scans_each_goos_and_fails_if_one_of_them_does(tmp_path):
+    step = next(
+        s for s in _audit_workflow()["jobs"]["go"]["steps"] if s.get("name") == "Audit module"
+    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    seen = tmp_path / "seen"
+    stub = bin_dir / "govulncheck"
+    stub.write_text(
+        f'#!/bin/sh\necho "$GOOS $*" >> {seen}\n[ "$GOOS" != windows ]\n', encoding="utf-8"
+    )
+    stub.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True
+    )
+    assert done.returncode == 1, done
+    assert seen.read_text(encoding="utf-8").split("\n")[:3] == [
+        "linux ./...",
+        "windows ./...",
+        "freebsd ./...",
+    ]
+    stub.write_text(f'#!/bin/sh\necho "$GOOS" >> {seen}\n', encoding="utf-8")
+    assert subprocess.run(["bash", "-e", "-c", step["run"]], env=env).returncode == 0
