@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-39 — Agent: execx mit Schranken für Lesen, Ausgabe und Enkelprozesse — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-39 · Review: am Ende
+Status: erledigt · Branch: feature/kern-agent-39 · Review: am Ende
 Spec: docs/features/kern-agent-39.md (Roadmap R-2150)
 Heavy: linux-full — apps/agent (execx trägt alle Collector, Sonden und systemctl-Aufrufe); Windows über den CI-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
