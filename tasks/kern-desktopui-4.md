@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-4 — Desktop-UI: Schreiber auf Settings und lokale Verbindungen serialisieren — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-4 · Review: am Ende
+Status: erledigt · Branch: feature/kern-desktopui-4 · Review: am Ende
 Spec: docs/features/kern-desktopui-4.md (Roadmap R-2058)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
