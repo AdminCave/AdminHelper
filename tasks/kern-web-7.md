@@ -85,8 +85,10 @@ Test: Zustandstext vorhanden, kein leerer `th`, Fokus nach dem Laden im Dialog.
 Verify: bash scripts/dev/verify.sh web --strict -- src/modals/FrpStatusModal.test.ts src/lib/i18n/i18n.test.ts
 Doku: keine (Barrierefreiheit)
 
-### T9 — R-2096: E2E-Lücken und Wackler  [ ]
-Komponente: web · Dateien: apps/web/tests/live/smoke.live.spec.ts, apps/web/tests/e2e/session.spec.ts, apps/web/playwright.config.ts
+### T9 — R-2096: E2E-Lücken und Wackler  [x]
+Komponente: web · Dateien: apps/web/tests/live/smoke.live.spec.ts, apps/web/tests/e2e/session.spec.ts, apps/web/playwright.config.ts, apps/web/tests/e2e/login.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @ea163b46f 2026-12-15T01:02:08+01:00
+Review: approve (.ah-out/review/kern-web-7/T9.verdict.json)
 Änderung: Der Live-Smoke besucht auch `#/certificates` und `#/notifications`; eine Journey (neue Datei mit SPDX-Header) prüft Abmelden und abgelaufene Sitzung gegen die Mocks; ein Test, der erst im Wiederholungslauf grün wird, lässt den Lauf scheitern (`failOnFlakyTests` in CI).
 Beweis: Audit 2026-12-09 WEB-14, main@970875b74 smoke.live.spec.ts:13, playwright.config.ts:57,74-77 · Dedup-Key: ref:web:smoke.live.spec.ts:audit-2026-12-09-web-14
 Test: die neue Journey, lokal mit `npm run test:e2e -- tests/e2e/session.spec.ts` (Summary in den Commit-Body); der Live-Smoke läuft im Stack-Job der PR-CI.

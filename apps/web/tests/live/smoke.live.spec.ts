@@ -10,7 +10,15 @@ import { test, expect, type Page } from '@playwright/test';
 // checked here against the API itself.
 const ADMIN_PW = process.env.ITEST_ADMIN_PW ?? '';
 
-const ADMIN_PAGES = ['#/users', '#/apikeys', '#/hooks', '#/frp', '#/audit'];
+const ADMIN_PAGES = [
+  '#/users',
+  '#/apikeys',
+  '#/hooks',
+  '#/frp',
+  '#/notifications',
+  '#/certificates',
+  '#/audit',
+];
 
 // Uncaught exceptions only: a real API answers 401 before the login and 404 for
 // what is not configured yet, and the browser logs each as a console error.
