@@ -1,5 +1,5 @@
 # kern-harness-18 — Task-Ledger
-Status: geplant · Branch: feature/kern-harness-18 · Review: pro Task
+Status: aktiv · Branch: feature/kern-harness-18 · Review: pro Task
 Spec: docs/features/kern-harness-18.md (Roadmap R-2381, R-2382, R-2383, R-2384, R-2385, R-2424)
 Heavy: none — nur Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
