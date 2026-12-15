@@ -28,11 +28,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function disksOf(check: MonitorCheck) {
     return smartDetails(check.state?.details)?.disks ?? [];
   }
-  function maxTempOf(check: MonitorCheck): number {
-    let max = 0;
+  // A disk without a reading has no temperature (R-2080). The agent sends 0 when smartctl
+  // reported none, and the checker reads 0 the same way (smart.py), so 0 is no reading here too.
+  function tempOf(d: SmartDisk): number | null {
+    return typeof d.temp_c === 'number' && Number.isFinite(d.temp_c) && d.temp_c > 0
+      ? d.temp_c
+      : null;
+  }
+  function maxTempOf(check: MonitorCheck): number | null {
+    let max: number | null = null;
     for (const d of disksOf(check)) {
-      const t = num(d.temp_c);
-      if (t > max) max = t;
+      const t = tempOf(d);
+      if (t !== null && (max === null || t > max)) max = t;
     }
     return max;
   }
@@ -97,20 +104,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {#if disks.length === 0}
             <span class="mon-line-pill">—</span>
           {:else}
-            <span class="mon-line-metric">
-              <span class="mon-line-num">{maxT}</span>
-              <span class="mon-line-unit">°C max</span>
-            </span>
+            {#if maxT !== null}
+              <span class="mon-line-metric">
+                <span class="mon-line-num">{maxT}</span>
+                <span class="mon-line-unit">°C max</span>
+              </span>
+            {/if}
             <span class="mon-line-pill">{disks.length} Disk{disks.length === 1 ? '' : 's'}</span>
           {/if}
         {/snippet}
         {#snippet extraBody()}
           <div class="mon-hero-bars">
             {#each disks as d (d.device)}
-              {@const temp = num(d.temp_c)}
+              {@const temp = tempOf(d)}
               {@const warn = num(d.temp_warn) || 60}
               {@const crit = num(d.temp_crit) || 70}
-              {@const lvl = tempLevel(temp, warn, crit)}
+              {@const lvl = temp === null ? 'ok' : tempLevel(temp, warn, crit)}
               {@const cat = categoryClass(String(d.category ?? 'ok'))}
               {@const cwBits = Array.isArray(d.critical_warning_bits)
                 ? (d.critical_warning_bits as string[])
@@ -125,10 +134,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 <div class="mon-hero-bar">
                   <div
                     class="mon-hero-bar-fill level-{lvl}"
-                    style="width:{Math.min((temp / crit) * 100, 100)}%"
+                    style="width:{temp === null ? 0 : Math.min((temp / crit) * 100, 100)}%"
                   ></div>
                 </div>
-                <span class="mon-hero-bar-pct">{temp}°C</span>
+                <span class="mon-hero-bar-pct">{temp === null ? '—' : `${temp}°C`}</span>
                 <span class="mon-chip chip-{cat}">{CHIP_TEXT[cat]}</span>
                 {#if d.model}<span class="mon-hero-bar-sub">{d.model}</span>{/if}
                 {#if secondary}<span class="mon-hero-bar-sub">{secondary}</span>{/if}

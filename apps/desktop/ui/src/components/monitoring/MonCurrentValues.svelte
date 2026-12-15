@@ -6,13 +6,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import type { MonitoringMetricsResponse } from '$lib/api/types';
-  import { checkTypeUnit, metricSeriesLabel } from '$lib/models/monitoring';
+  import { metricSeriesLabel, metricUnit } from '$lib/models/monitoring';
 
   interface Props {
     metrics: MonitoringMetricsResponse | null;
     checkType: string;
   }
-  let { metrics, checkType }: Props = $props();
+  let { metrics }: Props = $props();
 
   interface Entry {
     label: string;
@@ -22,7 +22,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let entries = $derived.by<Entry[]>(() => {
     const results = metrics?.data ?? [];
     if (results.length === 0) return [];
-    const unit = checkTypeUnit(checkType);
     const out: Entry[] = [];
     for (const series of results) {
       const name = series.metric?.__name__ || '';
@@ -32,7 +31,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const last = parseFloat(values[values.length - 1][1]);
       if (Number.isNaN(last)) continue;
       const formatted = Number.isInteger(last) ? String(last) : last.toFixed(1);
-      out.push({ label: metricSeriesLabel(series.metric), value: `${formatted}${unit}` });
+      out.push({
+        label: metricSeriesLabel(series.metric),
+        value: `${formatted}${metricUnit(name)}`,
+      });
     }
     return out;
   });

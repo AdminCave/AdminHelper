@@ -792,3 +792,69 @@ func TestCollectSmartReportsWWN(t *testing.T) {
 		t.Errorf("wwn per disk = %v, want %v", got, want)
 	}
 }
+
+func TestCollectSmartQueriesAtMostFourAtOnce(t *testing.T) {
+	// Ten disks, each query held until the test sees how many run: never more than four at once
+	// (R-2156), and every disk is queried.
+	const n = 10
+	var scan strings.Builder
+	scan.WriteString(`{"devices":[`)
+	devices := map[string]dockerReply{}
+	for i := range n {
+		if i > 0 {
+			scan.WriteString(",")
+		}
+		name := fmt.Sprintf("/dev/sd%c", 'a'+i)
+		fmt.Fprintf(&scan, `{"name":%q,"info_name":%q,"type":"sat","protocol":"ATA"}`, name, name)
+		devices[name] = dockerReply{out: ataFixture}
+	}
+	scan.WriteString(`]}`)
+	stubSmartctl(t, dockerReply{out: scan.String()}, devices)
+	run := smartctlCLI.run
+	var (
+		mu            sync.Mutex
+		running, most int
+	)
+	started := make(chan struct{}, n)
+	release := make(chan struct{})
+	smartctlCLI.run = func(ctx context.Context, timeout time.Duration, env []string, name string, args ...string) ([]byte, error) {
+		if args[0] != "--scan" {
+			mu.Lock()
+			running++
+			most = max(most, running)
+			mu.Unlock()
+			started <- struct{}{}
+			<-release
+			mu.Lock()
+			running--
+			mu.Unlock()
+		}
+		return run(ctx, timeout, env, name, args...)
+	}
+	done := make(chan []SmartDisk)
+	go func() {
+		disks, _ := collectSmart(context.Background())
+		done <- disks
+	}()
+	for range maxSmartQueries {
+		select {
+		case <-started:
+		case <-time.After(30 * time.Second):
+			t.Fatal("a query did not start")
+		}
+	}
+	// With every slot held, no fifth query may start.
+	select {
+	case <-started:
+		t.Error("a fifth query started while four ran")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	disks := <-done
+	if most != maxSmartQueries {
+		t.Errorf("at most %d queries ran at once, want %d", most, maxSmartQueries)
+	}
+	if len(disks) != n {
+		t.Errorf("%d disks, want %d", len(disks), n)
+	}
+}

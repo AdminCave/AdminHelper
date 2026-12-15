@@ -169,7 +169,7 @@ async fn ensure_on(base: &Path, arch: &str, mark: u64) -> Result<PathBuf, String
         ));
     }
     let dir = library_dir(base);
-    let path = match verified(&dir) {
+    let path = match off_worker(dir.clone(), |dir| verified(&dir)).await? {
         Some(path) => path,
         None => {
             if removals(&dir) != mark {
@@ -180,11 +180,22 @@ async fn ensure_on(base: &Path, arch: &str, mark: u64) -> Result<PathBuf, String
                 .map_err(|_| {
                     format!("the OpenH264 download took longer than {FETCH_DEADLINE:?}")
                 })??;
-            install(&dir, &packed, mark)?
+            off_worker(dir.clone(), move |dir| install(&dir, &packed, mark)).await??
         }
     };
-    prune(&dir);
+    off_worker(dir, |dir| prune(&dir)).await?;
     Ok(path)
+}
+
+/// Runs the file work `work` (hashing, unpacking, writing several MiB) on a blocking thread, so
+/// no async worker of the app waits for the disk (R-2186).
+async fn off_worker<T: Send + 'static>(
+    dir: PathBuf,
+    work: impl FnOnce(PathBuf) -> T + Send + 'static,
+) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(move || work(dir))
+        .await
+        .map_err(|error| format!("the OpenH264 file work did not finish: {error}"))
 }
 
 /// Deletes the releases in `dir` other than the pinned one, which an older app left there.

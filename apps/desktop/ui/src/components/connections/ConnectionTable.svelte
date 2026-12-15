@@ -166,6 +166,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return e.target instanceof Element && e.target.closest('.cell-check') !== null;
   }
 
+  // A double click is its own event: stop() on the buttons only holds back their clicks, so a
+  // double click on the star, edit or connect button would also connect the row (R-2069).
+  function fromControl(e: MouseEvent): boolean {
+    return e.target instanceof Element && e.target.closest('button, input, .cell-check') !== null;
+  }
+
   // Clicks on the row's own buttons must neither select nor connect the row.
   function stop(e: Event): void {
     e.stopPropagation();
@@ -175,21 +181,28 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {#snippet sortHead(key: SortKey, label: string)}
   {@const on = sortKey === key}
   {@const Icon = on ? (sortDir === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown}
-  <button
-    type="button"
-    class="sort-head"
-    class:on
-    aria-pressed={on}
-    data-sort={on ? sortDir : undefined}
-    onclick={() => onSort(key)}
+  <span role="columnheader"
+    ><button
+      type="button"
+      class="sort-head"
+      class:on
+      aria-pressed={on}
+      data-sort={on ? sortDir : undefined}
+      onclick={() => onSort(key)}
+    >
+      {label}<Icon size={11} />
+    </button></span
   >
-    {label}<Icon size={11} />
-  </button>
 {/snippet}
 
-{#snippet ping(c: Connection)}
+{#snippet ping(c: Connection, cell: boolean)}
   {@const v = reachView(reach[c.id])}
-  <span class="ping" class:known={v.key != null} data-testid="conn-ping">
+  <span
+    class="ping"
+    class:known={v.key != null}
+    role={cell ? 'gridcell' : undefined}
+    data-testid="conn-ping"
+  >
     <Dot st={v.st} size={7} />{v.key ? $t(v.key, { ms: v.ms ?? '' }) : '—'}
   </span>
 {/snippet}
@@ -225,7 +238,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {/snippet}
 
 {#snippet check(c: Connection)}
-  <span class="cell-check">
+  <span class="cell-check" role="gridcell">
     <Checkbox
       checked={checked.has(c.id)}
       ariaLabel={$t('connections.bulk.check', { name: c.name || $t('list.noName') })}
@@ -235,7 +248,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {/snippet}
 
 {#snippet checkAll()}
-  <span class="cell-check">
+  <span class="cell-check" role="columnheader">
     <Checkbox
       checked={allChecked}
       ariaLabel={$t('connections.bulk.checkAll')}
@@ -256,7 +269,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div
     class="row"
     class:selected={selectedId === c.id}
-    role="option"
+    role="row"
     tabindex="0"
     aria-selected={selectedId === c.id}
     data-testid="conn-row"
@@ -265,12 +278,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (!fromCheck(e)) onSelect(c);
     }}
     ondblclick={(e) => {
-      if (!fromCheck(e)) onConnect(c);
+      if (!fromControl(e)) onConnect(c);
     }}
     onkeydown={(e) => onRowKey(e, c)}
   >
     {@render check(c)}
-    <div class="cell-name">
+    <div class="cell-name" role="gridcell">
       {@render kindTile(c, 32)}
       <div class="name-block">
         <div class="name-line">
@@ -280,14 +293,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="sub-target">{target(c)}</div>
       </div>
     </div>
-    <div class="cell-target">
+    <div class="cell-target" role="gridcell">
       <span class="target">{target(c)}</span>
       {#if tunnel}
         <span class="tunnel" title={tunnel}><Cable size={13} /></span>
       {/if}
     </div>
-    {@render ping(c)}
-    <div class="cell-tags">
+    {@render ping(c, true)}
+    <div class="cell-tags" role="gridcell">
       {#each (c.tags ?? []).slice(0, 2) as tag (tag)}
         <Tag size="sm" tone="neutral">{tag}</Tag>
       {/each}
@@ -295,8 +308,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <span class="more">+{c.tags.length - 2}</span>
       {/if}
     </div>
-    <span class="last">{timeAgo(c.lastUsed, $t)}</span>
-    <div class="actions">
+    <span class="last" role="gridcell">{timeAgo(c.lastUsed, $t)}</span>
+    <div class="actions" role="gridcell">
       {@render connect(c)}
       <IconButton
         size="sm"
@@ -316,7 +329,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div
     class="conn-card"
     class:selected={selectedId === c.id}
-    role="option"
+    role="row"
     tabindex="0"
     aria-selected={selectedId === c.id}
     data-testid="conn-row"
@@ -325,11 +338,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (!fromCheck(e)) onSelect(c);
     }}
     ondblclick={(e) => {
-      if (!fromCheck(e)) onConnect(c);
+      if (!fromControl(e)) onConnect(c);
     }}
     onkeydown={(e) => onRowKey(e, c)}
   >
-    <div class="card-head">
+    <div class="card-head" role="gridcell">
       {@render check(c)}
       {@render kindTile(c, 34)}
       <div class="name-block">
@@ -340,13 +353,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="card-target">{target(c)}</div>
       </div>
     </div>
-    <div class="card-status">
-      {@render ping(c)}
+    <div class="card-status" role="gridcell">
+      {@render ping(c, false)}
       {#if tunnel}
         <Pill tone="accent" title={tunnel}><Cable size={11} />{$t('tunnel.badge')}</Pill>
       {/if}
     </div>
-    <div class="card-foot">
+    <div class="card-foot" role="gridcell">
       <span class="last">{timeAgo(c.lastUsed, $t)}</span>
       {@render connect(c)}
       <IconButton
@@ -364,46 +377,50 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <div
   class="table-wrap"
-  role="listbox"
+  role="grid"
   aria-label={$t('page.connections')}
   tabindex="-1"
   bind:this={wrap}
   onkeydown={onListKey}
 >
   {#if view === 'table'}
-    <div class="row head" role="presentation">
+    <div class="row head" role="row">
       {@render checkAll()}
       {@render sortHead('name', $t('connections.col.name'))}
-      <span class="col-head cell-target">{$t('connections.col.target')}</span>
+      <span class="col-head cell-target" role="columnheader">{$t('connections.col.target')}</span>
       {@render sortHead('ping', $t('connections.col.ping'))}
-      <span class="col-head cell-tags">{$t('connections.col.tags')}</span>
+      <span class="col-head cell-tags" role="columnheader">{$t('connections.col.tags')}</span>
       {@render sortHead('lastUsed', $t('connections.col.lastUsed'))}
-      <span></span>
+      <span role="columnheader"></span>
     </div>
   {:else}
-    <div class="cards-head" role="presentation">
+    <div class="cards-head" role="row">
       {@render checkAll()}
-      <span>{$t('connections.bulk.checkAll')}</span>
+      <span role="columnheader">{$t('connections.bulk.checkAll')}</span>
     </div>
   {/if}
   {#each groups as g (g.key)}
     {@const flat = grouping === 'none'}
     {@const isClosed = !flat && !!closed[g.key]}
-    <div class="group" data-testid="conn-group">
+    <div class="group" role="rowgroup" data-testid="conn-group">
       {#if !flat}
         {@const Icon = groupIcon(g.key)}
-        <button
-          type="button"
-          class="group-head"
-          aria-expanded={!isClosed}
-          onclick={() => toggle(g.key)}
-        >
-          {#if isClosed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
-          <Icon size={15} />
-          <span class="group-title">{groupTitle(g.key)}</span>
-          <span class="group-count">{g.connections.length}</span>
-          <span class="group-rule"></span>
-        </button>
+        <div class="group-row" role="row">
+          <div class="group-cell" role="gridcell">
+            <button
+              type="button"
+              class="group-head"
+              aria-expanded={!isClosed}
+              onclick={() => toggle(g.key)}
+            >
+              {#if isClosed}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
+              <Icon size={15} />
+              <span class="group-title">{groupTitle(g.key)}</span>
+              <span class="group-count">{g.connections.length}</span>
+              <span class="group-rule"></span>
+            </button>
+          </div>
+        </div>
       {/if}
       {#if !isClosed}
         {#if view === 'table'}
@@ -411,7 +428,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             {@render row(c)}
           {/each}
         {:else}
-          <div class="cards">
+          <div class="cards" role="presentation">
             {#each g.connections as c (c.id)}
               {@render card(c)}
             {/each}
@@ -423,6 +440,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 
 <style>
+  .group-row,
+  .group-cell {
+    display: contents;
+  }
   .table-wrap {
     container-type: inline-size;
     padding: 0 var(--sp-2);
@@ -450,7 +471,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     gap: 10px;
     margin-top: var(--sp-2);
     padding: 6px 12px;
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .row:hover {
@@ -489,7 +510,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border: none;
     background: transparent;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: var(--text-xs);
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: var(--text-subtle);
@@ -519,7 +540,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     min-width: 0;
   }
   .conn-name {
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-strong);
     white-space: nowrap;
@@ -530,7 +551,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .card-target,
   .target {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
     overflow: hidden;
@@ -540,7 +561,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: none;
   }
   .target {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .cell-target {
@@ -563,7 +584,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .more,
   .last {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
   }
@@ -572,7 +593,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: center;
     gap: 7px;
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
   }
@@ -621,14 +642,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     user-select: none;
   }
   .group-title {
-    font-size: 13.5px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-strong);
     white-space: nowrap;
   }
   .group-count {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .group-rule {

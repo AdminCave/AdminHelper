@@ -49,6 +49,13 @@ describe('isWindowActive (T27)', () => {
     expect(isWindowActive({ ...w, enabled: false }, new Date('2026-07-19T13:00:00Z'))).toBe(false);
   });
 
+  it('one-off windows with an offset compare the instant the offset names', () => {
+    const w = once('2026-07-19T14:00:00+02:00', '2026-07-19T16:00:00+02:00'); // 12:00-14:00 UTC
+    expect(isWindowActive(w, new Date('2026-07-19T11:59:59Z'))).toBe(false);
+    expect(isWindowActive(w, new Date('2026-07-19T13:00:00Z'))).toBe(true);
+    expect(isWindowActive(w, new Date('2026-07-19T14:00:00Z'))).toBe(false);
+  });
+
   it('one-off windows with Z compare the same UTC instants (R-0202)', () => {
     const w = once('2026-07-19T12:00:00Z', '2026-07-19T14:00:00Z');
     expect(isWindowActive(w, new Date('2026-07-19T11:59:59Z'))).toBe(false);

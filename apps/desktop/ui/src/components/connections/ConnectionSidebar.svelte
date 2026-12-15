@@ -127,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: transparent;
     color: var(--text-muted);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;
   }
@@ -147,7 +147,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .rail-count {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
   }
   .rail-item.active .rail-count {

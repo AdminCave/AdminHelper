@@ -20,7 +20,7 @@ _DAY_AND_TWO_HOURS = 26 * 3600
 MODULE = {
     "id": "3cx_backup",
     "name": "3CX backups",
-    "version": 1,
+    "version": 2,
     "description": ("3CX: age and size of the newest backup in its default folder."),
     "detect": {
         "markers": [{"id": "3cx_backup.dir", "paths": ["/var/lib/3cxpbx/Instance1/Data/Backups"]}]
@@ -34,6 +34,8 @@ MODULE = {
             "sensor": "file_age",
             "params": {"newest_in": "/var/lib/3cxpbx/Instance1/Data/Backups"},
             "interval": 3600,
+            # The size rule holds for one run only (R-1957).
+            "fails": 1,
             "fields": ["exists", "age_s", "size_bytes"],
             "rules": [
                 {"field": "exists", "op": "eq", "value": False, "level": "warning"},

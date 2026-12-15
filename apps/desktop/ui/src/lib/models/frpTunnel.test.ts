@@ -42,7 +42,7 @@ describe('tunnelToForm', () => {
       name: 'ssh',
       tunnelType: 'stcp',
       protocol: 'ssh',
-      localIp: '10.0.0.1',
+      localIp: '192.0.2.1',
       localPort: 22,
       secretKey: 'sec',
       visitorPort: 13389,

@@ -31,9 +31,21 @@ var version = "dev"
 
 func main() {
 	frpc.SetAgentVersion(version)
+	if err := newRootCmd().Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// newRootCmd builds the CLI. main prints a failure once (SilenceErrors). A wrong flag or argument
+// shows the usage as well; a failure of the work itself does not (R-2151): the pre-run hook, which
+// cobra calls after parsing and the Args check, silences the usage for the rest. Required flags
+// and flag groups cobra checks only after the hook, so the hook checks them first itself.
+func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
-		Use:   "adminhelper-agent",
-		Short: "AdminHelper Agent — FRPC Sync + Monitoring (Linux & Windows)",
+		Use:           "adminhelper-agent",
+		Short:         "AdminHelper Agent — FRPC Sync + Monitoring (Linux & Windows)",
+		SilenceErrors: true,
 	}
 
 	// Initialise logging before any subcommand runs. Output goes to stdout and a
@@ -43,6 +55,9 @@ func main() {
 	root.PersistentFlags().StringVar(&logLevel, "log-level", envOr("LOG_LEVEL", "info"),
 		"Log-Level: debug, info, warn, error")
 	root.PersistentPreRun = func(cmd *cobra.Command, args []string) {
+		if cmd.ValidateRequiredFlags() == nil && cmd.ValidateFlagGroups() == nil {
+			cmd.SilenceUsage = true
+		}
 		logging.Init(logLevel)
 	}
 
@@ -54,11 +69,7 @@ func main() {
 	root.AddCommand(serviceCmd())
 	root.AddCommand(diagnosticsCmd())
 	root.AddCommand(selfUpdateApplyCmd())
-
-	if err := root.Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	return root
 }
 
 // selfUpdateApplyCmd is the update helper the Windows service starts from its stage; no one
@@ -214,6 +225,9 @@ func provisionCmd() *cobra.Command {
 	cmd.Flags().StringVar(&caFP, "ca-fp", "",
 		"SHA-256 fingerprint of the internal CA (shown in the provisioning tab) — verifies the first contact instead of TOFU")
 	cmd.MarkFlagRequired("url")
+	// R-2024: an argument sits in the process list and the shell history. Still accepted for
+	// scripts and older installers, but it warns and the help shows only the stdin form.
+	_ = cmd.Flags().MarkDeprecated("token", "the token is visible in the process list; use --token-stdin")
 	cmd.MarkFlagsOneRequired("token", "token-stdin")
 	cmd.MarkFlagsMutuallyExclusive("token", "token-stdin")
 	cmd.MarkFlagRequired("server-id")
@@ -286,6 +300,7 @@ func monitorInitCmd() *cobra.Command {
 	cmd.Flags().StringVar(&cacert, "cacert", "", "CA certificate for a self-signed server")
 	cmd.Flags().BoolVar(&insecure, "insecure", false, "disable TLS verification for this call (TOFU-pins the presented cert)")
 	cmd.MarkFlagRequired("url")
+	_ = cmd.Flags().MarkDeprecated("api-key", "the key is visible in the process list; use --api-key-stdin")
 	cmd.MarkFlagsOneRequired("api-key", "api-key-stdin")
 	cmd.MarkFlagsMutuallyExclusive("api-key", "api-key-stdin")
 	cmd.MarkFlagRequired("server-id")

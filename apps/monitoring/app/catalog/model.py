@@ -316,6 +316,10 @@ class Check(_Model):
     params: dict[str, Any] = Field(default_factory=dict)
     interval: StrictInt
     timeout_s: int = Field(10, ge=1, le=30, strict=True)
+    # Failing measurements in a row before the status counts (consecutive_fails of the row).
+    # 1 for a rule that holds for one run only, as drop_pct_gt against the run before
+    # (R-1957): a run counts once however often it is reported (R-1931).
+    fails: int = Field(3, ge=1, le=10, strict=True)
     fields: list[str] = Field(default_factory=list, max_length=MAX_FIELDS)
     rules: list[Rule] = Field(default_factory=list, max_length=MAX_FIELDS)
     credential: Credential | None = None
@@ -344,6 +348,8 @@ class Check(_Model):
         for key in ("instance", "when"):
             if data.get(key) is None:
                 data.pop(key, None)
+        if self.fails == 3:
+            data.pop("fails", None)
         return data
 
     @field_validator("interval")

@@ -10,6 +10,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { fromStore, writable } from 'svelte/store';
 import type { MonitorCollectorCost, MonitorServerCosts } from '$lib/api/types';
 
 const h = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -157,5 +158,35 @@ describe('MonCosts', () => {
     await tick();
     await open(container);
     expect(rows(container).map((r) => r[0])).toEqual(['zfs']);
+  });
+});
+
+describe('a page that emits the same server again (R-1976)', () => {
+  it('fetches once and stays open; another server fetches again', async () => {
+    h.fetch.mockResolvedValue(costs('srv-1', [cost('cpu')]));
+    // The server page hands its prop over from a store that emits a new object with every
+    // poll; the getter makes the card read it the way the page does.
+    const page = writable({ serverId: 'srv-1', poll: 0 });
+    const current = fromStore(page);
+    const { container } = render(MonCosts, {
+      props: {
+        get serverId() {
+          return current.current.serverId;
+        },
+      },
+    });
+    await waitFor(() => expect(container.querySelector('.mon-card-toggle')).not.toBeNull());
+    await open(container);
+    expect(rows(container)).toHaveLength(1);
+
+    page.set({ serverId: 'srv-1', poll: 1 });
+    await tick();
+    await tick();
+    expect(h.fetch).toHaveBeenCalledTimes(1);
+    expect(rows(container)).toHaveLength(1);
+
+    page.set({ serverId: 'srv-2', poll: 2 });
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2));
+    expect(h.fetch.mock.calls[1][1]).toBe('srv-2');
   });
 });

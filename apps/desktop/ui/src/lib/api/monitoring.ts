@@ -43,9 +43,8 @@ import type {
   TemplateSuggestion,
 } from '$lib/api/types';
 
-// GET /objects answers at most 1000 per page; ten pages bound the load of one server.
-export const OBJECT_PAGE = 1000;
-export const OBJECT_PAGES_MAX = 10;
+import { OBJECT_PAGE, OBJECT_PAGES_MAX } from '$lib/models/monitorObjects';
+export { OBJECT_PAGE, OBJECT_PAGES_MAX };
 
 export const monitoringApi = {
   // ── Reads ────────────────────────────────────────────────────────────────

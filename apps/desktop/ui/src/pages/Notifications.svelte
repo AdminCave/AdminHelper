@@ -33,6 +33,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ackIncidents,
     centerItems,
     centerHasMore,
+    centerLoading,
+    centerError,
     hide,
     notificationItems,
     loadCenter,
@@ -57,8 +59,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // center list what lies further back; the feed's copy is the fresher one. Newest first, as
   // the feed sorts.
   const all = $derived.by(() => {
-    const fresh = $notificationItems.map((n) => n.id);
-    return [...$notificationItems, ...$centerItems.filter((n) => !fresh.includes(n.id))].sort(
+    const fresh = new Set($notificationItems.map((n) => n.id));
+    return [...$notificationItems, ...$centerItems.filter((n) => !fresh.has(n.id))].sort(
       (a, b) => b.id - a.id,
     );
   });
@@ -69,7 +71,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const selectedId = $derived(Number($segments[1]));
   const selected = $derived(all.find((n) => n.id === selectedId) ?? null);
   // Only what the filter shows counts: a row picked before the filter changed is not sent unseen.
-  const pickedShown = $derived(shown.filter((n) => picked.includes(n.id)));
+  const pickedIds = $derived(new Set(picked));
+  const pickedShown = $derived(shown.filter((n) => pickedIds.has(n.id)));
   const pickedUnread = $derived(pickedShown.filter((n) => !n.read).map((n) => n.id));
   // Incidents, not rows: two picked rows of one incident acknowledge it once.
   const pickedOpen = $derived([
@@ -218,7 +221,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/if}
 
     <div class="nc-scroll">
-      {#if groups.length === 0}
+      {#if $centerError}
+        <!-- R-2061: a failed load is named, the list from before stays below. -->
+        <div class="nc-error" role="alert">
+          <span>{$t('notifications.error.load', { message: $centerError })}</span>
+          <Button size="sm" variant="secondary" onclick={() => loadCenter()}>
+            {$t('action.retry')}
+          </Button>
+        </div>
+      {/if}
+      {#if groups.length === 0 && $centerLoading}
+        <div class="nc-empty" role="status">{$t('loading.generic')}</div>
+      {:else if groups.length === 0 && $centerError}
+        <!-- The error above says it all: no "no notifications" below it. -->
+      {:else if groups.length === 0}
         <div class="nc-empty">
           <EmptyState title={$t('notifications.empty.all')} framed={false} />
         </div>
@@ -229,7 +245,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <div class="nc-row" class:unread={!n.read} class:selected={n.id === selectedId}>
               <Checkbox
                 ariaLabel={$t('notifications.pick', { title: n.title })}
-                checked={picked.includes(n.id)}
+                checked={pickedIds.has(n.id)}
                 onChange={(on) => pick(n.id, on)}
               />
               <button
@@ -423,6 +439,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .nc-empty {
     padding: var(--sp-5);
+  }
+  .nc-error {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--danger);
+    font-size: var(--text-sm);
   }
   .nc-detail {
     display: none;

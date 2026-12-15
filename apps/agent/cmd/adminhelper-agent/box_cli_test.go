@@ -291,7 +291,9 @@ func TestBoxCLICheckSeesEveryForm(t *testing.T) {
 		{[]string{`ver="$(adminhelper-agent version)"`}, true},
 		{[]string{"sudo adminhelper-agent \\", "  frpc sync"}, true},
 		{[]string{"sudo LOG_LEVEL=debug adminhelper-agent run --once>/dev/null"}, true},
-		{[]string{`sudo adminhelper-agent provision --url "https://$SRV_IP" --insecure \`, `  --token "$T"`}, true},
+		{[]string{`printf '%s\n' "$T" | sudo adminhelper-agent provision --url "https://$SRV_IP" --insecure \`, `  --token-stdin`}, true},
+		// R-2024: a deprecated flag is out of the help, so a script still passing it fails here.
+		{[]string{`sudo adminhelper-agent provision --url "https://$SRV_IP" --insecure \`, `  --token "$T"`}, false},
 		{[]string{`local out="$(sudo adminhelper-agent frpc sync 2>&1)"`}, true},
 	} {
 		calls, unknown := parseCalls("fixture", c.lines)

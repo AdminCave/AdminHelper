@@ -76,3 +76,23 @@ def test_the_admin_proxy(
         observed = _call(lambda: test_client.get("/api/monitoring/status", headers=headers))
     assert observed == (status, detail)
     _one_warning(caplog, error)
+
+
+def test_the_admin_proxy_forwards_every_value_of_a_repeated_parameter(
+    test_client, db_session, admin_user, monkeypatch
+):
+    """R-2117: ?a=1&a=2 reaches the monitoring with both values, not only the last."""
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.params.get_list("a"))
+        return httpx.Response(200, json={})
+
+    monkeypatch.setattr(proxy, "_client", httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    login = test_client.post("/api/auth/login", json={"username": "admin", "password": "adminpass"})
+    assert login.status_code == 200, login.text
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    r = test_client.get("/api/monitoring/status?a=1&a=2", headers=headers)
+    assert r.status_code == 200, r.text
+    assert seen == [["1", "2"]]

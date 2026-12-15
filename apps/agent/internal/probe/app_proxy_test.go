@@ -63,7 +63,7 @@ func caddyUnit(port int) Target { return Target{Kind: kindUnit, Name: "caddy.ser
 // caddyUpstreamsAnswer has the form of GET /reverse_proxy/upstreams (caddyserver.com/docs/api): one
 // entry per upstream with its address, its requests in flight and its failed requests.
 const caddyUpstreamsAnswer = `[
- {"address": "10.0.0.5:8080", "num_requests": 4, "fails": 0},
+ {"address": "192.0.2.5:8080", "num_requests": 4, "fails": 0},
  {"address": "app-backend.internal:3000", "num_requests": 0, "fails": 1},
  {"address": "unix//run/php/php-fpm.sock", "num_requests": 1, "fails": 0}
 ]`
@@ -74,7 +74,7 @@ func TestCaddyUpstreamsCountsTheUpstreamsAndTheFailingOnes(t *testing.T) {
 	if err != nil || got["upstreams"] != 3 || got["failing"] != 1 || len(got) != 2 {
 		t.Fatalf("caddy_upstreams = %v, %v; want 3 upstreams, 1 failing", got, err)
 	}
-	noneOf(t, got, "10.0.0.5", "app-backend", "php-fpm")
+	noneOf(t, got, "192.0.2.5", "app-backend", "php-fpm")
 	if want := []string{"GET /reverse_proxy/upstreams"}; strings.Join(api.asked(), ",") != strings.Join(want, ",") {
 		t.Errorf("asked %v, want %v", api.asked(), want)
 	}
@@ -133,17 +133,17 @@ func TestCaddyUpstreamsErrorsNameNoAnswer(t *testing.T) {
 		answer string
 		want   string
 	}{
-		"an error":      {http.StatusForbidden, `{"error":"host not allowed: 10.0.0.5"}`, "HTTP 403"},
-		"no list":       {http.StatusOK, `{"address":"10.0.0.5:8080"}`, "no list of upstreams"},
-		"no fails":      {http.StatusOK, `[{"address":"10.0.0.5:8080","num_requests":1}]`, "without fails"},
-		"no JSON":       {http.StatusOK, `10.0.0.5:8080 up`, "no list of upstreams"},
-		"fails as text": {http.StatusOK, `[{"address":"10.0.0.5:8080","fails":"10.0.0.5"}]`, "no list of upstreams"},
+		"an error":      {http.StatusForbidden, `{"error":"host not allowed: 192.0.2.5"}`, "HTTP 403"},
+		"no list":       {http.StatusOK, `{"address":"192.0.2.5:8080"}`, "no list of upstreams"},
+		"no fails":      {http.StatusOK, `[{"address":"192.0.2.5:8080","num_requests":1}]`, "without fails"},
+		"no JSON":       {http.StatusOK, `192.0.2.5:8080 up`, "no list of upstreams"},
+		"fails as text": {http.StatusOK, `[{"address":"192.0.2.5:8080","fails":"192.0.2.5"}]`, "no list of upstreams"},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			_, port := serveCaddy(t, c.status, c.answer)
 			_, err := caddyUpstreams(context.Background(), caddyUnit(port))
-			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "10.0.0.5") {
+			if err == nil || !strings.Contains(err.Error(), c.want) || strings.Contains(err.Error(), "192.0.2.5") {
 				t.Fatalf("error %v, want %q and no address", err, c.want)
 			}
 		})

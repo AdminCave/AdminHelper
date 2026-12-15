@@ -279,6 +279,23 @@ class TestStatusRoutes:
         assert r.status_code == 200, r.text
         assert {c["id"]: c["mutedReason"] for c in r.json()} == _EXPECTED_AT_NOW
 
+    def test_the_server_list_pages(self, client_db):
+        """limit and offset page the checks of the server; X-Total-Count counts them
+        (R-2135)."""
+        client, factory = client_db
+        with factory() as db:
+            for i in range(3):
+                _add(db, f"p-{i}", "agent_resources", "ok", server="srv-p")
+            _add(db, "q-0", "agent_resources", "ok", server="srv-q")
+            db.commit()
+
+        everything = client.get("/status/server/srv-p")
+        assert [c["id"] for c in everything.json()] == ["p-0", "p-1", "p-2"]
+        assert everything.headers["X-Total-Count"] == "3"
+        page = client.get("/status/server/srv-p", params={"limit": 1, "offset": 2})
+        assert [c["id"] for c in page.json()] == ["p-2"]
+        assert page.headers["X-Total-Count"] == "3"
+
     def test_queries_per_page_do_not_grow_with_the_checks(self, client_db, statements):
         client, factory = client_db
         with factory() as db:

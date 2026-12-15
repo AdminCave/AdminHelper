@@ -22,11 +22,14 @@ describe('timeAgo', () => {
   beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000));
   afterEach(() => vi.restoreAllMocks());
 
-  it('maps null / invalid / future to never', () => {
+  it('maps null / invalid to never', () => {
     expect(timeAgo(null, t)).toBe('timeAgo.never');
     expect(timeAgo(undefined, t)).toBe('timeAgo.never');
     expect(timeAgo('not-a-date', t)).toBe('timeAgo.never');
-    expect(timeAgo(ago(-MIN), t)).toBe('timeAgo.never'); // future timestamp
+  });
+
+  it('reads a timestamp ahead of the clock as just now', () => {
+    expect(timeAgo(ago(-MIN), t)).toBe('timeAgo.justNow');
   });
 
   it('buckets elapsed time into the right key', () => {

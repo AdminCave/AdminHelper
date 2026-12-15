@@ -39,6 +39,14 @@ class PlaybookUpdate(RequestModel):
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 
+    @field_validator("name")
+    @classmethod
+    def _name_not_null(cls, v: str | None) -> str:
+        # Only an explicit null reaches here (defaults are not validated): the column is NOT NULL.
+        if v is None:
+            raise ValueError("name must not be null")
+        return v
+
     @field_validator("filename")
     @classmethod
     def validate_filename(cls, v: str | None) -> str | None:

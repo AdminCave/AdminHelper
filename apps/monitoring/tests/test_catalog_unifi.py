@@ -16,6 +16,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["unifi-os-server"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -33,10 +35,6 @@ FIELDS = [
     "pending",
     "clients",
 ]
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 def _block(units):

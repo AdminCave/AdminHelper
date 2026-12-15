@@ -245,3 +245,22 @@ def test_other_exceptions_are_no_windows(client_db, fields):
     assert client.delete("/maintenance/e1").status_code == 404
     row = _exception(factory, "e1")
     assert row.ended_at is None and row.scope_kind == fields["scope_kind"]
+
+
+def test_the_list_pages_the_windows_alone(client_db):
+    """limit and offset page the windows; X-Total-Count counts them, not the other
+    exceptions (R-2135)."""
+    client, _ = client_db
+    ids = [client.post("/maintenance", json=_weekly(note=f"w{i}")).json()["id"] for i in range(3)]
+    other = {"scope_kind": "all", "effect": "no_notify", "duration_kind": "permanent"}
+    assert client.post("/exceptions", json=other).status_code == 201
+
+    everything = client.get("/maintenance")
+    # Made within one second the windows may tie on created_at: the order is the list's.
+    listed = [m["id"] for m in everything.json()]
+    assert sorted(listed) == sorted(ids)
+    assert everything.headers["X-Total-Count"] == "3"
+    page = client.get("/maintenance", params={"limit": 2, "offset": 1})
+    assert [m["id"] for m in page.json()] == listed[1:]
+    assert page.headers["X-Total-Count"] == "3"
+    assert client.get("/maintenance", params={"limit": 0}).status_code == 422

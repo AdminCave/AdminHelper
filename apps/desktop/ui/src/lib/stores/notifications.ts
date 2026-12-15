@@ -15,7 +15,7 @@ import { reportError } from './statusBar';
 import { loadDesktopPrefs, setDesktopPrefs } from './notifyPrefs';
 import * as bridge from '$lib/bridge';
 import { notificationsApi } from '$lib/api/notifications';
-import { errMsg } from '$lib/utils/errors';
+import { errMsg, isSessionExpired } from '$lib/utils/errors';
 import type { IncidentAckResult, IncidentDetail, NotificationItem } from '$lib/api/types';
 import type { AuthSession } from '$lib/bridge/types';
 
@@ -30,6 +30,9 @@ interface NotifState {
   /** The center page's list, longer than the bell's 50; empty until it loads. */
   center: NotificationItem[];
   centerHasMore: boolean;
+  /** The center page's load on its way, and the error of the last one (R-2061). */
+  centerLoading: boolean;
+  centerError: string | null;
 }
 
 const EMPTY: NotifState = {
@@ -38,6 +41,8 @@ const EMPTY: NotifState = {
   panelOpen: false,
   center: [],
   centerHasMore: false,
+  centerLoading: false,
+  centerError: null,
 };
 
 const _state = writable<NotifState>({ ...EMPTY });
@@ -47,6 +52,8 @@ export const unreadCount = derived(_state, ($s) => $s.unreadCount);
 export const panelOpen = derived(_state, ($s) => $s.panelOpen);
 export const centerItems = derived(_state, ($s) => $s.center);
 export const centerHasMore = derived(_state, ($s) => $s.centerHasMore);
+export const centerLoading = derived(_state, ($s) => $s.centerLoading);
+export const centerError = derived(_state, ($s) => $s.centerError);
 
 // What the reader has already seen: the latest ping (notifiedAt, R-1079) and the
 // highest id. Guards OS notifications from firing for the whole backlog on the
@@ -337,13 +344,15 @@ export function unmuteServer(serverId: string): Promise<boolean> {
 
 /**
  * Loads the center page's list: from the start (`reset`), or the next page after what it holds.
- * A failed load keeps what is there.
+ * A failed load keeps what is there and names the error; an expired session takes the list along
+ * and names none, the login follows (R-2061).
  */
 export async function loadCenter(reset = true): Promise<void> {
   const session = currentSession();
   if (!session) return;
   const offset = reset ? 0 : get(_state).center.length;
   const gen = logoutGen;
+  _state.update((s) => ({ ...s, centerLoading: true }));
   try {
     const res = await notificationsApi.fetchFeed(session, CENTER_PAGE, offset);
     // A logout during the request emptied the list; a late page must not refill it. Not
@@ -357,10 +366,19 @@ export async function loadCenter(reset = true): Promise<void> {
         ...s,
         center: [...before, ...page.filter((n) => !seen.has(n.id))],
         centerHasMore: page.length === CENTER_PAGE,
+        centerLoading: false,
+        centerError: null,
       };
     });
-  } catch {
-    /* keep the current list */
+  } catch (err) {
+    if (gen !== logoutGen) return;
+    const expired = isSessionExpired(err);
+    _state.update((s) => ({
+      ...s,
+      center: expired ? [] : s.center,
+      centerLoading: false,
+      centerError: expired ? null : errMsg(err),
+    }));
   }
 }
 

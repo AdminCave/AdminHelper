@@ -243,6 +243,20 @@ describe('MonitoringOverview states (T19)', () => {
   });
 });
 
+describe('MonitoringOverview after a failed poll (R-1975)', () => {
+  it('shows the error over the dashboard it had', async () => {
+    h.fetchStatus.mockResolvedValueOnce([_check('c1', 'srv-1')]);
+    await loadMonitoring();
+    const { container, getByRole } = render(MonitoringOverview);
+    await tick();
+    h.fetchStatus.mockRejectedValueOnce(new Error('proxy down'));
+    await loadMonitoring();
+    await tick();
+    expect(getByRole('alert').textContent).toContain('proxy down');
+    expect(container.querySelector('.mon-split')).toBeTruthy();
+  });
+});
+
 describe('MonitoringOverview design anchors (R-1064)', () => {
   async function seed() {
     h.fetchServers.mockResolvedValueOnce([

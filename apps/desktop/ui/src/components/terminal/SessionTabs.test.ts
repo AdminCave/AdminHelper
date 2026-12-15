@@ -171,6 +171,36 @@ describe('SessionTabs', () => {
       expect(screen.getByRole('tab', { name: /run/ }).querySelector('.lucide-monitor')).toBeNull();
     });
 
+    it('detaches with Shift+D on a running tab only (R-2200)', async () => {
+      const { onDetach } = setup(PAGE_TAB, [WEB, RUN, AWAY]);
+      await fireEvent.keyDown(screen.getByRole('tab', { name: /run/ }), { key: 'd' });
+      expect(onDetach).not.toHaveBeenCalled();
+      await fireEvent.keyDown(screen.getByRole('tab', { name: /web/ }), {
+        key: 'D',
+        shiftKey: true,
+      });
+      await fireEvent.keyDown(screen.getByRole('tab', { name: /away/ }), {
+        key: 'D',
+        shiftKey: true,
+      });
+      expect(onDetach).not.toHaveBeenCalled();
+      await fireEvent.keyDown(screen.getByRole('tab', { name: /run/ }), {
+        key: 'D',
+        shiftKey: true,
+      });
+      expect(onDetach).toHaveBeenCalledExactlyOnceWith(RUN);
+    });
+
+    it('names the shortcut in the button titles (R-2200)', () => {
+      setup(PAGE_TAB, [RUN]);
+      expect(
+        screen.getByRole('button', { name: tNow('terminal.tabs.detach', { name: 'run' }) }).title,
+      ).toBe(tNow('terminal.tabs.detach.title', { name: 'run' }));
+      expect(screen.getByRole('tab', { name: /run/ }).getAttribute('aria-keyshortcuts')).toBe(
+        'Delete Shift+D',
+      );
+    });
+
     it('detaches with a double click', async () => {
       const { onDetach } = setup(PAGE_TAB, [WEB, RUN]);
       await fireEvent.dblClick(screen.getByRole('tab', { name: /web/ }));

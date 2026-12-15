@@ -7,7 +7,7 @@
 // and drives the create/edit/delete server modal. Server mode only — the page
 // that uses it is gated like monitoring/ansible.
 
-import { errMsg, errStatus } from '$lib/utils/errors';
+import { errMsg, errStatus, isSessionExpired } from '$lib/utils/errors';
 import { writable, derived } from 'svelte/store';
 import { currentSession } from './session';
 import { reportError, showStatus } from './statusBar';
@@ -19,6 +19,8 @@ import type { Server, ServerInput } from '$lib/api/types';
 interface InfraState {
   servers: Server[];
   loading: boolean;
+  // The last load failed: the list is the one from before, or none (R-2060).
+  error: string | null;
   search: string;
   selectedServerId: string | null;
 }
@@ -26,6 +28,7 @@ interface InfraState {
 const initial: InfraState = {
   servers: [],
   loading: false,
+  error: null,
   search: '',
   selectedServerId: null,
 };
@@ -35,6 +38,7 @@ const _state = writable<InfraState>(initial);
 export const infra = { subscribe: _state.subscribe };
 export const infraServers = derived(_state, ($s) => $s.servers);
 export const infraLoading = derived(_state, ($s) => $s.loading);
+export const infraError = derived(_state, ($s) => $s.error);
 export const infraSearch = derived(_state, ($s) => $s.search);
 export const infraSelectedId = derived(_state, ($s) => $s.selectedServerId);
 export const infraSelectedServer = derived(
@@ -79,13 +83,20 @@ export async function loadServers(): Promise<void> {
       ...s,
       servers,
       loading: false,
+      error: null,
       // Drop a selection that no longer exists after the reload.
       selectedServerId: servers.some((srv) => srv.id === s.selectedServerId)
         ? s.selectedServerId
         : null,
     }));
   } catch (err) {
-    _state.update((s) => ({ ...s, servers: [], loading: false }));
+    // The list from before stays: an empty one would read as a hub without servers. An expired
+    // session takes it along and names no error: the login follows (as monitoring, R-1975).
+    if (isSessionExpired(err)) {
+      _state.update((s) => ({ ...s, servers: [], loading: false, error: null }));
+      return;
+    }
+    _state.update((s) => ({ ...s, loading: false, error: errMsg(err) }));
     reportError(tNow('infra.error.load', { message: errMsg(err) }));
   }
 }

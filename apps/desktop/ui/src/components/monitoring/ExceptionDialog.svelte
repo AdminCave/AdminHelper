@@ -18,6 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import FormField from '../ui/FormField.svelte';
   import Input from '../ui/Input.svelte';
   import Modal from '../ui/Modal.svelte';
+  import { discardGuard } from '../ui/discard';
   import RadioGroup from '../ui/RadioGroup.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Select from '../ui/Select.svelte';
@@ -175,6 +176,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const form = $state(untrack(start));
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  const discard = discardGuard();
+  const snapshot = (): string => JSON.stringify(form);
+  const pristine = untrack(snapshot);
   let step = $state<'edit' | 'confirm'>('edit');
   let busy = $state(false);
   let error = $state('');
@@ -603,6 +608,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   })}
   width="640px"
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   {#if error}
     <div class="error">

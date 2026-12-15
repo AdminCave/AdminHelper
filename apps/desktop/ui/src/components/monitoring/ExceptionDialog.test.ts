@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import type { Writable } from 'svelte/store';
 import type { MonitorException, MonitorObject } from '$lib/api/types';
-import { setLanguage } from '$lib/i18n';
+import { setLanguage, tNow } from '$lib/i18n';
 import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
 const h = vi.hoisted(() => ({
@@ -764,5 +764,28 @@ describe('ExceptionDialog', () => {
     expect(screen.getByRole('dialog', { name: 'Create exception' })).toBeTruthy();
     expect(labels('Applies to')[0]).toBe('This object');
     expect(button('Next')).toBeTruthy();
+  });
+});
+
+describe('ExceptionDialog dismiss (R-2066)', () => {
+  it('closes unchanged at once; with a typed reason backdrop and Escape ask first', async () => {
+    const { onClose } = open();
+    const backdrop = document.querySelector('.modal-backdrop') as HTMLElement;
+    await fireEvent.pointerDown(backdrop);
+    await fireEvent.click(backdrop);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(h.confirmDialog).not.toHaveBeenCalled();
+    cleanup();
+
+    h.confirmDialog.mockResolvedValue(false);
+    const second = open();
+    const reason = screen.getByPlaceholderText(tNow('monitoring.exceptions.reasonPlaceholder'));
+    await fireEvent.input(reason, { target: { value: 'Wartung bis Freitag' } });
+    const shownBackdrop = document.querySelector('.modal-backdrop') as HTMLElement;
+    await fireEvent.pointerDown(shownBackdrop);
+    await fireEvent.click(shownBackdrop);
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(2));
+    expect(second.onClose).not.toHaveBeenCalled();
   });
 });

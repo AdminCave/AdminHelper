@@ -66,7 +66,9 @@ use tauri::Emitter;
 use zeroize::Zeroize;
 
 #[cfg(unix)]
-use crate::terminal::which;
+use crate::terminal::which_in;
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 
 // --- RDP connection-monitoring tuning ---
 // The login-failure heuristic hangs on these: a connect that exits sooner than
@@ -160,7 +162,7 @@ pub fn open_rdp(
 
         let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language)?;
         if let Some(own) = own {
-            let freerdp3 = !via_gateway || freerdp_major(rdp_binary)? >= 3;
+            let freerdp3 = !via_gateway || freerdp_major(&rdp_binary)? >= 3;
             args.extend(connection_args(own, freerdp3));
         }
         let password = password.filter(|value| !value.is_empty());
@@ -171,7 +173,7 @@ pub fn open_rdp(
             }
             if direct_auth_check {
                 check_rdp_auth(
-                    rdp_binary,
+                    &rdp_binary,
                     host,
                     port,
                     username,
@@ -184,11 +186,11 @@ pub fn open_rdp(
             args.push("/from-stdin:force".to_string());
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_with_password(rdp_binary, args, secret, correlation_id, app)?;
+            spawn_rdp_with_password(&rdp_binary, args, secret, correlation_id, app)?;
         } else {
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_interactive(rdp_binary, args, correlation_id, app)?;
+            spawn_rdp_interactive(&rdp_binary, args, correlation_id, app)?;
         }
         Ok(())
     }
@@ -241,7 +243,10 @@ fn open_rdp_windows(
         // A start past the deadline does not run, and run_termsrv_plan takes back the
         // entry and hold it made for it.
         deadline.start()?;
-        started = Some(Command::new("mstsc").arg(&rdp_path).spawn()?);
+        let mstsc = crate::terminal::which("mstsc").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "mstsc not found in PATH")
+        })?;
+        started = Some(Command::new(mstsc).arg(&rdp_path).spawn()?);
         Ok(())
     })?;
     if let Some(mut child) = started {
@@ -256,17 +261,18 @@ fn open_rdp_windows(
     Ok(())
 }
 
+/// The FreeRDP client as found in an absolute entry of PATH, started by that path: a relative
+/// entry, which `which` skips, cannot supply the program that runs.
 #[cfg(unix)]
-fn detect_rdp_binary() -> Result<&'static str, AppError> {
-    if which("xfreerdp3").is_some() {
-        Ok("xfreerdp3")
-    } else if which("xfreerdp").is_some() {
-        Ok("xfreerdp")
-    } else {
-        Err(AppError::Connection(
-            "xfreerdp ist nicht installiert".to_string(),
-        ))
-    }
+fn detect_rdp_binary() -> Result<PathBuf, AppError> {
+    detect_rdp_binary_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+#[cfg(unix)]
+fn detect_rdp_binary_in(path_var: &std::ffi::OsStr) -> Result<PathBuf, AppError> {
+    which_in("xfreerdp3", path_var)
+        .or_else(|| which_in("xfreerdp", path_var))
+        .ok_or_else(|| AppError::Connection("xfreerdp ist nicht installiert".to_string()))
 }
 
 #[cfg(unix)]
@@ -384,8 +390,8 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
 /// The major version of `binary`; `xfreerdp3` is FreeRDP 3 by name, a plain `xfreerdp` may be
 /// either (distributions ship 3 under both names).
 #[cfg(unix)]
-fn freerdp_major(binary: &str) -> Result<u32, AppError> {
-    if binary == "xfreerdp3" {
+fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
+    if binary.file_name().is_some_and(|name| name == "xfreerdp3") {
         return Ok(3);
     }
     let output = Command::new(binary)
@@ -638,7 +644,7 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
 
 #[cfg(unix)]
 fn spawn_rdp_with_password(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     password: &str,
     correlation_id: &str,
@@ -688,7 +694,7 @@ fn spawn_rdp_with_password(
 
 #[cfg(unix)]
 fn spawn_rdp_interactive(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     correlation_id: &str,
     app: &tauri::AppHandle,
@@ -763,7 +769,7 @@ pub fn preflight_rdp(host: &str, port: u16) -> Result<(), AppError> {
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub fn check_rdp_auth(
-    rdp_binary: &str,
+    rdp_binary: &Path,
     host: &str,
     port: u16,
     username: &str,
@@ -1236,7 +1242,7 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1262,7 +1268,7 @@ mod tests {
     fn check_rdp_auth_starts_no_xfreerdp_once_the_deadline_is_past() {
         let stub = stub_rdp_binary("past", "touch \"$(dirname \"$0\")/ran\"; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1284,7 +1290,7 @@ mod tests {
     fn check_rdp_auth_passes_an_xfreerdp_that_ends_in_time() {
         let stub = stub_rdp_binary("ends", "cat > /dev/null; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1308,7 +1314,7 @@ mod tests {
              ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]' >&2; exit 1",
         );
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1436,6 +1442,32 @@ mod args_tests {
         assert_eq!(
             connection_args(&own(serde_json::json!({"audio": "off"})), true),
             vec!["/audio-mode:2"]
+        );
+    }
+
+    #[test]
+    fn the_rdp_client_comes_from_an_absolute_path_entry_by_its_path() {
+        let case = format!("kd-rdp-path-{}", std::process::id());
+        let absolute = std::env::temp_dir().join(&case);
+        let relative = Path::new("target").join(&case);
+        for (dir, name) in [(&absolute, "xfreerdp"), (&relative, "xfreerdp3")] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let path_var = std::env::join_paths([&relative, &absolute]).unwrap();
+
+        let found = detect_rdp_binary_in(&path_var);
+
+        std::fs::remove_dir_all(&absolute).unwrap();
+        std::fs::remove_dir_all(&relative).unwrap();
+        assert_eq!(found.unwrap(), absolute.join("xfreerdp"));
+    }
+
+    #[test]
+    fn freerdp_major_knows_version_3_by_the_name_of_a_path() {
+        assert_eq!(
+            freerdp_major(Path::new("/opt/freerdp/bin/xfreerdp3")).unwrap(),
+            3
         );
     }
 
@@ -1634,7 +1666,7 @@ mod args_tests {
             "d=\"$(dirname \"$0\")\"; printf '%s\\n' \"$@\" > \"$d/args\"; cat > \"$d/stdin\"; exit 0",
         );
         check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3390,
             username,

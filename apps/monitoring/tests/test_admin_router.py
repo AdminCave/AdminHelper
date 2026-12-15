@@ -51,3 +51,41 @@ def test_agent_key_regeneration_returns_a_new_raw_key_once(client):
         rows = db.query(MonitorAgentKey).filter(MonitorAgentKey.server_id == "srv-1").all()
         assert len(rows) == 1, "old key must be replaced, not accumulated"
         assert rows[0].hashed_key != key2, "DB stores only the hash, never the raw key"
+
+
+def test_two_key_requests_at_once_end_with_one_working_key(client, db_engine, monkeypatch):
+    """Both find no key, both insert: the unique server_id refuses one. That call takes
+    the other's key away and answers with its own, not a 500 (R-2137)."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.routers import admin as admin_router
+
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("two parallel transactions need Postgres")
+    c, factory = client
+    c = TestClient(c.app, raise_server_exceptions=False)
+    barrier = threading.Barrier(2)
+    real = admin_router.secrets
+
+    class _Meet:
+        # Between the delete and the insert: each waits for the other once.
+        @staticmethod
+        def token_urlsafe(n):
+            try:
+                barrier.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+            return real.token_urlsafe(n)
+
+    monkeypatch.setattr(admin_router, "secrets", _Meet)
+
+    with ThreadPoolExecutor(2) as pool:
+        answers = [f.result() for f in [pool.submit(c.post, "/agent-keys/srv-1") for _ in "ab"]]
+
+    assert [r.status_code for r in answers] == [200, 200], [r.text for r in answers]
+    with factory() as db:
+        keys = db.query(MonitorAgentKey).filter_by(server_id="srv-1").all()
+    assert len(keys) == 1
+    hashes = [MonitorAgentKey.hash_key(r.json()["apiKey"]) for r in answers]
+    assert hashes.count(keys[0].hashed_key) == 1

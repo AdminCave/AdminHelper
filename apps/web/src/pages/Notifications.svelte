@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDateTime } from '$lib/utils/datetime';
   import { showToast, showError } from '$lib/stores/notifications';
   import * as notifyApi from '$lib/api/notify';
@@ -292,7 +293,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.notify.title')}</div>
+      <PageTitle key="page.notify.title" />
       <div class="page-subtitle">{$t('page.notify.subtitle')}</div>
     </div>
   </div>

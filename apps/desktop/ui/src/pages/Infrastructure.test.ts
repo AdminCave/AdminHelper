@@ -42,6 +42,7 @@ vi.mock('../components/infra/tabs/ProvisioningTab.svelte', () => ({
 
 import { setLanguage } from '$lib/i18n';
 import {
+  loadServers,
   serverEditor,
   closeServerEditor,
   setInfraSearch,
@@ -152,5 +153,33 @@ describe('Infrastructure', () => {
     await fireEvent.click(edit);
     expect(get(serverEditor).open).toBe(true);
     expect(get(serverEditor).target?.id).toBe('s1');
+  });
+});
+
+describe('Infrastructure load states (R-2060)', () => {
+  it('shows the loading hint, not "no servers", while the first list is on its way', async () => {
+    h.list.mockResolvedValueOnce([]);
+    await loadServers();
+    let answer: (v: unknown[]) => void = () => {};
+    h.list.mockReturnValueOnce(new Promise<unknown[]>((r) => (answer = r)));
+    render(Infrastructure);
+    await waitFor(() => expect(screen.getByText('Lade…')).toBeTruthy());
+    expect(screen.queryByText('Keine Server')).toBeNull();
+    answer(servers);
+    await waitFor(() => expect(names()).toHaveLength(2));
+  });
+
+  it('names a failed load and loads again on retry', async () => {
+    h.list.mockResolvedValueOnce([]);
+    await loadServers();
+    h.list.mockRejectedValueOnce(new Error('hub down'));
+    render(Infrastructure);
+    await waitFor(() =>
+      expect(screen.getByText('Server konnten nicht geladen werden: hub down')).toBeTruthy(),
+    );
+    expect(screen.queryByText('Keine Server')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+    await waitFor(() => expect(names()).toHaveLength(2));
+    expect(screen.queryByText('Server konnten nicht geladen werden: hub down')).toBeNull();
   });
 });

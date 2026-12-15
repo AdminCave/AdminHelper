@@ -30,6 +30,7 @@ vi.mock('$lib/stores/session', async () => {
     hydrate: vi.fn(),
     ready: writable(true),
     needsLogin: writable(true),
+    loadError: writable(null),
     login: h.login,
     setAllowSelfSignedCerts: vi.fn(async () => {}),
     settings: writable({

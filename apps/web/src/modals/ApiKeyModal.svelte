@@ -52,7 +52,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<Modal {open} title={$t('modal.apikey.titleNew')} width="420px" {onClose}>
+<Modal
+  {open}
+  title={$t('modal.apikey.titleNew')}
+  width="420px"
+  {onClose}
+  guarded={name.trim() !== ''}
+>
   <form class="form" onsubmit={onSubmit} id="apikey-form">
     <FormField label={$t('label.name')} id="akName" required>
       <Input required placeholder="Client-Sync" bind:value={name} />

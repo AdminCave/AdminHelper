@@ -28,7 +28,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="sm-section" data-scope="device">
   <div class="sm-section-title">{$t('settings.section.language')}</div>
   <label class="field">
-    <select bind:value={language}>
+    <select aria-label={$t('settings.section.language')} bind:value={language}>
       <option value="de">Deutsch</option>
       <option value="en">English</option>
     </select>

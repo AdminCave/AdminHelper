@@ -15,6 +15,7 @@ import type {
   Server,
 } from '$lib/api/types';
 import { tNow, currentLocale } from '$lib/i18n';
+import { parseServerTime } from '$lib/utils/timestamp';
 
 export const STATUS_PRIORITY: Record<MonStatus, number> = {
   critical: 4,
@@ -143,7 +144,7 @@ export function formatCheckTime(isoStr: string | null | undefined): string {
   if (!isoStr) return '-';
   // Monitoring values are UTC; services before R-0202 send them without a zone,
   // which new Date() would read as local time.
-  const d = new Date(isoStr.endsWith('Z') ? isoStr : `${isoStr}Z`);
+  const d = parseServerTime(isoStr);
   if (Number.isNaN(d.getTime())) return '-';
   return d.toLocaleString(currentLocale(), {
     day: '2-digit',
@@ -180,6 +181,19 @@ export function checkTypeUnit(checkType: MonitorCheckType | string): string {
   if (['agent_resources', 'zfs_health'].includes(checkType)) return '%';
   if (['service_process', 'proxmox_backup', 'docker_health'].includes(checkType)) return '';
   if (checkType === 'agent_ping') return 's';
+  return '';
+}
+
+/**
+ * Unit of one returned series, read from its metric name (R-2079): one check can return series
+ * of different units (a resources check carries percentages and temperatures), so the check type
+ * cannot name it. A name without a known unit gets none rather than a guess.
+ */
+export function metricUnit(name: string): string {
+  if (/_(percent|pct)(_|$)|_capacity_/.test(name)) return '%';
+  if (/_temp(_|$)/.test(name)) return '°C';
+  if (/_ms(_value)?$/.test(name)) return 'ms';
+  if (/_seconds(_value)?$/.test(name)) return 's';
   return '';
 }
 

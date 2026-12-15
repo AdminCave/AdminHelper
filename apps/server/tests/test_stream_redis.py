@@ -14,6 +14,7 @@ import os
 import pytest
 
 from app.modules.notifications import stream_hub
+from tests.waiting import WAIT
 
 # The default is the PR CI's service container (ci.yml); the integration layer
 # points it at the compose stack's Redis (scripts/tests/stack_pytest.sh).
@@ -44,7 +45,7 @@ def test_redis_fanout_roundtrip(monkeypatch):
         q = stream_hub.register(42)
         try:
             stream_hub.publish([42], 7)  # sync, as called from ingest_event
-            payload = await asyncio.wait_for(q.get(), timeout=3)
+            payload = await asyncio.wait_for(q.get(), timeout=WAIT)
         finally:
             stream_hub.unregister(42, q)
             await stream_hub.stop()
@@ -64,7 +65,7 @@ def test_redis_fanout_only_to_targeted_user(monkeypatch):
         other = stream_hub.register(2)
         try:
             stream_hub.publish([1], 5)
-            await asyncio.wait_for(target.get(), timeout=3)
+            await asyncio.wait_for(target.get(), timeout=WAIT)
             # The non-targeted user's queue must stay empty.
             return other.empty()
         finally:

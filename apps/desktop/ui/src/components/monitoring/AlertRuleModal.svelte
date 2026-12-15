@@ -16,7 +16,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { saveAlert, deleteAlert } from '$lib/stores/monitoring';
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
+  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
+  import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
@@ -36,6 +38,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let emailRecipients = $state('');
   let saving = $state(false);
 
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (): string =>
+    JSON.stringify([
+      name,
+      channel,
+      matchSeverity,
+      matchServerId,
+      cooldown,
+      webhookUrl,
+      emailRecipients,
+    ]);
+
   let isNew = $derived(editing === null);
 
   $effect(() => {
@@ -48,6 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const cfg = editing?.channelConfig ?? {};
     webhookUrl = cfg.url ?? '';
     emailRecipients = Array.isArray(cfg.recipients) ? cfg.recipients.join(', ') : '';
+    pristine = untrack(snapshot);
   });
 
   function buildChannelConfig(): AlertChannelConfig {
@@ -109,6 +126,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   title={isNew ? $t('monitoring.alertEdit.new') : name || $t('monitoring.alertEdit.edit')}
   width="600px"
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
     <label class="field span2">

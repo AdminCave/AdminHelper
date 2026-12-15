@@ -17,6 +17,16 @@ import type {
 } from '$lib/api/types';
 import { currentLocale, type TranslateFn } from '$lib/i18n';
 
+// GET /objects answers at most 1000 per page; ten pages bound the load of one server.
+export const OBJECT_PAGE = 1000;
+export const OBJECT_PAGES_MAX = 10;
+
+/** True when a read of objects ran into the page cap: the list may be missing objects. A server
+ *  with exactly the cap counts as capped too; the read cannot tell the two apart. */
+export function objectsCapped(objects: readonly unknown[]): boolean {
+  return objects.length >= OBJECT_PAGE * OBJECT_PAGES_MAX;
+}
+
 export type ObjectOrder = 'state' | 'name';
 
 /** Worst first (app.objects.SEVERITY). */

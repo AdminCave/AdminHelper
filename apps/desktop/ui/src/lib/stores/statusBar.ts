@@ -12,7 +12,8 @@
 // again.
 
 import { derived, get, writable } from 'svelte/store';
-import { withoutErrorCodes } from '$lib/utils/errors';
+import { errMsg, withoutErrorCodes } from '$lib/utils/errors';
+import { tNow } from '$lib/i18n';
 
 export type ToastTone = 'neutral' | 'info' | 'warning' | 'danger';
 
@@ -121,4 +122,26 @@ export function clearStatus(): void {
   for (const id of [...timers.keys()]) cancelTimer(id);
   _toasts.set([]);
   _overflow.set(0);
+}
+
+/**
+ * Reports what nothing else caught, an error or a rejected promise, in the status bar instead of
+ * the console only (R-2064). Returns the uninstall.
+ */
+export function installErrorReporting(target: Window): () => void {
+  const onError = (e: ErrorEvent) => {
+    // Without an error object it is no exception: WebKit sends the ResizeObserver loop notice so.
+    if (e.error == null) return;
+    reportError(tNow('app.error.uncaught', { message: errMsg(e.error) }));
+  };
+  const onRejection = (e: Event) => {
+    const reason = (e as PromiseRejectionEvent).reason;
+    reportError(tNow('app.error.uncaught', { message: errMsg(reason) }));
+  };
+  target.addEventListener('error', onError);
+  target.addEventListener('unhandledrejection', onRejection);
+  return () => {
+    target.removeEventListener('error', onError);
+    target.removeEventListener('unhandledrejection', onRejection);
+  };
 }

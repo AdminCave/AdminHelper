@@ -30,6 +30,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
 import ah_common.ssrf as ssrf_mod
 from ah_common.ssrf import Target, UrlVerdict, check_target, pinned_client
+from tests.waiting import WAIT
 
 # Public on purpose: the guard really checks these, and RFC 5737 / 2001:db8:: count
 # as private to it (ipaddress: is_private).
@@ -236,7 +237,7 @@ def test_the_connection_goes_to_the_checked_address(monkeypatch, address):
     url = "http://pinned.example:8080/x"
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert connections == [(address, 8080)]
 
@@ -247,7 +248,7 @@ def test_every_checked_address_is_tried_before_giving_up(monkeypatch):
     url = "http://pinned.example:8080/x"
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert connections == [(_V4, 8080), (_V6, 8080)]
 
@@ -261,7 +262,7 @@ def test_a_refused_first_address_falls_through_to_the_second(monkeypatch, http_s
     target = Target(UrlVerdict.ALLOWED, "pinned.test", (_V4, "127.0.0.1"))
 
     with pinned_client(url, target) as client:
-        resp = client.get(url, timeout=5)
+        resp = client.get(url, timeout=WAIT)
 
     assert resp.status_code == 200
     assert connections == [(_V4, port), ("127.0.0.1", port)]
@@ -300,7 +301,7 @@ def test_an_error_after_connecting_does_not_try_the_next_address(monkeypatch, er
     target = Target(UrlVerdict.ALLOWED, "pinned.example", (_V4, _V4_B))
 
     with pinned_client(url, target) as client, pytest.raises(error):
-        client.post(url, json={"a": 1}, timeout=5)
+        client.post(url, json={"a": 1}, timeout=WAIT)
 
     assert [r.url.host for r in seen] == [_V4]
 
@@ -344,7 +345,7 @@ def test_an_ipv6_address_goes_into_the_url_in_brackets(monkeypatch):
     url = "http://pinned.example:8080/x"
 
     with pinned_client(url, check_target(url)) as client:
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     (sent,) = seen
     assert str(sent.url) == f"http://[{_V6}]:8080/x"
@@ -359,7 +360,7 @@ def test_an_upper_case_ipv6_literal_is_the_checked_host(monkeypatch):
     url = "http://[2606:2800:0220:0001:0248:1893:25C8:1946]:8080/x"
 
     with pinned_client(url, check_target(url)) as client:
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     (sent,) = seen
     assert sent.url.host == _V6
@@ -373,7 +374,7 @@ def test_a_request_for_another_host_is_refused_without_connecting(monkeypatch, o
     url = "http://pinned.example/x"
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(other, timeout=5)
+        client.get(other, timeout=WAIT)
 
     assert connections == []
 
@@ -440,7 +441,7 @@ def test_a_proxy_for_the_scheme_keeps_the_proxy_path(monkeypatch, env, url, via_
     connections = _connections(monkeypatch)
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     port = 443 if url.startswith("https") else 80
     assert connections == ([("192.0.2.10", 3128)] if via_proxy else [(_V4, port)])
@@ -453,7 +454,7 @@ def test_with_a_proxy_the_request_leaves_with_the_hostname(monkeypatch):
     url = "https://pinned.example/x"
 
     with pinned_client(url, check_target(url)) as client:
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     (sent,) = seen
     assert sent.url == httpx.URL(url)
@@ -490,7 +491,7 @@ def test_the_proxy_transport_gets_the_callers_verify(monkeypatch, verify):
     url = "https://pinned.example/x"
 
     with pinned_client(url, check_target(url), verify=verify) as client:
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     ((proxy_transport, proxy_args),) = [(t, a) for t, a in built if a["proxy"] is not None]
     ((_, inner_args),) = [(t, a) for t, a in built if a["proxy"] is None]
@@ -536,7 +537,7 @@ def test_a_target_under_no_proxy_connects_to_the_checked_address(monkeypatch, en
     connections = _connections(monkeypatch)
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert connections == [(_V4, _port(url))]
 
@@ -557,7 +558,7 @@ def test_a_target_no_proxy_does_not_cover_keeps_the_proxy(monkeypatch, no_proxy)
     url = "http://pinned.example/x"
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert connections == [_PROXY_CONNECTION]
 
@@ -565,7 +566,7 @@ def test_a_target_no_proxy_does_not_cover_keeps_the_proxy(monkeypatch, no_proxy)
 def _connected(client: httpx.Client, url: str, connections: list[tuple]) -> list[tuple]:
     connections.clear()
     with client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
     return list(connections)
 
 
@@ -630,7 +631,7 @@ def test_under_no_proxy_the_request_leaves_through_the_pin(monkeypatch):
     url = "https://pinned.example/x"
 
     with pinned_client(url, check_target(url)) as client:
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     (sent,) = seen
     assert sent.url.host == _V4
@@ -654,7 +655,7 @@ def test_without_a_proxy_for_the_scheme_the_environment_cannot_fail_the_client(m
     url = "http://pinned.example/x"
 
     with pinned_client(url, check_target(url)) as client, pytest.raises(httpx.ConnectError):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert connections == [(_V4, 80)]
 
@@ -685,7 +686,7 @@ def _serve(server: http.server.HTTPServer):
 def _stop(server: http.server.HTTPServer, thread: threading.Thread) -> None:
     server.shutdown()
     server.server_close()
-    thread.join(5)
+    thread.join(WAIT)
 
 
 @pytest.fixture
@@ -803,7 +804,7 @@ def test_a_real_tls_handshake_checks_the_hostname_at_the_pinned_address(tls_serv
     target = Target(UrlVerdict.ALLOWED, "pinned.test", ("127.0.0.1",))
 
     with pinned_client(url, target, verify=client_ctx) as client:
-        resp = client.get(url, timeout=5)
+        resp = client.get(url, timeout=WAIT)
 
     assert resp.status_code == 200
     assert resp.text == "ok"
@@ -824,6 +825,6 @@ def test_a_certificate_for_another_name_fails_the_handshake(tls_server):
         pinned_client(url, target, verify=client_ctx) as client,
         pytest.raises(httpx.ConnectError, match="Hostname mismatch"),
     ):
-        client.get(url, timeout=5)
+        client.get(url, timeout=WAIT)
 
     assert server.hosts == []

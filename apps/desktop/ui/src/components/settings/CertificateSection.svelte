@@ -128,14 +128,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-radius: var(--radius-sm);
     color: var(--text);
     padding: var(--sp-2) var(--sp-3);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-family: inherit;
   }
   .sm-browser-cert-row input:focus {
     outline: 1px solid var(--accent);
   }
   .sm-browser-cert-msg {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--accent);
     word-break: break-all;
   }

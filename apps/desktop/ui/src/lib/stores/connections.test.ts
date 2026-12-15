@@ -39,7 +39,9 @@ import {
   connections,
   saveAll,
   upsert,
+  upsertMany,
   remove,
+  removeMany,
   patchInMemory,
   clearInMemory,
   kindCounts,
@@ -104,6 +106,32 @@ describe('connections store', () => {
       const items = get(connections);
       expect(items.map((c) => c.id)).toEqual(['a', 'b']);
       expect(items[0].name).toBe('Alpha renamed');
+    });
+  });
+
+  describe('upsertMany / removeMany', () => {
+    it('replaces known ids in place, appends new ones and saves once', async () => {
+      await seed([conn({ id: 'a', name: 'A' }), conn({ id: 'b', name: 'B' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await upsertMany([conn({ id: 'b', name: 'B2' }), conn({ id: 'n', name: 'N' })]);
+      expect(get(connections).map((c) => `${c.id}:${c.name}`)).toEqual(['a:A', 'b:B2', 'n:N']);
+      expect(bridge.saveConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops all given ids with one save and ignores unknown ones', async () => {
+      await seed([conn({ id: 'a' }), conn({ id: 'b' }), conn({ id: 'c' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await removeMany(['a', 'c', 'zzz']);
+      expect(get(connections).map((c) => c.id)).toEqual(['b']);
+      expect(bridge.saveConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing for an empty list', async () => {
+      await seed([conn({ id: 'a' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await upsertMany([]);
+      await removeMany([]);
+      expect(bridge.saveConnections).not.toHaveBeenCalled();
     });
   });
 
@@ -243,6 +271,16 @@ describe('sync-mode edits are volatile (4.40)', () => {
     expect(get(connections).find((c) => c.id === 'a')).toBeUndefined();
     expect(bridge.saveConnections).not.toHaveBeenCalled();
     expect(h.showStatus).toHaveBeenCalledWith('status.syncEditVolatile');
+  });
+
+  it('upsertMany and removeMany stay in-memory too, with one notice each', async () => {
+    await upsertMany([conn({ id: 'a', name: 'edited' }), conn({ id: 'n', name: 'new' })]);
+    expect(get(connections).map((c) => `${c.id}:${c.name}`)).toEqual(['a:edited', 'n:new']);
+    expect(h.showStatus).toHaveBeenCalledTimes(1);
+    await removeMany(['a', 'n']);
+    expect(get(connections)).toEqual([]);
+    expect(h.showStatus).toHaveBeenCalledTimes(2);
+    expect(bridge.saveConnections).not.toHaveBeenCalled();
   });
 });
 

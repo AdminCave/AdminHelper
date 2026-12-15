@@ -9,6 +9,7 @@ an Odoo before 15 (404) too; the database container of the project, units under 
 and other images are not taken."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,10 @@ from app.catalog.loader import load_catalog
 from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
+
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["odoo"]
@@ -26,19 +31,6 @@ IMAGE = "odoo:18.0"
 UNIT = "odoo.service"
 # 8069 published, the other two only exposed (EXPOSE 8069 8071 8072).
 PORTS = ((8069, 8069), (8071, None), (8072, None))
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):
@@ -56,10 +48,6 @@ def _container(name, image=IMAGE, project="", service="", ports=PORTS):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 # Odoo with its database in one compose project.
 COMPOSE = [
     _container("erp-odoo-1", project="erp", service="odoo"),
@@ -71,13 +59,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "odoo"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

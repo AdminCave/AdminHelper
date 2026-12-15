@@ -71,7 +71,7 @@ describe('ServerConnectionModal create flow', () => {
 
     const [name, host, username, keyPath] = textInputs(container);
     await fireEvent.input(name, { target: { value: 'db' } });
-    await fireEvent.input(host, { target: { value: '10.0.0.5' } });
+    await fireEvent.input(host, { target: { value: '192.0.2.5' } });
     await fireEvent.input(numberInputs(container)[0], { target: { value: '22' } });
     await fireEvent.input(username, { target: { value: 'root' } });
     await fireEvent.input(keyPath, { target: { value: '/home/me/.ssh/id_ed25519' } });
@@ -83,7 +83,7 @@ describe('ServerConnectionModal create flow', () => {
       name: 'db',
       label: 'db',
       kind: 'ssh',
-      host: '10.0.0.5',
+      host: '192.0.2.5',
       port: 22,
       username: 'root',
       domain: null,
@@ -138,6 +138,40 @@ describe('ServerConnectionModal create flow', () => {
 
     expect(reportError).toHaveBeenCalledTimes(1);
     expect(connectionsApi.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('ServerConnectionModal port range (R-2207)', () => {
+  it.each(['0', '65536', '1.5', '-1'])(
+    'shows an error at the field and sends nothing for the port %s',
+    async (port) => {
+      const { container } = openModal();
+      await tick();
+
+      await fireEvent.input(textInputs(container)[0], { target: { value: 'db' } });
+      await fireEvent.input(numberInputs(container)[0], { target: { value: port } });
+      await tick();
+      const input = numberInputs(container)[0];
+      expect(input.getAttribute('aria-invalid')).toBe('true');
+      expect(container.textContent).toContain('Port muss zwischen 1 und 65535 liegen');
+
+      await fireEvent.click(saveBtn(container));
+      await tick();
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(connectionsApi.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts the bounds 1 and 65535', async () => {
+    const { container } = openModal();
+    await tick();
+
+    await fireEvent.input(numberInputs(container)[0], { target: { value: '65535' } });
+    await tick();
+    expect(numberInputs(container)[0].getAttribute('aria-invalid')).toBeNull();
+    await fireEvent.input(numberInputs(container)[0], { target: { value: '1' } });
+    await tick();
+    expect(numberInputs(container)[0].getAttribute('aria-invalid')).toBeNull();
   });
 });
 

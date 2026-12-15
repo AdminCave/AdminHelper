@@ -395,7 +395,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base &lt;sha&gt;] [--no-secon
           (Exit&nbsp;74), Staging genau der <code>Dateien:</code>, eine gel&ouml;schte Testdatei nur mit committeter
           <code>Test-L&ouml;schung:</code>-Zeile (Exit&nbsp;3), <code>sec</code> (Exit&nbsp;4), die <code>Verify:</code>-Zeile
           mit <code>--strict</code> (rot Exit&nbsp;3, nicht lauff&auml;hig 74), das Urteil des Reviewers (vorhanden,
-          j&uuml;nger als jede gestagte Datei, <code>approve</code>; entf&auml;llt bei <code>Review: am Ende</code>),
+          j&uuml;nger als jede gestagte Datei, <code>approve</code>, sein Feld <code>tree</code> gleich dem Baum, den
+          <code>review-snap.sh</code> &uuml;ber die gestagten Dateien ohne das Ledger zieht; entf&auml;llt bei
+          <code>Review: am Ende</code>),
           Index unver&auml;ndert, Haken mit der Summary-Zeile, Commit. Einen Commit, der eine
           <code>Test-L&ouml;schung:</code>-Zeile &auml;ndert, nimmt es zur&uuml;ck (Exit&nbsp;4). Einzelheiten stehen in
           <code>DEVELOPMENT.md</code>, Abschnitt &bdquo;Task schliessen&ldquo;.</p>

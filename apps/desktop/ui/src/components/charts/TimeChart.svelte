@@ -114,15 +114,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function linePath(data: (number | null)[], neg = false): string {
     let d = '';
     let pen = false;
+    let run = 0;
+    // A lone point between gaps is a bare "M": it draws nothing. The round linecap turns this
+    // zero-length stroke into a dot.
+    const lift = () => {
+      if (pen && run === 1) d += 'h0.01';
+      pen = false;
+      run = 0;
+    };
     for (let i = Math.max(0, Math.floor(z0)); i <= Math.min(n - 1, Math.ceil(z1)); i += 1) {
       const v = data[i];
       if (v == null) {
-        pen = false;
+        lift();
         continue;
       }
       d += `${pen ? 'L' : 'M'}${x(i).toFixed(1)} ${y(neg ? -v : v).toFixed(1)}`;
       pen = true;
+      run += 1;
     }
+    lift();
     return d;
   }
 

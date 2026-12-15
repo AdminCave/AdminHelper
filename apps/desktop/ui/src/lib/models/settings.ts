@@ -6,6 +6,7 @@
 
 import type { RdpClient, Settings, SshConsole, TerminalPrefs } from '$lib/bridge/types';
 import { systemLanguage, tNow } from '$lib/i18n';
+import { isValidInterval } from './portInterval';
 
 export const RDP_WINDOW_MODES = ['fit', 'fullscreen', 'multimon', 'custom'] as const;
 export const RDP_PERFORMANCE_PROFILES = ['auto', 'lan', 'broadband', 'low'] as const;
@@ -101,7 +102,7 @@ export function validateSettings(next: Settings): SettingsValidation {
  * save Rust refused (a device identity, but no URL), does not block a save of the language.
  */
 export function validateWindowSettings(next: Settings): SettingsValidation {
-  if (next.mode === 'sync' && !Number.isFinite(Number(next.intervalMinutes))) {
+  if (next.mode === 'sync' && !isValidInterval(Number(next.intervalMinutes))) {
     return { ok: false, error: tNow('validation.interval.invalid') };
   }
   if (next.rdpWindowMode === 'custom') {

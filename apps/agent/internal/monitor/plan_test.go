@@ -829,3 +829,34 @@ func TestPushRunsTheDiscoveryThePlanAsksForOnce(t *testing.T) {
 		t.Error("the second report carries a discovery block, want none")
 	}
 }
+
+func TestLoadPlanRunsNoProbeFromASavedPlanPastAWeek(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".plan.json")
+	if err := os.WriteFile(path, []byte(planOneProbe), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	if err := os.Chtimes(path, saved, saved); err != nil {
+		t.Fatal(err)
+	}
+	old := planNow
+	t.Cleanup(func() { planNow = old })
+	cases := []struct {
+		name   string
+		age    time.Duration
+		probes int
+	}{
+		{"six days", 6 * 24 * time.Hour, 1},
+		{"just within a week", maxSavedPlanAge, 1},
+		{"eight days", 8 * 24 * time.Hour, 0},
+		{"a day ahead of the clock", -24 * time.Hour, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			planNow = func() time.Time { return saved.Add(c.age) }
+			if plan := loadPlan(path); len(plan.Probes) != c.probes {
+				t.Errorf("a plan saved %s ago gave %d probes, want %d", c.age, len(plan.Probes), c.probes)
+			}
+		})
+	}
+}

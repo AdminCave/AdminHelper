@@ -370,18 +370,36 @@ def test_the_mail_sensors_talk_to_the_rule_s_addresses_on_their_port(
 ):
     calls = []
 
-    def probe(host, addresses, port):
-        calls.append((host, addresses, port))
+    def probe(host, addresses, port, *, check_id, interval_s):
+        calls.append((host, addresses, port, check_id, interval_s))
         return SensorResult("ok", "SMTP port 25: certificate valid until …", True, {}, {})
 
     monkeypatch.setattr(central.mail, "probe", probe)
 
-    status, message, metrics = _run(config)
+    status, message, metrics = CentralChecker().run_with_context(
+        config, CheckContext(check_id="chk-mail", interval_s=3600.0)
+    )
 
     assert (status, message) == ("ok", "SMTP port 25: certificate valid until …")
-    assert calls == [(HOST, ADDRESSES, port)]
+    # The spacing queue holds the check's place by its id (R-1959).
+    assert calls == [(HOST, ADDRESSES, port, "chk-mail", 3600.0)]
     assert metrics["_details"]["port"] == port
     assert world["probe"].calls == []
+
+
+def test_a_stored_queue_key_cannot_take_another_check_s_place(world, monkeypatch):
+    seen = []
+
+    def probe(host, addresses, port, *, check_id, interval_s):
+        seen.append((check_id, interval_s))
+        return SensorResult("ok", "SMTP port 25: certificate valid", True, {}, {})
+
+    monkeypatch.setattr(central.mail, "probe", probe)
+    config = {"sensor": "smtp", "host": HOST, "params": {central.MAIL_QUEUE: ["other", 1.0]}}
+
+    CentralChecker().run_with_context(config, CheckContext(check_id="own", interval_s=900.0))
+
+    assert seen == [("own", 900.0)]
 
 
 def test_params_that_are_no_mapping_reach_the_sensor_empty(world):

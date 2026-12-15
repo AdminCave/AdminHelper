@@ -386,6 +386,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </Callout>
     </div>
   {/if}
+  {#if st.truncated}
+    <Callout tone="warning">{$t('monitoring.objects.truncated')}</Callout>
+  {/if}
   {#if !st.loaded}
     <div class="loading" aria-busy="true">
       <span class="sr-only">{$t('monitoring.objects.loading')}</span>

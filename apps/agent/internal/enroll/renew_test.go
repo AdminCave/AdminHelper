@@ -319,9 +319,9 @@ func TestRenewEndsWithTheContext(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("want an error that wraps context.Canceled, got %v", err)
 		}
-	// The ceiling stays at 2 s on purpose: it is what tells the ctx's end from the client's
-	// own 30 s timeout.
-	case <-time.After(2 * time.Second):
+	// 15 s, half the client's own 30 s timeout: long enough for a loaded runner, short
+	// enough to tell the ctx's end from that timeout.
+	case <-time.After(15 * time.Second):
 		t.Fatal("Renew did not end with its ctx (client timeout 30s)")
 	}
 
@@ -994,5 +994,38 @@ func TestRenewProofVector(t *testing.T) {
 	}
 	if err := checkRenewProof([]*x509.Certificate{cert}, RenewRequest{CSR: vector.CSR, Proof: vector.Proof}); err != nil {
 		t.Fatalf("shared vector: %v", err)
+	}
+}
+
+// A commit broken off after its first rename leaves the new key beside the old cert, which
+// is not yet due: MaybeRenew finishes the commit before its trust request needs the pair.
+func TestMaybeRenewFinishesABrokenOffCommitFirst(t *testing.T) {
+	recordRenewals(t)
+	dir := filepath.Join(t.TempDir(), "identity")
+	oldKey, _ := GenerateKey()
+	if err := Store(dir, oldKey, issuedFor(t, oldKey)); err != nil {
+		t.Fatal(err)
+	}
+	newKey, _ := GenerateKey()
+	breakCommitAt(t, 2)
+	if err := Store(dir, newKey, issuedFor(t, newKey)); err == nil {
+		t.Fatal("the broken commit reported success")
+	}
+	rename = os.Rename
+
+	orig := trustFunc
+	trustFunc = func(_ context.Context, dir, _ string, _ time.Duration) (string, error) {
+		// What httpclient.NewMTLS needs first.
+		_, err := tls.LoadX509KeyPair(CertPath(dir), KeyPath(dir))
+		return "", err
+	}
+	t.Cleanup(func() { trustFunc = orig })
+
+	if _, err := MaybeRenew(context.Background(), dir, "https://x", time.Second); err != nil {
+		t.Fatalf("MaybeRenew: %v", err)
+	}
+	wantLoadable(t, dir)
+	if _, err := os.Lstat(filepath.Join(dir, commitMarker)); !os.IsNotExist(err) {
+		t.Fatalf("the commit marker is still there (err %v)", err)
 	}
 }

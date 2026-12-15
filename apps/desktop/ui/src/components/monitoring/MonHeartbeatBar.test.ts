@@ -10,6 +10,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { fromStore, writable } from 'svelte/store';
 
 const mocks = vi.hoisted(() => ({
   fetchMetrics: vi.fn(),
@@ -50,9 +51,9 @@ class DeferredIO {
   observe = (el: Element) => {
     this.el = el;
   };
-  reveal = () =>
+  reveal = (isIntersecting = true) =>
     this.cb(
-      [{ isIntersecting: true, target: this.el } as IntersectionObserverEntry],
+      [{ isIntersecting, target: this.el } as IntersectionObserverEntry],
       this as unknown as IntersectionObserver,
     );
   disconnect = () => {};
@@ -141,5 +142,116 @@ describe('MonHeartbeatBar (T22)', () => {
         WAIT,
       );
     });
+  });
+});
+
+// R-1977: the bar of a page that polls every 30 s keeps its timeline and loads again only for
+// another check or once its 15-min grid moved on; a late answer for the check before is dropped.
+// The samples cover the 24h window up to now, so the bar shows no gap before or after them.
+function history(values: string[]) {
+  const step = 86400 / values.length;
+  const from = Date.now() / 1000 - 86400;
+  return {
+    statusHistory: [
+      {
+        metric: { __name__: 'monitor_check_status_value' },
+        values: values.map((v, i) => [from + i * step, v]),
+      },
+    ],
+  };
+}
+const segs = (c: HTMLElement) => c.querySelectorAll('.mon-timeline-seg').length;
+
+function renderPolled(checkId: string) {
+  const page = writable({ checkId, poll: 0 });
+  const current = fromStore(page);
+  const view = render(MonHeartbeatBar, {
+    props: {
+      get checkId() {
+        return current.current.checkId;
+      },
+    },
+  });
+  return { page, ...view };
+}
+
+describe('MonHeartbeatBar on a polling page (R-1977)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('a poll with the same check neither refetches nor empties the bar', async () => {
+    mocks.fetchMetrics.mockResolvedValue(history(['0', '2', '0']));
+    const { page, container } = renderPolled('hb-p');
+    await waitFor(() => expect(segs(container)).toBeGreaterThanOrEqual(3), WAIT);
+    page.set({ checkId: 'hb-p', poll: 1 });
+    await tick();
+    await tick();
+    expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
+    expect(segs(container)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('drops a late answer for the check before', async () => {
+    let answerOld: (v: unknown) => void = () => {};
+    mocks.fetchMetrics
+      .mockImplementationOnce(() => new Promise((r) => (answerOld = r)))
+      .mockResolvedValueOnce(history(['0', '0']));
+    const { page, container } = renderPolled('hb-old');
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1), WAIT);
+    page.set({ checkId: 'hb-new', poll: 1 });
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(2), WAIT);
+    await waitFor(() => expect(segs(container)).toBe(1), WAIT);
+    answerOld(history(['0', '2', '0', '2', '0']));
+    await tick();
+    await tick();
+    expect(segs(container)).toBe(1);
+  });
+
+  it('loads again once its grid moved on and keeps the bar meanwhile', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let answer: (v: unknown) => void = () => {};
+    mocks.fetchMetrics
+      .mockResolvedValueOnce(history(['0', '2', '0']))
+      .mockImplementationOnce(() => new Promise((r) => (answer = r)));
+    const { container } = renderPolled('hb-grid');
+    await waitFor(() => expect(segs(container)).toBeGreaterThanOrEqual(3), WAIT);
+    vi.advanceTimersByTime(15 * 60_000);
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(2), WAIT);
+    expect(segs(container)).toBeGreaterThanOrEqual(3);
+    answer(history(['0', '0']));
+    await waitFor(() => expect(segs(container)).toBe(1), WAIT);
+  });
+  // The grid reload must not get round the paused poll of a hidden window (78d1fe9b6), nor
+  // load bars the user scrolled away from.
+  it('skips the grid reload while the window is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    mocks.fetchMetrics.mockResolvedValue(history(['0', '2', '0']));
+    const { container } = renderPolled('hb-quiet');
+    await waitFor(() => expect(segs(container)).toBeGreaterThanOrEqual(3), WAIT);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    vi.advanceTimersByTime(15 * 60_000);
+    await tick();
+    hidden.mockRestore();
+    expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips the grid reload while the bar is scrolled out of view', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    useIO(DeferredIO);
+    try {
+      mocks.fetchMetrics.mockResolvedValue(history(['0', '2', '0']));
+      const { container } = renderPolled('hb-away');
+      await waitFor(() => expect(deferred.length).toBeGreaterThan(0), WAIT);
+      const io = deferred[deferred.length - 1];
+      io.reveal();
+      await waitFor(() => expect(segs(container)).toBeGreaterThanOrEqual(3), WAIT);
+      io.reveal(false);
+      vi.advanceTimersByTime(15 * 60_000);
+      await tick();
+      expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
+      io.reveal();
+      vi.advanceTimersByTime(15 * 60_000);
+      await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(2), WAIT);
+    } finally {
+      useIO(ImmediateIO);
+    }
   });
 });

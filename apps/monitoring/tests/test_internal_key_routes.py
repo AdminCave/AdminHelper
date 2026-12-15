@@ -4,7 +4,9 @@
 """Every route of the monitoring service but /health and /health/detail answers a request
 without a key with 401 (R-1792). The routers attach require_internal or require_agent per
 route, not per router, so a new route that forgets it would be open to anyone who reaches
-the service; this walks the app's routes, so it covers routes nobody wrote a test for."""
+the service; this walks the app's routes, so it covers routes nobody wrote a test for.
+A valid agent key reaches only the two routes written out in _AGENT: a copied
+Depends(require_agent) on an admin route would open it to every enrolled agent."""
 
 import re
 
@@ -13,9 +15,14 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import sessionmaker
 
+from app.models import MonitorAgentKey
+
 # Reachable without a key on purpose: the liveness probe, and the numbers for the
 # monitoring of AdminHelper itself, which neither the gateway nor the server forwards.
 _OPEN = {("GET", "/health"), ("GET", "/health/detail")}
+# The routes an enrolled agent calls with its own key (require_agent).
+_AGENT = {("GET", "/agent/{server_id}/plan"), ("POST", "/agent/{server_id}/report")}
+_AGENT_KEY = "agent-key-for-the-route-walk"
 
 
 def _api_routes(node, prefix=""):
@@ -47,6 +54,13 @@ def client(db_engine):
     from app.main import app
 
     factory = sessionmaker(bind=db_engine)
+    with factory() as setup:
+        setup.add(
+            MonitorAgentKey(
+                id="k1", server_id="srv-1", hashed_key=MonitorAgentKey.hash_key(_AGENT_KEY)
+            )
+        )
+        setup.commit()
 
     def override_get_db():
         db = factory()
@@ -65,6 +79,7 @@ def test_the_walk_sees_the_routes():
     # A walk that found nothing would pass every route below.
     assert len(routes) > 50
     assert _OPEN <= routes
+    assert _AGENT <= routes
 
 
 @pytest.mark.parametrize("method,path", sorted(set(_routes()) - _OPEN))
@@ -74,6 +89,25 @@ def test_a_request_without_a_key_gets_401(client, method, path):
     response = client.request(method, url, json={})
 
     assert response.status_code == 401, (method, path, response.text[:200])
+
+
+@pytest.mark.parametrize("method,path", sorted(set(_routes()) - _OPEN - _AGENT))
+def test_an_agent_key_gets_401_on_every_route_but_the_agents_own(client, method, path):
+    url = re.sub(r"\{[^}]+\}", "x", path)
+
+    response = client.request(method, url, json={}, headers={"X-API-Key": _AGENT_KEY})
+
+    assert response.status_code == 401, (method, path, response.text[:200])
+
+
+@pytest.mark.parametrize("method,path", sorted(_AGENT))
+def test_an_agent_key_passes_its_own_routes_for_its_server(client, method, path):
+    url = path.replace("{server_id}", "srv-1")
+
+    response = client.request(method, url, json={}, headers={"X-API-Key": _AGENT_KEY})
+
+    # The key is accepted; what the handler makes of the empty body is its own business.
+    assert response.status_code not in (401, 403), (method, path, response.text[:200])
 
 
 def test_the_open_route_answers_without_a_key(client):

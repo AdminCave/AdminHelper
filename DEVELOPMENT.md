@@ -575,11 +575,17 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `*.e2e.*`, `*.live.*`; eine Umbenennung zaehlt als Loeschung): nur mit einer committeten
    `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`).
 5. **`review.sh sec --staged`:** was nie in dieses oeffentliche Repo darf (Exit 4).
-6. **Verify:** die `Verify:`-Zeile der Task, wie sie dasteht (`verify.sh <komp> --strict [-- <args>]`
-   oder `run.sh <layer> --strict --only <komp>`; nennt sie die `Komponente:` der Task nicht, Exit 2),
-   immer mit `--strict`: rot ist Exit 3, nicht lauffaehig Exit 74. Die Summary-Zeile wird die Evidenz.
+6. **Verify:** das erste Kommando der `Verify:`-Zeile (`verify.sh <komp> --strict [-- <args>]` oder
+   `run.sh quick --strict --only <komp>`; eine andere Ebene als `quick` ist Exit 2, eine schwerere
+   gehoert in `Heavy:`; nennt die Zeile die `Komponente:` der Task nicht, Exit 2), immer mit
+   `--strict`: rot ist Exit 3, nicht lauffaehig Exit 74. Was die Zeile darueber hinaus nennt, laeuft
+   nicht und steht als `(not run: …)` in der Ausgabe. Die Summary-Zeile wird die Evidenz:
+   `run.sh[quick] <komp>: N passed, M failed, K skipped, T test-skips (-- <args>)`, die Argumente nur
+   bei einem eingegrenzten Lauf.
 7. **Urteil:** `.ah-out/review/<slug>/<id>.verdict.json` des `reviewer`, juenger als jede gestagte
-   Datei, mit `verdict` = `approve` (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
+   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum, den `review-snap.sh` ueber
+   die gestagten Pfade ohne das Ledger zieht: das Urteil gilt nur fuer den Stand, den der Pruefer
+   gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
 8. **Index unveraendert** seit Schritt 3 (sonst Exit 2).
 9. **Haken:** `ledger.sh mark-done` mit der Summary-Zeile als `Evidenz:`; war es die letzte offene Task,
    geht der Kopf von `aktiv` auf `bereit`.

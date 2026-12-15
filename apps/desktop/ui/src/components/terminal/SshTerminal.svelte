@@ -538,15 +538,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .term-target {
     font-family: var(--font-mono);
-    font-size: 12.5px;
+    font-size: var(--text-xs);
     color: var(--text-strong);
     white-space: nowrap;
+    /* Shrinks and ellipsizes before the header clips the buttons on the right. */
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .term-spacer {
     flex: 1;
   }
   .term-search {
     width: 190px;
+    flex: 0 0 auto;
   }
   .term-sep {
     width: 1px;
@@ -581,7 +586,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
     background: var(--surface);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .term-panel {
@@ -601,7 +606,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-top: 1px solid var(--border);
     background: var(--bg-subtle);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     flex: 0 0 auto;
     overflow: hidden;
@@ -614,7 +619,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     padding: 6px 12px;
     border-top: 1px solid var(--border);
     background: var(--bg-subtle);
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--warning);
     flex: 0 0 auto;
   }

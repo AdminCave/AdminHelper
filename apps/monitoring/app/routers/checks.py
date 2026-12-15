@@ -17,7 +17,7 @@ from typing import Annotated
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, defer
 
 from ah_common.pagination import paginate
 from app.alerter import emit_to_hub, muted_reasons
@@ -106,7 +106,11 @@ def _serialize_with_states(db: Session, checks: list[MonitorCheck]) -> list[dict
     states = (
         {
             s.check_id: s
-            for s in db.query(MonitorState).filter(MonitorState.check_id.in_(check_ids)).all()
+            # object_values holds every object of a check and no listing shows it (R-1956).
+            for s in db.query(MonitorState)
+            .options(defer(MonitorState.object_values))
+            .filter(MonitorState.check_id.in_(check_ids))
+            .all()
         }
         if check_ids
         else {}
@@ -589,7 +593,7 @@ def update_check(
                     f"change them with PUT /checks/{check_id}/rules",
                 )
 
-    old_config, old_server = check.config, check.server_id
+    old_config, old_server, old_fails = check.config, check.server_id, check.consecutive_fails
     for field in [
         "server_id",
         "name",
@@ -622,7 +626,11 @@ def update_check(
         check,
         {f: config if f == "config" else getattr(data, f) for f in sent - {"enabled"}},
     )
-    mark_module_overrides(check, old_config=old_config if "config" in sent else None)
+    mark_module_overrides(
+        check,
+        old_config=old_config if "config" in sent else None,
+        old_fails=old_fails if "consecutive_fails" in sent else None,
+    )
     clear = None
     # An explicit null leaves the switch as it is, like a key left out.
     if "enabled" in sent and data.enabled is not None and data.enabled != check_runs(db, check):
@@ -767,7 +775,8 @@ def toggle_check(
     actor: Actor = Depends(request_actor),
 ):
     """Enables/disables a check."""
-    check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
+    # Locked: a parallel toggle waits and then sees this one's skip (R-2137).
+    check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).with_for_update().first()
     if not check:
         raise HTTPException(404, "Check not found")
 
@@ -933,15 +942,20 @@ def get_all_status(
     response_model_exclude_unset=True,
     dependencies=[Depends(require_internal)],
 )
-def get_server_status(server_id: str, db: Session = Depends(get_db)):
+def get_server_status(
+    server_id: str,
+    response: Response,
+    limit: int | None = Query(None, ge=1, le=1000),
+    offset: Annotated[Offset, Query()] = 0,
+    db: Session = Depends(get_db),
+):
     """Returns check states for a specific server."""
-    checks = (
+    query = (
         db.query(MonitorCheck)
         .filter(MonitorCheck.server_id == server_id)
-        .order_by(MonitorCheck.name)
-        .all()
+        .order_by(MonitorCheck.name, MonitorCheck.id)
     )
-    return _serialize_status(db, checks)
+    return _serialize_status(db, paginate(query, response, limit, offset).all())
 
 
 def _known_server(db: Session, server_id: str) -> bool:

@@ -218,7 +218,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .notif-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 900;
+    z-index: var(--z-notifications);
     border: none;
     background: transparent;
     cursor: default;
@@ -227,7 +227,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     position: absolute;
     top: calc(100% + 6px);
     right: 0;
-    z-index: 901;
+    z-index: calc(var(--z-notifications) + 1);
     width: 380px;
     max-height: 70vh;
     display: flex;

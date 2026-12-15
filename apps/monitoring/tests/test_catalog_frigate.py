@@ -16,6 +16,8 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["frigate"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -23,19 +25,6 @@ T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "ghcr.io/blakeblackshear/frigate:0.17.2"
 RECORDINGS = "data.service.storage./media/frigate/recordings.free"
-
-
-def _block(containers=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": [],
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service=""):

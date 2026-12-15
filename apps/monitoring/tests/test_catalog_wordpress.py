@@ -11,6 +11,7 @@ check but the version and the cron, a second container of the image leaves the p
 unbound, a WordPress on the host and other images are not taken; no check asks wp-cron.php."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -19,25 +20,16 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["wordpress"]
 CHECKS = {c.key: c for c in MODULE.checks}
 T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "wordpress:6.8.3-php8.3-apache"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=((80, 8080),)):
@@ -55,10 +47,6 @@ def _container(name, image=IMAGE, project="", service="", ports=((80, 8080),)):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 # WordPress with its database in one compose project.
 COMPOSE = [
     _container("blog-wordpress-1", project="blog", service="wordpress"),
@@ -72,13 +60,7 @@ def _found(block):
     }
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

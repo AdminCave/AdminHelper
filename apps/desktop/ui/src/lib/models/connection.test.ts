@@ -95,18 +95,31 @@ describe('validateConnection', () => {
     expect(validateConnection(c).ok).toBe(true);
   });
 
+  it('web takes host:port without scheme as the backend does (R-1972)', () => {
+    const c = { ...emptyConnection('web'), name: 'Docs', url: 'nas.example:8080' };
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'localhost:5000/path';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = '192.0.2.4:8443';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'javascript:alert';
+    expect(validateConnection(c).ok).toBe(false);
+    c.url = 'mailto://x@y';
+    expect(validateConnection(c).ok).toBe(false);
+  });
+
   it('ssh/rdp need host', () => {
     const c = { ...emptyConnection('ssh'), name: 'srv' };
     expect(validateConnection(c).ok).toBe(false);
-    c.host = '1.2.3.4';
+    c.host = '192.0.2.4';
     expect(validateConnection(c).ok).toBe(true);
   });
 });
 
 describe('toCardMeta', () => {
   it('uses default port when missing', () => {
-    const c = { ...emptyConnection('ssh'), name: 'srv', host: '1.2.3.4', username: 'root' };
-    expect(toCardMeta(c)).toBe(`root@1.2.3.4:${DEFAULT_PORTS.ssh}`);
+    const c = { ...emptyConnection('ssh'), name: 'srv', host: '192.0.2.4', username: 'root' };
+    expect(toCardMeta(c)).toBe(`root@192.0.2.4:${DEFAULT_PORTS.ssh}`);
   });
   it('uses url for web', () => {
     const c = { ...emptyConnection('web'), url: 'https://x' };

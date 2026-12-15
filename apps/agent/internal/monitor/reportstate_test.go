@@ -432,15 +432,18 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 
 	// 3) A lost push (both attempts fail) leaves the state as it was, but for the self-throttle: that
 	// counts the run all the same (here the third clean one, which resets the count). The hourly
-	// update count, the backup index and the FreeBSD service block read in this run are kept too
-	// (R-1700, R-1706): read again in every run while the service is away, they would cost their full
+	// update count, the backup index, the FreeBSD service block and the answer of needs-restarting
+	// read in this run are kept too (R-1700, R-1706, R-2030): read again in every run while the service is away, they would cost their full
 	// price each five minutes.
 	saved := loadReportState(statePath)
 	security := 3
 	readUpdates := &updatesCheck{CheckedUnix: 1700000000, Security: &security}
+	required := true
+	readReboot := &rebootCheck{CheckedUnix: 1700000000, Required: &required, Packages: []string{"kernel"}}
 	readBackups := &backupIndexCheck{CheckedUnix: 1700000000, Node: "pve1", Index: map[int]int64{100: 1699990000}}
 	systemStateCollector = func(_ context.Context, st reportState) (*SystemState, reportState) {
 		st.Updates = readUpdates
+		st.Reboot = readReboot
 		return nil, st
 	}
 	pluginCollectors.proxmox = func(context.Context, *backupIndexCheck, time.Time) (*ProxmoxBlock, *backupIndexCheck) {
@@ -462,6 +465,9 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 	if !reflect.DeepEqual(after.Updates, readUpdates) {
 		t.Errorf("updates after a failed push = %+v, want the count read in that run %+v", after.Updates, readUpdates)
 	}
+	if !reflect.DeepEqual(after.Reboot, readReboot) {
+		t.Errorf("reboot answer after a failed push = %+v, want the one read in that run %+v", after.Reboot, readReboot)
+	}
 	if !reflect.DeepEqual(after.ProxmoxBackups, readBackups) {
 		t.Errorf("backup index after a failed push = %+v, want the one read in that run %+v", after.ProxmoxBackups, readBackups)
 	}
@@ -470,6 +476,7 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 	}
 	after.Throttle, saved.Throttle = nil, nil
 	after.Updates, saved.Updates = nil, nil
+	after.Reboot, saved.Reboot = nil, nil
 	after.ProxmoxBackups, saved.ProxmoxBackups = nil, nil
 	after.Services, saved.Services = nil, nil
 	if !reflect.DeepEqual(after, saved) {

@@ -114,7 +114,7 @@ func winLogText(ev winLogEvent, at time.Time) string {
 
 // winServiceLogLines are the last maxLogLines lines of unit among lines, oldest first, each through
 // cleanLogLine. byName resolves an SCM line's name to its service (a folded service or display name
-// → service name, parseScQuery); a name it does not know, and any other line's name, counts as the
+// → service name, windowsServiceEntries); a name it does not know, and any other line's name, counts as the
 // service name itself.
 func winServiceLogLines(lines []winLogLine, byName map[string]string, unit string) []string {
 	var own []winLogLine
@@ -155,11 +155,12 @@ func windowsLogUnits(systemd *ServiceHealth) ([]string, map[string]string) {
 	return units, since
 }
 
-// windowsLogReader is one run's reader of Windows error lines. The first read runs sc query (for the
-// display names) and the two event queries through run; every read of the run picks from them. A run
-// whose event queries both fail reads nothing, so its services are asked again in the next report;
-// one failed query leaves the other's lines, and a failed sc query matches service names only.
-func windowsLogReader(run func(ctx context.Context, name string, args ...string) ([]byte, error)) func(context.Context, string) ([]string, bool) {
+// windowsLogReader is one run's reader of Windows error lines. The first read lists the services
+// (for the display names) and runs the two event queries through run; every read of the run picks
+// from them. A run whose event queries both fail reads nothing, so its services are asked again in
+// the next report; one failed query leaves the other's lines, and a failed service list matches
+// service names only.
+func windowsLogReader(run func(ctx context.Context, name string, args ...string) ([]byte, error), services func() ([]winService, error)) func(context.Context, string) ([]string, bool) {
 	var (
 		loaded bool
 		ok     bool
@@ -169,11 +170,10 @@ func windowsLogReader(run func(ctx context.Context, name string, args ...string)
 	return func(ctx context.Context, unit string) ([]string, bool) {
 		if !loaded {
 			loaded = true
-			if out, err := run(ctx, "sc", "query", "state=", "all"); err == nil {
-				_, byName = parseScQuery(string(out))
+			if list, err := services(); err == nil {
+				_, byName = windowsServiceEntries(list)
 			} else {
-				logger.Warnf("service logs: sc query failed, matching service names only: %s",
-					commandFailure("sc", pluginTimeout, err))
+				logger.Warnf("service logs: service list failed, matching service names only: %v", err)
 			}
 			for _, args := range [][]string{scmLogArgs, appLogArgs} {
 				out, err := run(ctx, "wevtutil", args...)

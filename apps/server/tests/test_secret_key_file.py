@@ -17,6 +17,7 @@ import types
 import pytest
 
 from app.core import config
+from tests.waiting import WAIT
 
 
 @pytest.fixture()
@@ -225,7 +226,7 @@ def empty_key_env(monkeypatch, tmp_path):
 
 
 def test_two_concurrent_starts_end_up_with_one_key(empty_key_env, monkeypatch):
-    barrier = threading.Barrier(2, timeout=10)
+    barrier = threading.Barrier(2, timeout=WAIT)
     counter = iter(range(2))
     lock = threading.Lock()
 
@@ -245,7 +246,7 @@ def test_two_concurrent_starts_end_up_with_one_key(empty_key_env, monkeypatch):
     for t in threads:
         t.start()
     for t in threads:
-        t.join(timeout=20)
+        t.join(timeout=WAIT)
     assert results[0] == results[1], results
     assert (empty_key_env / ".secret_key").read_text() == results[0]
     assert _names(empty_key_env) == [".secret_key"]
@@ -288,3 +289,22 @@ def test_a_filesystem_without_hardlinks_falls_back_to_a_plain_write(
     assert len(warnings) == 1
     assert "PermissionError" in warnings[0].getMessage()
     assert _names(empty_key_env) == [".secret_key"]
+
+
+@pytest.mark.parametrize(
+    ("key_env", "warns"),
+    [("s3cr3t-short", True), ("x" * 31, True), ("x" * 32, False), ("y" * 86, False)],
+    ids=["short", "31", "32", "long"],
+    indirect=["key_env"],
+)
+def test_a_short_key_from_the_environment_is_used_with_a_warning(key_env, warns, caplog):
+    """R-2115: a short SECRET_KEY is still used (installations keep starting), with a warning
+    that never carries the value."""
+    key = os.environ["SECRET_KEY"]
+    with caplog.at_level("WARNING", logger="adminhelper.config"):
+        assert config._resolve_secret_key() == key
+
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == (1 if warns else 0)
+    assert key not in caplog.text
+    assert not (key_env / ".secret_key").exists()

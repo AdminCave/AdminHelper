@@ -14,7 +14,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app import scheduler as sched
 from app.alert_bundle import flush_agent_alerts
-from app.models import MonitorAlertLog, MonitorAlertRule, MonitorCheck, MonitorState
+from app.models import (
+    MonitorAlertLog,
+    MonitorAlertRule,
+    MonitorCheck,
+    MonitorException,
+    MonitorMaintenance,
+    MonitorState,
+)
 
 from ._helpers import standing_skip
 
@@ -359,3 +366,109 @@ def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):
     sched.load_all_checks()
 
     assert added == {"ran": last, "never": None}
+
+
+# --- system executor (R-2009) ---------------------------------------------------
+
+_SYSTEM_JOBS = (
+    sched.schedule_alert_log_cleanup,
+    sched.schedule_history_cleanup,
+    sched.schedule_tag_sync,
+    sched.schedule_agent_alert_bundle,
+    sched.schedule_bell_catch_up,
+)
+
+
+def test_every_system_job_runs_in_the_system_executor(paused_scheduler):
+    for schedule in _SYSTEM_JOBS:
+        schedule()
+    sched.add_check("t-ping", "5m", "ping")
+
+    executors = {job.id: job.executor for job in paused_scheduler.get_jobs()}
+    assert executors.pop("mon_t-ping") == "default"
+    assert len(executors) == len(_SYSTEM_JOBS)
+    assert set(executors.values()) == {"system"}
+
+
+def test_a_system_job_runs_while_every_check_worker_is_busy(monkeypatch):
+    import threading
+
+    live = BackgroundScheduler(timezone="UTC", executors=sched.executors())
+    monkeypatch.setattr(sched, "scheduler", live)
+    release, ran = threading.Event(), threading.Event()
+    monkeypatch.setattr(sched, "catch_up_bell", ran.set)
+    live.start()
+    try:
+        for n in range(sched.CHECK_WORKERS):
+            live.add_job(release.wait, id=f"mon_busy-{n}", args=[120])
+        sched.schedule_bell_catch_up(seconds=1)
+        assert ran.wait(30)
+    finally:
+        release.set()
+        live.shutdown(wait=False)
+
+
+def test_history_cleanup_ends_expired_once_exceptions_and_drops_old_windows(monkeypatch, db_engine):
+    """R-2005: a once exception past its end gets ended_at = ends_at, so the retention
+    reaches it; a once maintenance window goes 90 days after its end."""
+    factory = sessionmaker(bind=db_engine)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    past, user_end = now - timedelta(hours=1), now - timedelta(hours=2)
+    with factory() as db:
+        for eid, kind, ends, ended in (
+            ("past", "once", past, None),
+            ("old", "once", now - timedelta(days=91), None),
+            ("running", "once", now + timedelta(hours=1), None),
+            ("by_user", "once", past, user_end),
+            ("forever", "permanent", None, None),
+        ):
+            db.add(
+                MonitorException(
+                    id=eid,
+                    scope_kind="all",
+                    effect="no_notify",
+                    duration_kind=kind,
+                    origin="api",
+                    starts_at=None if ends is None else ends - timedelta(hours=3),
+                    ends_at=ends,
+                    ended_at=ended,
+                    ended_by="alice" if ended else None,
+                )
+            )
+        for wid, kind, days in (("w_old", "once", 91), ("w_recent", "once", 89)):
+            ends = now - timedelta(days=days)
+            db.add(
+                MonitorMaintenance(
+                    id=wid, kind=kind, starts_at=ends - timedelta(hours=1), ends_at=ends
+                )
+            )
+        db.add(
+            MonitorMaintenance(
+                id="w_weekly",
+                kind="weekly",
+                weekdays="[0]",
+                start_time="02:00",
+                duration_minutes=60,
+            )
+        )
+        db.commit()
+
+    from app.core import database
+
+    monkeypatch.setattr(database, "SessionLocal", factory)
+
+    sched._run_history_cleanup()
+
+    with factory() as db:
+        rows = {e.id: e for e in db.query(MonitorException)}
+        assert sorted(rows) == ["by_user", "forever", "past", "running"]
+        assert (rows["past"].ended_at, rows["past"].ended_reason, rows["past"].ended_by) == (
+            past,
+            "expired",
+            "system",
+        )
+        assert (rows["by_user"].ended_at, rows["by_user"].ended_by) == (user_end, "alice")
+        assert rows["by_user"].ended_reason is None
+        assert rows["running"].ended_at is None and rows["forever"].ended_at is None
+        windows = sorted(w.id for w in db.query(MonitorMaintenance))
+        assert windows == ["w_recent", "w_weekly"]

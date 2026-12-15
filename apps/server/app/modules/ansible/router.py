@@ -139,6 +139,19 @@ def get_playbook_content(
     return {"content": content}
 
 
+def _restore_file(old_path: Path, new_path: Path, previous: str | None) -> None:
+    """Put the file back as the row still describes it after a failed commit."""
+    try:
+        if new_path != old_path or previous is None:
+            new_path.unlink(missing_ok=True)
+        if previous is not None:
+            old_path.write_text(previous, encoding="utf-8")
+    except OSError as exc:
+        logger.error(
+            "playbook file %s not restored after a failed commit: %s", old_path, type(exc).__name__
+        )
+
+
 @router.put("/{playbook_id}", response_model=PlaybookOut)
 def update_playbook(
     playbook_id: str,
@@ -162,28 +175,28 @@ def update_playbook(
     if "filename" in sent and data.filename:
         playbook.filename = data.filename
 
-    # Update content
-    if "content" in sent and data.content is not None:
-        _check_yaml(data.content)
+    content = data.content if "content" in sent and data.content is not None else None
+    if content is not None:
+        _check_yaml(content)
+    db.flush()  # surface DB constraint errors before touching the disk
 
-        # Delete the old file if the filename changed
-        if playbook.filename != old_filename:
-            old_path = _playbook_path(playbook.id, old_filename)
-            if old_path.exists():
-                old_path.unlink()
-
-        path = _playbook_path(playbook.id, playbook.filename)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(data.content, encoding="utf-8")
-    elif "filename" in sent and playbook.filename != old_filename:
-        # Only the filename changed, rename the file
-        old_path = _playbook_path(playbook.id, old_filename)
-        new_path = _playbook_path(playbook.id, playbook.filename)
-        if old_path.exists():
-            old_path.rename(new_path)
+    old_path = _playbook_path(playbook.id, old_filename)
+    new_path = _playbook_path(playbook.id, playbook.filename)
+    previous = old_path.read_text(encoding="utf-8") if old_path.exists() else None
+    if content is not None:
+        new_path.parent.mkdir(parents=True, exist_ok=True)
+        new_path.write_text(content, encoding="utf-8")
+        if new_path != old_path and old_path.exists():
+            old_path.unlink()
+    elif new_path != old_path and old_path.exists():
+        old_path.rename(new_path)
 
     queue_event(db, "playbook.updated", {"id": playbook.id, "name": playbook.name})
-    db.commit()
+    try:
+        db.commit()
+    except Exception:
+        _restore_file(old_path, new_path, previous)
+        raise
     db.refresh(playbook)
     audit.record(
         db,

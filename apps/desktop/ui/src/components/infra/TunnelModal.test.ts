@@ -173,6 +173,47 @@ describe('TunnelModal create flow', () => {
   });
 });
 
+describe('TunnelModal port range (R-2207)', () => {
+  it.each(['0', '65536', '1.5'])(
+    'shows an error at the local port and sends nothing for %s',
+    async (port) => {
+      const { container } = openModal();
+      await tick();
+
+      await fireEvent.input(nameInput(container), { target: { value: 'x' } });
+      await fireEvent.input(numberInputs(container)[0], { target: { value: port } });
+      await tick();
+      expect(numberInputs(container)[0].getAttribute('aria-invalid')).toBe('true');
+      expect(container.textContent).toContain('Port muss zwischen 1 und 65535 liegen');
+
+      await fireEvent.click(saveBtn(container));
+      await tick();
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(frpApi.createTunnel).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['0', '65536', '1.5'])(
+    'shows an error at the visitor port and sends nothing for %s',
+    async (port) => {
+      const { container } = openModal();
+      await tick();
+
+      await fireEvent.input(nameInput(container), { target: { value: 'x' } });
+      await fireEvent.input(numberInputs(container)[0], { target: { value: '22' } });
+      await fireEvent.input(numberInputs(container)[1], { target: { value: port } });
+      await tick();
+      expect(numberInputs(container)[1].getAttribute('aria-invalid')).toBe('true');
+      expect(container.textContent).toContain('Visitor-Port muss zwischen 1 und 65535 liegen');
+
+      await fireEvent.click(saveBtn(container));
+      await tick();
+      expect(reportError).toHaveBeenCalledTimes(1);
+      expect(frpApi.createTunnel).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('TunnelModal secret hint', () => {
   // The server never hands the secret back, so an edit starts with an empty field:
   // there it means "keep the stored secret", on create "generate one".

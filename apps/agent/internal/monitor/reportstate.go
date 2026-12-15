@@ -27,6 +27,8 @@ type reportState struct {
 	OOMKillSource string `json:"oom_kill_source,omitempty"`
 	// Updates is the last hourly count of pending security updates (Linux and FreeBSD).
 	Updates *updatesCheck `json:"updates,omitempty"`
+	// Reboot is the last answer of needs-restarting -r (RPM family only), kept for an hour.
+	Reboot *rebootCheck `json:"reboot,omitempty"`
 	// Probes is the last result of every probe of the plan; its ts also says when the probe is due.
 	Probes probe.Results `json:"probes,omitempty"`
 	// Throttle is the self-throttle of the optional collectors and of the probe phase, by name.
@@ -79,6 +81,14 @@ func (st reportState) oomKillSource() string {
 type updatesCheck struct {
 	CheckedUnix int64    `json:"checked_unix"`
 	Security    *int     `json:"security"`
+	Packages    []string `json:"packages,omitempty"`
+}
+
+// rebootCheck is one answer of needs-restarting -r, taken at CheckedUnix. Required is nil when it gave
+// none: a failed call is the hour's attempt as well. Packages names the packages behind a reboot.
+type rebootCheck struct {
+	CheckedUnix int64    `json:"checked_unix"`
+	Required    *bool    `json:"required"`
 	Packages    []string `json:"packages,omitempty"`
 }
 
