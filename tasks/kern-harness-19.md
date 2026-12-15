@@ -28,8 +28,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- log_digest_test
 Doku: keine (Testverhalten)
 Abhängt von: T1
 
-### T3 — R-2431: Tests für format-file.sh, bake.sh und forget-webgui-cert.php  [ ]
+### T3 — R-2431: Tests für format-file.sh, bake.sh und forget-webgui-cert.php  [x]
 Komponente: scripts · Dateien: scripts/tests/dev_vm_helpers_test.sh, scripts/tests/run.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- dev_vm_helpers_test) @e8190acbd 2026-12-15T14:04:48+01:00
+Review: approve (.ah-out/review/kern-harness-19/T3.verdict.json)
 Änderung: Neue Testdatei (SPDX-Header per `reuse annotate`) mit Shims auf PATH: format-file.sh (Pfad als Argument und aus Hook-JSON, fehlende Datei, Formatierer je Endung, immer Exit 0), bake.sh (falsches Profil Exit 2, Exit von `vm.py bake` wird durchgereicht, Erfolgszeile). Registriert in `AH_SCRIPT_TESTS_DEFAULT`. Die PHP-Datei nur mit einem lokal verfügbaren Interpreter, sonst eine eigene Roadmap-Zeile (Spec, Trade-offs).
 Beweis: Testcode-Audit 2026-12-09 THX-15 · main@970875b74 scripts/dev/format-file.sh:1, scripts/vm/bake.sh:1, scripts/vm/opnsense/forget-webgui-cert.php:1
 Verify: bash scripts/dev/verify.sh scripts --strict -- dev_vm_helpers_test
@@ -45,3 +47,4 @@ Doku: keine (Test)
 ## Entscheidungen
 - Kevins Annahme der Harness-Zeilen am 2026-12-09 ist sein Wort für diese Harness-Änderungen (CLAUDE.md §4).
 - Verschoben nach kern-harness-20 (Überlappung mit offenen Branches): R-2276, R-2277, R-2384, R-2424, R-2425, R-2426, R-2429, R-2430.
+- T3: forget-webgui-cert.php bleibt ohne Test, weder Dev-Box noch CI haben einen PHP-Interpreter; eigene Zeile R-2523.
