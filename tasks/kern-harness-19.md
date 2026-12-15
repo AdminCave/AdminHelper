@@ -18,8 +18,10 @@ Beweis: Testcode-Audit 2026-12-09 THX-11 · main@970875b74 scripts/dev/log-diges
 Verify: bash scripts/dev/verify.sh scripts --strict -- log_digest_test
 Doku: keine (interner Digest, Zeilenformat nicht dokumentiert)
 
-### T2 — R-2428: mawk-Zweig und Index-Lesefehler überspringen nicht still  [ ]
+### T2 — R-2428: mawk-Zweig und Index-Lesefehler überspringen nicht still  [x]
 Komponente: scripts · Dateien: scripts/tests/log_digest_test.sh, scripts/vm/tests/test_vm.py
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- log_digest_test) @9325faa61 2026-12-15T13:58:42+01:00
+Review: approve (.ah-out/review/kern-harness-19/T2.verdict.json)
 Änderung: Fehlt mawk, endet `log_digest_test.sh` nach den übrigen Fällen mit Exit 75 (SKIP, den `--strict` rot zählt) statt grün. Der Index-Lesefehler in `test_vm.py` (rsync-Exclude-Test) wird ein Fehlschlag mit Grund oder ein Skip, den `run.sh` als Pflicht-Skip wertet; welche Form, entscheidet der Bau nach `test_skip_is_required` in `run.sh`.
 Beweis: Testcode-Audit 2026-12-09 THX-12 · main@970875b74 scripts/tests/log_digest_test.sh:237-239, scripts/vm/tests/test_vm.py:1636
 Verify: bash scripts/dev/verify.sh scripts --strict -- log_digest_test
