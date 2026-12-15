@@ -22,3 +22,11 @@ IOSchedulingClass=idle
 CPUQuota=50%
 MemoryMax=256M
 OOMPolicy=continue
+# Sandbox (R-2025): the agent runs as root and starts host tools; none of them loads modules, writes
+# kernel tunables, makes namespaces or set-id files. No ProtectClock/PrivateDevices: ProtectClock
+# implies DeviceAllow=char-rtc r, which closes every other device (smartctl, ipmitool, RAID tools).
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true

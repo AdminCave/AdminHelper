@@ -411,6 +411,12 @@ service adminhelper_frpc status            # FreeBSD – only with an active FRP
 [Service]
 MemoryMax=512M
 CPUQuota=100%</code></pre>
+          <p>Both units also run sandboxed. <code>adminhelper-agent.service</code> may not load kernel modules, write kernel tunables, create namespaces or set-id files; devices and the clock stay reachable, because <code>smartctl</code>, <code>ipmitool</code> and RAID tools need them. <code>frpc.service</code> runs without capabilities, speaks IP only (no local sockets), sees no devices and no processes of other users, and may only use the syscalls in <code>@system-service</code>; any other fails with <code>EPERM</code> instead of ending frpc. An older systemd skips directives it does not know. If a restriction is too tight on a host (for example a tool that needs its own namespace, or frpc that has to go through a Unix socket), an override lifts it; the unit's journal names the failed call:</p>
+          <div class="code-header"><span>bash</span></div>
+<pre><code>sudo systemctl edit adminhelper-agent.service
+# add in the editor, for example:
+[Service]
+RestrictNamespaces=false</code></pre>
 
           <h3 id="proxy">Proxy</h3>
           <p>If the host reaches the network only through an HTTP proxy, the agent takes it from its environment: <code>HTTPS_PROXY</code> for the server and the monitoring service (both <code>https://</code>), <code>HTTP_PROXY</code> for <code>http://</code> targets, <code>NO_PROXY</code> for targets without a proxy (lowercase works too, but only when the uppercase one is unset or empty). <code>NO_PROXY</code> takes domains (with their subdomains), IP addresses, CIDR networks and <code>*</code> (never use the proxy), separated by commas; <code>localhost</code> never goes through the proxy. The agent tunnels with <code>CONNECT</code>. With a pinned CA (<code>--cacert</code> or <code>--ca-fp</code> at provisioning, always afterwards) the TLS connection, including the check against your own CA and the client certificate, ends in the agent; without a pin, provisioning trusts the system roots, and a TLS-intercepting proxy whose CA is there could read the token and the answer. The sensors that query local services never use the proxy. The FRP tunnel is a service of its own (<code>frpc.service</code>); the override below does not affect it.</p>

@@ -6,6 +6,7 @@ package probe
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/xml"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -238,6 +240,61 @@ func (s wuaState) values(now time.Time) map[string]any {
 		values["search_age_s"] = max(0, int64(now.Sub(s.lastSearch)/time.Second))
 	}
 	return values
+}
+
+// wuaKeep is how long the result of a Windows Update search stands in for one that outruns its
+// probe: the open updates change with Patch Tuesday and the catalog, not by the minute.
+const wuaKeep = 6 * time.Hour
+
+// lateResult runs one read at a time and keeps the last good result for a read that may outrun its
+// caller, as a Windows Update search can for minutes (R-2038). A call starts a read unless one still
+// runs, and waits for it within ctx; when ctx ends first, the read runs on and the call returns the
+// last good result up to maxAge, else ctx's error. A read that fails keeps the last good result.
+type lateResult[T any] struct {
+	maxAge  time.Duration
+	mu      sync.Mutex
+	running *lateRun[T]
+	last    T
+	lastAt  time.Time // zero: none kept
+}
+
+// lateRun is one read: val and err are set before done is closed.
+type lateRun[T any] struct {
+	done chan struct{}
+	val  T
+	err  error
+}
+
+func (l *lateResult[T]) get(ctx context.Context, read func() (T, error)) (T, error) {
+	l.mu.Lock()
+	run := l.running
+	if run == nil {
+		run = &lateRun[T]{done: make(chan struct{})}
+		l.running = run
+		go func() {
+			run.val, run.err = read()
+			l.mu.Lock()
+			if run.err == nil {
+				l.last, l.lastAt = run.val, time.Now()
+			}
+			l.running = nil
+			l.mu.Unlock()
+			close(run.done)
+		}()
+	}
+	l.mu.Unlock()
+	select {
+	case <-run.done:
+		return run.val, run.err
+	case <-ctx.Done():
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if !l.lastAt.IsZero() && time.Since(l.lastAt) <= l.maxAge {
+		return l.last, nil
+	}
+	var none T
+	return none, ctx.Err()
 }
 
 // wuaSecurity reports whether an MSRC severity is one of a security update that matters.

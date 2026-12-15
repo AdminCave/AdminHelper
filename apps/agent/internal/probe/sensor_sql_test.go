@@ -7,11 +7,14 @@ package probe
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"adminhelper-agent/internal/execx"
 )
 
 // stubSQLHere makes this host one the sql sensor runs on, or not.
@@ -33,9 +36,9 @@ func mariadbArgs(client, query string) []string {
 		"--execute=SET STATEMENT max_statement_time=5 FOR " + mariadbQueries[query]}
 }
 
-// psqlArgs are the arguments of runuser for psql and the query named query.
+// psqlArgs is the call of psql as postgres for the query named query, as stubTools records it.
 func psqlArgs(query string) []string {
-	return []string{"runuser", "-u", "postgres", "--", "psql", "--no-psqlrc", "--no-align", "--tuples-only",
+	return []string{"as", "postgres", "psql", "--no-psqlrc", "--no-align", "--tuples-only",
 		"--quiet", "--field-separator=\t", "--set=ON_ERROR_STOP=1",
 		"--dbname=dbname=postgres connect_timeout=5 application_name=adminhelper-agent options='-c statement_timeout=5s'",
 		"--command=" + postgresQueries[query]}
@@ -244,9 +247,9 @@ func TestTheSqlSensorWithoutItsToolsIsUnsupported(t *testing.T) {
 	}{
 		{"no MariaDB client", "mariadb", []answer{{err: notInstalled("mariadb")}, {err: notInstalled("mysql")}},
 			"the MariaDB client is not installed"},
-		{"no runuser", "postgres", []answer{{err: notInstalled("runuser")}}, "runuser is not installed"},
-		{"no psql", "postgres", []answer{{err: toolExit(t, 127, "runuser: failed to execute psql: No such file or directory")}},
-			"psql is not installed"},
+		{"no psql", "postgres", []answer{{err: notInstalled("psql")}}, "psql is not installed"},
+		{"no user postgres", "postgres", []answer{{err: fmt.Errorf("user postgres: %w", execx.ErrUnknownUser)}},
+			"the user postgres does not exist"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
