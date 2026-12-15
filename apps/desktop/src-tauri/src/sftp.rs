@@ -494,7 +494,7 @@ impl Channel {
         // points to is the one replaced, and its mode stays (R-1708). Owner and group are taken
         // over where the server lets the uploader set them (root, or a group of their own);
         // otherwise they are the uploader's, as with any new file.
-        let (target_path, mode, owner) = if overwrite {
+        let (target_path, mode, owner, replaces) = if overwrite {
             let target_path = match self.session.symlink_metadata(target_path.as_str()).await {
                 Ok(meta) if meta.is_symlink() => self
                     .session
@@ -503,13 +503,17 @@ impl Channel {
                     .map_err(remote)?,
                 _ => target_path,
             };
-            let (mode, owner) = match self.session.metadata(target_path.as_str()).await {
-                Ok(meta) => (meta.permissions.map(|p| p & 0o7777), meta.uid.zip(meta.gid)),
-                Err(_) => (None, None),
+            let (mode, owner, replaces) = match self.session.metadata(target_path.as_str()).await {
+                Ok(meta) => (
+                    meta.permissions.map(|p| p & 0o7777),
+                    meta.uid.zip(meta.gid),
+                    meta.file_type().is_file(),
+                ),
+                Err(_) => (None, None, false),
             };
-            (target_path, mode, owner)
+            (target_path, mode, owner, replaces)
         } else {
-            (target_path, None, None)
+            (target_path, None, None, false)
         };
         // Written under a hidden name first: a broken upload leaves the file there as it was and
         // no partial file under its name (R-1708). Whatever an earlier one left under that name
@@ -522,6 +526,10 @@ impl Channel {
                 part_dir
             },
             &format!(".{part_name}.ah-part"),
+        );
+        let old_path = format!(
+            "{}.ah-old",
+            part_path.strip_suffix(".ah-part").unwrap_or(&part_path)
         );
         // The mode of the file it replaces before the first byte: the part file holds the new
         // content, and one left by a broken connection stays. Given at the open and set again on
@@ -578,15 +586,35 @@ impl Channel {
             target.close().await.map_err(remote)?;
             // SFTP v3 rename does not replace a file on OpenSSH, so without `overwrite` a file
             // created meanwhile stays. russh-sftp 3.0.1 has no `posix-rename@openssh.com`: the
-            // old file goes just before the rename, after the upload is complete. A failed remove
-            // (no such file) is left to the rename to report.
-            if overwrite {
-                let _ = self.session.remove_file(target_path.as_str()).await;
+            // old file is moved aside just before the rename, after the upload is complete, and
+            // put back if the rename fails (R-2056). Anything else under the name (a folder) is
+            // left to the rename to report. An old backup goes only while the file it was taken
+            // from is still there: otherwise it may be the only copy.
+            if !replaces {
+                return self
+                    .session
+                    .rename(part_path.as_str(), target_path.as_str())
+                    .await
+                    .map_err(remote);
             }
+            let _ = self.session.remove_file(old_path.as_str()).await;
             self.session
+                .rename(target_path.as_str(), old_path.as_str())
+                .await
+                .map_err(remote)?;
+            if let Err(err) = self
+                .session
                 .rename(part_path.as_str(), target_path.as_str())
                 .await
-                .map_err(remote)
+            {
+                let _ = self
+                    .session
+                    .rename(old_path.as_str(), target_path.as_str())
+                    .await;
+                return Err(remote(err));
+            }
+            let _ = self.session.remove_file(old_path.as_str()).await;
+            Ok(())
         }
         .await;
         if result.is_err() {
@@ -1281,6 +1309,69 @@ mod tests {
                 b"old"
             );
             assert!(!remote_part(&remote_dir, "note.txt").exists());
+        }
+
+        // R-2056: the target went before the rename, a failed rename lost both files.
+        #[tokio::test]
+        async fn a_failed_rename_when_replacing_leaves_the_old_file_in_place() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("data.bin");
+            std::fs::write(&local, content()).unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            std::fs::write(remote_dir.join("data.bin"), b"old").unwrap();
+            let part = remote_part(&remote_dir, "data.bin");
+            let (program, args) = server(&scratch.0);
+
+            // The part file goes while it is written: the upload completes, the rename fails.
+            let mut taken = false;
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |done, _| {
+                    if done > 0 && !taken {
+                        taken = true;
+                        std::fs::remove_file(&part).unwrap();
+                    }
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(taken, "the upload had begun");
+            assert_eq!(std::fs::read(remote_dir.join("data.bin")).unwrap(), b"old");
+            assert!(!part.exists());
+            assert!(!remote_dir.join(".data.bin.ah-old").exists());
+        }
+
+        #[tokio::test]
+        async fn replacing_a_file_leaves_no_backup_behind() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("note.txt");
+            std::fs::write(&local, b"new").unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            std::fs::write(remote_dir.join("note.txt"), b"old").unwrap();
+            // Left by an earlier upload broken between the two renames.
+            std::fs::write(remote_dir.join(".note.txt.ah-old"), b"older").unwrap();
+            let (program, args) = server(&scratch.0);
+
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
+            assert!(!remote_dir.join(".note.txt.ah-old").exists());
         }
 
         #[tokio::test]
