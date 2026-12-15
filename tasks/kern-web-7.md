@@ -1,5 +1,5 @@
 # Web: Routen, Hook-Schalter, Lösch-Rückfragen, Reihenfolge, Verträge, Barrierefreiheit, E2E — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-7 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-7 · Review: pro Task
 Spec: docs/features/kern-web-7.md (Roadmap R-2095, R-2096, R-2213, R-2214, R-2215, R-2216, R-2217, R-2218)
 Heavy: none — nur Web-Frontend (Svelte, Playwright-Specs); kein Server-, Gateway-, Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -95,8 +95,10 @@ Test: die neue Journey, lokal mit `npm run test:e2e -- tests/e2e/session.spec.ts
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: keine (Tests)
 
-### T10 — Changelog  [ ]
+### T10 — Changelog  [x]
 Komponente: web · Dateien: changelog.d/kern-web-7.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped @eacf65c8c 2026-12-15T01:02:52+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fragment `### Fixed`/`### Changed` je Zeile, umlautfrei.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/routeGuard.test.ts
 Doku: changelog.d/kern-web-7.md
