@@ -1,5 +1,5 @@
 # kern-harness-18 — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-harness-18 · Review: pro Task
 Spec: docs/features/kern-harness-18.md (Roadmap R-2381, R-2382, R-2383, R-2384, R-2385, R-2424)
 Heavy: none — nur Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -43,8 +43,10 @@ Review: approve (.ah-out/review/kern-harness-18/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Test)
 
-### T6 — DEVELOPMENT.md: Task schliessen nach T1 und T2  [ ]
+### T6 — DEVELOPMENT.md: Task schliessen nach T1 und T2  [x]
 Komponente: scripts · Dateien: DEVELOPMENT.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- task_close_test) @f13868fe8 2026-12-15T07:30:45+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Fund der Abschlussprüfung: Schritt 6 im Abschnitt „Task schliessen“ nennt die Verify-Form ohne die quick-Pflicht (andere Ebene Exit 2), ohne „(not run: …)“ und ohne die Evidenz-Form mit `test-skips` und Argumenten; Schritt 7 nennt das Feld `tree` nicht.
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
 Doku: DEVELOPMENT.md
