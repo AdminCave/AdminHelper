@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-agent-39 — Agent: execx mit Schranken für Lesen, Ausgabe und Enkelprozesse — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-39 · Review: am Ende
+Status: aktiv · Branch: feature/kern-agent-39 · Review: am Ende
 Spec: docs/features/kern-agent-39.md (Roadmap R-2150)
 Heavy: linux-full — apps/agent (execx trägt alle Collector, Sonden und systemctl-Aufrufe); Windows über den CI-Job agent-windows
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,6 +27,12 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/execx/
 Doku: keine (Verhalten im changelog-Eintrag aus T1)
 Abhängt von: T1
+
+### T3 — R-2150 — Windows-Test mit tragfähigen Zeitgrenzen, Doku der Fehler  [ ]
+Komponente: agent · Dateien: apps/agent/internal/execx/execx_windows_test.go, apps/agent/internal/execx/execx.go, changelog.d/kern-agent-39.md
+Änderung: Fund der Abschlussprüfung (wichtig): der Windows-Test wartet höchstens 20 s auf das Ende des Kindes und gibt dem Aufruf 3 s für zwei Starts des Test-Binaries; jetzt 10 s Zeitgrenze und 30 s Wartegrenze. Dazu die Nits: Doc-Kommentar von `ErrOutputLimit` nennt Run/RunEnv/RunAs, der changelog-Eintrag das Ende des Prozessbaums unter Windows.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/execx/
+Doku: changelog.d/kern-agent-39.md
 
 ## Entscheidungen
 - R-2152, R-2154, R-2021 fahren nicht mit: nächster Zug tasks/kern-agent-40.md (Gründe in der Spec, „Nicht im Zug“).
