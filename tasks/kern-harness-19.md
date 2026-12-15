@@ -9,8 +9,10 @@ Heavy: none — nur hermetische Skript- und pytest-Tests der Harness, kein Stack
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2427: Zeile `excluded:` nach der Summary ist keine fremde Ausgabe  [ ]
+### T1 — R-2427: Zeile `excluded:` nach der Summary ist keine fremde Ausgabe  [x]
 Komponente: scripts · Dateien: scripts/dev/log-digest.sh, scripts/tests/log_digest_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- log_digest_test) @c59c6d452 2026-12-15T13:47:33+01:00
+Review: approve (.ah-out/review/kern-harness-19/T1.verdict.json)
 Änderung: `log-digest.sh` lässt nach der Summary auch `excluded: …` zu (die Zeile, die `run.sh` bei `--exclude` schreibt). Neuer Fall in `log_digest_test.sh` mit einem Log samt `excluded:`-Zeile, erst rot.
 Beweis: Testcode-Audit 2026-12-09 THX-11 · main@970875b74 scripts/dev/log-digest.sh:87-93, scripts/tests/run.sh:1174
 Verify: bash scripts/dev/verify.sh scripts --strict -- log_digest_test

@@ -216,6 +216,15 @@ grep -q '^── no closing summary' <<<"$OUT" && grep -q ':   exit 1 · log: /e
   && ! grep -q '^  run.sh\[' <<<"$OUT" && ok "a captured summary right before the end is no closing block either" \
   || bad "short cut: $OUT"
 
+# ── a run with --exclude: run.sh names the left-out steps after its summary ──
+sed 's/^  required (strict): ruff scripts$/  excluded: desktop-e2e\n&/' "$WORK/green.log" > "$WORK/excluded.log"
+echo "── --exclude ──"
+d "$WORK/excluded.log" 0
+! grep -q '^── no closing summary' <<<"$OUT" \
+  && grep -qx '  run.sh\[quick\]: 2 passed, 0 failed, 3 skipped, 0 test-skips, 0 reruns' <<<"$OUT" \
+  && ok "an excluded: line after the summary keeps it the closing block" || bad "excluded: $OUT"
+grep -qx '  excluded: desktop-e2e' <<<"$OUT" && ok "and the excluded steps are shown" || bad "excluded line: $OUT"
+
 # ── usage ───────────────────────────────────────────────────────────────────
 echo "── usage ──"
 d; [ $rc -eq 2 ] && ok "no argument -> 2" || bad "bare: rc=$rc"
