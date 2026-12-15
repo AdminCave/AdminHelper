@@ -9,7 +9,7 @@ Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — backup.sh: Staging im Ziel, lesbare Teilarchive, Versionen im Manifest  [ ]
+### T1 — backup.sh: Staging im Ziel, lesbare Teilarchive, Versionen im Manifest  [?] (dritte Pruefrunde fuer den kleinen Inode-Fix am Staging (Code und Tests liegen ungestaged im Worktree, Verify gruen))
 Komponente: scripts · Dateien: scripts/backup.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
 Änderung:
 - R-2100: `STAGE` entsteht als verborgenes Verzeichnis im Ausgabeverzeichnis (nach `mkdir -p`), nicht in `$TMPDIR`.
