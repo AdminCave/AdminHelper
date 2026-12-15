@@ -24,6 +24,7 @@ import {
   clickInModal,
   clickItemByName,
   waitForRow,
+  jsClick,
   texts,
   textContentOf,
 } from "../lib/live.js";
@@ -38,6 +39,8 @@ const LINUX_BASE_CHECKS = ["Agent Heartbeat", "System Resources"];
 const SUGGEST_BOX = '.tpl-suggest input[type="checkbox"]';
 const LINUX_BASE_BOX = `${SUGGEST_BOX}[value="${LINUX_BASE}"]`;
 const CHECK_NAMES = ".mon-row .mon-name";
+// The question of ConfirmDialog, which App lifts above every page.
+const CONFIRM = ".confirm-layer .modal-backdrop";
 // desktop_e2e_monitoring.sh seeds it; its agent pushes once before the specs run.
 // The capstone seeds other names (box_serverbox.sh) and names its own via the env.
 const SERVER_NAME = process.env.AH_E2E_SERVER_NAME || "e2e-server";
@@ -156,6 +159,15 @@ describe("Monitoring check via the GUI", () => {
       timeoutMsg: `no enabled remove button on the assignment of ${LINUX_BASE_NAME}`,
     });
     await remove.click();
+    // Since R-2061 the tab asks first; the question names the template.
+    const question = await $(`${CONFIRM} .confirm-message`);
+    await question.waitForExist({
+      timeout: 10000,
+      timeoutMsg: "removing the assignment did not ask first",
+    });
+    expect(await question.getText()).toContain(LINUX_BASE_NAME);
+    await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
+    await $(CONFIRM).waitForExist({ reverse: true, timeout: 10000 });
     for (const name of LINUX_BASE_CHECKS) await waitForRow(CHECK_NAMES, name, false);
   });
 
