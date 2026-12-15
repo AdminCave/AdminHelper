@@ -577,7 +577,8 @@ fn ssh_config_jump(args: &[String]) -> Result<Option<String>, String> {
     let (host, switches) = args
         .split_last()
         .ok_or_else(|| "ssh -G without a host".to_string())?;
-    let mut command = std::process::Command::new("ssh");
+    let ssh = which("ssh").ok_or_else(|| "ssh -G did not start: ssh not found".to_string())?;
+    let mut command = std::process::Command::new(ssh);
     command
         .arg("-G")
         .args(switches)

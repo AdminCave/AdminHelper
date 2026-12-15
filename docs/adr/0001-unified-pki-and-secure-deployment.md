@@ -86,7 +86,7 @@ Client-Identität trägt — als Fundament für mTLS-Pflicht über alle Zugänge
 | D7 | **Root-Key kalt + passphrase-verschlüsselt**; online-Intermediates im Issuer unbeaufsichtigt nutzbar | Root nur bei Intermediate-Rotation angefasst; Renewals laufen unbeaufsichtigt (F6) |
 | D8 | **Human + Agent teilen `:443`**, getrennt durch **Cert-Scope + Per-Route-Authz** (kein separater Agent-Port) | Cert-Scoping erzwingt die Autorisierung bereits; ein dritter öffentlicher Port wäre Over-Engineering (Capability- statt Zielgruppen-Trennung) |
 | D9 | **Keine Migration** — frische Hierarchie ab Tag 1 | Es gibt noch keine produktiven Server/Agenten (F4 entfällt) |
-| D10 | **ECDSA-P-256-Leaves** (statt RSA-2048) | Passen in das 2560-Byte-Limit des Windows Credential Manager (V4), modern, ideal für kurzlebige Certs |
+| D10 | **ECDSA-P-256-Leaves** (statt RSA-2048) | Schlüssel und Leaf passen in das 2560-Byte-Limit des Windows Credential Manager (V4), modern, ideal für kurzlebige Certs; Ketten teilt der Desktop dort in mehrere Einträge (§7, V4) |
 | D11 | **Ein nginx TLS/mTLS-Gateway** vor den **HTTP-Planes** (`server` + `ca-issuer`); **frps ausgenommen** | uvicorn reicht Client-Certs nicht nativ durch (V1) → Gateway terminiert TLS+mTLS zentral und reicht die verifizierte Identität als Header weiter. frp spricht ein eigenes Protokoll mit eingebackener mTLS → kann nicht generisch geproxt werden, bleibt eigene Kante |
 
 ---
@@ -154,8 +154,8 @@ Header-Integrität der Datenebene, nicht die CA.
   0600-Datei (Agent); Root-CA wird lokal gepinnt.
 - **Leaf-Schlüssel = ECDSA P-256** (verifiziert, siehe §7/V4): RSA-2048 PEM (Key+Cert)
   sprengt das Windows-Credential-Manager-Limit von 2560 Bytes; ECDSA P-256 (~1 KB) passt,
-  ist modern und für kurzlebige Certs ohnehin die bessere Wahl. Fallback auf 0600-Datei im
-  App-Data, falls der Keyring doch zu klein ist.
+  ist modern und für kurzlebige Certs ohnehin die bessere Wahl. Was trotzdem nicht in einen
+  Eintrag passt (die Ketten), legt der Desktop unter Windows in Teilen ab (§7, V4).
 - Browser: kann nicht programmatisch CSR erzeugen → P12 wird bereitgestellt. Bevorzugt
   **vom Desktop-Client erzeugt+exportiert** (Key entsteht auf einem kontrollierten Gerät);
   Fallback: Issuer erzeugt das P12 für token-basiertes Browser-Enroll (Key issuer-seitig
@@ -350,7 +350,14 @@ HSM/Vault, Migration (D9).
 - **V3 — reqwest ✅.** Client-Cert via `identity(Identity)` (PEM/PKCS12), ausschließlicher
   Custom-Root via `tls_certs_only()` (deaktiviert System-Roots) — beides offiziell, rustls-Feature.
 - **V4 — Windows-Keyring-Limit bestätigt: 2560 Bytes** (`CRED_MAX_CREDENTIAL_BLOB_SIZE = 5*512`).
-  → **ECDSA-P-256-Leaves** (passen, ~1 KB) statt RSA-2048; Fallback 0600-Datei. In §3.3 verankert.
+  → **ECDSA-P-256-Leaves** (passen, ~1 KB) statt RSA-2048. In §3.3 verankert.
+  **Korrektur 2026-12-14 (R-1948):** Gemessen war nur Schlüssel plus ein Leaf in ASCII. Der
+  Windows-Zweig des Keyrings speichert jeden Wert als UTF-16, das Limit liegt also bei 1280
+  Zeichen; `enroll|cert` (Leaf + Intermediate) und `enroll|ca` (Intermediate + Root, bei einer
+  Root-Erneuerung zwei Roots) sind größer, das Enrollment scheiterte unter Windows nach dem
+  Einlösen des Tokens. Seitdem gehen Werte über 1280 UTF-16-Einheiten in nummerierte Teile
+  (`<key>|part|…`); der Haupteintrag trägt die Teilezahl und wird zuletzt geschrieben, ein
+  fehlender Teil ist ein Lesefehler. Linux und macOS speichern unverändert einen Eintrag.
 - **V5 — Browser-Extension (entfallen, 2026-06-12).** Die frühere Extension rief den Server im
   Browser-Kontext per `fetch(..., {headers:{'X-API-Key'}})` und hätte unter mTLS-Pflicht ein
   Host-Client-Cert im OS/Browser-Store gebraucht (nicht programmatisch wählbar). Sie wurde
@@ -376,7 +383,8 @@ Mit echter ECDSA-Test-PKI (Root → `access`-Intermediate → Server-/Client-Lea
   Leaves beidseitig, `CAfile=root+intermediate`, `-Verify 2` → `Verify return code: 0 (ok)`.
   Die `tunnel`-Intermediate-Kette für frps trägt also (CA-Datei = Kette, depth 2).
 - **D10 bestätigt:** ECDSA-P-256 Key+Cert in PEM = **858 Bytes** (< 2560 Windows-Keyring-Limit;
-  RSA-2048 wäre ~3 KB gewesen).
+  RSA-2048 wäre ~3 KB gewesen). Das gilt für Schlüssel und Leaf in ASCII, nicht für die Ketten
+  in UTF-16; siehe die Korrektur unter V4.
 
 ### A8-Enforcement: End-to-End am laufenden Stack (lokal verifiziert 2026-06-12)
 

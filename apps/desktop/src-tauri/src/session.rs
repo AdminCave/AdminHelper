@@ -12,6 +12,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+use zeroize::Zeroizing;
 
 use crate::error::AppError;
 use crate::models::Connection;
@@ -27,8 +28,8 @@ const RENEWAL_DEADLINE: Duration = Duration::from_secs(30);
 #[derive(Clone)]
 pub struct Session {
     pub server_url: String,
-    pub access: String,
-    pub refresh: String,
+    pub access: Zeroizing<String>,
+    pub refresh: Zeroizing<String>,
     pub username: String,
     /// Whether the sign-in allowed a self-signed server certificate (pinned on first use).
     /// Every request and renewal of the session builds its client with it, never with a
@@ -121,8 +122,8 @@ impl SessionState {
         let mut session = self.session.lock().await;
         *session = Some(Session {
             server_url,
-            access,
-            refresh,
+            access: Zeroizing::new(access),
+            refresh: Zeroizing::new(refresh),
             username,
             allow_self_signed,
             generation: self.next_generation(),
@@ -321,7 +322,7 @@ where
     if current.generation == seen.generation {
         let renewal = renew(
             current.server_url.clone(),
-            current.refresh.clone(),
+            current.refresh.to_string(),
             current.allow_self_signed,
         );
         // Past the deadline the session ends as on a refusal: the server may have rotated the
@@ -336,8 +337,8 @@ where
             });
         match renewed {
             Ok(renewed) => {
-                current.access = renewed.access;
-                current.refresh = renewed.refresh;
+                current.access = Zeroizing::new(renewed.access);
+                current.refresh = Zeroizing::new(renewed.refresh);
                 current.generation = state.next_generation();
             }
             Err(RenewalFailure::Unanswered(e)) => {
@@ -378,7 +379,7 @@ where
         ));
     }
     Ok(reqwest::RequestBuilder::from_parts(client, request)
-        .bearer_auth(&session.access)
+        .bearer_auth(session.access.as_str())
         .send()
         .await?)
 }
@@ -726,7 +727,7 @@ mod tests {
         assert_eq!(log_of(&foreign_log), Vec::<String>::new());
         assert_eq!(log_of(&log), Vec::<String>::new());
         assert!(renewals.lock().unwrap().is_empty());
-        assert_eq!(state.current().await.unwrap().access, "expired");
+        assert_eq!(state.current().await.unwrap().access.as_str(), "expired");
     }
 
     #[tokio::test]
@@ -747,7 +748,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
         assert_eq!(renewals.lock().unwrap().len(), 1);
         assert_eq!(log_of(&log), ["Bearer expired", "Bearer renewed"]);
-        assert_eq!(state.current().await.unwrap().access, "renewed");
+        assert_eq!(state.current().await.unwrap().access.as_str(), "renewed");
     }
 
     #[tokio::test]
@@ -875,7 +876,10 @@ mod tests {
                     assert_eq!(log_of(&log), ["Bearer expired"], "{change:?}");
                 }
             }
-            let token = state.current().await.map(|session| session.access);
+            let token = state
+                .current()
+                .await
+                .map(|session| session.access.to_string());
             match change {
                 Change::SignedOut => assert_eq!(token, None, "{change:?}"),
                 _ => assert_eq!(token.as_deref(), Some("next"), "{change:?}"),
@@ -1205,7 +1209,7 @@ mod tests {
 
         // The same sign-in with new tokens.
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(state.current().await.unwrap().access, "renewed");
+        assert_eq!(state.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!((told(&changes), told(&expired)), (0, 0));
     }
 
