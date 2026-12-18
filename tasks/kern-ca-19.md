@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-19 — Root-Passphrase nach der Installation — Task-Ledger
-Status: bereit · Branch: feature/kern-ca-19 · Review: am Ende
+Status: erledigt · Branch: feature/kern-ca-19 · Review: am Ende
 Spec: docs/features/kern-ca-19.md (Roadmap R-2014)
 Heavy: none — nur Text in der Zusammenfassung nach dem Stack-Start; Ablauf und Dateien der Installation bleiben, install_test deckt die Ausgabe
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
