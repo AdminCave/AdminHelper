@@ -216,8 +216,8 @@ fi
 # the line's first field starting with "/" (checker/ignore.go,
 # api_change.go:131 @v1.32.0). So this holds two things. The file, byte for byte,
 # is the list below — date, roadmap id, reason and finding text of all
-# seventy-seven lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
-# 2026-12-07, 2026-12-08, 2026-12-10); a further
+# eighty-three lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
+# 2026-12-07, 2026-12-08, 2026-12-10, 2026-12-18); a further
 # exception is Kevin's call and
 # changes the list. And every line, the next one too, has the form <date> <R-id>
 # <reason>: <METHOD> <path> <text>, its reason only letters, digits, blanks and
@@ -309,13 +309,19 @@ if [ -r "$IGNORE" ]; then
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/` request property's maxItems was set to `32`
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's minLength was set to `1`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `name` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `script` request property's maxLength was set to `262144`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `script/anyOf[subschema #1]/` request property's maxLength was set to `262144`
 EXPECTED_EXCEPTIONS
 )
   # diff against the file itself, not a $(…) copy of it: that would drop
   # trailing blank lines, and the comparison must see every byte. Its exit code
   # decides, not an empty output: a diff that could not run prints nothing too.
   DRIFT_RC=0; DRIFT=$(diff <(printf '%s\n' "$EXPECTED_IGNORE") "$IGNORE" 2>&1) || DRIFT_RC=$?
-  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the seventy-seven expected lines, reasons included" \
+  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the eighty-three expected lines, reasons included" \
     || bad "the exception file drifted from the expected lines (diff rc=$DRIFT_RC): $DRIFT"
   # oasdiff checks no path for a component or a security change: a line with the
   # word "components" or "security" could match one of those by its text alone.

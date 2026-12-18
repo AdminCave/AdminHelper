@@ -111,6 +111,7 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_pr
 Doku: changelog.d/kern-notify-8.md
 
 ## Entscheidungen
+- Kevin 2026-12-18: alles mergen (deckt die oasdiff-Frage zu #812): die sechs neuen maxLength-Grenzen an /api/hooks (T7, R-2125) stehen in scripts/dev/oasdiff-err-ignore.txt und in der Kopie in scripts/tests/openapi_breaking_test.sh; openapi_breaking_test 44 passed, 0 failed; openapi-breaking.sh server gegen origin/main rc=0.
 - R-1951: Stall-Schutz für das Relay statt Gesamtfrist im gemeinsamen `ah_common.smtp` (Spec, Trade-offs).
 - R-2120: Der Trigger beendet die Transaktion der get_db-Session mit `rollback` vor dem Lauf, statt für den Lookup eine eigene Session zu öffnen: Tests überschreiben get_db, eine eigene Session sähe deren Daten nicht.
 - R-2121: Eigener Parameter `public` in `run_hook_script`, weil der Admin-Lauf (`run_hook_manually`) ebenfalls `hook_type="webhook"` übergibt und den stderr weiter zeigen soll.
