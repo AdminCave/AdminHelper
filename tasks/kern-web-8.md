@@ -5,8 +5,10 @@ Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Cache-Control für die Oberfläche, gzip für text/javascript  [ ]
+### T1 — Cache-Control für die Oberfläche, gzip für text/javascript  [x]
 Komponente: server · Dateien: apps/server/app/main.py, apps/gateway/nginx.conf, apps/server/tests/test_static_delivery.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_static_delivery.py) @82cc74e0b 2026-12-18T18:17:21+01:00
+Review: approve (.ah-out/review/kern-web-8/T1.verdict.json)
 Änderung: R-2092. `index.html` und SPA-Fallback mit `Cache-Control: no-cache`, `/assets` mit `public, max-age=31536000, immutable`; `gzip_types` um `text/javascript`. Test: Header je Pfad (temporäres Frontend-Verzeichnis), gzip_types am Text der nginx.conf. Neue Testdatei mit SPDX-Header.
 Beweis: Projekt-Audit 2026-12-09 WEB-09, main@970875b74 apps/server/app/main.py:368,391,397, apps/gateway/nginx.conf:23 · Dedup-Key: bug:web:main.py:audit-2026-12-09-web-09
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_static_delivery.py
