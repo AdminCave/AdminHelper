@@ -867,6 +867,24 @@ mod tests {
         }
     }
 
+    /// Takes output from `rx` until at least `want` bytes came, within [`WAIT`]; panics on the
+    /// end or the deadline. A slow reader on a busy runner may pause anywhere before the window,
+    /// so reaching it is waited for and not read from the first quiet second.
+    fn take_at_least(rx: &mpsc::Receiver<Output>, want: usize) -> usize {
+        let mut taken = 0;
+        let started = Instant::now();
+        while taken < want {
+            let left = WAIT.saturating_sub(started.elapsed());
+            match rx.recv_timeout(left) {
+                Ok(Output::Data(bytes)) => taken += bytes.len(),
+                Ok(Output::Exit(_)) => panic!("the program ended after {taken} bytes"),
+                Ok(Output::Replayed) => {}
+                Err(_) => panic!("only {taken} of {want} bytes came within {WAIT:?}"),
+            }
+        }
+        taken
+    }
+
     /// Writes far more than [`WINDOW`] and then `done`.
     #[cfg(unix)]
     fn flood() -> Spawn {
@@ -878,7 +896,10 @@ mod tests {
     fn output_nobody_acknowledges_holds_the_program_until_it_is_acknowledged() {
         let registry = PtyRegistry::default();
         let (id, rx) = open(&registry, flood());
-        let (held, ended) = take_until_quiet(&rx);
+        let reached = take_at_least(&rx, WINDOW);
+        // A deadline check: after the window, a quiet second must bring no more than one block.
+        let (rest, ended) = take_until_quiet(&rx);
+        let held = reached + rest;
         assert!(!ended, "the program waits on its writes");
         assert!(
             (WINDOW..=WINDOW + READ_BLOCK).contains(&held),
@@ -906,6 +927,7 @@ mod tests {
     fn closing_a_session_held_at_the_window_ends_it() {
         let registry = PtyRegistry::default();
         let (id, rx) = open(&registry, flood());
+        take_at_least(&rx, WINDOW);
         let (_, ended) = take_until_quiet(&rx);
         assert!(!ended, "the program waits on its writes");
         registry.close(id);
@@ -923,14 +945,12 @@ mod tests {
     fn a_new_sink_starts_with_nothing_to_acknowledge() {
         let registry = PtyRegistry::default();
         let (id, rx) = open(&registry, flood());
+        take_at_least(&rx, WINDOW);
         let (_, ended) = take_until_quiet(&rx);
         assert!(!ended, "the program waits on its writes");
         let (_, next) = attach(&registry, id, "main");
-        let (more, _) = take_until_quiet(&next);
-        assert!(
-            more >= WINDOW,
-            "the reader goes on for the new sink: {more}"
-        );
+        // Panics unless the reader goes on for the new sink past a whole window.
+        take_at_least(&next, WINDOW);
         registry.close(id);
         drop(rx);
         let started = Instant::now();
