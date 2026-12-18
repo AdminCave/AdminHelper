@@ -1,5 +1,5 @@
 # kern-web-8 — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-8 · Review: pro Task
 Spec: docs/features/kern-web-8.md (Roadmap R-2092, R-2219)
 Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway (gzip_types)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -48,8 +48,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien dieser Task
 Task-Review: am Ende
 
-### T6 — Branch-Review: Test für since/until im Client, Audit-Doku im Betrieb  [ ]
+### T6 — Branch-Review: Test für since/until im Client, Audit-Doku im Betrieb  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/audit.test.ts, apps/web/src/lib/api/auth.ts, docs/admin/betrieb.html, docs/en/admin/operations.html
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/api/audit.test.ts) @80dc6f893 2026-12-18T18:59:16+01:00
+Review: approve (.ah-out/review/kern-web-8/T6.verdict.json)
 Änderung: audit.test.ts prüft `since=`/`until=` in der URL (die Gegenprobe des Branch-Prüfers blieb grün); der Abschnitt Audit-Log in Betrieb DE+EN nennt Zeitraum Von/Bis, das Blättern und `since`/`until`; der Kommentar an `bootstrap()` nennt `data/.bootstrap_setup` statt eines Logs (Nit security).
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/audit.test.ts
 Doku: docs/admin/betrieb.html, docs/en/admin/operations.html
