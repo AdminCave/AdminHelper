@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-24 — Betriebsskripte: Sperre, Grenzfälle, Ablauf des Agent-Repos — Task-Ledger
-Status: aktiv · Branch: feature/ops-24 · Review: pro Task
+Status: bereit · Branch: feature/ops-24 · Review: pro Task
 Spec: docs/features/ops-24.md (Roadmap R-1982, R-2099, R-2103, R-2221, R-2222, R-2223, R-2224, R-2226, R-2228, R-2433)
 Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -105,8 +105,10 @@ installierten Agent-Repos und warnen ab 30 Tagen vor dem Ablauf. Tests mit Relea
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
 Doku: → T10
 
-### T10 — Doku DE + EN und CHANGELOG  [ ]
-Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/ops-24.md, tasks/ops-24.md
+### T10 — Doku DE + EN und CHANGELOG  [x]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/ops-24.md, tasks/ops-24.md, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @ba6e1ee92 2026-12-18T14:30:24+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Zwei-Schritt-Installation mit Signaturprüfung (R-2226), `--yes` ohne Domain-Abfrage (R-2433), Frist des
 Agent-Repos und was zu tun ist (R-1982), Downgrade über die PG-Grenze (R-2099), eigene Skripte
 unter `scripts/` (R-2224), `uninstall.sh` und fremdes Verzeichnis (R-2103), nur amd64 (R-2228).
