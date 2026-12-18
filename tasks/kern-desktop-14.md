@@ -1,5 +1,5 @@
 # Clippy für den Windows-Code des Desktops — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-14 · Review: am Ende
+Status: aktiv · Branch: feature/kern-desktop-14 · Review: am Ende
 Spec: docs/features/kern-desktop-14.md (Roadmap R-2230)
 Heavy: windows — der Beweis ist der Job rust-windows der PR-CI (kein Windows-Target auf der Dev-Box)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
