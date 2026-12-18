@@ -823,6 +823,27 @@ ENROLL_TOKEN=$(docker compose exec -T server python -m app.cli mint-enroll-token
 # The install succeeded: the bundle's markers have done their job (R-1712).
 rm -f VERSION IMAGES
 
+# The root passphrase is only needed on the ca-issuer's first start; a value left in .env
+# stays there and in the running ca-issuer's secret file until the admin empties it (R-2014).
+# The last line counts, as for compose; quotes around an empty value leave it empty.
+ca_root_passphrase_left() {
+    local v
+    v=$(LC_ALL=C grep -aE '^[[:space:]]*CA_ROOT_PASSPHRASE=' .env) || return 1
+    v=${v##*$'\n'}; v=${v#*=}
+    case "$v" in \"\"|"''") v= ;; esac
+    [ -n "$v" ]
+}
+CA_NOTE=""
+if ca_root_passphrase_left; then
+    CA_NOTE="
+  PKI-Root:       CA_ROOT_PASSPHRASE steht noch in .env. Getrennt sichern
+                  (Passwortmanager, nicht ins Backup), dann den Wert in .env
+                  leeren (die Zeile CA_ROOT_PASSPHRASE= bleibt) und
+                  docker compose up -d  ausfuehren; der ca-issuer laeuft ohne
+                  sie weiter, rotate-intermediates fragt dann im Terminal.
+"
+fi
+
 # --- Zusammenfassung --------------------------------------------------------
 cat <<EOF
 
@@ -838,5 +859,5 @@ cat <<EOF
 
   Version:        ${IMAGE_TAG:-latest}  (in .env gepinnt bei --ref; sonst compose :latest)
   Updates:        ./scripts/update.sh        (auf das neueste Release; gezielt: --ref vX.Y.Z)
-============================================================================
+${CA_NOTE}============================================================================
 EOF
