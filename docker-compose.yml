@@ -549,7 +549,8 @@ services:
     # each up to FRPS_STOP_SECONDS (10 s): Docker's KILL must not come first.
     stop_grace_period: 30s
     healthcheck:
-      # Healthy while waiting, running or stopped; reads the status file only.
+      # Healthy while waiting, running or stopped and the heartbeat in the status file is
+      # at most three polls old; reads the status file only.
       test: ["CMD", "/bin/sh", "/usr/local/bin/frps-supervisor.sh", "health"]
       interval: 10s
       timeout: 3s

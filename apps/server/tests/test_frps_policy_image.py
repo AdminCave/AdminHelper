@@ -163,3 +163,54 @@ def test_in_the_frps_image_the_plugin_runs_as_its_user_and_serves_on_loopback_on
     assert refused.returncode != 0
     # slog quotes the address within the quoted error.
     assert '\\"0.0.0.0:7480\\" is no loopback IP' in refused.stderr, refused.stderr
+
+
+# Every program apps/frps/frps-supervisor.sh calls but the shell's builtins.
+_SUPERVISOR_PROGRAMS = [
+    "awk",
+    "cat",
+    "chgrp",
+    "chmod",
+    "cmp",
+    "curl",
+    "cut",
+    "date",
+    "frps",
+    "frps-policy",
+    "grep",
+    "head",
+    "id",
+    "mkdir",
+    "mv",
+    "od",
+    "openssl",
+    "rm",
+    "sed",
+    "sha256sum",
+    "sleep",
+    "su-exec",
+    "tail",
+    "timeout",
+    "tr",
+    "wc",
+]
+
+
+def test_in_the_frps_image_every_program_the_supervisor_calls_is_found(frps_image):
+    # R-2134: su-exec, openssl and curl came from the base image alone; a base without one of
+    # them would break the supervisor at its first call.
+    found = _run(
+        frps_image,
+        "sh",
+        "-c",
+        'for p in "$@"; do command -v "$p" >/dev/null || echo "missing $p"; done',
+        "sh",
+        *_SUPERVISOR_PROGRAMS,
+    )
+    assert (found.returncode, found.stdout) == (0, ""), found.stderr
+
+
+def test_the_dockerfile_installs_the_programs_of_the_supervisor_itself():
+    install = re.search(r"apk add --no-cache ([^\\\n]+)", _DOCKERFILE.read_text())
+    assert install, _DOCKERFILE
+    assert {"su-exec", "openssl", "curl"} <= set(install[1].split())

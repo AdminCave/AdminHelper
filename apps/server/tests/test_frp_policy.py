@@ -9,15 +9,20 @@ and a failure to write never fails the request that changed the DB."""
 
 import asyncio
 import contextlib
+import errno
 import json
 import logging
 import os
+import random
 import stat
+import time
+from collections import defaultdict
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from sqlalchemy import text as sql_text
 from sqlalchemy.orm import sessionmaker
 
 import app.main as m
@@ -322,6 +327,153 @@ def test_a_wildcard_conflicts_with_a_name_below_it_in_the_same_group(db_session)
     }
 
 
+def _reference_conflicts(servers: dict, subdomain_host: str) -> dict[str, set[tuple[str, str]]]:
+    """_conflicts as it was before R-2129, pair by pair: the indexed one must agree with it."""
+    carriers = [
+        (name, server_id, proxy_name, proxy["group"])
+        for server_id, entry in servers.items()
+        for proxy_name, proxy in entry["proxies"].items()
+        if proxy["type"] == "https"
+        for name in policy._hostnames(proxy, subdomain_host)
+    ]
+    conflicts: dict[str, set[tuple[str, str]]] = defaultdict(set)
+    for i, (name, server_id, proxy_name, group) in enumerate(carriers):
+        for other, other_server, other_proxy, other_group in carriers[i + 1 :]:
+            if server_id == other_server:
+                continue
+            if not (policy._covers(name, other) or policy._covers(other, name)):
+                continue
+            if name == other and group and group == other_group:
+                continue
+            for conflict in (name, other):
+                conflicts[conflict] |= {(server_id, proxy_name), (other_server, other_proxy)}
+    return dict(conflicts)
+
+
+def _https(domains: list[str], subdomain: str = "", group: str = "", kind: str = "https") -> dict:
+    return {"type": kind, "customDomains": domains, "subdomain": subdomain, "group": group}
+
+
+_NAMES = [
+    "*",
+    "*.",
+    "*.example.net",
+    "*.a.example.net",
+    "*.example.com",
+    "example.net",
+    "a.example.net",
+    "b.a.example.net",
+    "A.Example.net ",
+    "example.com",
+    "x.example.com",
+    "net",
+    ".example.net",
+    "web.example.",
+]
+
+
+def _random_servers(rng: random.Random) -> tuple[dict, str]:
+    servers: dict = {}
+    for n in range(rng.randrange(1, 9)):
+        proxy = _https(
+            rng.sample(_NAMES, rng.randrange(0, 3)),
+            subdomain=rng.choice(["", "", "a", "x", "*"]),
+            group=rng.choice(["", "", "g1", "g2"]),
+            kind=rng.choice(["https", "https", "https", "stcp"]),
+        )
+        entry = servers.setdefault(f"srv-{rng.randrange(4)}", {"proxies": {}})
+        entry["proxies"][f"p-{n}"] = proxy
+    return servers, rng.choice(["", "example.net", "example.com"])
+
+
+def test_the_indexed_conflicts_agree_with_the_pairwise_ones():
+    # R-2129: the same result as before, on hand-made overlaps and on random sets of names,
+    # wildcards, subdomains and groups (fixed seed).
+    fixed = [
+        ({"s1": {"proxies": {"p": _https(["*"])}}, "s2": {"proxies": {"q": _https(["a.b"])}}}, ""),
+        (
+            {
+                "s1": {"proxies": {"p": _https(["w.example"], group="g")}},
+                "s2": {"proxies": {"q": _https(["w.example"], group="g")}},
+                "s3": {"proxies": {"r": _https(["*.example"], group="g")}},
+            },
+            "",
+        ),
+        (
+            {
+                "s1": {"proxies": {"p": _https([], subdomain="a")}},
+                "s2": {"proxies": {"q": _https(["a.h"])}},
+            },
+            "h",
+        ),
+        (
+            {
+                "s1": {"proxies": {"p": _https(["*.h", "h"])}},
+                "s2": {"proxies": {"q": _https(["h"])}},
+            },
+            "",
+        ),
+        ({"s1": {"proxies": {"p": _https(["x.h"]), "q": _https(["*.h"])}}}, ""),
+    ]
+    rng = random.Random(2129)
+    cases = fixed + [_random_servers(rng) for _ in range(400)]
+    assert sum(bool(_reference_conflicts(*case)) for case in cases) > 100
+    for servers, subdomain_host in cases:
+        assert policy._conflicts(servers, subdomain_host) == _reference_conflicts(
+            servers, subdomain_host
+        ), (servers, subdomain_host)
+
+
+def test_the_conflicts_of_2000_hostnames_take_no_quadratic_time():
+    # Pairwise, 2 000 names took about 0.8 s on the dev box; indexed about 0.01 s.
+    rng = random.Random(2000)
+    servers: dict = {}
+    for n in range(2000):
+        name = f"h{n}.d{rng.randrange(40)}.example.net"
+        entry = servers.setdefault(f"srv-{n % 50}", {"proxies": {}})
+        entry["proxies"][f"p-{n}"] = _https([name])
+    servers["srv-wild"] = {"proxies": {"w": _https(["*.d7.example.net"])}}
+
+    start = time.perf_counter()
+    conflicts = policy._conflicts(servers, "")
+    elapsed = time.perf_counter() - start
+
+    assert "*.d7.example.net" in conflicts
+    assert elapsed < 0.25, elapsed
+
+
+def test_a_tunnel_route_reads_the_policy_inputs_once(
+    test_client, db_session, admin_user, monkeypatch
+):
+    # R-2129: the conflict check before the commit and sync_policy after it share one read.
+    _seed(db_session)
+    h = _login(test_client)
+    reads = []
+    servers = policy._servers
+    monkeypatch.setattr(policy, "_servers", lambda db: reads.append(1) or servers(db))
+    body = {
+        "server_id": SERVER_B,
+        "frp_config_id": "cfg-1",
+        "name": "web-b",
+        "tunnel_type": "https",
+        "protocol": "web",
+        "local_port": 8443,
+        "custom_domains": "b.example",
+    }
+
+    created = test_client.post("/api/frp/tunnels", json=body, headers=h)
+    assert created.status_code == 201, created.text
+    assert len(reads) == 1
+    updated = test_client.put(
+        f"/api/frp/tunnels/{created.json()['id']}", json={"custom_domains": "c.example"}, headers=h
+    )
+    assert updated.status_code == 200, updated.text
+    assert len(reads) == 2
+    assert policy.build_policy(db_session) == json.loads(
+        (docker_manager.FRP_CONFIG_DIR / docker_manager.POLICY_FILE).read_text()
+    )
+
+
 def test_a_subdomain_on_an_stcp_tunnel_is_no_hostname(db_session):
     # frps builds hostnames for HTTP(S) proxies only (BaseProxy.buildDomains in https.go).
     _seed(db_session)
@@ -499,7 +651,15 @@ def _own_sessions(db_session):
     return sessionmaker(bind=db_session.connection(), autoflush=False)
 
 
-async def _until(condition, rounds: int = 500) -> bool:
+@pytest.fixture()
+def _round_engine(monkeypatch, pg_engine):
+    # The round lock of keep_policy_current is taken on the app engine, which tests may not use
+    # (conftest._no_app_engine); this engine reaches the same test database.
+    monkeypatch.setattr(database, "engine", pg_engine)
+    return pg_engine
+
+
+async def _until(condition, rounds: int = 3000) -> bool:
     for _ in range(rounds):
         if condition():
             return True
@@ -508,7 +668,7 @@ async def _until(condition, rounds: int = 500) -> bool:
 
 
 def test_periodic_sync_puts_back_a_removed_or_changed_file(
-    db_session, monkeypatch, caplog, _policy_dir
+    db_session, monkeypatch, caplog, _policy_dir, _round_engine
 ):
     _seed(db_session)
     sessions = _own_sessions(db_session)
@@ -583,3 +743,82 @@ def test_lifespan_starts_and_cancels_the_periodic_sync(test_client, monkeypatch)
         pass
 
     assert seen == ["started", "cancelled"]
+
+
+def test_a_failed_frps_toml_write_is_caught_up_next_round(
+    db_session, monkeypatch, caplog, _policy_dir, _round_engine
+):
+    # R-2127: a write that failed (after a commit, or in a round) comes back in a later round.
+    _seed(db_session)
+    monkeypatch.setattr(database, "SessionLocal", _own_sessions(db_session))
+    monkeypatch.setattr(policy, "SYNC_INTERVAL", 0)
+    frps_toml = _policy_dir.parent / "frps.toml"
+    real = docker_manager.write_frps_config
+    calls = []
+
+    def _write(config, **kwargs):
+        calls.append(None)
+        if len(calls) == 1:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        return real(config, **kwargs)
+
+    monkeypatch.setattr(docker_manager, "write_frps_config", _write)
+
+    async def _run():
+        task = asyncio.create_task(policy.keep_policy_current())
+        try:
+            assert await _until(frps_toml.exists)
+        finally:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    with caplog.at_level(logging.ERROR, logger="app.modules.frp.policy"):
+        asyncio.run(_run())
+
+    assert len(calls) == 2
+    assert "frps.toml not synced (OSError)" in caplog.text
+
+
+def test_a_worker_without_the_round_lock_builds_nothing(
+    db_session, monkeypatch, _round_engine, _policy_dir
+):
+    # R-2129: one worker does the rounds; the lock is taken here on a connection of its own,
+    # as by another worker. Released, this worker takes the rounds over.
+    _seed(db_session)
+    sessions = _own_sessions(db_session)
+    opened = []
+
+    def _session():
+        opened.append(None)
+        return sessions()
+
+    monkeypatch.setattr(database, "SessionLocal", _session)
+    monkeypatch.setattr(policy, "SYNC_INTERVAL", 0)
+    other = _round_engine.connect()
+    try:
+        assert other.execute(sql_text(policy._ROUND_LOCK_SQL)).scalar() is True
+        other.commit()
+
+        async def _run():
+            task = asyncio.create_task(policy.keep_policy_current())
+            try:
+                # A fixed span on purpose: it watches for something that must not happen.
+                await asyncio.sleep(0.5)
+                assert opened == []
+                assert not _policy_dir.exists()
+                # Invalidated, the connection's session ends and with it the lock; closed
+                # alone, it would go back to the pool still holding it.
+                other.invalidate()
+                other.close()
+                assert await _until(_policy_dir.exists)
+            finally:
+                task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
+
+        asyncio.run(_run())
+    finally:
+        if not other.closed:
+            other.invalidate()
+            other.close()

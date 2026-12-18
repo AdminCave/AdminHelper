@@ -33,7 +33,10 @@ _FRPS_FIELD_LABELS = {
 # The rules of check_config (apps/frps/frps-supervisor.sh) _report_rejected_fields names.
 _FRPS_RULE_CHARACTERS = "ohne Anführungszeichen, Backslash, geschweifte Klammern und Steuerzeichen"
 _FRPS_RULE_TOKEN = "mindestens 16 Zeichen"
-_FRPS_RULE_DASHBOARD_PORT = "weder 443 noch der Bind Port noch FRP_BIND_PORT"
+_FRPS_RULE_DASHBOARD_PORT = (
+    "weder 443 noch der Bind Port noch der Vhost HTTPS Port noch FRP_BIND_PORT"
+)
+_FRPS_RULE_DASHBOARD_USER = "ohne Doppelpunkt"
 
 
 def _tell_admins(db, event_type, title, body, source_id):
@@ -79,8 +82,9 @@ def _remove_rejected_extra_config(db, config):
 
 def _report_rejected_fields(db, config):
     """Name the fields frps.toml carries with a value frps is not started with: a string
-    field with a character check_config refuses, an auth token under 16 bytes and a
-    dashboard port that is 443, the bind port or FRP_BIND_PORT. A token or password has no
+    field with a character check_config refuses, an auth token under 16 bytes, a dashboard
+    port that is 443, the bind port, the vhost HTTPS port or FRP_BIND_PORT and a dashboard
+    user with a colon. A token or password has no
     sensible replacement and a port no obvious one, so the row stays as it is: the field
     names (never the values) are logged at every start, and the admins are told once, each
     field with its rule, for as long as the same fields stay so."""
@@ -94,9 +98,14 @@ def _report_rejected_fields(db, config):
     if "auth_token" not in rules and len(config.auth_token.encode()) < 16:
         rules["auth_token"] = _FRPS_RULE_TOKEN
     if "webServer.port" in written and dashboard_port_refused(
-        written["webServer.port"], written["bindPort"], FRP_BIND_PORT
+        written["webServer.port"],
+        written["bindPort"],
+        written.get("vhostHTTPSPort"),
+        FRP_BIND_PORT,
     ):
         rules["dashboard_port"] = _FRPS_RULE_DASHBOARD_PORT
+    if "dashboard_user" not in rules and ":" in str(written.get("webServer.user", "")):
+        rules["dashboard_user"] = _FRPS_RULE_DASHBOARD_USER
     fields = list(rules)
     if not fields:
         return

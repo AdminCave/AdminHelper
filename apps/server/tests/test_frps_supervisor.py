@@ -761,6 +761,23 @@ LAYOUT = {
         ),
     ),
     "webServer.port equal to bindPort": ("verify_failed", _generated(dashboard_port=7000)),
+    "webServer.port equal to vhostHTTPSPort": (
+        "verify_failed",
+        _generated(vhost_https_port=7443, dashboard_port=7443),
+    ),
+    "webServer.port equal to vhostHTTPSPort as +7443.0": (
+        "verify_failed",
+        lambda box: box.write_input(
+            _toml(box.pki, vhost_https_port=7443, dashboard_port=7500).replace(
+                "webServer.port = 7500", "webServer.port = +7443.0"
+            )
+        ),
+    ),
+    # fetch_proxies logs in with HTTP Basic auth, which ends the user at the colon.
+    "webServer.user with a colon": (
+        "verify_failed",
+        _generated(dashboard_port=7500, dashboard_user="ad:min", dashboard_password="p" * 24),
+    ),
     "bindPort missing": ("verify_failed", _edit(lambda t: t.replace("bindPort = 7000\n", ""))),
     "auth.method missing": (
         "token_invalid",
@@ -1441,6 +1458,58 @@ def test_a_signal_ends_even_a_child_that_takes_no_term(box, sig):
     _wait_gone(box.supervisor.pid)
 
 
+def _status_with_heartbeat(box: Box, age: int | None) -> None:
+    box.state.mkdir(exist_ok=True)
+    beat = (
+        ""
+        if age is None
+        else f'"heartbeat":"{(datetime.now(UTC) - timedelta(seconds=age)):%Y-%m-%dT%H:%M:%SZ}",'
+    )
+    box.status_file.write_text(f'{{"v":1,"boot":"ab",{beat}"state":"running","reason":"none"}}\n')
+
+
+@pytest.mark.parametrize(("age", "healthy"), [(0, True), (25, True), (35, False), (None, False)])
+def test_health_fails_once_the_heartbeat_is_older_than_three_polls(box, age, healthy):
+    # R-2133: a supervisor that hangs or is gone writes no status; its last one says running.
+    box.env["FRPS_POLL_SECONDS"] = "10"
+    _status_with_heartbeat(box, age)
+
+    assert box.health() == (0 if healthy else 1)
+
+
+def test_a_certificate_that_expires_while_frps_runs_degrades_it(box):
+    # R-2133: the copy was checked when it was taken over; its certificate expires later.
+    leaf_key = serialization.load_pem_private_key(box.pems["frps.key"], None)
+    now = datetime.now(UTC)
+    short = (
+        x509.CertificateBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "frps")]))
+        .issuer_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test ca")]))
+        .public_key(leaf_key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - timedelta(days=1))
+        .not_valid_after(now + timedelta(seconds=6))
+        .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .sign(leaf_key, hashes.SHA256())
+        .public_bytes(serialization.Encoding.PEM)
+    )
+    box.env["FRPS_POLL_SECONDS"] = "1"
+    box.write_input(pems={"frps.crt": short})
+    assert box.run(frps=True)["state"] == "running"
+
+    status = box.wait_state("degraded", timeout=WAIT + 6)
+
+    assert status.reason == "cert_expired"
+    assert box.runs() == 1 and all(_alive(pid) for pid in box.pids())
+    assert box.health() == 1
+
+    box.write_input(pems={"frps.crt": box.pems["renewed.crt"]})
+
+    status = box.wait_state("running")
+    assert status.reason == "none"
+    assert box.runs() == 2
+
+
 def test_frps_that_ignores_term_is_killed(box):
     (box.stub / "ignore-term").touch()
     box.env["FRPS_STOP_SECONDS"] = "1"
@@ -2081,12 +2150,12 @@ def test_a_fetch_user_outside_the_group_of_the_frps_user_passes_the_start_check(
 
 
 def _status_doc(state: str) -> str:
-    """A status file as the supervisor writes it: compact, one line."""
+    """A status file as the supervisor writes it: compact, one line, its heartbeat now."""
     stamp = "2026-10-16T12:00:00Z"
     doc = {
         "v": 1,
         "boot": "0123456789abcdef",
-        "heartbeat": stamp,
+        "heartbeat": f"{datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ}",
         "state": state,
         "reason": "none",
         "since": stamp,

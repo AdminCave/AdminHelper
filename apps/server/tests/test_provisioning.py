@@ -891,3 +891,78 @@ def test_a_server_delete_waits_for_an_activation_without_holding_the_identity(
             conn.execute(delete(ApiKey).where(ApiKey.server_id == sid))
             conn.execute(delete(RevokedIdentity).where(RevokedIdentity.subject_id == sid))
             conn.execute(delete(Server).where(Server.id == sid))
+
+
+def test_a_failing_db_step_replaces_no_monitor_key(test_client, db_session, monkeypatch):
+    # R-2126: the monitoring service replaces the running agent's key on each request, so the
+    # request comes after every DB step that may still fail.
+    from fastapi.testclient import TestClient
+
+    import app.modules.provisioning.router as prov
+
+    srv = _make_server(db_session, sid="srv-late-mon", name="late-mon")
+    raw = _make_token(db_session, server_id=srv.id)
+    asked = []
+    monkeypatch.setattr(prov, "fetch_or_skip_monitor_key", lambda sid: asked.append(sid))
+
+    def _bundle(*_a):
+        raise RuntimeError("bundle failed")
+
+    monkeypatch.setattr(prov, "build_frp_bundle", _bundle)
+    # Without `with`: the lifespan would reach for the app engine (conftest._no_app_engine).
+    client = TestClient(test_client.app, raise_server_exceptions=False)
+    res = client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 500
+    assert asked == []
+
+
+def test_a_failing_monitor_call_commits_nothing(test_client, db_session, monkeypatch):
+    # The monitor call is the last step before the one commit: an error it raises (no answer
+    # of the service, which gives None) leaves the activation uncommitted. The route shares
+    # db_session here, so the test counts commits instead of looking for a rollback.
+    from fastapi.testclient import TestClient
+
+    import app.modules.provisioning.router as prov
+
+    srv = _make_server(db_session, sid="srv-mon-err", name="mon-err")
+    raw = _make_token(db_session, server_id=srv.id)
+    commits = []
+    monkeypatch.setattr(db_session, "commit", lambda: commits.append(None))
+
+    def _monitor(_sid):
+        raise RuntimeError("monitor failed")
+
+    monkeypatch.setattr(prov, "fetch_or_skip_monitor_key", _monitor)
+    # Without `with`: the lifespan would reach for the app engine (conftest._no_app_engine).
+    client = TestClient(test_client.app, raise_server_exceptions=False)
+    res = client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 500
+    assert commits == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"text": "<html>bad gateway</html>"}, {"json": ["apiKey", "k"]}, {"json": {"apiKey": 7}}],
+    ids=["html", "list", "number"],
+)
+def test_a_foreign_monitor_answer_gives_no_monitor_key(
+    test_client, db_session, monitor_key_set, httpx_mock, answer
+):
+    srv = _make_server(db_session, sid="srv-odd-mon", name="odd-mon")
+    raw = _make_token(db_session, server_id=srv.id)
+    httpx_mock.add_response(
+        url=f"{MONITOR_SERVICE_URL.rstrip('/')}/agent-keys/{srv.id}", method="POST", **answer
+    )
+
+    res = test_client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["monitorApiKey"] is None

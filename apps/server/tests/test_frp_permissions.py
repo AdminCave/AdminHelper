@@ -272,6 +272,38 @@ def test_bulk_zip_contains_per_server_configs(
     assert "clients/serverB/frpc.toml" in names, names
 
 
+def test_bulk_zip_writes_a_visitor_toml_per_user_the_frpc_tomls_allow(
+    test_client, db_session, admin_user, normal_user, two_servers_with_tunnels
+):
+    # R-1998: one visitors/<name>.toml per admin and per assigned user, never a nameless
+    # visitor.toml whose user no allowUsers lists; frps refuses a visitor under such a name.
+    import io
+    import tomllib
+    import zipfile
+
+    normal_user.servers.append(db_session.get(Server, "srv-a"))
+    db_session.commit()
+    r = test_client.get("/api/frp/generate/bulk-zip", headers=_login(test_client))
+    assert r.status_code == 200, r.text
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    visitors = sorted(n for n in zf.namelist() if n.startswith("visitor"))
+    assert visitors == ["visitors/admin.toml", "visitors/viewer.toml"], zf.namelist()
+
+    allow_users = {}
+    for name in zf.namelist():
+        if name.startswith("clients/"):
+            for proxy in tomllib.loads(zf.read(name).decode())["proxies"]:
+                allow_users[proxy["name"]] = proxy["allowUsers"]
+    carried = {}
+    for name in visitors:
+        visitor = tomllib.loads(zf.read(name).decode())
+        assert name == f"visitors/{visitor['user']}.toml"
+        carried[visitor["user"]] = sorted(v["serverName"] for v in visitor["visitors"])
+        for v in visitor["visitors"]:
+            assert visitor["user"] in allow_users[v["serverName"]], (name, v, allow_users)
+    assert carried == {"admin": ["t-a", "t-b"], "viewer": ["t-a"]}
+
+
 def test_visitor_toml_admin_for_unknown_user_returns_404(
     test_client, db_session, admin_user, two_servers_with_tunnels
 ):
@@ -354,7 +386,7 @@ class TestTunnelsWithoutSecret:
     def test_bulk_zip_without_any_usable_tunnel_is_frps_only(
         self, test_client, db_session, admin_user, two_servers_with_tunnels
     ):
-        # No user has servers assigned, so the shared visitor.toml path runs.
+        # The admin would get a visitor TOML, but no tunnel is left for it.
         self._without_secret(db_session, "t-a")
         self._without_secret(db_session, "t-b")
         assert self._zip_names(test_client) == ["frps.toml"]
@@ -459,17 +491,17 @@ class TestTunnelsWithoutVisitorPort:
         frpc = zf.read("clients/serverA/frpc.toml").decode()
         assert '"t-a"' in frpc, frpc
 
-    def test_bulk_zip_shared_visitor_keeps_the_usable_tunnel(
+    def test_bulk_zip_admin_visitor_keeps_the_usable_tunnel(
         self, test_client, db_session, admin_user, two_servers_with_tunnels
     ):
         import io
         import zipfile
 
-        # No user has servers assigned, so the shared visitor.toml path runs.
+        # The admin's visitor TOML carries every tunnel with a usable visitor port.
         self._set_port(db_session, "t-a", None)
         r = test_client.get("/api/frp/generate/bulk-zip", headers=_login(test_client))
         assert r.status_code == 200, r.text
-        visitor = zipfile.ZipFile(io.BytesIO(r.content)).read("visitor.toml").decode()
+        visitor = zipfile.ZipFile(io.BytesIO(r.content)).read("visitors/admin.toml").decode()
         assert visitor.count("[[visitors]]") == 1, visitor
         assert '"t-b"' in visitor and '"t-a"' not in visitor, visitor
 
@@ -479,7 +511,7 @@ class TestTunnelsWithoutVisitorPort:
         self._set_port(db_session, "t-a", 0)
         self._set_port(db_session, "t-b", 70000)
         names = self._zip_names(test_client)
-        assert "visitor.toml" not in names, names
+        assert not any(n.startswith("visitor") for n in names), names
         assert "clients/serverA/frpc.toml" in names and "clients/serverB/frpc.toml" in names, names
 
     def test_bulk_zip_warns_once_per_tunnel(
@@ -566,8 +598,8 @@ class TestNamesTheApiRefuses:
         names = zf.namelist()
         assert "clients/serverB/frpc.toml" in names, names
         assert not any(self.REFUSED in n or "eve" in n for n in names), names
-        # The only user with servers is left out: no shared visitor.toml in its place.
-        assert "visitor.toml" not in names, names
+        # The user is left out; the admin keeps theirs, and no shared visitor.toml appears.
+        assert [n for n in names if n.startswith("visitor")] == ["visitors/admin.toml"], names
         for n in names:
             tomllib.loads(zf.read(n).decode())  # every file still parses
         assert all(self.REFUSED not in zf.read(n).decode() for n in names)

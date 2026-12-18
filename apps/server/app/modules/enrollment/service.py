@@ -33,10 +33,12 @@ def mint_enrollment_grant(
     *,
     browser: bool = False,
     ttl: datetime.timedelta = DEFAULT_TTL,
+    commit: bool = True,
 ) -> tuple[str, datetime.datetime]:
     """Persist a one-time enrollment token for ``subject_id``/``scope`` and return
     the raw (un-hashed) token to hand to the client together with the stored
-    ``expires_at`` (naive UTC). Commits the row."""
+    ``expires_at`` (naive UTC). Commits the row; with ``commit=False`` only flushes it,
+    for a caller whose transaction goes on."""
     raw_token = generate_api_key()
     expires_at = utcnow_naive() + ttl
     db.add(
@@ -49,7 +51,10 @@ def mint_enrollment_grant(
             expires_at=expires_at,
         )
     )
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return raw_token, expires_at
 
 
@@ -60,8 +65,12 @@ def mint_enrollment_token(
     *,
     browser: bool = False,
     ttl: datetime.timedelta = DEFAULT_TTL,
+    commit: bool = True,
 ) -> str:
     """Persist a one-time enrollment token for ``subject_id``/``scope`` and return
-    the raw (un-hashed) token to hand to the client. Commits the row."""
-    raw_token, _ = mint_enrollment_grant(db, subject_id, scope, browser=browser, ttl=ttl)
+    the raw (un-hashed) token to hand to the client. Commits the row (see
+    mint_enrollment_grant for ``commit``)."""
+    raw_token, _ = mint_enrollment_grant(
+        db, subject_id, scope, browser=browser, ttl=ttl, commit=commit
+    )
     return raw_token

@@ -6,6 +6,7 @@ import uuid
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException
+from sqlalchemy import text
 from sqlalchemy.orm import Session, undefer
 
 from app.core.config import VISITOR_PORT_END, VISITOR_PORT_START
@@ -13,6 +14,15 @@ from app.modules.connections.models import Connection
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.schemas import check_auto_path
 from app.modules.users.models import User, user_server_assoc
+
+# One key of its own, beside adminhelper.bootstrap and adminhelper.incident.
+_WRITE_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('adminhelper.frp.write'))"
+
+
+def lock_frp_writes(db: Session) -> None:
+    """Serialize the FRP writes that check before they write (the single config, hostname
+    conflicts, visitor ports) across workers until the transaction ends (R-2132)."""
+    db.execute(text(_WRITE_LOCK_SQL))
 
 
 def get_frp_config(db: Session, config_id: str | None = None) -> FrpServerConfig | None:
