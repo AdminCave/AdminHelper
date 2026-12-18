@@ -338,9 +338,10 @@ Exit 2. Bei `scripts` sind es Namen von Script-Tests, etwa
 `verify.sh scripts --strict -- ledger_test`: nur diese laufen, ein Name, der nicht in
 der Liste steht, ist Exit 2. Ein gezielter Lauf (`-- <args>`) laesst den Schritt
 `schemathesis` aus (`SKIP … (AH_ARGS)`, auch unter `--strict` kein Fehler): er kostete jede
-Task-Verify gut fuenf Minuten, voll laeuft er in der PR-CI. Ein cargo-, go- oder vitest-Schritt, den
-`-- <args>` auf keinen einzigen Test eingrenzt (ein Tippfehler im Filter: `0 passed; 291 filtered out`), ist
-rot statt gruen (R-0546); nennt `-- <args>` ein Go-Paket (`./internal/x/...`), ersetzt es das `./...` des
+Task-Verify gut fuenf Minuten, voll laeuft er in der PR-CI. Ein cargo-, go-, vitest- oder pytest-Schritt, den
+`-- <args>` auf keinen einzigen gelaufenen Test eingrenzt (ein Tippfehler im Filter: `0 passed; 291 filtered out`;
+bei pytest auch, wenn jeder gewaehlte Test uebersprungen wird, etwa ohne Datenbank), ist rot statt gruen (R-0546,
+R-2276); nennt `-- <args>` ein Go-Paket (`./internal/x/...`), ersetzt es das `./...` des
 Agents (R-1659). `AH_STEP`, `AH_PART`, `AH_EXCLUDE` und `AH_ONLY` aus der Umgebung verwirft `verify.sh`: was
 der Lauf tut, steht in seinen Flags (R-1362). Ein geerbtes `AH_REQUIRED` und `AH_SCRIPT_TESTS`,
 `AH_SCRIPT_TESTS_DIR`, `AH_SCRIPT_TESTS_ROOT` verwirft es ebenso; der Wert aus `.devenv.sh` gilt (R-1819). Ein Lauf, der die Suite erreicht, hinterlaesst

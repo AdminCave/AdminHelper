@@ -260,6 +260,11 @@ case "$FIRST_CMD" in
       esac
     done ;;
 esac
+# The arguments reach the suite as a word list, never through a shell: a quote
+# would arrive as a character, and `-run 'A|B'` matches no test (R-2277).
+case "$VERIFY_ARGS" in
+  *[\'\"]*) die "the Verify: line gives '$VERIFY_ARGS' with quotes — they reach the suite as characters; write the arguments without them (-run TestA|TestB)" ;;
+esac
 if [ -n "$VERIFY_COMPONENTS" ]; then
   # A line that runs other components than the task's would close it on a suite
   # that never looked at it — an input error, not a green.
