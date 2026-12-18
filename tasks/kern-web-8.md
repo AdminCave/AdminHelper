@@ -1,0 +1,42 @@
+# kern-web-8 — Task-Ledger
+Status: geplant · Branch: feature/kern-web-8 · Review: pro Task
+Spec: docs/features/kern-web-8.md (Roadmap R-2092, R-2219)
+Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway (gzip_types)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Cache-Control für die Oberfläche, gzip für text/javascript  [ ]
+Komponente: server · Dateien: apps/server/app/main.py, apps/gateway/nginx.conf, apps/server/tests/test_static_delivery.py
+Änderung: R-2092. `index.html` und SPA-Fallback mit `Cache-Control: no-cache`, `/assets` mit `public, max-age=31536000, immutable`; `gzip_types` um `text/javascript`. Test: Header je Pfad (temporäres Frontend-Verzeichnis), gzip_types am Text der nginx.conf. Neue Testdatei mit SPDX-Header.
+Beweis: Projekt-Audit 2026-12-09 WEB-09, main@970875b74 apps/server/app/main.py:368,391,397, apps/gateway/nginx.conf:23 · Dedup-Key: bug:web:main.py:audit-2026-12-09-web-09
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_static_delivery.py
+Doku: → T5
+
+### T2 — Audit-Zeitraum und Version an /me  [ ]
+Komponente: server · Dateien: apps/server/app/modules/audit/router.py, apps/server/app/modules/users/schemas.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_audit_api.py, apps/server/tests/test_auth_me.py, apps/server/tests/openapi.snapshot.json
+Änderung: R-2219. `GET /api/audit` mit `since`/`until` (aware datetime; ohne Zone = UTC; `>= since`, `< until`); `UserMe.version` = `config.APP_VERSION`. Tests für beide, Snapshot nachgezogen.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_api.py tests/test_auth_me.py tests/test_openapi_snapshot.py
+Doku: → T5
+
+### T3 — Audit-Seite blättert und filtert nach Zeitraum; Version in der Sidebar  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/types.ts, apps/web/src/lib/api/audit.ts, apps/web/src/pages/Audit.svelte, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/lib/i18n
+Änderung: R-2219. `AuditQuery.since/until`, `User.version`; Audit mit Datumsfeldern von/bis und Zurück/Weiter über `offset` (Weiter bei voller Seite); Sidebar zeigt die Version aus `/me`. Tests der Seite und der Sidebar.
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: → T5
+Abhängt von: T2
+
+### T4 — Ersteinrichtung auf der Anmeldeseite  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/pages/Login.svelte, apps/web/src/lib/stores/auth.ts, apps/web/src/lib/i18n
+Änderung: R-2219. Link „Ersteinrichtung“ öffnet ein Formular (Token, Benutzername, Passwort, Wiederholung) → `POST /api/auth/bootstrap`, danach angemeldet wie nach dem Login; 409 → „bereits eingerichtet“, 401 → „Token ungültig“; der Token bleibt nur im Formularzustand. Tests.
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: → T5
+
+### T5 — Doku DE+EN und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-web-8.md
+Änderung: Ersteinrichtung über das Formular (curl bleibt als Alternative), `since`/`until` und `version` in der API-Referenz, Cache-Header in der Betriebs-/Installationsdoku, wo die Auslieferung steht; Changelog umlautfrei.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: die Dateien dieser Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Ersteinrichtung ohne öffentlichen Statusendpunkt; Version nur angemeldet über `/me`; `apps/web/package.json` bleibt (Release-Pfad). Begründung in der Spec.
