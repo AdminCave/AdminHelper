@@ -340,6 +340,7 @@ pub fn validate_proxy_path(server_url: &str, path: &str, stored: &str) -> Result
 /// (xfreerdp `/title:`). Defense-in-depth: passing via argv already prevents
 /// argument splitting, but sanitization guards against control characters,
 /// X11 escapes, and future code paths that might shell-format the value.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn sanitize_window_title(name: &str) -> String {
     let filtered: String = name
         .chars()

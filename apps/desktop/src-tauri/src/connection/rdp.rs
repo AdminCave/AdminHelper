@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::error::AppError;
-use crate::models::{ClientInfo, Connection, RdpErrorPayload, RdpOptions};
+use crate::models::{ClientInfo, Connection, RdpOptions};
 #[cfg(any(unix, target_os = "windows"))]
-use crate::models::{
-    RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpScalingMode, RdpWindowMode,
-};
+use crate::models::{RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpWindowMode};
+#[cfg(unix)]
+use crate::models::{RdpErrorPayload, RdpScalingMode};
 
 #[cfg(any(unix, target_os = "windows"))]
 use super::rdp_logic::parse_custom_size;
@@ -136,7 +136,7 @@ pub fn open_rdp(
 
     #[cfg(target_os = "windows")]
     {
-        return open_rdp_windows(
+        open_rdp_windows(
             app,
             connection,
             host,
@@ -147,7 +147,7 @@ pub fn open_rdp(
             password,
             correlation_id,
             deadline,
-        );
+        )
     }
 
     #[cfg(unix)]

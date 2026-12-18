@@ -262,6 +262,7 @@ pub fn hdpi_scale(client: Option<&ClientInfo>) -> Option<u32> {
 /// to support the auth-only precheck, so the check is skipped and the real launch surfaces any auth
 /// failure. Both halves are required: an unknown/unrecognized/invalid-option mention AND `auth-only`,
 /// so a genuine auth error ("auth-only failed") is not mistaken for an unsupported flag (6.105).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn auth_only_unsupported(output_lower: &str) -> bool {
     ["unknown option", "unrecognized option", "invalid option"]
         .iter()
