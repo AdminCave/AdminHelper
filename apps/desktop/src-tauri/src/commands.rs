@@ -676,6 +676,12 @@ pub async fn logout(
         }
     }
     app.state::<PtyRegistry>().close_all();
+    // The UI ends the RDP sessions before; one that died or never got there leaves them running.
+    crate::rdp_embedded::window::close_all_of(
+        &app,
+        pty::MAIN,
+        app.state::<crate::rdp_embedded::RdpSessions>().inner(),
+    );
     crate::renewal::stop(app.state::<crate::renewal::RenewalState>().inner());
     auth::logout(session.inner()).await
 }
@@ -1152,6 +1158,20 @@ pub async fn terminal_write(window: tauri::Window, id: u64, data: Vec<u8>) -> Re
     may_reach(window.label(), id)?;
     let app = window.app_handle().clone();
     blocking(move || app.state::<PtyRegistry>().write(id, &data)).await
+}
+
+/// Acknowledges `bytes` of output of session `id` that its terminal has parsed: past
+/// [`pty`]'s window of unacknowledged output its program waits (R-1971).
+#[tauri::command]
+pub fn terminal_ack(
+    window: tauri::Window,
+    registry: State<'_, PtyRegistry>,
+    id: u64,
+    bytes: usize,
+) -> Result<(), AppError> {
+    may_reach(window.label(), id)?;
+    registry.ack(id, bytes);
+    Ok(())
 }
 
 /// Writes `data` to every running SSH session of this workspace, whichever window shows it,

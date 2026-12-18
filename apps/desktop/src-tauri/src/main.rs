@@ -52,11 +52,11 @@ use commands::{
     reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
     save_workspace, sftp_cancel, sftp_download, sftp_list, sftp_mkdir, sftp_upload,
     sftp_upload_dropped, start_notification_stream, start_session, start_tunnel,
-    stop_notification_stream, stop_tunnel, sync_connections, terminal_attach, terminal_broadcast,
-    terminal_broadcast_state, terminal_close, terminal_close_all, terminal_detach, terminal_dock,
-    terminal_open_ansible, terminal_open_ssh, terminal_open_ssh_credential,
-    terminal_open_ssh_journal, terminal_resize, terminal_set_broadcast, terminal_write,
-    tunnel_status, workspace_context, write_export_csv,
+    stop_notification_stream, stop_tunnel, sync_connections, terminal_ack, terminal_attach,
+    terminal_broadcast, terminal_broadcast_state, terminal_close, terminal_close_all,
+    terminal_detach, terminal_dock, terminal_open_ansible, terminal_open_ssh,
+    terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
+    terminal_set_broadcast, terminal_write, tunnel_status, workspace_context, write_export_csv,
 };
 use tauri::plugin::TauriPlugin;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -343,6 +343,7 @@ fn main() {
             terminal_open_ssh_credential,
             terminal_open_ssh_journal,
             terminal_write,
+            terminal_ack,
             terminal_broadcast,
             terminal_set_broadcast,
             terminal_broadcast_state,
@@ -376,6 +377,7 @@ fn main() {
                 // No ssh of the embedded terminal outlives the app, and no run directory of a tab.
                 app.state::<pty::PtyRegistry>()
                     .shutdown(std::time::Duration::from_secs(2));
+                app.state::<rdp_embedded::RdpSessions>().stop_all();
                 let _ = frpc::stop_frpc(&frpc_state_exit);
                 notifications::stop(&stream_state_exit);
                 // A `TERMSRV/…` entry whose time has not come goes now, not with the logon
@@ -464,6 +466,27 @@ mod tests {
         }
         assert!(app_origin(&url("http://localhost:1420/index.html"), true));
         assert!(!app_origin(&url("http://localhost:1421/"), true));
+    }
+
+    /// R-2182: neither a sign-out nor the end of the app relies on the UI to end the RDP sessions.
+    #[test]
+    fn sign_out_and_exit_end_the_rdp_sessions() {
+        let main = include_str!("main.rs").replace("\r\n", "\n");
+        let exit = main
+            .split("if let tauri::RunEvent::Exit = event {")
+            .nth(1)
+            .expect("the exit handler");
+        let exit = &exit[..exit.find("\n            }\n").expect("its end")];
+        assert!(exit.contains("app.state::<rdp_embedded::RdpSessions>().stop_all();"));
+
+        let commands = include_str!("commands.rs").replace("\r\n", "\n");
+        let logout = commands
+            .split("pub async fn logout(")
+            .nth(1)
+            .expect("logout");
+        let logout = &logout[..logout.find("\n}\n").expect("its end")];
+        assert!(logout.contains("crate::rdp_embedded::window::close_all_of("));
+        assert!(logout.contains("pty::MAIN,"));
     }
 
     #[test]

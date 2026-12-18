@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{mpsc, Arc, Condvar, Mutex, MutexGuard};
 
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 
@@ -29,6 +29,15 @@ const READ_BLOCK: usize = 64 * 1024;
 
 /// The output a session keeps for the next sink: well over the default scrollback at 80 columns.
 const RING: usize = 1024 * 1024;
+
+/// Output a sink may hold before the terminal has acknowledged it ([`PtyRegistry::ack`]): past it
+/// the reader waits, the pseudo console fills and the program waits on its writes, as in any
+/// terminal. A Tauri channel queues without bound, and a fast program would otherwise fill the
+/// webview (R-1971). Larger than the steps the UI acknowledges in, so no rest holds a session up.
+const WINDOW: usize = 1024 * 1024;
+
+/// How often a reader waiting for an acknowledgement looks at the session again.
+const ACK_POLL: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// On Windows the pseudo console asks its terminal where the cursor is (portable-pty creates it
 /// with PSEUDOCONSOLE_INHERIT_CURSOR) and does not close before the answer: xterm.js answers in
@@ -101,6 +110,8 @@ struct Stream {
     owner: String,
     /// The exit code once the program ended, for a sink that attaches after the end.
     ended: Option<Option<u32>>,
+    /// Bytes the sink took that the terminal has not acknowledged yet; 0 without a sink.
+    unacked: usize,
 }
 
 impl Stream {
@@ -116,10 +127,16 @@ impl Stream {
         let Some(sink) = self.sink.as_mut() else {
             return false;
         };
+        let len = match &out {
+            Output::Data(bytes) => bytes.len(),
+            _ => 0,
+        };
         if sink(out) {
+            self.unacked += len;
             return true;
         }
         self.sink = None;
+        self.unacked = 0;
         false
     }
 }
@@ -128,6 +145,8 @@ struct Session {
     stream: Mutex<Stream>,
     /// Set by a close: the session then leaves the registry at its end, listened to or not.
     closing: std::sync::atomic::AtomicBool,
+    /// Signalled with `stream` when output is acknowledged, the sink changes or a close comes.
+    acked: Condvar,
     /// A cursor query went to a listening sink and its answer is not in yet: a close answers it
     /// first, or the pseudo console on Windows never ends (R-1312).
     cursor_asked: std::sync::atomic::AtomicBool,
@@ -171,6 +190,22 @@ impl Session {
                 .and_then(|()| writer.flush());
         }
         self.kill();
+        self.acked.notify_all();
+    }
+
+    /// Waits while the sink holds more than [`WINDOW`] unacknowledged bytes; a close, a new sink
+    /// or none ends the wait.
+    fn wait_for_ack(&self) {
+        let mut stream = lock(&self.stream);
+        while stream.sink.is_some()
+            && stream.unacked > WINDOW
+            && !self.closing.load(Ordering::SeqCst)
+        {
+            stream = match self.acked.wait_timeout(stream, ACK_POLL) {
+                Ok((stream, _)) => stream,
+                Err(e) => e.into_inner().0,
+            };
+        }
     }
 }
 
@@ -269,8 +304,10 @@ impl PtyRegistry {
                 sink: Some(Box::new(sink)),
                 owner: owner.to_string(),
                 ended: None,
+                unacked: 0,
             }),
             closing: std::sync::atomic::AtomicBool::new(false),
+            acked: Condvar::new(),
             cursor_asked: std::sync::atomic::AtomicBool::new(false),
             broadcast: spawn.broadcast,
             broadcast_open: std::sync::atomic::AtomicBool::new(false),
@@ -327,6 +364,9 @@ impl PtyRegistry {
                                 .write_all(CURSOR_ANSWER)
                                 .and_then(|()| writer.flush());
                         }
+                        if listening {
+                            session.wait_for_ack();
+                        }
                     }
                     Err(e) if e.kind() == ErrorKind::Interrupted => {}
                     // Linux answers EIO, not 0, once the slave side is closed.
@@ -363,6 +403,10 @@ impl PtyRegistry {
             .ok_or_else(|| AppError::Connection("the terminal session has ended".to_string()))?;
         let mut stream = lock(&session.stream);
         stream.owner = owner.to_string();
+        // The sink before took what it took; the new one starts with nothing to acknowledge.
+        stream.sink = None;
+        stream.unacked = 0;
+        session.acked.notify_all();
         let kept =
             stream.ring.is_empty() || sink(Output::Data(stream.ring.iter().copied().collect()));
         if !kept || !sink(Output::Replayed) {
@@ -471,6 +515,17 @@ impl PtyRegistry {
         Ok(())
     }
 
+    /// Acknowledges `bytes` of output of session `id` as shown by its terminal ([`WINDOW`]). An
+    /// acknowledgement for a session that has gone, or for more than it holds, does nothing more.
+    pub fn ack(&self, id: u64, bytes: usize) {
+        let Some(session) = self.session(id) else {
+            return;
+        };
+        let mut stream = lock(&session.stream);
+        stream.unacked = stream.unacked.saturating_sub(bytes);
+        session.acked.notify_all();
+    }
+
     /// Ends the program of session `id` (SIGHUP on Unix, as when a terminal closes, and SIGKILL
     /// once [`KILL_GRACE`] has passed without its end); its end follows through the sink. A session whose end nobody heard leaves the registry.
     pub fn close(&self, id: u64) {
@@ -524,6 +579,8 @@ impl PtyRegistry {
             if stream.owner == owner {
                 stream.owner = MAIN.to_string();
                 stream.sink = None;
+                stream.unacked = 0;
+                session.acked.notify_all();
             }
         }
     }
@@ -794,6 +851,120 @@ mod tests {
         assert!(text.contains("got:hello"), "output: {text:?}");
         until_gone(&registry);
         assert!(registry.write(id, b"late").is_err());
+    }
+
+    /// Takes output from `rx` until none comes for a second; the bytes taken and whether the end
+    /// came.
+    #[cfg(unix)]
+    fn take_until_quiet(rx: &mpsc::Receiver<Output>) -> (usize, bool) {
+        let mut taken = 0;
+        loop {
+            match rx.recv_timeout(Duration::from_secs(1)) {
+                Ok(Output::Data(bytes)) => taken += bytes.len(),
+                Ok(Output::Exit(_)) => return (taken, true),
+                Ok(Output::Replayed) => {}
+                Err(_) => return (taken, false),
+            }
+        }
+    }
+
+    /// Takes output from `rx` until at least `want` bytes came, within [`WAIT`]; panics on the
+    /// end or the deadline. A slow reader on a busy runner may pause anywhere before the window,
+    /// so reaching it is waited for and not read from the first quiet second.
+    #[cfg(unix)]
+    fn take_at_least(rx: &mpsc::Receiver<Output>, want: usize) -> usize {
+        let mut taken = 0;
+        let started = Instant::now();
+        while taken < want {
+            let left = WAIT.saturating_sub(started.elapsed());
+            match rx.recv_timeout(left) {
+                Ok(Output::Data(bytes)) => taken += bytes.len(),
+                Ok(Output::Exit(_)) => panic!("the program ended after {taken} bytes"),
+                Ok(Output::Replayed) => {}
+                Err(_) => panic!("only {taken} of {want} bytes came within {WAIT:?}"),
+            }
+        }
+        taken
+    }
+
+    /// Writes far more than [`WINDOW`] and then `done`.
+    #[cfg(unix)]
+    fn flood() -> Spawn {
+        shell("head -c 4000000 /dev/zero; echo done")
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn output_nobody_acknowledges_holds_the_program_until_it_is_acknowledged() {
+        let registry = PtyRegistry::default();
+        let (id, rx) = open(&registry, flood());
+        let reached = take_at_least(&rx, WINDOW);
+        // A deadline check: after the window, a quiet second must bring no more than one block.
+        let (rest, ended) = take_until_quiet(&rx);
+        let held = reached + rest;
+        assert!(!ended, "the program waits on its writes");
+        assert!(
+            (WINDOW..=WINDOW + READ_BLOCK).contains(&held),
+            "held at the window: {held}"
+        );
+        let mut total = held;
+        let mut ended = false;
+        let started = Instant::now();
+        while !ended {
+            assert!(
+                started.elapsed() < WAIT,
+                "the program ends once acknowledged"
+            );
+            registry.ack(id, total);
+            let (more, end) = take_until_quiet(&rx);
+            total += more;
+            ended = end;
+        }
+        assert!(total >= 4_000_000, "everything came: {total}");
+        until_gone(&registry);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_a_session_held_at_the_window_ends_it() {
+        let registry = PtyRegistry::default();
+        let (id, rx) = open(&registry, flood());
+        take_at_least(&rx, WINDOW);
+        let (_, ended) = take_until_quiet(&rx);
+        assert!(!ended, "the program waits on its writes");
+        registry.close(id);
+        let started = Instant::now();
+        let mut ended = false;
+        while !ended && started.elapsed() < WAIT {
+            ended = take_until_quiet(&rx).1;
+        }
+        assert!(ended, "the end comes without an acknowledgement");
+        until_gone(&registry);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_new_sink_starts_with_nothing_to_acknowledge() {
+        let registry = PtyRegistry::default();
+        let (id, rx) = open(&registry, flood());
+        take_at_least(&rx, WINDOW);
+        let (_, ended) = take_until_quiet(&rx);
+        assert!(!ended, "the program waits on its writes");
+        let (_, next) = attach(&registry, id, "main");
+        // Panics unless the reader goes on for the new sink past a whole window.
+        take_at_least(&next, WINDOW);
+        registry.close(id);
+        drop(rx);
+        let started = Instant::now();
+        while !take_until_quiet(&next).1 {
+            assert!(started.elapsed() < WAIT, "the end comes");
+        }
+        until_gone(&registry);
+    }
+
+    #[test]
+    fn an_acknowledgement_for_a_session_that_is_gone_does_nothing() {
+        PtyRegistry::default().ack(7, 1);
     }
 
     #[cfg(unix)]
@@ -1179,6 +1350,7 @@ mod tests {
             sink: None,
             owner: String::new(),
             ended: None,
+            unacked: 0,
         };
         stream.keep(&vec![b'a'; RING - 1]);
         stream.keep(b"bcd");

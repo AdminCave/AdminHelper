@@ -116,7 +116,7 @@ impl RdpSessions {
     }
 
     /// Ends every session and returns their ids.
-    fn stop_all(&self) -> Vec<String> {
+    pub(crate) fn stop_all(&self) -> Vec<String> {
         let running = std::mem::take(&mut *lock(&self.running));
         running
             .into_iter()

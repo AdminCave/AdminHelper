@@ -372,6 +372,12 @@ export function terminalWrite(id: number, data: Uint8Array): Promise<void> {
   return invoke('terminal_write', { id, data: Array.from(data) });
 }
 
+// Tells Rust the terminal has worked through `bytes` more of the output of session `id`: past
+// 1 MiB it has not, Rust holds the program.
+export function terminalAck(id: number, bytes: number): Promise<void> {
+  return invoke('terminal_ack', { id, bytes });
+}
+
 // Writes the bytes to every running SSH session and resolves to how many it reached; main
 // window only.
 export function terminalBroadcast(data: Uint8Array): Promise<number> {
