@@ -9,8 +9,10 @@ Heavy: none — nur Text in der Zusammenfassung nach dem Stack-Start; Ablauf und
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — install.sh: Zusammenfassung nennt die Schritte für die Root-Passphrase  [ ]
+### T1 — install.sh: Zusammenfassung nennt die Schritte für die Root-Passphrase  [x]
 Komponente: scripts · Dateien: scripts/install.sh, scripts/tests/install_test.sh, tasks/kern-ca-19.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- install_test) @b742cd129 2026-12-18T11:03:37+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2014: Steht nach `init-secrets.sh` ein Wert für `CA_ROOT_PASSPHRASE` in `.env`, nennt die Zusammenfassung:
 getrennt sichern, in `.env` leeren (Zeile bleibt), `docker compose up -d`; ohne Wert fehlt der Block. Test: Fall 1 mit
 gesetztem Wert zeigt den Block, ohne Wert nicht; der Wert selbst steht nie in der Ausgabe.

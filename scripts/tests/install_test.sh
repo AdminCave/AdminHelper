@@ -151,9 +151,12 @@ sed -i "s|^MINISIGN_PUBKEY=.*|MINISIGN_PUBKEY=\"$TEST_PUBKEY\"|" "$INSTALL"
 SRC="$WORK/src"; mkdir -p "$SRC/scripts"
 printf 'services: {}\n' > "$SRC/docker-compose.yml"
 printf 'DOMAIN=localhost\nSECRET_KEY=\nPOSTGRES_PASSWORD=\n' > "$SRC/.env.example"
-for s in init-secrets pg-backup update backup restore uninstall diagnostics; do
+for s in pg-backup update backup restore uninstall diagnostics; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$SRC/scripts/$s.sh"
 done
+# init-secrets writes the root passphrase as a fresh install does when the test asks for it.
+printf '#!/usr/bin/env bash\n[ -z "${STUB_CA_PASS:-}" ] || printf "CA_ROOT_PASSPHRASE=%%s\\n" "$STUB_CA_PASS" >> .env\nexit 0\n' \
+  > "$SRC/scripts/init-secrets.sh"
 chmod +x "$SRC"/scripts/*.sh
 
 DL="$WORK/dl"; API="$WORK/api"
@@ -216,6 +219,22 @@ label=$(grep -m1 "'login.enroll.switch'" "$REPO_ROOT/apps/desktop/ui/src/lib/i18
 [ -n "$label" ] && ok "desktop button label read: $label" || bad "no login.enroll.switch label in dictionaries.ts"
 { [ -n "$label" ] && grep -qF "\"$label\"" <<<"$out"; } \
   && ok "summary names the desktop button" || bad "summary does not name the desktop button \"$label\""
+
+# Without a root passphrase in .env the summary has nothing to say about it (R-2014).
+! grep -q 'PKI-Root:' <<<"$out" \
+  && ok "summary without a root passphrase in .env leaves the PKI note out" || bad "PKI note shown without a root passphrase in .env"
+
+# ── 1a. a root passphrase left in .env: the summary says how to take it out (R-2014) ──
+INST="$WORK/inst1a"; capass="ca-pass-of-the-install-test-0123456789"
+out=$(STUB_CA_PASS="$capass" run_install --ref v0.34.0 --dir "$INST" --domain test.example \
+  --admin-password sikrit123 --yes 2>&1); rc=$?
+[ $rc -eq 0 ] && grep -qx "CA_ROOT_PASSPHRASE=$capass" "$INST/.env" \
+  && ok "install with a root passphrase in .env: exit 0" || bad "install with a root passphrase: exit $rc"
+{ grep -q 'PKI-Root:       CA_ROOT_PASSPHRASE steht noch in .env' <<<"$out" \
+  && grep -q 'docker compose up -d  ausfuehren' <<<"$out"; } \
+  && ok "summary names the steps for the root passphrase" || bad "summary has no PKI note: $(grep -c PKI <<<"$out")"
+! grep -qF "$capass" <<<"$out" \
+  && ok "summary does not print the root passphrase" || bad "root passphrase in the output"
 
 # ── 1b. the bundle and RUNTIME_FILES carry the same ops scripts (R-1713) ─────
 # The ops docs point to scripts/pg-restore.sh; a script missing from the bundle never
