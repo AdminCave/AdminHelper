@@ -48,6 +48,17 @@ if [ "$*" = "compose config --images" ]; then
   [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
   echo "ahtest-server:1"; echo "postgres:18-alpine@sha256:$(printf 'a%.0s' {1..64})"; echo "ahtest-server:1"
 fi
+# ps -aq --filter label=… lists AH_TEST_PS_IDS (one per line, default none) and fails with
+# AH_TEST_PS_FAIL=1; inspect prints one line per container from AH_TEST_WORKDIRS
+# ("dir=<working_dir label>" each) and fails with AH_TEST_INSPECT_FAIL=1.
+if [ "$1 $2 $3" = "ps -aq --filter" ]; then
+  [ "${AH_TEST_PS_FAIL:-}" != 1 ] || exit 1
+  [ -z "${AH_TEST_PS_IDS:-}" ] || printf '%s\n' "$AH_TEST_PS_IDS"
+fi
+if [ "$1" = inspect ]; then
+  [ "${AH_TEST_INSPECT_FAIL:-}" != 1 ] || exit 1
+  printf '%s\n' "${AH_TEST_WORKDIRS:-}"
+fi
 # Like the daemon: a reference named twice fails the second time ("No such image").
 if [ "$1 $2" = "image rm" ]; then
   shift 2; [ -z "$(printf '%s\n' "$@" | sort | uniq -d)" ] || exit 1
@@ -158,6 +169,40 @@ else
   { [ -f "$ENV_COPY" ] && [ -f "$WORK/inst7/.env.ah-new" ]; } \
     && ok "no to secrets: copies kept" || bad "no to secrets: a copy deleted"
 fi
+
+# ── 7b. containers of the project in another directory: abort, nothing removed ──
+# A directory of the same name elsewhere shares the project name (R-2103); its containers
+# name that directory in their working_dir label, as install.sh --reset checks.
+foreign_case() {  # <name> <expected message> <env assignments...>
+  local name="$1" want="$2"; shift 2
+  seed "$WORK/inst7b"
+  : > "$WORK/docker.log"
+  out=$(cd "$WORK/inst7b" && env DOCKER_LOG="$WORK/docker.log" COMPOSE_PROJECT_NAME=testproj "$@" \
+        bash "$UNINSTALL" --yes </dev/null 2>&1); rc=$?
+  if [ $rc -eq 1 ] && grep -qF -- "$want" <<<"$out" && [ -e "$WORK/inst7b/data" ] && [ -f "$WORK/inst7b/.env" ] \
+     && ! grep -qE '^(compose down|rm |volume rm|network rm|run )' "$WORK/docker.log"; then
+    ok "$name: exit 1, nothing removed"
+  else
+    echo "$out" | sed 's/^/    │ /'; bad "$name: exit $rc, docker: $(grep -vE '^(compose (config|ps|version)|inspect)' "$WORK/docker.log" | tr '\n' ';')"
+  fi
+}
+foreign_case "other directory" "belongs to another directory: /srv/other/inst7b" \
+  AH_TEST_PS_IDS=$'c1\nc2' AH_TEST_WORKDIRS=$'dir=/srv/other/inst7b\ndir=/srv/other/inst7b'
+foreign_case "no working_dir label" "(no working_dir label)" AH_TEST_PS_IDS=c1 AH_TEST_WORKDIRS=dir=
+foreign_case "inspect fails" "cannot inspect the containers" AH_TEST_PS_IDS=c1 AH_TEST_INSPECT_FAIL=1
+foreign_case "listing fails" "cannot list the containers" AH_TEST_PS_FAIL=1
+# A broken compose file: the project name falls back to the directory name, the very case
+# of a namesake directory; its containers are found by label all the same.
+foreign_case "compose config fails" "compose project 'inst7b' belongs to another directory: /srv/other/inst7b" \
+  COMPOSE_PROJECT_NAME= AH_TEST_CONFIG_FAIL=1 AH_TEST_PS_IDS=c1 AH_TEST_WORKDIRS=dir=/srv/other/inst7b
+# Its own containers (label = this directory, even through a symlinked path) go on as before.
+seed "$WORK/inst7c"; ln -sfn "$WORK/inst7c" "$WORK/inst7c-link"
+: > "$WORK/docker.log"
+out=$(cd "$WORK/inst7c-link" && DOCKER_LOG="$WORK/docker.log" COMPOSE_PROJECT_NAME=testproj \
+      AH_TEST_PS_IDS=$'c1\nc2' AH_TEST_WORKDIRS="dir=$(cd "$WORK/inst7c" && pwd -P)"$'\n'"dir=$(cd "$WORK/inst7c" && pwd -P)" \
+      bash "$UNINSTALL" --yes </dev/null 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ ! -e "$WORK/inst7c/data" ] && grep -q '2 Container' <<<"$out"; } \
+  && ok "own containers: uninstalled, 2 containers counted" || { echo "$out" | sed 's/^/    │ /'; bad "own containers: exit $rc"; }
 
 # ── 8. the project name comes from docker compose config ────────────────────
 # (a) COMPOSE_PROJECT_NAME only in the .env (compose names ah-prod): the sweep hits it

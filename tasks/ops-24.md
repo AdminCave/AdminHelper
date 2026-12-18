@@ -75,8 +75,10 @@ ausgeliefertes verschwindet, Lauf ohne Liste wie bisher.
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test update_test
 Doku: → T10
 
-### T7 — uninstall.sh: working_dir wie install.sh --reset  [ ]
+### T7 — uninstall.sh: working_dir wie install.sh --reset  [x]
 Komponente: scripts · Dateien: scripts/uninstall.sh, scripts/tests/uninstall_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- uninstall_test) @063f9467f 2026-12-18T13:55:21+01:00
+Review: approve (.ah-out/review/ops-24/T7.verdict.json)
 Änderung: R-2103: gehören Container des Projekts laut Label `com.docker.compose.project.working_dir` zu einem
 anderen Verzeichnis (oder tragen kein Label), bricht `uninstall.sh` vor der ersten Frage ab und nennt das
 Verzeichnis. Test über den Docker-Stub.
