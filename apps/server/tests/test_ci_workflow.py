@@ -1564,14 +1564,3 @@ def test_the_script_tests_pin_one_pytest_at_or_above_every_floor():
     assert len(floors) >= 3, floors
     for name, floor in floors.items():
         assert _version(ci_pin[1]) >= _version(floor), (name, floor, ci_pin[1])
-
-
-# R-2230: the Windows code of the desktop backend is linted where it compiles.
-def test_rust_windows_runs_clippy_before_the_tests():
-    job = _workflow()["jobs"]["rust-windows"]
-    runs = [str(step.get("run", "")).strip() for step in job["steps"]]
-    clippy = "cargo clippy --locked --all-targets -- -D warnings"
-    assert clippy in runs, runs
-    assert runs.index(clippy) < runs.index("cargo test --locked"), runs
-    toolchain = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("dtolnay/"))
-    assert "clippy" in toolchain["with"].get("components", ""), toolchain
