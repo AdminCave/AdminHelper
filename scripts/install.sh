@@ -38,7 +38,8 @@
 #   --reset      (docker compose down -v first — wipe the containers and volumes of
 #                an aborted try; asks for the project name on a terminal, even
 #                with --yes)
-#   --yes
+#   --yes        (no questions where a default exists: without --domain the DOMAIN of
+#                .env stays, else localhost)
 
 set -euo pipefail
 
@@ -722,7 +723,8 @@ DOMAIN_DEFAULT=$( { LC_ALL=C grep -a -E "^[[:space:]]*DOMAIN=" .env || [ $? -eq 
     || { echo "ERROR: cannot read DOMAIN from .env." >&2; exit 1; }
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT#*DOMAIN=}"
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT:-localhost}"
-if [ -z "$DOMAIN" ] && [ -n "$TTY" ]; then
+# --yes asks nothing it has a default for, also on a terminal (R-2433).
+if [ -z "$DOMAIN" ] && [ -n "$TTY" ] && [ "$ASSUME_YES" != 1 ]; then
     read -rp "Domain (z.B. srm.example.com) [${DOMAIN_DEFAULT}]: " DOMAIN <"$TTY"
 fi
 DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"

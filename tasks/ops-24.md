@@ -9,8 +9,10 @@ Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgr
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — install.sh: --yes fragt keine Domain ab; Skript-Tests mit Zeitlimit  [ ]
-Komponente: scripts · Dateien: scripts/install.sh, scripts/tests/install_test.sh, scripts/tests/run.sh, tasks/ops-24.md
+### T1 — install.sh: --yes fragt keine Domain ab; Skript-Tests mit Zeitlimit  [x]
+Komponente: scripts · Dateien: scripts/install.sh, scripts/tests/install_test.sh, scripts/tests/run.sh, tasks/ops-24.md, scripts/tests/run_flags_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- install_test run_flags_test) @6efe167f6 2026-12-18T12:15:42+01:00
+Review: approve (.ah-out/review/ops-24/T1.verdict.json)
 Änderung: R-2433: mit `--yes` und ohne `--domain` gilt die Domain aus `.env` (sonst `localhost`) ohne Abfrage;
 `install_test.sh` fährt den Installer in Abschnitt 12 ohne kontrollierendes Terminal (`setsid`) und prüft mit einem
 Fall über ein Pseudo-Terminal, dass `--yes` nicht fragt; `run.sh` begrenzt jeden Skript-Test mit `timeout` und

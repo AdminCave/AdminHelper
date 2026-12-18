@@ -875,15 +875,16 @@ else
 fi
 
 # ── 12. without --domain the DOMAIN of the existing .env stays ──────────────
+# setsid: no controlling terminal, so a question can never wait on the one of tmux (R-2433).
 # (a) .env with DOMAIN=old.example (new_inst), --yes without --domain
 new_inst inst12a
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 [ $rc -eq 0 ] && ok "rerun without --domain exit 0" || { echo "$out" | sed 's/^/    │ /'; bad "rerun without --domain: exit $rc"; }
 [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=old.example ] && ok "rerun without --domain keeps DOMAIN=old.example" \
   || bad "rerun without --domain: $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"
 # (b) .env without DOMAIN: localhost
 new_inst inst12b; printf 'OTHER=1\n' > "$INST/.env"
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 { [ $rc -eq 0 ] && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=localhost ]; } \
   && ok ".env without DOMAIN: DOMAIN=localhost" \
   || { echo "$out" | sed 's/^/    │ /'; bad ".env without DOMAIN: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
@@ -895,10 +896,19 @@ out=$(cd "$INST" && bash "$INSTALL" --domain new.example --admin-password sikrit
   || { echo "$out" | sed 's/^/    │ /'; bad "--domain over .env: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
 # (d) a commented line does not count, the last active line does
 new_inst inst12d; printf 'DOMAIN=first.example\nDOMAIN=last.example\n#DOMAIN=commented.example\n' > "$INST/.env"
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 { [ $rc -eq 0 ] && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=last.example ]; } \
   && ok "the last active DOMAIN line is the default" \
   || { echo "$out" | sed 's/^/    │ /'; bad "last active DOMAIN: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
+# (e) R-2433: --yes asks for no domain on a terminal either (on_tty from test 7;
+# before the fix the question waited until timeout ended it with 124)
+if [ -z "$TTY_SKIP" ]; then
+  new_inst inst12e
+  out=$(on_tty "$INST" bash "$INSTALL" --admin-password sikrit123 --yes 2>&1); rc=$?
+  { [ $rc -eq 0 ] && ! grep -q 'Domain (' <<<"$out" && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=old.example ]; } \
+    && ok "--yes on a terminal: no domain question, DOMAIN of the .env stays" \
+    || { echo "$out" | sed 's/^/    │ /'; bad "--yes on a terminal: rc=$rc (124: the domain question waited)"; }
+fi
 
 # ── 13. the start waits with docker compose up --wait ───────────────────────
 # start_run <name> <env assignments…> — a checkout install with a call log; sets out, rc, dlog.

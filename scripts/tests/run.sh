@@ -781,6 +781,9 @@ AH_SCRIPT_TESTS_DIR="${AH_SCRIPT_TESTS_DIR:-$ROOT/scripts/tests}"
 # An entry with a slash is a path from the checkout root (the tests under
 # .github/scripts/, R-1352); overridable for the same reason as the directory.
 AH_SCRIPT_TESTS_ROOT="${AH_SCRIPT_TESTS_ROOT:-$ROOT}"
+# A test that waits for input it never gets (R-2433: a prompt on the terminal of
+# tmux) would hold the whole run; one test needs minutes, the limit is generous.
+AH_SCRIPT_TEST_TIMEOUT="${AH_SCRIPT_TEST_TIMEOUT:-1200}"
 scripts_block() {
   local t rc skipped=0 ran=0 nfail=0 failed=""
   # Two of the block's tests start run.sh themselves. They pin --step or a layer
@@ -792,12 +795,13 @@ scripts_block() {
     ran=$((ran + 1))
     printf '  ── %s\n' "$t"
     case "$t" in
-      */*) rc=0; bash "$AH_SCRIPT_TESTS_ROOT/$t.sh" || rc=$? ;;
-      *)   rc=0; bash "$AH_SCRIPT_TESTS_DIR/$t.sh" || rc=$? ;;
+      */*) rc=0; timeout "$AH_SCRIPT_TEST_TIMEOUT" bash "$AH_SCRIPT_TESTS_ROOT/$t.sh" || rc=$? ;;
+      *)   rc=0; timeout "$AH_SCRIPT_TEST_TIMEOUT" bash "$AH_SCRIPT_TESTS_DIR/$t.sh" || rc=$? ;;
     esac
     case "$rc" in
       0)  ;;
       75) skipped=$((skipped + 1)); echo "     $t: SKIP (75)" ;;
+      124) echo "     $t: FAILED (timed out after ${AH_SCRIPT_TEST_TIMEOUT}s)"; nfail=$((nfail + 1)); failed="$failed $t" ;;
       *)  echo "     $t: FAILED (rc=$rc)"; nfail=$((nfail + 1)); failed="$failed $t" ;;
     esac
   done
