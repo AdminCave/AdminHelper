@@ -43,7 +43,9 @@ Windows-VM. Hinter dem Wert darf nach ` — ` eine Begründung stehen.
 Pfade, die `task-close.sh --stage` stagt, durch Komma getrennt, Notizen in Klammern), `Verify:` (Flag-Form ohne Env-Präfix:
 `bash scripts/dev/verify.sh <komp> --strict [-- <test>]`; die Argumente hinter `--` ohne Anführungszeichen, etwa
 `-run TestA|TestB`: sie erreichen die Suite als Wortliste, nicht über eine Shell, und `task-close.sh` lehnt
-Anführungszeichen dort ab; ein Filter, der keinen Test fährt, ist rot), `Doku:`, bei Bedarf `Test-Löschung:` (unten) und
+Anführungszeichen dort ab; ein Filter, der keinen Test fährt, ist rot, bei pytest auch, wenn jeder gewählte Test
+übersprungen wird: Tests, die nur mit Postgres laufen, stehen daher nicht allein im `Verify:`, das nennt einen lokal
+lauffähigen Test, den Postgres-Teil trägt `Heavy:` oder die PR-CI), `Doku:`, bei Bedarf `Test-Löschung:` (unten) und
 `Task-Review: am Ende` (eine reine Doku-Task: `task-close.sh` verlangt dann kein Task-Urteil, solange sie nur
 Markdown oder HTML unter `docs/` stagt, keinen Symlink und keinen Harness-Text — `CLAUDE.md`, `.claude/` in jeder
 Tiefe, `tasks/`; der Inhalt geht in die Abschlussprüfung).

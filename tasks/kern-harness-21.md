@@ -34,6 +34,14 @@ Review: am Ende (Branch-Review)
 Änderung: Die Beschreibung der `Verify:`-Zeile nennt: Argumente sind eine Wortliste ohne Shell (keine Anführungszeichen, `A|B` direkt); ein gezielter Lauf ist rot, wenn kein Test lief, auch bei pytest; Postgres-only-Tests gehören nicht allein ins `Verify:`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: tasks/README.md
+
+### T4 — Doku nach der Branch-Prüfung  [x]
+Komponente: scripts · Dateien: DEVELOPMENT.md, docs/developer/cicd.html, docs/en/developer/cicd.html, tasks/README.md, scripts/tests/run.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- run_flags_test doc_smoke_test) @5b1246def 2026-12-18T17:29:33+01:00
+Review: am Ende (Branch-Review)
+Änderung: R-2276/R-2277, Funde der Branch-Prüfung: DEVELOPMENT.md und CI/CD-Seite DE+EN nennen pytest unter den Schritten, die rot sind, wenn `-- <args>` keinen Test fährt (auch: alle gewählten übersprungen); tasks/README.md nennt, dass Postgres-only-Tests nicht allein ins `Verify:` gehören; die Meldung in run.sh nennt den übersprungenen Fall.
+Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test doc_smoke_test
+Doku: DEVELOPMENT.md, docs/developer/cicd.html, docs/en/developer/cicd.html, tasks/README.md
 Task-Review: am Ende
 
 ## Entscheidungen

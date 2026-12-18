@@ -671,7 +671,7 @@ filtered() {
   mkdir -p "$AH_OUT_DIR" && out="$(mktemp -p "$AH_OUT_DIR")" || return 1
   "$@" 2>&1 | tee "$out"; rc=${PIPESTATUS[0]}
   if [ "$rc" = 0 ] && ! tests_ran "$kind" "$out"; then
-    echo "  the filter '$AH_ARGS' ran no test — a typo, or a test that does not exist"
+    echo "  the filter '$AH_ARGS' ran no test — a typo, a test that does not exist, or (pytest) every chosen test skipped"
     rc=1
   fi
   rm -f "$out"; return "$rc"
