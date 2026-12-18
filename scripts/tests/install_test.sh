@@ -150,7 +150,8 @@ sed -i "s|^MINISIGN_PUBKEY=.*|MINISIGN_PUBKEY=\"$TEST_PUBKEY\"|" "$INSTALL"
 # the runtime files a release ships (compose + .env.example + ops scripts).
 SRC="$WORK/src"; mkdir -p "$SRC/scripts"
 printf 'services: {}\n' > "$SRC/docker-compose.yml"
-printf 'DOMAIN=localhost\nSECRET_KEY=\nPOSTGRES_PASSWORD=\n' > "$SRC/.env.example"
+# CA_ROOT_PASSPHRASE= as in the real template: init-secrets fills it or leaves it empty (R-2014).
+printf 'DOMAIN=localhost\nSECRET_KEY=\nPOSTGRES_PASSWORD=\nCA_ROOT_PASSPHRASE=\n' > "$SRC/.env.example"
 for s in pg-backup update backup restore uninstall diagnostics; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$SRC/scripts/$s.sh"
 done
@@ -235,6 +236,12 @@ out=$(STUB_CA_PASS="$capass" run_install --ref v0.34.0 --dir "$INST" --domain te
   && ok "summary names the steps for the root passphrase" || bad "summary has no PKI note: $(grep -c PKI <<<"$out")"
 ! grep -qF "$capass" <<<"$out" \
   && ok "summary does not print the root passphrase" || bad "root passphrase in the output"
+# An empty value in quotes is empty for compose too: no note (the last line counts).
+INST="$WORK/inst1b"
+out=$(STUB_CA_PASS='""' run_install --ref v0.34.0 --dir "$INST" --domain test.example \
+  --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -qx 'CA_ROOT_PASSPHRASE=""' "$INST/.env" && ! grep -q 'PKI-Root:' <<<"$out"; } \
+  && ok "an empty quoted root passphrase leaves the PKI note out" || bad "quoted empty passphrase: exit $rc, note $(grep -c 'PKI-Root:' <<<"$out")"
 
 # ── 1b. the bundle and RUNTIME_FILES carry the same ops scripts (R-1713) ─────
 # The ops docs point to scripts/pg-restore.sh; a script missing from the bundle never
