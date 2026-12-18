@@ -85,8 +85,10 @@ Verzeichnis. Test über den Docker-Stub.
 Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
 Doku: → T10
 
-### T8 — diagnostics.sh: Version aus den Pins, Frist des Agent-Repos  [ ]
+### T8 — diagnostics.sh: Version aus den Pins, Frist des Agent-Repos  [x]
 Komponente: scripts · Dateien: scripts/diagnostics.sh, scripts/tests/diagnostics_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- diagnostics_test) @0a994b6f1 2026-12-18T14:04:45+01:00
+Review: approve (.ah-out/review/ops-24/T8.verdict.json)
 Änderung: R-2222: die Version kommt wie `installed_version` in `update.sh` aus `SERVER_IMAGE` in `.env`, `VERSION`
 nur im Checkout. R-1982 (Teil Diagnose): `Valid-Until` aus `repo/apt/dists/stable/Release` erscheint im Bundle,
 mit Warnung ab 30 Tagen vor dem Ablauf. Tests.

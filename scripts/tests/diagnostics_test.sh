@@ -76,7 +76,10 @@
 #   (r) backup.sh holds the same dotenv tokenizer text;
 #   (s) a value and a token form that overlap or touch without a separator go as one,
 #       no byte of either stays;
-#   (t) a line full of token forms is masked in linear time.
+#   (t) a line full of token forms is masked in linear time;
+#   (u) the version comes from the tag of SERVER_IMAGE in .env, VERSION only without
+#       one; the agent repo shows its Valid-Until, with a warning from 30 days before
+#       it on and once it is past, in report.txt and on stderr.
 #
 # Run: bash scripts/tests/diagnostics_test.sh   (needs bash, coreutils, tar, gzip
 #      and the locale C.UTF-8: without it cases (c), (k) and the NBSP part of (l)
@@ -1344,6 +1347,60 @@ tok_r=$(tok_of "$ROOT/scripts/restore.sh")
     || { echo "(r) the dotenv tokenizer of backup.sh differs from that of diagnostics.sh" >&2; fail=1; }
 [ "$tok_d" = "$tok_r" ] \
     || { echo "(r) the dotenv tokenizer of restore.sh differs from that of diagnostics.sh" >&2; fail=1; }
+
+# --- (u) version and the Valid-Until of the agent repo (R-2222, R-1982) ---------------
+u="$tmp/u"; mkdir -p "$u"
+u_ver() { ( cd "$u" && report_version ); }
+printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:0.48.3@sha256:%s\n' "$(printf 'a%.0s' {1..64})" > "$u/.env"
+same "(u) version from the tag of SERVER_IMAGE" "0.48.3" "$(u_ver)" || fail=1
+printf '0.1.0-dev\n' > "$u/VERSION"
+same "(u) the tag wins over a VERSION file" "0.48.3" "$(u_ver)" || fail=1
+printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:main\n' > "$u/.env"
+same "(u) a checkout without a version tag reads VERSION" "0.1.0-dev" "$(u_ver)" || fail=1
+rm -f "$u/VERSION"
+same "(u) neither" "(unknown: SERVER_IMAGE in .env carries no version tag, and there is no VERSION file)" "$(u_ver)" || fail=1
+
+u_repo() { ( cd "$u" && agent_repo_validity ); }
+same "(u) no repo" "(no agent repo: repo/apt/dists/stable/Release is missing)" "$(u_repo)" || fail=1
+mkdir -p "$u/repo/apt/dists/stable"
+u_rel() {  # <date offset for Valid-Until, or empty for none>
+    { echo "Origin: AdminHelper"; echo "Date: Mon, 01 Jan 2024 00:00:00 UTC"
+      [ -z "$1" ] || echo "Valid-Until: $(LC_ALL=C date -u -d "$1" '+%a, %d %b %Y %H:%M:%S UTC')"
+      echo "Architectures: amd64"; } > "$u/repo/apt/dists/stable/Release"
+}
+u_rel "+90 days +1 hour"
+u_out=$(u_repo)
+{ grep -q '^Valid-Until: ' <<<"$u_out" && grep -qx '(90 days left)' <<<"$u_out" && ! grep -q WARNING <<<"$u_out"; } \
+    || { echo "(u) 90 days: $u_out" >&2; fail=1; }
+u_rel "+10 days +1 hour"
+u_out=$(u_repo)
+grep -q '^WARNING: the agent repo expires in 10 days (' <<<"$u_out" || { echo "(u) 10 days: $u_out" >&2; fail=1; }
+u_rel "+29 days +23 hours"
+grep -q '^WARNING: the agent repo expires in 29 days' <<<"$(u_repo)" || { echo "(u) 29 days: $(u_repo)" >&2; fail=1; }
+u_rel "+30 days +1 hour"
+grep -qx '(30 days left)' <<<"$(u_repo)" || { echo "(u) 30 days: $(u_repo)" >&2; fail=1; }
+u_rel "-1 day"
+grep -q '^WARNING: the agent repo expired on ' <<<"$(u_repo)" || { echo "(u) expired: $(u_repo)" >&2; fail=1; }
+u_rel ""
+same "(u) no Valid-Until" "(repo/apt/dists/stable/Release carries no Valid-Until)" "$(u_repo)" || fail=1
+# Through main: the bundle's report.txt carries both sections, stderr the warning.
+cp "$work/docker-compose.yml" "$u/"; mkdir -p "$u/out" "$u/x"
+printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:0.48.3\n' > "$u/.env"
+u_rel "+5 days +1 hour"
+rc=0
+( cd "$u" && PATH="$work/bin:$PATH" TMPDIR="$tmp" bash "$ROOT/scripts/diagnostics.sh" --output "$u/out" ) \
+    > "$u/run.log" 2>&1 || rc=$?
+u_b=("$u"/out/adminhelper-diagnostics-*.tar.gz)
+if [ "$rc" != 0 ] || [ ! -f "${u_b[0]}" ] || ! tar -xzf "${u_b[0]}" -C "$u/x"; then
+    echo "(u) main: exit $rc" >&2; sed 's/^/    | /' "$u/run.log" >&2; fail=1
+else
+    grep -A1 -x '## Version' "$u/x/report.txt" | grep -qx '0.48.3' \
+        || { echo "(u) main: report.txt version: $(cat "$u/x/report.txt")" >&2; fail=1; }
+    grep -q '^WARNING: the agent repo expires in 5 days' "$u/x/report.txt" \
+        || { echo "(u) main: report.txt carries no repo warning" >&2; fail=1; }
+    grep -q '^\[diagnostics\] WARNING: the agent repo expires in 5 days' "$u/run.log" \
+        || { echo "(u) main: no repo warning on stderr: $(cat "$u/run.log")" >&2; fail=1; }
+fi
 
 if [ "$fail" != 0 ]; then
     echo "diagnostics_test: FAILED" >&2
