@@ -35,6 +35,7 @@ const h = vi.hoisted(() => ({
   terminalClose: vi.fn(async () => {}),
   terminalCloseAll: vi.fn(async () => {}),
   terminalWrite: vi.fn(async () => {}),
+  terminalAck: vi.fn(async (_id: number, _bytes: number) => {}),
   terminalBroadcast: vi.fn(async (_data: Uint8Array) => 2),
   terminalSetBroadcast: vi.fn(async (_on: boolean) => {}),
   terminalBroadcastState: vi.fn(async () => false),
@@ -62,6 +63,7 @@ vi.mock('$lib/bridge', () => ({
   terminalClose: h.terminalClose,
   terminalCloseAll: h.terminalCloseAll,
   terminalWrite: h.terminalWrite,
+  terminalAck: h.terminalAck,
   terminalBroadcast: h.terminalBroadcast,
   terminalSetBroadcast: h.terminalSetBroadcast,
   terminalBroadcastState: h.terminalBroadcastState,
@@ -278,6 +280,57 @@ describe('output waits for the terminal (R-1069)', () => {
     expect(seen).toEqual(['a', 'b', 'c']);
     attachTerminal(key, (data) => seen.push(text(data)));
     expect(seen).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('the terminal acknowledges its output (R-1971)', () => {
+  const chunk = (n: number) => new Uint8Array(n).buffer;
+
+  it('tells Rust once the terminal worked through it, in steps of 64 KiB', async () => {
+    await openTerminal(CONN, RESOLVED);
+    const { key, backendId } = only();
+    const parsed: (() => void)[] = [];
+    attachTerminal(key, (_data, done) => {
+      if (done) parsed.push(done);
+    });
+    programs[0].send(chunk(40 * 1024));
+    programs[0].send(chunk(40 * 1024));
+    programs[0].send(chunk(10));
+    expect(parsed).toHaveLength(3);
+    // Handed on is not worked through.
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    parsed[0]();
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    parsed[1]();
+    expect(h.terminalAck.mock.calls).toEqual([[backendId, 80 * 1024]]);
+    parsed[2]();
+    expect(h.terminalAck).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts what waited for the terminal once handed on, and drops what an earlier channel left', async () => {
+    await openTerminal(CONN, RESOLVED);
+    const { key, backendId } = only();
+    programs[0].send(chunk(70 * 1024));
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    const parsed: (() => void)[] = [];
+    attachTerminal(key, (_data, done) => {
+      if (done) parsed.push(done);
+    });
+    expect(h.terminalAck.mock.calls).toEqual([[backendId, 70 * 1024]]);
+
+    programs[0].send(chunk(60 * 1024));
+    programs[0].send({ exitCode: 0 });
+    await reconnectTerminal(key);
+    await settle();
+    // The first program ended: what its terminal works through now counts for no one.
+    parsed[0]();
+    programs[1].send(chunk(64 * 1024));
+    parsed[1]();
+    expect(h.terminalAck.mock.calls).toEqual([
+      [backendId, 70 * 1024],
+      [only().backendId, 64 * 1024],
+    ]);
+    expect(only().backendId).not.toBe(backendId);
   });
 });
 

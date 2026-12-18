@@ -14,11 +14,13 @@ Beweis: Projekt-Audit 2026-12-09 DSR-01 · main@970875b74 pty.rs:273-285, comman
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T3
 
-### T2 — Oberfläche quittiert geparste Ausgabe  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/stores/terminals.ts, apps/desktop/ui/src/lib/stores/terminals.test.ts
+### T2 — Oberfläche quittiert geparste Ausgabe  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/stores/terminals.ts, apps/desktop/ui/src/lib/stores/terminals.test.ts, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @28d89c1f3 2026-12-18T18:06:24+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-1971. `bridge.terminalAck(id, bytes)`; `receive` gibt dem Sink einen Parse-Rückruf, der die Bytes sammelt und ab 64 KiB quittiert; gepufferte Daten (`pending`) quittiert der Flush in `attachTerminal`. Test: Quittung erst nach dem Parsen, in Schritten ab 64 KiB.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
-Doku: → T3
+Doku: docs/developer/desktop.html + docs/en/developer/desktop.html (Kommando-Tabelle, Fensterrechte; der IPC-Inventartest verlangt sie hier); Changelog → T3
 Abhängt von: T1
 
 ### T3 — RDP-Sitzungen enden mit Logout und App-Ende; Doku  [ ]

@@ -94,8 +94,8 @@ export interface RdpView {
 }
 
 /**
- * Takes the output of a session. `parsed`, given with the end of a replay, is called once the
- * terminal has worked through everything written before.
+ * Takes the output of a session. `parsed`, given with the end of a replay and with output that
+ * came while the terminal was attached, is called once the terminal has worked through it.
  */
 export type TerminalSink = (data: Uint8Array, parsed?: () => void) => void;
 
@@ -133,7 +133,14 @@ interface Runtime {
   cols: number;
   rows: number;
   writes: Promise<void>;
+  // Output of channel `parsedAttempt` the terminal worked through and Rust has not been told of.
+  parsed: number;
+  parsedAttempt: number;
 }
+
+// Rust holds a program past 1 MiB of output not acknowledged; telling it in steps keeps the calls
+// few and the program running.
+const ACK_STEP = 64 * 1024;
 
 const runtimes = new Map<string, Runtime>();
 let opened = 0;
@@ -173,6 +180,27 @@ function endReplay(runtime: Runtime, sink: TerminalSink): void {
   });
 }
 
+/**
+ * Counts `bytes` of the output of channel `attempt` as worked through; Rust hears of it in steps.
+ * A new channel starts at nothing in Rust, so what an earlier one left is dropped.
+ */
+function acknowledge(key: string, runtime: Runtime, attempt: number, bytes: number): void {
+  if (runtimes.get(key) !== runtime || runtime.attempt !== attempt) return;
+  if (runtime.parsedAttempt !== attempt) {
+    runtime.parsedAttempt = attempt;
+    runtime.parsed = 0;
+  }
+  runtime.parsed += bytes;
+  if (runtime.parsed < ACK_STEP) return;
+  const session = find(key);
+  const id = session ? runningId(session) : null;
+  if (id === null) return;
+  const parsed = runtime.parsed;
+  runtime.parsed = 0;
+  // A program that ended meanwhile needs no acknowledgement.
+  bridge.terminalAck(id, parsed).catch(() => {});
+}
+
 function receive(key: string, runtime: Runtime, message: TerminalMessage): void {
   if ('replayed' in message) {
     if (runtime.sink) endReplay(runtime, runtime.sink);
@@ -181,7 +209,8 @@ function receive(key: string, runtime: Runtime, message: TerminalMessage): void 
   }
   if (message instanceof ArrayBuffer) {
     const data = new Uint8Array(message);
-    if (runtime.sink) runtime.sink(data);
+    const attempt = runtime.attempt;
+    if (runtime.sink) runtime.sink(data, () => acknowledge(key, runtime, attempt, data.length));
     else runtime.pending.push(data);
     if (!runtime.output) {
       runtime.output = true;
@@ -251,6 +280,8 @@ function newRuntime(key: string): Runtime {
     cols: START_COLS,
     rows: START_ROWS,
     writes: Promise.resolve(),
+    parsed: 0,
+    parsedAttempt: 0,
   };
   runtimes.set(key, runtime);
   return runtime;
@@ -1060,9 +1091,12 @@ export function attachTerminal(key: string, sink: TerminalSink): () => void {
   const runtime = runtimes.get(key);
   if (!runtime) return () => {};
   runtime.sink = sink;
+  // What waited is bounded by the window Rust keeps; it counts as worked through once handed on.
   for (const data of runtime.pending.splice(0)) {
-    if (data) sink(data);
-    else endReplay(runtime, sink);
+    if (data) {
+      sink(data);
+      acknowledge(key, runtime, runtime.attempt, data.length);
+    } else endReplay(runtime, sink);
   }
   return () => {
     if (runtime.sink === sink) runtime.sink = null;
