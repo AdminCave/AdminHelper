@@ -42,6 +42,10 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
 ```
 
+Die Version legt `apps/desktop/src-tauri/rust-toolchain.toml` fest: rustup installiert sie beim ersten
+`cargo`-Aufruf in `apps/desktop/src-tauri` selbst. Ein Anheben aendert die Datei, `rust-version` in `Cargo.toml` und
+die `toolchain:`-Zeilen der Workflows in einem Commit (`docs/developer/cicd.html`, „Gepinnte Bauwerkzeuge“).
+
 ### Tauri CLI
 
 ```bash
