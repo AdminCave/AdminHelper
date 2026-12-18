@@ -266,6 +266,13 @@ if [ ! -f docker-compose.yml ]; then
     chmod +x "$TARGET_DIR"/scripts/*.sh
     cd "$TARGET_DIR"
 fi
+# A docker-compose.yml alone is no AdminHelper checkout (R-2221): another project's
+# directory would get its mode closed, a .env and a compose run. Stop before any of that.
+if [ ! -f scripts/init-secrets.sh ] || [ ! -f .env.example ]; then
+    echo "ERROR: $(pwd) holds a docker-compose.yml but no scripts/init-secrets.sh or .env.example, so it is no AdminHelper checkout; nothing was changed." >&2
+    echo "       Start install.sh from a directory without a docker-compose.yml: it installs into ./adminhelper, or into --dir <directory>." >&2
+    exit 1
+fi
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
 # pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and

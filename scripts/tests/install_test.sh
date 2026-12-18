@@ -726,6 +726,19 @@ out=$(run_install --ref v0.34.0 --dir "$INST" --domain t10.example --admin-passw
 { cmp -s "$WORK/compose10a2.orig" "$INST/docker-compose.yml" && [ "$(entries "$INST")" = "docker-compose.yml " ]; } \
   && ok "bootstrap over a docker-compose.yml: it stays byte-identical, nothing added" \
   || bad "bootstrap over a docker-compose.yml: now $(entries "$INST")"
+# (a3) R-2221: a docker-compose.yml of another project is no checkout: abort before
+# the mode of the directory, its .env or docker change
+INST="$WORK/inst10a3"; mkdir -p "$INST"; chmod 755 "$INST"
+printf 'services: {zz9: 1}\n' > "$INST/docker-compose.yml"; printf 'OTHER=zz9other\n' > "$INST/.env"
+cp "$INST/.env" "$WORK/env10a3.orig"; DLOG="$WORK/docker10a3.log"; rm -f "$DLOG"
+out=$(cd "$INST" && AH_TEST_DOCKER_LOG="$DLOG" setsid -w bash "$INSTALL" --domain t10.example --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'no AdminHelper checkout' <<<"$out" && grep -q 'from a directory without a docker-compose.yml' <<<"$out"; } \
+  && ok "a foreign docker-compose.yml is no checkout: abort, start from a directory without one" \
+  || { echo "$out" | sed 's/^/    │ /'; bad "foreign docker-compose.yml: rc=$rc"; }
+{ [ "$(stat -c %a "$INST")" = 755 ] && cmp -s "$WORK/env10a3.orig" "$INST/.env" && [ ! -s "$DLOG" ] \
+  && [ "$(entries "$INST")" = ".env docker-compose.yml " ]; } \
+  && ok "a foreign docker-compose.yml: mode, .env and entries unchanged, no docker call" \
+  || bad "foreign docker-compose.yml changed: mode $(stat -c %a "$INST"), $(entries "$INST"), docker: $(tr '\n' ' ' < "$DLOG" 2>/dev/null)"
 # existing_install <name> <env assignments…> — a checkout-mode run like test 5 over a
 # .env with a secret; sets out, rc and dlog, and checks that nothing changed.
 existing_install() {

@@ -21,8 +21,10 @@ Beweis: Roadmap R-2433 (verify in tmux stand 3 h in Fall 12a; ohne Terminal grü
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test run_flags_test
 Doku: → T10
 
-### T2 — install.sh: Checkout nur mit init-secrets.sh und .env.example  [ ]
+### T2 — install.sh: Checkout nur mit init-secrets.sh und .env.example  [x]
 Komponente: scripts · Dateien: scripts/install.sh, scripts/tests/install_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- install_test) @e81e06e04 2026-12-18T12:26:26+01:00
+Review: approve (.ah-out/review/ops-24/T2.verdict.json)
 Änderung: R-2221: der Checkout-Modus gilt nur, wenn neben `docker-compose.yml` auch `scripts/init-secrets.sh` und
 `.env.example` liegen; sonst Abbruch mit Meldung, bevor etwas geändert wird (auch vor dem `chmod` des
 Verzeichnisses). Test: Verzeichnis mit fremder `docker-compose.yml` bricht ab, nichts geändert.
