@@ -365,8 +365,24 @@ app.include_router(ansible_router, dependencies=_access)
 # to /app/frontend/ via the multi-stage Dockerfile. In dev mode with uvicorn
 # and no build the directory does not exist — mount conditionally.
 static_dir = Path(__file__).parent.parent / "frontend"
+
+# index.html names the bundles by content hash (R-2092): it must be revalidated on every
+# load, or a browser keeps an index.html from before an update that points at bundles
+# the new build no longer has. The hashed files themselves never change under their name.
+_INDEX_CACHE = {"Cache-Control": "no-cache"}
+_ASSET_CACHE = "public, max-age=31536000, immutable"
+
+
+class _HashedAssets(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = _ASSET_CACHE
+        return response
+
+
 if (static_dir / "assets").is_dir():
-    app.mount("/assets", StaticFiles(directory=static_dir / "assets"), name="assets")
+    app.mount("/assets", _HashedAssets(directory=static_dir / "assets"), name="assets")
 if (static_dir / "fonts").is_dir():
     app.mount("/fonts", StaticFiles(directory=static_dir / "fonts"), name="fonts")
 
@@ -389,10 +405,12 @@ def spa_fallback(full_path: str):
         and candidate.is_file()
         and candidate.resolve().is_relative_to(static_dir.resolve())
     ):
+        if candidate.name == "index.html":
+            return FileResponse(candidate, headers=_INDEX_CACHE)
         return FileResponse(candidate)
     index = static_dir / "index.html"
     if not index.is_file():
         # No frontend build present (API-only deployment, or the build hasn't run):
         # a clean 404 instead of a 500 from FileResponse stat-ing a missing file.
         raise HTTPException(status_code=404, detail="Frontend build not found")
-    return FileResponse(index)
+    return FileResponse(index, headers=_INDEX_CACHE)

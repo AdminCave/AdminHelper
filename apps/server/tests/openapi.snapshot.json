@@ -6860,13 +6860,18 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "username",
           "is_admin",
-          "idle_timeout_minutes"
+          "idle_timeout_minutes",
+          "version"
         ],
         "title": "UserMe",
         "type": "object"
@@ -7936,6 +7941,44 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "description": "Only entries at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries at or after this time",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Only entries before this time",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries before this time",
+              "title": "Until"
             }
           }
         ],

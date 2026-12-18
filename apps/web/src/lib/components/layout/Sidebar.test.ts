@@ -30,7 +30,7 @@ function fetchStub(input: RequestInfo | URL): Promise<Response> {
   const path = String(input).split('?')[0];
   if (path === '/api/auth/refresh') return Promise.resolve(json({ access_token: 'a1' }));
   if (path === '/api/auth/me') {
-    return Promise.resolve(json({ id: 1, username: 'alice', is_admin: admin }));
+    return Promise.resolve(json({ id: 1, username: 'alice', is_admin: admin, version: '0.49.0' }));
   }
   if (path === '/api/auth/logout') return Promise.resolve(json({ detail: 'ok' }));
   return Promise.resolve(json([]));
@@ -146,5 +146,11 @@ describe('Sidebar', () => {
     for (const link of links) {
       expect(link.title).toBe(link.querySelector('.label')?.textContent);
     }
+  });
+
+  it('shows the server version from /me (R-2219)', async () => {
+    await signIn(false);
+    const { findByText } = render(Sidebar);
+    expect(await findByText('Version 0.49.0')).toBeTruthy();
   });
 });

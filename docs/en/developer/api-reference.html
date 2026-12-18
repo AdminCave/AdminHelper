@@ -70,7 +70,7 @@
           </div>
           <div class="endpoint">
             <span class="method-get">GET</span><code>/api/auth/me</code>
-            <p>Current user; requires a valid access token. Response: <code>{ "id", "username", "is_admin", "idle_timeout_minutes" }</code>; <code>idle_timeout_minutes</code> is the number of minutes without input after which the web panel signs out (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = off).</p>
+            <p>Current user; requires a valid access token. Response: <code>{ "id", "username", "is_admin", "idle_timeout_minutes", "version" }</code>; <code>version</code> is the server version (<code>APP_VERSION</code>), shown only to signed-in users; <code>idle_timeout_minutes</code> is the number of minutes without input after which the web panel signs out (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = off).</p>
           </div>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/bootstrap</code>
@@ -112,7 +112,7 @@
           <div class="endpoint"><span class="method-delete">DELETE</span><code>/api/api-keys/{id}</code></div>
 
           <h2>Audit</h2>
-          <div class="endpoint"><span class="method-get">GET</span><code>/api/audit</code><p>Append-only audit trail (admin), newest first, paginated (<code>limit</code>/<code>offset</code>, <code>X-Total-Count</code>). Optional filters: <code>action</code>, <code>actor_type</code>, <code>object_type</code>, <code>object_id</code>, <code>status</code>, <code>q</code> (free-text on actor/object label). There are deliberately no write endpoints.</p></div>
+          <div class="endpoint"><span class="method-get">GET</span><code>/api/audit</code><p>Append-only audit trail (admin), newest first, paginated (<code>limit</code>/<code>offset</code>, <code>X-Total-Count</code>). Optional filters: <code>action</code>, <code>actor_type</code>, <code>object_type</code>, <code>object_id</code>, <code>status</code>, <code>q</code> (free-text on actor/object label), <code>since</code> and <code>until</code> (ISO 8601 instants; <code>since</code> included, <code>until</code> excluded; without a zone UTC applies). There are deliberately no write endpoints.</p></div>
 
           <h2>Hooks</h2>
           <div class="endpoint"><span class="method-get">GET</span><code>/api/hooks</code></div>

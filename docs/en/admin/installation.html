@@ -148,7 +148,7 @@ docker compose up -d</code></pre>
           <p>There is <strong>no</strong> default login anymore. With an empty <code>ADMIN_PASSWORD</code>, the server generates a one-time setup token. The raw token is <strong>not written to the log</strong> (where it would persist), but to <code>data/.bootstrap_setup</code> (0600) — read it with:</p>
           <div class="code-header"><span>bash</span></div>
 <pre><code>docker compose exec server cat /app/data/.bootstrap_setup</code></pre>
-          <p>Use the token to create the first admin:</p>
+          <p>Use the token to create the first admin: in the web panel through the <strong>First-time setup</strong> link below the sign-in (token, username, password twice; you are signed in afterwards; “already set up” means a user exists) or with <code>curl</code>:</p>
           <div class="code-header"><span>bash</span></div>
 <pre><code>curl -k -X POST https://srm.example.com/api/auth/bootstrap \
   -H 'Content-Type: application/json' \

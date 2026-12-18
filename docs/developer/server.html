@@ -37,7 +37,7 @@
           <table>
             <thead><tr><th>Datei</th><th>Zweck</th></tr></thead>
             <tbody>
-              <tr><td><code>apps/server/app/main.py</code></td><td>FastAPI-App, Lifespan, Middleware-Stack, Static-Mounts für Vite-Output, Auto-Migrationen, SPA-Fallback.</td></tr>
+              <tr><td><code>apps/server/app/main.py</code></td><td>FastAPI-App, Lifespan, Middleware-Stack, Static-Mounts für Vite-Output, Auto-Migrationen, SPA-Fallback. Die gehashten Dateien unter <code>/assets</code> gehen mit <code>Cache-Control: public, max-age=31536000, immutable</code> hinaus, <code>index.html</code> mit <code>no-cache</code>, damit ein Update sofort greift; komprimiert (gzip) wird im Gateway.</td></tr>
               <tr><td><code>apps/server/app/core/config.py</code></td><td>Env-Var-Resolution, JWT-Settings, Secret-Key-Persistenz (<code>.secret_key</code>-Datei).</td></tr>
               <tr><td><code>apps/server/app/core/auth.py</code></td><td>JWT-Encode/Decode, Bcrypt-Hashing mit SHA-256-Prehash, Refresh-Rotation, Token-Blacklist, API-Key-Auth.</td></tr>
               <tr><td><code>apps/server/app/core/database.py</code></td><td>SQLAlchemy-Engine + <code>SessionLocal</code>; PostgreSQL via psycopg3, Engine aus <code>ah_common.database.make_engine</code> (Pool <code>DB_POOL_SIZE</code>/<code>DB_MAX_OVERFLOW</code>, Vorgabe 10/20, pre-ping, recycle=3600).</td></tr>

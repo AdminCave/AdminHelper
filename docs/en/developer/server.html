@@ -37,7 +37,7 @@
           <table>
             <thead><tr><th>File</th><th>Purpose</th></tr></thead>
             <tbody>
-              <tr><td><code>apps/server/app/main.py</code></td><td>FastAPI app, lifespan, middleware stack, static mounts for Vite output, auto-migrations, SPA fallback.</td></tr>
+              <tr><td><code>apps/server/app/main.py</code></td><td>FastAPI app, lifespan, middleware stack, static mounts for Vite output, auto-migrations, SPA fallback. The hashed files under <code>/assets</code> go out with <code>Cache-Control: public, max-age=31536000, immutable</code>, <code>index.html</code> with <code>no-cache</code>, so an update takes effect at once; compression (gzip) happens in the gateway.</td></tr>
               <tr><td><code>apps/server/app/core/config.py</code></td><td>Env-var resolution, JWT settings, secret-key persistence (<code>.secret_key</code> file).</td></tr>
               <tr><td><code>apps/server/app/core/auth.py</code></td><td>JWT encode/decode, bcrypt hashing with SHA-256 prehash, refresh rotation, token blacklist, API-key auth.</td></tr>
               <tr><td><code>apps/server/app/core/database.py</code></td><td>SQLAlchemy engine + <code>SessionLocal</code>; PostgreSQL via psycopg3, engine from <code>ah_common.database.make_engine</code> (pool <code>DB_POOL_SIZE</code>/<code>DB_MAX_OVERFLOW</code>, default 10/20, pre-ping, recycle=3600).</td></tr>

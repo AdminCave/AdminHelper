@@ -19,6 +19,17 @@ export const translations: Translations = {
     'login.password': 'Passwort',
     'login.submit': 'Anmelden',
     'login.failed': 'Anmeldung fehlgeschlagen',
+    'login.setup.open': 'Ersteinrichtung',
+    'login.setup.back': 'Zurück zur Anmeldung',
+    'login.setup.hint':
+      'Den ersten Administrator anlegen, mit dem Einrichtungs-Token aus data/.bootstrap_setup auf dem Server.',
+    'login.setup.token': 'Einrichtungs-Token',
+    'login.setup.repeat': 'Passwort wiederholen',
+    'login.setup.submit': 'Administrator anlegen',
+    'login.setup.mismatch': 'Die Passwörter stimmen nicht überein',
+    'login.setup.done': 'Der Server ist bereits eingerichtet. Bitte anmelden.',
+    'login.setup.badToken': 'Der Einrichtungs-Token ist ungültig',
+    'login.setup.failed': 'Einrichtung fehlgeschlagen',
     'toast.session.idle': 'Nach {minutes} Minuten ohne Bedienung abgemeldet.',
     'toast.kind.success': 'Erfolg',
     'toast.kind.error': 'Fehler',
@@ -35,6 +46,7 @@ export const translations: Translations = {
     'nav.certificates': 'Zertifikate',
     'nav.audit': 'Audit-Log',
     'nav.logout': 'Abmelden',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Design umschalten',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -135,7 +147,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Nur die neuesten {n} Einträge — Filter verfeinern für ältere.',
+    'page.audit.filter.from': 'Von',
+    'page.audit.filter.to': 'Bis',
+    'page.audit.range': 'Einträge {from}–{to}',
+    'page.audit.prev': 'Zurück',
+    'page.audit.next': 'Weiter',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Zertifikate',
@@ -426,6 +442,17 @@ export const translations: Translations = {
     'login.password': 'Password',
     'login.submit': 'Sign in',
     'login.failed': 'Login failed',
+    'login.setup.open': 'First-time setup',
+    'login.setup.back': 'Back to sign in',
+    'login.setup.hint':
+      'Create the first administrator with the setup token from data/.bootstrap_setup on the server.',
+    'login.setup.token': 'Setup token',
+    'login.setup.repeat': 'Repeat password',
+    'login.setup.submit': 'Create administrator',
+    'login.setup.mismatch': 'The passwords do not match',
+    'login.setup.done': 'The server is already set up. Please sign in.',
+    'login.setup.badToken': 'The setup token is invalid',
+    'login.setup.failed': 'Setup failed',
     'toast.session.idle': 'Signed out after {minutes} minutes without activity.',
     'toast.kind.success': 'Success',
     'toast.kind.error': 'Error',
@@ -442,6 +469,7 @@ export const translations: Translations = {
     'nav.certificates': 'Certificates',
     'nav.audit': 'Audit log',
     'nav.logout': 'Sign out',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Toggle theme',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -540,7 +568,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Showing the latest {n} entries — narrow the filters for older ones.',
+    'page.audit.filter.from': 'From',
+    'page.audit.filter.to': 'To',
+    'page.audit.range': 'Entries {from}–{to}',
+    'page.audit.prev': 'Previous',
+    'page.audit.next': 'Next',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Certificates',

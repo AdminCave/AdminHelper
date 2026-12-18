@@ -394,6 +394,7 @@ def me(current_user: User = Depends(get_current_user)):
         username=current_user.username,
         is_admin=current_user.is_admin,
         idle_timeout_minutes=config.WEB_IDLE_TIMEOUT_MINUTES,
+        version=config.APP_VERSION,
     )
 
 

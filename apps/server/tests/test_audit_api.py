@@ -118,3 +118,43 @@ def test_timestamp_is_utc_with_z_under_a_non_utc_session(test_client, db_session
     )
     assert r.status_code == 200, r.text
     assert [e["timestamp"] for e in r.json()] == ["2026-10-05T12:00:00Z"]
+
+
+def test_since_and_until_bound_the_time_range(test_client, db_session, admin_user):
+    # R-2219: since is inclusive, until exclusive; a value without a zone means UTC.
+    from datetime import datetime
+
+    from app.modules.audit.models import AuditLog
+
+    for day in (1, 2, 3):
+        db_session.add(
+            AuditLog(
+                timestamp=datetime(2026, 11, day, 12, 0, 0, tzinfo=UTC),
+                actor_type="system",
+                action="range.probe",
+                status="success",
+                object_id=str(day),
+            )
+        )
+    db_session.commit()
+    headers = {"Authorization": f"Bearer {_login(test_client, 'admin', 'adminpass')}"}
+
+    def ids(**params):
+        r = test_client.get(
+            "/api/audit", params={"action": "range.probe", **params}, headers=headers
+        )
+        assert r.status_code == 200, r.text
+        return [e["objectId"] for e in r.json()]
+
+    assert ids() == ["3", "2", "1"]
+    assert ids(since="2026-11-02T12:00:00Z") == ["3", "2"]
+    assert ids(until="2026-11-02T12:00:00Z") == ["1"]
+    assert ids(since="2026-11-02T00:00:00", until="2026-11-03T00:00:00") == ["2"]
+    # 13:00 in Berlin (UTC+1 in November) is 12:00 UTC: the same instant as day 2.
+    assert ids(since="2026-11-02T13:00:00+01:00", until="2026-11-02T13:00:01+01:00") == ["2"]
+
+
+def test_an_invalid_time_is_rejected(test_client, db_session, admin_user):
+    headers = {"Authorization": f"Bearer {_login(test_client, 'admin', 'adminpass')}"}
+    r = test_client.get("/api/audit", params={"since": "yesterday"}, headers=headers)
+    assert r.status_code == 422

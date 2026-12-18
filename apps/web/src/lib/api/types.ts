@@ -22,6 +22,8 @@ export interface User {
   server_ids?: string[];
   // Only GET /api/auth/me sends it: the minutes without input before the panel signs out, 0 = off.
   idle_timeout_minutes?: number;
+  // Only GET /api/auth/me sends it: the server's version (R-2219).
+  version?: string;
 }
 
 export interface UserCreate {
@@ -244,6 +246,9 @@ export interface AuditQuery {
   objectId?: string;
   status?: string;
   q?: string;
+  /** ISO-8601; since is inclusive, until exclusive (R-2219). */
+  since?: string;
+  until?: string;
   limit?: number;
   offset?: number;
 }

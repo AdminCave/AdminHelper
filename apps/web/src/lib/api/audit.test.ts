@@ -22,6 +22,13 @@ describe('audit api', () => {
     expect(url).toContain('limit=50');
   });
 
+  it('passes the time range as since and until', async () => {
+    await list({ since: '2026-12-01T00:00:00.000Z', until: '2026-12-02T00:00:00.000Z' });
+    const url = new URL(vi.mocked(http.get).mock.calls[0][0], 'http://x');
+    expect(url.searchParams.get('since')).toBe('2026-12-01T00:00:00.000Z');
+    expect(url.searchParams.get('until')).toBe('2026-12-02T00:00:00.000Z');
+  });
+
   it('omits empty params and the query string when there are no filters', async () => {
     await list();
     expect(http.get).toHaveBeenCalledWith('/api/audit');
