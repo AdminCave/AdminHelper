@@ -153,6 +153,10 @@ Verify: bash scripts/tests/run.sh --only scripts --strict full
 ### T26 — run.sh mit --exclude vor --only  [ ]
 Komponente: scripts · Dateien: scripts/dev/tool.sh
 Verify: bash scripts/tests/run.sh --exclude lint --strict --only scripts
+
+### T27 — Anführungszeichen in den Argumenten  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/dev/verify.sh scripts --strict -- -run 'TestA|TestB'
 MD
 sed 's/^Status: aktiv · Branch: feature\/fixture · Review: pro Task$/Status: aktiv · Review: am Ende/' "$FIX/tasks/fix.md" \
   | sed -n '1,7p' > "$FIX/tasks/late.md"
@@ -343,6 +347,11 @@ reset_repo; edit scripts/dev/tool.sh; verdict fix T25 approve; c fix T25 --stage
 reset_repo; edit scripts/dev/tool.sh; verdict fix T26 approve; c fix T26 --stage -m "test: exclude"
 [ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
   && ok "the step ids of --exclude are no layer and no component" || bad "T26: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T27 approve; c fix T27 --stage -m "test: quoted"
+[ $rc -eq 2 ] && grep -q "with quotes" <<<"$OUT" && grep -q -- "-run TestA|TestB" <<<"$OUT" \
+  && [ ! -e "$FIX/.ah-out/verify-called.txt" ] && [ "$(heads)" = 1 ] \
+  && grep -q '^### T27 .*\[ \]$' "$FIX/tasks/fix.md" \
+  && ok "quotes in the Verify: arguments -> 2 before the run, no box" || bad "T27: rc=$rc $OUT"
 reset_repo; edit scripts/dev/tool.sh; verdict fix T23 approve; c fix T23 --stage -m "test: rest"
 [ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
   && grep -qF '(not run: plus Handprobe  und bash scripts/dev/other.sh)' <<<"$OUT" \

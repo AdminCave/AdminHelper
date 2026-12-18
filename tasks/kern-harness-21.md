@@ -18,8 +18,10 @@ Beweis: Testcode-Audit 2026-12-09 THX-01 · main@970875b74 scripts/tests/run.sh:
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
 Doku: → T3
 
-### T2 — task-close weist Anführungszeichen in Verify-Argumenten ab  [ ]
+### T2 — task-close weist Anführungszeichen in Verify-Argumenten ab  [x]
 Komponente: scripts · Dateien: scripts/dev/task-close.sh, scripts/tests/task_close_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- task_close_test) @c2525a743 2026-12-18T16:57:36+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2277 (BUG). Enthalten die Argumente nach `--` ein `'` oder `"`, endet `task-close.sh` vor dem Lauf mit Exit 2 und nennt die Form ohne Anführungszeichen (`-run TestA|TestB`). Test erst rot: eine `Verify:`-Zeile mit `-run 'A|B'` gibt Exit 2 ohne Lauf und ohne Haken; ohne Anführungszeichen läuft sie.
 Beweis: Testcode-Audit 2026-12-09 THX-02 · main@970875b74 scripts/dev/task-close.sh:267-276 · Dedup-Key: bug:harness:task-close.sh:testaudit-2026-12-09-thx-02
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
