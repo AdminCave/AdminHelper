@@ -1529,3 +1529,38 @@ def test_no_cargo_build_of_a_workflow_may_rewrite_the_lock():
                 found.append(where)
                 assert "--locked" in line.split(), (where, line)
     assert len(found) >= 5, found
+
+
+# R-2235: the script tests in CI and on a test box run one pytest, never one below what the
+# components themselves require.
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
+def test_the_script_tests_pin_one_pytest_at_or_above_every_floor():
+    root = _CI.parents[2]
+    ci = [
+        step["run"]
+        for _, step in _steps()
+        if step.get("name") == "Install pytest" and "run" in step
+    ]
+    assert len(ci) == 1, ci
+    ci_pin = re.fullmatch(r"pip install pytest==(\d+\.\d+\.\d+)", ci[0].strip())
+    assert ci_pin, ci[0]
+    box = re.search(
+        r'^PYTEST_VERSION="\$\{AH_PYTEST_VERSION:-(\d+\.\d+\.\d+)\}"$',
+        (root / "scripts" / "vm" / "bootstrap_linux.sh").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert box, "bootstrap_linux.sh: PYTEST_VERSION"
+    assert ci_pin[1] == box[1], (ci_pin[1], box[1])
+    floors = {}
+    for req in sorted(root.glob("apps/*/requirements-dev.txt")):
+        floor = re.search(
+            r"^pytest>=(\d+\.\d+\.\d+)", req.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        assert floor, req
+        floors[req.parent.name] = floor[1]
+    assert len(floors) >= 3, floors
+    for name, floor in floors.items():
+        assert _version(ci_pin[1]) >= _version(floor), (name, floor, ci_pin[1])

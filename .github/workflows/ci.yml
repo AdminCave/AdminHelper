@@ -1667,8 +1667,10 @@ jobs:
       # the point: this job must not go green on a suite that never ran.
       # Pinned for the reason ruff is: a new release changes collection or
       # deprecation behaviour and would red every open PR with no code change.
+      # Same version as scripts/vm/bootstrap_linux.sh, at or above every
+      # requirements-dev.txt floor (R-2235, test_ci_workflow.py).
       - name: Install pytest
-        run: pip install pytest==9.1.1
+        run: pip install pytest==9.2.0
       # openapi_breaking_test checks the ERR exception file against the real
       # oasdiff matcher; without the binary it exits 75, and --strict turns that
       # into a failure. The same step as openapi-compat (anchor above): one pin.
