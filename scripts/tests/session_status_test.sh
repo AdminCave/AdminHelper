@@ -130,7 +130,7 @@ git -C "$DIRTY/tasks/private" commit -qm "roadmap"
 # warm box recorded
 # Role slots with their VM ids, and keys with an underscore that never reach the block.
 # Keys without an underscore count only with a VM id of digits, and nothing after it.
-printf 'desktop=3001\nserver=3002\nserver_ip=10.0.0.42\nserver_sid=plchold\nserver_key=plchold\nserverx=plchold\ndesktop=3001plchold\n' > "$DIRTY/.vm/warm.env"
+printf 'desktop=3001\nserver=3002\nserver_ip=192.0.2.42\nserver_sid=plchold\nserver_key=plchold\nserverx=plchold\ndesktop=3001plchold\n' > "$DIRTY/.vm/warm.env"
 # Two weekly reports: the NEWER one must win. Dates are relative so the "(n d)"
 # age in the line is deterministic whenever this test runs.
 OLD_DAY=$(date -d '10 days ago' +%F); NEW_DAY=$(date -d '3 days ago' +%F)
@@ -177,7 +177,7 @@ grep -qF "Wochenlauf: kein Report" <<<"$OUT" \
   || ok "line 4: a verdict-less newest directory does not hide the last report"
 grep -qxF "VMs: warm.env desktop=3001 server=3002" <<<"$OUT" && ok "line 5: warm.env shows the role slots" \
   || bad "line 5: $(grep -m1 '^VMs:' <<<"$OUT")"
-! grep -q 'plchold\|10\.0\.0\.42' <<<"$OUT" && ok "line 5: no key with an underscore reaches the block" \
+! grep -q 'plchold\|192\.0\.2\.42' <<<"$OUT" && ok "line 5: no key with an underscore reaches the block" \
   || bad "line 5 leaked: $(grep -m1 '^VMs:' <<<"$OUT")"
 
 # the seven triggers, one WARN line each
