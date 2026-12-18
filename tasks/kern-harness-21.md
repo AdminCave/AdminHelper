@@ -1,0 +1,35 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-harness-21 — ein gezieltes Verify beweist nur, was es fuhr — Task-Ledger
+Status: geplant · Branch: feature/kern-harness-21 · Review: am Ende
+Spec: docs/features/kern-harness-21.md (Roadmap R-2276, R-2277)
+Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Gezielter pytest-Lauf ohne gelaufenen Test ist rot  [ ]
+Komponente: scripts · Dateien: scripts/tests/run.sh, scripts/tests/run_flags_test.sh
+Änderung: R-2276 (BUG). `tests_ran` kennt `pytest` (Summary-Zeile mit `N passed|failed|error|xfailed|xpassed`, N ≥ 1); die drei pytest-Schritte (monitoring, ca-issuer, server) laufen über `filtered pytest`. Test erst rot: ein Fake-pytest, das nur Skips meldet, macht den gezielten Lauf rot; „3 passed, 2 skipped“ bleibt grün; ohne `AH_ARGS` unverändert.
+Beweis: Testcode-Audit 2026-12-09 THX-01 · main@970875b74 scripts/tests/run.sh:663-671 · Dedup-Key: bug:harness:run.sh:testaudit-2026-12-09-thx-01
+Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test
+Doku: → T3
+
+### T2 — task-close weist Anführungszeichen in Verify-Argumenten ab  [ ]
+Komponente: scripts · Dateien: scripts/dev/task-close.sh, scripts/tests/task_close_test.sh
+Änderung: R-2277 (BUG). Enthalten die Argumente nach `--` ein `'` oder `"`, endet `task-close.sh` vor dem Lauf mit Exit 2 und nennt die Form ohne Anführungszeichen (`-run TestA|TestB`). Test erst rot: eine `Verify:`-Zeile mit `-run 'A|B'` gibt Exit 2 ohne Lauf und ohne Haken; ohne Anführungszeichen läuft sie.
+Beweis: Testcode-Audit 2026-12-09 THX-02 · main@970875b74 scripts/dev/task-close.sh:267-276 · Dedup-Key: bug:harness:task-close.sh:testaudit-2026-12-09-thx-02
+Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
+Doku: → T3
+
+### T3 — Verify-Form in tasks/README.md  [ ]
+Komponente: scripts · Dateien: tasks/README.md
+Änderung: Die Beschreibung der `Verify:`-Zeile nennt: Argumente sind eine Wortliste ohne Shell (keine Anführungszeichen, `A|B` direkt); ein gezielter Lauf ist rot, wenn kein Test lief, auch bei pytest; Postgres-only-Tests gehören nicht allein ins `Verify:`.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: tasks/README.md
+Task-Review: am Ende
+
+## Entscheidungen
+- 2026-12-18: R-2384, R-2424, R-2425, R-2429, R-2430 überlappen `feature/klein-tests-skripte-2` (#799) und fahren in `kern-harness-22`.
+- 2026-12-18: Keine Monitoring-Test-DB auf der Dev-Box (THX-01 „größerer Teil“): Postgres-only-Tests über `Heavy:`/PR-CI, das gezielte Verify nennt lokal lauffähige Tests.
