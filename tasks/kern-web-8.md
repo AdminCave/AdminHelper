@@ -14,10 +14,12 @@ Beweis: Projekt-Audit 2026-12-09 WEB-09, main@970875b74 apps/server/app/main.py:
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_static_delivery.py
 Doku: → T5
 
-### T2 — Audit-Zeitraum und Version an /me  [ ]
+### T2 — Audit-Zeitraum und Version an /me  [x]
 Komponente: server · Dateien: apps/server/app/modules/audit/router.py, apps/server/app/modules/users/schemas.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_audit_api.py, apps/server/tests/test_auth_me.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_audit_api.py tests/test_auth_me.py tests/test_openapi_snapshot.py tests/test_web_idle_timeout.py) @95f682517 2026-12-18T18:21:18+01:00
+Review: approve (.ah-out/review/kern-web-8/T2.verdict.json)
 Änderung: R-2219. `GET /api/audit` mit `since`/`until` (aware datetime; ohne Zone = UTC; `>= since`, `< until`); `UserMe.version` = `config.APP_VERSION`. Tests für beide, Snapshot nachgezogen.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_api.py tests/test_auth_me.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_api.py tests/test_auth_me.py tests/test_openapi_snapshot.py tests/test_web_idle_timeout.py
 Doku: → T5
 
 ### T3 — Audit-Seite blättert und filtert nach Zeitraum; Version in der Sidebar  [ ]
