@@ -1,5 +1,5 @@
 # kern-web-8 — Task-Ledger
-Status: bereit · Branch: feature/kern-web-8 · Review: pro Task
+Status: aktiv · Branch: feature/kern-web-8 · Review: pro Task
 Spec: docs/features/kern-web-8.md (Roadmap R-2092, R-2219)
 Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway (gzip_types)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -47,6 +47,12 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien dieser Task
 Task-Review: am Ende
+
+### T6 — Branch-Review: Test für since/until im Client, Audit-Doku im Betrieb  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/audit.test.ts, apps/web/src/lib/api/auth.ts, docs/admin/betrieb.html, docs/en/admin/operations.html
+Änderung: audit.test.ts prüft `since=`/`until=` in der URL (die Gegenprobe des Branch-Prüfers blieb grün); der Abschnitt Audit-Log in Betrieb DE+EN nennt Zeitraum Von/Bis, das Blättern und `since`/`until`; der Kommentar an `bootstrap()` nennt `data/.bootstrap_setup` statt eines Logs (Nit security).
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/api/audit.test.ts
+Doku: docs/admin/betrieb.html, docs/en/admin/operations.html
 
 ## Entscheidungen
 - 2026-12-18: T4 nimmt aus dem Task-Review mit, was T2/T3 im E2E-Teil offen ließen: `userMe()` in tests/e2e/mocks.ts trägt `version`, die Baselines login und audit sind lokal neu erzeugt (playwright --update-snapshots, chromium; die übrigen Smoke-Bilder blieben unter der Schwelle).
