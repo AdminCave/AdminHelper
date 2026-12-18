@@ -377,6 +377,7 @@ fn main() {
                 // No ssh of the embedded terminal outlives the app, and no run directory of a tab.
                 app.state::<pty::PtyRegistry>()
                     .shutdown(std::time::Duration::from_secs(2));
+                app.state::<rdp_embedded::RdpSessions>().stop_all();
                 let _ = frpc::stop_frpc(&frpc_state_exit);
                 notifications::stop(&stream_state_exit);
                 // A `TERMSRV/…` entry whose time has not come goes now, not with the logon
@@ -465,6 +466,27 @@ mod tests {
         }
         assert!(app_origin(&url("http://localhost:1420/index.html"), true));
         assert!(!app_origin(&url("http://localhost:1421/"), true));
+    }
+
+    /// R-2182: neither a sign-out nor the end of the app relies on the UI to end the RDP sessions.
+    #[test]
+    fn sign_out_and_exit_end_the_rdp_sessions() {
+        let main = include_str!("main.rs").replace("\r\n", "\n");
+        let exit = main
+            .split("if let tauri::RunEvent::Exit = event {")
+            .nth(1)
+            .expect("the exit handler");
+        let exit = &exit[..exit.find("\n            }\n").expect("its end")];
+        assert!(exit.contains("app.state::<rdp_embedded::RdpSessions>().stop_all();"));
+
+        let commands = include_str!("commands.rs").replace("\r\n", "\n");
+        let logout = commands
+            .split("pub async fn logout(")
+            .nth(1)
+            .expect("logout");
+        let logout = &logout[..logout.find("\n}\n").expect("its end")];
+        assert!(logout.contains("crate::rdp_embedded::window::close_all_of("));
+        assert!(logout.contains("pty::MAIN,"));
     }
 
     #[test]

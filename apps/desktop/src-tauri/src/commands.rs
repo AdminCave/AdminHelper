@@ -676,6 +676,12 @@ pub async fn logout(
         }
     }
     app.state::<PtyRegistry>().close_all();
+    // The UI ends the RDP sessions before; one that died or never got there leaves them running.
+    crate::rdp_embedded::window::close_all_of(
+        &app,
+        pty::MAIN,
+        app.state::<crate::rdp_embedded::RdpSessions>().inner(),
+    );
     crate::renewal::stop(app.state::<crate::renewal::RenewalState>().inner());
     auth::logout(session.inner()).await
 }

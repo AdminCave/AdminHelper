@@ -1,5 +1,5 @@
 # Terminal-Gegendruck, RDP-Ende beim Abmelden — Task-Ledger
-Status: aktiv · Branch: feature/kern-rdp-15 · Review: am Ende
+Status: bereit · Branch: feature/kern-rdp-15 · Review: am Ende
 Spec: docs/features/kern-rdp-15.md (Roadmap R-1971, R-2182)
 Heavy: linux-full — Desktop-Journey Terminal (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,8 +23,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: docs/developer/desktop.html + docs/en/developer/desktop.html (Kommando-Tabelle, Fensterrechte; der IPC-Inventartest verlangt sie hier); Changelog → T3
 Abhängt von: T1
 
-### T3 — RDP-Sitzungen enden mit Logout und App-Ende; Doku  [ ]
+### T3 — RDP-Sitzungen enden mit Logout und App-Ende; Doku  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-15.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @a8ee9970f 2026-12-18T18:09:44+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2182. `logout` und `RunEvent::Exit` rufen `RdpSessions::stop_all` (dafür `pub(crate)`); Test am Quelltext wie die vorhandenen Exit-Tests in main.rs. Risikozeile „Viel Ausgabe“ in arch-ssh-terminal.md auf das Kreditfenster, Changelog-Fragment (umlautfrei).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/features/arch-ssh-terminal.md, changelog.d/kern-rdp-15.md
