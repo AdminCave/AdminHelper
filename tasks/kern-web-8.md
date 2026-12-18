@@ -1,5 +1,5 @@
 # kern-web-8 — Task-Ledger
-Status: geplant · Branch: feature/kern-web-8 · Review: pro Task
+Status: aktiv · Branch: feature/kern-web-8 · Review: pro Task
 Spec: docs/features/kern-web-8.md (Roadmap R-2092, R-2219)
 Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway (gzip_types)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
