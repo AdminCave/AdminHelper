@@ -480,6 +480,25 @@ installed_label() {
     printf '%s' "${tag:-:latest}"
 }
 
+# Valid-Until of the installed agent repo: apt refuses it after that date on every
+# agent host, and only the repo of a newer release moves the date (R-1982). Named on
+# every run that installs no release, with a warning from 30 days before it on.
+agent_repo_note() {
+    local rel=repo/apt/dists/stable/Release until epoch now days
+    [ -f "$rel" ] || return 0
+    until=$(LC_ALL=C sed -n 's/^Valid-Until: *//p' "$rel" | head -1) || until=""
+    [ -n "$until" ] || return 0
+    epoch=$(LC_ALL=C date -u -d "$until" +%s 2>/dev/null) || { log "Agent repo valid until: ${until}"; return 0; }
+    now=$(date -u +%s); days=$(( (epoch - now) / 86400 ))
+    if [ "$epoch" -le "$now" ]; then
+        log "WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Install a newer release (./scripts/update.sh); its repo is valid for another 180 days."
+    elif [ "$days" -lt 30 ]; then
+        log "WARNING: the agent repo expires in ${days} days (${until}): after that apt update fails on every agent host. Install a newer release before then (./scripts/update.sh); its repo is valid for another 180 days."
+    else
+        log "Agent repo valid until: ${until} (${days} days left)"
+    fi
+}
+
 # Resolve the latest published, non-prerelease, non-draft release tag via the API.
 # (releases/latest excludes prereleases and drafts by definition.) No jq on hosts.
 gh_curl() {
@@ -790,6 +809,7 @@ if [ "$REDEPLOY" = 1 ]; then
         || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
     stack_up || die "stack start or health check failed (docker compose up --wait). Restore: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"
     log "Re-Deploy fertig (Version unveraendert: $(installed_label))."
+    agent_repo_note
     exit 0
 fi
 
@@ -807,6 +827,7 @@ TARGET_VER="${TARGET#v}"
 if [ -z "$REF" ]; then
     if [ "$INSTALLED" != "unknown" ] && [ "$TARGET_VER" = "$INSTALLED" ]; then
         log "Bereits auf der neuesten Version ${INSTALLED}. (--redeploy zum Neuziehen, --ref ${TARGET} zum erneuten Anwenden.)"
+        agent_repo_note
         exit 0
     fi
     if [ "$INSTALLED" != "unknown" ] && semver_gt "$INSTALLED" "$TARGET_VER"; then
@@ -817,6 +838,7 @@ fi
 if [ "$CHECK" = 1 ]; then
     log "Installiert: ${INSTALLED_LABEL}   Ziel: ${TARGET_VER} (${TARGET})"
     if [ "$INSTALLED" = "$TARGET_VER" ]; then log "Aktuell — kein Update noetig."; else log "Update verfuegbar."; fi
+    agent_repo_note
     exit 0
 fi
 

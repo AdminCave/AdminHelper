@@ -2365,6 +2365,40 @@ out=$(AH_TEST_HEALTH=1 run_update "$INST" --ref v0.37.0 2>&1); rc=$?
 { [ $rc -ne 0 ] && [ "$(cat "$INST/.shipped-paths")" = "$list_before" ] && [ -e "$INST/scripts/restore.sh" ]; } \
   && ok "a rollback leaves the list of 0.34.0" || bad "list after a rollback: rc=$rc $(grep FEHLER <<<"$out")"
 
+# ── 51. runs that install no release name the Valid-Until of the agent repo (R-1982) ──
+repo_release() {   # $1 install dir, $2 date offset for Valid-Until
+  mkdir -p "$1/repo/apt/dists/stable"
+  { echo "Origin: AdminHelper"
+    echo "Valid-Until: $(LC_ALL=C date -u -d "$2" '+%a, %d %b %Y %H:%M:%S UTC')"
+    echo "Architectures: amd64"; } > "$1/repo/apt/dists/stable/Release"
+}
+INST="$WORK/inst51"; make_install 0.34.0 "$SRC_NEW" "$INST"
+repo_release "$INST" "+90 days +1 hour"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Agent repo valid until: .* (90 days left)' <<<"$out" && ! grep -q 'WARNING: the agent repo' <<<"$out"; } \
+  && ok "--check names the repo's Valid-Until, no warning 90 days ahead" || bad "--check, 90 days: rc=$rc $out"
+repo_release "$INST" "+10 days +1 hour"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "--check warns 10 days ahead" || bad "--check, 10 days: rc=$rc $out"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Bereits auf der neuesten' <<<"$out" && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "the up-to-date run warns as well" || bad "up to date, 10 days: rc=$rc $out"
+out=$(run_update "$INST" --redeploy --skip-backup 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "--redeploy warns as well" || bad "--redeploy, 10 days: rc=$rc $out"
+repo_release "$INST" "+30 days +1 hour"
+out=$(run_update "$INST" --check 2>&1)
+{ grep -q '(30 days left)' <<<"$out" && ! grep -q 'WARNING: the agent repo' <<<"$out"; } \
+  && ok "no warning at 30 days" || bad "--check, 30 days: $out"
+repo_release "$INST" "-1 day"
+out=$(run_update "$INST" --check 2>&1)
+grep -q 'WARNING: the agent repo expired on ' <<<"$out" && ok "--check names an expired repo" || bad "--check, expired: $out"
+rm -rf "$INST/repo"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && ! grep -q 'Agent repo\|agent repo' <<<"$out"; } \
+  && ok "--check without a repo says nothing of it" || bad "--check without a repo: rc=$rc $out"
+
 echo
 echo "──────────────────────────────────────────"
 echo "  update_test: ${PASS} passed, ${FAIL} failed"

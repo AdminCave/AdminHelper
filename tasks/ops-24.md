@@ -95,8 +95,10 @@ mit Warnung ab 30 Tagen vor dem Ablauf. Tests.
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: → T10
 
-### T9 — update.sh --check: Frist des Agent-Repos  [ ]
+### T9 — update.sh --check: Frist des Agent-Repos  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/tests/update_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- update_test) @970e4accf 2026-12-18T14:22:56+01:00
+Review: approve (.ah-out/review/ops-24/T9.verdict.json)
 Abhängt von: T6
 Änderung: R-1982 (Teil Update): `update.sh --check` und jeder Lauf ohne Update nennen `Valid-Until` des
 installierten Agent-Repos und warnen ab 30 Tagen vor dem Ablauf. Tests mit Release-Datei in und außerhalb der Frist.
