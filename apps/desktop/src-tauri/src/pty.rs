@@ -855,6 +855,7 @@ mod tests {
 
     /// Takes output from `rx` until none comes for a second; the bytes taken and whether the end
     /// came.
+    #[cfg(unix)]
     fn take_until_quiet(rx: &mpsc::Receiver<Output>) -> (usize, bool) {
         let mut taken = 0;
         loop {
@@ -870,6 +871,7 @@ mod tests {
     /// Takes output from `rx` until at least `want` bytes came, within [`WAIT`]; panics on the
     /// end or the deadline. A slow reader on a busy runner may pause anywhere before the window,
     /// so reaching it is waited for and not read from the first quiet second.
+    #[cfg(unix)]
     fn take_at_least(rx: &mpsc::Receiver<Output>, want: usize) -> usize {
         let mut taken = 0;
         let started = Instant::now();

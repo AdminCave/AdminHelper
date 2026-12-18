@@ -1,5 +1,5 @@
 # Terminal-Gegendruck, RDP-Ende beim Abmelden — Task-Ledger
-Status: aktiv · Branch: feature/kern-rdp-15 · Review: am Ende
+Status: bereit · Branch: feature/kern-rdp-15 · Review: am Ende
 Spec: docs/features/kern-rdp-15.md (Roadmap R-1971, R-2182)
 Heavy: linux-full — Desktop-Journey Terminal (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -39,8 +39,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::tests
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html
 
-### T5 — Test-Helfer des Fensters nur unter Unix (Clippy Windows rot in #835)  [ ]
+### T5 — Test-Helfer des Fensters nur unter Unix (Clippy Windows rot in #835)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/pty.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- pty::tests) @efd9dd2f1 2026-12-18T19:19:48+01:00
+Review: am Ende (Branch-Review)
 Änderung: `take_until_quiet` und `take_at_least` rufen nur die `#[cfg(unix)]`-Tests; unter Windows sind sie toter Code und `clippy -D warnings` scheitert (PR-CI `Desktop-Backend (cargo test, Windows)`). Beide tragen `#[cfg(unix)]` wie `flood()`.
 Beweis: PR #835, Lauf 50351595197, Job cargo clippy: `function take_until_quiet is never used` (src/pty.rs:858), `take_at_least` (:873)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- pty::tests
