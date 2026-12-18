@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-21 — ein gezieltes Verify beweist nur, was es fuhr — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-21 · Review: am Ende
+Status: erledigt · Branch: feature/kern-harness-21 · Review: am Ende
 Spec: docs/features/kern-harness-21.md (Roadmap R-2276, R-2277)
 Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
