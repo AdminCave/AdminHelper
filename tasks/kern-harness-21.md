@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-21 — ein gezieltes Verify beweist nur, was es fuhr — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-21 · Review: am Ende
+Status: bereit · Branch: feature/kern-harness-21 · Review: am Ende
 Spec: docs/features/kern-harness-21.md (Roadmap R-2276, R-2277)
 Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,8 +27,10 @@ Beweis: Testcode-Audit 2026-12-09 THX-02 · main@970875b74 scripts/dev/task-clos
 Verify: bash scripts/dev/verify.sh scripts --strict -- task_close_test
 Doku: → T3
 
-### T3 — Verify-Form in tasks/README.md  [ ]
+### T3 — Verify-Form in tasks/README.md  [x]
 Komponente: scripts · Dateien: tasks/README.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @d0ac1dfce 2026-12-18T17:02:33+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die Beschreibung der `Verify:`-Zeile nennt: Argumente sind eine Wortliste ohne Shell (keine Anführungszeichen, `A|B` direkt); ein gezielter Lauf ist rot, wenn kein Test lief, auch bei pytest; Postgres-only-Tests gehören nicht allein ins `Verify:`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: tasks/README.md
