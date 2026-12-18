@@ -65,6 +65,7 @@
     "allow-sftp-download",
     "allow-sftp-cancel",
     "allow-terminal-write",
+    "allow-terminal-ack",
     "allow-terminal-broadcast",
     "allow-terminal-set-broadcast",
     "allow-terminal-broadcast-state",

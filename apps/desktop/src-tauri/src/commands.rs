@@ -1154,6 +1154,20 @@ pub async fn terminal_write(window: tauri::Window, id: u64, data: Vec<u8>) -> Re
     blocking(move || app.state::<PtyRegistry>().write(id, &data)).await
 }
 
+/// Acknowledges `bytes` of output of session `id` that its terminal has parsed: past
+/// [`pty`]'s window of unacknowledged output its program waits (R-1971).
+#[tauri::command]
+pub fn terminal_ack(
+    window: tauri::Window,
+    registry: State<'_, PtyRegistry>,
+    id: u64,
+    bytes: usize,
+) -> Result<(), AppError> {
+    may_reach(window.label(), id)?;
+    registry.ack(id, bytes);
+    Ok(())
+}
+
 /// Writes `data` to every running SSH session of this workspace, whichever window shows it,
 /// and returns how many it reached: the snippet panel with broadcast on (R-1071). Main only,
 /// as a detached window reaches its own session alone.

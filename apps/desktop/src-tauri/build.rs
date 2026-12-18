@@ -57,6 +57,7 @@ const COMMANDS: &[&str] = &[
     "terminal_open_ssh_credential",
     "terminal_open_ssh_journal",
     "terminal_write",
+    "terminal_ack",
     "terminal_broadcast",
     "terminal_set_broadcast",
     "terminal_broadcast_state",
