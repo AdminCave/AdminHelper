@@ -8,17 +8,25 @@ Type=oneshot
 ExecStart=/usr/bin/adminhelper-agent run --once
 # < OnUnitActiveSec=300 (timer), but enough for the serial collector timeouts (Docker,
 # smartctl 30s/disk) plus the monitor-push retry — 60s let a single dying disk + a push
-# retry get SIGTERM'd, losing every report (4.13). Keep in sync with the dynamic unit in
-# internal/service/service_linux.go.
+# retry get SIGTERM'd, losing every report (4.13). Keep in sync with cronTimeoutSec in
+# internal/service/cronentry.go, which caps the FreeBSD cron run the same way.
 TimeoutStartSec=270
 # Keep the agent out of the way of the host's own services: a run cut short by these caps costs
 # one data point, never the customer's workload. MemoryMax ends a runaway run (OOMKilled in the
 # journal) and OOMPolicy=continue keeps the run alive when only a child (pvesh, dnf, docker) hits it;
 # raise it with `systemctl edit adminhelper-agent.service`. IOSchedulingClass=idle only
-# takes effect under an I/O scheduler that honours it (bfq). Keep in sync with the dynamic unit in
-# internal/service/service_linux.go.
+# takes effect under an I/O scheduler that honours it (bfq). This file is the only unit: the
+# packages (build-common.sh) install it unchanged.
 Nice=19
 IOSchedulingClass=idle
 CPUQuota=50%
 MemoryMax=256M
 OOMPolicy=continue
+# Sandbox (R-2025): the agent runs as root and starts host tools; none of them loads modules, writes
+# kernel tunables, makes namespaces or set-id files. No ProtectClock/PrivateDevices: ProtectClock
+# implies DeviceAllow=char-rtc r, which closes every other device (smartctl, ipmitool, RAID tools).
+ProtectKernelModules=true
+ProtectKernelTunables=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true

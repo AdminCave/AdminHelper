@@ -55,6 +55,10 @@ let loadGen = 0;
 // empties it, so the list of another server, user or URL never stays visible (R-0658).
 let loadedFrom: string | null = null;
 
+// Whether the last read of the connections file failed. The Rust side sets a local store that
+// does not parse aside before the next save writes over it (R-1968); the user is told so then.
+let fileLoadFailed = false;
+
 export async function load(): Promise<void> {
   const gen = ++loadGen;
   _state.update((s) => ({ ...s, loading: true, error: null }));
@@ -62,10 +66,12 @@ export async function load(): Promise<void> {
     const items = await bridge.loadConnections();
     if (gen !== loadGen) return;
     loadedFrom = null;
+    fileLoadFailed = false;
     _state.set({ items, loading: false, error: null });
   } catch (err) {
     if (gen !== loadGen) return;
     loadedFrom = null;
+    fileLoadFailed = true;
     _state.set({ items: [], loading: false, error: errMsg(err) });
   }
 }
@@ -100,10 +106,13 @@ export async function reloadForMode(
     }
     if (gen !== loadGen) return;
     loadedFrom = source;
+    fileLoadFailed = false;
     if (settings.mode === 'sync' && settings.url) _lastSyncedAt.set(new Date().toISOString());
     _state.set({ items, loading: false, error: null });
   } catch (err) {
     if (gen !== loadGen) return;
+    // Only a local workspace keeps a store that is set aside; a cache is overwritten.
+    fileLoadFailed = settings.mode === 'local';
     const keep = loadedFrom === source;
     if (!keep) {
       loadedFrom = null;
@@ -114,9 +123,32 @@ export async function reloadForMode(
   }
 }
 
-export async function saveAll(items: Connection[]): Promise<void> {
+// Local writes run one after the other, each on the list the write before it left: two saves in
+// flight would otherwise both start from the same list and the later one drop the earlier change
+// (R-2058). A failed write does not stop the chain.
+let localWrites: Promise<unknown> = Promise.resolve();
+
+function queueLocalWrite<T>(write: () => Promise<T>): Promise<T> {
+  const run = localWrites.then(write);
+  localWrites = run.catch(() => undefined);
+  return run;
+}
+
+/** Computes the new local list from the one the previous write left, then saves it. */
+function writeLocal(change: (current: Connection[]) => Connection[]): Promise<void> {
+  return queueLocalWrite(() => persist(change(get(_state).items)));
+}
+
+export function saveAll(items: Connection[]): Promise<void> {
+  return queueLocalWrite(() => persist(items));
+}
+
+async function persist(items: Connection[]): Promise<void> {
   await bridge.saveConnections(items);
-  _state.update((s) => ({ ...s, items }));
+  const setAside = fileLoadFailed;
+  fileLoadFailed = false;
+  _state.update((s) => ({ ...s, items, error: setAside ? null : s.error }));
+  if (setAside) showStatus(tNow('status.unreadableStoreSetAside'));
 }
 
 /** Clears the in-memory connection list WITHOUT touching connections.json.
@@ -126,6 +158,7 @@ export async function saveAll(items: Connection[]): Promise<void> {
  * would erase the user's locally saved connections. */
 export function clearInMemory(): void {
   loadedFrom = null;
+  fileLoadFailed = false;
   _state.set({ items: [], loading: false, error: null });
 }
 
@@ -166,18 +199,53 @@ export async function upsert(conn: Connection): Promise<void> {
     await reloadForMode(settings, session);
     return;
   }
-  const current = get(_state).items;
-  const idx = current.findIndex((c) => c.id === conn.id);
-  const next = idx >= 0 ? current.map((c, i) => (i === idx ? conn : c)) : [...current, conn];
+  const change = (current: Connection[]): Connection[] => {
+    const idx = current.findIndex((c) => c.id === conn.id);
+    return idx >= 0 ? current.map((c, i) => (i === idx ? conn : c)) : [...current, conn];
+  };
   if (settings?.mode === 'sync') {
     // Sync mode is read-through: connections.json is the transient cache the next sync (~1 min)
     // overwrites wholesale. Persisting an edit would silently vanish, so keep it in-memory only
     // and tell the user it's volatile instead of falsely showing "saved" (4.40).
-    _state.update((s) => ({ ...s, items: next }));
+    _state.update((s) => ({ ...s, items: change(s.items) }));
     showStatus(tNow('status.syncEditVolatile'));
     return;
   }
-  await saveAll(next);
+  await writeLocal(change);
+}
+
+/** Writes several connections and refreshes once: server mode makes one request per item but a
+ * single reload after them (also after a failed one, so the list shows what was written);
+ * local mode is one saveAll, sync mode one in-memory update. */
+export async function upsertMany(conns: Connection[]): Promise<void> {
+  if (conns.length === 0) return;
+  const { settings, session } = get(sessionStore);
+  if (settings?.mode === 'server' && session) {
+    const known = new Set(get(_state).items.map((c) => c.id));
+    try {
+      for (const conn of conns) {
+        if (known.has(conn.id)) {
+          await connectionsApi.update(session, conn.id, toServerPayload(conn));
+        } else {
+          await connectionsApi.create(session, toServerPayload(conn));
+        }
+      }
+    } finally {
+      await reloadForMode(settings, session);
+    }
+    return;
+  }
+  const byId = new Map(conns.map((c) => [c.id, c]));
+  const change = (current: Connection[]): Connection[] => [
+    ...current.map((c) => byId.get(c.id) ?? c),
+    ...conns.filter((c) => !current.some((x) => x.id === c.id)),
+  ];
+  if (settings?.mode === 'sync') {
+    _state.update((s) => ({ ...s, items: change(s.items) }));
+    showStatus(tNow('status.syncEditVolatile'));
+    return;
+  }
+  await writeLocal(change);
 }
 
 /** Patches an item only in the memory store (no persistence). For sync and server mode. */
@@ -195,15 +263,37 @@ export async function remove(id: string): Promise<void> {
     await reloadForMode(settings, session);
     return;
   }
-  const next = get(_state).items.filter((c) => c.id !== id);
+  const change = (current: Connection[]): Connection[] => current.filter((c) => c.id !== id);
   if (settings?.mode === 'sync') {
     // Same as upsert: a sync-mode delete only lives until the next sync overwrites the cache
     // (4.40) — keep it in-memory and flag it as volatile rather than pretending it persisted.
-    _state.update((s) => ({ ...s, items: next }));
+    _state.update((s) => ({ ...s, items: change(s.items) }));
     showStatus(tNow('status.syncEditVolatile'));
     return;
   }
-  await saveAll(next);
+  await writeLocal(change);
+}
+
+/** Deletes several connections with one refresh; see upsertMany. */
+export async function removeMany(ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const { settings, session } = get(sessionStore);
+  if (settings?.mode === 'server' && session) {
+    try {
+      for (const id of ids) await connectionsApi.remove(session, id);
+    } finally {
+      await reloadForMode(settings, session);
+    }
+    return;
+  }
+  const gone = new Set(ids);
+  const change = (current: Connection[]): Connection[] => current.filter((c) => !gone.has(c.id));
+  if (settings?.mode === 'sync') {
+    _state.update((s) => ({ ...s, items: change(s.items) }));
+    showStatus(tNow('status.syncEditVolatile'));
+    return;
+  }
+  await writeLocal(change);
 }
 
 /** Re-pulls connections from the server (server mode only). Lets other surfaces

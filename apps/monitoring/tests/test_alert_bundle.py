@@ -35,6 +35,7 @@ from app.models import (
     MonitorAlertLog,
     MonitorAlertRule,
     MonitorCheck,
+    MonitorException,
     MonitorState,
     MonitorTemplate,
     MonitorTemplateAssignment,
@@ -980,6 +981,49 @@ class TestFlush:
         # The run commits what send_bundle wrote: an alert-log row per member.
         assert logged(db) == [(f"chk-0{i}", _REPORTED[kind]) for i in (1, 2, 3)]
 
+    def test_a_member_the_cooldown_holds_back_stays_open_until_it_ends(self, db, channels, run_job):
+        # R-1947: chk-01 was mailed 10 minutes before; its cooldown (30) ends at 20.
+        add_rule(db)
+        for i in (1, 2, 3):
+            open_heartbeat(db, i, at(0))
+        add_sent_log(db, "chk-01", minutes_ago=10)
+
+        run_job(at(0))
+        assert mails(channels) == [
+            ("chk-02", _SINGLE_SUBJECT[SILENT]),
+            ("chk-03", _SINGLE_SUBJECT[SILENT]),
+        ]
+        assert bell(channels) == [["srv-01", "srv-02", "srv-03"]]
+        assert notified(db) == {"chk-01": "ok", "chk-02": "critical", "chk-03": "critical"}
+
+        run_job(at(21))
+        assert mails(channels)[2:] == [("chk-01", _SINGLE_SUBJECT[SILENT])]
+        assert notified(db) == dict.fromkeys(("chk-01", "chk-02", "chk-03"), "critical")
+
+    def test_a_held_member_goes_to_no_rule_when_its_cooldown_ends_during_the_run(
+        self, db, channels, run_job, clock, monkeypatch
+    ):
+        add_rule(db)
+        for i in (1, 2, 3):
+            open_heartbeat(db, i, at(0))
+        add_sent_log(db, "chk-01", minutes_ago=10)
+        names = alert_bundle._server_names
+
+        def slow_names(*args):
+            # Between the claim and the rules: chk-01's cooldown ends.
+            clock.now = at(21)
+            return names(*args)
+
+        monkeypatch.setattr(alert_bundle, "_server_names", slow_names)
+        run_job(at(0))
+        assert [cid for cid, _ in mails(channels)] == ["chk-02", "chk-03"]
+        assert notified(db)["chk-01"] == "ok"
+
+        monkeypatch.setattr(alert_bundle, "_server_names", names)
+        run_job(at(22))
+        run_job(at(60))
+        assert [cid for cid, _ in mails(channels)] == ["chk-02", "chk-03", "chk-01"]
+
     @pytest.mark.parametrize("kind", [SILENT, BACK])
     @pytest.mark.parametrize(("interval", "wait"), [("5m", 4), ("15m", 5)])
     def test_two_wait_then_go_out_on_their_own(self, db, channels, run_job, kind, interval, wait):
@@ -1447,3 +1491,49 @@ class TestAfterMuting:
         assert mails(channels) == [("chk-01", _BUNDLE_SUBJECT[SILENT].format(n=3))]
         assert bell(channels) == [["srv-01", "srv-02", "srv-03"]]
         assert heartbeats(db)["chk-04"] == ("critical", "ok")
+
+
+def _queries(db, fn):
+    """The number of SQL statements fn runs on db's engine."""
+    engine = db.get_bind()
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        fn()
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    return len(statements)
+
+
+@pytest.mark.parametrize("muted", [False, True])
+def test_the_candidates_cost_the_same_queries_for_one_and_fifty(db, muted):
+    # R-2138: the muting and the Host Ping changes load once per run, not once per
+    # open heartbeat: a mass outage or a long window ran five queries per agent.
+    def candidates_of(count):
+        db.query(MonitorState).delete()
+        db.query(MonitorCheck).delete()
+        db.commit()
+        for i in range(1, count + 1):
+            open_heartbeat(db, i, at(-10))
+            host_ping(db, i, "ok", at(-60))
+        if muted:
+            db.query(MonitorException).delete()
+            db.add(
+                maintenance_window(
+                    id="mw", server_id="srv-01", kind="once", starts_at=at(-30), ends_at=at(30)
+                )
+            )
+            db.commit()
+        found = {}
+        count_queries = _queries(db, lambda: found.update(alert_bundle._candidates(db, _NOW)))
+        return count_queries, len(found[SILENT])
+
+    one, reported_one = candidates_of(1)
+    fifty, reported_fifty = candidates_of(50)
+
+    assert (reported_one, reported_fifty) == ((0, 49) if muted else (1, 50))
+    assert fifty == one

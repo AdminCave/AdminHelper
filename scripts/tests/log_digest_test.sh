@@ -216,6 +216,15 @@ grep -q '^── no closing summary' <<<"$OUT" && grep -q ':   exit 1 · log: /e
   && ! grep -q '^  run.sh\[' <<<"$OUT" && ok "a captured summary right before the end is no closing block either" \
   || bad "short cut: $OUT"
 
+# ── a run with --exclude: run.sh names the left-out steps after its summary ──
+sed 's/^  required (strict): ruff scripts$/  excluded: desktop-e2e\n&/' "$WORK/green.log" > "$WORK/excluded.log"
+echo "── --exclude ──"
+d "$WORK/excluded.log" 0
+! grep -q '^── no closing summary' <<<"$OUT" \
+  && grep -qx '  run.sh\[quick\]: 2 passed, 0 failed, 3 skipped, 0 test-skips, 0 reruns' <<<"$OUT" \
+  && ok "an excluded: line after the summary keeps it the closing block" || bad "excluded: $OUT"
+grep -qx '  excluded: desktop-e2e' <<<"$OUT" && ok "and the excluded steps are shown" || bad "excluded line: $OUT"
+
 # ── usage ───────────────────────────────────────────────────────────────────
 echo "── usage ──"
 d; [ $rc -eq 2 ] && ok "no argument -> 2" || bad "bare: rc=$rc"
@@ -224,6 +233,7 @@ d "$WORK/green.log" x1; [ $rc -eq 2 ] && ok "an exit code that is not a number -
 d "$WORK/green.log"; [ $rc -eq 0 ] && grep -q '^  log: ' <<<"$OUT" && ok "without an exit code: just the log" || bad "no rc: $OUT"
 
 # ── the same under mawk (Debian's and Ubuntu's default awk) ─────────────────
+NO_MAWK=0
 if command -v mawk >/dev/null 2>&1; then
   mkdir -p "$WORK/bin"; ln -s "$(command -v mawk)" "$WORK/bin/awk"
   OUT=$(PATH="$WORK/bin:$PATH" bash "$DIGEST" "$WORK/red.log" 1 2>&1); rc=$?
@@ -235,7 +245,7 @@ if command -v mawk >/dev/null 2>&1; then
   grep -q "^  $REAL_NO:   FAIL the real one" <<<"$OUT" && grep -q '^  (result lines disagree for: ruff check' <<<"$OUT" \
     && ok "mawk: the same nested case" || bad "mawk nested: $OUT"
 else
-  echo "  (mawk not installed — the default awk only)"
+  echo "  (mawk not installed — the default awk only)"; NO_MAWK=1
 fi
 
 # Registered, or the block never runs it.
@@ -243,4 +253,6 @@ LIST="$(sed -n '/^AH_SCRIPT_TESTS_DEFAULT=/,/"$/p' "$REPO_ROOT/scripts/tests/run
 grep -qw 'log_digest_test' <<<"$LIST" && ok "registered in AH_SCRIPT_TESTS_DEFAULT" || bad "not registered"
 
 echo "log_digest_test: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+[ "$FAIL" -eq 0 ] || exit 1
+# Half the digest unproven is not a green run: say so with 75, which --strict counts.
+[ "$NO_MAWK" = 0 ] || { echo "SKIP: mawk not installed, the mawk cases did not run"; exit 75; }

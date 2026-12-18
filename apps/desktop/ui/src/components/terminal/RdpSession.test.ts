@@ -12,6 +12,9 @@
 // one monitor it is fitted and says so; the second one's window shows the picture only.
 
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { fileURLToPath } from 'url';
+import { dirname, join } from 'path';
 import { render, cleanup, screen, fireEvent, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import type { Writable } from 'svelte/store';
@@ -669,5 +672,20 @@ describe('RdpSession (R-1098)', () => {
       });
       expect(within(overlay()!).queryByRole('button')).toBeNull();
     });
+  });
+});
+
+// jsdom does no layout, so the header rule is pinned in the source: the target must shrink and
+// ellipsize instead of letting the header clip the buttons (R-2199). Source-text test, no visual check.
+describe('RdpSession header overflow (R-2199)', () => {
+  it('lets the target shrink with an ellipsis', () => {
+    const src = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), 'RdpSession.svelte'),
+      'utf-8',
+    );
+    const rule = /\.rdp-target \{([^}]*)\}/.exec(src)?.[1] ?? '';
+    expect(rule).toMatch(/min-width:\s*0/);
+    expect(rule).toMatch(/overflow:\s*hidden/);
+    expect(rule).toMatch(/text-overflow:\s*ellipsis/);
   });
 });

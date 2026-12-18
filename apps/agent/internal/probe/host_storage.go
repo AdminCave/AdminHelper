@@ -6,7 +6,6 @@ package probe
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -131,76 +130,90 @@ func mdCount(dir, name string) (int, error) {
 	return n, nil
 }
 
-// lvsTimeout caps lvs: it waits for the LVM lock, which an lvconvert, a pvmove or a hung device can
-// hold for long. A call it ends is a value (busy), not an error.
-const lvsTimeout = 15 * time.Second
+// dmsetupTimeout caps dmsetup: a status ioctl takes no LVM lock and reads no device, but a pool on a
+// hung device can still hold it. A call it ends is a value (busy), not an error.
+const dmsetupTimeout = 15 * time.Second
 
-// lvsArgs are the fixed arguments of lvs: the attributes and fill levels of every LV, filtered to the
-// thin pools here (lv_attr starts with 't', lvs(8)). segtype is a segment field, so --select
-// segtype=thin-pool would ask lvs for segments.
-var lvsArgs = []string{"--reportformat", "json", "-o", "lv_attr,data_percent,metadata_percent"}
+// dmsetupArgs are the fixed arguments of dmsetup: the status of every thin-pool target the kernel has
+// mapped. --noflush keeps the pool from committing its metadata for the report, so the call writes
+// nothing; unlike lvs it scans no PV, so it wakes no sleeping disk (R-2036).
+var dmsetupArgs = []string{"status", "--target", "thin-pool", "--noflush"}
 
-// lvmThin reads the fill levels and the health of this host's LVM thin pools: how many, the fullest
-// data and metadata in percent, how many lvs reports failed, out of data space or with read-only
-// metadata (lv_attr position 9: F, D, M), and busy when lvs did not answer within lvsTimeout. No LV
-// or VG name leaves it.
+// lvmThin reads the fill levels and the health of this host's active thin pools: how many, the fullest
+// data and metadata in percent, how many failed, are read-only, out of data space or need a check, and
+// busy when dmsetup did not answer within dmsetupTimeout. No device name leaves it.
 func lvmThin(ctx context.Context) (map[string]any, error) {
-	out, err := runTool(ctx, lvsTimeout, "lvs", lvsArgs...)
+	out, err := runTool(ctx, dmsetupTimeout, "dmsetup", dmsetupArgs...)
 	switch {
 	case errors.Is(err, exec.ErrNotFound):
-		return nil, fmt.Errorf("%w: lvs is not installed", ErrUnsupported)
+		return nil, fmt.Errorf("%w: dmsetup is not installed", ErrUnsupported)
 	case ctx.Err() != nil:
 		return nil, ctx.Err()
 	case errors.Is(err, context.DeadlineExceeded):
 		return map[string]any{"busy": true}, nil
 	case err != nil:
-		return nil, toolError("lvs", err)
-	}
-	// The JSON report (lvmreport(7)): {"report": [{"lv": [{"lv_attr": "...", ...}]}]}, every value a
-	// string, a percentage "%.2f" (in the locale's notation) or "" when undefined. Key names not
-	// verified against a live lvs beyond the documentation.
-	var report struct {
-		Report []struct {
-			LV []map[string]string `json:"lv"`
-		} `json:"report"`
-	}
-	if err := json.Unmarshal(out, &report); err != nil {
-		return nil, errors.New("lvs: a report of another form")
+		return nil, toolError("dmsetup", err)
 	}
 	var pools, failed int
 	var maxData, maxMeta float64
-	for _, r := range report.Report {
-		for _, lv := range r.LV {
-			attr := lv["lv_attr"]
-			if !strings.HasPrefix(attr, "t") {
-				continue
-			}
-			pools++
-			if len(attr) >= 9 && strings.ContainsRune("FDM", rune(attr[8])) {
-				failed++
-			}
-			data, err1 := lvsPercent(lv["data_percent"])
-			meta, err2 := lvsPercent(lv["metadata_percent"])
-			if err1 != nil || err2 != nil {
-				return nil, errors.New("lvs: a percentage of another form")
-			}
-			maxData, maxMeta = math.Max(maxData, data), math.Max(maxMeta, meta)
+	for _, line := range strings.Split(string(out), "\n") {
+		f, ok := thinPoolStatus(line)
+		if !ok {
+			continue // "No devices found", or a line of another target
 		}
+		pools++
+		// The status line (Documentation/admin-guide/device-mapper/thin-provisioning.rst): <transaction
+		// id> <used>/<total metadata blocks> <used>/<total data blocks> <held root> ro|rw|out_of_data_space
+		// [no_]discard_passdown error|queue_if_no_space needs_check|- <metadata low watermark>; a pool
+		// failed after device errors says "Fail" alone. Older kernels end before needs_check.
+		if len(f) == 1 && f[0] == "Fail" {
+			failed++
+			continue
+		}
+		if len(f) < 7 {
+			return nil, errors.New("dmsetup: a thin-pool status of another form")
+		}
+		meta, err1 := blocksPercent(f[1])
+		data, err2 := blocksPercent(f[2])
+		if err1 != nil || err2 != nil {
+			return nil, errors.New("dmsetup: a block count of another form")
+		}
+		if f[4] != "rw" || (len(f) > 7 && f[7] == "needs_check") {
+			failed++
+		}
+		maxData, maxMeta = math.Max(maxData, data), math.Max(maxMeta, meta)
 	}
 	return map[string]any{
 		"pools": pools, "max_data_pct": maxData, "max_meta_pct": maxMeta, "failed": failed, "busy": false,
 	}, nil
 }
 
-// lvsPercent is a percentage as lvs prints it; "" (an inactive pool) counts as 0. lvm formats it with
-// printf under the agent's locale (it keeps LC_NUMERIC), so a host with a German locale writes "81,50".
-func lvsPercent(text string) (float64, error) {
-	if text == "" {
-		return 0, nil
+// thinPoolStatus is the status fields of a line of dmsetup status for a thin-pool target: what follows
+// "<start> <length> thin-pool", with or without the device name before it.
+func thinPoolStatus(line string) ([]string, bool) {
+	t := strings.Fields(line)
+	for i := 2; i < len(t)-1; i++ {
+		if t[i] != "thin-pool" {
+			continue
+		}
+		if _, err := strconv.ParseUint(t[i-2], 10, 64); err != nil {
+			continue
+		}
+		if _, err := strconv.ParseUint(t[i-1], 10, 64); err != nil {
+			continue
+		}
+		return t[i+1:], true
 	}
-	v, err := strconv.ParseFloat(strings.Replace(text, ",", ".", 1), 64)
-	if err != nil || math.IsNaN(v) || v < 0 || v > 100 {
+	return nil, false
+}
+
+// blocksPercent is "<used>/<total>" blocks as a percentage with two decimals, as lvs printed it.
+func blocksPercent(text string) (float64, error) {
+	u, t, ok := strings.Cut(text, "/")
+	used, err1 := strconv.ParseUint(u, 10, 64)
+	total, err2 := strconv.ParseUint(t, 10, 64)
+	if !ok || err1 != nil || err2 != nil || total == 0 || used > total {
 		return 0, errors.New("out of range")
 	}
-	return v, nil
+	return math.Round(float64(used)/float64(total)*10000) / 100, nil
 }

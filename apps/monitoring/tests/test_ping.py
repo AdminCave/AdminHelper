@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """PingChecker — RTT parsing + target hardening. The target is passed to a
-subprocess argv, so the _VALID_TARGET allowlist is a command-injection boundary:
+subprocess argv, so _valid_target is a command-injection boundary:
 anything but a bare hostname/IP must be refused BEFORE the subprocess runs. The
 subprocess (valid-target) path is left out — it needs the network."""
 
@@ -46,6 +46,13 @@ class TestPingTargetHardening:
             "host name",  # space
             "$(whoami)",  # command substitution
             "a" * 254,  # over the 253-char hostname limit
+            "-f",  # an option of ping, not a host (R-2139)
+            "--help",
+            "-i0.2",
+            ".host",  # a hostname starts with a letter or a digit
+            "host\n",  # $ in match() takes the newline before the end
+            "2001:db8::1%eth0",  # a zone index is no address of the target
+            "2001:db8::zz",
         ],
     )
     def test_invalid_targets_refused_before_subprocess(self, evil):
@@ -69,3 +76,37 @@ class TestPingTargetHardening:
         _status, msg, _ = PingChecker().run({"target": target})
         assert "SSRF" not in msg
         assert seen["cmd"][-1] == target  # the probe really ran against it
+
+
+def _fake_ping(monkeypatch, stdout="1 packets transmitted, 1 received"):
+    import subprocess
+
+    seen = {}
+
+    def fake_run(cmd, **kw):
+        seen["cmd"] = cmd
+        return subprocess.CompletedProcess(cmd, 0, stdout, "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return seen
+
+
+@pytest.mark.parametrize("target", ["2001:db8::1", "::1", "fe80::1", "web-01.example.org"])
+def test_hosts_and_ipv6_literals_reach_ping_after_the_end_of_its_options(target, monkeypatch):
+    # R-2139: iputils ping takes an IPv6 literal itself; "--" keeps a target from
+    # ever being read as an option.
+    seen = _fake_ping(monkeypatch)
+
+    status, _, _ = PingChecker().run({"target": target, "timeout": 1})
+
+    assert status == "ok"
+    assert seen["cmd"][-2:] == ["--", target]
+
+
+def test_a_round_trip_of_zero_ms_is_a_metric(monkeypatch):
+    # R-2139: 0.0 is a time ping measured, not a missing one.
+    _fake_ping(monkeypatch, "64 bytes from 127.0.0.1: icmp_seq=1 ttl=64 time=0.0 ms")
+
+    status, message, metrics = PingChecker().run({"target": "127.0.0.1", "timeout": 1})
+
+    assert (status, message, metrics) == ("ok", "Reachable (0.0 ms)", {"ping_rtt_ms": 0.0})

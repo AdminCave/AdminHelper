@@ -8,7 +8,7 @@ import { errMsg } from '$lib/utils/errors';
 import { writable, get } from 'svelte/store';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import * as bridge from '$lib/bridge';
-import { sessionStore, refreshSettings, logout } from './session';
+import { sessionStore, refreshSettings, logout, queueSettingsWrite } from './session';
 import * as tunnelStore from './tunnel';
 import { closeAllTerminals } from './terminals';
 import { reloadForMode, connectionsStore } from './connections';
@@ -71,19 +71,25 @@ export interface SaveResult {
 
 /**
  * Saves the settings of this window: the fields of its workspace and the prefs of the device.
- * The kind and the URL of a workspace stay as they are (Rust keeps them), so a save neither
- * signs out nor touches the tunnel or the connections; a sync workspace restarts its timer, which
- * takes the interval saved.
+ * `change` gets the settings as its turn among the settings writes finds them (R-2058), so what
+ * another writer saved meanwhile stays. The kind and the URL of a workspace stay as they are (Rust
+ * keeps them), so a save neither signs out nor touches the tunnel or the connections; a sync
+ * workspace restarts its timer, which takes the interval saved.
  */
-export async function saveSettings(next: Settings): Promise<SaveResult> {
-  const v = validateWindowSettings(next);
-  if (!v.ok) {
-    reportError(v.error ?? tNow('error.invalidSettings'));
-    return { ok: false };
-  }
+export async function saveSettings(change: (current: Settings) => Settings): Promise<SaveResult> {
   try {
-    await bridge.saveSettings(next);
-    await refreshSettings();
+    const next = await queueSettingsWrite(async () => {
+      const next = change(get(sessionStore).settings ?? getSettingsDefaults());
+      const v = validateWindowSettings(next);
+      if (!v.ok) {
+        reportError(v.error ?? tNow('error.invalidSettings'));
+        return null;
+      }
+      await bridge.saveSettings(next);
+      await refreshSettings();
+      return next;
+    });
+    if (!next) return { ok: false };
     setLanguage(next.language);
     if (next.mode === 'sync') startSyncTimer();
     closeSettings();

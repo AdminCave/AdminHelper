@@ -24,12 +24,13 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import NamedTuple
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app import alerter, check_engine
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import load_muting, runs
+from app.exception_scope import Muting, load_mutings, runs
 from app.models import (
     MonitorCheck,
     MonitorState,
@@ -155,7 +156,7 @@ def flush_agent_alerts(now: datetime | None = None) -> None:
 def _candidates(db: Session, now: datetime) -> dict[str, list[_Open]]:
     """The open heartbeats per kind (steps 1-2): running agent_ping checks whose
     status the alerter would report (resolve_notification "notify") and that are
-    _reportable at now."""
+    reportable at now (_reportable_ids)."""
     rows = (
         db.query(MonitorCheck, MonitorState)
         .join(MonitorState, MonitorState.check_id == MonitorCheck.id)
@@ -168,11 +169,15 @@ def _candidates(db: Session, now: datetime) -> dict[str, list[_Open]]:
         .order_by(MonitorCheck.id)
         .all()
     )
+    rows = [
+        (check, state)
+        for check, state in rows
+        if alerter.resolve_notification(state.notified_status, state.status) == "notify"
+    ]
+    reportable = _reportable_ids(db, rows, now)
     found: dict[str, list[_Open]] = {kind: [] for kind in _KINDS}
     for check, state in rows:
-        if alerter.resolve_notification(state.notified_status, state.status) != "notify":
-            continue
-        if not _reportable(db, check, state, now):
+        if check.id not in reportable:
             continue
         found[_KIND_OF_STATUS[state.status]].append(
             _Open(check.id, state.status, state.notified_status, state.since, check.interval)
@@ -180,18 +185,57 @@ def _candidates(db: Session, now: datetime) -> dict[str, list[_Open]]:
     return found
 
 
-def _reportable(db: Session, check: MonitorCheck, state: MonitorState, now: datetime) -> bool:
-    """Whether the heartbeat's open status may be reported at now: not muted
-    (muted_reason, as in process_alert) and not one that awaits its next
-    evaluation after a muting (_awaits_check)."""
-    return alerter.muted_reason(db, check, now) is None and not _awaits_check(db, check, state)
+def _reportable_ids(
+    db: Session, rows: list[tuple[MonitorCheck, MonitorState]], now: datetime
+) -> set[str]:
+    """The check ids of the heartbeats whose open status may be reported at now: not
+    muted (muted_reasons, as muted_reason in process_alert) and not one that awaits
+    its next evaluation after a muting (_awaits_check). The mutings and the Host Ping
+    changes load once for all rows, not once per heartbeat (R-2138): a mass outage
+    or a window over many servers made a run cost five queries per agent."""
+    if not rows:
+        return set()
+    muted = alerter.muted_reasons(db, [check for check, _ in rows], now)
+    # last_check is empty only on a row no evaluation wrote. since is never later
+    # than it, so counting from since holds back at least as much.
+    checked = {check.id: state.last_check or state.since for check, state in rows}
+    mutings = load_mutings(db, checked.values())
+    changed = _host_ping_changed(db, {check.server_id for check, _ in rows if check.server_id})
+    return {
+        check.id
+        for check, _ in rows
+        if muted[check.id] is None
+        and not _awaits_check(check, checked[check.id], mutings[checked[check.id]], changed)
+    }
 
 
-def _awaits_check(db: Session, check: MonitorCheck, state: MonitorState) -> bool:
+def _host_ping_changed(db: Session, server_ids: set[str]) -> dict[str, datetime]:
+    """The last change of a running Host Ping, by server of server_ids that has one."""
+    if not server_ids:
+        return {}
+    return {
+        server_id: since
+        for server_id, since in db.query(MonitorCheck.server_id, func.max(MonitorState.since))
+        .join(MonitorState, MonitorState.check_id == MonitorCheck.id)
+        .filter(
+            MonitorCheck.server_id.in_(server_ids),
+            MonitorCheck.check_type == "ping",
+            MonitorCheck.template_def_id == alerter.HOST_PING_DEF_ID,
+            runs,
+        )
+        .group_by(MonitorCheck.server_id)
+        if since is not None
+    }
+
+
+def _awaits_check(
+    check: MonitorCheck, checked: datetime, muting: Muting, changed: dict[str, datetime]
+) -> bool:
     """True while the status of a heartbeat not muted now may still be the one it
-    was checked with under a muting that is over: its last evaluation fell under a
-    no_notify exception over it (a maintenance window of its server, say), or a Host Ping of its
-    server changed its status after it (T19, branch review). Reported from it, a host back after an
+    was checked with (at checked) under a muting that is over: its last evaluation
+    fell under a no_notify exception over it (a maintenance window of its server, say;
+    muting is the one at checked), or a Host Ping of its server changed its status
+    after it (changed, T19, branch review). Reported from it, a host back after an
     outage, or an agent back at the end of a window, got a CRITICAL, and the
     all-clear only after the hold. The next evaluation decides instead: still
     silent, the heartbeat is reported; back, a problem never reported ends in
@@ -201,27 +245,10 @@ def _awaits_check(db: Session, check: MonitorCheck, state: MonitorState) -> bool
     when it muted the heartbeat. What it changed from is not stored, so any change
     after the heartbeat's last check holds it back, for one evaluation at most. An
     exception ended or disabled is not seen; a condition reads its object as it is now."""
-    # last_check is empty only on a row no evaluation wrote. since is never later
-    # than it, so counting from since holds back at least as much.
-    checked = state.last_check or state.since
-    muting = load_muting(db, checked)
     if muting.over(check.id, check.check_type, check.server_id, checked) is not None:
         return True
-    if not check.server_id:
-        return False
-    changed = (
-        db.query(MonitorState.check_id)
-        .join(MonitorCheck, MonitorCheck.id == MonitorState.check_id)
-        .filter(
-            MonitorCheck.server_id == check.server_id,
-            MonitorCheck.check_type == "ping",
-            MonitorCheck.template_def_id == alerter.HOST_PING_DEF_ID,
-            runs,
-            MonitorState.since > checked,
-        )
-        .first()
-    )
-    return changed is not None
+    last = changed.get(check.server_id) if check.server_id else None
+    return last is not None and last > checked
 
 
 def _alone_wait(interval: str) -> timedelta:
@@ -243,10 +270,11 @@ def _alone_wait(interval: str) -> timedelta:
 def _claim(db: Session, kind: str, check_ids: list[str]) -> list[Entry]:
     """Claim the open heartbeats of a bundle as process_alert claims one (step 4):
     lock the state rows in check_id order, re-read them and decide again, the
-    muting and the evaluation after one included (_reportable); a heartbeat that
+    muting and the evaluation after one included (_reportable_ids); a heartbeat that
     moved on or got muted since the selection drops out and stays open. The rest
-    is marked reported and committed before any channel I/O, so no row lock is
-    held across it.
+    is marked reported, except a member every matching rule holds back in its
+    cooldown (R-1947): it stays open and goes to the bell only. The claim is
+    committed before any channel I/O, so no row lock is held across it.
 
     The muting is decided at the time of the claim, not at the start of the run:
     a maintenance window started while the run sent the other kind (each rule up
@@ -267,18 +295,25 @@ def _claim(db: Session, kind: str, check_ids: list[str]) -> list[Entry]:
         .populate_existing()
         .all()
     )
-    entries = [
-        Entry(check, state, state.notified_status)
+    rows = [
+        (check, state)
         for check, state in rows
         if state.status == status
         and alerter.resolve_notification(state.notified_status, state.status) == "notify"
-        and _reportable(db, check, state, now)
+    ]
+    reportable = _reportable_ids(db, rows, now)
+    entries = [
+        Entry(check, state, state.notified_status)
+        for check, state in rows
+        if check.id in reportable
     ]
     if len(entries) < BUNDLE_MIN:
         db.rollback()
         return []
+    rules = alerter.enabled_rules(db)
     for entry in entries:
-        entry.state.notified_status = status
+        if not alerter.held_by_cooldown(db, rules, entry.check, status):
+            entry.state.notified_status = status
     db.commit()
     return entries
 
@@ -289,7 +324,9 @@ def send_bundle(db: Session, kind: str, entries: list[Entry], now: datetime) -> 
 
     ``entries`` are (check, state, old_status) of members whose claim the caller
     has committed (notified_status set, as in process_alert); old_status is the
-    status last reported before it. An alert rule's members are those it matches,
+    status last reported before it. A member the claim left open (its rules all in
+    their cooldown) goes to the bell only: a rule whose cooldown ended since would
+    send it, and the next run again. An alert rule's members are those it matches,
     when SILENT without those in its cooldown (a return passes the cooldown, as in
     process_alert); the bell's are those hub_decision lets through, split by the
     level they reach the bell with. A rule or a level with BUNDLE_MIN or more
@@ -312,7 +349,10 @@ def send_bundle(db: Session, kind: str, entries: list[Entry], now: datetime) -> 
             )
         return singles[entry.check.id]
 
-    results = _send_rules(db, spec, members, names, single, now)
+    claimed = [m for m in members if m.state.notified_status == spec.status]
+    results = _send_rules(db, spec, claimed, names, single, now)
+    for m in members:
+        results.setdefault(m.check.id, [])
     _send_bell(spec, members, single, results, now)
     db.flush()
 

@@ -336,3 +336,29 @@ func TestReadStdinTokenPipeIsNoTerminal(t *testing.T) {
 		t.Errorf("err %v, calls %+v; want the token from the pipe", err, calls)
 	}
 }
+
+// R-2024: a secret given as an argument sits in the process list; the flag still works but warns,
+// the stdin form does not, and the help offers only the stdin form.
+func TestProvisionCmdTokenFlagIsDeprecated(t *testing.T) {
+	_, out, err := runProvisionCmd(t, &untouchedStdin{}, provisionArgs("--token", "tok-1")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "--token has been deprecated") || !strings.Contains(out, "--token-stdin") {
+		t.Errorf("--token: no deprecation naming --token-stdin in %q", out)
+	}
+	_, out, err = runProvisionCmd(t, strings.NewReader("tok-1\n"), provisionArgs("--token-stdin")...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "deprecated") {
+		t.Errorf("--token-stdin warns: %q", out)
+	}
+	_, out, err = runProvisionCmd(t, &untouchedStdin{}, "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out, "--token ") || !strings.Contains(out, "--token-stdin") {
+		t.Errorf("help offers --token: %q", out)
+	}
+}

@@ -57,7 +57,7 @@ const ACQUIRE_RETRY: Duration = Duration::from_millis(50);
 /// In the app data dir: which workspaces exist ([`Registry`]).
 pub(crate) const REGISTRY_FILE: &str = "workspaces.json";
 /// In the data dir of a workspace: what it is ([`Meta`]).
-const META_FILE: &str = "workspace.json";
+pub(crate) const META_FILE: &str = "workspace.json";
 
 /// The colours a workspace can take, as CSS hex: mid tones that read on the dark and the light
 /// theme alike. The UI keeps the same list.
@@ -787,7 +787,8 @@ pub fn sync_url(meta: &Meta, sent: &str) -> Result<String, AppError> {
             "this sync workspace has no sync URL yet".to_string(),
         ));
     };
-    if sent.trim() != kept {
+    // The webview got the source masked (`storage::settings_of`) and names it so.
+    if sent.trim() != kept && shown_url(kept).as_deref() != Some(sent.trim()) {
         return Err(AppError::Validation(
             "this workspace syncs only from the sync URL it keeps".to_string(),
         ));
@@ -1829,6 +1830,13 @@ mod tests {
             .unwrap(),
             SOURCE
         );
+    }
+
+    #[test]
+    fn sync_binding_the_source_as_the_webview_got_it_loads_the_one_kept() {
+        let shown = shown_url(SOURCE).unwrap();
+        assert_ne!(shown, SOURCE);
+        assert_eq!(sync_url(&sync_meta(Some(SOURCE)), &shown).unwrap(), SOURCE);
     }
 
     #[test]

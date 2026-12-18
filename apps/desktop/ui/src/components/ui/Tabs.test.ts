@@ -34,3 +34,21 @@ describe('Tabs data-tab', () => {
     expect(b.getAttribute('aria-selected')).toBe('true');
   });
 });
+
+describe('Tabs aria-controls (R-2205)', () => {
+  it('names the panel of each tab it was given one for', () => {
+    const { getAllByRole } = render(Tabs, {
+      tabs: ['a', 'b'],
+      panels: { a: 'panel-a' },
+    });
+    expect(getAllByRole('tab').map((b) => b.getAttribute('aria-controls'))).toEqual([
+      'panel-a',
+      null,
+    ]);
+  });
+
+  it('sets no aria-controls without panels', () => {
+    const { getAllByRole } = render(Tabs, { tabs: ['a'] });
+    expect(getAllByRole('tab')[0].hasAttribute('aria-controls')).toBe(false);
+  });
+});

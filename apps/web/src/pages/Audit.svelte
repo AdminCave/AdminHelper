@@ -7,11 +7,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDateTime } from '$lib/utils/datetime';
   import * as auditApi from '$lib/api/audit';
-  import { showError } from '$lib/stores/notifications';
   import Button from '$lib/components/ui/Button.svelte';
   import EmptyState from '$lib/components/ui/EmptyState.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import FormField from '$lib/components/ui/FormField.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
   import Pill from '$lib/components/ui/Pill.svelte';
@@ -25,6 +26,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let entries = $state<AuditEntry[]>([]);
   let loading = $state(false);
+  let loadError = $state<unknown>(null);
   let q = $state('');
   let action = $state('');
   // The Select shows a placeholder for an empty value, so "all actors" has a value of its own.
@@ -49,6 +51,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function load() {
     const gen = ++loadGen;
     loading = true;
+    loadError = null;
     try {
       const result = await auditApi.list({
         q: q.trim() || undefined,
@@ -60,7 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       entries = result;
     } catch (err) {
       if (gen !== loadGen) return;
-      showError(err);
+      loadError = err;
     } finally {
       if (gen === loadGen) loading = false;
     }
@@ -89,7 +92,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.audit.title')}</div>
+      <PageTitle key="page.audit.title" />
       <div class="page-subtitle">{$t('page.audit.subtitle')}</div>
     </div>
   </div>
@@ -119,6 +122,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <Panel pad={0}>
     {#if loading}
       <EmptyState framed={false} message={$t('page.audit.loading')} />
+    {:else if loadError}
+      <LoadState loading={false} error={loadError} onRetry={load} />
     {:else if entries.length === 0}
       <EmptyState framed={false} message={$t('page.audit.empty')} />
     {:else}

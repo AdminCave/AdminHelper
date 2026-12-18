@@ -8,7 +8,6 @@ package main
 
 import (
 	"context"
-	"sync"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
@@ -18,19 +17,6 @@ import (
 )
 
 var applySelfUpdate = selfupdate.ApplyStaged
-
-// healthyAfterFirstCycle wraps cycle so that the first cycle the service finishes marks this
-// version healthy for a pending self-update (selfupdate.MarkHealthy).
-func healthyAfterFirstCycle(cycle func(context.Context), mark func()) func(context.Context) {
-	var once sync.Once
-	return func(ctx context.Context) {
-		cycle(ctx)
-		// A cycle cut short by Stop proves nothing.
-		if ctx.Err() == nil {
-			once.Do(mark)
-		}
-	}
-}
 
 // windowsServiceName must match the name `sc create` registers in
 // internal/service/service_windows.go.

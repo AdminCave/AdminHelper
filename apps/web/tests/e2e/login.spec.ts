@@ -24,7 +24,7 @@ test.describe('Login', () => {
     await mockLoggedOut(page);
     await page.goto('/');
     // We are logged out -> the login card is shown. (The old getByRole('heading')
-    // .toBeHidden() was trivially green: the page has no role=heading, so the locator
+    // .toBeHidden() was trivially green: the page had no role=heading then, so the locator
     // matched zero elements and toBeHidden() passed without asserting anything.) (6.156)
     await expect(page.locator('.login-card')).toBeVisible();
     await page.fill('#loginUser', 'admin');

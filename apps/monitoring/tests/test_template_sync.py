@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 from fastapi import BackgroundTasks
+from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
 from app import template_sync
@@ -839,3 +840,28 @@ def test_reset_ends_the_own_entries_with_the_actor(db):
 
     assert out["config"] == RES_LIST_DEF["config"]
     assert _no_rating(db, cid) == [("/srv/data", True, "alice")]
+
+
+def test_sync_reads_the_skips_once_per_server_not_once_per_check(db):
+    # R-2138: whether a check runs came from one query per check; a template of
+    # many checks over many servers ran one per check and server.
+    defs = [{**PING_DEF, "def_id": f"ping-{i}"} for i in range(10)]
+    tpl = _template(db, defs[:5])
+    apply_template(db, tpl, "srv-1", "web01.example", "Web 01")
+    tpl.check_definitions = json.dumps([{**d, "severity": "warning"} for d in defs])
+    db.commit()
+    engine = db.get_bind()
+    reads = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "monitor_exceptions" in statement:
+            reads.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        result = sync_template(db, tpl)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+
+    assert (result["updated"], result["created"]) == (5, 5)
+    assert len(reads) == 1

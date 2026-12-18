@@ -27,18 +27,10 @@ func winEvent(provider, id, at, level, msg string, data ...string) string {
 		"<Provider>" + provider + "</Provider></RenderingInfo></Event>\r\n"
 }
 
-const scQueryTwo = `
-SERVICE_NAME: Spooler
-DISPLAY_NAME: Print Spooler
-        STATE              : 1  STOPPED
-        WIN32_EXIT_CODE    : 1067  (0x42b)
-
-SERVICE_NAME: MSSQLSERVER
-DISPLAY_NAME: SQL Server (MSSQLSERVER)
-        STATE              : 1  STOPPED
-        WIN32_EXIT_CODE    : 1066  (0x42a)
-        SERVICE_EXIT_CODE  : 17058  (0x42a2)
-`
+var scQueryTwo = []winService{
+	{Name: "Spooler", Display: "Print Spooler", State: winServiceStopped, Win32Exit: 1067},
+	{Name: "MSSQLSERVER", Display: "SQL Server (MSSQLSERVER)", State: winServiceStopped, Win32Exit: 1066, SpecificExit: 17058},
+}
 
 func TestParseWinLogEventsNamesTheServiceBySCMParam1OrProvider(t *testing.T) {
 	out := winEvent("Service Control Manager", "7031", "2026-11-19T08:00:01.5Z", "Error",
@@ -76,10 +68,10 @@ func TestParseWinLogEventsReadsPastBytesThatAreNoUTF8(t *testing.T) {
 	}
 }
 
-func TestWinServiceLogLinesResolvesOnlySCMNamesThroughSCQuery(t *testing.T) {
+func TestWinServiceLogLinesResolvesOnlySCMNamesThroughTheServiceList(t *testing.T) {
 	// "Print Spooler" is the display name of Spooler: as an SCM param1 it is Spooler, as the source of
 	// an Application event it is a service of its own.
-	_, byName := parseScQuery(scQueryTwo)
+	_, byName := windowsServiceEntries(scQueryTwo)
 	lines := parseWinLogEvents([]byte(
 		winEvent("Service Control Manager", "7031", "2026-11-19T08:00:01Z", "Error", "scm", "param1", "Print Spooler") +
 			winEvent("Print Spooler", "1", "2026-11-19T08:00:02Z", "Error", "app")))
@@ -100,7 +92,7 @@ func TestWinLogTextFallsBackToTheDataWithoutAMessage(t *testing.T) {
 }
 
 func TestWinServiceLogLinesKeepsTheServicesLastTenOldestFirstRedacted(t *testing.T) {
-	_, byName := parseScQuery(scQueryTwo)
+	_, byName := windowsServiceEntries(scQueryTwo)
 	var out strings.Builder
 	// Newest first, as /rd:true prints them: 12 events of Spooler by display name, one by service name.
 	for i := 12; i >= 1; i-- {
@@ -128,7 +120,7 @@ func TestWinServiceLogLinesKeepsTheServicesLastTenOldestFirstRedacted(t *testing
 		got[0] != "2026-11-19T07:59:00Z Warning Spooler 9: connect to postgres://[REDACTED]@db.example.com:5432/app failed" {
 		t.Errorf("redacted line = %q", got)
 	}
-	// Without sc query's names a display name matches nothing, the service name still matches.
+	// Without the service list's names a display name matches nothing, the service name still matches.
 	if got := winServiceLogLines(lines, nil, "Spooler"); len(got) != 1 || !strings.Contains(got[0], "Warning Spooler 9") {
 		t.Errorf("without byName = %q", got)
 	}
@@ -149,33 +141,36 @@ func TestWindowsLogUnitsAreStoppedAutomaticServicesWithAnExit(t *testing.T) {
 	if !reflect.DeepEqual(since, map[string]string{"Spooler": "2026-11-19T08:00:00Z", "MSSQLSERVER": ""}) {
 		t.Errorf("since = %v", since)
 	}
-	if units, _ := windowsLogUnits(&ServiceHealth{Error: "sc query failed"}); units == nil || len(units) != 0 {
+	if units, _ := windowsLogUnits(&ServiceHealth{Error: "service list failed"}); units == nil || len(units) != 0 {
 		t.Errorf("block without services: units = %#v, want empty", units)
 	}
 }
 
-// stubWinRun answers sc query and the two event queries; a key in fail fails its call ("sc",
-// "System", "Application").
-func stubWinRun(t *testing.T, events map[string]string, fail map[string]bool) (func(context.Context, string, ...string) ([]byte, error), *[]string) {
+// stubWinRun answers the service list and the two event queries; a key in fail fails its call
+// ("services", "System", "Application").
+func stubWinRun(t *testing.T, events map[string]string, fail map[string]bool) (func(context.Context, string, ...string) ([]byte, error), func() ([]winService, error), *[]string) {
 	t.Helper()
 	var calls []string
 	return func(_ context.Context, name string, args ...string) ([]byte, error) {
-		if !commandAllowed(name, args) {
-			t.Errorf("call not on the allowlist: %s %q", name, args)
-		}
-		key := name
-		if name == "wevtutil" {
-			key = args[1]
-		}
-		calls = append(calls, key)
-		if fail[key] {
-			return nil, errors.New("exit status 1")
-		}
-		if name == "sc" {
-			return []byte(scQueryTwo), nil
-		}
-		return []byte(events[key]), nil
-	}, &calls
+			if !commandAllowed(name, args) {
+				t.Errorf("call not on the allowlist: %s %q", name, args)
+			}
+			key := name
+			if name == "wevtutil" {
+				key = args[1]
+			}
+			calls = append(calls, key)
+			if fail[key] {
+				return nil, errors.New("exit status 1")
+			}
+			return []byte(events[key]), nil
+		}, func() ([]winService, error) {
+			calls = append(calls, "services")
+			if fail["services"] {
+				return nil, errors.New("Access is denied.")
+			}
+			return scQueryTwo, nil
+		}, &calls
 }
 
 func TestWindowsLogReaderQueriesOncePerRun(t *testing.T) {
@@ -184,15 +179,15 @@ func TestWindowsLogReaderQueriesOncePerRun(t *testing.T) {
 			"The Print Spooler service terminated unexpectedly.", "param1", "Print Spooler"),
 		"Application": winEvent("MSSQLSERVER", "17058", "2026-11-19T08:00:02Z", "Error", "sql"),
 	}
-	run, calls := stubWinRun(t, events, nil)
-	read := windowsLogReader(run)
+	run, services, calls := stubWinRun(t, events, nil)
+	read := windowsLogReader(run, services)
 	spooler, ok1 := read(context.Background(), "Spooler")
 	sql, ok2 := read(context.Background(), "MSSQLSERVER")
 	if !ok1 || !ok2 || len(spooler) != 1 || len(sql) != 1 {
 		t.Fatalf("Spooler %q %v, MSSQLSERVER %q %v", spooler, ok1, sql, ok2)
 	}
-	if !reflect.DeepEqual(*calls, []string{"sc", "System", "Application"}) {
-		t.Errorf("calls = %v, want sc and the two queries once", *calls)
+	if !reflect.DeepEqual(*calls, []string{"services", "System", "Application"}) {
+		t.Errorf("calls = %v, want the service list and the two queries once", *calls)
 	}
 	if got, ok := read(context.Background(), "Other"); !ok || len(got) != 0 {
 		t.Errorf("a service without events = %q %v, want no lines but ok", got, ok)
@@ -205,18 +200,18 @@ func TestWindowsLogReaderSurvivesFailedCalls(t *testing.T) {
 		"Application": winEvent("Spooler", "9", "2026-11-19T08:00:02Z", "Warning", "y"),
 	}
 	// One query failed: the other's lines.
-	run, _ := stubWinRun(t, events, map[string]bool{"System": true})
-	if got, ok := windowsLogReader(run)(context.Background(), "Spooler"); !ok || len(got) != 1 || !strings.HasSuffix(got[0], ": y") {
+	run, services, _ := stubWinRun(t, events, map[string]bool{"System": true})
+	if got, ok := windowsLogReader(run, services)(context.Background(), "Spooler"); !ok || len(got) != 1 || !strings.HasSuffix(got[0], ": y") {
 		t.Errorf("System failed: %q %v", got, ok)
 	}
-	// sc query failed: only the service name matches.
-	run, _ = stubWinRun(t, events, map[string]bool{"sc": true})
-	if got, ok := windowsLogReader(run)(context.Background(), "Spooler"); !ok || len(got) != 1 || !strings.HasSuffix(got[0], ": y") {
-		t.Errorf("sc failed: %q %v", got, ok)
+	// The service list failed: only the service name matches.
+	run, services, _ = stubWinRun(t, events, map[string]bool{"services": true})
+	if got, ok := windowsLogReader(run, services)(context.Background(), "Spooler"); !ok || len(got) != 1 || !strings.HasSuffix(got[0], ": y") {
+		t.Errorf("service list failed: %q %v", got, ok)
 	}
 	// Both queries failed: not read, asked again in the next report; the run queries once.
-	run, calls := stubWinRun(t, events, map[string]bool{"System": true, "Application": true})
-	read := windowsLogReader(run)
+	run, services, calls := stubWinRun(t, events, map[string]bool{"System": true, "Application": true})
+	read := windowsLogReader(run, services)
 	if got, ok := read(context.Background(), "Spooler"); ok || got != nil {
 		t.Errorf("both failed: %q %v, want not ok", got, ok)
 	}

@@ -106,6 +106,7 @@ vi.mock('$lib/stores/session', async () => {
     session: readable(session),
     currentSession: () => session,
     refreshSettings: vi.fn(async () => undefined),
+    queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
   };
 });
 
@@ -118,6 +119,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(async () => null) }));
 vi.mock('./ui/ConfirmDialog.svelte', () => ({ confirmDialog: vi.fn(async () => true) }));
 
 import SettingsModal from './SettingsModal.svelte';
+import { confirmDialog } from './ui/ConfirmDialog.svelte';
 
 // The first render of the dialog and the first role query on its large DOM are cold (component
 // init, jsdom, JIT) and under CPU load they alone took seconds of a test's 5 s budget (R-1212).
@@ -458,5 +460,49 @@ describe('SettingsModal — H.264 of the embedded RDP client (R-1102)', () => {
     const container = await openRdp();
     const box = container.querySelector<HTMLInputElement>('input[data-field="rdp-h264"]')!;
     expect(box.checked).toBe(false);
+  });
+});
+
+// A dismiss by backdrop or Escape with changes asks first (R-2066); unchanged it closes at once.
+describe('SettingsModal — a dismiss with changes asks first (R-2066)', () => {
+  const ask = vi.mocked(confirmDialog);
+
+  function overlay(container: HTMLElement): HTMLElement {
+    return container.querySelector('.sm-overlay') as HTMLElement;
+  }
+
+  it('backdrop with changes asks, and declining keeps the dialog open', async () => {
+    ask.mockResolvedValueOnce(false);
+    settingsModalOpen.set(true);
+    const { container } = render(SettingsModal);
+    await fireEvent.change(languageSelect(container), { target: { value: 'en' } });
+
+    await fireEvent.pointerDown(overlay(container));
+    await fireEvent.click(overlay(container));
+    await waitFor(() => expect(ask).toHaveBeenCalledTimes(1));
+    expect(ask.mock.calls[0][0]).toBe(tNow('form.discard.message'));
+
+    expect(get(settingsModalOpen)).toBe(true);
+    expect(h.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('Escape with changes closes once the question is agreed to, saving nothing', async () => {
+    settingsModalOpen.set(true);
+    const { container } = render(SettingsModal);
+    await fireEvent.change(languageSelect(container), { target: { value: 'en' } });
+
+    await fireEvent.keyDown(overlay(container), { key: 'Escape' });
+    await waitFor(() => expect(get(settingsModalOpen)).toBe(false));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(h.saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('unchanged closes on Escape without a question', async () => {
+    settingsModalOpen.set(true);
+    const { container } = render(SettingsModal);
+
+    await fireEvent.keyDown(overlay(container), { key: 'Escape' });
+    await waitFor(() => expect(get(settingsModalOpen)).toBe(false));
+    expect(ask).not.toHaveBeenCalled();
   });
 });

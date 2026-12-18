@@ -139,4 +139,42 @@ describe('SecSmart', () => {
     expect(el.querySelectorAll('.mon-hero-bar-row')).toHaveLength(1);
     expect(el.querySelector('.mon-sub-asleep')).toBeNull();
   });
+
+  // R-2080: a disk without a temperature is no 0 °C disk. The agent sends 0 for a temperature
+  // smartctl did not report, and the checker reads 0 as no reading (smart.py), so does the UI.
+  it('shows a dash for a disk without a temperature, sent as 0 or left out', async () => {
+    const { container: el } = render(SecSmart, {
+      props: {
+        checks: [
+          check({
+            status: 'ok',
+            details: {
+              disks: [
+                { device: '/dev/sda', kind: 'HDD', category: 'ok' },
+                { device: '/dev/sdb', kind: 'HDD', category: 'ok', temp_c: 0 },
+                { device: '/dev/sdc', kind: 'HDD', category: 'ok', temp_c: 41 },
+              ],
+            },
+          }),
+        ],
+      },
+    });
+    toggleExpanded('chk-smart');
+    await tick();
+    expect(texts(el, '.mon-hero-bar-pct')).toEqual(['—', '—', '41°C']);
+    expect(texts(el, '.mon-line-num')).toEqual(['41']);
+  });
+
+  it('leaves out the hottest value when no disk reports a temperature', () => {
+    const disks = [
+      { device: '/dev/sda', kind: 'HDD', category: 'ok' },
+      { device: '/dev/sdb', kind: 'HDD', category: 'ok', temp_c: 0 },
+    ];
+    const { container: el } = render(SecSmart, {
+      props: { checks: [check({ status: 'ok', details: { disks } })] },
+    });
+    expect(texts(el, '.mon-line-num')).toEqual([]);
+    expect(el.textContent).not.toContain('max');
+    expect(texts(el, '.mon-line-pill')).toEqual(['2 Disks']);
+  });
 });

@@ -120,6 +120,13 @@ static PUBLIC_CA_TLS: LazyLock<rustls::ClientConfig> = LazyLock::new(|| {
         .with_no_client_auth()
 });
 
+/// The most an answer of the login, account, refresh, enrollment and renewal routes may hold: a
+/// few tokens or certificates.
+pub const MAX_AUTH_ANSWER: usize = 64 * 1024;
+
+/// The most an answer passed through to the webview may hold (R-2164).
+pub const MAX_PROXY_ANSWER: usize = 16 * 1024 * 1024;
+
 /// How long reading one body may take as a whole. [`READ_TIMEOUT`] bounds the wait for each
 /// chunk only, so an answer that drips stays under it and would hold the fetch open.
 const BODY_DEADLINE: Duration = Duration::from_secs(120);
@@ -135,6 +142,25 @@ pub async fn read_bounded(
     read_within(response, max_bytes, what, BODY_DEADLINE).await
 }
 
+/// The JSON of `response`, read as [`read_bounded`] reads it.
+pub async fn read_json<T: serde::de::DeserializeOwned>(
+    response: reqwest::Response,
+    max_bytes: usize,
+    what: &str,
+) -> Result<T, AppError> {
+    let body = read_bounded(response, max_bytes, what).await?;
+    Ok(serde_json::from_slice(&body)?)
+}
+
+/// The text of an error answer, read as [`read_bounded`] reads it; one that cannot be read in
+/// full counts as empty, as an unreadable error body always did.
+pub async fn error_text(response: reqwest::Response, max_bytes: usize) -> String {
+    read_bounded(response, max_bytes, "error answer")
+        .await
+        .map(|body| String::from_utf8_lossy(&body).into_owned())
+        .unwrap_or_default()
+}
+
 async fn read_within(
     mut response: reqwest::Response,
     max_bytes: usize,
@@ -142,9 +168,13 @@ async fn read_within(
     deadline: Duration,
 ) -> Result<Vec<u8>, AppError> {
     let too_large = || {
+        let limit = if max_bytes >= 1024 * 1024 {
+            format!("{} MiB", max_bytes / (1024 * 1024))
+        } else {
+            format!("{} KiB", max_bytes / 1024)
+        };
         AppError::Validation(format!(
-            "the {what} could not be loaded (answer larger than {} MiB)",
-            max_bytes / (1024 * 1024)
+            "the {what} could not be loaded (answer larger than {limit})"
         ))
     };
     if response

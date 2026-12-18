@@ -67,7 +67,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="divider"></div>
       {/if}
       {@const active = currentPage($routerPath) === item.page}
-      <a class="item" class:active aria-current={active ? 'page' : undefined} href="#/{item.page}">
+      <a
+        class="item"
+        class:active
+        aria-current={active ? 'page' : undefined}
+        href="#/{item.page}"
+        title={$t(item.label)}
+      >
         <item.icon size={20} />
         <span class="label">{$t(item.label)}</span>
       </a>
@@ -265,9 +271,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     outline: none;
     box-shadow: var(--ring-shadow);
   }
+  /* Icons only on a narrow screen (R-2093): the label stays the link's accessible name. */
   @media (max-width: 768px) {
     .sidebar {
-      width: 200px;
+      width: 64px;
+    }
+    .brand-text,
+    .user-info,
+    .label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+    .item {
+      justify-content: center;
+    }
+    .user,
+    .tools {
+      flex-direction: column;
     }
   }
 </style>

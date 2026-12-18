@@ -12,8 +12,8 @@ export function timeAgo(dateStr: string | null | undefined, t: TranslateFn): str
   const ms = Date.parse(dateStr);
   if (Number.isNaN(ms)) return t('timeAgo.never');
   const diff = Date.now() - ms;
-  if (diff < 0) return t('timeAgo.never');
-  const secs = Math.floor(diff / 1000);
+  // A time ahead of this clock is a skew between two machines, not "never".
+  const secs = Math.max(0, Math.floor(diff / 1000));
   if (secs < 60) return t('timeAgo.justNow');
   const mins = Math.floor(secs / 60);
   if (mins < 60) return t('timeAgo.minutes', { count: mins });

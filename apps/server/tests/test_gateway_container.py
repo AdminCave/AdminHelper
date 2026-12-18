@@ -731,6 +731,30 @@ def test_the_access_log_shows_no_hook_token_from_the_path(gateway_setup):
         assert f"GET {PROBE} HTTP/" in logs, logs
 
 
+def test_the_access_log_shows_no_api_key_from_the_query(gateway_setup):
+    # R-1990: the server still takes a key as query parameter; its value may stand in neither log.
+    key = "K3y-" + uuid.uuid4().hex
+    masked = [
+        f"{PROBE}?api_key={key}",
+        f"{PROBE}?page=2&API_KEY={key}",
+        f"{PROBE}?api%5Fkey={key}",
+        f"{PROBE}?%61pi_key={key}",
+    ]
+    kept = f"{PROBE}?page=2&q=x%20y"
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        for path in [*masked, kept]:
+            assert box.fetch(path) == "200", box.logs()
+        deadline = time.monotonic() + WAIT
+        while box.logs().count(f"GET {PROBE}?*** HTTP/") < len(masked):
+            assert time.monotonic() < deadline, box.logs()
+            time.sleep(0.5)
+        logs = box.logs()
+        assert key not in logs, logs
+        # A query without the key stays as it was.
+        assert f"GET {kept} HTTP/" in logs, logs
+
+
 def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:
     """Copies the files names (a glob) of pems into volume as the ca-issuer leaves them.
 

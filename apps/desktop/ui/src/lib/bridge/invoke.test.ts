@@ -22,6 +22,7 @@ vi.mock('@tauri-apps/api/core', () => ({
 
 import {
   apiProxy,
+  sftpCancel,
   sftpDownload,
   sftpList,
   sftpMkdir,
@@ -222,12 +223,18 @@ describe('bridge SFTP', () => {
     const listing: SftpListing = {
       path: '/home/u',
       entries: [{ name: 'docs', kind: 'dir', size: 0 }],
+      truncated: 0,
     };
     h.invoke.mockResolvedValueOnce(listing);
     await expect(sftpList(7, '.')).resolves.toEqual(listing);
     expect(h.invoke).toHaveBeenCalledWith('sftp_list', { session: 7, path: '.' });
     await sftpMkdir(7, '/home/u/new');
     expect(h.invoke).toHaveBeenLastCalledWith('sftp_mkdir', { session: 7, path: '/home/u/new' });
+  });
+
+  it('stops the transfers of a session', async () => {
+    await sftpCancel(7);
+    expect(h.invoke).toHaveBeenLastCalledWith('sftp_cancel', { session: 7 });
   });
 
   it('uploads picked files with progress and passes a cancel on as null', async () => {

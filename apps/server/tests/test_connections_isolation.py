@@ -28,10 +28,10 @@ def _seed_two_servers(db):
             Server(id="srv-a", name="A", hostname="a.local"),
             Server(id="srv-b", name="B", hostname="b.local"),
             Connection(
-                id="c-a", name="conn-a", kind="ssh", host="10.0.0.1", port=22, server_id="srv-a"
+                id="c-a", name="conn-a", kind="ssh", host="198.51.100.1", port=22, server_id="srv-a"
             ),
             Connection(
-                id="c-b", name="conn-b", kind="ssh", host="10.0.0.2", port=22, server_id="srv-b"
+                id="c-b", name="conn-b", kind="ssh", host="198.51.100.2", port=22, server_id="srv-b"
             ),
         ]
     )

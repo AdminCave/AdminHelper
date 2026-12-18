@@ -793,7 +793,7 @@ class TestHookShape:
             json={"name": "wh", "hook_type": "webhook", "script": "-- noop"},
             headers=h,
         )
-        assert r.status_code in (200, 201), r.text
+        assert r.status_code == 201, r.text
         hook_id, old = r.json()["id"], r.json()["token"]
 
         r = test_client.post(f"/api/hooks/{hook_id}/rotate", headers=h)

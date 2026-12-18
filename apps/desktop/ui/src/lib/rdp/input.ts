@@ -164,10 +164,39 @@ export function toDesktop(
 // One notch of the wheel as RDP counts it; up is positive, the reverse of the DOM's deltaY.
 export const WHEEL_STEP = 120;
 
-export function wheelOf(deltaY: number): number {
-  if (deltaY < 0) return WHEEL_STEP;
-  if (deltaY > 0) return -WHEEL_STEP;
-  return 0;
+// Units per DOM deltaMode (pixel, line, page): a notch is 100 pixels in Chromium and WebKit and
+// 3 lines in Firefox; a page counts as 8 notches. What WebKitGTK sends per notch is not verified.
+const UNITS_PER_DELTA = [WHEEL_STEP / 100, WHEEL_STEP / 3, WHEEL_STEP * 8];
+// What one RDP pointer event carries (MousePdu::WHEEL_ROTATION_RANGE); the backend clamps to it.
+const WHEEL_MIN = -256;
+const WHEEL_MAX = 255;
+
+/**
+ * Turns the DOM's wheel deltas into RDP rotation units, in proportion (R-2062): a touchpad's
+ * small deltas add up instead of each turning a whole notch. The remainder below one unit stays
+ * for the next event.
+ */
+export function wheelSteps(): (deltaY: number, deltaMode?: number) => number {
+  let rest = 0;
+  return (deltaY, deltaMode = 0) => {
+    // Rounded to a millionth: 25 × 4.8 must make 120, not 119.99….
+    rest =
+      Math.round((rest - deltaY * (UNITS_PER_DELTA[deltaMode] ?? UNITS_PER_DELTA[0])) * 1e6) / 1e6;
+    const units = Math.trunc(rest);
+    rest -= units;
+    return units;
+  };
+}
+
+/** Splits rotation units into pieces one pointer event carries, so no notch is cut off. */
+export function wheelChunks(units: number): number[] {
+  const chunks: number[] = [];
+  for (let left = units; left !== 0;) {
+    const piece = Math.max(WHEEL_MIN, Math.min(WHEEL_MAX, left));
+    chunks.push(piece);
+    left -= piece;
+  }
+  return chunks;
 }
 
 // The DOM's `buttons` bits are the protocol's: 1 left, 2 right, 4 middle.

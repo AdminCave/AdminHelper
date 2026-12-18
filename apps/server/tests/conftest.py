@@ -451,6 +451,26 @@ def normal_user(db_session):
     return user
 
 
+def _bearer_for(username: str) -> dict[str, str]:
+    from app.core.auth import create_access_token
+
+    return {"Authorization": f"Bearer {create_access_token(token_claims.claims_for(username))}"}
+
+
+@pytest.fixture()
+def admin_headers(admin_user) -> dict[str, str]:
+    """Authorization header of `admin_user`, the token signed directly instead of fetched from
+    /api/auth/login (the same function the endpoint calls, minus a bcrypt verify per test).
+    A test about the login path itself keeps posting to the endpoint."""
+    return _bearer_for(admin_user.username)
+
+
+@pytest.fixture()
+def normal_headers(normal_user) -> dict[str, str]:
+    """Authorization header of `normal_user` (a non-admin), signed like `admin_headers`."""
+    return _bearer_for(normal_user.username)
+
+
 @pytest.fixture
 def scope_session_on_test_db(db_session, monkeypatch):
     """require_scope_brief opens a SessionLocal of its own (R-1695): bind it to the test
@@ -606,6 +626,23 @@ def pytest_collection_modifyitems(config, items):
     if drop:
         config.hook.pytest_deselected(items=drop)
         items[:] = keep
+
+
+@pytest.fixture()
+def bootstrap_dir(tmp_path, monkeypatch):
+    """The bootstrap files in tmp_path instead of the DATA_DIR of the tests, which every
+    worktree and every test shares: a file left there leaks into the next test.
+
+    The names are bound where they are used, in app.main and in the bootstrap route."""
+    from app import main
+    from app.modules.users import auth_router
+
+    token_file = tmp_path / ".bootstrap_token"
+    setup_file = tmp_path / ".bootstrap_setup"
+    for module in (main, auth_router):
+        monkeypatch.setattr(module, "BOOTSTRAP_TOKEN_FILE", token_file)
+        monkeypatch.setattr(module, "BOOTSTRAP_SETUP_FILE", setup_file)
+    return token_file, setup_file
 
 
 @pytest.fixture(autouse=True, scope="session")

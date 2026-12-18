@@ -126,3 +126,35 @@ def test_a_request_leaves_no_url_in_the_log(monkeypatch):
     assert "after-the-request" in log
     for mark in marks:
         assert mark not in log, log
+
+
+def _access_line(monkeypatch, path):
+    """One uvicorn access line as uvicorn logs it (h11_impl/httptools_impl), after configure_logging."""
+    out = io.StringIO()
+    monkeypatch.setattr(sys, "stderr", out)
+    configure_logging()
+    logging.getLogger("uvicorn.access").info(
+        '%s - "%s %s HTTP/%s" %d', "192.0.2.7:51000", "GET", path, "1.1", 200
+    )
+    return out.getvalue()
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "api_key=key-marke",
+        "page=2&api_key=key-marke",
+        "API_KEY=key-marke",
+        "api%5Fkey=key-marke",
+        "api_key=other&api_key=key-marke",
+    ],
+)
+def test_the_access_log_keeps_no_query_api_key(monkeypatch, query):
+    line = _access_line(monkeypatch, f"/api/sync/connections?{query}")
+    assert '"GET /api/sync/connections?*** HTTP/1.1" 200' in line, line
+    assert "key-marke" not in line, line
+
+
+def test_the_access_log_keeps_a_query_without_api_key(monkeypatch):
+    line = _access_line(monkeypatch, "/api/servers?page=2&q=api")
+    assert '"GET /api/servers?page=2&q=api HTTP/1.1" 200' in line, line

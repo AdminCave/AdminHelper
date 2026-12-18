@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import httpx
 from sqlalchemy.exc import IntegrityError
@@ -39,6 +40,7 @@ from app.models import (
 )
 from app.server_cleanup import cleanup_server, known_server_ids
 from app.template_sync import (
+    SendClears,
     apply_template,
     record_override_baseline,
     remove_template,
@@ -48,6 +50,15 @@ from app.template_sync import (
 logger = logging.getLogger("monitor.tag_sync")
 
 TAG_MAX = 100  # monitor_server_tags.tag; the inventory allows 50
+
+# A server is cleaned up only after missing from every non-empty inventory for this long:
+# one incomplete answer of the hub must not delete a live server's checks, history and
+# exceptions (R-2004). The hub's own cleanup call after a deletion is not delayed.
+ORPHAN_GRACE_SECONDS = 24 * 3600
+# server_id -> time.monotonic() of the first inventory without it. Kept in memory: a
+# restart starts the wait again and only delays the cleanup, it never deletes early.
+_missing_since: dict[str, float] = {}
+_missing_lock = threading.Lock()
 
 
 def fetch_inventory() -> list[dict] | None:
@@ -74,14 +85,17 @@ def fetch_inventory() -> list[dict] | None:
         return None
 
 
-def sync_tag_assignments(db: Session, inventory: list[dict] | None = None) -> dict | None:
+def sync_tag_assignments(
+    db: Session, inventory: list[dict] | None = None, send_clears: SendClears = send_all_clears
+) -> dict | None:
     """Reconcile materialized tag assignments against the server inventory.
 
     Returns {"created": n, "removed": m, "refreshed": k} or None when the
     inventory was unavailable (nothing is changed in that case).
 
-    Servers monitoring knows and a non-empty inventory does not are cleaned up like on a
-    server deletion: the hub's one cleanup call may have failed (R-1697)."""
+    Servers monitoring knows and non-empty inventories have not listed for
+    ORPHAN_GRACE_SECONDS are cleaned up like on a server deletion: the hub's one cleanup
+    call may have failed (R-1697, R-2004)."""
     # Taken before the fetch: the hub commits a server before monitoring gets data for it,
     # so an id seen here but missing from the later inventory is really gone.
     known_before = known_server_ids(db)
@@ -138,7 +152,7 @@ def sync_tag_assignments(db: Session, inventory: list[dict] | None = None) -> di
     for (template_id, server_id), assignment in existing.items():
         if assignment.source == "tag" and (template_id, server_id) not in desired:
             try:
-                remove_template(db, template_id, server_id)
+                remove_template(db, template_id, server_id, send_clears=send_clears)
                 removed += 1
             except Exception:
                 db.rollback()
@@ -147,12 +161,12 @@ def sync_tag_assignments(db: Session, inventory: list[dict] | None = None) -> di
                     template_id,
                     server_id,
                 )
-        elif _refresh_names(db, assignment, servers_by_id.get(server_id)):
+        elif _refresh_names(db, assignment, servers_by_id.get(server_id), send_clears):
             refreshed += 1
 
     if servers_by_id:
         _store_server_tags(db, servers_by_id)
-        _cleanup_orphans(db, known_before - servers_by_id.keys())
+        _cleanup_orphans(db, _due_orphans(known_before - servers_by_id.keys()))
 
     if created or removed or refreshed:
         logger.info(
@@ -205,6 +219,17 @@ def _send_clears_in_background(clears: list[AllClear]) -> None:
         threading.Thread(target=_send_clears, args=(clears,), daemon=True).start()
 
 
+def _due_orphans(missing: set[str]) -> set[str]:
+    """The ids of ``missing`` that have been missing for ORPHAN_GRACE_SECONDS. An id the
+    inventory lists again, or that is gone from monitoring meanwhile, loses its clock."""
+    now = time.monotonic()
+    with _missing_lock:
+        since = {sid: _missing_since.get(sid, now) for sid in missing}
+        _missing_since.clear()
+        _missing_since.update(since)
+    return {sid for sid, t in since.items() if now - t >= ORPHAN_GRACE_SECONDS}
+
+
 def _cleanup_orphans(db: Session, orphans: set[str]) -> None:
     for server_id in sorted(orphans):
         try:
@@ -215,7 +240,12 @@ def _cleanup_orphans(db: Session, orphans: set[str]) -> None:
             logger.exception("Tag-sync: cleanup of deleted server %s failed", server_id)
 
 
-def _refresh_names(db: Session, assignment: MonitorTemplateAssignment, srv: dict | None) -> bool:
+def _refresh_names(
+    db: Session,
+    assignment: MonitorTemplateAssignment,
+    srv: dict | None,
+    send_clears: SendClears,
+) -> bool:
     """Bring an assignment's hostname/name in line with the inventory and sync
     its pair again, so {{hostname}}/{{server_name}} follow a rename. False when
     the server is not in the inventory, nothing changed, or the sync failed
@@ -236,7 +266,7 @@ def _refresh_names(db: Session, assignment: MonitorTemplateAssignment, srv: dict
         record_override_baseline(db)
         assignment.server_hostname = hostname
         assignment.server_name = server_name
-        sync_assignment(db, template, assignment)
+        sync_assignment(db, template, assignment, send_clears=send_clears)
         return True
     except Exception:
         db.rollback()

@@ -5,11 +5,14 @@
 package probe
 
 import (
+	"context"
 	"errors"
 	"math"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -367,5 +370,87 @@ func TestVeeamWindowsValuesTakesTheResultFromTheLevel(t *testing.T) {
 	}
 	if got := veeamWindowsValues(false, time.Time{}, 0, winNow); !reflect.DeepEqual(got, map[string]any{"runs": 0}) {
 		t.Fatalf("no job end: %v", got)
+	}
+}
+
+// TestWinUpdatesSearchThatOutrunsItsProbe: the search runs on past its probe, its result answers the
+// next probe that a search outruns too, and a search that still runs is not started again (R-2038).
+func TestWinUpdatesSearchThatOutrunsItsProbe(t *testing.T) {
+	l := &lateResult[wuaState]{maxAge: wuaKeep}
+	var starts atomic.Int32
+	release := make(chan struct{})
+	slow := func(open int) func() (wuaState, error) {
+		return func() (wuaState, error) {
+			starts.Add(1)
+			<-release
+			return wuaState{open: open}, nil
+		}
+	}
+	// The 20 ms are the probe's deadline under test: it always passes, as every slow search blocks
+	// until release.
+	short := func() context.Context {
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		t.Cleanup(cancel)
+		return ctx
+	}
+	idle := func() {
+		t.Helper()
+		for deadline := time.Now().Add(30 * time.Second); ; time.Sleep(time.Millisecond) {
+			l.mu.Lock()
+			running := l.running != nil
+			l.mu.Unlock()
+			if !running {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the search did not end")
+			}
+		}
+	}
+
+	if _, err := l.get(short(), slow(3)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("first probe = %v, want its deadline without a kept result", err)
+	}
+	if _, err := l.get(short(), slow(9)); !errors.Is(err, context.DeadlineExceeded) || starts.Load() != 1 {
+		t.Fatalf("second probe while the search runs = %v with %d searches, want one search", err, starts.Load())
+	}
+	close(release)
+	idle()
+
+	release = make(chan struct{})
+	got, err := l.get(short(), slow(5))
+	if err != nil || got.open != 3 {
+		t.Fatalf("probe after the late result = %+v, %v; want the first search's 3 open", got, err)
+	}
+	close(release)
+	idle()
+	if got, err := l.get(t.Context(), func() (wuaState, error) { return wuaState{}, errors.New("com") }); err == nil {
+		t.Fatalf("a search that fails in time = %+v, want its error", got)
+	}
+	release = make(chan struct{})
+	if got, err := l.get(short(), slow(7)); err != nil || got.open != 5 {
+		t.Errorf("after a failed search = %+v, %v; want the last good result 5", got, err)
+	}
+	close(release)
+	idle()
+
+	l.lastAt = time.Now().Add(-wuaKeep - time.Minute)
+	release = make(chan struct{})
+	if got, err := l.get(short(), slow(8)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a result past wuaKeep = %+v, %v; want the deadline", got, err)
+	}
+	close(release)
+	idle()
+}
+
+// TestRepadminMissingIsUnsupported: repadmin and appcmd run by their absolute path; one that is
+// missing fails with fs.ErrNotExist, and the view is unsupported on this host, not broken (R-2161).
+func TestRepadminMissingIsUnsupported(t *testing.T) {
+	name := filepath.Join(t.TempDir(), "repadmin")
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	if _, err := runAppTool(t.Context(), name, "/showrepl", "localhost", "/csv"); !errors.Is(err, ErrUnsupported) {
+		t.Fatalf("a missing repadmin = %v, want ErrUnsupported", err)
 	}
 }

@@ -60,10 +60,11 @@ export const hooks = {
     );
   },
 
-  async toggle(id: string): Promise<void> {
+  // Sends the state the user chose, not a flip: a flip on a stale list would invert it.
+  async setEnabled(id: string, enabled: boolean): Promise<void> {
     await list.mutate(
-      () => api.toggle(id),
-      (hooks, updated) => hooks.map((h) => (h.id === id ? { ...h, ...updated } : h)),
+      () => api.update(id, { enabled }),
+      (hooks, updated) => hooks.map((h) => (h.id === id ? { ...h, ...toListEntry(updated) } : h)),
     );
   },
 };

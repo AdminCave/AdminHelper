@@ -5,6 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type { FrpConfig, FrpProtocol, FrpTunnel, FrpTunnelType, Server } from '$lib/api/types';
   import {
@@ -27,7 +29,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { refreshNow } from '$lib/stores/tunnel';
+  import { Eye, EyeOff } from '@lucide/svelte';
   import { t } from '$lib/i18n';
+  import { isValidPort } from '$lib/models/portInterval';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
 
   interface Props {
     open: boolean;
@@ -46,6 +52,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The STCP secret is masked like every other secret field; reveal on demand (3.63).
   let showSecret = $state(false);
 
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: TunnelForm, tags: string): string => JSON.stringify([f, tags]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
+  }
+
   let isNew = $derived(editing === null);
   let isStcp = $derived(form.tunnelType === 'stcp');
 
@@ -59,8 +75,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ? tunnelToForm(editing)
       : // Preselect the only config so the common single-config setup is one click.
         emptyTunnelForm(server.id, configs.length === 1 ? configs[0].id : '');
+    const tags = (next.tags ?? []).join(', ');
     form = next;
-    tagsInput = (next.tags ?? []).join(', ');
+    tagsInput = tags;
+    pristine = snapshot(next, tags);
     confirmDelete = false;
   });
 
@@ -97,10 +115,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  const localPortError = $derived(
+    form.localPort !== null && !isValidPort(form.localPort)
+      ? $t('infra.validation.portRange')
+      : undefined,
+  );
+  const visitorPortError = $derived(
+    isStcp && form.visitorPort !== null && !isValidPort(form.visitorPort)
+      ? $t('infra.tun.validation.visitorPortRange')
+      : undefined,
+  );
+
   async function onSave(): Promise<void> {
     const s = $session;
     if (!s) return;
     const next: TunnelForm = { ...form, tags: parseTags(tagsInput) };
+    if (localPortError || visitorPortError) {
+      reportError((localPortError ?? visitorPortError) as string);
+      return;
+    }
     const result = validateTunnelForm(next);
     if (!result.ok) {
       reportError(result.message ?? $t('infra.validation.failed'));
@@ -132,10 +165,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onClose();
-    }}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">
@@ -215,18 +246,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <input type="text" bind:value={form.localIp} />
         </label>
 
-        <label class="field">
-          <span class="field-label">{$t('infra.tun.localPort')}</span>
-          <input
+        <FormField label={$t('infra.tun.localPort')} error={localPortError} required>
+          <Input
             type="number"
-            value={form.localPort ?? ''}
+            value={String(form.localPort ?? '')}
             oninput={(e) => {
               const v = (e.currentTarget as HTMLInputElement).value;
               form = { ...form, localPort: v === '' ? null : Number(v) };
             }}
-            required
           />
-        </label>
+        </FormField>
 
         {#if isStcp}
           <label class="field span2">
@@ -245,21 +274,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 onclick={() => (showSecret = !showSecret)}
                 aria-label={showSecret ? $t('infra.tun.secretHide') : $t('infra.tun.secretShow')}
               >
-                {showSecret ? '🙈' : '👁'}
+                {#if showSecret}<EyeOff size={16} />{:else}<Eye size={16} />{/if}
               </button>
             </div>
           </label>
-          <label class="field">
-            <span class="field-label">{$t('infra.tun.visitorPort')}</span>
-            <input
+          <FormField label={$t('infra.tun.visitorPort')} error={visitorPortError}>
+            <Input
               type="number"
-              value={form.visitorPort ?? ''}
+              value={String(form.visitorPort ?? '')}
               oninput={(e) => {
                 const v = (e.currentTarget as HTMLInputElement).value;
                 form = { ...form, visitorPort: v === '' ? null : Number(v) };
               }}
             />
-          </label>
+          </FormField>
         {:else}
           <label class="field span2">
             <span class="field-label">{$t('infra.tun.customDomains')}</span>
@@ -334,7 +362,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 50;
+    z-index: var(--z-dialog);
     padding: var(--sp-4);
   }
   .editor-panel {
@@ -382,6 +410,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .field-label {
     font-size: 12px;
     color: var(--text-muted);
+  }
+  /* The global .field rule sets capitals for the old pages; the preview shows the name as typed. */
+  .field-hint {
+    text-transform: none;
+    letter-spacing: normal;
   }
   .field input,
   .field select {

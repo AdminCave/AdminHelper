@@ -75,7 +75,12 @@ type resourceStub struct {
 	loopErr     error
 	devices     map[string]bool
 	deviceReads int
-	arc         uint64
+	// hw is what the Windows adapter table gives: the hardware adapters' sums and their number.
+	hwRx, hwTx uint64
+	hw         int
+	hwErr      error
+	hwReads    int
+	arc        uint64
 }
 
 // stubResources swaps resourceCalls for a host on goos with 8 CPUs, 84 of 2048 MB swap in use and
@@ -93,6 +98,7 @@ func stubResources(t *testing.T, goos string) *resourceStub {
 		},
 		loop:    map[string]bool{"lo": true},
 		devices: map[string]bool{"eno1": true},
+		hwRx:    5_000_000_000, hwTx: 2_000_000_000, hw: 1,
 	}
 	old := resourceCalls
 	resourceCalls.goos = goos
@@ -120,6 +126,10 @@ func stubResources(t *testing.T, goos string) *resourceStub {
 	resourceCalls.device = func(name string) bool {
 		s.deviceReads++
 		return s.devices[name]
+	}
+	resourceCalls.hwNet = func() (uint64, uint64, int, error) {
+		s.hwReads++
+		return s.hwRx, s.hwTx, s.hw, s.hwErr
 	}
 	resourceCalls.arc = func() uint64 { return s.arc }
 	t.Cleanup(func() { resourceCalls = old })
@@ -204,7 +214,18 @@ func TestResourcesNetwork(t *testing.T) {
 			s.net = container
 			s.devices = map[string]bool{}
 		}, `{"net_rx_bytes_total": 1234, "net_tx_bytes_total": 5678}`},
-		{"windows counts every non-loopback interface", "windows", func(*resourceStub) {},
+		// The vSwitch's vEthernet adapter and a team adapter carry what the NIC already counted, and
+		// the NIC under them lists no IP, so the sum comes from the adapter table (R-2031).
+		{"windows host with a hardware adapter", "windows", func(s *resourceStub) {
+			s.netErr = errors.New("the adapter table alone gives the sum")
+		}, `{"net_rx_bytes_total": 5000000000, "net_tx_bytes_total": 2000000000}`},
+		{"windows without a hardware adapter", "windows", func(s *resourceStub) {
+			s.hw, s.hwRx, s.hwTx = 0, 0, 0
+		}, `{"net_rx_bytes_total": 9900000300, "net_tx_bytes_total": 3900000400}`},
+		{"windows adapter table unreadable", "windows", func(s *resourceStub) {
+			s.hwErr = errors.New("GetIfTable2Ex: not enough memory")
+		}, ""},
+		{"freebsd counts every non-loopback interface", "freebsd", func(*resourceStub) {},
 			`{"net_rx_bytes_total": 9900000300, "net_tx_bytes_total": 3900000400}`},
 		{"only loopback", "linux", func(s *resourceStub) { s.net = s.net[:1] }, ""},
 		{"counters unreadable", "linux", func(s *resourceStub) { s.netErr = errors.New("open /proc/net/dev") }, ""},
@@ -216,6 +237,9 @@ func TestResourcesNetwork(t *testing.T) {
 			s := stubResources(t, c.goos)
 			c.setup(s)
 			n := collectNetwork()
+			if c.goos != "windows" && s.hwReads != 0 {
+				t.Errorf("%s read the Windows adapter table %d times, want never", c.goos, s.hwReads)
+			}
 			if c.want == "" {
 				if n != nil {
 					t.Errorf("network = %v, want no fields", n)
@@ -225,8 +249,8 @@ func TestResourcesNetwork(t *testing.T) {
 			if got, want := dockerWire(t, n), wantDockerWire(t, c.want); !reflect.DeepEqual(got, want) {
 				t.Errorf("network = %v, want %v", got, want)
 			}
-			if c.goos == "windows" && s.deviceReads != 0 {
-				t.Errorf("windows looked up %d Linux devices, want none", s.deviceReads)
+			if c.goos != "linux" && s.deviceReads != 0 {
+				t.Errorf("%s looked up %d Linux devices, want none", c.goos, s.deviceReads)
 			}
 		})
 	}
@@ -304,7 +328,7 @@ func TestResourcesInReport(t *testing.T) {
 	}{
 		{"linux", map[string]any{"cpu_count": 8.0, "swap_total_mb": 2048.0, "swap_used_mb": 84.0, "swap_percent": 4.1,
 			"net_rx_bytes_total": 5e9, "net_tx_bytes_total": 2e9}},
-		{"windows", map[string]any{"net_rx_bytes_total": 9900000300.0, "net_tx_bytes_total": 3900000400.0}},
+		{"windows", map[string]any{"net_rx_bytes_total": 5e9, "net_tx_bytes_total": 2e9}},
 	}
 	for _, c := range cases {
 		t.Run(c.goos, func(t *testing.T) {

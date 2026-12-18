@@ -399,3 +399,22 @@ describe('refreshing the state', () => {
     expect(supervisorStatus).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a failed config load', () => {
+  it('shows the reason and a retry, not "no config" with a create button (R-2088)', async () => {
+    vi.mocked(supervisorStatus).mockResolvedValue(RUNNING);
+    vi.mocked(listConfigs)
+      .mockReset()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValue([]);
+    const view = render(Frp);
+    expect((await view.findByRole('alert')).textContent).toContain('boom');
+    const create = text('de', 'page.frp.createConfig') as string;
+    expect(view.queryByRole('button', { name: create })).toBeNull();
+    expect(view.container.textContent).not.toContain(text('de', 'page.frp.noConfig'));
+
+    await fireEvent.click(view.getByRole('button', { name: 'Erneut versuchen' }));
+    await view.findByRole('button', { name: create });
+    expect(view.queryByRole('alert')).toBeNull();
+  });
+});

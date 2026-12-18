@@ -957,3 +957,69 @@ func TestSystemStateEndsAtTheEndOfTheContext(t *testing.T) {
 		})
 	}
 }
+
+func TestSystemStateRebootRPMHeldAnHour(t *testing.T) {
+	// needs-restarting -r answers once an hour (R-2030): the state of a run holds the answer, the
+	// runs within the hour report it without a call, the first run an hour on asks anew, and so does
+	// one whose clock went back. A failed call holds as well, without a field.
+	at := time.Unix(1_700_000_000, 0)
+	cases := []struct {
+		name     string
+		reply    dockerReply
+		required *bool
+		packages []string
+	}{
+		{"reboot", dockerReply{out: needsRestartingReboot, err: exitStatus(t, 1)}, new(true),
+			[]string{"dbus-broker", "kernel", "systemd"}},
+		{"no reboot", dockerReply{}, new(false), nil},
+		{"fails", dockerReply{err: exitStatus(t, 2)}, nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			calls := stubSystemCLI(t, map[string]dockerReply{"needs-restarting": c.reply})
+			stubVMStat(t, "pgmajfault 1042\n")
+			captureWarnings(t)
+			path := filepath.Join(t.TempDir(), ".report-state.json")
+			st := reportState{}
+			asked, askedAt := 0, time.Time{}
+			for _, run := range []struct {
+				after time.Duration
+				calls int
+			}{{0, 1}, {5 * time.Minute, 1}, {59 * time.Minute, 1}, {time.Hour, 2}, {30 * time.Minute, 3}} {
+				// +30m runs after +60m: its clock went back behind the saved answer.
+				systemCLI.now = func() time.Time { return at.Add(run.after) }
+				block, next := collectSystemState(context.Background(), st)
+				if !reflect.DeepEqual(block.RebootRequired, c.required) || !reflect.DeepEqual(block.RebootPackages, c.packages) {
+					t.Errorf("run at +%v: reboot_required %v, packages %q; want %v, %q",
+						run.after, block.RebootRequired, block.RebootPackages, c.required, c.packages)
+				}
+				if len(*calls) != run.calls {
+					t.Fatalf("run at +%v: %d call(s), want %d", run.after, len(*calls), run.calls)
+				}
+				if run.calls > asked {
+					asked, askedAt = run.calls, at.Add(run.after)
+				}
+				if next.Reboot == nil || next.Reboot.CheckedUnix != askedAt.Unix() || !reflect.DeepEqual(next.Reboot.Required, c.required) {
+					t.Errorf("run at +%v: state reboot = %+v, want the answer of %d", run.after, next.Reboot, askedAt.Unix())
+				}
+				if err := saveReportState(path, next); err != nil {
+					t.Fatal(err)
+				}
+				st = loadReportState(path)
+			}
+		})
+	}
+}
+
+func TestSystemStateRebootDebianNotHeld(t *testing.T) {
+	// The Debian flag file costs a stat: read every run, nothing saved.
+	stubSystemCLI(t, map[string]dockerReply{"apt-get": {}, "needs-restarting": {}})
+	stubVMStat(t, "pgmajfault 1042\n")
+	stubRebootFlag(t, true)
+	stubUpdates(t, updatesNow, dockerReply{})
+	captureWarnings(t)
+	block, next := collectSystemState(context.Background(), reportState{})
+	if block.RebootRequired == nil || !*block.RebootRequired || next.Reboot != nil {
+		t.Errorf("reboot_required %v, state reboot %+v; want true and nothing saved", block.RebootRequired, next.Reboot)
+	}
+}

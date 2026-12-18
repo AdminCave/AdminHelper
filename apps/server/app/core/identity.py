@@ -325,7 +325,7 @@ def require_cert_user(request: Request, username: str, db: Session) -> None:
     if identity.scope == SCOPE_ACCESS and identity.cn == username:
         return
     logger.warning(
-        "mTLS: %s %r — Client-Cert CN=%s (scope=%s) gehört nicht zum Benutzer %s",
+        "mTLS: %s %r — Client-Cert CN=%s (scope=%s) gehört nicht zum Benutzer %r",
         request.method,
         request.url.path,
         identity.cn,

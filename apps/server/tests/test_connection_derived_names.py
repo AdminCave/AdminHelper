@@ -125,7 +125,7 @@ def test_a_connection_a_tunnel_leads_to_says_frp(test_client, db_session, admin_
         },
         headers=headers,
     )
-    assert r.status_code in (200, 201), r.text
+    assert r.status_code == 201, r.text
     tunnel = db_session.get(FrpTunnel, r.json()["id"])
     conn = db_session.get(Connection, tunnel.connection_id)
     assert conn.name == "", "the auto-connection stores no copy of a name"

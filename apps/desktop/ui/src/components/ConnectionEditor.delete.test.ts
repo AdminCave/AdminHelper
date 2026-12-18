@@ -176,3 +176,44 @@ describe('ConnectionEditor delete (R-0661)', () => {
     expect(get(editorState).open).toBe(false);
   });
 });
+
+// A dismiss by backdrop or Escape with changes asks first (R-2066); unchanged it closes at once.
+describe('ConnectionEditor dismiss with changes (R-2066)', () => {
+  async function typeName(container: HTMLElement): Promise<void> {
+    const input = container.querySelector('input[type="text"]') as HTMLInputElement;
+    await fireEvent.input(input, { target: { value: 'renamed' } });
+    await tick();
+  }
+
+  it('backdrop with changes asks, and declining keeps the editor open', async () => {
+    h.confirmDialog.mockResolvedValueOnce(false);
+    const container = await openOn(RDP);
+    await typeName(container);
+
+    const overlay = container.querySelector('.editor-overlay') as HTMLElement;
+    await fireEvent.pointerDown(overlay);
+    await fireEvent.click(overlay);
+    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(1));
+    expect(h.confirmDialog.mock.calls[0][0]).toBe(tNow('form.discard.message'));
+    await tick();
+
+    expect(editorOpen(container)).toBe(true);
+  });
+
+  it('Escape with changes closes once the question is agreed to', async () => {
+    const container = await openOn(RDP);
+    await typeName(container);
+
+    await fireEvent.keyDown(container.querySelector('.editor-overlay')!, { key: 'Escape' });
+    await waitFor(() => expect(get(editorState).open).toBe(false));
+    expect(h.confirmDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it('unchanged closes on Escape without a question', async () => {
+    const container = await openOn(RDP);
+
+    await fireEvent.keyDown(container.querySelector('.editor-overlay')!, { key: 'Escape' });
+    expect(get(editorState).open).toBe(false);
+    expect(h.confirmDialog).not.toHaveBeenCalled();
+  });
+});

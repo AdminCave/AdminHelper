@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { frpConfig } from '$lib/stores/frp';
   import { showToast, showError } from '$lib/stores/notifications';
   import * as api from '$lib/api/frp';
@@ -14,6 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { formatDateTime } from '$lib/utils/datetime';
   import Button from '$lib/components/ui/Button.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
+  import LoadState from '$lib/components/ui/LoadState.svelte';
   import FrpConfigModal from '$modals/FrpConfigModal.svelte';
   import FrpConfigPreviewModal from '$modals/FrpConfigPreviewModal.svelte';
   import FrpStatusModal from '$modals/FrpStatusModal.svelte';
@@ -94,11 +96,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 
+  // Until the config has loaded, an empty store says nothing: a failed load must not read as
+  // "no config yet" and offer to create one.
+  let configLoading = $state(true);
+  let configError = $state<unknown>(null);
+
   async function load() {
+    configLoading = true;
+    configError = null;
     try {
       await frpConfig.refresh();
     } catch (err) {
-      showError(err);
+      configError = err;
+    } finally {
+      configLoading = false;
     }
   }
 
@@ -120,20 +131,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     configModalOpen = false;
   }
 
+  // Bumped by every open and close: an answer that arrives after either belongs to a preview
+  // the user has already left and must not open or replace one.
+  let previewGen = 0;
+
   async function showPreview(title: string, fetcher: () => Promise<string>) {
+    const gen = ++previewGen;
     try {
       const content = await fetcher();
+      if (gen !== previewGen) return;
       previewTitle = title;
       previewContent = content;
       previewOpen = true;
     } catch (err) {
-      showError(err);
+      if (gen === previewGen) showError(err);
     }
   }
 
   // The text carries the FRP credentials (auth token, dashboard password, STCP secret keys); it
   // goes with the preview instead of staying until the page is left. Opening fetches it again.
   function closePreview() {
+    previewGen++;
     previewOpen = false;
     previewContent = '';
   }
@@ -159,14 +177,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.frp.title')}</div>
+      <PageTitle key="page.frp.title" />
       <div class="page-subtitle">{$t('page.frp.subtitle')}</div>
     </div>
     <div class="header-actions">
-      <Button variant="ghost" onclick={() => (configModalOpen = true)}>
-        {$frpConfig ? $t('page.frp.editConfig') : $t('page.frp.createConfig')}
-      </Button>
-      {#if $frpConfig}
+      {#if !configLoading && !configError}
+        <Button variant="ghost" onclick={() => (configModalOpen = true)}>
+          {$frpConfig ? $t('page.frp.editConfig') : $t('page.frp.createConfig')}
+        </Button>
+      {/if}
+      {#if $frpConfig && !configError}
         <Button variant="ghost" onclick={() => showPreview('frps.toml', api.getFrpsToml)}>
           frps.toml
         </Button>
@@ -184,7 +204,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   </div>
 
   <Panel>
-    {#if $frpConfig}
+    {#if configLoading || configError}
+      <LoadState loading={configLoading} error={configError} onRetry={load} />
+    {:else if $frpConfig}
       <div class="facts">
         <div><strong>{$t('label.name')}:</strong> {$frpConfig.name}</div>
         <div><strong>{$t('modal.frpConfig.serverAddr')}:</strong> {$frpConfig.serverAddr}</div>

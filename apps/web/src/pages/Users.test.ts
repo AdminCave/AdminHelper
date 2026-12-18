@@ -6,6 +6,9 @@
 // the empty state for an empty list and opens the dialogs from the header and the row.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const confirmMock = vi.hoisted(() => vi.fn((_msg: string) => Promise.resolve(false)));
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confirmMock }));
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 
 import Users from './Users.svelte';
@@ -22,13 +25,22 @@ function json(body: unknown, status = 200): Response {
 
 let list: User[];
 
+let listFails = 0;
+
 function fetchStub(input: RequestInfo | URL): Promise<Response> {
   const path = String(input).split('?')[0];
   if (path === '/api/auth/refresh') return Promise.resolve(json({ access_token: 'a1' }));
   if (path === '/api/auth/me')
     return Promise.resolve(json({ id: 1, username: 'admin', is_admin: true }));
   if (path === '/api/auth/logout') return Promise.resolve(json({ detail: 'ok' }));
-  if (path === '/api/users') return Promise.resolve(json(list));
+  if (path === '/api/users') {
+    // A failed load answers 500 as often as listFails says, then the list.
+    if (listFails > 0) {
+      listFails--;
+      return Promise.resolve(json({ detail: 'boom' }, 500));
+    }
+    return Promise.resolve(json(list));
+  }
   return Promise.resolve(json([]));
 }
 
@@ -44,6 +56,7 @@ describe('Users page', () => {
   beforeEach(async () => {
     language.set('de');
     vi.stubGlobal('fetch', vi.fn(fetchStub));
+    listFails = 0;
     await auth.hydrate();
   });
 
@@ -71,6 +84,29 @@ describe('Users page', () => {
     expect(bob.getByText('Benutzer').closest('.pill-accent')).not.toBeNull();
     expect(bob.getByRole('button', { name: 'Löschen' })).toBeTruthy();
     expect(bob.getByRole('button', { name: 'Registrierungs-Token' })).toBeTruthy();
+  });
+
+  it('names the user in the delete question and deletes nothing when declined', async () => {
+    list = [{ id: 2, username: 'bob', is_admin: false, created_at: '2026-10-02T00:00:00Z' }];
+    confirmMock.mockClear();
+    const { container, findByText } = render(Users);
+    await findByText('bob');
+
+    await fireEvent.click(within(row(container, 'bob')).getByRole('button', { name: 'Löschen' }));
+    await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
+    expect(confirmMock.mock.calls[0][0]).toBe('Benutzer \u201Ebob\u201C wirklich löschen?');
+    expect(container.textContent).toContain('bob');
+  });
+
+  it('shows a failed load with a retry instead of the empty state (R-2088)', async () => {
+    list = [{ id: 2, username: 'bob', is_admin: false, created_at: '2026-10-02T00:00:00Z' }];
+    listFails = 1;
+    const { findByRole, findByText, queryByText, getByRole } = render(Users);
+    await findByRole('alert');
+    expect(queryByText(/keine .* vorhanden/i)).toBeNull();
+    await fireEvent.click(getByRole('button', { name: 'Erneut versuchen' }));
+    await findByText('bob');
+    expect(queryByText(/laden fehlgeschlagen/i)).toBeNull();
   });
 
   it('shows the empty state for an empty list', async () => {

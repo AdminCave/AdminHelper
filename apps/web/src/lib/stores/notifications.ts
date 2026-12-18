@@ -19,7 +19,13 @@ let nextId = 1;
 
 export const toasts = { subscribe: _toasts.subscribe };
 
-export function showToast(message: string, kind: ToastKind = 'success', durationMs = 3000): void {
+// An error stays until it is clicked away: it is what the user has to act on, and 3 s is too short
+// to read it, let alone with a screen reader.
+export function showToast(
+  message: string,
+  kind: ToastKind = 'success',
+  durationMs = kind === 'error' ? 0 : 3000,
+): void {
   const id = nextId++;
   _toasts.update((list) => [...list, { id, kind, message }]);
   if (durationMs > 0) {

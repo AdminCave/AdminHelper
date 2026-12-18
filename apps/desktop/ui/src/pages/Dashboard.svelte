@@ -51,9 +51,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The hub answers monitoring with 403 to a non-admin, and /monitoring is not theirs either.
   let monitoringShown = $derived(serverMode && $sessionStore.session?.isAdmin === true);
 
+  // Monitoring changes while the page is open: reload it every 30 s, as the monitoring page does,
+  // but not for a hidden window; one reload when it shows again catches up (R-1973).
+  const MONITORING_REFRESH_MS = 30_000;
+
   onMount(() => {
     void loadConnections();
-    if (monitoringShown) void loadServers().then(() => loadMonitoring());
+    if (!monitoringShown) return;
+    void loadServers().then(() => loadMonitoring());
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadMonitoring();
+    }, MONITORING_REFRESH_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void loadMonitoring();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   });
 
   let enabledChecks = $derived($monitoringChecks.filter((c) => c.enabled !== false));

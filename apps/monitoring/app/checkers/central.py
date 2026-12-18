@@ -21,7 +21,7 @@ from datetime import UTC, datetime
 
 from app.central import diagnose, dnsbl, mail, maildns, rdap, resolve, tls
 from app.central import dns as dns_sensor
-from app.central.limits import LIMITS, SKIPPED_BUSY_MESSAGE, RunSkipped
+from app.central.limits import LIMITS, MAIL_SPACING_S, SKIPPED_BUSY_MESSAGE, RunSkipped
 from app.central.resolve import Classification, Reach
 from app.central.tls import SensorResult
 from app.check_configs import CENTRAL_SENSORS
@@ -56,12 +56,16 @@ def _mail(
     host: str, rule: Classification, port: int | None, params: dict, prev: dict
 ) -> SensorResult:
     assert port is not None  # both mail sensors have a default port
-    return mail.probe(host, rule.addresses, port)
+    check_id, interval_s = params[MAIL_QUEUE]
+    return mail.probe(host, rule.addresses, port, check_id=check_id, interval_s=interval_s)
 
 
 # The key _run sets in the params of the sensor tls from the context, over one the stored
 # config may carry: the hash of the certificate the agent was served for the same vhost (R-1925).
 INSIDE_SHA256 = "_inside_sha256"
+# The key _run sets in the params of the mail sensors: the id and the period of the check,
+# which hold its place in the queue for the mail port (R-1959).
+MAIL_QUEUE = "_mail_queue"
 _PROBES: dict[str, Probe] = {"tls": _tls, "dns": _dns, "smtp": _mail, "imap": _mail}
 # host, params, the previous details for this host.
 RegistryProbe = Callable[[str, dict, dict], SensorResult]
@@ -114,6 +118,9 @@ class CentralChecker:
         if sensor == "tls":
             # Only here: other sensors take their params as given, rdap even strictly.
             params = {**params, INSIDE_SHA256: context.inside_sha256}
+        elif sensor in ("smtp", "imap"):
+            interval_s = context.interval_s or MAIL_SPACING_S
+            params = {**params, MAIL_QUEUE: (context.check_id, interval_s)}
         prev = context.prev_details or {}
         # A changed host starts over: the old one's history says nothing about it.
         if prev.get("host") != host:

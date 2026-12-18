@@ -13,7 +13,9 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -55,6 +57,58 @@ func TestAFailedConfigTestIsAValueWithoutItsText(t *testing.T) {
 		t.Fatalf("web_config = %v, %v; want config_ok false alone", got, err)
 	}
 	noneOf(t, got, "secret", "proxy_passs", "/etc/nginx")
+}
+
+// toolKilled returns what runTool reports for a tool a signal ended: the real *exec.ExitError of a
+// killed child, whose ExitCode is -1. Unix only: Windows has no signals, a killed process exits 1.
+func toolKilled(t *testing.T) error {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("no signals on Windows")
+	}
+	cmd := exec.Command("sleep", "60")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	err := cmd.Wait()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != -1 {
+		t.Fatalf("killed child: err = %v, want an ExitError without status", err)
+	}
+	return err
+}
+
+// R-1965: a config test a signal ended (the OOM killer under MemoryMax), directly or under a shell
+// wrapper such as apachectl (128+9, 128+15), said nothing of the configuration: an error of the probe,
+// not config_ok false, which alerts.
+func TestASignalEndedConfigTestIsAnError(t *testing.T) {
+	for name, fail := range map[string]func() error{
+		"killed":      func() error { return toolKilled(t) },
+		"wrapper 137": func() error { return toolExit(t, 137, "") },
+		"wrapper 143": func() error { return toolExit(t, 143, "") },
+	} {
+		views := map[string]func() (map[string]any, error){
+			"web_config":     func() (map[string]any, error) { return webConfig(context.Background(), webUnit("nginx.service")) },
+			"service_config": func() (map[string]any, error) { return serviceConfig(context.Background(), webUnit("named.service")) },
+			"samba_member":   func() (map[string]any, error) { return sambaMember(context.Background(), sambaUnit) },
+		}
+		for view, read := range views {
+			err := fail()
+			if view == "samba_member" {
+				// smbstatus and wbinfo answer, so only testparm can make the view fail.
+				stubToolsEnv(t, answer{err: err}, answer{out: "{}"}, answer{err: notInstalled("wbinfo")})
+			} else {
+				stubTools(t, answer{err: err})
+			}
+			got, gotErr := read()
+			if gotErr == nil || got != nil {
+				t.Errorf("%s, %s = %v, %v; want an error", name, view, got, gotErr)
+			}
+		}
+	}
 }
 
 func TestWebConfigWithoutTheServer(t *testing.T) {

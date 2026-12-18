@@ -92,6 +92,9 @@ evidence_envs() {
 
 mkdir -p "$OUT_DIR"
 SYNC=(--sync); [ "${AH_NO_SYNC:-0}" = 1 ] && SYNC=()
+# Every green line carries it: without the sync the box ran the tree it last got,
+# and a retry after an edit would otherwise read as green for code that never ran.
+STALE=""; [ "${AH_NO_SYNC:-0}" = 1 ] && STALE=" (AH_NO_SYNC: the box ran its last synced tree, not this checkout)"
 
 # box_run <vmid> <timeout> <command…> — the one place that calls vm.py run.
 # Every run extends the warm box's lease, so a loop that is being worked on does
@@ -146,7 +149,7 @@ if [ "${1:-}" = "--desktop" ]; then
   # multibox.sh builds the same stage the same way and says the same thing.
   if box_run "$DT" 3000 \
        "bash scripts/tests/box_desktopbox.sh '$SRV_IP' '$PW' '$KEY' $*"; then
-    echo "  ✓ desktop journeys green"
+    echo "  ✓ desktop journeys green$STALE"
   else rc=$?; report_fail "$DT"; exit "$rc"; fi
 elif [ "${1:-}" = "--cmd" ]; then
   shift
@@ -165,7 +168,7 @@ elif [ "${1:-}" = "--cmd" ]; then
   CMDENVS="$(evidence_envs)"; CMDENVS="${CMDENVS# }"
   [ -n "$CMDENVS" ] && VENVPRE="export $CMDENVS; $VENVPRE"
   if box_run "$BOX" 3000 "$VENVPRE$CMD"; then
-    echo "  ✓ cmd green"
+    echo "  ✓ cmd green$STALE"
   else rc=$?; report_fail "$BOX"; exit "$rc"; fi
 else
   LAYER="${1:-quick}"
@@ -237,6 +240,6 @@ else
   # a test failure (no summary line, box kept) — give the long layer its own headroom.
   case "$LAYER" in all) LAYER_TMO=9000 ;; *) LAYER_TMO=3000 ;; esac
   if box_run "$BOX" "$LAYER_TMO" "$ENVS bash scripts/tests/run.sh $LAYER$FLAGS"; then
-    echo "  ✓ run.sh $LAYER$FLAGS_SHOWN green"
+    echo "  ✓ run.sh $LAYER$FLAGS_SHOWN green$STALE"
   else rc=$?; report_fail "$BOX"; exit "$rc"; fi
 fi

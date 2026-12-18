@@ -32,13 +32,31 @@ logger = logging.getLogger("monitor.scheduler")
 # - misfire_grace_time: the default of 1s silently DROPS a run that starts
 #   late (e.g. the pool is busy with slow HTTP/TCP checks) — 30s keeps the
 #   data point instead of leaving a gap in the time series.
-# - 30 workers: checks are I/O-bound (timeouts up to ~10s); the default pool
-#   of 10 saturates with a few hundred scheduled checks per minute.
+# - 30 workers for checks: they are I/O-bound and mostly answer within
+#   seconds, but the check schemas allow timeouts up to 300s, so a handful of
+#   dead targets can hold the pool; runs that start over 30s late then drop.
+# - System jobs (alert bundle, bell catch-up, cleanups) run in their own pool
+#   of 3, so checks that hold every check worker cannot delay an alert
+#   (R-2009). Three: both cleanups start at once at startup, and the bundle
+#   and the catch-up run every half minute beside them.
 # - coalesce/max_instances are the defaults, pinned here as a decision:
 #   several missed runs collapse into one, a check never overlaps itself.
+CHECK_WORKERS = 30
+SYSTEM_WORKERS = 3
+SYSTEM_EXECUTOR = "system"
+
+
+def executors() -> dict[str, ThreadPoolExecutor]:
+    """Fresh pools for a scheduler: "default" runs the checks, "system" the system jobs."""
+    return {
+        "default": ThreadPoolExecutor(CHECK_WORKERS),
+        SYSTEM_EXECUTOR: ThreadPoolExecutor(SYSTEM_WORKERS),
+    }
+
+
 scheduler = BackgroundScheduler(
     timezone="UTC",
-    executors={"default": ThreadPoolExecutor(30)},
+    executors=executors(),
     job_defaults={
         "coalesce": True,
         "max_instances": 1,
@@ -230,6 +248,7 @@ def schedule_alert_log_cleanup(hours: int = 24) -> None:
     immediately at start and then every `hours` hours."""
     scheduler.add_job(
         _run_alert_log_cleanup,
+        executor=SYSTEM_EXECUTOR,
         trigger=IntervalTrigger(hours=hours),
         id=_ALERT_LOG_CLEANUP_JOB_ID,
         replace_existing=True,
@@ -249,9 +268,15 @@ EXCEPTION_ENDED_RETENTION_DAYS = 90
 def _run_history_cleanup() -> None:
     """Delete status changes older than STATUS_LOG_RETENTION_DAYS, objects gone for
     longer than OBJECT_GONE_RETENTION_DAYS and exceptions ended longer than
-    EXCEPTION_ENDED_RETENTION_DAYS ago."""
+    EXCEPTION_ENDED_RETENTION_DAYS ago. A once exception past its end is ended first
+    (expired), and a once maintenance window goes as long after its end."""
     from app.core.database import SessionLocal
-    from app.models import MonitorException, MonitorObjectState, MonitorStatusChange
+    from app.models import (
+        MonitorException,
+        MonitorMaintenance,
+        MonitorObjectState,
+        MonitorStatusChange,
+    )
 
     now = utcnow_naive()
     db = SessionLocal()
@@ -261,11 +286,36 @@ def _run_history_cleanup() -> None:
             .filter(MonitorStatusChange.at < now - timedelta(days=STATUS_LOG_RETENTION_DAYS))
             .delete(synchronize_session=False)
         )
-        ended = (
+        # A once exception past its end counts as ended (exception_scope.state) but kept no
+        # ended_at, so the retention below never reached it and every alert decision loaded
+        # it again (R-2005). Only a row still open: a user's end keeps who set it.
+        expired = (
             db.query(MonitorException)
             .filter(
-                MonitorException.ended_at < now - timedelta(days=EXCEPTION_ENDED_RETENTION_DAYS)
+                MonitorException.duration_kind == "once",
+                MonitorException.ends_at <= now,
+                MonitorException.ended_at.is_(None),
             )
+            .update(
+                {
+                    MonitorException.ended_at: MonitorException.ends_at,
+                    MonitorException.ended_by: "system",
+                    MonitorException.ended_by_id: None,
+                    MonitorException.ended_reason: "expired",
+                },
+                synchronize_session=False,
+            )
+        )
+        cutoff_ended = now - timedelta(days=EXCEPTION_ENDED_RETENTION_DAYS)
+        ended = (
+            db.query(MonitorException)
+            .filter(MonitorException.ended_at < cutoff_ended)
+            .delete(synchronize_session=False)
+        )
+        # The frozen maintenance table has no ended_at: a once window is over at ends_at.
+        windows = (
+            db.query(MonitorMaintenance)
+            .filter(MonitorMaintenance.kind == "once", MonitorMaintenance.ends_at < cutoff_ended)
             .delete(synchronize_session=False)
         )
         db.commit()
@@ -308,6 +358,14 @@ def _run_history_cleanup() -> None:
                 ended,
                 EXCEPTION_ENDED_RETENTION_DAYS,
             )
+        if expired:
+            logger.info("History cleanup: ended %d once exceptions past their end", expired)
+        if windows:
+            logger.info(
+                "History cleanup: removed %d once maintenance windows ended more than %d days ago",
+                windows,
+                EXCEPTION_ENDED_RETENTION_DAYS,
+            )
     except Exception:
         db.rollback()
         logger.exception("History cleanup failed")
@@ -320,6 +378,7 @@ def schedule_history_cleanup(hours: int = 24) -> None:
     immediately at start and then every `hours` hours."""
     scheduler.add_job(
         _run_history_cleanup,
+        executor=SYSTEM_EXECUTOR,
         trigger=IntervalTrigger(hours=hours),
         id=_HISTORY_CLEANUP_JOB_ID,
         replace_existing=True,
@@ -354,6 +413,7 @@ def schedule_tag_sync(minutes: int = 15) -> None:
     on CRUD and by the server's notify hook."""
     scheduler.add_job(
         _run_tag_sync,
+        executor=SYSTEM_EXECUTOR,
         trigger=IntervalTrigger(minutes=minutes),
         id=_TAG_SYNC_JOB_ID,
         replace_existing=True,
@@ -374,6 +434,7 @@ def schedule_agent_alert_bundle(seconds: int = FLUSH_SECONDS) -> None:
     the record before the first one's events."""
     scheduler.add_job(
         flush_agent_alerts,
+        executor=SYSTEM_EXECUTOR,
         trigger=IntervalTrigger(seconds=seconds),
         id=_AGENT_ALERT_BUNDLE_JOB_ID,
         replace_existing=True,
@@ -390,6 +451,7 @@ def schedule_bell_catch_up(seconds: int = CATCH_UP_SECONDS) -> None:
     send the same lagging checks."""
     scheduler.add_job(
         catch_up_bell,
+        executor=SYSTEM_EXECUTOR,
         trigger=IntervalTrigger(seconds=seconds),
         id=_BELL_CATCH_UP_JOB_ID,
         replace_existing=True,

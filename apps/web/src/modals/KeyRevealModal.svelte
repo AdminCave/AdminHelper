@@ -25,7 +25,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<Modal {open} title={$t('modal.apikey.titleReveal')} width="520px" {onClose}>
+<Modal
+  {open}
+  title={$t('modal.apikey.titleReveal')}
+  width="520px"
+  {onClose}
+  guarded
+  guardMessage={$t('modal.guard.secret')}
+>
   <p class="hint">
     {$t('modal.apikey.revealHint')}
   </p>

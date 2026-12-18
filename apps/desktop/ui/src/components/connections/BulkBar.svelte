@@ -88,7 +88,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .bulk-count {
     margin-right: auto;
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 600;
     color: var(--text-strong);
   }
@@ -113,7 +113,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     background: transparent;
     color: var(--text);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--text-xs);
     outline: none;
   }
 </style>

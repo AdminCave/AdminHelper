@@ -555,6 +555,11 @@ _NOT_READ = {
         "apps/agent/*",
     ): "the Go packages of the frps-policy plugin under it (_PLUGIN_SOURCES), which lie in the "
     "server scope",
+    (
+        "apps/server/tests/test_ci_workflow.py",
+        "apps/desktop/src-tauri",
+    ): "the working-directory of the cargo-audit step it compares; the one file it reads there, "
+    "the allow list, lies in the server scope",
 }
 
 

@@ -677,7 +677,7 @@ async function expandLine(name) {
         );
         if (!wrapper) return false;
         if (!wrapper.classList.contains("open")) {
-          wrapper.querySelector(".mon-line").click();
+          wrapper.querySelector(".mon-line-toggle").click();
           return false;
         }
         return wrapper.querySelector(".mon-line-expand") !== null;

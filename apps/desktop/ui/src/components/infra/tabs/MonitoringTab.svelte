@@ -5,8 +5,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { parseServerTime } from '$lib/utils/timestamp';
   import { errMsg } from '$lib/utils/errors';
   import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type {
     MaintenanceWindow,
     MonitorCheck,
@@ -24,8 +26,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MaintenanceModal from '../../monitoring/MaintenanceModal.svelte';
   import { Pencil, Play, Plus } from '@lucide/svelte';
   import Button from '../../ui/Button.svelte';
+  import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import Dot from '../../ui/Dot.svelte';
   import Panel from '../../ui/Panel.svelte';
+  import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
   import { t } from '$lib/i18n';
 
@@ -36,9 +40,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let items = $state<MonitorCheck[]>([]);
   let loading = $state(false);
+  // A failed load shows in the tab, not only as a toast: the empty state would claim there is nothing.
+  let loadError = $state<string | null>(null);
   let modalOpen = $state(false);
   let editing = $state<MonitorCheck | null>(null);
-  let running = $state<string | null>(null);
+  const running = new SvelteSet<string>();
   let assignments = $state<TemplateAssignment[]>([]);
   let maintenance = $state<MaintenanceWindow[]>([]);
   let maintModalOpen = $state(false);
@@ -68,13 +74,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     loading = true;
+    loadError = null;
     try {
       const all = await monitoringApi.fetchStatus(s);
       items = (Array.isArray(all) ? all : [])
         .filter((c) => c.serverId === server.id)
         .sort((a, b) => a.name.localeCompare(b.name));
     } catch (err) {
-      reportError(errMsg(err));
+      loadError = errMsg(err);
     } finally {
       loading = false;
     }
@@ -92,14 +99,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function onRun(c: MonitorCheck): Promise<void> {
     const s = $session;
     if (!s) return;
-    running = c.id;
+    running.add(c.id);
     try {
       await monitoringApi.runCheck(s, c.id);
       await load();
     } catch (err) {
       reportError(errMsg(err));
     } finally {
-      running = null;
+      running.delete(c.id);
     }
   }
 
@@ -141,9 +148,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  async function onUnassignTemplate(templateId: string): Promise<void> {
+  async function onUnassignTemplate(templateId: string, name: string): Promise<void> {
     const s = $session;
     if (!s || assignBusy) return;
+    // The server deletes the template's checks and alert rules for this server with it.
+    const ok = await confirmDialog($t('infra.monTab.unassignConfirm', { name }), {
+      confirmLabel: $t('monitoring.tplEdit.remove'),
+    });
+    if (!ok || assignBusy) return;
     assignBusy = true;
     try {
       await monitoringApi.unassignTemplate(s, templateId, server.id);
@@ -249,7 +261,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function maintSummary(w: MaintenanceWindow): string {
     if (w.kind === 'once') {
       const fmt = (iso: string | null | undefined) =>
-        iso ? new Date(iso.endsWith('Z') ? iso : `${iso}Z`).toLocaleString() : '?';
+        iso ? parseServerTime(iso).toLocaleString() : '?';
       return `${fmt(w.startsAt)} – ${fmt(w.endsAt)}`;
     }
     const days = (w.weekdays ?? []).map((d) => $t(`monitoring.maint.day.${d}`)).join(', ');
@@ -319,7 +331,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
                 title={$t('monitoring.tplEdit.remove')}
                 aria-label={`${$t('monitoring.tplEdit.remove')} ${a.templateName ?? a.templateId}`}
                 disabled={assignBusy}
-                onclick={() => onUnassignTemplate(a.templateId)}>×</button
+                onclick={() => onUnassignTemplate(a.templateId, a.templateName ?? a.templateId)}
+                >×</button
               >
             {/if}
           </span>
@@ -399,6 +412,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <Panel title={$t('infra.monTab.checks')} action={checkAction} pad={6}>
     {#if loading}
       <p class="muted">{$t('loading.generic')}</p>
+    {:else if loadError !== null}
+      <TabLoadError message={loadError} onRetry={() => void load()} />
     {:else if items.length === 0}
       <p class="muted">{$t('monitoring.checkEdit.empty')}</p>
     {:else}
@@ -415,7 +430,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               variant="secondary"
               iconLeft={Play}
               onclick={() => onRun(c)}
-              disabled={running === c.id || !canRunManually(c)}
+              disabled={running.has(c.id) || !canRunManually(c)}
               title={isPushOnlyCheck(c.checkType)
                 ? $t('monitoring.check.runPushOnly')
                 : !c.enabled
@@ -512,8 +527,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border: none;
     color: var(--text-muted);
     cursor: pointer;
-    padding: 0;
-    font-size: 13px;
+    padding: 2px 6px;
+    font-size: 15px;
     line-height: 1;
   }
   .tpl-remove:hover:not(:disabled) {

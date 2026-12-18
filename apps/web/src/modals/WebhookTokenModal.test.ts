@@ -5,11 +5,16 @@
 // The trigger example points at the gateway's enrollment plane, which takes webhook triggers
 // without a client certificate (R-1687): the page's host with the port the server names.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, cleanup } from '@testing-library/svelte';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, cleanup, fireEvent } from '@testing-library/svelte';
+import { tick } from 'svelte';
+
+// The guard's question is the shared ConfirmDialog; here only whether it is asked and with what.
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: vi.fn() }));
 
 import WebhookTokenModal from './WebhookTokenModal.svelte';
 import { language } from '$lib/i18n';
+import { confirmDialog } from '$lib/components/ui/ConfirmDialog.svelte';
 
 beforeEach(() => language.set('de'));
 afterEach(() => cleanup());
@@ -49,5 +54,23 @@ describe('WebhookTokenModal', () => {
       );
       cleanup();
     }
+  });
+
+  it('asks before Escape drops the shown token, and closes once confirmed (R-2090)', async () => {
+    vi.mocked(confirmDialog).mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const onClose = vi.fn();
+    render(WebhookTokenModal, { props: { open: true, token: 'tok-placeholder', onClose } });
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await tick();
+    expect(confirmDialog).toHaveBeenCalledWith(
+      'Dialog schließen? Der Schlüssel wird danach nicht mehr angezeigt.',
+      expect.anything(),
+    );
+    expect(onClose).not.toHaveBeenCalled();
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await tick();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

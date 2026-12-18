@@ -86,7 +86,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       if (editing) {
         const ownPassword = endsOwnSession(form, editing, $currentUser?.id);
-        const updated = await users.update(editing.id, userUpdatePayload(form));
+        const updated = await users.update(editing.id, userUpdatePayload(form, editing));
         if (ownPassword) {
           // A new password ends every session of the account on the server (tokens_valid_after);
           // logging out now says so, instead of a "Session expired" at the next click.

@@ -104,7 +104,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     color: var(--text-strong);
   }
   .quick-name {
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-weight: 600;
     white-space: nowrap;
     overflow: hidden;
@@ -113,7 +113,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .quick-target,
   .quick-state {
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     white-space: nowrap;
     overflow: hidden;

@@ -21,6 +21,7 @@ from app.modules.notifications.models import Notification
 from app.modules.users import router as users_router
 from app.modules.users.models import User
 from tests.test_users_promotion_event import _headers
+from tests.waiting import WAIT
 
 EVENT = "test.after-commit"
 
@@ -155,7 +156,7 @@ def test_the_burst_is_summed_up_after_the_window(stalled, no_drop_notice, monkey
             events.fire_event(EVENT, None)
         timer = events._drop_timer
         assert timer is not None
-        timer.join(timeout=30)
+        timer.join(timeout=WAIT)
 
     assert not timer.is_alive()
     assert no_drop_notice == [(2, f"{EVENT} x2")]
@@ -243,7 +244,7 @@ def test_shutdown_logs_an_open_burst_without_the_bell(stalled, no_drop_notice, c
     caplog.clear()
 
     with caplog.at_level(logging.WARNING, logger=events.__name__):
-        events.shutdown_events(timeout=1)
+        events.shutdown_events(timeout=WAIT)
 
     assert [r.getMessage() for r in caplog.records] == [
         f"Event queue full: 1 event(s) dropped ({EVENT} x1)"
@@ -259,7 +260,7 @@ def test_shutdown_waits_for_a_running_event(stalled, caplog):
 
     # The generous timeout is only a ceiling: shutdown_events returns once the event is done.
     with caplog.at_level(logging.WARNING, logger=events.__name__):
-        events.shutdown_events(timeout=30)
+        events.shutdown_events(timeout=WAIT)
 
     assert finishing.result() is None
     assert caplog.records == []
@@ -288,7 +289,7 @@ def test_shutdown_with_nothing_pending_returns_at_once(executor, caplog):
     events.fire_event(EVENT, None)
 
     with caplog.at_level(logging.WARNING, logger=events.__name__):
-        events.shutdown_events(timeout=30)
+        events.shutdown_events(timeout=WAIT)
 
     assert caplog.records == []
 

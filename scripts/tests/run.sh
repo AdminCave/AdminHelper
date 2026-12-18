@@ -223,7 +223,10 @@ FAILED_STEPS=()
 STRICT_FAILED=()
 STEP_RESULTS=()   # "name|result|seconds" per step, for the run artifact
 TEST_SKIPS=()     # tests pytest itself skipped (-rs), invisible in the summary before
-RERUNS=0          # always 0 in stage 1; the field exists so stage 3 can fill it
+# RERUNS stays 0 and is true at 0: run.sh repeats no step, and the one runner
+# with retries, Playwright, retries only under CI, where failOnFlakyTests turns a
+# test that passed on a retry red. A green run thus had no rerun to count.
+RERUNS=0
 SKIP_VERDICT=""   # set by _skip: "skip" or "strict-failed"
 STEP_NAMES=()
 STEP_IDS=" "   # every step id the dry pass met, for --exclude
@@ -442,6 +445,11 @@ run_py_step() { local id="$1" name="$2"; shift 2; [ "$1" = "--" ] && shift
 #     zone the naive UTC columns depend on unchecked. Two tests carry the name:
 #     monitoring's skips without a Postgres DATABASE_URL, the server's only without
 #     any.
+#   test_bell_catch_up, test_service_tables, test_module_tables  monitoring's row
+#     lock and migration tests; each gates on DATABASE_URL.startswith("postgres").
+#   test_findings_api, test_check_rules_api  skip when db_engine is no Postgres; that
+#     fixture follows _postgres_url of the monitoring conftest (DATABASE_URL, else
+#     AH_TEST_DB), so they mirror test_db_token_store below.
 # The URL rules read the URL the pytest step gives its suite, not run.sh's own: a
 # skip line does not say which suite it came from, so run_py_step hands its id on.
 # The server step falls back to AH_TEST_DB (the dev box and the builder profile
@@ -454,7 +462,8 @@ run_py_step() { local id="$1" name="$2"; shift 2; [ "$1" = "--" ] && shift
 # (a SQLite URL makes FOR UPDATE a no-op), so a run with such a URL skips honestly
 # — and calling that strict-failed would be a red with nothing behind it. A
 # postgres elsewhere in the URL (sqlite:///…/postgres/x.db) is no Postgres.
-# test_db_token_store mirrors _postgres_url of the ca-issuer conftest: the first of
+# test_db_token_store mirrors _postgres_url of the ca-issuer conftest (test_findings_api
+# and test_check_rules_api that of the monitoring conftest): the first of
 # DATABASE_URL and AH_TEST_DB that starts with postgres; the step passes both on.
 # The host and port test_stream_redis.py's REDIS_URL connects to, taken the way
 # redis.from_url takes them: any scheme, credentials dropped, 6379 without a port.
@@ -479,6 +488,12 @@ test_skip_is_required() {  # test_skip_is_required <step id> <skip line> -> 0 if
     *test_check_engine_concurrency*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_alembic_builtin*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_db_session_utc*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
+    # Monitoring's other Postgres-only groups (row locks, pg_stat_activity, migrations).
+    *test_bell_catch_up*|*test_service_tables*|*test_module_tables*)
+                                 case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
+    *test_findings_api*|*test_check_rules_api*)
+                                 case "${DATABASE_URL:-}" in postgres*) return 0 ;; esac
+                                 case "${AH_TEST_DB:-}" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *) return 1 ;;
   esac
 }
@@ -755,7 +770,7 @@ restore_guard_test gateway_mtls_test agent_install_test agent_install_bsd_test a
 session_status_test run_flags_test verify_test log_digest_test harness_consistency_test iter_flags_test guard_test ledger_test review_scripts_test review_snap_test overlap_test queue_wait_test merge_watch_test start_session_test task_close_test gitignore_test
 desktop_e2e_skip_test check_versions_test image_pins_test toolchain_lockstep_test heavy_test box_scripts_guard_test pipe_guard_test
 openapi_breaking_test doc_smoke_test sync_check_test lib_vm_test lib_e2e_stack_test stack_pytest_test vm_wrappers_test
-multibox_test worktree_setup_test pg_url_test schemathesis_determinism_test nightly_test
+multibox_test worktree_setup_test pg_url_test schemathesis_determinism_test nightly_test dev_vm_helpers_test
 build_pkg_tool_test .github/scripts/retry_test .github/scripts/apt_archives_verify_test .github/scripts/tauri_cli_pins_test
 .github/scripts/cache_settings_test"
 AH_SCRIPT_TESTS="${AH_SCRIPT_TESTS-$AH_SCRIPT_TESTS_DEFAULT}"

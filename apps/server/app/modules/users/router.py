@@ -179,6 +179,18 @@ def delete_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benutzer nicht gefunden")
+    if user.is_admin:
+        # Lock the admin rows as a demotion does (4.142): A deleting B while B demotes or
+        # deletes A would otherwise both pass on their snapshot and leave zero admins. After
+        # the lock the caller must still be an admin; the target is someone else (above).
+        admin_ids = {
+            a.id for a in db.query(User).filter(User.is_admin.is_(True)).with_for_update().all()
+        }
+        if admin.id not in admin_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Der letzte Admin kann nicht geloescht werden",
+            )
     queue_event(db, "user.deleted", {"id": user.id, "username": user.username})
     username = user.username
     # Deprovision the mTLS identity: the ca-issuer stops renewing this user's cert

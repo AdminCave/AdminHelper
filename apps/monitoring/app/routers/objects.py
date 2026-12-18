@@ -180,7 +180,6 @@ def list_objects(
             MonitorCheck.server_id,
             MonitorCheck.check_type,
             MonitorState.last_check,
-            MonitorState.object_values,
         )
         .join(MonitorCheck, MonitorCheck.id == MonitorObjectState.check_id)
         .outerjoin(MonitorState, MonitorState.check_id == MonitorObjectState.check_id)
@@ -208,12 +207,20 @@ def list_objects(
     marked = {}
     if ids:
         marked = {e.id: e for e in db.query(MonitorException).filter(MonitorException.id.in_(ids))}
-    stored: dict[str, dict] = {}
+    # object_values holds every object of its check: read once per check of the page, not
+    # with each object row (R-1956).
+    page_checks = {obj.check_id for obj, *_ in rows}
+    texts = dict(
+        db.query(MonitorState.check_id, MonitorState.object_values).filter(
+            MonitorState.check_id.in_(page_checks)
+        )
+        if page_checks
+        else []
+    )
+    stored = {check_id: _stored_values(texts.get(check_id)) for check_id in page_checks}
     entries = []
-    for obj, check_name, check_server, check_type, last_check, object_values in rows:
+    for obj, check_name, check_server, check_type, last_check in rows:
         skip = skips.get(obj.check_id)
-        if obj.check_id not in stored:
-            stored[obj.check_id] = _stored_values(object_values)
         metrics, attributes = _object_values(stored[obj.check_id], obj.object_key)
         entry = {
             "checkId": obj.check_id,

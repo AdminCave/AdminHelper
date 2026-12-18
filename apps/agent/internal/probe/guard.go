@@ -482,6 +482,54 @@ func rememberRedirect(server netip.AddrPort) {
 	redirected.at[server] = now
 }
 
+// LoadRedirects adds the redirects of a saved report state (KeptRedirects) to the process's: by
+// address:port, the unix time it was told. The list lives in the process, and the oneshot starts a new
+// one every run, which would connect to a redirected port again each time (R-2037). An entry past
+// redirectTTL or not an address:port is dropped; one from the future (the clock went back) counts from
+// now, so the port stays refused.
+func LoadRedirects(saved map[string]int64) {
+	redirected.Lock()
+	defer redirected.Unlock()
+	now := time.Now()
+	for k, unix := range saved {
+		ap, err := netip.ParseAddrPort(k)
+		if err != nil {
+			continue
+		}
+		at := time.Unix(unix, 0)
+		if at.After(now) {
+			at = now
+		}
+		if now.Sub(at) >= redirectTTL {
+			continue
+		}
+		if redirected.at == nil {
+			redirected.at = map[netip.AddrPort]time.Time{}
+		}
+		if cur, ok := redirected.at[ap]; !ok || at.After(cur) {
+			redirected.at[ap] = at
+		}
+	}
+}
+
+// KeptRedirects returns the redirects still within redirectTTL, by address:port with the unix time
+// it was told, for the report state; nil for none.
+func KeptRedirects() map[string]int64 {
+	redirected.Lock()
+	defer redirected.Unlock()
+	var kept map[string]int64
+	for ap, at := range redirected.at {
+		if time.Since(at) >= redirectTTL {
+			continue
+		}
+		if kept == nil {
+			kept = map[string]int64{}
+		}
+		kept[ap.String()] = at.Unix()
+	}
+	return kept
+}
+
 // checkRedirected returns an error if a redirect took a connection to ip:port within redirectTTL.
 func checkRedirected(ip netip.Addr, port uint16) error {
 	redirected.Lock()

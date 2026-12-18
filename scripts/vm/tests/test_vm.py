@@ -1631,9 +1631,17 @@ def test_the_exclude_list_never_hides_tracked_source():
             ["git", "-C", vm.ROOT, "ls-files"], capture_output=True, text=True, check=True
         )
     except (OSError, subprocess.CalledProcessError) as exc:
-        # A tarball checkout has no index to ask. Skipping says that; erroring
-        # would claim the property was violated.
-        pytest.skip("cannot read the index: %s" % exc)
+        # A tarball checkout, or a box synced from a worktree (only the .git
+        # pointer file arrives, its gitdir does not), has no index to ask:
+        # skipping says that. A repository git itself recognises, whose index
+        # still cannot be read, is a broken run, not a skip.
+        if isinstance(exc, subprocess.CalledProcessError):
+            repo = subprocess.run(
+                ["git", "-C", vm.ROOT, "rev-parse", "--git-dir"], capture_output=True
+            )
+            if repo.returncode == 0:
+                pytest.fail("cannot read the index of a git repository: %s" % exc)
+        pytest.skip("not a git repository, no index to read: %s" % exc)
     tracked = done.stdout.split()
     # The one documented exception: its only tracked entry is an empty .gitkeep,
     # and the directory itself is runtime data the box must not inherit.
@@ -1812,6 +1820,16 @@ def test_a_broken_connection_is_not_a_test_result(cfg, api, reachable, shell):
 def test_run_syncs_first_when_asked(cfg, api, reachable, shell):
     verb("run", cfg, api, "3000", "--sync", "--", "true")
     assert [r["argv"][0] for r in shell.runs] == ["rsync", "ssh"]
+
+
+def test_run_starts_nothing_after_a_failed_sync(cfg, api, reachable, shell):
+    # A suite on a half-synced checkout tests a tree nobody wrote; the run must
+    # stop at the sync, not go on to ssh.
+    shell.codes["rsync"] = 23
+    with pytest.raises(vm.Infra) as caught:
+        verb("run", cfg, api, "3000", "--sync", "--", "true")
+    assert "sync failed: rsync exited 23" in str(caught.value)
+    assert [r["argv"][0] for r in shell.runs] == ["rsync"]
 
 
 def test_run_pulls_the_output_directory(cfg, api, reachable, shell, tmp_path):

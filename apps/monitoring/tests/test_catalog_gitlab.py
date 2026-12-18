@@ -8,6 +8,7 @@ check and puma's readiness and liveness on 8080; a 404 of the monitoring allowli
 warning, a failing dependency critical."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,10 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["gitlab"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -23,19 +28,6 @@ T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "gitlab/gitlab-ee:18.5.1-ee.0"
 UNIT = "gitlab-runsvdir.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service=""):
@@ -53,10 +45,6 @@ def _container(name, image=IMAGE, project="", service=""):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 COMPOSE = [
     _container("git-gitlab-1", project="git", service="gitlab"),
     _container("git-runner-1", "gitlab/gitlab-runner:v18.5.0", "git", "runner"),
@@ -67,13 +55,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "gitlab"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _status(check_key, values):

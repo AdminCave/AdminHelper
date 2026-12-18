@@ -94,6 +94,7 @@ vi.mock('$lib/stores/session', async () => {
     session: derived(state, (s) => s.session),
     currentSession: () => read(state).session,
     refreshSettings: h.refreshSettings,
+    queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
     logout: h.logout,
   };
 });

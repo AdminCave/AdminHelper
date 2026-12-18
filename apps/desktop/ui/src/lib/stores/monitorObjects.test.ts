@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import type { MonitorCheck, MonitorObject } from '$lib/api/types';
+import { OBJECT_PAGE, OBJECT_PAGES_MAX } from '$lib/models/monitorObjects';
 import { errMsg } from '$lib/utils/errors';
 
 const h = vi.hoisted(() => ({
@@ -86,8 +87,24 @@ describe('monitor objects store', () => {
       objects: [obj('a')],
       loading: false,
       loaded: true,
+      truncated: false,
       error: null,
     });
+  });
+
+  it('flags a load that ran into the page cap, and keeps the flag over a failed reload', async () => {
+    const full = Array.from(
+      { length: OBJECT_PAGE * OBJECT_PAGES_MAX },
+      (_, i) => ({ checkId: 'c', key: `k${i}`, status: 'ok' }) as unknown as MonitorObject,
+    );
+    h.fetchObjects.mockResolvedValueOnce(full);
+    store.activateObjects();
+    await statusLoad();
+    expect(state().truncated).toBe(true);
+    h.fetchObjects.mockRejectedValueOnce(new Error('HTTP 502'));
+    await statusLoad();
+    expect(state().truncated).toBe(true);
+    expect(state().error).toBe('HTTP 502');
   });
 
   it('keeps a row once when the pages repeat it', async () => {
@@ -127,6 +144,7 @@ describe('monitor objects store', () => {
       objects: [],
       loading: true,
       loaded: false,
+      truncated: false,
       error: null,
     });
   });
@@ -162,6 +180,7 @@ describe('monitor objects store', () => {
       objects: [],
       loading: false,
       loaded: true,
+      truncated: false,
       error: errMsg(new Error('HTTP 502')),
     });
     const next = deferred<MonitorObject[]>();
@@ -184,6 +203,7 @@ describe('monitor objects store', () => {
       objects: [obj('a')],
       loading: false,
       loaded: true,
+      truncated: false,
       error: errMsg(new Error('HTTP 502')),
     });
   });

@@ -19,6 +19,7 @@ use russh_sftp::protocol::{FileAttributes, OpenFlags};
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::process::{Child, ChildStderr, Command};
+use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
 use crate::error::AppError;
@@ -31,6 +32,9 @@ const STDERR_KEEP: usize = 4096;
 
 /// The longest error message taken from the child's stderr.
 const MESSAGE_MAX: usize = 512;
+
+/// The most entries a listing hands to the file panel; the rest are only counted.
+const MAX_LIST_ENTRIES: usize = 5000;
 
 /// How long the child may take to end once its stdin is closed.
 const EXIT_WAIT: Duration = Duration::from_secs(5);
@@ -87,11 +91,13 @@ pub struct SftpEntry {
     pub size: u64,
 }
 
-/// A directory: its resolved path and its entries, folders first, `..` on top below `/`.
+/// A directory: its resolved path and its entries, folders first, `..` on top below `/`; past
+/// [`MAX_LIST_ENTRIES`] only the first ones, and how many were left out.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SftpListing {
     pub path: String,
     pub entries: Vec<SftpEntry>,
+    pub truncated: u64,
 }
 
 /// Bytes done and bytes in all, reported in steps of [`STEP`] and once at the end.
@@ -99,7 +105,7 @@ pub type Progress<'a> = &'a mut (dyn FnMut(u64, u64) + Send);
 
 pub async fn list(program: &OsStr, args: &[String], path: &str) -> Result<SftpListing, AppError> {
     let channel = Channel::open(program, args).await?;
-    let result = channel.list(path).await;
+    let result = channel.list(path, MAX_LIST_ENTRIES).await;
     channel.finish(result).await
 }
 
@@ -122,25 +128,69 @@ pub async fn upload(
     local: &Path,
     remote_dir: &str,
     overwrite: bool,
+    cancel: &Cancel,
     progress: Progress<'_>,
 ) -> Result<(), AppError> {
     let channel = Channel::open(program, args).await?;
-    let result = channel.upload(local, remote_dir, overwrite, progress).await;
+    let result = channel
+        .upload(local, remote_dir, overwrite, cancel, progress)
+        .await;
     channel.finish(result).await
 }
 
 /// Downloads the file `remote` to `local`: written next to it first and renamed when complete,
-/// so a failed download leaves `local` as it was.
+/// so a failed or cancelled download leaves `local` as it was.
 pub async fn download(
     program: &OsStr,
     args: &[String],
     remote: &str,
     local: &Path,
+    cancel: &Cancel,
     progress: Progress<'_>,
 ) -> Result<(), AppError> {
     let channel = Channel::open(program, args).await?;
-    let result = channel.download(remote, local, progress).await;
+    let result = channel.download(remote, local, cancel, progress).await;
     channel.finish(result).await
+}
+
+/// The transfers running per session, for `sftp_cancel`: each one watches the flag of its
+/// session. A cancel raises the flag and takes it away, so a transfer begun later gets a new one.
+#[derive(Default)]
+pub struct Transfers {
+    by_session: Mutex<HashMap<u64, watch::Sender<bool>>>,
+}
+
+impl Transfers {
+    /// The cancel of a transfer that begins now in `session`.
+    pub fn begin(&self, session: u64) -> Cancel {
+        let mut by_session = lock(&self.by_session);
+        let flag = by_session
+            .entry(session)
+            .or_insert_with(|| watch::channel(false).0);
+        Cancel(flag.subscribe())
+    }
+
+    /// Stops the transfers of `session` running now.
+    pub fn cancel(&self, session: u64) {
+        if let Some(flag) = lock(&self.by_session).remove(&session) {
+            flag.send_replace(true);
+        }
+    }
+}
+
+/// Raised once its transfer is to stop ([`Transfers::cancel`]).
+pub struct Cancel(watch::Receiver<bool>);
+
+impl Cancel {
+    /// Ready once the transfer is to stop.
+    async fn cancelled(&self) {
+        let mut flag = self.0.clone();
+        // The value is looked at before the flag is found gone: a cancel that took it away
+        // still counts. A flag gone without one never happens, and stops nothing.
+        if flag.wait_for(|raised| *raised).await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    }
 }
 
 /// Files picked in the dialog or dropped on a window, for an upload.
@@ -352,7 +402,7 @@ impl Channel {
         })
     }
 
-    async fn list(&self, path: &str) -> Result<SftpListing, Failure> {
+    async fn list(&self, path: &str, max: usize) -> Result<SftpListing, Failure> {
         let resolved = self.session.canonicalize(path).await.map_err(remote)?;
         let mut entries: Vec<SftpEntry> = self
             .session
@@ -386,6 +436,8 @@ impl Channel {
                 .cmp(&(b.kind != SftpKind::Dir))
                 .then_with(|| a.name.cmp(&b.name))
         });
+        let truncated = entries.len().saturating_sub(max) as u64;
+        entries.truncate(max);
         if resolved != "/" {
             entries.insert(
                 0,
@@ -399,6 +451,7 @@ impl Channel {
         Ok(SftpListing {
             path: resolved,
             entries,
+            truncated,
         })
     }
 
@@ -407,6 +460,7 @@ impl Channel {
         local: &Path,
         remote_dir: &str,
         overwrite: bool,
+        cancel: &Cancel,
         progress: Progress<'_>,
     ) -> Result<(), Failure> {
         let name = local.file_name().and_then(OsStr::to_str).ok_or_else(|| {
@@ -440,7 +494,7 @@ impl Channel {
         // points to is the one replaced, and its mode stays (R-1708). Owner and group are taken
         // over where the server lets the uploader set them (root, or a group of their own);
         // otherwise they are the uploader's, as with any new file.
-        let (target_path, mode, owner) = if overwrite {
+        let (target_path, mode, owner, replaces) = if overwrite {
             let target_path = match self.session.symlink_metadata(target_path.as_str()).await {
                 Ok(meta) if meta.is_symlink() => self
                     .session
@@ -449,13 +503,17 @@ impl Channel {
                     .map_err(remote)?,
                 _ => target_path,
             };
-            let (mode, owner) = match self.session.metadata(target_path.as_str()).await {
-                Ok(meta) => (meta.permissions.map(|p| p & 0o7777), meta.uid.zip(meta.gid)),
-                Err(_) => (None, None),
+            let (mode, owner, replaces) = match self.session.metadata(target_path.as_str()).await {
+                Ok(meta) => (
+                    meta.permissions.map(|p| p & 0o7777),
+                    meta.uid.zip(meta.gid),
+                    meta.file_type().is_file(),
+                ),
+                Err(_) => (None, None, false),
             };
-            (target_path, mode, owner)
+            (target_path, mode, owner, replaces)
         } else {
-            (target_path, None, None)
+            (target_path, None, None, false)
         };
         // Written under a hidden name first: a broken upload leaves the file there as it was and
         // no partial file under its name (R-1708). Whatever an earlier one left under that name
@@ -468,6 +526,10 @@ impl Channel {
                 part_dir
             },
             &format!(".{part_name}.ah-part"),
+        );
+        let old_path = format!(
+            "{}.ah-old",
+            part_path.strip_suffix(".ah-part").unwrap_or(&part_path)
         );
         // The mode of the file it replaces before the first byte: the part file holds the new
         // content, and one left by a broken connection stays. Given at the open and set again on
@@ -515,6 +577,7 @@ impl Channel {
                 &mut source,
                 &mut target,
                 total,
+                cancel,
                 progress,
                 Failure::Local,
                 remote,
@@ -523,15 +586,35 @@ impl Channel {
             target.close().await.map_err(remote)?;
             // SFTP v3 rename does not replace a file on OpenSSH, so without `overwrite` a file
             // created meanwhile stays. russh-sftp 3.0.1 has no `posix-rename@openssh.com`: the
-            // old file goes just before the rename, after the upload is complete. A failed remove
-            // (no such file) is left to the rename to report.
-            if overwrite {
-                let _ = self.session.remove_file(target_path.as_str()).await;
+            // old file is moved aside just before the rename, after the upload is complete, and
+            // put back if the rename fails (R-2056). Anything else under the name (a folder) is
+            // left to the rename to report. An old backup goes only while the file it was taken
+            // from is still there: otherwise it may be the only copy.
+            if !replaces {
+                return self
+                    .session
+                    .rename(part_path.as_str(), target_path.as_str())
+                    .await
+                    .map_err(remote);
             }
+            let _ = self.session.remove_file(old_path.as_str()).await;
             self.session
+                .rename(target_path.as_str(), old_path.as_str())
+                .await
+                .map_err(remote)?;
+            if let Err(err) = self
+                .session
                 .rename(part_path.as_str(), target_path.as_str())
                 .await
-                .map_err(remote)
+            {
+                let _ = self
+                    .session
+                    .rename(old_path.as_str(), target_path.as_str())
+                    .await;
+                return Err(remote(err));
+            }
+            let _ = self.session.remove_file(old_path.as_str()).await;
+            Ok(())
         }
         .await;
         if result.is_err() {
@@ -544,6 +627,7 @@ impl Channel {
         &self,
         remote_path: &str,
         local: &Path,
+        cancel: &Cancel,
         progress: Progress<'_>,
     ) -> Result<(), Failure> {
         let meta = self.session.metadata(remote_path).await.map_err(remote)?;
@@ -560,6 +644,7 @@ impl Channel {
                 &mut source,
                 &mut target,
                 meta.len(),
+                cancel,
                 progress,
                 remote,
                 Failure::Local,
@@ -580,11 +665,13 @@ impl Channel {
     }
 }
 
-/// Copies `from` to `to` and reports the progress in steps.
+/// Copies `from` to `to` and reports the progress in steps; stops with an error once `cancel` is
+/// raised, also in the middle of a read or a write.
 async fn pump<R, W>(
     from: &mut R,
     to: &mut W,
     total: u64,
+    cancel: &Cancel,
     progress: Progress<'_>,
     read_failed: fn(std::io::Error) -> Failure,
     write_failed: fn(std::io::Error) -> Failure,
@@ -598,11 +685,23 @@ where
     let mut reported = 0u64;
     progress(0, total);
     loop {
-        let n = from.read(&mut buf).await.map_err(read_failed)?;
+        let step = async {
+            let n = from.read(&mut buf).await.map_err(read_failed)?;
+            to.write_all(&buf[..n]).await.map_err(write_failed)?;
+            Ok::<_, Failure>(n)
+        };
+        let n = tokio::select! {
+            biased;
+            () = cancel.cancelled() => {
+                return Err(Failure::App(AppError::Validation(
+                    "the transfer was cancelled".into(),
+                )));
+            }
+            n = step => n?,
+        };
         if n == 0 {
             break;
         }
-        to.write_all(&buf[..n]).await.map_err(write_failed)?;
         done += n as u64;
         if done - reported >= STEP {
             reported = done;
@@ -695,6 +794,35 @@ async fn end(child: &mut Child, stderr: JoinHandle<Vec<u8>>, kill: bool) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The cancel of a transfer nobody stops.
+    #[cfg(target_os = "linux")]
+    fn never() -> Cancel {
+        Transfers::default().begin(0)
+    }
+
+    /// Whether `cancel` is raised within a moment.
+    async fn raised(cancel: &Cancel) -> bool {
+        tokio::time::timeout(Duration::from_millis(50), cancel.cancelled())
+            .await
+            .is_ok()
+    }
+
+    #[tokio::test]
+    async fn a_cancel_stops_the_transfers_of_its_session_running_now() {
+        let transfers = Transfers::default();
+        let running = transfers.begin(1);
+        let also_running = transfers.begin(1);
+        let other = transfers.begin(2);
+        transfers.cancel(1);
+        assert!(raised(&running).await);
+        assert!(raised(&also_running).await);
+        assert!(!raised(&other).await);
+        // A transfer begun after the cancel goes on.
+        assert!(!raised(&transfers.begin(1)).await);
+        // A session without a transfer has nothing to stop.
+        transfers.cancel(3);
+    }
 
     /// The tests against OpenSSH's sftp-server: the task asks them on Linux only, and the Windows
     /// runner has no such server.
@@ -792,9 +920,96 @@ mod tests {
                 ]
             );
 
+            assert_eq!(listing.truncated, 0);
+
             let top = list(program, &args, "/").await.unwrap();
             assert_eq!(top.path, "/");
             assert!(top.entries.iter().all(|e| e.name != ".."));
+        }
+
+        #[tokio::test]
+        async fn a_listing_over_the_bound_keeps_the_first_and_counts_the_rest() {
+            let scratch = Scratch::new();
+            let root = scratch.0.canonicalize().unwrap();
+            std::fs::create_dir(root.join("zeta")).unwrap();
+            for name in ["a.txt", "b.txt", "c.txt"] {
+                std::fs::write(root.join(name), b"").unwrap();
+            }
+            let (program, args) = server(&root);
+
+            let channel = Channel::open(program, &args).await.unwrap();
+            let result = channel.list(".", 2).await;
+            let listing = channel.finish(result).await.unwrap();
+            let names: Vec<_> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+            assert_eq!(names, ["..", "zeta", "a.txt"]);
+            assert_eq!(listing.truncated, 2);
+        }
+
+        #[tokio::test]
+        async fn a_cancelled_download_takes_its_part_file_away_and_leaves_the_file() {
+            let scratch = Scratch::new();
+            std::fs::write(scratch.0.join("data.bin"), content()).unwrap();
+            let back = scratch.0.join("back.bin");
+            std::fs::write(&back, b"old").unwrap();
+            let (program, args) = server(&scratch.0);
+            let transfers = Transfers::default();
+            let cancel = transfers.begin(7);
+
+            let mut began = false;
+            let err = download(
+                program,
+                &args,
+                "data.bin",
+                &back,
+                &cancel,
+                &mut |done, _| {
+                    if done > 0 {
+                        began = true;
+                        transfers.cancel(7);
+                    }
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(began, "the download had begun");
+            assert_eq!(err.to_string(), "the transfer was cancelled");
+            assert_eq!(std::fs::read(&back).unwrap(), b"old");
+            assert!(!part_path(&back).unwrap().exists());
+        }
+
+        #[tokio::test]
+        async fn a_cancelled_upload_leaves_the_file_there_and_takes_its_part_file_away() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("data.bin");
+            std::fs::write(&local, content()).unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            std::fs::write(remote_dir.join("data.bin"), b"old").unwrap();
+            let (program, args) = server(&scratch.0);
+            let transfers = Transfers::default();
+            let cancel = transfers.begin(7);
+
+            let mut began = false;
+            let err = upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &cancel,
+                &mut |done, _| {
+                    if done > 0 {
+                        began = true;
+                        transfers.cancel(7);
+                    }
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(began, "the upload had begun");
+            assert_eq!(err.to_string(), "the transfer was cancelled");
+            assert_eq!(std::fs::read(remote_dir.join("data.bin")).unwrap(), b"old");
+            assert!(!remote_part(&remote_dir, "data.bin").exists());
         }
 
         #[tokio::test]
@@ -819,9 +1034,15 @@ mod tests {
             let total = bytes.len() as u64;
 
             let mut steps = Vec::new();
-            upload(program, &args, &local, "remote", false, &mut |done, all| {
-                steps.push((done, all))
-            })
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                false,
+                &never(),
+                &mut |done, all| steps.push((done, all)),
+            )
             .await
             .unwrap();
             assert_eq!(
@@ -837,6 +1058,7 @@ mod tests {
                 &args,
                 "remote/data.bin",
                 &back,
+                &never(),
                 &mut |done, all| steps.push((done, all)),
             )
             .await
@@ -856,16 +1078,32 @@ mod tests {
             std::fs::write(remote_dir.join("note.txt"), b"old").unwrap();
             let (program, args) = server(&scratch.0);
 
-            let err = upload(program, &args, &local, "remote/", false, &mut |_, _| {})
-                .await
-                .unwrap_err();
+            let err = upload(
+                program,
+                &args,
+                &local,
+                "remote/",
+                false,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap_err();
             assert_eq!(err.code(), "ERR_SFTP_EXISTS");
             assert!(err.to_string().contains("note.txt"), "{err}");
             assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"old");
 
-            upload(program, &args, &local, "remote/", true, &mut |_, _| {})
-                .await
-                .unwrap();
+            upload(
+                program,
+                &args,
+                &local,
+                "remote/",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
             assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
             assert!(!remote_part(&remote_dir, "note.txt").exists());
         }
@@ -890,11 +1128,19 @@ mod tests {
 
             // The part file holds the new content, so it has the mode of the file from the start.
             let mut part_modes = Vec::new();
-            upload(program, &args, &local, "remote/", true, &mut |_, _| {
-                if let Ok(meta) = std::fs::metadata(&part) {
-                    part_modes.push(meta.permissions().mode() & 0o7777);
-                }
-            })
+            upload(
+                program,
+                &args,
+                &local,
+                "remote/",
+                true,
+                &never(),
+                &mut |_, _| {
+                    if let Ok(meta) = std::fs::metadata(&part) {
+                        part_modes.push(meta.permissions().mode() & 0o7777);
+                    }
+                },
+            )
             .await
             .unwrap();
             assert!(!part_modes.is_empty());
@@ -930,9 +1176,17 @@ mod tests {
             std::os::unix::fs::chown(&target, None, Some(other)).unwrap();
             let (program, args) = server(&scratch.0);
 
-            upload(program, &args, &local, "remote", true, &mut |_, _| {})
-                .await
-                .unwrap();
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
             assert_eq!(std::fs::read(&target).unwrap(), b"new");
             assert_eq!(std::fs::metadata(&target).unwrap().gid(), other);
         }
@@ -946,9 +1200,16 @@ mod tests {
             let (program, args) = server(&scratch.0);
 
             for remote_path in ["missing.txt", "folder"] {
-                let err = download(program, &args, remote_path, &local, &mut |_, _| {})
-                    .await
-                    .unwrap_err();
+                let err = download(
+                    program,
+                    &args,
+                    remote_path,
+                    &local,
+                    &never(),
+                    &mut |_, _| {},
+                )
+                .await
+                .unwrap_err();
                 assert!(!err.to_string().is_empty());
                 assert_eq!(std::fs::read(&local).unwrap(), b"mine");
                 assert!(!part_path(&local).unwrap().exists());
@@ -959,7 +1220,7 @@ mod tests {
             let taken = scratch.0.join("taken");
             std::fs::create_dir(&taken).unwrap();
             std::fs::write(taken.join("inside"), b"mine").unwrap();
-            download(program, &args, "file.txt", &taken, &mut |_, _| {})
+            download(program, &args, "file.txt", &taken, &never(), &mut |_, _| {})
                 .await
                 .unwrap_err();
             assert_eq!(std::fs::read(taken.join("inside")).unwrap(), b"mine");
@@ -1000,6 +1261,7 @@ mod tests {
                 &local,
                 "remote",
                 true,
+                &never(),
                 &mut |done, _| {
                     if done > 0 && !killed {
                         killed = true;
@@ -1031,14 +1293,114 @@ mod tests {
             std::fs::write(remote_dir.join("note.txt").join("inside"), b"old").unwrap();
             let (program, args) = server(&scratch.0);
 
-            upload(program, &args, &local, "remote", true, &mut |_, _| {})
-                .await
-                .unwrap_err();
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap_err();
             assert_eq!(
                 std::fs::read(remote_dir.join("note.txt").join("inside")).unwrap(),
                 b"old"
             );
             assert!(!remote_part(&remote_dir, "note.txt").exists());
+        }
+
+        // R-2056: the target went before the rename, a failed rename lost both files.
+        #[tokio::test]
+        async fn a_failed_rename_when_replacing_leaves_the_old_file_in_place() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("data.bin");
+            std::fs::write(&local, content()).unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            std::fs::write(remote_dir.join("data.bin"), b"old").unwrap();
+            let part = remote_part(&remote_dir, "data.bin");
+            let (program, args) = server(&scratch.0);
+
+            // The part file goes while it is written: the upload completes, the rename fails.
+            let mut taken = false;
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |done, _| {
+                    if done > 0 && !taken {
+                        taken = true;
+                        std::fs::remove_file(&part).unwrap();
+                    }
+                },
+            )
+            .await
+            .unwrap_err();
+            assert!(taken, "the upload had begun");
+            assert_eq!(std::fs::read(remote_dir.join("data.bin")).unwrap(), b"old");
+            assert!(!part.exists());
+            assert!(!remote_dir.join(".data.bin.ah-old").exists());
+        }
+
+        #[tokio::test]
+        async fn replacing_a_file_leaves_no_backup_behind() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("note.txt");
+            std::fs::write(&local, b"new").unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            std::fs::write(remote_dir.join("note.txt"), b"old").unwrap();
+            // Left by an earlier upload broken between the two renames.
+            std::fs::write(remote_dir.join(".note.txt.ah-old"), b"older").unwrap();
+            let (program, args) = server(&scratch.0);
+
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
+            assert!(!remote_dir.join(".note.txt.ah-old").exists());
+        }
+
+        #[tokio::test]
+        async fn a_backup_without_its_file_is_kept() {
+            let scratch = Scratch::new();
+            let local = scratch.0.join("note.txt");
+            std::fs::write(&local, b"new").unwrap();
+            let remote_dir = scratch.0.join("remote");
+            std::fs::create_dir(&remote_dir).unwrap();
+            // A break between the two renames left the old file only here.
+            std::fs::write(remote_dir.join(".note.txt.ah-old"), b"old").unwrap();
+            let (program, args) = server(&scratch.0);
+
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
+            assert_eq!(
+                std::fs::read(remote_dir.join(".note.txt.ah-old")).unwrap(),
+                b"old"
+            );
         }
 
         #[tokio::test]
@@ -1051,9 +1413,17 @@ mod tests {
             std::fs::write(remote_part(&remote_dir, "note.txt"), b"left over, longer").unwrap();
             let (program, args) = server(&scratch.0);
 
-            upload(program, &args, &local, "remote", false, &mut |_, _| {})
-                .await
-                .unwrap();
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                false,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
             assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
             assert!(!remote_part(&remote_dir, "note.txt").exists());
         }
@@ -1070,9 +1440,17 @@ mod tests {
             std::os::unix::fs::symlink(&elsewhere, remote_part(&remote_dir, "note.txt")).unwrap();
             let (program, args) = server(&scratch.0);
 
-            upload(program, &args, &local, "remote", false, &mut |_, _| {})
-                .await
-                .unwrap();
+            upload(
+                program,
+                &args,
+                &local,
+                "remote",
+                false,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap();
             assert_eq!(std::fs::read(&elsewhere).unwrap(), b"untouched");
             assert_eq!(std::fs::read(remote_dir.join("note.txt")).unwrap(), b"new");
             assert!(std::fs::symlink_metadata(remote_part(&remote_dir, "note.txt")).is_err());
@@ -1088,9 +1466,17 @@ mod tests {
             std::fs::write(remote_dir.join("folder"), b"old").unwrap();
             let (program, args) = server(&scratch.0);
 
-            let err = upload(program, &args, &folder, "remote/", true, &mut |_, _| {})
-                .await
-                .unwrap_err();
+            let err = upload(
+                program,
+                &args,
+                &folder,
+                "remote/",
+                true,
+                &never(),
+                &mut |_, _| {},
+            )
+            .await
+            .unwrap_err();
             assert_eq!(err.code(), "ERR_VALIDATION");
             assert_eq!(std::fs::read(remote_dir.join("folder")).unwrap(), b"old");
         }
