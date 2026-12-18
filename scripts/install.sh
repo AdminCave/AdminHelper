@@ -38,8 +38,12 @@
 #   --reset      (docker compose down -v first — wipe the containers and volumes of
 #                an aborted try; asks for the project name on a terminal, even
 #                with --yes)
-#   --yes
+#   --yes        (no questions where a default exists: without --domain the DOMAIN of
+#                .env stays, else localhost)
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -euo pipefail
 
 # Single temp root so an abort (signal, set -e) can't leak the per-fetch mktemp
@@ -201,6 +205,9 @@ fetch_bundle_into() {
     # VERSION and IMAGES stay until the install has succeeded (removed at its end): a
     # restart after an aborted attempt runs from the directory without --ref and takes
     # its version and pins from them (R-1712).
+    # The paths the release shipped: update.sh removes only those of them the next
+    # release drops, a script of the admin's own under scripts/ stays (R-2224).
+    awk '{sub(/^\.\//, "", $2); print $2}' "$TARGET_DIR/MANIFEST.sha256" > "$TARGET_DIR/.shipped-paths"
     rm -f "$TARGET_DIR/MANIFEST.sha256"
     rm -rf "$tmp"
 }
@@ -264,6 +271,13 @@ if [ ! -f docker-compose.yml ]; then
     esac
     chmod +x "$TARGET_DIR"/scripts/*.sh
     cd "$TARGET_DIR"
+fi
+# A docker-compose.yml alone is no AdminHelper checkout (R-2221): another project's
+# directory would get its mode closed, a .env and a compose run. Stop before any of that.
+if [ ! -f scripts/init-secrets.sh ] || [ ! -f .env.example ]; then
+    echo "ERROR: $(pwd) holds a docker-compose.yml but no scripts/init-secrets.sh or .env.example, so it is no AdminHelper checkout; nothing was changed." >&2
+    echo "       Start install.sh from a directory without a docker-compose.yml: it installs into ./adminhelper, or into --dir <directory>." >&2
+    exit 1
 fi
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
@@ -722,7 +736,8 @@ DOMAIN_DEFAULT=$( { LC_ALL=C grep -a -E "^[[:space:]]*DOMAIN=" .env || [ $? -eq 
     || { echo "ERROR: cannot read DOMAIN from .env." >&2; exit 1; }
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT#*DOMAIN=}"
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT:-localhost}"
-if [ -z "$DOMAIN" ] && [ -n "$TTY" ]; then
+# --yes asks nothing it has a default for, also on a terminal (R-2433).
+if [ -z "$DOMAIN" ] && [ -n "$TTY" ] && [ "$ASSUME_YES" != 1 ]; then
     read -rp "Domain (z.B. srm.example.com) [${DOMAIN_DEFAULT}]: " DOMAIN <"$TTY"
 fi
 DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
@@ -861,3 +876,5 @@ cat <<EOF
   Updates:        ./scripts/update.sh        (auf das neueste Release; gezielt: --ref vX.Y.Z)
 ${CA_NOTE}============================================================================
 EOF
+}
+main "$@"

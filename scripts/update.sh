@@ -480,6 +480,25 @@ installed_label() {
     printf '%s' "${tag:-:latest}"
 }
 
+# Valid-Until of the installed agent repo: apt refuses it after that date on every
+# agent host, and only the repo of a newer release moves the date (R-1982). Named on
+# every run that installs no release, with a warning from 30 days before it on.
+agent_repo_note() {
+    local rel=repo/apt/dists/stable/Release until epoch now days
+    [ -f "$rel" ] || return 0
+    until=$(LC_ALL=C sed -n 's/^Valid-Until: *//p' "$rel" | head -1) || until=""
+    [ -n "$until" ] || return 0
+    epoch=$(LC_ALL=C date -u -d "$until" +%s 2>/dev/null) || { log "Agent repo valid until: ${until}"; return 0; }
+    now=$(date -u +%s); days=$(( (epoch - now) / 86400 ))
+    if [ "$epoch" -le "$now" ]; then
+        log "WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Install a newer release (./scripts/update.sh); its repo is valid for another 180 days."
+    elif [ "$days" -lt 30 ]; then
+        log "WARNING: the agent repo expires in ${days} days (${until}): after that apt update fails on every agent host. Install a newer release before then (./scripts/update.sh); its repo is valid for another 180 days."
+    else
+        log "Agent repo valid until: ${until} (${days} days left)"
+    fi
+}
+
 # Resolve the latest published, non-prerelease, non-draft release tag via the API.
 # (releases/latest excludes prereleases and drafts by definition.) No jq on hosts.
 gh_curl() {
@@ -783,13 +802,14 @@ if [ "$REDEPLOY" = 1 ]; then
             die "the data are still in ${PG_OLD_VOL} (PostgreSQL 17), --redeploy would start an empty PostgreSQL 18. Re-Deploy abgebrochen, nichts geaendert. Move them with: ./scripts/update.sh --ref $(v=$(installed_version); [ "$v" = unknown ] && echo "<release>" || echo "v$v")"
         fi
     fi
-    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh "${BACKUP_ARGS[@]}"; fi
+    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; fi
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
     pg_dump_dir move \
         || log "WARNING: could not prepare backups/pg/ for pg-backup or move older dumps there; check them (sudo ls -la backups/ backups/pg/)"
     stack_up || die "stack start or health check failed (docker compose up --wait). Restore: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"
     log "Re-Deploy fertig (Version unveraendert: $(installed_label))."
+    agent_repo_note
     exit 0
 fi
 
@@ -807,6 +827,7 @@ TARGET_VER="${TARGET#v}"
 if [ -z "$REF" ]; then
     if [ "$INSTALLED" != "unknown" ] && [ "$TARGET_VER" = "$INSTALLED" ]; then
         log "Bereits auf der neuesten Version ${INSTALLED}. (--redeploy zum Neuziehen, --ref ${TARGET} zum erneuten Anwenden.)"
+        agent_repo_note
         exit 0
     fi
     if [ "$INSTALLED" != "unknown" ] && semver_gt "$INSTALLED" "$TARGET_VER"; then
@@ -817,6 +838,7 @@ fi
 if [ "$CHECK" = 1 ]; then
     log "Installiert: ${INSTALLED_LABEL}   Ziel: ${TARGET_VER} (${TARGET})"
     if [ "$INSTALLED" = "$TARGET_VER" ]; then log "Aktuell — kein Update noetig."; else log "Update verfuegbar."; fi
+    agent_repo_note
     exit 0
 fi
 
@@ -841,6 +863,25 @@ ENV_TMPS=()
 # ${a[@]+…}: bash before 4.4 calls an empty array unbound under set -u.
 trap 'rm -rf -- "$TMP" ${PARENT_TMP:+"$PARENT_TMP"}; rm -f -- ${ENV_TMPS[@]+"${ENV_TMPS[@]}"}' EXIT
 EXTRACT=$(fetch_bundle "$TARGET" "$TMP")
+
+# --- Back over the PostgreSQL 17/18 line (R-2099) --------------------------
+# A target on 17 mounts postgres-data, which holds the data of before the move or
+# none, and 17 does not read the data of 18. Checked before the hand-off: a release
+# on 17 brings an update.sh that knows nothing of this. Only when the data live on
+# 18; after an update that stopped half way 17 still runs on the old volume, and
+# going back there is the way out the refusal in pg18 names.
+if ! grep -q 'postgres18-data' "${EXTRACT}/docker-compose.yml" && grep -q 'postgres18-data' docker-compose.yml; then
+    pg18_names || die "${PG_WHY}. Update abgebrochen, nichts geaendert."
+    if pg_volume_exists "$PG_NEW_VOL"; then
+        _pg_cid=$(docker compose ps -q postgres 2>/dev/null | head -n 1)
+        _pg_mounts=" "
+        [ -z "$_pg_cid" ] || _pg_mounts=" $(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$_pg_cid" 2>/dev/null) "
+        case "$_pg_mounts" in
+            *" $PG_OLD_VOL "*) ;;
+            *) die "the data live in PostgreSQL 18 (${PG_NEW_VOL}), ${TARGET} still runs PostgreSQL 17 on ${PG_OLD_VOL}, which holds the data of before the move to 18 or none. Going back over this line is a restore: install ${TARGET} on its own and restore a backup made on it (./scripts/restore.sh ./backups/<archive>). Update abgebrochen, nichts geaendert." ;;
+        esac
+    fi
+fi
 
 # --- Self-update: hand off to the release's update.sh if it differs ----------
 # A running bash script must not overwrite its own on-disk file, so we re-exec the
@@ -897,7 +938,7 @@ fi
 BACKUP_ARCHIVE=""
 if [ "$SKIP_BACKUP" != 1 ]; then
     log "Backup-first..."
-    ./scripts/backup.sh "${BACKUP_ARGS[@]}" | tee "${TMP}/backup.out" \
+    ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"} | tee "${TMP}/backup.out" \
         || die "Backup-first failed: update aborted, nothing changed."
     BACKUP_ARCHIVE=$(sed -n 's/^\[backup\] OK -> \(.*\) ([^)]*)$/\1/p' "${TMP}/backup.out")
 else
@@ -1032,12 +1073,18 @@ swap_runtime_files() {
         case "$rel" in scripts/*.sh) chmod +x "$rel" || return 1 ;; esac
     done <<< "$MANIFEST_PATHS"
 
-    # Remove ops scripts that this release no longer ships (managed set only: our
-    # scripts/*.sh that are absent from the manifest). Never touches non-script files.
+    # Remove ops scripts that this release no longer ships: scripts/*.sh absent from
+    # the manifest, and of those only what the installed release shipped, when its
+    # list .shipped-paths is there; a script of the admin's own stays (R-2224). An
+    # install from before the list keeps the old rule. Never touches non-script files.
     for f in scripts/*.sh; do
         [ -e "$f" ] || continue
-        if ! printf '%s\n' "$MANIFEST_PATHS" | grep -qx "./$f" && \
-           ! printf '%s\n' "$MANIFEST_PATHS" | grep -qx "$f"; then
+        if ! printf '%s\n' "$MANIFEST_PATHS" | grep -qxF "./$f" && \
+           ! printf '%s\n' "$MANIFEST_PATHS" | grep -qxF "$f"; then
+            if [ -f .shipped-paths ] && ! grep -qxF "$f" .shipped-paths; then
+                log "Keeping $f: the installed release did not ship it, so it is a file of your own."
+                continue
+            fi
             log "Entferne nicht mehr ausgelieferte Datei: $f"
             rm -f "$f" || return 1
         fi
@@ -1237,5 +1284,10 @@ if [ "$PG_MIGRATE" = 1 ]; then
     pg18_migrate || rollback_after_deploy "the move to PostgreSQL 18 failed (dump or restore, see above)"
 fi
 stack_up || rollback_after_deploy "stack start or health check failed (docker compose up --wait)"
+# The paths this release shipped, for the next swap (R-2224); written once the update
+# stands, so a rollback keeps the list of the release it goes back to.
+{ printf '%s\n' "$MANIFEST_PATHS" | sed -e 's|^\./||' -e '/^$/d' > .shipped-paths.ah-new \
+    && mv -fT .shipped-paths.ah-new .shipped-paths; } \
+    || { rm -f .shipped-paths.ah-new; log "WARN: .shipped-paths not written; the next update removes every scripts/*.sh its release does not ship."; }
 log "backups/ holds $(du -sh backups 2>/dev/null | cut -f1) (delete older adminhelper-backup-* by hand)."
 log "Fertig. Jetzt auf ${TARGET_VER}. Bei Problemen: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"

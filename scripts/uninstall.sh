@@ -98,7 +98,28 @@ ask() {
 }
 
 # --- Inventur ---------------------------------------------------------------
-CONTAINERS=$(docker compose ps --all --quiet 2>/dev/null | wc -l | tr -d ' ')
+# The containers the label sweep below removes, also when the compose file is broken.
+LABEL="com.docker.compose.project=$PROJECT"
+CONTAINER_IDS=$(docker ps -aq --filter "label=$LABEL" </dev/null) \
+    || { echo "ERROR: cannot list the containers of compose project '${PROJECT}'; nothing was removed." >&2; exit 1; }
+CONTAINERS=$(grep -c . <<<"$CONTAINER_IDS" || true)
+# The project name is the directory name: an installation in another directory of the
+# same name shares it, and `down` plus the label sweep below would delete that one (as
+# install.sh --reset checks, R-2103). Its containers name their directory; volumes do
+# not. A container without that label counts as foreign: it cannot show it belongs here.
+if [ -n "$CONTAINER_IDS" ]; then
+    mapfile -t ids <<<"$CONTAINER_IDS"
+    dirs=$(docker inspect --format 'dir={{index .Config.Labels "com.docker.compose.project.working_dir"}}' "${ids[@]}" </dev/null) \
+        || { echo "ERROR: cannot inspect the containers of compose project '${PROJECT}'; nothing was removed." >&2; exit 1; }
+    dirs=$(sed -e 's/^dir=$/(no working_dir label)/' -e 's/^dir=//' <<<"$dirs" | LC_ALL=C sort -u \
+        | grep -vxF -e "$PWD" -e "$(pwd -P)" || true)
+    if [ -n "$dirs" ]; then
+        echo "ERROR: compose project '${PROJECT}' belongs to another directory: $(tr '\n' ' ' <<<"$dirs")" >&2
+        echo "       Uninstalling here would remove that installation; nothing was removed." >&2
+        echo "       Run uninstall.sh in that directory, or set COMPOSE_PROJECT_NAME in .env here." >&2
+        exit 1
+    fi
+fi
 echo "============================================================================"
 echo "  AdminHelper-Deinstallation   (Compose-Projekt: $PROJECT, ${CONTAINERS} Container)"
 echo "  Du wirst für jede Kategorie einzeln gefragt — gelöscht wird erst danach."
@@ -144,7 +165,6 @@ fi
 # Gürtel-und-Hosenträger: Reste, die eine defekte/abweichende Compose-Datei
 # stehengelassen haben könnte, per Projekt-Label einsammeln. Strikt auf DIESES
 # Projekt gefiltert, damit keine fremden Stacks getroffen werden.
-LABEL="com.docker.compose.project=$PROJECT"
 docker ps -aq --filter "label=$LABEL" | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network ls -q --filter "label=$LABEL" | xargs -r docker network rm >/dev/null 2>&1 || true
 if [ "$DEL_VOLUMES" = 1 ]; then

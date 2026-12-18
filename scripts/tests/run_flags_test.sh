@@ -22,7 +22,7 @@ set -uo pipefail
 # results. It WILL be inherited: from T9 on this file runs inside `run.sh unit
 # --strict --only scripts`, which exports AH_ONLY=scripts and AH_STRICT=1.
 unset AH_ONLY AH_STRICT AH_STEP AH_REQUIRED AH_ALLOW_REAL AH_CAPTURE AH_TEST_DB \
-      AH_SCRIPT_TESTS AH_SCRIPT_TESTS_DIR AH_SCRIPT_TESTS_ROOT AH_HEAD AH_TREE_HASH AH_ARGS AH_PART AH_EXCLUDE
+      AH_SCRIPT_TESTS AH_SCRIPT_TESTS_DIR AH_SCRIPT_TESTS_ROOT AH_SCRIPT_TEST_TIMEOUT AH_HEAD AH_TREE_HASH AH_ARGS AH_PART AH_EXCLUDE
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO_ROOT=$(cd "$HERE/../.." && pwd)
@@ -47,7 +47,7 @@ BARE="$WORK/bin"; mkdir -p "$BARE"
 # der Sekunden, die sie oben verspricht, und pruefte dabei etwas anderes als sie
 # behauptet. Einzelne Aufrufe duerfen weiter ueberschreiben.
 export AH_VENV="$WORK/no-venv"
-for t in bash sh git mktemp sed grep awk cat tee date rm mv cp ls wc head tail tr cut sort paste env dirname basename find touch mkdir printf sha256sum; do
+for t in bash sh git mktemp sed grep awk cat tee date rm mv cp ls wc head tail tr cut sort paste env dirname basename find touch mkdir printf sha256sum timeout sleep; do
   src=$(command -v "$t" 2>/dev/null) && ln -sf "$src" "$BARE/$t"
 done
 for leaked in go cargo node npm docker shellcheck ruff python3; do
@@ -939,6 +939,14 @@ block_run "blockpass sub/pathfail"
 [ $rc -eq 1 ] && grep -q "sub/pathfail: FAILED (rc=1)" <<<"$OUT" \
   && ok "block: a red path entry fails the block, not its namesake in the test directory" \
   || bad "path entry red: rc=$rc"
+
+# R-2433: a test that hangs is cut off and counts as red; the block goes on.
+printf '#!/bin/sh\nsleep 30\n' > "$BLOCK/blockhang.sh"; chmod +x "$BLOCK/blockhang.sh"
+OUT=$(PATH="$BARE" AH_OUT_DIR="$WORK/out" AH_SCRIPT_TESTS="blockhang blockpass" AH_SCRIPT_TEST_TIMEOUT=1 \
+  AH_SCRIPT_TESTS_DIR="$BLOCK" AH_SCRIPT_TESTS_ROOT="$BLOCKROOT" AH_IN_SCRIPTS_BLOCK='' \
+  "$BARE/bash" "$RUN" unit --only scripts 2>&1); rc=$?
+[ $rc -eq 1 ] && grep -q "blockhang: FAILED (timed out after 1s)" <<<"$OUT" && grep -q '^  ── blockpass' <<<"$OUT" \
+  && ok "block: a hanging test is cut off as red, the next one runs" || bad "hanging test: rc=$rc"
 
 block_run ""
 [ $rc -ne 0 ] && grep -q "AH_SCRIPT_TESTS is empty" <<<"$OUT" \
