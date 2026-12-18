@@ -42,11 +42,13 @@ export default [
       // ungenutzte Argumente, keine Variablen: modul-private Stores heissen hier
       // ebenfalls _store, und ein toter _store soll der Regel auffallen.
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-      '@typescript-eslint/no-explicit-any': 'off',
+      '@typescript-eslint/no-explicit-any': 'error',
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-undef': 'off',
-      'svelte/valid-compile': 'warn',
-      'svelte/no-at-html-tags': 'warn',
+      'svelte/valid-compile': 'error',
+      // {@html} bypasses Svelte's escaping; a place that needs it disables the rule
+      // on that line, with the reason why its input is safe.
+      'svelte/no-at-html-tags': 'error',
     },
   },
   {

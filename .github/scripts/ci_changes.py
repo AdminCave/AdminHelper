@@ -74,6 +74,8 @@ SCOPES = {
         "apps/pycommon/**",
         "apps/web/src/lib/**",
         "apps/desktop/src-tauri/src/tunnel.rs",
+        # the cargo-audit allow list; test_ci_workflow.py checks it against audit.yml
+        "apps/desktop/src-tauri/.cargo/audit-warnings.txt",
         "docs/examples/**",
         "docs/developer/api-reference.html",
         "docs/developer/monitoring.html",
