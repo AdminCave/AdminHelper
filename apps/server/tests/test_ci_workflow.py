@@ -1485,3 +1485,82 @@ def test_the_image_scan_covers_each_published_image_weekly_with_a_pinned_scanner
     for step in job["steps"]:
         assert "${{" not in step.get("run", ""), step
         assert "continue-on-error" not in step, step
+
+
+# R-2107, R-2232: one Rust version for every job, and no build that rewrites Cargo.lock.
+_DESKTOP_RS = _CI.parents[2] / "apps" / "desktop" / "src-tauri"
+_CARGO_BUILDS = re.compile(r"\bcargo (?:clippy|test|build|check|tauri build)\b")
+
+
+def _toolchain_channel() -> str:
+    import tomllib
+
+    return tomllib.loads((_DESKTOP_RS / "rust-toolchain.toml").read_text(encoding="utf-8"))[
+        "toolchain"
+    ]["channel"]
+
+
+def test_the_rust_toolchain_is_one_pinned_version():
+    channel = _toolchain_channel()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", channel), channel
+    import tomllib
+
+    manifest = tomllib.loads((_DESKTOP_RS / "Cargo.toml").read_text(encoding="utf-8"))
+    assert channel.startswith(manifest["package"]["rust-version"] + "."), manifest["package"]
+
+
+def test_every_rust_job_installs_the_pinned_toolchain():
+    channel = _toolchain_channel()
+    seen = []
+    for where, step in _steps():
+        if str(step.get("uses", "")).startswith("dtolnay/rust-toolchain@"):
+            seen.append(where)
+            assert step.get("with", {}).get("toolchain") == channel, where
+    # ci.yml: rust, rust-windows, tauri-build-smoke, rdp-embedded; release.yml: two desktop
+    # builds; audit.yml: cargo audit.
+    assert len(seen) == 7, seen
+
+
+def test_no_cargo_build_of_a_workflow_may_rewrite_the_lock():
+    found = []
+    for where, step in _steps():
+        for line in str(step.get("run", "")).splitlines():
+            if _CARGO_BUILDS.search(line):
+                found.append(where)
+                assert "--locked" in line.split(), (where, line)
+    assert len(found) >= 5, found
+
+
+# R-2235: the script tests in CI and on a test box run one pytest, never one below what the
+# components themselves require.
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
+def test_the_script_tests_pin_one_pytest_at_or_above_every_floor():
+    root = _CI.parents[2]
+    ci = [
+        step["run"]
+        for _, step in _steps()
+        if step.get("name") == "Install pytest" and "run" in step
+    ]
+    assert len(ci) == 1, ci
+    ci_pin = re.fullmatch(r"pip install pytest==(\d+\.\d+\.\d+)", ci[0].strip())
+    assert ci_pin, ci[0]
+    box = re.search(
+        r'^PYTEST_VERSION="\$\{AH_PYTEST_VERSION:-(\d+\.\d+\.\d+)\}"$',
+        (root / "scripts" / "vm" / "bootstrap_linux.sh").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert box, "bootstrap_linux.sh: PYTEST_VERSION"
+    assert ci_pin[1] == box[1], (ci_pin[1], box[1])
+    floors = {}
+    for req in sorted(root.glob("apps/*/requirements-dev.txt")):
+        floor = re.search(
+            r"^pytest>=(\d+\.\d+\.\d+)", req.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        assert floor, req
+        floors[req.parent.name] = floor[1]
+    assert len(floors) >= 3, floors
+    for name, floor in floors.items():
+        assert _version(ci_pin[1]) >= _version(floor), (name, floor, ci_pin[1])

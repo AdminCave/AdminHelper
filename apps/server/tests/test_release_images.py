@@ -810,3 +810,23 @@ def test_ci_shellchecks_the_frps_supervisor_as_posix_sh():
     assert len(supervisor) == 1, run
     call = supervisor[0]
     assert "-s" in call and call[call.index("-s") + 1] == "sh", call
+
+
+# R-2233: the BuildKit frontend runs inside the build like a base image, so it is pinned the same way.
+_SYNTAX = re.compile(r"^#\s*syntax\s*=\s*(\S+)", re.IGNORECASE | re.MULTILINE)
+
+
+def test_every_dockerfile_frontend_is_pinned_by_digest():
+    files = subprocess.run(
+        ["git", "ls-files", "*Dockerfile", "*.Dockerfile"],
+        cwd=_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    seen = []
+    for name in files:
+        for ref in _SYNTAX.findall((_ROOT / name).read_text(encoding="utf-8")):
+            seen.append(name)
+            assert re.fullmatch(r"[\w./:-]+@sha256:[0-9a-f]{64}", ref), (name, ref)
+    assert "Dockerfile" in seen, seen
