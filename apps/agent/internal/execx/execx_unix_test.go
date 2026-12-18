@@ -96,6 +96,32 @@ func TestRunReaderStreamsAndEndsTheCommandWhenReadFails(t *testing.T) {
 	}
 }
 
+func TestRunReaderEndsAtItsTimeoutWhileADetachedGrandchildHoldsStdout(t *testing.T) {
+	// The grandchild leaves the process group (setsid), so the kill of the group misses it, and it
+	// keeps the write end of stdout: only the timeout ends the read.
+	if _, err := exec.LookPath("setsid"); err != nil {
+		t.Skip("setsid is not installed")
+	}
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	start := time.Now()
+	err := RunReader(context.Background(), 500*time.Millisecond, func(r io.Reader) error {
+		_, err := io.ReadAll(r)
+		return err
+	}, "sh", "-c", `setsid sleep 60 & echo $! > "$1"; sleep 60`, "sh", pidFile)
+	elapsed := time.Since(start)
+	if text, rerr := os.ReadFile(pidFile); rerr == nil {
+		if pid, perr := strconv.Atoi(strings.TrimSpace(string(text))); perr == nil {
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+		}
+	}
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want the timeout", err)
+	}
+	if elapsed > WaitDelay+10*time.Second {
+		t.Errorf("RunReader returned after %s, the grandchild held the read past the timeout", elapsed)
+	}
+}
+
 // RunReaderStderr keeps the head of stderr in the ExitError, a stderr past its limit cut, and none on
 // success; RunReader keeps none.
 func TestRunReaderStderrKeepsTheHeadOfStderr(t *testing.T) {

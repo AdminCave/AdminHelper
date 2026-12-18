@@ -58,6 +58,15 @@ func TestHelperProcess(t *testing.T) {
 		}
 		fmt.Print(helperOutput)
 		os.Exit(0)
+	case "spawn-hang":
+		// A tool that starts a child of its own (powershell running a tool), says its pid and hangs.
+		child := exec.Command(os.Args[0], "-test.run=^TestHelperProcess$")
+		child.Env = append(os.Environ(), helperEnv+"=hang")
+		if err := child.Start(); err != nil {
+			os.Exit(4)
+		}
+		fmt.Println(child.Process.Pid)
+		time.Sleep(time.Minute)
 	case "chatter":
 		for end := time.Now().Add(grandchildLifetime); time.Now().Before(end); {
 			if _, err := fmt.Println("chatter"); err != nil {
@@ -220,5 +229,28 @@ func TestRunCappedTimeoutIsDeadlineExceeded(t *testing.T) {
 	_, err := RunCapped(context.Background(), 100*time.Millisecond, 1<<10, os.Args[0], "-test.run=^TestHelperProcess$")
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v, want context.DeadlineExceeded", err)
+	}
+}
+
+func TestRunStopsAnOutputPastItsLimit(t *testing.T) {
+	// A tool that writes without end grows no buffer of the agent's past OutputLimit.
+	out, err, elapsed := runHelper(t, context.Background(), "flood", time.Minute)
+	if !errors.Is(err, ErrOutputLimit) || out != nil {
+		t.Errorf("Run = %d bytes, %v, want ErrOutputLimit and no output", len(out), err)
+	}
+	if elapsed > 20*time.Second {
+		t.Errorf("Run returned after %s, the flood was not stopped", elapsed)
+	}
+}
+
+func TestRunKeepsTheStderrOfAFailingTool(t *testing.T) {
+	// systemd.Run reads why systemctl failed from the ExitError: the cap on stdout must not lose it.
+	_, err, _ := runHelper(t, context.Background(), "fail-loud", time.Minute)
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
+		t.Fatalf("err = %v, want the ExitError with code 3", err)
+	}
+	if !strings.Contains(string(exitErr.Stderr), "a secret of the site") {
+		t.Errorf("ExitError.Stderr = %q, want the stderr of the tool", exitErr.Stderr)
 	}
 }
