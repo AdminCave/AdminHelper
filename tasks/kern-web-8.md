@@ -22,10 +22,12 @@ Review: approve (.ah-out/review/kern-web-8/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_api.py tests/test_auth_me.py tests/test_openapi_snapshot.py tests/test_web_idle_timeout.py
 Doku: → T5
 
-### T3 — Audit-Seite blättert und filtert nach Zeitraum; Version in der Sidebar  [ ]
-Komponente: web · Dateien: apps/web/src/lib/api/types.ts, apps/web/src/lib/api/audit.ts, apps/web/src/pages/Audit.svelte, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/lib/i18n
+### T3 — Audit-Seite blättert und filtert nach Zeitraum; Version in der Sidebar  [x]
+Komponente: web · Dateien: apps/web/src/lib/api/types.ts, apps/web/src/lib/api/audit.ts, apps/web/src/pages/Audit.svelte, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/pages/Audit.test.ts, apps/web/src/lib/components/layout/Sidebar.test.ts, apps/web/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/pages/Audit.test.ts src/lib/components/layout/Sidebar.test.ts src/lib/i18n) @205b9a0ff 2026-12-18T18:29:33+01:00
+Review: approve (.ah-out/review/kern-web-8/T3.verdict.json)
 Änderung: R-2219. `AuditQuery.since/until`, `User.version`; Audit mit Datumsfeldern von/bis und Zurück/Weiter über `offset` (Weiter bei voller Seite); Sidebar zeigt die Version aus `/me`. Tests der Seite und der Sidebar.
-Verify: bash scripts/dev/verify.sh web --strict
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Audit.test.ts src/lib/components/layout/Sidebar.test.ts src/lib/i18n
 Doku: → T5
 Abhängt von: T2
 

@@ -90,6 +90,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <div class="user-role">
           {$currentUser?.is_admin ? $t('role.admin') : $t('role.user')}
         </div>
+        {#if $currentUser?.version}
+          <div class="user-role">{$t('nav.version', { version: $currentUser.version })}</div>
+        {/if}
       </div>
       <IconButton
         icon={LogOut}

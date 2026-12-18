@@ -104,3 +104,59 @@ describe('Audit view: a failed load', () => {
     expect(view.queryByRole('alert')).toBeNull();
   });
 });
+
+// R-2219: the view pages through the trail with offset and bounds it by a day range.
+describe('Audit view: paging and time range', () => {
+  const full = (start: number) => Array.from({ length: 200 }, (_, i) => entry(start + i, null));
+
+  it('pages forward while a full page came and back to the start', async () => {
+    vi.mocked(list)
+      .mockResolvedValueOnce(full(1))
+      .mockResolvedValueOnce([entry(500, null)])
+      .mockResolvedValueOnce(full(1));
+    const view = render(Audit);
+    await rows(view.container);
+    expect(vi.mocked(list).mock.calls[0][0]?.offset).toBe(0);
+    expect(view.getByText('Einträge 1–200')).toBeTruthy();
+    expect((view.getByRole('button', { name: 'Zurück' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.click(view.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(list).mock.calls[1][0]?.offset).toBe(200);
+    await view.findByText('Einträge 201–201');
+    expect((view.getByRole('button', { name: 'Weiter' }) as HTMLButtonElement).disabled).toBe(true);
+
+    await fireEvent.click(view.getByRole('button', { name: 'Zurück' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    expect(vi.mocked(list).mock.calls[2][0]?.offset).toBe(0);
+  });
+
+  it('shows no pager for a single short page', async () => {
+    vi.mocked(list).mockResolvedValue([entry(1, null)]);
+    const view = render(Audit);
+    await rows(view.container);
+    expect(view.queryByRole('button', { name: 'Weiter' })).toBeNull();
+  });
+
+  it('sends the chosen days as a range that includes the whole last day, from the first page', async () => {
+    vi.mocked(list).mockResolvedValueOnce(full(1)).mockResolvedValue([]);
+    const view = render(Audit);
+    await rows(view.container);
+    await fireEvent.click(view.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+
+    await fireEvent.input(view.getByLabelText('Von'), { target: { value: '2026-11-02' } });
+    await fireEvent.input(view.getByLabelText('Bis'), { target: { value: '2026-11-03' } });
+    await fireEvent.click(view.getByRole('button', { name: 'Filtern' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+    const query = vi.mocked(list).mock.calls[2][0];
+    expect(query?.offset).toBe(0);
+    expect(query?.since).toBe(new Date(2026, 10, 2).toISOString());
+    expect(query?.until).toBe(new Date(2026, 10, 4).toISOString());
+
+    await fireEvent.click(view.getByRole('button', { name: 'Zurücksetzen' }));
+    await waitFor(() => expect(list).toHaveBeenCalledTimes(4));
+    expect(vi.mocked(list).mock.calls[3][0]?.since).toBeUndefined();
+    expect(vi.mocked(list).mock.calls[3][0]?.until).toBeUndefined();
+  });
+});

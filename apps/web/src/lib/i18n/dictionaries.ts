@@ -35,6 +35,7 @@ export const translations: Translations = {
     'nav.certificates': 'Zertifikate',
     'nav.audit': 'Audit-Log',
     'nav.logout': 'Abmelden',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Design umschalten',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -135,7 +136,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Nur die neuesten {n} Einträge — Filter verfeinern für ältere.',
+    'page.audit.filter.from': 'Von',
+    'page.audit.filter.to': 'Bis',
+    'page.audit.range': 'Einträge {from}–{to}',
+    'page.audit.prev': 'Zurück',
+    'page.audit.next': 'Weiter',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Zertifikate',
@@ -442,6 +447,7 @@ export const translations: Translations = {
     'nav.certificates': 'Certificates',
     'nav.audit': 'Audit log',
     'nav.logout': 'Sign out',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Toggle theme',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -540,7 +546,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Showing the latest {n} entries — narrow the filters for older ones.',
+    'page.audit.filter.from': 'From',
+    'page.audit.filter.to': 'To',
+    'page.audit.range': 'Entries {from}–{to}',
+    'page.audit.prev': 'Previous',
+    'page.audit.next': 'Next',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Certificates',

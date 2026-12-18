@@ -13,6 +13,8 @@ export function list(params: AuditQuery = {}): Promise<AuditEntry[]> {
   if (params.objectId) qs.set('object_id', params.objectId);
   if (params.status) qs.set('status', params.status);
   if (params.q) qs.set('q', params.q);
+  if (params.since) qs.set('since', params.since);
+  if (params.until) qs.set('until', params.until);
   if (params.limit != null) qs.set('limit', String(params.limit));
   if (params.offset != null) qs.set('offset', String(params.offset));
   const query = qs.toString();
