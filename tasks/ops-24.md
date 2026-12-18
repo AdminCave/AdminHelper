@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-24 — Betriebsskripte: Sperre, Grenzfälle, Ablauf des Agent-Repos — Task-Ledger
-Status: bereit · Branch: feature/ops-24 · Review: pro Task
+Status: erledigt · Branch: feature/ops-24 · Review: pro Task
 Spec: docs/features/ops-24.md (Roadmap R-1982, R-2099, R-2103, R-2221, R-2222, R-2223, R-2224, R-2226, R-2228, R-2433)
 Heavy: linux-full — scripts/install.sh und scripts/update.sh (install und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
