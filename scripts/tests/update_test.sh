@@ -2331,6 +2331,40 @@ out=$(AH_TEST_DOCKER_LOG="$DLOG" run_update "$INST" --ref v0.36.0 2>&1); rc=$?
   && ok "IMAGES of another version: exit $rc, nothing changed, no pull or up" \
   || { echo "$out" | sed 's/^/    │ /'; bad "bad IMAGES: rc=$rc docker $(tr '\n' ';' < "$DLOG" 2>/dev/null)"; }
 
+# ── 50. the swap removes only scripts the installed release shipped (R-2224) ──
+# 0.37.0 no longer ships restore.sh. The admin keeps a script of their own in scripts/.
+SRC_37="$WORK/src-0.37.0"; make_src 0.37.0 "$SRC_37"; rm "$SRC_37/scripts/restore.sh"
+make_release 0.37.0 "$SRC_37" "$DL" "$API"
+shipped_inst() {   # $1 dir: an install of 0.34.0 with an own script, with the list of 0.34.0
+  make_install 0.34.0 "$SRC_NEW" "$1"
+  ( cd "$1" && find docker-compose.yml .env.example scripts -type f | sort ) > "$1/.shipped-paths"
+  printf '#!/bin/sh\necho own\n' > "$1/scripts/own-hook.sh"; chmod +x "$1/scripts/own-hook.sh"
+}
+INST="$WORK/inst50a"; shipped_inst "$INST"
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ -x "$INST/scripts/own-hook.sh" ] && [ ! -e "$INST/scripts/restore.sh" ] \
+    && grep -q 'Keeping scripts/own-hook.sh: the installed release did not ship it' <<<"$out" \
+    && grep -q 'Entferne nicht mehr ausgelieferte Datei: scripts/restore.sh' <<<"$out"; } \
+  && ok "with the list: the own script stays, the dropped restore.sh goes" \
+  || bad "swap with the list: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ')"
+{ grep -qx 'scripts/update.sh' "$INST/.shipped-paths" && ! grep -qx 'scripts/restore.sh' "$INST/.shipped-paths" \
+    && ! grep -qx 'scripts/own-hook.sh' "$INST/.shipped-paths" && ! grep -q '^\./' "$INST/.shipped-paths" \
+    && [ ! -e "$INST/.shipped-paths.ah-new" ]; } \
+  && ok "after the update .shipped-paths lists what 0.37.0 shipped" \
+  || bad ".shipped-paths after the update: $(tr '\n' ' ' < "$INST/.shipped-paths")"
+# An install from before the list: the old rule, every script the release lacks goes.
+INST="$WORK/inst50b"; shipped_inst "$INST"; rm "$INST/.shipped-paths"
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ ! -e "$INST/scripts/own-hook.sh" ] && [ ! -e "$INST/scripts/restore.sh" ] \
+    && [ -f "$INST/.shipped-paths" ]; } \
+  && ok "without a list: as before, and the list is there afterwards" \
+  || bad "swap without a list: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ')"
+# A rollback keeps the list of the release it goes back to.
+INST="$WORK/inst50c"; shipped_inst "$INST"; list_before=$(cat "$INST/.shipped-paths")
+out=$(AH_TEST_HEALTH=1 run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -ne 0 ] && [ "$(cat "$INST/.shipped-paths")" = "$list_before" ] && [ -e "$INST/scripts/restore.sh" ]; } \
+  && ok "a rollback leaves the list of 0.34.0" || bad "list after a rollback: rc=$rc $(grep FEHLER <<<"$out")"
+
 echo
 echo "──────────────────────────────────────────"
 echo "  update_test: ${PASS} passed, ${FAIL} failed"

@@ -205,6 +205,9 @@ fetch_bundle_into() {
     # VERSION and IMAGES stay until the install has succeeded (removed at its end): a
     # restart after an aborted attempt runs from the directory without --ref and takes
     # its version and pins from them (R-1712).
+    # The paths the release shipped: update.sh removes only those of them the next
+    # release drops, a script of the admin's own under scripts/ stays (R-2224).
+    awk '{sub(/^\.\//, "", $2); print $2}' "$TARGET_DIR/MANIFEST.sha256" > "$TARGET_DIR/.shipped-paths"
     rm -f "$TARGET_DIR/MANIFEST.sha256"
     rm -rf "$tmp"
 }

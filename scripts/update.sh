@@ -1051,12 +1051,18 @@ swap_runtime_files() {
         case "$rel" in scripts/*.sh) chmod +x "$rel" || return 1 ;; esac
     done <<< "$MANIFEST_PATHS"
 
-    # Remove ops scripts that this release no longer ships (managed set only: our
-    # scripts/*.sh that are absent from the manifest). Never touches non-script files.
+    # Remove ops scripts that this release no longer ships: scripts/*.sh absent from
+    # the manifest, and of those only what the installed release shipped, when its
+    # list .shipped-paths is there; a script of the admin's own stays (R-2224). An
+    # install from before the list keeps the old rule. Never touches non-script files.
     for f in scripts/*.sh; do
         [ -e "$f" ] || continue
-        if ! printf '%s\n' "$MANIFEST_PATHS" | grep -qx "./$f" && \
-           ! printf '%s\n' "$MANIFEST_PATHS" | grep -qx "$f"; then
+        if ! printf '%s\n' "$MANIFEST_PATHS" | grep -qxF "./$f" && \
+           ! printf '%s\n' "$MANIFEST_PATHS" | grep -qxF "$f"; then
+            if [ -f .shipped-paths ] && ! grep -qxF "$f" .shipped-paths; then
+                log "Keeping $f: the installed release did not ship it, so it is a file of your own."
+                continue
+            fi
             log "Entferne nicht mehr ausgelieferte Datei: $f"
             rm -f "$f" || return 1
         fi
@@ -1256,5 +1262,10 @@ if [ "$PG_MIGRATE" = 1 ]; then
     pg18_migrate || rollback_after_deploy "the move to PostgreSQL 18 failed (dump or restore, see above)"
 fi
 stack_up || rollback_after_deploy "stack start or health check failed (docker compose up --wait)"
+# The paths this release shipped, for the next swap (R-2224); written once the update
+# stands, so a rollback keeps the list of the release it goes back to.
+{ printf '%s\n' "$MANIFEST_PATHS" | sed -e 's|^\./||' -e '/^$/d' > .shipped-paths.ah-new \
+    && mv -fT .shipped-paths.ah-new .shipped-paths; } \
+    || { rm -f .shipped-paths.ah-new; log "WARN: .shipped-paths not written; the next update removes every scripts/*.sh its release does not ship."; }
 log "backups/ holds $(du -sh backups 2>/dev/null | cut -f1) (delete older adminhelper-backup-* by hand)."
 log "Fertig. Jetzt auf ${TARGET_VER}. Bei Problemen: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"

@@ -221,6 +221,13 @@ label=$(grep -m1 "'login.enroll.switch'" "$REPO_ROOT/apps/desktop/ui/src/lib/i18
 { [ -n "$label" ] && grep -qF "\"$label\"" <<<"$out"; } \
   && ok "summary names the desktop button" || bad "summary does not name the desktop button \"$label\""
 
+# The list of the shipped paths for update.sh (R-2224): every file of the manifest, no ./.
+{ grep -qx 'docker-compose.yml' "$INST/.shipped-paths" && grep -qx 'scripts/update.sh' "$INST/.shipped-paths" \
+    && ! grep -q '^\./' "$INST/.shipped-paths" && [ ! -e "$INST/MANIFEST.sha256" ] \
+    && [ "$(grep -c '' "$INST/.shipped-paths")" = "$(cd "$INST" && find docker-compose.yml .env.example scripts -type f | grep -c '')" ]; } \
+  && ok "install writes the paths the bundle shipped to .shipped-paths" \
+  || bad ".shipped-paths: $(tr '\n' ' ' < "$INST/.shipped-paths" 2>/dev/null || echo missing)"
+
 # Without a root passphrase in .env the summary has nothing to say about it (R-2014).
 ! grep -q 'PKI-Root:' <<<"$out" \
   && ok "summary without a root passphrase in .env leaves the PKI note out" || bad "PKI note shown without a root passphrase in .env"

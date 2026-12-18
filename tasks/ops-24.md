@@ -63,8 +63,10 @@ ab, nichts geändert; leeres `BACKUP_ARGS` läuft durch.
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test
 Doku: → T10
 
-### T6 — Swap löscht nur, was der alte Stand ausgeliefert hat  [ ]
+### T6 — Swap löscht nur, was der alte Stand ausgeliefert hat  [x]
 Komponente: scripts · Dateien: scripts/install.sh, scripts/update.sh, scripts/tests/install_test.sh, scripts/tests/update_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- install_test update_test) @1d994de01 2026-12-18T13:40:42+01:00
+Review: approve (.ah-out/review/ops-24/T6.verdict.json)
 Abhängt von: T5
 Änderung: R-2224: `install.sh` und `update.sh` schreiben nach Erfolg die Liste der ausgelieferten Pfade ins
 Installationsverzeichnis; der Swap entfernt nur `scripts/*.sh`, die in der alten Liste stehen und im neuen Manifest
@@ -116,6 +118,10 @@ Task-Review: am Ende
   Abruf von `InRelease`. `apt-get update` läuft mit `LC_ALL=C`, sonst wäre die Meldung übersetzt. Nur ein Ablauf
   unseres Repos (`${REPO_BASE}/apt`) bricht ohne Wiederholung ab; die Architekturprüfung steht nach der
   Argumentprüfung, `-h` läuft also auf jeder Architektur.
+- T6: Die Liste heißt `.shipped-paths` im Installationsverzeichnis (alle Pfade des Manifests ohne `./`).
+  `install.sh` schreibt sie beim Entpacken des Bundles, `update.sh` erst nach dem gesunden Stack, damit ein
+  Rollback die Liste des alten Stands behält. Ein eigenes Skript bleibt mit einer Log-Zeile stehen; ohne Liste
+  gilt die alte Regel. Scheitert das Schreiben, ist das nur eine WARN-Zeile, das Update steht schon.
 - T5: Die Sperre für den Weg zurück auf 17 (R-2099) steht vor der Übergabe an das `update.sh` des Ziels, denn
   jedes Release auf 17 bringt ein anderes mit, das sie nicht kennt (Fund security). Sie greift nur, wenn
   `postgres18-data` besteht und postgres nicht auf `postgres-data` läuft: nach einem halben Update bleibt `--ref`
