@@ -1053,11 +1053,13 @@ fn linux_run_script(
 mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
-        fetch_playbook, generate_inventory_with, jump_chain, launch_ansible_in_pty,
-        launch_ansible_with, normalize_hop, playbook_args, proxy_command, pty_spawn,
-        pty_spawn_with, run, run_agent, run_in, ssh_config_jump, sweep_left_behind_run_dirs,
-        write_playbook_temp, AnsibleTarget, JumpLookup, Playbook, RunAgent, RunSwitches,
+        fetch_playbook, generate_inventory_with, launch_ansible_in_pty, launch_ansible_with,
+        playbook_args, proxy_command, pty_spawn_with, run, run_agent, run_in,
+        sweep_left_behind_run_dirs, write_playbook_temp, AnsibleTarget, JumpLookup, Playbook,
+        RunAgent, RunSwitches,
     };
+    #[cfg(unix)]
+    use super::{jump_chain, normalize_hop, pty_spawn, ssh_config_jump};
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
     use crate::session::SessionState;

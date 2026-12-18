@@ -36,8 +36,8 @@ url = "2"
 open = "5"
 # The OS keyring through keyring-core and one store crate per platform (keyring_store.rs), not the
 # `keyring` 4 facade: its default store connects once per process and keeps a failed or stale
-# Secret Service connection until restart; keyring 3 connected per call. Windows uses wincred directly.
-keyring-core = "1"
+# Secret Service connection until restart; keyring 3 connected per call. Windows uses wincred directly,
+# so keyring-core is a unix dependency below.
 tauri-plugin-shell = "2"
 # Native "save as" dialog so the user picks where the browser .p12 is written.
 tauri-plugin-dialog = "2"
@@ -122,6 +122,7 @@ gethostname = "1"
 png = "0.18"
 
 [target.'cfg(unix)'.dependencies]
+keyring-core = "1"
 # kill(pid, 0) and getuid for the sweep of Ansible run directories left behind (ansible.rs); in the
 # lockfile through tokio already.
 libc = "0.2"

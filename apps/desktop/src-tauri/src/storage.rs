@@ -777,7 +777,9 @@ pub fn write_export_csv(path: &Path, content: &str) -> Result<String, AppError> 
 
 #[cfg(test)]
 mod export_csv_tests {
-    use super::{write_browser_p12, write_export_csv};
+    #[cfg(unix)]
+    use super::write_browser_p12;
+    use super::write_export_csv;
 
     fn scratch(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("ah-export-csv-{name}-{}", std::process::id()))

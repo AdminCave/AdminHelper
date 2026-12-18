@@ -5,8 +5,10 @@ Heavy: windows — der Beweis ist der Job rust-windows der PR-CI (kein Windows-T
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Windows-Code Clippy-sauber  [ ]
+### T1 — Windows-Code Clippy-sauber  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/Cargo.toml, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp_logic.rs, apps/desktop/src-tauri/src/models.rs, apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/storage.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @2cce291ec 2026-12-18T17:17:35+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2230. Die 16 Befunde des Windows-Clippy aus der PR-CI von #832 beheben (unbenutzte Importe und Elemente per cfg enger, unnötige return, Feldzuweisung nach Default, chunks_exact, keyring-core nur wo benutzt). Acht Dateien, weil der Befund über sie verteilt ist; kein Verhalten ändert sich.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (kein Verhalten)
