@@ -783,7 +783,7 @@ if [ "$REDEPLOY" = 1 ]; then
             die "the data are still in ${PG_OLD_VOL} (PostgreSQL 17), --redeploy would start an empty PostgreSQL 18. Re-Deploy abgebrochen, nichts geaendert. Move them with: ./scripts/update.sh --ref $(v=$(installed_version); [ "$v" = unknown ] && echo "<release>" || echo "v$v")"
         fi
     fi
-    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh "${BACKUP_ARGS[@]}"; fi
+    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; fi
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
     pg_dump_dir move \
@@ -842,6 +842,25 @@ ENV_TMPS=()
 trap 'rm -rf -- "$TMP" ${PARENT_TMP:+"$PARENT_TMP"}; rm -f -- ${ENV_TMPS[@]+"${ENV_TMPS[@]}"}' EXIT
 EXTRACT=$(fetch_bundle "$TARGET" "$TMP")
 
+# --- Back over the PostgreSQL 17/18 line (R-2099) --------------------------
+# A target on 17 mounts postgres-data, which holds the data of before the move or
+# none, and 17 does not read the data of 18. Checked before the hand-off: a release
+# on 17 brings an update.sh that knows nothing of this. Only when the data live on
+# 18; after an update that stopped half way 17 still runs on the old volume, and
+# going back there is the way out the refusal in pg18 names.
+if ! grep -q 'postgres18-data' "${EXTRACT}/docker-compose.yml" && grep -q 'postgres18-data' docker-compose.yml; then
+    pg18_names || die "${PG_WHY}. Update abgebrochen, nichts geaendert."
+    if pg_volume_exists "$PG_NEW_VOL"; then
+        _pg_cid=$(docker compose ps -q postgres 2>/dev/null | head -n 1)
+        _pg_mounts=" "
+        [ -z "$_pg_cid" ] || _pg_mounts=" $(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$_pg_cid" 2>/dev/null) "
+        case "$_pg_mounts" in
+            *" $PG_OLD_VOL "*) ;;
+            *) die "the data live in PostgreSQL 18 (${PG_NEW_VOL}), ${TARGET} still runs PostgreSQL 17 on ${PG_OLD_VOL}, which holds the data of before the move to 18 or none. Going back over this line is a restore: install ${TARGET} on its own and restore a backup made on it (./scripts/restore.sh ./backups/<archive>). Update abgebrochen, nichts geaendert." ;;
+        esac
+    fi
+fi
+
 # --- Self-update: hand off to the release's update.sh if it differs ----------
 # A running bash script must not overwrite its own on-disk file, so we re-exec the
 # new updater from a temp copy (it then performs the actual swap). The marker
@@ -897,7 +916,7 @@ fi
 BACKUP_ARCHIVE=""
 if [ "$SKIP_BACKUP" != 1 ]; then
     log "Backup-first..."
-    ./scripts/backup.sh "${BACKUP_ARGS[@]}" | tee "${TMP}/backup.out" \
+    ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"} | tee "${TMP}/backup.out" \
         || die "Backup-first failed: update aborted, nothing changed."
     BACKUP_ARCHIVE=$(sed -n 's/^\[backup\] OK -> \(.*\) ([^)]*)$/\1/p' "${TMP}/backup.out")
 else

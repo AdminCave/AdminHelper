@@ -52,8 +52,10 @@ Ablaufdatum und den Weg (Server aktualisieren) statt Netz/TLS/GPG. Tests über d
 Verify: bash scripts/dev/verify.sh scripts --strict -- agent_install_test
 Doku: → T10
 
-### T5 — update.sh: Downgrade über die PostgreSQL-Grenze, BACKUP_ARGS  [ ]
+### T5 — update.sh: Downgrade über die PostgreSQL-Grenze, BACKUP_ARGS  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/tests/update_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- update_test) @c53eb9f11 2026-12-18T13:16:06+01:00
+Review: approve (.ah-out/review/ops-24/T5.verdict.json)
 Änderung: R-2099: nennt die installierte `docker-compose.yml` `postgres18-data`, die des Ziels aber nicht, bricht
 `update.sh` vor Backup und Swap ab und nennt den Weg (Restore des Backups vom alten Stand). R-2223:
 `${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}` an beiden ungeschützten Stellen. Tests: Ziel ohne `postgres18-data` bricht
@@ -114,3 +116,10 @@ Task-Review: am Ende
   Abruf von `InRelease`. `apt-get update` läuft mit `LC_ALL=C`, sonst wäre die Meldung übersetzt. Nur ein Ablauf
   unseres Repos (`${REPO_BASE}/apt`) bricht ohne Wiederholung ab; die Architekturprüfung steht nach der
   Argumentprüfung, `-h` läuft also auf jeder Architektur.
+- T5: Die Sperre für den Weg zurück auf 17 (R-2099) steht vor der Übergabe an das `update.sh` des Ziels, denn
+  jedes Release auf 17 bringt ein anderes mit, das sie nicht kennt (Fund security). Sie greift nur, wenn
+  `postgres18-data` besteht und postgres nicht auf `postgres-data` läuft: nach einem halben Update bleibt `--ref`
+  zurück der Ausweg, den die Meldung von `pg18_detect` nennt (Fund reviewer).
+- T5: R-2223 prüft der Test an den Aufrufstellen (jede geschützt oder hinter einer Längenprüfung), weil die bash der
+  Dev-Box und der CI neuer als 4.4 ist; ein leeres `BACKUP_ARGS` fährt jeder übrige Fall in `update_test` ohne
+  `--with-victoria`.

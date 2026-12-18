@@ -2171,6 +2171,28 @@ pg_refused "too little free space" "not enough free space for the move to Postgr
 pg_inst o 0.34.0 "$SRC_PG"; before=$(snapshot_install "$INST")
 out=$(pg_update --ref v0.40.0 2>&1); rc=$?
 pg_refused "a compose file on 18 left by a half update" "already names postgres18-data while the data are still in ahproj_postgres-data"
+# Back from 18 to a release on 17 (R-2099): its compose file would start on the old volume.
+# A release on 17 brings an update.sh of its own, so 0.33.9 gets one that differs: the
+# refusal has to come before the hand-off to it.
+SRC_PG17="$WORK/src-0.33.9"; make_src 0.33.9 "$SRC_PG17"
+printf '# fixture updater of 0.33.9\n' >> "$SRC_PG17/scripts/update.sh"
+make_release 0.33.9 "$SRC_PG17" "$DL" "$API"
+pg_inst p 0.40.0 "$SRC_PG"; : > "$VOLS/ahproj_postgres18-data"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_MOUNTS=ahproj_postgres18-data pg_update --ref v0.33.9 2>&1); rc=$?
+pg_refused "--ref back to a release on PostgreSQL 17" "Going back over this line is a restore"
+{ grep -qF 'v0.33.9 still runs PostgreSQL 17' <<<"$msg" && grep -qF './scripts/restore.sh' <<<"$msg" \
+    && ! grep -q 'uebergebe an die neue Version' <<<"$out"; } \
+  && ok "the refusal names the target and the restore, before the hand-off" || bad "refusal back to 17: $out"
+# After an update that stopped half way 17 still runs on the old volume (as in o, also
+# with a new volume left): going back is the way out the refusal of o names.
+for left in "" ahproj_postgres18-data; do
+  pg_inst q 0.40.0 "$SRC_PG"; [ -z "$left" ] || : > "$VOLS/$left"
+  out=$(pg_update --ref v0.33.9 2>&1); rc=$?
+  { [ $rc -eq 0 ] && pinned_on "$INST" 0.33.9 && grep -q 'marker: 0.33.9' "$INST/docker-compose.yml" \
+      && grep -q 'uebergebe an die neue Version' <<<"$out"; } \
+    && ok "17 still on the old volume${left:+, $left left}: --ref back to 17 runs" \
+    || bad "back to 17 after a half update${left:+ ($left)}: rc=$rc $(grep 'FEHLER' <<<"$out")"
+done
 pg_inst g 0.34.0 "$SRC_NEW"
 out=$(AH_TEST_PG_SIZE=unknown pg_update --ref v0.40.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'WARN: size of the PostgreSQL 17 cluster unreadable' <<<"$out" \
@@ -2249,6 +2271,15 @@ pg_inst n 0.40.0 "$SRC_PG"; : > "$VOLS/ahproj_postgres18-data"
 out=$(AH_TEST_PG_MOUNTS=ahproj_postgres18-data pg_update --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q '^compose pull' "$DLOG"; } \
   && ok "--redeploy after the move runs" || bad "--redeploy after the move: rc=$rc $out"
+
+# An empty BACKUP_ARGS expands to nothing only behind ${a[@]+…}: bash < 4.4 calls a
+# bare "${a[@]}" of an empty array unbound under set -u (R-2223). The bash here is
+# newer, so the use sites are read: each guarded, or behind a length check.
+unguarded=$(grep -n '"\${BACKUP_ARGS\[@\]}"' "$REPO_ROOT/scripts/update.sh" \
+  | grep -vF '${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}' | grep -vF '[ ${#BACKUP_ARGS[@]} -gt 0 ] &&')
+uses=$(grep -c 'BACKUP_ARGS\[@\]' "$REPO_ROOT/scripts/update.sh")
+{ [ -z "$unguarded" ] && [ "$uses" -ge 3 ]; } && ok "every use of an empty BACKUP_ARGS holds under set -u of bash < 4.4" \
+  || bad "BACKUP_ARGS unguarded: $unguarded (uses $uses)"
 
 # ── 48. a failing backup-first ends the update before anything changes ──────
 INST="$WORK/inst48"; make_install 0.33.0 "$SRC_OLD" "$INST"; DLOG="$WORK/docker48.log"; rm -f "$DLOG"
