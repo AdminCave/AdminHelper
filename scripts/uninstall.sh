@@ -119,10 +119,22 @@ DEL_ENV=0;      if ask "4) Secrets-Datei .env löschen?" j; then DEL_ENV=1; fi
 DEL_BACKUPS=0;  if [ -d backups ] && ask "5) Backups ./backups/ löschen?" "$BK_DEFAULT"; then DEL_BACKUPS=1; fi
 DEL_IMAGES=0;   if ask "6) Docker-Images des Stacks löschen?" "$IM_DEFAULT"; then DEL_IMAGES=1; fi
 
+# Helper image for paths of uid 10001 (nuke_path below): the postgres image of this install,
+# pinned by digest, read before `down` drops the compose project. An image under a tag alone
+# could be any image of that name in the local store or a registry, so no pin, no container.
+HELPER_IMAGE=$(docker compose config --images postgres </dev/null 2>/dev/null | head -n 1) || HELPER_IMAGE=""
+[[ "$HELPER_IMAGE" == *@sha256:* ]] || HELPER_IMAGE=""
+# The stack's images go last, after the host data: `down --rmi all` before nuke_path would
+# make `docker run` pull the helper image back from the registry.
+STACK_IMAGES=""
+if [ "$DEL_IMAGES" = 1 ]; then
+    # One line per service: services sharing an image repeat it, and a second `image rm` fails.
+    STACK_IMAGES=$(docker compose config --images </dev/null 2>/dev/null | sort -u) || STACK_IMAGES=""
+fi
+
 # --- Stack runterfahren (Container + Netzwerk; Volumes/Images bedingt) -------
 DOWN_ARGS=(down --remove-orphans)
 [ "$DEL_VOLUMES" = 1 ] && DOWN_ARGS+=(--volumes)
-[ "$DEL_IMAGES" = 1 ] && DOWN_ARGS+=(--rmi all)
 
 echo "[uninstall] Stoppe und entferne den Stack..."
 if ! docker compose "${DOWN_ARGS[@]}"; then
@@ -147,8 +159,9 @@ nuke_path() {
     local rel="$1"
     [ -e "$rel" ] || return 0
     rm -rf "$rel" 2>/dev/null || true
-    if [ -e "$rel" ]; then
-        docker run --rm -v "$PWD:/work" -w /work alpine rm -rf "$rel" >/dev/null 2>&1 || true
+    if [ -e "$rel" ] && [ -n "$HELPER_IMAGE" ]; then
+        docker run --rm --network none --entrypoint rm -v "$PWD:/work" -w /work \
+            "$HELPER_IMAGE" -rf -- "$rel" >/dev/null 2>&1 || true
     fi
     if [ -e "$rel" ]; then
         echo "[uninstall] WARN: konnte '$rel' nicht vollständig entfernen — bitte manuell prüfen." >&2
@@ -166,6 +179,12 @@ if [ "$DEL_ENV" = 1 ]; then
     for copy in .env.ah-*; do nuke_path "$copy"; done
 fi
 if [ "$DEL_BACKUPS" = 1 ]; then nuke_path backups; fi
+if [ "$DEL_IMAGES" = 1 ]; then
+    echo "[uninstall] Entferne die Docker-Images des Stacks..."
+    if [ -z "$STACK_IMAGES" ] || ! xargs -r docker image rm <<<"$STACK_IMAGES" >/dev/null; then
+        echo "[uninstall] WARN: Docker-Images nicht (vollständig) entfernt — bitte mit 'docker image ls' prüfen." >&2
+    fi
+fi
 
 # --- Zusammenfassung --------------------------------------------------------
 DIR_NAME=$(basename "$PWD")

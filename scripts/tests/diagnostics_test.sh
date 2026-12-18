@@ -117,6 +117,7 @@ BACKUP_DB_PASSWORD=bakrole555pw
 MONITOR_API_KEY=mon789key
 SMTP_PASSWORD=smtprelay999pw
 TELEGRAM_BOT_TOKEN=123456:tgbot9token
+MONITOR_SPAMHAUS_DQS_KEY=dqs9spamkey
 ADMIN_PASSWORD=
 DOMAIN=example.com
 EOF
@@ -127,6 +128,7 @@ build_redaction_sedfile "$tmp/.env" "$sedfile"
 input='SECRET_KEY=topsecret123value pw=pgpw456word mon=mon789key smtp=smtprelay999pw host=example.com'
 input="$input roles=srvrole111pw,schedrole222pw,monrole333pw,carole444pw,bakrole555pw"
 input="$input url=https://api.telegram.org/bot123456:tgbot9token/sendMessage"
+input="$input dqs=dqs9spamkey.zen.dq.spamhaus.net"
 input="$input Authorization: Bearer abcdefgh12345"
 input="$input jwt eyJhbGciOi.eyJzdWIiOiJ.sigpart"
 out="$(printf '%s\n' "$input" | redact "$sedfile")"
@@ -139,11 +141,21 @@ big="$(printf 'first\n'; head -c 300000 /dev/zero | tr '\0' x)"
 has '^first$' "$big" || { echo "has() missed a match in front of a large text" >&2; fail=1; }
 
 # Secret values must be gone.
-for leak in topsecret123value pgpw456word mon789key smtprelay999pw srvrole111pw schedrole222pw monrole333pw carole444pw bakrole555pw tgbot9token; do
+for leak in topsecret123value pgpw456word mon789key smtprelay999pw srvrole111pw schedrole222pw monrole333pw carole444pw bakrole555pw tgbot9token dqs9spamkey; do
     if has "$leak" "$out"; then
         echo "LEAK: secret '$leak' survived redaction" >&2
         fail=1
     fi
+done
+
+# Every secret-shaped key .env.example names is in SECRET_KEYS: a key added there without
+# a line here would land in cleartext in a bundle meant for a public issue (R-1981).
+for k in $(grep -oE '^#? ?[A-Z][A-Z0-9_]*(PASSWORD|_KEY|TOKEN|PASSPHRASE|SECRET)[A-Z0-9_]*=' "$ROOT/.env.example" \
+        | sed 's/^# \{0,1\}//; s/=$//' | sort -u); do
+    case " ${SECRET_KEYS[*]} " in
+        *" $k "*) ;;
+        *) echo "MISSING: .env.example key $k is not in SECRET_KEYS" >&2; fail=1 ;;
+    esac
 done
 
 # Non-secret values must survive.

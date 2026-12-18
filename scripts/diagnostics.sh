@@ -60,7 +60,8 @@ done
 # cut the user. TELEGRAM_BOT_TOKEN sends as the bot of this installation (R-1080).
 SECRET_KEYS=(SECRET_KEY POSTGRES_PASSWORD SERVER_DB_PASSWORD SCHEDULER_DB_PASSWORD MONITOR_DB_PASSWORD CA_DB_PASSWORD
     BACKUP_DB_PASSWORD
-    MONITOR_API_KEY CA_ROOT_PASSPHRASE ADMIN_PASSWORD SMTP_PASSWORD SMTP_USER TELEGRAM_BOT_TOKEN)
+    MONITOR_API_KEY CA_ROOT_PASSPHRASE ADMIN_PASSWORD SMTP_PASSWORD SMTP_USER TELEGRAM_BOT_TOKEN
+    MONITOR_SPAMHAUS_DQS_KEY)
 
 # The .env keys whose values name this installation: host names, addresses, networks
 # and mail addresses. Masked only with --mask-hosts — a wrong domain or SAN is a

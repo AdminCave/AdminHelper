@@ -28,7 +28,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 # docker stub: append every call to $DOCKER_LOG, succeed at everything. compose
 # config names AH_TEST_PROJECT (else COMPOSE_PROJECT_NAME) and fails with
-# AH_TEST_CONFIG_FAIL=1.
+# AH_TEST_CONFIG_FAIL=1. compose config --images postgres prints AH_TEST_PG_IMAGE (default
+# a digest-pinned name), compose config --images that and a second image twice, as for
+# services sharing one. docker run stands in for a root container: it makes the last
+# argument writable and removes it, as root in the container could.
 BIN="$WORK/bin"; mkdir -p "$BIN"
 cat > "$BIN/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -36,6 +39,21 @@ echo "$*" >> "$DOCKER_LOG"
 if [ "$*" = "compose config" ]; then
   [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
   echo "name: ${AH_TEST_PROJECT:-${COMPOSE_PROJECT_NAME:-}}"; echo "services: {}"
+fi
+if [ "$*" = "compose config --images postgres" ]; then
+  [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
+  echo "${AH_TEST_PG_IMAGE-postgres:18-alpine@sha256:$(printf 'a%.0s' {1..64})}"
+fi
+if [ "$*" = "compose config --images" ]; then
+  [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
+  echo "ahtest-server:1"; echo "postgres:18-alpine@sha256:$(printf 'a%.0s' {1..64})"; echo "ahtest-server:1"
+fi
+# Like the daemon: a reference named twice fails the second time ("No such image").
+if [ "$1 $2" = "image rm" ]; then
+  shift 2; [ -z "$(printf '%s\n' "$@" | sort | uniq -d)" ] || exit 1
+fi
+if [ "$1" = run ]; then
+  target="${!#}"; chmod -R u+w "$target" 2>/dev/null; rm -rf -- "$target"
 fi
 exit 0
 EOF
@@ -85,7 +103,8 @@ run_uninstall "$WORK/inst2" --yes --purge-backups >/dev/null 2>&1
 # ── 3. --rmi flips the images default to delete ──────────────────────────────
 seed "$WORK/inst3"
 run_uninstall "$WORK/inst3" --yes --rmi >/dev/null 2>&1
-grep -q -- '--rmi all' "$WORK/docker.log" && ok "--rmi triggers 'down --rmi all'" || bad "--rmi did not trigger --rmi all"
+grep -qx 'image rm ahtest-server:1 postgres:18-alpine@sha256:[a]*' "$WORK/docker.log" \
+  && ok "--rmi removes the stack's images, each once" || bad "--rmi: image rm $(grep '^image rm' "$WORK/docker.log")"
 
 # ── 4. the label sweep is scoped to THIS project only ────────────────────────
 grep -q 'label=com.docker.compose.project=testproj' "$WORK/docker.log" \
@@ -153,6 +172,37 @@ seed "$WORK/inst8b"; : > "$WORK/docker.log"
 { grep -q 'label=com.docker.compose.project=inst8b' "$WORK/docker.log" && ! grep -q 'project=ah-prod' "$WORK/docker.log"; } \
   && ok "compose config fails: the label comes from the directory name" \
   || bad "config fails: $(grep -o 'label=[^ ]*' "$WORK/docker.log" | sort -u | tr '\n' ' ')"
+
+# ── 9. paths the host cannot remove go through the pinned postgres image ────
+# A read-only directory inside data/ stands in for the files of uid 10001 (R-2102).
+seed_locked() {
+  seed "$1"; mkdir -p "$1/data/pg"; : > "$1/data/pg/f"; chmod 555 "$1/data/pg"
+}
+seed_locked "$WORK/inst9"
+out=$(run_uninstall "$WORK/inst9" --yes 2>&1)
+run_line=$(grep '^run ' "$WORK/docker.log" | grep -- ' data$' || true)
+{ [ ! -e "$WORK/inst9/data" ] && grep -q -- '--network none' <<<"$run_line" \
+  && grep -q 'postgres:18-alpine@sha256:' <<<"$run_line" && ! grep -q 'alpine rm' "$WORK/docker.log"; } \
+  && ok "locked data removed by the pinned postgres image without network" \
+  || bad "helper container: data=$([ -e "$WORK/inst9/data" ] && echo kept || echo gone) run=[$run_line]"
+# (b) no digest pin: no container at all, the warning names the path
+seed_locked "$WORK/inst9b"
+out=$(AH_TEST_PG_IMAGE=postgres:18-alpine run_uninstall "$WORK/inst9b" --yes 2>&1)
+{ ! grep -q '^run ' "$WORK/docker.log" && [ -e "$WORK/inst9b/data/pg/f" ] \
+  && grep -q "konnte 'data' nicht vollständig entfernen" <<<"$out"; } \
+  && ok "image without a digest pin: no container, the path is reported" \
+  || bad "unpinned image: $(grep '^run ' "$WORK/docker.log" | head -1)"
+chmod -R u+w "$WORK/inst9b"
+# (c) with --rmi the images go after the host data: removed first, docker run would pull the
+# helper image from the registry again.
+seed_locked "$WORK/inst9c"
+out=$(run_uninstall "$WORK/inst9c" --yes --rmi 2>&1)
+run_at=$(grep -n '^run ' "$WORK/docker.log" | head -1 | cut -d: -f1)
+rm_at=$(grep -n '^image rm ' "$WORK/docker.log" | head -1 | cut -d: -f1)
+{ [ ! -e "$WORK/inst9c/data" ] && [ -n "$run_at" ] && [ -n "$rm_at" ] && [ "$run_at" -lt "$rm_at" ] \
+  && ! grep -q -- '--rmi' "$WORK/docker.log" && ! grep -q 'Docker-Images nicht' <<<"$out"; } \
+  && ok "--rmi: the images go after the helper container" \
+  || bad "--rmi order: run at ${run_at:-none}, image rm at ${rm_at:-none}"
 
 echo
 echo "──────────────────────────────────────────"

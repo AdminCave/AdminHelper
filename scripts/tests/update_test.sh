@@ -735,6 +735,38 @@ out=$(run_update "$INST" 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'repo-marker-0.34.0' "$INST/repo/dists/Release" 2>/dev/null; } \
   && ok "agent-repo asset unpacked into ./repo" || bad "agent-repo not updated: rc=$rc"
 
+# ── 12b. bundle and agent repo are unpacked with --no-same-owner (R-1979) ────
+# As root, tar keeps the owners recorded in the archive. A tar wrapper logs every call.
+TARLOG="$WORK/tar.log"; TARBIN="$WORK/tarbin"; mkdir -p "$TARBIN"; : > "$TARLOG"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$TARLOG" "$(command -v tar)" > "$TARBIN/tar"
+chmod +x "$TARBIN/tar"
+INST="$WORK/inst12b"; make_install 0.33.0 "$SRC_OLD" "$INST"
+out=$(PATH="$TARBIN:$PATH" run_update "$INST" 2>&1); rc=$?
+nb=$(grep -c '^xzf .*adminhelper-runtime-v0.34.0.tar.gz .*--no-same-owner' "$TARLOG")
+nr=$(grep -c '^xzf .*adminhelper-agent-repo-v0.34.0.tar.gz .*--no-same-owner' "$TARLOG")
+nx=$(grep -c '^xzf .*adminhelper-' "$TARLOG")
+{ [ $rc -eq 0 ] && [ "$nb" -ge 1 ] && [ "$nr" -ge 1 ] && [ "$nx" = $((nb + nr)) ]; } \
+  && ok "bundle and agent repo unpacked with --no-same-owner" || bad "unpack without --no-same-owner: rc=$rc bundle=$nb repo=$nr all=$nx"
+! grep -q 'belong to another account' <<<"$out" \
+  && ok "an install owned by the updating account draws no owner warning" || bad "owner warning on a clean install"
+
+# ── 12c. paths owned by another account are named with the fix (R-1979) ──────
+# Installs before R-1979 left them to the UID of the release runner. A stat stub reports
+# scripts/ and scripts/update.sh as another UID; a test user cannot chown for real. Derived
+# from our own UID: a fixed 1001 is the UID of the GitHub runner itself.
+FOREIGN_UID=$(( $(id -u) + 1 ))
+STATBIN="$WORK/statbin"; mkdir -p "$STATBIN"
+cat > "$STATBIN/stat" <<EOF
+#!/usr/bin/env bash
+$(command -v stat) "\$@" | sed -E 's#^[0-9]+ (scripts|scripts/update\.sh)\$#$FOREIGN_UID \\1#'
+EOF
+chmod +x "$STATBIN/stat"
+INST="$WORK/inst12c"; make_install 0.33.0 "$SRC_OLD" "$INST"
+out=$(PATH="$STATBIN:$PATH" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q '2 path(s) of the install directory belong to another account (scripts scripts/update.sh)' <<<"$out" \
+  && grep -q "Fix: chown $(id -u):$(id -g) scripts scripts/update.sh\$" <<<"$out"; } \
+  && ok "foreign-owned paths are named with the chown fix" || bad "foreign owner not named: rc=$rc"
+
 # ── 13. unarmed pubkey → warn + checksum-only, and it must FAIL OPEN on purpose ─
 # Making minisign a precondition removed the only coverage of this branch
 # (update.sh's `[ -z "$MINISIGN_PUBKEY" ] && return 0`). It is live production
