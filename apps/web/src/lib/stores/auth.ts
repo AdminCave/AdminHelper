@@ -104,6 +104,26 @@ function endSession(announce = true): Promise<void> {
   });
 }
 
+// A login or the first admin's setup: both start a session the same way.
+async function beginSession(start: () => Promise<User>): Promise<void> {
+  // A loop, not an if: a stale request of the old session can fire the auth-failure handler, and
+  // so start another logout, while this login waits.
+  while (pendingLogout) await pendingLogout;
+  sessionStartedAt = Date.now();
+  const ended = endedElsewhere;
+  const user = await start();
+  // A logout in another tab while this login was under way ends the session it began. That
+  // logout can have reached the server before this login's answer set a new cookie, so this tab
+  // sends its own: the cookie it holds now is the one to block.
+  if (endedElsewhere !== ended) {
+    await endSession(false);
+    return;
+  }
+  // The new session replaces the cookie the owed logout was for.
+  storageRemove(LOGOUT_PENDING_KEY);
+  _auth.set({ user, ready: true });
+}
+
 export const auth = {
   subscribe: _auth.subscribe,
 
@@ -142,23 +162,12 @@ export const auth = {
     }
   },
 
-  async login(username: string, password: string): Promise<void> {
-    // A loop, not an if: a stale request of the old session can fire the auth-failure handler, and
-    // so start another logout, while this login waits.
-    while (pendingLogout) await pendingLogout;
-    sessionStartedAt = Date.now();
-    const ended = endedElsewhere;
-    const user = await authApi.login(username, password);
-    // A logout in another tab while this login was under way ends the session it began. That
-    // logout can have reached the server before this login's answer set a new cookie, so this tab
-    // sends its own: the cookie it holds now is the one to block.
-    if (endedElsewhere !== ended) {
-      await endSession(false);
-      return;
-    }
-    // The new session replaces the cookie the owed logout was for.
-    storageRemove(LOGOUT_PENDING_KEY);
-    _auth.set({ user, ready: true });
+  login(username: string, password: string): Promise<void> {
+    return beginSession(() => authApi.login(username, password));
+  },
+
+  bootstrap(token: string, username: string, password: string): Promise<void> {
+    return beginSession(() => authApi.bootstrap(token, username, password));
   },
 
   logout(): Promise<void> {

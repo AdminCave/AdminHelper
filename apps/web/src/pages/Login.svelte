@@ -6,6 +6,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { auth } from '$lib/stores/auth';
+  import { ApiError } from '$lib/api/types';
   import { t, toggleLanguage, language } from '$lib/i18n';
   import Button from '$lib/components/ui/Button.svelte';
   import FormField from '$lib/components/ui/FormField.svelte';
@@ -16,6 +17,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let password = $state('');
   let error = $state('');
   let submitting = $state(false);
+  // The first admin's setup. The token stays in this form's state and goes only to the request.
+  let setup = $state(false);
+  let setupToken = $state('');
+  let setupRepeat = $state('');
+
+  function toggleSetup() {
+    setup = !setup;
+    setupToken = '';
+    setupRepeat = '';
+    error = '';
+  }
 
   $effect(() => {
     document.title = `${$t('login.submit')} · AdminHelper`;
@@ -39,6 +51,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
       submitting = false;
     }
   }
+
+  async function onSetup(e: SubmitEvent) {
+    e.preventDefault();
+    error = '';
+    if (password !== setupRepeat) {
+      error = $t('login.setup.mismatch');
+      return;
+    }
+    submitting = true;
+    try {
+      await auth.bootstrap(setupToken, username, password);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) error = $t('login.setup.done');
+      else if (err instanceof ApiError && err.status === 401) error = $t('login.setup.badToken');
+      else if (err instanceof Error) error = err.message;
+      else error = $t('login.setup.failed');
+    } finally {
+      submitting = false;
+    }
+  }
 </script>
 
 <div class="login-page">
@@ -57,26 +89,59 @@ SPDX-License-Identifier: GPL-3.0-or-later
           {$language === 'de' ? 'EN' : 'DE'}
         </Button>
       </div>
-      <form class="login-form" onsubmit={onSubmit}>
-        <FormField label={$t('login.username')} id="loginUser">
-          <Input bind:value={username} autocomplete="username" placeholder="admin" required />
-        </FormField>
-        <FormField label={$t('login.password')} id="loginPass">
-          <Input bind:value={password} type="password" autocomplete="current-password" required />
-        </FormField>
-        {#if error}
-          <div class="login-error" role="alert">{error}</div>
-        {/if}
-        <Button
-          type="submit"
-          variant="primary"
-          fullWidth
-          loading={submitting}
-          disabled={submitting}
-        >
-          {$t('login.submit')}
-        </Button>
-      </form>
+      {#if setup}
+        <form class="login-form" onsubmit={onSetup}>
+          <p class="setup-hint">{$t('login.setup.hint')}</p>
+          <FormField label={$t('login.setup.token')} id="setupToken">
+            <Input bind:value={setupToken} type="password" autocomplete="off" required />
+          </FormField>
+          <FormField label={$t('login.username')} id="setupUser">
+            <Input bind:value={username} autocomplete="username" required />
+          </FormField>
+          <FormField label={$t('login.password')} id="setupPass">
+            <Input bind:value={password} type="password" autocomplete="new-password" required />
+          </FormField>
+          <FormField label={$t('login.setup.repeat')} id="setupRepeat">
+            <Input bind:value={setupRepeat} type="password" autocomplete="new-password" required />
+          </FormField>
+          {#if error}
+            <div class="login-error" role="alert">{error}</div>
+          {/if}
+          <Button
+            type="submit"
+            variant="primary"
+            fullWidth
+            loading={submitting}
+            disabled={submitting}
+          >
+            {$t('login.setup.submit')}
+          </Button>
+        </form>
+      {:else}
+        <form class="login-form" onsubmit={onSubmit}>
+          <FormField label={$t('login.username')} id="loginUser">
+            <Input bind:value={username} autocomplete="username" placeholder="admin" required />
+          </FormField>
+          <FormField label={$t('login.password')} id="loginPass">
+            <Input bind:value={password} type="password" autocomplete="current-password" required />
+          </FormField>
+          {#if error}
+            <div class="login-error" role="alert">{error}</div>
+          {/if}
+          <Button
+            type="submit"
+            variant="primary"
+            fullWidth
+            loading={submitting}
+            disabled={submitting}
+          >
+            {$t('login.submit')}
+          </Button>
+        </form>
+      {/if}
+      <Button variant="ghost" size="sm" class="setup-toggle" onclick={toggleSetup}>
+        {setup ? $t('login.setup.back') : $t('login.setup.open')}
+      </Button>
     </Panel>
   </div>
 </div>
@@ -124,6 +189,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
+  }
+  .setup-hint {
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+  }
+  :global(.setup-toggle) {
+    margin-top: var(--space-4);
   }
   .login-error {
     padding: var(--space-2) var(--space-3);

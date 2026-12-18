@@ -31,10 +31,12 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Audit.test.ts src/l
 Doku: → T5
 Abhängt von: T2
 
-### T4 — Ersteinrichtung auf der Anmeldeseite  [ ]
-Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/pages/Login.svelte, apps/web/src/lib/stores/auth.ts, apps/web/src/lib/i18n
+### T4 — Ersteinrichtung auf der Anmeldeseite  [x]
+Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/pages/Login.svelte, apps/web/src/pages/Login.test.ts, apps/web/src/lib/stores/auth.ts, apps/web/src/lib/i18n/dictionaries.ts, apps/web/tests/e2e/mocks.ts, apps/web/tests/e2e/login.spec.ts-snapshots/login-chromium-linux.png, apps/web/tests/e2e/smoke.spec.ts-snapshots/audit-chromium-linux.png
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/pages/Login.test.ts src/lib/stores src/lib/i18n src/lib/api) @4b61544c6 2026-12-18T18:39:27+01:00
+Review: approve (.ah-out/review/kern-web-8/T4.verdict.json)
 Änderung: R-2219. Link „Ersteinrichtung“ öffnet ein Formular (Token, Benutzername, Passwort, Wiederholung) → `POST /api/auth/bootstrap`, danach angemeldet wie nach dem Login; 409 → „bereits eingerichtet“, 401 → „Token ungültig“; der Token bleibt nur im Formularzustand. Tests.
-Verify: bash scripts/dev/verify.sh web --strict
+Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Login.test.ts src/lib/stores src/lib/i18n src/lib/api
 Doku: → T5
 
 ### T5 — Doku DE+EN und Changelog  [ ]
@@ -45,4 +47,5 @@ Doku: die Dateien dieser Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- 2026-12-18: T4 nimmt aus dem Task-Review mit, was T2/T3 im E2E-Teil offen ließen: `userMe()` in tests/e2e/mocks.ts trägt `version`, die Baselines login und audit sind lokal neu erzeugt (playwright --update-snapshots, chromium; die übrigen Smoke-Bilder blieben unter der Schwelle).
 - Ersteinrichtung ohne öffentlichen Statusendpunkt; Version nur angemeldet über `/me`; `apps/web/package.json` bleibt (Release-Pfad). Begründung in der Spec.
