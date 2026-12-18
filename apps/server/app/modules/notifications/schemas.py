@@ -84,6 +84,10 @@ class IncidentRule(RequestModel):
 
 
 IncidentKey = Annotated[str, Field(min_length=1, max_length=200)]
+# The body is stored and mailed; a monitoring alert fits in a fraction of this. A longer
+# one is cut, not refused: the monitoring service sends it with the check name, which has
+# no bound, and a 422 would drop the event from the bell.
+EVENT_BODY_MAX = 8192
 
 
 class IncomingEvent(RequestModel):
@@ -115,6 +119,13 @@ class IncomingEvent(RequestModel):
     incident_keys: list[IncidentKey] | None = Field(default=None, min_length=1, max_length=500)
     # The alert rules of the check and whether each one sent (shown on the incident).
     rules: list[IncidentRule] | None = Field(default=None, max_length=50)
+
+    @field_validator("body")
+    @classmethod
+    def _cut_body(cls, v: str | None) -> str | None:
+        if v is not None and len(v) > EVENT_BODY_MAX:
+            return v[: EVENT_BODY_MAX - 1] + "\u2026"
+        return v
 
     @model_validator(mode="after")
     def _check_single_or_bundle(self) -> "IncomingEvent":

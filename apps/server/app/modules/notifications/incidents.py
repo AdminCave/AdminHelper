@@ -47,7 +47,12 @@ from app.modules.notifications.models import (
 )
 from app.modules.notifications.quiet import quiet_end
 from app.modules.notifications.schemas import IncomingEvent
-from app.modules.notifications.service import _bundle_text, channels_for, resolve_recipients
+from app.modules.notifications.service import (
+    _bundle_text,
+    assigned_servers,
+    channels_for,
+    resolve_recipients,
+)
 from app.modules.servers.models import Server
 from app.modules.users.models import User
 
@@ -811,7 +816,7 @@ def access(db: Session, user: User, incident_id: int, *, lock: bool = False) -> 
         .all()
     )
     sight = _sight(
-        user, _assigned(user), _incident_servers(incident, [m.server_id for m in members])
+        user, _assigned(db, user), _incident_servers(incident, [m.server_id for m in members])
     )
     if sight is None:
         return None
@@ -893,7 +898,7 @@ def feed_rows(db: Session, user: User, rows: list[Notification], now: datetime) 
             .order_by(_Member.incident_id, _Member.server_id)
         ):
             servers.setdefault(incident_id, []).append(server_id)
-    assigned = _assigned(user)
+    assigned = _assigned(db, user)
     seen = {
         iid: incident
         for iid, incident in found.items()
@@ -1046,11 +1051,11 @@ def may_mute_server(db: Session, user: User, server_id: str) -> bool:
     """A server the user sees: assigned, or any existing one for an admin."""
     if user.is_admin:
         return db.get(Server, server_id) is not None
-    return server_id in _assigned(user)
+    return server_id in _assigned(db, user)
 
 
-def _assigned(user: User) -> set[str]:
-    return set() if user.is_admin else {s.id for s in user.servers}
+def _assigned(db: Session, user: User) -> set[str]:
+    return assigned_servers(db, [user])[user.id]
 
 
 def _incident_servers(incident: NotificationIncident, members: list[str]) -> list[str]:

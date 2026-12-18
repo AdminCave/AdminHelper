@@ -30,7 +30,7 @@ from app.modules.notifications.models import (
     NotifyChannelConfig,
 )
 
-from .test_notification_incidents import T0, _admin, _at, _check
+from .test_notification_incidents import T0, _admin, _at, _check, _heartbeats
 from .test_notifications import _event, _server, _sub, _user
 
 NTFY = "https://ntfy.example/alerts"
@@ -167,6 +167,31 @@ class TestDeadline:
         ingest(db_session, _check(), now=T0)
 
         assert escalate_due(db_session, _at(60)) == 0
+
+
+class TestText:
+    def test_after_a_silent_reopen_it_names_the_problem(self, db_session, web01, published):
+        user = _person(db_session)
+        ingest(db_session, _check(), now=T0)
+        ingest(db_session, _check("ok"), now=_at(2))
+        # Inside the reopen window: no ping, the bell row keeps the all-clear.
+        ingest(db_session, _check(), now=_at(4))
+        assert escalate_due(db_session, _at(14)) == 1
+
+        (entry,) = _escalations(db_session, user)
+        assert entry.title == "Unacknowledged for 10 min: CPU critical on web01"
+        assert entry.body == "cpu 99% > 95%"
+
+    def test_a_bundle_names_the_servers_the_person_sees(self, db_session, web01, published):
+        db01 = _server(db_session, "srv-2", name="db01")
+        user = _assignee(db_session, web01)
+        _assignee(db_session, db01, "dba")
+        ingest(db_session, _heartbeats(["srv-1", "srv-2"]), now=T0)
+        assert escalate_due(db_session, _at(10)) == 2
+
+        (entry,) = _escalations(db_session, user)
+        assert entry.title == "Unacknowledged for 10 min: Agents not reporting (1)"
+        assert entry.body == "Heartbeat lost\n- web01"
 
 
 class TestStop:

@@ -22,7 +22,7 @@ from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
 from app.modules.notifications.models import (
     CHANNELS,
@@ -37,7 +37,7 @@ from app.modules.notifications.models import (
 )
 from app.modules.notifications.schemas import IncomingEvent
 from app.modules.servers.models import Server
-from app.modules.users.models import User
+from app.modules.users.models import User, user_server_assoc
 
 logger = logging.getLogger("adminhelper.notifications")
 
@@ -183,18 +183,12 @@ def resolve_recipients(
     subs = query.all()
     if not subs:
         return []
-    users = {
-        u.id: u
-        for u in db.query(User)
-        .options(selectinload(User.servers))
-        .filter(User.id.in_({sub.user_id for sub in subs}))
-    }
+    users = {u.id: u for u in db.query(User).filter(User.id.in_({sub.user_id for sub in subs}))}
 
     per_user: dict[int, User] = {}
     per_user_hits: dict[int, set[int]] = {}  # user → target indices
-    # Server ids assigned to each user, built once rather than scanned per
-    # server: a bundle checks up to 500 servers against it. Admins see all.
-    assigned: dict[int, set[str]] = {}
+    # Built once rather than scanned per server: a bundle checks up to 500 servers.
+    assigned = assigned_servers(db, users.values())
     for sub in subs:
         user = users.get(sub.user_id)
         if user is None:
@@ -203,8 +197,6 @@ def resolve_recipients(
             continue
         if not _category_matches(sub, event.category):
             continue
-        if user.id not in assigned:
-            assigned[user.id] = set() if user.is_admin else {s.id for s in user.servers}
         hits = [
             i
             for i, (server, _) in enumerate(targets)
@@ -225,6 +217,23 @@ def resolve_recipients(
         (per_user[uid], {"bell": labels(hits), "out": labels(hits)})
         for uid, hits in per_user_hits.items()
     ]
+
+
+def assigned_servers(db: Session, users: Iterable[User]) -> dict[int, set[str]]:
+    """The ids of the servers assigned to each user, none for an admin (who sees all),
+    in one query: user.servers would load every Server with its connections and tunnels."""
+    users = list(users)
+    out: dict[int, set[str]] = {u.id: set() for u in users}
+    ids = [u.id for u in users if not u.is_admin]
+    if ids:
+        rows = db.execute(
+            select(user_server_assoc.c.user_id, user_server_assoc.c.server_id).where(
+                user_server_assoc.c.user_id.in_(ids)
+            )
+        )
+        for user_id, server_id in rows:
+            out[user_id].add(server_id)
+    return out
 
 
 def _bundle_text(event: IncomingEvent, servers: list[str]) -> tuple[str, str]:

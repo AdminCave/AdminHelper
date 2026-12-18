@@ -142,3 +142,50 @@ class TestReconcileKeepsTheNextRun:
         reconcile_scheduled_hooks(db_session)
 
         assert scheduler.get_job("h1").next_run_time == first
+
+
+class TestReconcileAfterARestart:
+    # R-1994: after a restart every job is new; an interval job started at now + interval
+    # and ignored hooks.last_run, so each restart put the next run off by an interval.
+    def _ran(self, db, minutes_ago, interval="1h"):
+        h = _sched_hook(db, "h1", interval)
+        h.last_run = (datetime.now(UTC) - timedelta(minutes=minutes_ago)).replace(
+            tzinfo=None, microsecond=0
+        )
+        db.commit()
+        return h.last_run.replace(tzinfo=UTC)
+
+    def test_an_interval_hook_runs_one_interval_after_its_last_run(self, db_session):
+        last_run = self._ran(db_session, 10)
+
+        reconcile_scheduled_hooks(db_session)
+
+        assert scheduler.get_job("h1").next_run_time == last_run + timedelta(hours=1)
+
+    def test_an_overdue_interval_hook_runs_soon(self, db_session):
+        self._ran(db_session, 120)
+        before = datetime.now(UTC)
+
+        reconcile_scheduled_hooks(db_session)
+
+        next_run = scheduler.get_job("h1").next_run_time
+        assert before < next_run < before + timedelta(minutes=1)
+
+    def test_a_hook_that_never_ran_waits_one_interval(self, db_session):
+        _sched_hook(db_session, "h1", "1h")
+        before = datetime.now(UTC)
+
+        reconcile_scheduled_hooks(db_session)
+
+        next_run = scheduler.get_job("h1").next_run_time
+        assert next_run >= before + timedelta(hours=1)
+
+    def test_the_trigger_still_matches_on_the_next_reconcile(self, db_session):
+        self._ran(db_session, 10)
+        reconcile_scheduled_hooks(db_session)
+        due = (datetime.now(UTC) + timedelta(minutes=2)).replace(microsecond=0)
+        scheduler.modify_job("h1", next_run_time=due)
+
+        reconcile_scheduled_hooks(db_session)
+
+        assert scheduler.get_job("h1").next_run_time == due
