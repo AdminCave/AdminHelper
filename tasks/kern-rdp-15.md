@@ -1,5 +1,5 @@
 # Terminal-Gegendruck, RDP-Ende beim Abmelden — Task-Ledger
-Status: bereit · Branch: feature/kern-rdp-15 · Review: am Ende
+Status: erledigt · Branch: feature/kern-rdp-15 · Review: am Ende
 Spec: docs/features/kern-rdp-15.md (Roadmap R-1971, R-2182)
 Heavy: linux-full — Desktop-Journey Terminal (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
