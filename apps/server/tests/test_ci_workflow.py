@@ -1485,3 +1485,47 @@ def test_the_image_scan_covers_each_published_image_weekly_with_a_pinned_scanner
     for step in job["steps"]:
         assert "${{" not in step.get("run", ""), step
         assert "continue-on-error" not in step, step
+
+
+# R-2107, R-2232: one Rust version for every job, and no build that rewrites Cargo.lock.
+_DESKTOP_RS = _CI.parents[2] / "apps" / "desktop" / "src-tauri"
+_CARGO_BUILDS = re.compile(r"\bcargo (?:clippy|test|build|check|tauri build)\b")
+
+
+def _toolchain_channel() -> str:
+    import tomllib
+
+    return tomllib.loads((_DESKTOP_RS / "rust-toolchain.toml").read_text(encoding="utf-8"))[
+        "toolchain"
+    ]["channel"]
+
+
+def test_the_rust_toolchain_is_one_pinned_version():
+    channel = _toolchain_channel()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", channel), channel
+    import tomllib
+
+    manifest = tomllib.loads((_DESKTOP_RS / "Cargo.toml").read_text(encoding="utf-8"))
+    assert channel.startswith(manifest["package"]["rust-version"] + "."), manifest["package"]
+
+
+def test_every_rust_job_installs_the_pinned_toolchain():
+    channel = _toolchain_channel()
+    seen = []
+    for where, step in _steps():
+        if str(step.get("uses", "")).startswith("dtolnay/rust-toolchain@"):
+            seen.append(where)
+            assert step.get("with", {}).get("toolchain") == channel, where
+    # ci.yml: rust, rust-windows, tauri-build-smoke, rdp-embedded; release.yml: two desktop
+    # builds; audit.yml: cargo audit.
+    assert len(seen) == 7, seen
+
+
+def test_no_cargo_build_of_a_workflow_may_rewrite_the_lock():
+    found = []
+    for where, step in _steps():
+        for line in str(step.get("run", "")).splitlines():
+            if _CARGO_BUILDS.search(line):
+                found.append(where)
+                assert "--locked" in line.split(), (where, line)
+    assert len(found) >= 5, found
