@@ -1,5 +1,5 @@
 # Clippy für den Windows-Code des Desktops — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-14 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktop-14 · Review: am Ende
 Spec: docs/features/kern-desktop-14.md (Roadmap R-2230)
 Heavy: windows — der Beweis ist der Job rust-windows der PR-CI (kein Windows-Target auf der Dev-Box)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -13,10 +13,12 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (kein Verhalten)
 
-### T2 — rust-windows prüft mit Clippy  [ ]
-Komponente: scripts · Dateien: .github/workflows/ci.yml, docs/developer/cicd.html, docs/en/developer/cicd.html, changelog.d/kern-desktop-14.md
-Änderung: R-2230. `cargo clippy --locked --all-targets -- -D warnings` im Job `rust-windows` vor den Tests; CI/CD-Seite DE+EN und Changelog-Fragment.
-Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+### T2 — rust-windows prüft mit Clippy  [x]
+Komponente: server · Dateien: .github/workflows/ci.yml, apps/server/tests/test_ci_workflow.py, docs/developer/cicd.html, docs/en/developer/cicd.html, changelog.d/kern-desktop-14.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_workflow.py) @cccb7ed92 2026-12-18T17:32:49+01:00
+Review: am Ende (Branch-Review)
+Änderung: R-2230. `cargo clippy --locked --all-targets -- -D warnings` im Job `rust-windows` vor den Tests (Strukturtest in test_ci_workflow.py); CI/CD-Seite DE+EN und Changelog-Fragment.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html, changelog.d/kern-desktop-14.md
 Abhängt von: T1; ci-32 gemergt (ändert ci.yml)
 
