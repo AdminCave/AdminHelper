@@ -1,5 +1,5 @@
 # kern-web-8 — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-8 · Review: pro Task
 Spec: docs/features/kern-web-8.md (Roadmap R-2092, R-2219)
 Heavy: linux-full — Server-API (Audit, /me, Bootstrap-Oberfläche) und Gateway (gzip_types)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -39,8 +39,10 @@ Review: approve (.ah-out/review/kern-web-8/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh web --strict -- src/pages/Login.test.ts src/lib/stores src/lib/i18n src/lib/api
 Doku: → T5
 
-### T5 — Doku DE+EN und Changelog  [ ]
-Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-web-8.md
+### T5 — Doku DE+EN und Changelog  [x]
+Komponente: scripts · Dateien: docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-web-8.md, docs/developer/server.html, docs/en/developer/server.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @600f98ca4 2026-12-18T18:45:02+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Ersteinrichtung über das Formular (curl bleibt als Alternative), `since`/`until` und `version` in der API-Referenz, Cache-Header in der Betriebs-/Installationsdoku, wo die Auslieferung steht; Changelog umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die Dateien dieser Task
