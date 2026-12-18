@@ -1165,6 +1165,8 @@ jobs:
           chmod +x apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -1175,10 +1177,10 @@ jobs:
         run: cargo fmt --check
       - name: cargo clippy
         working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: cargo test
         working-directory: apps/desktop/src-tauri
-        run: cargo test
+        run: cargo test --locked
 
   # Audit C1: the windows = "0.61" code paths were never compiled in CI —
   # "green but broken" releases were possible. cargo test now compiles AND runs
@@ -1195,6 +1197,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1260,6 +1265,9 @@ jobs:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}${{ steps.apt-install.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1287,7 +1295,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: cargo tauri build (debug, deb only)
         working-directory: apps/desktop/src-tauri
-        run: cargo tauri build --debug --bundles deb
+        run: cargo tauri build --debug --bundles deb -- --locked
 
   # R-1142: the embedded RDP session against a real xrdp 0.10 with the graphics pipeline, per
   # pull request instead of only in the weekly run. Needs no display: the suite drives the
@@ -1344,6 +1352,9 @@ jobs:
             apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
           chmod +x apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1656,8 +1667,10 @@ jobs:
       # the point: this job must not go green on a suite that never ran.
       # Pinned for the reason ruff is: a new release changes collection or
       # deprecation behaviour and would red every open PR with no code change.
+      # Same version as scripts/vm/bootstrap_linux.sh, at or above every
+      # requirements-dev.txt floor (R-2235, test_ci_workflow.py).
       - name: Install pytest
-        run: pip install pytest==9.1.1
+        run: pip install pytest==9.2.0
       # openapi_breaking_test checks the ERR exception file against the real
       # oasdiff matcher; without the binary it exits 75, and --strict turns that
       # into a failure. The same step as openapi-compat (anchor above): one pin.
