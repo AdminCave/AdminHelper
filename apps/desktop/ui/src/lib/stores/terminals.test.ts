@@ -988,8 +988,9 @@ describe('snippets (R-1071)', () => {
 describe('a playbook in a tab (R-1073)', () => {
   const TARGETS = [{ hostname: 'web.lan', groups: ['web'] }];
 
-  it('opens a tab named after the playbook and starts the run with its dry run', async () => {
-    expect(await openAnsible('pb1', 'Deploy', TARGETS, true)).toBe(true);
+  it('opens a tab named after the playbook and starts the run with its switches', async () => {
+    const switches = { check: true, askBecomePass: true, askVaultPass: false };
+    expect(await openAnsible('pb1', 'Deploy', TARGETS, switches)).toBe(true);
     const s = only();
     expect(s.connection.name).toBe('Deploy');
     expect(s.ansible).toEqual({ check: true });
@@ -998,7 +999,7 @@ describe('a playbook in a tab (R-1073)', () => {
     expect(h.terminalOpenAnsible).toHaveBeenCalledExactlyOnceWith(
       'pb1',
       TARGETS,
-      true,
+      switches,
       80,
       24,
       expect.any(Function),
@@ -1007,7 +1008,11 @@ describe('a playbook in a tab (R-1073)', () => {
   });
 
   it('is neither reconnected nor kept for the next run', async () => {
-    await openAnsible('pb1', 'Deploy', TARGETS, false);
+    await openAnsible('pb1', 'Deploy', TARGETS, {
+      check: false,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
     const s = only();
     expect(await reconnectTerminal(s.key)).toBe(false);
     expect(h.terminalOpenAnsible).toHaveBeenCalledTimes(1);

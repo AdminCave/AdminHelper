@@ -104,6 +104,9 @@ pub fn open_rdp(
         .host
         .as_ref()
         .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
+    // Every use below is an address with the port: xfreerdp's `/v:`, the probe, the `.rdp` file
+    // and its `TERMSRV/…` names (R-2051).
+    let host = &super::address_host(host);
     let port = connection.port.unwrap_or(3389);
     let username = connection
         .username
@@ -552,6 +555,11 @@ fn spawn_output_monitor(
                 watch.connected_at_ms.store(elapsed_ms, Ordering::SeqCst);
                 watch.connected.store(true, Ordering::SeqCst);
             }
+            // Once connected, the session's later output is no verdict on the attempt: its end
+            // decides (`monitor_rdp_exit`). The reader goes on draining the pipe.
+            if watch.connected.load(Ordering::SeqCst) {
+                continue;
+            }
             if let Some(message) = parse_freerdp_error(&buffer) {
                 watch.report_error_once(&message);
                 break;
@@ -634,8 +642,10 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
         payload.zeroize();
         if let Err(e) = write_result {
             // A BrokenPipe (child already exited / refused stdin) would otherwise
-            // leave the spawned process around — reap it before propagating.
+            // leave the spawned process around: kill it, then wait so it does not stay
+            // behind as a zombie (R-2175).
             let _ = child.kill();
+            let _ = child.wait();
             return Err(e.into());
         }
     }
@@ -936,6 +946,52 @@ fn sweep_stale_rdp_files(dir: &std::path::Path) {
     }
 }
 
+/// The bytes of an `.rdp` file: UTF-16LE with a byte order mark, the form mstsc writes itself.
+/// Without the mark mstsc reads the file in the ANSI code page, and an umlaut in the user or
+/// domain arrives garbled.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn rdp_file_bytes(contents: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in contents.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
+/// Creates `adminhelper-<random>.rdp` in `dir` with `bytes`. The name is not foreseeable and the
+/// file is new (`create_new`): a file or link already under that name is never written through.
+/// The prefix and suffix stay those [`sweep_stale_rdp_files`] reaps.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn create_rdp_file(dir: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, AppError> {
+    use std::io::Write as _;
+    for _ in 0..8 {
+        let mut random = [0u8; 16];
+        crate::tofu::ring_provider()
+            .secure_random
+            .fill(&mut random)
+            .map_err(|_| {
+                AppError::Connection("no randomness for the .rdp file name".to_string())
+            })?;
+        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let path = dir.join(format!("adminhelper-{suffix}.rdp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::Connection(
+        "no free name for the .rdp file".to_string(),
+    ))
+}
+
 /// `.rdp` lines for the connection's own redirections, security and gateway (R-1066), as
 /// "Supported RDP properties" and `IRemoteDesktopClientSettings::SetRdpProperty` (MS Learn)
 /// name them. A field left out adds nothing, so mstsc's default holds.
@@ -980,15 +1036,9 @@ pub fn write_rdp_file(
     rdp_performance_profile: RdpPerformanceProfile,
     own: Option<&RdpConnectionOptions>,
 ) -> Result<std::path::PathBuf, AppError> {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let mut path = std::env::temp_dir();
+    let dir = std::env::temp_dir();
     // Reap any .rdp a previously killed session leaked before its cleanup ran (4.93).
-    sweep_stale_rdp_files(&path);
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    path.push(format!("adminhelper-{suffix}.rdp"));
+    sweep_stale_rdp_files(&dir);
 
     let mut lines = Vec::new();
     lines.push(format!("full address:s:{host}:{port}"));
@@ -1033,7 +1083,7 @@ pub fn write_rdp_file(
     }
 
     let contents = lines.join("\r\n");
-    std::fs::write(&path, contents)?;
+    let path = create_rdp_file(&dir, &rdp_file_bytes(&contents))?;
 
     let cleanup_path = path.clone();
     std::thread::spawn(move || {
@@ -1048,6 +1098,45 @@ pub fn write_rdp_file(
 mod tests {
     use super::*;
 
+    // R-2049: the file was UTF-8 without a mark, which mstsc reads in the ANSI code page.
+    #[test]
+    fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
+        let bytes = rdp_file_bytes("username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen");
+        assert_eq!(&bytes[..2], &[0xFF, 0xFE]);
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            "username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen"
+        );
+    }
+
+    // R-2049: the name came from the clock alone and `fs::write` wrote through whatever lay there.
+    #[test]
+    fn each_rdp_file_gets_a_new_random_name() {
+        let dir = std::env::temp_dir().join(format!("ah-rdp-create-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = create_rdp_file(&dir, b"one").unwrap();
+        let second = create_rdp_file(&dir, b"two").unwrap();
+        assert_ne!(first, second);
+        for path in [&first, &second] {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let suffix = name
+                .strip_prefix("adminhelper-")
+                .and_then(|rest| rest.strip_suffix(".rdp"))
+                .unwrap();
+            assert_eq!(suffix.len(), 32, "{name}");
+            assert!(suffix.chars().all(|c| c.is_ascii_hexdigit()), "{name}");
+        }
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn feed_password_stdin_writes_and_returns_ok() {
         // `cat` echoes the piped stdin: the password and a newline arrive, and the helper
@@ -1061,6 +1150,33 @@ mod tests {
         // stdin was consumed by the helper, so cat sees EOF and exits.
         let output = child.wait_with_output().expect("cat exits");
         assert_eq!(output.stdout, b"s3cret-passphrase\n");
+    }
+
+    // R-2175: after a failed write the child was killed but never waited for, a zombie.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn feed_password_stdin_reaps_the_child_after_a_failed_write() {
+        use std::io::BufRead as _;
+        // The child closes its stdin and says so; the write after that hits a closed pipe.
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg("exec 0<&-; echo ready; exec sleep 30")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh available");
+        let mut ready = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready, "ready\n");
+        let proc_entry = format!("/proc/{}", child.id());
+        assert!(feed_password_stdin(&mut child, "s3cret-passphrase").is_err());
+        // A killed child that nobody waited for keeps its /proc entry as a zombie.
+        assert!(
+            !std::path::Path::new(&proc_entry).exists(),
+            "the child must be reaped, not left as a zombie"
+        );
     }
 
     /// Runs `script` as a stand-in for xfreerdp through `wait_interactive`; a
@@ -1197,6 +1313,35 @@ mod tests {
                 RdpReport::Error(RDP_LOGIN_FAILED.to_string()),
                 RdpReport::Exit
             ]
+        );
+    }
+
+    // R-1970: a failure line after the connect reported an error for a running session.
+    #[cfg(unix)]
+    #[test]
+    fn the_output_after_the_connect_reports_no_error() {
+        let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = reports.clone();
+        let watch = RdpWatch {
+            emitted: Arc::new(AtomicBool::new(false)),
+            connected: Arc::new(AtomicBool::new(false)),
+            connected_at_ms: Arc::new(AtomicU64::new(0)),
+            started_at: Instant::now(),
+            connect_timeout: NO_TIMEOUT,
+            report: Arc::new(move |r| sink.lock().unwrap().push(r)),
+        };
+        let output = b"[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389\n\
+            [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+            ERRCONNECT_CONNECT_FAILED [0x00020006]\n"
+            .to_vec();
+        spawn_output_monitor(std::io::Cursor::new(output), watch.clone())
+            .join()
+            .unwrap();
+        assert!(watch.connected.load(Ordering::SeqCst));
+        assert!(
+            reports.lock().unwrap().is_empty(),
+            "{:?}",
+            reports.lock().unwrap()
         );
     }
 
@@ -1798,6 +1943,7 @@ mod rdp_file_tests {
             "write_rdp_file must reap prior stale leftovers"
         );
         assert!(written.exists(), "the freshly written .rdp must exist");
+        assert_eq!(&std::fs::read(&written).unwrap()[..2], &[0xFF, 0xFE]);
         let _ = std::fs::remove_file(&written);
     }
 }
