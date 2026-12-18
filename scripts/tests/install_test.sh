@@ -992,6 +992,30 @@ blk_i=$(blk_p "$REAL_INSTALL"); blk_u=$(blk_p "$REPO_ROOT/scripts/update.sh")
   && ok "install.sh holds the IMAGES check of update.sh byte for byte" \
   || bad "the IMAGES check of install.sh differs from that of update.sh"
 
+# ── 15. a download cut short runs nothing (R-2226) ──────────────────────────
+# curl | bash hands over what arrived; a script cut at any line must do nothing:
+# no command (PATH leads nowhere, so one would print "command not found"), no
+# echo, no file. Only the shell's own complaint about the missing end may show.
+CUT="$WORK/cut"; mkdir -p "$CUT"
+for spec in "bash:$REPO_ROOT/scripts/install.sh" "bash:$REPO_ROOT/scripts/agent-install.sh" \
+            "dash:$REPO_ROOT/scripts/agent-install-bsd.sh"; do
+  sh_=${spec%%:*}; f=${spec#*:}; name=$(basename "$f")
+  shell=$(command -v "$sh_") || { bad "$name: $sh_ missing, the cut test cannot run"; continue; }
+  total=$(wc -l < "$f"); badcut=""; n=0
+  for ((cut = 1; cut < total; cut += 7)); do
+    rm -rf "$CUT/run"; mkdir "$CUT/run"; head -n "$cut" "$f" > "$CUT/part"
+    out=$(cd "$CUT/run" && env -i LC_ALL=C PATH=/nonexistent "$shell" "$CUT/part" --yes </dev/null 2>&1)
+    extra=$(grep -vE 'syntax error|unexpected end of file|unexpected EOF|end of file unexpected|here-document' <<<"$out" | grep -c .)
+    n=$((n + 1))
+    { [ "$extra" -eq 0 ] && [ -z "$(ls -A "$CUT/run")" ]; } || { badcut="line $cut: $(head -c 200 <<<"$out")"; break; }
+  done
+  [ -z "$badcut" ] && [ "$n" -gt 20 ] && ok "$name cut at $n points: nothing runs" || bad "$name cut short runs something, $badcut"
+  # Without its last line the function is defined and never called.
+  out=$(cd "$CUT/run" && head -n $((total - 1)) "$f" | env -i LC_ALL=C PATH=/nonexistent "$shell" 2>&1); rc=$?
+  { [ $rc -eq 0 ] && [ -z "$out" ] && [ "$(tail -n 1 "$f")" = 'main "$@"' ]; } \
+    && ok "$name without its last line: nothing runs, main \"\$@\" is that line" || bad "$name without its last line: rc=$rc $(head -c 200 <<<"$out")"
+done
+
 echo
 echo "──────────────────────────────────────────"
 echo "  install_test: ${PASS} passed, ${FAIL} failed"

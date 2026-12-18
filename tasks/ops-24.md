@@ -31,8 +31,10 @@ Verzeichnisses). Test: Verzeichnis mit fremder `docker-compose.yml` bricht ab, n
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test
 Doku: keine (Fehlerfall, Meldung erklärt sich)
 
-### T3 — main()-Hülle für die curl|bash-Skripte  [ ]
+### T3 — main()-Hülle für die curl|bash-Skripte  [x]
 Komponente: scripts · Dateien: scripts/install.sh, scripts/agent-install.sh, scripts/agent-install-bsd.sh, scripts/tests/install_test.sh, scripts/tests/agent_install_test.sh, scripts/tests/agent_install_bsd_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- install_test agent_install_test agent_install_bsd_test) @ed1d3c5b0 2026-12-18T12:37:23+01:00
+Review: approve (.ah-out/review/ops-24/T3.verdict.json)
 Änderung: R-2226: der Rumpf der drei Skripte steht in `main() { … }`, letzte Zeile `main "$@"`; ein abgeschnittenes
 Skript führt nichts aus. Test je Skript: ein auf die Hälfte gekürztes Skript endet ohne Seiteneffekt, und die letzte
 Anweisung ist `main "$@"`.

@@ -33,6 +33,9 @@
 #   --pubkey FILE     the repo's public key, for a self-built repo (default: the project key)
 #   --repo-port N     repo plane port (default 8445)
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -eu
 umask 022
 PATH="$PATH:/sbin:/bin:/usr/sbin:/usr/bin:/usr/local/sbin:/usr/local/bin"
@@ -252,3 +255,5 @@ fi
 repo_update
 log "repo $REPO now verifies the server against $IDENTITY_CA."
 log "done."
+}
+main "$@"

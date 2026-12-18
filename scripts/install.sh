@@ -41,6 +41,9 @@
 #   --yes        (no questions where a default exists: without --domain the DOMAIN of
 #                .env stays, else localhost)
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -euo pipefail
 
 # Single temp root so an abort (signal, set -e) can't leak the per-fetch mktemp
@@ -870,3 +873,5 @@ cat <<EOF
   Updates:        ./scripts/update.sh        (auf das neueste Release; gezielt: --ref vX.Y.Z)
 ${CA_NOTE}============================================================================
 EOF
+}
+main "$@"

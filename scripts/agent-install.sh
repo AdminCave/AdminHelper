@@ -46,6 +46,9 @@
 # Without --token/--server-id the script only sets up the repo and installs or
 # updates the package (no provisioning).
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -euo pipefail
 
 _TMPROOT="$(mktemp -d)"
@@ -447,3 +450,5 @@ else
 fi
 
 log "done. Monitoring reports every ~5 minutes (systemd timer); check: systemctl status adminhelper-agent.timer"
+}
+main "$@"
