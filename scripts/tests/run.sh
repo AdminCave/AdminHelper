@@ -659,9 +659,10 @@ npm_ci_if_stale() {
 }
 export -f npm_ci_if_stale  # the run_step `bash -c` subshells need it in their env
 
-# filtered <cargo|go|vitest> <cmd…> — a suite narrowed by AH_ARGS. A filter that
-# matches nothing runs no test and still exits 0 (cargo: "0 passed; 291 filtered
-# out", R-0546), so a typo in a Verify: line proved nothing. With AH_ARGS the
+# filtered <cargo|go|vitest|pytest> <cmd…> — a suite narrowed by AH_ARGS. A filter
+# that matches nothing runs no test and still exits 0 (cargo: "0 passed; 291 filtered
+# out", R-0546; pytest when it skips every chosen test, R-2276), so a typo in a
+# Verify: line, or a file whose tests all skip here, proved nothing. With AH_ARGS the
 # step is red unless its output shows a test that ran; without, it runs as is.
 filtered() {
   local kind="$1" out rc=0; shift
@@ -681,6 +682,10 @@ tests_ran() {  # tests_ran <kind> <log>: did the log see one test run?
     cargo)  grep -qE '^test result: .* [1-9][0-9]* (passed|failed)' <<<"$clean" ;;
     go)     grep -E '^ok[[:space:]]' <<<"$clean" | grep -qvF '[no tests to run]' ;;
     vitest) grep -qE '^[[:space:]]*Tests[[:space:]].*[1-9][0-9]* (passed|failed)' <<<"$clean" ;;
+    # The summary line ("3 passed, 2 skipped in 0.41s"); a test name in the
+    # output above it cannot pass for one.
+    pytest) grep -E '^[= ]*([0-9]+ [a-z]+, )*[0-9]+ [a-z]+ in [0-9.]+s' <<<"$clean" \
+              | grep -qE '(^|[ =])[1-9][0-9]* (passed|failed|errors?|xfailed|xpassed)([ ,]|$)' ;;
     *) return 1 ;;
   esac
 }
@@ -837,7 +842,7 @@ layer_unit() {
   # Monitoring pytest — bulk is pure logic; the migrations-smoke self-skips w/o DATABASE_URL.
   if ! only monitoring; then skip monitoring-pytest "monitoring pytest" "AH_ONLY"
   elif have python3; then
-    run_py_step monitoring-pytest "monitoring pytest" -- bash -c 'cd apps/monitoring && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/monitoring-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step monitoring-pytest "monitoring pytest" -- bash -c 'cd apps/monitoring && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/monitoring-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip monitoring-pytest "monitoring pytest" "python3 not installed"; fi
 
   # ca-issuer pytest — PKI logic plus the token-store tests against the test database; the
@@ -845,7 +850,7 @@ layer_unit() {
   # would test other versions than the image ships.
   if ! only ca-issuer; then skip ca-issuer-pytest "ca-issuer pytest" "AH_ONLY"
   elif have python3 && [ -d apps/ca-issuer/tests ]; then
-    run_py_step ca-issuer-pytest "ca-issuer pytest" -- bash -c 'cd apps/ca-issuer && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/ca-issuer-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step ca-issuer-pytest "ca-issuer pytest" -- bash -c 'cd apps/ca-issuer && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/ca-issuer-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip ca-issuer-pytest "ca-issuer pytest" "python3 missing or no tests"; fi
 
   # Server pytest — needs a Postgres: testcontainers (docker) or an injected
@@ -853,7 +858,7 @@ layer_unit() {
   # without the fallback the step skipped there silently, every single run.
   if ! only server; then skip server-pytest "server pytest" "AH_ONLY"
   elif have python3 && { [ -n "${DATABASE_URL:-${AH_TEST_DB:-}}" ] || have_docker; }; then
-    run_py_step server-pytest "server pytest" -- bash -c 'cd apps/server && export DATABASE_URL="${DATABASE_URL:-${AH_TEST_DB:-}}" && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/server-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step server-pytest "server pytest" -- bash -c 'cd apps/server && export DATABASE_URL="${DATABASE_URL:-${AH_TEST_DB:-}}" && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/server-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip server-pytest "server pytest" "needs docker (testcontainers) or DATABASE_URL"; fi
 
   # Schemathesis — each service's API fuzzed against its OWN OpenAPI schema. A step

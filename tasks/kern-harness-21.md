@@ -9,8 +9,10 @@ Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gatewa
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Gezielter pytest-Lauf ohne gelaufenen Test ist rot  [ ]
+### T1 — Gezielter pytest-Lauf ohne gelaufenen Test ist rot  [x]
 Komponente: scripts · Dateien: scripts/tests/run.sh, scripts/tests/run_flags_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- run_flags_test) @f8b481830 2026-12-18T16:54:00+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2276 (BUG). `tests_ran` kennt `pytest` (Summary-Zeile mit `N passed|failed|error|xfailed|xpassed`, N ≥ 1); die drei pytest-Schritte (monitoring, ca-issuer, server) laufen über `filtered pytest`. Test erst rot: ein Fake-pytest, das nur Skips meldet, macht den gezielten Lauf rot; „3 passed, 2 skipped“ bleibt grün; ohne `AH_ARGS` unverändert.
 Beweis: Testcode-Audit 2026-12-09 THX-01 · main@970875b74 scripts/tests/run.sh:663-671 · Dedup-Key: bug:harness:run.sh:testaudit-2026-12-09-thx-01
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test

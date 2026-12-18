@@ -278,7 +278,7 @@ for a in "$@"; do
 done
 [ -n "${SHIM_NUL:-}" ] && printf 'a binary blob: \000 \001\n'
 [ -n "${SHIM_FAKE_LINE:-}" ] && echo "SKIPPED this is plain test output, not a summary line"
-echo "1 passed, 1 skipped in 0.01s"
+echo "${SHIM_SUMMARY:-1 passed, 1 skipped in 0.01s}"
 echo "=========================== short test summary info ============================"
 [ -n "${SHIM_SKIP-unset}" ] && [ -n "${SHIM_SKIP:-}" ] && echo "SKIPPED [1] $SHIM_SKIP"
 # The schemathesis step loops over the three service directories, so its exit
@@ -1478,6 +1478,36 @@ sample go 'ok  \tadminhelper-agent/internal/config\t0.01s\tcoverage: 0.0% of sta
   && bad "go: [no tests to run] counted" || ok "go: [no tests to run] -> no test ran"
 sample go '?   \tadminhelper-agent/cmd/x\t[no test files]\nok  \tadminhelper-agent/internal/config\t(cached)\tcoverage: 67.0% of statements' \
   && ok "go: one package ran (cached) -> tests ran" || bad "go: ok line not seen"
+sample pytest '5 skipped in 0.10s' \
+  && bad "pytest: all skipped counted as a test run" || ok "pytest: 5 skipped -> no test ran"
+sample pytest '3 passed, 2 skipped, 1 warning in 12.40s (0:00:12)' \
+  && ok "pytest: 3 passed, 2 skipped -> tests ran" || bad "pytest: 3 passed not seen"
+sample pytest '\x1b[32m==== \x1b[1m1 xfailed\x1b[0m\x1b[32m in 0.02s ====\x1b[0m' \
+  && ok "pytest: a coloured '1 xfailed' -> a test ran" || bad "pytest: coloured xfailed not seen"
+sample pytest 'tests/test_x.py::test_1 passed in setup\n4 deselected in 0.03s' \
+  && bad "pytest: a test line counted as the summary" || ok "pytest: 4 deselected, nothing else -> no test ran"
+
+# The three pytest steps end to end: a targeted run whose tests all skip is red,
+# a targeted run with one test is green, and an untargeted all-skip run is as before.
+# A database URL, or the server step is a SKIP before it runs.
+PGURL="postgresql://x@localhost/y"
+for st in "monitoring pytest" "ca-issuer pytest" "server pytest"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="tests/test_x.py" DATABASE_URL="$PGURL" \
+        SHIM_SUMMARY="5 skipped in 0.10s" "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 1 ] && grep -q "ran no test" <<<"$OUT" && grep -qE "^  FAIL  $st" <<<"$OUT" \
+    && ok "$st: a targeted run whose tests all skip is red" \
+    || bad "$st all-skip targeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="tests/test_x.py" DATABASE_URL="$PGURL" \
+        "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -qE "^  PASS  $st" <<<"$OUT" \
+    && ok "$st: a targeted run with one test passed is green" \
+    || bad "$st one passed targeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="" DATABASE_URL="$PGURL" \
+        SHIM_SUMMARY="5 skipped in 0.10s" "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -qE "^  PASS  $st" <<<"$OUT" \
+    && ok "$st: without AH_ARGS an all-skip run is judged as before" \
+    || bad "$st all-skip untargeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+done
 
 # The go agent step end to end, against a go that logs its calls.
 GOBIN="$WORK/bin-go"; mkdir -p "$GOBIN"; cp -a "$BARE/." "$GOBIN/"
