@@ -41,8 +41,10 @@ Anweisung ist `main "$@"`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- install_test agent_install_test agent_install_bsd_test
 Doku: → T10
 
-### T4 — agent-install.sh: Architektur und abgelaufenes Repo  [ ]
+### T4 — agent-install.sh: Architektur und abgelaufenes Repo  [x]
 Komponente: scripts · Dateien: scripts/agent-install.sh, scripts/tests/agent_install_test.sh, tasks/ops-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- agent_install_test) @509a3ca95 2026-12-18T12:45:45+01:00
+Review: approve (.ah-out/review/ops-24/T4.verdict.json)
 Abhängt von: T3
 Änderung: R-2228: vor jeder Änderung `uname -m` prüfen (nur `x86_64`), sonst Abbruch mit Meldung. R-1982 (Teil
 Agent): scheitert `apt-get update` und nennt die Ausgabe das Repo als abgelaufen, meldet der Abbruch das
@@ -106,3 +108,9 @@ Task-Review: am Ende
 - R-2229 fährt nicht mit (nächster Zug ops-25): automatisches Löschen von Backups ist Kevins Entscheidung.
 - R-2098 fährt nicht mit (nächster Zug ops-25): die Sperre ändert `backup.sh` und `restore.sh`, die das offene
   feature/ops-22 umbaut.
+- T3: der Abschneide-Test aller drei Skripte steht als Abschnitt 15 in `install_test.sh` (eine Schleife, `dash` für
+  die BSD-Fassung); die Hülle ist nicht eingerückt, damit die Blockvergleiche mit `update.sh` byte-gleich bleiben.
+- T4: „Ablaufdatum“ ist apts eigene Angabe `is expired (invalid since …)`, wörtlich in der Meldung; kein zweiter
+  Abruf von `InRelease`. `apt-get update` läuft mit `LC_ALL=C`, sonst wäre die Meldung übersetzt. Nur ein Ablauf
+  unseres Repos (`${REPO_BASE}/apt`) bricht ohne Wiederholung ab; die Architekturprüfung steht nach der
+  Argumentprüfung, `-h` läuft also auf jeder Architektur.
