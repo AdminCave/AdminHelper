@@ -489,6 +489,9 @@ jobs:
     timeout-minutes: 5
     if: ${{ startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-26.04
+    # The signing keys are secrets of the environment release; its rules (tags only, Kevin's
+    # approval) decide who may sign (R-1984).
+    environment: release
     permissions: {}
     steps:
       - name: Require the pkg signing key
@@ -604,6 +607,7 @@ jobs:
     # whose Windows agent does not start.
     if: ${{ !cancelled() && needs.desktop-linux.result == 'success' && needs.agent.result == 'success' && needs.agent-windows-smoke.result == 'success' && needs.image-pins.result == 'success' && needs.freebsd-pkg-tool.result == 'success' && needs.signing-tools.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-26.04
+    environment: release
     permissions:
       contents: write
     steps:
