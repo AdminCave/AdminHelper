@@ -19,10 +19,12 @@ Beweis: Audit 2026-12-09 CI-03 · Dedup-Key: bug:ci:third_party_licenses.md:audi
 Verify: bash scripts/dev/verify.sh scripts --strict -- agent_package_license_test
 Doku: THIRD_PARTY_LICENSES.md (in dieser Task) · Rest → T4
 
-### T2 — FreeBSD-pkg: Lizenzlogik und Lizenzdatei (R-1985)  [ ]
+### T2 — FreeBSD-pkg: Lizenzlogik und Lizenzdatei (R-1985)  [x]
 Komponente: scripts · Dateien: apps/agent/build-pkg.sh, scripts/tests/pkg_repo_build_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- agent_package_license_test) @8b5ee85f6 2026-12-22T09:57:27+01:00
+Review: approve (.ah-out/review/ops-26/T2.verdict.json)
 Änderung: Das Manifest des Agent-Pakets setzt `"licenselogic": "and"` und `"licenses": ["GPLv3+", "APACHE20"]`; die plist bekommt `share/doc/adminhelper-agent/frpc-LICENSE`. Das Plugin-Paket bleibt unverändert. Der Test prüft Manifest und Dateiliste des gebauten Pakets.
-Verify: bash scripts/dev/verify.sh scripts --strict -- pkg_repo_build_test
+Verify: bash scripts/dev/verify.sh scripts --strict -- agent_package_license_test
 Doku: → T4
 Abhängt von: T1
 
@@ -41,4 +43,5 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T2: `pkg_repo_build_test` steht nicht in der Testliste von `run.sh` (Schritt `pkg-repo-build` der Integrationsebene, PR-CI-Job), `verify.sh` kann ihn nicht fahren; Verify ist die Lint-/Shellcheck-Stufe `scripts`, der Test lief direkt (Summary im Commit-Body) und läuft in der PR-CI.
 - 2026-12-22: Der Windows-Update-Satz bleibt unverändert. `selfupdate/fetch.go` verlangt in `SHA256SUMS` genau drei Dateien; eine vierte würde jedes ausgerollte Update brechen. Die Host-Seite unter Windows (Agent legt den Text neben `frpc.exe`) wird eine eigene Roadmap-Zeile.
