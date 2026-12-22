@@ -208,6 +208,11 @@ def _attach_auto_connection(
         tunnel.connection_id = auto_conn.id
 
 
+def _is_visitor_port_clash(exc: IntegrityError) -> bool:
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == "uq_frp_tunnel_visitor_port"
+
+
 def _add_with_a_free_port(db: Session, tunnel: FrpTunnel, chosen: bool) -> None:
     """Add and flush `tunnel`. A visitor port the server chose that a writer outside the FRP
     lock took meanwhile is chosen anew, once (R-2132)."""
@@ -438,9 +443,14 @@ def update_tunnel(
             _attach_auto_connection(db, tunnel, data)
         queue_event(db, "frp.tunnel.updated", {"id": tunnel.id, "name": tunnel.display_name()})
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Visitor-Port ist bereits belegt")
+        if _is_visitor_port_clash(exc):
+            raise HTTPException(status_code=409, detail="Visitor-Port ist bereits belegt")
+        # Any other constraint is no port clash; naming one sent the admin hunting (R-1997).
+        raise HTTPException(
+            status_code=409, detail="Tunnel verletzt eine Datenbank-Bedingung"
+        ) from exc
     db.refresh(tunnel)
     sync_policy(db, inputs)
     audit.record(

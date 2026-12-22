@@ -81,3 +81,11 @@
 2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
 2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `200`
 2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `script/anyOf[subschema #1]/` request property's maxLength was set to `262144`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/server-config/{config_id} request property `name` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/server-config/{config_id} request property `server_addr` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: POST /api/frp/tunnels request property `protocol` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `protocol` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `tunnel_type` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `local_ip` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `protocol` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `tunnel_type` list-of-types was narrowed by removing types `null` from media type `application/json`

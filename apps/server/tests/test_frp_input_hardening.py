@@ -678,6 +678,117 @@ def test_tunnel_update_holds_the_local_port_range(test_client, db_session, admin
     assert _stored_local_ports(db_session) == {"t-a": 65535}
 
 
+# R-1997: an explicit null for a NOT NULL field broke the column (a 409 naming the visitor
+# port) or wrote localIP = "None"; a free protocol reached the row unchecked.
+def _stored_shape(db):
+    db.expire_all()
+    t = db.get(FrpTunnel, "t-a")
+    return (t.tunnel_type, t.protocol, t.local_ip)
+
+
+@pytest.mark.parametrize("field", ["tunnel_type", "protocol", "local_ip"])
+def test_tunnel_update_rejects_a_null_for_a_not_null_field(
+    test_client, db_session, admin_user, field
+):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    before = _stored_shape(db_session)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"name": "renamed", field: None}, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", field], r.text
+    assert _stored_shape(db_session) == before
+    assert db_session.get(FrpTunnel, "t-a").name == "a-ssh"
+
+
+@pytest.mark.parametrize("field", ["name", "server_addr"])
+def test_server_config_update_rejects_a_null_for_a_not_null_field(
+    test_client, db_session, admin_user, monkeypatch, field
+):
+    h, cid = _create_config_via_api(test_client, monkeypatch, bind_port=7100)
+    before = _stored(db_session, cid)
+    shape = (before.name, before.server_addr)
+    r = test_client.put(
+        f"/api/frp/server-config/{cid}", json={"bind_port": 7200, field: None}, headers=h
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", field], r.text
+    stored = _stored(db_session, cid)
+    assert (stored.name, stored.server_addr, stored.bind_port) == (*shape, 7100)
+
+
+@pytest.mark.parametrize("model", [FrpTunnelCreate, FrpTunnelUpdate])
+def test_tunnel_protocol_takes_only_the_three_kinds(model):
+    base = {"server_id": "s", "frp_config_id": "c", "tunnel_type": "stcp", "local_port": 22}
+    if model is FrpTunnelUpdate:
+        base = {}
+    for ok in ("ssh", "rdp", "web"):
+        assert model(**base, protocol=ok).protocol == ok
+    for bad in ("tcp", "SSH", "", "https"):
+        with pytest.raises(ValidationError):
+            model(**base, protocol=bad)
+
+
+def test_tunnel_routes_answer_422_for_a_foreign_protocol(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    body = {
+        "server_id": "srv-a",
+        "frp_config_id": "cfg-1",
+        "name": "b-tcp",
+        "tunnel_type": "stcp",
+        "protocol": "tcp",
+        "local_port": 22,
+    }
+    r = test_client.post("/api/frp/tunnels", json=body, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "protocol"], r.text
+    r = test_client.put("/api/frp/tunnels/t-a", json={"protocol": "tcp"}, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "protocol"], r.text
+    assert _stored_tunnels(db_session) == {"t-a": 6000}
+    assert _stored_shape(db_session)[1] == "ssh"
+
+
+class _Diag:
+    def __init__(self, constraint_name):
+        self.constraint_name = constraint_name
+
+
+class _Orig(Exception):
+    def __init__(self, constraint_name):
+        super().__init__(constraint_name)
+        self.diag = _Diag(constraint_name)
+
+
+@pytest.mark.parametrize(
+    ("constraint", "detail"),
+    [
+        ("uq_frp_tunnel_visitor_port", "Visitor-Port ist bereits belegt"),
+        ("frp_tunnels_connection_id_fkey", "Tunnel verletzt eine Datenbank-Bedingung"),
+        (None, "Tunnel verletzt eine Datenbank-Bedingung"),
+    ],
+)
+def test_tunnel_update_names_the_port_only_for_the_port_constraint(
+    test_client, db_session, admin_user, monkeypatch, constraint, detail
+):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.frp import tunnel_router
+
+    def fail(*_a, **_k):
+        orig = _Orig(constraint) if constraint else Exception("no diag")
+        raise IntegrityError("UPDATE frp_tunnels", {}, orig)
+
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    monkeypatch.setattr(tunnel_router, "queue_event", fail)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"name": "renamed"}, headers=h)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == detail
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").name == "a-ssh"
+
+
 def test_tunnel_routes_answer_422_for_a_c1_control_character_in_the_name(
     test_client, db_session, admin_user
 ):

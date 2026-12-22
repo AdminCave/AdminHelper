@@ -309,8 +309,10 @@ class FrpServerConfigCreate(RequestModel):
 class FrpServerConfigUpdate(RequestModel):
     # The route checks the dashboard port (check_dashboard_port): it needs the bind and
     # vhost HTTPS port the row has after the update.
-    name: str | None = None
-    server_addr: str | None = None
+    # name and server_addr are NOT NULL columns: an explicit null is a 422 (R-1997), the None
+    # default only marks "not sent", as for bind_port below.
+    name: str = None
+    server_addr: str = None
     # Not Optional: an explicit null is a 422, else the row stores NULL and frps
     # gets the generator's fallback. The None default only marks "not sent" —
     # pydantic does not validate defaults, and the router applies only the fields
@@ -341,6 +343,8 @@ class FrpServerConfigUpdate(RequestModel):
 
 # --- FRP Tunnel ---
 
+TunnelProtocol = Literal["ssh", "rdp", "web"]
+
 
 class FrpTunnelCreate(RequestModel):
     server_id: str
@@ -350,7 +354,7 @@ class FrpTunnelCreate(RequestModel):
     name: str | None = None
     label: str | None = Field(None, max_length=255)
     tunnel_type: Literal["stcp", "https"]
-    protocol: str  # "ssh", "rdp", "web"
+    protocol: TunnelProtocol
     local_ip: str = "127.0.0.1"
     local_port: IntColumn
     secret_key: str | None = None  # auto-generated for STCP if empty
@@ -379,9 +383,11 @@ class FrpTunnelUpdate(RequestModel):
     name: str | None = None
     # The own text of the display name; '' takes it away.
     label: str | None = Field(None, max_length=255)
-    tunnel_type: Literal["stcp", "https"] | None = None
-    protocol: str | None = None
-    local_ip: str | None = None
+    # Not Optional (R-1997): an explicit null broke the NOT NULL column (a misleading 409) or
+    # wrote localIP = "None" into frpc.toml. The None default only marks "not sent".
+    tunnel_type: Literal["stcp", "https"] = None
+    protocol: TunnelProtocol = None
+    local_ip: str = None
     local_port: IntColumn | None = None
     secret_key: str | None = None
     custom_domains: str | None = None
