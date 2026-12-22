@@ -35,6 +35,7 @@ FULL = {
         "printers": False,
         "gateway": "rdgw.example.org:443",
         "nla": True,
+        "clipboard": False,
     },
 }
 

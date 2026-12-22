@@ -55,6 +55,7 @@ export interface RdpConnectionOptions {
   printers?: boolean | null;
   gateway?: string | null;
   nla?: boolean | null;
+  clipboard?: boolean | null;
 }
 
 // `options` of the server API (R-1066), the same shape as the desktop model.

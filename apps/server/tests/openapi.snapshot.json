@@ -6065,6 +6065,17 @@
             ],
             "title": "Audio"
           },
+          "clipboard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipboard"
+          },
           "customSize": {
             "anyOf": [
               {

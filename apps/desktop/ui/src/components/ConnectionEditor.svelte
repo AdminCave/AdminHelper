@@ -611,6 +611,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </label>
 
             <label class="field">
+              <span class="field-label">{$t('editor.field.clipboard')}</span>
+              <select
+                name="clipboard"
+                value={tri(rdp.clipboard)}
+                onchange={(e) => (rdp.clipboard = fromTri(picked(e)))}
+              >
+                <option value="">{$t('editor.option.global')}</option>
+                <option value="on">{$t('editor.option.on')}</option>
+                <option value="off">{$t('editor.option.off')}</option>
+              </select>
+            </label>
+
+            <label class="field">
               <span class="field-label">{$t('editor.field.nla')}</span>
               <select
                 name="nla"

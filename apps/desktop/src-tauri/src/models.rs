@@ -202,6 +202,9 @@ pub struct RdpConnectionOptions {
     pub gateway: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub nla: Option<bool>,
+    /// `false` turns the clipboard off; unset or `true` keeps it on (R-2184).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clipboard: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]

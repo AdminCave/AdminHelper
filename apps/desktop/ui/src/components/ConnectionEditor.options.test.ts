@@ -169,6 +169,7 @@ describe('ConnectionEditor RDP display options', () => {
     await choose(c, 'drives', 'on');
     await choose(c, 'audio', 'remote');
     await choose(c, 'printers', 'off');
+    await choose(c, 'clipboard', 'off');
     await choose(c, 'nla', 'on');
     await type(field(c, 'gateway'), 'rdgw.example.org:443');
 
@@ -182,6 +183,7 @@ describe('ConnectionEditor RDP display options', () => {
         audio: 'remote',
         printers: false,
         nla: true,
+        clipboard: false,
         gateway: 'rdgw.example.org:443',
       },
     });
