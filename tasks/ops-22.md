@@ -24,8 +24,10 @@ Beweis: Projekt-Audit 2026-12-09 OPS-05/08/09 · main@970875b74 scripts/backup.s
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Doku: → T4
 
-### T2 — restore.sh: Staging neben der Installation, alles prüfen vor der ersten Änderung, env.new außerhalb  [ ]
+### T2 — restore.sh: Staging neben der Installation, alles prüfen vor der ersten Änderung, env.new außerhalb  [x]
 Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @8ec6e3083 2026-12-22T07:42:08+01:00
+Review: approve (.ah-out/review/ops-22/T2.verdict.json)
 Änderung:
 - R-2100: `STAGE`/`HOLD` im Installationsverzeichnis (übersteuerbar mit `AH_STAGE_DIR`) mit absolutem Pfad
   (Docker-Mounts).

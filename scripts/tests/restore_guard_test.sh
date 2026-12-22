@@ -142,7 +142,8 @@ tar czf "$WORK/sym.tar.gz" -C "$WORK" link
 # YAML does (plain, a block for a line break, quoted with escapes for a control
 # character), and compose config --images server names the image of postgres too, as
 # compose names those of the dependencies (server depends on postgres; v5.6.1). docker
-# volume inspect finds a volume only with AH_TEST_PGVOL=1, and with AH_TEST_PGVOL=17 only
+# volume inspect finds a volume only with AH_TEST_PGVOL=1, pg_restore -l of a dump fails
+# with AH_TEST_DUMP_BAD=1, and with AH_TEST_PGVOL=17 only
 # the postgres-data volume of PostgreSQL 17.
 # With STUB_DIR it logs every call, keeps the .env as compose up -d postgres finds it and
 # the last --env-file as compose read it (envfile.seen).
@@ -185,6 +186,7 @@ case "$*" in
     [ "${AH_TEST_SERVICES_FAIL:-}" != 1 ] || { echo 'zz-services-failed' >&2; exit 1; }
     echo postgres; echo server ;;
   "compose config --images server") echo "$PG_IMAGE"; server_image ;;
+  "run --rm --network none --entrypoint pg_restore "*) [ "${AH_TEST_DUMP_BAD:-}" != 1 ] || exit 1 ;;
   *pg_restore*|*ON_ERROR_STOP*) cat >/dev/null ;;
 esac
 exit 0
@@ -239,7 +241,7 @@ printf 'dump\n' > "$WORK/dr/adminhelper.dump"
 tar czf "$WORK/dr.tar.gz" -C "$WORK/dr" .
 out=$( cd "$WORK" && STUB_DIR="$WORK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 ready=$(grep -n '^rc=0 .*pg_isready -h 127.0.0.1' "$WORK/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
-first_psql=$(grep -nE 'psql|pg_restore|db-init' "$WORK/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
+first_psql=$(grep -nE 'psql|pg_restore|db-init' "$WORK/calls.log" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 [ $rc -eq 0 ] && ok "restore.sh finishes on a fresh host" || bad "fresh host: rc=$rc out=[$out]"
 { [ -n "$ready" ] && [ -n "$first_psql" ] && [ "$ready" -lt "$first_psql" ]; } \
   && ok "TCP is ready before the first database call" \
@@ -276,7 +278,7 @@ tar czf "$WORK/reg/mon.tar.gz" -C "$WORK/reg/mon" .
 reg_restore() { ( cd "$WORK" && STUB_DIR="$1" PATH="$WORK/reg/bin:$PATH" bash "$RESTORE" "$2" --yes </dev/null 2>&1 ); }
 
 out=$(reg_restore "$WORK/reg/a" "$WORK/reg/full.tar.gz"); rc=$?
-restored=$(grep -n 'pg_restore' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
+restored=$(grep -n 'pg_restore' "$WORK/reg/a/calls.log" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 reopened=$(grep -n '^REOPEN ' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
 cleared=$(grep -n '^CLEAR .*-U ah_server -d adminhelper ' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
 { [ $rc -eq 0 ] && grep -qF "$REOPEN" "$WORK/reg/a/register.sql" 2>/dev/null; } \
@@ -306,8 +308,9 @@ out=$(reg_restore "$WORK/reg/b" "$WORK/reg/mon.tar.gz"); rc=$?
 # Emptying that fails stops the restore before any pg_restore (R-1765).
 mkdir -p "$WORK/reg/c"
 out=$(AH_STUB_CLEAR_FAIL=1 reg_restore "$WORK/reg/c" "$WORK/reg/full.tar.gz"); rc=$?
+real_calls=$(grep -v -- '--entrypoint pg_restore ' "$WORK/reg/c/calls.log" 2>/dev/null)
 { [ $rc -ne 0 ] && grep -q 'konnte adminhelper nicht leeren' <<<"$out" \
-    && grep -q '^CLEAR ' "$WORK/reg/c/calls.log" && ! grep -q 'pg_restore' "$WORK/reg/c/calls.log"; } \
+    && grep -q '^CLEAR ' "$WORK/reg/c/calls.log" && ! grep -q 'pg_restore' <<<"$real_calls"; } \
   && ok "a failed emptying stops the restore before pg_restore" \
   || bad "failed emptying: rc=$rc calls=[$(cat "$WORK/reg/c/calls.log" 2>/dev/null)]"
 
@@ -1117,7 +1120,7 @@ out=$( cd "$WORK/roles/run" && STUB_DIR="$WORK/roles/run" PATH="$WORK/roles/bin:
     bash "$RESTORE" "$WORK/roles/both.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 calls="$WORK/roles/run/calls.log"
 init=$(grep -n 'run --rm -T db-init' "$calls" 2>/dev/null | head -n1 | cut -d: -f1)
-first_restore=$(grep -n 'pg_restore' "$calls" 2>/dev/null | head -n1 | cut -d: -f1)
+first_restore=$(grep -n 'pg_restore' "$calls" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 { [ $rc -eq 0 ] && [ -n "$init" ] && [ -n "$first_restore" ] && [ "$init" -lt "$first_restore" ]; } \
   && ok "db-init runs before the first pg_restore" \
   || bad "order: db-init at ${init:-none}, pg_restore at ${first_restore:-none}, rc=$rc out=[$out]"
@@ -1154,7 +1157,8 @@ proj_run() {
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
 proj_run "$WORK/proj/a" AH_TEST_PROJECT=ah-prod
-runs=$(grep '^run ' <<<"$calls")
+# the read-only pg_restore -l of the pre-check aside (case 31)
+runs=$(grep '^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
 { [ $rc -eq 0 ] && grep -qF -- '-v ah-prod_ca-pki:/dst ' <<<"$runs" && grep -qF -- '-v ah-prod_monitoring-data:/dst ' <<<"$runs" \
     && grep -qF '[restore] Ziel-Compose-Projekt: ah-prod' <<<"$out"; } \
   && ok "the volumes carry the project name compose names" \
@@ -1193,8 +1197,9 @@ fresh_run() {
       bash "$RESTORE" "$archive" --yes </dev/null 2>&1 ); rc=$?
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
-untouched() {  # untouched <label>: no compose down/up, no docker run
-  ! grep -qE '^compose (down|up)|^run ' <<<"$calls" && ok "$1: nothing changed" || bad "$1: calls=[$calls]"
+untouched() {  # untouched <label>: no compose down/up, no docker run but the read-only pg_restore -l (case 31)
+  local changed; changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
+  [ -z "$changed" ] && ok "$1: nothing changed" || bad "$1: calls=[$calls]"
 }
 # (a) no .env, no volume: the .env of the backup is there before postgres starts
 mkdir -p "$WORK/fresh/a"
@@ -1517,6 +1522,79 @@ cp "$WORK/dr.tar.gz" "$WORK/prov/yes/dr.tar.gz"
 out=$( cd "$WORK" && STUB_DIR="$WORK/prov/yes" PATH="$WORK/bin:$PATH" bash "$RESTORE" --yes "$WORK/prov/yes/dr.tar.gz" </dev/null 2>&1 ); rc=$?
 { [ $rc -eq 0 ] && ! grep -q 'Fortfahren' <<<"$out"; } \
   && ok "provenance: --yes in front of the archive" || bad "--yes first: rc=$rc out=[$out]"
+
+# --- 31. restore.sh reads every part before the question, stages beside the install (R-2097/2100/2220)
+mkdir -p "$WORK/pre/arch" "$WORK/pre/cut" "$WORK/pre/plant" "$WORK/pre/data"
+printf '%s\n' "$ROLE_ENV" > "$WORK/pre/arch/env.sanitized"
+printf 'x\n' > "$WORK/pre/ca-pki"; tar czf "$WORK/pre/arch/ca-pki.tar.gz" -C "$WORK/pre" ca-pki
+printf 'dump\n' > "$WORK/pre/arch/adminhelper.dump"
+tar czf "$WORK/pre/ok.tar.gz" -C "$WORK/pre/arch" .
+# a part cut short: gzip finds the end missing
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/adminhelper.dump" "$WORK/pre/cut/"
+head -c 40 "$WORK/pre/arch/ca-pki.tar.gz" > "$WORK/pre/cut/ca-pki.tar.gz"
+tar czf "$WORK/pre/cut.tar.gz" -C "$WORK/pre/cut" .
+# server-data with a link member: refused before the question now, not after compose down
+ln -sf /etc/passwd "$WORK/pre/data/lnk"
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/adminhelper.dump" "$WORK/pre/plant/"
+tar czf "$WORK/pre/plant/server-data.tar.gz" -C "$WORK/pre/data" lnk
+tar czf "$WORK/pre/datalink.tar.gz" -C "$WORK/pre/plant" .
+rm "$WORK/pre/plant/server-data.tar.gz" "$WORK/pre/plant/env.sanitized"
+# a member env.new without env.sanitized: no .env may come of it
+printf 'ZZPLANTED=1\n' > "$WORK/pre/plant/env.new"
+tar czf "$WORK/pre/plant.tar.gz" -C "$WORK/pre/plant" .
+# pre_run <name> <archive> [VAR=value…] — restore.sh --yes in $WORK/pre/<name> with the .env of the host.
+pre_run() {
+  local d="$WORK/pre/$1"; mkdir -p "$d"; rm -f "$d/calls.log"; cp "$WORK/.env" "$d/.env"
+  fresh_run "$d" "$2" AH_TEST_PGVOL=1 "${@:3}"
+}
+pre_run c1 "$WORK/pre/cut.tar.gz"
+{ [ $rc -ne 0 ] && grep -q 'ca-pki.tar.gz in the backup is damaged' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+  && ok "pre-check: a part cut short stops before the question" || bad "cut part: rc=$rc out=[$out]"
+untouched "pre-check: cut part"
+pre_run c2 "$WORK/pre/ok.tar.gz" AH_TEST_DUMP_BAD=1
+{ [ $rc -ne 0 ] && grep -q 'adminhelper.dump in the backup is damaged' <<<"$out" \
+    && grep -q -- '^run --rm --network none --entrypoint pg_restore .*:/src:ro .* -f /dev/null /src/adminhelper.dump' <<<"$calls"; } \
+  && ok "pre-check: a dump pg_restore cannot read stops before the question" || bad "bad dump: rc=$rc out=[$out] calls=[$calls]"
+changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
+[ -z "$changed" ] && ok "pre-check: bad dump: nothing changed" || bad "bad dump: calls=[$calls]"
+pre_run c3 "$WORK/pre/datalink.tar.gz"
+{ [ $rc -ne 0 ] && grep -q 'server-data.tar.gz enthaelt' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+  && ok "pre-check: a link in server-data stops before the question" || bad "server-data link: rc=$rc out=[$out]"
+untouched "pre-check: server-data link"
+# on a host without a .env, where restore.sh would take the .env of the backup
+mkdir -p "$WORK/pre/c4"
+fresh_run "$WORK/pre/c4" "$WORK/pre/plant.tar.gz" $ROLE_ENV
+{ [ $rc -ne 0 ] && grep -q 'no env.sanitized in the backup' <<<"$out" \
+    && ! grep -rqs ZZPLANTED "$WORK/pre/c4/.env" "$WORK/pre/c4/.env.restored" "$WORK/pre/c4/envfile.seen"; } \
+  && ok "env.new: a member env.new without env.sanitized makes no .env" || bad "planted env.new: rc=$rc out=[$out] files=[$(ls -A "$WORK/pre/c4" | tr '\n' ' ')]"
+untouched "env.new: planted member"
+# the staging: in the installation dir, not in TMPDIR, gone after the run; AH_STAGE_DIR moves it
+mkdir -p "$WORK/pre/c5/tmp" "$WORK/pre/alt"
+pre_run c5 "$WORK/pre/ok.tar.gz" TMPDIR="$WORK/pre/c5/tmp"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c5" ] && [ -z "$(ls -A "$WORK/pre/c5/tmp")" ] \
+    && [ -z "$(find "$WORK/pre/c5" -maxdepth 1 -name '.adminhelper-restore-*')" ]; } \
+  && ok "staging: in the installation dir, not in TMPDIR, removed after the run" || bad "staging: rc=$rc src=[$src] out=[$out]"
+pre_run c6 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/alt" ] && [ -z "$(ls -A "$WORK/pre/alt")" ]; } \
+  && ok "staging: AH_STAGE_DIR moves it" || bad "AH_STAGE_DIR: rc=$rc src=[$src] out=[$out]"
+chmod 0777 "$WORK/pre/alt"
+pre_run c7 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+{ [ $rc -ne 0 ] && grep -q 'others may write to it (mode 777)' <<<"$out" && [ -z "$(ls -A "$WORK/pre/alt")" ]; } \
+  && ok "staging: a dir others may write to is refused" || bad "open AH_STAGE_DIR: rc=$rc out=[$out]"
+untouched "staging: open AH_STAGE_DIR"
+chmod 1777 "$WORK/pre/alt"
+pre_run c8 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+[ $rc -eq 0 ] && ok "staging: a sticky dir is taken" || bad "sticky AH_STAGE_DIR: rc=$rc out=[$out]"
+chmod 0755 "$WORK/pre/alt"
+# an installation dir the group may write to (a clone under umask 002): back to TMPDIR, not refused
+mkdir -p "$WORK/pre/c9" "$WORK/pre/c9tmp"; chmod 0775 "$WORK/pre/c9"
+pre_run c9 "$WORK/pre/ok.tar.gz" TMPDIR="$WORK/pre/c9tmp"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c9tmp" ] && grep -q 'staging in .*c9tmp instead' <<<"$out" \
+    && [ -z "$(ls -A "$WORK/pre/c9tmp")" ]; } \
+  && ok "staging: a group-writable installation dir falls back to TMPDIR" || bad "0775 install dir: rc=$rc src=[$src] out=[$out]"
 
 echo
 echo "──────────────────────────────────────────"

@@ -41,13 +41,43 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 1
 fi
 
-STAGE=$(mktemp -d)
-HOLD=$(mktemp -d)
-trap 'rm -rf "$STAGE" "$HOLD"' EXIT
-
 # Where the archive comes from (R-1786): opened once, the checks look at the open file
 # and every later read goes to the copy in $HOLD, so nothing swapped in between counts.
 TRUSTED_UIDS=" $(id -u) ${SUDO_UID:-} 0 "
+
+# The staging holds the archive twice (the copy in $HOLD, unpacked in $STAGE): on the
+# disk of the installation, not in $TMPDIR, often a tmpfs that holds a fraction of the
+# RAM (R-2100). AH_STAGE_DIR moves it elsewhere. The helper containers mount $STAGE by
+# its name, so the name must stay ours: the base dir belongs to us or root, and others
+# may not write to it unless the sticky bit keeps them from renaming our 0700 dirs.
+# An installation dir the group may write to (a clone under umask 002) falls back to
+# $TMPDIR, as before R-2100; an AH_STAGE_DIR set by hand that fails is refused.
+stage_base_ok() {
+    local uid mode
+    [ -d "$1" ] || return 1
+    read -r uid mode <<< "$(stat -c '%u %a' -- "$1")"
+    case "$TRUSTED_UIDS" in *" $uid "*) ;; *) return 1 ;; esac
+    (( (8#$mode & 8#022) == 0 || (8#$mode & 8#1000) != 0 ))
+}
+if [ -n "${AH_STAGE_DIR:-}" ]; then
+    STAGE_BASE=$(readlink -f -- "$AH_STAGE_DIR") && stage_base_ok "$STAGE_BASE" || {
+        echo "[restore] ERROR: AH_STAGE_DIR $AH_STAGE_DIR is no directory of yours or others may write to it (mode $(stat -c %a -- "$AH_STAGE_DIR" 2>/dev/null)); nothing was changed." >&2
+        exit 1
+    }
+else
+    STAGE_BASE=$(readlink -f -- "$PWD")
+    if ! stage_base_ok "$STAGE_BASE"; then
+        STAGE_BASE=$(readlink -f -- "${TMPDIR:-/tmp}")
+        echo "[restore] Others may write to $PWD: staging in $STAGE_BASE instead (AH_STAGE_DIR picks a directory with room for twice the backup)."
+    fi
+fi
+STAGE="" HOLD=""
+trap 'rm -rf -- ${STAGE:+"$STAGE"} ${HOLD:+"$HOLD"}' EXIT
+STAGE=$(mktemp -d "$STAGE_BASE/.adminhelper-restore-stage.XXXXXX") \
+    && HOLD=$(mktemp -d "$STAGE_BASE/.adminhelper-restore-hold.XXXXXX") || {
+    echo "[restore] ERROR: cannot create the staging in $STAGE_BASE (read-only or full?); set AH_STAGE_DIR. Nothing was changed." >&2
+    exit 1
+}
 foreign() {
     echo "[restore] FEHLER: $1 — abgebrochen. Ein Backup aus fremder Hand mit --allow-foreign einspielen." >&2
     exit 1
@@ -311,11 +341,11 @@ if [ -f "$STAGE/env.sanitized" ]; then
             }
             print "CA_ROOT_PASSPHRASE="
         }
-    ' "$STAGE/env.sanitized" > "$STAGE/env.new" \
+    ' "$STAGE/env.sanitized" > "$HOLD/env.new" \
         || { echo "[restore] ERROR: could not read the .env of the backup; nothing was changed." >&2; exit 1; }
 fi
 NEW_ENV=""
-[ -f .env ] || [ ! -f "$STAGE/env.new" ] || NEW_ENV="$STAGE/env.new"
+[ -f .env ] || [ ! -f "$HOLD/env.new" ] || NEW_ENV="$HOLD/env.new"
 
 # The databases go back as the service roles that own them (db-init sets them up from
 # these passwords), never as the superuser. Read them the way compose interpolates
@@ -482,6 +512,32 @@ fi
 SERVER_PW=$(role_password SERVER_DB_PASSWORD) || exit 1
 MONITOR_PW=$(role_password MONITOR_DB_PASSWORD) || exit 1
 
+# Every part is read through before the question (R-2097): a part cut short or a dump
+# pg_restore cannot list would otherwise stop the restore halfway, with the volumes
+# already wiped. ./data is unpacked with the host's tar into the installation (not
+# jailed like the volumes): its members are checked for escapes here as well.
+for part in "$STAGE"/*.tar.gz; do
+    [ -f "$part" ] || continue
+    name=${part##*/}
+    gzip -t "$part" 2>/dev/null && tar tzf "$part" > "$STAGE/.pnames" 2>/dev/null \
+        || { echo "[restore] ERROR: ${name} in the backup is damaged (gzip/tar cannot read it); nothing was changed." >&2; exit 1; }
+    if [ "$name" = server-data.tar.gz ]; then
+        tar tzvf "$part" > "$STAGE/.pverbose"
+        if grep -Eq '^/|(^|/)\.\.(/|$)' "$STAGE/.pnames" || grep -Eq '^[lh]' "$STAGE/.pverbose"; then
+            echo "[restore] FEHLER: server-data.tar.gz enthaelt absolute/../-Pfade oder Sym-/Hardlinks — abgebrochen; nothing was changed." >&2
+            exit 1
+        fi
+    fi
+    rm -f "$STAGE/.pnames" "$STAGE/.pverbose"
+done
+for db in adminhelper adminhelper_monitor; do
+    [ -f "$STAGE/$db.dump" ] || continue
+    # -f /dev/null reads the whole dump (data too), -l only its table of contents.
+    docker run --rm --network none --entrypoint pg_restore -v "$STAGE:/src:ro" "$HELPER_IMAGE" \
+        -f /dev/null "/src/$db.dump" </dev/null >/dev/null 2>"$STAGE/.pg-err" \
+        || { echo "[restore] ERROR: ${db}.dump in the backup is damaged or unreadable (pg_restore: $(tail -n 1 "$STAGE/.pg-err")); nothing was changed." >&2; exit 1; }
+done
+
 echo "[restore] Ziel-Compose-Projekt: $PROJECT"
 [ "$FRESH" = 0 ] || echo "[restore] No .env and no database volume here: the .env of the backup becomes .env before postgres starts."
 if [ "$FRESH" = 1 ]; then
@@ -525,16 +581,6 @@ restore_volume victoria-data   victoria-data.tar.gz
 # the server's .secret_key). Stack is down here, matching restore_volume (2.36).
 if [ -f "$STAGE/server-data.tar.gz" ]; then
     echo "[restore] ./data <- server-data.tar.gz"
-    # Same escape guard as the outer archive above: this inner tarball is unpacked
-    # with the host tar directly into the repo (NOT container-jailed like the volume
-    # restores), so a crafted symlink/../ member could otherwise write out of ./data.
-    tar tzf  "$STAGE/server-data.tar.gz" > "$STAGE/.dnames"
-    tar tzvf "$STAGE/server-data.tar.gz" > "$STAGE/.dverbose"
-    if grep -Eq '^/|(^|/)\.\.(/|$)' "$STAGE/.dnames" || grep -Eq '^[lh]' "$STAGE/.dverbose"; then
-        echo "[restore] FEHLER: server-data.tar.gz enthaelt absolute/../-Pfade oder Sym-/Hardlinks — abgebrochen." >&2
-        exit 1
-    fi
-    rm -f "$STAGE/.dnames" "$STAGE/.dverbose"
     mkdir -p data
     # Wipe + extract as container-root, symmetric to how backup.sh captured this
     # dir (dump_dir tars /app/data INSIDE the server container) and to
@@ -543,7 +589,7 @@ if [ -f "$STAGE/server-data.tar.gz" ]; then
     # dir at all — that failed silently (find) and then died confusingly
     # ("Cannot utime" / "Cannot mkdir: Permission denied"), breaking DR exactly
     # when it is needed. The escape guard above still applies (defense in
-    # depth); the extraction is now jailed to /dst as well.
+    # depth, checked before the question); the extraction is jailed to /dst as well.
     docker run --rm --network none --entrypoint sh -v "$PWD/data:/dst" -v "$STAGE:/src:ro" "$HELPER_IMAGE" \
         -c 'find /dst -mindepth 1 -delete 2>/dev/null || true; tar xzf /src/server-data.tar.gz -C /dst' \
         || { echo "[restore] FEHLER: ./data konnte nicht wiederhergestellt werden." >&2; exit 1; }
@@ -670,7 +716,7 @@ docker compose up -d
 
 # .env: never clobber an existing one (it may hold the live CA_ROOT_PASSPHRASE).
 if [ "$FRESH" = 0 ] && [ -f "$STAGE/env.sanitized" ]; then
-    ( umask 077; cat "$STAGE/env.new" > ./.env.restored )
+    ( umask 077; cat "$HOLD/env.new" > ./.env.restored )
     chmod 600 ./.env.restored
     echo "[restore] .env aus dem Backup nach ./.env.restored geschrieben (mit leerer Zeile CA_ROOT_PASSPHRASE=)."
     if [ "$PGVOL" = 0 ]; then
