@@ -1,5 +1,5 @@
 # kern-rdp-16 — Task-Ledger
-Status: aktiv · Branch: feature/kern-rdp-16 · Review: pro Task
+Status: bereit · Branch: feature/kern-rdp-16 · Review: pro Task
 Spec: docs/features/kern-rdp-16.md (Roadmap R-2184)
 Heavy: linux-full — Server-API und Desktop-RDP-Pfade; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -31,8 +31,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Connect
 Doku: → T4
 Abhängt von: T1
 
-### T4 — Doku: Zwischenablage je Verbindung (R-2184)  [ ]
+### T4 — Doku: Zwischenablage je Verbindung (R-2184)  [x]
 Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-rdp-16.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @30054d094 2026-12-22T09:56:46+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: API-Referenz nennt `clipboard` in `rdp` und die API-Key-Regel; Entwickler-Doku Desktop die Schalter (`-clipboard`, `redirectclipboard:i:0`) und die eingebettete Sitzung ohne Kanal; Changelog umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/api-reference.html + desktop.html DE+EN · changelog.d/kern-rdp-16.md
