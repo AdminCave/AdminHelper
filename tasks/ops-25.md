@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-25 — Betriebsskripte: Sperre gegen parallele Läufe, Backups begrenzen — Task-Ledger
-Status: aktiv · Branch: feature/ops-25 · Review: pro Task
+Status: bereit · Branch: feature/ops-25 · Review: pro Task
 Spec: docs/features/ops-25.md (Roadmap R-2098, R-2229)
 Heavy: linux-full — scripts/update.sh, backup.sh, restore.sh (Schritte backup_restore und Update-Pfad im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,8 +27,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update
 Doku: → T3
 Abhängt von: T1
 
-### T3 — Doku: Sperre und --keep (R-2098, R-2229)  [ ]
+### T3 — Doku: Sperre und --keep (R-2098, R-2229)  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-25.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @ab2dfc1a3 2026-12-22T11:48:57+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Abschnitt Backup (DE+EN) nennt die Sperre, `--keep N` und den Hinweis des Updates; der Satz, dass kein Skript Backups wegräumt, wird ersetzt. Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
