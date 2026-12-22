@@ -151,6 +151,46 @@ def test_a_key_may_turn_nla_back_on(test_client, db_session, admin_user):
     assert on.json()["options"] == {"rdp": {"nla": True}}
 
 
+def test_a_key_turns_the_clipboard_off(test_client, db_session, admin_user):
+    h = _key(db_session)
+    cid = _create(test_client, h, {"rdp": {"clipboard": True}}).json()["id"]
+    off = test_client.put(
+        f"/api/connections/{cid}", json={"options": {"rdp": {"clipboard": False}}}, headers=h
+    )
+    assert off.status_code == 200, off.text
+    assert off.json()["options"] == {"rdp": {"clipboard": False}}
+    kept = test_client.put(
+        f"/api/connections/{cid}",
+        json={"options": {"rdp": {"clipboard": False, "audio": "off"}}},
+        headers=h,
+    )
+    assert kept.status_code == 200, kept.text
+
+
+@pytest.mark.parametrize(
+    "options",
+    [None, {}, {"rdp": {"audio": "off"}}, {"rdp": {"clipboard": True}}],
+    ids=["null", "empty", "other-only", "on"],
+)
+def test_a_key_may_not_turn_the_clipboard_back_on(test_client, db_session, admin_user, options):
+    cid = _create(test_client, _admin(test_client), {"rdp": {"clipboard": False}}).json()["id"]
+    r = test_client.put(
+        f"/api/connections/{cid}", json={"options": options}, headers=_key(db_session)
+    )
+    assert r.status_code == 403, r.text
+    assert "rdp.clipboard" in r.json()["detail"]
+
+
+def test_an_admin_login_turns_the_clipboard_back_on(test_client, db_session, admin_user):
+    h = _admin(test_client)
+    cid = _create(test_client, h, {"rdp": {"clipboard": False}}).json()["id"]
+    r = test_client.put(
+        f"/api/connections/{cid}", json={"options": {"rdp": {"clipboard": True}}}, headers=h
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["options"] == {"rdp": {"clipboard": True}}
+
+
 def test_a_key_edits_the_other_fields_without_options(test_client, db_session, admin_user):
     body = {"name": "c", "kind": "ssh", "host": "a.example.org", "port": 22}
     body["options"] = GUARDED["ssh.jumpHost"]

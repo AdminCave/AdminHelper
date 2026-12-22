@@ -139,6 +139,7 @@ class RdpOptions(_Options):
         Annotated[str, Field(max_length=300), _matching(_GATEWAY_RE, "gateway host[:port]")] | None
     ) = None
     nla: bool | None = None
+    clipboard: bool | None = None
 
 
 class ConnectionOptions(_Options):

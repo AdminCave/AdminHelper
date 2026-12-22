@@ -85,7 +85,8 @@ def _require_key_server(auth, server_id: str | None) -> None:
 # Options that change where and with what the desktop opens a session (R-1140). Only a user
 # login sets or changes them; an API key may send them back unchanged, so it can still read,
 # edit and write back a connection. Of nla only switching it off is guarded: NLA on, or back
-# to the global default, is always allowed.
+# to the global default, is always allowed. Of clipboard only switching it back on is guarded
+# (R-2184): a key may close that channel, not open it again.
 _LOGIN_ONLY_OPTIONS = (
     ("ssh", "agentForwarding"),
     ("ssh", "forwards"),
@@ -108,6 +109,10 @@ def _nla_off(options: dict[str, Any] | None) -> bool:
     return ((options or {}).get("rdp") or {}).get("nla") is False
 
 
+def _clipboard_off(options: dict[str, Any] | None) -> bool:
+    return ((options or {}).get("rdp") or {}).get("clipboard") is False
+
+
 def _require_login_for_options(auth, sent, stored: dict[str, Any] | None) -> None:
     """An API key gets 403 if `sent` (a ConnectionOptions or None) sets one of the guarded
     options other than `stored` holds it, compared in the stored (compact) form."""
@@ -119,6 +124,8 @@ def _require_login_for_options(auth, sent, stored: dict[str, Any] | None) -> Non
     changed = [name for name in new if new[name] != old[name]]
     if _nla_off(sent_options) and not _nla_off(stored):
         changed.append("rdp.nla")
+    if _clipboard_off(stored) and not _clipboard_off(sent_options):
+        changed.append("rdp.clipboard")
     changed.sort()
     if changed:
         raise HTTPException(

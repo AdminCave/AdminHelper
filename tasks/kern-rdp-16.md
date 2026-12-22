@@ -5,8 +5,10 @@ Heavy: linux-full — Server-API und Desktop-RDP-Pfade; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Server: options.rdp.clipboard mit API-Key-Sperre (R-2184)  [ ]
+### T1 — Server: options.rdp.clipboard mit API-Key-Sperre (R-2184)  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_options.py, apps/server/tests/test_connections_options_authz.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_connections_options.py tests/test_connections_options_authz.py tests/test_openapi_snapshot.py) @7b931b994 2026-12-22T09:21:02+01:00
+Review: approve (.ah-out/review/kern-rdp-16/T1.verdict.json)
 Änderung: `RdpOptions.clipboard: bool | None`. Ein API-Key darf `clipboard` nicht von `false` auf `true` oder ungesetzt bringen (403 mit `rdp.clipboard`), abschalten darf er. Test: speichern/ausgeben, 403 für das Einschalten per API-Key, Abschalten per API-Key erlaubt.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options.py tests/test_connections_options_authz.py tests/test_openapi_snapshot.py
 Doku: → T4
