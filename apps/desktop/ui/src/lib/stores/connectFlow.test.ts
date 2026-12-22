@@ -184,6 +184,23 @@ describe('markConnectionUsed mode branches', () => {
 
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ id: 'c3' }));
   });
+
+  // "Connect" in the editor of a new connection: the draft stays unsaved (UIL-04, R-2059).
+  it('local mode writes nothing for a draft that is not in the list', async () => {
+    state.setSession({ settings: { mode: 'local' }, session: null });
+    const draft = { id: 'draft', name: 'd', kind: 'ssh', host: 'h' } as never;
+
+    await initiateConnect(draft);
+
+    expect(openTerminal).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'draft' }),
+      expect.anything(),
+      expect.any(Function),
+      undefined,
+    );
+    expect(upsert).not.toHaveBeenCalled();
+    expect(startSession).not.toHaveBeenCalled();
+  });
 });
 
 // A user without a mapping for the connection; Rust still resolves a target of 127.0.0.1 at the
@@ -671,6 +688,13 @@ describe('RDP start hands the screen to Rust', () => {
 });
 
 describe('session history (R-1068)', () => {
+  // Saved connections: only those get a session (R-2059).
+  beforeEach(() =>
+    state.setConnections(
+      ['s7', 's8', 's9'].map((id) => ({ id, name: 's', kind: 'ssh', host: 'h' })).concat([rdpConn]),
+    ),
+  );
+
   // The correlationId the last RDP start handed to Rust.
   const lastCid = (): string =>
     (openConnection as ReturnType<typeof vi.fn>).mock.calls.at(-1)![3] as string;
@@ -811,6 +835,7 @@ describe('SSH console (R-1069)', () => {
     tags: [],
     trustCert: false,
   };
+  beforeEach(() => state.setConnections([sshConn]));
 
   const withConsole = (sshConsole: 'embedded' | 'external') =>
     state.setSession({
@@ -979,6 +1004,7 @@ describe('SSH console (R-1069)', () => {
 // asked for at the start. A tab takes the stored password or asks for one, since no OS client is
 // there to ask; one only the OS client can open starts there with the same password.
 describe('RDP in a tab (R-1098)', () => {
+  beforeEach(() => state.setConnections([rdpConn]));
   afterEach(() => vi.useRealTimers());
 
   const typed: Connection = { ...(rdpConn as Connection), username: 'alice', domain: 'CORP' };
