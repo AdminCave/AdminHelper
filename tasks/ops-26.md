@@ -28,8 +28,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- agent_package_license_tes
 Doku: → T4
 Abhängt von: T1
 
-### T3 — Release-Asset und Desktop-Bundle (R-1985)  [ ]
-Komponente: desktop · Dateien: .github/workflows/release.yml, apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/lib.rs
+### T3 — Release-Asset und Desktop-Bundle (R-1985)  [x]
+Komponente: desktop · Dateien: .github/workflows/release.yml, apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/main.rs
+Evidenz: run.sh[quick] desktop: 3 passed, 0 failed, 15 skipped, 0 test-skips @040eb302a 2026-12-22T10:30:17+01:00
+Review: approve (.ah-out/review/ops-26/T3.verdict.json)
 Änderung: Der Job `agent` legt `dist/frpc-windows-x86_64.LICENSE.txt` aus `third_party/frp/LICENSE` neben das Asset. `tauri.conf.json` bündelt den Text über `bundle.resources` als `licenses/frpc-LICENSE`. Ein Quelltext-Test im Desktop-Backend prüft den Eintrag und den Pfad, und dass `release.yml` den Text kopiert.
 Verify: bash scripts/dev/verify.sh desktop --strict
 Doku: → T4
@@ -43,5 +45,6 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T3: Der Desktop-Crate hat kein `lib.rs`; der Quelltext-Test steht bei den übrigen `tauri.conf.json`-Tests in `main.rs`. Er liest die Lizenzdatei über `CARGO_MANIFEST_DIR` und belegt so den Quellpfad der Ressource; `tauri-build` kopiert sie beim Build.
 - T2: `pkg_repo_build_test` steht nicht in der Testliste von `run.sh` (Schritt `pkg-repo-build` der Integrationsebene, PR-CI-Job), `verify.sh` kann ihn nicht fahren; Verify ist die Lint-/Shellcheck-Stufe `scripts`, der Test lief direkt (Summary im Commit-Body) und läuft in der PR-CI.
 - 2026-12-22: Der Windows-Update-Satz bleibt unverändert. `selfupdate/fetch.go` verlangt in `SHA256SUMS` genau drei Dateien; eine vierte würde jedes ausgerollte Update brechen. Die Host-Seite unter Windows (Agent legt den Text neben `frpc.exe`) wird eine eigene Roadmap-Zeile.
