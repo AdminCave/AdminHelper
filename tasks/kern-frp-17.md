@@ -1,5 +1,5 @@
 # kern-frp-17 — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-17 · Review: am Ende
+Status: erledigt · Branch: feature/kern-frp-17 · Review: am Ende
 Spec: docs/features/kern-frp-17.md (Roadmap R-1997)
 Heavy: linux-full — Server-API (FRP); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
