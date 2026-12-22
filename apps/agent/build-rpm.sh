@@ -35,6 +35,7 @@ chmod 755 "${SRCDIR}/usr/bin/adminhelper-agent"
 require_binary frpc
 cp frpc "${SRCDIR}/usr/bin/frpc"
 chmod 755 "${SRCDIR}/usr/bin/frpc"
+cp third_party/frp/LICENSE "${SRCDIR}/frpc-LICENSE"
 
 # systemd units: the package's own go to /usr/lib, systemd's tree under /etc is the admin's
 # (overrides, `systemctl mask`).

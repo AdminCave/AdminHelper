@@ -2,7 +2,7 @@ Name:           adminhelper-agent
 Version:        __VERSION__
 Release:        1%{?dist}
 Summary:        AdminHelper Agent — FRPC Sync + Monitoring
-License:        GPL-3.0-or-later
+License:        GPL-3.0-or-later AND Apache-2.0
 URL:            https://admincave.com
 Vendor:         Admin Cave <packages@admincave.com>
 Packager:       Admin Cave <packages@admincave.com>
@@ -45,6 +45,7 @@ cp usr/lib/systemd/system/adminhelper-agent.service %{buildroot}/usr/lib/systemd
 cp usr/lib/systemd/system/adminhelper-agent.timer %{buildroot}/usr/lib/systemd/system/
 
 %files
+%license frpc-LICENSE
 %attr(755,root,root) /usr/bin/adminhelper-agent
 %attr(755,root,root) /usr/bin/frpc
 /usr/lib/systemd/system/frpc.service

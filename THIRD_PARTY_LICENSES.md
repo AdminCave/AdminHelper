@@ -237,6 +237,17 @@ Icons und Schriften: `@lucide/svelte` und die Geist-Schriften stehen als
 aber im ausgelieferten Bundle. `apps/desktop/e2e/` ist ein reines
 Test-Harness und wird nicht ausgeliefert.
 
+## 5. Mitgelieferte Binaries — frp (`frpc`)
+
+| Programm | Version | Lizenz | Ausgeliefert in |
+|---|---|---|---|
+| frp (`frpc`) | 0.72.0 | Apache-2.0 | Agent-deb und -rpm, FreeBSD-pkg, Release-Asset `frpc-windows-x86_64.exe`, Windows-Update-Satz, Desktop-Bundles (Sidecar) |
+
+`frpc` ist das unveränderte Client-Binary aus dem frp-Release (github.com/fatedier/frp,
+Version laut `FRP_VERSION` in `.github/workflows/release.yml`). Der Lizenztext liegt
+unverändert unter `third_party/frp/LICENSE` und geht mit den Artefakten mit (siehe
+„Auflagen & Hinweise“).
+
 ---
 
 ## Auflagen & Hinweise
@@ -257,6 +268,24 @@ unverändert in die Distribution. Bei allen **dual** MIT/Apache lizenzierten
 Paketen (`cryptography`↔BSD, `uvloop`↔MIT, die `@tauri-apps/*`, der Großteil
 des Rust-Graphen) wird der **permissive Zweig (MIT bzw. BSD)** geführt, um die
 NOTICE-Pflicht zu vermeiden.
+
+### Apache-2.0 — frp (`frpc`)
+
+§ 4(a) der Apache-2.0 verlangt, jedem Empfänger eine Kopie der Lizenz zu geben.
+frp liefert keine `NOTICE`-Datei mit, § 4(d) greift also nicht. Den Text aus
+`third_party/frp/LICENSE` tragen:
+
+- **Agent-deb:** `/usr/share/doc/adminhelper-agent/frpc-LICENSE`, dazu `copyright`
+  im Debian-Format mit `usr/bin/frpc` unter Apache-2.0.
+- **Agent-rpm:** `%license frpc-LICENSE`, `License: GPL-3.0-or-later AND Apache-2.0`.
+- **Agent-pkg (FreeBSD):** `/usr/local/share/doc/adminhelper-agent/frpc-LICENSE`, im Manifest
+  `licenses: [GPLv3+, APACHE20]` mit `licenselogic: and`.
+- **Windows-Release:** das Asset `frpc-windows-x86_64.LICENSE.txt` neben `frpc-windows-x86_64.exe`. Der signierte
+  Windows-Update-Satz bleibt bei genau drei Dateien (R-2541).
+- **Desktop-Bundle:** die Ressource `licenses/frpc-LICENSE` (`bundle.resources` in `tauri.conf.json`).
+
+Bei einem frp-Update wird der Text mit der Version abgeglichen
+(`scripts/tests/agent_package_license_test.sh` pinnt seine SHA-256).
 
 ### LGPL-3.0 — psycopg
 

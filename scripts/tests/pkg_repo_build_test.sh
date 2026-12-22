@@ -104,6 +104,18 @@ for abi in $ABIS; do
         || fail "[$abi] AdminHelper.pub in the plugin is not the signing key's public part"
     ok "[$abi] plugin carries the signing key's public part"
 
+    # frpc is Apache-2.0 (R-1985): the agent package declares both licenses and carries the text.
+    agentpkg="$repo/All/adminhelper-agent-${VERSION}.pkg"
+    lic="$("$PKG" query -F "$agentpkg" '%L' | sort | tr '\n' ' ')"
+    [ "$lic" = "APACHE20 GPLv3+ " ] || fail "[$abi] agent package licenses '$lic', expected APACHE20 and GPLv3+"
+    logic="$("$PKG" query -F "$agentpkg" '%l')"
+    [ "$logic" = "and" ] || fail "[$abi] agent package licenselogic '$logic', expected and"
+    licentry="$(bsdtar -tf "$agentpkg" | grep 'share/doc/adminhelper-agent/frpc-LICENSE$' || true)"
+    [ -n "$licentry" ] || fail "[$abi] agent package carries no share/doc/adminhelper-agent/frpc-LICENSE"
+    bsdtar -xOf "$agentpkg" "$licentry" | cmp -s - "$REPO_ROOT/third_party/frp/LICENSE" \
+        || fail "[$abi] frpc-LICENSE in the agent package differs from third_party/frp/LICENSE"
+    ok "[$abi] agent package: licenses GPLv3+ and APACHE20, frpc-LICENSE included"
+
     c="$WORK/client-${abi//:/-}"
     out="$(pkg_update "$repo" "$abi" "$WORK/key.pub" "$c")"
     grep -q 'update completed' <<<"$out" || fail "[$abi] pkg update with the right key failed: $out"

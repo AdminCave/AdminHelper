@@ -213,6 +213,8 @@ jobs:
           cp apps/agent/bin/adminhelper-agent dist/adminhelper-agent-linux-x86_64
           cp apps/agent/bin/adminhelper-agent.exe dist/adminhelper-agent-windows-x86_64.exe
           cp frpc-windows-x86_64.exe dist/frpc-windows-x86_64.exe
+          # frpc is Apache-2.0 (R-1985): its license text ships next to it.
+          cp third_party/frp/LICENSE dist/frpc-windows-x86_64.LICENSE.txt
           cp apps/agent/bin/adminhelper-agent-freebsd dist/adminhelper-agent-freebsd-x86_64
           # The FreeBSD package carries this binary; FreeBSD has no glibc, but a dynamic
           # binary would still need the build host's loader, so assert static here too.

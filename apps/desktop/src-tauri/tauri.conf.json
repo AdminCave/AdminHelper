@@ -27,6 +27,7 @@
     "shortDescription": "AdminHelper — Remote-Verwaltung mit FRP-Tunneln",
     "longDescription": "Desktop-Client fuer AdminHelper. Verwaltet Remote-Verbindungen (RDP, SSH, HTTP) ueber sichere FRP-Tunnel mit zentralem Server, PKI-gestuetzter Verschluesselung und integriertem Monitoring.",
     "externalBin": ["binaries/frpc"],
+    "resources": { "../../../third_party/frp/LICENSE": "licenses/frpc-LICENSE" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
