@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
-Status: bereit · Branch: feature/ops-26 · Review: pro Task
+Status: aktiv · Branch: feature/ops-26 · Review: pro Task
 Spec: docs/features/ops-26.md (Roadmap R-1985)
 Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -45,6 +45,12 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
+
+### T5 — pkg-Test kennt den frp-Lizenztext (Abschlussprüfung)  [ ]
+Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/packaging_pkg_test.go
+Änderung: `checkPkgCreate` erwartet in plist und Stage-Baum `share/doc/adminhelper-agent/frpc-LICENSE` (0644, Text aus `third_party/frp/LICENSE`) und prüft im Manifest `licenselogic` = `and` und `licenses` = `[GPLv3+, APACHE20]`; seit T2 war der Test rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run ^TestBuildPkgPacksBothABIsAndSignsTheirRepos$
+Doku: keine (Test)
 
 ## Entscheidungen
 - T4: Der Bundle-Inhalt aus `cargo tauri build` (Spec, Beweis) ist nicht als Prüfzeile im Smoke belegt; belegt ist, dass `tauri-build` die Map-Ressource nach `target/debug/licenses/frpc-LICENSE` kopiert, der Bundler nutzt dieselben `ResourcePaths`. Eine `dpkg-deb -c`-Zeile im Smoke wäre eine Workflow-Änderung außerhalb dieses Zugs (Reviewer-Nit T3).
