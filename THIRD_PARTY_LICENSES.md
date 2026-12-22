@@ -278,6 +278,11 @@ frp liefert keine `NOTICE`-Datei mit, § 4(d) greift also nicht. Den Text aus
 - **Agent-deb:** `/usr/share/doc/adminhelper-agent/frpc-LICENSE`, dazu `copyright`
   im Debian-Format mit `usr/bin/frpc` unter Apache-2.0.
 - **Agent-rpm:** `%license frpc-LICENSE`, `License: GPL-3.0-or-later AND Apache-2.0`.
+- **Agent-pkg (FreeBSD):** `/usr/local/share/doc/adminhelper-agent/frpc-LICENSE`, im Manifest
+  `licenses: [GPLv3+, APACHE20]` mit `licenselogic: and`.
+- **Windows-Release:** das Asset `frpc-windows-x86_64.LICENSE.txt` neben `frpc-windows-x86_64.exe`. Der signierte
+  Windows-Update-Satz bleibt bei genau drei Dateien (R-2541).
+- **Desktop-Bundle:** die Ressource `licenses/frpc-LICENSE` (`bundle.resources` in `tauri.conf.json`).
 
 Bei einem frp-Update wird der Text mit der Version abgeglichen
 (`scripts/tests/agent_package_license_test.sh` pinnt seine SHA-256).
