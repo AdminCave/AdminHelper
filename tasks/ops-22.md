@@ -9,8 +9,10 @@ Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — backup.sh: Staging im Ziel, lesbare Teilarchive, Versionen im Manifest  [?] (dritte Pruefrunde fuer den kleinen Inode-Fix am Staging (Code und Tests liegen ungestaged im Worktree, Verify gruen))
+### T1 — backup.sh: Staging im Ziel, lesbare Teilarchive, Versionen im Manifest  [x]
 Komponente: scripts · Dateien: scripts/backup.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @07b0f6b59 2026-12-22T07:18:19+01:00
+Review: approve (.ah-out/review/ops-22/T1.verdict.json)
 Änderung:
 - R-2100: `STAGE` entsteht als verborgenes Verzeichnis im Ausgabeverzeichnis (nach `mkdir -p`), nicht in `$TMPDIR`.
 - R-2097: `dump_dir` prüft jedes Teilarchiv nach dem Schreiben mit `gzip -t` und `tar tzf` und bricht sonst ab.
@@ -70,3 +72,4 @@ Abhängt von: T1, T2, T3
 ## Entscheidungen
 - Die Doku-Seiten teilt der Zug mit feature/kern-frp-16 (#801), aber in anderen Abschnitten (dort Zeile 367/404,
   hier Backup/Restore um Zeile 91–110). Ein Konflikt wird beim Merge gelöst, darum kein Verschieben.
+- Kevin 2026-12-22: dritte Prüfrunde für T1 (Inode-Fix am Staging) erlaubt.

@@ -45,6 +45,8 @@
 # 17: backup.sh, against the same stubs and a sync wrapper: the archive is synced
 # before the rename and the output dir after it; a failing sync fails the backup
 # and leaves the output dir empty.
+# 11b: backup.sh stages beside the archive, not in TMPDIR; an unreadable part archive
+# fails it; the manifest names app version, Alembic revisions and PostgreSQL version.
 # 18: backup.sh --help prints the comment header and stops at the usage line.
 # 19: under C.UTF-8, env.sanitized also drops CA_ROOT_PASSPHRASE commented out,
 # behind a BOM or Unicode whitespace, with NBSP before the separator, and the
@@ -349,9 +351,27 @@ printf 'services: {}\n' > "$WORK/bk/run/docker-compose.yml"
 cat > "$WORK/bk/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose exec -T postgres psql "*) [ "${AH_TEST_PSQL_FAIL:-}" != 1 ] || exit 1 ;;
+esac
+case "$*" in
   "compose ps --status running --quiet postgres") echo 0123456789ab ;;
-  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n' ;;
-  "compose exec -T "*" tar czf - -C "*" .")       printf 'tar-stub\n' ;;
+  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n'; readlink "/proc/$$/fd/1" >> "$STUB_DIR/dump.log" ;;
+  "compose exec -T postgres psql -X -U adminhelper -d adminhelper -tAc "*)         echo 0042_server ;;
+  "compose exec -T postgres psql -X -U adminhelper -d adminhelper_monitor -tAc "*) echo 0007_mon ;;
+  "compose exec -T postgres psql -X -U adminhelper -d postgres -tAc "*)            echo 160004 ;;
+  # A data dir tars to a real (empty) archive; AH_TEST_BAD_TAR=<service> gives that
+  # service a stream that is not one, as a write cut short would.
+  "compose exec -T "*" tar czf - -C "*" .")
+    # AH_TEST_SWAP_STAGE=1: on the first part, someone who may write to the output dir
+    # renames the staging and puts a link to a dir of their own under its name.
+    if [ "${AH_TEST_SWAP_STAGE:-}" = 1 ] && [ ! -e "$STUB_DIR/swapped" ]; then
+      : > "$STUB_DIR/swapped"
+      for d in "$STUB_DIR"/out/.adminhelper-stage-*; do
+        mv -- "$d" "$STUB_DIR/out/.moved" && ln -s "$STUB_DIR/evil" "$d"
+      done
+    fi
+    if [ "${AH_TEST_BAD_TAR:-}" = "$4" ]; then printf 'tar-stub\n'
+    else "$AH_TEST_REAL_TAR" czf - -T /dev/null; fi ;;
   *) echo "unexpected docker call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -404,6 +424,57 @@ entries=$(ls -A "$WORK/bk/b/out" 2>/dev/null)
 { [ $rc -ne 0 ] && [ -s "$WORK/bk/b/tar.log" ] && [ -d "$WORK/bk/b/out" ] && [ -z "$entries" ]; } \
   && ok "a failed archive write leaves the output dir empty" \
   || bad "failed write: rc=$rc entries=[$entries] logged=[$(cat "$WORK/bk/b/tar.log" 2>/dev/null)] out=[$out]"
+
+# --- 11b. backup.sh: staging beside the archive, parts read back, versions (R-2100/2097/2101)
+# The dumps go to the staging (pg_dump's stdout, logged by the stub): under the output
+# dir, nothing under TMPDIR, and the staging is gone after the run.
+mkdir -p "$WORK/bk/st1/tmp" "$WORK/bk/st2" "$WORK/bk/st3" "$WORK/bk/st4" "$WORK/bk/st5"
+out=$(bk_run "$WORK/bk/st1" "$WORK/bk/st1/out" TMPDIR="$WORK/bk/st1/tmp"); rc=$?
+dumps=$(cat "$WORK/bk/st1/dump.log" 2>/dev/null)
+out_real=$(cd "$WORK/bk/st1/out" 2>/dev/null && pwd -P)
+outside=$(grep -cv "^$out_real/\.adminhelper-stage-" <<<"$dumps")
+entries=$(ls -A "$WORK/bk/st1/out" 2>/dev/null)
+{ [ $rc -eq 0 ] && [ -n "$dumps" ] && [ "$outside" -eq 0 ] && [ -z "$(ls -A "$WORK/bk/st1/tmp")" ] \
+    && [ "$entries" = "$(cd "$WORK/bk/st1/out" && echo adminhelper-backup-*.tar.gz)" ]; } \
+  && ok "backup.sh stages in the output dir, not in TMPDIR, and leaves only the archive" \
+  || bad "staging: rc=$rc dumps=[$dumps] tmp=[$(ls -A "$WORK/bk/st1/tmp")] entries=[$entries] out=[$out]"
+
+# A part archive that is not one (a write cut short) fails the backup, no archive stays.
+out=$(bk_run "$WORK/bk/st2" "$WORK/bk/st2/out" AH_TEST_BAD_TAR=monitoring); rc=$?
+entries=$(ls -A "$WORK/bk/st2/out" 2>/dev/null)
+{ [ $rc -ne 0 ] && [ -z "$entries" ] && grep -q 'monitoring:/app/data.*cannot be read back' <<<"$out"; } \
+  && ok "an unreadable part archive aborts the backup and leaves the output dir empty" \
+  || bad "bad part: rc=$rc entries=[$entries] out=[$out]"
+
+# The staging renamed during the run and its name made a link to another dir: no dump
+# lands there, the archive still holds every part, the link is left alone.
+mkdir -p "$WORK/bk/st5/evil"
+out=$(bk_run "$WORK/bk/st5" "$WORK/bk/st5/out" AH_TEST_SWAP_STAGE=1); rc=$?
+parts=$(tar tzf "$WORK/bk/st5/out/"adminhelper-backup-*.tar.gz 2>/dev/null)
+{ [ $rc -eq 0 ] && [ -e "$WORK/bk/st5/swapped" ] && [ -z "$(ls -A "$WORK/bk/st5/evil")" ] \
+    && grep -qx './adminhelper.dump' <<<"$parts" && grep -qx './MANIFEST.txt' <<<"$parts" \
+    && [ -L "$(echo "$WORK/bk/st5/out/".adminhelper-stage-*)" ]; } \
+  && ok "a staging swapped for a link takes no dump, the archive keeps every part" \
+  || bad "stage swap: rc=$rc evil=[$(ls -A "$WORK/bk/st5/evil")] parts=[$parts] out=[$out]"
+
+# bk_manifest <stub dir> — MANIFEST.txt of the archive in <stub dir>/out.
+bk_manifest() { tar xzOf "$1/out/"adminhelper-backup-*.tar.gz ./MANIFEST.txt 2>/dev/null; }
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.48.3@sha256:abc\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st3" "$WORK/bk/st3/out"); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st3")
+{ [ $rc -eq 0 ] && grep -qx 'app_version: *0\.48\.3' <<<"$manifest" \
+    && grep -qx 'alembic_server: *0042_server' <<<"$manifest" \
+    && grep -qx 'alembic_monitor: *0007_mon' <<<"$manifest" && grep -qx 'pg_version: *160004' <<<"$manifest"; } \
+  && ok "the manifest names the app version, both Alembic revisions and the PostgreSQL version" \
+  || bad "manifest: rc=$rc manifest=[$manifest] out=[$out]"
+
+printf 'SERVER_IMAGE=ghcr.io/example/server:main\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st4" "$WORK/bk/st4/out" AH_TEST_PSQL_FAIL=1); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st4")
+{ [ $rc -eq 0 ] && [ "$(grep -cE '^(app_version|alembic_server|alembic_monitor|pg_version): *unknown$' <<<"$manifest")" -eq 4 ]; } \
+  && ok "a floating tag and an unanswered query give unknown, the backup still runs" \
+  || bad "manifest unknown: rc=$rc manifest=[$manifest] out=[$out]"
+rm -f "$WORK/bk/run/.env"
 
 # --- 12.-14. backup.sh: env.sanitized is .env without the passphrase lines ───
 # The filter was a grep once, and grep takes a file for binary once it holds a NUL
@@ -749,6 +820,17 @@ fi
 AH_TEST_REAL_MKTEMP=$(command -v mktemp); export AH_TEST_REAL_MKTEMP
 cat > "$WORK/bk/bin/mktemp" <<'STUB'
 #!/usr/bin/env bash
+# The staging (mktemp -d …/.adminhelper-stage-*): AH_TEST_MKTEMP_STAGESWAP moves it
+# there and leaves a link under its name; AH_TEST_MKTEMP_STAGEMODE gives it that mode,
+# as a mount without Unix mode shows its fixed one.
+if [ "$#" -eq 2 ] && [ "$1" = -d ] && [[ "$2" == */.adminhelper-stage-*.XXXXXX ]] \
+    && [ -n "${AH_TEST_MKTEMP_STAGESWAP:-}${AH_TEST_MKTEMP_STAGEMODE:-}" ]; then
+  name=$("$AH_TEST_REAL_MKTEMP" -d "$2") || exit
+  if [ -n "${AH_TEST_MKTEMP_STAGEMODE:-}" ]; then chmod "$AH_TEST_MKTEMP_STAGEMODE" "$name" || exit
+  else mv -- "$name" "$AH_TEST_MKTEMP_STAGESWAP" && ln -s -- "$AH_TEST_MKTEMP_STAGESWAP" "$name" || exit; fi
+  printf '%s\n' "$name"
+  exit 0
+fi
 if [ "$#" -eq 2 ] && [ "$1" = -d ] && [ -n "${AH_TEST_MKTEMP_DIRSWAP:-}" ] \
     && [[ "$2" == */.adminhelper-backup-*.XXXXXX ]]; then
   name=$("$AH_TEST_REAL_MKTEMP" -d "$2") || exit
@@ -910,6 +992,22 @@ moved=$(ls -A "$WORK/bk/x/elsewhere/moved" 2>/dev/null)
     && grep -q '^\[backup\] ERROR: .*not a directory of its own' <<<"$out"; } \
   && ok "a link under the name of the archive's own dir fails the backup, nothing is written there" \
   || bad "link as the archive's dir: rc=$rc entries=[$entries] moved=[$moved] out=[$out]"
+
+# The staging swapped for a link to a dir of ours, 0700 and empty, before backup.sh
+# opens it: only the comparison with the name's own inode stops it, no dump is taken.
+# A staging that shows another mode (a mount without Unix mode) stops before any dump
+# too, and its empty dir does not stay.
+mkdir -p "$WORK/bk/sw/elsewhere" "$WORK/bk/sm"
+out=$(bk_tmp_run "$WORK/bk/sw" AH_TEST_MKTEMP_STAGESWAP="$WORK/bk/sw/elsewhere/moved"); rc=$?
+{ [ $rc -ne 0 ] && [ $rc -ne 124 ] && [ -z "$(ls -A "$WORK/bk/sw/elsewhere/moved" 2>/dev/null)" ] \
+    && [ ! -s "$WORK/bk/sw/dump.log" ] && grep -q '^\[backup\] ERROR: .*not a directory of its own' <<<"$out"; } \
+  && ok "a link put under the staging's name before the open fails the backup before any dump" \
+  || bad "stage link: rc=$rc moved=[$(ls -A "$WORK/bk/sw/elsewhere/moved" 2>/dev/null)] out=[$out]"
+out=$(bk_tmp_run "$WORK/bk/sm" AH_TEST_MKTEMP_STAGEMODE=755); rc=$?
+{ [ $rc -ne 0 ] && [ $rc -ne 124 ] && [ ! -s "$WORK/bk/sm/dump.log" ] && [ -z "$(ls -A "$WORK/bk/sm/out" 2>/dev/null)" ] \
+    && grep -q 'back up to a local directory' <<<"$out"; } \
+  && ok "a staging of another mode fails the backup before any dump and leaves no dir" \
+  || bad "stage mode: rc=$rc entries=[$(ls -A "$WORK/bk/sm/out" 2>/dev/null)] out=[$out]"
 
 # The archive's own dir renamed and its name taken by a link to another dir, right after
 # backup.sh entered it (a function named cd under BASH_ENV): from then on backup.sh works
