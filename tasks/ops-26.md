@@ -1,0 +1,42 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
+Status: geplant · Branch: feature/ops-26 · Review: pro Task
+Spec: docs/features/ops-26.md (Roadmap R-1985)
+Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Lizenztext von frp, deb und rpm (R-1985)  [ ]
+Komponente: scripts · Dateien: third_party/frp/LICENSE, apps/agent/build-deb.sh, apps/agent/deb/copyright, apps/agent/build-rpm.sh, apps/agent/rpm/adminhelper-agent.spec, scripts/tests/agent_package_license_test.sh, scripts/tests/run.sh, THIRD_PARTY_LICENSES.md
+Änderung: `third_party/frp/LICENSE` ist der unveränderte Text von frp v0.72.0. deb: `/usr/share/doc/adminhelper-agent/copyright` (DEP-5, `usr/bin/frpc` Apache-2.0) und `frpc-LICENSE`. rpm: `License: GPL-3.0-or-later AND Apache-2.0` und `%license`. Der neue Test (SPDX-Kopf) prüft die SHA-256 des Texts, baut das deb mit Dummy-Binaries und liest die Spec; er steht in der Testliste von `run.sh`. `THIRD_PARTY_LICENSES.md` bekommt den Abschnitt frp.
+Beweis: Audit 2026-12-09 CI-03 · Dedup-Key: bug:ci:third_party_licenses.md:audit-2026-12-09-ci-03
+Verify: bash scripts/dev/verify.sh scripts --strict -- agent_package_license_test
+Doku: THIRD_PARTY_LICENSES.md (in dieser Task) · Rest → T4
+
+### T2 — FreeBSD-pkg: Lizenzlogik und Lizenzdatei (R-1985)  [ ]
+Komponente: scripts · Dateien: apps/agent/build-pkg.sh, scripts/tests/pkg_repo_build_test.sh
+Änderung: Das Manifest des Agent-Pakets setzt `"licenselogic": "and"` und `"licenses": ["GPLv3+", "APACHE20"]`; die plist bekommt `share/doc/adminhelper-agent/frpc-LICENSE`. Das Plugin-Paket bleibt unverändert. Der Test prüft Manifest und Dateiliste des gebauten Pakets.
+Verify: bash scripts/dev/verify.sh scripts --strict -- pkg_repo_build_test
+Doku: → T4
+Abhängt von: T1
+
+### T3 — Release-Asset und Desktop-Bundle (R-1985)  [ ]
+Komponente: desktop · Dateien: .github/workflows/release.yml, apps/desktop/src-tauri/tauri.conf.json, apps/desktop/src-tauri/src/lib.rs
+Änderung: Der Job `agent` legt `dist/frpc-windows-x86_64.LICENSE.txt` aus `third_party/frp/LICENSE` neben das Asset. `tauri.conf.json` bündelt den Text über `bundle.resources` als `licenses/frpc-LICENSE`. Ein Quelltext-Test im Desktop-Backend prüft den Eintrag und den Pfad, und dass `release.yml` den Text kopiert.
+Verify: bash scripts/dev/verify.sh desktop --strict
+Doku: → T4
+Abhängt von: T1
+
+### T4 — Doku: frp-Lizenz in den Artefakten (R-1985)  [ ]
+Komponente: scripts · Dateien: docs/developer/cicd.html, docs/en/developer/cicd.html, changelog.d/ops-26.md
+Änderung: `cicd.html` (DE+EN) nennt das neue Release-Asset und den Lizenztext in deb, rpm, pkg und im Desktop-Bundle. Dazu das Changelog-Fragment (umlautfrei).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- 2026-12-22: Der Windows-Update-Satz bleibt unverändert. `selfupdate/fetch.go` verlangt in `SHA256SUMS` genau drei Dateien; eine vierte würde jedes ausgerollte Update brechen. Die Host-Seite unter Windows (Agent legt den Text neben `frpc.exe`) wird eine eigene Roadmap-Zeile.
