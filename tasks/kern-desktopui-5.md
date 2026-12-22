@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-5 — Desktop-UI: „Verbinden" speichert keinen ungespeicherten Entwurf — Task-Ledger
-Status: geplant · Branch: feature/kern-desktopui-5 · Review: am Ende
+Status: aktiv · Branch: feature/kern-desktopui-5 · Review: am Ende
 Spec: docs/features/kern-desktopui-5.md (Roadmap R-2059, R-2354)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
