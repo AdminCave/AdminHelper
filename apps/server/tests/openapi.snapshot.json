@@ -1977,26 +1977,12 @@
             "title": "Max Ports Per Client"
           },
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "title": "Name",
+            "type": "string"
           },
           "server_addr": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Server Addr"
+            "title": "Server Addr",
+            "type": "string"
           },
           "subdomain_host": {
             "anyOf": [
@@ -2320,6 +2306,11 @@
             "title": "Name"
           },
           "protocol": {
+            "enum": [
+              "ssh",
+              "rdp",
+              "web"
+            ],
             "title": "Protocol",
             "type": "string"
           },
@@ -2634,15 +2625,8 @@
             "title": "Label"
           },
           "local_ip": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Local Ip"
+            "title": "Local Ip",
+            "type": "string"
           },
           "local_port": {
             "anyOf": [
@@ -2669,15 +2653,13 @@
             "title": "Name"
           },
           "protocol": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "ssh",
+              "rdp",
+              "web"
             ],
-            "title": "Protocol"
+            "title": "Protocol",
+            "type": "string"
           },
           "secret_key": {
             "anyOf": [
@@ -2705,19 +2687,12 @@
             "title": "Tags"
           },
           "tunnel_type": {
-            "anyOf": [
-              {
-                "enum": [
-                  "stcp",
-                  "https"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "stcp",
+              "https"
             ],
-            "title": "Tunnel Type"
+            "title": "Tunnel Type",
+            "type": "string"
           },
           "visitor_port": {
             "anyOf": [
