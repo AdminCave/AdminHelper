@@ -223,7 +223,10 @@ FAILED_STEPS=()
 STRICT_FAILED=()
 STEP_RESULTS=()   # "name|result|seconds" per step, for the run artifact
 TEST_SKIPS=()     # tests pytest itself skipped (-rs), invisible in the summary before
-RERUNS=0          # always 0 in stage 1; the field exists so stage 3 can fill it
+# RERUNS stays 0 and is true at 0: run.sh repeats no step, and the one runner
+# with retries, Playwright, retries only under CI, where failOnFlakyTests turns a
+# test that passed on a retry red. A green run thus had no rerun to count.
+RERUNS=0
 SKIP_VERDICT=""   # set by _skip: "skip" or "strict-failed"
 STEP_NAMES=()
 STEP_IDS=" "   # every step id the dry pass met, for --exclude
@@ -442,6 +445,11 @@ run_py_step() { local id="$1" name="$2"; shift 2; [ "$1" = "--" ] && shift
 #     zone the naive UTC columns depend on unchecked. Two tests carry the name:
 #     monitoring's skips without a Postgres DATABASE_URL, the server's only without
 #     any.
+#   test_bell_catch_up, test_service_tables, test_module_tables  monitoring's row
+#     lock and migration tests; each gates on DATABASE_URL.startswith("postgres").
+#   test_findings_api, test_check_rules_api  skip when db_engine is no Postgres; that
+#     fixture follows _postgres_url of the monitoring conftest (DATABASE_URL, else
+#     AH_TEST_DB), so they mirror test_db_token_store below.
 # The URL rules read the URL the pytest step gives its suite, not run.sh's own: a
 # skip line does not say which suite it came from, so run_py_step hands its id on.
 # The server step falls back to AH_TEST_DB (the dev box and the builder profile
@@ -454,7 +462,8 @@ run_py_step() { local id="$1" name="$2"; shift 2; [ "$1" = "--" ] && shift
 # (a SQLite URL makes FOR UPDATE a no-op), so a run with such a URL skips honestly
 # — and calling that strict-failed would be a red with nothing behind it. A
 # postgres elsewhere in the URL (sqlite:///…/postgres/x.db) is no Postgres.
-# test_db_token_store mirrors _postgres_url of the ca-issuer conftest: the first of
+# test_db_token_store mirrors _postgres_url of the ca-issuer conftest (test_findings_api
+# and test_check_rules_api that of the monitoring conftest): the first of
 # DATABASE_URL and AH_TEST_DB that starts with postgres; the step passes both on.
 # The host and port test_stream_redis.py's REDIS_URL connects to, taken the way
 # redis.from_url takes them: any scheme, credentials dropped, 6379 without a port.
@@ -479,6 +488,12 @@ test_skip_is_required() {  # test_skip_is_required <step id> <skip line> -> 0 if
     *test_check_engine_concurrency*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_alembic_builtin*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *test_db_session_utc*) case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
+    # Monitoring's other Postgres-only groups (row locks, pg_stat_activity, migrations).
+    *test_bell_catch_up*|*test_service_tables*|*test_module_tables*)
+                                 case "$db" in postgres*) return 0 ;; *) return 1 ;; esac ;;
+    *test_findings_api*|*test_check_rules_api*)
+                                 case "${DATABASE_URL:-}" in postgres*) return 0 ;; esac
+                                 case "${AH_TEST_DB:-}" in postgres*) return 0 ;; *) return 1 ;; esac ;;
     *) return 1 ;;
   esac
 }
@@ -644,9 +659,10 @@ npm_ci_if_stale() {
 }
 export -f npm_ci_if_stale  # the run_step `bash -c` subshells need it in their env
 
-# filtered <cargo|go|vitest> <cmd…> — a suite narrowed by AH_ARGS. A filter that
-# matches nothing runs no test and still exits 0 (cargo: "0 passed; 291 filtered
-# out", R-0546), so a typo in a Verify: line proved nothing. With AH_ARGS the
+# filtered <cargo|go|vitest|pytest> <cmd…> — a suite narrowed by AH_ARGS. A filter
+# that matches nothing runs no test and still exits 0 (cargo: "0 passed; 291 filtered
+# out", R-0546; pytest when it skips every chosen test, R-2276), so a typo in a
+# Verify: line, or a file whose tests all skip here, proved nothing. With AH_ARGS the
 # step is red unless its output shows a test that ran; without, it runs as is.
 filtered() {
   local kind="$1" out rc=0; shift
@@ -655,7 +671,7 @@ filtered() {
   mkdir -p "$AH_OUT_DIR" && out="$(mktemp -p "$AH_OUT_DIR")" || return 1
   "$@" 2>&1 | tee "$out"; rc=${PIPESTATUS[0]}
   if [ "$rc" = 0 ] && ! tests_ran "$kind" "$out"; then
-    echo "  the filter '$AH_ARGS' ran no test — a typo, or a test that does not exist"
+    echo "  the filter '$AH_ARGS' ran no test — a typo, a test that does not exist, or (pytest) every chosen test skipped"
     rc=1
   fi
   rm -f "$out"; return "$rc"
@@ -666,6 +682,10 @@ tests_ran() {  # tests_ran <kind> <log>: did the log see one test run?
     cargo)  grep -qE '^test result: .* [1-9][0-9]* (passed|failed)' <<<"$clean" ;;
     go)     grep -E '^ok[[:space:]]' <<<"$clean" | grep -qvF '[no tests to run]' ;;
     vitest) grep -qE '^[[:space:]]*Tests[[:space:]].*[1-9][0-9]* (passed|failed)' <<<"$clean" ;;
+    # The summary line ("3 passed, 2 skipped in 0.41s"); a test name in the
+    # output above it cannot pass for one.
+    pytest) grep -E '^[= ]*([0-9]+ [a-z]+, )*[0-9]+ [a-z]+ in [0-9.]+s' <<<"$clean" \
+              | grep -qE '(^|[ =])[1-9][0-9]* (passed|failed|errors?|xfailed|xpassed)([ ,]|$)' ;;
     *) return 1 ;;
   esac
 }
@@ -755,7 +775,7 @@ restore_guard_test gateway_mtls_test agent_install_test agent_install_bsd_test a
 session_status_test run_flags_test verify_test log_digest_test harness_consistency_test iter_flags_test guard_test ledger_test review_scripts_test review_snap_test overlap_test queue_wait_test merge_watch_test start_session_test task_close_test gitignore_test
 desktop_e2e_skip_test check_versions_test image_pins_test toolchain_lockstep_test heavy_test box_scripts_guard_test pipe_guard_test
 openapi_breaking_test doc_smoke_test sync_check_test lib_vm_test lib_e2e_stack_test stack_pytest_test vm_wrappers_test
-multibox_test worktree_setup_test pg_url_test schemathesis_determinism_test nightly_test
+multibox_test worktree_setup_test pg_url_test schemathesis_determinism_test nightly_test dev_vm_helpers_test
 build_pkg_tool_test .github/scripts/retry_test .github/scripts/apt_archives_verify_test .github/scripts/tauri_cli_pins_test
 .github/scripts/cache_settings_test"
 AH_SCRIPT_TESTS="${AH_SCRIPT_TESTS-$AH_SCRIPT_TESTS_DEFAULT}"
@@ -766,6 +786,9 @@ AH_SCRIPT_TESTS_DIR="${AH_SCRIPT_TESTS_DIR:-$ROOT/scripts/tests}"
 # An entry with a slash is a path from the checkout root (the tests under
 # .github/scripts/, R-1352); overridable for the same reason as the directory.
 AH_SCRIPT_TESTS_ROOT="${AH_SCRIPT_TESTS_ROOT:-$ROOT}"
+# A test that waits for input it never gets (R-2433: a prompt on the terminal of
+# tmux) would hold the whole run; one test needs minutes, the limit is generous.
+AH_SCRIPT_TEST_TIMEOUT="${AH_SCRIPT_TEST_TIMEOUT:-1200}"
 scripts_block() {
   local t rc skipped=0 ran=0 nfail=0 failed=""
   # Two of the block's tests start run.sh themselves. They pin --step or a layer
@@ -777,12 +800,13 @@ scripts_block() {
     ran=$((ran + 1))
     printf '  ── %s\n' "$t"
     case "$t" in
-      */*) rc=0; bash "$AH_SCRIPT_TESTS_ROOT/$t.sh" || rc=$? ;;
-      *)   rc=0; bash "$AH_SCRIPT_TESTS_DIR/$t.sh" || rc=$? ;;
+      */*) rc=0; timeout "$AH_SCRIPT_TEST_TIMEOUT" bash "$AH_SCRIPT_TESTS_ROOT/$t.sh" || rc=$? ;;
+      *)   rc=0; timeout "$AH_SCRIPT_TEST_TIMEOUT" bash "$AH_SCRIPT_TESTS_DIR/$t.sh" || rc=$? ;;
     esac
     case "$rc" in
       0)  ;;
       75) skipped=$((skipped + 1)); echo "     $t: SKIP (75)" ;;
+      124) echo "     $t: FAILED (timed out after ${AH_SCRIPT_TEST_TIMEOUT}s)"; nfail=$((nfail + 1)); failed="$failed $t" ;;
       *)  echo "     $t: FAILED (rc=$rc)"; nfail=$((nfail + 1)); failed="$failed $t" ;;
     esac
   done
@@ -818,7 +842,7 @@ layer_unit() {
   # Monitoring pytest — bulk is pure logic; the migrations-smoke self-skips w/o DATABASE_URL.
   if ! only monitoring; then skip monitoring-pytest "monitoring pytest" "AH_ONLY"
   elif have python3; then
-    run_py_step monitoring-pytest "monitoring pytest" -- bash -c 'cd apps/monitoring && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/monitoring-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step monitoring-pytest "monitoring pytest" -- bash -c 'cd apps/monitoring && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/monitoring-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip monitoring-pytest "monitoring pytest" "python3 not installed"; fi
 
   # ca-issuer pytest — PKI logic plus the token-store tests against the test database; the
@@ -826,7 +850,7 @@ layer_unit() {
   # would test other versions than the image ships.
   if ! only ca-issuer; then skip ca-issuer-pytest "ca-issuer pytest" "AH_ONLY"
   elif have python3 && [ -d apps/ca-issuer/tests ]; then
-    run_py_step ca-issuer-pytest "ca-issuer pytest" -- bash -c 'cd apps/ca-issuer && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/ca-issuer-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step ca-issuer-pytest "ca-issuer pytest" -- bash -c 'cd apps/ca-issuer && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/ca-issuer-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip ca-issuer-pytest "ca-issuer pytest" "python3 missing or no tests"; fi
 
   # Server pytest — needs a Postgres: testcontainers (docker) or an injected
@@ -834,7 +858,7 @@ layer_unit() {
   # without the fallback the step skipped there silently, every single run.
   if ! only server; then skip server-pytest "server pytest" "AH_ONLY"
   elif have python3 && { [ -n "${DATABASE_URL:-${AH_TEST_DB:-}}" ] || have_docker; }; then
-    run_py_step server-pytest "server pytest" -- bash -c 'cd apps/server && export DATABASE_URL="${DATABASE_URL:-${AH_TEST_DB:-}}" && pip_dev && python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/server-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
+    run_py_step server-pytest "server pytest" -- bash -c 'cd apps/server && export DATABASE_URL="${DATABASE_URL:-${AH_TEST_DB:-}}" && pip_dev && filtered pytest python3 -m pytest -q -m "not schemathesis" --junitxml="$AH_OUT_DIR/junit/server-pytest.xml" $AH_PYTEST_RS $AH_ARGS'
   else skip server-pytest "server pytest" "needs docker (testcontainers) or DATABASE_URL"; fi
 
   # Schemathesis — each service's API fuzzed against its OWN OpenAPI schema. A step

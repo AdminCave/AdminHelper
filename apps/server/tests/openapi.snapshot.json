@@ -2754,6 +2754,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2786,6 +2787,7 @@
             "type": "string"
           },
           "name": {
+            "maxLength": 200,
             "title": "Name",
             "type": "string"
           },
@@ -2801,6 +2803,7 @@
             "title": "Schedule Interval"
           },
           "script": {
+            "maxLength": 262144,
             "title": "Script",
             "type": "string"
           }
@@ -3168,6 +3171,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -3204,6 +3208,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -3226,6 +3231,7 @@
           "script": {
             "anyOf": [
               {
+                "maxLength": 262144,
                 "type": "string"
               },
               {
@@ -6854,13 +6860,18 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "username",
           "is_admin",
-          "idle_timeout_minutes"
+          "idle_timeout_minutes",
+          "version"
         ],
         "title": "UserMe",
         "type": "object"
@@ -7931,6 +7942,44 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "Only entries at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries at or after this time",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Only entries before this time",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries before this time",
+              "title": "Until"
+            }
           }
         ],
         "responses": {
@@ -8802,7 +8851,7 @@
     },
     "/api/frp/generate/bulk-zip": {
       "get": {
-        "description": "Generates a ZIP with frps.toml, visitor.toml and one frpc.toml per server.",
+        "description": "Generates a ZIP with frps.toml, one frpc.toml per server and one visitor TOML per\nuser who may use a tunnel.",
         "operationId": "gen_bulk_zip_api_frp_generate_bulk_zip_get",
         "parameters": [
           {

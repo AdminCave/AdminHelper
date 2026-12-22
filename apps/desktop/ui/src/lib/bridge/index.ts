@@ -22,6 +22,7 @@ import {
 } from '@tauri-apps/api/window';
 import { fromIpc } from '$lib/utils/errors';
 import type {
+  AnsibleRunSwitches,
   AnsibleTarget,
   AuthSession,
   ClientInfo,
@@ -371,6 +372,12 @@ export function terminalWrite(id: number, data: Uint8Array): Promise<void> {
   return invoke('terminal_write', { id, data: Array.from(data) });
 }
 
+// Tells Rust the terminal has worked through `bytes` more of the output of session `id`: past
+// 1 MiB it has not, Rust holds the program.
+export function terminalAck(id: number, bytes: number): Promise<void> {
+  return invoke('terminal_ack', { id, bytes });
+}
+
 // Writes the bytes to every running SSH session and resolves to how many it reached; main
 // window only.
 export function terminalBroadcast(data: Uint8Array): Promise<number> {
@@ -446,6 +453,12 @@ export function sftpDownload(
 ): Promise<boolean> {
   const progress = new Channel<SftpTransfer>(onProgress);
   return invoke<boolean>('sftp_download', { session, path, progress });
+}
+
+// Stops the transfers running for `session`: the file in work stays as it was, and the call that
+// started the transfer fails.
+export function sftpCancel(session: number): Promise<void> {
+  return invoke('sftp_cancel', { session });
 }
 
 // Moves session `id` to this window and `onMessage`; the channel before hears nothing more.
@@ -584,14 +597,20 @@ export function fetchTunnels(): Promise<TunnelMapping[]> {
 // ─────────────────────────── Ansible ──────────────────────────────
 
 // The backend loads file name and content of the playbook from the signed-in server itself.
-// `check` runs it as a dry run (`--check`), in the terminal of the OS. A target's connection
-// (resolved, R-1202) is checked there as Verbinden checks it.
+// `switches` pick a dry run and the passwords Ansible asks for, in the terminal of the OS. A
+// target's connection (resolved, R-1202) is checked there as Verbinden checks it.
 export function ansibleRun(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
 ): Promise<void> {
-  return invoke('ansible_run', { playbookId, targets, check });
+  return invoke('ansible_run', {
+    playbookId,
+    targets,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
+  });
 }
 
 // The same run in a pseudo console of cols×rows, main window only; returns the id of the
@@ -599,7 +618,7 @@ export function ansibleRun(
 export function terminalOpenAnsible(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
   cols: number,
   rows: number,
   onMessage: (message: TerminalMessage) => void,
@@ -608,7 +627,9 @@ export function terminalOpenAnsible(
   return invoke<number>('terminal_open_ansible', {
     playbookId,
     targets,
-    check,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
     cols,
     rows,
     output,

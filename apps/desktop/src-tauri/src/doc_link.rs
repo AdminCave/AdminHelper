@@ -9,8 +9,14 @@
 
 use crate::error::AppError;
 
-/// The docs live as HTML in the public repository; there is no hosted copy yet.
-const DOCS_BASE: &str = "https://github.com/AdminCave/AdminHelper/blob/main/docs/";
+/// The docs live as HTML in the public repository; there is no hosted copy yet. The tag of this
+/// version, not `main`: the page describes the app that is installed. Every shipped version has its
+/// tag, and the versions of Cargo and Tauri stay the same (`scripts/release/check-versions.sh`).
+const DOCS_BASE: &str = concat!(
+    "https://github.com/AdminCave/AdminHelper/blob/v",
+    env!("CARGO_PKG_VERSION"),
+    "/docs/"
+);
 
 fn page_char(c: char) -> bool {
     c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_'
@@ -48,11 +54,17 @@ mod tests {
     fn builds_the_url_of_a_docs_page() {
         assert_eq!(
             doc_url("en/admin/agent-deployment.html#windows").unwrap(),
-            "https://github.com/AdminCave/AdminHelper/blob/main/docs/en/admin/agent-deployment.html#windows"
+            format!(
+                "https://github.com/AdminCave/AdminHelper/blob/v{}/docs/en/admin/agent-deployment.html#windows",
+                env!("CARGO_PKG_VERSION")
+            )
         );
         assert_eq!(
             doc_url("admin/agent-deployment.html").unwrap(),
-            "https://github.com/AdminCave/AdminHelper/blob/main/docs/admin/agent-deployment.html"
+            format!(
+                "https://github.com/AdminCave/AdminHelper/blob/v{}/docs/admin/agent-deployment.html",
+                env!("CARGO_PKG_VERSION")
+            )
         );
     }
 

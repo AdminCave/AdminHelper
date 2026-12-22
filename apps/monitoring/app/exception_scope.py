@@ -21,7 +21,7 @@ from decimal import Decimal
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
-from sqlalchemy import and_, exists, func
+from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session
 
 from app.check_types import PUSH_ONLY_TYPES
@@ -197,6 +197,19 @@ def is_maintenance_shaped(exc: MonitorException) -> bool:
         and exc.cond_object_key is None
         and exc.ended_at is None
     )
+
+
+# is_maintenance_shaped in SQL, so the /maintenance list can be paged and counted.
+MAINTENANCE_SHAPED = and_(
+    or_(
+        MonitorException.scope_kind == "all",
+        and_(MonitorException.scope_kind == "server", MonitorException.server_id.is_not(None)),
+    ),
+    MonitorException.effect == "no_notify",
+    MonitorException.duration_kind.in_(("once", "weekly")),
+    MonitorException.cond_object_key.is_(None),
+    MonitorException.ended_at.is_(None),
+)
 
 
 class Observed(NamedTuple):
@@ -507,22 +520,40 @@ def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str,
     count: the number says what it is about."""
     if not exceptions:
         return {}
+    tags = load_tags(db, exceptions)
+    # Only the checks some exception takes in are counted: all of them only for one of all
+    # servers (R-2135). An object exception counts from load_present below.
+    reach = None
+    if not any(e.scope_kind == "all" for e in exceptions):
+        check_ids = {e.check_id for e in exceptions if e.scope_kind in ("check", "rule")}
+        types = {e.check_type for e in exceptions if e.scope_kind == "check_type"}
+        servers = {e.server_id for e in exceptions if e.scope_kind == "server"}
+        if any(e.scope_kind == "tag" for e in exceptions):
+            servers |= tags.keys()
+        reach = or_(
+            MonitorCheck.id.in_(check_ids - {None}),
+            MonitorCheck.check_type.in_(types - {None}),
+            MonitorCheck.server_id.in_(servers - {None}),
+        )
     by_check: dict[str, int] = {}
     by_type: dict[str, list[tuple[str | None, int]]] = {}
     by_server: dict[str, int] = {}
     total = 0
-    for check_id, server_id, check_type, count in (
+    query = (
         db.query(MonitorCheck.id, MonitorCheck.server_id, MonitorCheck.check_type, func.count())
         .join(MonitorObjectState, MonitorObjectState.check_id == MonitorCheck.id)
         .filter(MonitorObjectState.gone_at.is_(None))
-        .group_by(MonitorCheck.id, MonitorCheck.server_id, MonitorCheck.check_type)
+    )
+    if reach is not None:
+        query = query.filter(reach)
+    for check_id, server_id, check_type, count in query.group_by(
+        MonitorCheck.id, MonitorCheck.server_id, MonitorCheck.check_type
     ):
         by_check[check_id] = count
         by_type.setdefault(check_type, []).append((server_id, count))
         if server_id is not None:
             by_server[server_id] = by_server.get(server_id, 0) + count
         total += count
-    tags = load_tags(db, exceptions)
     present = load_present(
         db, {e.check_id for e in exceptions if e.scope_kind == "object" and e.check_id}
     )

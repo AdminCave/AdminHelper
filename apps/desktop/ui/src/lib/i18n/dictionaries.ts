@@ -51,6 +51,7 @@ export const translations: Translations = {
     'infra.tab.overview': 'Übersicht',
     'infra.tab.connections': 'Verbindungen',
     'infra.tab.tunnels': 'Tunnel',
+    'infra.tab.loadError': 'Konnte nicht geladen werden: {message}',
     'infra.tab.monitoring': 'Monitoring',
     'infra.tab.provisioning': 'Provisionierung',
     'infra.validation.nameRequired': 'Name darf nicht leer sein',
@@ -206,6 +207,8 @@ export const translations: Translations = {
     'action.confirm': 'Bestätigen',
     'action.retry': 'Erneut versuchen',
     'confirm.title': 'Bestätigung',
+    'form.discard.message': 'Ungespeicherte Änderungen verwerfen?',
+    'form.discard.confirm': 'Verwerfen',
     'action.delete': 'Löschen',
     'action.edit': 'Bearbeiten',
     'action.close': 'Schließen',
@@ -751,6 +754,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Playbook ausfuehren',
     'ansible.run.check': 'Probelauf (--check)',
     'ansible.run.checkHint': 'Zeigt, was sich aendern wuerde, ohne etwas zu aendern.',
+    'ansible.run.askBecomePass': 'become-Passwort abfragen (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Passwort fuer become (sudo, su …); es wird nicht gespeichert.',
+    'ansible.run.askVaultPass': 'Vault-Passwort abfragen (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Vault-Passwort; es wird nicht gespeichert.',
     'ansible.run.console': 'Konsole für diesen Lauf',
     'ansible.run.noVisitor':
       'Ansible startet nicht: der Tunnel zu {name} laeuft nicht. Starte den Tunnel und versuche es erneut.',
@@ -1726,6 +1735,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Verbindung gestartet',
     'status.syncSuccess': 'Sync erfolgreich.',
     'status.syncEditVolatile': 'Änderung nur temporär — der nächste Sync überschreibt sie.',
+    'status.unreadableStoreSetAside':
+      'Die Verbindungsdatei war unlesbar; ihr alter Inhalt liegt als connections.local.json.unreadable-… im Workspace-Ordner.',
     'status.ansibleStarted': 'Ansible gestartet: {name}',
     'error.invalidConnection': 'Ungültige Verbindung',
     'error.invalidSettings': 'Ungültige Einstellungen.',
@@ -1951,6 +1962,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Schon vorhanden: {names}. Ersetzen?',
     'terminal.files.overwrite': 'Ersetzen',
     'terminal.files.busy': 'Warte, bis die laufende Aktion fertig ist.',
+    'terminal.files.truncated': 'Der Ordner ist zu groß, nicht gezeigte Einträge: {count}',
     'terminal.files.notRunning': 'Die Dateien sind erreichbar, solange die Sitzung läuft.',
     'terminal.files.windowsKey':
       'Unter Windows meldet sich SFTP für jede Aktion neu an und braucht dafür einen SSH-Schlüssel oder den SSH-Agent.',
@@ -2016,6 +2028,7 @@ export const translations: Translations = {
     'infra.tab.overview': 'Overview',
     'infra.tab.connections': 'Connections',
     'infra.tab.tunnels': 'Tunnels',
+    'infra.tab.loadError': 'Could not load: {message}',
     'infra.tab.monitoring': 'Monitoring',
     'infra.tab.provisioning': 'Provisioning',
     'infra.validation.nameRequired': 'Name must not be empty',
@@ -2169,6 +2182,8 @@ export const translations: Translations = {
     'action.confirm': 'Confirm',
     'action.retry': 'Retry',
     'confirm.title': 'Confirmation',
+    'form.discard.message': 'Discard unsaved changes?',
+    'form.discard.confirm': 'Discard',
     'action.delete': 'Delete',
     'action.edit': 'Edit',
     'action.close': 'Close',
@@ -2713,6 +2728,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Run playbook',
     'ansible.run.check': 'Dry run (--check)',
     'ansible.run.checkHint': 'Shows what would change, without changing anything.',
+    'ansible.run.askBecomePass': 'Ask for the become password (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible asks for the become password (sudo, su …) in the terminal of the run; it is not stored.',
+    'ansible.run.askVaultPass': 'Ask for the vault password (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible asks for the vault password in the terminal of the run; it is not stored.',
     'ansible.run.console': 'Console for this run',
     'ansible.run.noVisitor':
       'Ansible does not start: the tunnel to {name} is not running. Start the tunnel and try again.',
@@ -3678,6 +3699,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Connection started',
     'status.syncSuccess': 'Sync successful.',
     'status.syncEditVolatile': 'Change is temporary — the next sync will overwrite it.',
+    'status.unreadableStoreSetAside':
+      'The connections file was unreadable; its old content is kept as connections.local.json.unreadable-… in the workspace folder.',
     'status.ansibleStarted': 'Ansible started: {name}',
     'error.invalidConnection': 'Invalid connection',
     'error.invalidSettings': 'Invalid settings.',
@@ -3900,6 +3923,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Already there: {names}. Replace?',
     'terminal.files.overwrite': 'Replace',
     'terminal.files.busy': 'Wait until the running action is done.',
+    'terminal.files.truncated': 'The folder is too large, entries not shown: {count}',
     'terminal.files.notRunning': 'The files can be reached while the session runs.',
     'terminal.files.windowsKey':
       'On Windows, SFTP logs in again for each action and needs an SSH key or the SSH agent for it.',

@@ -795,6 +795,22 @@ class TestIngress:
         assert res.json() == {"notified": 1}
         assert _count(db_session, admin) == 1
 
+    def test_an_overlong_body_arrives_cut(self, test_client, db_session, monkeypatch):
+        from app.modules.notifications.schemas import EVENT_BODY_MAX
+
+        monkeypatch.setattr("app.core.auth.MONITOR_API_KEY", "secret")
+        admin = _user(db_session, "boss", is_admin=True)
+        _sub(db_session, admin, scope_type="all")
+        _server(db_session, "srv-1")
+        res = test_client.post(
+            self._PATH,
+            headers={"X-Internal-Key": "secret"},
+            json={**self._payload(), "body": "b" * (EVENT_BODY_MAX * 2)},
+        )
+        assert res.status_code == 202, res.text
+        [row] = _rows(db_session, admin)
+        assert len(row.body) == EVENT_BODY_MAX
+
     def _bundle_payload(self, source_ids):
         payload = {**self._payload(), "source_ids": source_ids}
         del payload["source_id"]

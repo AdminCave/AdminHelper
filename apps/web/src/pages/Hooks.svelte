@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { onMount } from 'svelte';
   import { SvelteSet } from 'svelte/reactivity';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDateTime } from '$lib/utils/datetime';
   import { hooks } from '$lib/stores/hooks';
   import { showToast, showError } from '$lib/stores/notifications';
@@ -67,22 +68,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // Bumped by every open and close of the dialog: a late edit answer must not swap the dialog
+  // the user opened since, or reopen a closed one.
+  let editGen = 0;
+
   function openCreate() {
+    editGen++;
     editing = null;
     modalOpen = true;
   }
 
   async function openEdit(h: Hook) {
+    const gen = ++editGen;
     try {
       const full = await hookApi.get(h.id);
+      if (gen !== editGen) return;
       editing = full;
       modalOpen = true;
     } catch (err) {
-      showError(err);
+      if (gen === editGen) showError(err);
     }
   }
 
   function handleModalClose(created?: { token?: string | null; trigger_port?: number | null }) {
+    editGen++;
     modalOpen = false;
     editing = null;
     if (created?.token) {
@@ -95,7 +104,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeHook(h: Hook) {
-    if (!(await confirmDialog($t('confirm.hook.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.hook.delete', { name: h.name }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await hooks.remove(h.id);
@@ -140,9 +153,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // would drop the keyboard focus.
   let toggleFailures = $state(0);
 
-  async function toggleEnabled(h: Hook) {
+  async function setEnabled(h: Hook, enabled: boolean) {
     try {
-      await hooks.toggle(h.id);
+      await hooks.setEnabled(h.id, enabled);
     } catch (err) {
       toggleFailures++;
       showError(err);
@@ -153,7 +166,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.hooks.title')}</div>
+      <PageTitle key="page.hooks.title" />
       <div class="page-subtitle">{$t('page.hooks.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.hooks.add')}</Button>
@@ -212,7 +225,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
                     size="sm"
                     checked={h.enabled}
                     label={$t('page.hooks.active')}
-                    onChange={() => toggleEnabled(h)}
+                    onChange={(checked) => setEnabled(h, checked)}
                   />
                 {/key}
               </td>

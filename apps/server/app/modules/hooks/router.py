@@ -232,6 +232,11 @@ async def _do_trigger(token: str, request: Request, db: Session):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Hook nicht gefunden")
     if not hook.enabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hook ist deaktiviert")
+    script = hook.script
+    # The lookup opened a transaction that would hold its pool connection for the whole run
+    # (up to the hook timeout, one per concurrent webhook); rollback ends it and hands the
+    # connection back. Nothing below reads the database.
+    await run_in_threadpool(db.rollback)
 
     try:
         payload = await request.json()
@@ -281,8 +286,9 @@ async def _do_trigger(token: str, request: Request, db: Session):
         # (login, all APIs, health check) for up to the hook timeout.
         result = await run_in_threadpool(
             run_hook_script,
-            script=hook.script,
+            script=script,
             hook_type="webhook",
+            public=True,
             context={
                 "payload": payload,
                 "headers": {

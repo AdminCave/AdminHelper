@@ -432,15 +432,18 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 
 	// 3) A lost push (both attempts fail) leaves the state as it was, but for the self-throttle: that
 	// counts the run all the same (here the third clean one, which resets the count). The hourly
-	// update count, the backup index and the FreeBSD service block read in this run are kept too
-	// (R-1700, R-1706): read again in every run while the service is away, they would cost their full
+	// update count, the backup index, the FreeBSD service block and the answer of needs-restarting
+	// read in this run are kept too (R-1700, R-1706, R-2030): read again in every run while the service is away, they would cost their full
 	// price each five minutes.
 	saved := loadReportState(statePath)
 	security := 3
 	readUpdates := &updatesCheck{CheckedUnix: 1700000000, Security: &security}
+	required := true
+	readReboot := &rebootCheck{CheckedUnix: 1700000000, Required: &required, Packages: []string{"kernel"}}
 	readBackups := &backupIndexCheck{CheckedUnix: 1700000000, Node: "pve1", Index: map[int]int64{100: 1699990000}}
 	systemStateCollector = func(_ context.Context, st reportState) (*SystemState, reportState) {
 		st.Updates = readUpdates
+		st.Reboot = readReboot
 		return nil, st
 	}
 	pluginCollectors.proxmox = func(context.Context, *backupIndexCheck, time.Time) (*ProxmoxBlock, *backupIndexCheck) {
@@ -462,6 +465,9 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 	if !reflect.DeepEqual(after.Updates, readUpdates) {
 		t.Errorf("updates after a failed push = %+v, want the count read in that run %+v", after.Updates, readUpdates)
 	}
+	if !reflect.DeepEqual(after.Reboot, readReboot) {
+		t.Errorf("reboot answer after a failed push = %+v, want the one read in that run %+v", after.Reboot, readReboot)
+	}
 	if !reflect.DeepEqual(after.ProxmoxBackups, readBackups) {
 		t.Errorf("backup index after a failed push = %+v, want the one read in that run %+v", after.ProxmoxBackups, readBackups)
 	}
@@ -470,6 +476,7 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 	}
 	after.Throttle, saved.Throttle = nil, nil
 	after.Updates, saved.Updates = nil, nil
+	after.Reboot, saved.Reboot = nil, nil
 	after.ProxmoxBackups, saved.ProxmoxBackups = nil, nil
 	after.Services, saved.Services = nil, nil
 	if !reflect.DeepEqual(after, saved) {
@@ -480,5 +487,46 @@ func TestReportStatePushSavesOnlyAfterSuccess(t *testing.T) {
 	status.Store(http.StatusOK)
 	if got, err := push(600, 1800); err != nil || got != 30 {
 		t.Fatalf("push after the failure: err %v, cpu_percent %v; want 30 since push 2", err, got)
+	}
+}
+
+// The redirects of a saved state go into the run and back into the next state, after a push and
+// after a lost one; a state without them, saved by an older agent, reads (R-2037).
+func TestReportStateKeepsTheRedirectsFromRunToRun(t *testing.T) {
+	stubReportHost(t)
+	stubCPU(t)
+	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	if err := config.WriteKeyValue(config.MonitorConfFile(), []config.KeyValue{
+		{Key: "MONITOR_URL", Value: srv.URL},
+		{Key: "API_KEY", Value: "key"},
+		{Key: "SERVER_ID", Value: "srv-1"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	statePath := config.MonitorReportStateFile()
+	if err := os.WriteFile(statePath, []byte(`{"brake":{"db":"c1"}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if st := loadReportState(statePath); st.Redirects != nil || st.Brake["db"] != "c1" {
+		t.Fatalf("an older state = %+v, want it read without redirects", st)
+	}
+
+	// One redirect within its hour and one past it: the run keeps the first and drops the second, the
+	// state does not hand them on unread.
+	told := time.Now().Add(-5 * time.Minute).Unix()
+	saved := map[string]int64{"198.51.100.7:3306": told, "198.51.100.8:5432": time.Now().Add(-2 * time.Hour).Unix()}
+	if err := saveReportState(statePath, reportState{Redirects: saved}); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{"198.51.100.7:3306": told}
+	for _, pushed := range []bool{false, true} {
+		_, _ = runCycle(t, pushed)
+		if got := loadReportState(statePath).Redirects; !reflect.DeepEqual(got, want) {
+			t.Errorf("pushed %v: redirects = %v, want %v", pushed, got, want)
+		}
 	}
 }

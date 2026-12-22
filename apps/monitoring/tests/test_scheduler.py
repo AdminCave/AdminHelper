@@ -14,7 +14,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app import scheduler as sched
 from app.alert_bundle import flush_agent_alerts
-from app.models import MonitorAlertLog, MonitorAlertRule, MonitorCheck, MonitorState
+from app.models import (
+    MonitorAlertLog,
+    MonitorAlertRule,
+    MonitorCheck,
+    MonitorException,
+    MonitorMaintenance,
+    MonitorState,
+)
 
 from ._helpers import standing_skip
 
@@ -399,3 +406,69 @@ def test_a_system_job_runs_while_every_check_worker_is_busy(monkeypatch):
     finally:
         release.set()
         live.shutdown(wait=False)
+
+
+def test_history_cleanup_ends_expired_once_exceptions_and_drops_old_windows(monkeypatch, db_engine):
+    """R-2005: a once exception past its end gets ended_at = ends_at, so the retention
+    reaches it; a once maintenance window goes 90 days after its end."""
+    factory = sessionmaker(bind=db_engine)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    past, user_end = now - timedelta(hours=1), now - timedelta(hours=2)
+    with factory() as db:
+        for eid, kind, ends, ended in (
+            ("past", "once", past, None),
+            ("old", "once", now - timedelta(days=91), None),
+            ("running", "once", now + timedelta(hours=1), None),
+            ("by_user", "once", past, user_end),
+            ("forever", "permanent", None, None),
+        ):
+            db.add(
+                MonitorException(
+                    id=eid,
+                    scope_kind="all",
+                    effect="no_notify",
+                    duration_kind=kind,
+                    origin="api",
+                    starts_at=None if ends is None else ends - timedelta(hours=3),
+                    ends_at=ends,
+                    ended_at=ended,
+                    ended_by="alice" if ended else None,
+                )
+            )
+        for wid, kind, days in (("w_old", "once", 91), ("w_recent", "once", 89)):
+            ends = now - timedelta(days=days)
+            db.add(
+                MonitorMaintenance(
+                    id=wid, kind=kind, starts_at=ends - timedelta(hours=1), ends_at=ends
+                )
+            )
+        db.add(
+            MonitorMaintenance(
+                id="w_weekly",
+                kind="weekly",
+                weekdays="[0]",
+                start_time="02:00",
+                duration_minutes=60,
+            )
+        )
+        db.commit()
+
+    from app.core import database
+
+    monkeypatch.setattr(database, "SessionLocal", factory)
+
+    sched._run_history_cleanup()
+
+    with factory() as db:
+        rows = {e.id: e for e in db.query(MonitorException)}
+        assert sorted(rows) == ["by_user", "forever", "past", "running"]
+        assert (rows["past"].ended_at, rows["past"].ended_reason, rows["past"].ended_by) == (
+            past,
+            "expired",
+            "system",
+        )
+        assert (rows["by_user"].ended_at, rows["by_user"].ended_by) == (user_end, "alice")
+        assert rows["by_user"].ended_reason is None
+        assert rows["running"].ended_at is None and rows["forever"].ended_at is None
+        windows = sorted(w.id for w in db.query(MonitorMaintenance))
+        assert windows == ["w_recent", "w_weekly"]

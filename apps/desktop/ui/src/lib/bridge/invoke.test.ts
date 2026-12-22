@@ -21,7 +21,9 @@ vi.mock('@tauri-apps/api/core', () => ({
 }));
 
 import {
+  ansibleRun,
   apiProxy,
+  sftpCancel,
   sftpDownload,
   sftpList,
   sftpMkdir,
@@ -29,6 +31,7 @@ import {
   sftpUploadDropped,
   terminalBroadcast,
   terminalBroadcastState,
+  terminalOpenAnsible,
   terminalOpenSsh,
   terminalOpenSshCredential,
   terminalOpenSshJournal,
@@ -96,6 +99,52 @@ describe('bridge invoke refusals', () => {
       method: 'GET',
       path: '/api/x',
       body: undefined,
+    });
+  });
+});
+
+describe('bridge ansible (R-2178)', () => {
+  const targets = [{ hostname: 'web.lan', groups: ['web'] }];
+  const switches = { check: true, askBecomePass: true, askVaultPass: false };
+
+  it('hands every switch of a run to the OS terminal by its own key', async () => {
+    await ansibleRun('pb1', targets, switches);
+    expect(h.invoke).toHaveBeenCalledExactlyOnceWith('ansible_run', {
+      playbookId: 'pb1',
+      targets,
+      check: true,
+      askBecomePass: true,
+      askVaultPass: false,
+    });
+  });
+
+  it('hands every switch of a run to the embedded terminal by its own key', async () => {
+    h.invoke.mockResolvedValueOnce(5);
+    await expect(
+      terminalOpenAnsible('pb1', targets, { ...switches, askVaultPass: true }, 100, 30, () => {}),
+    ).resolves.toBe(5);
+    const [cmd, args] = h.invoke.mock.calls[0] as [string, Record<string, unknown>];
+    expect(cmd).toBe('terminal_open_ansible');
+    expect(Object.keys(args).sort()).toEqual(
+      [
+        'askBecomePass',
+        'askVaultPass',
+        'check',
+        'cols',
+        'output',
+        'playbookId',
+        'rows',
+        'targets',
+      ].sort(),
+    );
+    expect(args).toMatchObject({
+      playbookId: 'pb1',
+      targets,
+      check: true,
+      askBecomePass: true,
+      askVaultPass: true,
+      cols: 100,
+      rows: 30,
     });
   });
 });
@@ -222,12 +271,18 @@ describe('bridge SFTP', () => {
     const listing: SftpListing = {
       path: '/home/u',
       entries: [{ name: 'docs', kind: 'dir', size: 0 }],
+      truncated: 0,
     };
     h.invoke.mockResolvedValueOnce(listing);
     await expect(sftpList(7, '.')).resolves.toEqual(listing);
     expect(h.invoke).toHaveBeenCalledWith('sftp_list', { session: 7, path: '.' });
     await sftpMkdir(7, '/home/u/new');
     expect(h.invoke).toHaveBeenLastCalledWith('sftp_mkdir', { session: 7, path: '/home/u/new' });
+  });
+
+  it('stops the transfers of a session', async () => {
+    await sftpCancel(7);
+    expect(h.invoke).toHaveBeenLastCalledWith('sftp_cancel', { session: 7 });
   });
 
   it('uploads picked files with progress and passes a cancel on as null', async () => {

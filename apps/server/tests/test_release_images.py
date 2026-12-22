@@ -252,16 +252,65 @@ def test_the_release_moves_the_pins_into_the_bundle_not_into_the_assets(tmp_path
     assert _run_step(step, tmp_path, work, os.environ["PATH"]).returncode != 0
 
 
+_SIGNING_SECRETS = ("MINISIGN_SECRET_KEY", "REPO_GPG_PRIVATE_KEY", "PKG_REPO_SIGNING_KEY")
+
+
+@pytest.mark.parametrize("workflow", sorted(p.name for p in _WORKFLOWS.glob("*.yml")))
+def test_only_jobs_in_the_release_environment_see_a_signing_key(workflow):
+    """The signing keys live in the environment release, whose rules Kevin keeps (R-1984)."""
+    for name, job in _workflow(workflow)["jobs"].items():
+        named = {key for key in _SIGNING_SECRETS if f"secrets.{key}" in yaml.safe_dump(job)}
+        if named:
+            assert job.get("environment") == "release", (workflow, name, sorted(named))
+
+
+def test_the_release_jobs_with_a_signing_key_are_known():
+    jobs = _workflow("release.yml")["jobs"]
+    assert {name for name, job in jobs.items() if job.get("environment") == "release"} == {
+        "pkg-signing-key",
+        "release",
+    }
+
+
 def test_only_a_stable_release_moves_latest():
     docker = _workflow("docker.yml")
     # YAML 1.1 reads the key `on` as true.
     assert docker[True]["release"] == {"types": ["released"]}
-    assert docker["jobs"]["build"]["if"] == "${{ github.event_name != 'release' }}"
+    assert not _job_runs(docker["jobs"]["build"]["if"], "release", "refs/tags/v0.48.0")
     assert docker["jobs"]["latest"]["if"] == "${{ github.event_name == 'release' }}"
     meta = [step for step in docker["jobs"]["build"]["steps"] if step.get("id") == "meta"]
     assert len(meta) == 1 and meta[0]["with"]["flavor"].split() == ["latest=false"], meta
     draft = _step("release.yml", "release", "Create draft release")["with"]
     assert draft["draft"] is True and draft["prerelease"] is True, draft
+
+
+def _job_runs(condition: str, event: str, ref: str) -> bool:
+    """Evaluate a job's `if:` over github.event_name and github.ref; the subset these jobs use."""
+    expr = condition.strip().removeprefix("${{").removesuffix("}}")
+    expr = re.sub(r"startsWith\(github\.ref, '([^']*)'\)", r"ref.startswith('\1')", expr)
+    expr = expr.replace("github.event_name", "event").replace("github.ref", "ref")
+    expr = expr.replace("&&", " and ").replace("||", " or ")
+    expr = re.sub(r"!(?!=)", " not ", expr)
+    assert re.fullmatch(r"[\w\s'()./=!-]*", expr), expr
+    return bool(eval(expr, {"__builtins__": {}}, {"event": event, "ref": ref}))
+
+
+@pytest.mark.parametrize(
+    ("event", "ref", "runs"),
+    [
+        ("push", "refs/heads/main", True),
+        ("push", "refs/tags/v0.48.0", True),
+        ("workflow_dispatch", "refs/heads/main", True),
+        ("workflow_dispatch", "refs/tags/v0.48.0", True),
+        ("workflow_dispatch", "refs/heads/feature/x", False),
+        ("workflow_dispatch", "refs/heads/latest", False),
+        ("workflow_dispatch", "refs/tags/latest", False),
+        ("release", "refs/tags/v0.48.0", False),
+    ],
+)
+def test_a_manual_image_build_runs_only_for_main_or_a_release_tag(event, ref, runs):
+    """By hand, docker.yml pushes images only for main or a v* tag, never under a branch name (R-2109)."""
+    assert _job_runs(_workflow("docker.yml")["jobs"]["build"]["if"], event, ref) is runs
 
 
 def _ref_file(registry: Path, ref: str) -> Path:
@@ -577,7 +626,9 @@ def _junit(tmp_path: Path, tests: str) -> Path:
 
 
 # pytest logs its arguments, one a line, and copies STUB_JUNIT, if set, where --junitxml= asks.
+# The same stub answers `python -m pytest`: it drops the -m pytest first.
 _PYTEST_STUB = """#!/bin/sh
+[ "$1 $2" != "-m pytest" ] || shift 2
 printf '%s\\n' "$@" > "$STUB_LOG"
 for arg in "$@"; do
   case "$arg" in
@@ -587,14 +638,27 @@ done
 """
 
 
-def _skip_gate(tmp_path: Path, junit: Path | None) -> tuple[list[str], subprocess.CompletedProcess]:
-    """Run pytest of the server job with pytest as a stub that hands over junit, then the step
-    that reads the JUnit XML, both on one runner; the arguments pytest got and the run of the
-    step."""
-    stub = tmp_path / "bin" / "pytest"
-    stub.parent.mkdir()
-    stub.write_text(_PYTEST_STUB, encoding="utf-8")
-    stub.chmod(0o755)
+# Every job that runs a Python suite with all its preconditions at hand, and so may skip nothing.
+_SKIP_GATED = (
+    "server",
+    "monitoring",
+    "ca-issuer",
+    "python-lock-monitoring",
+    "python-lock-ca-issuer",
+)
+
+
+def _skip_gate(
+    tmp_path: Path, junit: Path | None, job: str = "server"
+) -> tuple[list[str], subprocess.CompletedProcess]:
+    """Run pytest of job with pytest (and python -m pytest) as a stub that hands over junit, then
+    the step that reads the JUnit XML, both on one runner, the step from the checkout as on the
+    runner; the arguments pytest got and the run of the step."""
+    (tmp_path / "bin").mkdir()
+    for name in ("pytest", "python"):
+        stub = tmp_path / "bin" / name
+        stub.write_text(_PYTEST_STUB, encoding="utf-8")
+        stub.chmod(0o755)
     runner_temp = tmp_path / "runner-temp"
     runner_temp.mkdir()
     log = tmp_path / "pytest.args"
@@ -603,24 +667,42 @@ def _skip_gate(tmp_path: Path, junit: Path | None) -> tuple[list[str], subproces
         env["STUB_JUNIT"] = str(junit)
     path = f"{stub.parent}:{os.environ['PATH']}"
 
-    tests = _run_step(_step("ci.yml", "server", "Run pytest"), tmp_path, tmp_path, path, env)
+    tests = _run_step(_step("ci.yml", job, "Run pytest"), tmp_path, tmp_path, path, env)
     assert tests.returncode == 0, tests.stdout + tests.stderr
-    gate = _run_step(_step("ci.yml", "server", _SKIP_STEP), tmp_path, tmp_path, path, env)
+    gate = _run_step(_step("ci.yml", job, _SKIP_STEP), tmp_path, _ROOT, path, env)
     return log.read_text(encoding="utf-8").splitlines(), gate
 
 
-def test_the_skip_step_follows_pytest_in_the_leg_with_every_base_image():
-    steps = [step.get("name") for step in _workflow("ci.yml")["jobs"]["server"]["steps"]]
+@pytest.mark.parametrize("job", _SKIP_GATED)
+def test_the_skip_step_follows_pytest_and_always_runs_where_all_is_at_hand(job):
+    steps = [step.get("name") for step in _workflow("ci.yml")["jobs"][job]["steps"]]
     assert steps.index(_SKIP_STEP) == steps.index("Run pytest") + 1, steps
-    step = _step("ci.yml", "server", _SKIP_STEP)
-    # The leg that pulls the base images; the 3.15 leg skips the image tests on purpose.
-    assert step.get("if") == _step("ci.yml", "server", _PULL_STEP).get("if"), step
+    step = _step("ci.yml", job, _SKIP_STEP)
+    # The server leg that pulls the base images (the 3.15 leg skips the image tests on
+    # purpose); the other jobs have one leg, with its Postgres service, and gate it always.
+    want = _step("ci.yml", "server", _PULL_STEP).get("if") if job == "server" else None
+    assert step.get("if") == want, step
     assert "continue-on-error" not in step, step
 
 
-def test_the_skip_step_passes_a_run_that_skipped_nothing(tmp_path):
+def test_every_python_suite_job_of_the_pr_ci_has_the_skip_step():
+    # A new job that runs a Python suite gets the gate or a reason here, not silence.
+    jobs = _workflow("ci.yml")["jobs"]
+    running = {
+        name
+        for name, job in jobs.items()
+        for step in job.get("steps", [])
+        if re.search(r"\bpytest\b", str(step.get("run", ""))) and step.get("name") == "Run pytest"
+    }
+    # python-lock-server pulls no base images, so the image tests skip there on purpose; its
+    # shards run what the gated server leg runs.
+    assert running == {*_SKIP_GATED, "python-lock-server"}, running
+
+
+@pytest.mark.parametrize("job", _SKIP_GATED)
+def test_the_skip_step_passes_a_run_that_skipped_nothing(tmp_path, job):
     junit = _junit(tmp_path, "def test_one():\n    pass\n\n\ndef test_two():\n    pass\n")
-    args, gate = _skip_gate(tmp_path, junit)
+    args, gate = _skip_gate(tmp_path, junit, job)
     assert gate.returncode == 0, gate.stdout + gate.stderr
     # The step found the XML, so it reads the path pytest writes, and that path is the
     # runner's temp directory, not the checkout. -rs names each skip in the log of pytest too.
@@ -629,7 +711,8 @@ def test_the_skip_step_passes_a_run_that_skipped_nothing(tmp_path):
     assert "-rs" in args, args
 
 
-def test_the_skip_step_fails_on_a_skip_and_names_each_with_its_reason(tmp_path):
+@pytest.mark.parametrize("job", _SKIP_GATED)
+def test_the_skip_step_fails_on_a_skip_and_names_each_with_its_reason(tmp_path, job):
     junit = _junit(
         tmp_path,
         "import pytest\n\n\n"
@@ -640,7 +723,7 @@ def test_the_skip_step_fails_on_a_skip_and_names_each_with_its_reason(tmp_path):
         "    @pytest.mark.skip(reason='no nginx')\n"
         "    def test_starts(self):\n        pass\n",
     )
-    _, gate = _skip_gate(tmp_path, junit)
+    _, gate = _skip_gate(tmp_path, junit, job)
     assert gate.returncode != 0, gate.stdout + gate.stderr
     lines = (gate.stdout + gate.stderr).splitlines()
     assert "test_case::test_in_a_box: no base image" in lines, lines
@@ -651,12 +734,13 @@ def test_the_skip_step_fails_on_a_skip_and_names_each_with_its_reason(tmp_path):
 @pytest.mark.parametrize(
     "xml", [None, "", '<testsuites name="pytest tests"><testsuite'], ids=["none", "empty", "cut"]
 )
-def test_the_skip_step_fails_without_a_readable_junit_xml(tmp_path, xml):
+@pytest.mark.parametrize("job", _SKIP_GATED)
+def test_the_skip_step_fails_without_a_readable_junit_xml(tmp_path, xml, job):
     junit = None
     if xml is not None:
         junit = tmp_path / "broken.xml"
         junit.write_text(xml, encoding="utf-8")
-    _, gate = _skip_gate(tmp_path, junit)
+    _, gate = _skip_gate(tmp_path, junit, job)
     assert gate.returncode != 0, gate.stdout + gate.stderr
     assert "no readable JUnit XML" in gate.stdout + gate.stderr, gate.stdout + gate.stderr
 
@@ -726,3 +810,23 @@ def test_ci_shellchecks_the_frps_supervisor_as_posix_sh():
     assert len(supervisor) == 1, run
     call = supervisor[0]
     assert "-s" in call and call[call.index("-s") + 1] == "sh", call
+
+
+# R-2233: the BuildKit frontend runs inside the build like a base image, so it is pinned the same way.
+_SYNTAX = re.compile(r"^#\s*syntax\s*=\s*(\S+)", re.IGNORECASE | re.MULTILINE)
+
+
+def test_every_dockerfile_frontend_is_pinned_by_digest():
+    files = subprocess.run(
+        ["git", "ls-files", "*Dockerfile", "*.Dockerfile"],
+        cwd=_ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.split()
+    seen = []
+    for name in files:
+        for ref in _SYNTAX.findall((_ROOT / name).read_text(encoding="utf-8")):
+            seen.append(name)
+            assert re.fullmatch(r"[\w./:-]+@sha256:[0-9a-f]{64}", ref), (name, ref)
+    assert "Dockerfile" in seen, seen

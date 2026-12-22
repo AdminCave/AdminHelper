@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"time"
 
 	"adminhelper-agent/internal/config"
@@ -41,14 +42,14 @@ type Params struct {
 // gets one retry after a short backoff. The backoff honors ctx so a shutdown
 // (e.g. the Windows SCM stop) aborts the wait instead of blocking up to 10s.
 func Report(ctx context.Context, p Params) error {
-	url := p.URL
+	baseURL := p.URL
 	apiKey := p.APIKey
 	serverID := p.ServerID
 	report := p.Report
 	cacert := p.TLS.CACert
 	insecure := p.TLS.Insecure
 
-	endpoint := fmt.Sprintf("%s/agent/%s/report", url, serverID)
+	endpoint := fmt.Sprintf("%s/agent/%s/report", baseURL, url.PathEscape(serverID))
 
 	data, err := json.Marshal(report)
 	if err != nil {

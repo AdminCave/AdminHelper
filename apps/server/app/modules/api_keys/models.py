@@ -11,7 +11,7 @@ from app.core.time import utc_now_sql
 class ApiKey(Base):
     __tablename__ = "api_keys"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     name = Column(String, nullable=False)
     hashed_key = Column(String, unique=True, nullable=False)
     permission = Column(String, nullable=False)  # "read" or "read_write"

@@ -38,8 +38,12 @@
 #   --reset      (docker compose down -v first — wipe the containers and volumes of
 #                an aborted try; asks for the project name on a terminal, even
 #                with --yes)
-#   --yes
+#   --yes        (no questions where a default exists: without --domain the DOMAIN of
+#                .env stays, else localhost)
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -euo pipefail
 
 # Single temp root so an abort (signal, set -e) can't leak the per-fetch mktemp
@@ -191,7 +195,7 @@ fetch_bundle_into() {
     exp=$(awk -v a="$asset" '$2==a {print $1; exit}' "${tmp}/SHA256SUMS")
     { [ -n "$exp" ] && echo "${exp}  ${tmp}/${asset}" | sha256sum -c - >/dev/null 2>&1; } \
         || { echo "FEHLER: Bundle-Checksumme stimmt nicht." >&2; rm -rf "$tmp"; exit 1; }
-    tar xzf "${tmp}/${asset}" -C "$TARGET_DIR"
+    tar xzf "${tmp}/${asset}" -C "$TARGET_DIR" --no-same-owner
     ( cd "$TARGET_DIR" && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1 ) \
         || { echo "FEHLER: Manifest-Verifikation fehlgeschlagen." >&2; rm -rf "$tmp"; exit 1; }
     if [ -e "$TARGET_DIR/IMAGES" ]; then
@@ -201,6 +205,9 @@ fetch_bundle_into() {
     # VERSION and IMAGES stay until the install has succeeded (removed at its end): a
     # restart after an aborted attempt runs from the directory without --ref and takes
     # its version and pins from them (R-1712).
+    # The paths the release shipped: update.sh removes only those of them the next
+    # release drops, a script of the admin's own under scripts/ stays (R-2224).
+    awk '{sub(/^\.\//, "", $2); print $2}' "$TARGET_DIR/MANIFEST.sha256" > "$TARGET_DIR/.shipped-paths"
     rm -f "$TARGET_DIR/MANIFEST.sha256"
     rm -rf "$tmp"
 }
@@ -223,7 +230,7 @@ fetch_repo_into() {
     echo "[install] Verifiziere und entpacke Agent-Repo nach ./repo ..." >&2
     mkdir -p repo
     find repo -mindepth 1 -delete 2>/dev/null || true
-    tar xzf "${tmp}/${asset}" -C repo
+    tar xzf "${tmp}/${asset}" -C repo --no-same-owner
     rm -rf "$tmp"
 }
 
@@ -245,6 +252,10 @@ if [ ! -f docker-compose.yml ]; then
                 "${API_BASE}/repos/${REPO}/releases/latest" 2>/dev/null \
               | grep -o '"tag_name":[[:space:]]*"[^"]*"' | head -1 | sed -E 's/.*"([^"]*)"$/\1/')
         [ -n "$REF" ] || { echo "FEHLER: konnte das neueste Release nicht ermitteln. Gib --ref vX.Y.Z an." >&2; exit 1; }
+        # Only an exact release tag: anything else would take the unsigned branch path below.
+        # The classes are spelled out (de_DE.UTF-8 ranges match more than ASCII digits).
+        [[ "$REF" =~ ^v[0123456789]+\.[0123456789]+\.[0123456789]+$ ]] \
+            || { echo "ERROR: the latest release (${REF}) is not a release tag vX.Y.Z; aborted. Pass --ref vX.Y.Z." >&2; exit 1; }
     fi
 
     mkdir -p "$TARGET_DIR/scripts"
@@ -260,6 +271,13 @@ if [ ! -f docker-compose.yml ]; then
     esac
     chmod +x "$TARGET_DIR"/scripts/*.sh
     cd "$TARGET_DIR"
+fi
+# A docker-compose.yml alone is no AdminHelper checkout (R-2221): another project's
+# directory would get its mode closed, a .env and a compose run. Stop before any of that.
+if [ ! -f scripts/init-secrets.sh ] || [ ! -f .env.example ]; then
+    echo "ERROR: $(pwd) holds a docker-compose.yml but no scripts/init-secrets.sh or .env.example, so it is no AdminHelper checkout; nothing was changed." >&2
+    echo "       Start install.sh from a directory without a docker-compose.yml: it installs into ./adminhelper, or into --dir <directory>." >&2
+    exit 1
 fi
 
 die() { echo "FEHLER: $*" >&2; exit 1; }
@@ -718,7 +736,8 @@ DOMAIN_DEFAULT=$( { LC_ALL=C grep -a -E "^[[:space:]]*DOMAIN=" .env || [ $? -eq 
     || { echo "ERROR: cannot read DOMAIN from .env." >&2; exit 1; }
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT#*DOMAIN=}"
 DOMAIN_DEFAULT="${DOMAIN_DEFAULT:-localhost}"
-if [ -z "$DOMAIN" ] && [ -n "$TTY" ]; then
+# --yes asks nothing it has a default for, also on a terminal (R-2433).
+if [ -z "$DOMAIN" ] && [ -n "$TTY" ] && [ "$ASSUME_YES" != 1 ]; then
     read -rp "Domain (z.B. srm.example.com) [${DOMAIN_DEFAULT}]: " DOMAIN <"$TTY"
 fi
 DOMAIN="${DOMAIN:-$DOMAIN_DEFAULT}"
@@ -819,6 +838,27 @@ ENROLL_TOKEN=$(docker compose exec -T server python -m app.cli mint-enroll-token
 # The install succeeded: the bundle's markers have done their job (R-1712).
 rm -f VERSION IMAGES
 
+# The root passphrase is only needed on the ca-issuer's first start; a value left in .env
+# stays there and in the running ca-issuer's secret file until the admin empties it (R-2014).
+# The last line counts, as for compose; quotes around an empty value leave it empty.
+ca_root_passphrase_left() {
+    local v
+    v=$(LC_ALL=C grep -aE '^[[:space:]]*CA_ROOT_PASSPHRASE=' .env) || return 1
+    v=${v##*$'\n'}; v=${v#*=}
+    case "$v" in \"\"|"''") v= ;; esac
+    [ -n "$v" ]
+}
+CA_NOTE=""
+if ca_root_passphrase_left; then
+    CA_NOTE="
+  PKI-Root:       CA_ROOT_PASSPHRASE steht noch in .env. Getrennt sichern
+                  (Passwortmanager, nicht ins Backup), dann den Wert in .env
+                  leeren (die Zeile CA_ROOT_PASSPHRASE= bleibt) und
+                  docker compose up -d  ausfuehren; der ca-issuer laeuft ohne
+                  sie weiter, rotate-intermediates fragt dann im Terminal.
+"
+fi
+
 # --- Zusammenfassung --------------------------------------------------------
 cat <<EOF
 
@@ -834,5 +874,7 @@ cat <<EOF
 
   Version:        ${IMAGE_TAG:-latest}  (in .env gepinnt bei --ref; sonst compose :latest)
   Updates:        ./scripts/update.sh        (auf das neueste Release; gezielt: --ref vX.Y.Z)
-============================================================================
+${CA_NOTE}============================================================================
 EOF
+}
+main "$@"

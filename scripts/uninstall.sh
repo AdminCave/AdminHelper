@@ -98,7 +98,28 @@ ask() {
 }
 
 # --- Inventur ---------------------------------------------------------------
-CONTAINERS=$(docker compose ps --all --quiet 2>/dev/null | wc -l | tr -d ' ')
+# The containers the label sweep below removes, also when the compose file is broken.
+LABEL="com.docker.compose.project=$PROJECT"
+CONTAINER_IDS=$(docker ps -aq --filter "label=$LABEL" </dev/null) \
+    || { echo "ERROR: cannot list the containers of compose project '${PROJECT}'; nothing was removed." >&2; exit 1; }
+CONTAINERS=$(grep -c . <<<"$CONTAINER_IDS" || true)
+# The project name is the directory name: an installation in another directory of the
+# same name shares it, and `down` plus the label sweep below would delete that one (as
+# install.sh --reset checks, R-2103). Its containers name their directory; volumes do
+# not. A container without that label counts as foreign: it cannot show it belongs here.
+if [ -n "$CONTAINER_IDS" ]; then
+    mapfile -t ids <<<"$CONTAINER_IDS"
+    dirs=$(docker inspect --format 'dir={{index .Config.Labels "com.docker.compose.project.working_dir"}}' "${ids[@]}" </dev/null) \
+        || { echo "ERROR: cannot inspect the containers of compose project '${PROJECT}'; nothing was removed." >&2; exit 1; }
+    dirs=$(sed -e 's/^dir=$/(no working_dir label)/' -e 's/^dir=//' <<<"$dirs" | LC_ALL=C sort -u \
+        | grep -vxF -e "$PWD" -e "$(pwd -P)" || true)
+    if [ -n "$dirs" ]; then
+        echo "ERROR: compose project '${PROJECT}' belongs to another directory: $(tr '\n' ' ' <<<"$dirs")" >&2
+        echo "       Uninstalling here would remove that installation; nothing was removed." >&2
+        echo "       Run uninstall.sh in that directory, or set COMPOSE_PROJECT_NAME in .env here." >&2
+        exit 1
+    fi
+fi
 echo "============================================================================"
 echo "  AdminHelper-Deinstallation   (Compose-Projekt: $PROJECT, ${CONTAINERS} Container)"
 echo "  Du wirst für jede Kategorie einzeln gefragt — gelöscht wird erst danach."
@@ -119,10 +140,22 @@ DEL_ENV=0;      if ask "4) Secrets-Datei .env löschen?" j; then DEL_ENV=1; fi
 DEL_BACKUPS=0;  if [ -d backups ] && ask "5) Backups ./backups/ löschen?" "$BK_DEFAULT"; then DEL_BACKUPS=1; fi
 DEL_IMAGES=0;   if ask "6) Docker-Images des Stacks löschen?" "$IM_DEFAULT"; then DEL_IMAGES=1; fi
 
+# Helper image for paths of uid 10001 (nuke_path below): the postgres image of this install,
+# pinned by digest, read before `down` drops the compose project. An image under a tag alone
+# could be any image of that name in the local store or a registry, so no pin, no container.
+HELPER_IMAGE=$(docker compose config --images postgres </dev/null 2>/dev/null | head -n 1) || HELPER_IMAGE=""
+[[ "$HELPER_IMAGE" == *@sha256:* ]] || HELPER_IMAGE=""
+# The stack's images go last, after the host data: `down --rmi all` before nuke_path would
+# make `docker run` pull the helper image back from the registry.
+STACK_IMAGES=""
+if [ "$DEL_IMAGES" = 1 ]; then
+    # One line per service: services sharing an image repeat it, and a second `image rm` fails.
+    STACK_IMAGES=$(docker compose config --images </dev/null 2>/dev/null | sort -u) || STACK_IMAGES=""
+fi
+
 # --- Stack runterfahren (Container + Netzwerk; Volumes/Images bedingt) -------
 DOWN_ARGS=(down --remove-orphans)
 [ "$DEL_VOLUMES" = 1 ] && DOWN_ARGS+=(--volumes)
-[ "$DEL_IMAGES" = 1 ] && DOWN_ARGS+=(--rmi all)
 
 echo "[uninstall] Stoppe und entferne den Stack..."
 if ! docker compose "${DOWN_ARGS[@]}"; then
@@ -132,7 +165,6 @@ fi
 # Gürtel-und-Hosenträger: Reste, die eine defekte/abweichende Compose-Datei
 # stehengelassen haben könnte, per Projekt-Label einsammeln. Strikt auf DIESES
 # Projekt gefiltert, damit keine fremden Stacks getroffen werden.
-LABEL="com.docker.compose.project=$PROJECT"
 docker ps -aq --filter "label=$LABEL" | xargs -r docker rm -f >/dev/null 2>&1 || true
 docker network ls -q --filter "label=$LABEL" | xargs -r docker network rm >/dev/null 2>&1 || true
 if [ "$DEL_VOLUMES" = 1 ]; then
@@ -147,8 +179,9 @@ nuke_path() {
     local rel="$1"
     [ -e "$rel" ] || return 0
     rm -rf "$rel" 2>/dev/null || true
-    if [ -e "$rel" ]; then
-        docker run --rm -v "$PWD:/work" -w /work alpine rm -rf "$rel" >/dev/null 2>&1 || true
+    if [ -e "$rel" ] && [ -n "$HELPER_IMAGE" ]; then
+        docker run --rm --network none --entrypoint rm -v "$PWD:/work" -w /work \
+            "$HELPER_IMAGE" -rf -- "$rel" >/dev/null 2>&1 || true
     fi
     if [ -e "$rel" ]; then
         echo "[uninstall] WARN: konnte '$rel' nicht vollständig entfernen — bitte manuell prüfen." >&2
@@ -166,6 +199,12 @@ if [ "$DEL_ENV" = 1 ]; then
     for copy in .env.ah-*; do nuke_path "$copy"; done
 fi
 if [ "$DEL_BACKUPS" = 1 ]; then nuke_path backups; fi
+if [ "$DEL_IMAGES" = 1 ]; then
+    echo "[uninstall] Entferne die Docker-Images des Stacks..."
+    if [ -z "$STACK_IMAGES" ] || ! xargs -r docker image rm <<<"$STACK_IMAGES" >/dev/null; then
+        echo "[uninstall] WARN: Docker-Images nicht (vollständig) entfernt — bitte mit 'docker image ls' prüfen." >&2
+    fi
+fi
 
 # --- Zusammenfassung --------------------------------------------------------
 DIR_NAME=$(basename "$PWD")

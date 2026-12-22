@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { formatDate } from '$lib/utils/datetime';
   import { users } from '$lib/stores/users';
   import { currentUser } from '$lib/stores/auth';
@@ -64,7 +65,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function removeUser(u: User) {
-    if (!(await confirmDialog($t('confirm.user.delete'), { confirmLabel: $t('action.delete') })))
+    if (
+      !(await confirmDialog($t('confirm.user.delete', { name: u.username }), {
+        confirmLabel: $t('action.delete'),
+      }))
+    )
       return;
     try {
       await users.remove(u.id);
@@ -78,7 +83,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.users.title')}</div>
+      <PageTitle key="page.users.title" />
       <div class="page-subtitle">{$t('page.users.subtitle')}</div>
     </div>
     <Button variant="primary" onclick={openCreate}>{$t('page.users.add')}</Button>

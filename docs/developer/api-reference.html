@@ -70,7 +70,7 @@
           </div>
           <div class="endpoint">
             <span class="method-get">GET</span><code>/api/auth/me</code>
-            <p>Aktueller User; ben&ouml;tigt g&uuml;ltigen Access-Token. Antwort: <code>{ "id", "username", "is_admin", "idle_timeout_minutes" }</code>; <code>idle_timeout_minutes</code> sind die Minuten ohne Bedienung, nach denen das Web-Panel abmeldet (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = aus).</p>
+            <p>Aktueller User; ben&ouml;tigt g&uuml;ltigen Access-Token. Antwort: <code>{ "id", "username", "is_admin", "idle_timeout_minutes", "version" }</code>; <code>version</code> ist die Version des Servers (<code>APP_VERSION</code>), die nur angemeldete Benutzer sehen; <code>idle_timeout_minutes</code> sind die Minuten ohne Bedienung, nach denen das Web-Panel abmeldet (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = aus).</p>
           </div>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/bootstrap</code>
@@ -112,7 +112,7 @@
           <div class="endpoint"><span class="method-delete">DELETE</span><code>/api/api-keys/{id}</code></div>
 
           <h2>Audit</h2>
-          <div class="endpoint"><span class="method-get">GET</span><code>/api/audit</code><p>Append-only Audit-Trail (admin), neueste zuerst, paginiert (<code>limit</code>/<code>offset</code>, <code>X-Total-Count</code>). Optionale Filter: <code>action</code>, <code>actor_type</code>, <code>object_type</code>, <code>object_id</code>, <code>status</code>, <code>q</code> (Freitext auf Actor/Objekt-Label). Schreibende Endpunkte gibt es bewusst nicht.</p></div>
+          <div class="endpoint"><span class="method-get">GET</span><code>/api/audit</code><p>Append-only Audit-Trail (admin), neueste zuerst, paginiert (<code>limit</code>/<code>offset</code>, <code>X-Total-Count</code>). Optionale Filter: <code>action</code>, <code>actor_type</code>, <code>object_type</code>, <code>object_id</code>, <code>status</code>, <code>q</code> (Freitext auf Actor/Objekt-Label), <code>since</code> und <code>until</code> (ISO-8601-Zeitpunkte; <code>since</code> eingeschlossen, <code>until</code> ausgeschlossen; ohne Zone gilt UTC). Schreibende Endpunkte gibt es bewusst nicht.</p></div>
 
           <h2>Hooks</h2>
           <div class="endpoint"><span class="method-get">GET</span><code>/api/hooks</code></div>

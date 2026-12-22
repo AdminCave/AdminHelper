@@ -46,7 +46,7 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     // Loeschen (mit Bestaetigungs-Dialog)
     await row.getByRole('button', { name: 'Löschen' }).click();
     const confirm = page.getByRole('dialog');
-    await expect(confirm).toContainText('Benutzer wirklich löschen?');
+    await expect(confirm).toContainText('Benutzer \u201Ee2e-user\u201C wirklich löschen?');
     await confirm.getByRole('button', { name: 'Löschen' }).click();
 
     // Verschwindet, Admin-Eintrag bleibt
@@ -81,7 +81,7 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
       .getByRole('button', { name: 'Löschen' })
       .click();
     const confirm = page.getByRole('dialog');
-    await expect(confirm).toContainText('API-Key wirklich löschen?');
+    await expect(confirm).toContainText('API-Key \u201Ee2e-key\u201C wirklich löschen?');
     await confirm.getByRole('button', { name: 'Löschen' }).click();
 
     await expect(page.locator('tbody tr', { hasText: 'e2e-key' })).toHaveCount(0);

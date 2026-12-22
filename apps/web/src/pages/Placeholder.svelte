@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // admin only lands here on an unknown path.
   import { isAdmin } from '$lib/stores/auth';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import Panel from '$lib/components/ui/Panel.svelte';
 </script>
 
@@ -17,7 +18,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if $isAdmin}
     <div class="page-header">
       <div>
-        <div class="page-title">{$t('page.notFound.title')}</div>
+        <PageTitle key="page.notFound.title" />
       </div>
     </div>
     <Panel pad={24}>
@@ -26,7 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {:else}
     <div class="page-header">
       <div>
-        <div class="page-title">{$t('page.adminOnly.title')}</div>
+        <PageTitle key="page.adminOnly.title" />
       </div>
     </div>
     <Panel pad={24}>

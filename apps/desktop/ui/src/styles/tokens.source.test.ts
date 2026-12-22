@@ -45,3 +45,55 @@ describe('design tokens in terminal, settings and connections (R-2204)', () => {
     expect(bad).toEqual([]);
   });
 });
+
+// Layers (R-2068): everything over the page takes a --z-* token, and the tokens keep their
+// order. The RDP full screen had 1000 and covered dialogs, toasts and questions.
+const SRC = join(__dirname, '..');
+const APP_CSS = readFileSync(join(__dirname, 'app.css'), 'utf8');
+
+function allSources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return name === 'mockups' ? [] : allSources(path);
+    return /\.(svelte|css)$/.test(path) ? [path] : [];
+  });
+}
+
+function layer(name: string): number {
+  const m = APP_CSS.match(new RegExp(`--z-${name}:\\s*(\\d+);`));
+  expect(m, `--z-${name}`).not.toBeNull();
+  return Number(m![1]);
+}
+
+describe('layers over the app (R-2068)', () => {
+  const ORDER = [
+    'fullscreen',
+    'dialog',
+    'dialog-top',
+    'menu',
+    'toast',
+    'login',
+    'confirm',
+    'notifications',
+  ];
+
+  it('orders the layer tokens: full screen < dialog < menu < toast < login < question < bell', () => {
+    const values = ORDER.map(layer);
+    for (let i = 1; i < values.length; i++)
+      expect(values[i], `${ORDER[i - 1]} < ${ORDER[i]}`).toBeGreaterThan(values[i - 1]);
+  });
+
+  it('a literal z-index stays inside its page, under the full screen', () => {
+    const top = layer('fullscreen');
+    const over: string[] = [];
+    for (const file of allSources(SRC))
+      for (const m of readFileSync(file, 'utf8').matchAll(/z-index:\s*(\d+)\s*;/g))
+        if (Number(m[1]) >= top) over.push(`${file.slice(SRC.length + 1)}: ${m[0]}`);
+    expect(over).toEqual([]);
+  });
+
+  it('the RDP full screen takes its token', () => {
+    const rdp = readFileSync(join(ROOT, 'terminal', 'RdpSession.svelte'), 'utf8');
+    expect(rdp).toMatch(/\.rdp\.fullscreen\s*\{[^}]*z-index:\s*var\(--z-fullscreen\)/);
+  });
+});

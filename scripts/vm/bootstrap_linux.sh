@@ -33,7 +33,7 @@ RUFF_VERSION="${AH_RUFF_VERSION:-0.17.4}"
 # it, and only the python components' own steps build the shared venv. Without
 # it here, `run.sh --only scripts` on a box SKIPs the step and --strict calls
 # that a failure — on a box where nothing is wrong. Pinned like ci.yml's.
-PYTEST_VERSION="${AH_PYTEST_VERSION:-9.1.1}"
+PYTEST_VERSION="${AH_PYTEST_VERSION:-9.2.0}"
 # oasdiff for run.sh's scripts block: openapi_breaking_test checks the ERR
 # exception file against the real matcher and exits 75 without the binary, which
 # --strict calls a failure. The release tarball and SHA-256 ci.yml pins (step

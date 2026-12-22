@@ -42,6 +42,10 @@ interface AnsibleState {
   running: boolean;
   /** Run as a dry run (`--check`). */
   check: boolean;
+  /** Have Ansible ask for the become password (`--ask-become-pass`, R-2178). */
+  askBecomePass: boolean;
+  /** Have Ansible ask for the vault password (`--ask-vault-pass`, R-2178). */
+  askVaultPass: boolean;
   /** The console this run picked; `null`: the one the settings give ([`consoleOf`]). */
   console: SshConsole | null;
   loadError: string | null;
@@ -58,6 +62,8 @@ const initial: AnsibleState = {
   loading: false,
   running: false,
   check: false,
+  askBecomePass: false,
+  askVaultPass: false,
   console: null,
   loadError: null,
   connectionChoice: {},
@@ -75,6 +81,8 @@ export const ansibleLoading = derived(_state, ($s) => $s.loading);
 export const ansibleRunning = derived(_state, ($s) => $s.running);
 export const ansibleLoadError = derived(_state, ($s) => $s.loadError);
 export const ansibleCheck = derived(_state, ($s) => $s.check);
+export const ansibleAskBecomePass = derived(_state, ($s) => $s.askBecomePass);
+export const ansibleAskVaultPass = derived(_state, ($s) => $s.askVaultPass);
 
 export const ansibleTagGroups = derived(_state, ($s) => groupServersByTag($s.servers));
 
@@ -202,6 +210,14 @@ export function setCheck(check: boolean): void {
   _state.update((s) => ({ ...s, check }));
 }
 
+export function setAskBecomePass(askBecomePass: boolean): void {
+  _state.update((s) => ({ ...s, askBecomePass }));
+}
+
+export function setAskVaultPass(askVaultPass: boolean): void {
+  _state.update((s) => ({ ...s, askVaultPass }));
+}
+
 /** Where a run goes: the console it picked, else the settings' one for Ansible, else for SSH. */
 export function consoleOf(
   picked: SshConsole | null,
@@ -241,15 +257,16 @@ export async function runPlaybook(): Promise<void> {
     if (!reached) return;
     const targets = buildAnsibleTargets(selectedServers, reached);
 
-    const { check } = state;
+    const { check, askBecomePass, askVaultPass } = state;
+    const switches = { check, askBecomePass, askVaultPass };
     if (consoleOf(state.console, get(sessionStore).settings) === 'embedded') {
       // The tab shows how the start goes; a failure is in the status bar already.
-      await openAnsible(playbook.id, playbook.name, targets, check);
+      await openAnsible(playbook.id, playbook.name, targets, switches);
       return;
     }
 
     try {
-      await bridge.ansibleRun(playbook.id, targets, check);
+      await bridge.ansibleRun(playbook.id, targets, switches);
       showStatus(tNow('status.ansibleStarted', { name: playbook.name }));
     } catch (err) {
       reportError(errMsg(err));

@@ -25,7 +25,7 @@
 #     tab) the agent verifies the internal CA IN the TLS handshake — the
 #     one-time token never leaves this host unverified. Without it the agent
 #     falls back to trust-on-first-use and prints the pinned fingerprint for an
-#     out-of-band check.
+#     out-of-band check. An agent too old for --ca-fp aborts a run that names one.
 #   * Steady state: after a successful mTLS enrollment the repo TLS config is
 #     flipped from "unverified transport" to pinning the enrolled internal CA
 #     (/etc/adminhelper/identity/ca.crt; apt gets a public 0644 copy in
@@ -46,6 +46,9 @@
 # Without --token/--server-id the script only sets up the repo and installs or
 # updates the package (no provisioning).
 
+# The whole script is one function, called on the last line: piped from curl, bash
+# runs nothing of a download cut short (R-2226).
+main() {
 set -euo pipefail
 
 _TMPROOT="$(mktemp -d)"
@@ -149,6 +152,11 @@ esac
 if [ "$(id -u)" != 0 ] && [ "${AH_ALLOW_NONROOT:-0}" != 1 ]; then
     die "must run as root (sudo) — it writes package sources and installs packages"
 fi
+# The repo, the release .deb and the .rpm carry amd64 builds only (R-2228): stop
+# before a source, a keyring or a package lands on a host that cannot run them.
+_arch=$(uname -m)
+[ "$_arch" = x86_64 ] \
+    || die "this host is $_arch; the AdminHelper agent is built for x86_64 (amd64) only. Nothing was changed."
 
 # host[:port] -> bare host (brackets kept for IPv6); the repo plane has its own port.
 HOST="$SERVER_URL"
@@ -250,10 +258,18 @@ EOF
     # retry is the ONLY protection for it.
     _apt_update_ok=0
     for _try in 1 2 3; do
+        # LC_ALL=C: the expiry check below reads apt's message, which is translated otherwise.
         # shellcheck disable=SC2086  # word splitting of the -o pair is intended
-        if apt-get update -qq $APT_LOCK_OPTS -o APT::Update::Error-Mode=any; then
+        if _apt_out=$(LC_ALL=C apt-get update -qq $APT_LOCK_OPTS -o APT::Update::Error-Mode=any 2>&1); then
+            [ -z "$_apt_out" ] || printf '%s\n' "$_apt_out" >&2
             _apt_update_ok=1; break
         fi
+        [ -z "$_apt_out" ] || printf '%s\n' "$_apt_out" >&2
+        # The repo's Release file is valid for 180 days after the server's release build
+        # (apps/agent/build-repo.sh, against freeze and replay); a retry cannot help (R-1982).
+        _expired=$(grep -F "${REPO_BASE}/apt" <<<"$_apt_out" | grep -m1 -o 'is expired (invalid since [^)]*)' || true)
+        [ -z "$_expired" ] \
+            || die "the AdminHelper package repo on the server $_expired: its signature runs 180 days from the server's release build. Update the AdminHelper server (scripts/update.sh), then run this command again."
         [ "$_try" -lt 3 ] && { log "apt-get update failed (attempt $_try/3) — retrying in 15s"; sleep 15; wait_apt_lock; }
     done
     [ "$_apt_update_ok" = 1 ] \
@@ -422,16 +438,10 @@ if [ -n "$CA_FP" ]; then
         PROV_ARGS+=(--ca-fp "$CA_FP")
         log "first contact will be VERIFIED against the CA fingerprint."
     else
-        # An agent that predates --ca-fp: fall back to TOFU rather than failing
-        # the rollout.
-        warn "installed agent predates --ca-fp — falling back to trust-on-first-use."
-        # The desktop shows the CA fingerprint, which never equals the pinned server certificate,
-        # and the notice of an agent this old names no value to compare with. The agent comes from
-        # the server's repo: running this script again installs the same one.
-        warn "compare the fingerprint the agent prints with the SHA-256 of the gateway certificate (not the CA),"
-        warn "on the server: openssl x509 -noout -fingerprint -sha256 -in <gateway certificate>;"
-        warn "or update the AdminHelper server, which ships the agent, and provision again with a new token and --ca-fp."
-        PROV_ARGS+=(--insecure)
+        # A fingerprint was asked for: a first contact that does not check it would take
+        # whatever answers as the server. The agent comes from the server's repo, so running
+        # this script again installs the same one.
+        die "installed agent predates --ca-fp and cannot check the CA fingerprint; update the AdminHelper server, which ships the agent, then run this command again (the token was not used)."
     fi
 else
     warn "no --ca-fp given — first contact is trust-on-first-use; compare the printed fingerprint out-of-band."
@@ -453,3 +463,5 @@ else
 fi
 
 log "done. Monitoring reports every ~5 minutes (systemd timer); check: systemctl status adminhelper-agent.timer"
+}
+main "$@"

@@ -530,3 +530,52 @@ def test_reading_a_list_that_is_no_regular_file_leaves_no_fd_open(tmp_path, kind
         assert read_proxy_list(tmp_path, "stcp") is None
 
     assert _fds_on(path) == before
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"text": "<html>login</html>"},
+        {"json": [{"name": "a"}]},
+        {"json": {"proxies": 5}},
+        {"json": {"proxies": ["a"]}},
+    ],
+    ids=["html", "list", "number", "no-objects"],
+)
+def test_status_with_dashboard_url_reports_an_answer_that_is_no_proxy_list(
+    test_client, admin_user, db_session, httpx_mock, monkeypatch, answer
+):
+    # R-2130: a reachable dashboard (or something in its place) that answers 200 with
+    # something else than frps' proxy list is an error to show, not a 500.
+    import app.modules.frp.status_router as sr
+
+    monkeypatch.setattr(sr, "FRPS_DASHBOARD_URL", _DASHBOARD)
+    _config(db_session, dashboard_port=7500)
+    httpx_mock.add_response(url=f"{_DASHBOARD}/api/proxy/stcp", **answer)
+
+    resp = test_client.get("/api/frp/status", headers=_login(test_client))
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "proxies": [],
+        "total": 0,
+        "error": "frps dashboard: the answer is no proxy list",
+    }
+
+
+def test_status_with_dashboard_url_leaves_out_a_later_type_that_is_no_proxy_list(
+    test_client, admin_user, db_session, httpx_mock, monkeypatch
+):
+    import app.modules.frp.status_router as sr
+
+    monkeypatch.setattr(sr, "FRPS_DASHBOARD_URL", _DASHBOARD)
+    _config(db_session, dashboard_port=7500)
+    httpx_mock.add_response(url=f"{_DASHBOARD}/api/proxy/stcp", json={"proxies": [{"name": "a"}]})
+    for proxy_type in sr._PROXY_TYPES[1:]:
+        httpx_mock.add_response(url=f"{_DASHBOARD}/api/proxy/{proxy_type}", text="<html/>")
+
+    resp = test_client.get("/api/frp/status", headers=_login(test_client))
+
+    assert resp.status_code == 200, resp.text
+    assert [p["name"] for p in resp.json()["proxies"]] == ["a"]
+    assert "error" not in resp.json()

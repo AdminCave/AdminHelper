@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::error::AppError;
-use crate::models::{ClientInfo, Connection, RdpErrorPayload, RdpOptions};
+use crate::models::{ClientInfo, Connection, RdpOptions};
 #[cfg(any(unix, target_os = "windows"))]
-use crate::models::{
-    RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpScalingMode, RdpWindowMode,
-};
+use crate::models::{RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpWindowMode};
+#[cfg(unix)]
+use crate::models::{RdpErrorPayload, RdpScalingMode};
 
 #[cfg(any(unix, target_os = "windows"))]
 use super::rdp_logic::parse_custom_size;
@@ -66,7 +66,9 @@ use tauri::Emitter;
 use zeroize::Zeroize;
 
 #[cfg(unix)]
-use crate::terminal::which;
+use crate::terminal::which_in;
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 
 // --- RDP connection-monitoring tuning ---
 // The login-failure heuristic hangs on these: a connect that exits sooner than
@@ -102,6 +104,9 @@ pub fn open_rdp(
         .host
         .as_ref()
         .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
+    // Every use below is an address with the port: xfreerdp's `/v:`, the probe, the `.rdp` file
+    // and its `TERMSRV/…` names (R-2051).
+    let host = &super::address_host(host);
     let port = connection.port.unwrap_or(3389);
     let username = connection
         .username
@@ -131,7 +136,7 @@ pub fn open_rdp(
 
     #[cfg(target_os = "windows")]
     {
-        return open_rdp_windows(
+        open_rdp_windows(
             app,
             connection,
             host,
@@ -142,7 +147,7 @@ pub fn open_rdp(
             password,
             correlation_id,
             deadline,
-        );
+        )
     }
 
     #[cfg(unix)]
@@ -160,7 +165,7 @@ pub fn open_rdp(
 
         let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language)?;
         if let Some(own) = own {
-            let freerdp3 = !via_gateway || freerdp_major(rdp_binary)? >= 3;
+            let freerdp3 = !via_gateway || freerdp_major(&rdp_binary)? >= 3;
             args.extend(connection_args(own, freerdp3));
         }
         let password = password.filter(|value| !value.is_empty());
@@ -171,7 +176,7 @@ pub fn open_rdp(
             }
             if direct_auth_check {
                 check_rdp_auth(
-                    rdp_binary,
+                    &rdp_binary,
                     host,
                     port,
                     username,
@@ -184,11 +189,11 @@ pub fn open_rdp(
             args.push("/from-stdin:force".to_string());
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_with_password(rdp_binary, args, secret, correlation_id, app)?;
+            spawn_rdp_with_password(&rdp_binary, args, secret, correlation_id, app)?;
         } else {
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_interactive(rdp_binary, args, correlation_id, app)?;
+            spawn_rdp_interactive(&rdp_binary, args, correlation_id, app)?;
         }
         Ok(())
     }
@@ -241,7 +246,10 @@ fn open_rdp_windows(
         // A start past the deadline does not run, and run_termsrv_plan takes back the
         // entry and hold it made for it.
         deadline.start()?;
-        started = Some(Command::new("mstsc").arg(&rdp_path).spawn()?);
+        let mstsc = crate::terminal::which("mstsc").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "mstsc not found in PATH")
+        })?;
+        started = Some(Command::new(mstsc).arg(&rdp_path).spawn()?);
         Ok(())
     })?;
     if let Some(mut child) = started {
@@ -256,17 +264,18 @@ fn open_rdp_windows(
     Ok(())
 }
 
+/// The FreeRDP client as found in an absolute entry of PATH, started by that path: a relative
+/// entry, which `which` skips, cannot supply the program that runs.
 #[cfg(unix)]
-fn detect_rdp_binary() -> Result<&'static str, AppError> {
-    if which("xfreerdp3").is_some() {
-        Ok("xfreerdp3")
-    } else if which("xfreerdp").is_some() {
-        Ok("xfreerdp")
-    } else {
-        Err(AppError::Connection(
-            "xfreerdp ist nicht installiert".to_string(),
-        ))
-    }
+fn detect_rdp_binary() -> Result<PathBuf, AppError> {
+    detect_rdp_binary_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+#[cfg(unix)]
+fn detect_rdp_binary_in(path_var: &std::ffi::OsStr) -> Result<PathBuf, AppError> {
+    which_in("xfreerdp3", path_var)
+        .or_else(|| which_in("xfreerdp", path_var))
+        .ok_or_else(|| AppError::Connection("xfreerdp ist nicht installiert".to_string()))
 }
 
 #[cfg(unix)]
@@ -384,8 +393,8 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
 /// The major version of `binary`; `xfreerdp3` is FreeRDP 3 by name, a plain `xfreerdp` may be
 /// either (distributions ship 3 under both names).
 #[cfg(unix)]
-fn freerdp_major(binary: &str) -> Result<u32, AppError> {
-    if binary == "xfreerdp3" {
+fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
+    if binary.file_name().is_some_and(|name| name == "xfreerdp3") {
         return Ok(3);
     }
     let output = Command::new(binary)
@@ -546,6 +555,11 @@ fn spawn_output_monitor(
                 watch.connected_at_ms.store(elapsed_ms, Ordering::SeqCst);
                 watch.connected.store(true, Ordering::SeqCst);
             }
+            // Once connected, the session's later output is no verdict on the attempt: its end
+            // decides (`monitor_rdp_exit`). The reader goes on draining the pipe.
+            if watch.connected.load(Ordering::SeqCst) {
+                continue;
+            }
             if let Some(message) = parse_freerdp_error(&buffer) {
                 watch.report_error_once(&message);
                 break;
@@ -628,8 +642,10 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
         payload.zeroize();
         if let Err(e) = write_result {
             // A BrokenPipe (child already exited / refused stdin) would otherwise
-            // leave the spawned process around — reap it before propagating.
+            // leave the spawned process around: kill it, then wait so it does not stay
+            // behind as a zombie (R-2175).
             let _ = child.kill();
+            let _ = child.wait();
             return Err(e.into());
         }
     }
@@ -638,7 +654,7 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
 
 #[cfg(unix)]
 fn spawn_rdp_with_password(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     password: &str,
     correlation_id: &str,
@@ -688,7 +704,7 @@ fn spawn_rdp_with_password(
 
 #[cfg(unix)]
 fn spawn_rdp_interactive(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     correlation_id: &str,
     app: &tauri::AppHandle,
@@ -763,7 +779,7 @@ pub fn preflight_rdp(host: &str, port: u16) -> Result<(), AppError> {
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub fn check_rdp_auth(
-    rdp_binary: &str,
+    rdp_binary: &Path,
     host: &str,
     port: u16,
     username: &str,
@@ -930,6 +946,52 @@ fn sweep_stale_rdp_files(dir: &std::path::Path) {
     }
 }
 
+/// The bytes of an `.rdp` file: UTF-16LE with a byte order mark, the form mstsc writes itself.
+/// Without the mark mstsc reads the file in the ANSI code page, and an umlaut in the user or
+/// domain arrives garbled.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn rdp_file_bytes(contents: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in contents.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
+/// Creates `adminhelper-<random>.rdp` in `dir` with `bytes`. The name is not foreseeable and the
+/// file is new (`create_new`): a file or link already under that name is never written through.
+/// The prefix and suffix stay those [`sweep_stale_rdp_files`] reaps.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn create_rdp_file(dir: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, AppError> {
+    use std::io::Write as _;
+    for _ in 0..8 {
+        let mut random = [0u8; 16];
+        crate::tofu::ring_provider()
+            .secure_random
+            .fill(&mut random)
+            .map_err(|_| {
+                AppError::Connection("no randomness for the .rdp file name".to_string())
+            })?;
+        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let path = dir.join(format!("adminhelper-{suffix}.rdp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::Connection(
+        "no free name for the .rdp file".to_string(),
+    ))
+}
+
 /// `.rdp` lines for the connection's own redirections, security and gateway (R-1066), as
 /// "Supported RDP properties" and `IRemoteDesktopClientSettings::SetRdpProperty` (MS Learn)
 /// name them. A field left out adds nothing, so mstsc's default holds.
@@ -974,15 +1036,9 @@ pub fn write_rdp_file(
     rdp_performance_profile: RdpPerformanceProfile,
     own: Option<&RdpConnectionOptions>,
 ) -> Result<std::path::PathBuf, AppError> {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let mut path = std::env::temp_dir();
+    let dir = std::env::temp_dir();
     // Reap any .rdp a previously killed session leaked before its cleanup ran (4.93).
-    sweep_stale_rdp_files(&path);
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    path.push(format!("adminhelper-{suffix}.rdp"));
+    sweep_stale_rdp_files(&dir);
 
     let mut lines = Vec::new();
     lines.push(format!("full address:s:{host}:{port}"));
@@ -1027,7 +1083,7 @@ pub fn write_rdp_file(
     }
 
     let contents = lines.join("\r\n");
-    std::fs::write(&path, contents)?;
+    let path = create_rdp_file(&dir, &rdp_file_bytes(&contents))?;
 
     let cleanup_path = path.clone();
     std::thread::spawn(move || {
@@ -1042,6 +1098,45 @@ pub fn write_rdp_file(
 mod tests {
     use super::*;
 
+    // R-2049: the file was UTF-8 without a mark, which mstsc reads in the ANSI code page.
+    #[test]
+    fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
+        let bytes = rdp_file_bytes("username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen");
+        assert_eq!(&bytes[..2], &[0xFF, 0xFE]);
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            "username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen"
+        );
+    }
+
+    // R-2049: the name came from the clock alone and `fs::write` wrote through whatever lay there.
+    #[test]
+    fn each_rdp_file_gets_a_new_random_name() {
+        let dir = std::env::temp_dir().join(format!("ah-rdp-create-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = create_rdp_file(&dir, b"one").unwrap();
+        let second = create_rdp_file(&dir, b"two").unwrap();
+        assert_ne!(first, second);
+        for path in [&first, &second] {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let suffix = name
+                .strip_prefix("adminhelper-")
+                .and_then(|rest| rest.strip_suffix(".rdp"))
+                .unwrap();
+            assert_eq!(suffix.len(), 32, "{name}");
+            assert!(suffix.chars().all(|c| c.is_ascii_hexdigit()), "{name}");
+        }
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn feed_password_stdin_writes_and_returns_ok() {
         // `cat` echoes the piped stdin: the password and a newline arrive, and the helper
@@ -1055,6 +1150,33 @@ mod tests {
         // stdin was consumed by the helper, so cat sees EOF and exits.
         let output = child.wait_with_output().expect("cat exits");
         assert_eq!(output.stdout, b"s3cret-passphrase\n");
+    }
+
+    // R-2175: after a failed write the child was killed but never waited for, a zombie.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn feed_password_stdin_reaps_the_child_after_a_failed_write() {
+        use std::io::BufRead as _;
+        // The child closes its stdin and says so; the write after that hits a closed pipe.
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg("exec 0<&-; echo ready; exec sleep 30")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh available");
+        let mut ready = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready, "ready\n");
+        let proc_entry = format!("/proc/{}", child.id());
+        assert!(feed_password_stdin(&mut child, "s3cret-passphrase").is_err());
+        // A killed child that nobody waited for keeps its /proc entry as a zombie.
+        assert!(
+            !std::path::Path::new(&proc_entry).exists(),
+            "the child must be reaped, not left as a zombie"
+        );
     }
 
     /// Runs `script` as a stand-in for xfreerdp through `wait_interactive`; a
@@ -1194,6 +1316,35 @@ mod tests {
         );
     }
 
+    // R-1970: a failure line after the connect reported an error for a running session.
+    #[cfg(unix)]
+    #[test]
+    fn the_output_after_the_connect_reports_no_error() {
+        let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = reports.clone();
+        let watch = RdpWatch {
+            emitted: Arc::new(AtomicBool::new(false)),
+            connected: Arc::new(AtomicBool::new(false)),
+            connected_at_ms: Arc::new(AtomicU64::new(0)),
+            started_at: Instant::now(),
+            connect_timeout: NO_TIMEOUT,
+            report: Arc::new(move |r| sink.lock().unwrap().push(r)),
+        };
+        let output = b"[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389\n\
+            [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+            ERRCONNECT_CONNECT_FAILED [0x00020006]\n"
+            .to_vec();
+        spawn_output_monitor(std::io::Cursor::new(output), watch.clone())
+            .join()
+            .unwrap();
+        assert!(watch.connected.load(Ordering::SeqCst));
+        assert!(
+            reports.lock().unwrap().is_empty(),
+            "{:?}",
+            reports.lock().unwrap()
+        );
+    }
+
     #[test]
     fn an_end_soon_after_the_connect_is_one_refused_login() {
         let script = "echo '[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389'; exit 0";
@@ -1236,7 +1387,7 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1262,7 +1413,7 @@ mod tests {
     fn check_rdp_auth_starts_no_xfreerdp_once_the_deadline_is_past() {
         let stub = stub_rdp_binary("past", "touch \"$(dirname \"$0\")/ran\"; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1284,7 +1435,7 @@ mod tests {
     fn check_rdp_auth_passes_an_xfreerdp_that_ends_in_time() {
         let stub = stub_rdp_binary("ends", "cat > /dev/null; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1308,7 +1459,7 @@ mod tests {
              ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]' >&2; exit 1",
         );
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1436,6 +1587,32 @@ mod args_tests {
         assert_eq!(
             connection_args(&own(serde_json::json!({"audio": "off"})), true),
             vec!["/audio-mode:2"]
+        );
+    }
+
+    #[test]
+    fn the_rdp_client_comes_from_an_absolute_path_entry_by_its_path() {
+        let case = format!("kd-rdp-path-{}", std::process::id());
+        let absolute = std::env::temp_dir().join(&case);
+        let relative = Path::new("target").join(&case);
+        for (dir, name) in [(&absolute, "xfreerdp"), (&relative, "xfreerdp3")] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let path_var = std::env::join_paths([&relative, &absolute]).unwrap();
+
+        let found = detect_rdp_binary_in(&path_var);
+
+        std::fs::remove_dir_all(&absolute).unwrap();
+        std::fs::remove_dir_all(&relative).unwrap();
+        assert_eq!(found.unwrap(), absolute.join("xfreerdp"));
+    }
+
+    #[test]
+    fn freerdp_major_knows_version_3_by_the_name_of_a_path() {
+        assert_eq!(
+            freerdp_major(Path::new("/opt/freerdp/bin/xfreerdp3")).unwrap(),
+            3
         );
     }
 
@@ -1634,7 +1811,7 @@ mod args_tests {
             "d=\"$(dirname \"$0\")\"; printf '%s\\n' \"$@\" > \"$d/args\"; cat > \"$d/stdin\"; exit 0",
         );
         check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3390,
             username,
@@ -1766,6 +1943,7 @@ mod rdp_file_tests {
             "write_rdp_file must reap prior stale leftovers"
         );
         assert!(written.exists(), "the freshly written .rdp must exist");
+        assert_eq!(&std::fs::read(&written).unwrap()[..2], &[0xFF, 0xFE]);
         let _ = std::fs::remove_file(&written);
     }
 }

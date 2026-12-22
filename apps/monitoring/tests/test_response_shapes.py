@@ -916,7 +916,7 @@ class TestTemplateLinkShape:
 
     def test_assign_tag_answers_with_the_row(self, client_db, monkeypatch):
         client, factory = client_db
-        monkeypatch.setattr(templates_router, "_tag_sync_best_effort", lambda db: None)
+        monkeypatch.setattr(templates_router, "_tag_sync_best_effort", lambda db, tasks: None)
         tid = client.post("/templates", json={"name": "T"}).json()["id"]
         r = client.post(f"/templates/{tid}/assign-tag", json={"tag": "web"})
         assert r.status_code == 201, r.text

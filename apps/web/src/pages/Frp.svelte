@@ -7,6 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   import { onMount } from 'svelte';
   import { t } from '$lib/i18n';
+  import PageTitle from '$lib/components/layout/PageTitle.svelte';
   import { frpConfig } from '$lib/stores/frp';
   import { showToast, showError } from '$lib/stores/notifications';
   import * as api from '$lib/api/frp';
@@ -130,20 +131,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     configModalOpen = false;
   }
 
+  // Bumped by every open and close: an answer that arrives after either belongs to a preview
+  // the user has already left and must not open or replace one.
+  let previewGen = 0;
+
   async function showPreview(title: string, fetcher: () => Promise<string>) {
+    const gen = ++previewGen;
     try {
       const content = await fetcher();
+      if (gen !== previewGen) return;
       previewTitle = title;
       previewContent = content;
       previewOpen = true;
     } catch (err) {
-      showError(err);
+      if (gen === previewGen) showError(err);
     }
   }
 
   // The text carries the FRP credentials (auth token, dashboard password, STCP secret keys); it
   // goes with the preview instead of staying until the page is left. Opening fetches it again.
   function closePreview() {
+    previewGen++;
     previewOpen = false;
     previewContent = '';
   }
@@ -169,7 +177,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="page active">
   <div class="page-header">
     <div>
-      <div class="page-title">{$t('page.frp.title')}</div>
+      <PageTitle key="page.frp.title" />
       <div class="page-subtitle">{$t('page.frp.subtitle')}</div>
     </div>
     <div class="header-actions">

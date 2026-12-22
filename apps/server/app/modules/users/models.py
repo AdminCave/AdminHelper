@@ -21,7 +21,13 @@ user_server_assoc = Table(
     "user_servers",
     Base.metadata,
     Column("user_id", Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True),
-    Column("server_id", String, ForeignKey("servers.id", ondelete="CASCADE"), primary_key=True),
+    Column(
+        "server_id",
+        String,
+        ForeignKey("servers.id", ondelete="CASCADE"),
+        primary_key=True,
+        index=True,
+    ),
 )
 
 
@@ -37,7 +43,7 @@ class TokenBlacklist(Base):
 class User(Base):
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id = Column(Integer, primary_key=True)
     username = Column(String, unique=True, index=True, nullable=False)
     hashed_password = Column(String, nullable=False)
     is_admin = Column(Boolean, default=False, nullable=False)

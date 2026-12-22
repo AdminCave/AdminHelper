@@ -81,7 +81,9 @@ pub fn device_name() -> Option<String> {
             return Some(name.to_string());
         }
     }
-    let output = std::process::Command::new("hostname").output().ok()?;
+    let output = std::process::Command::new(crate::terminal::which("hostname")?)
+        .output()
+        .ok()?;
     let name = String::from_utf8_lossy(&output.stdout).trim().to_string();
     (!name.is_empty()).then_some(name)
 }

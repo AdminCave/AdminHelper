@@ -5,6 +5,7 @@ description = "AdminHelper Desktop-Client — Remote-Verwaltung mit FRP-Tunneln"
 authors = ["Kevin Stenzel <kevin@ks98.de>"]
 edition = "2021"
 license = "GPL-3.0-or-later"
+rust-version = "1.100"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -27,16 +28,17 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 # tauri provides the runtime. `net` is in the build through reqwest already.
 # `rt` and `macros`: embedded RDP runs its session on a runtime of its own and selects between
 # the picture and the input of its WebSocket (rdp_embedded/). `process`, `io-util` and `fs`: the SFTP
-# channel talks to the stdin/stdout of an ssh child (sftp.rs).
-tokio = { version = "1", default-features = false, features = ["sync", "time", "net", "rt", "macros", "process", "io-util", "fs", "signal"] }
+# channel talks to the stdin/stdout of an ssh child (sftp.rs). `rt-multi-thread`: block_in_place
+# around keyring calls on a runtime worker (keyring_store::blocking).
+tokio = { version = "1", default-features = false, features = ["sync", "time", "net", "rt", "rt-multi-thread", "macros", "process", "io-util", "fs", "signal"] }
 # SFTP client over any byte stream; it does not pull in russh (R-1072).
 russh-sftp = "3.0.1"
 url = "2"
 open = "5"
 # The OS keyring through keyring-core and one store crate per platform (keyring_store.rs), not the
 # `keyring` 4 facade: its default store connects once per process and keeps a failed or stale
-# Secret Service connection until restart; keyring 3 connected per call. Windows uses wincred directly.
-keyring-core = "1"
+# Secret Service connection until restart; keyring 3 connected per call. Windows uses wincred directly,
+# so keyring-core is a unix dependency below.
 tauri-plugin-shell = "2"
 # Native "save as" dialog so the user picks where the browser .p12 is written.
 tauri-plugin-dialog = "2"
@@ -121,6 +123,7 @@ gethostname = "1"
 png = "0.18"
 
 [target.'cfg(unix)'.dependencies]
+keyring-core = "1"
 # kill(pid, 0) and getuid for the sweep of Ansible run directories left behind (ansible.rs); in the
 # lockfile through tokio already.
 libc = "0.2"
@@ -149,7 +152,9 @@ apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # ends with the desktop process (frpc.rs, end_with_this_process).
 # WindowsAndMessaging: the message loop of the embedded RDP session's clipboard thread
 # (rdp_embedded/clipboard_win.rs).
-windows = { version = "0.62", features = ["Win32_Security", "Win32_Security_Credentials", "Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
+# Security_Authorization + Storage_FileSystem: the DACL of a secret file for the user alone
+# (frpc.rs, only_for_current_user).
+windows = { version = "0.62", features = ["Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_Foundation", "Win32_System_Threading", "Win32_System_SystemInformation", "Win32_System_JobObjects", "Win32_UI_WindowsAndMessaging"] }
 # The Windows clipboard of the embedded RDP session runs on a thread of its own with a message
 # loop (rdp_embedded/clipboard_win.rs); both crates are in the lockfile through ironrdp-client.
 ironrdp-cliprdr = { git = "https://github.com/AdminCave/IronRDP", rev = "2f1f0e30aea4461722179c4d37ef2fb627651bff" }

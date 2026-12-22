@@ -562,7 +562,7 @@ def test_startup_tells_the_admins_once_which_fields_to_set_anew(
 # The rules as the bell names them.
 CHARACTERS = "ohne Anführungszeichen, Backslash, geschweifte Klammern und Steuerzeichen"
 TOKEN = "mindestens 16 Zeichen"
-DASHBOARD = "weder 443 noch der Bind Port noch FRP_BIND_PORT"
+DASHBOARD = "weder 443 noch der Bind Port noch der Vhost HTTPS Port noch FRP_BIND_PORT"
 
 
 def test_startup_tells_the_admins_once_about_a_token_frps_is_not_started_with(
@@ -603,7 +603,9 @@ def test_startup_tells_the_admins_once_about_a_token_frps_is_not_started_with(
     assert len(_notices(db_session)) == 2
 
 
-@pytest.mark.parametrize("dashboard_port", [443, 7100, 7200], ids=["443", "bind", "published"])
+@pytest.mark.parametrize(
+    "dashboard_port", [443, 7100, 7300, 7200], ids=["443", "bind", "vhost", "published"]
+)
 def test_startup_tells_the_admins_once_about_a_dashboard_port_frps_refuses(
     dashboard_port, db_session, admin_user, caplog, monkeypatch
 ):
@@ -612,8 +614,10 @@ def test_startup_tells_the_admins_once_about_a_dashboard_port_frps_refuses(
     monkeypatch.setattr(m, "FRP_BIND_PORT", 7200)
     db_session.add_all(
         [
-            _config(id="cfg-port", bind_port=7100, dashboard_port=dashboard_port),
-            _config(id="cfg-fine", bind_port=7100, dashboard_port=7500),
+            _config(
+                id="cfg-port", bind_port=7100, vhost_https_port=7300, dashboard_port=dashboard_port
+            ),
+            _config(id="cfg-fine", bind_port=7100, vhost_https_port=7300, dashboard_port=7500),
             # Without a dashboard port frps.toml has no webServer.port.
             _config(id="cfg-none", bind_port=7100),
         ]
@@ -629,8 +633,32 @@ def test_startup_tells_the_admins_once_about_a_dashboard_port_frps_refuses(
     ]
     assert notices[0].body.endswith(f"Bitte neu setzen: Dashboard Port ({DASHBOARD}).")
     assert "dashboard_port" in log
-    for value in ("7100", "7200"):
+    for value in ("7100", "7200", "7300"):
         assert value not in notices[0].body + notices[0].title + log
+
+
+def test_startup_tells_the_admins_once_about_a_dashboard_user_with_a_colon(
+    db_session, admin_user, caplog
+):
+    # A row from before the check (R-2131): the supervisor cannot log in with this user.
+    db_session.add_all(
+        [
+            _config(id="cfg-user", dashboard_port=7500, dashboard_user="ad:min"),
+            _config(id="cfg-fine", dashboard_port=7500, dashboard_user="admin"),
+            # Without a dashboard port frps.toml carries no webServer.user.
+            _config(id="cfg-none", dashboard_user="ad:min"),
+        ]
+    )
+    db_session.commit()
+
+    log = _clean(db_session, caplog)
+    _clean(db_session, caplog)
+
+    notices = _notices(db_session)
+    assert [n.source_id for n in notices] == ["cfg-user:dashboard_user"]
+    assert notices[0].body.endswith("Bitte neu setzen: Dashboard User (ohne Doppelpunkt).")
+    assert "ad:min" not in notices[0].body + notices[0].title + log
+    assert db_session.get(FrpServerConfig, "cfg-user").dashboard_user == "ad:min"
 
 
 def test_startup_names_every_field_with_its_rule_in_one_notice(

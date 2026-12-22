@@ -16,9 +16,15 @@ from app.core.events import queue_event
 from app.core.request_context import actor_from_request
 from app.modules.audit import service as audit
 from app.modules.connections.models import Connection, own_text, shown_name
-from app.modules.frp._helpers import create_auto_connection, follow_tunnel, next_visitor_port
+from app.modules.frp._helpers import (
+    create_auto_connection,
+    follow_tunnel,
+    lock_frp_writes,
+    next_visitor_port,
+)
+from app.modules.frp.config_generator import https_hostname_set
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
-from app.modules.frp.policy import domain_conflicts, sync_policy
+from app.modules.frp.policy import PolicyInputs, policy_inputs, sync_policy
 from app.modules.frp.schemas import (
     PORT_MAX,
     PORT_MIN,
@@ -124,6 +130,25 @@ def _reject_bad_local_port(value: int | None) -> None:
     )
 
 
+def _reject_hostless_https(
+    tunnel_type: str, custom_domains: str | None, extra_config: dict | str | None
+) -> None:
+    """An https tunnel ends with a hostname (custom domain or subdomain): frpc refuses the
+    whole config of a host for one without (https_hostname_set)."""
+    if tunnel_type != "https" or https_hostname_set(custom_domains, extra_config):
+        return
+    raise RequestValidationError(
+        [
+            {
+                "type": "value_error",
+                "loc": ("body", "custom_domains"),
+                "msg": "an https tunnel needs a custom domain or a subdomain in extra_config",
+                "input": custom_domains,
+            }
+        ]
+    )
+
+
 def _reject_unknown_connection(db: Session, connection_id: str | None) -> None:
     """A connection_id no row matches reached the INSERT and failed on its foreign key.
     RequestValidationError, not HTTPException, so the 422 keeps the shape the OpenAPI
@@ -143,13 +168,15 @@ def _reject_unknown_connection(db: Session, connection_id: str | None) -> None:
         )
 
 
-def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> None:
+def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> PolicyInputs:
     """409 when frps would route a hostname of the tunnel (flushed, not committed) to a
     tunnel of another server too (custom domain, subdomain or wildcard; policy._conflicts):
-    the policy leaves such proxies out."""
+    the policy leaves such proxies out. Returns the policy inputs it read, for sync_policy
+    after the commit."""
+    inputs = policy_inputs(db)
     clash = sorted(
         name
-        for name, proxies in domain_conflicts(db).items()
+        for name, proxies in inputs.conflicts.items()
         if (tunnel.server_id, tunnel.id) in proxies
     )
     if clash:
@@ -160,6 +187,7 @@ def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> None:
             "domain, subdomain or wildcard); keep it on one server, or give all tunnels with "
             "exactly this name the same loadBalancer.group",
         )
+    return inputs
 
 
 def _attach_auto_connection(
@@ -180,6 +208,23 @@ def _attach_auto_connection(
         tunnel.connection_id = auto_conn.id
 
 
+def _add_with_a_free_port(db: Session, tunnel: FrpTunnel, chosen: bool) -> None:
+    """Add and flush `tunnel`. A visitor port the server chose that a writer outside the FRP
+    lock took meanwhile is chosen anew, once (R-2132)."""
+    if not chosen:
+        db.add(tunnel)
+        db.flush()
+        return
+    try:
+        with db.begin_nested():
+            db.add(tunnel)
+            db.flush()
+    except IntegrityError:
+        tunnel.visitor_port = next_visitor_port(db)
+        db.add(tunnel)
+        db.flush()
+
+
 @router.post("/tunnels", status_code=status.HTTP_201_CREATED, response_model=FrpTunnelOut)
 def create_tunnel(
     data: FrpTunnelCreate,
@@ -188,6 +233,8 @@ def create_tunnel(
     _admin=Depends(get_current_admin),
 ):
     _reject_bad_local_port(data.local_port)
+    _reject_hostless_https(data.tunnel_type, data.custom_domains, data.extra_config)
+    lock_frp_writes(db)
     server = db.query(Server).filter(Server.id == data.server_id).first()
     if not server:
         raise HTTPException(status_code=404, detail="Server nicht gefunden")
@@ -235,10 +282,9 @@ def create_tunnel(
         extra_config=json.dumps(data.extra_config) if data.extra_config else None,
         tags=json.dumps(data.tags) if data.tags else None,
     )
-    db.add(tunnel)
     try:
-        db.flush()
-        _reject_domain_conflict(db, tunnel)
+        _add_with_a_free_port(db, tunnel, chosen=is_stcp and not data.visitor_port)
+        inputs = _reject_domain_conflict(db, tunnel)
         if data.auto_create_connection:
             _attach_auto_connection(db, tunnel, data)
         queue_event(
@@ -254,7 +300,7 @@ def create_tunnel(
         db.rollback()
         raise HTTPException(status_code=409, detail="Visitor-Port ist bereits belegt")
     db.refresh(tunnel)
-    sync_policy(db)
+    sync_policy(db, inputs)
     audit.record(
         db,
         "frp.tunnel.created",
@@ -285,10 +331,19 @@ def update_tunnel(
     sent = data.model_fields_set
     if "local_port" in sent:
         _reject_bad_local_port(data.local_port)
+    lock_frp_writes(db)
     tunnel = db.query(FrpTunnel).filter(FrpTunnel.id == tunnel_id).first()
     if not tunnel:
         raise HTTPException(status_code=404, detail="Tunnel nicht gefunden")
 
+    if sent & {"tunnel_type", "custom_domains", "extra_config"}:
+        # Only a change of these is held to the rule: an old hostless row keeps its other
+        # edits (the generator leaves it out until it gets a hostname).
+        _reject_hostless_https(
+            data.tunnel_type if "tunnel_type" in sent else tunnel.tunnel_type,
+            data.custom_domains if "custom_domains" in sent else tunnel.custom_domains,
+            data.extra_config if "extra_config" in sent else tunnel.extra_config,
+        )
     if "connection_id" in sent:
         _reject_unknown_connection(db, data.connection_id)
     # Responses never carry the secret, so an editor sends the field back
@@ -366,10 +421,11 @@ def update_tunnel(
         tunnel.tags = json.dumps(data.tags) if data.tags else None
 
     followed = None
+    inputs = None
     try:
         if sent & {"custom_domains", "enabled", "tunnel_type", "extra_config"}:
             db.flush()
-            _reject_domain_conflict(db, tunnel)
+            inputs = _reject_domain_conflict(db, tunnel)
         linked = (
             db.get(Connection, tunnel.connection_id)
             if (tunnel.tunnel_type, tunnel.protocol) != old_shape and tunnel.connection_id
@@ -386,7 +442,7 @@ def update_tunnel(
         db.rollback()
         raise HTTPException(status_code=409, detail="Visitor-Port ist bereits belegt")
     db.refresh(tunnel)
-    sync_policy(db)
+    sync_policy(db, inputs)
     audit.record(
         db,
         "frp.tunnel.updated",

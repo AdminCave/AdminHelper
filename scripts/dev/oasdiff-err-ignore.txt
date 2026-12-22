@@ -75,3 +75,9 @@
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/` request property's maxItems was set to `32`
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
 2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's minLength was set to `1`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `name` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `script` request property's maxLength was set to `262144`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `script/anyOf[subschema #1]/` request property's maxLength was set to `262144`

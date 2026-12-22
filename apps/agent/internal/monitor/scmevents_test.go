@@ -68,7 +68,7 @@ func TestParseScmCrashes(t *testing.T) {
 }
 
 func TestAddScmCrashes(t *testing.T) {
-	// One service named by both of its names takes the later crash; a name sc query does not list
+	// One service named by both of its names takes the later crash; a name the service list does not carry
 	// changes nothing.
 	services := []ServiceEntry{
 		{"unit": "Spooler", "active_state": "inactive", "enabled_state": "unknown", "exit": "win32=1067"},

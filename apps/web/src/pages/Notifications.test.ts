@@ -331,7 +331,9 @@ describe('Notifications page, mail design', () => {
     expect(frame.getAttribute('srcdoc')).toContain('<h1>Disk full</h1>');
     // The page itself never carries the admin's markup.
     expect(view.container.querySelector('script')).toBeNull();
-    expect(view.container.querySelector('h1')).toBeNull();
+    // The page has its own h1; the one of the preview must not reach the page.
+    const headings = [...view.container.querySelectorAll('h1')].map((h) => h.textContent);
+    expect(headings).not.toContain('Disk full');
     expect(view.getByText('[Ops] Disk full')).toBeTruthy();
     // The preview renders what is typed, not what is stored.
     expect(bodyOf('/api/admin/notify/template/preview', 'POST').html).toBe('<h1>{{title}}</h1>');

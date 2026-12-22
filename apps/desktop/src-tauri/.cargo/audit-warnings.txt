@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The warnings `cargo audit` may print for this Cargo.lock (audit.yml, job "cargo audit
+# (desktop)", read by .github/scripts/cargo_audit_warnings.py). A warning not listed here, or a
+# line whose warning is gone, fails the job. One entry a line: <advisory id> <reason>; a yanked
+# crate has no id and is listed as yanked:<crate>@<version>, which `cargo update -p` mostly fixes.
+# None below has a fixed release inside the semver ranges the build graph allows (checked
+# 2026-11-18, R-1586; heapless 2026-12-15, R-2105). Drop a line once its crate leaves the graph.
+
+# unsound, glib 0.18 (VariantStrIter): via gtk 0.18 <- muda/tao <- tauri. Fixed in glib 0.20,
+# which only a gtk-rs move in Tauri brings.
+RUSTSEC-2024-0429 glib 0.18 via tauri; fixed only in glib 0.20
+
+# unsound, heapless 0.7.17: via iso7816 0.1 <- winscard <- sspi (IronRDP), fixed only in
+# heapless 0.9.4. winscard is IronRDP's smartcard logon, which the embedded RDP session does not
+# offer (it logs on with a password over CredSSP/NTLM), so none of these code paths runs.
+RUSTSEC-2026-0574 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0575 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0576 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0577 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0578 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0579 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0580 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0581 heapless 0.7 via winscard (smartcard logon, not offered)
+RUSTSEC-2026-0582 heapless 0.7 via winscard (smartcard logon, not offered)
+
+# unmaintained
+RUSTSEC-2024-0370 proc-macro-error: build-time macro of glib-macros 0.18
+RUSTSEC-2026-0370 zvariant 5: via zbus 5 <- secret-service (keyring), tauri notification/single-instance
+RUSTSEC-2026-0371 zbus_names 4: via zbus 5, as zvariant
+RUSTSEC-2026-0372 zvariant_derive 5: via zbus 5, as zvariant
+RUSTSEC-2026-0543 chrono: direct dependency and via russh-sftp
+RUSTSEC-2023-0089 atomic-polyfill: via heapless 0.7 <- iso7816 <- winscard <- sspi (IronRDP)
+RUSTSEC-2026-0441 pin-utils: via async-dnssd <- sspi (IronRDP)

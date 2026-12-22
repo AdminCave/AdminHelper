@@ -94,6 +94,7 @@ pub(crate) async fn rdp_detach(
     };
     let mut builder =
         tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App(route.into()))
+            .on_navigation(crate::stay_on_app)
             .title(title)
             .inner_size(1024.0, 640.0)
             .resizable(true);

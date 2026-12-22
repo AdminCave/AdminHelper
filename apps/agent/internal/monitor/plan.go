@@ -38,6 +38,13 @@ const (
 // probeIDPattern is what a probe id (the check's id, a key of the report's probes block) may hold.
 var probeIDPattern = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 
+// maxSavedPlanAge bounds how long the saved plan stands in for one the monitoring service no longer
+// hands out: every fetched plan is saved anew, so an older file means a week without a fetch (R-2157).
+const maxSavedPlanAge = 7 * 24 * time.Hour
+
+// planNow is the clock loadPlan ages the saved plan by; a seam for the tests.
+var planNow = time.Now
+
 // runProbe runs one probe; a seam for the tests.
 var runProbe = probe.Run
 
@@ -86,6 +93,16 @@ func fetchPlan(ctx context.Context, cfg *config.MonitorConfig) ([]byte, error) {
 
 // loadPlan reads the saved plan; a missing or broken one is the empty plan.
 func loadPlan(path string) probe.Plan {
+	info, err := os.Stat(path)
+	if err != nil {
+		return probe.Plan{PlanVersion: supportedPlanVersion}
+	}
+	// A plan dated ahead of the clock has no known age: it would run for good once the clock went back.
+	if age := planNow().Sub(info.ModTime()); age < 0 || age > maxSavedPlanAge {
+		logger.Warnf("the saved plan is %s old, outside 0 to %s: no probe runs until a plan is fetched",
+			age.Round(time.Hour), maxSavedPlanAge)
+		return probe.Plan{PlanVersion: supportedPlanVersion}
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return probe.Plan{PlanVersion: supportedPlanVersion}

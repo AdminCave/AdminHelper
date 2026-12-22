@@ -340,6 +340,8 @@ fn base_args(connection: &Connection, terminal: bool) -> Result<(Vec<String>, St
     // validate_connection_input before this, and they are the only callers. Only the empty-host
     // guard stays: the boundary allows an empty host, we don't (2.80).
     let host = required(&connection.host, "Host")?;
+    // ssh takes an IPv6 literal bare; `[…]` would be a host name to it (R-2051).
+    let host = super::bare_host(&host).to_string();
     let port = connection.port.unwrap_or(22);
     let mut args: Vec<String> = Vec::new();
     if port != 22 {
@@ -490,6 +492,19 @@ mod tests {
         let args =
             build_ssh_args(&conn(Some("h"), None, Some("u"), Some("/k/id_ed25519"))).unwrap();
         assert_eq!(args, vec!["-i", "/k/id_ed25519", "--", "u@h"]);
+    }
+
+    #[test]
+    fn args_take_the_host_trimmed_and_an_ipv6_literal_bare() {
+        for host in [" h ", "[2001:db8::1]", " 2001:db8::1 "] {
+            let args = build_ssh_args(&conn(Some(host), None, Some("u"), None)).unwrap();
+            let bare = host.trim().trim_start_matches('[').trim_end_matches(']');
+            assert_eq!(
+                args,
+                vec!["--".to_string(), format!("u@{bare}")],
+                "{host:?}"
+            );
+        }
     }
 
     #[test]

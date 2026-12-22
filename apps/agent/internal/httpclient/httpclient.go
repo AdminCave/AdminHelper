@@ -24,8 +24,8 @@ import (
 // ErrPermanent marks an HTTP failure that a retry cannot fix — the agent's
 // credentials or identity are the problem (rotated/revoked API key, deleted
 // server), not a transient outage. A oneshot run (systemd timer) surfaces it as a
-// non-zero exit so OnFailure fires, instead of silently staying green while
-// misconfigured (4.80/4.81).
+// non-zero exit, so the unit shows as failed in systemctl and the journal instead of
+// silently staying green while misconfigured (4.80/4.81).
 var ErrPermanent = errors.New("permanenter Fehler")
 
 // isPermanentStatus classifies the 4xx codes an agent retry cannot resolve: 401

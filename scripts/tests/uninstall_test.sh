@@ -28,7 +28,10 @@ trap 'rm -rf "$WORK"' EXIT
 
 # docker stub: append every call to $DOCKER_LOG, succeed at everything. compose
 # config names AH_TEST_PROJECT (else COMPOSE_PROJECT_NAME) and fails with
-# AH_TEST_CONFIG_FAIL=1.
+# AH_TEST_CONFIG_FAIL=1. compose config --images postgres prints AH_TEST_PG_IMAGE (default
+# a digest-pinned name), compose config --images that and a second image twice, as for
+# services sharing one. docker run stands in for a root container: it makes the last
+# argument writable and removes it, as root in the container could.
 BIN="$WORK/bin"; mkdir -p "$BIN"
 cat > "$BIN/docker" <<'EOF'
 #!/usr/bin/env bash
@@ -36,6 +39,32 @@ echo "$*" >> "$DOCKER_LOG"
 if [ "$*" = "compose config" ]; then
   [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
   echo "name: ${AH_TEST_PROJECT:-${COMPOSE_PROJECT_NAME:-}}"; echo "services: {}"
+fi
+if [ "$*" = "compose config --images postgres" ]; then
+  [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
+  echo "${AH_TEST_PG_IMAGE-postgres:18-alpine@sha256:$(printf 'a%.0s' {1..64})}"
+fi
+if [ "$*" = "compose config --images" ]; then
+  [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || exit 1
+  echo "ahtest-server:1"; echo "postgres:18-alpine@sha256:$(printf 'a%.0s' {1..64})"; echo "ahtest-server:1"
+fi
+# ps -aq --filter label=… lists AH_TEST_PS_IDS (one per line, default none) and fails with
+# AH_TEST_PS_FAIL=1; inspect prints one line per container from AH_TEST_WORKDIRS
+# ("dir=<working_dir label>" each) and fails with AH_TEST_INSPECT_FAIL=1.
+if [ "$1 $2 $3" = "ps -aq --filter" ]; then
+  [ "${AH_TEST_PS_FAIL:-}" != 1 ] || exit 1
+  [ -z "${AH_TEST_PS_IDS:-}" ] || printf '%s\n' "$AH_TEST_PS_IDS"
+fi
+if [ "$1" = inspect ]; then
+  [ "${AH_TEST_INSPECT_FAIL:-}" != 1 ] || exit 1
+  printf '%s\n' "${AH_TEST_WORKDIRS:-}"
+fi
+# Like the daemon: a reference named twice fails the second time ("No such image").
+if [ "$1 $2" = "image rm" ]; then
+  shift 2; [ -z "$(printf '%s\n' "$@" | sort | uniq -d)" ] || exit 1
+fi
+if [ "$1" = run ]; then
+  target="${!#}"; chmod -R u+w "$target" 2>/dev/null; rm -rf -- "$target"
 fi
 exit 0
 EOF
@@ -85,7 +114,8 @@ run_uninstall "$WORK/inst2" --yes --purge-backups >/dev/null 2>&1
 # ── 3. --rmi flips the images default to delete ──────────────────────────────
 seed "$WORK/inst3"
 run_uninstall "$WORK/inst3" --yes --rmi >/dev/null 2>&1
-grep -q -- '--rmi all' "$WORK/docker.log" && ok "--rmi triggers 'down --rmi all'" || bad "--rmi did not trigger --rmi all"
+grep -qx 'image rm ahtest-server:1 postgres:18-alpine@sha256:[a]*' "$WORK/docker.log" \
+  && ok "--rmi removes the stack's images, each once" || bad "--rmi: image rm $(grep '^image rm' "$WORK/docker.log")"
 
 # ── 4. the label sweep is scoped to THIS project only ────────────────────────
 grep -q 'label=com.docker.compose.project=testproj' "$WORK/docker.log" \
@@ -140,6 +170,40 @@ else
     && ok "no to secrets: copies kept" || bad "no to secrets: a copy deleted"
 fi
 
+# ── 7b. containers of the project in another directory: abort, nothing removed ──
+# A directory of the same name elsewhere shares the project name (R-2103); its containers
+# name that directory in their working_dir label, as install.sh --reset checks.
+foreign_case() {  # <name> <expected message> <env assignments...>
+  local name="$1" want="$2"; shift 2
+  seed "$WORK/inst7b"
+  : > "$WORK/docker.log"
+  out=$(cd "$WORK/inst7b" && env DOCKER_LOG="$WORK/docker.log" COMPOSE_PROJECT_NAME=testproj "$@" \
+        bash "$UNINSTALL" --yes </dev/null 2>&1); rc=$?
+  if [ $rc -eq 1 ] && grep -qF -- "$want" <<<"$out" && [ -e "$WORK/inst7b/data" ] && [ -f "$WORK/inst7b/.env" ] \
+     && ! grep -qE '^(compose down|rm |volume rm|network rm|run )' "$WORK/docker.log"; then
+    ok "$name: exit 1, nothing removed"
+  else
+    echo "$out" | sed 's/^/    │ /'; bad "$name: exit $rc, docker: $(grep -vE '^(compose (config|ps|version)|inspect)' "$WORK/docker.log" | tr '\n' ';')"
+  fi
+}
+foreign_case "other directory" "belongs to another directory: /srv/other/inst7b" \
+  AH_TEST_PS_IDS=$'c1\nc2' AH_TEST_WORKDIRS=$'dir=/srv/other/inst7b\ndir=/srv/other/inst7b'
+foreign_case "no working_dir label" "(no working_dir label)" AH_TEST_PS_IDS=c1 AH_TEST_WORKDIRS=dir=
+foreign_case "inspect fails" "cannot inspect the containers" AH_TEST_PS_IDS=c1 AH_TEST_INSPECT_FAIL=1
+foreign_case "listing fails" "cannot list the containers" AH_TEST_PS_FAIL=1
+# A broken compose file: the project name falls back to the directory name, the very case
+# of a namesake directory; its containers are found by label all the same.
+foreign_case "compose config fails" "compose project 'inst7b' belongs to another directory: /srv/other/inst7b" \
+  COMPOSE_PROJECT_NAME= AH_TEST_CONFIG_FAIL=1 AH_TEST_PS_IDS=c1 AH_TEST_WORKDIRS=dir=/srv/other/inst7b
+# Its own containers (label = this directory, even through a symlinked path) go on as before.
+seed "$WORK/inst7c"; ln -sfn "$WORK/inst7c" "$WORK/inst7c-link"
+: > "$WORK/docker.log"
+out=$(cd "$WORK/inst7c-link" && DOCKER_LOG="$WORK/docker.log" COMPOSE_PROJECT_NAME=testproj \
+      AH_TEST_PS_IDS=$'c1\nc2' AH_TEST_WORKDIRS="dir=$(cd "$WORK/inst7c" && pwd -P)"$'\n'"dir=$(cd "$WORK/inst7c" && pwd -P)" \
+      bash "$UNINSTALL" --yes </dev/null 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ ! -e "$WORK/inst7c/data" ] && grep -q '2 Container' <<<"$out"; } \
+  && ok "own containers: uninstalled, 2 containers counted" || { echo "$out" | sed 's/^/    │ /'; bad "own containers: exit $rc"; }
+
 # ── 8. the project name comes from docker compose config ────────────────────
 # (a) COMPOSE_PROJECT_NAME only in the .env (compose names ah-prod): the sweep hits it
 seed "$WORK/inst8a"; : > "$WORK/docker.log"
@@ -153,6 +217,37 @@ seed "$WORK/inst8b"; : > "$WORK/docker.log"
 { grep -q 'label=com.docker.compose.project=inst8b' "$WORK/docker.log" && ! grep -q 'project=ah-prod' "$WORK/docker.log"; } \
   && ok "compose config fails: the label comes from the directory name" \
   || bad "config fails: $(grep -o 'label=[^ ]*' "$WORK/docker.log" | sort -u | tr '\n' ' ')"
+
+# ── 9. paths the host cannot remove go through the pinned postgres image ────
+# A read-only directory inside data/ stands in for the files of uid 10001 (R-2102).
+seed_locked() {
+  seed "$1"; mkdir -p "$1/data/pg"; : > "$1/data/pg/f"; chmod 555 "$1/data/pg"
+}
+seed_locked "$WORK/inst9"
+out=$(run_uninstall "$WORK/inst9" --yes 2>&1)
+run_line=$(grep '^run ' "$WORK/docker.log" | grep -- ' data$' || true)
+{ [ ! -e "$WORK/inst9/data" ] && grep -q -- '--network none' <<<"$run_line" \
+  && grep -q 'postgres:18-alpine@sha256:' <<<"$run_line" && ! grep -q 'alpine rm' "$WORK/docker.log"; } \
+  && ok "locked data removed by the pinned postgres image without network" \
+  || bad "helper container: data=$([ -e "$WORK/inst9/data" ] && echo kept || echo gone) run=[$run_line]"
+# (b) no digest pin: no container at all, the warning names the path
+seed_locked "$WORK/inst9b"
+out=$(AH_TEST_PG_IMAGE=postgres:18-alpine run_uninstall "$WORK/inst9b" --yes 2>&1)
+{ ! grep -q '^run ' "$WORK/docker.log" && [ -e "$WORK/inst9b/data/pg/f" ] \
+  && grep -q "konnte 'data' nicht vollständig entfernen" <<<"$out"; } \
+  && ok "image without a digest pin: no container, the path is reported" \
+  || bad "unpinned image: $(grep '^run ' "$WORK/docker.log" | head -1)"
+chmod -R u+w "$WORK/inst9b"
+# (c) with --rmi the images go after the host data: removed first, docker run would pull the
+# helper image from the registry again.
+seed_locked "$WORK/inst9c"
+out=$(run_uninstall "$WORK/inst9c" --yes --rmi 2>&1)
+run_at=$(grep -n '^run ' "$WORK/docker.log" | head -1 | cut -d: -f1)
+rm_at=$(grep -n '^image rm ' "$WORK/docker.log" | head -1 | cut -d: -f1)
+{ [ ! -e "$WORK/inst9c/data" ] && [ -n "$run_at" ] && [ -n "$rm_at" ] && [ "$run_at" -lt "$rm_at" ] \
+  && ! grep -q -- '--rmi' "$WORK/docker.log" && ! grep -q 'Docker-Images nicht' <<<"$out"; } \
+  && ok "--rmi: the images go after the helper container" \
+  || bad "--rmi order: run at ${run_at:-none}, image rm at ${rm_at:-none}"
 
 echo
 echo "──────────────────────────────────────────"

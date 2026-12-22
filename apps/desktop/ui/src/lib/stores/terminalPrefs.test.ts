@@ -22,7 +22,14 @@ vi.mock('$lib/bridge', () => ({ saveSettings: h.saveSettings }));
 vi.mock('./statusBar', () => ({ reportError: h.reportError }));
 vi.mock('./session', async () => {
   const { writable } = await import('svelte/store');
-  return { settings: writable(null), refreshSettings: h.refreshSettings };
+  // One write after the other, as the chain of the real module runs them.
+  let writes: Promise<unknown> = Promise.resolve();
+  const queueSettingsWrite = <T>(write: () => Promise<T>): Promise<T> => {
+    const run = writes.then(write);
+    writes = run.catch(() => undefined);
+    return run;
+  };
+  return { settings: writable(null), refreshSettings: h.refreshSettings, queueSettingsWrite };
 });
 
 import { settings } from './session';

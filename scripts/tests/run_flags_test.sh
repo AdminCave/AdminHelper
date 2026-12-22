@@ -22,7 +22,7 @@ set -uo pipefail
 # results. It WILL be inherited: from T9 on this file runs inside `run.sh unit
 # --strict --only scripts`, which exports AH_ONLY=scripts and AH_STRICT=1.
 unset AH_ONLY AH_STRICT AH_STEP AH_REQUIRED AH_ALLOW_REAL AH_CAPTURE AH_TEST_DB \
-      AH_SCRIPT_TESTS AH_SCRIPT_TESTS_DIR AH_SCRIPT_TESTS_ROOT AH_HEAD AH_TREE_HASH AH_ARGS AH_PART AH_EXCLUDE
+      AH_SCRIPT_TESTS AH_SCRIPT_TESTS_DIR AH_SCRIPT_TESTS_ROOT AH_SCRIPT_TEST_TIMEOUT AH_HEAD AH_TREE_HASH AH_ARGS AH_PART AH_EXCLUDE
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO_ROOT=$(cd "$HERE/../.." && pwd)
@@ -47,7 +47,7 @@ BARE="$WORK/bin"; mkdir -p "$BARE"
 # der Sekunden, die sie oben verspricht, und pruefte dabei etwas anderes als sie
 # behauptet. Einzelne Aufrufe duerfen weiter ueberschreiben.
 export AH_VENV="$WORK/no-venv"
-for t in bash sh git mktemp sed grep awk cat tee date rm mv cp ls wc head tail tr cut sort paste env dirname basename find touch mkdir printf sha256sum; do
+for t in bash sh git mktemp sed grep awk cat tee date rm mv cp ls wc head tail tr cut sort paste env dirname basename find touch mkdir printf sha256sum timeout sleep; do
   src=$(command -v "$t" 2>/dev/null) && ln -sf "$src" "$BARE/$t"
 done
 for leaked in go cargo node npm docker shellcheck ruff python3; do
@@ -278,7 +278,7 @@ for a in "$@"; do
 done
 [ -n "${SHIM_NUL:-}" ] && printf 'a binary blob: \000 \001\n'
 [ -n "${SHIM_FAKE_LINE:-}" ] && echo "SKIPPED this is plain test output, not a summary line"
-echo "1 passed, 1 skipped in 0.01s"
+echo "${SHIM_SUMMARY:-1 passed, 1 skipped in 0.01s}"
 echo "=========================== short test summary info ============================"
 [ -n "${SHIM_SKIP-unset}" ] && [ -n "${SHIM_SKIP:-}" ] && echo "SKIPPED [1] $SHIM_SKIP"
 # The schemathesis step loops over the three service directories, so its exit
@@ -377,6 +377,51 @@ for t in "test_db_session_utc.py:26: needs a postgres DATABASE_URL: the app engi
   [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
     && ok "a ${t%%.py*} skip under a SQLite URL with postgres in its path is an honest test-skip" \
     || bad "${t%%.py*} skip, sqlite path with postgres: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+done
+
+# Monitoring's other Postgres-only groups: under a Postgres URL their skip is a hole,
+# under SQLite an honest test-skip.
+for t in "test_bell_catch_up.py:272: SQLite has no row locks" \
+         "test_findings_api.py:461: pg_stat_activity is Postgres only" \
+         "test_check_rules_api.py:237: SQLite has no row locks" \
+         "test_service_tables.py:102: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres" \
+         "test_module_tables.py:121: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="postgresql://x@localhost/y" AH_TEST_DB="" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 1 ] && grep -q "strict-failed: .*${t%%.py*}.*(test-skip)" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip under a Postgres DATABASE_URL fails the run" \
+    || bad "${t%%.py*} skip, postgres: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="sqlite:///$WORK/x.db" AH_TEST_DB="" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip under a SQLite URL is an honest test-skip" \
+    || bad "${t%%.py*} skip, sqlite: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+done
+
+# test_findings_api and test_check_rules_api skip on db_engine, which follows
+# _postgres_url of the monitoring conftest: AH_TEST_DB counts when DATABASE_URL is no
+# Postgres. The DATABASE_URL-only groups stay honest there.
+for t in "test_findings_api.py:461: pg_stat_activity is Postgres only" \
+         "test_check_rules_api.py:237: SQLite has no row locks"; do
+  for du in "" "sqlite:///$WORK/x.db"; do
+    OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+          DATABASE_URL="$du" AH_TEST_DB="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+          "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+    [ $rc -eq 1 ] && grep -q "strict-failed: .*${t%%.py*}.*(test-skip)" <<<"$OUT" \
+      && ok "a ${t%%.py*} skip with DATABASE_URL '${du%%:*}' and a Postgres AH_TEST_DB fails the run" \
+      || bad "${t%%.py*} skip, AH_TEST_DB postgres, DATABASE_URL '${du%%:*}': rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
+  done
+done
+for t in "test_bell_catch_up.py:272: SQLite has no row locks" \
+         "test_service_tables.py:102: kein Postgres in DATABASE_URL — die Migration braucht ein echtes Postgres"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_REQUIRED="monitoring-pytest" \
+        DATABASE_URL="" AH_TEST_DB="postgresql://x@localhost/y" SHIM_SKIP="tests/$t" \
+        "$PYSHIM/bash" "$RUN" unit --strict --step "monitoring pytest" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -q "1 test-skips" <<<"$OUT" && ! grep -q "strict-failed" <<<"$OUT" \
+    && ok "a ${t%%.py*} skip with only a Postgres AH_TEST_DB is an honest test-skip" \
+    || bad "${t%%.py*} skip, AH_TEST_DB only: rc=$rc $(grep -m1 -E 'strict-failed|run.sh\[' <<<"$OUT")"
 done
 
 # test_db_token_store follows _postgres_url of the ca-issuer conftest: the first of
@@ -894,6 +939,14 @@ block_run "blockpass sub/pathfail"
 [ $rc -eq 1 ] && grep -q "sub/pathfail: FAILED (rc=1)" <<<"$OUT" \
   && ok "block: a red path entry fails the block, not its namesake in the test directory" \
   || bad "path entry red: rc=$rc"
+
+# R-2433: a test that hangs is cut off and counts as red; the block goes on.
+printf '#!/bin/sh\nsleep 30\n' > "$BLOCK/blockhang.sh"; chmod +x "$BLOCK/blockhang.sh"
+OUT=$(PATH="$BARE" AH_OUT_DIR="$WORK/out" AH_SCRIPT_TESTS="blockhang blockpass" AH_SCRIPT_TEST_TIMEOUT=1 \
+  AH_SCRIPT_TESTS_DIR="$BLOCK" AH_SCRIPT_TESTS_ROOT="$BLOCKROOT" AH_IN_SCRIPTS_BLOCK='' \
+  "$BARE/bash" "$RUN" unit --only scripts 2>&1); rc=$?
+[ $rc -eq 1 ] && grep -q "blockhang: FAILED (timed out after 1s)" <<<"$OUT" && grep -q '^  ── blockpass' <<<"$OUT" \
+  && ok "block: a hanging test is cut off as red, the next one runs" || bad "hanging test: rc=$rc"
 
 block_run ""
 [ $rc -ne 0 ] && grep -q "AH_SCRIPT_TESTS is empty" <<<"$OUT" \
@@ -1425,6 +1478,36 @@ sample go 'ok  \tadminhelper-agent/internal/config\t0.01s\tcoverage: 0.0% of sta
   && bad "go: [no tests to run] counted" || ok "go: [no tests to run] -> no test ran"
 sample go '?   \tadminhelper-agent/cmd/x\t[no test files]\nok  \tadminhelper-agent/internal/config\t(cached)\tcoverage: 67.0% of statements' \
   && ok "go: one package ran (cached) -> tests ran" || bad "go: ok line not seen"
+sample pytest '5 skipped in 0.10s' \
+  && bad "pytest: all skipped counted as a test run" || ok "pytest: 5 skipped -> no test ran"
+sample pytest '3 passed, 2 skipped, 1 warning in 12.40s (0:00:12)' \
+  && ok "pytest: 3 passed, 2 skipped -> tests ran" || bad "pytest: 3 passed not seen"
+sample pytest '\x1b[32m==== \x1b[1m1 xfailed\x1b[0m\x1b[32m in 0.02s ====\x1b[0m' \
+  && ok "pytest: a coloured '1 xfailed' -> a test ran" || bad "pytest: coloured xfailed not seen"
+sample pytest 'tests/test_x.py::test_1 passed in setup\n4 deselected in 0.03s' \
+  && bad "pytest: a test line counted as the summary" || ok "pytest: 4 deselected, nothing else -> no test ran"
+
+# The three pytest steps end to end: a targeted run whose tests all skip is red,
+# a targeted run with one test is green, and an untargeted all-skip run is as before.
+# A database URL, or the server step is a SKIP before it runs.
+PGURL="postgresql://x@localhost/y"
+for st in "monitoring pytest" "ca-issuer pytest" "server pytest"; do
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="tests/test_x.py" DATABASE_URL="$PGURL" \
+        SHIM_SUMMARY="5 skipped in 0.10s" "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 1 ] && grep -q "ran no test" <<<"$OUT" && grep -qE "^  FAIL  $st" <<<"$OUT" \
+    && ok "$st: a targeted run whose tests all skip is red" \
+    || bad "$st all-skip targeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="tests/test_x.py" DATABASE_URL="$PGURL" \
+        "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -qE "^  PASS  $st" <<<"$OUT" \
+    && ok "$st: a targeted run with one test passed is green" \
+    || bad "$st one passed targeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+  OUT=$(PATH="$PYSHIM" AH_VENV="$WORK/no-venv" AH_OUT_DIR="$WORK/out" AH_ARGS="" DATABASE_URL="$PGURL" \
+        SHIM_SUMMARY="5 skipped in 0.10s" "$PYSHIM/bash" "$RUN" unit --step "$st" 2>&1); rc=$?
+  [ $rc -eq 0 ] && grep -qE "^  PASS  $st" <<<"$OUT" \
+    && ok "$st: without AH_ARGS an all-skip run is judged as before" \
+    || bad "$st all-skip untargeted: rc=$rc $(grep -m1 -E '^  (SKIP|FAIL|PASS)' <<<"$OUT")"
+done
 
 # The go agent step end to end, against a go that logs its calls.
 GOBIN="$WORK/bin-go"; mkdir -p "$GOBIN"; cp -a "$BARE/." "$GOBIN/"
@@ -1458,6 +1541,19 @@ go_step "-run TestLoad ./internal/config/..." "$RAN"
 go_step "" "$NORUN"
 [ $rc -eq 0 ] && [ "$(go_test_call)" = "go test -cover ./..." ] \
   && ok "go agent: without AH_ARGS nothing is checked (a full run)" || bad "go unfiltered: rc=$rc $(go_test_call)"
+
+echo "── reruns: why RERUNS=0 is true ──"
+# The summary prints "0 reruns" from a constant. It stays true only while no step of
+# run.sh repeats a test: Playwright retries only under CI, a pass on a retry fails
+# the run there, and run.sh never sets CI itself.
+PWCFG="$REPO_ROOT/apps/web/playwright.config.ts"
+grep -qE '^ *retries: process\.env\.CI \? [0-9]+ : 0,' "$PWCFG" \
+  && ok "Playwright retries only under CI" || bad "playwright.config.ts: retries outside CI"
+grep -qE '^ *failOnFlakyTests: !!process\.env\.CI,' "$PWCFG" \
+  && ok "under CI a pass on a retry fails the run" || bad "playwright.config.ts: failOnFlakyTests missing"
+grep -qE '(^|[^A-Za-z_])(export +)?CI=' "$RUN" \
+  && bad "run.sh sets CI, so Playwright would retry and RERUNS=0 would lie" \
+  || ok "run.sh never sets CI"
 
 echo ""
 echo "run_flags_test: $PASS passed, $FAIL failed"

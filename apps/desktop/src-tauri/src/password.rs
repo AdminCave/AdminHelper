@@ -1049,8 +1049,10 @@ fn windows_secret(credential: &windows::Win32::Security::Credentials::CREDENTIAL
     }
     let bytes = unsafe { std::slice::from_raw_parts(credential.CredentialBlob, size) };
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     String::from_utf16_lossy(&units)
 }
@@ -1145,8 +1147,9 @@ pub(crate) fn windows_try_read_credential(target: &str) -> Result<Option<String>
 /// Reads the secret stored under `target` by `windows_store_credential`. The
 /// blob is the value encoded as UTF-16LE bytes (see `utf16_bytes`), so decode it
 /// back the same way. Mirrors the `CredReadW`/`CredFree` pattern of
-/// `windows_generic_read`.
-#[cfg(target_os = "windows")]
+/// `windows_generic_read`. Only the tests read a single entry this way; the app reads through
+/// `keyring_store`, which puts a large value back together from its parts.
+#[cfg(all(target_os = "windows", test))]
 pub fn windows_read_credential(target: &str) -> Result<String, AppError> {
     use std::ptr::null_mut;
     use windows::core::PCWSTR;
@@ -1212,10 +1215,12 @@ fn windows_write_credential(
     let comment_w = comment.map(to_utf16_null);
     let mut secret_bytes = utf16_bytes(password);
 
-    let mut credential = CREDENTIALW::default();
-    credential.Type = CRED_TYPE_GENERIC;
-    credential.TargetName = PWSTR(target_w.as_ptr() as *mut _);
-    credential.UserName = PWSTR(username_w.as_ptr() as *mut _);
+    let mut credential = CREDENTIALW {
+        Type: CRED_TYPE_GENERIC,
+        TargetName: PWSTR(target_w.as_ptr() as *mut _),
+        UserName: PWSTR(username_w.as_ptr() as *mut _),
+        ..Default::default()
+    };
     if let Some(comment_w) = &comment_w {
         credential.Comment = PWSTR(comment_w.as_ptr() as *mut _);
     }
@@ -1511,10 +1516,10 @@ pub fn password_state(connection: &Connection) -> Result<PasswordState, AppError
 
     #[cfg(target_os = "windows")]
     {
-        return Ok(PasswordState {
+        Ok(PasswordState {
             stored: password_stored_keyring(connection)? || legacy_termsrv_stored(connection)?,
             can_store: true,
-        });
+        })
     }
 
     #[cfg(unix)]
@@ -1563,10 +1568,10 @@ pub fn delete_password(base: &Path, connection: &Connection) -> Result<(), AppEr
     #[cfg(target_os = "windows")]
     {
         delete_password_keyring(base, connection)?;
-        return match legacy_termsrv(&workspace::current()?, connection) {
+        match legacy_termsrv(&workspace::current()?, connection) {
             Some(target) => windows_delete_credential(&target),
             None => Ok(()),
-        };
+        }
     }
 
     #[cfg(unix)]

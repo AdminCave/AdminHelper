@@ -31,7 +31,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
   import CheckConfigFields from '../monitoring/CheckConfigFields.svelte';
+  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
+  import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
@@ -63,6 +65,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // A central dns check compares each answer with the one it learned first.
   let canRebaseline = $derived(learnsBaseline(target));
 
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (): string => JSON.stringify(form);
+
   $effect(() => {
     openings += 1;
     if (!open) return;
@@ -70,6 +77,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     failsBefore = undefined;
     checksLoaded = false;
     serverChecks = [];
+    pristine = untrack(snapshot);
   });
 
   $effect(() => {
@@ -160,6 +168,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   title={isNew ? $t('monitoring.checkEdit.new') : form.name || $t('monitoring.checkEdit.edit')}
   width="640px"
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
     <label class="field">

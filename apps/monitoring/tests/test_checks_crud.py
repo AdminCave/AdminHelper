@@ -1067,3 +1067,17 @@ def test_a_glob_made_elsewhere_reads_as_it_is_and_stays_when_the_list_comes_back
         ("/mnt/a", None),
         ("/srv/*", None),
     ]
+
+
+# An explicit null of a stored setting is refused, not stored: a null consecutive_fails or
+# config froze the check without a status change, a null name ended as a 500 (R-1955).
+@pytest.mark.parametrize("field", ["name", "config", "consecutive_fails"])
+def test_update_refuses_null_for_a_stored_setting(client_db, field):
+    client, _ = client_db
+    # smart_health takes an empty config: a ping check refused config=None already for its
+    # missing target, and the null would never reach the store.
+    cid = _make_check(client, check_type="smart_health", interval="15m", config={})
+    before = client.get(f"/checks/{cid}").json()
+    r = client.put(f"/checks/{cid}", json={field: None})
+    assert r.status_code == 422, r.text
+    assert client.get(f"/checks/{cid}").json() == before

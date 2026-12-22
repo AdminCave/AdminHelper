@@ -61,6 +61,11 @@ type SmartDisk struct {
 	CriticalWarning   int `json:"critical_warning"`
 }
 
+// maxSmartQueries caps the smartctl queries running at once: each one wakes its disk and occupies
+// its controller, and a host with many disks would otherwise start one per disk (R-2156). Twelve hung
+// disks so end within three timeouts of 30s.
+const maxSmartQueries = 4
+
 // smartctlCLI indirects collectSmart's smartctl lookup and calls so tests can drive every path without
 // smartctl (same reason as dockerCLI).
 var smartctlCLI = newCommand()
@@ -98,21 +103,28 @@ func collectSmart(ctx context.Context) ([]SmartDisk, string) {
 		return nil, "no_devices"
 	}
 
-	// Query devices in parallel: querySmartDevice has a 30s per-device timeout, so a serial loop
-	// over an 8-disk NAS with a couple of sluggish drives can blow the oneshot run's 60s budget and
-	// get killed by systemd. The smartctl calls are independent (5.8).
+	// Query devices in parallel, at most maxSmartQueries at once: querySmartDevice has a 30s
+	// per-device timeout, so a serial loop over a NAS with a few sluggish drives would use up the
+	// run's budget (runBudget, cmd/adminhelper-agent/run.go) and cut the report short. The smartctl
+	// calls are independent (5.8).
 	var (
 		mu    sync.Mutex
 		wg    sync.WaitGroup
 		disks []SmartDisk
 	)
+	slots := make(chan struct{}, maxSmartQueries)
 	for _, dev := range scanResult.Devices {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
 		if ctx.Err() != nil {
 			break
 		}
 		wg.Add(1)
 		go func(name, id, devType, proto string) {
 			defer wg.Done()
+			defer func() { <-slots }()
 			if d := querySmartDevice(ctx, smartctl, name, devType, proto); d != nil {
 				d.Device = id
 				mu.Lock()

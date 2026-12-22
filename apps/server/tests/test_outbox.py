@@ -5,6 +5,7 @@
 """Phase D: the notification outbox drain delivers pending e-mail entries out of
 the request path, with retry/backoff and a permanent-failure cutoff."""
 
+import smtplib
 from datetime import UTC, datetime, timedelta
 
 from app.modules.notifications import outbox as outbox_mod
@@ -134,3 +135,65 @@ class TestDrain:
 
         assert (sent, failed) == (0, 0)
         assert calls == []
+
+
+class TestRelayStall:
+    """One SMTP relay serves every e-mail: when it hangs, the drain tries it once."""
+
+    def _queue(self, db):
+        alice = _user(db, "alice", email="alice@example.com")
+        bob = _user(db, "bob", email="bob@example.com")
+        first = _outbox(db, _notif(db, alice), alice)
+        second = _outbox(db, _notif(db, bob), bob, address="bob@example.com")
+        ntfy = _outbox(db, _notif(db, bob), bob, channel="ntfy", address="https://ntfy.example/t")
+        return first, second, ntfy
+
+    def _drain(self, db, monkeypatch, send_email):
+        mails, pushes = [], []
+
+        def _email(to, *_a, **_k):
+            mails.append(to)
+            send_email()
+
+        monkeypatch.setattr(outbox_mod, "send_email", _email)
+        monkeypatch.setattr(outbox_mod, "send_ntfy", lambda *a: pushes.append(a[0]))
+        return drain_outbox(db), mails, pushes
+
+    def test_a_hanging_relay_is_tried_once_and_holds_back_no_push(self, db_session, monkeypatch):
+        def _hang():
+            raise TimeoutError("timed out")
+
+        _, second, _ = self._queue(db_session)
+        result, mails, pushes = self._drain(db_session, monkeypatch, _hang)
+
+        assert result == (1, 0)
+        assert mails == ["alice@example.com"], "one relay: its timeout holds back every e-mail"
+        assert pushes == ["https://ntfy.example/t"]
+        db_session.refresh(second)
+        assert (second.status, second.attempts) == ("pending", 0)
+
+    def test_an_unreachable_relay_is_tried_once(self, db_session, monkeypatch):
+        def _refused():
+            raise ConnectionRefusedError(111, "Connection refused")
+
+        self._queue(db_session)
+        _, mails, _ = self._drain(db_session, monkeypatch, _refused)
+        assert mails == ["alice@example.com"]
+
+    def test_a_slow_relay_is_tried_once(self, db_session, monkeypatch):
+        monkeypatch.setattr(outbox_mod, "_SLOW_SEND", 0)
+        _, second, _ = self._queue(db_session)
+        result, mails, _ = self._drain(db_session, monkeypatch, lambda: None)
+
+        assert result == (2, 0)
+        assert mails == ["alice@example.com"]
+        db_session.refresh(second)
+        assert (second.status, second.attempts) == ("pending", 0)
+
+    def test_a_refused_recipient_holds_back_no_other_mail(self, db_session, monkeypatch):
+        def _refused():
+            raise smtplib.SMTPRecipientsRefused({"alice@example.com": (550, b"no such user")})
+
+        self._queue(db_session)
+        _, mails, _ = self._drain(db_session, monkeypatch, _refused)
+        assert mails == ["alice@example.com", "bob@example.com"], "the relay answered"

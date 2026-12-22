@@ -53,6 +53,8 @@ class UserMe(BaseModel):
     username: str
     is_admin: bool
     idle_timeout_minutes: int
+    # The server's APP_VERSION, shown in the panel; only signed-in users get it.
+    version: str
 
 
 # Users

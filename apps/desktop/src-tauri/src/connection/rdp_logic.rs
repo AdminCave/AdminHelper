@@ -79,6 +79,14 @@ const ERROR_RULES: &[(&[&str], ErrorClass)] = &[
     (&["connection timed out"], ErrorClass::Connect),
 ];
 
+/// Lines that match error rules below but report no failure: the logon notice the server
+/// sends to say the session goes on (xf_client.c `xf_logon_error_info`, at INFO), and the
+/// cancel FreeRDP records when the user ends the attempt (freerdp.c `sig_abort_connect`).
+const BENIGN_LINES: &[&[&str]] = &[
+    &["logon error info", "logon_msg_session_continue"],
+    &["errconnect_connect_cancelled"],
+];
+
 /// Heuristic classification of xfreerdp output into a user-facing error
 /// message. Returns `None` when no known failure pattern is present.
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -86,6 +94,12 @@ pub fn parse_freerdp_error(stderr: &[u8]) -> Option<String> {
     let output = String::from_utf8_lossy(stderr);
     for line in output.lines() {
         let lower = line.to_lowercase();
+        if BENIGN_LINES
+            .iter()
+            .any(|needles| needles.iter().all(|needle| lower.contains(needle)))
+        {
+            continue;
+        }
         for (needles, class) in ERROR_RULES {
             if needles.iter().all(|needle| lower.contains(needle)) {
                 return Some(class.message().to_string());
@@ -248,6 +262,7 @@ pub fn hdpi_scale(client: Option<&ClientInfo>) -> Option<u32> {
 /// to support the auth-only precheck, so the check is skipped and the real launch surfaces any auth
 /// failure. Both halves are required: an unknown/unrecognized/invalid-option mention AND `auth-only`,
 /// so a genuine auth error ("auth-only failed") is not mistaken for an unsupported flag (6.105).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn auth_only_unsupported(output_lower: &str) -> bool {
     ["unknown option", "unrecognized option", "invalid option"]
         .iter()
@@ -354,6 +369,43 @@ mod tests {
             None
         );
         assert_eq!(parse_freerdp_error(b""), None);
+    }
+
+    // R-1970: lines in the form FreeRDP prints them (default WLog layout; xf_client.c
+    // `xf_logon_error_info` at INFO, freerdp.c `freerdp_set_last_error_ex` at ERROR).
+    #[test]
+    fn parse_freerdp_error_ignores_the_session_continue_notice_and_a_cancel() {
+        for line in [
+            "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - [xf_logon_error_info]: \
+             Logon Error Info LOGON_FAILED_OTHER [LOGON_MSG_SESSION_CONTINUE]",
+            "[10:42:09:102] [48213:00007e1b] [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+             ERRCONNECT_CONNECT_CANCELLED [0x0002000B]",
+        ] {
+            assert_eq!(classify(line), None, "line: {line}");
+        }
+    }
+
+    #[test]
+    fn parse_freerdp_error_still_reports_a_refused_logon_and_a_failed_connect() {
+        assert_eq!(
+            classify(
+                "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - \
+                 [xf_logon_error_info]: Logon Error Info LOGON_FAILED_BAD_PASSWORD \
+                 [LOGON_MSG_SESSION_TERMINATE]"
+            )
+            .as_deref(),
+            Some(AUTH_FAILED_MESSAGE)
+        );
+        // A benign line skips only itself: the failure after it still counts.
+        let output = "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - \
+                      [xf_logon_error_info]: Logon Error Info LOGON_FAILED_OTHER \
+                      [LOGON_MSG_SESSION_CONTINUE]\n\
+                      [10:42:09:102] [48213:00007e1b] [ERROR][com.freerdp.core] - \
+                      [freerdp_set_last_error_ex]: ERRCONNECT_CONNECT_FAILED [0x00020006]";
+        assert_eq!(
+            parse_freerdp_error(output.as_bytes()).as_deref(),
+            Some(CONNECT_FAILED_MESSAGE)
+        );
     }
 
     #[test]

@@ -99,7 +99,8 @@ Keine Alembic-Migration, kein Server-Vertrag. Neu ist ein Tauri-IPC-Vertrag (Rus
   absolut sein), baut argv aus `build_ssh_args` (kein `bash -c`, keine Shell), setzt `TERM=xterm-256color`, startet in
   einer Pseudo-Konsole der Größe `cols×rows` und gibt die Sitzungs-Id zurück.
 - `terminal_write(id: u64, data: Vec<u8>)` — Tastatureingabe (xterm `onData` als UTF-8, `onBinary` bytegenau).
-- `terminal_resize(id: u64, cols: u16, rows: u16)`, `terminal_close(id: u64)` (beendet den Prozess),
+- `terminal_resize(id: u64, cols: u16, rows: u16)`, `terminal_close(id: u64)` (beendet den Prozess: unter Unix SIGHUP,
+  nach drei Sekunden ohne Ende SIGKILL),
   `terminal_close_all()` (beim Start der Oberfläche und vor dem Neuladen beim Abmelden).
 - Eingaben und Ausgaben werden nie geloggt (Passwörter laufen durch `terminal_write`).
 
@@ -168,8 +169,10 @@ aufsetzen.
 
 - **Windows ungeprüft in der GUI:** ConPTY, `ssh.exe`, Clipboard und Tastatur laufen nur als `cargo test` in
   `rust-windows`; die Windows-GUI bleibt „nicht verifiziert“ (testing.md). Rückweg: Einstellung *OS-Terminal*.
-- **Viel Ausgabe** (`cat` einer großen Datei, `yes`): ein `send` je Leseblock ohne Gegendruck kann das Webview
-  bremsen; Leseblock 64 KiB, Messung im Live-E2E nicht vorgesehen. Folge-Zeile, wenn es auffällt.
+- **Viel Ausgabe** (`cat` einer großen Datei, `yes`): der Tauri-Channel puffert ohne Grenze. Seit R-1971 hält ein
+  Kreditfenster die Sitzung an: über 1 MiB gesendeter, nicht quittierter Ausgabe wartet der Lesethread, bis die
+  Oberfläche nach dem Parsen von xterm quittiert (`terminal_ack`, in Schritten ab 64 KiB); dann füllt sich die
+  Pseudo-Konsole und das Programm wartet. Messung im Live-E2E nicht vorgesehen.
 - **Verwaiste `ssh`-Prozesse:** abgedeckt durch `terminal_close_all` beim Start der Oberfläche, Kill bei
   `send`-Fehler, Pseudo-Konsole schließt mit dem Prozess (Unix: SIGHUP an `ssh`). App-Absturz unter Windows:
   nicht verifiziert.

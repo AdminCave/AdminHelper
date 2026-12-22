@@ -41,12 +41,14 @@ use crate::workspace::{self, Meta, Side, WorkspaceId};
 /// single source so the default semantics can't drift across the commands. Only for
 /// the calls without a session (login, enrollment with a one-time token, sync from a
 /// URL); every call through the session takes the choice its sign-in made.
-fn self_signed_setting(app: &tauri::AppHandle, explicit: Option<bool>) -> bool {
-    explicit.unwrap_or_else(|| {
-        storage::load_settings(app)
-            .map(|s| s.allow_self_signed_certs)
-            .unwrap_or(false)
-    })
+async fn self_signed_setting(app: &tauri::AppHandle, explicit: Option<bool>) -> bool {
+    if let Some(explicit) = explicit {
+        return explicit;
+    }
+    let app = app.clone();
+    blocking(move || storage::load_settings(&app).map(|s| s.allow_self_signed_certs))
+        .await
+        .unwrap_or(false)
 }
 
 /// Build the RDP launch options from the persisted settings — the borrow of
@@ -80,8 +82,8 @@ async fn check_server_cert_in(base: &Path, sent: &str) -> Result<bool, AppError>
 /// Build a redacted diagnostics report (version, OS, recent log tail) for a bug
 /// report and return the path of the written file.
 #[tauri::command]
-pub fn generate_diagnostics(app: tauri::AppHandle) -> Result<String, AppError> {
-    crate::diagnostics::generate(&app)
+pub async fn generate_diagnostics(app: tauri::AppHandle) -> Result<String, AppError> {
+    blocking(move || crate::diagnostics::generate(&app)).await
 }
 
 /// Forget the pinned (TOFU) certificate for a server, so the next connection
@@ -239,7 +241,7 @@ pub async fn enroll_with_token(
     allow_self_signed: Option<bool>,
 ) -> Result<(), AppError> {
     let base = storage::app_data_dir(&app)?;
-    let self_signed = self_signed_setting(&app, allow_self_signed);
+    let self_signed = self_signed_setting(&app, allow_self_signed).await;
     enroll_with_token_in(
         &base,
         &server_url,
@@ -372,14 +374,18 @@ pub async fn api_proxy(
 }
 
 #[tauri::command]
-pub fn load_connections(app: tauri::AppHandle) -> Result<Vec<Connection>, AppError> {
-    storage::load_connections(&app)
+pub async fn load_connections(app: tauri::AppHandle) -> Result<Vec<Connection>, AppError> {
+    blocking(move || storage::load_connections(&app)).await
 }
 
-/// What the webview reads is the base against which `save_settings` tells what it changed.
+/// What the main window reads is the base against which `save_settings` tells what it changed.
 #[tauri::command]
-pub async fn load_settings(app: tauri::AppHandle) -> Result<Settings, AppError> {
-    blocking(move || storage::load_settings_for_webview(&app)).await
+pub async fn load_settings(
+    app: tauri::AppHandle,
+    window: tauri::Window,
+) -> Result<Settings, AppError> {
+    let label = window.label().to_string();
+    blocking(move || storage::load_settings_for_window(&app, &label)).await
 }
 
 #[tauri::command]
@@ -395,7 +401,7 @@ pub async fn sync_connections(
     url: String,
 ) -> Result<Vec<Connection>, AppError> {
     let source = sync_source(&storage::app_data_dir(&app)?, &url)?;
-    let allow_self_signed = self_signed_setting(&app, None);
+    let allow_self_signed = self_signed_setting(&app, None).await;
     sync::sync_connections(app, source, allow_self_signed).await
 }
 
@@ -408,11 +414,11 @@ fn sync_source(base: &Path, sent: &str) -> Result<String, AppError> {
 }
 
 #[tauri::command]
-pub fn save_connections(
+pub async fn save_connections(
     app: tauri::AppHandle,
     connections: Vec<Connection>,
 ) -> Result<(), AppError> {
-    storage::save_connections(&app, &connections)
+    blocking(move || storage::save_connections(&app, &connections)).await
 }
 
 /// Deadline around the blocking connect work. open_connection runs the RDP auth check
@@ -642,7 +648,7 @@ pub async fn login(
     allow_self_signed: Option<bool>,
 ) -> Result<AuthSession, AppError> {
     let server_url = sign_in_target(&storage::app_data_dir(&app)?, &server_url, Some(&username))?;
-    let self_signed = self_signed_setting(&app, allow_self_signed);
+    let self_signed = self_signed_setting(&app, allow_self_signed).await;
     let user = auth::login(
         session.inner(),
         &server_url,
@@ -670,6 +676,12 @@ pub async fn logout(
         }
     }
     app.state::<PtyRegistry>().close_all();
+    // The UI ends the RDP sessions before; one that died or never got there leaves them running.
+    crate::rdp_embedded::window::close_all_of(
+        &app,
+        pty::MAIN,
+        app.state::<crate::rdp_embedded::RdpSessions>().inner(),
+    );
     crate::renewal::stop(app.state::<crate::renewal::RenewalState>().inner());
     auth::logout(session.inner()).await
 }
@@ -1052,10 +1064,10 @@ fn may_reach(label: &str, id: u64) -> Result<(), AppError> {
     }
 }
 
-/// Main opens sessions, and so does a detached window when it reconnects its own one
-/// (`DetachedTerminal` shows `SshTerminal`); any other window none.
+/// Only main opens sessions: the capability of a detached window does not grant
+/// `terminal_open_ssh`, and its `SshTerminal` reconnects nothing.
 fn may_open_terminal(label: &str) -> Result<(), AppError> {
-    if label == pty::MAIN || detached_id(label).is_some() {
+    if label == pty::MAIN {
         Ok(())
     } else {
         Err(AppError::Validation(
@@ -1093,6 +1105,7 @@ pub async fn terminal_detach(
     }
     let url = tauri::WebviewUrl::App(format!("index.html#/detached/{id}").into());
     tauri::WebviewWindowBuilder::new(app, label, url)
+        .on_navigation(crate::stay_on_app)
         .title(title)
         .inner_size(900.0, 560.0)
         .resizable(true)
@@ -1145,6 +1158,20 @@ pub async fn terminal_write(window: tauri::Window, id: u64, data: Vec<u8>) -> Re
     may_reach(window.label(), id)?;
     let app = window.app_handle().clone();
     blocking(move || app.state::<PtyRegistry>().write(id, &data)).await
+}
+
+/// Acknowledges `bytes` of output of session `id` that its terminal has parsed: past
+/// [`pty`]'s window of unacknowledged output its program waits (R-1971).
+#[tauri::command]
+pub fn terminal_ack(
+    window: tauri::Window,
+    registry: State<'_, PtyRegistry>,
+    id: u64,
+    bytes: usize,
+) -> Result<(), AppError> {
+    may_reach(window.label(), id)?;
+    registry.ack(id, bytes);
+    Ok(())
 }
 
 /// Writes `data` to every running SSH session of this workspace, whichever window shows it,
@@ -1268,9 +1295,12 @@ pub async fn sftp_upload(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let drop = window.state::<sftp::Picks>().put(pty::MAIN, paths).drop;
-    upload_picked(&window, &program, &args, &dir, drop, false, &progress)
-        .await
-        .map(Some)
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    upload_picked(
+        &window, &program, &args, &dir, drop, false, &cancel, &progress,
+    )
+    .await
+    .map(Some)
 }
 
 /// Uploads the files of `drop` that are not there yet into `dir` on the host of `session`:
@@ -1291,11 +1321,17 @@ pub async fn sftp_upload_dropped(
         ));
     }
     let (program, args) = sftp_channel(&window, session).await?;
-    upload_picked(&window, &program, &args, &dir, drop, overwrite, &progress).await
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    upload_picked(
+        &window, &program, &args, &dir, drop, overwrite, &cancel, &progress,
+    )
+    .await
 }
 
 /// Uploads what is left of `drop`, one file after the other; each one done leaves the drop, so
-/// a second call with `overwrite` replaces only those that existed.
+/// a second call with `overwrite` replaces only those that existed. A cancel ends the file in
+/// work and leaves the rest.
+#[allow(clippy::too_many_arguments)]
 async fn upload_picked(
     window: &tauri::Window,
     program: &Path,
@@ -1303,6 +1339,7 @@ async fn upload_picked(
     dir: &str,
     drop: u64,
     overwrite: bool,
+    cancel: &sftp::Cancel,
     progress: &Channel<sftp::SftpTransfer>,
 ) -> Result<sftp::SftpUploaded, AppError> {
     let picks = window.state::<sftp::Picks>();
@@ -1326,6 +1363,7 @@ async fn upload_picked(
             &file,
             dir,
             overwrite,
+            cancel,
             &mut report,
         )
         .await
@@ -1381,8 +1419,30 @@ pub async fn sftp_download(
             total,
         });
     };
-    sftp::download(program.as_os_str(), &args, &path, &local, &mut report).await?;
+    let cancel = window.state::<sftp::Transfers>().begin(session);
+    sftp::download(
+        program.as_os_str(),
+        &args,
+        &path,
+        &local,
+        &cancel,
+        &mut report,
+    )
+    .await?;
     Ok(true)
+}
+
+/// Stops the transfers running for `session`: the file in work stays as it was, and an upload
+/// of several files ends with it.
+#[tauri::command]
+pub fn sftp_cancel(window: tauri::Window, session: u64) -> Result<(), AppError> {
+    if window.label() != pty::MAIN {
+        return Err(AppError::Validation(
+            "only the main window reaches the files of a session".into(),
+        ));
+    }
+    window.state::<sftp::Transfers>().cancel(session);
+    Ok(())
 }
 
 /// Files dropped on main (R-1072) stay here, under a new number; main hears the number and their
@@ -1465,8 +1525,8 @@ where
 
 /// Which process the webview talks to: the launcher, or the workspace this process serves.
 #[tauri::command]
-pub fn workspace_context(app: tauri::AppHandle) -> Result<WorkspaceContext, AppError> {
-    workspace::context(&storage::app_data_dir(&app)?)
+pub async fn workspace_context(app: tauri::AppHandle) -> Result<WorkspaceContext, AppError> {
+    blocking(move || workspace::context(&storage::app_data_dir(&app)?)).await
 }
 
 fn list_workspaces_in(base: &Path) -> Result<WorkspaceList, AppError> {
@@ -1497,11 +1557,15 @@ pub async fn save_workspace(
     blocking(move || save_workspace_in(&base, &draft)).await
 }
 
-fn delete_workspace_in(
+fn delete_workspace_in<S>(
     base: &Path,
     id: &str,
-    spawner: &impl Spawner,
-) -> Result<enrollment::ResetOutcome, AppError> {
+    spawner: &S,
+) -> Result<enrollment::ResetOutcome, AppError>
+where
+    S: Spawner,
+    S::Child: Send + 'static,
+{
     only(Side::Launcher)?;
     launcher::delete(base, &WorkspaceId::parse(id)?, spawner)
 }
@@ -1540,13 +1604,15 @@ fn open_launcher_with(spawner: &impl Spawner) -> Result<(), AppError> {
 /// Workspace only: "Workspaces…" starts the launcher, or brings up the one that runs
 /// ([`launcher::open_launcher`]).
 #[tauri::command]
-pub fn open_launcher() -> Result<(), AppError> {
-    open_launcher_with(&launcher::AppSpawner::new()?)
+pub async fn open_launcher() -> Result<(), AppError> {
+    blocking(|| open_launcher_with(&launcher::AppSpawner::new()?)).await
 }
 
 /// Workspace only: runs the playbook `playbook_id` of the signed-in server on `targets` in a
-/// terminal, with `check` as a dry run (`--check`). File name and content come from the
+/// terminal, with `check` as a dry run (`--check`); `ask_become_pass` and `ask_vault_pass` have
+/// Ansible ask for those passwords in the terminal (R-2178). File name and content come from the
 /// server, not from the webview ([`ansible::fetch_playbook`], [`ansible_run_with`]).
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn ansible_run(
     app: tauri::AppHandle,
@@ -1555,10 +1621,14 @@ pub async fn ansible_run(
     playbook_id: String,
     targets: Vec<ansible::AnsibleTarget>,
     check: bool,
+    ask_become_pass: bool,
+    ask_vault_pass: bool,
 ) -> Result<(), AppError> {
     let switches = ansible::RunSwitches {
         check,
         ask_pass: ansible::asks_password(&targets),
+        ask_become_pass,
+        ask_vault_pass,
     };
     let agent = ansible::run_agent(&targets);
     let guard = foreign_port_guard(&app, state.inner(), session.inner()).await;
@@ -1585,6 +1655,8 @@ pub async fn terminal_open_ansible(
     playbook_id: String,
     targets: Vec<ansible::AnsibleTarget>,
     check: bool,
+    ask_become_pass: bool,
+    ask_vault_pass: bool,
     cols: u16,
     rows: u16,
     output: Channel<InvokeResponseBody>,
@@ -1597,6 +1669,8 @@ pub async fn terminal_open_ansible(
     let switches = ansible::RunSwitches {
         check,
         ask_pass: ansible::asks_password(&targets),
+        ask_become_pass,
+        ask_vault_pass,
     };
     let agent = ansible::run_agent(&targets);
     let app = window.app_handle().clone();
@@ -3352,6 +3426,12 @@ mod tests {
             "terminal_broadcast",
             "sftp_upload",
             "sftp_download",
+            // Files on disk: a slow or network disk stalls the window as a lock does.
+            "load_connections",
+            "save_connections",
+            "generate_diagnostics",
+            "workspace_context",
+            "open_launcher",
         ] {
             let head = format!("#[tauri::command]\npub async fn {name}(");
             let start = source
@@ -3402,6 +3482,7 @@ mod tests {
             "sftp_upload",
             "sftp_upload_dropped",
             "sftp_download",
+            "sftp_cancel",
         ] {
             assert!(
                 body(name).contains("if window.label() != pty::MAIN {"),
@@ -3469,8 +3550,14 @@ mod tests {
         assert!(may_reach("terminal-+7", 7).is_err());
         assert!(may_reach("launcher", 7).is_err());
         assert!(may_open_terminal("main").is_ok());
-        assert!(may_open_terminal("terminal-7").is_ok());
-        for label in ["launcher", "rdp-7", "terminal-", "terminal-+7", "settings"] {
+        for label in [
+            "terminal-7",
+            "launcher",
+            "rdp-7",
+            "terminal-",
+            "terminal-+7",
+            "settings",
+        ] {
             assert!(may_open_terminal(label).is_err(), "{label}");
         }
     }

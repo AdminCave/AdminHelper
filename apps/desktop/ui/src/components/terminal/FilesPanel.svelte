@@ -23,7 +23,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     RefreshCw,
     Upload,
   } from '@lucide/svelte';
-  import { sftpDownload, sftpList, sftpMkdir, sftpUpload, sftpUploadDropped } from '$lib/bridge';
+  import {
+    sftpCancel,
+    sftpDownload,
+    sftpList,
+    sftpMkdir,
+    sftpUpload,
+    sftpUploadDropped,
+  } from '$lib/bridge';
   import type { SftpDrop, SftpEntry, SftpTransfer, SftpUploaded } from '$lib/bridge/types';
   import { currentLocale, t, tNow } from '$lib/i18n';
   import { errCode, errMsg } from '$lib/utils/errors';
@@ -59,6 +66,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let path = $state('.');
   let entries = $state<SftpEntry[]>([]);
+  let truncated = $state(0);
   let busy = $state(false);
   let error = $state<string | null>(null);
   let keyHint = $state(false);
@@ -66,6 +74,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // host refuses later (a folder, a name) with the same code as a refused login.
   let reached = false;
   let progress = $state<SftpTransfer | null>(null);
+  // Set by a cancel: the action ends with an error that the user asked for, not one to show.
+  let stopping = false;
   let naming = $state(false);
   let folder = $state('');
   let ready = $derived(running && session !== null);
@@ -106,17 +116,22 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     const id = session;
     busy = true;
+    // A cancel that came after the last action ended stops nothing of this one.
+    stopping = false;
     error = null;
     keyHint = false;
     try {
       await work(id);
       reached = true;
     } catch (err) {
-      error = errMsg(err);
-      keyHint = !reached && onWindows() && errCode(err) === 'ERR_CONNECTION';
+      if (!stopping) {
+        error = errMsg(err);
+        keyHint = !reached && onWindows() && errCode(err) === 'ERR_CONNECTION';
+      }
     } finally {
       busy = false;
       progress = null;
+      stopping = false;
     }
   }
 
@@ -124,6 +139,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const listing = await sftpList(id, to);
     path = listing.path;
     entries = listing.entries;
+    truncated = listing.truncated;
+  }
+
+  function cancel(): void {
+    if (session === null) return;
+    stopping = true;
+    void sftpCancel(session).catch((err: unknown) => {
+      error = errMsg(err);
+    });
   }
 
   function load(to: string): Promise<void> {
@@ -260,13 +284,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {/if}
 
   {#if progress}
-    <p class="files-progress" role="status">
-      {$t('terminal.files.progress', {
-        name: shownName(progress.name),
-        done: size(progress.done),
-        total: size(progress.total),
-      })}
-    </p>
+    <div class="files-transfer">
+      <p class="files-progress" role="status">
+        {$t('terminal.files.progress', {
+          name: shownName(progress.name),
+          done: size(progress.done),
+          total: size(progress.total),
+        })}
+      </p>
+      <Button size="sm" variant="ghost" onclick={cancel}>{$t('action.cancel')}</Button>
+    </div>
   {/if}
 
   {#if error}
@@ -305,6 +332,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </li>
     {/each}
   </ul>
+
+  {#if truncated > 0}
+    <p class="files-note">
+      {$t('terminal.files.truncated', { count: truncated.toLocaleString(currentLocale()) })}
+    </p>
+  {/if}
 
   <div class="files-drop">{$t('terminal.files.dropHint')}</div>
 </div>
@@ -346,6 +379,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .files-error {
     color: var(--danger);
+  }
+  .files-transfer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
   .files-form {
     display: flex;

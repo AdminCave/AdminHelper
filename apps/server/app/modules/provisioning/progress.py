@@ -108,7 +108,10 @@ def _monitor_state(server_id: str) -> tuple[dict | None, bool]:
     last = data.get("lastReportAt")
     facts = data.get("hostFacts")
     facts = (
-        {k: facts.get(k) for k in ("os", "platform", "platformVersion")}
+        {
+            k: v if isinstance(v := facts.get(k), str) else None
+            for k in ("os", "platform", "platformVersion")
+        }
         if isinstance(facts, dict)
         else None
     )
@@ -142,14 +145,24 @@ def _tunnel(db: Session, server_id: str) -> dict:
 
 
 def build_progress(db: Session, server: Server) -> dict:
-    report, reachable = _monitor_state(server.id)
+    """The progress of server. Closes db after its reads: the monitoring request may take
+    seconds, and the request's session (the login check's as well) would hold its pool
+    connection all that time (R-2128, as require_scope_brief, R-1695)."""
+    server_id, os_type = server.id, server.os_type
+    progress = {
+        "token": _token(db, server_id),
+        "certificate": _certificate(db, server_id),
+        "tunnel": _tunnel(db, server_id),
+    }
+    db.close()
+    report, reachable = _monitor_state(server_id)
     reported = reported_platform(report["hostFacts"] if report else None)
     return {
-        "token": _token(db, server.id),
-        "certificate": _certificate(db, server.id),
+        "token": progress["token"],
+        "certificate": progress["certificate"],
         "report": report,
         "monitoringReachable": reachable,
-        "tunnel": _tunnel(db, server.id),
+        "tunnel": progress["tunnel"],
         "reportedPlatform": reported,
-        "platformMismatch": platform_mismatch(server.os_type, reported),
+        "platformMismatch": platform_mismatch(os_type, reported),
     }

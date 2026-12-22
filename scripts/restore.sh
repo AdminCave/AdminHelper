@@ -72,7 +72,10 @@ else
     fi
 fi
 STAGE="" HOLD=""
-trap 'rm -rf -- ${STAGE:+"$STAGE"} ${HOLD:+"$HOLD"}' EXIT
+env_tmp=""
+# env_tmp holds every secret of the backup until it becomes .env; the prefix .env.ah-
+# is what uninstall.sh sweeps, should even the trap not run (kill -9).
+trap 'rm -rf -- ${STAGE:+"$STAGE"} ${HOLD:+"$HOLD"}; [ -z "$env_tmp" ] || rm -f "$env_tmp"' EXIT
 STAGE=$(mktemp -d "$STAGE_BASE/.adminhelper-restore-stage.XXXXXX") \
     && HOLD=$(mktemp -d "$STAGE_BASE/.adminhelper-restore-hold.XXXXXX") || {
     echo "[restore] ERROR: cannot create the staging in $STAGE_BASE (read-only or full?); set AH_STAGE_DIR. Nothing was changed." >&2
@@ -581,9 +584,10 @@ if [ "$ASSUME_YES" != 1 ]; then
 fi
 
 if [ "$FRESH" = 1 ]; then
-    env_tmp=$(mktemp ./.env.restore.XXXXXX)
+    env_tmp=$(mktemp ./.env.ah-restore.XXXXXX)
     cat "$NEW_ENV" > "$env_tmp"
     mv -f "$env_tmp" .env
+    env_tmp=""
     echo "[restore] .env created from the backup (CA_ROOT_PASSPHRASE= empty)."
 fi
 

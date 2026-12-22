@@ -27,6 +27,16 @@ const h = vi.hoisted(() => ({
   listen: vi.fn(),
   workspaceContext: vi.fn(),
   terminalCloseAll: vi.fn(async () => {}),
+  // The chain of session.ts, as a pass-through that marks the writes it runs.
+  inQueue: false,
+  queueSettingsWrite: vi.fn(async (write: () => Promise<unknown>) => {
+    h.inQueue = true;
+    try {
+      return await write();
+    } finally {
+      h.inQueue = false;
+    }
+  }),
 }));
 
 vi.mock('./connections', () => ({
@@ -46,6 +56,7 @@ vi.mock('./session', () => ({
     },
   },
   refreshSettings: h.refreshSettings,
+  queueSettingsWrite: <T>(write: () => Promise<T>) => h.queueSettingsWrite(write) as Promise<T>,
 }));
 vi.mock('./statusBar', () => ({ reportError: h.reportError, showStatus: h.showStatus }));
 vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k, setLanguage: vi.fn() }));
@@ -142,7 +153,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
     // the tunnel, it only writes and reads back the settings.
     settingsModalOpen.set(true);
     const next = base({ mode: 'server', serverUrl: 'https://alt', language: 'de' });
-    const result = await saveSettings(next);
+    const result = await saveSettings(() => next);
 
     expect(result.ok).toBe(true);
     expect(h.saveSettingsBridge).toHaveBeenCalledExactlyOnceWith(next);
@@ -156,6 +167,20 @@ describe('saveSettings in a workspace (R-0431)', () => {
     expect(h.reloadForMode).not.toHaveBeenCalled();
   });
 
+  it('writes through the chain of session.ts, after the writes queued before it (R-2058)', async () => {
+    // The dialog shares one chain with the setters and the terminal options: a chain of its own
+    // would let a save of the dialog and a setter read the same settings.
+    let wroteInQueue = false;
+    h.saveSettingsBridge.mockImplementationOnce(async () => {
+      wroteInQueue = h.inQueue;
+    });
+    const result = await saveSettings(() => base({ mode: 'server', serverUrl: 'https://alt' }));
+
+    expect(result.ok).toBe(true);
+    expect(h.queueSettingsWrite).toHaveBeenCalledOnce();
+    expect(wroteInQueue).toBe(true);
+  });
+
   it('a changed sync interval restarts the timer at the new interval', async () => {
     vi.useFakeTimers();
     h.sess.session = null;
@@ -167,7 +192,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
       h.sess.settings = next;
     });
 
-    expect((await saveSettings(next)).ok).toBe(true);
+    expect((await saveSettings(() => next)).ok).toBe(true);
     expect(h.reloadForMode).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -179,7 +204,7 @@ describe('saveSettings in a workspace (R-0431)', () => {
     settingsModalOpen.set(true);
     h.saveSettingsBridge.mockRejectedValueOnce(new Error('disk full'));
 
-    const result = await saveSettings(base({ mode: 'server', serverUrl: 'https://alt' }));
+    const result = await saveSettings(() => base({ mode: 'server', serverUrl: 'https://alt' }));
 
     expect(result.ok).toBe(false);
     expect(h.reportError).toHaveBeenCalledWith('disk full');

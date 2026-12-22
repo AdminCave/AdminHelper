@@ -4,7 +4,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.core.bounds import RequestModel
 from app.core.time import UtcDatetime
@@ -37,19 +37,25 @@ VALID_EVENTS = [
 VALID_INTERVALS = list(INTERVAL_MAP)
 
 
+HOOK_NAME_MAX = 200
+HOOK_DESCRIPTION_MAX = 2000
+# Counted in characters; every script that ships with the docs is a few KiB.
+HOOK_SCRIPT_MAX = 256 * 1024
+
+
 class HookCreate(RequestModel):
-    name: str
-    description: str | None = None
+    name: str = Field(max_length=HOOK_NAME_MAX)
+    description: str | None = Field(None, max_length=HOOK_DESCRIPTION_MAX)
     hook_type: Literal["webhook", "event", "schedule"]
-    script: str
+    script: str = Field(max_length=HOOK_SCRIPT_MAX)
     event_triggers: list[str] | None = None
     schedule_interval: str | None = None
 
 
 class HookUpdate(RequestModel):
-    name: str | None = None
-    description: str | None = None
-    script: str | None = None
+    name: str | None = Field(None, max_length=HOOK_NAME_MAX)
+    description: str | None = Field(None, max_length=HOOK_DESCRIPTION_MAX)
+    script: str | None = Field(None, max_length=HOOK_SCRIPT_MAX)
     enabled: bool | None = None
     event_triggers: list[str] | None = None
     schedule_interval: str | None = None

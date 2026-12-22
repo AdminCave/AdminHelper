@@ -16,6 +16,7 @@ from pydantic import (
     StrictBool,
     StrictFloat,
     StrictStr,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -94,13 +95,13 @@ class CheckUpdate(RequestModel):
     def _name_valid(cls, v: str | None) -> str | None:
         return _no_control_characters(v)
 
-    # Leaving the key out leaves the value unchanged; an explicit null would reach
-    # the NOT NULL column and fail there as a 500.
-    @field_validator("consecutive_oks")
+    # A left-out key keeps the stored value. An explicit null used to reach a NOT NULL
+    # column as a 500 (name), or freeze the check (consecutive_fails, config; R-1955).
+    @field_validator("name", "config", "consecutive_fails", "consecutive_oks")
     @classmethod
-    def _consecutive_oks_not_null(cls, v: int | None) -> int:
+    def _not_null(cls, v: object, info: ValidationInfo) -> object:
         if v is None:
-            raise ValueError("consecutive_oks must not be null")
+            raise ValueError(f"{info.field_name} must not be null")
         return v
 
 
@@ -249,6 +250,14 @@ class TemplateUpdate(RequestModel):
     description: str | None = None
     check_definitions: list[TemplateCheckDef] | None = None
     alert_definitions: list[TemplateAlertDef] | None = None
+
+    # As CheckUpdate: left out keeps the value, an explicit null was iterated as a 500.
+    @field_validator("name", "check_definitions", "alert_definitions")
+    @classmethod
+    def _not_null(cls, v: object, info: ValidationInfo) -> object:
+        if v is None:
+            raise ValueError(f"{info.field_name} must not be null")
+        return v
 
 
 class TemplateAssign(RequestModel):

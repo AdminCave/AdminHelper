@@ -33,10 +33,12 @@ import {
   settings,
   setAllowSelfSignedCerts,
   setFavoriteConnections,
+  setOpenSessions,
   setSnippets,
   registerConnectionsSync,
 } from './session';
 import { context } from './workspace';
+import { saveTerminalPrefs } from './terminalPrefs';
 
 const baseSettings = (over: Partial<Settings> = {}): Settings => ({
   mode: 'local',
@@ -439,6 +441,70 @@ describe('session store', () => {
 
       await expect(setSnippets([])).rejects.toThrow('too many snippets');
       expect(get(settings)?.snippets).toEqual([DF]);
+    });
+  });
+
+  // Rust writes the settings whole: two writers that overlap must not save what they read before
+  // the other one finished (R-2058).
+  describe('overlapping writers (R-2058)', () => {
+    const slowSave = () =>
+      vi
+        .mocked(bridge.saveSettings)
+        .mockImplementationOnce(() => new Promise<void>((resolve) => setTimeout(resolve, 5)));
+
+    it('keeps the change of each writer', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ favoriteConnections: ['a'] }),
+      );
+      await hydrate();
+      slowSave();
+      slowSave();
+
+      await Promise.all([setFavoriteConnections(['a', 'b']), setOpenSessions(['tab-1'])]);
+
+      const both = baseSettings({ favoriteConnections: ['a', 'b'], openSessions: ['tab-1'] });
+      expect(vi.mocked(bridge.saveSettings).mock.calls.at(-1)?.[0]).toEqual(both);
+      expect(get(settings)).toEqual(both);
+    });
+
+    it('keeps a terminal change saved by terminalPrefs while another writer saves', async () => {
+      // terminalPrefs.ts writes through the chain of this module: with a chain of its own both
+      // writers would read the same settings and the later save would drop the earlier change.
+      let saved = baseSettings({ favoriteConnections: ['a'] });
+      vi.mocked(bridge.loadSettings).mockImplementation(async () => saved);
+      vi.mocked(bridge.saveSettings).mockImplementation(
+        (next: Settings) =>
+          new Promise<void>((resolve) =>
+            setTimeout(() => {
+              saved = next;
+              resolve();
+            }, 5),
+          ),
+      );
+      await hydrate();
+      const terminal = { ...baseSettings().terminal, fontSize: 20 };
+
+      await Promise.all([saveTerminalPrefs(terminal), setFavoriteConnections(['a', 'b'])]);
+
+      expect(saved.terminal.fontSize).toBe(20);
+      expect(saved.favoriteConnections).toEqual(['a', 'b']);
+    });
+
+    it('goes on with the next writer after a failed save', async () => {
+      vi.mocked(bridge.loadSettings).mockResolvedValue(
+        baseSettings({ favoriteConnections: ['a'] }),
+      );
+      await hydrate();
+      vi.mocked(bridge.saveSettings).mockRejectedValueOnce(new Error('disk full'));
+
+      const star = setFavoriteConnections(['a', 'b']);
+      const tabs = setOpenSessions(['tab-1']);
+
+      await expect(star).rejects.toThrow('disk full');
+      await tabs;
+      expect(get(settings)).toEqual(
+        baseSettings({ favoriteConnections: ['a'], openSessions: ['tab-1'] }),
+      );
     });
   });
 });

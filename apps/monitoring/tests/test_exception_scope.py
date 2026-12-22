@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from fnmatch import fnmatchcase
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import sessionmaker
 
 from app.check_configs import CONFIG_MODELS
@@ -1081,66 +1082,107 @@ def test_object_pattern_names_the_object_alone(kind, name, entry, pattern):
     assert object_pattern(kind, name, entry) == pattern
 
 
+def _seed_affected(db):
+    """Checks and objects of the count_affected tests, and the exceptions of every scope
+    with the count each one takes in."""
+    _check(db, "m1", check_type="agent_resources")
+    _check(db, "d1", check_type="smart_health")
+    _check(db, "p1", server_id="srv-2")
+    _check(db, "z1", server_id=None)
+    db.flush()
+    _object(db, "m1", "data", kind="mount", name="/data")
+    _object(db, "m1", "srv", kind="mount", name="/srv")
+    _object(db, "m1", "old", kind="mount", name="/old", gone_at=NOW)
+    _object(db, "d1", "sda", kind="disk", name="SSD")
+    _object(db, "d1", "sdb", kind="disk", name="HDD")
+    _object(db, "p1", "p1", kind="check")
+    _object(db, "z1", "z1", kind="check")
+    disks = {
+        "sda": {"metrics": [], "attributes": [{"key": "device", "value": "/dev/sda"}]},
+        "sdb": {"metrics": [], "attributes": [{"key": "device", "value": "/dev/sdb"}]},
+    }
+    db.add(MonitorState(check_id="d1", status="ok", object_values=json.dumps(disks)))
+    db.add(MonitorServerTag(server_id="srv-2", tag="web"))
+    db.commit()
+    rows = [
+        exc("o-mounts", "object", check_id="m1", object_kind="mount", object_pattern="/*"),
+        exc("o-data", "object", check_id="m1", object_kind="mount", object_pattern="/data"),
+        exc("o-gone", "object", check_id="m1", object_kind="mount", object_pattern="/old"),
+        exc("o-kind", "object", check_id="m1", object_kind="disk", object_pattern="*"),
+        exc("o-disk", "object", check_id="d1", object_kind="disk", object_pattern="/dev/sda"),
+        exc("o-name", "object", check_id="d1", object_kind="disk", object_pattern="SSD"),
+        exc("check", "check", check_id="m1"),
+        exc("rule", "rule", check_id="p1", rule_key="slow"),
+        exc("type", "check_type", check_type="ping"),
+        exc("type-tag", "check_type", check_type="ping", tag="web"),
+        exc("type-none", "check_type", check_type="docker_health"),
+        exc("server", "server", server_id="srv-1"),
+        exc("server-none", "server", server_id="srv-9"),
+        exc("tag", "tag", tag="web"),
+        exc("tag-none", "tag", tag="db"),
+        exc("all"),
+    ]
+    return rows, {
+        "o-mounts": 2,
+        "o-data": 1,
+        "o-gone": 0,
+        "o-kind": 0,
+        "o-disk": 1,
+        "o-name": 0,  # a disk is named by its device, not by its model
+        "check": 2,
+        "rule": 1,
+        "type": 2,  # p1 and the central z1
+        "type-tag": 1,
+        "type-none": 0,
+        "server": 4,
+        "server-none": 0,
+        "tag": 1,
+        "tag-none": 0,
+        "all": 6,
+    }
+
+
 def test_count_affected_counts_present_objects_by_scope(db_engine):
     db = sessionmaker(bind=db_engine)()
     try:
-        _check(db, "m1", check_type="agent_resources")
-        _check(db, "d1", check_type="smart_health")
-        _check(db, "p1", server_id="srv-2")
-        _check(db, "z1", server_id=None)
-        db.flush()
-        _object(db, "m1", "data", kind="mount", name="/data")
-        _object(db, "m1", "srv", kind="mount", name="/srv")
-        _object(db, "m1", "old", kind="mount", name="/old", gone_at=NOW)
-        _object(db, "d1", "sda", kind="disk", name="SSD")
-        _object(db, "d1", "sdb", kind="disk", name="HDD")
-        _object(db, "p1", "p1", kind="check")
-        _object(db, "z1", "z1", kind="check")
-        disks = {
-            "sda": {"metrics": [], "attributes": [{"key": "device", "value": "/dev/sda"}]},
-            "sdb": {"metrics": [], "attributes": [{"key": "device", "value": "/dev/sdb"}]},
-        }
-        db.add(MonitorState(check_id="d1", status="ok", object_values=json.dumps(disks)))
-        db.add(MonitorServerTag(server_id="srv-2", tag="web"))
-        db.commit()
-        rows = [
-            exc("o-mounts", "object", check_id="m1", object_kind="mount", object_pattern="/*"),
-            exc("o-data", "object", check_id="m1", object_kind="mount", object_pattern="/data"),
-            exc("o-gone", "object", check_id="m1", object_kind="mount", object_pattern="/old"),
-            exc("o-kind", "object", check_id="m1", object_kind="disk", object_pattern="*"),
-            exc("o-disk", "object", check_id="d1", object_kind="disk", object_pattern="/dev/sda"),
-            exc("o-name", "object", check_id="d1", object_kind="disk", object_pattern="SSD"),
-            exc("check", "check", check_id="m1"),
-            exc("rule", "rule", check_id="p1", rule_key="slow"),
-            exc("type", "check_type", check_type="ping"),
-            exc("type-tag", "check_type", check_type="ping", tag="web"),
-            exc("type-none", "check_type", check_type="docker_health"),
-            exc("server", "server", server_id="srv-1"),
-            exc("server-none", "server", server_id="srv-9"),
-            exc("tag", "tag", tag="web"),
-            exc("tag-none", "tag", tag="db"),
-            exc("all"),
-        ]
-
-        assert count_affected(db, rows) == {
-            "o-mounts": 2,
-            "o-data": 1,
-            "o-gone": 0,
-            "o-kind": 0,
-            "o-disk": 1,
-            "o-name": 0,  # a disk is named by its device, not by its model
-            "check": 2,
-            "rule": 1,
-            "type": 2,  # p1 and the central z1
-            "type-tag": 1,
-            "type-none": 0,
-            "server": 4,
-            "server-none": 0,
-            "tag": 1,
-            "tag-none": 0,
-            "all": 6,
-        }
+        rows, expected = _seed_affected(db)
+        assert count_affected(db, rows) == expected
         assert count_affected(None, []) == {}
+    finally:
+        db.close()
+
+
+def test_count_affected_alone_counts_as_in_the_whole_list(db_engine):
+    """Without an exception of all servers only the checks in reach are counted
+    (R-2135): each exception alone still gets its number."""
+    db = sessionmaker(bind=db_engine)()
+    try:
+        rows, expected = _seed_affected(db)
+        for row in rows:
+            assert count_affected(db, [row]) == {row.id: expected[row.id]}, row.id
+    finally:
+        db.close()
+
+
+def test_count_affected_reads_only_the_checks_in_reach(db_engine):
+    statements = []
+
+    def seen(conn, cursor, statement, parameters, context, executemany):
+        if "GROUP BY" in statement:
+            statements.append(statement)
+
+    db = sessionmaker(bind=db_engine)()
+    try:
+        rows, _ = _seed_affected(db)
+        event.listen(db_engine, "before_cursor_execute", seen)
+        try:
+            count_affected(db, [r for r in rows if r.id == "server"])
+            count_affected(db, [r for r in rows if r.id == "all"])
+        finally:
+            event.remove(db_engine, "before_cursor_execute", seen)
+        assert len(statements) == 2
+        assert "monitor_checks.server_id IN" in statements[0]
+        assert " IN " not in statements[1]
     finally:
         db.close()
 

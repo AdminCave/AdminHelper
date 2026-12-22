@@ -79,6 +79,10 @@
 #
 # The state goes to $FRPS_STATE_DIR/status.json, rewritten at every poll as a heartbeat; its
 # format is the contract the server reads, apps/server/app/modules/frp/supervisor_status.py.
+# While frps runs from a valid copy, every poll checks the certificate of current/: once it has
+# expired the state is degraded (cert_expired), and frps runs on until a renewed input replaces
+# the copy. The health check fails when the state is none of waiting, running and stopped, or
+# when the heartbeat is older than three polls.
 # Log lines carry codes and paths, never the token.
 #
 # The server's tunnel status view (GET /api/frp/status) cannot reach the dashboard of frps,
@@ -160,7 +164,12 @@ now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 # epoch — seconds since 1970, computed from fields every date prints rather than from %s.
 epoch() {
-    date -u '+%Y %m %d %H %M %S' | awk '{
+    date -u '+%Y %m %d %H %M %S' | to_epoch
+}
+
+# to_epoch — seconds since 1970 of the UTC time "Y m d H M S" on stdin.
+to_epoch() {
+    awk '{
         y = $1; m = $2
         if (m <= 2) { y--; m += 12 }
         days = 365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + $3
@@ -258,6 +267,9 @@ check_config() {
                 else if (!(key in top)) bad = 1
                 if (key == "bindPort") bind_port = value
                 if (key == "webServer.port") web_port = value
+                if (key == "vhostHTTPSPort") vhost_port = value
+                # fetch_proxies logs in with HTTP Basic auth, which ends the user at a colon.
+                if (key == "webServer.user" && index(value, ":")) bad = 1
                 next
             }
             pki = ENVIRON["PKI"]
@@ -272,6 +284,7 @@ check_config() {
             if (bind_port == "") bad = 1
             published = ENVIRON["PUBLISHED"]
             if (web_port != "" && (web_port + 0 == 443 || web_port + 0 == bind_port + 0 ||
+                (vhost_port != "" && web_port + 0 == vhost_port + 0) ||
                 (published != "" && web_port + 0 == published + 0))) bad = 1
             if (bad) print "verify_failed"
             else if (method != "\"token\"" || !token || other_auth) print "token_invalid"
@@ -793,9 +806,17 @@ write_status() {
     log "cannot write $STATUS" >&2
 }
 
+# current_expired — whether the certificate frps runs with has expired since it was taken over.
+current_expired() {
+    [ -n "$FRPS_PID" ] && ! openssl x509 -checkend 0 -noout -in "$CURRENT/frps.crt" >/dev/null 2>&1
+}
+
 report() {
     if [ "$CRASHLOOP" = 1 ]; then
         set_state crashloop none
+    elif [ "$CONFIG_STATE" = running ] && [ "$UNSTABLE" = 0 ] && current_expired; then
+        # frps runs on: a renewed certificate in the input replaces the copy at the next poll.
+        set_state degraded cert_expired
     elif [ "$UNSTABLE" = 1 ]; then
         if [ -n "$FRPS_PID" ] || [ -n "$RESTART_AT" ]; then
             set_state degraded input_unstable
@@ -965,14 +986,24 @@ on_signal() {
     exit 0
 }
 
-# health — the container's health check; reads the status file and nothing else.
+# health — the container's health check; reads the status file and nothing else. Every poll
+# rewrites it, so a heartbeat older than three polls means a supervisor that hangs or is gone.
 health() {
     state=$(sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' "$STATUS" 2>/dev/null)
     echo "${state:-no status}"
     case $state in
-    waiting | running | stopped) exit 0 ;;
+    waiting | running | stopped) ;;
+    *) exit 1 ;;
     esac
-    exit 1
+    beat=$(sed -n 's/.*"heartbeat": *"\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\)Z".*/\1 \2 \3 \4 \5 \6/p' "$STATUS" 2>/dev/null)
+    case $FRPS_POLL_SECONDS in
+    0* | *[!0-9]* | '') exit 1 ;;
+    esac
+    if [ -z "$beat" ] || [ $(($(epoch) - $(printf '%s\n' "$beat" | to_epoch))) -gt $((3 * FRPS_POLL_SECONDS)) ]; then
+        echo "heartbeat older than three polls"
+        exit 1
+    fi
+    exit 0
 }
 
 if [ "${1:-}" = health ]; then

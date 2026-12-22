@@ -32,10 +32,11 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 FIX="$WORK/repo"
 mkdir -p "$FIX/scripts/dev" "$FIX/scripts/tests" "$FIX/tasks" "$WORK/nohooks" "$WORK/redhook"
-for f in task-close.sh ledger.sh review.sh tree-hash.sh; do cp "$REPO_ROOT/scripts/dev/$f" "$FIX/scripts/dev/$f"; done
+for f in task-close.sh ledger.sh review.sh review-snap.sh tree-hash.sh; do cp "$REPO_ROOT/scripts/dev/$f" "$FIX/scripts/dev/$f"; done
 # The fake suite: records its arguments, writes the artifact the closer reads.
 # FIXTURE_VRC decides the run, FIXTURE_TOUCH writes into the tree while it runs,
-# FIXTURE_STAGE stages a file meanwhile (the worktree, and its hash, stay).
+# FIXTURE_STAGE stages a file meanwhile (the worktree, and its hash, stay),
+# FIXTURE_SKIPS is the JSON list of tests the suite skipped inside its steps.
 # Like run.sh, it stamps a client's AH_TREE_HASH instead of measuring the tree.
 cat > "$FIX/scripts/dev/verify.sh" <<'FAKE'
 #!/usr/bin/env bash
@@ -45,8 +46,8 @@ mkdir -p "$root/.ah-out"; echo "$*" > "$root/.ah-out/verify-called.txt"
 [ -z "${FIXTURE_STAGE:-}" ] || git -C "$root" add -- "$FIXTURE_STAGE"
 [ -z "${FIXTURE_NOART:-}" ] || exit "${FIXTURE_VRC:-0}"
 th="${AH_TREE_HASH:-$(bash "$root/scripts/dev/tree-hash.sh")}" args="$*"
-printf '{"layer": "quick", "passed": 7, "failed": 0, "skipped": 2, "tree_hash": "%s", "component": "%s"}\n' \
-  "$th" "${args%% --strict*}" > "$root/.ah-out/last-verify.json"
+printf '{"layer": "quick", "passed": 7, "failed": 0, "skipped": 2, "tree_hash": "%s", "component": "%s", "test_skips": %s}\n' \
+  "$th" "${args%% --strict*}" "${FIXTURE_SKIPS:-[]}" > "$root/.ah-out/last-verify.json"
 exit "${FIXTURE_VRC:-0}"
 FAKE
 cat > "$FIX/tasks/fix.md" <<'MD'
@@ -128,6 +129,34 @@ Verify: keines
 ### T19 — Dateien: mit Glob  [ ]
 Komponente: scripts · Dateien: scripts/dev/*.sh
 Verify: bash scripts/dev/verify.sh scripts --strict
+
+### T21 — run.sh mit schwerer Ebene  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/tests/run.sh full --strict --only scripts
+
+### T22 — run.sh in der quick-Ebene  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/tests/run.sh quick --strict --only scripts
+
+### T23 — ein zweites Kommando und Prosa  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/dev/verify.sh scripts --strict plus Handprobe  und bash scripts/dev/other.sh
+
+### T24 — run.sh ohne Ebene, --step vor --only  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/tests/run.sh --step lint --strict --only scripts
+
+### T25 — run.sh mit der Ebene hinter --only  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/tests/run.sh --only scripts --strict full
+
+### T26 — run.sh mit --exclude vor --only  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/tests/run.sh --exclude lint --strict --only scripts
+
+### T27 — Anführungszeichen in den Argumenten  [ ]
+Komponente: scripts · Dateien: scripts/dev/tool.sh
+Verify: bash scripts/dev/verify.sh scripts --strict -- -run 'TestA|TestB'
 MD
 sed 's/^Status: aktiv · Branch: feature\/fixture · Review: pro Task$/Status: aktiv · Review: am Ende/' "$FIX/tasks/fix.md" \
   | sed -n '1,7p' > "$FIX/tasks/late.md"
@@ -158,10 +187,28 @@ reset_repo() {
 }
 heads() { git -C "$FIX" rev-list --count HEAD; }
 edit() { echo "echo $RANDOM" >> "$FIX/$1"; }
-# verdict <ledger-slug> <id> <verdict> [<touch -d offset>] — the reviewer's file.
+# verdict <ledger-slug> <id> <verdict> [<touch -d offset>] — the reviewer's file,
+# with the tree a reviewer snaps: review-snap.sh over every changed path but the
+# ledger and .ah-out/, or over VERDICT_PATHS (space-separated) — the task's paths
+# a session hands its reviewer. VERDICT_TREE overrides the tree, =none leaves it out.
 verdict() {
-  local f="$FIX/.ah-out/review/$1/$2.verdict.json"
-  mkdir -p "${f%/*}"; printf '{"verdict": "%s", "findings": [], "checked": ["1"]}\n' "$3" > "$f"
+  local f="$FIX/.ah-out/review/$1/$2.verdict.json" tree p paths=()
+  while IFS= read -r p; do
+    case "$p" in "tasks/$1.md"|.ah-out/*) ;; *) paths+=("$p") ;; esac
+  done < <(if [ -n "${VERDICT_PATHS:-}" ]; then tr ' ' '\n' <<<"$VERDICT_PATHS"
+           else git -C "$FIX" diff HEAD --name-only --no-renames; git -C "$FIX" ls-files -o --exclude-standard; fi)
+  if [ "${#paths[@]}" -gt 0 ]; then
+    tree="$(bash "$FIX/scripts/dev/review-snap.sh" "$FIX" "${paths[@]}")"
+  else
+    tree="$(git -C "$FIX" rev-parse 'HEAD^{tree}')"
+  fi
+  tree="${VERDICT_TREE:-$tree}"
+  mkdir -p "${f%/*}"
+  if [ "$tree" = none ]; then
+    printf '{"verdict": "%s", "findings": [], "checked": ["1"]}\n' "$3" > "$f"
+  else
+    printf '{"verdict": "%s", "tree": "%s", "findings": [], "checked": ["1"]}\n' "$3" "$tree" > "$f"
+  fi
   touch -d "${4:-now + 5 seconds}" "$f"
 }
 
@@ -279,6 +326,36 @@ reset_repo; edit scripts/dev/tool.sh
 verdict fix T2 approve; c fix T2 --stage -m "fix: narrow"
 [ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "server --strict -- tests/test_thing.py" ] \
   && ok "the Verify: line runs as it stands, with its test" || bad "T2: rc=$rc $(cat "$FIX/.ah-out/verify-called.txt") $OUT"
+# R-2381: a narrow run says so in its evidence.
+grep -qE '^Evidenz: run.sh\[quick\] server: 7 passed, 0 failed, 2 skipped, 0 test-skips \(-- tests/test_thing.py\) @[0-9a-f]+ ' \
+  "$FIX/tasks/fix.md" && ok "the evidence of a narrow run names its arguments" \
+  || bad "T2 evidence: $(grep '^Evidenz:' "$FIX/tasks/fix.md")"
+# R-2383: the layer a run.sh line names is the layer it promises; the close runs quick.
+reset_repo; edit scripts/dev/tool.sh; verdict fix T21 approve; c fix T21 --stage -m "test: x"
+[ $rc -eq 2 ] && grep -q "runs run.sh 'full' — task-close runs the quick layer only" <<<"$OUT" \
+  && [ ! -e "$FIX/.ah-out/verify-called.txt" ] && [ "$(heads)" = 1 ] \
+  && ok "a run.sh line with a heavier layer -> 2 before any suite" || bad "T21: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T22 approve; c fix T22 --stage -m "test: quick"
+[ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
+  && ok "a run.sh line in the quick layer runs its components" || bad "T22: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T24 approve; c fix T24 --stage -m "test: no layer"
+[ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
+  && ok "a run.sh line without a layer is quick, a --step value is no layer" || bad "T24: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T25 approve; c fix T25 --stage -m "test: x"
+[ $rc -eq 2 ] && grep -q "runs run.sh 'full'" <<<"$OUT" && [ ! -e "$FIX/.ah-out/verify-called.txt" ] \
+  && [ "$(heads)" = 1 ] && ok "a layer after --only is still the layer -> 2" || bad "T25: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T26 approve; c fix T26 --stage -m "test: exclude"
+[ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
+  && ok "the step ids of --exclude are no layer and no component" || bad "T26: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T27 approve; c fix T27 --stage -m "test: quoted"
+[ $rc -eq 2 ] && grep -q "with quotes" <<<"$OUT" && grep -q -- "-run TestA|TestB" <<<"$OUT" \
+  && [ ! -e "$FIX/.ah-out/verify-called.txt" ] && [ "$(heads)" = 1 ] \
+  && grep -q '^### T27 .*\[ \]$' "$FIX/tasks/fix.md" \
+  && ok "quotes in the Verify: arguments -> 2 before the run, no box" || bad "T27: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T23 approve; c fix T23 --stage -m "test: rest"
+[ $rc -eq 0 ] && [ "$(cat "$FIX/.ah-out/verify-called.txt")" = "scripts --strict" ] \
+  && grep -qF '(not run: plus Handprobe  und bash scripts/dev/other.sh)' <<<"$OUT" \
+  && ok "prose and a second command are named as not run" || bad "T23: rc=$rc $OUT"
 
 echo "── the verdict ──"
 reset_repo; edit scripts/dev/tool.sh; c fix T1 --stage -m "test: x"
@@ -287,6 +364,14 @@ verdict fix T1 approve 'now - 60 seconds'; c fix T1 --stage -m "test: x"
 [ $rc -eq 3 ] && grep -q 'older than scripts/dev/tool.sh' <<<"$OUT" && ok "a verdict older than a staged file -> 3" || bad "old: rc=$rc $OUT"
 verdict fix T1 request_changes; c fix T1 --stage -m "test: x"
 [ $rc -eq 3 ] && grep -q "is 'request_changes', not approve" <<<"$OUT" && [ "$(heads)" = 1 ] && ok "request_changes -> 3" || bad "rc: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; VERDICT_TREE=none verdict fix T1 approve; c fix T1 --stage -m "test: x"
+[ $rc -eq 3 ] && grep -q 'carries no tree' <<<"$OUT" && [ "$(heads)" = 1 ] && ok "a verdict without tree -> 3" || bad "no tree: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T1 approve; edit scripts/dev/tool.sh
+touch -d 'now + 10 seconds' "$FIX/.ah-out/review/fix/T1.verdict.json"; c fix T1 --stage -m "test: x"
+[ $rc -eq 3 ] && grep -q 'is not the one the reviewer judged' <<<"$OUT" && [ "$(heads)" = 1 ] \
+  && ok "content changed after the verdict, mtime still newer -> 3" || bad "tree: rc=$rc $OUT"
+reset_repo; edit scripts/dev/tool.sh; verdict fix T1 approve; c fix T1 --stage -m "test: x"
+[ $rc -eq 0 ] && [ "$(heads)" = 2 ] && ok "the judged tree closes" || bad "same tree: rc=$rc $OUT"
 reset_repo; edit scripts/dev/tool.sh; c late T1 --stage -m "feat: late"
 [ $rc -eq 0 ] && grep -q '^Review: am Ende' "$FIX/tasks/late.md" && ok "Review: am Ende commits without a verdict file" || bad "late: rc=$rc $OUT"
 reset_repo; edit docs/guide.html; edit README.md; edit docs/admin/note.md; c fix T11 --stage -m "docs: guide"
@@ -317,12 +402,13 @@ reset_repo; edit scripts/dev/tool.sh; edit scripts/dev/other.sh; verdict fix T1 
 FIXTURE_STAGE=scripts/dev/other.sh c fix T1 --stage -m "test: x"
 [ $rc -eq 2 ] && grep -q 'index changed under the run' <<<"$OUT" && ! grep -q '\[x\]' "$FIX/tasks/fix.md" \
   && ok "the index changed during the run -> 2, no box ticked" || bad "index: rc=$rc $OUT"
-git -C "$FIX" reset -q -- scripts/dev/other.sh; verdict fix T1 approve; c fix T1 --stage -m "feat: one"
+git -C "$FIX" reset -q -- scripts/dev/other.sh; VERDICT_PATHS=scripts/dev/tool.sh verdict fix T1 approve
+FIXTURE_SKIPS='["tests/test_a.py::test_x", "tests/test_b.py::test_y"]' c fix T1 --stage -m "feat: one"
 files="$(git -C "$FIX" show --name-only --format= HEAD | sort | tr '\n' ' ')"
 [ $rc -eq 0 ] && [ "$(heads)" = 2 ] && [ "$files" = "scripts/dev/tool.sh tasks/fix.md " ] \
   && ok "one commit: the task's file and the ledger, nothing else" || bad "commit: rc=$rc files=[$files] $OUT"
 grep -q '^### T1 — eine Aufgabe  \[x\]' "$FIX/tasks/fix.md" \
-  && grep -qE '^Evidenz: run.sh\[quick\] scripts: 7 passed, 0 failed, 2 skipped @[0-9a-f]+ ' "$FIX/tasks/fix.md" \
+  && grep -qE '^Evidenz: run.sh\[quick\] scripts: 7 passed, 0 failed, 2 skipped, 2 test-skips @[0-9a-f]+ ' "$FIX/tasks/fix.md" \
   && grep -qF 'Review: approve (.ah-out/review/fix/T1.verdict.json)' "$FIX/tasks/fix.md" \
   && ok "the box, the summary line as evidence, the review line" || bad "ledger: $(sed -n '/T1 —/,/T2 —/p' "$FIX/tasks/fix.md")"
 git -C "$FIX" diff --quiet -- scripts/dev/other.sh && bad "an unrelated edit went missing" || ok "an unrelated edit stays in the worktree"

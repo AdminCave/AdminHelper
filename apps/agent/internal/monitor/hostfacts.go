@@ -32,7 +32,7 @@ var hostFactsCalls = struct {
 }{host.PlatformInformation, virtualization, exec.LookPath}
 
 // containerSystems are the virtualization systems reported with the role guest for a container:
-// gopsutil's on Linux (v4.26.5, internal/common/common_linux.go, VirtualizationWithContext; it knows
+// gopsutil's on Linux (v4.26.10, internal/common/common_linux.go, VirtualizationWithContext; it knows
 // no Podman) and the jail on FreeBSD (freebsdVirtualization), which shares the host's kernel, load
 // and boot as a container does.
 var containerSystems = map[string]bool{"openvz": true, "lxc": true, "docker": true, "rkt": true, "jail": true}

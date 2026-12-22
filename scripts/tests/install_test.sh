@@ -150,10 +150,14 @@ sed -i "s|^MINISIGN_PUBKEY=.*|MINISIGN_PUBKEY=\"$TEST_PUBKEY\"|" "$INSTALL"
 # the runtime files a release ships (compose + .env.example + ops scripts).
 SRC="$WORK/src"; mkdir -p "$SRC/scripts"
 printf 'services: {}\n' > "$SRC/docker-compose.yml"
-printf 'DOMAIN=localhost\nSECRET_KEY=\nPOSTGRES_PASSWORD=\n' > "$SRC/.env.example"
-for s in init-secrets pg-backup update backup restore uninstall diagnostics; do
+# CA_ROOT_PASSPHRASE= as in the real template: init-secrets fills it or leaves it empty (R-2014).
+printf 'DOMAIN=localhost\nSECRET_KEY=\nPOSTGRES_PASSWORD=\nCA_ROOT_PASSPHRASE=\n' > "$SRC/.env.example"
+for s in pg-backup update backup restore uninstall diagnostics; do
   printf '#!/usr/bin/env bash\nexit 0\n' > "$SRC/scripts/$s.sh"
 done
+# init-secrets writes the root passphrase as a fresh install does when the test asks for it.
+printf '#!/usr/bin/env bash\n[ -z "${STUB_CA_PASS:-}" ] || printf "CA_ROOT_PASSPHRASE=%%s\\n" "$STUB_CA_PASS" >> .env\nexit 0\n' \
+  > "$SRC/scripts/init-secrets.sh"
 chmod +x "$SRC"/scripts/*.sh
 
 DL="$WORK/dl"; API="$WORK/api"
@@ -217,6 +221,35 @@ label=$(grep -m1 "'login.enroll.switch'" "$REPO_ROOT/apps/desktop/ui/src/lib/i18
 { [ -n "$label" ] && grep -qF "\"$label\"" <<<"$out"; } \
   && ok "summary names the desktop button" || bad "summary does not name the desktop button \"$label\""
 
+# The list of the shipped paths for update.sh (R-2224): every file of the manifest, no ./.
+{ grep -qx 'docker-compose.yml' "$INST/.shipped-paths" && grep -qx 'scripts/update.sh' "$INST/.shipped-paths" \
+    && ! grep -q '^\./' "$INST/.shipped-paths" && [ ! -e "$INST/MANIFEST.sha256" ] \
+    && [ "$(grep -c '' "$INST/.shipped-paths")" = "$(cd "$INST" && find docker-compose.yml .env.example scripts -type f | grep -c '')" ]; } \
+  && ok "install writes the paths the bundle shipped to .shipped-paths" \
+  || bad ".shipped-paths: $(tr '\n' ' ' < "$INST/.shipped-paths" 2>/dev/null || echo missing)"
+
+# Without a root passphrase in .env the summary has nothing to say about it (R-2014).
+! grep -q 'PKI-Root:' <<<"$out" \
+  && ok "summary without a root passphrase in .env leaves the PKI note out" || bad "PKI note shown without a root passphrase in .env"
+
+# ── 1a. a root passphrase left in .env: the summary says how to take it out (R-2014) ──
+INST="$WORK/inst1a"; capass="ca-pass-of-the-install-test-0123456789"
+out=$(STUB_CA_PASS="$capass" run_install --ref v0.34.0 --dir "$INST" --domain test.example \
+  --admin-password sikrit123 --yes 2>&1); rc=$?
+[ $rc -eq 0 ] && grep -qx "CA_ROOT_PASSPHRASE=$capass" "$INST/.env" \
+  && ok "install with a root passphrase in .env: exit 0" || bad "install with a root passphrase: exit $rc"
+{ grep -q 'PKI-Root:       CA_ROOT_PASSPHRASE steht noch in .env' <<<"$out" \
+  && grep -q 'docker compose up -d  ausfuehren' <<<"$out"; } \
+  && ok "summary names the steps for the root passphrase" || bad "summary has no PKI note: $(grep -c PKI <<<"$out")"
+! grep -qF "$capass" <<<"$out" \
+  && ok "summary does not print the root passphrase" || bad "root passphrase in the output"
+# An empty value in quotes is empty for compose too: no note (the last line counts).
+INST="$WORK/inst1b"
+out=$(STUB_CA_PASS='""' run_install --ref v0.34.0 --dir "$INST" --domain test.example \
+  --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -qx 'CA_ROOT_PASSPHRASE=""' "$INST/.env" && ! grep -q 'PKI-Root:' <<<"$out"; } \
+  && ok "an empty quoted root passphrase leaves the PKI note out" || bad "quoted empty passphrase: exit $rc, note $(grep -c 'PKI-Root:' <<<"$out")"
+
 # ── 1b. the bundle and RUNTIME_FILES carry the same ops scripts (R-1713) ─────
 # The ops docs point to scripts/pg-restore.sh; a script missing from the bundle never
 # reaches a host, one missing from RUNTIME_FILES not a pre-bundle install.
@@ -273,6 +306,39 @@ out=$(AH_RAW_BASE="file://$RAW" run_install --ref devbranch --dir "$INST" --doma
 { [ $rc -eq 0 ] && grep -q 'Lade Laufzeit-Dateien (ref devbranch)' <<<"$out" && ! grep -q 'Release-Signatur' <<<"$out" \
   && [ -f "$INST/docker-compose.yml" ] && [ -f "$INST/scripts/pg-restore.sh" ]; } \
   && ok "branch ref goes through raw_fetch, unsigned" || bad "branch ref not fetched file by file: rc=$rc"
+
+# ── 3.5 a releases/latest tag outside vX.Y.Z aborts, it never reaches raw_fetch (R-1980) ─
+# RAW serves devbranch: without the check the install would succeed unsigned.
+printf '{"tag_name": "devbranch", "prerelease": false, "draft": false}\n' > "$API/repos/$REPO/releases/latest"
+INST="$WORK/inst3g"
+out=$(AH_RAW_BASE="file://$RAW" run_install --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'is not a release tag vX.Y.Z' <<<"$out" && ! grep -q 'Lade Laufzeit-Dateien' <<<"$out" \
+  && [ ! -f "$INST/docker-compose.yml" ]; } \
+  && ok "a latest tag outside vX.Y.Z aborts before any file is fetched" || bad "non-release latest tag not rejected: rc=$rc"
+
+# ── 3.6 the bundle is unpacked with --no-same-owner (R-1979) ─────────────────
+# As root, tar keeps the owners recorded in the archive; the flag makes them the installing user.
+# A tar wrapper logs every call; as a test user the flag changes nothing visible.
+TARLOG="$WORK/tar.log"; TARBIN="$WORK/tarbin"; mkdir -p "$TARBIN"; : > "$TARLOG"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$TARLOG" "$(command -v tar)" > "$TARBIN/tar"
+chmod +x "$TARBIN/tar"
+make_release 0.37.0 0
+# An agent-repo asset next to the bundle, so fetch_repo_into unpacks too (signed again).
+ASSETDIR="$DL/$REPO/releases/download/v0.37.0"
+mkdir -p "$WORK/repostage/dists"; printf 'repo-marker-0.37.0\n' > "$WORK/repostage/dists/Release"
+tar czf "$ASSETDIR/adminhelper-agent-repo-v0.37.0.tar.gz" -C "$WORK/repostage" .
+( cd "$ASSETDIR" && sha256sum "adminhelper-agent-repo-v0.37.0.tar.gz" >> SHA256SUMS )
+minisign -S -s "$WORK/test.key" -m "$ASSETDIR/SHA256SUMS" \
+  -x "$ASSETDIR/SHA256SUMS.minisig" </dev/null >/dev/null 2>&1 \
+  || { echo "FATAL: minisign cannot sign the agent-repo fixture"; exit 1; }
+INST="$WORK/inst3h"
+out=$(PATH="$TARBIN:$PATH" run_install --dir "$INST" --domain t --admin-password sikrit123 --yes 2>&1); rc=$?
+nb=$(grep -c '^xzf .*adminhelper-runtime-v0.37.0.tar.gz .*--no-same-owner' "$TARLOG")
+nr=$(grep -c '^xzf .*adminhelper-agent-repo-v0.37.0.tar.gz .*--no-same-owner' "$TARLOG")
+nx=$(grep -c '^xzf ' "$TARLOG")
+{ [ $rc -eq 0 ] && [ "$nb" -ge 1 ] && [ "$nr" -ge 1 ] && [ "$nx" = $((nb + nr)) ] \
+  && grep -q 'repo-marker-0.37.0' "$INST/repo/dists/Release" 2>/dev/null; } \
+  && ok "bundle and agent repo of the install unpacked with --no-same-owner" || bad "unpack without --no-same-owner: rc=$rc bundle=$nb repo=$nr all=$nx"
 
 # ── 3b. IMAGES in the bundle: pins with the digest, a bad file aborts (R-0460) ─
 # images_for <ver> — a valid IMAGES file for <ver>, image n gets digest 000…0n.
@@ -667,6 +733,19 @@ out=$(run_install --ref v0.34.0 --dir "$INST" --domain t10.example --admin-passw
 { cmp -s "$WORK/compose10a2.orig" "$INST/docker-compose.yml" && [ "$(entries "$INST")" = "docker-compose.yml " ]; } \
   && ok "bootstrap over a docker-compose.yml: it stays byte-identical, nothing added" \
   || bad "bootstrap over a docker-compose.yml: now $(entries "$INST")"
+# (a3) R-2221: a docker-compose.yml of another project is no checkout: abort before
+# the mode of the directory, its .env or docker change
+INST="$WORK/inst10a3"; mkdir -p "$INST"; chmod 755 "$INST"
+printf 'services: {zz9: 1}\n' > "$INST/docker-compose.yml"; printf 'OTHER=zz9other\n' > "$INST/.env"
+cp "$INST/.env" "$WORK/env10a3.orig"; DLOG="$WORK/docker10a3.log"; rm -f "$DLOG"
+out=$(cd "$INST" && AH_TEST_DOCKER_LOG="$DLOG" setsid -w bash "$INSTALL" --domain t10.example --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'no AdminHelper checkout' <<<"$out" && grep -q 'from a directory without a docker-compose.yml' <<<"$out"; } \
+  && ok "a foreign docker-compose.yml is no checkout: abort, start from a directory without one" \
+  || { echo "$out" | sed 's/^/    │ /'; bad "foreign docker-compose.yml: rc=$rc"; }
+{ [ "$(stat -c %a "$INST")" = 755 ] && cmp -s "$WORK/env10a3.orig" "$INST/.env" && [ ! -s "$DLOG" ] \
+  && [ "$(entries "$INST")" = ".env docker-compose.yml " ]; } \
+  && ok "a foreign docker-compose.yml: mode, .env and entries unchanged, no docker call" \
+  || bad "foreign docker-compose.yml changed: mode $(stat -c %a "$INST"), $(entries "$INST"), docker: $(tr '\n' ' ' < "$DLOG" 2>/dev/null)"
 # existing_install <name> <env assignments…> — a checkout-mode run like test 5 over a
 # .env with a secret; sets out, rc and dlog, and checks that nothing changed.
 existing_install() {
@@ -816,15 +895,16 @@ else
 fi
 
 # ── 12. without --domain the DOMAIN of the existing .env stays ──────────────
+# setsid: no controlling terminal, so a question can never wait on the one of tmux (R-2433).
 # (a) .env with DOMAIN=old.example (new_inst), --yes without --domain
 new_inst inst12a
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 [ $rc -eq 0 ] && ok "rerun without --domain exit 0" || { echo "$out" | sed 's/^/    │ /'; bad "rerun without --domain: exit $rc"; }
 [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=old.example ] && ok "rerun without --domain keeps DOMAIN=old.example" \
   || bad "rerun without --domain: $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"
 # (b) .env without DOMAIN: localhost
 new_inst inst12b; printf 'OTHER=1\n' > "$INST/.env"
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 { [ $rc -eq 0 ] && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=localhost ]; } \
   && ok ".env without DOMAIN: DOMAIN=localhost" \
   || { echo "$out" | sed 's/^/    │ /'; bad ".env without DOMAIN: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
@@ -836,10 +916,19 @@ out=$(cd "$INST" && bash "$INSTALL" --domain new.example --admin-password sikrit
   || { echo "$out" | sed 's/^/    │ /'; bad "--domain over .env: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
 # (d) a commented line does not count, the last active line does
 new_inst inst12d; printf 'DOMAIN=first.example\nDOMAIN=last.example\n#DOMAIN=commented.example\n' > "$INST/.env"
-out=$(cd "$INST" && bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
+out=$(cd "$INST" && setsid -w bash "$INSTALL" --admin-password sikrit123 --yes </dev/null 2>&1); rc=$?
 { [ $rc -eq 0 ] && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=last.example ]; } \
   && ok "the last active DOMAIN line is the default" \
   || { echo "$out" | sed 's/^/    │ /'; bad "last active DOMAIN: rc=$rc $(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env" | tr '\n' ' ')"; }
+# (e) R-2433: --yes asks for no domain on a terminal either (on_tty from test 7;
+# before the fix the question waited until timeout ended it with 124)
+if [ -z "$TTY_SKIP" ]; then
+  new_inst inst12e
+  out=$(on_tty "$INST" bash "$INSTALL" --admin-password sikrit123 --yes 2>&1); rc=$?
+  { [ $rc -eq 0 ] && ! grep -q 'Domain (' <<<"$out" && [ "$(LC_ALL=C grep -a 'DOMAIN=' "$INST/.env")" = DOMAIN=old.example ]; } \
+    && ok "--yes on a terminal: no domain question, DOMAIN of the .env stays" \
+    || { echo "$out" | sed 's/^/    │ /'; bad "--yes on a terminal: rc=$rc (124: the domain question waited)"; }
+fi
 
 # ── 13. the start waits with docker compose up --wait ───────────────────────
 # start_run <name> <env assignments…> — a checkout install with a call log; sets out, rc, dlog.
@@ -909,6 +998,30 @@ blk_i=$(blk_p "$REAL_INSTALL"); blk_u=$(blk_p "$REPO_ROOT/scripts/update.sh")
 { grep -q '^image_pins() {' <<<"$blk_u" && grep -q '^# <<< image pins$' <<<"$blk_u" && [ "$blk_i" = "$blk_u" ]; } \
   && ok "install.sh holds the IMAGES check of update.sh byte for byte" \
   || bad "the IMAGES check of install.sh differs from that of update.sh"
+
+# ── 15. a download cut short runs nothing (R-2226) ──────────────────────────
+# curl | bash hands over what arrived; a script cut at any line must do nothing:
+# no command (PATH leads nowhere, so one would print "command not found"), no
+# echo, no file. Only the shell's own complaint about the missing end may show.
+CUT="$WORK/cut"; mkdir -p "$CUT"
+for spec in "bash:$REPO_ROOT/scripts/install.sh" "bash:$REPO_ROOT/scripts/agent-install.sh" \
+            "dash:$REPO_ROOT/scripts/agent-install-bsd.sh"; do
+  sh_=${spec%%:*}; f=${spec#*:}; name=$(basename "$f")
+  shell=$(command -v "$sh_") || { bad "$name: $sh_ missing, the cut test cannot run"; continue; }
+  total=$(wc -l < "$f"); badcut=""; n=0
+  for ((cut = 1; cut < total; cut += 7)); do
+    rm -rf "$CUT/run"; mkdir "$CUT/run"; head -n "$cut" "$f" > "$CUT/part"
+    out=$(cd "$CUT/run" && env -i LC_ALL=C PATH=/nonexistent "$shell" "$CUT/part" --yes </dev/null 2>&1)
+    extra=$(grep -vE 'syntax error|unexpected end of file|unexpected EOF|end of file unexpected|here-document' <<<"$out" | grep -c .)
+    n=$((n + 1))
+    { [ "$extra" -eq 0 ] && [ -z "$(ls -A "$CUT/run")" ]; } || { badcut="line $cut: $(head -c 200 <<<"$out")"; break; }
+  done
+  [ -z "$badcut" ] && [ "$n" -gt 20 ] && ok "$name cut at $n points: nothing runs" || bad "$name cut short runs something, $badcut"
+  # Without its last line the function is defined and never called.
+  out=$(cd "$CUT/run" && head -n $((total - 1)) "$f" | env -i LC_ALL=C PATH=/nonexistent "$shell" 2>&1); rc=$?
+  { [ $rc -eq 0 ] && [ -z "$out" ] && [ "$(tail -n 1 "$f")" = 'main "$@"' ]; } \
+    && ok "$name without its last line: nothing runs, main \"\$@\" is that line" || bad "$name without its last line: rc=$rc $(head -c 200 <<<"$out")"
+done
 
 echo
 echo "──────────────────────────────────────────"

@@ -288,7 +288,9 @@ class ConnectionSession(Base):
     connection_id = Column(
         String, ForeignKey("connections.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     device = Column(String, nullable=True)
     started_at = Column(DateTime, nullable=False, index=True)  # naive UTC (F7)
     # None while open, and for a session whose client never reported the end.

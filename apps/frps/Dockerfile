@@ -27,8 +27,11 @@ FROM snowdreamtech/frps:0.72.0-alpine@sha256:bd1b1475d211f5349dfa496c82185ee3bf9
 # to start as frps or frps-fetch gets the same mode. The plugin frps-policy, frps' check of each
 # new proxy against the policy file the server writes, runs as the user frps-policy, a UID of
 # its own outside the group frps, so that it cannot read the copy with token and key; its
-# program gets the same mode.
+# program gets the same mode. su-exec, openssl and curl, which the supervisor calls, are
+# installed here rather than taken from whatever the base image happens to carry; the other
+# programs it calls come with busybox (tests/test_frps_policy_image.py checks each of them).
 RUN apk upgrade --no-cache \
+    && apk add --no-cache su-exec openssl curl \
     && rm -f /etc/frp/frps.toml \
     && find / -xdev -type f -perm /6000 -exec chmod u-s,g-s {} + \
     && chown root:root /usr/bin/frps /usr/bin/curl \

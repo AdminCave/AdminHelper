@@ -495,7 +495,11 @@ describe('AppShell: the tabs of the last run (R-1168)', () => {
     await waitFor(() => expect(setOpenSessions).toHaveBeenLastCalledWith(['web']));
     vi.mocked(setOpenSessions).mockClear();
 
-    await openAnsible('pb1', 'apt-upgrade', [], true);
+    await openAnsible('pb1', 'apt-upgrade', [], {
+      check: true,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
     await waitFor(() => expect(tab(/apt-upgrade/).getAttribute('aria-selected')).toBe('true'));
     // The terminal header names the playbook with its dry run, not a host.
     expect(screen.getByText('apt-upgrade --check')).toBeTruthy();

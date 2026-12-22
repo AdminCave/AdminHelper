@@ -282,6 +282,45 @@ def without_unreachable_local(tunnels: list[FrpTunnel]) -> list[FrpTunnel]:
     return kept
 
 
+def https_hostname_set(custom_domains: str | None, extra_config: dict | str | None) -> bool:
+    """True when an https proxy names a host: a non-empty entry in custom_domains or a
+    non-empty subdomain in extra_config (key compared in lower case, as frp maps it).
+    frpc refuses an http(s) proxy with neither (validateDomainConfigForClient), and with it
+    the whole config of the host."""
+    if any(d.strip() for d in (custom_domains or "").split(",")):
+        return True
+    if isinstance(extra_config, str):
+        try:
+            extra_config = json.loads(extra_config)
+        except ValueError:
+            return False
+    if not isinstance(extra_config, dict):
+        return False
+    return any(
+        key.lower() == "subdomain" and isinstance(value, str) and value.strip()
+        for key, value in extra_config.items()
+    )
+
+
+def without_hostless_https(tunnels: list[FrpTunnel]) -> list[FrpTunnel]:
+    """Leave out https tunnels without a hostname (https_hostname_set). The API refuses
+    them since R-1954; rows from before stay as they are."""
+    kept = []
+    for tunnel in tunnels:
+        if tunnel.tunnel_type == "https" and not https_hostname_set(
+            tunnel.custom_domains, tunnel.extra_config
+        ):
+            if _first_warning(tunnel.id, ("no hostname",)):
+                logger.warning(
+                    "FRP tunnel %r is https without custom domain or subdomain, left out of "
+                    "the config",
+                    tunnel.id,
+                )
+            continue
+        kept.append(tunnel)
+    return kept
+
+
 def name_refused(name: str | None) -> bool:
     """True for a user or server name whose characters the API refuses today
     (_reject_toml_breakers). The schemas hold new names to it; rows from before stay as
@@ -297,8 +336,9 @@ def name_refused(name: str | None) -> bool:
 def active_tunnels(tunnels: list[FrpTunnel]) -> list[FrpTunnel]:
     """The tunnels generate_frpc_toml writes as [[proxies]]: enabled, stcp only with
     a secret, a local_port from 1 to 65535 (without_unreachable_local), and none whose
-    stored fields have characters the API refuses (without_refused_fields) or whose
-    extra_config the API would refuse (without_refused_extra_config). Without an active
+    stored fields have characters the API refuses (without_refused_fields), whose
+    extra_config the API would refuse (without_refused_extra_config) or that are https
+    without a hostname (without_hostless_https). Without an active
     tunnel, the text carries no frps token; config-hash, config download and provisioning
     bundle all come from that text, so they can't drift.
 
@@ -306,9 +346,13 @@ def active_tunnels(tunnels: list[FrpTunnel]) -> list[FrpTunnel]:
     returns rows in physical order, which an UPDATE of a column outside the config
     (connection_id) changes. Unsorted, the hash would change with the same config."""
     return sorted(
-        without_refused_extra_config(
-            without_unreachable_local(
-                without_refused_fields(without_secretless_stcp([t for t in tunnels if t.enabled]))
+        without_hostless_https(
+            without_refused_extra_config(
+                without_unreachable_local(
+                    without_refused_fields(
+                        without_secretless_stcp([t for t in tunnels if t.enabled])
+                    )
+                )
             )
         ),
         key=lambda t: t.id,

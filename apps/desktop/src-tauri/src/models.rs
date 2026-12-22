@@ -468,6 +468,7 @@ pub struct TerminalExit {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+#[cfg_attr(not(unix), allow(dead_code))]
 pub struct RdpErrorPayload {
     pub correlation_id: String,
     pub message: String,

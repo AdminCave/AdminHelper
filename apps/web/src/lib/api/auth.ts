@@ -13,6 +13,18 @@ export async function login(username: string, password: string): Promise<User> {
   return me();
 }
 
+// The first admin, with the setup token the server wrote to data/.bootstrap_setup on its first start. Signed in like after
+// a login; the token goes no further than this request.
+export async function bootstrap(token: string, username: string, password: string): Promise<User> {
+  const tokens = await http.post<LoginResponse>('/api/auth/bootstrap', {
+    token,
+    username,
+    password,
+  });
+  setAccessToken(tokens.access_token);
+  return me();
+}
+
 // True once the server answered: its answer blocks the refresh token and clears the cookie, which
 // JavaScript cannot do (HttpOnly). False leaves the cookie as it was.
 export async function logout(): Promise<boolean> {

@@ -93,6 +93,7 @@ fn a_detached_window_may_call_the_terminal_of_its_session_and_the_settings_only(
         "terminal_attach",
         "terminal_broadcast_state",
         "terminal_write",
+        "terminal_ack",
         "terminal_resize",
         "terminal_close",
         "terminal_dock",

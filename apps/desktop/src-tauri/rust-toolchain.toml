@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The one Rust version of the desktop backend: dev box, test boxes, CI and release build with it
+# (R-2107). A new clippy lint arrives with a raise of this line, in the PR that raises it, not on
+# main without a change. The workflows install the same version: test_ci_workflow.py holds them
+# together.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]
