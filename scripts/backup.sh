@@ -367,7 +367,7 @@ fi
 # "unknown" where it does not.
 app_version=""
 [ ! -f .env ] || app_version=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env || true; } | head -1 | sed -e 's/@.*//' -e 's/.*://')
-case "$app_version" in [0-9]*.[0-9]*.[0-9]*) ;; *) app_version=unknown ;; esac
+LC_ALL=C grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$app_version" || app_version=unknown
 db_query() {
     local v
     v=$(docker compose exec -T postgres psql -X -U adminhelper -d "$1" -tAc "$2" </dev/null 2>/dev/null | tr '\n' ' ') || v=""

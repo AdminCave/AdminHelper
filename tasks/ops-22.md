@@ -41,8 +41,10 @@ Beweis: Projekt-Audit 2026-12-09 OPS-05/08/16 · main@970875b74 scripts/restore.
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Doku: → T4
 
-### T3 — restore.sh: Versionsprüfung vor der Rückfrage, Start mit --wait  [ ]
-Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md
+### T3 — restore.sh: Versionsprüfung vor der Rückfrage, Start mit --wait  [x]
+Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, tasks/ops-22.md, scripts/backup.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @5f45fe1d2 2026-12-22T08:00:05+01:00
+Review: approve (.ah-out/review/ops-22/T3.verdict.json)
 Änderung:
 - R-2101: `app_version` aus dem Manifest wird mit der Installation verglichen (Tag von `SERVER_IMAGE` der
   maßgeblichen env-Datei).

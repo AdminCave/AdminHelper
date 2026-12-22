@@ -143,7 +143,7 @@ tar czf "$WORK/sym.tar.gz" -C "$WORK" link
 # character), and compose config --images server names the image of postgres too, as
 # compose names those of the dependencies (server depends on postgres; v5.6.1). docker
 # volume inspect finds a volume only with AH_TEST_PGVOL=1, pg_restore -l of a dump fails
-# with AH_TEST_DUMP_BAD=1, and with AH_TEST_PGVOL=17 only
+# with AH_TEST_DUMP_BAD=1, compose up -d --wait fails with AH_TEST_WAIT_FAIL=1, and with AH_TEST_PGVOL=17 only
 # the postgres-data volume of PostgreSQL 17.
 # With STUB_DIR it logs every call, keeps the .env as compose up -d postgres finds it and
 # the last --env-file as compose read it (envfile.seen).
@@ -163,6 +163,7 @@ case "$*" in
   "volume inspect "*)
     [ "${AH_TEST_PGVOL:-}" = 1 ] || { [ "${AH_TEST_PGVOL:-}" = 17 ] && [ "${3%_postgres-data}" != "$3" ]; } || exit 1 ;;
   "compose up -d postgres") [ -z "${STUB_DIR:-}" ] || [ ! -f .env ] || cp .env "$STUB_DIR/env.at-pg-start" ;;
+  "compose up -d --wait --wait-timeout "*) [ "${AH_TEST_WAIT_FAIL:-}" != 1 ] || exit 1 ;;
   "compose config")
     [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || { echo 'service "server" refers to undefined volume zz-missing' >&2; exit 1; }
     [ "${AH_TEST_CONFIG_FAIL:-}" != 2 ] || { printf 'zz-cfg\033[2K\r hidden\n' >&2; exit 1; }
@@ -477,6 +478,11 @@ manifest=$(bk_manifest "$WORK/bk/st4")
 { [ $rc -eq 0 ] && [ "$(grep -cE '^(app_version|alembic_server|alembic_monitor|pg_version): *unknown$' <<<"$manifest")" -eq 4 ]; } \
   && ok "a floating tag and an unanswered query give unknown, the backup still runs" \
   || bad "manifest unknown: rc=$rc manifest=[$manifest] out=[$out]"
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.48.3-rc1\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st4b" "$WORK/bk/st4b/out"); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st4b")
+{ [ $rc -eq 0 ] && grep -qx 'app_version: *unknown' <<<"$manifest"; } \
+  && ok "a tag that is no plain X.Y.Z gives app_version unknown" || bad "manifest rc tag: rc=$rc manifest=[$manifest]"
 rm -f "$WORK/bk/run/.env"
 
 # --- 12.-14. backup.sh: env.sanitized is .env without the passphrase lines ───
@@ -1595,6 +1601,53 @@ src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/
 { [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c9tmp" ] && grep -q 'staging in .*c9tmp instead' <<<"$out" \
     && [ -z "$(ls -A "$WORK/pre/c9tmp")" ]; } \
   && ok "staging: a group-writable installation dir falls back to TMPDIR" || bad "0775 install dir: rc=$rc src=[$src] out=[$out]"
+
+# --- 32. restore.sh compares the versions before the question, waits for a healthy stack (R-2101)
+mkdir -p "$WORK/ver/arch"
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/ca-pki.tar.gz" "$WORK/pre/arch/adminhelper.dump" "$WORK/ver/arch/"
+# ver_arch <name> <app_version line or empty> — an archive whose MANIFEST names that version.
+ver_arch() {
+  if [ -n "$2" ]; then printf 'AdminHelper backup\napp_version:    %s\n' "$2" > "$WORK/ver/arch/MANIFEST.txt"
+  else printf 'AdminHelper backup\n' > "$WORK/ver/arch/MANIFEST.txt"; fi
+  tar czf "$WORK/ver/$1.tar.gz" -C "$WORK/ver/arch" .
+}
+# ver_run <name> <archive> <installed tag> [VAR=value…] — pre_run with SERVER_IMAGE pinned in the .env.
+ver_run() {
+  local d="$WORK/pre/$1"; mkdir -p "$d"; rm -f "$d/calls.log"
+  { cat "$WORK/.env"; printf 'SERVER_IMAGE=ghcr.io/example/server:%s@sha256:abc\n' "$3"; } > "$d/.env"
+  fresh_run "$d" "$2" AH_TEST_PGVOL=1 "${@:4}"
+}
+ver_arch newer 0.10.0
+ver_run v1 "$WORK/ver/newer.tar.gz" 0.9.4
+{ [ $rc -ne 0 ] && grep -q 'the backup comes from 0.10.0, the installation runs 0.9.4' <<<"$out" \
+    && grep -qF 'update.sh --ref v0.10.0' <<<"$out"; } \
+  && ok "version: a newer backup stops before anything changes, naming update.sh --ref" || bad "newer backup: rc=$rc out=[$out]"
+untouched "version: newer backup"
+ver_arch older 0.48.2
+ver_run v2 "$WORK/ver/older.tar.gz" 0.48.3
+{ [ $rc -eq 0 ] && ! grep -q 'version check' <<<"$out"; } \
+  && ok "version: an older backup restores without a warning" || bad "older backup: rc=$rc out=[$out]"
+ver_run v3 "$WORK/ver/older.tar.gz" 0.48.2
+[ $rc -eq 0 ] && ok "version: the same version restores" || bad "same version: rc=$rc out=[$out]"
+ver_arch nofield ""
+ver_run v4 "$WORK/ver/nofield.tar.gz" 0.48.3
+{ [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: 0.48.3)' <<<"$out"; } \
+  && ok "version: a manifest without the field warns and restores" || bad "no field: rc=$rc out=[$out]"
+ver_arch unknown unknown
+ver_run v5 "$WORK/ver/unknown.tar.gz" latest
+{ [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: unknown)' <<<"$out"; } \
+  && ok "version: unknown on both sides warns and restores" || bad "unknown: rc=$rc out=[$out]"
+# the stack starts with --wait; its failure is exit 1 after the data went back
+ver_run w1 "$WORK/ver/older.tar.gz" 0.48.3 AH_WAIT_TIMEOUT=42
+{ [ $rc -eq 0 ] && grep -qx 'compose up -d --wait --wait-timeout 42' <<<"$calls"; } \
+  && ok "start: up -d --wait with AH_WAIT_TIMEOUT" || bad "wait: rc=$rc calls=[$calls]"
+ver_run w2 "$WORK/ver/older.tar.gz" 0.48.3
+grep -qx 'compose up -d --wait --wait-timeout 600' <<<"$calls" \
+  && ok "start: --wait-timeout 600 by default" || bad "wait default: calls=[$calls]"
+ver_run w3 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_WAIT_FAIL=1
+{ [ $rc -eq 1 ] && grep -q 'data restored, but the stack is not healthy' <<<"$out" \
+    && ! grep -q '^\[restore\] Fertig' <<<"$out" && [ -f "$WORK/pre/w3/.env.restored" ]; } \
+  && ok "start: a stack that does not get healthy is exit 1, .env.restored is still written" || bad "wait fail: rc=$rc out=[$out]"
 
 echo
 echo "──────────────────────────────────────────"

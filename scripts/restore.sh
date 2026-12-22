@@ -359,6 +359,29 @@ NEW_ENV=""
 # its value. Outside single quotes compose reads "$$" as one "$", and so does restore.
 ENV_FILE=.env
 [ -z "$NEW_ENV" ] || ENV_FILE="$NEW_ENV"
+
+# A backup newer than the installation carries migrations the installed images do not
+# know: the server would refuse the restored databases. Stop before anything changes
+# (R-2101). The installed version is the X.Y.Z tag pinned on SERVER_IMAGE of the env
+# file compose will read, as backup.sh and update.sh read it; a side without one
+# (a floating tag, an older backup without the field) only warns.
+semver() {
+    LC_ALL=C grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$1" && printf '%s' "$1" || printf 'unknown'
+}
+BACKUP_VERSION=unknown
+[ ! -f "$STAGE/MANIFEST.txt" ] \
+    || BACKUP_VERSION=$(semver "$(sed -n 's/^app_version:[[:space:]]*//p' "$STAGE/MANIFEST.txt" | head -n 1)")
+INSTALLED_VERSION=unknown
+[ ! -f "$ENV_FILE" ] || INSTALLED_VERSION=$(semver "$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' "$ENV_FILE" || true; } \
+    | head -n 1 | sed -e 's/@.*//' -e 's/.*://')")
+if [ "$BACKUP_VERSION" = unknown ] || [ "$INSTALLED_VERSION" = unknown ]; then
+    echo "[restore] WARNING: version check skipped (backup: $BACKUP_VERSION, installation: $INSTALLED_VERSION)."
+elif [ "$BACKUP_VERSION" != "$INSTALLED_VERSION" ] \
+    && [ "$(printf '%s\n%s\n' "$BACKUP_VERSION" "$INSTALLED_VERSION" | sort -V | tail -n 1)" = "$BACKUP_VERSION" ]; then
+    echo "[restore] ERROR: the backup comes from $BACKUP_VERSION, the installation runs $INSTALLED_VERSION." >&2
+    echo "[restore]   Update first (./scripts/update.sh --ref v$BACKUP_VERSION), then restore; nothing was changed." >&2
+    exit 1
+fi
 role_password() {
     local key="$1" value="${!1:-}" rc=0
     if [ -z "$value" ] && [ -f "$ENV_FILE" ]; then
@@ -712,7 +735,10 @@ reopen_register_transition
 restore_db adminhelper_monitor ah_monitor "$MONITOR_PW"
 
 echo "[restore] Starte den kompletten Stack..."
-docker compose up -d
+# A stack that does not get healthy still leaves .env.restored below: the data is back,
+# and the admin needs the .env of the backup to find out why.
+healthy=1
+docker compose up -d --wait --wait-timeout "${AH_WAIT_TIMEOUT:-600}" || healthy=0
 
 # .env: never clobber an existing one (it may hold the live CA_ROOT_PASSPHRASE).
 if [ "$FRESH" = 0 ] && [ -f "$STAGE/env.sanitized" ]; then
@@ -723,6 +749,11 @@ if [ "$FRESH" = 0 ] && [ -f "$STAGE/env.sanitized" ]; then
         echo "[restore]   -> the database volume was initialised with POSTGRES_PASSWORD of the current .env:"
         echo "[restore]      keep that one when you take values over from .env.restored."
     fi
+fi
+
+if [ "$healthy" = 0 ]; then
+    echo "[restore] ERROR: data restored, but the stack is not healthy (docker compose ps, docker compose logs)." >&2
+    exit 1
 fi
 
 echo "[restore] Fertig. Der ca-issuer lädt die wiederhergestellte Hierarchie — Agenten bleiben vertraut."
