@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-22 — Backup und Restore: Prüfen vor dem Löschen, Staging, Versionen — Task-Ledger
-Status: aktiv · Branch: feature/ops-22 · Review: pro Task
+Status: bereit · Branch: feature/ops-22 · Review: pro Task
 Spec: docs/features/ops-22.md (Roadmap R-2097, R-2100, R-2101, R-2220)
 Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_restore im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -59,8 +59,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Doku: → T4
 Abhängt von: T1
 
-### T4 — Doku und Changelog  [ ]
+### T4 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-22.md, tasks/ops-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @60f149b63 2026-12-22T08:06:09+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung:
 - Betrieb (DE+EN), Backup und Restore:
   - Staging-Ort und `AH_STAGE_DIR`
