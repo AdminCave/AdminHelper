@@ -558,8 +558,14 @@ for db in adminhelper adminhelper_monitor; do
     # -f /dev/null reads the whole dump (data too), -l only its table of contents.
     docker run --rm --network none --entrypoint pg_restore -v "$STAGE:/src:ro" "$HELPER_IMAGE" \
         -f /dev/null "/src/$db.dump" </dev/null >/dev/null 2>"$STAGE/.pg-err" \
-        || { echo "[restore] ERROR: ${db}.dump in the backup is damaged or unreadable (pg_restore: $(tail -n 1 "$STAGE/.pg-err")); nothing was changed." >&2; exit 1; }
+        || { echo "[restore] ERROR: ${db}.dump in the backup is damaged or unreadable (pg_restore: $(tail -n 1 "$STAGE/.pg-err" | cat -v)); nothing was changed." >&2; exit 1; }
 done
+
+# The final start waits with up --wait (like install.sh and update.sh): without it, stop
+# here, before the question, instead of after the volumes are replaced.
+compose_up_help=$(docker compose up --help </dev/null 2>&1 || true)
+{ grep -qE -- '--wait([[:space:]]|$)' <<<"$compose_up_help" && grep -q -- '--wait-timeout' <<<"$compose_up_help"; } \
+    || { echo "[restore] ERROR: docker compose $(docker compose version --short </dev/null 2>/dev/null | cat -v || echo '?') lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer); nothing was changed." >&2; exit 1; }
 
 echo "[restore] Ziel-Compose-Projekt: $PROJECT"
 [ "$FRESH" = 0 ] || echo "[restore] No .env and no database volume here: the .env of the backup becomes .env before postgres starts."

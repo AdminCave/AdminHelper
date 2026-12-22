@@ -142,8 +142,9 @@ tar czf "$WORK/sym.tar.gz" -C "$WORK" link
 # YAML does (plain, a block for a line break, quoted with escapes for a control
 # character), and compose config --images server names the image of postgres too, as
 # compose names those of the dependencies (server depends on postgres; v5.6.1). docker
-# volume inspect finds a volume only with AH_TEST_PGVOL=1, pg_restore -l of a dump fails
-# with AH_TEST_DUMP_BAD=1, compose up -d --wait fails with AH_TEST_WAIT_FAIL=1, and with AH_TEST_PGVOL=17 only
+# volume inspect finds a volume only with AH_TEST_PGVOL=1, pg_restore -f /dev/null of a
+# dump fails with AH_TEST_DUMP_BAD=1, compose up -d --wait fails with AH_TEST_WAIT_FAIL=1,
+# compose up --help knows no --wait with AH_TEST_OLD_COMPOSE=1, and with AH_TEST_PGVOL=17 only
 # the postgres-data volume of PostgreSQL 17.
 # With STUB_DIR it logs every call, keeps the .env as compose up -d postgres finds it and
 # the last --env-file as compose read it (envfile.seen).
@@ -164,6 +165,9 @@ case "$*" in
     [ "${AH_TEST_PGVOL:-}" = 1 ] || { [ "${AH_TEST_PGVOL:-}" = 17 ] && [ "${3%_postgres-data}" != "$3" ]; } || exit 1 ;;
   "compose up -d postgres") [ -z "${STUB_DIR:-}" ] || [ ! -f .env ] || cp .env "$STUB_DIR/env.at-pg-start" ;;
   "compose up -d --wait --wait-timeout "*) [ "${AH_TEST_WAIT_FAIL:-}" != 1 ] || exit 1 ;;
+  "compose up --help")
+    echo '  -d, --detach      Detached mode'
+    [ "${AH_TEST_OLD_COMPOSE:-}" = 1 ] || printf '      --wait            Wait for services\n      --wait-timeout int  Maximum duration\n' ;;
   "compose config")
     [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || { echo 'service "server" refers to undefined volume zz-missing' >&2; exit 1; }
     [ "${AH_TEST_CONFIG_FAIL:-}" != 2 ] || { printf 'zz-cfg\033[2K\r hidden\n' >&2; exit 1; }
@@ -225,6 +229,7 @@ cat > "$WORK/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 tcp=$(cat "$STUB_DIR/tcp" 2>/dev/null || echo 0)
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *"pg_isready -h 127.0.0.1"*) tcp=$((tcp + 1)); echo "$tcp" > "$STUB_DIR/tcp"
                                rc=1; [ "$tcp" -ge 3 ] && rc=0 ;;
   *pg_isready*)                rc=0 ;;
@@ -254,6 +259,7 @@ mkdir -p "$WORK/reg/bin" "$WORK/reg/full" "$WORK/reg/mon" "$WORK/reg/a" "$WORK/r
 cat > "$WORK/reg/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *ON_ERROR_STOP*)
     # The register reopen and the emptying before each pg_restore (R-1686) both send
     # their SQL on stdin; the log marks which one a call was.
@@ -1094,6 +1100,7 @@ mkdir -p "$WORK/roles/bin" "$WORK/roles/miss" "$WORK/roles/envonly" "$WORK/roles
 cat > "$WORK/roles/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *pg_restore*|*ON_ERROR_STOP*) cat >/dev/null ;;
   "compose config")                   echo 'name: drproj' ;;
   "compose config --images postgres") echo 'postgres:17-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' ;;
@@ -1203,8 +1210,8 @@ fresh_run() {
       bash "$RESTORE" "$archive" --yes </dev/null 2>&1 ); rc=$?
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
-untouched() {  # untouched <label>: no compose down/up, no docker run but the read-only pg_restore -l (case 31)
-  local changed; changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
+untouched() {  # untouched <label>: no compose down/up, no docker run but the read-only pg_restore (case 31) and up --help
+  local changed; changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -e '--entrypoint pg_restore ' -e '^compose up --help$')
   [ -z "$changed" ] && ok "$1: nothing changed" || bad "$1: calls=[$calls]"
 }
 # (a) no .env, no volume: the .env of the backup is there before postgres starts
@@ -1648,6 +1655,11 @@ ver_run w3 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_WAIT_FAIL=1
 { [ $rc -eq 1 ] && grep -q 'data restored, but the stack is not healthy' <<<"$out" \
     && ! grep -q '^\[restore\] Fertig' <<<"$out" && [ -f "$WORK/pre/w3/.env.restored" ]; } \
   && ok "start: a stack that does not get healthy is exit 1, .env.restored is still written" || bad "wait fail: rc=$rc out=[$out]"
+ver_run w4 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_OLD_COMPOSE=1
+{ [ $rc -eq 1 ] && grep -q "lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer); nothing was changed" <<<"$out" \
+    && ! grep -q '^Fortfahren' <<<"$out"; } \
+  && ok "start: a compose without up --wait stops before the question" || bad "old compose: rc=$rc out=[$out]"
+untouched "start: old compose"
 
 echo
 echo "──────────────────────────────────────────"

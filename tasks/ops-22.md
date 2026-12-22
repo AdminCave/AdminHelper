@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-22 — Backup und Restore: Prüfen vor dem Löschen, Staging, Versionen — Task-Ledger
-Status: aktiv · Branch: feature/ops-22 · Review: pro Task
+Status: bereit · Branch: feature/ops-22 · Review: pro Task
 Spec: docs/features/ops-22.md (Roadmap R-2097, R-2100, R-2101, R-2220)
 Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_restore im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -75,8 +75,10 @@ Doku: die genannten Dateien
 Task-Review: am Ende
 Abhängt von: T1, T2, T3
 
-### T5 — Abschlussprüfung: Compose-Prüfung und Backup-Doku  [ ]
+### T5 — Abschlussprüfung: Compose-Prüfung und Backup-Doku  [x]
 Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, docs/admin/betrieb.html, docs/en/admin/operations.html, docs/admin/installation.html, docs/en/admin/installation.html, changelog.d/ops-22.md, tasks/ops-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped @281a402d7 2026-12-22T08:41:59+01:00
+Review: approve (.ah-out/review/ops-22/T5.verdict.json)
 Änderung: Funde der Branch-Prüfung: `restore.sh` prüft vor der Rückfrage wie `install.sh`/`update.sh`, ob `docker compose up` `--wait` und `--wait-timeout` kennt (Compose v2.17+), sonst Abbruch ohne Änderung; Installationsseiten nennen `restore.sh` bei v2.17+. Backup-Absatz DE+EN: Staging heißt `.adminhelper-stage-<ts>.*`, Zielordner braucht Platz für das Doppelte, ein abgebrochenes Backup lässt es liegen; Changelog nachgezogen. Nits: `pg_restore`-Fehlerzeile durch `cat -v`, Stub-Kommentar `pg_restore -f /dev/null`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Doku: die genannten Seiten
