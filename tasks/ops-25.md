@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-25 — Betriebsskripte: Sperre gegen parallele Läufe, Backups begrenzen — Task-Ledger
-Status: bereit · Branch: feature/ops-25 · Review: pro Task
+Status: erledigt · Branch: feature/ops-25 · Review: pro Task
 Spec: docs/features/ops-25.md (Roadmap R-2098, R-2229)
 Heavy: linux-full — scripts/update.sh, backup.sh, restore.sh (Schritte backup_restore und Update-Pfad im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
