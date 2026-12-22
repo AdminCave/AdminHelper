@@ -22,8 +22,10 @@ Verify: bash scripts/dev/verify.sh desktop --strict
 Doku: → T4
 Abhängt von: T1
 
-### T3 — Desktop-UI: Schalter Zwischenablage im Verbindungs-Editor (R-2184)  [ ]
+### T3 — Desktop-UI: Schalter Zwischenablage im Verbindungs-Editor (R-2184)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/ConnectionEditor.options.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/ConnectionEditor.options.test.ts) @af527d19d 2026-12-22T09:51:39+01:00
+Review: approve (.ah-out/review/kern-rdp-16/T3.verdict.json)
 Änderung: Feld `clipboard` in den Typen und im Editor (drei Zustände wie Laufwerke/Drucker, DE+EN), gespeichert in `options.rdp`. Test: Auswahl landet im gesendeten `options.rdp.clipboard`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/ConnectionEditor.options.test.ts
 Doku: → T4

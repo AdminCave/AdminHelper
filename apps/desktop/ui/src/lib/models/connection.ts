@@ -120,6 +120,7 @@ function compactRdp(o: RdpConnectionOptions): RdpConnectionOptions | null {
     printers: o.printers ?? undefined,
     gateway: text(o.gateway),
     nla: o.nla ?? undefined,
+    clipboard: o.clipboard ?? undefined,
   });
 }
 

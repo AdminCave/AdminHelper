@@ -87,6 +87,7 @@ export interface RdpConnectionOptions {
   printers?: boolean | null;
   gateway?: string | null;
   nla?: boolean | null;
+  clipboard?: boolean | null;
 }
 
 // Per-connection overrides (R-1066); a field left out means the global default.
