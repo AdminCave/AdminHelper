@@ -1,0 +1,16 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: adminhelper-agent
+Source: https://github.com/AdminCave/AdminHelper
+
+Files: *
+Copyright: 2026 Kevin Stenzel
+License: GPL-3.0-or-later
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3.
+
+Files: usr/bin/frpc
+Copyright: the frp authors (https://github.com/fatedier/frp)
+License: Apache-2.0
+ frpc is the unmodified client binary of the frp release, licensed under the
+ Apache License, Version 2.0. Its full text ships in
+ /usr/share/doc/adminhelper-agent/frpc-LICENSE.

@@ -33,6 +33,11 @@ require_binary frpc
 cp frpc "${BUILD_DIR}/usr/bin/frpc"
 chmod 755 "${BUILD_DIR}/usr/bin/frpc"
 
+# frpc is Apache-2.0 (R-1985): the package carries its license text and names it in copyright.
+mkdir -p "${BUILD_DIR}/usr/share/doc/${PKG_NAME}"
+install -m 0644 apps/agent/deb/copyright "${BUILD_DIR}/usr/share/doc/${PKG_NAME}/copyright"
+install -m 0644 third_party/frp/LICENSE  "${BUILD_DIR}/usr/share/doc/${PKG_NAME}/frpc-LICENSE"
+
 # systemd units: the package's own go to /usr/lib, systemd's tree under /etc is the admin's
 # (overrides, `systemctl mask`).
 copy_units "${BUILD_DIR}/usr/lib/systemd/system"

@@ -10,8 +10,10 @@ Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Lizenztext von frp, deb und rpm (R-1985)  [ ]
+### T1 — Lizenztext von frp, deb und rpm (R-1985)  [x]
 Komponente: scripts · Dateien: third_party/frp/LICENSE, apps/agent/build-deb.sh, apps/agent/deb/copyright, apps/agent/build-rpm.sh, apps/agent/rpm/adminhelper-agent.spec, scripts/tests/agent_package_license_test.sh, scripts/tests/run.sh, THIRD_PARTY_LICENSES.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- agent_package_license_test) @4baf8ab1b 2026-12-22T09:46:33+01:00
+Review: approve (.ah-out/review/ops-26/T1.verdict.json)
 Änderung: `third_party/frp/LICENSE` ist der unveränderte Text von frp v0.72.0. deb: `/usr/share/doc/adminhelper-agent/copyright` (DEP-5, `usr/bin/frpc` Apache-2.0) und `frpc-LICENSE`. rpm: `License: GPL-3.0-or-later AND Apache-2.0` und `%license`. Der neue Test (SPDX-Kopf) prüft die SHA-256 des Texts, baut das deb mit Dummy-Binaries und liest die Spec; er steht in der Testliste von `run.sh`. `THIRD_PARTY_LICENSES.md` bekommt den Abschnitt frp.
 Beweis: Audit 2026-12-09 CI-03 · Dedup-Key: bug:ci:third_party_licenses.md:audit-2026-12-09-ci-03
 Verify: bash scripts/dev/verify.sh scripts --strict -- agent_package_license_test
