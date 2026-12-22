@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
-Status: aktiv · Branch: feature/ops-26 · Review: pro Task
+Status: bereit · Branch: feature/ops-26 · Review: pro Task
 Spec: docs/features/ops-26.md (Roadmap R-1985)
 Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -46,8 +46,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T5 — pkg-Test kennt den frp-Lizenztext (Abschlussprüfung)  [ ]
+### T5 — pkg-Test kennt den frp-Lizenztext (Abschlussprüfung)  [x]
 Komponente: agent · Dateien: apps/agent/cmd/adminhelper-agent/packaging_pkg_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run ^TestBuildPkgPacksBothABIsAndSignsTheirRepos$) @0a0b5c608 2026-12-22T10:58:37+01:00
+Review: approve (.ah-out/review/ops-26/T5.verdict.json)
 Änderung: `checkPkgCreate` erwartet in plist und Stage-Baum `share/doc/adminhelper-agent/frpc-LICENSE` (0644, Text aus `third_party/frp/LICENSE`) und prüft im Manifest `licenselogic` = `and` und `licenses` = `[GPLv3+, APACHE20]`; seit T2 war der Test rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run ^TestBuildPkgPacksBothABIsAndSignsTheirRepos$
 Doku: keine (Test)
