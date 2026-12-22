@@ -1,5 +1,5 @@
 # kern-frp-17 — Task-Ledger
-Status: erledigt · Branch: feature/kern-frp-17 · Review: am Ende
+Status: aktiv · Branch: feature/kern-frp-17 · Review: am Ende
 Spec: docs/features/kern-frp-17.md (Roadmap R-1997)
 Heavy: linux-full — Server-API (FRP); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,6 +23,12 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/api-reference.html DE+EN
 Task-Review: am Ende
+
+### T3 — Gate-Test kennt die R-1997-Ausnahmen (PR-CI #840)  [ ]
+Komponente: scripts · Dateien: scripts/tests/openapi_breaking_test.sh
+Änderung: `openapi_breaking_test.sh` hält die Ausnahmeliste `scripts/dev/oasdiff-err-ignore.txt` Byte für Byte als Kopie; T1 hat die acht R-1997-Zeilen (Kevin 2026-12-22: oasdiff-Ausnahmen ja) nur in die Datei geschrieben, der Test war in der PR-CI rot (`the exception file drifted`). Die acht Zeilen kommen in die Kopie, Zählwort und Datumsliste im Kommentar ziehen nach.
+Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
+Doku: keine (Test)
 
 ## Entscheidungen
 - T1: null per Typ verboten (Feld nicht Optional, Default None nur „nicht gesendet“), wie `bind_port`; das Schema zeigt es. `config_router.py` braucht keine Änderung: die 500er entstanden am Schema-Durchlass. Der Port-Konflikt wird an `diag.constraint_name == "uq_frp_tunnel_visitor_port"` (psycopg) erkannt; die Create-Route behält ihren Sammel-409 (dort ist der Indexkonflikt die einzige erreichbare Verletzung nach den Vorab-Prüfungen).
