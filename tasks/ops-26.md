@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
-Status: bereit · Branch: feature/ops-26 · Review: pro Task
+Status: erledigt · Branch: feature/ops-26 · Review: pro Task
 Spec: docs/features/ops-26.md (Roadmap R-1985)
 Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
