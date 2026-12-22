@@ -166,7 +166,7 @@ pub fn open_rdp(
         let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language)?;
         if let Some(own) = own {
             let freerdp3 = !via_gateway || freerdp_major(&rdp_binary)? >= 3;
-            args.extend(connection_args(own, freerdp3));
+            args = with_connection_args(args, connection_args(own, freerdp3));
         }
         let password = password.filter(|value| !value.is_empty());
 
@@ -356,6 +356,17 @@ fn build_rdp_args(
     Ok(args)
 }
 
+/// The connection's own arguments after the general ones. Its `-clipboard` takes the place of
+/// the `+clipboard` every session starts with, so the command line holds no contradiction.
+#[cfg(unix)]
+fn with_connection_args(mut args: Vec<String>, own: Vec<String>) -> Vec<String> {
+    if own.iter().any(|arg| arg == "-clipboard") {
+        args.retain(|arg| arg != "+clipboard");
+    }
+    args.extend(own);
+    args
+}
+
 /// xfreerdp arguments for the connection's own redirections, security and gateway (R-1066).
 /// A field left out adds nothing, so FreeRDP's default holds. `freerdp3` picks the gateway
 /// syntax: FreeRDP 3 builds the old `/g:` only with WITH_FREERDP_DEPRECATED_COMMANDLINE.
@@ -373,6 +384,9 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
     }
     if own.printers == Some(true) {
         args.push("/printer".to_string());
+    }
+    if own.clipboard == Some(false) {
+        args.push("-clipboard".to_string());
     }
     // `/sec:nla:off` exists only in FreeRDP 3; forcing TLS means "no NLA" in 2 and 3.
     match own.nla {
@@ -992,6 +1006,14 @@ fn create_rdp_file(dir: &std::path::Path, bytes: &[u8]) -> Result<std::path::Pat
     ))
 }
 
+/// The clipboard line of the `.rdp` file, written either way: on unless the connection turns it
+/// off (R-2184).
+#[cfg(any(target_os = "windows", test))]
+fn clipboard_rdp_line(own: Option<&RdpConnectionOptions>) -> String {
+    let on = own.is_none_or(|own| own.clipboard != Some(false));
+    format!("redirectclipboard:i:{}", u8::from(on))
+}
+
 /// `.rdp` lines for the connection's own redirections, security and gateway (R-1066), as
 /// "Supported RDP properties" and `IRemoteDesktopClientSettings::SetRdpProperty` (MS Learn)
 /// name them. A field left out adds nothing, so mstsc's default holds.
@@ -1073,8 +1095,7 @@ pub fn write_rdp_file(
         }
     }
 
-    // Explicitly enable the clipboard (default, but documented)
-    lines.push("redirectclipboard:i:1".to_string());
+    lines.push(clipboard_rdp_line(own));
 
     // Performance
     lines.extend(performance_rdp_lines(rdp_performance_profile));
@@ -1565,6 +1586,47 @@ mod args_tests {
                 .last()
                 .map(String::as_str),
             Some("/g:rdgw.example.org:443")
+        );
+    }
+
+    #[test]
+    fn a_connection_turns_the_clipboard_off_in_freerdp() {
+        let off = connection_args(&own(serde_json::json!({"clipboard": false})), true);
+        assert_eq!(off, vec!["-clipboard"]);
+        // On is what every session starts with: nothing to pass.
+        assert!(connection_args(&own(serde_json::json!({"clipboard": true})), true).is_empty());
+
+        let general = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        assert!(general.iter().any(|a| a == "+clipboard"), "{general:?}");
+        let args = with_connection_args(general.clone(), off);
+        assert!(!args.iter().any(|a| a == "+clipboard"), "{args:?}");
+        assert_eq!(args.last().map(String::as_str), Some("-clipboard"));
+        let kept = with_connection_args(general.clone(), vec!["/sound".to_string()]);
+        assert!(kept.iter().any(|a| a == "+clipboard"), "{kept:?}");
+        assert_eq!(kept.len(), general.len() + 1);
+    }
+
+    #[test]
+    fn a_connection_turns_the_clipboard_off_for_mstsc() {
+        assert_eq!(clipboard_rdp_line(None), "redirectclipboard:i:1");
+        for (json, line) in [
+            (serde_json::json!({}), "redirectclipboard:i:1"),
+            (
+                serde_json::json!({"clipboard": true}),
+                "redirectclipboard:i:1",
+            ),
+            (
+                serde_json::json!({"clipboard": false}),
+                "redirectclipboard:i:0",
+            ),
+        ] {
+            assert_eq!(clipboard_rdp_line(Some(&own(json.clone()))), line, "{json}");
+        }
+        // The line of the connection's own options stays the only clipboard line.
+        assert!(
+            !connection_rdp_lines(&own(serde_json::json!({"clipboard": false})))
+                .iter()
+                .any(|l| l.starts_with("redirectclipboard"))
         );
     }
 

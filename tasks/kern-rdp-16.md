@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-rdp-16/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options.py tests/test_connections_options_authz.py tests/test_openapi_snapshot.py
 Doku: → T4
 
-### T2 — Desktop: Zwischenablage aus in FreeRDP, mstsc und eingebetteter Sitzung (R-2184)  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/models.rs, apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs
+### T2 — Desktop: Zwischenablage aus in FreeRDP, mstsc und eingebetteter Sitzung (R-2184)  [x]
+Komponente: desktop · Dateien: apps/desktop/src-tauri/src/models.rs, apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/rdp_embedded/session.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs
+Evidenz: run.sh[quick] desktop: 3 passed, 0 failed, 15 skipped, 0 test-skips @da0b1e535 2026-12-22T09:46:06+01:00
+Review: approve (.ah-out/review/kern-rdp-16/T2.verdict.json)
 Änderung: `RdpConnectionOptions.clipboard: Option<bool>`; `clipboard == Some(false)` ergibt `-clipboard` statt `+clipboard` (FreeRDP), `redirectclipboard:i:0` (mstsc) und eine eingebettete Sitzung ohne Zwischenablage-Kanal (auch unter Windows kein `ClipboardThread`). Tests je Weg.
 Verify: bash scripts/dev/verify.sh desktop --strict
 Doku: → T4

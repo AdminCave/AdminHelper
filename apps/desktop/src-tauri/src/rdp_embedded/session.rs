@@ -91,6 +91,8 @@ pub(crate) struct Target {
     pub(crate) drive: Option<PathBuf>,
     /// NLA (CredSSP) before the session; off only for `options.rdp.nla: false`, as the OS client.
     pub(crate) credssp: bool,
+    /// The clipboard channel; off only for `options.rdp.clipboard: false` (R-2184).
+    pub(crate) clipboard: bool,
     /// The connection's own profile, else `rdp_performance_profile` of the settings.
     pub(crate) performance: RdpPerformanceProfile,
     /// Cisco's OpenH264 library, checked against its pinned hash (R-1102); `None` decodes no
@@ -747,8 +749,13 @@ fn config(target: &Target, display: Display, cert: &CertReport) -> Result<Config
         .with_compression(false)
         .with_graphics_pipeline(true)
         // Text and pictures over the clipboard, no files (docs/features/kern-rdp-2.md). On Windows
-        // start_attempt() brings the backend; elsewhere IronRDP takes the native one.
-        .with_clipboard(ClipboardType::Enable)
+        // start_attempt() brings the backend; elsewhere IronRDP takes the native one. Disable
+        // opens no clipboard channel at all.
+        .with_clipboard(if target.clipboard {
+            ClipboardType::Enable
+        } else {
+            ClipboardType::Disable
+        })
         .with_audio_mode(audio_mode(target.audio))
         .with_audio_capture(false)
         // Device redirection carries the drive only: no printers, ports or smartcard.
@@ -845,12 +852,16 @@ fn start_attempt(target: &Target, display: Display, cert: &CertReport) -> Result
     };
     // Without a factory of its own IronRDP would offer files over the clipboard on Windows.
     #[cfg(windows)]
-    let (client, _clipboard) = match super::clipboard_win::ClipboardThread::start(input.clone()) {
-        Ok((thread, factory)) => (client.with_cliprdr_backend_factory(factory), Some(thread)),
-        Err(error) => {
-            log::warn!("the clipboard of the RDP session is off: {error}");
-            let factory = ironrdp_cliprdr_native::StubClipboard::new().backend_factory();
-            (client.with_cliprdr_backend_factory(factory), None)
+    let (client, _clipboard) = if !target.clipboard {
+        (client, None)
+    } else {
+        match super::clipboard_win::ClipboardThread::start(input.clone()) {
+            Ok((thread, factory)) => (client.with_cliprdr_backend_factory(factory), Some(thread)),
+            Err(error) => {
+                log::warn!("the clipboard of the RDP session is off: {error}");
+                let factory = ironrdp_cliprdr_native::StubClipboard::new().backend_factory();
+                (client.with_cliprdr_backend_factory(factory), None)
+            }
         }
     };
     // `RdpClient::run` is not Send: it runs on the session thread's LocalSet.
@@ -1159,6 +1170,7 @@ mod tests {
             audio: None,
             drive: None,
             credssp: true,
+            clipboard: true,
             performance: RdpPerformanceProfile::Auto,
             #[cfg(target_os = "linux")]
             h264: None,
@@ -2146,6 +2158,17 @@ mod tests {
     }
 
     #[test]
+    fn session_opens_no_clipboard_channel_when_the_connection_turns_it_off() {
+        let mut off = target(
+            Destination::from_parts("192.0.2.10", 3389),
+            CertPolicy::TrustAll,
+        );
+        off.clipboard = false;
+        let config = config(&off, Display::default(), &CertReport::default()).unwrap();
+        assert_eq!(config.channels().clipboard, ClipboardType::Disable);
+    }
+
+    #[test]
     fn session_goes_without_credssp_only_when_nla_is_off() {
         let mut tls_only = target(
             Destination::from_parts("192.0.2.10", 3389),
@@ -2377,6 +2400,7 @@ mod tests {
                     audio: None,
                     drive: None,
                     credssp: true,
+                    clipboard: true,
                     performance: RdpPerformanceProfile::Auto,
                     #[cfg(target_os = "linux")]
                     h264: None,

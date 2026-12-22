@@ -553,7 +553,7 @@ mod tests {
             let c = with_rdp_options(serde_json::json!({
                 "scalingMode": "hdpi", "windowMode": "custom", "customSize": "1920x1080",
                 "performanceProfile": "lan", "drives": true, "audio": "remote",
-                "printers": false, "gateway": gateway, "nla": true
+                "printers": false, "gateway": gateway, "nla": true, "clipboard": false
             }))
             .unwrap();
             assert!(validate_connection_input(&c).is_ok(), "{gateway}");

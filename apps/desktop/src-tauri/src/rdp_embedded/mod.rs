@@ -358,6 +358,7 @@ fn prepare(
         audio: own.and_then(|rdp| rdp.audio),
         drive: None,
         credssp: own.is_none_or(|rdp| rdp.nla != Some(false)),
+        clipboard: own.is_none_or(|rdp| rdp.clipboard != Some(false)),
         // `rdp_session_start` sets it from the settings, which `prepare` does not read.
         performance: RdpPerformanceProfile::Auto,
         // `rdp_session_start` sets it, after the settings and the download.
@@ -1339,6 +1340,32 @@ mod tests {
                 .unwrap()
                 .0
                 .credssp
+        );
+    }
+
+    #[test]
+    fn start_turns_the_clipboard_off_only_when_the_connection_does() {
+        let scratch = Scratch::new("clipboard");
+        let _keyring = crate::keyring_store::memory();
+        let _ws = entered("w-0000000a");
+        for (clipboard, on) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let listed = with_rdp(RdpConnectionOptions {
+                clipboard,
+                ..Default::default()
+            });
+            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            let target = prepare(&scratch.0, &listed, &[], &[], &[], &no_pins(), None)
+                .unwrap()
+                .0;
+            assert_eq!(target.clipboard, on, "clipboard {clipboard:?}");
+        }
+        let plain = rdp("192.0.2.10", None);
+        save_password_keyring(&scratch.0, &plain, "secret").unwrap();
+        assert!(
+            prepare(&scratch.0, &plain, &[], &[], &[], &no_pins(), None)
+                .unwrap()
+                .0
+                .clipboard
         );
     }
 
