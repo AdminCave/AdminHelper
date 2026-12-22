@@ -2399,6 +2399,51 @@ out=$(run_update "$INST" --check 2>&1); rc=$?
 { [ $rc -eq 0 ] && ! grep -q 'Agent repo\|agent repo' <<<"$out"; } \
   && ok "--check without a repo says nothing of it" || bad "--check without a repo: rc=$rc $out"
 
+# ── one of update.sh, backup.sh and restore.sh at a time (R-2098) ─────────────
+# Another run holds the lock of the install dir: update.sh stops before it changes
+# anything (--check takes no lock). Without another holder the backup.sh it starts
+# finds the lock taken by its parent and AH_OPS_LOCK set to the dir.
+INST="$WORK/inst-lock"; make_install 0.34.0 "$SRC_NEW" "$INST"
+before=$(snapshot_install "$INST")
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --ref v0.33.0 2>&1 ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" \
+    && [ "$(snapshot_install "$INST")" = "$before" ] && ! ls "$INST"/backups/runtime-prev-*.tar.gz >/dev/null 2>&1; } \
+  && ok "lock: update.sh stops while another run holds it, nothing changed" || bad "update locked: rc=$rc $out"
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --check 2>&1 ); rc=$?
+[ $rc -eq 0 ] && ok "lock: --check runs while another run holds it" || bad "--check locked: rc=$rc $out"
+cat > "$INST/scripts/backup.sh" <<'STUB'
+#!/usr/bin/env bash
+held=no; flock -n .adminhelper-ops.lock true || held=yes
+echo "held=$held env=$([ "${AH_OPS_LOCK:-}" = "$PWD" ] && echo dir || echo other)" > backups/lock-seen
+mkdir -p backups; : > backups/adminhelper-backup-test.tar.gz
+echo "[backup] OK -> backups/adminhelper-backup-test.tar.gz (0)"
+STUB
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
+{ [ $rc -eq 0 ] && [ "$(cat "$INST/backups/lock-seen" 2>/dev/null)" = "held=yes env=dir" ] && [ $rc2 -eq 0 ]; } \
+  && ok "lock: the backup.sh of an update runs under its lock, free after" \
+  || bad "update lock inherited: rc=$rc seen=[$(cat "$INST/backups/lock-seen" 2>/dev/null)] free=$rc2 $out"
+
+# ── the number of full backups (R-2229) ─────────────────────────────────────
+# After its backup, update.sh names how many full backups backups/ holds and, from
+# four on, the command that thins them out; it deletes none (Kevin 2026-12-22).
+INST="$WORK/inst-count"; make_install 0.34.0 "$SRC_NEW" "$INST"
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 1\.' <<<"$out" && ! grep -q -- '--keep N' <<<"$out"; } \
+  && ok "backups: update.sh names one full backup, no hint" || bad "one backup: rc=$rc $out"
+INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
+mkdir -p "$INST/backups"
+for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" \
+    && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
+out=$(run_update "$INST" --redeploy 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: --redeploy names them too" || bad "redeploy count: rc=$rc $out"
+
 echo
 echo "──────────────────────────────────────────"
 echo "  update_test: ${PASS} passed, ${FAIL} failed"

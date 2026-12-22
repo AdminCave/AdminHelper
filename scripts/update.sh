@@ -90,6 +90,20 @@ out_lost() { hup_to_log; printf '%s\n' "$1" >&2; kill -HUP $$; [ "$BASHPID" = "$
 say() { printf '%s\n' "$*" >&2 || out_lost "$*"; }
 log() { say "[update] $*"; }
 die() { say "FEHLER: $*"; exit 1; }
+# One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
+# run stops here, before it changes anything. A run one of them starts (update.sh calls
+# backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
+# goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
+# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+ops_lock() {
+    command -v flock >/dev/null 2>&1 || die "flock (util-linux) is missing; nothing changed."
+    { [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
+        || die "cannot create .adminhelper-ops.lock (or it is a symlink); nothing changed."
+    [ "${AH_OPS_LOCK:-}" = "$PWD" ] && ! flock -n .adminhelper-ops.lock true && return 0
+    exec 7>>.adminhelper-ops.lock || die "cannot open .adminhelper-ops.lock; nothing changed."
+    flock -n 7 || die "update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed."
+    export AH_OPS_LOCK="$PWD"
+}
 # pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
 # writes only to backups/pg/, which must exist for that uid first: compose would create it
 # as root, 0755, and the service could not write there. A throwaway container of the
@@ -426,6 +440,7 @@ compose_up_help=$(docker compose up --help 2>&1 || true)
     || die "docker compose $(docker compose version --short 2>/dev/null || echo '?') lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer) — nothing changed."
 command -v curl >/dev/null 2>&1 || die "curl fehlt."
 # After the checks that stop with "nothing changed"; --check changes nothing, the mode included.
+[ "$CHECK" = 1 ] || ops_lock
 [ "$CHECK" = 1 ] || close_install_dir
 
 # Set or replace KEY=value in .env (idempotent), un-commenting if needed. Returns 1,
@@ -789,6 +804,15 @@ pg18_undo() {
 }
 # <<< pg18-migration
 
+# Each full backup is a whole copy of the data and none goes by itself (Kevin 2026-12-22,
+# R-2229): name how many there are, and from four on how to thin them out; delete nothing.
+backup_count() {
+    local n=0 f
+    for f in backups/adminhelper-backup-*.tar.gz; do [ -f "$f" ] && n=$((n + 1)); done
+    log "Full backups in backups/: ${n}."
+    [ "$n" -le 3 ] || log "To keep only the newest N of them: ./scripts/backup.sh --keep N (takes a new backup first)."
+}
+
 # ---------------------------------------------------------------------------
 # Self-heal: re-pull the already-pinned images and recreate. No version move,
 # no file swap — the old bare-update behaviour, now behind an explicit flag.
@@ -802,7 +826,7 @@ if [ "$REDEPLOY" = 1 ]; then
             die "the data are still in ${PG_OLD_VOL} (PostgreSQL 17), --redeploy would start an empty PostgreSQL 18. Re-Deploy abgebrochen, nichts geaendert. Move them with: ./scripts/update.sh --ref $(v=$(installed_version); [ "$v" = unknown ] && echo "<release>" || echo "v$v")"
         fi
     fi
-    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; fi
+    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; backup_count; fi
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
     pg_dump_dir move \
@@ -941,6 +965,7 @@ if [ "$SKIP_BACKUP" != 1 ]; then
     ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"} | tee "${TMP}/backup.out" \
         || die "Backup-first failed: update aborted, nothing changed."
     BACKUP_ARCHIVE=$(sed -n 's/^\[backup\] OK -> \(.*\) ([^)]*)$/\1/p' "${TMP}/backup.out")
+    backup_count
 else
     log "Backup uebersprungen (--skip-backup)."
 fi

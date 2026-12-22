@@ -79,6 +79,13 @@
 # 30: restore.sh refuses an archive another user owns or can write, or one in a folder
 # others can write to without the sticky bit, unless --allow-foreign; its arguments
 # come in any order.
+# 31: one run at a time (R-2098): backup.sh and restore.sh stop while another holds the
+# lock of the install dir and hold it themselves while they dump or restore, a run started
+# by the holder goes on, the lock is free after; the lock file is the owner's only.
+# 32: backup.sh --keep N (R-2229): after the backup, the oldest archives of the output dir
+# go until N are left, the new one always stays, other files stay and names not in
+# backup.sh's form neither count nor go; an N below 1, above 999999 or not a number stops
+# it before the backup; without --keep nothing goes.
 #
 # Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, the
 #      locale C.UTF-8: without it tests 12 and 19 cannot run, and the test ends with 75)
@@ -234,7 +241,8 @@ case "$*" in
                                rc=1; [ "$tcp" -ge 3 ] && rc=0 ;;
   *pg_isready*)                rc=0 ;;
   *psql*)                      rc=0; [ "$tcp" -ge 3 ] || rc=2 ;;
-  *pg_restore*)                cat >/dev/null; rc=0 ;;
+  *pg_restore*)                cat >/dev/null; rc=0
+    [ -z "${AH_TEST_LOCK_PROBE:-}" ] || { flock -n "$AH_TEST_LOCK_PROBE" true && echo free || echo held; } >> "$STUB_DIR/lock.log" ;;
   "compose config")                   echo 'name: drproj'; rc=0 ;;
   "compose config --images postgres") echo 'postgres:17-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; rc=0 ;;
   *)                           rc=0 ;;
@@ -365,7 +373,8 @@ case "$*" in
 esac
 case "$*" in
   "compose ps --status running --quiet postgres") echo 0123456789ab ;;
-  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n'; readlink "/proc/$$/fd/1" >> "$STUB_DIR/dump.log" ;;
+  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n'; readlink "/proc/$$/fd/1" >> "$STUB_DIR/dump.log"
+    [ -z "${AH_TEST_LOCK_PROBE:-}" ] || { flock -n "$AH_TEST_LOCK_PROBE" true && echo free || echo held; } >> "$STUB_DIR/lock.log" ;;
   "compose exec -T postgres psql -X -U adminhelper -d adminhelper -tAc "*)         echo 0042_server ;;
   "compose exec -T postgres psql -X -U adminhelper -d adminhelper_monitor -tAc "*) echo 0007_mon ;;
   "compose exec -T postgres psql -X -U adminhelper -d postgres -tAc "*)            echo 160004 ;;
@@ -782,7 +791,7 @@ calls=$(cat "$WORK/bk/j/sync.log" 2>/dev/null)
 # --- 18. backup.sh --help: the comment header, no code ──────────────────────
 out=$(bash "$BACKUP" --help 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -qF '# backup.sh — full AdminHelper backup' <<<"$out" \
-    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR]' ] \
+    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]' ] \
     && ! grep -qv '^#' <<<"$out"; } \
   && ok "backup.sh --help prints the comment header up to the usage line" \
   || bad "--help: rc=$rc out=[$out]"
@@ -1672,6 +1681,105 @@ ver_run w4 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_OLD_COMPOSE=1
     && ! grep -q '^Fortfahren' <<<"$out"; } \
   && ok "start: a compose without up --wait stops before the question" || bad "old compose: rc=$rc out=[$out]"
 untouched "start: old compose"
+
+# --- 31. one of update.sh, backup.sh and restore.sh at a time (R-2098) ──────
+# Another run holds the lock of the install dir (a descriptor of this test, opened
+# on its own): backup.sh and restore.sh stop before they write anything; a run
+# started by the holder (AH_OPS_LOCK set to the dir) goes on; the lock is free after.
+mkdir -p "$WORK/bk/lk1" "$WORK/bk/lk2" "$WORK/bk/lk3" "$WORK/lk4"
+BK_LOCK="$WORK/bk/run/.adminhelper-ops.lock"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk1" "$WORK/bk/lk1/out" ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" && [ ! -e "$WORK/bk/lk1/out" ]; } \
+  && ok "lock: backup.sh stops while another run holds it, nothing written" || bad "backup locked: rc=$rc out=[$out]"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk2" "$WORK/bk/lk2/out" AH_OPS_LOCK="$WORK/bk/run" ); rc=$?
+{ [ $rc -eq 0 ] && compgen -G "$WORK/bk/lk2/out/adminhelper-backup-*.tar.gz" >/dev/null; } \
+  && ok "lock: a backup.sh started by the holder runs" || bad "backup inherited: rc=$rc out=[$out]"
+rc=0; flock -n "$BK_LOCK" true || rc=$?
+[ $rc -eq 0 ] && ok "lock: free again after backup.sh" || bad "backup lock left held: rc=$rc"
+RS_LOCK="$WORK/.adminhelper-ops.lock"
+out=$( exec 8>>"$RS_LOCK"; flock -n 8 || exit 99; run_restore "$WORK/good.tar.gz" ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" && ! grep -q 'Fortfahren' <<<"$out"; } \
+  && ok "lock: restore.sh stops before the question while another run holds it" || bad "restore locked: rc=$rc out=[$out]"
+out=$(run_restore "$WORK/good.tar.gz")
+rc=0; flock -n "$RS_LOCK" true || rc=$?
+{ grep -q 'Fortfahren' <<<"$out" && [ $rc -eq 0 ]; } \
+  && ok "lock: restore.sh runs and frees it without another holder" || bad "restore unlocked: rc=$rc out=[$out]"
+# On its own, each holds the lock while it works: the dump (backup.sh) and pg_restore
+# (restore.sh) find it taken. The lock file is created for the owner only.
+rm -f "$BK_LOCK"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out" AH_TEST_LOCK_PROBE="$BK_LOCK"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/bk/lk3/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: backup.sh holds it during the dump" || bad "backup dump unlocked: rc=$rc log=[$(cat "$WORK/bk/lk3/lock.log" 2>/dev/null)] out=[$out]"
+[ "$(stat -c %a "$BK_LOCK")" = 600 ] && ok "lock: the lock file is the owner's only" || bad "lock file mode: $(stat -c %a "$BK_LOCK")"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out2" AH_OPS_LOCK="$WORK/bk/run" ); rc=$?
+[ $rc -eq 0 ] && ok "lock: AH_OPS_LOCK goes on under a lock that is held" || bad "inherit held: rc=$rc out=[$out]"
+: > "$WORK/bk/lk3/lock.log"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out3" AH_OPS_LOCK="$WORK/bk/run" AH_TEST_LOCK_PROBE="$BK_LOCK"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/bk/lk3/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: AH_OPS_LOCK with nobody holding it takes the lock" || bad "inherit unheld: rc=$rc log=[$(cat "$WORK/bk/lk3/lock.log" 2>/dev/null)] out=[$out]"
+rm -f "$BK_LOCK"; ln -s "$WORK/bk/lk3/elsewhere" "$BK_LOCK"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out4"); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'or it is a symlink' <<<"$out" && [ ! -e "$WORK/bk/lk3/elsewhere" ] && [ ! -e "$WORK/bk/lk3/out4" ]; } \
+  && ok "lock: a symlinked lock file stops backup.sh" || bad "symlinked lock: rc=$rc out=[$out]"
+rm -f "$BK_LOCK"
+echo 3 > "$WORK/lk4/tcp"
+out=$( cd "$WORK" && STUB_DIR="$WORK/lk4" AH_TEST_LOCK_PROBE="$RS_LOCK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/lk4/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: restore.sh holds it during pg_restore" || bad "restore unlocked during pg_restore: rc=$rc log=[$(cat "$WORK/lk4/lock.log" 2>/dev/null)] out=[$out]"
+
+# --- 32. backup.sh --keep N (R-2229) ──────────────────────────────────────────
+# The date stub of 16 names the new archive $FIXED_NAME (2026-10-22_10-00-00). The output
+# dir holds four older archives, one newer (a clock set back), a file of another name, and
+# two later names not in backup.sh's form (a name by hand, one a user of a shared dir put
+# there to push the archives out): those two neither count nor go.
+# keep_dir <dir> — that output dir, fresh.
+keep_dir() {
+  rm -rf -- "$1"; mkdir -p "$1"
+  local d
+  for d in 2026-10-18 2026-10-19 2026-10-20 2026-10-21 2026-10-23; do
+    : > "$1/adminhelper-backup-${d}_10-00-00.tar.gz"
+  done
+  : > "$1/notes.txt"
+  : > "$1/adminhelper-backup-before-upgrade.tar.gz"
+  : > "$1/adminhelper-backup-9999-12-31_00-00-0x.tar.gz"
+}
+KEEP_FOREIGN="adminhelper-backup-9999-12-31_00-00-0x.tar.gz adminhelper-backup-before-upgrade.tar.gz"
+# bk_keep <out> <keep arg> — backup.sh --keep from the compose dir of bk_run.
+bk_keep() {
+  ( cd "$WORK/bk/run" && umask 022 \
+      && env STUB_DIR="$WORK/bk/kp" PATH="$WORK/bk/bin:$PATH" bash "$BACKUP" --output "$1" --keep "$2" </dev/null 2>&1 )
+}
+mkdir -p "$WORK/bk/kp"
+KO="$WORK/bk/kp/out"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 3); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "adminhelper-backup-2026-10-21_10-00-00.tar.gz $FIXED_NAME adminhelper-backup-2026-10-23_10-00-00.tar.gz $KEEP_FOREIGN notes.txt" ] \
+    && [ "$(grep -c '^\[backup\] --keep 3: deleted ' <<<"$out")" -eq 3 ] && grep -q "^\[backup\] OK -> $KO/$FIXED_NAME " <<<"$out"; } \
+  && ok "--keep 3 leaves the new archive and the two newest others, other files stay" \
+  || bad "--keep 3: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 1); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "$FIXED_NAME $KEEP_FOREIGN notes.txt" ]; } \
+  && ok "--keep 1 leaves the new archive alone, also against a newer name" \
+  || bad "--keep 1: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 10); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ] && ! grep -q 'deleted' <<<"$out"; } \
+  && ok "--keep above the count deletes nothing" || bad "--keep 10: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+for bad_n in 0 -1 x 2x '' 1000000 18446744073709551617; do
+  keep_dir "$KO"; rm -f "$WORK/bk/kp/dump.log"
+  out=$(bk_keep "$KO" "$bad_n"); rc=$?
+  { [ $rc -ne 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 8 ] && ! grep -q 'OK ->' <<<"$out" \
+      && [ ! -s "$WORK/bk/kp/dump.log" ]; } \
+    && ok "--keep '$bad_n' stops before the backup, nothing written or deleted" \
+    || bad "--keep '$bad_n': rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+done
+keep_dir "$KO"
+out=$(bk_run "$WORK/bk/kp" "$KO"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ]; } \
+  && ok "without --keep nothing is deleted" || bad "no --keep: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
 
 echo
 echo "──────────────────────────────────────────"
