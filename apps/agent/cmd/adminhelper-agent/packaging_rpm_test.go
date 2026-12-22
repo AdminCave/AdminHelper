@@ -70,6 +70,11 @@ systemctl daemon-reload
 // systemctlStub keeps, per unit, whether it is enabled and active as files in
 // $AH_SYSTEMCTL_STATE, and logs every call to calls and every unit it starts or
 // restarts to starts. Starting a unit that is already active is no start.
+// <unit>.stale is a .wants link left by a package that put the unit under
+// /etc/systemd/system: the file is gone, the link points nowhere. enable refuses
+// to replace it, as systemctl does with a link to another path; disable and
+// reenable remove it. That enable refuses is the model here; the upgrade probe on
+// a real host (Heavy in tasks/kern-agent-40.md) checks the outcome.
 const systemctlStub = `#!/bin/sh
 s=$AH_SYSTEMCTL_STATE
 echo "$*" >> "$s/calls"
@@ -83,6 +88,7 @@ start() {
 }
 cmd=$1
 shift
+rc=0
 now=
 for a in "$@"; do
     if [ "$a" = --now ]; then now=1; fi
@@ -90,14 +96,21 @@ done
 for u in "$@"; do
     case "$u" in -*) continue ;; esac
     case "$cmd" in
-        enable) : > "$s/$u.enabled"; if [ -n "$now" ]; then start "$u"; fi ;;
-        disable) rm -f "$s/$u.enabled"; if [ -n "$now" ]; then rm -f "$s/$u.active"; fi ;;
+        enable)
+            if [ -f "$s/$u.stale" ]; then
+                echo "Failed to enable unit: File $u already exists and is a symlink to another path." >&2
+                rc=1
+                continue
+            fi
+            : > "$s/$u.enabled"; if [ -n "$now" ]; then start "$u"; fi ;;
+        reenable) rm -f "$s/$u.stale"; : > "$s/$u.enabled" ;;
+        disable) rm -f "$s/$u.enabled" "$s/$u.stale"; if [ -n "$now" ]; then rm -f "$s/$u.active"; fi ;;
         start) start "$u" ;;
         restart) start "$u" restart ;;
         stop) rm -f "$s/$u.active" ;;
     esac
 done
-exit 0
+exit $rc
 `
 
 var (
@@ -257,6 +270,23 @@ func (h *rpmHost) lines(t *testing.T, name string) []string {
 	return strings.Split(strings.TrimSuffix(string(data), "\n"), "\n")
 }
 
+// leaveStale marks the units as enabled by a package that kept them under
+// /etc/systemd/system (see systemctlStub).
+func (h *rpmHost) leaveStale(t *testing.T, units ...string) {
+	t.Helper()
+	for _, u := range units {
+		if err := os.WriteFile(filepath.Join(h.state, u+".stale"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// stale reports whether the unit still has a link that points nowhere.
+func (h *rpmHost) stale(name string) bool {
+	_, err := os.Stat(filepath.Join(h.state, name+".stale"))
+	return err == nil
+}
+
 func (h *rpmHost) unit(name string) (enabled, active bool) {
 	_, err := os.Stat(filepath.Join(h.state, name+".enabled"))
 	enabled = err == nil
@@ -368,6 +398,87 @@ func TestRPMEraseStopsAndDisablesBoth(t *testing.T) {
 	for _, u := range []string{timerUnit, frpcUnit} {
 		if enabled, active := h.unit(u); enabled || active {
 			t.Errorf("%s after the erase: enabled=%v active=%v, want neither", u, enabled, active)
+		}
+	}
+}
+
+// An upgrade from a package with the units under /etc/systemd/system leaves their
+// .wants links pointing nowhere; the new package has to set them anew and start
+// both units (R-2152).
+func TestRPMUpgradeFromUnitsUnderEtcReenablesBoth(t *testing.T) {
+	h := newRPMHost(t, true, timerUnit, frpcUnit)
+	h.leaveStale(t, timerUnit, frpcUnit)
+	h.run(t, upgradeSteps(scriptlets(t, releasedScriptlets), specScriptlets(t)))
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); !enabled || !active || h.stale(u) {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v stale link=%v, want enabled, active, no stale link",
+				u, enabled, active, h.stale(u))
+		}
+	}
+}
+
+// The model has to be able to fail: the released scriptlets enable, which leaves
+// the stale links and the stopped units behind.
+func TestRPMStaleLinkCheckCatchesEnable(t *testing.T) {
+	released := scriptlets(t, releasedScriptlets)
+	h := newRPMHost(t, true, timerUnit, frpcUnit)
+	h.leaveStale(t, timerUnit, frpcUnit)
+	h.run(t, upgradeSteps(released, released))
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if _, active := h.unit(u); active || !h.stale(u) {
+			t.Errorf("%s: active=%v stale link=%v, want stopped with the stale link", u, active, h.stale(u))
+		}
+	}
+}
+
+// The packages install their units under /usr/lib/systemd/system: /etc/systemd/system
+// belongs to the admin (overrides, `systemctl mask`), R-2152.
+func TestPackagesInstallUnitsUnderUsrLib(t *testing.T) {
+	entries, err := os.ReadDir("../../systemd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var units []string
+	for _, e := range entries {
+		if strings.HasSuffix(e.Name(), ".service") || strings.HasSuffix(e.Name(), ".timer") {
+			units = append(units, e.Name())
+		}
+	}
+	if len(units) == 0 {
+		t.Fatal("no units under apps/agent/systemd")
+	}
+	copyUnits := regexp.MustCompile(`(?m)^copy_units "\$\{[A-Z_]+\}/usr/lib/systemd/system"$`)
+	for _, script := range []string{"../../build-deb.sh", "../../build-rpm.sh"} {
+		data, err := os.ReadFile(script)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !copyUnits.Match(data) {
+			t.Errorf("%s does not copy the units to /usr/lib/systemd/system", script)
+		}
+		if strings.Contains(string(data), "etc/systemd/system") {
+			t.Errorf("%s still names etc/systemd/system", script)
+		}
+	}
+	data, err := os.ReadFile("../../rpm/adminhelper-agent.spec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := string(data)
+	start, end := strings.Index(spec, "\n%install\n"), strings.Index(spec, "\n%post\n")
+	if start < 0 || end < start {
+		t.Fatalf("spec: no %%install … %%post section")
+	}
+	build := spec[start:end]
+	if strings.Contains(build, "/etc/systemd/system") {
+		t.Errorf("spec %%install/%%files still name /etc/systemd/system:\n%s", build)
+	}
+	for _, u := range units {
+		if !strings.Contains(build, "\n/usr/lib/systemd/system/"+u+"\n") {
+			t.Errorf("spec %%files lacks /usr/lib/systemd/system/%s", u)
+		}
+		if !strings.Contains(build, "cp usr/lib/systemd/system/"+u+" %{buildroot}/usr/lib/systemd/system/\n") {
+			t.Errorf("spec %%install does not copy %s to /usr/lib/systemd/system", u)
 		}
 	}
 }

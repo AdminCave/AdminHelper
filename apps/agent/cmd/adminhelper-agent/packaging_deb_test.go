@@ -120,6 +120,20 @@ func TestDEBUpgradeKeepsBothUnitsRunning(t *testing.T) {
 	}
 }
 
+// An upgrade from a package with the units under /etc/systemd/system leaves their
+// .wants links pointing nowhere; postinst has to set them anew and start both (R-2152).
+func TestDEBUpgradeFromUnitsUnderEtcReenablesBoth(t *testing.T) {
+	h := newRPMHost(t, true, timerUnit, frpcUnit)
+	h.leaveStale(t, timerUnit, frpcUnit)
+	h.runDEB(t, debUpgrade...)
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); !enabled || !active || h.stale(u) {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v stale link=%v, want enabled, active, no stale link",
+				u, enabled, active, h.stale(u))
+		}
+	}
+}
+
 func TestDEBRemoveStopsAndDisablesBothAndPurgeDeletesTheirDirectories(t *testing.T) {
 	h := newRPMHost(t, true, timerUnit, frpcUnit)
 	h.runDEB(t, debInstall...)
