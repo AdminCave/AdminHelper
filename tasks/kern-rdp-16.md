@@ -1,5 +1,5 @@
 # kern-rdp-16 — Task-Ledger
-Status: geplant · Branch: feature/kern-rdp-16 · Review: pro Task
+Status: aktiv · Branch: feature/kern-rdp-16 · Review: pro Task
 Spec: docs/features/kern-rdp-16.md (Roadmap R-2184)
 Heavy: linux-full — Server-API und Desktop-RDP-Pfade; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
