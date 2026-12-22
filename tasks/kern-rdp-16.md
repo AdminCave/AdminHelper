@@ -1,5 +1,5 @@
 # kern-rdp-16 — Task-Ledger
-Status: bereit · Branch: feature/kern-rdp-16 · Review: pro Task
+Status: aktiv · Branch: feature/kern-rdp-16 · Review: pro Task
 Spec: docs/features/kern-rdp-16.md (Roadmap R-2184)
 Heavy: linux-full — Server-API und Desktop-RDP-Pfade; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -40,5 +40,13 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/api-reference.html + desktop.html DE+EN · changelog.d/kern-rdp-16.md
 Task-Review: am Ende
 Abhängt von: T3
+
+### T5 — Doku: Zwischenablage im Reiter Anzeige der Benutzer-Doku (R-2184)  [ ]
+Komponente: scripts · Dateien: docs/admin/index.html, docs/en/admin/index.html
+Änderung: Fund der Abschlussprüfung: die Feldliste des RDP-Reiters Anzeige nennt die Zwischenablage, DE+EN, und dass Global dort an heißt.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/admin/index.html DE+EN
+Task-Review: am Ende
+Abhängt von: T4
 
 ## Entscheidungen
