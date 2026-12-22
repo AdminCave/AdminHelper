@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-22 — Backup und Restore: Prüfen vor dem Löschen, Staging, Versionen — Task-Ledger
-Status: bereit · Branch: feature/ops-22 · Review: pro Task
+Status: erledigt · Branch: feature/ops-22 · Review: pro Task
 Spec: docs/features/ops-22.md (Roadmap R-2097, R-2100, R-2101, R-2220)
 Heavy: linux-full — scripts/backup.sh und scripts/restore.sh (Rundlauf backup_restore im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
