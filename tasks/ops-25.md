@@ -18,8 +18,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update
 Beweis: main@970875b74 Code-Lesung scripts/update.sh:881, scripts/restore.sh:518, scripts/backup.sh:50 (Audit OPS-06) · Dedup-Key: bug:scripts:update.sh:audit-2026-12-09-ops-06
 Doku: → T3
 
-### T2 — backup.sh --keep N, Hinweis im Update (R-2229)  [ ]
+### T2 — backup.sh --keep N, Hinweis im Update (R-2229)  [x]
 Komponente: scripts · Dateien: scripts/backup.sh, scripts/update.sh, scripts/tests/restore_guard_test.sh, scripts/tests/update_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- restore_guard_test update_test) @5811d52e8 2026-12-22T11:43:15+01:00
+Review: approve (.ah-out/review/ops-25/T2.verdict.json)
 Änderung: `backup.sh --keep N` löscht nach einem erfolgreichen Backup die ältesten `adminhelper-backup-*.tar.gz` im Zielordner bis auf N (N ≥ 1, ungültiges N bricht vor dem Backup ab). `update.sh` nennt nach dem Backup die Zahl der Vollbackups und ab mehr als drei den Befehl `./scripts/backup.sh --keep N`; es löscht nichts (Kevin 2026-12-22).
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update_test
 Doku: → T3

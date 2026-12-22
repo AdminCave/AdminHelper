@@ -82,6 +82,10 @@
 # 31: one run at a time (R-2098): backup.sh and restore.sh stop while another holds the
 # lock of the install dir and hold it themselves while they dump or restore, a run started
 # by the holder goes on, the lock is free after; the lock file is the owner's only.
+# 32: backup.sh --keep N (R-2229): after the backup, the oldest archives of the output dir
+# go until N are left, the new one always stays, other files stay and names not in
+# backup.sh's form neither count nor go; an N below 1, above 999999 or not a number stops
+# it before the backup; without --keep nothing goes.
 #
 # Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, the
 #      locale C.UTF-8: without it tests 12 and 19 cannot run, and the test ends with 75)
@@ -787,7 +791,7 @@ calls=$(cat "$WORK/bk/j/sync.log" 2>/dev/null)
 # --- 18. backup.sh --help: the comment header, no code ──────────────────────
 out=$(bash "$BACKUP" --help 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -qF '# backup.sh — full AdminHelper backup' <<<"$out" \
-    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR]' ] \
+    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]' ] \
     && ! grep -qv '^#' <<<"$out"; } \
   && ok "backup.sh --help prints the comment header up to the usage line" \
   || bad "--help: rc=$rc out=[$out]"
@@ -1722,6 +1726,60 @@ echo 3 > "$WORK/lk4/tcp"
 out=$( cd "$WORK" && STUB_DIR="$WORK/lk4" AH_TEST_LOCK_PROBE="$RS_LOCK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 { [ $rc -eq 0 ] && [ "$(sort -u "$WORK/lk4/lock.log" 2>/dev/null)" = held ]; } \
   && ok "lock: restore.sh holds it during pg_restore" || bad "restore unlocked during pg_restore: rc=$rc log=[$(cat "$WORK/lk4/lock.log" 2>/dev/null)] out=[$out]"
+
+# --- 32. backup.sh --keep N (R-2229) ──────────────────────────────────────────
+# The date stub of 16 names the new archive $FIXED_NAME (2026-10-22_10-00-00). The output
+# dir holds four older archives, one newer (a clock set back), a file of another name, and
+# two later names not in backup.sh's form (a name by hand, one a user of a shared dir put
+# there to push the archives out): those two neither count nor go.
+# keep_dir <dir> — that output dir, fresh.
+keep_dir() {
+  rm -rf -- "$1"; mkdir -p "$1"
+  local d
+  for d in 2026-10-18 2026-10-19 2026-10-20 2026-10-21 2026-10-23; do
+    : > "$1/adminhelper-backup-${d}_10-00-00.tar.gz"
+  done
+  : > "$1/notes.txt"
+  : > "$1/adminhelper-backup-before-upgrade.tar.gz"
+  : > "$1/adminhelper-backup-9999-12-31_00-00-0x.tar.gz"
+}
+KEEP_FOREIGN="adminhelper-backup-9999-12-31_00-00-0x.tar.gz adminhelper-backup-before-upgrade.tar.gz"
+# bk_keep <out> <keep arg> — backup.sh --keep from the compose dir of bk_run.
+bk_keep() {
+  ( cd "$WORK/bk/run" && umask 022 \
+      && env STUB_DIR="$WORK/bk/kp" PATH="$WORK/bk/bin:$PATH" bash "$BACKUP" --output "$1" --keep "$2" </dev/null 2>&1 )
+}
+mkdir -p "$WORK/bk/kp"
+KO="$WORK/bk/kp/out"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 3); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "adminhelper-backup-2026-10-21_10-00-00.tar.gz $FIXED_NAME adminhelper-backup-2026-10-23_10-00-00.tar.gz $KEEP_FOREIGN notes.txt" ] \
+    && [ "$(grep -c '^\[backup\] --keep 3: deleted ' <<<"$out")" -eq 3 ] && grep -q "^\[backup\] OK -> $KO/$FIXED_NAME " <<<"$out"; } \
+  && ok "--keep 3 leaves the new archive and the two newest others, other files stay" \
+  || bad "--keep 3: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 1); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "$FIXED_NAME $KEEP_FOREIGN notes.txt" ]; } \
+  && ok "--keep 1 leaves the new archive alone, also against a newer name" \
+  || bad "--keep 1: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 10); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ] && ! grep -q 'deleted' <<<"$out"; } \
+  && ok "--keep above the count deletes nothing" || bad "--keep 10: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+for bad_n in 0 -1 x 2x '' 1000000 18446744073709551617; do
+  keep_dir "$KO"; rm -f "$WORK/bk/kp/dump.log"
+  out=$(bk_keep "$KO" "$bad_n"); rc=$?
+  { [ $rc -ne 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 8 ] && ! grep -q 'OK ->' <<<"$out" \
+      && [ ! -s "$WORK/bk/kp/dump.log" ]; } \
+    && ok "--keep '$bad_n' stops before the backup, nothing written or deleted" \
+    || bad "--keep '$bad_n': rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+done
+keep_dir "$KO"
+out=$(bk_run "$WORK/bk/kp" "$KO"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ]; } \
+  && ok "without --keep nothing is deleted" || bad "no --keep: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
 
 echo
 echo "──────────────────────────────────────────"

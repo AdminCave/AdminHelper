@@ -19,8 +19,13 @@
 # separately (password manager). A restored stack runs WITHOUT it; the
 # passphrase is only needed to rotate intermediates later.
 #
+# --keep N: after a backup that succeeded, delete the oldest of this user's archives
+# (adminhelper-backup-<date>_<time>.tar.gz, as backup.sh names them) in the output dir
+# until N are left (1 <= N <= 999999); the archive just written always stays, other files
+# and other users' files are left alone. Without --keep nothing is deleted.
+#
 # Run from the repository root with the stack up:
-#   ./scripts/backup.sh [--with-victoria] [--output DIR]
+#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]
 
 set -euo pipefail
 # Everything this script creates (a new output dir, the staging files, the archive)
@@ -29,16 +34,23 @@ umask 077
 
 OUT_DIR="./backups"
 WITH_VICTORIA=0
+KEEP=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --with-victoria) WITH_VICTORIA=1 ;;
         --output) OUT_DIR="${2:?--output needs a directory}"; shift ;;
+        --keep) KEEP="${2:?--keep needs a number}"; shift ;;
         -h|--help) awk 'NR > 1 { if (!/^#/) exit; print }' "$0"; exit 0 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
     shift
 done
+# Digits spelled out: a range like [0-9] also matches other digits in some locales.
+case "$KEEP" in
+    '') ;;
+    0*|*[!0123456789]*|???????*) echo "[backup] ERROR: --keep needs a whole number from 1 to 999999, not '$KEEP'; nothing written." >&2; exit 2 ;;
+esac
 
 if ! docker compose ps --status running --quiet postgres >/dev/null 2>&1 \
     || [ -z "$(docker compose ps --status running --quiet postgres)" ]; then
@@ -488,3 +500,25 @@ sync -- "$OUT_DIR" \
 
 echo "[backup] OK -> $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 echo "[backup] Erinnerung: CA_ROOT_PASSPHRASE separat sichern (nicht im Tarball)."
+
+# --keep N: this run's archive and the N-1 newest others stay. The names carry the
+# timestamp, so the glob's order is their age; $ARCHIVE stays even when a clock set back
+# left newer names behind. Only names in backup.sh's own form and files of this user
+# count: in a shared output dir another user's files with later names would otherwise
+# push this user's archives out, which they could not delete themselves. A failed delete
+# is reported, the backup still counts.
+if [ -n "$KEEP" ]; then
+    D='[0123456789]'
+    OTHERS=()
+    for old in "$OUT_DIR"/adminhelper-backup-*.tar.gz; do
+        # shellcheck disable=SC2254  # $D is meant as a pattern
+        case "${old##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz) ;; *) continue ;; esac
+        [ "$old" = "$ARCHIVE" ] || [ ! -f "$old" ] || [ -L "$old" ] || [ ! -O "$old" ] || OTHERS+=("$old")
+    done
+    if [ "${#OTHERS[@]}" -gt $((KEEP - 1)) ]; then
+        for old in "${OTHERS[@]:0:${#OTHERS[@]}-KEEP+1}"; do
+            if rm -f -- "$old"; then echo "[backup] --keep $KEEP: deleted $old"
+            else echo "[backup] WARNING: --keep $KEEP: could not delete $old" >&2; fi
+        done
+    fi
+fi

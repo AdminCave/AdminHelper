@@ -2424,6 +2424,26 @@ rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
   && ok "lock: the backup.sh of an update runs under its lock, free after" \
   || bad "update lock inherited: rc=$rc seen=[$(cat "$INST/backups/lock-seen" 2>/dev/null)] free=$rc2 $out"
 
+# ── the number of full backups (R-2229) ─────────────────────────────────────
+# After its backup, update.sh names how many full backups backups/ holds and, from
+# four on, the command that thins them out; it deletes none (Kevin 2026-12-22).
+INST="$WORK/inst-count"; make_install 0.34.0 "$SRC_NEW" "$INST"
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 1\.' <<<"$out" && ! grep -q -- '--keep N' <<<"$out"; } \
+  && ok "backups: update.sh names one full backup, no hint" || bad "one backup: rc=$rc $out"
+INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
+mkdir -p "$INST/backups"
+for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" \
+    && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
+out=$(run_update "$INST" --redeploy 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: --redeploy names them too" || bad "redeploy count: rc=$rc $out"
+
 echo
 echo "──────────────────────────────────────────"
 echo "  update_test: ${PASS} passed, ${FAIL} failed"

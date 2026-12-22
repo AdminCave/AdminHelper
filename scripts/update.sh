@@ -804,6 +804,15 @@ pg18_undo() {
 }
 # <<< pg18-migration
 
+# Each full backup is a whole copy of the data and none goes by itself (Kevin 2026-12-22,
+# R-2229): name how many there are, and from four on how to thin them out; delete nothing.
+backup_count() {
+    local n=0 f
+    for f in backups/adminhelper-backup-*.tar.gz; do [ -f "$f" ] && n=$((n + 1)); done
+    log "Full backups in backups/: ${n}."
+    [ "$n" -le 3 ] || log "To keep only the newest N of them: ./scripts/backup.sh --keep N (takes a new backup first)."
+}
+
 # ---------------------------------------------------------------------------
 # Self-heal: re-pull the already-pinned images and recreate. No version move,
 # no file swap — the old bare-update behaviour, now behind an explicit flag.
@@ -817,7 +826,7 @@ if [ "$REDEPLOY" = 1 ]; then
             die "the data are still in ${PG_OLD_VOL} (PostgreSQL 17), --redeploy would start an empty PostgreSQL 18. Re-Deploy abgebrochen, nichts geaendert. Move them with: ./scripts/update.sh --ref $(v=$(installed_version); [ "$v" = unknown ] && echo "<release>" || echo "v$v")"
         fi
     fi
-    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; fi
+    if [ "$SKIP_BACKUP" != 1 ]; then log "Backup-first..."; ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}; backup_count; fi
     log "Ziehe die gepinnten Images neu..."
     docker compose pull || die "Ziehen der Images fehlgeschlagen (Netz/Rate-Limit?) — Re-Deploy abgebrochen, Container unveraendert."
     pg_dump_dir move \
@@ -956,6 +965,7 @@ if [ "$SKIP_BACKUP" != 1 ]; then
     ./scripts/backup.sh ${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"} | tee "${TMP}/backup.out" \
         || die "Backup-first failed: update aborted, nothing changed."
     BACKUP_ARCHIVE=$(sed -n 's/^\[backup\] OK -> \(.*\) ([^)]*)$/\1/p' "${TMP}/backup.out")
+    backup_count
 else
     log "Backup uebersprungen (--skip-backup)."
 fi
