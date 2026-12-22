@@ -420,7 +420,9 @@ mod tests {
 
     #[test]
     fn the_frpc_license_text_ships_with_frpc() {
-        // frpc is Apache-2.0 (R-1985): bundle and Windows release asset carry its text.
+        // frpc is Apache-2.0 (R-1985): the bundle carries its text. The Windows release
+        // asset is checked by scripts/tests/agent_package_license_test.sh: release.yml is
+        // outside what rust-windows runs on (test_ci_changes.py).
         let config: serde_json::Value =
             serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let resources = config["bundle"]["resources"].as_object().unwrap();
@@ -432,11 +434,6 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("Apache License"), "{}", path.display());
-        let release =
-            include_str!("../../../../.github/workflows/release.yml").replace("\r\n", "\n");
-        assert!(
-            release.contains("cp third_party/frp/LICENSE dist/frpc-windows-x86_64.LICENSE.txt\n")
-        );
     }
 
     #[test]

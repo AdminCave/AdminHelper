@@ -63,5 +63,9 @@ n="$(sed -n '/^%files$/,/^%post$/p' "$spec" | grep -cx '%license frpc-LICENSE')"
 n="$(grep -c 'cp third_party/frp/LICENSE "${SRCDIR}/frpc-LICENSE"' "$ROOT/apps/agent/build-rpm.sh")"
 [ "$n" = 1 ] && ok "build-rpm.sh puts the text into the source tree" || bad "build-rpm.sh does not copy third_party/frp/LICENSE"
 
+# --- Windows release asset ----------------------------------------------------
+n="$(grep -cxE '[[:space:]]+cp third_party/frp/LICENSE dist/frpc-windows-x86_64\.LICENSE\.txt' "$ROOT/.github/workflows/release.yml")"
+[ "$n" = 1 ] && ok "release.yml publishes the text beside frpc for Windows" || bad "release.yml does not copy third_party/frp/LICENSE to dist/frpc-windows-x86_64.LICENSE.txt"
+
 [ "$fail" -eq 0 ] && echo "agent_package_license_test: PASS" || echo "agent_package_license_test: FAIL"
 exit "$fail"

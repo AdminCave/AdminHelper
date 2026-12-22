@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
-Status: aktiv · Branch: feature/ops-26 · Review: pro Task
+Status: bereit · Branch: feature/ops-26 · Review: pro Task
 Spec: docs/features/ops-26.md (Roadmap R-1985)
 Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -54,8 +54,10 @@ Review: approve (.ah-out/review/ops-26/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run ^TestBuildPkgPacksBothABIsAndSignsTheirRepos$
 Doku: keine (Test)
 
-### T6 — Rust-Test liest release.yml nicht mehr (PR-CI #842)  [ ]
+### T6 — Rust-Test liest release.yml nicht mehr (PR-CI #842)  [x]
 Komponente: server · Dateien: apps/desktop/src-tauri/src/main.rs, scripts/tests/agent_package_license_test.sh
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_changes.py) @f9740cc65 2026-12-22T12:04:37+01:00
+Review: approve (.ah-out/review/ops-26/T6.verdict.json)
 Änderung: Der Rust-Test `the_frpc_license_text_ships_with_frpc` bindet `.github/workflows/release.yml` per `include_str!` ein; die Datei liegt außerhalb des CI-Bereichs `rust-windows`, `test_what_the_rust_sources_include_is_in_the_scope_of_rust_windows` ist in der PR-CI rot. Die Prüfung des Windows-Release-Assets wandert nach `agent_package_license_test.sh`, der Rust-Test prüft nur noch Bundle-Ressource und Lizenzdatei.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py
 Doku: keine (Test)
