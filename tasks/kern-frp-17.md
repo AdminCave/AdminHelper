@@ -1,5 +1,5 @@
 # kern-frp-17 — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-17 · Review: am Ende
+Status: bereit · Branch: feature/kern-frp-17 · Review: am Ende
 Spec: docs/features/kern-frp-17.md (Roadmap R-1997)
 Heavy: linux-full — Server-API (FRP); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -15,8 +15,10 @@ Dedup-Key: bug:server:tunnel_router.py:audit-2026-12-09-frp-04
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_openapi_snapshot.py
 Doku: changelog.d/kern-frp-17.md; API-Referenz → T2
 
-### T2 — API-Referenz zu R-1997 nachziehen (Abschlussprüfung)  [ ]
+### T2 — API-Referenz zu R-1997 nachziehen (Abschlussprüfung)  [x]
 Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @d209dfa48 2026-12-22T09:22:12+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die handgepflegte API-Referenz nennt die neuen 422-Fälle (ausdrückliches `null` für `name`/`server_addr` bzw. `tunnel_type`/`protocol`/`local_ip`, `protocol` nur `ssh|rdp|web`) und die 409 „Tunnel verletzt eine Datenbank-Bedingung“, DE+EN. Fund der Abschlussprüfung (wichtig, Kriterium 6).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/api-reference.html DE+EN
