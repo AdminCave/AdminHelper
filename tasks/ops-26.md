@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # ops-26 — frpc mit Lizenztext und Lizenzangabe ausliefern — Task-Ledger
-Status: bereit · Branch: feature/ops-26 · Review: pro Task
+Status: erledigt · Branch: feature/ops-26 · Review: pro Task
 Spec: docs/features/ops-26.md (Roadmap R-1985)
 Heavy: scenario --agents 1 --rpm — build-deb.sh/build-rpm.sh und die rpm-Spec ändern den Paketinhalt; echte deb- und rpm-Installation auf Lane-VMs (Kevin 2026-12-22: Heavy scenario darf die Session fahren)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -55,6 +55,7 @@ Verify: bash scripts/dev/verify.sh agent --strict -- -run ^TestBuildPkgPacksBoth
 Doku: keine (Test)
 
 ## Entscheidungen
+- Heavy 2026-12-22 auf eba24bb4b: `multibox.sh --agents 1 --rpm` (Lane ops-26): `multibox: 12 ok, 0 failed, 1 skipped`, exit 0; der eine SKIP ist der MTLS_ENFORCE-Guard, der nur mit `--enforce` läuft und nicht zu den Flags im Kopf gehört; deb-Agent und rpm-Agent (rockylinux) gebaut, installiert und per mTLS enrolled; die drei Lane-VMs danach zerstört, `vm.py list` ohne eigene VM der Lane.
 - T4: Der Bundle-Inhalt aus `cargo tauri build` (Spec, Beweis) ist nicht als Prüfzeile im Smoke belegt; belegt ist, dass `tauri-build` die Map-Ressource nach `target/debug/licenses/frpc-LICENSE` kopiert, der Bundler nutzt dieselben `ResourcePaths`. Eine `dpkg-deb -c`-Zeile im Smoke wäre eine Workflow-Änderung außerhalb dieses Zugs (Reviewer-Nit T3).
 - T3: Der Desktop-Crate hat kein `lib.rs`; der Quelltext-Test steht bei den übrigen `tauri.conf.json`-Tests in `main.rs`. Er liest die Lizenzdatei über `CARGO_MANIFEST_DIR` und belegt so den Quellpfad der Ressource; `tauri-build` kopiert sie beim Build.
 - T2: `pkg_repo_build_test` steht nicht in der Testliste von `run.sh` (Schritt `pkg-repo-build` der Integrationsebene, PR-CI-Job), `verify.sh` kann ihn nicht fahren; Verify ist die Lint-/Shellcheck-Stufe `scripts`, der Test lief direkt (Summary im Commit-Body) und läuft in der PR-CI.
