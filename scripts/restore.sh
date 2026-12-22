@@ -41,6 +41,22 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 1
 fi
 
+# One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
+# run stops here, before it changes anything. A run one of them starts (update.sh calls
+# backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
+# goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
+# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+command -v flock >/dev/null 2>&1 \
+    || { echo "[restore] ERROR: flock (util-linux) is missing; nothing changed." >&2; exit 1; }
+{ [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
+    || { echo "[restore] ERROR: cannot create .adminhelper-ops.lock (or it is a symlink); nothing changed." >&2; exit 1; }
+if [ "${AH_OPS_LOCK:-}" != "$PWD" ] || flock -n .adminhelper-ops.lock true; then
+    exec 7>>.adminhelper-ops.lock \
+        || { echo "[restore] ERROR: cannot open .adminhelper-ops.lock; nothing changed." >&2; exit 1; }
+    flock -n 7 || { echo "[restore] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed." >&2; exit 1; }
+    export AH_OPS_LOCK="$PWD"
+fi
+
 # Where the archive comes from (R-1786): opened once, the checks look at the open file
 # and every later read goes to the copy in $HOLD, so nothing swapped in between counts.
 TRUSTED_UIDS=" $(id -u) ${SUDO_UID:-} 0 "

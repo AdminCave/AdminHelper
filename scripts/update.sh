@@ -90,6 +90,20 @@ out_lost() { hup_to_log; printf '%s\n' "$1" >&2; kill -HUP $$; [ "$BASHPID" = "$
 say() { printf '%s\n' "$*" >&2 || out_lost "$*"; }
 log() { say "[update] $*"; }
 die() { say "FEHLER: $*"; exit 1; }
+# One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
+# run stops here, before it changes anything. A run one of them starts (update.sh calls
+# backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
+# goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
+# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+ops_lock() {
+    command -v flock >/dev/null 2>&1 || die "flock (util-linux) is missing; nothing changed."
+    { [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
+        || die "cannot create .adminhelper-ops.lock (or it is a symlink); nothing changed."
+    [ "${AH_OPS_LOCK:-}" = "$PWD" ] && ! flock -n .adminhelper-ops.lock true && return 0
+    exec 7>>.adminhelper-ops.lock || die "cannot open .adminhelper-ops.lock; nothing changed."
+    flock -n 7 || die "update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed."
+    export AH_OPS_LOCK="$PWD"
+}
 # pg-backup runs as the image's postgres (docker-compose.yml: user "70:70", R-1841) and
 # writes only to backups/pg/, which must exist for that uid first: compose would create it
 # as root, 0755, and the service could not write there. A throwaway container of the
@@ -426,6 +440,7 @@ compose_up_help=$(docker compose up --help 2>&1 || true)
     || die "docker compose $(docker compose version --short 2>/dev/null || echo '?') lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer) — nothing changed."
 command -v curl >/dev/null 2>&1 || die "curl fehlt."
 # After the checks that stop with "nothing changed"; --check changes nothing, the mode included.
+[ "$CHECK" = 1 ] || ops_lock
 [ "$CHECK" = 1 ] || close_install_dir
 
 # Set or replace KEY=value in .env (idempotent), un-commenting if needed. Returns 1,

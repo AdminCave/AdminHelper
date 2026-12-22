@@ -2399,6 +2399,31 @@ out=$(run_update "$INST" --check 2>&1); rc=$?
 { [ $rc -eq 0 ] && ! grep -q 'Agent repo\|agent repo' <<<"$out"; } \
   && ok "--check without a repo says nothing of it" || bad "--check without a repo: rc=$rc $out"
 
+# ── one of update.sh, backup.sh and restore.sh at a time (R-2098) ─────────────
+# Another run holds the lock of the install dir: update.sh stops before it changes
+# anything (--check takes no lock). Without another holder the backup.sh it starts
+# finds the lock taken by its parent and AH_OPS_LOCK set to the dir.
+INST="$WORK/inst-lock"; make_install 0.34.0 "$SRC_NEW" "$INST"
+before=$(snapshot_install "$INST")
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --ref v0.33.0 2>&1 ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" \
+    && [ "$(snapshot_install "$INST")" = "$before" ] && ! ls "$INST"/backups/runtime-prev-*.tar.gz >/dev/null 2>&1; } \
+  && ok "lock: update.sh stops while another run holds it, nothing changed" || bad "update locked: rc=$rc $out"
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --check 2>&1 ); rc=$?
+[ $rc -eq 0 ] && ok "lock: --check runs while another run holds it" || bad "--check locked: rc=$rc $out"
+cat > "$INST/scripts/backup.sh" <<'STUB'
+#!/usr/bin/env bash
+held=no; flock -n .adminhelper-ops.lock true || held=yes
+echo "held=$held env=$([ "${AH_OPS_LOCK:-}" = "$PWD" ] && echo dir || echo other)" > backups/lock-seen
+mkdir -p backups; : > backups/adminhelper-backup-test.tar.gz
+echo "[backup] OK -> backups/adminhelper-backup-test.tar.gz (0)"
+STUB
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
+{ [ $rc -eq 0 ] && [ "$(cat "$INST/backups/lock-seen" 2>/dev/null)" = "held=yes env=dir" ] && [ $rc2 -eq 0 ]; } \
+  && ok "lock: the backup.sh of an update runs under its lock, free after" \
+  || bad "update lock inherited: rc=$rc seen=[$(cat "$INST/backups/lock-seen" 2>/dev/null)] free=$rc2 $out"
+
 echo
 echo "──────────────────────────────────────────"
 echo "  update_test: ${PASS} passed, ${FAIL} failed"
