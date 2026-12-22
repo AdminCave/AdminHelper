@@ -13,7 +13,7 @@ echo "=== Building ${PKG_NAME} ${VERSION} (deb) ==="
 rm -rf build-deb
 mkdir -p "${BUILD_DIR}/DEBIAN"
 mkdir -p "${BUILD_DIR}/usr/bin"
-mkdir -p "${BUILD_DIR}/etc/systemd/system"
+mkdir -p "${BUILD_DIR}/usr/lib/systemd/system"
 mkdir -p "${BUILD_DIR}/etc/frp"
 mkdir -p "${BUILD_DIR}/etc/adminhelper"
 
@@ -33,8 +33,9 @@ require_binary frpc
 cp frpc "${BUILD_DIR}/usr/bin/frpc"
 chmod 755 "${BUILD_DIR}/usr/bin/frpc"
 
-# systemd units
-copy_units "${BUILD_DIR}/etc/systemd/system"
+# systemd units: the package's own go to /usr/lib, systemd's tree under /etc is the admin's
+# (overrides, `systemctl mask`).
+copy_units "${BUILD_DIR}/usr/lib/systemd/system"
 
 # Build. -Zxz, not the modern dpkg-deb default (zstd): zstd-compressed members
 # are unreadable by dpkg on older targets (Debian Stretch/Buster, and the Debian-

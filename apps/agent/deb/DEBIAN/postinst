@@ -21,10 +21,14 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 # Timer aktivieren: laeuft ohne Config harmlos (Sync/Push skippen still).
 # frpc.service nur reaktivieren, wenn bereits provisioniert (frpc.toml existiert).
 # Schuetzt vor Restart-Loop auf frisch installierten Systemen ohne Provisionierung.
+# reenable statt enable: Pakete bis 0.48 legten die Units unter /etc/systemd/system ab,
+# ihre .wants-Links zeigen nach dem Upgrade ins Leere; reenable setzt sie neu.
 if [ "$1" = "configure" ]; then
-    systemctl enable --now adminhelper-agent.timer >/dev/null 2>&1 || true
+    systemctl reenable adminhelper-agent.timer >/dev/null 2>&1 || true
+    systemctl start adminhelper-agent.timer >/dev/null 2>&1 || true
     if [ -f /etc/frp/frpc.toml ]; then
-        systemctl enable --now frpc.service >/dev/null 2>&1 || true
+        systemctl reenable frpc.service >/dev/null 2>&1 || true
+        systemctl start frpc.service >/dev/null 2>&1 || true
     fi
 fi
 

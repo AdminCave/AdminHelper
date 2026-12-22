@@ -33,23 +33,23 @@ Go binary. Replaces srm-frpc-client, srm-monitor-agent, and srm-agent packages.
 
 %install
 mkdir -p %{buildroot}/usr/bin
-mkdir -p %{buildroot}/etc/systemd/system
+mkdir -p %{buildroot}/usr/lib/systemd/system
 mkdir -p %{buildroot}/etc/frp/pki
 mkdir -p %{buildroot}/etc/adminhelper
 
 cp usr/bin/adminhelper-agent %{buildroot}/usr/bin/adminhelper-agent
 cp usr/bin/frpc %{buildroot}/usr/bin/frpc
 
-cp etc/systemd/system/frpc.service %{buildroot}/etc/systemd/system/
-cp etc/systemd/system/adminhelper-agent.service %{buildroot}/etc/systemd/system/
-cp etc/systemd/system/adminhelper-agent.timer %{buildroot}/etc/systemd/system/
+cp usr/lib/systemd/system/frpc.service %{buildroot}/usr/lib/systemd/system/
+cp usr/lib/systemd/system/adminhelper-agent.service %{buildroot}/usr/lib/systemd/system/
+cp usr/lib/systemd/system/adminhelper-agent.timer %{buildroot}/usr/lib/systemd/system/
 
 %files
 %attr(755,root,root) /usr/bin/adminhelper-agent
 %attr(755,root,root) /usr/bin/frpc
-/etc/systemd/system/frpc.service
-/etc/systemd/system/adminhelper-agent.service
-/etc/systemd/system/adminhelper-agent.timer
+/usr/lib/systemd/system/frpc.service
+/usr/lib/systemd/system/adminhelper-agent.service
+/usr/lib/systemd/system/adminhelper-agent.timer
 %dir %attr(700,root,root) /etc/frp
 %dir %attr(700,root,root) /etc/frp/pki
 %dir %attr(700,root,root) /etc/adminhelper
@@ -82,12 +82,15 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 %posttrans
 # Laeuft bei Installation und Upgrade zuletzt, beim Upgrade nach preun und postun
 # des alten Pakets; aeltere Pakete stoppen dort Timer und frpc auch beim Upgrade.
+# reenable statt enable: Pakete bis 0.48 legten die Units unter /etc/systemd/system ab,
+# ihre .wants-Links zeigen nach dem Upgrade ins Leere; reenable setzt sie neu.
 # Timer aktivieren: laeuft ohne Config harmlos (Sync/Push skippen still).
-systemctl enable --now adminhelper-agent.timer >/dev/null 2>&1 || true
+systemctl reenable adminhelper-agent.timer >/dev/null 2>&1 || true
+systemctl start adminhelper-agent.timer >/dev/null 2>&1 || true
 # frpc.service nur reaktivieren, wenn bereits provisioniert; restart, damit frpc
 # auf dem neuen Binary laeuft.
 if [ -f /etc/frp/frpc.toml ]; then
-    systemctl enable frpc.service >/dev/null 2>&1 || true
+    systemctl reenable frpc.service >/dev/null 2>&1 || true
     systemctl restart frpc.service >/dev/null 2>&1 || true
 fi
 echo "adminhelper-agent installiert. Timer ist aktiv (laeuft alle 5 Minuten)."
