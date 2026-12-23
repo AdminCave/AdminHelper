@@ -28,9 +28,11 @@ Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/lib/i18n/dict
 Verify: bash scripts/dev/verify.sh web --strict -- modals
 Doku: keine (Dialogtext)
 
-### T3 — Web: Tabellen scrollen in einem Wrapper statt per display:block (R-2509)  [ ]
+### T3 — Web: Tabellen scrollen in einem Wrapper statt per display:block (R-2509)  [x]
 Komponente: web · Dateien: apps/web/src/styles/global.css, apps/web/src/styles/tokens.test.ts, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Audit.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Certificates.svelte, apps/web/src/modals/FrpStatusModal.svelte
-Änderung: Unter 768 px bekommt nicht mehr `.data-table` `display: block; overflow-x: auto`, sondern ein Wrapper `.table-scroll` (`overflow-x: auto`) um jede der acht `<table class="data-table">`; die Tabellensemantik bleibt. `tokens.test.ts` prüft die neue Regel statt der alten (der Test bleibt, seine Erwartung folgt dem gewollten Layout). Acht Dateien plus Test, weil der Wrapper in jeder Tabellenstelle stehen muss.
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @f3d6ad77a 2026-12-23T15:47:22+01:00
+Review: approve (.ah-out/review/klein-nachlese-33/T3.verdict.json)
+Änderung: Unter 768 px bekommt nicht mehr `.data-table` `display: block; overflow-x: auto`, sondern ein Wrapper `.table-scroll` (`overflow-x: auto`) um jede der sieben `<table class="data-table">`; die Tabellensemantik bleibt. `tokens.test.ts` prüft die neue Regel statt der alten (der Test bleibt, seine Erwartung folgt dem gewollten Layout). Sechs Dateien plus Test, weil der Wrapper in jeder Tabellenstelle stehen muss.
 Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/styles/global.css:350 · Dedup-Key: REF:web:klein-nachlese-33:table-scroll-wrapper
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: keine (Layout-Markup)

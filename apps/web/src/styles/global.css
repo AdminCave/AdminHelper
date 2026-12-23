@@ -346,8 +346,7 @@ body {
     padding: var(--sp-4);
   }
   /* A wide table scrolls in its own box instead of pushing the page sideways (R-2093). */
-  .data-table {
-    display: block;
+  .table-scroll {
     overflow-x: auto;
   }
 }

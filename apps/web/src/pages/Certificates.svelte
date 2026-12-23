@@ -70,30 +70,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {#if data.infrastructure.length === 0}
           <EmptyState framed={false} message={$t('page.certificates.infra.empty')} />
         {:else}
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>{$t('page.certificates.col.name')}</th>
-                <th>{$t('page.certificates.col.subject')}</th>
-                <th>{$t('page.certificates.col.notAfter')}</th>
-                <th>{$t('page.certificates.col.daysLeft')}</th>
-                <th>{$t('page.certificates.col.status')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each data.infrastructure as c (c.name)}
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
                 <tr>
-                  <td class="mono">{c.name}</td>
-                  <td class="subject">{c.subject}</td>
-                  <td>{formatDate(c.not_after)}</td>
-                  <td>{daysText(c.days_left)}</td>
-                  <td data-status={c.status}>
-                    <Pill tone={STATUS_TONE[c.status]}>{$t(STATUS_KEY[c.status])}</Pill>
-                  </td>
+                  <th>{$t('page.certificates.col.name')}</th>
+                  <th>{$t('page.certificates.col.subject')}</th>
+                  <th>{$t('page.certificates.col.notAfter')}</th>
+                  <th>{$t('page.certificates.col.daysLeft')}</th>
+                  <th>{$t('page.certificates.col.status')}</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each data.infrastructure as c (c.name)}
+                  <tr>
+                    <td class="mono">{c.name}</td>
+                    <td class="subject">{c.subject}</td>
+                    <td>{formatDate(c.not_after)}</td>
+                    <td>{daysText(c.days_left)}</td>
+                    <td data-status={c.status}>
+                      <Pill tone={STATUS_TONE[c.status]}>{$t(STATUS_KEY[c.status])}</Pill>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
       </Panel>
     </div>
@@ -103,28 +105,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {#if data.agents.length === 0}
           <EmptyState framed={false} message={$t('page.certificates.agents.empty')} />
         {:else}
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>{$t('page.certificates.col.server')}</th>
-                <th>{$t('page.certificates.col.notAfter')}</th>
-                <th>{$t('page.certificates.col.daysLeft')}</th>
-                <th>{$t('page.certificates.col.status')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each data.agents as a (a.fingerprint)}
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
                 <tr>
-                  <td>{a.server_name ?? a.server_id}</td>
-                  <td>{formatDate(a.not_after)}</td>
-                  <td>{daysText(a.days_left)}</td>
-                  <td data-status={a.status}>
-                    <Pill tone={STATUS_TONE[a.status]}>{$t(STATUS_KEY[a.status])}</Pill>
-                  </td>
+                  <th>{$t('page.certificates.col.server')}</th>
+                  <th>{$t('page.certificates.col.notAfter')}</th>
+                  <th>{$t('page.certificates.col.daysLeft')}</th>
+                  <th>{$t('page.certificates.col.status')}</th>
                 </tr>
-              {/each}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {#each data.agents as a (a.fingerprint)}
+                  <tr>
+                    <td>{a.server_name ?? a.server_id}</td>
+                    <td>{formatDate(a.not_after)}</td>
+                    <td>{daysText(a.days_left)}</td>
+                    <td data-status={a.status}>
+                      <Pill tone={STATUS_TONE[a.status]}>{$t(STATUS_KEY[a.status])}</Pill>
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
       </Panel>
     </div>

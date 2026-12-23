@@ -94,39 +94,41 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else if $apikeys.length === 0}
       <EmptyState framed={false} message={$t('page.apikeys.empty')} />
     {:else}
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>{$t('label.name')}</th>
-            <th>{$t('page.apikeys.permission')}</th>
-            <th>{$t('label.created')}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each $apikeys as k (k.id)}
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td><strong>{k.name}</strong></td>
-              <td>
-                <Pill tone={k.permission === 'read_write' ? 'ok' : 'muted'}>
-                  {k.permission === 'read_write'
-                    ? $t('page.apikeys.readWrite')
-                    : $t('page.apikeys.readOnly')}
-                </Pill>
-              </td>
-              <td>{formatDate(k.created_at)}</td>
-              <td class="actions">
-                <IconButton
-                  icon={Trash2}
-                  size="sm"
-                  label={$t('action.delete')}
-                  onclick={() => removeKey(k)}
-                />
-              </td>
+              <th>{$t('label.name')}</th>
+              <th>{$t('page.apikeys.permission')}</th>
+              <th>{$t('label.created')}</th>
+              <th></th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each $apikeys as k (k.id)}
+              <tr>
+                <td><strong>{k.name}</strong></td>
+                <td>
+                  <Pill tone={k.permission === 'read_write' ? 'ok' : 'muted'}>
+                    {k.permission === 'read_write'
+                      ? $t('page.apikeys.readWrite')
+                      : $t('page.apikeys.readOnly')}
+                  </Pill>
+                </td>
+                <td>{formatDate(k.created_at)}</td>
+                <td class="actions">
+                  <IconButton
+                    icon={Trash2}
+                    size="sm"
+                    label={$t('action.delete')}
+                    onclick={() => removeKey(k)}
+                  />
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </Panel>
 </div>

@@ -156,37 +156,39 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else if entries.length === 0}
       <EmptyState framed={false} message={$t('page.audit.empty')} />
     {:else}
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>{$t('page.audit.col.time')}</th>
-            <th>{$t('page.audit.col.actor')}</th>
-            <th>{$t('page.audit.col.action')}</th>
-            <th>{$t('page.audit.col.object')}</th>
-            <th>{$t('page.audit.col.detail')}</th>
-            <th>{$t('page.audit.col.ip')}</th>
-            <th>{$t('page.audit.col.status')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each entries as e (e.id)}
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td class="mono">{formatDateTime(e.timestamp)}</td>
-              <td>
-                <strong>{e.actorLabel ?? '–'}</strong>
-                <Pill>{e.actorType}</Pill>
-              </td>
-              <td class="mono">{e.action}</td>
-              <td>{objectLabel(e)}</td>
-              <td class="detail">{e.detail ?? '–'}</td>
-              <td class="mono">{e.sourceIp ?? '–'}</td>
-              <td>
-                <Pill tone={e.status === 'success' ? 'ok' : 'crit'}>{e.status}</Pill>
-              </td>
+              <th>{$t('page.audit.col.time')}</th>
+              <th>{$t('page.audit.col.actor')}</th>
+              <th>{$t('page.audit.col.action')}</th>
+              <th>{$t('page.audit.col.object')}</th>
+              <th>{$t('page.audit.col.detail')}</th>
+              <th>{$t('page.audit.col.ip')}</th>
+              <th>{$t('page.audit.col.status')}</th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each entries as e (e.id)}
+              <tr>
+                <td class="mono">{formatDateTime(e.timestamp)}</td>
+                <td>
+                  <strong>{e.actorLabel ?? '–'}</strong>
+                  <Pill>{e.actorType}</Pill>
+                </td>
+                <td class="mono">{e.action}</td>
+                <td>{objectLabel(e)}</td>
+                <td class="detail">{e.detail ?? '–'}</td>
+                <td class="mono">{e.sourceIp ?? '–'}</td>
+                <td>
+                  <Pill tone={e.status === 'success' ? 'ok' : 'crit'}>{e.status}</Pill>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
     {#if !loading && !loadError && (offset > 0 || entries.length === PAGE_LIMIT)}
       <div class="audit-pager">

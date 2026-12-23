@@ -178,88 +178,90 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else if $hooks.length === 0}
       <EmptyState framed={false} message={$t('page.hooks.empty')} />
     {:else}
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>{$t('label.name')}</th>
-            <th>{$t('table.type')}</th>
-            <th></th>
-            <th></th>
-            <th>{$t('page.hooks.lastRun')}</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each $hooks as h (h.id)}
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td>
-                <strong>{h.name}</strong>
-                {#if h.description}
-                  <div class="sub">{h.description}</div>
-                {/if}
-              </td>
-              <td>
-                <Pill tone={TYPE_TONE[h.hook_type]}>{HOOK_TYPE_LABEL[h.hook_type]}</Pill>
-              </td>
-              <td>
-                {#if h.hook_type === 'webhook'}
-                  <code class="trigger">/api/hooks/trigger/…</code>
-                {:else if h.hook_type === 'event'}
-                  <div class="tags">
-                    {#each h.event_triggers ?? [] as evt (evt)}
-                      <Tag tone="neutral" size="sm">{evt}</Tag>
-                    {/each}
-                  </div>
-                {:else if h.hook_type === 'schedule'}
-                  <strong>{h.schedule_interval ?? '–'}</strong>
-                  {#if h.next_run}
-                    <div class="sub">
-                      {$t('page.hooks.next', { time: formatDateTime(h.next_run) })}
-                    </div>
-                  {/if}
-                {/if}
-              </td>
-              <td>
-                {#key toggleFailures}
-                  <Switch
-                    size="sm"
-                    checked={h.enabled}
-                    label={$t('page.hooks.active')}
-                    onChange={(checked) => setEnabled(h, checked)}
-                  />
-                {/key}
-              </td>
-              <td class="sub">{formatDateTime(h.last_run)}</td>
-              <td>
-                <div class="actions">
-                  <Button variant="secondary" size="sm" onclick={() => openEdit(h)}>
-                    {$t('action.edit')}
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={running.has(h.id)}
-                    onclick={() => runHook(h)}
-                  >
-                    {$t('action.run')}
-                  </Button>
-                  {#if h.hook_type === 'webhook'}
-                    <Button variant="ghost" size="sm" onclick={() => rotateToken(h)}>
-                      {$t('page.hooks.rotateToken')}
-                    </Button>
-                  {/if}
-                  <IconButton
-                    icon={Trash2}
-                    size="sm"
-                    label={$t('action.delete')}
-                    onclick={() => removeHook(h)}
-                  />
-                </div>
-              </td>
+              <th>{$t('label.name')}</th>
+              <th>{$t('table.type')}</th>
+              <th></th>
+              <th></th>
+              <th>{$t('page.hooks.lastRun')}</th>
+              <th></th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each $hooks as h (h.id)}
+              <tr>
+                <td>
+                  <strong>{h.name}</strong>
+                  {#if h.description}
+                    <div class="sub">{h.description}</div>
+                  {/if}
+                </td>
+                <td>
+                  <Pill tone={TYPE_TONE[h.hook_type]}>{HOOK_TYPE_LABEL[h.hook_type]}</Pill>
+                </td>
+                <td>
+                  {#if h.hook_type === 'webhook'}
+                    <code class="trigger">/api/hooks/trigger/…</code>
+                  {:else if h.hook_type === 'event'}
+                    <div class="tags">
+                      {#each h.event_triggers ?? [] as evt (evt)}
+                        <Tag tone="neutral" size="sm">{evt}</Tag>
+                      {/each}
+                    </div>
+                  {:else if h.hook_type === 'schedule'}
+                    <strong>{h.schedule_interval ?? '–'}</strong>
+                    {#if h.next_run}
+                      <div class="sub">
+                        {$t('page.hooks.next', { time: formatDateTime(h.next_run) })}
+                      </div>
+                    {/if}
+                  {/if}
+                </td>
+                <td>
+                  {#key toggleFailures}
+                    <Switch
+                      size="sm"
+                      checked={h.enabled}
+                      label={$t('page.hooks.active')}
+                      onChange={(checked) => setEnabled(h, checked)}
+                    />
+                  {/key}
+                </td>
+                <td class="sub">{formatDateTime(h.last_run)}</td>
+                <td>
+                  <div class="actions">
+                    <Button variant="secondary" size="sm" onclick={() => openEdit(h)}>
+                      {$t('action.edit')}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={running.has(h.id)}
+                      onclick={() => runHook(h)}
+                    >
+                      {$t('action.run')}
+                    </Button>
+                    {#if h.hook_type === 'webhook'}
+                      <Button variant="ghost" size="sm" onclick={() => rotateToken(h)}>
+                        {$t('page.hooks.rotateToken')}
+                      </Button>
+                    {/if}
+                    <IconButton
+                      icon={Trash2}
+                      size="sm"
+                      label={$t('action.delete')}
+                      onclick={() => removeHook(h)}
+                    />
+                  </div>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </Panel>
 </div>
