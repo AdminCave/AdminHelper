@@ -1,5 +1,5 @@
 # Server: interne Routen, Import-IDs, Feldgrenzen, Leerlauf — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-21 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-21 · Review: pro Task
 Spec: docs/features/kern-server-21.md (Roadmap R-1949, R-1989, R-1991, R-2119)
 Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -41,8 +41,10 @@ Abhängt von: T3
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_schema_limits.py tests/test_server_name_and_address.py tests/test_api_keys.py tests/test_ansible.py tests/test_users.py tests/test_openapi_snapshot.py
 Doku: → T5
 
-### T5 — Doku: interne Routen, Import, Feldgrenzen, Leerlauf (R-1949, R-1989, R-1991, R-2119)  [ ]
+### T5 — Doku: interne Routen, Import, Feldgrenzen, Leerlauf (R-1949, R-1989, R-1991, R-2119)  [x]
 Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-21.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @a21fffd60 2026-12-23T09:04:09+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: ALLOWED_IPS-Abschnitt nennt die Ausnahme der internen Routen; Import-Abschnitt das Behalten der IDs bei `replace`; API-Referenz die Feldgrenzen; Leerlauf-Absatz und `WEB_IDLE_TIMEOUT_MINUTES` sagen, dass die Grenze eine Funktion des Panels ist und ein Access-Token serverseitig bis zu seinem Ablauf gilt (R-2119). Changelog-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
