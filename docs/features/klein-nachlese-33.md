@@ -36,7 +36,7 @@ Keine.
 ## Trade-offs & Alternativen
 - Wortlaut: „Wert“ trifft Schlüssel und Token gleichermaßen; „Schlüssel bzw. Token“ ist genauer, aber lang. Empfehlung:
   „Wert“.
-- Tabellen: ein Wrapper `div.table-scroll` je Tabelle (acht Stellen) statt `display: block`. Die Alternative, alles
+- Tabellen: ein Wrapper `div.table-scroll` je Tabelle (sieben Stellen) statt `display: block`. Die Alternative, alles
   in `LoadState` zu legen, trifft Seiten ohne Tabelle.
 
 ## Risiken & Rollback
