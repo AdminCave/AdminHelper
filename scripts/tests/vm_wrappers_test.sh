@@ -53,7 +53,7 @@ printf '%s\n' "$*" >> "$FAKE_LOG"
 printf '%s\n' "${AH_LANE-<unset>}" > "$FAKE_LANE"
 case "${1:-}" in
   clone) echo "${FAKE_NEWID:-3001} ${FAKE_NAME-ah-fake-main-0001}" ;;
-  wait)  echo "${FAKE_IP:-10.0.0.9}" ;;
+  wait)  echo "${FAKE_IP:-192.0.2.9}" ;;
   run)   [ -n "${FAKE_RUN_OUT:-}" ] && printf '%s\n' "$FAKE_RUN_OUT"
          exit "${FAKE_RUN_RC:-0}" ;;
   list)  if [ "${2:-}" = "--json" ]; then printf '%s\n' "${FAKE_LIST_JSON:-{\"vms\": []\}}"
@@ -117,7 +117,7 @@ grep -q '^clone' "$FAKE_LOG" && [ "$(slot desktop)" = "3005" ] \
 grep -q '^run 3001' "$FAKE_LOG" && bad "the box of the other lane was run on: $(cat "$FAKE_LOG")" \
   || ok "... and nothing runs on the box of the other lane"
 reset_state
-printf 'server=3002\nserver_ip=10.0.0.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
+printf 'server=3002\nserver_ip=192.0.2.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
 OUT=$(FAKE_LIST_JSON="$(running_json 3002 pilot)" bash "$WARM" server 2>&1); rc=$?
 grep -q "recorded server VM 3002 carries lane pilot, not main — re-warming" <<<"$OUT" \
   && ! grep -q "reuse server box" <<<"$OUT" && ! grep -q '=p\b' <<<"$OUT" \
@@ -157,7 +157,7 @@ OUT=$(FAKE_LIST_JSON="$(running_json 3001 main desktop ah-desktop-main-aaaa)" ba
   && grep -q "reuse desktop box 3001" <<<"$OUT" && [ "$(slot desktop_name)" = ah-desktop-main-aaaa ] && ! grep -q '^clone' "$FAKE_LOG" \
   && ok "a slot recorded without a name is taken over once, and its name is written down" || bad "adopt: rc=$rc out=$OUT name=$(slot desktop_name)"
 reset_state
-printf 'server=3002\nserver_name=ah-server-main-aaaa\nserver_ip=10.0.0.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
+printf 'server=3002\nserver_name=ah-server-main-aaaa\nserver_ip=192.0.2.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
 OUT=$(FAKE_LIST_JSON="$(running_json 3002 main server ah-server-main-dddd mb-4242)" bash "$WARM" server 2>&1); rc=$?
 grep -q "recorded server VM 3002 carries scenario mb-4242, not a warm box — re-warming" <<<"$OUT" && ! grep -q "reuse server box" <<<"$OUT" \
   && ok "a scenario's server on the server slot's VMID is not reused, server_ip or not" || bad "server scenario: rc=$rc out=$OUT"
@@ -209,13 +209,13 @@ grep -q "vm.py ssh 3001" <<<"$OUT" && ok "the kept box is named with the way in"
 echo "── warm.sh: the server role ──"
 reset_state
 MARKERS="MB_SID=sid-7 MB_PTOK=ptok-7 MB_ADMIN_PW=pw-7 MB_MONITOR_KEY=key7=="
-OUT=$(FAKE_NEWID=3002 FAKE_IP=10.0.0.42 FAKE_RUN_OUT="$MARKERS" bash "$WARM" server 2>&1); rc=$?
+OUT=$(FAKE_NEWID=3002 FAKE_IP=192.0.2.42 FAKE_RUN_OUT="$MARKERS" bash "$WARM" server 2>&1); rc=$?
 [ $rc -eq 0 ] || bad "server warm failed: rc=$rc out=$OUT"
 grep -q '^clone --profile linux-server --role server --ttl 8h$' "$FAKE_LOG" \
   && ok "the server box comes off the server profile" || bad "server clone: $(grep '^clone' "$FAKE_LOG")"
-grep -q "^run 3002 --sync --timeout 2700 -- bash scripts/tests/box_serverbox.sh 10.0.0.42$" "$FAKE_LOG" \
+grep -q "^run 3002 --sync --timeout 2700 -- bash scripts/tests/box_serverbox.sh 192.0.2.42$" "$FAKE_LOG" \
   && ok "the role script gets the box's own address" || bad "serverbox args: $(grep '^run' "$FAKE_LOG")"
-[ "$(slot server)" = "3002" ] && [ "$(slot server_ip)" = "10.0.0.42" ] \
+[ "$(slot server)" = "3002" ] && [ "$(slot server_ip)" = "192.0.2.42" ] \
   && ok "VMID and address are stashed" || bad "server slots: $(slot server) / $(slot server_ip)"
 [ "$(slot server_sid)" = "sid-7" ] && [ "$(slot server_ptok)" = "ptok-7" ] \
   && [ "$(slot server_admin_pw)" = "pw-7" ] \
@@ -296,7 +296,7 @@ OUT=$(bash "$WARM" bogus 2>&1); rc=$?
 
 echo "── reap.sh ──"
 reset_state
-printf 'desktop=3001\nserver=3002\nserver_ip=10.0.0.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
+printf 'desktop=3001\nserver=3002\nserver_ip=192.0.2.42\nserver_ptok=p\n' > "$AH_VM_STATE_DIR/warm.env"
 OUT=$(bash "$REAP" 2>&1); rc=$?
 [ $rc -eq 0 ] || bad "reap failed: rc=$rc out=$OUT"
 # One call per slot, with the lane: vm.py refuses a slot whose VM carries another
@@ -325,7 +325,7 @@ OUT=$(FAKE_LIST_RC=74 bash "$REAP" 2>&1); rc=$?
 
 echo "── reap.sh: a slot vm.py refuses costs only its own call ──"
 reset_state
-printf 'desktop=3001\nserver=3002\nserver_ip=10.0.0.42\n' > "$AH_VM_STATE_DIR/warm.env"
+printf 'desktop=3001\nserver=3002\nserver_ip=192.0.2.42\n' > "$AH_VM_STATE_DIR/warm.env"
 OUT=$(FAKE_DESTROY_FAIL=3001 bash "$REAP" 2>&1); rc=$?
 [ "$rc" = 0 ] && grep -q '^destroy --lane main --role server --no-scenario 3002$' "$FAKE_LOG" && grep -q "no VM '3001' in pool" <<<"$OUT" \
   && ok "the slot after a refused one is destroyed all the same, exit 0" || bad "refused slot: rc=$rc log=$(grep '^destroy' "$FAKE_LOG") out=$OUT"

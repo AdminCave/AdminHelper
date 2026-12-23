@@ -22,6 +22,9 @@ REPO_ROOT=$(cd "$HERE/../.." && pwd)
 PASS=0; FAIL=0
 ok()  { echo "  ok   $*"; PASS=$((PASS + 1)); }
 bad() { echo "  FAIL $*"; FAIL=$((FAIL + 1)); }
+# Under pipefail `producer | grep -q` reads grep's early exit as the producer's SIGPIPE (141) and
+# the match as no match; the negated assertions below would then pass for the wrong reason.
+has() { grep -q -- "$1" <<<"$2"; }
 
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
@@ -116,7 +119,7 @@ section_of T1 | grep -q '^Evidenz: run.sh\[quick\]: 5 passed' \
 section_of T1 | grep -q '^Review: approve (sonnet)' && ok "the review line is written" || bad "no review line"
 [ "$(section_of T1 | sed -n 2p)" = "Komponente: scripts · Dateien: scripts/dev/a.sh, scripts/tests/a_test.sh" ] \
   && ok "Komponente: stays directly under the heading" || bad "order: $(section_of T1 | sed -n 2p)"
-section_of T2 | grep -q '^Evidenz:' && bad "the evidence leaked into the next task" || ok "the next task is untouched"
+has '^Evidenz:' "$(section_of T2)" && bad "the evidence leaked into the next task" || ok "the next task is untouched"
 
 l mark-done fixture T1 --evidence "run.sh[quick]: 6 passed, 0 failed, 0 skipped" --note "zweiter Lauf"
 [ "$(grep -c '^Evidenz:' "$FIX")" = 1 ] && ok "a second mark-done replaces the evidence, never stacks it" \
@@ -132,7 +135,7 @@ fresh_fixture
 l mark-done fixture T1 --evidence "run 1" --note "erste"
 [ "$(head_of T11)" = "### T11 — eine mit Präfix-Kennung  [ ]" ] \
   && ok "marking T1 leaves T11 untouched" || bad "T11 hit: $(head_of T11)"
-section_of T11 | grep -q '^Evidenz:' && bad "the evidence landed in T11" || ok "T11 got no evidence line"
+has '^Evidenz:' "$(section_of T11)" && bad "the evidence landed in T11" || ok "T11 got no evidence line"
 l mark-done fixture T11 --evidence "run 11"
 [ "$(head_of T1)" = "### T1 — erste Aufgabe  [x] (erste)" ] \
   && ok "and marking T11 leaves T1 as it was" || bad "T1 changed: $(head_of T1)"
