@@ -142,7 +142,7 @@ warm_role() {
 # box_serverbox.sh does its OWN bootstrap (server profile) + stack up, so clone
 # and run it directly — do NOT warm_role first (that would bootstrap twice).
 warm_server() {
-  local vmid name ip out sid ptok pw key
+  local vmid name ip out rc sid ptok pw key
   if slot_reusable server; then
     vmid="$(warm_get server)"
     if [ -n "$(warm_get server_ip)" ]; then
@@ -154,15 +154,17 @@ warm_server() {
   echo "  clone server box + hydrate + bring up the stack (one-time)" >&2
   read -r vmid name ip < <(clone_box server linux-server) || return 1
   echo "  server box $vmid @ ${ip:-?} — box_serverbox.sh (bootstrap + stack up)" >&2
+  # The markers come out before the script ends: its exit decides, not their presence.
+  rc=0
   out="$(vm_py run "$vmid" --sync --timeout "$HYDRATE_TIMEOUT" -- \
-         bash scripts/tests/box_serverbox.sh "$ip" 2>&1)"
+         bash scripts/tests/box_serverbox.sh "$ip" 2>&1)" || rc=$?
   sid="$(vm_marker MB_SID "$out")"
   ptok="$(vm_marker MB_PTOK "$out")"
   pw="$(vm_marker MB_ADMIN_PW "$out")"
   key="$(vm_marker MB_MONITOR_KEY "$out")"
-  [ -n "$sid" ] && [ -n "$ptok" ] || {
+  [ "$rc" -eq 0 ] && [ -n "$sid" ] && [ -n "$ptok" ] || {
     echo "  server stack bring-up failed:" >&2; printf '%s\n' "$out" | tail -20 >&2
-    kept "$vmid" "stack bring-up failed"; return 1; }
+    kept "$vmid" "stack bring-up failed (exit $rc)"; return 1; }
   # The VMID last, as in warm_role.
   warm_set server_name "$name" && warm_set server_ip "$ip" && warm_set server_admin_pw "$pw" \
     && warm_set server_monitor_key "$key" && warm_set server_sid "$sid" && warm_set server_ptok "$ptok" \
