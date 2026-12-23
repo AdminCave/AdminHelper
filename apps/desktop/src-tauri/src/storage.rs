@@ -279,7 +279,40 @@ pub fn load_connections(app: &tauri::AppHandle) -> Result<Vec<Connection>, AppEr
 }
 
 fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
-    read_json_or_default(&connections_path(base)?)
+    let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(base)?)?;
+    Ok(readable_connections(entries).0)
+}
+
+/// Splits the entries of a connections file into those this version reads, each with the
+/// entry as it stands in the file, and those it does not (an unknown kind, say, written by a
+/// newer version): one such entry no longer hides the others, and a save keeps it (R-2046).
+fn readable_connections(
+    entries: Vec<serde_json::Value>,
+) -> (
+    Vec<Connection>,
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+) {
+    let mut read = Vec::new();
+    let mut as_stored = Vec::new();
+    let mut unreadable = Vec::new();
+    for (index, entry) in entries.into_iter().enumerate() {
+        match serde_json::from_value::<Connection>(entry.clone()) {
+            Ok(connection) => {
+                read.push(connection);
+                as_stored.push(entry);
+            }
+            Err(e) => {
+                // Only the class of the error: serde quotes the value it rejects (a host, a note).
+                log::warn!(
+                    "connections: entry {index} is kept as it is, this version does not read it ({:?} error)",
+                    e.classify()
+                );
+                unreadable.push(entry);
+            }
+        }
+    }
+    (read, as_stored, unreadable)
 }
 
 /// Held around every save of the connections: the command runs them on the blocking pool,
@@ -306,19 +339,36 @@ fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), Ap
     if matches!(mode, SyncMode::Local) {
         set_aside_if_unreadable(&dir, &path)?;
     }
-    write_json_pretty(&path, connections)
+    let on_disk = match fs::read(&path) {
+        Ok(data) => serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap_or_default(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let (seen, as_stored, unreadable) = readable_connections(on_disk);
+    let mut entries = Vec::with_capacity(connections.len() + unreadable.len());
+    for connection in connections {
+        let new = serde_json::to_value(connection)?;
+        let before = seen.iter().position(|old| old.id == connection.id);
+        entries.push(match before {
+            Some(i) => keep_unchanged(&as_stored[i], &serde_json::to_value(&seen[i])?, new),
+            None => new,
+        });
+    }
+    entries.extend(unreadable);
+    write_json_pretty(&path, &entries)
 }
 
-/// The local store is the only copy of its connections: one that does not parse (the list then
+/// The local store is the only copy of its connections: one that is no JSON array (the list then
 /// shows the load error) is renamed, as it is, to `connections.local.json.unreadable-<now>` before
-/// a save replaces it. The sync cache is refetched, so it is simply overwritten.
+/// a save replaces it. An entry this version does not read stays in the file instead (R-2046).
+/// The sync cache is refetched, so it is simply overwritten.
 fn set_aside_if_unreadable(dir: &Path, path: &Path) -> Result<(), AppError> {
     let data = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e.into()),
     };
-    if serde_json::from_slice::<Vec<Connection>>(&data).is_ok() {
+    if serde_json::from_slice::<Vec<serde_json::Value>>(&data).is_ok() {
         return Ok(());
     }
     let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
@@ -2306,6 +2356,46 @@ mod settings_tests {
 
         assert_eq!(ids(&load_connections_in(base).unwrap()), ["theirs"]);
         assert_eq!(names_in(&dir), ["connections.json", "workspace.json"]);
+    }
+
+    #[test]
+    fn connections_of_a_newer_version_load_and_are_kept_on_a_save() {
+        let scratch = Scratch::new("connections-newer");
+        let base = &scratch.0;
+        make(base, "l", &meta(SyncMode::Local, None));
+        let _ws = enter("l");
+        let path = workspace("l").data_dir(base).join("connections.local.json");
+        let unknown_kind = json!({"id": "vnc", "name": "vnc", "kind": "vnc", "display": 1});
+        let stored = json!([
+            {"id": "a", "name": "a", "kind": "ssh", "laterField": {"x": 1}},
+            unknown_kind,
+            {"id": "b", "name": "b", "kind": "rdp"},
+            {"id": "c", "name": "c", "kind": "web"},
+        ]);
+        fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+
+        // The entry this version does not read hides none of the others.
+        let mut loaded = load_connections_in(base).unwrap();
+        assert_eq!(ids(&loaded), ["a", "b", "c"]);
+
+        // a renamed, b deleted, c as it was, d new.
+        loaded[0].name = "renamed".to_string();
+        loaded.remove(1);
+        loaded.extend(connections(&["d"]));
+        save_connections_in(base, &loaded).unwrap();
+
+        let written: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let written_ids: Vec<&str> = written.iter().map(|e| e["id"].as_str().unwrap()).collect();
+        assert_eq!(written_ids, ["a", "c", "d", "vnc"]);
+        assert_eq!(written[0]["name"], "renamed");
+        assert_eq!(written[0]["laterField"], json!({"x": 1}));
+        assert_eq!(written[3], unknown_kind);
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["a", "c", "d"]);
+        assert_eq!(
+            names_in(&workspace("l").data_dir(base)),
+            ["connections.local.json", "workspace.json"],
+            "a readable array was set aside"
+        );
     }
 
     #[test]

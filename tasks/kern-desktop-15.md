@@ -15,8 +15,10 @@ Dedup-Key: bug:desktop:storage.rs:audit-2026-12-09-dsb-08
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- storage
 Doku: → T4
 
-### T2 — Verbindungen: unbekannte Felder und unlesbare Einträge bleiben  [ ]
+### T2 — Verbindungen: unbekannte Felder und unlesbare Einträge bleiben  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/storage.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- storage) @fefafae21 2026-12-23T11:11:36+01:00
+Review: approve (.ah-out/review/kern-desktop-15/T2.verdict.json)
 Änderung: R-2046. `load_connections_in` liest die Einträge einzeln und lässt nicht lesbare aus (Warnung im Log); `save_connections_in` paart die Einträge über `id` mit der Datei, übernimmt Unverändertes wie T1 und hängt nicht lesbare Einträge unverändert an; `set_aside_if_unreadable` legt nur noch eine Datei beiseite, die kein JSON-Array ist. Tests: unbekanntes Feld je Eintrag bleibt, Eintrag mit unbekannter Art lädt die übrigen und bleibt beim Speichern, gelöschter Eintrag bleibt weg.
 Beweis: storage.rs load_connections_in/set_aside_if_unreadable (Audit DSB-08); der Test mit unbekannter Art ist vor dem Fix rot.
 Dedup-Key: bug:desktop:storage.rs:audit-2026-12-09-dsb-08
