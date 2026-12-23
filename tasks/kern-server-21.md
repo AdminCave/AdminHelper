@@ -1,5 +1,5 @@
 # Server: interne Routen, Import-IDs, Feldgrenzen, Leerlauf — Task-Ledger
-Status: bereit · Branch: feature/kern-server-21 · Review: pro Task
+Status: aktiv · Branch: feature/kern-server-21 · Review: pro Task
 Spec: docs/features/kern-server-21.md (Roadmap R-1949, R-1989, R-1991, R-2119)
 Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -58,6 +58,13 @@ Review: approve (.ah-out/review/kern-server-21/T6.verdict.json)
 Abhängt von: T3, T4
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: keine (Gate-Konfiguration; die Grenzen dokumentiert T5)
+
+### T7 — Doku: Steuerzeichen nur in vier Feldern, übrige Feldgrenzen (Abschlussprüfung)  [ ]
+Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Änderung: Der Absatz „Feldgrenzen“ nennt Steuerzeichen nur für `host`, `username`, `domain` und `url` (Notizen dürfen mehrzeilig sein) und zählt die übrigen Grenzen aus T4 auf (Server-Notizen, API-Key-Name, Playbook, `server_ids`).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
 
 ## Entscheidungen
 - Session 2026-12-23: Die oasdiff-Ausnahmen bekommen eine eigene scripts-Task T6, weil `verify.sh` Testargumente nur für eine Komponente nimmt (wie kern-frp-17); T3 und T4 bleiben server.
