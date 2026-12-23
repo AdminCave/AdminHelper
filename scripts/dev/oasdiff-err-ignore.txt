@@ -89,3 +89,24 @@
 2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `local_ip` list-of-types was narrowed by removing types `null` from media type `application/json`
 2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `protocol` list-of-types was narrowed by removing types `null` from media type `application/json`
 2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `tunnel_type` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `content` request property's maxLength was set to `1000000`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `name` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: POST /api/api-keys the `name` request property's maxLength was set to `100`
+2026-12-23 R-1991 bounded request fields: POST /api/api-keys the `name` request property's minLength was set to `1`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections/import the `connections` request property's maxItems was set to `5000`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `domain/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `host/anyOf[subschema #1]/` request property's maxLength was set to `253`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `notes/anyOf[subschema #1]/` request property's maxLength was set to `10000`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `tags/anyOf[subschema #1]/items/` request property's maxLength was set to `50`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `tags/anyOf[subschema #1]/` request property's maxItems was set to `50`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `url/anyOf[subschema #1]/` request property's maxLength was set to `2048`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `username/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: POST /api/servers the `notes/anyOf[subschema #1]/` request property's maxLength was set to `10000`
+2026-12-23 R-1991 bounded request fields: POST /api/users the `server_ids/items/` request property's maxLength was set to `64`
+2026-12-23 R-1991 bounded request fields: POST /api/users the `server_ids` request property's maxItems was set to `10000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `content/anyOf[subschema #1]/` request property's maxLength was set to `1000000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: PUT /api/users/{user_id} the `server_ids/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
+2026-12-23 R-1991 bounded request fields: PUT /api/users/{user_id} the `server_ids/anyOf[subschema #1]/` request property's maxItems was set to `10000`

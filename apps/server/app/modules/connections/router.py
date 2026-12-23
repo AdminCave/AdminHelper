@@ -30,6 +30,7 @@ from app.modules.connections.models import (
 )
 from app.modules.connections.schemas import (
     ConnectionCreate,
+    ConnectionFieldLimits,
     ConnectionImportResult,
     ConnectionOut,
     ConnectionSessionOut,
@@ -286,6 +287,27 @@ def create_connection(
     return result
 
 
+def _check_changed_bounds(conn: Connection, update: ConnectionUpdate) -> None:
+    """422 for a value the update changes past the bounds of a new connection (R-1991).
+
+    A value sent back as it is stored passes: a client saves the whole row, and a row from
+    before the bounds must stay savable."""
+    stored = conn.to_dict()
+    changed = {
+        field: getattr(update, field)
+        for field in ConnectionFieldLimits.model_fields
+        if field in update.model_fields_set
+        and getattr(update, field) is not None
+        and getattr(update, field) != stored.get(field)
+    }
+    try:
+        ConnectionFieldLimits.model_validate(changed)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**err, "loc": ("body", *err["loc"])} for err in exc.errors(include_url=False)]
+        ) from None
+
+
 @router.put("/{conn_id}", response_model=ConnectionOut, response_model_exclude_unset=True)
 def update_connection(
     conn_id: str,
@@ -312,6 +334,7 @@ def update_connection(
         _require_login_for_key_path(_auth, connection.keyPath, conn.key_path or "")
     _require_login_to_move(_auth, conn, connection)
     _reject_unknown_server(db, connection.serverId)
+    _check_changed_bounds(conn, connection)
     data = connection.model_dump(exclude_unset=True)
     server_id = data.get("serverId", conn.server_id)
     server = db.get(Server, server_id) if server_id else None
@@ -516,6 +539,17 @@ def export_connections(
     )
 
 
+def _canonical_uuid(value: object) -> str | None:
+    """The ID if it is a UUID in the canonical form an export writes, else None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError:
+        return None
+    return value if str(parsed) == value else None
+
+
 @router.post("/import", response_model=ConnectionImportResult)
 def import_connections(
     req: ImportRequest,
@@ -557,6 +591,32 @@ def import_connections(
                 )
             )
 
+    # A replace keeps the ID an entry brings (R-1989): an export imported back must not cut
+    # the session history (FK CASCADE) and the tunnels (FK SET NULL) off their connections.
+    # A merge adds copies, so its entries always get new IDs.
+    kept: dict[int, str] = {}
+    if req.mode == "replace":
+        first_at: dict[str, int] = {}
+        for idx, payload in validated:
+            conn_id = _canonical_uuid(payload.get("id"))
+            if conn_id is None:
+                continue
+            if conn_id in first_at:
+                errors.append(
+                    (
+                        idx,
+                        {
+                            "type": "value_error",
+                            "loc": ("id",),
+                            "msg": f"duplicate id, also at entry {first_at[conn_id]}",
+                            "input": payload.get("id"),
+                        },
+                    )
+                )
+                continue
+            first_at[conn_id] = idx
+            kept[idx] = conn_id
+
     if errors:
         # The 422 the schema declares (HTTPValidationError), one item per error, each
         # located at its entry; sorted so the entries read in import order.
@@ -565,19 +625,35 @@ def import_connections(
             [{**err, "loc": ("body", "connections", idx, *err["loc"])} for idx, err in errors]
         )
 
+    existing: dict[str, Connection] = {}
     if req.mode == "replace":
-        db.query(Connection).delete()
+        keep_ids = set(kept.values())
+        for conn in db.query(Connection).all():
+            if conn.id in keep_ids:
+                existing[conn.id] = conn
+            else:
+                db.delete(conn)
+        db.flush()
 
     imported = []
-    for _, payload in validated:
-        payload["id"] = str(uuid.uuid4())
+    for idx, payload in validated:
+        payload["id"] = kept.get(idx) or str(uuid.uuid4())
         # An export carries the display name as `name` and the stored one as `label`.
         server = known.get(payload["serverId"]) if payload.get("serverId") else None
         payload["name"] = _stored_name(
             payload.pop("label"), payload.get("name"), server, payload["kind"]
         )
         conn = Connection.from_dict(payload)
-        db.add(conn)
+        current = existing.get(payload["id"])
+        if current is not None:
+            # Replaced in place, column by column as a new row would hold it: the row keeps
+            # its ID, its creation time and what hangs off it.
+            for column in Connection.__table__.columns:
+                if column.name not in ("id", "created_at"):
+                    setattr(current, column.name, getattr(conn, column.name))
+            conn = current
+        else:
+            db.add(conn)
         imported.append(conn)
 
     queue_event(db, "connections.imported", {"count": len(imported), "mode": req.mode})

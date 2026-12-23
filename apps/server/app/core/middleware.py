@@ -273,12 +273,26 @@ def resolve_client_ip(request: Request) -> str:
     return direct_ip
 
 
+def _direct_service_call(request: Request) -> bool:
+    """A service-to-service call: an /api/internal path asked by a direct peer of the server,
+    not through a proxy. The monitoring reaches these routes at server:8080 inside the compose
+    network, and ALLOWED_IPS holds the client networks, not the Docker network (R-1949). The
+    route itself demands X-Internal-Key; the gateway answers /api/internal with 404."""
+    path = request.url.path
+    if path != "/api/internal" and not path.startswith("/api/internal/"):
+        return False
+    if request.headers.get("X-Forwarded-For") or request.headers.get("X-Real-IP"):
+        return False
+    direct_ip = request.client.host if request.client else ""
+    return not _in_networks(direct_ip, _TRUSTED_PROXIES + _PROXY_NAMES.networks())
+
+
 class IPFilterMiddleware(BaseHTTPMiddleware):
     """Blocks requests from IPs that are not listed in ALLOWED_IPS.
     If ALLOWED_IPS is empty, no filtering is applied at all."""
 
     async def dispatch(self, request: Request, call_next):
-        if not _ALLOWED_NETWORKS:
+        if not _ALLOWED_NETWORKS or _direct_service_call(request):
             return await call_next(request)
 
         ip = resolve_client_ip(request)
