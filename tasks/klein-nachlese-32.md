@@ -46,8 +46,10 @@ Beweis: reviewer kern-web-7 T5 (R-2513) · feature/kern-web-7@ec3c21305 apps/web
 Verify: bash scripts/dev/verify.sh web --strict -- Users
 Doku: keine (Test)
 
-### T5 — Desktop-UI: Test für die Rebaseline-Rückfrage bei smart_health (R-2549)  [ ]
+### T5 — Desktop-UI: Test für die Rebaseline-Rückfrage bei smart_health (R-2549)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitorCheckModal.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/MonitorCheckModal.test.ts) @c909d563d 2026-12-23T13:56:20+01:00
+Review: approve (.ah-out/review/klein-nachlese-32/T5.verdict.json)
 Änderung: Ein Komponententest öffnet das Modal für einen `smart_health`-Check, löst „neu lernen“ aus und prüft, dass die Rückfrage den Text `monitoring.checkEdit.rebaselineConfirmSmart` trägt (für einen anderen Check-Typ `rebaselineConfirm`) und nach Abbruch nichts rausgeht; Gegenprobe: der Zweig in `onRebaseline` auf den allgemeinen Text gedreht, Test rot.
 Beweis: reviewer kern-monitoring-67 #845 (R-2549) · apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte:102 · Dedup-Key: REF:desktop-ui:klein-nachlese-32:smart-rebaseline
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/MonitorCheckModal.test.ts
