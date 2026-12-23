@@ -1,5 +1,5 @@
 # Desktop-Dateien über Versionen hinweg, Identität fail-closed — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-15 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-15 · Review: pro Task
 Spec: docs/features/kern-desktop-15.md (Roadmap R-2046, R-2163)
 Heavy: none — Dateiformat und Client-Wahl sind über Unit-Tests der Rust-Module belegt; kein Journey-, Stack-, Gateway- oder Install-Pfad ändert sich
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,8 +36,10 @@ Dedup-Key: ref:desktop:enrollment.rs:audit-2026-12-09-dsa-08
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
 Doku: → T4
 
-### T4 — Doku und Changelog  [ ]
+### T4 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-15.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @54897a905 2026-12-23T11:22:51+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Dateien-Abschnitt der Entwicklerseite DE+EN (Schemaversion, Erhalt-Regel, nicht gezeigte Einträge, fail-closed bei Keyring-Lesefehler); Changelog-Fragment (Fixed, umlautfrei).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-15.md
@@ -47,3 +49,4 @@ Task-Review: am Ende
 - T1: `models::lenient` liest unbekannte Enum-Werte (Prefs: RDP-Modi, Konsolen, rdpClient; TerminalPrefs: theme, cursor) als Default, statt die ganze Datei abzulehnen. Das gilt auch über IPC: ein ungültiger Wert aus dem Webview wird dort zum Default statt zum Fehler. Hingenommen, weil die UI nur bekannte Werte sendet; den Wert von der Platte behält `keep_unchanged`, solange diese Version das Feld nicht ändert.
 - T1: Die Gesamtvergleiche in `settings_round_trip_through_the_prefs_and_the_workspace`, `a_save_without_a_base_takes_every_pref` (prefs.json) und `the_meta_round_trips_under_its_wire_names` (workspace.json) erwarten jetzt zusätzlich `schemaVersion`. Das ist eine gewollte Formatänderung, die Tests sind dadurch nicht schwächer.
 - T3: Statt eines neuen `enrolled_state()` gibt `is_enrolled()` selbst `Result<bool, AppError>` zurück. Jeder Aufrufer muss den Lesefehler dadurch behandeln, keiner kann ihn still als „nicht enrolled“ lesen. Die Aufrufer sind `http_client` (Anfrage bricht ab), `launcher` (Reset bricht ab) und der Command `is_device_enrolled` (Fehler an die UI). Nur die Anzeige-Leser (`load_identity`, Fingerprints, Ablauf) lesen einen Fehler weiter als „keine Identität“ (`shown_identity`). Die Anfrage, die die Identität braucht, meldet den Fehler selbst.
+- T3: Auch `device_identity` (Command der Einstellungen) gibt den Lesefehler weiter, statt `Ok(None)` zu liefern: beide Commands scheitern bei gesperrtem Keyring gleich. Die UI fängt das ab (`DeviceSection.svelte`: `isDeviceEnrolled` → `false`, Identitätszeile `unreadable`); ein Registrierversuch scheitert dann an der Keyring-Probe vor dem Einlösen, das Token bleibt gültig. Kein Weg sendet ohne Zertifikat (Nit reviewer T3).
