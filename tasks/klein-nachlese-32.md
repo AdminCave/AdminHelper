@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-32 — Nachlese kern-monitoring-66/-67/-68 und kern-web-7 (R-2510, R-2513, R-2549, R-2557) — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-32 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-32 · Review: pro Task
 Spec: docs/features/klein-nachlese-32.md (Roadmap R-2510, R-2513, R-2549, R-2557)
 Heavy: none — Tests, Kommentare und Doku in Monitoring, Web und Desktop-UI ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -65,8 +65,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/klein-nachlese-32.md
 Task-Review: am Ende
 
-### T7 — Doku: Changelog-Satz zur Migration berichtigen (Abschlussprüfung)  [ ]
+### T7 — Doku: Changelog-Satz zur Migration berichtigen (Abschlussprüfung)  [x]
 Komponente: scripts · Dateien: changelog.d/klein-nachlese-32.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @03f4a221f 2026-12-23T14:09:04+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der Fragment-Satz „ohne Datenverlust hin und zurück“ ist falsch: der Downgrade verwirft `overridden_fields`, die Tombstones und `last_raw_status`. Der Satz sagt, dass die Migration hin und zurück läuft und dabei nur die neuen Spalten und die neue Tabelle verliert.
 Beweis: reviewer branch klein-nachlese-32 (wichtig) · changelog.d/klein-nachlese-32.md:3
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
