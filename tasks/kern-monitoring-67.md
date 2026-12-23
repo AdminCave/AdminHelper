@@ -57,7 +57,7 @@ Abhängt von: T4
 
 ### T6 — Doku und CHANGELOG  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-67.md
-Änderung: Dämpfung je Stufe, SMART-Basis und Rebaseline, Template-Regeln behalten Änderungen und gelöschte bleiben gelöscht; Fragment umlautfrei.
+Änderung: SMART-Basis und Rebaseline, eindeutige Template-Objekte, Template-Regeln behalten Änderungen und gelöschte bleiben gelöscht; Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
@@ -66,4 +66,5 @@ Task-Review: am Ende
 - Kevin 2026-12-23: Empfehlungen zu R-2003, R-2007, R-2013 und R-2145 angenommen (Spec, Entscheidungen).
 - Zähler mit Basis: nur die Lebenszeitzähler, die heute jeden Wert über 0 bewerten (`reported_uncorrect`, `udma_crc_errors`, `media_errors`); Reallocated und Pending haben Schwellen und bleiben.
 - T2: `overridden_fields` der Regeln steht nicht in der API (kein Vertragswechsel); Bestandsregeln starten mit `[]`, weil der Sync bis R-2007 alle Felder schrieb (keine Baseline nötig).
+- T3 (R-2013) in kern-monitoring-68 verschoben: die Spalte `monitor_states.last_raw_status` aus der Migration von T2 bleibt bis dahin ungenutzt (eine zweite Migration nur fürs Entfernen und Wiederanlegen lohnt nicht); T6 dokumentiert die Dämpfung je Stufe nicht.
 - T2: `restore_checks` holt auch gelöschte Template-Regeln zurück, sein Zähler zählt weiter Checks; `channel` und `channel_config` gelten nur gemeinsam als überschrieben (security T2).

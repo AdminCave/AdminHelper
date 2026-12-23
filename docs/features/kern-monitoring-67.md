@@ -43,7 +43,7 @@ Server: „Quittieren“ der SMART-Basis ist der vorhandene Knopf „Basislinie 
   Template-Regeln, wie bei Template-Checks: `PUT /alerts/{id}` und `toggle` markieren geänderte Felder,
   der Sync lässt sie stehen; `DELETE` einer Template-Regel legt einen Tombstone an, der Sync legt sie
   nicht neu an. Bestehende Regeln starten mit `[]` (wie die Checks vor a7c9e1b3d5f7).
-- **R-2013:** Dämpfung je Stufe mit neuer Spalte `monitor_states.last_raw_status`: der Fehlerzähler
+- **R-2013** (verschoben in kern-monitoring-68, zwei Prüfrunden ohne Freigabe; Entwurf dort neu): Dämpfung je Stufe mit neuer Spalte `monitor_states.last_raw_status`: der Fehlerzähler
   beginnt bei 1, wenn der Rohstatus die Stufe wechselt (`warning`, `critical`, `unknown`), sonst zählt
   er weiter. Eine Eskalation braucht so `consecutive_fails` Messungen der neuen Stufe; bis dahin bleibt
   der bisherige Status stehen. Eine Entspannung (`critical` → `warning`) wird ebenso gedämpft.
