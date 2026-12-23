@@ -78,16 +78,16 @@ func TestHelperProcess(t *testing.T) {
 }
 
 // runHelper runs the test binary through Run as a child process that behaves as mode says.
-func runHelper(t *testing.T, ctx context.Context, mode string, timeout time.Duration) ([]byte, error, time.Duration) {
+func runHelper(t *testing.T, ctx context.Context, mode string, timeout time.Duration) ([]byte, time.Duration, error) {
 	t.Helper()
 	t.Setenv(helperEnv, mode)
 	start := time.Now()
 	out, err := Run(ctx, timeout, os.Args[0], "-test.run=^TestHelperProcess$")
-	return out, err, time.Since(start)
+	return out, time.Since(start), err
 }
 
 func TestRunReturnsTheOutput(t *testing.T) {
-	out, err, _ := runHelper(t, context.Background(), "print", time.Minute)
+	out, _, err := runHelper(t, context.Background(), "print", time.Minute)
 	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
@@ -98,7 +98,7 @@ func TestRunReturnsTheOutput(t *testing.T) {
 
 func TestRunTimeoutIsDeadlineExceeded(t *testing.T) {
 	// exec reports the kill as the ExitError "signal: killed": Run must say it was the timeout.
-	_, err, elapsed := runHelper(t, context.Background(), "hang", 100*time.Millisecond)
+	_, elapsed, err := runHelper(t, context.Background(), "hang", 100*time.Millisecond)
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
@@ -115,7 +115,7 @@ func TestRunCanceledContextIsCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	time.AfterFunc(100*time.Millisecond, cancel)
-	_, err, elapsed := runHelper(t, ctx, "hang", time.Minute)
+	_, elapsed, err := runHelper(t, ctx, "hang", time.Minute)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
@@ -125,7 +125,7 @@ func TestRunCanceledContextIsCanceled(t *testing.T) {
 }
 
 func TestRunFailingToolIsItsExitError(t *testing.T) {
-	_, err, _ := runHelper(t, context.Background(), "fail", time.Minute)
+	_, _, err := runHelper(t, context.Background(), "fail", time.Minute)
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
 		t.Fatalf("err = %v, want the ExitError with code 3", err)
@@ -138,7 +138,7 @@ func TestRunFailingToolIsItsExitError(t *testing.T) {
 func TestRunToolThatExitedWhileAGrandchildHoldsStdoutSucceeds(t *testing.T) {
 	// The tool exited 0 and its output is complete; only its grandchild keeps the pipe open. Run
 	// stops reading after WaitDelay and reports no error (exec.ErrWaitDelay).
-	out, err, elapsed := runHelper(t, context.Background(), "exit-orphan", time.Minute)
+	out, elapsed, err := runHelper(t, context.Background(), "exit-orphan", time.Minute)
 	if err != nil {
 		t.Fatalf("err = %v, want nil", err)
 	}
@@ -153,13 +153,13 @@ func TestRunToolThatExitedWhileAGrandchildHoldsStdoutSucceeds(t *testing.T) {
 func TestCountTimeoutsCountsTheCallsTheirOwnTimeoutEnded(t *testing.T) {
 	ctx, timeouts := CountTimeouts(context.Background())
 
-	if _, err, _ := runHelper(t, ctx, "hang", 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
+	if _, _, err := runHelper(t, ctx, "hang", 100*time.Millisecond); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
-	if _, err, _ := runHelper(t, ctx, "fail", time.Minute); err == nil {
+	if _, _, err := runHelper(t, ctx, "fail", time.Minute); err == nil {
 		t.Fatal("the failing helper returned no error")
 	}
-	if _, err, _ := runHelper(t, ctx, "print", time.Minute); err != nil {
+	if _, _, err := runHelper(t, ctx, "print", time.Minute); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 
@@ -173,12 +173,12 @@ func TestCountTimeoutsLeavesOutTheCallsCtxEnded(t *testing.T) {
 	counted, timeouts := CountTimeouts(context.Background())
 	ctx, cancel := context.WithTimeout(counted, 100*time.Millisecond)
 	defer cancel()
-	if _, err, _ := runHelper(t, ctx, "hang", time.Minute); !errors.Is(err, context.DeadlineExceeded) {
+	if _, _, err := runHelper(t, ctx, "hang", time.Minute); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
 	}
 	canceled, stop := context.WithCancel(counted)
 	time.AfterFunc(100*time.Millisecond, stop)
-	if _, err, _ := runHelper(t, canceled, "hang", time.Minute); !errors.Is(err, context.Canceled) {
+	if _, _, err := runHelper(t, canceled, "hang", time.Minute); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 
@@ -188,23 +188,23 @@ func TestCountTimeoutsLeavesOutTheCallsCtxEnded(t *testing.T) {
 }
 
 // runCapped runs the test binary through RunCapped as a child process that behaves as mode says.
-func runCapped(t *testing.T, mode string, limit int) ([]byte, error, time.Duration) {
+func runCapped(t *testing.T, mode string, limit int) ([]byte, time.Duration, error) {
 	t.Helper()
 	t.Setenv(helperEnv, mode)
 	start := time.Now()
 	out, err := RunCapped(context.Background(), time.Minute, limit, os.Args[0], "-test.run=^TestHelperProcess$")
-	return out, err, time.Since(start)
+	return out, time.Since(start), err
 }
 
 func TestRunCappedKeepsAnOutputWithinItsLimit(t *testing.T) {
-	out, err, _ := runCapped(t, "print", 64<<10)
+	out, _, err := runCapped(t, "print", 64<<10)
 	if err != nil || !strings.HasPrefix(string(out), helperOutput) {
 		t.Errorf("RunCapped = %q, %v, want %q", out, err, helperOutput)
 	}
 }
 
 func TestRunCappedKillsTheCommandThatWritesPastItsLimit(t *testing.T) {
-	out, err, elapsed := runCapped(t, "flood", 16<<10)
+	out, elapsed, err := runCapped(t, "flood", 16<<10)
 	if !errors.Is(err, ErrOutputLimit) || out != nil {
 		t.Errorf("RunCapped = %d bytes, %v, want ErrOutputLimit and no output", len(out), err)
 	}
@@ -214,7 +214,7 @@ func TestRunCappedKillsTheCommandThatWritesPastItsLimit(t *testing.T) {
 }
 
 func TestRunCappedDropsTheStderrOfAFailingCommand(t *testing.T) {
-	_, err, _ := runCapped(t, "fail-loud", 1<<10)
+	_, _, err := runCapped(t, "fail-loud", 1<<10)
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
 		t.Fatalf("err = %v, want the ExitError with code 3", err)
@@ -234,7 +234,7 @@ func TestRunCappedTimeoutIsDeadlineExceeded(t *testing.T) {
 
 func TestRunStopsAnOutputPastItsLimit(t *testing.T) {
 	// A tool that writes without end grows no buffer of the agent's past OutputLimit.
-	out, err, elapsed := runHelper(t, context.Background(), "flood", time.Minute)
+	out, elapsed, err := runHelper(t, context.Background(), "flood", time.Minute)
 	if !errors.Is(err, ErrOutputLimit) || out != nil {
 		t.Errorf("Run = %d bytes, %v, want ErrOutputLimit and no output", len(out), err)
 	}
@@ -245,7 +245,7 @@ func TestRunStopsAnOutputPastItsLimit(t *testing.T) {
 
 func TestRunKeepsTheStderrOfAFailingTool(t *testing.T) {
 	// systemd.Run reads why systemctl failed from the ExitError: the cap on stdout must not lose it.
-	_, err, _ := runHelper(t, context.Background(), "fail-loud", time.Minute)
+	_, _, err := runHelper(t, context.Background(), "fail-loud", time.Minute)
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 3 {
 		t.Fatalf("err = %v, want the ExitError with code 3", err)

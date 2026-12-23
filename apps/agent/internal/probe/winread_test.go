@@ -12,7 +12,8 @@ import (
 type wmiRowOS struct {
 	NumberOfProcesses  uint32
 	FreePhysicalMemory uint64
-	hidden             int
+	//lint:ignore U1000 the query must leave an unexported field out, which is what this field is for
+	hidden int
 }
 
 func TestAWMIQueryAsksForTheFieldsOfItsStruct(t *testing.T) {

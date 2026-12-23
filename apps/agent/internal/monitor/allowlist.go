@@ -30,9 +30,6 @@ func commandKey(name string, windows bool) string {
 	return allowlist.Key(name, windows)
 }
 
-// commandWaitDelay bounds how long runTimed waits for a command's pipes (execx.WaitDelay).
-const commandWaitDelay = execx.WaitDelay
-
 // runTimed runs a command under timeout and ctx, whichever ends first; see runTimedEnv.
 func runTimed(ctx context.Context, timeout time.Duration, name string, args ...string) ([]byte, error) {
 	return runTimedEnv(ctx, timeout, nil, name, args...)

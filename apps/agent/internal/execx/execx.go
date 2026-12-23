@@ -7,6 +7,8 @@
 // everywhere.
 package execx
 
+//lint:file-ignore SA4023 on Windows ownSession always refuses (no setuid), so asUser never returns nil there; on unix the check in command is real
+
 import (
 	"context"
 	"errors"
