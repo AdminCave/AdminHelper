@@ -47,6 +47,10 @@ def _feed(state: MonitorState, *results: str, quiet: bool = False) -> list[str]:
     return seen
 
 
+def _state(status: str = "ok") -> MonitorState:
+    return MonitorState(check_id="c1", status=status, fail_count=0, ok_count=1)
+
+
 def test_the_same_run_sent_again_stays_held():
     # A probe's run rated again with the next report (R-1931) is no second result.
     state = _state()
@@ -58,10 +62,6 @@ def test_the_same_run_sent_again_stays_held():
     assert state.status == "warning"
     assert state.message == "critical (failure 1/3)"
     assert (state.fail_count, state.stage_count) == (4, 1)
-
-
-def _state(status: str = "ok") -> MonitorState:
-    return MonitorState(check_id="c1", status=status, fail_count=0, ok_count=1)
 
 
 def test_one_critical_after_warnings_stays_warning():

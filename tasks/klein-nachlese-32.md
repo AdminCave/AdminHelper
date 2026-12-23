@@ -10,8 +10,10 @@ Heavy: none — Tests, Kommentare und Doku in Monitoring, Web und Desktop-UI ohn
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Monitoring-Tests: Helfer vor den Test, Kommentar zu den Barrieren (R-2557, R-2510)  [ ]
+### T1 — Monitoring-Tests: Helfer vor den Test, Kommentar zu den Barrieren (R-2557, R-2510)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_damping_per_stage.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_admin_router.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_damping_per_stage.py tests/test_exceptions_api.py tests/test_admin_router.py) @35f872bf5 2026-12-23T13:32:58+01:00
+Review: approve (.ah-out/review/klein-nachlese-32/T1.verdict.json)
 Änderung: `_state` steht in `test_damping_per_stage.py` vor dem ersten Test, der ihn nutzt. Die Barrieren `_meet_first` und `_Meet.token_urlsafe` sagen im Kommentar, dass mit der Sperre das Ablaufen der zwei Sekunden der Normalfall ist (der zweite Thread kommt erst nach dem ersten) und die Prüfung danach trägt. Keine Logik ändert sich.
 Beweis: reviewer kern-monitoring-68 #848 (R-2557) · apps/monitoring/tests/test_damping_per_stage.py:50; reviewer kern-monitoring-66 T6+T7 (R-2510) · test_exceptions_api.py:1491, test_admin_router.py:74 · Dedup-Key: REF:monitoring:klein-nachlese-32:barrier-comments
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_damping_per_stage.py tests/test_exceptions_api.py tests/test_admin_router.py
