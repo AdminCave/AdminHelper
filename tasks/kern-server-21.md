@@ -14,8 +14,10 @@ Beweis: Audit 2026-12-09 SRV-01, main@970875b74 core/middleware.py:268 (Filter o
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter_app.py tests/test_ip_filter.py
 Doku: → T5
 
-### T2 — replace-Import behält IDs (R-1989)  [ ]
+### T2 — replace-Import behält IDs (R-1989)  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_import.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_connections_import.py) @3b32cbf50 2026-12-23T08:40:18+01:00
+Review: approve (.ah-out/review/kern-server-21/T2.verdict.json)
 Änderung: Bei `replace` behält jeder Eintrag eine gültige UUID aus `id`; vorhandene Zeilen mit dieser ID werden per `update_from_dict` aktualisiert, nur nicht mehr enthaltene gelöscht; doppelte IDs im Import ergeben 422 vor jeder Änderung; ohne gültige ID eine neue UUID. `merge` bleibt bei neuen IDs. Test: Export → Re-Import `replace` behält IDs, Sitzungsverlauf und Tunnel-Verknüpfung; doppelte ID 422 ohne Änderung; ungültige ID neue UUID; fehlende Verbindung gelöscht.
 Beweis: Audit 2026-12-09 SRV-06, main@970875b74 connections/router.py:538 (neue UUID je Eintrag)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_import.py
