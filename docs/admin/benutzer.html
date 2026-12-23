@@ -55,7 +55,7 @@
             <li>Username und Passwort vergeben; Passwort wird mit bcrypt gehasht</li>
             <li>Rolle wählen – Admins sehen und bearbeiten alles</li>
           </ol>
-          <p>Admins können jederzeit fremde Passwörter zurücksetzen. Ändert ein Admin im Web-Panel sein eigenes Passwort, beendet der Server alle Sitzungen des Kontos, und das Panel meldet ihn sofort mit einem Hinweis ab; stuft er sich selbst herab, verschwinden die Admin-Seiten sofort. Normale Benutzer können ihr eigenes Passwort in den Einstellungen ändern.</p>
+          <p>Admins können jederzeit fremde Passwörter zurücksetzen. Ändert ein Admin im Web-Panel sein eigenes Passwort, beendet der Server alle Sitzungen des Kontos, und das Panel meldet ihn sofort mit einem Hinweis ab; stuft er sich selbst herab, verschwinden die Admin-Seiten sofort. Jeder Benutzer, auch ohne Admin-Rolle, ändert sein eigenes Passwort selbst: im Web-Panel über das Schloss-Symbol unten in der Seitenleiste, im Desktop-Client unter <em>Einstellungen → Konto</em> (der Abschnitt erscheint nur mit Anmeldung am Server). Dafür ist das aktuelle Passwort nötig, das neue braucht mindestens 8 Zeichen. Danach beendet der Server alle Sitzungen des Kontos, auch die laufende, und Web-Panel wie Desktop melden mit einem Hinweis ab; angemeldet wird mit dem neuen Passwort.</p>
           <p>Die <strong>Zuweisung von Servern zu einem Benutzer</strong> bleibt im Web-Panel: sie wird direkt im Benutzer-Dialog gepflegt (steuert, welche Server der Nutzer sieht). Die Server-Einträge selbst werden im Desktop-Client (Server-Workspace, <em>Infrastruktur</em>) angelegt und bearbeitet.</p>
 
           <h2>Login-Flow</h2>

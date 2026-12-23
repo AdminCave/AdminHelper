@@ -119,6 +119,13 @@ export const translations: Translations = {
     'modal.user.adminRights': 'Admin-Rechte',
     'modal.user.assignServers': 'Server zuweisen (FRP-Zugriff)',
     'modal.user.passwordRequired': 'Passwort erforderlich',
+    'modal.password.title': 'Passwort ändern',
+    'modal.password.current': 'Aktuelles Passwort *',
+    'modal.password.new': 'Neues Passwort (mind. 8 Zeichen) *',
+    'modal.password.repeat': 'Neues Passwort wiederholen *',
+    'modal.password.tooShort': 'Das neue Passwort braucht mindestens 8 Zeichen.',
+    'modal.password.mismatch': 'Die beiden neuen Passwörter stimmen nicht überein.',
+    'modal.password.wrongCurrent': 'Das aktuelle Passwort stimmt nicht.',
 
     // ── User Toasts ───────────────────────────────────────────────────
     'toast.user.saved': 'Benutzer gespeichert',
@@ -542,6 +549,13 @@ export const translations: Translations = {
     'modal.user.adminRights': 'Admin rights',
     'modal.user.assignServers': 'Assign servers (FRP access)',
     'modal.user.passwordRequired': 'Password required',
+    'modal.password.title': 'Change password',
+    'modal.password.current': 'Current password *',
+    'modal.password.new': 'New password (at least 8 characters) *',
+    'modal.password.repeat': 'Repeat the new password *',
+    'modal.password.tooShort': 'The new password needs at least 8 characters.',
+    'modal.password.mismatch': 'The two new passwords do not match.',
+    'modal.password.wrongCurrent': 'The current password is wrong.',
 
     // ── User Toasts ───────────────────────────────────────────────────
     'toast.user.saved': 'User saved',

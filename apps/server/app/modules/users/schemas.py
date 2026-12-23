@@ -37,6 +37,13 @@ class RefreshRequest(RequestModel):
     refresh_token: str | None = None
 
 
+class PasswordChange(RequestModel):
+    """The signed-in user's own new password; the current one proves it is them (R-2112)."""
+
+    current_password: str = Field(min_length=1, max_length=PASSWORD_MAX_LEN)
+    new_password: str = Field(min_length=8, max_length=PASSWORD_MAX_LEN)
+
+
 class LogoutRequest(RequestModel):
     refresh_token: str | None = None
 

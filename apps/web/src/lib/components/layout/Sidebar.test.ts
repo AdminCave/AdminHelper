@@ -114,6 +114,14 @@ describe('Sidebar', () => {
     ).toBe(true);
   });
 
+  it('opens the own password dialog from the tools row', async () => {
+    await signIn(false);
+    const { getByRole, findByText, findByRole } = render(Sidebar);
+    await findByText('alice');
+    await fireEvent.click(getByRole('button', { name: 'Passwort ändern' }));
+    expect(await findByRole('dialog', { name: 'Passwort ändern' })).toBeTruthy();
+  });
+
   it('flips the theme with its button', async () => {
     await signIn(true);
     const { getByRole, findByText } = render(Sidebar);
