@@ -31,6 +31,7 @@ from app.check_configs import (
 )
 from app.check_switch import BELL_PROBLEMS, end_skips, send_all_clear, start_check, stop_check
 from app.check_types import PUSH_ONLY_TYPES, VALID_CHECK_TYPES
+from app.checkers.smart import smart_baseline
 from app.core.actor import Actor, request_actor
 from app.core.auth import require_internal
 from app.core.bounds import Offset
@@ -886,7 +887,7 @@ def run_check_now(check_id: str, db: Session = Depends(get_db)):
     dependencies=[Depends(require_internal)],
 )
 def rebaseline_check(check_id: str, db: Session = Depends(get_db)):
-    """Forgets the addresses a central dns check has learned; its next complete run learns them anew."""
+    """Forgets the addresses a central dns check has learned, or takes the lifetime error counters a smart_health check last read as the baseline it rates the rise over."""
     check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
     if not check:
         raise HTTPException(404, "Check not found")
@@ -894,17 +895,27 @@ def rebaseline_check(check_id: str, db: Session = Depends(get_db)):
         config = json.loads(check.config) if check.config else None
     except (json.JSONDecodeError, TypeError):
         config = None
-    if (
+    smart = check.check_type == "smart_health"
+    if not smart and (
         check.check_type != "central"
         or not isinstance(config, dict)
         or config.get("sensor") != "dns"
     ):
-        raise HTTPException(400, "Only a central check with sensor dns has a baseline")
+        raise HTTPException(
+            400, "Only a central check with sensor dns or a smart_health check has a baseline"
+        )
     state = db.query(MonitorState).filter(MonitorState.check_id == check_id).first()
     try:
         details = json.loads(state.details) if state is not None and state.details else None
     except (json.JSONDecodeError, TypeError):
         details = None
+    if smart:
+        # The next report rates only a rise over these values (R-2145); its status follows then.
+        if isinstance(details, dict) and isinstance(details.get("disks"), list):
+            details["baseline"] = smart_baseline(details["disks"])
+            state.details = json.dumps(details)
+            db.commit()
+        return _check_out(db, check, state, running=check_runs(db, check))
     # A run in progress may still write the old baseline back; the next call removes it.
     if isinstance(details, dict) and "baseline" in details:
         del details["baseline"]

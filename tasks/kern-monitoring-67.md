@@ -35,12 +35,14 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_damping_per
 Doku: → T6
 Abhängt von: T2
 
-### T4 — R-2145: SMART-Lebenszeitzähler gegen eine Basis je Datenträger  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/smart.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_smart_baseline.py, apps/monitoring/tests/openapi.snapshot.json
+### T4 — R-2145: SMART-Lebenszeitzähler gegen eine Basis je Datenträger  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/smart.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_smart_baseline.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/tests/test_central_rebaseline.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_smart_baseline.py tests/test_smart_checker.py tests/test_openapi_snapshot.py tests/test_central_rebaseline.py) @1cc17ec42 2026-12-23T09:46:28+01:00
+Review: approve (.ah-out/review/kern-monitoring-67/T4.verdict.json)
 Änderung: `reported_uncorrect`, `udma_crc_errors` und NVMe `media_errors` bewerten nur den Anstieg über `details["baseline"][<disk>][<zähler>]` (fehlt: 0); die Details tragen die Basis weiter; `POST /checks/{id}/rebaseline` setzt sie für `smart_health` auf die zuletzt gelesenen Werte.
 Beweis: Audit 2026-12-09 MOE-20, main@970875b74 checkers/smart.py:122-125, 544-546 · Dedup-Key: ref:monitoring:smart.py:audit-2026-12-09-moe-20
 Test: CRC 5 ohne Basis → warning; nach rebaseline ok; Anstieg auf 6 → warning (erst rot); andere Check-Typen weiter 400.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_smart_baseline.py tests/test_smart_checker.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_smart_baseline.py tests/test_smart_checker.py tests/test_openapi_snapshot.py tests/test_central_rebaseline.py
 Doku: → T6
 
 ### T5 — R-2145: Knopf „Basislinie neu lernen“ für SMART im Desktop  [ ]
