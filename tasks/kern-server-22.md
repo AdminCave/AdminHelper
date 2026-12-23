@@ -1,0 +1,49 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Server: Passwortwechsel durch den Benutzer — Task-Ledger
+Status: geplant · Branch: feature/kern-server-22 · Review: pro Task
+Spec: docs/features/kern-server-22.md (Roadmap R-2112)
+Heavy: linux-full — neue Server-API-Route und Desktop-Journey (Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Server: Route POST /api/auth/password  [ ]
+Komponente: server · Dateien: apps/server/app/modules/users/auth_router.py, apps/server/app/modules/users/schemas.py, apps/server/tests/test_password_change.py, apps/server/tests/openapi.snapshot.json
+Änderung: R-2112. Schema `PasswordChange` (current 1..MAX, new 8..MAX). Die Route prüft das aktuelle Passwort mit bcrypt und zählt Fehlversuche ins IP-Limit; falsch gibt 400 plus Audit `failure`. Bei Erfolg: Hash, `tokens_valid_after`, Audit `user.password_changed`, 204. Tests: Erfolg (altes Token ungültig, Login mit neuem Passwort), falsches Passwort, Limit, zu kurz, ohne Anmeldung, Nicht-Admin. Neue Testdatei mit SPDX.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_password_change.py tests/test_openapi_snapshot.py
+Doku: → T5
+
+### T2 — Web: Dialog „Passwort ändern“  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/modals/PasswordModal.svelte, apps/web/src/modals/PasswordModal.test.ts, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/lib/i18n/dictionaries.ts
+Änderung: `auth.changePassword(current, next)`. Der Dialog hat drei Felder; stimmt die Wiederholung nicht überein, geht nichts an den Server. Ein 400 erscheint als Fehlerhinweis. Nach dem Erfolg `auth.logout()` und Hinweis. In der Sidebar gibt es den Knopf am Benutzerblock. Neue Dateien mit SPDX.
+Verify: bash scripts/dev/verify.sh web --strict -- src/modals/PasswordModal.test.ts src/lib/i18n
+Doku: → T5
+Abhängt von: T1
+
+### T3 — Desktop-Backend: Command change_password  [ ]
+Komponente: desktop · Dateien: apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
+Änderung: `auth::change_password(session, current, new)` als POST über `authed_send`. 204 heißt Ok, 400 wird ein eigener `AppError` mit Code, alles andere der übliche Fehler. Dazu das Tauri-Command und die Registrierung in main.rs, außerdem ein Test gegen den Mock-Server in auth.rs (Pfad, Body, Bearer). Vorher origin/main hineinmergen, falls #847 (commands.rs) gemergt ist.
+Verify: bash scripts/dev/verify.sh desktop --strict -- auth::tests
+Doku: → T5
+Abhängt von: T1
+
+### T4 — Desktop-UI: Abschnitt „Konto“ in den Einstellungen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/components/settings/AccountSection.svelte, apps/desktop/ui/src/components/settings/AccountSection.test.ts, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Die Bridge bekommt `changePassword`. Der Abschnitt „Konto“ erscheint nur mit Server-Sitzung und hat dieselben drei Felder wie im Web. Nach dem Erfolg `logoutAndReload` mit Hinweis. Neue Dateien mit SPDX.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/settings/AccountSection.test.ts src/lib/i18n
+Doku: → T5
+Abhängt von: T3
+
+### T5 — Doku: Passwortwechsel DE+EN, API, Changelog  [ ]
+Komponente: docs · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-22.md
+Änderung: Die Benutzer-Doku nennt den Weg in Web (Sidebar) und Desktop (Einstellungen → Konto) und sagt, dass danach alle Sitzungen enden. Die API-Referenz bekommt die neue Route samt 400 und 204. Changelog-Fragment unter `### Added`, umlautfrei.
+Verify: bash scripts/dev/verify.sh docs --strict
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Abmelden statt neuer Tokens, 400 statt 401 (Spec, Trade-offs; Kevin 2026-12-23: Empfehlung angenommen).
+- Desktop-Tasks zuletzt: `commands.rs` überlappt feature/kern-desktop-15 (#847, Merge Queue).
