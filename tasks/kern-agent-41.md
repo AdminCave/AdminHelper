@@ -14,8 +14,10 @@ Beweis: R-2021 main@970875b74 apps/agent/deb/DEBIAN/prerm:13; R-2468 apps/agent/
 Verify: bash scripts/dev/verify.sh agent --strict -- -run TestDEB|TestRPM|TestPackag ./cmd/adminhelper-agent/
 Doku: → T3
 
-### T2 — Liste gepinnter Release-Schlüssel (R-2154)  [ ]
+### T2 — Liste gepinnter Release-Schlüssel (R-2154)  [x]
 Komponente: agent · Dateien: apps/agent/internal/selfupdate/minisign.go, apps/agent/internal/selfupdate/fetch.go, apps/agent/internal/selfupdate/apply_windows.go, apps/agent/internal/selfupdate/minisign_test.go, apps/agent/internal/selfupdate/fetch_test.go, apps/agent/internal/selfupdate/verify_fuzz_test.go, apps/agent/internal/selfupdate/client_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/selfupdate/) @cf177419e 2026-12-23T10:13:13+01:00
+Review: am Ende (Branch-Review)
 Änderung: `ReleasePublicKeys` (Slice, heute ein Eintrag) statt `ReleasePublicKey`; `Verify` nimmt die Liste und prüft mit dem Schlüssel, dessen Key-ID die Signatur trägt (fremde ID: Fehler wie heute); `Options.PublicKeys`. Tests: Signatur des zweiten Listen-Schlüssels gilt, fremder Schlüssel nicht, leere Liste nicht; der Lockstep-Test verlangt `MINISIGN_PUBKEY` aus `scripts/update.sh` in der Liste.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
 Doku: → T3

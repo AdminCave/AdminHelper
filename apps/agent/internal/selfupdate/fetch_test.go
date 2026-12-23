@@ -43,11 +43,11 @@ func repo(t *testing.T, override map[string][]byte) Options {
 	}))
 	t.Cleanup(srv.Close)
 	return Options{
-		RepoURL:   srv.URL + "/windows/",
-		Client:    srv.Client(),
-		PublicKey: testKey(t),
-		Current:   "v1.2.2",
-		StageDir:  filepath.Join(t.TempDir(), "stage"),
+		RepoURL:    srv.URL + "/windows/",
+		Client:     srv.Client(),
+		PublicKeys: []string{testKey(t)},
+		Current:    "v1.2.2",
+		StageDir:   filepath.Join(t.TempDir(), "stage"),
 	}
 }
 
@@ -140,7 +140,7 @@ func TestFetchSmallFileLimitIsExact(t *testing.T) {
 // its trusted comment names another version, so Fetch refuses it for that comment alone.
 func TestOtherCommentFixtureIsValidButForAnotherVersion(t *testing.T) {
 	sums := readTestdata(t, "SHA256SUMS")
-	trusted, err := Verify(testKey(t), sums, readTestdata(t, "SHA256SUMS.othercomment.minisig"))
+	trusted, err := Verify([]string{testKey(t)}, sums, readTestdata(t, "SHA256SUMS.othercomment.minisig"))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}

@@ -41,12 +41,12 @@ var ErrUpToDate = errors.New("selfupdate: no newer release")
 
 // Options for Fetch.
 type Options struct {
-	RepoURL   string // https://<host>:8445/windows/
-	Client    *http.Client
-	PublicKey string
-	Current   string // running version, "v1.2.3" or "1.2.3"
-	Skip      string // version that failed its health check before
-	StageDir  string // receives the verified AgentFile and FrpcFile
+	RepoURL    string // https://<host>:8445/windows/
+	Client     *http.Client
+	PublicKeys []string
+	Current    string // running version, "v1.2.3" or "1.2.3"
+	Skip       string // version that failed its health check before
+	StageDir   string // receives the verified AgentFile and FrpcFile
 }
 
 // RepoURL derives the repo plane's Windows directory from the server URL.
@@ -150,7 +150,7 @@ func Fetch(ctx context.Context, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	trusted, err := Verify(o.PublicKey, sums, sig)
+	trusted, err := Verify(o.PublicKeys, sums, sig)
 	if err != nil {
 		return "", err
 	}

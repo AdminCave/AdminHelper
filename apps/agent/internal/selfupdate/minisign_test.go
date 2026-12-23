@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,7 +31,7 @@ func testKey(t *testing.T) string {
 }
 
 func TestVerifyAcceptsRealMinisignSignature(t *testing.T) {
-	trusted, err := Verify(testKey(t), readTestdata(t, "SHA256SUMS"), readTestdata(t, "SHA256SUMS.minisig"))
+	trusted, err := Verify([]string{testKey(t)}, readTestdata(t, "SHA256SUMS"), readTestdata(t, "SHA256SUMS.minisig"))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -45,32 +46,44 @@ func TestVerifyRejects(t *testing.T) {
 	lines := strings.Split(string(sig), "\n")
 	forgedComment := strings.Join([]string{lines[0], lines[1], "trusted comment: adminhelper-agent windows v9.9.9", lines[3]}, "\n")
 
+	key := []string{testKey(t)}
 	cases := map[string]struct {
-		key  string
+		keys []string
 		data []byte
 		sig  []byte
 	}{
-		"tampered data":    {testKey(t), append(append([]byte{}, data...), 'x'), sig},
-		"wrong key":        {testKey(t), data, readTestdata(t, "SHA256SUMS.wrongkey.minisig")},
-		"legacy Ed form":   {testKey(t), data, readTestdata(t, "SHA256SUMS.legacy.minisig")},
-		"forged comment":   {testKey(t), data, []byte(forgedComment)},
-		"release key":      {ReleasePublicKey, data, sig},
-		"truncated":        {testKey(t), data, []byte(strings.Join(lines[:2], "\n"))},
-		"garbage key":      {"not-a-key", data, sig},
-		"garbage sig line": {testKey(t), data, []byte(strings.Join([]string{lines[0], "!!", lines[2], lines[3]}, "\n"))},
+		"tampered data":           {key, append(append([]byte{}, data...), 'x'), sig},
+		"wrong key":               {key, data, readTestdata(t, "SHA256SUMS.wrongkey.minisig")},
+		"legacy Ed form":          {key, data, readTestdata(t, "SHA256SUMS.legacy.minisig")},
+		"forged comment":          {key, data, []byte(forgedComment)},
+		"release keys":            {ReleasePublicKeys, data, sig},
+		"no key":                  {nil, data, sig},
+		"truncated":               {key, data, []byte(strings.Join(lines[:2], "\n"))},
+		"garbage key":             {[]string{"not-a-key"}, data, sig},
+		"garbage key in the list": {[]string{testKey(t), "not-a-key"}, data, sig},
+		"garbage sig line":        {key, data, []byte(strings.Join([]string{lines[0], "!!", lines[2], lines[3]}, "\n"))},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := Verify(c.key, c.data, c.sig); err == nil {
+			if _, err := Verify(c.keys, c.data, c.sig); err == nil {
 				t.Fatal("Verify accepted it")
 			}
 		})
 	}
 }
 
+// A signature made with any pinned key passes, here the second one after the release key:
+// the next key of a rotation (R-2154).
+func TestVerifyAcceptsTheSecondPinnedKey(t *testing.T) {
+	keys := append(slices.Clone(ReleasePublicKeys), testKey(t))
+	if _, err := Verify(keys, readTestdata(t, "SHA256SUMS"), readTestdata(t, "SHA256SUMS.minisig")); err != nil {
+		t.Fatalf("Verify: %v", err)
+	}
+}
+
 func TestVerifyAcceptsCRLF(t *testing.T) {
 	sig := strings.ReplaceAll(string(readTestdata(t, "SHA256SUMS.minisig")), "\n", "\r\n")
-	if _, err := Verify(testKey(t), readTestdata(t, "SHA256SUMS"), []byte(sig)); err != nil {
+	if _, err := Verify([]string{testKey(t)}, readTestdata(t, "SHA256SUMS"), []byte(sig)); err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
 }
@@ -84,10 +97,12 @@ func TestReleaseKeyMatchesUpdateScript(t *testing.T) {
 	if m == nil {
 		t.Fatal("MINISIGN_PUBKEY not found in scripts/update.sh")
 	}
-	if string(m[1]) != ReleasePublicKey {
-		t.Fatalf("ReleasePublicKey %q != update.sh %q", ReleasePublicKey, m[1])
+	if !slices.Contains(ReleasePublicKeys, string(m[1])) {
+		t.Fatalf("ReleasePublicKeys %q lack update.sh %q", ReleasePublicKeys, m[1])
 	}
-	if _, err := parsePublicKey(ReleasePublicKey); err != nil {
-		t.Fatal(err)
+	for _, k := range ReleasePublicKeys {
+		if _, err := parsePublicKey(k); err != nil {
+			t.Fatalf("%q: %v", k, err)
+		}
 	}
 }

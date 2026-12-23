@@ -33,7 +33,7 @@ func FuzzVerify(f *testing.F) {
 	}
 	f.Add([]byte(nil), []byte(nil))
 	f.Fuzz(func(t *testing.T, data, sig []byte) {
-		if _, err := Verify(key, data, sig); err == nil && !bytes.Equal(data, signed) {
+		if _, err := Verify([]string{key}, data, sig); err == nil && !bytes.Equal(data, signed) {
 			t.Fatalf("Verify accepted other data than the signed %q", data)
 		}
 	})
