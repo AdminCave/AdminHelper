@@ -131,6 +131,72 @@ pub(crate) fn write_json_atomic<T: Serialize + ?Sized>(
     replaced.map_err(AppError::from)
 }
 
+/// The schema of the object files `prefs.json` and `workspace.json` (R-2046), written as
+/// `schemaVersion`. A file a newer version wrote keeps its higher number.
+pub(crate) const SCHEMA_VERSION: u64 = 1;
+const SCHEMA_KEY: &str = "schemaVersion";
+
+/// [`write_json_atomic`] for a file a newer or older version may have written as well: what this
+/// version did not change in the file on disk stays as it is there (R-2046) — fields it does not
+/// know, at any depth, and values it read only leniently (an enum value it does not know). The
+/// file on disk, read into `T` and written again, is what this version saw; a field whose new
+/// value is still that keeps the value on disk. An object gets [`SCHEMA_VERSION`].
+pub(crate) fn write_json_keeping<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    value: &T,
+) -> Result<(), AppError> {
+    let mut new = serde_json::to_value(value)?;
+    let old = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).ok(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    if let Some(old) = old {
+        if let Ok(seen) = serde_json::from_value::<T>(old.clone()) {
+            new = keep_unchanged(&old, &serde_json::to_value(&seen)?, new);
+        }
+    }
+    if let serde_json::Value::Object(map) = &mut new {
+        let kept = map.get(SCHEMA_KEY).and_then(serde_json::Value::as_u64);
+        map.insert(
+            SCHEMA_KEY.to_string(),
+            SCHEMA_VERSION.max(kept.unwrap_or(0)).into(),
+        );
+    }
+    write_json_atomic(path, &new)
+}
+
+/// `new` written over `old` (on disk), where `seen` is `old` as this version read it: where
+/// `new` is still what was seen, `old` stays; a key this version dropped (in `seen`, not in
+/// `new`) stays dropped; a key only `old` has (unknown here) stays.
+pub(crate) fn keep_unchanged(
+    old: &serde_json::Value,
+    seen: &serde_json::Value,
+    new: serde_json::Value,
+) -> serde_json::Value {
+    use serde_json::Value;
+    match (old, seen, new) {
+        (Value::Object(old), Value::Object(seen), Value::Object(mut new)) => {
+            for (key, old_value) in old {
+                let kept = match (seen.get(key), new.remove(key)) {
+                    (None, None) => Some(old_value.clone()),
+                    (Some(_), None) => None,
+                    (None, Some(value)) => Some(value),
+                    (Some(seen_value), Some(value)) => {
+                        Some(keep_unchanged(old_value, seen_value, value))
+                    }
+                };
+                if let Some(kept) = kept {
+                    new.insert(key.clone(), kept);
+                }
+            }
+            Value::Object(new)
+        }
+        (old, seen, new) if new == *seen => old.clone(),
+        (_, _, new) => new,
+    }
+}
+
 /// How old the temp of an earlier [`write_json_atomic`] must be before the next write of the
 /// same file removes it. A write takes milliseconds to seconds; a temp this old was left by a
 /// process that ended between creating it and the rename.
@@ -213,7 +279,40 @@ pub fn load_connections(app: &tauri::AppHandle) -> Result<Vec<Connection>, AppEr
 }
 
 fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
-    read_json_or_default(&connections_path(base)?)
+    let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(base)?)?;
+    Ok(readable_connections(entries).0)
+}
+
+/// Splits the entries of a connections file into those this version reads, each with the
+/// entry as it stands in the file, and those it does not (an unknown kind, say, written by a
+/// newer version): one such entry no longer hides the others, and a save keeps it (R-2046).
+fn readable_connections(
+    entries: Vec<serde_json::Value>,
+) -> (
+    Vec<Connection>,
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+) {
+    let mut read = Vec::new();
+    let mut as_stored = Vec::new();
+    let mut unreadable = Vec::new();
+    for (index, entry) in entries.into_iter().enumerate() {
+        match serde_json::from_value::<Connection>(entry.clone()) {
+            Ok(connection) => {
+                read.push(connection);
+                as_stored.push(entry);
+            }
+            Err(e) => {
+                // Only the class of the error: serde quotes the value it rejects (a host, a note).
+                log::warn!(
+                    "connections: entry {index} is kept as it is, this version does not read it ({:?} error)",
+                    e.classify()
+                );
+                unreadable.push(entry);
+            }
+        }
+    }
+    (read, as_stored, unreadable)
 }
 
 /// Held around every save of the connections: the command runs them on the blocking pool,
@@ -240,19 +339,36 @@ fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), Ap
     if matches!(mode, SyncMode::Local) {
         set_aside_if_unreadable(&dir, &path)?;
     }
-    write_json_pretty(&path, connections)
+    let on_disk = match fs::read(&path) {
+        Ok(data) => serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap_or_default(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let (seen, as_stored, unreadable) = readable_connections(on_disk);
+    let mut entries = Vec::with_capacity(connections.len() + unreadable.len());
+    for connection in connections {
+        let new = serde_json::to_value(connection)?;
+        let before = seen.iter().position(|old| old.id == connection.id);
+        entries.push(match before {
+            Some(i) => keep_unchanged(&as_stored[i], &serde_json::to_value(&seen[i])?, new),
+            None => new,
+        });
+    }
+    entries.extend(unreadable);
+    write_json_pretty(&path, &entries)
 }
 
-/// The local store is the only copy of its connections: one that does not parse (the list then
+/// The local store is the only copy of its connections: one that is no JSON array (the list then
 /// shows the load error) is renamed, as it is, to `connections.local.json.unreadable-<now>` before
-/// a save replaces it. The sync cache is refetched, so it is simply overwritten.
+/// a save replaces it. An entry this version does not read stays in the file instead (R-2046).
+/// The sync cache is refetched, so it is simply overwritten.
 fn set_aside_if_unreadable(dir: &Path, path: &Path) -> Result<(), AppError> {
     let data = match fs::read(path) {
         Ok(data) => data,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e.into()),
     };
-    if serde_json::from_slice::<Vec<Connection>>(&data).is_ok() {
+    if serde_json::from_slice::<Vec<serde_json::Value>>(&data).is_ok() {
         return Ok(());
     }
     let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
@@ -349,7 +465,7 @@ fn save_settings_in(base: &Path, seen: &SeenPrefs, settings: &Settings) -> Resul
         let on_disk: Prefs = read_json_or_default(&path)?;
         let merged = on_disk.clone().merged(seen.as_ref(), &mine);
         if merged != on_disk {
-            write_json_atomic(&path, &merged)?;
+            write_json_keeping(&path, &merged)?;
         }
     }
     *seen = Some(mine);
@@ -606,19 +722,23 @@ pub(crate) const PREFS_FILE: &str = "prefs.json";
 pub(crate) struct Prefs {
     pub language: Option<String>,
     pub store_passwords: bool,
+    // The choices read leniently: a later version may know more values (R-2046).
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_scaling_mode: RdpScalingMode,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_window_mode: RdpWindowMode,
     pub rdp_custom_size: Option<String>,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_performance_profile: RdpPerformanceProfile,
     pub os_notifications: bool,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ssh_console: SshConsole,
     // Absent in a prefs.json of 0.48 and before: Ansible then runs where SSH opens.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ansible_console: Option<SshConsole>,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub rdp_client: RdpClient,
     // Absent in a prefs.json of 0.46 and before.
     #[serde(default = "crate::models::default_true")]
@@ -1041,15 +1161,15 @@ mod settings_tests {
     use serde_json::{json, Value};
 
     use super::{
-        base_for, keep_enrolled_url, load_connections_in, load_settings_in, save_connections_in,
-        save_settings_in, write_json_atomic, write_json_pretty, Prefs, PrefsLock, SeenPrefs,
-        IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
+        base_for, keep_enrolled_url, keep_unchanged, load_connections_in, load_settings_in,
+        save_connections_in, save_settings_in, write_json_atomic, write_json_pretty, Prefs,
+        PrefsLock, SeenPrefs, IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
     };
     use crate::error::AppError;
     use crate::keyring_store;
     use crate::models::{
-        Connection, RdpClient, RdpScalingMode, Settings, Snippet, SshConsole, SyncMode,
-        TerminalCursor, TerminalPrefs, TerminalTheme,
+        Connection, RdpClient, RdpScalingMode, RdpWindowMode, Settings, Snippet, SshConsole,
+        SyncMode, TerminalCursor, TerminalPrefs, TerminalTheme,
     };
     use crate::workspace::{self, EnteredWorkspace, Meta, Workspace, WorkspaceId, PALETTE};
 
@@ -1213,6 +1333,7 @@ mod settings_tests {
                     "confirmMultilinePaste": true,
                 },
                 "restoreSessions": true,
+                "schemaVersion": super::SCHEMA_VERSION,
             })
         );
         assert_eq!(
@@ -1340,6 +1461,87 @@ mod settings_tests {
         let in_b = load_settings_in(base, None).unwrap();
         assert!(in_b.restore_sessions);
         assert!(in_b.open_sessions.is_empty());
+    }
+
+    #[test]
+    fn keep_unchanged_keeps_what_this_version_did_not_change() {
+        let old = json!({
+            "changed": 1, "same": "x", "dropped": 2, "unknown": {"k": 1},
+            "nested": {"known": 1, "later": true}, "lenient": "tiled",
+        });
+        let seen = json!({
+            "changed": 1, "same": "x", "dropped": 2, "nested": {"known": 1}, "lenient": "fit",
+        });
+        let new = json!({"changed": 2, "same": "x", "nested": {"known": 1}, "lenient": "fit"});
+        assert_eq!(
+            keep_unchanged(&old, &seen, new),
+            json!({
+                "changed": 2, "same": "x", "unknown": {"k": 1},
+                "nested": {"known": 1, "later": true}, "lenient": "tiled",
+            })
+        );
+    }
+
+    #[test]
+    fn prefs_of_a_newer_version_load_and_keep_what_this_one_does_not_know() {
+        let scratch = Scratch::new("settings-newer-prefs");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let _a = enter("a");
+        let mut newer = serde_json::to_value(Prefs::default()).unwrap();
+        newer["rdpWindowMode"] = json!("tiled");
+        newer["sshConsole"] = json!("tmux");
+        newer["terminal"]["theme"] = json!("solarized");
+        newer["laterOption"] = json!({"on": true});
+        newer["schemaVersion"] = json!(7);
+        fs::write(base.join(PREFS_FILE), newer.to_string()).unwrap();
+
+        let process = SeenPrefs::new();
+        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        assert_eq!(
+            settings.rdp_window_mode,
+            RdpWindowMode::Fit,
+            "unknown: the default"
+        );
+        assert_eq!(settings.ssh_console, SshConsole::default());
+        assert_eq!(settings.terminal.theme, TerminalTheme::default());
+        settings.language = Some("en".to_string());
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["language"], "en");
+        assert_eq!(prefs["rdpWindowMode"], "tiled");
+        assert_eq!(prefs["sshConsole"], "tmux");
+        assert_eq!(prefs["terminal"]["theme"], "solarized");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+        assert_eq!(prefs["schemaVersion"], 7, "a newer schema keeps its number");
+
+        // A field changed here is written as changed.
+        settings.rdp_window_mode = RdpWindowMode::Fullscreen;
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["rdpWindowMode"], "fullscreen");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+    }
+
+    #[test]
+    fn a_workspace_json_has_a_schema_and_keeps_fields_of_a_newer_version() {
+        let scratch = Scratch::new("meta-newer");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let path = workspace("a").data_dir(base).join("workspace.json");
+        let mut newer = json_of(&path);
+        assert_eq!(newer["schemaVersion"], super::SCHEMA_VERSION);
+        newer["laterField"] = json!([1]);
+        fs::write(&path, newer.to_string()).unwrap();
+
+        let mut changed = meta_in(base, "a");
+        changed.name = "Kunde B".to_string();
+        changed.url = None;
+        changed.store(&workspace("a").data_dir(base)).unwrap();
+        let after = json_of(&path);
+        assert_eq!(after["name"], "Kunde B");
+        assert_eq!(after["laterField"], json!([1]));
+        assert_eq!(meta_in(base, "a"), changed);
     }
 
     #[test]
@@ -1729,10 +1931,9 @@ mod settings_tests {
         };
         save_settings_in(base, &SeenPrefs::new(), &mine).unwrap();
 
-        assert_eq!(
-            json_of(&base.join(PREFS_FILE)),
-            serde_json::to_value(Prefs::from(&mine)).unwrap()
-        );
+        let mut expected = serde_json::to_value(Prefs::from(&mine)).unwrap();
+        expected["schemaVersion"] = json!(super::SCHEMA_VERSION);
+        assert_eq!(json_of(&base.join(PREFS_FILE)), expected);
     }
 
     #[test]
@@ -2155,6 +2356,46 @@ mod settings_tests {
 
         assert_eq!(ids(&load_connections_in(base).unwrap()), ["theirs"]);
         assert_eq!(names_in(&dir), ["connections.json", "workspace.json"]);
+    }
+
+    #[test]
+    fn connections_of_a_newer_version_load_and_are_kept_on_a_save() {
+        let scratch = Scratch::new("connections-newer");
+        let base = &scratch.0;
+        make(base, "l", &meta(SyncMode::Local, None));
+        let _ws = enter("l");
+        let path = workspace("l").data_dir(base).join("connections.local.json");
+        let unknown_kind = json!({"id": "vnc", "name": "vnc", "kind": "vnc", "display": 1});
+        let stored = json!([
+            {"id": "a", "name": "a", "kind": "ssh", "laterField": {"x": 1}},
+            unknown_kind,
+            {"id": "b", "name": "b", "kind": "rdp"},
+            {"id": "c", "name": "c", "kind": "web"},
+        ]);
+        fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+
+        // The entry this version does not read hides none of the others.
+        let mut loaded = load_connections_in(base).unwrap();
+        assert_eq!(ids(&loaded), ["a", "b", "c"]);
+
+        // a renamed, b deleted, c as it was, d new.
+        loaded[0].name = "renamed".to_string();
+        loaded.remove(1);
+        loaded.extend(connections(&["d"]));
+        save_connections_in(base, &loaded).unwrap();
+
+        let written: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let written_ids: Vec<&str> = written.iter().map(|e| e["id"].as_str().unwrap()).collect();
+        assert_eq!(written_ids, ["a", "c", "d", "vnc"]);
+        assert_eq!(written[0]["name"], "renamed");
+        assert_eq!(written[0]["laterField"], json!({"x": 1}));
+        assert_eq!(written[3], unknown_kind);
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["a", "c", "d"]);
+        assert_eq!(
+            names_in(&workspace("l").data_dir(base)),
+            ["connections.local.json", "workspace.json"],
+            "a readable array was set aside"
+        );
     }
 
     #[test]

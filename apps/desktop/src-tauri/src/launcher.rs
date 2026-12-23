@@ -500,7 +500,7 @@ pub fn purge(
                 url: Some(url),
                 ..
             }) => revoke(url)?,
-            _ if enrollment::is_enrolled() => ResetOutcome::LocalOnly,
+            _ if enrollment::is_enrolled()? => ResetOutcome::LocalOnly,
             _ => ResetOutcome::NotEnrolled,
         };
         // After the revoke, which remembers a leaf it could not revoke for an enrollment
@@ -2888,7 +2888,7 @@ mod tests {
             // The certificate proves which device to revoke: it is still there, and no
             // process can open the workspace meanwhile.
             assert!(
-                enrollment::is_enrolled(),
+                enrollment::is_enrolled().unwrap(),
                 "the identity went before the revoke"
             );
             assert!(is_open(&lock_of(base, "w-0a1b2c3d")).unwrap());

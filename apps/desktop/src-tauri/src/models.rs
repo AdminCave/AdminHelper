@@ -95,7 +95,10 @@ pub enum TerminalCursor {
 #[serde(rename_all = "camelCase", default)]
 pub struct TerminalPrefs {
     pub font_size: u8,
+    // Read leniently: a later version may know more values (R-2046).
+    #[serde(deserialize_with = "lenient")]
     pub theme: TerminalTheme,
+    #[serde(deserialize_with = "lenient")]
     pub cursor: TerminalCursor,
     pub scrollback: u32,
     pub copy_on_select: bool,
@@ -435,6 +438,18 @@ fn default_sync_interval_minutes() -> u32 {
 
 pub(crate) fn default_true() -> bool {
     true
+}
+
+/// Reads a field of a file another version may have written: a value this version does not
+/// understand (an enum value added later) is the default; `storage::write_json_keeping` keeps it
+/// on disk until the field is changed here (R-2046).
+pub(crate) fn lenient<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned + Default,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
