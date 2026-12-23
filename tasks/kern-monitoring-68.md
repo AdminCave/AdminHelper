@@ -1,5 +1,5 @@
 # Monitoring: Dämpfung je Stufe — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-68 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-68 · Review: pro Task
 Spec: docs/features/kern-monitoring-68.md (Roadmap R-2013)
 Heavy: linux-full — Alembic-Revision des Monitoring-Dienstes, die der Stack beim Start fährt
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -15,8 +15,10 @@ Test: die vier Beispiele der Spec über `apply_result` (erst rot: 3× w, 1× c �
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_damping_per_stage.py
 Doku: → T2
 
-### T2 — Doku: Dämpfung je Stufe  [ ]
+### T2 — Doku: Dämpfung je Stufe  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-68.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @506e44533 2026-12-23T11:53:41+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Admin-Doku (Dämpfungs-Parameter) und Entwickler-Doku (`apply_result`, `stage_count`, `last_raw_status`) DE + EN; CHANGELOG-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
