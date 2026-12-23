@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-34 — Nachlese ci-33: zwei Agent-Kommentare (R-2560, R-2565) — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-34 · Review: am Ende
+Status: aktiv · Branch: feature/klein-nachlese-34 · Review: am Ende
 Spec: docs/features/klein-nachlese-34.md (Roadmap R-2560, R-2565)
 Heavy: none — zwei Kommentare im Agent ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
