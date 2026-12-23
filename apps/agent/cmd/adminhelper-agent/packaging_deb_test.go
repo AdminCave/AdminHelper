@@ -14,8 +14,21 @@ import (
 	"testing"
 )
 
-// debStep is one maintainer script and its $1.
-type debStep struct{ script, arg string }
+// debStep is one maintainer script and its arguments, split at blanks. A script with a
+// path is read from there, any other from apps/agent/deb/DEBIAN.
+type debStep struct{ script, args string }
+
+// releasedPrerm is the upgrade branch of the prerm up to 0.48: it stopped both units,
+// the new postinst has to start them again.
+const releasedPrerm = `#!/bin/sh
+set -e
+case "$1" in
+    upgrade|failed-upgrade)
+        systemctl stop adminhelper-agent.timer 2>/dev/null || true
+        systemctl stop frpc.service 2>/dev/null || true
+        ;;
+esac
+`
 
 // debRedirected is what the test redirects or the scripts may name as it is: /etc/ points into
 // the host's root, /dev/null is the real one.
@@ -42,36 +55,44 @@ func unredirectedPaths(script string) []string {
 func (h *rpmHost) runDEB(t *testing.T, steps ...debStep) {
 	t.Helper()
 	for _, s := range steps {
-		data, err := os.ReadFile(filepath.Join("../../deb/DEBIAN", s.script))
+		src := s.script
+		if !strings.Contains(src, "/") {
+			src = filepath.Join("../../deb/DEBIAN", src)
+		}
+		data, err := os.ReadFile(src)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if bad := unredirectedPaths(string(data)); len(bad) > 0 {
 			t.Fatalf("%s names a path the test does not redirect: %q", s.script, bad)
 		}
-		script := filepath.Join(h.scripts, s.script)
+		script := filepath.Join(h.scripts, filepath.Base(s.script))
 		body := strings.ReplaceAll(string(data), "/etc/", h.root+"/etc/")
 		if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("/bin/sh", script, s.arg)
-		cmd.Env = append(os.Environ(), "PATH="+h.path, "AH_SYSTEMCTL_STATE="+h.state)
+		cmd := exec.Command("/bin/sh", append([]string{script}, strings.Fields(s.args)...)...)
+		cmd.Env = append(os.Environ(), "PATH="+h.path, "AH_SYSTEMCTL_STATE="+h.state, "AH_SYSTEMCTL_ROOT="+h.root)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
-			t.Fatalf("%s %s: %v\n%s", s.script, s.arg, err, out)
+			t.Fatalf("%s %s: %v\n%s", s.script, s.args, err, out)
 		}
 		// The guard keeps the failed reload out of the dpkg output, too.
 		if strings.Contains(string(out), "has not been booted") {
-			t.Errorf("%s %s shows the failed systemctl call:\n%s", s.script, s.arg, out)
+			t.Errorf("%s %s shows the failed systemctl call:\n%s", s.script, s.args, out)
 		}
 	}
 }
 
+// The orders of Debian Policy, chapter 6.
 var (
-	debInstall = []debStep{{"postinst", "configure"}}
-	debUpgrade = []debStep{{"prerm", "upgrade"}, {"postrm", "upgrade"}, {"postinst", "configure"}}
-	debRemove  = []debStep{{"prerm", "remove"}, {"postrm", "remove"}}
-	debPurge   = []debStep{{"postrm", "purge"}}
+	debInstall = []debStep{{"preinst", "install"}, {"postinst", "configure"}}
+	debUpgrade = []debStep{{"prerm", "upgrade 1.1"}, {"preinst", "upgrade 1.0"}, {"postrm", "upgrade 1.1"},
+		{"postinst", "configure 1.0"}}
+	debRemove = []debStep{{"prerm", "remove"}, {"postrm", "remove"}}
+	debPurge  = []debStep{{"postrm", "purge"}}
+	// debReinstall installs again after a remove: dpkg passes the version still in state rc.
+	debReinstall = []debStep{{"preinst", "install 1.0"}, {"postinst", "configure 1.0"}}
 )
 
 // dpkg runs the maintainer scripts under their own set -e: an unguarded systemctl call
@@ -81,6 +102,7 @@ func TestDEBMaintainerScriptsPassWithoutSystemd(t *testing.T) {
 	t.Setenv("AH_SYSTEMCTL_DOWN", "1")
 	for name, steps := range map[string][]debStep{
 		"install": debInstall, "upgrade": debUpgrade, "remove": debRemove, "purge": debPurge,
+		"reinstall": debReinstall,
 	} {
 		t.Run(name, func(t *testing.T) {
 			newRPMHost(t, true).runDEB(t, steps...)
@@ -106,17 +128,75 @@ func TestDEBInstallStartsTheTimerAndFrpcOnlyWithAConfig(t *testing.T) {
 			if enabled, active := h.unit(frpcUnit); enabled != tc.wantFrpc || active != tc.wantFrpc {
 				t.Errorf("%s: enabled=%v active=%v, want both %v", frpcUnit, enabled, active, tc.wantFrpc)
 			}
+			if h.freshMarker(t) {
+				t.Error("the marker of the first install is left after postinst")
+			}
 		})
 	}
 }
 
 func TestDEBUpgradeKeepsBothUnitsRunning(t *testing.T) {
-	h := newRPMHost(t, true, timerUnit, frpcUnit)
+	released := filepath.Join(t.TempDir(), "prerm")
+	if err := os.WriteFile(released, []byte(releasedPrerm), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ name, oldPrerm string }{
+		{"from the released package", released}, {"to the same version", "prerm"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newRPMHost(t, true, timerUnit, frpcUnit)
+			steps := append([]debStep{{tc.oldPrerm, "upgrade 1.1"}}, debUpgrade[1:]...)
+			h.runDEB(t, steps...)
+			for _, u := range []string{timerUnit, frpcUnit} {
+				if enabled, active := h.unit(u); !enabled || !active {
+					t.Errorf("%s after the upgrade: enabled=%v active=%v, want both", u, enabled, active)
+				}
+			}
+		})
+	}
+}
+
+// prerm upgrade stops nothing: an upgrade that fails before postinst leaves the tunnel up
+// (R-2021).
+func TestDEBPrermUpgradeStopsNothing(t *testing.T) {
+	for _, arg := range []string{"upgrade 1.1", "failed-upgrade 1.1"} {
+		t.Run(arg, func(t *testing.T) {
+			h := newRPMHost(t, true, timerUnit, frpcUnit)
+			h.runDEB(t, debStep{"prerm", arg})
+			for _, u := range []string{timerUnit, frpcUnit} {
+				if enabled, active := h.unit(u); !enabled || !active {
+					t.Errorf("%s after prerm %s: enabled=%v active=%v, want both", u, arg, enabled, active)
+				}
+			}
+		})
+	}
+}
+
+// An upgrade leaves a unit the admin disabled off (R-2468).
+func TestDEBUpgradeLeavesDisabledUnitsOff(t *testing.T) {
+	h := newRPMHost(t, true)
 	h.runDEB(t, debUpgrade...)
 	for _, u := range []string{timerUnit, frpcUnit} {
-		if enabled, active := h.unit(u); !enabled || !active {
-			t.Errorf("%s after the upgrade: enabled=%v active=%v, want both", u, enabled, active)
+		if enabled, active := h.unit(u); enabled || active {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v, want neither", u, enabled, active)
 		}
+	}
+}
+
+// postinst configure after a remove carries the old version like an upgrade; the marker of
+// preinst install makes it an install that enables both again.
+func TestDEBReinstallAfterRemoveStartsBoth(t *testing.T) {
+	h := newRPMHost(t, true)
+	h.runDEB(t, debInstall...)
+	h.runDEB(t, debRemove...)
+	h.runDEB(t, debReinstall...)
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); !enabled || !active {
+			t.Errorf("%s after the reinstall: enabled=%v active=%v, want both", u, enabled, active)
+		}
+	}
+	if h.freshMarker(t) {
+		t.Error("the marker of the first install is left after postinst")
 	}
 }
 

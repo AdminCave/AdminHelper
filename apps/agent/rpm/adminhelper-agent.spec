@@ -66,6 +66,12 @@ for unit in srm-frpc-sync.timer srm-frpc-sync.service srm-monitor-agent.timer sr
     fi
 done
 systemctl daemon-reload >/dev/null 2>&1 || true
+# $1 == 1: Erstinstallation; posttrans kennt keinen Zaehler, der Marker sagt ihm,
+# dass es Timer und frpc einschalten soll.
+if [ "$1" -eq 1 ]; then
+    mkdir -p /etc/adminhelper
+    : > /etc/adminhelper/.fresh-install
+fi
 
 %preun
 # $1 == 0: Uninstall (stop + disable). $1 == 1: Upgrade, nichts tun: dieses Skript
@@ -83,17 +89,29 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 %posttrans
 # Laeuft bei Installation und Upgrade zuletzt, beim Upgrade nach preun und postun
 # des alten Pakets; aeltere Pakete stoppen dort Timer und frpc auch beim Upgrade.
-# reenable statt enable: Pakete bis 0.48 legten die Units unter /etc/systemd/system ab,
-# ihre .wants-Links zeigen nach dem Upgrade ins Leere; reenable setzt sie neu.
-# Timer aktivieren: laeuft ohne Config harmlos (Sync/Push skippen still).
-systemctl reenable adminhelper-agent.timer >/dev/null 2>&1 || true
-systemctl start adminhelper-agent.timer >/dev/null 2>&1 || true
-# frpc.service nur reaktivieren, wenn bereits provisioniert; restart, damit frpc
-# auf dem neuen Binary laeuft.
-if [ -f /etc/frp/frpc.toml ]; then
-    systemctl reenable frpc.service >/dev/null 2>&1 || true
-    systemctl restart frpc.service >/dev/null 2>&1 || true
+# Installation (Marker aus post): Timer aktivieren, laeuft ohne Config harmlos
+# (Sync/Push skippen still); frpc.service nur, wenn bereits provisioniert.
+# Upgrade: nur neu starten, was eingeschaltet ist (frpc dann auf dem neuen Binary); eine
+# abgeschaltete Unit bleibt aus (R-2468). Der .wants-Link zaehlt mit: Pakete bis 0.48 legten
+# die Units unter /etc/systemd/system ab, ihr Link zeigt danach ins Leere.
+# reenable statt enable setzt einen solchen Link neu (R-2152).
+if [ -f /etc/adminhelper/.fresh-install ]; then
+    systemctl reenable adminhelper-agent.timer >/dev/null 2>&1 || true
+    systemctl start adminhelper-agent.timer >/dev/null 2>&1 || true
+    if [ -f /etc/frp/frpc.toml ]; then
+        systemctl reenable frpc.service >/dev/null 2>&1 || true
+        systemctl restart frpc.service >/dev/null 2>&1 || true
+    fi
+else
+    for unit in adminhelper-agent.timer frpc.service; do
+        case "$unit" in *.timer) target=timers.target ;; *) target=multi-user.target ;; esac
+        if systemctl is-enabled --quiet "$unit" 2>/dev/null || [ -L "/etc/systemd/system/$target.wants/$unit" ]; then
+            systemctl reenable "$unit" >/dev/null 2>&1 || true
+            systemctl restart "$unit" >/dev/null 2>&1 || true
+        fi
+    done
 fi
+rm -f /etc/adminhelper/.fresh-install
 echo "adminhelper-agent installiert. Timer ist aktiv (laeuft alle 5 Minuten)."
 echo "Einrichtung (Server + Monitor + FRP): sudo adminhelper-agent provision --url <ADMINHELPER_URL> --token-stdin --server-id <ID>  (Token danach einfuegen, Enter)"
 echo "Nur Monitoring (alternativ):          sudo adminhelper-agent monitor init --url <MONITOR_URL> --api-key-stdin --server-id <ID>  (Key danach einfuegen, Enter)"

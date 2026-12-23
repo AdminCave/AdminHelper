@@ -74,7 +74,11 @@ systemctl daemon-reload
 // /etc/systemd/system: the file is gone, the link points nowhere. enable refuses
 // to replace it, as systemctl does with a link to another path; disable and
 // reenable remove it. That enable refuses is the model here; the upgrade probe on
-// a real host (Heavy in tasks/kern-agent-40.md) checks the outcome.
+// a real host (Heavy in tasks/kern-agent-40.md) checks the outcome. leaveStale also puts
+// the link under $AH_SYSTEMCTL_ROOT/etc/systemd/system; disable and reenable remove it.
+// is-enabled answers from <unit>.enabled and, on a stale link, says no: whether systemctl
+// does is not verified, so the scriptlets have to see the link themselves (the upgrade
+// probe in tasks/kern-agent-41.md checks a real host).
 const systemctlStub = `#!/bin/sh
 s=$AH_SYSTEMCTL_STATE
 echo "$*" >> "$s/calls"
@@ -103,8 +107,11 @@ for u in "$@"; do
                 continue
             fi
             : > "$s/$u.enabled"; if [ -n "$now" ]; then start "$u"; fi ;;
-        reenable) rm -f "$s/$u.stale"; : > "$s/$u.enabled" ;;
-        disable) rm -f "$s/$u.enabled" "$s/$u.stale"; if [ -n "$now" ]; then rm -f "$s/$u.active"; fi ;;
+        reenable) rm -f "$s/$u.stale" "$AH_SYSTEMCTL_ROOT"/etc/systemd/system/*.wants/"$u"; : > "$s/$u.enabled" ;;
+        disable)
+            rm -f "$s/$u.enabled" "$s/$u.stale" "$AH_SYSTEMCTL_ROOT"/etc/systemd/system/*.wants/"$u"
+            if [ -n "$now" ]; then rm -f "$s/$u.active"; fi ;;
+        is-enabled) if [ -f "$s/$u.stale" ] || [ ! -f "$s/$u.enabled" ]; then rc=1; fi ;;
         start) start "$u" ;;
         restart) start "$u" restart ;;
         stop) rm -f "$s/$u.active" ;;
@@ -244,7 +251,7 @@ func (h *rpmHost) run(t *testing.T, steps []scriptletStep) []stepLog {
 			t.Fatal(err)
 		}
 		cmd := exec.Command("/bin/sh", script, strconv.Itoa(s.arg))
-		cmd.Env = append(os.Environ(), "PATH="+h.path, "AH_SYSTEMCTL_STATE="+h.state)
+		cmd.Env = append(os.Environ(), "PATH="+h.path, "AH_SYSTEMCTL_STATE="+h.state, "AH_SYSTEMCTL_ROOT="+h.root)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s ($1=%d): %v\n%s", s.name, s.arg, err, out)
@@ -271,14 +278,31 @@ func (h *rpmHost) lines(t *testing.T, name string) []string {
 }
 
 // leaveStale marks the units as enabled by a package that kept them under
-// /etc/systemd/system (see systemctlStub).
+// /etc/systemd/system, with their .wants links pointing nowhere (see systemctlStub).
 func (h *rpmHost) leaveStale(t *testing.T, units ...string) {
 	t.Helper()
 	for _, u := range units {
 		if err := os.WriteFile(filepath.Join(h.state, u+".stale"), nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		target := "multi-user.target"
+		if strings.HasSuffix(u, ".timer") {
+			target = "timers.target"
+		}
+		wants := filepath.Join(h.root, "etc/systemd/system", target+".wants")
+		if err := os.MkdirAll(wants, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink("/etc/systemd/system/"+u, filepath.Join(wants, u)); err != nil {
+			t.Fatal(err)
+		}
 	}
+}
+
+// freshMarker reports whether the marker of a first install is left on the host.
+func (h *rpmHost) freshMarker(t *testing.T) bool {
+	t.Helper()
+	return exists(t, filepath.Join(h.root, "etc/adminhelper/.fresh-install"))
 }
 
 // stale reports whether the unit still has a link that points nowhere.
@@ -356,12 +380,38 @@ func TestRPMCheckCatchesTheReleasedUpgrade(t *testing.T) {
 	}
 }
 
+// An upgrade restarts what is enabled and leaves a unit the admin disabled off
+// (R-2468), from the released package as from this one.
+func TestRPMUpgradeLeavesDisabledUnitsOff(t *testing.T) {
+	spec := specScriptlets(t)
+	for _, tc := range []struct {
+		name string
+		old  map[string]string
+	}{
+		{"from the released package", scriptlets(t, releasedScriptlets)},
+		{"to the same version", spec},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newRPMHost(t, true)
+			h.run(t, upgradeSteps(tc.old, spec))
+			for _, u := range []string{timerUnit, frpcUnit} {
+				if enabled, active := h.unit(u); enabled || active {
+					t.Errorf("%s after the upgrade: enabled=%v active=%v, want neither", u, enabled, active)
+				}
+			}
+		})
+	}
+}
+
 func TestRPMInstallWithoutFrpcConfigStartsOnlyTheTimer(t *testing.T) {
 	spec := specScriptlets(t)
 	h := newRPMHost(t, false)
 	logs := h.run(t, []scriptletStep{{"%post", spec["post"], 1}, {"%posttrans", spec["posttrans"], 0}})
 	if enabled, active := h.unit(timerUnit); !enabled || !active {
 		t.Errorf("%s: enabled=%v active=%v, want both", timerUnit, enabled, active)
+	}
+	if h.freshMarker(t) {
+		t.Error("the marker of the first install is left after the posttrans scriptlet")
 	}
 	for _, l := range logs {
 		for _, c := range l.calls {

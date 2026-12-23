@@ -1,18 +1,14 @@
 #!/bin/sh
 set -e
 
-# Bei Upgrade: nur stoppen, enabled-Status bleibt erhalten
-# Bei Remove/Deconfigure: stop + disable
+# Bei Remove/Deconfigure: stop + disable. Bei Upgrade nichts: bricht das Upgrade vor
+# postinst ab, laufen Timer und Tunnel weiter (R-2021); postinst startet sie neu.
 case "$1" in
     remove|deconfigure)
         systemctl stop adminhelper-agent.timer 2>/dev/null || true
         systemctl stop frpc.service 2>/dev/null || true
         systemctl disable adminhelper-agent.timer 2>/dev/null || true
         systemctl disable frpc.service 2>/dev/null || true
-        ;;
-    upgrade|failed-upgrade)
-        systemctl stop adminhelper-agent.timer 2>/dev/null || true
-        systemctl stop frpc.service 2>/dev/null || true
         ;;
 esac
 

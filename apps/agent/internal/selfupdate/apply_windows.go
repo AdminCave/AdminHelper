@@ -143,7 +143,7 @@ func check(ctx context.Context, current, dir string) {
 	defer cancel()
 	stage := filepath.Join(dir, stageDirName)
 	version, err := Fetch(ctx, Options{
-		RepoURL: repo, Client: client, PublicKey: ReleasePublicKey,
+		RepoURL: repo, Client: client, PublicKeys: ReleasePublicKeys,
 		Current: current, Skip: strings.TrimSpace(string(failed)), StageDir: stage,
 	})
 	if errors.Is(err, ErrUpToDate) {
