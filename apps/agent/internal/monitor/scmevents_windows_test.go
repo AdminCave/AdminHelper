@@ -11,6 +11,8 @@ import (
 	"context"
 	"encoding/xml"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +42,9 @@ func TestScmCrashQueryRuns(t *testing.T) {
 // and addScmCrashes assume: the service list carries display names, and the Service Control Manager's events carry
 // EventID, TimeCreated/@SystemTime and a param1 that names the service by its display name. Crashes
 // (7031/7034) are rare on a fresh host, so it reads the provider's state changes (7036), through
-// execTimed: a call of this test, not of the agent.
+// execTimed: a call of this test, not of the agent. The service and selfupdate tests start, stop and
+// delete services of their own in parallel packages; their events can fill a short window and name
+// no listed service, so it reads a wide one and judges only the events of listed services.
 func TestScmEventsNameServicesByDisplayName(t *testing.T) {
 	ctx := context.Background()
 	list, err := enumWindowsServices()
@@ -61,11 +65,12 @@ func TestScmEventsNameServicesByDisplayName(t *testing.T) {
 		t.Errorf("none of %d services is active: the state from the list is not read", len(services))
 	}
 	out, err := execTimed(ctx, pluginTimeout, nil, "wevtutil", "qe", "System",
-		"/q:*[System[Provider[@Name='Service Control Manager'] and EventID=7036]]", "/c:20", "/rd:true", "/f:xml")
+		"/q:*[System[Provider[@Name='Service Control Manager'] and EventID=7036]]", "/c:500", "/rd:true", "/f:xml")
 	if err != nil {
 		t.Fatalf("wevtutil: %v", err)
 	}
-	events, byDisplay := 0, 0
+	events, listed, byDisplay := 0, 0, 0
+	unlisted := map[string]bool{}
 	// As parseScmCrashes reads it: a display name outside ASCII arrives in an undocumented encoding.
 	d := xml.NewDecoder(bytes.NewReader(bytes.ToValidUTF8(out, []byte("\uFFFD"))))
 	for {
@@ -83,8 +88,17 @@ func TestScmEventsNameServicesByDisplayName(t *testing.T) {
 			t.Errorf("SystemTime %q: %v", ev.TimeCreated.SystemTime, err)
 		}
 		for _, data := range ev.Data {
-			if unit, ok := byName[strings.ToLower(data.Value)]; ok && data.Name == "param1" &&
-				!strings.EqualFold(unit, data.Value) {
+			if data.Name != "param1" {
+				continue
+			}
+			unit, ok := byName[strings.ToLower(data.Value)]
+			switch {
+			case !ok:
+				unlisted[data.Value] = true
+			case strings.EqualFold(unit, data.Value):
+				listed++
+			default:
+				listed++
 				byDisplay++
 			}
 		}
@@ -93,6 +107,7 @@ func TestScmEventsNameServicesByDisplayName(t *testing.T) {
 		t.Fatal("no event 7036 of the Service Control Manager in the System log")
 	}
 	if byDisplay == 0 {
-		t.Errorf("none of %d events 7036 names a service by its display name in param1", events)
+		t.Errorf("none of %d events 7036 (%d of a listed service) names a service by its display name in param1; "+
+			"param1 of no listed service: %q", events, listed, slices.Sorted(maps.Keys(unlisted)))
 	}
 }
