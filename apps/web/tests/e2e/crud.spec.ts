@@ -131,7 +131,7 @@ test.describe('CRUD-Roundtrips gegen stateful Mocks', () => {
     await page.keyboard.press('Escape');
     const ask = page
       .getByRole('dialog')
-      .filter({ hasText: 'Der Schlüssel wird danach nicht mehr angezeigt' });
+      .filter({ hasText: 'Der Wert wird danach nicht mehr angezeigt' });
     await ask.getByRole('button', { name: 'Trotzdem schließen' }).click();
     await expect(page.locator('.key-reveal')).toHaveCount(0);
 

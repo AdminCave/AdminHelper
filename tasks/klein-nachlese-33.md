@@ -19,8 +19,10 @@ Beweis: reviewer kern-server-22 T2 (R-2559) · apps/web/src/lib/api/client.ts:94
 Verify: bash scripts/dev/verify.sh web --strict -- client
 Doku: keine (Kommentare)
 
-### T2 — Web: Schließen-Dialog nennt keinen „Schlüssel“ mehr, wo ein Token steht (R-2509)  [ ]
-Komponente: web · Dateien: apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/modals/EnrollTokenModal.test.ts, apps/web/src/modals/KeyRevealModal.test.ts, apps/web/src/modals/WebhookTokenModal.test.ts
+### T2 — Web: Schließen-Dialog nennt keinen „Schlüssel“ mehr, wo ein Token steht (R-2509)  [x]
+Komponente: web · Dateien: apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/modals/EnrollTokenModal.test.ts, apps/web/src/modals/KeyRevealModal.test.ts, apps/web/src/modals/WebhookTokenModal.test.ts, apps/web/tests/e2e/crud.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- modals) @4e173545a 2026-12-23T15:40:28+01:00
+Review: approve (.ah-out/review/klein-nachlese-33/T2.verdict.json)
 Änderung: `modal.guard.secret` heißt DE „Dialog schließen? Der Wert wird danach nicht mehr angezeigt.“, EN „Close the dialog? The value will not be shown again.“ (gilt für Schlüssel, Registrierungs- und Webhook-Token); die drei Modal-Tests erwarten den neuen Satz.
 Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/lib/i18n/dictionaries.ts:66 und :496 · Dedup-Key: REF:web:klein-nachlese-33:guard-secret-wording
 Verify: bash scripts/dev/verify.sh web --strict -- modals
