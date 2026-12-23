@@ -1,5 +1,5 @@
 # Server: interne Routen, Import-IDs, Feldgrenzen, Leerlauf — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-21 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-21 · Review: pro Task
 Spec: docs/features/kern-server-21.md (Roadmap R-1949, R-1989, R-1991, R-2119)
 Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -59,8 +59,10 @@ Abhängt von: T3, T4
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
 Doku: keine (Gate-Konfiguration; die Grenzen dokumentiert T5)
 
-### T7 — Doku: Steuerzeichen nur in vier Feldern, übrige Feldgrenzen (Abschlussprüfung)  [ ]
+### T7 — Doku: Steuerzeichen nur in vier Feldern, übrige Feldgrenzen (Abschlussprüfung)  [x]
 Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @69929759a 2026-12-23T09:13:29+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der Absatz „Feldgrenzen“ nennt Steuerzeichen nur für `host`, `username`, `domain` und `url` (Notizen dürfen mehrzeilig sein) und zählt die übrigen Grenzen aus T4 auf (Server-Notizen, API-Key-Name, Playbook, `server_ids`).
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
