@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Server: Passwortwechsel durch den Benutzer — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-22 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-22 · Review: pro Task
 Spec: docs/features/kern-server-22.md (Roadmap R-2112)
 Heavy: linux-full — neue Server-API-Route; Web-Journey als Playwright-Spec (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -54,14 +54,16 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T6 — Web-E2E: Passwortwechsel über die Seitenleiste  [ ]
+### T6 — Web-E2E: Passwortwechsel über die Seitenleiste  [x]
 Komponente: web · Dateien: apps/web/tests/e2e/password.spec.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @f3e0d4dbb 2026-12-23T13:07:59+01:00
+Review: approve (.ah-out/review/kern-server-22/T6.verdict.json)
 Änderung: R-2112, Fund der Abschlussprüfung. Ein Playwright-Spec (SPDX) mit zwei Fällen. Erstens: Schloss in der Seitenleiste, Dialog, POST `/api/auth/password` mit `current_password`/`new_password`, danach Abmeldung und Hinweis. Zweitens: Bei 400 erscheint der Hinweis und der Dialog bleibt offen. `verify.sh` fährt nur die Ebene quick, ohne Playwright. Den Spec fährt die Session deshalb zusätzlich mit `npx playwright test tests/e2e/password.spec.ts` und schreibt die Summary in den Commit-Body. Gegenprobe: Mit verfälschtem Feldnamen in `auth.ts` wird er rot.
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: keine (Test)
 
 ## Entscheidungen
-- T6: Für den Desktop gibt es keinen Live-Spec. Er würde das Passwort des gemeinsamen Seed-Kontos mitten im Lauf ändern, und alle Sitzungen dieses Kontos endeten. Die folgenden Live-Specs (`logout`, CRUD …) liefen dann ins Leere. Den Weg über die Leitung decken `auth::tests` ab: Ein Mock-Server prüft dort Pfad und Body (`current_password`/`new_password`), dazu kommt der 400-Fall. Der Wechsel im Server selbst ist schon live über die Web-Journey belegt. Das Heavy-Feld nennt deshalb die Web-E2E.
+- T6: Für den Desktop gibt es keinen Live-Spec. Er würde das Passwort des gemeinsamen Seed-Kontos mitten im Lauf ändern, und alle Sitzungen dieses Kontos endeten. Die folgenden Live-Specs (`logout`, CRUD …) liefen dann ins Leere. Den Weg über die Leitung decken `auth::tests` ab: Ein Mock-Server prüft dort Pfad und Body (`current_password`/`new_password`), dazu kommt der 400-Fall. Den Wechsel im Server selbst prüft `test_password_change.py` gegen die echte Test-DB, die Web-Journey `password.spec.ts` (gemockte API).
 - T4: Der Inventartest `ipc.inventory.test.ts` verlangt jedes Command in der Command-Tabelle von `docs/developer/desktop.html` (DE+EN); die beiden Zeilen zieht T4 selbst nach. Meldungen des Abschnitts stehen am Formular (wie Diagnose/Registrierung), kein Toast.
 - T3: Ein falsches aktuelles Passwort kommt als `AppError::http` (Code `ERR_HTTP`, Status 400) an die UI, kein eigener Fehlercode: die UI unterscheidet am Status, `error.rs` und die TS-Fehlertypen bleiben unberührt. Neues Command auch in `build.rs` und `capabilities/default.json` (Test `capabilities`).
 - T2: Der Web-Client erneuert bei einem 401 auf `/api/auth/password` wie bei Datenrouten; die übrigen `/auth/`-Routen bleiben ausgenommen (Reviewer-Fund T2).
