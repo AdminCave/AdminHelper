@@ -1,0 +1,33 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-deps-12 — Task-Ledger
+Status: geplant · Branch: feature/kern-deps-12 · Review: am Ende
+Spec: Roadmap R-2532
+Heavy: linux-full — Web-Bundle im Server-Image und Desktop-UI im Binary; kein Stack-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Semantik: docs/developer/cicd.html:43 — „<code>npm audit</code> (Web, Desktop-UI und die Desktop-E2E-Specs unter <code>apps/desktop/e2e/</code>)“ im wöchentlichen Audit, der bei einem Fund rot ist.
+
+## Entscheidungen
+- Kevin 2026-12-23 R-2532: angenommen („Du darfst alles entscheiden“, Empfehlung der Session).
+- 2026-12-23: Die Funde in `apps/desktop/e2e` (domutils, parse5, css-what über cheerio aus webdriverio 10.2.0, dem neuesten Release) haben keinen Fix ohne Downgrade auf webdriverio 8 (`npm audit fix --force`); sie fahren nicht mit, eigene Zeile wie R-1554.
+
+## Tasks
+
+### T1 — R-2532: vite, semver und postcss-selector-parser im Web-Panel heben  [ ]
+Komponente: web · Dateien: apps/web/package-lock.json, changelog.d/kern-deps-12.md
+Änderung: `npm audit fix` in `apps/web` (nur der Lockfile; vite 8.3.0–8.3.6 GHSA-p4f5-76q4-ffq7 critical, semver und postcss-selector-parser moderate); danach `npm audit --audit-level=high` rc 0. Fragment `changelog.d/kern-deps-12.md` unter `### Security`.
+Beweis: Dependency Audit 2026-12-21 (gh run 50829508308, Job npm audit); lokal `npm audit --package-lock-only` in `apps/web` auf origin/main: 3 vulnerabilities (2 moderate, 1 critical).
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: changelog.d/kern-deps-12.md
+
+### T2 — R-2532: dieselben Pakete in der Desktop-UI  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/package-lock.json
+Änderung: `npm audit fix` in `apps/desktop/ui` (nur der Lockfile); danach `npm audit --audit-level=high` rc 0.
+Beweis: wie T1, `apps/desktop/ui`: 3 vulnerabilities (2 moderate, 1 critical).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: keine (Fragment aus T1 nennt beide)
