@@ -104,7 +104,14 @@ def _smart_thresholds(config: dict) -> tuple[dict, dict]:
 
 
 def _check_common(
-    disk: dict, label: str, passed: bool | None, ec: int, temp: int, temp_warn, temp_crit
+    disk: dict,
+    label: str,
+    passed: bool | None,
+    ec: int,
+    temp: int,
+    temp_warn,
+    temp_crit,
+    base: dict | None = None,
 ) -> tuple[str, list[str], list[str]]:
     """Checks for every protocol: SMART verdict, uncorrectables, the smartctl exit
     code and the temperature. Returns (category, critical, warning) like _check_ata;
@@ -119,9 +126,9 @@ def _check_common(
         crit.append(f"{label}: SMART FAILED")
         category = "critical"
 
-    reported_uncorrect = entry_number(disk, "reported_uncorrect", 0)
-    if reported_uncorrect > 0:
-        crit.append(f"{label}: {reported_uncorrect} reported uncorrectable")
+    value, rise = _rise(disk, "reported_uncorrect", {} if base is None else base)
+    if rise > 0:
+        crit.append(_counted(label, value, rise, "reported uncorrectable"))
         category = "critical"
 
     uncorrectable = entry_number(disk, "uncorrectable", 0)
@@ -213,6 +220,54 @@ def _prev_disks(prev_details: dict | None) -> dict[str, dict]:
     }
 
 
+# The lifetime counters that rate any value above 0 (R-2145): they rate the rise over the
+# baseline the user acknowledged, per disk, so an old error does not alarm for the life of
+# the disk. Rebaseline (routers/checks.py) sets it to the values last read.
+BASELINE_COUNTERS = ("reported_uncorrect", "udma_crc_errors", "media_errors")
+
+
+def _prev_baseline(prev_details: dict | None) -> dict[str, dict]:
+    """The baseline of the last result, by disk id; anything malformed counts as none."""
+    baseline = prev_details.get("baseline") if isinstance(prev_details, dict) else None
+    if not isinstance(baseline, dict):
+        return {}
+    return {
+        disk_id: {c: v for c, v in counters.items() if c in BASELINE_COUNTERS and _is_count(v)}
+        for disk_id, counters in baseline.items()
+        if isinstance(disk_id, str) and isinstance(counters, dict)
+    }
+
+
+def _is_count(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
+
+
+def _rise(disk: dict, counter: str, base: dict) -> tuple[float, float]:
+    """(value, rise over the baseline) of a lifetime counter; a counter that fell below its
+    baseline (a reset or another disk under the same id) lowers it to the value."""
+    value = entry_number(disk, counter, 0)
+    start = base.get(counter, 0)
+    if value < start:
+        base[counter] = start = value
+    return value, value - start
+
+
+def _counted(label: str, value: float, rise: float, what: str) -> str:
+    if rise == value:
+        return f"{label}: {value} {what}"
+    return f"{label}: {value} {what} (+{rise} since the baseline)"
+
+
+def smart_baseline(disks: list) -> dict[str, dict]:
+    """The baseline rebaseline takes from a result's disk details: each disk's lifetime
+    counters as last read, by its id (a disk read before R-2145 has none yet)."""
+    return {
+        d["id"]: {c: d[c] for c in BASELINE_COUNTERS if _is_count(d.get(c))}
+        for d in disks
+        if isinstance(d, dict) and isinstance(d.get("id"), str)
+    }
+
+
 def _asleep_detail(device: str, prev: dict | None) -> tuple[str, list[str], list[str], dict]:
     """(category, critical, warning, _details entry) of a disk the agent left asleep (R-1569):
     its last read state with the time it was read; its problems go on counting until it is
@@ -299,6 +354,19 @@ def _disk_attributes(disk: dict, shown_device: str) -> list[dict]:
     return attributes
 
 
+def _disk_ident(disk: dict, device: str) -> tuple[str, bool]:
+    """(id, stable) of a disk: its WWN, else model and serial; the device path, which a
+    reboot may change, only without them."""
+    model = cap_agent_text(disk.get("model"))
+    serial = cap_agent_text(disk.get("serial"))
+    ident = cap_agent_text(disk.get("wwn"))
+    if ident is not None:
+        return ident, True
+    if model and serial:
+        return f"{model}/{serial}", True
+    return cap_agent_text(device) or "?", False
+
+
 def _disk_object(
     disk: dict,
     device: str,
@@ -311,10 +379,7 @@ def _disk_object(
     thresholds the disk was rated against, None for an excluded disk."""
     shown = cap_agent_text(device) or "?"
     model = cap_agent_text(disk.get("model"))
-    serial = cap_agent_text(disk.get("serial"))
-    ident, stable = cap_agent_text(disk.get("wwn")), True
-    if ident is None:
-        ident, stable = (f"{model}/{serial}", True) if model and serial else (shown, False)
+    ident, stable = _disk_ident(disk, device)
     label = f"{shown} ({model or '?'})"
     if problems:
         reason = problems[0].removeprefix(f"{label}: ")
@@ -370,6 +435,7 @@ class SmartHealthChecker:
         ignore = exclusions(config, "ignore_devices", exact_patterns(config.get("ignore_devices")))
         thresholds, temp_thresholds = _smart_thresholds(config)
         prev_disks = _prev_disks(prev_details)
+        baseline = _prev_baseline(prev_details)
         read_at = iso_utc(_now())
         asleep = 0
 
@@ -417,9 +483,14 @@ class SmartHealthChecker:
                         }
                     )
             else:
+                disk_id = _disk_ident(disk, device)[0]
+                base = baseline.get(disk_id, {})
                 category, crit, warn, detail = self._grade_disk(
-                    disk, device, thresholds, temp_thresholds
+                    disk, device, thresholds, temp_thresholds, base
                 )
+                detail["id"] = disk_id
+                if base:
+                    baseline[disk_id] = base
                 detail["read_at"] = read_at
                 rating = (thresholds, temp_thresholds)
                 objects.append(_disk_object(disk, device, category, crit + warn, rating))
@@ -445,13 +516,20 @@ class SmartHealthChecker:
         metrics.update(_disk_metrics(smart, ignore))
 
         metrics["_details"] = {"disks": disk_details}
+        if baseline:
+            metrics["_details"]["baseline"] = baseline
         metrics["_objects"] = {"complete": complete, "items": objects}
         return _smart_result(
             critical_problems, warning_problems, unreadable, ok_count, metrics, asleep
         )
 
     def _grade_disk(
-        self, disk: dict, device: str, thresholds: dict, temp_thresholds: dict
+        self,
+        disk: dict,
+        device: str,
+        thresholds: dict,
+        temp_thresholds: dict,
+        base: dict | None = None,
     ) -> tuple[str, list[str], list[str], dict]:
         """(category, critical, warning, _details entry) of one disk."""
         # The ignore list, the rating and the metric names read the full values; label and
@@ -468,15 +546,16 @@ class SmartHealthChecker:
         ec = int(entry_number(disk, "smartctl_status", 0))
         temp_c = entry_number(disk, "temp_c", 0)
         temp_warn, temp_crit = temp_thresholds.get(kind, temp_thresholds["HDD"])
+        base = {} if base is None else base
         category, crit, warn = _check_common(
-            disk, label, passed, ec, int(temp_c), temp_warn, temp_crit
+            disk, label, passed, ec, int(temp_c), temp_warn, temp_crit, base
         )
 
         # Protocol-specific attributes (ATA: HDD + SSD; NVMe)
         if protocol == "ATA":
-            cat, p_crit, p_warn = self._check_ata(disk, label, thresholds)
+            cat, p_crit, p_warn = self._check_ata(disk, label, thresholds, base)
         elif protocol == "NVMe":
-            cat, p_crit, p_warn = self._check_nvme(disk, label, thresholds)
+            cat, p_crit, p_warn = self._check_nvme(disk, label, thresholds, base)
         else:
             cat, p_crit, p_warn = "ok", [], []
         crit.extend(p_crit)
@@ -497,6 +576,7 @@ class SmartHealthChecker:
             "power_on_hours": entry_number(disk, "power_on_hours", 0),
             "reallocated_sectors": entry_number(disk, "reallocated_sectors", 0),
             "pending_sectors": entry_number(disk, "pending_sectors", 0),
+            "reported_uncorrect": entry_number(disk, "reported_uncorrect", 0),
             "udma_crc_errors": entry_number(disk, "udma_crc_errors", 0),
             "available_spare_pct": agent_number(disk.get("available_spare_pct")),
             "percentage_used": agent_number(disk.get("percentage_used")),
@@ -508,7 +588,9 @@ class SmartHealthChecker:
         return category, crit, warn, detail
 
     @staticmethod
-    def _check_ata(disk, label, th: dict) -> tuple[str, list[str], list[str]]:
+    def _check_ata(
+        disk, label, th: dict, base: dict | None = None
+    ) -> tuple[str, list[str], list[str]]:
         """Checks ATA-specific SMART attributes (HDD + SSD). Returns
         (category, critical, warning); evaluate collects the lists and merges the
         category instead of this method mutating shared state (2.32)."""
@@ -541,15 +623,17 @@ class SmartHealthChecker:
             warn.append(f"{label}: {pending} pending sectors")
 
         # UDMA CRC Errors
-        udma_crc_errors = entry_number(disk, "udma_crc_errors", 0)
-        if udma_crc_errors > 0:
-            warn.append(f"{label}: {udma_crc_errors} UDMA CRC errors")
+        value, rise = _rise(disk, "udma_crc_errors", {} if base is None else base)
+        if rise > 0:
+            warn.append(_counted(label, value, rise, "UDMA CRC errors"))
 
         category = "critical" if crit else ("warning" if warn else "ok")
         return category, crit, warn
 
     @staticmethod
-    def _check_nvme(disk, label, th: dict) -> tuple[str, list[str], list[str]]:
+    def _check_nvme(
+        disk, label, th: dict, base: dict | None = None
+    ) -> tuple[str, list[str], list[str]]:
         """Checks NVMe-specific SMART attributes. Returns (category, critical,
         warning); evaluate collects the lists and merges the category (2.32)."""
         crit, warn = [], []
@@ -560,9 +644,9 @@ class SmartHealthChecker:
             detail = ", ".join(reasons) if reasons else f"0x{cw:02x}"
             crit.append(f"{label}: NVMe critical_warning ({detail})")
 
-        media_errors = entry_number(disk, "media_errors", 0)
-        if media_errors > 0:
-            crit.append(f"{label}: {media_errors} media errors")
+        value, rise = _rise(disk, "media_errors", {} if base is None else base)
+        if rise > 0:
+            crit.append(_counted(label, value, rise, "media errors"))
 
         spare = entry_number(disk, "available_spare_pct", 100)
         if spare < th["nvme_spare_crit"]:

@@ -99,14 +99,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s || !form.id) return;
     // Learned again while an answer is wrong, the wrong answer becomes the baseline.
-    const confirmed = await confirmDialog($t('monitoring.checkEdit.rebaselineConfirm'), {
+    const smart = target?.checkType === 'smart_health';
+    const confirmText = smart
+      ? $t('monitoring.checkEdit.rebaselineConfirmSmart')
+      : $t('monitoring.checkEdit.rebaselineConfirm');
+    const confirmed = await confirmDialog(confirmText, {
       confirmLabel: $t('monitoring.checkEdit.rebaseline'),
     });
     if (!confirmed) return;
     saving = true;
     try {
       await monitoringApi.rebaseline(s, form.id);
-      showStatus($t('monitoring.checkEdit.rebaselined'));
+      showStatus(
+        $t(smart ? 'monitoring.checkEdit.rebaselinedSmart' : 'monitoring.checkEdit.rebaselined'),
+      );
       onSaved();
     } catch (err) {
       reportError(errMsg(err));

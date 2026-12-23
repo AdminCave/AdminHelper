@@ -1460,6 +1460,10 @@ export const translations: Translations = {
     'monitoring.checkEdit.rebaselineConfirm':
       'Die nächste vollständige Antwort wird die neue Basislinie, auch eine falsche. Nur bestätigen, wenn die geänderten Adressen gewollt sind.',
     'monitoring.checkEdit.rebaselined': 'Basislinie verworfen, der nächste Lauf lernt sie neu',
+    'monitoring.checkEdit.rebaselineConfirmSmart':
+      'Die zuletzt gelesenen SMART-Zählerstände werden die neue Basis; bewertet wird danach nur ein Anstieg. Nur bestätigen, wenn die bisherigen Fehler bekannt sind.',
+    'monitoring.checkEdit.rebaselinedSmart':
+      'Basislinie gesetzt: die aktuellen Zählerstände sind die neue Basis',
     'monitoring.checkCfg.target': 'Ziel',
     'monitoring.checkCfg.port': 'Port',
     'monitoring.checkCfg.timeout': 'Timeout (s)',
@@ -3426,6 +3430,10 @@ export const translations: Translations = {
     'monitoring.checkEdit.rebaselineConfirm':
       'The next complete answer becomes the new baseline, a wrong one too. Confirm only when the changed addresses are intended.',
     'monitoring.checkEdit.rebaselined': 'Baseline dropped, the next run learns it again',
+    'monitoring.checkEdit.rebaselineConfirmSmart':
+      'The SMART counters last read become the new baseline; afterwards only a rise is rated. Confirm only when the errors so far are known.',
+    'monitoring.checkEdit.rebaselinedSmart':
+      'Baseline set: the current counters are the new baseline',
     'monitoring.checkCfg.target': 'Target',
     'monitoring.checkCfg.port': 'Port',
     'monitoring.checkCfg.timeout': 'Timeout (s)',

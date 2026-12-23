@@ -125,7 +125,9 @@ def test_only_a_central_dns_check_has_a_baseline(client_db, check_type, config):
     r = client.post("/checks/c1/rebaseline")
 
     assert r.status_code == 400
-    assert r.json()["detail"] == "Only a central check with sensor dns has a baseline"
+    assert r.json()["detail"] == (
+        "Only a central check with sensor dns or a smart_health check has a baseline"
+    )
     assert json.loads(_stored(factory, "c1")) == {"baseline": BASELINE}
 
 
