@@ -1110,3 +1110,65 @@ def test_the_exception_dry_run_migrates_in_a_transaction_it_rolls_back(monkeypat
         # Nothing of the dry run is left in the way of the real upgrade.
         command.upgrade(cfg, "head")
         assert dry_run(bind=engine)["migrated"] is False
+
+
+def test_template_unique_keeps_the_oldest_duplicate_then_refuses_a_new_one(monkeypatch):
+    # kern-monitoring-67 T1 (R-2003): a sync race left two rows for one template,
+    # server and definition. The migration keeps the oldest, leaves hand-made rows
+    # and other servers alone, then adds the constraint.
+    from alembic import command
+    from sqlalchemy import exc, inspect, text
+
+    check = text(
+        "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity,"
+        " server_id, template_id, template_def_id, created_at)"
+        " VALUES (:id, 'C', 'ping', '{}', '5m', 'critical', :srv, :tpl, :d, :at)"
+    )
+    rule = text(
+        "INSERT INTO monitor_alert_rules (id, name, channel, channel_config,"
+        " match_server_id, template_id, template_def_id, created_at)"
+        " VALUES (:id, 'R', 'email', '{}', :srv, :tpl, :d, :at)"
+    )
+    rows = [
+        ("old", "s1", "t1", "ping", "2026-01-01"),
+        ("new", "s1", "t1", "ping", "2026-02-01"),
+        ("other-srv", "s2", "t1", "ping", "2026-02-01"),
+        ("hand-1", "s1", None, None, "2026-01-01"),
+        ("hand-2", "s1", None, None, "2026-02-01"),
+    ]
+    with scratch_db(monkeypatch, "tplunique") as (cfg, engine):
+        command.upgrade(cfg, "a2c4e6f8b0d2")  # just before the constraint migration
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_templates (id, name, check_definitions, alert_definitions)"
+                    " VALUES ('t1', 'T', '[]', '[]')"
+                )
+            )
+            for rid, srv, tpl, d, at in rows:
+                conn.execute(check, {"id": rid, "srv": srv, "tpl": tpl, "d": d, "at": at})
+                conn.execute(rule, {"id": rid, "srv": srv, "tpl": tpl, "d": d, "at": at})
+        command.upgrade(cfg, "b3d5f7a9c1e4")
+        kept = {"old", "other-srv", "hand-1", "hand-2"}
+        with engine.connect() as conn:
+            for table in ("monitor_checks", "monitor_alert_rules"):
+                ids = {r[0] for r in conn.execute(text(f"SELECT id FROM {table}"))}
+                assert ids == kept, table
+        with pytest.raises(exc.IntegrityError), engine.begin() as conn:
+            conn.execute(
+                check, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )
+        with pytest.raises(exc.IntegrityError), engine.begin() as conn:
+            conn.execute(
+                rule, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )
+
+        command.downgrade(cfg, "a2c4e6f8b0d2")
+        insp = inspect(engine)
+        names = {u["name"] for u in insp.get_unique_constraints("monitor_checks")}
+        names |= {u["name"] for u in insp.get_unique_constraints("monitor_alert_rules")}
+        assert not names & {"uq_check_template_server_def", "uq_rule_template_server_def"}
+        with engine.begin() as conn:
+            conn.execute(
+                check, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )

@@ -22,7 +22,9 @@ import json
 import logging
 import uuid
 from collections.abc import Callable
+from functools import partial
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.bell_catch_up import AllClear, deleted_all_clear, send_all_clears
@@ -360,6 +362,19 @@ def _create_alert(
     return rule
 
 
+def _created_once[T](db: Session, create: Callable[[], T]) -> T | None:
+    """`create()` in a savepoint, flushed; None when a sync running at the same time
+    already created the row (the unique constraint per template, server and def_id,
+    R-2003): that row is the one, and this transaction goes on without a second."""
+    try:
+        with db.begin_nested():
+            row = create()
+            db.flush()
+    except IntegrityError:
+        return None
+    return row
+
+
 # ---------------------------------------------------------------------------
 # Sync: template changed → update all assignments
 # ---------------------------------------------------------------------------
@@ -527,7 +542,11 @@ def _sync_checks_for_server(
             continue
         else:
             # Create
-            check = _create_check(db, template_id, server_id, def_id, resolved)
+            check = _created_once(
+                db, partial(_create_check, db, template_id, server_id, def_id, resolved)
+            )
+            if check is None:
+                continue
             if running(check):
                 actions.append(("add", check.id, check.interval, check.check_type))
             created += 1
@@ -585,8 +604,10 @@ def _sync_alerts_for_server(
             rule.enabled = resolved.get("enabled", True)
             updated += 1
         else:
-            _create_alert(db, template_id, server_id, def_id, resolved)
-            created += 1
+            if _created_once(
+                db, partial(_create_alert, db, template_id, server_id, def_id, resolved)
+            ):
+                created += 1
 
     deleted = 0
     for def_id, rule in existing_by_def_id.items():

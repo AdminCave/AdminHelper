@@ -5,12 +5,14 @@ Heavy: linux-full — zwei Alembic-Revisionen des Monitoring-Dienstes, die der S
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2003: Unique-Constraint je Template, Server und def_id  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/b3d5f7a9c1e4_template_unique.py, apps/monitoring/app/models.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_template_unique.py
+### T1 — R-2003: Unique-Constraint je Template, Server und def_id  [x]
+Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/b3d5f7a9c1e4_template_unique.py, apps/monitoring/app/models.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_template_unique.py, apps/monitoring/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 14 test-skips (-- tests/test_template_unique.py tests/test_template_sync.py tests/test_migrations_smoke.py) @0b4a039a0 2026-12-23T09:20:10+01:00
+Review: approve (.ah-out/review/kern-monitoring-67/T1.verdict.json)
 Änderung: Revision auf a2c4e6f8b0d2 löscht je (Template, Server, def_id) alle Checks und Regeln außer der ältesten und legt die beiden Unique-Constraints an; Modell trägt sie in `__table_args__`; `_sync_checks_for_server`/`_sync_alerts_for_server` legen neue Zeilen in einem Savepoint an und nehmen bei IntegrityError die vorhandene.
 Beweis: Audit 2026-12-09, main@970875b74 models.py:132-133, template_sync.py:452-457, 515 · Dedup-Key: bug:monitoring:template_sync.py:audit-2026-12-09
 Test: zwei Inserts derselben Definition → IntegrityError (erst rot); Migration auf einer DB mit Dubletten behält die älteste; Sync mit vorab angelegter Zeile legt keine zweite an.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_unique.py tests/test_template_sync.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_unique.py tests/test_template_sync.py tests/test_migrations_smoke.py
 Doku: → T6
 
 ### T2 — R-2007: Overrides und Tombstones für Template-Regeln  [ ]

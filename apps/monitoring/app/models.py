@@ -117,6 +117,13 @@ def masked_alert_definitions(definitions):
 
 class MonitorCheck(Base):
     __tablename__ = "monitor_checks"
+    # One check per template definition and server (R-2003): two syncs at once must not
+    # both create it. NULLs (a hand-made check) stay free.
+    __table_args__ = (
+        UniqueConstraint(
+            "template_id", "server_id", "template_def_id", name="uq_check_template_server_def"
+        ),
+    )
 
     id = Column(String, primary_key=True)
     server_id = Column(String, nullable=True, index=True)
@@ -234,6 +241,14 @@ class MonitorState(Base):
 
 class MonitorAlertRule(Base):
     __tablename__ = "monitor_alert_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "template_id",
+            "match_server_id",
+            "template_def_id",
+            name="uq_rule_template_server_def",
+        ),
+    )
 
     id = Column(String, primary_key=True)
     name = Column(String, nullable=False)
