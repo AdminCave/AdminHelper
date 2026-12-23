@@ -44,8 +44,16 @@ fi
 "$PY/pip" install -q -r "$SERVER/requirements.txt" \
   || { echo "SKIP: server packages could not be installed (no network?)"; exit 75; }
 
-export DATABASE_URL="postgresql+psycopg://adminhelper:adminhelper@localhost:5433/adminhelper"
-export REDIS_URL="redis://localhost:6380/0"
+# Free host ports and a per-run suffix: a fixed 5433/6380/8081/8082 or fixed container names
+# collided with a second run or a real stack on the same box.
+free_port() {
+  python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()'
+}
+PG_PORT=$(free_port); REDIS_PORT=$(free_port); PORT_A=$(free_port); PORT_B=$(free_port)
+export PORT_A PORT_B
+PG_NAME="ah-sse-e2e-pg-$$"; REDIS_NAME="ah-sse-e2e-redis-$$"
+export DATABASE_URL="postgresql+psycopg://adminhelper:adminhelper@localhost:$PG_PORT/adminhelper"
+export REDIS_URL="redis://localhost:$REDIS_PORT/0"
 export MONITOR_API_KEY="e2e-internal-key"
 export SECRET_KEY="e2e-secret-key-not-for-production-32bytes"
 export ADMIN_PASSWORD="e2e-admin-pw"
@@ -57,20 +65,19 @@ PID_A=""; PID_B=""
 cleanup() {
   [ -n "$PID_A" ] && kill "$PID_A" 2>/dev/null || true
   [ -n "$PID_B" ] && kill "$PID_B" 2>/dev/null || true
-  docker rm -f ah-sse-e2e-pg ah-sse-e2e-redis >/dev/null 2>&1 || true
+  docker rm -f "$PG_NAME" "$REDIS_NAME" >/dev/null 2>&1 || true
   rm -rf "$DATA_DIR" 2>/dev/null || true
 }
 trap cleanup EXIT
 
-docker rm -f ah-sse-e2e-pg ah-sse-e2e-redis >/dev/null 2>&1 || true
-docker run -d --name ah-sse-e2e-pg -e POSTGRES_USER=adminhelper -e POSTGRES_PASSWORD=adminhelper \
-  -e POSTGRES_DB=adminhelper -p 127.0.0.1:5433:5432 postgres:18-alpine >/dev/null
-docker run -d --name ah-sse-e2e-redis -p 127.0.0.1:6380:6379 redis:8-alpine >/dev/null
+docker run -d --name "$PG_NAME" -e POSTGRES_USER=adminhelper -e POSTGRES_PASSWORD=adminhelper \
+  -e POSTGRES_DB=adminhelper -p "127.0.0.1:$PG_PORT:5432" postgres:18-alpine >/dev/null
+docker run -d --name "$REDIS_NAME" -p "127.0.0.1:$REDIS_PORT:6379" redis:8-alpine >/dev/null
 echo "[stack] waiting for postgres..."
 pg_ok=0
 # Over TCP: the image's init server listens on the socket only, and alembic and
 # uvicorn below connect through the published port.
-for _ in $(seq 1 30); do docker exec ah-sse-e2e-pg pg_isready -h 127.0.0.1 -U adminhelper >/dev/null 2>&1 && { pg_ok=1; break; }; sleep 1; done
+for _ in $(seq 1 30); do docker exec "$PG_NAME" pg_isready -h 127.0.0.1 -U adminhelper >/dev/null 2>&1 && { pg_ok=1; break; }; sleep 1; done
 # Abort loudly instead of falling into alembic/uvicorn against a dead DB (4.128).
 [ "$pg_ok" = 1 ] || { echo "FAIL: postgres never became ready within 30s" >&2; exit 1; }
 
@@ -95,17 +102,18 @@ wait_up() {
 }
 
 # Instance A first (it bootstraps the admin), then B, to avoid a startup race.
-"$PY/uvicorn" app.main:app --host 127.0.0.1 --port 8081 >/tmp/sse-e2e-a.log 2>&1 & PID_A=$!
-wait_up 8081 || exit 1
-"$PY/uvicorn" app.main:app --host 127.0.0.1 --port 8082 >/tmp/sse-e2e-b.log 2>&1 & PID_B=$!
-wait_up 8082 || exit 1
+"$PY/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT_A" >"$DATA_DIR/sse-e2e-a.log" 2>&1 & PID_A=$!
+wait_up "$PORT_A" || exit 1
+"$PY/uvicorn" app.main:app --host 127.0.0.1 --port "$PORT_B" >"$DATA_DIR/sse-e2e-b.log" 2>&1 & PID_B=$!
+wait_up "$PORT_B" || exit 1
 echo "[stack] both instances up"
 
 "$PY/python" - <<'PYEOF'
 import asyncio, os, sys
 import httpx
 
-A, B = "http://127.0.0.1:8081", "http://127.0.0.1:8082"
+A = f"http://127.0.0.1:{os.environ['PORT_A']}"
+B = f"http://127.0.0.1:{os.environ['PORT_B']}"
 KEY, PW = os.environ["MONITOR_API_KEY"], os.environ["ADMIN_PASSWORD"]
 
 
@@ -136,22 +144,26 @@ async def main() -> int:
                         got.set(); return
 
     task = asyncio.create_task(reader())
-    await asyncio.sleep(2.0)  # let the stream register + Redis subscription settle
 
+    # No fixed settle time: the stream and its Redis subscription register at an unknown moment, and
+    # an event published before that is lost. Inject once a second until A shows a frame, up to 30 s.
+    rc = 1
     async with httpx.AsyncClient(timeout=10) as c:
-        r = await c.post(f"{B}/api/internal/events", headers={"X-Internal-Key": KEY},
-                         json={"event_type": "monitoring.check.transition", "severity": "critical",
-                               "category": "monitoring", "title": "E2E CPU critical"})
-        r.raise_for_status()
-        print(f"[e2e] event injected on B -> {r.json()}")
-
-    try:
-        await asyncio.wait_for(got.wait(), timeout=5)
-        print("[e2e] PASS: A received the SSE notification after the event hit B (cross-instance fan-out)")
-        rc = 0
-    except asyncio.TimeoutError:
-        print("[e2e] FAIL: no SSE frame on A within 5s")
-        rc = 1
+        for attempt in range(1, 31):
+            r = await c.post(f"{B}/api/internal/events", headers={"X-Internal-Key": KEY},
+                             json={"event_type": "monitoring.check.transition", "severity": "critical",
+                                   "category": "monitoring", "title": "E2E CPU critical"})
+            r.raise_for_status()
+            print(f"[e2e] event {attempt} injected on B -> {r.json()}")
+            try:
+                await asyncio.wait_for(got.wait(), timeout=1)
+            except asyncio.TimeoutError:
+                continue
+            print("[e2e] PASS: A received the SSE notification after the event hit B (cross-instance fan-out)")
+            rc = 0
+            break
+        else:
+            print("[e2e] FAIL: no SSE frame on A within 30s")
     task.cancel()
     return rc
 
