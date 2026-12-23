@@ -30,6 +30,7 @@ from app.modules.connections.models import (
 )
 from app.modules.connections.schemas import (
     ConnectionCreate,
+    ConnectionFieldLimits,
     ConnectionImportResult,
     ConnectionOut,
     ConnectionSessionOut,
@@ -286,6 +287,27 @@ def create_connection(
     return result
 
 
+def _check_changed_bounds(conn: Connection, update: ConnectionUpdate) -> None:
+    """422 for a value the update changes past the bounds of a new connection (R-1991).
+
+    A value sent back as it is stored passes: a client saves the whole row, and a row from
+    before the bounds must stay savable."""
+    stored = conn.to_dict()
+    changed = {
+        field: getattr(update, field)
+        for field in ConnectionFieldLimits.model_fields
+        if field in update.model_fields_set
+        and getattr(update, field) is not None
+        and getattr(update, field) != stored.get(field)
+    }
+    try:
+        ConnectionFieldLimits.model_validate(changed)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**err, "loc": ("body", *err["loc"])} for err in exc.errors(include_url=False)]
+        ) from None
+
+
 @router.put("/{conn_id}", response_model=ConnectionOut, response_model_exclude_unset=True)
 def update_connection(
     conn_id: str,
@@ -312,6 +334,7 @@ def update_connection(
         _require_login_for_key_path(_auth, connection.keyPath, conn.key_path or "")
     _require_login_to_move(_auth, conn, connection)
     _reject_unknown_server(db, connection.serverId)
+    _check_changed_bounds(conn, connection)
     data = connection.model_dump(exclude_unset=True)
     server_id = data.get("serverId", conn.server_id)
     server = db.get(Server, server_id) if server_id else None

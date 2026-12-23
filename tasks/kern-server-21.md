@@ -23,8 +23,10 @@ Beweis: Audit 2026-12-09 SRV-06, main@970875b74 connections/router.py:538 (neue 
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_import.py
 Doku: → T5
 
-### T3 — Grenzen und Formprüfung der Verbindungsfelder (R-1991)  [ ]
+### T3 — Grenzen und Formprüfung der Verbindungsfelder (R-1991)  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_limits.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_connections_limits.py tests/test_connections_import.py tests/test_connections_storage.py tests/test_openapi_snapshot.py) @fc5f021f2 2026-12-23T08:48:42+01:00
+Review: approve (.ah-out/review/kern-server-21/T3.verdict.json)
 Änderung: `ConnectionCreate` und `ImportRequest` bekommen die Grenzen aus der Spec (host/username/domain/url/notes/tags, Importliste); `ConnectionUpdate` prüft dieselben Grenzen im Router nur für Felder, deren Wert sich gegenüber der gespeicherten Zeile ändert. Neue Testdatei mit SPDX-Header: je Feld 422 über der Grenze bzw. bei falscher Form, Importliste zu lang, Altzeile über der Grenze bleibt per PUT unverändert speicherbar; Snapshot neu.
 Beweis: Audit 2026-12-09 SRV-08, main@970875b74 connections/schemas.py:147 (Felder ohne Grenze)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_limits.py tests/test_connections_import.py tests/test_connections_storage.py tests/test_openapi_snapshot.py

@@ -493,6 +493,7 @@
           "domain": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -505,6 +506,7 @@
           "host": {
             "anyOf": [
               {
+                "maxLength": 253,
                 "type": "string"
               },
               {
@@ -573,6 +575,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 10000,
                 "type": "string"
               },
               {
@@ -620,8 +623,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 50,
                   "type": "string"
                 },
+                "maxItems": 50,
                 "type": "array"
               },
               {
@@ -646,6 +651,7 @@
           "url": {
             "anyOf": [
               {
+                "maxLength": 2048,
                 "type": "string"
               },
               {
@@ -658,6 +664,7 @@
           "username": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -3247,6 +3254,7 @@
               "additionalProperties": true,
               "type": "object"
             },
+            "maxItems": 5000,
             "title": "Connections",
             "type": "array"
           },
