@@ -1,5 +1,5 @@
 # Monitoring: eindeutige Template-Objekte, Regel-Overrides, Dämpfung je Stufe, SMART-Basis — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-67 · Review: pro Task
+Status: erledigt · Branch: feature/kern-monitoring-67 · Review: pro Task
 Spec: docs/features/kern-monitoring-67.md (Roadmap R-2003, R-2007, R-2013, R-2145)
 Heavy: linux-full — zwei Alembic-Revisionen des Monitoring-Dienstes, die der Stack beim Start fährt
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
