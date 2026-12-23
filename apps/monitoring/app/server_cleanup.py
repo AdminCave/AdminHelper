@@ -23,6 +23,7 @@ from app.models import (
     MonitorAgentKey,
     MonitorAgentLiveness,
     MonitorAlertRule,
+    MonitorAlertRuleTombstone,
     MonitorCheck,
     MonitorCheckTombstone,
     MonitorDiscovery,
@@ -95,6 +96,9 @@ def cleanup_server(
         MonitorTemplateAssignment.server_id == server_id,
     ).delete()
     db.query(MonitorCheckTombstone).filter(MonitorCheckTombstone.server_id == server_id).delete()
+    db.query(MonitorAlertRuleTombstone).filter(
+        MonitorAlertRuleTombstone.server_id == server_id
+    ).delete()
     db.query(MonitorModuleTombstone).filter(MonitorModuleTombstone.server_id == server_id).delete()
 
     # Delete agent key

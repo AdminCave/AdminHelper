@@ -15,8 +15,10 @@ Test: zwei Inserts derselben Definition → IntegrityError (erst rot); Migration
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_unique.py tests/test_template_sync.py tests/test_migrations_smoke.py
 Doku: → T6
 
-### T2 — R-2007: Overrides und Tombstones für Template-Regeln  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/c4e6a8b0d2f5_rule_overrides_raw_status.py, apps/monitoring/app/models.py, apps/monitoring/app/template_sync.py, apps/monitoring/app/routers/alerts.py, apps/monitoring/tests/test_alert_rule_overrides.py
+### T2 — R-2007: Overrides und Tombstones für Template-Regeln  [x]
+Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/c4e6a8b0d2f5_rule_overrides_raw_status.py, apps/monitoring/app/models.py, apps/monitoring/app/template_sync.py, apps/monitoring/app/routers/alerts.py, apps/monitoring/tests/test_alert_rule_overrides.py, apps/monitoring/app/server_cleanup.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_alert_rule_overrides.py tests/test_template_sync.py tests/test_alert_secrets.py) @deb007dc3 2026-12-23T09:27:30+01:00
+Review: approve (.ah-out/review/kern-monitoring-67/T2.verdict.json)
 Änderung: Revision auf T1 legt `monitor_alert_rules.overridden_fields`, die Tabelle `monitor_alert_rule_tombstones` und `monitor_states.last_raw_status` (für T3) an; PUT und toggle markieren geänderte Felder einer Template-Regel, DELETE legt einen Tombstone an; `_sync_alerts_for_server` überschreibt markierte Felder nicht und legt getombstonte Regeln nicht neu an.
 Beweis: Audit 2026-12-09, template_sync.py `_sync_alerts_for_server` · Dedup-Key: bug:monitoring:template_sync.py:audit-2026-12-09-rules
 Test: abgeschaltete Template-Regel bleibt nach Sync aus, geänderter Name bleibt, gelöschte kommt nicht wieder (erst rot); ungeänderte Felder folgen dem Template weiter.
@@ -59,3 +61,5 @@ Task-Review: am Ende
 ## Entscheidungen
 - Kevin 2026-12-23: Empfehlungen zu R-2003, R-2007, R-2013 und R-2145 angenommen (Spec, Entscheidungen).
 - Zähler mit Basis: nur die Lebenszeitzähler, die heute jeden Wert über 0 bewerten (`reported_uncorrect`, `udma_crc_errors`, `media_errors`); Reallocated und Pending haben Schwellen und bleiben.
+- T2: `overridden_fields` der Regeln steht nicht in der API (kein Vertragswechsel); Bestandsregeln starten mit `[]`, weil der Sync bis R-2007 alle Felder schrieb (keine Baseline nötig).
+- T2: `restore_checks` holt auch gelöschte Template-Regeln zurück, sein Zähler zählt weiter Checks; `channel` und `channel_config` gelten nur gemeinsam als überschrieben (security T2).
