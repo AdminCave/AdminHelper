@@ -1,0 +1,44 @@
+# Server: interne Routen, Import-IDs, Feldgrenzen, Leerlauf — Task-Ledger
+Status: geplant · Branch: feature/kern-server-21 · Review: pro Task
+Spec: docs/features/kern-server-21.md (Roadmap R-1949, R-1989, R-1991, R-2119)
+Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellauf
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Interne Routen direkt vom Compose-Netz trotz ALLOWED_IPS (R-1949)  [ ]
+Komponente: server · Dateien: apps/server/app/core/middleware.py, apps/server/tests/test_ip_filter_app.py
+Änderung: `IPFilterMiddleware.dispatch` lässt `/api/internal/*` durch, wenn der direkte Peer kein vertrauter Proxy ist und die Anfrage keinen `X-Forwarded-For`/`X-Real-IP` trägt; die Route verlangt weiter `X-Internal-Key`. Test: mit `ALLOWED_IPS` ohne Peer-Adresse geht `/api/internal/servers` mit Schlüssel durch, ohne Schlüssel 401/403 der Route; über einen vertrauten Proxy oder mit Weiterleitungs-Header bleibt 403; andere Pfade bleiben 403.
+Beweis: Audit 2026-12-09 SRV-01, main@970875b74 core/middleware.py:268 (Filter ohne Ausnahme)
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter_app.py tests/test_ip_filter.py
+Doku: → T5
+
+### T2 — replace-Import behält IDs (R-1989)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_import.py
+Änderung: Bei `replace` behält jeder Eintrag eine gültige UUID aus `id`; vorhandene Zeilen mit dieser ID werden per `update_from_dict` aktualisiert, nur nicht mehr enthaltene gelöscht; doppelte IDs im Import ergeben 422 vor jeder Änderung; ohne gültige ID eine neue UUID. `merge` bleibt bei neuen IDs. Test: Export → Re-Import `replace` behält IDs, Sitzungsverlauf und Tunnel-Verknüpfung; doppelte ID 422 ohne Änderung; ungültige ID neue UUID; fehlende Verbindung gelöscht.
+Beweis: Audit 2026-12-09 SRV-06, main@970875b74 connections/router.py:538 (neue UUID je Eintrag)
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_import.py
+Doku: → T5
+
+### T3 — Grenzen und Formprüfung der Verbindungsfelder (R-1991)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/router.py, apps/server/tests/test_connections_limits.py, apps/server/tests/openapi.snapshot.json
+Änderung: `ConnectionCreate` und `ImportRequest` bekommen die Grenzen aus der Spec (host/username/domain/url/notes/tags, Importliste); `ConnectionUpdate` prüft dieselben Grenzen im Router nur für Felder, deren Wert sich gegenüber der gespeicherten Zeile ändert. Neue Testdatei mit SPDX-Header: je Feld 422 über der Grenze bzw. bei falscher Form, Importliste zu lang, Altzeile über der Grenze bleibt per PUT unverändert speicherbar; Snapshot neu.
+Beweis: Audit 2026-12-09 SRV-08, main@970875b74 connections/schemas.py:147 (Felder ohne Grenze)
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_limits.py tests/test_connections_import.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
+Doku: → T5
+
+### T4 — Grenzen für Server, API-Keys, Playbooks, Benutzer (R-1991)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/servers/schemas.py, apps/server/app/modules/servers/router.py, apps/server/app/modules/api_keys/schemas.py, apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/users/schemas.py, apps/server/tests/test_schema_limits.py, apps/server/tests/openapi.snapshot.json
+Änderung: Grenzen aus der Spec für `ServerCreate/Update.notes`, `ApiKeyCreate.name`, `PlaybookCreate/Update`, `UserCreate/Update.server_ids`; `ServerUpdate.notes` nur bei geändertem Wert. Neue Testdatei mit SPDX-Header: je Feld 422 über der Grenze, unveränderte Alt-Notiz bleibt speicherbar; Snapshot neu. Meldet oasdiff die Grenzen als ERR, kommen die Zeilen mit Kevins Freigabe 2026-12-23 in `scripts/dev/oasdiff-err-ignore.txt` und die Kopie in `scripts/tests/openapi_breaking_test.sh` (dann `set-files` und Verify scripts dazu).
+Abhängt von: T3
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_schema_limits.py tests/test_server_name_and_address.py tests/test_api_keys.py tests/test_ansible.py tests/test_users.py tests/test_openapi_snapshot.py
+Doku: → T5
+
+### T5 — Doku: interne Routen, Import, Feldgrenzen, Leerlauf (R-1949, R-1989, R-1991, R-2119)  [ ]
+Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/installation.html, docs/en/admin/installation.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-21.md
+Änderung: ALLOWED_IPS-Abschnitt nennt die Ausnahme der internen Routen; Import-Abschnitt das Behalten der IDs bei `replace`; API-Referenz die Feldgrenzen; Leerlauf-Absatz und `WEB_IDLE_TIMEOUT_MINUTES` sagen, dass die Grenze eine Funktion des Panels ist und ein Access-Token serverseitig bis zu seinem Ablauf gilt (R-2119). Changelog-Fragment umlautfrei.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-23: Empfehlungen aus kern-server-20 angenommen (R-1949 Ausnahme für direkte Peers, R-1989 IDs behalten, R-1991 Grenzen als API-Vertrag, R-2119 zuerst Doku).
