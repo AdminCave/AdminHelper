@@ -43,7 +43,9 @@
 #              Addresses, host names and VMIDs are cut out of every ledger line
 #              it copies: this text goes to a public repo.
 #   final      the closing check of a branch: no task of the ledger is still [ ]
-#              or [?], and <wt>/.ah-out/review/<slug>/branch.verdict.json, the
+#              or [?], every [x] carries the evidence line task-close.sh writes
+#              (run.sh[<tier>] ... @<sha> <time>, <sha> in the history of HEAD)
+#              or "manuell: <why>", and <wt>/.ah-out/review/<slug>/branch.verdict.json, the
 #              reviewer's verdict in mode branch, says approve overall, for the
 #              code and for the tests, with evidence for both, a coverage list,
 #              at most three probes (red | green | not-runnable) and no blocker,

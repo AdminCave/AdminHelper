@@ -397,7 +397,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base &lt;sha&gt;] [--no-secon
               Branch-Urteil vorhanden, <code>approve</code> gesamt, f&uuml;r Code und f&uuml;r Tests, je mit Evidenz,
               eine Abdeckungsliste, h&ouml;chstens drei Gegenproben, kein <code>blocker</code>, und seit dem
               gepr&uuml;ften Commit auf der eigenen Linie nur reine Ledger-Commits und Merges ohne eigene
-              &Auml;nderungen (<code>CHANGELOG.md</code> ausgenommen)?</td><td>Exit&nbsp;0 mit dem
+              &Auml;nderungen (<code>CHANGELOG.md</code> ausgenommen), und tr&auml;gt jede Task mit <code>[x]</code> als
+              Evidenz die Zeile aus <code>task-close.sh</code> mit einem Commit aus der Geschichte von HEAD oder
+              <code>manuell: &lt;Grund&gt;</code> (Form in <code>tasks/README.md</code>)?</td><td>Exit&nbsp;0 mit dem
               PR-Abschnitt (bereinigt wie <code>pr-body</code>), Exit&nbsp;3 mit jedem Grund</td></tr>
             </tbody>
           </table>

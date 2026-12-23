@@ -1199,9 +1199,11 @@ sed -i 's/^### T1 — eins  \[ \]/### T1 — eins  [?] (welche Farbe?)/' "$FIX/t
 [ $rc -eq 3 ] && grep -q 'task T1 is a question' <<<"$OUT" && ok "a [?] task -> 3" || bad "question: rc=$rc out=$OUT"
 git -C "$FIX" checkout -q -- tasks/fin.md
 # Every [x] needs the line task-close.sh writes, on a commit of this history, or "manuell:".
+# SIDE exists in the repository but is no ancestor of HEAD.
+SIDE="$(git -C "$FIX" commit-tree "HEAD^{tree}" -m side)"
 for c in 's/^Evidenz: run\.sh.*/Evidenz: alles gruen/|task T1: the evidence is neither' \
          's/^Evidenz: manuell:.*/Evidenz: manuell:  /|task T3: the evidence is neither' \
-         's/@[0-9a-f]* /@0123456789abc /|task T1: the evidence names 0123456789ab, not in the history of HEAD'; do
+         "s/@[0-9a-f]* /@${SIDE:0:12} /|task T1: the evidence names ${SIDE:0:12}, not in the history of HEAD"; do
   sed -i "${c%%|*}" "$FIX/tasks/fin.md"; fin
   [ $rc -eq 3 ] && grep -q -- "${c#*|}" <<<"$OUT" && ok "evidence ${c%%|*} -> 3" || bad "evidence ${c%%|*}: rc=$rc out=$OUT"
   git -C "$FIX" checkout -q -- tasks/fin.md
