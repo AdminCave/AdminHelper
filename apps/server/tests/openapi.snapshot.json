@@ -161,6 +161,8 @@
       "ApiKeyCreate": {
         "properties": {
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -5239,12 +5241,14 @@
       "PlaybookCreate": {
         "properties": {
           "content": {
+            "maxLength": 1000000,
             "title": "Content",
             "type": "string"
           },
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5259,6 +5263,7 @@
             "type": "string"
           },
           "name": {
+            "maxLength": 255,
             "title": "Name",
             "type": "string"
           },
@@ -5345,6 +5350,7 @@
           "content": {
             "anyOf": [
               {
+                "maxLength": 1000000,
                 "type": "string"
               },
               {
@@ -5356,6 +5362,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5378,6 +5385,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -6231,6 +6239,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 10000,
                 "type": "string"
               },
               {
@@ -6817,8 +6826,10 @@
           "server_ids": {
             "default": [],
             "items": {
+              "maxLength": 64,
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Server Ids",
             "type": "array"
           },
@@ -6943,8 +6954,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 64,
                   "type": "string"
                 },
+                "maxItems": 10000,
                 "type": "array"
               },
               {

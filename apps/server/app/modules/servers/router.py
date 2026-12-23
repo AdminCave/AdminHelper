@@ -10,6 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -29,6 +30,7 @@ from app.modules.servers.schemas import (
     FrpKeyRotateOut,
     InternalServerOut,
     ServerCreate,
+    ServerNotes,
     ServerOut,
     ServerSummary,
     ServerUpdate,
@@ -45,6 +47,21 @@ def _invalid_name(msg: str, value: object) -> RequestValidationError:
     return RequestValidationError(
         [{"type": "value_error", "loc": ("body", "name"), "msg": msg, "input": value}]
     )
+
+
+_NOTES = TypeAdapter(ServerNotes)
+
+
+def _check_changed_notes(notes: str | None, stored: str | None) -> None:
+    """A changed note within the bound of a new server (R-1991); one sent back as stored passes."""
+    if notes is None or notes == (stored or ""):
+        return
+    try:
+        _NOTES.validate_python(notes)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**err, "loc": ("body", "notes")} for err in exc.errors(include_url=False)]
+        ) from None
 
 
 def _check_new_name(db: Session, name: str, server_id: str | None = None) -> None:
@@ -203,6 +220,8 @@ def update_server(
     # Only a new name: one stored before the rule stays valid when an edit sends it back.
     if "name" in sent and data.name != server.name:
         _check_new_name(db, data.name, server.id)
+    if "notes" in sent:
+        _check_changed_notes(data.notes, server.notes)
     hostname = data.hostname if "hostname" in sent else server.hostname
     # An older client sends back the address it was shown: while the address followed the
     # name, that is the old name, which must not become an own address on a rename.

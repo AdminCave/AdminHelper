@@ -4,18 +4,18 @@
 
 import re
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.bounds import RequestModel
 from app.modules.frp.schemas import _validate_tags
 
 
 class PlaybookCreate(RequestModel):
-    name: str
+    name: str = Field(max_length=255)
     filename: str
-    description: str | None = ""
+    description: str | None = Field("", max_length=2000)
     tags: list[str] = []
-    content: str
+    content: str = Field(max_length=1_000_000)
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 
@@ -31,11 +31,11 @@ class PlaybookCreate(RequestModel):
 
 
 class PlaybookUpdate(RequestModel):
-    name: str | None = None
+    name: str | None = Field(None, max_length=255)
     filename: str | None = None
-    description: str | None = None
+    description: str | None = Field(None, max_length=2000)
     tags: list[str] | None = None
-    content: str | None = None
+    content: str | None = Field(None, max_length=1_000_000)
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 

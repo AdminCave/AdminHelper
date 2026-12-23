@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from typing import Annotated
 
 from pydantic import BaseModel, Field
 
@@ -57,19 +58,22 @@ class UserMe(BaseModel):
     version: str
 
 
+# A servers.id is a UUID string (36); the bounds keep a request from carrying any length.
+ServerIds = Annotated[list[Annotated[str, Field(max_length=64)]], Field(max_length=10_000)]
+
+
 # Users
 class UserCreate(RequestModel):
     username: str = Field(min_length=3, max_length=64, pattern=_USERNAME_PATTERN)
     password: str = Field(min_length=8, max_length=PASSWORD_MAX_LEN)
     is_admin: bool = False
-    # No numeric bound applies — servers.id is a String column.
-    server_ids: list[str] = []
+    server_ids: ServerIds = []
 
 
 class UserUpdate(RequestModel):
     password: str | None = Field(default=None, min_length=8, max_length=PASSWORD_MAX_LEN)
     is_admin: bool | None = None
-    server_ids: list[str] | None = None
+    server_ids: ServerIds | None = None
 
 
 class LogoutOut(BaseModel):

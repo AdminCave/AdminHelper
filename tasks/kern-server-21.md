@@ -32,8 +32,10 @@ Beweis: Audit 2026-12-09 SRV-08, main@970875b74 connections/schemas.py:147 (Feld
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_limits.py tests/test_connections_import.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
 Doku: → T5
 
-### T4 — Grenzen für Server, API-Keys, Playbooks, Benutzer (R-1991)  [ ]
+### T4 — Grenzen für Server, API-Keys, Playbooks, Benutzer (R-1991)  [x]
 Komponente: server · Dateien: apps/server/app/modules/servers/schemas.py, apps/server/app/modules/servers/router.py, apps/server/app/modules/api_keys/schemas.py, apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/users/schemas.py, apps/server/tests/test_schema_limits.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_schema_limits.py tests/test_server_name_and_address.py tests/test_api_keys.py tests/test_ansible.py tests/test_users.py tests/test_openapi_snapshot.py) @9cfda99d4 2026-12-23T08:53:33+01:00
+Review: approve (.ah-out/review/kern-server-21/T4.verdict.json)
 Änderung: Grenzen aus der Spec für `ServerCreate/Update.notes`, `ApiKeyCreate.name`, `PlaybookCreate/Update`, `UserCreate/Update.server_ids`; `ServerUpdate.notes` nur bei geändertem Wert. Neue Testdatei mit SPDX-Header: je Feld 422 über der Grenze, unveränderte Alt-Notiz bleibt speicherbar; Snapshot neu. Die oasdiff-Ausnahmen zieht T6 nach.
 Abhängt von: T3
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_schema_limits.py tests/test_server_name_and_address.py tests/test_api_keys.py tests/test_ansible.py tests/test_users.py tests/test_openapi_snapshot.py
