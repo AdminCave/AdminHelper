@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-22 — Exit-Codes der VM-Wrapper und ein Haken nur mit Lauf — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-22 · Review: am Ende
+Status: aktiv · Branch: feature/kern-harness-22 · Review: am Ende
 Spec: docs/features/kern-harness-22.md (Roadmap R-2384, R-2424, R-2425, R-2429, R-2430)
 Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -32,6 +32,12 @@ Komponente: scripts · Dateien: scripts/tests/ledger_test.sh
 Änderung: R-2429.
 Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test
 Doku: keine
+
+### T4 — Abschlussprüfung: Evidenz-Prüfung von final in der Doku, Vorfahren-Test  [ ]
+Komponente: scripts · Dateien: docs/developer/cicd.html, docs/en/developer/cicd.html, scripts/dev/review.sh, scripts/tests/review_scripts_test.sh
+Änderung: Funde der Abschlussprüfung: Die Zeile zu `review.sh final` auf der CI/CD-Seite DE+EN und der Kopfkommentar von `final` nennen die Evidenz-Prüfung aus T2. Der Testfall „nicht in der Geschichte von HEAD“ nimmt einen echten Commit, der kein Vorfahr ist (`git commit-tree`), statt eines erfundenen SHA.
+Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test
+Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
 
 ## Entscheidungen
 - 2026-12-23: R-2430 ist für `vm_wrappers_test.sh` schon durch 153ee94f9 (#799) erledigt; T1 nimmt nur noch die zwei Stellen in `test_vm.py` mit (der Schritt vm-pytest läuft im scripts-Verify mit).
