@@ -28,8 +28,10 @@ Beweis: reviewer kern-monitoring-66 T3+T6 (R-2510) · apps/monitoring/app/models
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_clear_after_answer.py
 Doku: keine (Test und Docstring)
 
-### T3 — Monitoring: Downgrade-Test der Migration c4e6a8b0d2f5 (R-2549)  [ ]
+### T3 — Monitoring: Downgrade-Test der Migration c4e6a8b0d2f5 (R-2549)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_migrations_smoke.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_migrations_smoke.py) @69b96a343 2026-12-23T13:39:54+01:00
+Review: approve (.ah-out/review/klein-nachlese-32/T3.verdict.json)
 Änderung: Ein Test fährt `c4e6a8b0d2f5` hoch (mit einer Regel, einem Objekt-State mit `last_raw_status`), dann auf `b3d5f7a9c1e4` zurück und prüft: `monitor_alert_rules.overridden_fields`, `monitor_alert_rule_tombstones` und `monitor_states.last_raw_status` sind weg, die übrigen Zeilen unverändert; ein erneutes Hochfahren gelingt.
 Beweis: reviewer kern-monitoring-67 #845 c9743bc60 (R-2549) · apps/monitoring/alembic/versions/c4e6a8b0d2f5_rule_overrides_raw_status.py · Dedup-Key: REF:monitoring:klein-nachlese-32:c4e6-downgrade
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py
