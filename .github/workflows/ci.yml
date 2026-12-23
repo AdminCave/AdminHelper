@@ -690,8 +690,9 @@ jobs:
         working-directory: apps/agent
         # One run sees one GOOS, and the agent has linux-, windows- and freebsd-only files: a single
         # run calls code unused (U1000) that another platform needs. Each GOOS writes its findings
-        # in binary form (exit 0 either way), and -merge reports, and fails on, only what holds for
-        # all three. The check set is apps/agent/staticcheck.conf (R-2231).
+        # in binary form (exit 0 either way), and -merge combines them: U1000 and unused lint
+        # directives count only when every run reports them, most other checks on a finding from
+        # any one run. The check set is apps/agent/staticcheck.conf (R-2231).
         env:
           STATICCHECK_VERSION: v0.8.2
         run: |
