@@ -242,6 +242,33 @@ pub async fn authenticated_get(
     .await
 }
 
+/// Changes the signed-in user's own password (R-2112), through [`crate::session::authed_send`]
+/// like every request of the session. The server ends every session of the account on success,
+/// so the caller signs out afterwards. A wrong current password is the server's 400
+/// (`AppError::http`, status 400), not a 401: a 401 would renew the session.
+pub async fn change_password(
+    session: &SessionState,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), AppError> {
+    let body = serde_json::json!({
+        "current_password": current_password,
+        "new_password": new_password,
+    });
+    let (resp, _) = crate::session::authed_send(session, |server_url, allow_self_signed| {
+        let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+        let base = server_url.trim_end_matches('/');
+        Ok(client.post(format!("{base}/api/auth/password")).json(&body))
+    })
+    .await?;
+    if resp.status().is_success() {
+        return Ok(());
+    }
+    let status = resp.status().as_u16();
+    let text = crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await;
+    Err(AppError::http(status, &text))
+}
+
 /// Signs out. The session leaves the state first, so no request sends or renews its tokens
 /// any more; then the server blacklists them, reached with the session's certificate
 /// choice. That call is best effort (offline, server down, …): the session is gone either
@@ -813,6 +840,87 @@ mod tests {
         assert!(message.contains("not the signed-in server"), "{message}");
         assert_eq!(request_lines(&foreign_log), Vec::<String>::new());
         assert_eq!(request_lines(&log), Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn change_password_posts_both_passwords_with_the_session_token() {
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/password ") {
+                reply("204 No Content", "")
+            } else {
+                reply("404 Not Found", "")
+            }
+        })
+        .await;
+        let session = signed_in(&server, "access-1").await;
+
+        change_password(&session, "old-secret", "new-secret-1")
+            .await
+            .unwrap();
+
+        assert_eq!(request_lines(&log), ["POST /api/auth/password HTTP/1.1"]);
+        let request = log.lock().unwrap()[0].clone();
+        assert_eq!(authorization(&request), Some("Bearer access-1"));
+        let body = &request[request.find("\r\n\r\n").unwrap() + 4..];
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            serde_json::json!({ "current_password": "old-secret", "new_password": "new-secret-1" })
+        );
+    }
+
+    #[tokio::test]
+    async fn change_password_hands_a_wrong_current_password_on_as_its_400() {
+        let (server, log) = serve(|_| {
+            reply(
+                "400 Bad Request",
+                r#"{"detail":"Aktuelles Passwort falsch"}"#,
+            )
+        })
+        .await;
+        let session = signed_in(&server, "access-1").await;
+
+        let err = change_password(&session, "wrong", "new-secret-1")
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            serde_json::json!({ "code": "ERR_HTTP", "message": "Aktuelles Passwort falsch", "status": 400 })
+        );
+        // No renewal for a 400, and the session stays.
+        assert_eq!(request_lines(&log), ["POST /api/auth/password HTTP/1.1"]);
+        assert_eq!(
+            session.current().await.expect("a session").access.as_str(),
+            "access-1"
+        );
+    }
+
+    #[tokio::test]
+    async fn change_password_renews_an_expired_token_once() {
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/refresh ") {
+                reply("200 OK", RENEWED)
+            } else if authorization(request) == Some("Bearer renewed") {
+                reply("204 No Content", "")
+            } else {
+                reply("401 Unauthorized", "")
+            }
+        })
+        .await;
+        let session = signed_in(&server, "expired").await;
+
+        change_password(&session, "old-secret", "new-secret-1")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            request_lines(&log),
+            [
+                "POST /api/auth/password HTTP/1.1",
+                "POST /api/auth/refresh HTTP/1.1",
+                "POST /api/auth/password HTTP/1.1",
+            ]
+        );
     }
 
     #[tokio::test]

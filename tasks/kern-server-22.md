@@ -27,10 +27,12 @@ Verify: bash scripts/dev/verify.sh web --strict -- src/modals/PasswordModal.test
 Doku: → T5
 Abhängt von: T1
 
-### T3 — Desktop-Backend: Command change_password  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
+### T3 — Desktop-Backend: Command change_password  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/build.rs, apps/desktop/src-tauri/capabilities/default.json
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- -- auth::tests capabilities) @2c06c3120 2026-12-23T12:37:00+01:00
+Review: approve (.ah-out/review/kern-server-22/T3.verdict.json)
 Änderung: `auth::change_password(session, current, new)` als POST über `authed_send`. 204 heißt Ok, 400 wird ein eigener `AppError` mit Code, alles andere der übliche Fehler. Dazu das Tauri-Command und die Registrierung in main.rs, außerdem ein Test gegen den Mock-Server in auth.rs (Pfad, Body, Bearer). Vorher origin/main hineinmergen, falls #847 (commands.rs) gemergt ist.
-Verify: bash scripts/dev/verify.sh desktop --strict -- auth::tests
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- -- auth::tests capabilities
 Doku: → T5
 Abhängt von: T1
 
@@ -49,6 +51,7 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T3: Ein falsches aktuelles Passwort kommt als `AppError::http` (Code `ERR_HTTP`, Status 400) an die UI, kein eigener Fehlercode: die UI unterscheidet am Status, `error.rs` und die TS-Fehlertypen bleiben unberührt. Neues Command auch in `build.rs` und `capabilities/default.json` (Test `capabilities`).
 - T2: Der Web-Client erneuert bei einem 401 auf `/api/auth/password` wie bei Datenrouten; die übrigen `/auth/`-Routen bleiben ausgenommen (Reviewer-Fund T2).
 - Abmelden statt neuer Tokens, 400 statt 401 (Spec, Trade-offs; Kevin 2026-12-23: Empfehlung angenommen).
 - Desktop-Tasks zuletzt: `commands.rs` überlappt feature/kern-desktop-15 (#847, Merge Queue).

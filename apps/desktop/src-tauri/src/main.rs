@@ -43,12 +43,12 @@ mod validation;
 mod workspace;
 
 use commands::{
-    ansible_run, api_proxy, check_server_cert, delete_password, delete_workspace, device_identity,
-    device_name, end_session, enroll_with_token, export_browser_p12, fetch_connections_jwt,
-    fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions, list_workspaces,
-    load_connections, load_settings, login, logout, open_connection, open_connection_stored,
-    open_doc, open_launcher, open_workspace, password_state, pin_server_cert,
-    pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
+    ansible_run, api_proxy, change_password, check_server_cert, delete_password, delete_workspace,
+    device_identity, device_name, end_session, enroll_with_token, export_browser_p12,
+    fetch_connections_jwt, fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions,
+    list_workspaces, load_connections, load_settings, login, logout, open_connection,
+    open_connection_stored, open_doc, open_launcher, open_workspace, password_state,
+    pin_server_cert, pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
     reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
     save_workspace, sftp_cancel, sftp_download, sftp_list, sftp_mkdir, sftp_upload,
     sftp_upload_dropped, start_notification_stream, start_session, start_tunnel,
@@ -309,6 +309,7 @@ fn main() {
             device_name,
             login,
             logout,
+            change_password,
             fetch_connections_jwt,
             start_tunnel,
             refresh_tunnel,

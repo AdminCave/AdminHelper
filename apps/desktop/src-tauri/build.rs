@@ -23,6 +23,7 @@ const COMMANDS: &[&str] = &[
     "device_name",
     "login",
     "logout",
+    "change_password",
     "fetch_connections_jwt",
     "start_tunnel",
     "refresh_tunnel",

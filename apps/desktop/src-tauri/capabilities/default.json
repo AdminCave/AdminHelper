@@ -24,6 +24,7 @@
     "allow-device-name",
     "allow-login",
     "allow-logout",
+    "allow-change-password",
     "allow-fetch-connections-jwt",
     "allow-start-tunnel",
     "allow-refresh-tunnel",

@@ -662,6 +662,17 @@ pub async fn login(
     Ok(user)
 }
 
+/// Changes the signed-in user's own password; the UI signs out afterwards, as the server ended
+/// every session of the account.
+#[tauri::command]
+pub async fn change_password(
+    session: State<'_, SessionState>,
+    current_password: String,
+    new_password: String,
+) -> Result<(), AppError> {
+    auth::change_password(session.inner(), &current_password, &new_password).await
+}
+
 /// Signs out; no terminal session and no detached window outlives the sign-in.
 #[tauri::command]
 pub async fn logout(
