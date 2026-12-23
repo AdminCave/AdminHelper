@@ -1,5 +1,5 @@
 # Server: interne Routen, Import-IDs, Feldgrenzen, Leerlauf — Task-Ledger
-Status: bereit · Branch: feature/kern-server-21 · Review: pro Task
+Status: erledigt · Branch: feature/kern-server-21 · Review: pro Task
 Spec: docs/features/kern-server-21.md (Roadmap R-1949, R-1989, R-1991, R-2119)
 Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
