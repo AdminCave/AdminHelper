@@ -680,7 +680,8 @@ class MonitorException(Base):
     exception ends. cond_* make it apply only while the object cond_object_key of the
     check cond_check_id has cond_field == cond_value. reviewed_* mark it as checked in
     the list of hidden things. ended_reason says why the system ended it (its binding
-    let go: bound_changed, bound_missing); an end by a user leaves it empty."""
+    let go: bound_changed, bound_missing; its end passed: expired); an end by a user
+    leaves it empty."""
 
     __tablename__ = "monitor_exceptions"
     # The engine loads the object exceptions in force of a check with every run.

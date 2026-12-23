@@ -19,8 +19,10 @@ Beweis: reviewer kern-monitoring-68 #848 (R-2557) · apps/monitoring/tests/test_
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_damping_per_stage.py tests/test_exceptions_api.py tests/test_admin_router.py
 Doku: keine (Reihenfolge und Kommentar in Tests)
 
-### T2 — Monitoring: Entwarnung nach der Antwort belegen, Docstring ended_reason (R-2510)  [ ]
+### T2 — Monitoring: Entwarnung nach der Antwort belegen, Docstring ended_reason (R-2510)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/tests/test_alert_clear_after_answer.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_alert_clear_after_answer.py) @d3041e34e 2026-12-23T13:36:30+01:00
+Review: approve (.ah-out/review/klein-nachlese-32/T2.verdict.json)
 Änderung: Der Docstring von `MonitorException` nennt bei `ended_reason` auch `expired` (Scheduler, `scheduler.py:304`). Neuer Test: die Tag-Routen, der Tag-Abgleich (`_send_clears_in_background`) und `take_builtin_update` geben die Entwarnung weiter, nachdem die Antwort raus ist (nicht vorher, nicht gar nicht); jede Probe mit Gegenprobe, die den Aufruf an `send_all_clears` bzw. `BackgroundTasks` ausschaltet und rot zeigt. Ist ein Weg ohne Produktänderung nicht belegbar, steht er als `[~]` mit Grund, ohne Abschwächung.
 Beweis: reviewer kern-monitoring-66 T3+T6 (R-2510) · apps/monitoring/app/models.py:737, apps/monitoring/app/routers/templates.py:75-90, apps/monitoring/app/tag_sync.py:208-236 · Dedup-Key: REF:monitoring:klein-nachlese-32:clears-after-answer
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_clear_after_answer.py
