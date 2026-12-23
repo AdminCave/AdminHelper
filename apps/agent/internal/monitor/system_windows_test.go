@@ -53,13 +53,21 @@ func TestCollectSystemStateLeavesTimeOutWhenUnreadable(t *testing.T) {
 	}
 }
 
+// TestCollectSystemStateOnThisHost runs the real w32tm on the runner. A runner whose Windows Time
+// service does not answer proves only that the call starts (logged); one that answers must give the
+// parser a leap indicator, so the block names the time state.
 func TestCollectSystemStateOnThisHost(t *testing.T) {
-	// The real w32tm on the runner: the block is empty or carries a bool, never anything else.
-	block, _ := collectSystemState(context.Background(), reportState{})
-	if v, ok := wireValue(t, block).(map[string]any)["time_synchronized"]; ok {
-		if _, isBool := v.(bool); !isBool {
-			t.Errorf("time_synchronized = %#v, want a bool", v)
-		}
+	out, err := w32tmStatus(context.Background())
+	if err != nil {
+		t.Logf("w32tm /query /status failed (%s): only the call is proven, not the parser", commandFailure("w32tm", pluginTimeout, err))
+		return
 	}
-	t.Logf("system_state on this host: %v", block)
+	t.Logf("w32tm /query /status returned %d bytes", len(out))
+	if _, ok := parseW32tmStatus(out); !ok {
+		t.Fatalf("w32tm answered without a leap indicator the parser reads: %q", out[:min(len(out), 200)])
+	}
+	block, _ := collectSystemState(context.Background(), reportState{})
+	if block.TimeSynchronized == nil {
+		t.Errorf("block = %v, want time_synchronized set from the real answer", block)
+	}
 }
