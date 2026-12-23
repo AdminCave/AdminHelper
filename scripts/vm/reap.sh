@@ -81,8 +81,9 @@ else
 fi
 
 echo "== reap expired =="
-if [ "$ALL" = 1 ]; then vm_py reap --all | sed 's/^/  /'
-else vm_py reap | sed 's/^/  /'; fi
+reap_rc=0
+if [ "$ALL" = 1 ]; then vm_py reap --all | sed 's/^/  /' || reap_rc=$?
+else vm_py reap | sed 's/^/  /' || reap_rc=$?; fi
 
 # Clear every key, not just the role slots: the server credentials belong to the
 # box that just went away, and a stale one would let iter drive at nothing. With
@@ -96,6 +97,10 @@ done
 
 # `list` exits 74 when it finds a VM of this lane that nothing claims any more,
 # and that exit code is this script's: a sweep that left something behind has not
-# done its job, and a leaked VM is a failure, not a footnote.
+# done its job, and a leaked VM is a failure, not a footnote. Without a leak, a
+# failed expiry sweep is the exit: a clean list does not show what it missed.
 echo "== remaining VMs (should be empty on this lane) =="
-vm_py list 2>&1 | sed 's/^/  /'
+list_rc=0
+vm_py list 2>&1 | sed 's/^/  /' || list_rc=$?
+[ "$list_rc" -ne 0 ] || exit "$reap_rc"
+exit "$list_rc"

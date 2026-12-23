@@ -73,7 +73,7 @@ case "${1:-}" in
              fi
            fi
            echo "destroyed $*" ;;
-  reap)  echo "nothing expired" ;;
+  reap)  echo "nothing expired"; exit "${FAKE_REAP_RC:-0}" ;;
 esac
 exit 0
 FAKE
@@ -82,7 +82,7 @@ chmod +x "$AH_VM_PY"
 reset_state() {  # a fresh warm.env + an empty call log for every case
   rm -rf "$AH_VM_STATE_DIR"; mkdir -p "$AH_VM_STATE_DIR"
   : > "$FAKE_LOG"
-  unset FAKE_NEWID FAKE_NAME FAKE_IP FAKE_RUN_OUT FAKE_RUN_RC FAKE_LIST_JSON
+  unset FAKE_NEWID FAKE_NAME FAKE_IP FAKE_RUN_OUT FAKE_RUN_RC FAKE_LIST_JSON FAKE_REAP_RC
 }
 slot() { grep -E "^$1=" "$AH_VM_STATE_DIR/warm.env" 2>/dev/null | tail -1 | cut -d= -f2-; }
 # vm.py list --json names each VM's lane, role, scenario and name; warm.sh reuses a
@@ -235,6 +235,17 @@ OUT=$(FAKE_RUN_OUT="docker: no such image" bash "$WARM" server 2>&1); rc=$?
 [ $rc -eq 1 ] && [ -z "$(slot server)" ] \
   && ok "no markers means no server slot" || bad "missing markers: rc=$rc slot=$(slot server)"
 
+echo "── warm.sh: a box run that fails after printing its markers ──"
+# The markers come out before box_serverbox.sh ends: a later step that fails, or
+# vm.py run ending 74, must not leave a warm slot behind (R-2384).
+reset_state
+OUT=$(FAKE_NEWID=3002 FAKE_RUN_RC=74 FAKE_RUN_OUT="MB_SID=s MB_PTOK=p MB_ADMIN_PW=w MB_MONITOR_KEY=k" \
+      bash "$WARM" server 2>&1); rc=$?
+[ $rc -eq 1 ] && [ -z "$(slot server)" ] && [ -z "$(slot server_sid)" ] \
+  && grep -q "stack bring-up failed (exit 74)" <<<"$OUT" \
+  && ok "a failed box run means no server slot, markers or not" \
+  || bad "run 74 with markers: rc=$rc slot=$(slot server) out=$OUT"
+
 echo "── warm.sh: pond is server then desktop ──"
 reset_state
 FAKE_RUN_OUT="MB_SID=s MB_PTOK=p MB_ADMIN_PW=w MB_MONITOR_KEY=k" bash "$WARM" pond >/dev/null 2>&1
@@ -322,6 +333,22 @@ OUT=$(FAKE_LIST_RC=74 bash "$REAP" 2>&1); rc=$?
   && [ "$(tail -1 "$FAKE_LOG")" = "list" ] && [ -z "$(slot desktop)" ] && [ -z "$(slot server)" ] \
   && ok "list exits 74 on a leak, and reap.sh exits 74 after the full sweep" \
   || bad "list 74: rc=$rc log=$(tr '\n' ' ' < "$FAKE_LOG")"
+
+echo "── reap.sh: a failed expiry sweep is the script's exit ──"
+# A clean closing list does not cover for a reap that failed (R-2425); the list
+# still runs, and a leak there (74) wins over the sweep's own exit.
+reset_state
+printf 'desktop=3001\n' > "$AH_VM_STATE_DIR/warm.env"
+OUT=$(FAKE_REAP_RC=3 bash "$REAP" 2>&1); rc=$?
+[ "$rc" = 3 ] && [ "$(tail -1 "$FAKE_LOG")" = "list" ] && [ -z "$(slot desktop)" ] \
+  && ok "reap exits 3, and reap.sh exits 3 after the full sweep" \
+  || bad "reap 3: rc=$rc log=$(tr '\n' ' ' < "$FAKE_LOG")"
+reset_state
+OUT=$(FAKE_REAP_RC=3 FAKE_LIST_RC=74 bash "$REAP" 2>&1); rc=$?
+[ "$rc" = 74 ] && ok "a leak in the list wins over the failed sweep" || bad "reap 3 + list 74: rc=$rc"
+reset_state
+OUT=$(FAKE_REAP_RC=3 bash "$REAP" --all 2>&1); rc=$?
+[ "$rc" = 3 ] && grep -q '^reap --all$' "$FAKE_LOG" && ok "... and with --all" || bad "reap --all 3: rc=$rc"
 
 echo "── reap.sh: a slot vm.py refuses costs only its own call ──"
 reset_state

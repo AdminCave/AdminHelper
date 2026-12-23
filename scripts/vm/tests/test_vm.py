@@ -2361,7 +2361,7 @@ def test_a_vm_nobody_claims_is_a_leak(cfg, api, http, clock, capsys, state_dir):
 
 def test_a_warm_box_is_not_a_leak(cfg, api, http, clock, capsys, state_dir):
     state_dir.mkdir(parents=True, exist_ok=True)
-    (state_dir / "warm.env").write_text("server_ip=10.0.0.9\ndesktop=3000\nserver=3999\n")
+    (state_dir / "warm.env").write_text("server_ip=192.0.2.9\ndesktop=3000\nserver=3999\n")
     http.add("GET", "/cluster/resources", "cluster_resources")
     http.add("GET", "/agent/network-get-interfaces", "agent_ifaces")
     assert verb("list", cfg, api) == 0
@@ -2608,7 +2608,7 @@ def test_destroy_finishes_the_rest_of_a_scenario_and_reports_what_failed(
 def test_a_warm_slot_is_read_from_the_role_keys_only(state_dir):
     state_dir.mkdir(parents=True, exist_ok=True)
     (state_dir / "warm.env").write_text(
-        "desktop=3000\nserver=3001\nserver_ip=10.0.0.9\nserver_sid=3002\nserver_ptok=3003\n"
+        "desktop=3000\nserver=3001\nserver_ip=192.0.2.9\nserver_sid=3002\nserver_ptok=3003\n"
     )
     # server_sid and server_ptok are session ids that happen to look like VMIDs;
     # counting them as warm would excuse a genuinely leaked VM.

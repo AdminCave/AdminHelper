@@ -388,7 +388,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base &lt;sha&gt;] [--no-secon
               the branch verdict present, <code>approve</code> overall, for the code and for the tests, each with
               evidence, a coverage list, at most three probes, no <code>blocker</code>, and since the judged commit
               only ledger-only commits and merges without changes of their own (<code>CHANGELOG.md</code> aside) on
-              the branch&rsquo;s own line?</td><td>exit&nbsp;0 with the PR
+              the branch&rsquo;s own line, and does every task marked <code>[x]</code> carry as evidence the line
+              from <code>task-close.sh</code> with a commit in the history of HEAD, or <code>manuell: &lt;reason&gt;</code>
+              (form in <code>tasks/README.md</code>)?</td><td>exit&nbsp;0 with the PR
               section (cleaned like <code>pr-body</code>), exit&nbsp;3 with every reason</td></tr>
             </tbody>
           </table>
