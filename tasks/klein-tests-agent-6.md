@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-6 — Agent-Tests: echter Exit-Fehler, Testname, Windows-Echtläufe (R-2407, R-2409, R-2411) — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-agent-6 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-agent-6 · Review: am Ende
 Spec: docs/features/klein-tests-agent-6.md (Roadmap R-2407, R-2409, R-2411)
 Heavy: none — nur Agent-Tests und Goldens ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -28,8 +28,10 @@ Beweis: Testcode-Audit 2026-12-09 TGB-17 (R-2409) · apps/agent/internal/monitor
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Tests)
 
-### T3 — Agent-Tests Windows: der w32tm-Echtlauf nennt die Allowlist-Ablehnung (Nachbesserung T2, R-2409)  [ ]
+### T3 — Agent-Tests Windows: der w32tm-Echtlauf nennt die Allowlist-Ablehnung (Nachbesserung T2, R-2409)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/system_windows_test.go, tasks/klein-tests-agent-6.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @765babc4e 2026-12-23T17:52:58+01:00
+Review: am Ende (Branch-Review)
 Änderung: Prüferfund der Abschlussprüfung: `w32tm` fehlt in der Command-Allowlist (BUG R-2568), `runTimed` lehnt den Aufruf ab, der Echtlauf kehrt vor dem Start zurück. Der Test erkennt `errCommandNotAllowed`, loggt „nichts bewiesen“ mit R-2568 und gibt dem Parser die erste Ausgabe über `stubW32tm`, statt `w32tm` zweimal zu rufen. Den harten Abbruch baut der Fix von R-2568 ein.
 Beweis: Abschlussprüfung klein-tests-agent-6 (wichtig) · apps/agent/internal/monitor/system_windows_test.go:61 · R-2568
 Verify: bash scripts/dev/verify.sh agent --strict
