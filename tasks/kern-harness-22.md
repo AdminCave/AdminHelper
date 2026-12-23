@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-22 — Exit-Codes der VM-Wrapper und ein Haken nur mit Lauf — Task-Ledger
-Status: geplant · Branch: feature/kern-harness-22 · Review: am Ende
+Status: aktiv · Branch: feature/kern-harness-22 · Review: am Ende
 Spec: docs/features/kern-harness-22.md (Roadmap R-2384, R-2424, R-2425, R-2429, R-2430)
 Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
