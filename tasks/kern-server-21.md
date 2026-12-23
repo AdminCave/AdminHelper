@@ -48,8 +48,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T6 — oasdiff-Ausnahmen für die neuen Grenzen (R-1991)  [ ]
+### T6 — oasdiff-Ausnahmen für die neuen Grenzen (R-1991)  [x]
 Komponente: scripts · Dateien: scripts/dev/oasdiff-err-ignore.txt, scripts/tests/openapi_breaking_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- openapi_breaking_test) @e8e2d9f3d 2026-12-23T08:59:15+01:00
+Review: approve (.ah-out/review/kern-server-21/T6.verdict.json)
 Änderung: Die ERR-Meldungen, die oasdiff für die Grenzen aus T3 und T4 gibt (`maxLength`/`maxItems` gesetzt), kommen mit Kevins Freigabe 2026-12-23 als Zeilen in `scripts/dev/oasdiff-err-ignore.txt` und Byte-genau in die Kopie in `scripts/tests/openapi_breaking_test.sh` (Zählwort, Datumsliste).
 Abhängt von: T3, T4
 Verify: bash scripts/dev/verify.sh scripts --strict -- openapi_breaking_test
