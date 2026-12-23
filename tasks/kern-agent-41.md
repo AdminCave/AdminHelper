@@ -1,5 +1,5 @@
 # kern-agent-41 — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-41 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-41 · Review: am Ende
 Spec: docs/features/kern-agent-41.md (Roadmap R-2021, R-2468, R-2154)
 Heavy: scenario --rpm — Maintainer-Skripte und build-deb.sh (Install-Pfad); lokale Upgrade-Probe unter echtem systemd (Docker, deb debian:13, rpm rockylinux:8/9) wie kern-agent-40; Windows-Teil über die Windows-Jobs der PR-CI
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -31,8 +31,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T4 — Fork-Anleitung und Upgrade-Hinweis (Abschlussprüfung)  [ ]
+### T4 — Fork-Anleitung und Upgrade-Hinweis (Abschlussprüfung)  [x]
 Komponente: scripts · Dateien: docs/developer/cicd.html, docs/en/developer/cicd.html, docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, changelog.d/kern-agent-41.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @a9bc5fe4c 2026-12-23T10:27:03+01:00
+Review: am Ende (Branch-Review)
 Änderung: Fork-Anleitung nennt ReleasePublicKeys und verlangt Ersetzen statt Anhängen; Hinweis, dass das neue Upgrade-Verhalten erst ab Paketen dieses Stands gilt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task

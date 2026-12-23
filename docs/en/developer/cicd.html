@@ -617,8 +617,11 @@ A release image <code>X.Y.Z</code> is verified against exactly the identity <cod
 #    base64 -w0 minisign.key | gh secret set MINISIGN_SECRET_KEY --env release
 # 2) pin the public key (the "RW…" line from minisign.pub) into
 #    MINISIGN_PUBKEY in scripts/install.sh AND scripts/update.sh,
-#    plus ReleasePublicKey in apps/agent/internal/selfupdate/minisign.go
-#    (TestReleaseKeyMatchesUpdateScript keeps it in step with update.sh)</code></pre>
+#    and REPLACE the entry in ReleasePublicKeys in
+#    apps/agent/internal/selfupdate/minisign.go, do not append: otherwise a
+#    fork's agents keep accepting releases signed with the upstream key
+#    (TestReleaseKeyMatchesUpdateScript only checks that the key from
+#    update.sh is in the list)</code></pre>
             </div>
           </div>
 
