@@ -285,7 +285,7 @@ def apply_result(
     message = storable(message)
     details = storable(details)
     old_status = state.status if state else "pending"
-    eff_status, message, new_fail_count, new_ok_count = _damp(
+    eff_status, message, new_fail_count, new_ok_count, new_stage_count = _damp(
         check, state, old_status, result_status, message, hold=not quiet, same_run=same_run or quiet
     )
     state = _write_state(
@@ -300,6 +300,8 @@ def apply_result(
         details,
         keep_previous_details_when_absent,
     )
+    state.last_raw_status = result_status
+    state.stage_count = new_stage_count
     if eff_status != old_status:
         db.add(
             MonitorStatusChange(
@@ -336,23 +338,41 @@ def _damp(
     *,
     hold: bool = True,
     same_run: bool = False,
-) -> tuple[str, str, int, int]:
-    """(effective status, message with its damping suffix, fail count, ok count); without
-    `hold` no recovery is held. `same_run`: the result rates a measurement already counted
-    (a probe's run sent again, R-1931), so neither count moves past one."""
+) -> tuple[str, str, int, int, int]:
+    """(effective status, message with its damping suffix, fail count, ok count, stage
+    count); without `hold` no recovery is held. `same_run`: the result rates a measurement
+    already counted (a probe's run sent again, R-1931), so no count moves past one."""
     notified_status = state.notified_status if state else None
     prev_fail_count = state.fail_count if state else 0
     prev_ok_count = state.ok_count if state else 0
+    prev_stage_count = (state.stage_count or 0) if state else 0
+    last_raw = state.last_raw_status if state else None
     new_fail_count = next_fail_count(result_status, prev_fail_count)
     new_ok_count = next_ok_count(result_status, prev_ok_count)
+    if result_status in _HEALTHY:
+        new_stage_count = 0
+    else:
+        new_stage_count = prev_stage_count + 1 if result_status == last_raw else 1
     if same_run:
         new_fail_count = min(new_fail_count, max(prev_fail_count, 1))
         new_ok_count = min(new_ok_count, max(prev_ok_count, 1))
+        new_stage_count = min(new_stage_count, max(prev_stage_count, 1))
 
     # Effective status, taking consecutive_fails into account.
     eff_status = effective_status(
         result_status, new_fail_count, check.consecutive_fails, old_status
     )
+    stage_held = _holds_stage(
+        check.consecutive_fails,
+        old_status,
+        result_status,
+        last_raw,
+        new_fail_count,
+        new_stage_count,
+        same_run,
+    )
+    if stage_held:
+        eff_status = old_status
     # ...and consecutive_oks: a held recovery stands at the reported problem, not
     # at a worse status reached while muted — the hold must not escalate.
     held = hold and holds_recovery(
@@ -366,9 +386,44 @@ def _damp(
         message = message[: MAX_MESSAGE - 1] + "…"
     if is_suppressed(result_status, new_fail_count, check.consecutive_fails):
         message = f"{message} (failure {new_fail_count}/{check.consecutive_fails})"
+    elif stage_held:
+        message = f"{message} (failure {new_stage_count}/{check.consecutive_fails})"
     elif held:
         message = f"{message} (recovery {new_ok_count}/{check.consecutive_oks})"
-    return eff_status, message, new_fail_count, new_ok_count
+    return eff_status, message, new_fail_count, new_ok_count, new_stage_count
+
+
+# Worse is higher: the bound of the stage damping lets only a worse stage through.
+_STAGE_RANK = {"unknown": 0, "warning": 1, "critical": 2}
+
+
+def _holds_stage(
+    consecutive_fails: int,
+    old_status: str,
+    result_status: str,
+    last_raw: str | None,
+    new_fail_count: int,
+    new_stage_count: int,
+    same_run: bool,
+) -> bool:
+    """True while a problem in effect keeps its stage against a result of another non-ok
+    stage (R-2013): the change needs consecutive_fails results of that stage in a row.
+    After twice consecutive_fails non-ok results in a row a worse stage goes through, so
+    flipping between two stages cannot hold a check below its worst one; an unknown in
+    effect never notifies. Out of ok/pending the failure count alone decides, as before;
+    a state from before the stage count (last_raw NULL) goes through too. A result already
+    counted (same_run) decides as it did the first time; only a quiet rerating that changed
+    the result goes through at once."""
+    if last_raw is None or (same_run and result_status != last_raw):
+        return False
+    if old_status not in _STAGE_RANK or result_status not in _STAGE_RANK:
+        return False
+    if result_status == old_status or new_fail_count < consecutive_fails:
+        return False
+    if new_stage_count >= consecutive_fails:
+        return False
+    worse = _STAGE_RANK[result_status] > _STAGE_RANK[old_status]
+    return not (worse and new_fail_count >= 2 * consecutive_fails)
 
 
 def _write_state(

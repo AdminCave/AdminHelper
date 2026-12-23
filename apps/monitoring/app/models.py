@@ -202,9 +202,10 @@ class MonitorState(Base):
     last_check = Column(DateTime, nullable=True)
     fail_count = Column(Integer, default=0)
     ok_count = Column(Integer, nullable=False, default=0, server_default="0")
-    # The undamped status of the last run: the damping counts the runs of one
-    # non-OK level, and starts again at 1 when the level changes (R-2013).
+    # The undamped status of the last run and how many non-OK runs of that stage came
+    # in a row: a change of stage of a problem in effect is damped on its own (R-2013).
     last_raw_status = Column(String, nullable=True)
+    stage_count = Column(Integer, nullable=False, default=0, server_default="0")
     message = Column(String, nullable=True)
     details = Column(String, nullable=True)
     # Sent-state (docs/features/alert-sent-state.md): the status the alerter

@@ -1172,3 +1172,40 @@ def test_template_unique_keeps_the_oldest_duplicate_then_refuses_a_new_one(monke
             conn.execute(
                 check, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
             )
+
+
+def test_the_stage_count_upgrades_to_zero_and_downgrades(monkeypatch):
+    # R-2013: existing states start at 0 (their last_raw_status is NULL, so the first result
+    # goes through as before); the downgrade drops only the column.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    with scratch_db(monkeypatch, "stagecount") as (cfg, engine):
+        command.upgrade(cfg, "c4e6a8b0d2f5")  # just before the stage count
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'ping', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(
+                text("INSERT INTO monitor_states (check_id, status) VALUES ('c1', 'warning')")
+            )
+
+        command.upgrade(cfg, "d5f7a9c1e3b6")
+        columns = {c["name"]: c for c in inspect(engine).get_columns("monitor_states")}
+        assert columns["stage_count"]["nullable"] is False
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT stage_count, last_raw_status FROM monitor_states")
+            ).all() == [(0, None)]
+
+        command.downgrade(cfg, "c4e6a8b0d2f5")
+        assert "stage_count" not in {
+            c["name"] for c in inspect(engine).get_columns("monitor_states")
+        }
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
+                ("c1", "warning")
+            ]
