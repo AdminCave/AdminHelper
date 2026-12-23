@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-6 — Agent-Tests: echter Exit-Fehler, Testname, Windows-Echtläufe (R-2407, R-2409, R-2411) — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-agent-6 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-agent-6 · Review: am Ende
 Spec: docs/features/klein-tests-agent-6.md (Roadmap R-2407, R-2409, R-2411)
 Heavy: none — nur Agent-Tests und Goldens ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -23,7 +23,14 @@ Doku: keine (Tests)
 Komponente: agent · Dateien: apps/agent/internal/monitor/system_windows_test.go, apps/agent/internal/monitor/scmevents_windows_test.go, apps/agent/internal/monitor/winevents_windows_test.go
 Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @d32041b21 2026-12-23T17:45:11+01:00
 Review: am Ende (Branch-Review)
-Änderung: `TestCollectSystemStateOnThisHost` ruft `w32tmStatus` selbst auf, loggt die Roh-Ausgabe und verlangt bei Erfolg einen Block mit `time_synchronized` statt der Typ-Bedingung. Die beiden `wevtutil`-Tests loggen bei leerer Ausgabe, dass nur die Abfrage belegt ist (`t.Logf`), und im Kommentar steht, was sie belegen. Nur Windows: lokal `GOOS=windows go vet`, der Lauf ist der CI-Job `agent-windows`.
+Änderung: `TestCollectSystemStateOnThisHost` ruft `w32tmStatus` selbst auf, loggt die Bytezahl und verlangt bei Erfolg einen Block mit `time_synchronized` statt der Typ-Bedingung; eine Ablehnung durch die Allowlist (R-2568: w32tm fehlt dort) loggt er ehrlich als „nichts bewiesen“. Die beiden `wevtutil`-Tests loggen bei leerer Ausgabe, dass nur die Abfrage belegt ist (`t.Logf`), und im Kommentar steht, was sie belegen. Nur Windows: lokal `GOOS=windows go vet`, der Lauf ist der CI-Job `agent-windows`.
 Beweis: Testcode-Audit 2026-12-09 TGB-17 (R-2409) · apps/agent/internal/monitor/system_windows_test.go:56-65 · Dedup-Key: ref:agent:system_windows_test.go:testaudit-2026-12-09-tgb-17
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (Tests)
+
+### T3 — Agent-Tests Windows: der w32tm-Echtlauf nennt die Allowlist-Ablehnung (Nachbesserung T2, R-2409)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/system_windows_test.go, tasks/klein-tests-agent-6.md
+Änderung: Prüferfund der Abschlussprüfung: `w32tm` fehlt in der Command-Allowlist (BUG R-2568), `runTimed` lehnt den Aufruf ab, der Echtlauf kehrt vor dem Start zurück. Der Test erkennt `errCommandNotAllowed`, loggt „nichts bewiesen“ mit R-2568 und gibt dem Parser die erste Ausgabe über `stubW32tm`, statt `w32tm` zweimal zu rufen. Den harten Abbruch baut der Fix von R-2568 ein.
+Beweis: Abschlussprüfung klein-tests-agent-6 (wichtig) · apps/agent/internal/monitor/system_windows_test.go:61 · R-2568
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Tests)
