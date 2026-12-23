@@ -1,5 +1,5 @@
 # kern-agent-41 — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-41 · Review: am Ende
+Status: bereit · Branch: feature/kern-agent-41 · Review: am Ende
 Spec: docs/features/kern-agent-41.md (Roadmap R-2021, R-2468, R-2154)
 Heavy: scenario --rpm — Maintainer-Skripte und build-deb.sh (Install-Pfad); lokale Upgrade-Probe unter echtem systemd (Docker, deb debian:13, rpm rockylinux:8/9) wie kern-agent-40; Windows-Teil über die Windows-Jobs der PR-CI
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -22,8 +22,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
 Doku: → T3
 
-### T3 — Doku und CHANGELOG  [ ]
+### T3 — Doku und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-41.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @305d33f02 2026-12-23T10:16:25+01:00
+Review: am Ende (Branch-Review)
 Änderung: Upgrade-Verhalten der Pakete (nichts gestoppt, abgeschaltete Units bleiben aus, eingeschaltete starten neu; Erst- und Neuinstallation wie bisher); Self-Update mit Liste gepinnter Schlüssel; Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
