@@ -5,11 +5,13 @@ Heavy: scenario --rpm — Maintainer-Skripte und build-deb.sh (Install-Pfad); lo
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Upgrade stoppt nichts und schaltet nichts ein (R-2021, R-2468)  [ ]
+### T1 — Upgrade stoppt nichts und schaltet nichts ein (R-2021, R-2468)  [x]
 Komponente: agent · Dateien: apps/agent/deb/DEBIAN/preinst, apps/agent/deb/DEBIAN/prerm, apps/agent/deb/DEBIAN/postinst, apps/agent/build-deb.sh, apps/agent/rpm/adminhelper-agent.spec, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run TestDEB|TestRPM|TestPackag ./cmd/adminhelper-agent/) @8555d0814 2026-12-23T10:11:51+01:00
+Review: am Ende (Branch-Review)
 Beweis: R-2021 main@970875b74 apps/agent/deb/DEBIAN/prerm:13; R-2468 apps/agent/rpm/adminhelper-agent.spec:83 (`reenable` bei jedem Upgrade), ebenso deb postinst:26
 Änderung: `prerm upgrade|failed-upgrade` stoppt nichts mehr. Neues `preinst` legt bei `install` den Marker `/etc/adminhelper/.fresh-install` an, rpm `%post` bei `$1 = 1`. `postinst configure` und `%posttrans`: mit Marker oder ohne Vorversion wie heute (Timer `reenable`+`start`, frpc nur mit `frpc.toml`), sonst je Unit `reenable`+`restart` nur, wenn `systemctl is-enabled --quiet` oder ihr `.wants`-Link (`timers.target.wants`, `multi-user.target.wants`) da ist; Marker danach weg. `build-deb.sh` kopiert `preinst`. Tests (erst rot): Upgrade mit abgeschalteten Units lässt sie aus (deb und rpm); `prerm upgrade` allein lässt beide laufen; `rc`-Neuinstallation (`prerm remove`, `postrm remove`, `preinst install 1.0`, `postinst configure 1.0`) schaltet ein; Stub kennt `is-enabled` (verwaister Link: nicht eingeschaltet, der `-L`-Test greift); bestehende Upgrade-, Stale- und Alt-Paket-Tests bleiben grün.
-Verify: bash scripts/dev/verify.sh agent --strict -- -run 'TestDEB|TestRPM|TestPackag' ./cmd/adminhelper-agent/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run TestDEB|TestRPM|TestPackag ./cmd/adminhelper-agent/
 Doku: → T3
 
 ### T2 — Liste gepinnter Release-Schlüssel (R-2154)  [ ]

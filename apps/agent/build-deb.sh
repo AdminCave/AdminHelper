@@ -19,10 +19,11 @@ mkdir -p "${BUILD_DIR}/etc/adminhelper"
 
 # Control file with version
 sed "s/__VERSION__/${VERSION}/" apps/agent/deb/DEBIAN/control > "${BUILD_DIR}/DEBIAN/control"
+cp apps/agent/deb/DEBIAN/preinst  "${BUILD_DIR}/DEBIAN/"
 cp apps/agent/deb/DEBIAN/postinst "${BUILD_DIR}/DEBIAN/"
 cp apps/agent/deb/DEBIAN/prerm    "${BUILD_DIR}/DEBIAN/"
 cp apps/agent/deb/DEBIAN/postrm   "${BUILD_DIR}/DEBIAN/"
-chmod 755 "${BUILD_DIR}/DEBIAN/postinst" "${BUILD_DIR}/DEBIAN/prerm" "${BUILD_DIR}/DEBIAN/postrm"
+chmod 755 "${BUILD_DIR}/DEBIAN/preinst" "${BUILD_DIR}/DEBIAN/postinst" "${BUILD_DIR}/DEBIAN/prerm" "${BUILD_DIR}/DEBIAN/postrm"
 
 # adminhelper-agent Go binary (built by CI or make) + frpc (downloaded by CI)
 require_binary apps/agent/bin/adminhelper-agent
