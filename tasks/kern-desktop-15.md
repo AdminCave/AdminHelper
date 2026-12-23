@@ -1,5 +1,5 @@
 # Desktop-Dateien über Versionen hinweg, Identität fail-closed — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-15 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-15 · Review: pro Task
 Spec: docs/features/kern-desktop-15.md (Roadmap R-2046, R-2163)
 Heavy: none — Dateiformat und Client-Wahl sind über Unit-Tests der Rust-Module belegt; kein Journey-, Stack-, Gateway- oder Install-Pfad ändert sich
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
