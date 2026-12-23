@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Server: Passwortwechsel durch den Benutzer — Task-Ledger
-Status: bereit · Branch: feature/kern-server-22 · Review: pro Task
+Status: erledigt · Branch: feature/kern-server-22 · Review: pro Task
 Spec: docs/features/kern-server-22.md (Roadmap R-2112)
 Heavy: linux-full — neue Server-API-Route; Web-Journey als Playwright-Spec (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
