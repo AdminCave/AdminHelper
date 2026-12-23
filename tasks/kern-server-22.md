@@ -10,8 +10,10 @@ Heavy: linux-full — neue Server-API-Route und Desktop-Journey (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Server: Route POST /api/auth/password  [ ]
+### T1 — Server: Route POST /api/auth/password  [x]
 Komponente: server · Dateien: apps/server/app/modules/users/auth_router.py, apps/server/app/modules/users/schemas.py, apps/server/tests/test_password_change.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_password_change.py tests/test_openapi_snapshot.py) @b6e6bde4d 2026-12-23T12:09:31+01:00
+Review: approve (.ah-out/review/kern-server-22/T1.verdict.json)
 Änderung: R-2112. Schema `PasswordChange` (current 1..MAX, new 8..MAX). Die Route prüft das aktuelle Passwort mit bcrypt und zählt Fehlversuche ins IP-Limit; falsch gibt 400 plus Audit `failure`. Bei Erfolg: Hash, `tokens_valid_after`, Audit `user.password_changed`, 204. Tests: Erfolg (altes Token ungültig, Login mit neuem Passwort), falsches Passwort, Limit, zu kurz, ohne Anmeldung, Nicht-Admin. Neue Testdatei mit SPDX.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_password_change.py tests/test_openapi_snapshot.py
 Doku: → T5

@@ -49,6 +49,7 @@ from app.modules.users.schemas import (
     LoginRequest,
     LogoutOut,
     LogoutRequest,
+    PasswordChange,
     RefreshRequest,
     TokenResponse,
     UserMe,
@@ -395,6 +396,47 @@ def me(current_user: User = Depends(get_current_user)):
         is_admin=current_user.is_admin,
         idle_timeout_minutes=config.WEB_IDLE_TIMEOUT_MINUTES,
         version=config.APP_VERSION,
+    )
+
+
+@router.post("/password", status_code=204)
+def change_password(
+    data: PasswordChange,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Changes the signed-in user's own password and ends every session of the account."""
+    ip = resolve_client_ip(request)
+    # Counted like a login attempt: a stolen session must not guess the current password.
+    _check_rate_limit(ip)
+    actor = Actor("user", str(current_user.id), current_user.username, ip)
+    if not verify_password(data.current_password, current_user.hashed_password):
+        audit.record(
+            db,
+            "user.password_changed",
+            status="failure",
+            actor=actor,
+            object_type="user",
+            object_id=current_user.id,
+            object_label=current_user.username,
+        )
+        # 400, not 401: the clients take a 401 for an expired token and renew or sign out.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Aktuelles Passwort falsch"
+        )
+    _reset_rate_limit(ip)
+    current_user.hashed_password = hash_password(data.new_password)
+    # Like an admin's reset (users/router.py): every token issued so far stops authenticating.
+    current_user.tokens_valid_after = utcnow_naive()
+    db.commit()
+    audit.record(
+        db,
+        "user.password_changed",
+        actor=actor,
+        object_type="user",
+        object_id=current_user.id,
+        object_label=current_user.username,
     )
 
 
