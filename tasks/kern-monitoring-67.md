@@ -26,7 +26,7 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_rule_
 Doku: → T6
 Abhängt von: T1
 
-### T3 — R-2013: Dämpfung je Stufe  [ ]
+### T3 — R-2013: Dämpfung je Stufe  [~] (verschoben in kern-monitoring-68: Dämpfung je Stufe in zwei Prüfrunden nicht freigegeben (wirksames unknown hält Pendeln still, warning/critical eskaliert nie); braucht Entwurf mit Stufenzähler oder Grenze)
 Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_damping_per_stage.py
 Änderung: `_damp` liest `state.last_raw_status`; wechselt der Rohstatus die Nicht-OK-Stufe, beginnt der Zähler bei 1, sonst wie heute; `_write_state` schreibt den Rohstatus. Objekte (`damp_object`) bleiben unverändert (Spec, Nicht-Ziele).
 Beweis: Audit 2026-12-09, main@970875b74 check_engine.py:103-105, 111 · Dedup-Key: bug:monitoring:check_engine.py:audit-2026-12-09
