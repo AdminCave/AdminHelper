@@ -30,8 +30,9 @@ export async function bootstrap(token: string, username: string, password: strin
 export async function logout(): Promise<boolean> {
   try {
     // The refresh cookie is sent automatically and cleared by the server. Under the lock of the
-    // refreshes, so no other tab sends the cookie this logout blocks. No deadlock: a request to an
-    // /auth/ path never calls tryRefresh, which would wait for the lock held here.
+    // refreshes, so no other tab sends the cookie this logout blocks. No deadlock: the logout is an
+    // /auth/ path and never calls tryRefresh, which would wait for the lock held here (only the
+    // password change, /api/auth/password, refreshes on a 401).
     await withAuthLock(() => http.post('/api/auth/logout'));
     return true;
   } catch {

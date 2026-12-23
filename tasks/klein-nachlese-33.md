@@ -10,8 +10,10 @@ Heavy: none — Kommentare, ein Dialogsatz und Layout-Markup im Web ohne Stack-,
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Web: Kommentare nennen die Ausnahme /api/auth/password (R-2559)  [ ]
+### T1 — Web: Kommentare nennen die Ausnahme /api/auth/password (R-2559)  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/api/auth.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- client) @67e7ffa23 2026-12-23T15:36:09+01:00
+Review: approve (.ah-out/review/klein-nachlese-33/T1.verdict.json)
 Änderung: Der Satz „A request to an /auth/ path never calls tryRefresh“ (`client.ts:94`) und der Kommentar in `logout` (`auth.ts:34`, „No deadlock …“) nennen die Ausnahme: `/api/auth/password` erneuert bei 401 (`refreshesOn401`, R-2112); die Sperre gilt für alle übrigen /auth/-Pfade. Nur Kommentare.
 Beweis: reviewer kern-server-22 T2 (R-2559) · apps/web/src/lib/api/client.ts:94, apps/web/src/lib/api/auth.ts:34 · Dedup-Key: ref:web:client.ts:ks22-t2-refresh-comment
 Verify: bash scripts/dev/verify.sh web --strict -- client
