@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # pg-restore.sh — spielt einen pg_dump-Custom-Dump in eine DB zurueck.
 #
 # Usage:

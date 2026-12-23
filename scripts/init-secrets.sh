@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # init-secrets.sh — generiert sichere Zufallswerte fuer alle Secrets in
 # der lokalen .env-Datei. Idempotent: laesst bereits gesetzte Werte in

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_live.sh — live desktop E2E: drive the REAL Tauri app (tauri-driver
 # + WebdriverIO) against a REAL backend to create a connection tunnel via the GUI.

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_monitoring.sh — live desktop E2E for the monitoring-check journey
 # against REAL agent data: a real Go agent enrolls + pushes metrics for the

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_serverbox.sh — runs ON the server box. Brings up the full stack
 # reachable at https://<SRV_IP> on the production ports (443/8444/8445 + frps

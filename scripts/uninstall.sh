@@ -34,6 +34,10 @@
 
 set -euo pipefail
 
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 ASSUME_YES=0
 PURGE_BACKUPS=0
 REMOVE_IMAGES=0

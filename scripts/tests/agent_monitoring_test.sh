@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # agent_monitoring_test.sh — real Go agents enroll against the test stack and
 # push metrics into the monitoring service. Proves the full provision → enroll

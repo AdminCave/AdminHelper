@@ -944,7 +944,9 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
             # The empty-key check runs outside, before the container starts.
             assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
         assert body.startswith("#!/usr/bin/env bash\n"), name
+        # REUSE-IgnoreStart
         assert "SPDX-License-Identifier: GPL-3.0-or-later" in body, name
+        # REUSE-IgnoreEnd
         code = [line for line in body.splitlines() if line and not line.startswith("#")]
         assert code[0] == "set -euo pipefail", name
         assert "docker" not in body and "sudo" not in body, name
@@ -1618,3 +1620,56 @@ def test_the_rust_job_runs_cargo_deny_from_a_checked_binary():
     assert config["sources"]["allow-git"] == ["https://github.com/AdminCave/IronRDP"]
     for entry in config["advisories"]["ignore"]:
         assert entry.get("reason"), entry
+
+
+# R-2237: the REUSE check runs in a job of every pull request, with a pinned reuse.
+def test_reuse_lint_runs_pinned_in_python_lint():
+    job = _workflow()["jobs"]["python-lint"]
+    assert "if" not in job, job.get("if")
+    runs = [str(step.get("run", "")).strip() for step in job["steps"]]
+    assert "reuse lint" in runs, runs
+    pins = [run for run in runs if re.fullmatch(r"pip install reuse==\d+\.\d+\.\d+", run)]
+    assert len(pins) == 1, runs
+    assert runs.index(pins[0]) < runs.index("reuse lint"), runs
+
+
+def test_every_shell_script_carries_an_spdx_header_or_is_named_in_reuse_toml():
+    root = _CI.parents[2]
+    files = subprocess.run(
+        ["git", "ls-files", "*.sh"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert len(files) > 100, len(files)
+    # REUSE-IgnoreStart
+    bare = [
+        name
+        for name in files
+        if "SPDX-License-Identifier:" not in (root / name).read_text(encoding="utf-8")
+    ]
+    # REUSE-IgnoreEnd
+    assert bare == ["scripts/tests/run.sh", "scripts/vm/bootstrap_linux.sh"], bare
+
+
+# R-2237: five scripts print their own comment head as --help; the SPDX block sits after it.
+@pytest.mark.parametrize(
+    ("script", "marker"),
+    [
+        ("backup.sh", None),
+        ("diagnostics.sh", None),
+        ("install.sh", None),
+        ("update.sh", "Advanced overrides"),
+        ("uninstall.sh", "uninstall.sh --rmi "),
+    ],
+)
+def test_the_help_of_a_script_shows_its_head_without_the_licence_block(script, marker):
+    root = _CI.parents[2]
+    out = subprocess.run(
+        ["bash", str(root / "scripts" / script), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    assert len(out.splitlines()) >= 15, out
+    assert "SPDX" not in out, out
+    if marker:
+        assert marker in out, out

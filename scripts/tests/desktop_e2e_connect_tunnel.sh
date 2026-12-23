@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_connect_tunnel.sh — full end-to-end SSH OVER an FRP tunnel: the
 # desktop opens an SSH connection that resolves through an STCP tunnel to a real

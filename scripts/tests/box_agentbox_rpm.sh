@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_agentbox_rpm.sh — cross-distro coverage (scenario S2). All our templates
 # are apt (Ubuntu/Debian); to prove the .rpm path this builds the real package on the

@@ -35,6 +35,10 @@
 
 set -euo pipefail
 
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 TAIL_LINES=300
 OUT_DIR="."
 MASK_HOSTS=0

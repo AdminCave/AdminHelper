@@ -4,10 +4,12 @@ Thanks for your interest in AdminHelper!
 
 ## Ground rules
 
+<!-- REUSE-IgnoreStart -->
 - **License:** AdminHelper is **GPL-3.0-or-later**. By contributing you agree
   your contributions are licensed under the same terms. Every new source file
   (`.py` `.go` `.rs` `.ts` `.svelte` `.js`/`.mjs`) needs a REUSE-compliant SPDX
   header (`SPDX-FileCopyrightText` + `SPDX-License-Identifier: GPL-3.0-or-later`).
+<!-- REUSE-IgnoreEnd -->
 - **Commits:** [Conventional Commits](https://www.conventionalcommits.org/)
   (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`, `perf:`).
 - **Tests must pass.** Before opening a PR, run the checks for the component you

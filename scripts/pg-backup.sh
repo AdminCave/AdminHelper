@@ -1,4 +1,9 @@
 #!/bin/sh
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # pg-backup.sh — sichert beide AdminHelper-Datenbanken im Custom-Format.
 #
 # Laeuft als Dienst pg-backup (Profil backup, docker-compose.yml): PGHOST plus

@@ -261,6 +261,12 @@ jobs:
         run: ruff check apps/server apps/monitoring apps/ca-issuer apps/pycommon scripts
       - name: ruff format --check
         run: ruff format --check apps/server apps/monitoring apps/ca-issuer apps/pycommon scripts
+      # Every tracked file states copyright and licence, in its own header or through
+      # REUSE.toml (R-2237). Pinned like ruff: a new reuse release can change what it reports.
+      - name: Install reuse
+        run: pip install reuse==6.2.0
+      - name: reuse lint
+        run: reuse lint
 
   monitoring:
     name: Monitoring (pytest)

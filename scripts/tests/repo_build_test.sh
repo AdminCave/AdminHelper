@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # repo_build_test.sh — verifies apps/agent/build-repo.sh end to end with a
 # throwaway GPG key and dummy .deb/.rpm: the built APT + YUM trees must be
