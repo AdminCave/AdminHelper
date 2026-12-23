@@ -18,8 +18,10 @@ Semantik: docs/developer/cicd.html:43 — „<code>npm audit</code> (Web, Deskto
 
 ## Tasks
 
-### T1 — R-2532: vite, semver und postcss-selector-parser im Web-Panel heben  [ ]
+### T1 — R-2532: vite, semver und postcss-selector-parser im Web-Panel heben  [x]
 Komponente: web · Dateien: apps/web/package-lock.json, changelog.d/kern-deps-12.md
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @ecc484016 2026-12-23T13:53:18+01:00
+Review: am Ende (Branch-Review)
 Änderung: `npm audit fix` in `apps/web` (nur der Lockfile; vite 8.3.0–8.3.6 GHSA-p4f5-76q4-ffq7 critical, semver und postcss-selector-parser moderate); danach `npm audit --audit-level=high` rc 0. Fragment `changelog.d/kern-deps-12.md` unter `### Security`.
 Beweis: Dependency Audit 2026-12-21 (gh run 50829508308, Job npm audit); lokal `npm audit --package-lock-only` in `apps/web` auf origin/main: 3 vulnerabilities (2 moderate, 1 critical).
 Verify: bash scripts/dev/verify.sh web --strict
