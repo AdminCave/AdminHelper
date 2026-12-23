@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-32 — Nachlese kern-monitoring-66/-67/-68 und kern-web-7 (R-2510, R-2513, R-2549, R-2557) — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-32 · Review: pro Task
+Status: erledigt · Branch: feature/klein-nachlese-32 · Review: pro Task
 Spec: docs/features/klein-nachlese-32.md (Roadmap R-2510, R-2513, R-2549, R-2557)
 Heavy: none — Tests, Kommentare und Doku in Monitoring, Web und Desktop-UI ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
