@@ -330,8 +330,7 @@ func TestBuildReportShedsNoThrottleItHasNot(t *testing.T) {
 	}
 }
 
-// Since kern-agent-23 this test runs runCycle (Collect, then Done), not Push; the name stays.
-func TestPushKeepsTheLoadGateAfterALostPush(t *testing.T) {
+func TestRunCycleKeepsTheLoadGateAfterALostPush(t *testing.T) {
 	stubReportHost(t)
 	stubCPU(t)
 	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())

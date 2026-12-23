@@ -28,6 +28,7 @@ func TestScmCrashQueryRuns(t *testing.T) {
 	}
 	trimmed := bytes.TrimSpace(out)
 	if len(trimmed) == 0 {
+		t.Logf("no crash event in 24 hours: only the query is proven, not the parser")
 		return
 	}
 	if !bytes.HasPrefix(trimmed, []byte("<Event")) {

@@ -53,13 +53,25 @@ func TestCollectSystemStateLeavesTimeOutWhenUnreadable(t *testing.T) {
 	}
 }
 
+// TestCollectSystemStateOnThisHost runs the real w32tm on the runner. Until R-2568 puts w32tm on the
+// command allowlist, runTimed refuses the call before it starts: the test then proves nothing and
+// says so in the log. Once the call runs, a runner whose Windows Time service answers must give the
+// parser a leap indicator, so the block names the time state.
 func TestCollectSystemStateOnThisHost(t *testing.T) {
-	// The real w32tm on the runner: the block is empty or carries a bool, never anything else.
-	block, _ := collectSystemState(context.Background(), reportState{})
-	if v, ok := wireValue(t, block).(map[string]any)["time_synchronized"]; ok {
-		if _, isBool := v.(bool); !isBool {
-			t.Errorf("time_synchronized = %#v, want a bool", v)
-		}
+	out, err := w32tmStatus(context.Background())
+	if errors.Is(err, errCommandNotAllowed) {
+		t.Logf("w32tm is refused by the command allowlist (R-2568): nothing of the real call is proven")
+		return
 	}
-	t.Logf("system_state on this host: %v", block)
+	if err != nil {
+		t.Logf("w32tm /query /status failed (%s): only that the call starts is proven, not the parser",
+			commandFailure("w32tm", pluginTimeout, err))
+		return
+	}
+	t.Logf("w32tm /query /status returned %d bytes", len(out))
+	stubW32tm(t, string(out), nil)
+	block, _ := collectSystemState(context.Background(), reportState{})
+	if block.TimeSynchronized == nil {
+		t.Errorf("w32tm answered %q: the parser found no leap indicator, block = %v", out[:min(len(out), 200)], block)
+	}
 }

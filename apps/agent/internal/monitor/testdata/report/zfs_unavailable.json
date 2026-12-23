@@ -1,6 +1,6 @@
 {
   "available": false,
   "error": "cli_failed",
-  "error_message": "zpool list failed: zpool did not start",
+  "error_message": "zpool list failed: exit status 3",
   "pools": []
 }
