@@ -425,7 +425,7 @@ func TestSystemStateUpdatesRunTimedEnv(t *testing.T) {
 }
 
 // A command that exits 0 while a child it started still holds its stdout ends after
-// commandWaitDelay with exec.ErrWaitDelay; its output is complete, so execTimed, with and without
+// execx.WaitDelay with exec.ErrWaitDelay; its output is complete, so execTimed, with and without
 // env, returns it without an error.
 func TestRunTimedTakesErrWaitDelayAsSuccess(t *testing.T) {
 	const script = "sleep 5 & echo ok"

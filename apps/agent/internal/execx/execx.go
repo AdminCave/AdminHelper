@@ -7,7 +7,7 @@
 // everywhere.
 package execx
 
-//lint:file-ignore SA4023 on Windows ownSession always refuses (no setuid), so asUser never returns nil there; on unix the check in command is real
+//lint:file-ignore SA4023 needed because on Windows ownSession always refuses (no setuid), so asUser never returns nil there; the ignore covers the whole file in every GOOS, so a real SA4023 on unix is hidden too
 
 import (
 	"context"
