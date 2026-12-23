@@ -1,0 +1,30 @@
+# kern-agent-41 — Task-Ledger
+Status: geplant · Branch: feature/kern-agent-41 · Review: am Ende
+Spec: docs/features/kern-agent-41.md (Roadmap R-2021, R-2468, R-2154)
+Heavy: scenario --rpm — Maintainer-Skripte und build-deb.sh (Install-Pfad); lokale Upgrade-Probe unter echtem systemd (Docker, deb debian:13, rpm rockylinux:8/9) wie kern-agent-40; Windows-Teil über die Windows-Jobs der PR-CI
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Upgrade stoppt nichts und schaltet nichts ein (R-2021, R-2468)  [ ]
+Komponente: agent · Dateien: apps/agent/deb/DEBIAN/preinst, apps/agent/deb/DEBIAN/prerm, apps/agent/deb/DEBIAN/postinst, apps/agent/build-deb.sh, apps/agent/rpm/adminhelper-agent.spec, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go
+Beweis: R-2021 main@970875b74 apps/agent/deb/DEBIAN/prerm:13; R-2468 apps/agent/rpm/adminhelper-agent.spec:83 (`reenable` bei jedem Upgrade), ebenso deb postinst:26
+Änderung: `prerm upgrade|failed-upgrade` stoppt nichts mehr. Neues `preinst` legt bei `install` den Marker `/etc/adminhelper/.fresh-install` an, rpm `%post` bei `$1 = 1`. `postinst configure` und `%posttrans`: mit Marker oder ohne Vorversion wie heute (Timer `reenable`+`start`, frpc nur mit `frpc.toml`), sonst je Unit `reenable`+`restart` nur, wenn `systemctl is-enabled --quiet` oder ihr `.wants`-Link (`timers.target.wants`, `multi-user.target.wants`) da ist; Marker danach weg. `build-deb.sh` kopiert `preinst`. Tests (erst rot): Upgrade mit abgeschalteten Units lässt sie aus (deb und rpm); `prerm upgrade` allein lässt beide laufen; `rc`-Neuinstallation (`prerm remove`, `postrm remove`, `preinst install 1.0`, `postinst configure 1.0`) schaltet ein; Stub kennt `is-enabled` (verwaister Link: nicht eingeschaltet, der `-L`-Test greift); bestehende Upgrade-, Stale- und Alt-Paket-Tests bleiben grün.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run 'TestDEB|TestRPM|TestPackag' ./cmd/adminhelper-agent/
+Doku: → T3
+
+### T2 — Liste gepinnter Release-Schlüssel (R-2154)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/selfupdate/minisign.go, apps/agent/internal/selfupdate/fetch.go, apps/agent/internal/selfupdate/apply_windows.go, apps/agent/internal/selfupdate/minisign_test.go, apps/agent/internal/selfupdate/fetch_test.go, apps/agent/internal/selfupdate/verify_fuzz_test.go, apps/agent/internal/selfupdate/client_test.go
+Änderung: `ReleasePublicKeys` (Slice, heute ein Eintrag) statt `ReleasePublicKey`; `Verify` nimmt die Liste und prüft mit dem Schlüssel, dessen Key-ID die Signatur trägt (fremde ID: Fehler wie heute); `Options.PublicKeys`. Tests: Signatur des zweiten Listen-Schlüssels gilt, fremder Schlüssel nicht, leere Liste nicht; der Lockstep-Test verlangt `MINISIGN_PUBKEY` aus `scripts/update.sh` in der Liste.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
+Doku: → T3
+
+### T3 — Doku und CHANGELOG  [ ]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/developer/agent.html, docs/en/developer/agent.html, changelog.d/kern-agent-41.md
+Änderung: Upgrade-Verhalten der Pakete (nichts gestoppt, abgeschaltete Units bleiben aus, eingeschaltete starten neu; Erst- und Neuinstallation wie bisher); Self-Update mit Liste gepinnter Schlüssel; Fragment umlautfrei.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-23: R-2154 Liste gepinnter Release-Schlüssel (aktuell + nächster), Signierpfade unverändert; R-2021 mit R-2468 zusammen.
+- Heavy wie kern-agent-40 als lokale Docker-Probe (Kevin 2026-12-22 dort angenommen, 2026-12-23 „du darfst alles entscheiden“).
