@@ -105,7 +105,7 @@ func TestReportGoldenDocker(t *testing.T) {
 	})
 	checkGolden(t, "docker_compose", wireValue(t, collectDocker(context.Background())))
 	checkGolden(t, "docker_unavailable",
-		wireValue(t, dockerUnavailable("info", "daemon_unreachable", errors.New("exit status 1"))))
+		wireValue(t, dockerUnavailable("info", "daemon_unreachable", runHelperDocker(t, "fail", time.Minute))))
 }
 
 func TestReportGoldenProxmox(t *testing.T) {
@@ -152,7 +152,7 @@ func TestReportGoldenZFS(t *testing.T) {
 		"status -j": {out: string(fixture)},
 	})
 	checkGolden(t, "zfs", wireValue(t, collectZFS(context.Background())))
-	checkGolden(t, "zfs_unavailable", wireValue(t, zfsUnavailable(errors.New("exit status 1"))))
+	checkGolden(t, "zfs_unavailable", wireValue(t, zfsUnavailable(runHelperDocker(t, "fail", time.Minute))))
 }
 
 func TestReportGoldenLoadShed(t *testing.T) {

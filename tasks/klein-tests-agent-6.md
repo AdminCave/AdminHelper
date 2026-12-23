@@ -10,8 +10,10 @@ Heavy: none — nur Agent-Tests und Goldens ohne Stack-, Gateway-, PKI- oder Ins
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Agent-Tests: Goldens mit echtem Exit-Fehler, Testname nennt runCycle (R-2407, R-2411)  [ ]
+### T1 — Agent-Tests: Goldens mit echtem Exit-Fehler, Testname nennt runCycle (R-2407, R-2411)  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/report_golden_test.go, apps/agent/internal/monitor/report_golden_windows_test.go, apps/agent/internal/monitor/testdata/report/docker_unavailable.json, apps/agent/internal/monitor/testdata/report/zfs_unavailable.json, apps/agent/internal/monitor/loadgate_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @e7b94d116 2026-12-23T17:42:19+01:00
+Review: am Ende (Branch-Review)
 Änderung: `docker_unavailable` und `zfs_unavailable` nehmen den Fehler von `runHelperDocker(t, "fail", time.Minute)` (ein echter `*exec.ExitError`) statt `errors.New("exit status 1")`; die Goldens bekommen per `-update` den Text „exit status 3“ statt „did not start“; dasselbe Muster im Windows-Golden. `TestPushKeepsTheLoadGateAfterALostPush` heißt `TestRunCycleKeepsTheLoadGateAfterALostPush`, der Kommentar „the name stays“ entfällt.
 Beweis: Testcode-Audit 2026-12-09 TGB-15, TGB-19 (R-2407, R-2411) · apps/agent/internal/monitor/report_golden_test.go:108, loadgate_test.go:332 · Dedup-Key: ref:agent:report_golden_test.go:testaudit-2026-12-09-tgb-15
 Verify: bash scripts/dev/verify.sh agent --strict

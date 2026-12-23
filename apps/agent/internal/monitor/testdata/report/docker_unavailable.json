@@ -2,5 +2,5 @@
   "available": false,
   "containers": [],
   "error": "daemon_unreachable",
-  "error_message": "docker info failed: docker did not start"
+  "error_message": "docker info failed: exit status 3"
 }
