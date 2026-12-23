@@ -1,5 +1,5 @@
 # Monitoring: Dämpfung je Stufe — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-68 · Review: pro Task
+Status: erledigt · Branch: feature/kern-monitoring-68 · Review: pro Task
 Spec: docs/features/kern-monitoring-68.md (Roadmap R-2013)
 Heavy: linux-full — Alembic-Revision des Monitoring-Dienstes, die der Stack beim Start fährt
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
