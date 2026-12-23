@@ -26,7 +26,7 @@ use url::{Origin, Url};
 
 use crate::error::AppError;
 use crate::models::{Snippet, SyncMode, WorkspaceContext, WorkspaceInfo};
-use crate::storage::write_json_atomic;
+use crate::storage::{write_json_atomic, write_json_keeping};
 
 /// Every character an id may hold (`^[a-z0-9-]{1,32}$`), spelled out rather than as ranges, so
 /// no reader has to wonder whether a locale widens them.
@@ -388,7 +388,7 @@ impl Meta {
 
     /// At once on every platform: the launcher lists it while the workspace saves its settings.
     pub fn store(&self, dir: &Path) -> Result<(), AppError> {
-        write_json_atomic(&dir.join(META_FILE), self)
+        write_json_keeping(&dir.join(META_FILE), self)
     }
 
     /// The workspace `id` this describes, as the picker lists it and its window knows itself;
@@ -1325,6 +1325,7 @@ mod tests {
                 "openSessions": [],
                 "snippets": null,
                 "probeReachability": true,
+                "schemaVersion": crate::storage::SCHEMA_VERSION,
             })
         );
         assert_eq!(names_in(&dir), [META_FILE]);

@@ -237,7 +237,8 @@ fn client_for(
     // trust-anchor choice below.
     // The key carries the choice, so a client built without the identity never answers a call
     // that wants it (and the other way round).
-    let mtls = with_identity && crate::enrollment::is_enrolled();
+    // A keyring that fails to answer ends the call here, not at the gateway (R-2163).
+    let mtls = with_identity && crate::enrollment::is_enrolled()?;
     let key = format!("{server_url}|{allow_self_signed}|{mtls}");
     if let Some(client) = CLIENT_CACHE.cached(&key) {
         return Ok(client);
@@ -483,7 +484,7 @@ mod tests {
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
             keyring_store::set(key, "not a pem").unwrap();
         }
-        assert!(crate::enrollment::is_enrolled());
+        assert!(crate::enrollment::is_enrolled().unwrap());
         // A URL no other test uses, so no other test's cached client can match these keys.
         let url = "https://cache-choice.example/connections.json";
 

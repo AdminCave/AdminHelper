@@ -154,7 +154,7 @@ pub async fn device_identity() -> Result<Option<DeviceIdentity>, AppError> {
 /// visibility of the "reset device identity" action in the settings UI.
 #[tauri::command]
 pub async fn is_device_enrolled() -> Result<bool, AppError> {
-    blocking(|| Ok(enrollment::is_enrolled())).await
+    blocking(enrollment::is_enrolled).await
 }
 
 /// Reset this device's enrolled mTLS identity AND forget the TOFU pin for the
@@ -2706,7 +2706,7 @@ mod tests {
         }
         // Revoked where it was issued, and gone here; the workspace keeps the URL it took.
         assert_eq!(*reset_at.borrow(), [registered_at]);
-        assert!(!enrollment::is_enrolled());
+        assert!(!enrollment::is_enrolled().unwrap());
         assert!(!enrollment::holds_identity(&prefix).unwrap());
         assert_eq!(url_of(base, "w-0000000c").as_deref(), Some(other));
     }
@@ -2808,7 +2808,7 @@ mod tests {
                 &format!("this workspace belongs to the server {kept};"),
                 &other,
             );
-            assert!(enrollment::is_enrolled(), "{other}");
+            assert!(enrollment::is_enrolled().unwrap(), "{other}");
             for key in [&own_pin, &other_pin] {
                 assert!(keyring_store::get(key).is_some(), "{other}: {key}");
             }
@@ -2819,7 +2819,7 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(outcome, ResetOutcome::LocalOnly);
-        assert!(!enrollment::is_enrolled());
+        assert!(!enrollment::is_enrolled().unwrap());
         assert_eq!(keyring_store::get(&own_pin), None);
         assert!(keyring_store::get(&other_pin).is_some());
     }
@@ -2852,7 +2852,7 @@ mod tests {
         .to_string();
         assert!(failed.contains("deleted on this device only"), "{failed}");
         assert!(failed.contains("the pin stayed"), "{failed}");
-        assert!(!enrollment::is_enrolled());
+        assert!(!enrollment::is_enrolled().unwrap());
     }
 
     #[tokio::test]

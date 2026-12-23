@@ -195,7 +195,7 @@ mod tests {
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
             crate::keyring_store::set(key, "not a pem").unwrap();
         }
-        assert!(crate::enrollment::is_enrolled());
+        assert!(crate::enrollment::is_enrolled().unwrap());
         // Held, not freed: nobody answers at the sync source.
         let (_reserved, port) = crate::test_tls::refused_port();
         let url = format!("https://127.0.0.1:{port}/c.json");
