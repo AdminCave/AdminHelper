@@ -151,6 +151,12 @@ export function logout(): Promise<void> {
   return invoke('logout');
 }
 
+// A wrong current password rejects as IpcError with status 400; the server ends every session
+// of the account on success.
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return invoke('change_password', { currentPassword, newPassword });
+}
+
 export function checkServerCert(serverUrl: string): Promise<boolean> {
   return invoke<boolean>('check_server_cert', { serverUrl });
 }

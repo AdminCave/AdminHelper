@@ -36,10 +36,12 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- -- auth::tests capabil
 Doku: → T5
 Abhängt von: T1
 
-### T4 — Desktop-UI: Abschnitt „Konto“ in den Einstellungen  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/components/settings/AccountSection.svelte, apps/desktop/ui/src/components/settings/AccountSection.test.ts, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T4 — Desktop-UI: Abschnitt „Konto“ in den Einstellungen  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/components/settings/AccountSection.svelte, apps/desktop/ui/src/components/settings/AccountSection.test.ts, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/SettingsModal.nav.test.ts, docs/developer/desktop.html, docs/en/developer/desktop.html
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/settings/AccountSection.test.ts src/components/SettingsModal.nav.test.ts src/components/SettingsModal.save.test.ts src/lib/bridge src/lib/i18n src/styles) @a8accf49d 2026-12-23T12:47:47+01:00
+Review: approve (.ah-out/review/kern-server-22/T4.verdict.json)
 Änderung: Die Bridge bekommt `changePassword`. Der Abschnitt „Konto“ erscheint nur mit Server-Sitzung und hat dieselben drei Felder wie im Web. Nach dem Erfolg `logoutAndReload` mit Hinweis. Neue Dateien mit SPDX.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/settings/AccountSection.test.ts src/lib/i18n
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/settings/AccountSection.test.ts src/components/SettingsModal.nav.test.ts src/components/SettingsModal.save.test.ts src/lib/bridge src/lib/i18n src/styles
 Doku: → T5
 Abhängt von: T3
 
@@ -51,6 +53,7 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T4: Der Inventartest `ipc.inventory.test.ts` verlangt jedes Command in der Command-Tabelle von `docs/developer/desktop.html` (DE+EN); die beiden Zeilen zieht T4 selbst nach. Meldungen des Abschnitts stehen am Formular (wie Diagnose/Registrierung), kein Toast.
 - T3: Ein falsches aktuelles Passwort kommt als `AppError::http` (Code `ERR_HTTP`, Status 400) an die UI, kein eigener Fehlercode: die UI unterscheidet am Status, `error.rs` und die TS-Fehlertypen bleiben unberührt. Neues Command auch in `build.rs` und `capabilities/default.json` (Test `capabilities`).
 - T2: Der Web-Client erneuert bei einem 401 auf `/api/auth/password` wie bei Datenrouten; die übrigen `/auth/`-Routen bleiben ausgenommen (Reviewer-Fund T2).
 - Abmelden statt neuer Tokens, 400 statt 401 (Spec, Trade-offs; Kevin 2026-12-23: Empfehlung angenommen).

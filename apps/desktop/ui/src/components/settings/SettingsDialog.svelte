@@ -39,6 +39,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import NotificationsSection from './NotificationsSection.svelte';
   import DiagnosticsSection from './DiagnosticsSection.svelte';
   import CertificateSection from './CertificateSection.svelte';
+  import AccountSection from './AccountSection.svelte';
   import ScopePill from './ScopePill.svelte';
   import { nextIndex } from '../ui/roving';
 
@@ -105,8 +106,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // the open question, and the first one's end must not lift the guard the second one holds.
   let asking = 0;
 
-  const SECTIONS = ['general', 'workspace', 'rdp', 'terminal', 'notifications', 'device'] as const;
-  type Section = (typeof SECTIONS)[number];
+  const ALL_SECTIONS = [
+    'general',
+    'workspace',
+    'rdp',
+    'terminal',
+    'notifications',
+    'device',
+    'account',
+  ] as const;
+  type Section = (typeof ALL_SECTIONS)[number];
+  // The account section needs a server session: without one there is no password to change.
+  let sections = $derived(ALL_SECTIONS.filter((s) => s !== 'account' || $session));
   const NAV_LABEL: Record<Section, string> = {
     general: 'settings.nav.general',
     workspace: 'settings.nav.workspace',
@@ -114,6 +125,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     terminal: 'settings.nav.terminal',
     notifications: 'settings.nav.notifications',
     device: 'settings.nav.device',
+    account: 'settings.nav.account',
   };
   // Every pane stays mounted and only the active one shows: what is typed in one survives a
   // switch to the next, saving takes all of them, and the device section reads the
@@ -122,10 +134,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let navButtons: HTMLButtonElement[] = $state([]);
 
   function onNavKey(e: KeyboardEvent, i: number): void {
-    const to = nextIndex(e.key, i, SECTIONS.length);
+    const to = nextIndex(e.key, i, sections.length);
     if (to === undefined) return;
     e.preventDefault();
-    active = SECTIONS[to];
+    active = sections[to];
     navButtons[to]?.focus();
   }
 
@@ -196,7 +208,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         aria-orientation="vertical"
         aria-label={$t('settings.title')}
       >
-        {#each SECTIONS as id, i (id)}
+        {#each sections as id, i (id)}
           <button
             bind:this={navButtons[i]}
             type="button"
@@ -301,6 +313,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <CertificateSection {mode} {resetTarget} {ask} />
           <div data-scope="device"><DiagnosticsSection /></div>
         </div>
+        {#if $session}
+          <div
+            class="sm-pane"
+            role="tabpanel"
+            id="sm-pane-account"
+            aria-labelledby="sm-tab-account"
+            data-pane="account"
+            hidden={active !== 'account'}
+          >
+            <AccountSection />
+          </div>
+        {/if}
       </div>
     </div>
 
