@@ -5,8 +5,10 @@ Heavy: linux-full — Server-API (IP-Filter, Import, Request-Schemas); Sammellau
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Interne Routen direkt vom Compose-Netz trotz ALLOWED_IPS (R-1949)  [ ]
+### T1 — Interne Routen direkt vom Compose-Netz trotz ALLOWED_IPS (R-1949)  [x]
 Komponente: server · Dateien: apps/server/app/core/middleware.py, apps/server/tests/test_ip_filter_app.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ip_filter_app.py tests/test_ip_filter.py) @a5dd02f56 2026-12-23T08:37:31+01:00
+Review: approve (.ah-out/review/kern-server-21/T1.verdict.json)
 Änderung: `IPFilterMiddleware.dispatch` lässt `/api/internal/*` durch, wenn der direkte Peer kein vertrauter Proxy ist und die Anfrage keinen `X-Forwarded-For`/`X-Real-IP` trägt; die Route verlangt weiter `X-Internal-Key`. Test: mit `ALLOWED_IPS` ohne Peer-Adresse geht `/api/internal/servers` mit Schlüssel durch, ohne Schlüssel 401/403 der Route; über einen vertrauten Proxy oder mit Weiterleitungs-Header bleibt 403; andere Pfade bleiben 403.
 Beweis: Audit 2026-12-09 SRV-01, main@970875b74 core/middleware.py:268 (Filter ohne Ausnahme)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ip_filter_app.py tests/test_ip_filter.py
