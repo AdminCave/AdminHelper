@@ -1,5 +1,5 @@
 # Agent-Test: SCM-Ereignisse unabhängig von den Test-Diensten — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-42 · Review: am Ende
+Status: erledigt · Branch: feature/kern-agent-42 · Review: am Ende
 Spec: Roadmap R-2475 (Duplikat R-2558)
 Heavy: none — nur ein Windows-Test unter apps/agent/internal/monitor; die Windows-Jobs der PR-CI fahren ihn
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
