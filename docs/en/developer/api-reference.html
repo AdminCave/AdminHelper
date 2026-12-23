@@ -69,6 +69,10 @@
             <p>Authentication optional. Blacklists a presented access token (bearer) and the refresh token from the body (<code>{ "refresh_token" }</code>) or the HttpOnly cookie, and clears the cookie. Without a bearer the logout only affects the refresh token. The audit log (<code>auth.logout</code>) records the logout only when it revoked a token; the response is <code>200</code> either way. The logout deliberately does not check the binding to the client certificate: it only ends the tokens it is given, grants nothing, and also works with a certificate the server no longer accepts.</p>
           </div>
           <div class="endpoint">
+            <span class="method-post">POST</span><code>/api/auth/password</code>
+            <p>Changes the signed-in user's own password; needs a valid access token. Body: <code>{ "current_password", "new_password" }</code> &ndash; <code>new_password</code> 8&ndash;128 characters. Response <code>204</code> without a body; afterwards no token of the account issued until then authenticates any more (as with a reset by an admin), and the clients sign out. A wrong current password gives <code>400</code>, not <code>401</code>: the web panel and the desktop would take a <code>401</code> for an expired token. Failed attempts count against the login rate limit like failed logins (5 / 60&nbsp;s / IP); beyond it the answer is <code>429</code>. Success and failed attempts are in the audit log as <code>user.password_changed</code> (a failed attempt with status <code>failure</code>).</p>
+          </div>
+          <div class="endpoint">
             <span class="method-get">GET</span><code>/api/auth/me</code>
             <p>Current user; requires a valid access token. Response: <code>{ "id", "username", "is_admin", "idle_timeout_minutes", "version" }</code>; <code>version</code> is the server version (<code>APP_VERSION</code>), shown only to signed-in users; <code>idle_timeout_minutes</code> is the number of minutes without input after which the web panel signs out (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = off).</p>
           </div>

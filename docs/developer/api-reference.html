@@ -69,6 +69,10 @@
             <p>Authentifizierung optional. Blacklisted einen mitgesendeten Access-Token (Bearer) und den Refresh-Token aus Body (<code>{ "refresh_token" }</code>) oder HttpOnly-Cookie und l&ouml;scht das Cookie. Ohne Bearer wirkt der Logout nur auf den Refresh-Token. Im Audit-Log (<code>auth.logout</code>) steht der Logout nur, wenn er einen Token gesperrt hat; die Antwort ist in jedem Fall <code>200</code>. Die Bindung an das Client-Zertifikat prüft der Logout bewusst nicht: Er entwertet nur die vorgelegten Tokens, verleiht nichts und geht auch mit einem Zertifikat, das der Server nicht mehr annimmt.</p>
           </div>
           <div class="endpoint">
+            <span class="method-post">POST</span><code>/api/auth/password</code>
+            <p>Ändert das Passwort des angemeldeten Benutzers; benötigt einen gültigen Access-Token. Body: <code>{ "current_password", "new_password" }</code> &ndash; <code>new_password</code> 8&ndash;128 Zeichen. Antwort <code>204</code> ohne Body; danach authentifiziert kein bis dahin ausgestellter Token des Kontos mehr (wie beim Zurücksetzen durch einen Admin), die Clients melden ab. Ein falsches aktuelles Passwort ergibt <code>400</code>, nicht <code>401</code>: Web und Desktop hielten ein <code>401</code> für einen abgelaufenen Token. Fehlversuche zählen wie fehlgeschlagene Logins gegen das Login-Rate-Limit (5 / 60&nbsp;s / IP), darüber kommt <code>429</code>. Erfolg und Fehlversuch stehen im Audit-Log als <code>user.password_changed</code> (Fehlversuch mit Status <code>failure</code>).</p>
+          </div>
+          <div class="endpoint">
             <span class="method-get">GET</span><code>/api/auth/me</code>
             <p>Aktueller User; ben&ouml;tigt g&uuml;ltigen Access-Token. Antwort: <code>{ "id", "username", "is_admin", "idle_timeout_minutes", "version" }</code>; <code>version</code> ist die Version des Servers (<code>APP_VERSION</code>), die nur angemeldete Benutzer sehen; <code>idle_timeout_minutes</code> sind die Minuten ohne Bedienung, nach denen das Web-Panel abmeldet (<code>WEB_IDLE_TIMEOUT_MINUTES</code>, <code>0</code> = aus).</p>
           </div>

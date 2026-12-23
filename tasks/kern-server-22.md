@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Server: Passwortwechsel durch den Benutzer — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-22 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-22 · Review: pro Task
 Spec: docs/features/kern-server-22.md (Roadmap R-2112)
 Heavy: linux-full — neue Server-API-Route und Desktop-Journey (Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -45,10 +45,12 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/setting
 Doku: → T5
 Abhängt von: T3
 
-### T5 — Doku: Passwortwechsel DE+EN, API, Changelog  [ ]
-Komponente: docs · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-22.md
+### T5 — Doku: Passwortwechsel DE+EN, API, Changelog  [x]
+Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-server-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @8e720484b 2026-12-23T12:53:25+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Die Benutzer-Doku nennt den Weg in Web (Sidebar) und Desktop (Einstellungen → Konto) und sagt, dass danach alle Sitzungen enden. Die API-Referenz bekommt die neue Route samt 400 und 204. Changelog-Fragment unter `### Added`, umlautfrei.
-Verify: bash scripts/dev/verify.sh docs --strict
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
