@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-12 — Task-Ledger
-Status: aktiv · Branch: feature/kern-deps-12 · Review: am Ende
+Status: bereit · Branch: feature/kern-deps-12 · Review: am Ende
 Spec: Roadmap R-2532
 Heavy: linux-full — Web-Bundle im Server-Image und Desktop-UI im Binary; kein Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,8 +36,10 @@ Beweis: wie T1, `apps/desktop/ui`: 3 vulnerabilities (2 moderate, 1 critical).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Fragment aus T1 nennt beide)
 
-### T3 — Abschlussprüfung: Changelog-Fragment in der Form von changelog.d/README.md  [ ]
+### T3 — Abschlussprüfung: Changelog-Fragment in der Form von changelog.d/README.md  [x]
 Komponente: scripts · Dateien: changelog.d/kern-deps-12.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @2d8dbc32f 2026-12-23T14:17:37+01:00
+Review: am Ende (Branch-Review)
 Änderung: Nit der Abschlussprüfung: Fragment deutsch, umlautfrei, Eintrag als `- **Bereich: Titel:** Text`, Leerzeile nach der Überschrift.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-deps-12.md
