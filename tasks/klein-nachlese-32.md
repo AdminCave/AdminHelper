@@ -37,8 +37,10 @@ Beweis: reviewer kern-monitoring-67 #845 c9743bc60 (R-2549) · apps/monitoring/a
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py
 Doku: keine (Test)
 
-### T4 — Web: Users-Test prüft beim Abbrechen keinen DELETE (R-2513)  [ ]
+### T4 — Web: Users-Test prüft beim Abbrechen keinen DELETE (R-2513)  [x]
 Komponente: web · Dateien: apps/web/src/pages/Users.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- Users) @194542ef5 2026-12-23T13:45:21+01:00
+Review: approve (.ah-out/review/klein-nachlese-32/T4.verdict.json)
 Änderung: Der Fetch-Stub merkt sich DELETE-Aufrufe; der Test „names the user in the delete question and deletes nothing when declined“ prüft, dass kein DELETE auf `/api/users/2` rausging; ein zweiter Fall bestätigt, dass er nach Zustimmung rausgeht (Gegenprobe, dass der Stub den Aufruf sieht).
 Beweis: reviewer kern-web-7 T5 (R-2513) · feature/kern-web-7@ec3c21305 apps/web/src/pages/Users.test.ts:89 · Dedup-Key: REF:web:klein-nachlese-32:users-no-delete
 Verify: bash scripts/dev/verify.sh web --strict -- Users

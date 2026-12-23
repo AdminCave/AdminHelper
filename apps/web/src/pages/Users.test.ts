@@ -27,8 +27,15 @@ let list: User[];
 
 let listFails = 0;
 
-function fetchStub(input: RequestInfo | URL): Promise<Response> {
+// The paths the page sent a DELETE to.
+let deletes: string[] = [];
+
+function fetchStub(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const path = String(input).split('?')[0];
+  if (init?.method === 'DELETE') {
+    deletes.push(path);
+    return Promise.resolve(json({ detail: 'ok' }));
+  }
   if (path === '/api/auth/refresh') return Promise.resolve(json({ access_token: 'a1' }));
   if (path === '/api/auth/me')
     return Promise.resolve(json({ id: 1, username: 'admin', is_admin: true }));
@@ -57,6 +64,7 @@ describe('Users page', () => {
     language.set('de');
     vi.stubGlobal('fetch', vi.fn(fetchStub));
     listFails = 0;
+    deletes = [];
     await auth.hydrate();
   });
 
@@ -95,7 +103,23 @@ describe('Users page', () => {
     await fireEvent.click(within(row(container, 'bob')).getByRole('button', { name: 'Löschen' }));
     await vi.waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1), { timeout: 30_000 });
     expect(confirmMock.mock.calls[0][0]).toBe('Benutzer \u201Ebob\u201C wirklich löschen?');
+    // removeUser resumes after the declined answer; one more turn lets a DELETE go out
+    await confirmMock.mock.results[0].value;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(deletes).toEqual([]);
     expect(container.textContent).toContain('bob');
+  });
+
+  it('deletes the user once the question is accepted', async () => {
+    list = [{ id: 2, username: 'bob', is_admin: false, created_at: '2026-10-02T00:00:00Z' }];
+    confirmMock.mockClear();
+    confirmMock.mockResolvedValueOnce(true);
+    const { container, findByText } = render(Users);
+    await findByText('bob');
+
+    await fireEvent.click(within(row(container, 'bob')).getByRole('button', { name: 'Löschen' }));
+
+    await vi.waitFor(() => expect(deletes).toEqual(['/api/users/2']), { timeout: 30_000 });
   });
 
   it('shows a failed load with a retry instead of the empty state (R-2088)', async () => {
