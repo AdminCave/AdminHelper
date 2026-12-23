@@ -1488,7 +1488,9 @@ def test_a_failing_rating_keeps_the_answer(client_db, monkeypatch):
 
 def _meet_first(monkeypatch, module, name):
     """Each of two threads waits at its first call of module.name until the other comes
-    too, at most two seconds: without a lock both read before either writes."""
+    too, at most two seconds: without a lock both read before either writes. With the
+    lock the second thread comes only after the first has finished, so the two seconds
+    running out is the normal case, not a failure; what the test checks comes after."""
     import threading
 
     barrier = threading.Barrier(2)

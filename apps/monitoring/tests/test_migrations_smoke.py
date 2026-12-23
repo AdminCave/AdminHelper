@@ -1174,6 +1174,76 @@ def test_template_unique_keeps_the_oldest_duplicate_then_refuses_a_new_one(monke
             )
 
 
+def test_the_rule_overrides_and_raw_status_downgrade_and_come_back(monkeypatch):
+    # R-2007, R-2549: the downgrade drops the overridden fields, the rule tombstones and the
+    # raw status and nothing else; going up again starts them empty.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    with scratch_db(monkeypatch, "ruleoverrides") as (cfg, engine):
+        command.upgrade(cfg, "c4e6a8b0d2f5")
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_templates (id, name, check_definitions,"
+                    " alert_definitions) VALUES ('t1', 'T', '[]', '[]')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_alert_rules (id, name, channel, channel_config,"
+                    " overridden_fields) VALUES ('r1', 'R', 'webhook', '{}', '[\"channel\"]')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_alert_rule_tombstones (id, template_id, server_id,"
+                    " def_id) VALUES ('x1', 't1', 's1', 'down')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'ping', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_states (check_id, status, last_raw_status)"
+                    " VALUES ('c1', 'warning', 'critical')"
+                )
+            )
+
+        command.downgrade(cfg, "b3d5f7a9c1e4")
+        insp = inspect(engine)
+        assert not insp.has_table("monitor_alert_rule_tombstones")
+        assert "overridden_fields" not in {
+            c["name"] for c in insp.get_columns("monitor_alert_rules")
+        }
+        assert "last_raw_status" not in {c["name"] for c in insp.get_columns("monitor_states")}
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT id, name, channel FROM monitor_alert_rules")
+            ).all() == [("r1", "R", "webhook")]
+            assert conn.execute(text("SELECT id FROM monitor_templates")).all() == [("t1",)]
+            assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
+                ("c1", "warning")
+            ]
+
+        command.upgrade(cfg, "c4e6a8b0d2f5")
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT overridden_fields FROM monitor_alert_rules")
+            ).all() == [("[]",)]
+            assert conn.execute(text("SELECT last_raw_status FROM monitor_states")).all() == [
+                (None,)
+            ]
+            assert (
+                conn.execute(text("SELECT count(*) FROM monitor_alert_rule_tombstones")).scalar()
+                == 0
+            )
+
+
 def test_the_stage_count_upgrades_to_zero_and_downgrades(monkeypatch):
     # R-2013: existing states start at 0 (their last_raw_status is NULL, so the first result
     # goes through as before); the downgrade drops only the column.

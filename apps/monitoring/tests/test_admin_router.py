@@ -69,7 +69,9 @@ def test_two_key_requests_at_once_end_with_one_working_key(client, db_engine, mo
     real = admin_router.secrets
 
     class _Meet:
-        # Between the delete and the insert: each waits for the other once.
+        # Between the delete and the insert: each waits for the other once. With the lock the
+        # second request comes only after the first, so the two seconds running out is the
+        # normal case; the checks below are what counts.
         @staticmethod
         def token_urlsafe(n):
             try:
