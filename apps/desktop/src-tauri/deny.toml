@@ -1,0 +1,91 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# cargo deny over the desktop backend (ci.yml, job rust, R-2231): advisories, bans, licenses and
+# sources. An exception carries its reason here. The advisory exceptions mirror .cargo/audit.toml
+# and .cargo/audit-warnings.txt, which the weekly cargo audit reads; drop an entry in both places
+# once its crate leaves the build graph.
+
+[graph]
+# The release builds the backend for Linux, Windows and macOS; a crate only one of them pulls in
+# counts as well.
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+]
+
+[advisories]
+# A new advisory turns this job red without a change of our own (docs/features/ci-33.md).
+unmaintained = "all"
+# As cargo audit: an unsound crate anywhere in the graph counts, not only a direct dependency.
+unsound = "all"
+yanked = "deny"
+ignore = [
+  # rsa, Marvin timing side channel, no fixed release. IronRDP pulls rsa in through picky, sspi and
+  # winscard; the embedded RDP session never loads a private RSA key (Kevin 2026-11-05, R-1097,
+  # see .cargo/audit.toml).
+  { id = "RUSTSEC-2023-0071", reason = "rsa via IronRDP, no private RSA key in use (R-1097)" },
+  # unsound glib 0.18 via gtk 0.18 <- muda/tao <- tauri; fixed only in glib 0.20.
+  { id = "RUSTSEC-2024-0429", reason = "glib 0.18 via tauri, fixed only in glib 0.20" },
+  # unsound heapless 0.7 via iso7816 <- winscard <- sspi (IronRDP): smartcard logon, which the
+  # embedded RDP session does not offer.
+  { id = "RUSTSEC-2026-0574", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0575", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0576", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0577", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0578", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0579", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0580", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0581", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  { id = "RUSTSEC-2026-0582", reason = "heapless 0.7 via winscard, smartcard logon not offered" },
+  # unmaintained, upstream of us, no maintained release inside the allowed semver ranges.
+  { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: build-time macro of glib-macros 0.18" },
+  { id = "RUSTSEC-2026-0370", reason = "zvariant 5 via zbus 5 (keyring, tauri plugins)" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names 4 via zbus 5" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 5 via zbus 5" },
+  { id = "RUSTSEC-2026-0543", reason = "chrono: direct dependency and via russh-sftp" },
+  { id = "RUSTSEC-2026-0441", reason = "pin-utils via async-dnssd <- sspi (IronRDP)" },
+]
+
+[licenses]
+# Licenses whose code may go into a GPL-3.0-or-later program.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "GPL-3.0-or-later",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+  "bzip2-1.0.6",
+]
+confidence-threshold = 0.9
+
+[licenses.private]
+# The app itself (publish = false) is not a dependency.
+ignore = true
+
+[bans]
+# Two versions of one crate are common in the Tauri and IronRDP graphs; warn so a new one shows
+# up in the log (R-2236 removes the big ones).
+multiple-versions = "warn"
+# Cargo counts the IronRDP git dependencies (pinned by rev) as wildcards; Cargo.lock and --locked
+# pin every version anyway.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+# IronRDP pinned to a reviewed revision of our fork (Cargo.toml, R-1285).
+allow-git = ["https://github.com/AdminCave/IronRDP"]

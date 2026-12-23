@@ -680,6 +680,22 @@ jobs:
         working-directory: apps/agent
         # Same for the //go:build freebsd files (FreeBSD/OPNsense agent, R-1303).
         run: GOOS=freebsd go vet ./...
+      - name: staticcheck
+        working-directory: apps/agent
+        # One run sees one GOOS, and the agent has linux-, windows- and freebsd-only files: a single
+        # run calls code unused (U1000) that another platform needs. Each GOOS writes its findings
+        # in binary form (exit 0 either way), and -merge reports, and fails on, only what holds for
+        # all three. The check set is apps/agent/staticcheck.conf (R-2231).
+        env:
+          STATICCHECK_VERSION: v0.8.2
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION"
+          sc="$RUNNER_TEMP/bin/staticcheck"
+          for os in linux windows freebsd; do
+            GOOS=$os "$sc" -f binary ./... > "$RUNNER_TEMP/staticcheck-$os.bin"
+          done
+          "$sc" -merge "$RUNNER_TEMP/staticcheck-linux.bin" "$RUNNER_TEMP/staticcheck-windows.bin" \
+            "$RUNNER_TEMP/staticcheck-freebsd.bin"
       - name: go test
         working-directory: apps/agent
         # Coverage is report-only (no threshold) — visibility, not a gate.
@@ -1175,6 +1191,21 @@ jobs:
       - name: cargo fmt
         working-directory: apps/desktop/src-tauri
         run: cargo fmt --check
+      - name: cargo deny
+        working-directory: apps/desktop/src-tauri
+        # Advisories, bans, licenses and sources against deny.toml (R-2231). The release binary is
+        # checked against its pinned SHA-256 before it runs.
+        env:
+          CARGO_DENY_VERSION: 0.20.2
+          CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+        run: |
+          f="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+            --speed-time 30 --speed-limit 1024 -o "$RUNNER_TEMP/$f.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$f.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$f.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/$f.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$f/cargo-deny" --locked check
       - name: cargo clippy
         working-directory: apps/desktop/src-tauri
         run: cargo clippy --locked --all-targets -- -D warnings
