@@ -64,7 +64,7 @@ describe('WebhookTokenModal', () => {
     await fireEvent.keyDown(document, { key: 'Escape' });
     await tick();
     expect(confirmDialog).toHaveBeenCalledWith(
-      'Dialog schließen? Der Schlüssel wird danach nicht mehr angezeigt.',
+      'Dialog schließen? Der Wert wird danach nicht mehr angezeigt.',
       expect.anything(),
     );
     expect(onClose).not.toHaveBeenCalled();

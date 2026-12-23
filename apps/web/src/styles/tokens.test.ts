@@ -161,5 +161,7 @@ it('a data table scrolls in its own box below 768 px (R-2093)', () => {
   const start = CSS.indexOf('@media (max-width: 768px)');
   expect(start).toBeGreaterThanOrEqual(0);
   const rule = CSS.slice(start, CSS.indexOf('\n}', start));
-  expect(rule).toMatch(/\.data-table\s*\{[^}]*display:\s*block;[^}]*overflow-x:\s*auto;/);
+  expect(rule).toMatch(/\.table-scroll\s*\{[^}]*overflow-x:\s*auto;/);
+  // The table itself keeps its table semantics: no `display: block` on it.
+  expect(rule).not.toMatch(/\.data-table\s*\{[^}]*display:\s*block/);
 });

@@ -91,7 +91,8 @@ export function registerAuthFailureHandler(handler: () => void): void {
 // without them nothing orders the tabs, but the calls of this tab still run one after another
 // (localAuthQueue), or a refresh of an ended session could overlap one of the current session.
 // Neither is reentrant: fn must never wait for tryRefresh, which would wait for the lock fn holds.
-// A request to an /auth/ path never calls tryRefresh.
+// A request to an /auth/ path never calls tryRefresh, except the own password change, whose 401
+// refreshes (refreshesOn401, R-2112).
 let localAuthQueue: Promise<unknown> = Promise.resolve();
 
 export async function withAuthLock<T>(fn: () => Promise<T>): Promise<T> {

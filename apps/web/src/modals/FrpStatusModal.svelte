@@ -78,37 +78,39 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {:else if !status.proxies || status.proxies.length === 0}
       <EmptyState message={$t('frp.status.noProxies')} framed={false} />
     {:else}
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>{$t('frp.status.state')}</th>
-            <th>{$t('label.name')}</th>
-            <th>{$t('label.type')}</th>
-            <th>{$t('frp.status.connections')}</th>
-            <th>Traffic In</th>
-            <th>Traffic Out</th>
-          </tr>
-        </thead>
-        <tbody>
-          {#each status.proxies as p (p.name)}
-            {@const online = p.status === 'online'}
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead>
             <tr>
-              <td>
-                <span class="state">
-                  <Dot st={online ? 'ok' : 'crit'} />
-                  {online ? 'Online' : 'Offline'}
-                </span>
-              </td>
-              <!-- frps knows the proxy as "{server-id}.{tunnel-id}" (R-1210): the tunnel's name reads. -->
-              <td>{p.tunnel?.name ?? p.name}</td>
-              <td>{p.type || '-'}</td>
-              <td>{p.curConns ?? 0}</td>
-              <td>{formatBytes(p.todayTrafficIn ?? 0)}</td>
-              <td>{formatBytes(p.todayTrafficOut ?? 0)}</td>
+              <th>{$t('frp.status.state')}</th>
+              <th>{$t('label.name')}</th>
+              <th>{$t('label.type')}</th>
+              <th>{$t('frp.status.connections')}</th>
+              <th>Traffic In</th>
+              <th>Traffic Out</th>
             </tr>
-          {/each}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {#each status.proxies as p (p.name)}
+              {@const online = p.status === 'online'}
+              <tr>
+                <td>
+                  <span class="state">
+                    <Dot st={online ? 'ok' : 'crit'} />
+                    {online ? 'Online' : 'Offline'}
+                  </span>
+                </td>
+                <!-- frps knows the proxy as "{server-id}.{tunnel-id}" (R-1210): the tunnel's name reads. -->
+                <td>{p.tunnel?.name ?? p.name}</td>
+                <td>{p.type || '-'}</td>
+                <td>{p.curConns ?? 0}</td>
+                <td>{formatBytes(p.todayTrafficIn ?? 0)}</td>
+                <td>{formatBytes(p.todayTrafficOut ?? 0)}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
     {/if}
   </div>
   {#snippet footer()}
