@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_tunnel.sh — live desktop E2E: START a tunnel and prove it connects.
 #

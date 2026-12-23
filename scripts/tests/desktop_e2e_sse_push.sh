@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_sse_push.sh — live desktop E2E: a notification pushed to the hub
 # shows up in the bell in REAL TIME via SSE, not via the 30s poll fallback.

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # desktop_e2e_crud.sh — live desktop E2E for CRUD journeys through the GUI:
 # create/rename/delete a connection, a tunnel, and create/delete a server. Each

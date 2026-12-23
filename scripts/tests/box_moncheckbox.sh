@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_moncheckbox.sh — S5 monitoring-check client + alert sink. Two modes:
 #   start <ip>  run a mailpit SMTP catcher (SMTP :1025, HTTP :8025) — the alert sink.

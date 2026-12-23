@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # sse_push_e2e.sh — live E2E for the SSE push infrastructure: cross-instance
 # Redis fan-out over real HTTP/SSE.

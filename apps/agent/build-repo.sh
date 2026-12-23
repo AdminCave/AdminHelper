@@ -1,4 +1,9 @@
 #!/bin/bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Build a self-contained, GPG-signed APT + YUM repository for adminhelper-agent.
 #
 # Stateless single-version repo: each release builds a fresh tree carrying just

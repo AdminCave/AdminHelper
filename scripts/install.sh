@@ -46,6 +46,10 @@
 main() {
 set -euo pipefail
 
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Single temp root so an abort (signal, set -e) can't leak the per-fetch mktemp
 # dirs; the trap sweeps it on any exit (4.121).
 _TMPROOT="$(mktemp -d)"

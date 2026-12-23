@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_visitorbox.sh — S4 phase 2. The STCP VISITOR that completes the tunnel
 # data path across three hosts: it connects through the REMOTE frps to the

@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -943,7 +944,9 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
             # The empty-key check runs outside, before the container starts.
             assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
         assert body.startswith("#!/usr/bin/env bash\n"), name
+        # REUSE-IgnoreStart
         assert "SPDX-License-Identifier: GPL-3.0-or-later" in body, name
+        # REUSE-IgnoreEnd
         code = [line for line in body.splitlines() if line and not line.startswith("#")]
         assert code[0] == "set -euo pipefail", name
         assert "docker" not in body and "sudo" not in body, name
@@ -1575,3 +1578,98 @@ def test_rust_windows_runs_clippy_before_the_tests():
     assert runs.index(clippy) < runs.index("cargo test --locked"), runs
     toolchain = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("dtolnay/"))
     assert "clippy" in toolchain["with"].get("components", ""), toolchain
+
+
+def _step(job: str, name: str) -> dict:
+    return next(s for s in _workflow()["jobs"][job]["steps"] if s.get("name") == name)
+
+
+# R-2231: staticcheck over the agent, merged over the three GOOS it builds for.
+def test_the_agent_job_runs_a_pinned_staticcheck_merged_over_each_goos():
+    step = _step("agent", "staticcheck")
+    assert step["working-directory"] == "apps/agent"
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", step["env"]["STATICCHECK_VERSION"]), step["env"]
+    run = step["run"]
+    assert "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION" in run
+    assert "for os in linux windows freebsd; do" in run
+    assert '-f binary ./... > "$RUNNER_TEMP/staticcheck-$os.bin"' in run
+    merge = run[run.index('"$sc" -merge') :]
+    for goos in ("linux", "windows", "freebsd"):
+        assert f"staticcheck-{goos}.bin" in merge, goos
+    assert "|| true" not in run and "continue-on-error" not in step
+    conf = (_CI.parents[2] / "apps" / "agent" / "staticcheck.conf").read_text(encoding="utf-8")
+    assert re.search(r'^checks = \["inherit", "-ST1005"\]$', conf, re.MULTILINE), conf
+
+
+# R-2231: cargo deny over the desktop backend, a checked release binary and deny.toml.
+def test_the_rust_job_runs_cargo_deny_from_a_checked_binary():
+    step = _step("rust", "cargo deny")
+    assert step["working-directory"] == "apps/desktop/src-tauri"
+    env = step["env"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", env["CARGO_DENY_VERSION"]), env
+    assert re.fullmatch(r"[0-9a-f]{64}", env["CARGO_DENY_SHA256"]), env
+    lines = [line.strip() for line in step["run"].splitlines()]
+    check = lines.index('echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$f.tar.gz" | sha256sum -c -')
+    deny = lines.index('"$RUNNER_TEMP/$f/cargo-deny" --locked check')
+    assert check < deny, lines
+    assert "continue-on-error" not in step
+    deny_toml = _CI.parents[2] / "apps" / "desktop" / "src-tauri" / "deny.toml"
+    config = tomllib.loads(deny_toml.read_text(encoding="utf-8"))
+    assert config["bans"]["multiple-versions"] == "warn"
+    assert config["sources"]["unknown-git"] == "deny"
+    assert config["sources"]["allow-git"] == ["https://github.com/AdminCave/IronRDP"]
+    for entry in config["advisories"]["ignore"]:
+        assert entry.get("reason"), entry
+
+
+# R-2237: the REUSE check runs in a job of every pull request, with a pinned reuse.
+def test_reuse_lint_runs_pinned_in_python_lint():
+    job = _workflow()["jobs"]["python-lint"]
+    assert "if" not in job, job.get("if")
+    runs = [str(step.get("run", "")).strip() for step in job["steps"]]
+    assert "reuse lint" in runs, runs
+    pins = [run for run in runs if re.fullmatch(r"pip install reuse==\d+\.\d+\.\d+", run)]
+    assert len(pins) == 1, runs
+    assert runs.index(pins[0]) < runs.index("reuse lint"), runs
+
+
+def test_every_shell_script_carries_an_spdx_header_or_is_named_in_reuse_toml():
+    root = _CI.parents[2]
+    files = subprocess.run(
+        ["git", "ls-files", "*.sh"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert len(files) > 100, len(files)
+    # REUSE-IgnoreStart
+    bare = [
+        name
+        for name in files
+        if "SPDX-License-Identifier:" not in (root / name).read_text(encoding="utf-8")
+    ]
+    # REUSE-IgnoreEnd
+    assert bare == ["scripts/tests/run.sh", "scripts/vm/bootstrap_linux.sh"], bare
+
+
+# R-2237: five scripts print their own comment head as --help; the SPDX block sits after it.
+@pytest.mark.parametrize(
+    ("script", "marker"),
+    [
+        ("backup.sh", None),
+        ("diagnostics.sh", None),
+        ("install.sh", None),
+        ("update.sh", "Advanced overrides"),
+        ("uninstall.sh", "uninstall.sh --rmi "),
+    ],
+)
+def test_the_help_of_a_script_shows_its_head_without_the_licence_block(script, marker):
+    root = _CI.parents[2]
+    out = subprocess.run(
+        ["bash", str(root / "scripts" / script), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    assert len(out.splitlines()) >= 15, out
+    assert "SPDX" not in out, out
+    if marker:
+        assert marker in out, out

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # restore_guard_test.sh — hermetic tests for restore.sh, pg-restore.sh and backup.sh.
 #

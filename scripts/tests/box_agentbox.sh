@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_agentbox.sh — runs ON an agent box. Installs + provisions the
 # agent against the remote server box over a real network hop (cross-host mTLS)

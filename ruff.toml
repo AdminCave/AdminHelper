@@ -14,6 +14,8 @@
 # Exit 2 ab, statt still andere Regeln anzuwenden.
 required-version = "==0.17.4"
 line-length = 100
+# py313 bleibt, solange lokale Venvs und das Host-Python 3.13 sind (R-2231): mit py314 schreibt
+# `ruff format` `except (A, B):` zu `except A, B:` um, und das ist unter 3.13 ein SyntaxError.
 target-version = "py313"
 
 # docs/examples sind annotierte Beispiel-Skripte, data/ ist Laufzeit.

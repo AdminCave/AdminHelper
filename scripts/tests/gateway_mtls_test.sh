@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # gateway_mtls_test.sh — the gateway entrypoint's MTLS_ENFORCE parsing must be
 # FAIL-CLOSED: an unrecognized/typo'd value (or the default) enforces mTLS, never

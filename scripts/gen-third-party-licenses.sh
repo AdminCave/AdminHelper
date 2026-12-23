@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # gen-third-party-licenses.sh — regenerate the raw third-party license inventory
 # that feeds THIRD_PARTY_LICENSES.md, reproducibly across all four language stacks.
 #

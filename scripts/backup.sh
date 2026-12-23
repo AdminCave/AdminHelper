@@ -28,6 +28,11 @@
 #   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]
 
 set -euo pipefail
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Everything this script creates (a new output dir, the staging files, the archive)
 # holds the PKI, both DB dumps or the .env: owner-only from the start.
 umask 077
