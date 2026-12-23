@@ -1,5 +1,5 @@
 # Monitoring: eindeutige Template-Objekte, Regel-Overrides, Dämpfung je Stufe, SMART-Basis — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-67 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-67 · Review: pro Task
 Spec: docs/features/kern-monitoring-67.md (Roadmap R-2003, R-2007, R-2013, R-2145)
 Heavy: linux-full — zwei Alembic-Revisionen des Monitoring-Dienstes, die der Stack beim Start fährt
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -55,8 +55,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: → T6
 Abhängt von: T4
 
-### T6 — Doku und CHANGELOG  [ ]
+### T6 — Doku und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-67.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @064f93139 2026-12-23T10:01:22+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: SMART-Basis und Rebaseline, eindeutige Template-Objekte, Template-Regeln behalten Änderungen und gelöschte bleiben gelöscht; Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
