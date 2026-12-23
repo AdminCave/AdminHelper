@@ -18,10 +18,12 @@ Review: approve (.ah-out/review/kern-server-22/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_password_change.py tests/test_openapi_snapshot.py
 Doku: → T5
 
-### T2 — Web: Dialog „Passwort ändern“  [ ]
-Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/modals/PasswordModal.svelte, apps/web/src/modals/PasswordModal.test.ts, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/lib/i18n/dictionaries.ts
+### T2 — Web: Dialog „Passwort ändern“  [x]
+Komponente: web · Dateien: apps/web/src/lib/api/auth.ts, apps/web/src/modals/PasswordModal.svelte, apps/web/src/modals/PasswordModal.test.ts, apps/web/src/lib/components/layout/Sidebar.svelte, apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/lib/components/layout/Sidebar.test.ts, apps/web/src/lib/api/client.ts, apps/web/src/lib/api/client.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/modals/PasswordModal.test.ts src/lib/components/layout/Sidebar.test.ts src/lib/api/client.test.ts src/lib/i18n) @12f9425e6 2026-12-23T12:20:45+01:00
+Review: approve (.ah-out/review/kern-server-22/T2.verdict.json)
 Änderung: `auth.changePassword(current, next)`. Der Dialog hat drei Felder; stimmt die Wiederholung nicht überein, geht nichts an den Server. Ein 400 erscheint als Fehlerhinweis. Nach dem Erfolg `auth.logout()` und Hinweis. In der Sidebar gibt es den Knopf am Benutzerblock. Neue Dateien mit SPDX.
-Verify: bash scripts/dev/verify.sh web --strict -- src/modals/PasswordModal.test.ts src/lib/i18n
+Verify: bash scripts/dev/verify.sh web --strict -- src/modals/PasswordModal.test.ts src/lib/components/layout/Sidebar.test.ts src/lib/api/client.test.ts src/lib/i18n
 Doku: → T5
 Abhängt von: T1
 
@@ -47,5 +49,6 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T2: Der Web-Client erneuert bei einem 401 auf `/api/auth/password` wie bei Datenrouten; die übrigen `/auth/`-Routen bleiben ausgenommen (Reviewer-Fund T2).
 - Abmelden statt neuer Tokens, 400 statt 401 (Spec, Trade-offs; Kevin 2026-12-23: Empfehlung angenommen).
 - Desktop-Tasks zuletzt: `commands.rs` überlappt feature/kern-desktop-15 (#847, Merge Queue).

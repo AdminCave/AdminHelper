@@ -158,6 +158,12 @@ function authFailed(outcome: RefreshOutcome): never {
   throw new ApiError(401, 'Session expired');
 }
 
+// A 401 on the sign-in routes carries their own answer (wrong credentials, no cookie); the own
+// password change needs a valid session like any data route, so its 401 refreshes (R-2112).
+function refreshesOn401(path: string): boolean {
+  return !path.includes('/auth/') || path === '/api/auth/password';
+}
+
 async function request<T>(
   method: HttpMethod,
   path: string,
@@ -171,7 +177,7 @@ async function request<T>(
   const started = session;
   let res = await fetchWithTimeout(path, { method, headers, body: jsonBody }, opts?.timeoutMs);
 
-  if (res.status === 401 && !path.includes('/auth/')) {
+  if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
     if (started !== session) throw new ApiError(401, 'Session expired');
     if (outcome === 'renewed' && accessToken) {
@@ -252,7 +258,7 @@ export async function requestRaw(path: string): Promise<Response> {
 
   const started = session;
   let res = await doFetch();
-  if (res.status === 401 && !path.includes('/auth/')) {
+  if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
     if (started !== session) throw new ApiError(401, 'Session expired');
     if (outcome === 'renewed' && accessToken) {

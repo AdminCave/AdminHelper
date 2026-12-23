@@ -42,6 +42,12 @@ export async function logout(): Promise<boolean> {
   }
 }
 
+// The own password; the server answers 400 to a wrong current one and ends every session of the
+// account on success (R-2112).
+export async function changePassword(current: string, next: string): Promise<void> {
+  await http.post('/api/auth/password', { current_password: current, new_password: next });
+}
+
 export function me(): Promise<User> {
   return http.get<User>('/api/auth/me');
 }

@@ -10,6 +10,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ClipboardCheck from '@lucide/svelte/icons/clipboard-check';
   import KeyRound from '@lucide/svelte/icons/key-round';
   import Link from '@lucide/svelte/icons/link';
+  import LockKeyhole from '@lucide/svelte/icons/lock-keyhole';
   import LogOut from '@lucide/svelte/icons/log-out';
   import Moon from '@lucide/svelte/icons/moon';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
@@ -21,6 +22,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { theme, toggleTheme } from '$lib/stores/theme';
   import { path as routerPath } from '$lib/router';
   import IconButton from '$lib/components/ui/IconButton.svelte';
+  import PasswordModal from '$modals/PasswordModal.svelte';
   import { routes } from '../../../routes';
 
   interface NavEntry {
@@ -43,6 +45,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // adminOnly is the single source of truth in routes.ts; the sidebar reads it
   // from there so nav visibility and the router guard can never drift.
   const visibleItems = $derived(items.filter((i) => !routes['/' + i.page]?.adminOnly || $isAdmin));
+
+  let passwordOpen = $state(false);
 
   function currentPage(loc: string): string {
     return (loc || '').replace(/^\//, '').split('/')[0] || 'users';
@@ -103,6 +107,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
     <div class="tools">
       <IconButton
+        icon={LockKeyhole}
+        label={$t('modal.password.title')}
+        title={$t('modal.password.title')}
+        onclick={() => (passwordOpen = true)}
+      />
+      <IconButton
         icon={$theme === 'dark' ? Moon : Sun}
         label={$t('theme.toggle')}
         title={$t('theme.toggle')}
@@ -114,6 +124,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </div>
   </div>
 </aside>
+
+<PasswordModal open={passwordOpen} onClose={() => (passwordOpen = false)} />
 
 <style>
   .sidebar {
