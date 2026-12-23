@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-6 — Agent-Tests: echter Exit-Fehler, Testname, Windows-Echtläufe (R-2407, R-2409, R-2411) — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-agent-6 · Review: am Ende
+Status: erledigt · Branch: feature/klein-tests-agent-6 · Review: am Ende
 Spec: docs/features/klein-tests-agent-6.md (Roadmap R-2407, R-2409, R-2411)
 Heavy: none — nur Agent-Tests und Goldens ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
