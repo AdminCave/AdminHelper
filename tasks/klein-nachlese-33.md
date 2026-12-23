@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-33 — Nachlese kern-web-6 und kern-server-22 (R-2509, R-2559) — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-33 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-33 · Review: pro Task
 Spec: docs/features/klein-nachlese-33.md (Roadmap R-2509, R-2559)
 Heavy: none — Kommentare, ein Dialogsatz und Layout-Markup im Web ohne Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/styles/global
 Verify: bash scripts/dev/verify.sh web --strict
 Doku: keine (Layout-Markup)
 
-### T4 — Doku: Changelog-Fragment (R-2509)  [ ]
+### T4 — Doku: Changelog-Fragment (R-2509)  [x]
 Komponente: scripts · Dateien: changelog.d/klein-nachlese-33.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @93f149194 2026-12-23T15:49:57+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Das Fragment (ASCII, ohne Umlaute) nennt den neuen Satz im Schliessen-Dialog der Schluessel- und Token-Fenster.
 Beweis: Spec docs/features/klein-nachlese-33.md · Dedup-Key: REF:docs:klein-nachlese-33:changelog
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
