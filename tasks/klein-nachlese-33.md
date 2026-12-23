@@ -1,0 +1,45 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# klein-nachlese-33 — Nachlese kern-web-6 und kern-server-22 (R-2509, R-2559) — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-33 · Review: pro Task
+Spec: docs/features/klein-nachlese-33.md (Roadmap R-2509, R-2559)
+Heavy: none — Kommentare, ein Dialogsatz und Layout-Markup im Web ohne Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Web: Kommentare nennen die Ausnahme /api/auth/password (R-2559)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/api/auth.ts
+Änderung: Der Satz „A request to an /auth/ path never calls tryRefresh“ (`client.ts:94`) und der Kommentar in `logout` (`auth.ts:34`, „No deadlock …“) nennen die Ausnahme: `/api/auth/password` erneuert bei 401 (`refreshesOn401`, R-2112); die Sperre gilt für alle übrigen /auth/-Pfade. Nur Kommentare.
+Beweis: reviewer kern-server-22 T2 (R-2559) · apps/web/src/lib/api/client.ts:94, apps/web/src/lib/api/auth.ts:34 · Dedup-Key: ref:web:client.ts:ks22-t2-refresh-comment
+Verify: bash scripts/dev/verify.sh web --strict -- client
+Doku: keine (Kommentare)
+
+### T2 — Web: Schließen-Dialog nennt keinen „Schlüssel“ mehr, wo ein Token steht (R-2509)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/modals/EnrollTokenModal.test.ts, apps/web/src/modals/KeyRevealModal.test.ts, apps/web/src/modals/WebhookTokenModal.test.ts
+Änderung: `modal.guard.secret` heißt DE „Dialog schließen? Der Wert wird danach nicht mehr angezeigt.“, EN „Close the dialog? The value will not be shown again.“ (gilt für Schlüssel, Registrierungs- und Webhook-Token); die drei Modal-Tests erwarten den neuen Satz.
+Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/lib/i18n/dictionaries.ts:66 und :496 · Dedup-Key: REF:web:klein-nachlese-33:guard-secret-wording
+Verify: bash scripts/dev/verify.sh web --strict -- modals
+Doku: keine (Dialogtext)
+
+### T3 — Web: Tabellen scrollen in einem Wrapper statt per display:block (R-2509)  [ ]
+Komponente: web · Dateien: apps/web/src/styles/global.css, apps/web/src/styles/tokens.test.ts, apps/web/src/pages/Users.svelte, apps/web/src/pages/ApiKeys.svelte, apps/web/src/pages/Audit.svelte, apps/web/src/pages/Hooks.svelte, apps/web/src/pages/Certificates.svelte, apps/web/src/modals/FrpStatusModal.svelte
+Änderung: Unter 768 px bekommt nicht mehr `.data-table` `display: block; overflow-x: auto`, sondern ein Wrapper `.table-scroll` (`overflow-x: auto`) um jede der acht `<table class="data-table">`; die Tabellensemantik bleibt. `tokens.test.ts` prüft die neue Regel statt der alten (der Test bleibt, seine Erwartung folgt dem gewollten Layout). Acht Dateien plus Test, weil der Wrapper in jeder Tabellenstelle stehen muss.
+Beweis: reviewer kern-web-6 branch-review (R-2509) · apps/web/src/styles/global.css:350 · Dedup-Key: REF:web:klein-nachlese-33:table-scroll-wrapper
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: keine (Layout-Markup)
+
+### T4 — Doku: Changelog-Fragment (R-2509)  [ ]
+Komponente: scripts · Dateien: changelog.d/klein-nachlese-33.md
+Änderung: Das Fragment (ASCII, ohne Umlaute) nennt den neuen Satz im Schliessen-Dialog der Schluessel- und Token-Fenster.
+Beweis: Spec docs/features/klein-nachlese-33.md · Dedup-Key: REF:docs:klein-nachlese-33:changelog
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: changelog.d/klein-nachlese-33.md
+Task-Review: am Ende
+
+## Entscheidungen
+- Session 2026-12-23: „Wert“ als neutraler Wortlaut für `modal.guard.secret` (Empfehlung der Spec; Wortlaut-Nit der Zeile R-2509, die Kevin im Dauerauftrag angenommen hat).
+- R-2509, Teil „Desktop-UI übernimmt --text-subtle/--warning“: abgespalten als eigene Roadmap-Zeile (sichtbare Farbänderung, Kevins Bereich).
+- Aus dem Zug genommen (nach `tasks/klein-nachlese-34.md`): R-2074, R-2190, R-2437, R-2550, R-2555, R-2560, R-2565; Gründe in den Zeilen-Notizen.
