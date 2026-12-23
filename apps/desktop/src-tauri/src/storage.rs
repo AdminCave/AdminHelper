@@ -131,6 +131,72 @@ pub(crate) fn write_json_atomic<T: Serialize + ?Sized>(
     replaced.map_err(AppError::from)
 }
 
+/// The schema of the object files `prefs.json` and `workspace.json` (R-2046), written as
+/// `schemaVersion`. A file a newer version wrote keeps its higher number.
+pub(crate) const SCHEMA_VERSION: u64 = 1;
+const SCHEMA_KEY: &str = "schemaVersion";
+
+/// [`write_json_atomic`] for a file a newer or older version may have written as well: what this
+/// version did not change in the file on disk stays as it is there (R-2046) — fields it does not
+/// know, at any depth, and values it read only leniently (an enum value it does not know). The
+/// file on disk, read into `T` and written again, is what this version saw; a field whose new
+/// value is still that keeps the value on disk. An object gets [`SCHEMA_VERSION`].
+pub(crate) fn write_json_keeping<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    value: &T,
+) -> Result<(), AppError> {
+    let mut new = serde_json::to_value(value)?;
+    let old = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).ok(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    if let Some(old) = old {
+        if let Ok(seen) = serde_json::from_value::<T>(old.clone()) {
+            new = keep_unchanged(&old, &serde_json::to_value(&seen)?, new);
+        }
+    }
+    if let serde_json::Value::Object(map) = &mut new {
+        let kept = map.get(SCHEMA_KEY).and_then(serde_json::Value::as_u64);
+        map.insert(
+            SCHEMA_KEY.to_string(),
+            SCHEMA_VERSION.max(kept.unwrap_or(0)).into(),
+        );
+    }
+    write_json_atomic(path, &new)
+}
+
+/// `new` written over `old` (on disk), where `seen` is `old` as this version read it: where
+/// `new` is still what was seen, `old` stays; a key this version dropped (in `seen`, not in
+/// `new`) stays dropped; a key only `old` has (unknown here) stays.
+pub(crate) fn keep_unchanged(
+    old: &serde_json::Value,
+    seen: &serde_json::Value,
+    new: serde_json::Value,
+) -> serde_json::Value {
+    use serde_json::Value;
+    match (old, seen, new) {
+        (Value::Object(old), Value::Object(seen), Value::Object(mut new)) => {
+            for (key, old_value) in old {
+                let kept = match (seen.get(key), new.remove(key)) {
+                    (None, None) => Some(old_value.clone()),
+                    (Some(_), None) => None,
+                    (None, Some(value)) => Some(value),
+                    (Some(seen_value), Some(value)) => {
+                        Some(keep_unchanged(old_value, seen_value, value))
+                    }
+                };
+                if let Some(kept) = kept {
+                    new.insert(key.clone(), kept);
+                }
+            }
+            Value::Object(new)
+        }
+        (old, seen, new) if new == *seen => old.clone(),
+        (_, _, new) => new,
+    }
+}
+
 /// How old the temp of an earlier [`write_json_atomic`] must be before the next write of the
 /// same file removes it. A write takes milliseconds to seconds; a temp this old was left by a
 /// process that ended between creating it and the rename.
@@ -349,7 +415,7 @@ fn save_settings_in(base: &Path, seen: &SeenPrefs, settings: &Settings) -> Resul
         let on_disk: Prefs = read_json_or_default(&path)?;
         let merged = on_disk.clone().merged(seen.as_ref(), &mine);
         if merged != on_disk {
-            write_json_atomic(&path, &merged)?;
+            write_json_keeping(&path, &merged)?;
         }
     }
     *seen = Some(mine);
@@ -606,19 +672,23 @@ pub(crate) const PREFS_FILE: &str = "prefs.json";
 pub(crate) struct Prefs {
     pub language: Option<String>,
     pub store_passwords: bool,
+    // The choices read leniently: a later version may know more values (R-2046).
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_scaling_mode: RdpScalingMode,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_window_mode: RdpWindowMode,
     pub rdp_custom_size: Option<String>,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_performance_profile: RdpPerformanceProfile,
     pub os_notifications: bool,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ssh_console: SshConsole,
     // Absent in a prefs.json of 0.48 and before: Ansible then runs where SSH opens.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ansible_console: Option<SshConsole>,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub rdp_client: RdpClient,
     // Absent in a prefs.json of 0.46 and before.
     #[serde(default = "crate::models::default_true")]
@@ -1041,15 +1111,15 @@ mod settings_tests {
     use serde_json::{json, Value};
 
     use super::{
-        base_for, keep_enrolled_url, load_connections_in, load_settings_in, save_connections_in,
-        save_settings_in, write_json_atomic, write_json_pretty, Prefs, PrefsLock, SeenPrefs,
-        IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
+        base_for, keep_enrolled_url, keep_unchanged, load_connections_in, load_settings_in,
+        save_connections_in, save_settings_in, write_json_atomic, write_json_pretty, Prefs,
+        PrefsLock, SeenPrefs, IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
     };
     use crate::error::AppError;
     use crate::keyring_store;
     use crate::models::{
-        Connection, RdpClient, RdpScalingMode, Settings, Snippet, SshConsole, SyncMode,
-        TerminalCursor, TerminalPrefs, TerminalTheme,
+        Connection, RdpClient, RdpScalingMode, RdpWindowMode, Settings, Snippet, SshConsole,
+        SyncMode, TerminalCursor, TerminalPrefs, TerminalTheme,
     };
     use crate::workspace::{self, EnteredWorkspace, Meta, Workspace, WorkspaceId, PALETTE};
 
@@ -1213,6 +1283,7 @@ mod settings_tests {
                     "confirmMultilinePaste": true,
                 },
                 "restoreSessions": true,
+                "schemaVersion": super::SCHEMA_VERSION,
             })
         );
         assert_eq!(
@@ -1340,6 +1411,87 @@ mod settings_tests {
         let in_b = load_settings_in(base, None).unwrap();
         assert!(in_b.restore_sessions);
         assert!(in_b.open_sessions.is_empty());
+    }
+
+    #[test]
+    fn keep_unchanged_keeps_what_this_version_did_not_change() {
+        let old = json!({
+            "changed": 1, "same": "x", "dropped": 2, "unknown": {"k": 1},
+            "nested": {"known": 1, "later": true}, "lenient": "tiled",
+        });
+        let seen = json!({
+            "changed": 1, "same": "x", "dropped": 2, "nested": {"known": 1}, "lenient": "fit",
+        });
+        let new = json!({"changed": 2, "same": "x", "nested": {"known": 1}, "lenient": "fit"});
+        assert_eq!(
+            keep_unchanged(&old, &seen, new),
+            json!({
+                "changed": 2, "same": "x", "unknown": {"k": 1},
+                "nested": {"known": 1, "later": true}, "lenient": "tiled",
+            })
+        );
+    }
+
+    #[test]
+    fn prefs_of_a_newer_version_load_and_keep_what_this_one_does_not_know() {
+        let scratch = Scratch::new("settings-newer-prefs");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let _a = enter("a");
+        let mut newer = serde_json::to_value(Prefs::default()).unwrap();
+        newer["rdpWindowMode"] = json!("tiled");
+        newer["sshConsole"] = json!("tmux");
+        newer["terminal"]["theme"] = json!("solarized");
+        newer["laterOption"] = json!({"on": true});
+        newer["schemaVersion"] = json!(7);
+        fs::write(base.join(PREFS_FILE), newer.to_string()).unwrap();
+
+        let process = SeenPrefs::new();
+        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        assert_eq!(
+            settings.rdp_window_mode,
+            RdpWindowMode::Fit,
+            "unknown: the default"
+        );
+        assert_eq!(settings.ssh_console, SshConsole::default());
+        assert_eq!(settings.terminal.theme, TerminalTheme::default());
+        settings.language = Some("en".to_string());
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["language"], "en");
+        assert_eq!(prefs["rdpWindowMode"], "tiled");
+        assert_eq!(prefs["sshConsole"], "tmux");
+        assert_eq!(prefs["terminal"]["theme"], "solarized");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+        assert_eq!(prefs["schemaVersion"], 7, "a newer schema keeps its number");
+
+        // A field changed here is written as changed.
+        settings.rdp_window_mode = RdpWindowMode::Fullscreen;
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["rdpWindowMode"], "fullscreen");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+    }
+
+    #[test]
+    fn a_workspace_json_has_a_schema_and_keeps_fields_of_a_newer_version() {
+        let scratch = Scratch::new("meta-newer");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let path = workspace("a").data_dir(base).join("workspace.json");
+        let mut newer = json_of(&path);
+        assert_eq!(newer["schemaVersion"], super::SCHEMA_VERSION);
+        newer["laterField"] = json!([1]);
+        fs::write(&path, newer.to_string()).unwrap();
+
+        let mut changed = meta_in(base, "a");
+        changed.name = "Kunde B".to_string();
+        changed.url = None;
+        changed.store(&workspace("a").data_dir(base)).unwrap();
+        let after = json_of(&path);
+        assert_eq!(after["name"], "Kunde B");
+        assert_eq!(after["laterField"], json!([1]));
+        assert_eq!(meta_in(base, "a"), changed);
     }
 
     #[test]
@@ -1729,10 +1881,9 @@ mod settings_tests {
         };
         save_settings_in(base, &SeenPrefs::new(), &mine).unwrap();
 
-        assert_eq!(
-            json_of(&base.join(PREFS_FILE)),
-            serde_json::to_value(Prefs::from(&mine)).unwrap()
-        );
+        let mut expected = serde_json::to_value(Prefs::from(&mine)).unwrap();
+        expected["schemaVersion"] = json!(super::SCHEMA_VERSION);
+        assert_eq!(json_of(&base.join(PREFS_FILE)), expected);
     }
 
     #[test]

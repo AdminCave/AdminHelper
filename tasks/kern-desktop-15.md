@@ -5,8 +5,10 @@ Heavy: none — Dateiformat und Client-Wahl sind über Unit-Tests der Rust-Modul
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — prefs.json und workspace.json: erhalten, was diese Version nicht ändert  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/workspace.rs
+### T1 — prefs.json und workspace.json: erhalten, was diese Version nicht ändert  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/models.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- storage) @2a6635243 2026-12-23T11:04:28+01:00
+Review: approve (.ah-out/review/kern-desktop-15/T1.verdict.json)
 Änderung: R-2046. Ein Schreibweg, der den Wert auf der Platte, dessen Rundlauf durch den Typ und den neuen Wert vergleicht und schreibt, was diese Version nicht geändert hat (unbekannte und verschachtelte Felder, nicht verstandene Werte), plus `schemaVersion` (1, eine höhere bleibt). `save_settings_in` und `Meta::store` nutzen ihn; die Enum-Felder von `Prefs` lesen einen unbekannten Wert als Default. Tests: unbekanntes Feld bleibt, unbekannter Enum-Wert liest und bleibt, Änderung und Löschen gelten, höhere Version bleibt.
 Beweis: storage.rs read_json_or_default und Prefs mit strengen Enums (Audit DSB-08); der Test mit unbekanntem Enum-Wert ist vor dem Fix rot.
 Dedup-Key: bug:desktop:storage.rs:audit-2026-12-09-dsb-08
@@ -38,3 +40,5 @@ Doku: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/k
 Task-Review: am Ende
 
 ## Entscheidungen
+- T1: `models::lenient` liest unbekannte Enum-Werte (Prefs: RDP-Modi, Konsolen, rdpClient; TerminalPrefs: theme, cursor) als Default, statt die ganze Datei abzulehnen. Das gilt auch über IPC: ein ungültiger Wert aus dem Webview wird dort zum Default statt zum Fehler. Hingenommen, weil die UI nur bekannte Werte sendet; den Wert von der Platte behält `keep_unchanged`, solange diese Version das Feld nicht ändert.
+- T1: Die Gesamtvergleiche in `settings_round_trip_through_the_prefs_and_the_workspace`, `a_save_without_a_base_takes_every_pref` (prefs.json) und `the_meta_round_trips_under_its_wire_names` (workspace.json) erwarten jetzt zusätzlich `schemaVersion`. Das ist eine gewollte Formatänderung, die Tests sind dadurch nicht schwächer.
