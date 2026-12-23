@@ -1100,9 +1100,12 @@ cat > "$FIX/tasks/fin.md" <<'MD'
 Status: bereit · Branch: feature/fin · Review: pro Task
 Spec: docs/features/fin.md (Roadmap R-0998)
 ### T1 — eins  [x]
-Evidenz: run.sh[quick] scripts: 1 passed, 0 failed, 0 skipped
+Evidenz: run.sh[quick] scripts: 1 passed, 0 failed, 0 skipped, 0 test-skips @BASE 2026-12-23T10:00:00+01:00
 ### T2 — zwei  [~] (entfaellt)
+### T3 — drei  [x]
+Evidenz: manuell: auf der Windows-VM gefahren, Exit 0
 MD
+sed -i "s/@BASE /@$(git -C "$FIX" rev-parse --short HEAD) /" "$FIX/tasks/fin.md"
 fcommit() { git -C "$FIX" add -A -- "$@" && git -C "$FIX" commit --quiet --message "$CMSG"; }
 CMSG="plan fin" fcommit tasks/fin.md
 # fin_verdict [<python statements on v>] — the reviewer's branch verdict on HEAD.
@@ -1195,6 +1198,16 @@ sed -i 's/^### T1 — eins  \[x\]/### T1 — eins  [ ]/' "$FIX/tasks/fin.md"; fi
 sed -i 's/^### T1 — eins  \[ \]/### T1 — eins  [?] (welche Farbe?)/' "$FIX/tasks/fin.md"; fin
 [ $rc -eq 3 ] && grep -q 'task T1 is a question' <<<"$OUT" && ok "a [?] task -> 3" || bad "question: rc=$rc out=$OUT"
 git -C "$FIX" checkout -q -- tasks/fin.md
+# Every [x] needs the line task-close.sh writes, on a commit of this history, or "manuell:".
+for c in 's/^Evidenz: run\.sh.*/Evidenz: alles gruen/|task T1: the evidence is neither' \
+         's/^Evidenz: manuell:.*/Evidenz: manuell:  /|task T3: the evidence is neither' \
+         's/@[0-9a-f]* /@0123456789abc /|task T1: the evidence names 0123456789ab, not in the history of HEAD'; do
+  sed -i "${c%%|*}" "$FIX/tasks/fin.md"; fin
+  [ $rc -eq 3 ] && grep -q -- "${c#*|}" <<<"$OUT" && ok "evidence ${c%%|*} -> 3" || bad "evidence ${c%%|*}: rc=$rc out=$OUT"
+  git -C "$FIX" checkout -q -- tasks/fin.md
+done
+fin
+[ $rc -eq 0 ] && ok "task-close evidence and manuell: pass" || bad "evidence ok: rc=$rc out=$OUT"
 r final; [ $rc -eq 2 ] && grep -q 'final needs <ledger>' <<<"$OUT" && ok "no ledger -> 2" || bad "bare final: rc=$rc"
 r final "$WORK/nosuch.md"; [ $rc -eq 2 ] && ok "a missing ledger -> 2" || bad "missing: rc=$rc"
 

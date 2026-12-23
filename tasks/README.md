@@ -68,7 +68,9 @@ ohne dokumentierten Einfluss. Wann Doku fällig ist, regelt `.claude/rules/docs.
 **`scripts/dev/ledger.sh`** ändert den Status einer Task, nicht der Editor der Session. Ein `[x]`
 ohne den Lauf, der es grün gemacht hat, ist eine Behauptung: `mark-done` verweigert den Haken ohne
 `--evidence`, und die Evidenz-Zeile kommt von [`task-close.sh`](../scripts/dev/task-close.sh), das
-die Suite selbst fährt.
+die Suite selbst fährt. `review.sh final` nimmt je `[x]` nur diese Zeile
+(`run.sh[<stufe>] … @<sha> <ISO-Zeit>`, `<sha>` in der Geschichte von `HEAD`) oder
+`manuell: <Grund>` für einen Lauf außerhalb von `task-close.sh` (etwa auf der Plattform); sonst Exit 3.
 
 ```bash
 bash scripts/dev/ledger.sh start <ledger> <id>        # .vm/active-task: Ledger, ID, Komponente, Dateien

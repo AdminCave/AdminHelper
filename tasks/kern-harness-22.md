@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-22 — Exit-Codes der VM-Wrapper und ein Haken nur mit Lauf — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-22 · Review: am Ende
+Status: bereit · Branch: feature/kern-harness-22 · Review: am Ende
 Spec: docs/features/kern-harness-22.md (Roadmap R-2384, R-2424, R-2425, R-2429, R-2430)
 Heavy: none — Harness-Skripte und ihre hermetischen Tests; kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -18,8 +18,10 @@ Beweis: Testcode-Audit 2026-12-09 THX-06/THX-09/THX-14 · main@970875b74 scripts
 Verify: bash scripts/dev/verify.sh scripts --strict -- vm_wrappers_test
 Doku: keine (Harness-Verhalten bei Fehlern, nirgends beschrieben)
 
-### T2 — review.sh final verlangt je Haken einen Lauf  [ ]
+### T2 — review.sh final verlangt je Haken einen Lauf  [x]
 Komponente: scripts · Dateien: scripts/dev/review.sh, scripts/tests/review_scripts_test.sh, tasks/README.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- review_scripts_test) @0b608f260 2026-12-23T13:42:56+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2424: `final` nimmt je `[x]` nur eine Evidenz der Form aus `task-close.sh` (`run.sh[<tier>] … @<sha> <ISO-Zeit>`, `<sha>` Vorfahr von HEAD) oder `manuell: <Grund>`; sonst ein Grund und Exit 3. Vorher die Ledger der offenen Branches gegen die Form prüfen. Tests erst rot: freie Evidenz → rc 3; ein `<sha>`, der nicht in HEAD liegt → rc 3; task-close-Form und `manuell:` → rc 0.
 Beweis: Testcode-Audit 2026-12-09 THX-08 · main@970875b74 scripts/dev/ledger.sh:144-160, :270-280 · Dedup-Key: ref:harness:ledger.sh:testaudit-2026-12-09-thx-08
 Verify: bash scripts/dev/verify.sh scripts --strict -- review_scripts_test
