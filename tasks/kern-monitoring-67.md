@@ -45,8 +45,10 @@ Test: CRC 5 ohne Basis → warning; nach rebaseline ok; Anstieg auf 6 → warnin
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_smart_baseline.py tests/test_smart_checker.py tests/test_openapi_snapshot.py tests/test_central_rebaseline.py
 Doku: → T6
 
-### T5 — R-2145: Knopf „Basislinie neu lernen“ für SMART im Desktop  [ ]
+### T5 — R-2145: Knopf „Basislinie neu lernen“ für SMART im Desktop  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCheck.ts, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/models/monitorCheck.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorCheck.test.ts) @da149254c 2026-12-23T09:55:30+01:00
+Review: approve (.ah-out/review/kern-monitoring-67/T5.verdict.json)
 Änderung: `learnsBaseline` gilt auch für `smart_health`; Bestätigung und Statusmeldung je Sensor (SMART: „die aktuellen Zählerstände werden die neue Basis“).
 Test: `learnsBaseline` für smart_health wahr, für andere Agent-Checks falsch.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCheck.test.ts
