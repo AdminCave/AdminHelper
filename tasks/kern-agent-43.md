@@ -132,6 +132,15 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
+### T14 — Changelog: Zeitabgleich und Fristen  [x]
+Komponente: scripts · Dateien: changelog.d/kern-agent-43.md, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @821689539 2026-12-25T11:28:28+01:00
+Review: am Ende (nur Doku, Branch-Review)
+Änderung: R-2568: Eintrag zum Zeitabgleich unter Windows (Fund der Abschlussprüfung); die Frist gilt je Schritt.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
 ## Entscheidungen
 - T5: Das deb behält den Marker beim Upgrade. Jedes durchgelaufene `postinst configure` entfernt ihn; liegt er bei
   `preinst upgrade`, ist eine Neuinstallation nach `dpkg -r` nie fertig geworden, und erst der Marker schaltet Timer und

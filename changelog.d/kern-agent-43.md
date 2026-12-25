@@ -11,9 +11,11 @@
   mit dem alten Binary weiter.
 - **Agent:** Die Netzsumme einer Hyper-V- oder Azure-VM mit beschleunigtem Netz zaehlt den Verkehr nicht mehr doppelt.
   Die Summe kann nach dem Update einmal springen.
-- **Agent:** Ein haengendes Laufwerk haelt den Bericht hoechstens 5 Sekunden auf, auch schon bei der Laufwerksliste.
-  Ein haengender Mount verzoegert auch die Diensterkennung
-  nicht mehr und betrifft nur die Dienste, die auf ihm liegen.
+- **Agent (Windows):** Der Stand des Zeitabgleichs kommt jetzt an (`time_synchronized`); bisher blieb er leer, und die
+  Pruefung des Zeitabgleichs hatte dort keine Werte.
+- **Agent:** Ein haengendes Laufwerk haelt den Bericht nur noch kurz auf: hoechstens 5 Sekunden bei der Laufwerksliste
+  und hoechstens 5 Sekunden bei der Belegung. Ein haengender Mount verzoegert auch die Diensterkennung nicht mehr und
+  betrifft nur die Dienste, die auf ihm liegen.
 - **Agent:** Ein Thin-Pool im Zustand `Error` gilt als ausgefallen. Dienste mit Umlauten im Namen werden in
   Absturz-Ereignissen von Windows erkannt, und ein Temperatursensor ohne Messwert verschiebt die Namen der anderen nicht.
 - **Agent:** Weicht die oeffentliche CA-Kopie fuer apt vom gespeicherten Buendel ab, gleicht der naechste Lauf sie an.
