@@ -9,8 +9,10 @@ Heavy: linux-full — apps/agent (Sammellauf); die Windows-Tests fährt die PR-C
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Self-Update: neuer Versuch nach Frist  [ ]
+### T1 — Self-Update: neuer Versuch nach Frist  [x]
 Komponente: agent · Dateien: apps/agent/internal/selfupdate/schedule.go, apps/agent/internal/selfupdate/schedule_test.go, apps/agent/internal/selfupdate/apply_windows.go, apps/agent/internal/selfupdate/apply_windows_test.go, apps/agent/internal/selfupdate/apply_plan.go, apps/agent/internal/selfupdate/fetch.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/selfupdate/) @2d98224cd 2026-12-25T09:54:36+01:00
+Review: approve (.ah-out/review/kern-agent-43/T1.verdict.json)
 Änderung: R-2470: die gemerkte Version trägt Zeit und Zähler; nach 24 h wird sie wieder angeboten, der Abstand
 verdoppelt sich je Fehlschlag bis höchstens 30 Tage. Das alte Dateiformat bleibt lesbar.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/

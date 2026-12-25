@@ -35,7 +35,6 @@ const (
 	stageDirName  = "stage"
 	stateFile     = "state.json"
 	healthyFile   = "healthy"
-	failedFile    = "failed"
 )
 
 // Seams for the tests, which must not touch the host's program directory or service.
@@ -138,13 +137,12 @@ func check(ctx context.Context, current, dir string) {
 		logger.Warnf("self-update: %v", err)
 		return
 	}
-	failed, _ := os.ReadFile(filepath.Join(dir, failedFile))
 	ctx, cancel := context.WithTimeout(ctx, fetchTimeout)
 	defer cancel()
 	stage := filepath.Join(dir, stageDirName)
 	version, err := Fetch(ctx, Options{
 		RepoURL: repo, Client: client, PublicKeys: ReleasePublicKeys,
-		Current: current, Skip: strings.TrimSpace(string(failed)), StageDir: stage,
+		Current: current, Skip: skipVersion(dir, time.Now()), StageDir: stage,
 	})
 	if errors.Is(err, ErrUpToDate) {
 		return
@@ -219,7 +217,7 @@ func ApplyStaged(version string) error {
 		WaitHealthy: func(v string) bool { return waitHealthy(healthy, v, healthTimeout, healthPoll) },
 		Restore:     service.Restore,
 		MarkFailed: func(v string) {
-			if err := os.WriteFile(filepath.Join(dir, failedFile), []byte(v+"\n"), 0o600); err != nil {
+			if err := markFailed(dir, v); err != nil {
 				logger.Warnf("self-update: remember the failed version: %v", err)
 			}
 		},

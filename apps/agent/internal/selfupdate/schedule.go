@@ -7,7 +7,10 @@ package selfupdate
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -18,6 +21,73 @@ const (
 	CheckInterval = 24 * time.Hour
 	CheckJitter   = 2 * time.Hour
 )
+
+// A version that failed is offered again after retryFirst; the wait doubles with every failure of
+// that version up to retryMax, so that a passing cause (the server was down) does not keep the host
+// from the release for good, and a lasting one does not restart the service every day (R-2470).
+const (
+	retryFirst = 24 * time.Hour
+	retryMax   = 30 * 24 * time.Hour
+)
+
+// Files in the update folder about the release that failed last.
+const (
+	// failedFile holds the version alone; its modification time is the time of the failure. The
+	// failed release writes it, the earlier agent reads it after the rollback: agents before R-2470
+	// take the whole content for the version, so nothing else may go in.
+	failedFile = "failed"
+	// failedCountFile holds "<version> <failures>". Without it, one failure.
+	failedCountFile = "failed-count"
+)
+
+// markFailed remembers in dir that version failed now, and how often it has by now.
+func markFailed(dir, version string) error {
+	n := failures(dir, version)
+	if n < 1000 { // far beyond retryMax
+		n++
+	}
+	if err := os.WriteFile(filepath.Join(dir, failedFile), []byte(version+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, failedCountFile), fmt.Appendf(nil, "%s %d\n", version, n), 0o600)
+}
+
+// failures is how often version has failed according to failedCountFile.
+func failures(dir, version string) int {
+	b, err := os.ReadFile(filepath.Join(dir, failedCountFile))
+	if err != nil {
+		return 0
+	}
+	v, count, _ := strings.Cut(strings.TrimSpace(string(b)), " ")
+	n, err := strconv.Atoi(count)
+	if err != nil || n < 0 || !sameVersion(v, version) {
+		return 0
+	}
+	return n
+}
+
+// skipVersion is the version in dir that failed too recently to be offered again at now, or "".
+func skipVersion(dir string, now time.Time) string {
+	path := filepath.Join(dir, failedFile)
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	fi, err := os.Stat(path)
+	if err != nil {
+		return ""
+	}
+	version := strings.TrimSpace(string(b))
+	wait := retryFirst
+	for n := failures(dir, version); n > 1 && wait < retryMax; n-- {
+		wait *= 2
+	}
+	// A failure in the future means that the clock went back: no wait can be told from it.
+	if since := now.Sub(fi.ModTime()); since < 0 || since >= min(wait, retryMax) {
+		return ""
+	}
+	return version
+}
 
 // State is what the service keeps between restarts: the time of the next check.
 type State struct {
