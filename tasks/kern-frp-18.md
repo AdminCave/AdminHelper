@@ -1,5 +1,5 @@
 # FRP-Nachlese: Hostnamen-Liste, Policy-Abgleich, Healthcheck — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-frp-18 · Review: pro Task
 Spec: docs/features/kern-frp-18.md (Roadmap R-2471, R-2476, R-2478, R-2479, R-2482)
 Heavy: linux-full — Server-API (FRP) und das frps-Image aus docker-compose; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Review: approve (.ah-out/review/kern-frp-18/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_events_after_commit.py tests/test_frp_config.py
 Doku: keine (Kommentare)
 
-### T5 — Doku und CHANGELOG  [ ]
+### T5 — Doku und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-frp-18.md, docs/developer/server.html, docs/en/developer/server.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @dd922e64e 2026-12-25T15:35:37+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Healthcheck-Grenze in der Betriebs-Doku DE+EN; CHANGELOG-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-frp-18.md
