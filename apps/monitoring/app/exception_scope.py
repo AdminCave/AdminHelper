@@ -36,8 +36,8 @@ from app.models import (
     loads_readable,
 )
 
-# Narrowest first (ADR 0004 §7: object > rule > check > check type > server > tag); all
-# is the global window.
+# Narrowest first (ADR 0004 §7: object > rule > check > check type > server > tag >
+# cluster); all is the global window.
 SCOPE_RANK = {
     "object": 0,
     "rule": 1,
@@ -45,7 +45,8 @@ SCOPE_RANK = {
     "check_type": 3,
     "server": 4,
     "tag": 5,
-    "all": 6,
+    "cluster": 6,
+    "all": 7,
 }
 
 
@@ -158,8 +159,8 @@ def covers(
 ) -> bool:
     """True when the scope of the exception takes in this check, or with ``obj`` (kind,
     name) this object of it; ``tags`` are those of the check's server. An object exception
-    takes in no whole check. A rule exception takes in neither: it takes one rule out of
-    the rating, which the engine reads itself (load_rating_exceptions)."""
+    takes in no whole check. A rule and a cluster exception take in neither: the engine
+    reads the rule or the guests they take out of the rating itself (load_rating_exceptions)."""
     if exc.scope_kind == "object":
         return (
             obj is not None
@@ -510,19 +511,40 @@ def load_present(db: Session, check_ids: Iterable[str]) -> dict[str, list[Presen
     return present
 
 
+def _guests(db: Session) -> dict[str, dict[str, list[str]]]:
+    """The VMIDs of the present guest backups, by cluster and check id. A guest whose report
+    names no cluster is in none."""
+    checks = db.query(MonitorCheck.id).filter(
+        MonitorCheck.check_type == OBJECT_KINDS["guest-backup"].check_type
+    )
+    guests: dict[str, dict[str, list[str]]] = {}
+    for check_id, objects in load_present(db, (c for (c,) in checks)).items():
+        for obj in objects:
+            cluster = _attributes(obj.entry).get("cluster")
+            if cluster is not None and obj.match is not None:
+                guests.setdefault(cluster, {}).setdefault(check_id, []).append(obj.match)
+    return guests
+
+
+def cluster_checks(db: Session, cluster: str) -> list[str]:
+    """The ids of the checks with a present guest backup of ``cluster``, sorted."""
+    return sorted(_guests(db).get(cluster, {}))
+
+
 def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str, int]:
     """How many present objects (not gone) each of ``exceptions`` takes in by its scope,
     by id; a check without objects of its own counts as its one object (app.objects). An
     object exception: those of its check and kind whose name (match_name) its pattern
-    matches; rule and check: those of its check; check type: those of the checks of the
-    type, with a tag only on servers carrying it; server: those on the server; tag: those
-    on the servers carrying it; all: every one. Whether the exception applies now does not
+    matches; cluster: the guest backups of the cluster on every check, matched the same;
+    rule and check: those of its check; check type: those of the checks of the type, with a
+    tag only on servers carrying it; server: those on the server; tag: those on the servers
+    carrying it; all: every one. Whether the exception applies now does not
     count: the number says what it is about."""
     if not exceptions:
         return {}
     tags = load_tags(db, exceptions)
     # Only the checks some exception takes in are counted: all of them only for one of all
-    # servers (R-2135). An object exception counts from load_present below.
+    # servers (R-2135). One of an object or a cluster counts from load_present below.
     reach = None
     if not any(e.scope_kind == "all" for e in exceptions):
         check_ids = {e.check_id for e in exceptions if e.scope_kind in ("check", "rule")}
@@ -557,6 +579,7 @@ def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str,
     present = load_present(
         db, {e.check_id for e in exceptions if e.scope_kind == "object" and e.check_id}
     )
+    guests = _guests(db) if any(e.scope_kind == "cluster" for e in exceptions) else {}
 
     def tagged(server_id: str | None, tag: str | None) -> bool:
         return server_id is not None and tag in tags.get(server_id, frozenset())
@@ -571,6 +594,12 @@ def count_affected(db: Session, exceptions: list[MonitorException]) -> dict[str,
                 and p.match is not None
                 and e.object_pattern is not None
                 and fnmatchcase(p.match, e.object_pattern)
+            )
+        elif e.scope_kind == "cluster":
+            counts[e.id] = sum(
+                e.object_pattern is not None and fnmatchcase(vmid, e.object_pattern)
+                for vmids in guests.get(e.cluster, {}).values()
+                for vmid in vmids
             )
         elif e.scope_kind in ("check", "rule"):
             counts[e.id] = by_check.get(e.check_id, 0) if e.check_id else 0
@@ -779,19 +808,32 @@ def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:
     )
 
 
-def load_rating_exceptions(db: Session, check_id: str, now_utc: datetime) -> list[MonitorException]:
-    """The no_rating exceptions of a check's objects and rules whose state at ``now_utc``
-    is active, by id: timed, bound and conditional ones too, unlike load_no_rating."""
+def load_rating_exceptions(
+    db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
+) -> list[MonitorException]:
+    """The no_rating exceptions of a check's objects and rules, and of ``cluster``, the one
+    its report names, whose state at ``now_utc`` is active: timed, bound and conditional
+    ones too, unlike load_no_rating. Those of the cluster come last, else by id: the first
+    whose pattern matches excludes an object, and a bound one of the object must (see
+    broken_binding)."""
+    scope = and_(
+        MonitorException.check_id == check_id,
+        MonitorException.scope_kind.in_(("object", "rule")),
+    )
+    if cluster is not None:
+        scope = or_(
+            scope,
+            and_(MonitorException.scope_kind == "cluster", MonitorException.cluster == cluster),
+        )
     rows = (
         db.query(MonitorException)
         .filter(
-            MonitorException.check_id == check_id,
-            MonitorException.scope_kind.in_(("object", "rule")),
+            scope,
             MonitorException.effect == "no_rating",
             MonitorException.enabled.is_(True),
             MonitorException.ended_at.is_(None),
         )
-        .order_by(MonitorException.id)
+        .order_by(MonitorException.scope_kind == "cluster", MonitorException.id)
         .all()
     )
     observed = load_observed(db, rows, now_utc)

@@ -561,6 +561,29 @@ def test_system_state_metrics_read_only_the_status_timeline(client_db, monkeypat
     assert queries == ['monitor_check_status_value{check_id="chk-x"}']
 
 
+def test_backup_metrics_read_the_guests_left_out_and_stopped_too(client_db, monkeypatch):
+    # The counts the checker writes (R-1534) reach the history only by CHECK_TYPE_METRICS.
+    from app.core import victoria as vm
+    from app.main import app
+
+    client, factory = client_db
+    _add_push_check(factory, "chk-b", "proxmox_backup")
+    app.dependency_overrides[require_internal] = lambda: None
+    queries: list[str] = []
+
+    def fake_query_range(query, start, end, step):
+        queries.append(query)
+        return {"data": {"result": []}}
+
+    monkeypatch.setattr(vm.victoria, "query_range", fake_query_range)
+
+    r = client.get("/checks/chk-b/metrics")
+    assert r.status_code == 200, r.text
+    asked = " ".join(queries)
+    for count in ("ok", "missing", "outdated", "excluded", "stopped"):
+        assert f"monitor_proxmox_backup_{count}_value" in asked
+
+
 _CPU_LINE = "monitor_agent_cpu_percent,server_id=srv-1"
 
 
@@ -1978,8 +2001,8 @@ def test_a_binding_the_report_breaks_keeps_an_end_set_after_it_loaded(client_db,
         db.commit()
     loaded = agent_mod.load_rating_exceptions
 
-    def load_then_end_by_a_user(db, check_id, now):
-        rows = loaded(db, check_id, now)
+    def load_then_end_by_a_user(db, check_id, now, cluster):
+        rows = loaded(db, check_id, now, cluster)
         with factory() as other:
             row = other.get(MonitorException, "exc-1")
             row.ended_at, row.ended_by, row.ended_by_id = utcnow_naive(), "alice", "u-1"

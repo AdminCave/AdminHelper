@@ -22,6 +22,7 @@ from app.exception_scope import (
     SCOPE_RANK,
     Observed,
     check_runs,
+    cluster_checks,
     composed_config,
     condition_met,
     conditions_gone,
@@ -241,9 +242,15 @@ class TestCovers:
         assert not covers(e, "c1", "probe", "srv-1")
         assert not covers(e, "c1", "probe", "srv-1", ("disk", "x"))
 
+    def test_a_cluster_exception_takes_in_neither_check_nor_object(self):
+        guest = {"object_kind": "guest-backup", "object_pattern": "101"}
+        e = exc(scope_kind="cluster", cluster="pve", effect="no_rating", **guest)
+        assert not covers(e, "p1", "proxmox_backup", "srv-1")
+        assert not covers(e, "p1", "proxmox_backup", "srv-1", ("guest-backup", "101"))
+
 
 class TestNarrowest:
-    def test_rank_of_the_seven_scopes(self):
+    def test_rank_of_the_scopes(self):
         assert sorted(SCOPE_RANK, key=SCOPE_RANK.__getitem__) == [
             "object",
             "rule",
@@ -251,10 +258,11 @@ class TestNarrowest:
             "check_type",
             "server",
             "tag",
+            "cluster",
             "all",
         ]
-        # A rule exception never covers a check (it is the engine's), so the six others
-        # fall away one by one, narrowest first.
+        # A rule and a cluster exception never cover a check (they are the engine's), so the
+        # six others fall away one by one, narrowest first.
         rows = [
             exc("a", "all"),
             exc("g", "tag", tag="db"),
@@ -1048,6 +1056,52 @@ def test_load_rating_exceptions_takes_the_active_ones_of_objects_and_rules(db_en
         db.close()
 
 
+def test_load_rating_exceptions_takes_those_of_the_cluster_last(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _check(db, "p1", check_type="proxmox_backup")
+        db.flush()
+        guest = {"object_kind": "guest-backup", "object_pattern": "101", "effect": "no_rating"}
+        db.add_all(
+            [
+                exc("a", "cluster", cluster="pve", **guest),
+                exc("b-ended", "cluster", cluster="pve", ended_at=NOW, **guest),
+                exc("c-off", "cluster", cluster="pve", enabled=False, **guest),
+                once(
+                    datetime(2026, 11, 26),
+                    datetime(2026, 11, 27),
+                    id="d-later",
+                    scope_kind="cluster",
+                    cluster="pve",
+                    **guest,
+                ),
+                exc("e-other", "cluster", cluster="lab", **guest),
+                exc("z", "object", check_id="p1", **guest),
+            ]
+        )
+        db.commit()
+
+        def ids(cluster):
+            return [e.id for e in load_rating_exceptions(db, "p1", NOW, cluster)]
+
+        assert ids("pve") == ["z", "a"]
+        assert ids("lab") == ["z", "e-other"]
+        assert ids(None) == ["z"]
+    finally:
+        db.close()
+
+
+def test_cluster_checks_names_the_checks_with_present_guests_of_the_cluster(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    try:
+        _seed_affected(db)
+        assert cluster_checks(db, "pve") == ["b1", "b2"]
+        assert cluster_checks(db, "lab") == ["b3"]
+        assert cluster_checks(db, "none") == []
+    finally:
+        db.close()
+
+
 @pytest.mark.parametrize(
     ("kind", "name", "attributes", "match"),
     [
@@ -1089,6 +1143,8 @@ def _seed_affected(db):
     _check(db, "d1", check_type="smart_health")
     _check(db, "p1", server_id="srv-2")
     _check(db, "z1", server_id=None)
+    for n in (1, 2, 3, 4):
+        _check(db, f"b{n}", server_id=f"pve-{n}", check_type="proxmox_backup")
     db.flush()
     _object(db, "m1", "data", kind="mount", name="/data")
     _object(db, "m1", "srv", kind="mount", name="/srv")
@@ -1102,6 +1158,24 @@ def _seed_affected(db):
         "sdb": {"metrics": [], "attributes": [{"key": "device", "value": "/dev/sdb"}]},
     }
     db.add(MonitorState(check_id="d1", status="ok", object_values=json.dumps(disks)))
+    # Two nodes of one cluster, one of another and one that names none; a VMID is unique in
+    # its cluster only.
+    guests = {
+        "b1": [("pve", "101"), ("pve", "102")],
+        "b2": [("pve", "201"), ("pve", "299")],
+        "b3": [("lab", "101")],
+        "b4": [(None, "101")],
+    }
+    for check_id, names in guests.items():
+        values = {}
+        for cluster, vmid in names:
+            gone_at = NOW if vmid == "299" else None
+            _object(db, check_id, vmid, kind="guest-backup", name=f"vm {vmid}", gone_at=gone_at)
+            attributes = [{"key": "vmid", "value": vmid}]
+            if cluster is not None:
+                attributes.append({"key": "cluster", "value": cluster})
+            values[vmid] = {"metrics": [], "attributes": attributes}
+        db.add(MonitorState(check_id=check_id, status="ok", object_values=json.dumps(values)))
     db.add(MonitorServerTag(server_id="srv-2", tag="web"))
     db.commit()
     rows = [
@@ -1111,6 +1185,11 @@ def _seed_affected(db):
         exc("o-kind", "object", check_id="m1", object_kind="disk", object_pattern="*"),
         exc("o-disk", "object", check_id="d1", object_kind="disk", object_pattern="/dev/sda"),
         exc("o-name", "object", check_id="d1", object_kind="disk", object_pattern="SSD"),
+        exc("c-one", "cluster", cluster="pve", object_kind="guest-backup", object_pattern="101"),
+        exc("c-all", "cluster", cluster="pve", object_kind="guest-backup", object_pattern="*"),
+        exc("c-gone", "cluster", cluster="pve", object_kind="guest-backup", object_pattern="299"),
+        exc("c-lab", "cluster", cluster="lab", object_kind="guest-backup", object_pattern="1*"),
+        exc("c-none", "cluster", cluster="x", object_kind="guest-backup", object_pattern="101"),
         exc("check", "check", check_id="m1"),
         exc("rule", "rule", check_id="p1", rule_key="slow"),
         exc("type", "check_type", check_type="ping"),
@@ -1129,6 +1208,11 @@ def _seed_affected(db):
         "o-kind": 0,
         "o-disk": 1,
         "o-name": 0,  # a disk is named by its device, not by its model
+        "c-one": 1,
+        "c-all": 3,  # both nodes, not the guest that is gone
+        "c-gone": 0,
+        "c-lab": 1,
+        "c-none": 0,
         "check": 2,
         "rule": 1,
         "type": 2,  # p1 and the central z1
@@ -1138,7 +1222,7 @@ def _seed_affected(db):
         "server-none": 0,
         "tag": 1,
         "tag-none": 0,
-        "all": 6,
+        "all": 11,
     }
 
 

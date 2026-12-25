@@ -44,8 +44,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_plugin_checkers.py tests/test_catalog_proxmox.py tests/test_catalog_backup.py
 Doku: → T15
 
-### T2 — Geltung Cluster für Backup-Ausnahmen: Migration, API, Bewertung (R-1535)  [ ]
+### T2 — Geltung Cluster für Backup-Ausnahmen: Migration, API, Bewertung (R-1535)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/e7a9c1d3f5b8_exception_cluster.py, apps/monitoring/app/schemas.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_migrations_smoke.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 23 test-skips (-- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_agent_report.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_plugin_checkers.py tests/test_openapi_snapshot.py tests/test_openapi_integer_bounds.py tests/test_response_shapes.py tests/test_module_boundaries.py) @36467b275 2026-12-25T09:32:54+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T2.verdict.json)
 Änderung:
 - Spalte `cluster` (nullable) in `monitor_exceptions`; Downgrade löscht erst die Zeilen dieser Geltung, dann die
   Spalte.

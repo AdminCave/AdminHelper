@@ -475,13 +475,13 @@ def test_compose_containers_and_cluster_guests_get_host_kind_and_stable_id_keys(
 # --- object exceptions and checks a skip keeps from running (R-1637) ---------------
 
 
-def _no_rating(ident, unstable, reason=None):
+def _no_rating(ident, unstable, reason=None, scope_kind="object"):
     return {
         "source": "exception",
         "effect": "no_rating",
         "setting": None,
         "id": ident,
-        "scopeKind": "object",
+        "scopeKind": scope_kind,
         "reason": reason,
         "unstable": unstable,
     }
@@ -509,6 +509,29 @@ def test_an_object_a_no_rating_exception_excludes_comes_last_and_names_it(client
         ("srv-1/disk/sdb", _from_exception("e-c1", "check")),
         ("srv-1/disk/sda", _no_rating("exc-disk", True, "spare")),
         ("srv-1/mount/srv-data", _no_rating("exc-mount", False, "spare")),
+    ]
+
+
+def test_a_guest_a_cluster_exception_excludes_names_that_scope(client_db):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1", check_type="proxmox_backup")
+        db.flush()
+        _object(db, "c1", "101", NOT_COLLECTED, kind="guest-backup", excluded="exc-pve")
+        _exception(
+            db,
+            "exc-pve",
+            "cluster",
+            effect="no_rating",
+            cluster="pve",
+            object_kind="guest-backup",
+            object_pattern="101",
+            reason="spare",
+        )
+        db.commit()
+
+    assert _marks(client.get("/objects")) == [
+        ("srv-1/guest-backup/101", _no_rating("exc-pve", None, "spare", scope_kind="cluster")),
     ]
 
 
