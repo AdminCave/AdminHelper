@@ -9,10 +9,12 @@ Heavy: linux-full — restore.sh, frps-Image, Server-API
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Neuer Benutzer: Antwort ohne zweites Lesen (R-2599)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/users/service.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-nachlese-8.md
+### T1 — Neuer Benutzer: Antwort ohne zweites Lesen (R-2599)  [x]
+Komponente: server · Dateien: apps/server/app/modules/users/service.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-nachlese-8.md, apps/server/app/modules/users/router.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_audit_after_sync.py tests/test_users.py tests/test_users_service.py tests/test_auth.py tests/test_bootstrap.py tests/test_bootstrap_workers.py) @1094452e3 2026-12-25T21:51:14+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T1.verdict.json)
 Änderung: `create_user` gibt den Benutzer mit den Werten von vor dem Commit zurück; `POST /api/users` und der Bootstrap antworten damit auch, wenn die Zeile inzwischen gelöscht ist.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users.py tests/test_users_service.py tests/test_auth.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users.py tests/test_users_service.py tests/test_auth.py tests/test_bootstrap.py tests/test_bootstrap_workers.py
 Doku: changelog.d/kern-nachlese-8.md
 
 ### T2 — restore.sh: letzte SERVER_IMAGE-Zeile, Sperre in drei Skripten gleich (R-2594)  [ ]
