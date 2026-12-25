@@ -28,8 +28,10 @@ Review: approve (.ah-out/review/klein-tests-agent-7/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T3 — Test-PKIs über testpki (R-2441)  [ ]
+### T3 — Test-PKIs über testpki (R-2441)  [x]
 Komponente: agent · Dateien: apps/agent/internal/enroll/renew_test.go, apps/agent/internal/httpclient/cafp_test.go, apps/agent/internal/httpclient/httpclient_test.go, apps/agent/internal/provision/provision_test.go, apps/agent/internal/testpki/testpki.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @80f64e41c 2026-12-25T11:03:04+01:00
+Review: approve (.ah-out/review/klein-tests-agent-7/T3.verdict.json)
 Änderung: Die eigenen CA-/Leaf-Generatoren weichen `testpki`. Wo ein Test etwas braucht, das `testpki` nicht kann (Ablaufzeit, fremde CA), bekommt `testpki` die Option oder der Test behält seinen Generator mit Grund im Kommentar.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
