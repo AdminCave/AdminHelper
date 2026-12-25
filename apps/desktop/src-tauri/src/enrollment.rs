@@ -711,10 +711,11 @@ pub fn clear_identity() -> Result<(), AppError> {
 
 /// [`clear_identity`] with the keyring delete as a parameter, so a test can make it fail.
 /// Every entry is tried and the first failure returned: one that fails leaves no other
-/// behind. The launcher has none to delete.
+/// behind. The probe entry goes too: a run that ended inside [`probe_keyring`] left it. The
+/// launcher has none to delete.
 fn clear_identity_with(delete: impl Fn(&str) -> Result<(), AppError>) -> Result<(), AppError> {
     let mut deleted = Ok(());
-    for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA] {
+    for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA, KEYRING_PROBE] {
         if let Ok(key) = keyring_key(entry) {
             let result = delete(&key);
             if deleted.is_ok() {
@@ -729,12 +730,19 @@ fn clear_identity_with(delete: impl Fn(&str) -> Result<(), AppError>) -> Result<
 }
 
 /// Forget every identity entry of the workspace of this process, the leaf it
-/// remembers for its next enrollment (`enroll|replaces`) too: for the purge of
-/// the workspace (R-0431), after which no enrollment of it follows. Unlike
+/// remembers for its next enrollment (`enroll|replaces`) and a leftover probe
+/// entry too: for the purge of the workspace (R-0431), after which no
+/// enrollment of it follows. Unlike
 /// `clear_identity`, a delete that fails stops the purge at once, while
 /// the workspace is still there to delete again; the launcher has no entries.
 pub fn purge_identity() -> Result<(), AppError> {
-    for entry in [KEYRING_CERT, KEYRING_KEY, KEYRING_CA, KEYRING_REPLACES] {
+    for entry in [
+        KEYRING_CERT,
+        KEYRING_KEY,
+        KEYRING_CA,
+        KEYRING_REPLACES,
+        KEYRING_PROBE,
+    ] {
         keyring_store::delete(&keyring_key(entry)?)?;
     }
     reload_identity();
@@ -939,7 +947,11 @@ fn now_unix() -> i64 {
 /// `<server_url>/ca/renew` with a fresh CSR, then store the new key + cert. The
 /// issuer re-uses the presented cert's identity, so the CSR subject is cosmetic.
 async fn renew(server_url: &str) -> Result<(), AppError> {
-    let client = enrolled_client()?;
+    renew_with(enrolled_client()?, server_url).await
+}
+
+/// [`renew`] over `client`, which a test points at its own listener.
+async fn renew_with(client: reqwest::Client, server_url: &str) -> Result<(), AppError> {
     // Reuse the existing private key (see `csr_for_existing_key`): the keyring
     // cannot atomically swap a key+cert pair, so keeping the key stable means
     // every crash state stays consistent — the cert always matches the key.
@@ -3167,7 +3179,54 @@ mod tests {
         });
 
         assert_eq!(result.unwrap_err().to_string(), "locked");
-        assert_eq!(tried.borrow().len(), 3);
+        assert_eq!(tried.borrow().len(), 4);
+    }
+
+    #[test]
+    fn the_leftover_probe_of_a_crashed_run_goes_with_the_identity() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        for forget in [clear_identity, purge_identity] {
+            enrolled_before_workspaces();
+            keyring_store::set(KEYRING_PROBE, "p").unwrap();
+            forget().unwrap();
+            assert_eq!(read(KEYRING_PROBE), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_renewal_keeps_the_old_identity() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (cert, key, _) = leaf();
+        store_identity(&key, &issued(&cert)).unwrap();
+        let before = load_identity().unwrap();
+        // Whole and valid but for its size: only the bound can refuse it.
+        let oversized = format!(
+            r#"{{"fullchain":"NEW","chain":"NEW","pad":"{}"}}"#,
+            "x".repeat(crate::http_client::MAX_AUTH_ANSWER)
+        );
+        for (answer, expected) in [
+            (json_response("200 OK", &oversized), "larger than 64 KiB"),
+            (
+                json_response("403 Forbidden", r#"{"detail":"revoked"}"#),
+                "403",
+            ),
+            (
+                json_response("200 OK", r#"{"fullchain":"NEW","chain":""}"#),
+                "Unvollständige Renew-Antwort",
+            ),
+        ] {
+            let (url, _request) = answer_once(answer).await;
+            let client = crate::http_client::with_timeouts(reqwest::Client::builder())
+                .build()
+                .unwrap();
+            let err = renew_with(client, &url).await.unwrap_err();
+            assert!(err.to_string().contains(expected), "{expected}: {err}");
+            // From the keyring, not from what the process holds.
+            reload_identity();
+            assert_eq!(load_identity().as_ref(), Some(&before), "{expected}");
+        }
     }
 
     #[test]

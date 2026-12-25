@@ -87,10 +87,12 @@ Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- keyring_store
 Doku: keine (inneres Verhalten)
 
-### T10 — Enrollment: Probe-Rest, Testlücken, Kopien  [ ]
+### T10 — Enrollment: Probe-Rest, Testlücken, Kopien  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs, tasks/kern-desktop-16.md, apps/desktop/src-tauri/src/auth.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @8bffa69de 2026-12-25T14:15:31+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T10.verdict.json)
 Änderung: R-2490: der Probe-Eintrag eines abgestürzten Laufs verschwindet mit der Identität; Tests für den Weg über `spawn_blocking`, die Grenze ohne content-length, einen zu großen Renew-Körper und die alte Identität nach einer Ablehnung; vermeidbare Klartext-Kopien weg.
-Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (inneres Verhalten)
 Abhängt von: T1
 
@@ -137,7 +139,9 @@ Task-Review: am Ende
 - T9: Höchstens 64 Teile je Wert (rund 80.000 Zeichen). Liest sich der alte Kopf nicht, beginnt der neue Wert bei einer
   Generation aus der Uhrzeit; alte Teile bleiben dann liegen und kosten nur Platz.
 - T10: Vermeidbare Klartext-Kopien des Refresh-Tokens, der Antworten mit Tokens und des Passworts der frpc-Admin-API
-  sind weg. Unvermeidbar bleiben die Puffer von serde_json und reqwest beim Senden einer Anfrage.
+  sind weg. Unvermeidbar bleiben die Puffer von serde_json und reqwest beim Senden einer Anfrage. Den Weg über
+  `spawn_blocking` prüfen schon die Tests `on_blocking_thread_*` auf `main`. Das `Verify:` fährt die ganze Suite, weil
+  der Filter `enroll` die Tests von `http_client`, `session`, `frpc` und `auth` ausließ.
 - T11: Der Abbruch-Sender einer Sitzung verschwindet mit ihrer letzten Übertragung; der Empfänger wird unter derselben
   Sperre abgegeben, damit zwei gleichzeitig endende Übertragungen nichts zurücklassen. `migration.rs` und `main.rs`
   liegen außerhalb des Filters `sftp`; ihre Tests fahren die Probe-Kopie und die PR-CI.

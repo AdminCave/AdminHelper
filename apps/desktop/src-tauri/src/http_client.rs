@@ -11,6 +11,7 @@
 use crate::error::AppError;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
+use zeroize::Zeroizing;
 
 /// Process-wide client cache. Rebuilding the client per request means an empty connection pool —
 /// every request pays a fresh TCP+TLS handshake and keep-alive is useless. The device identity it
@@ -148,7 +149,8 @@ pub async fn read_json<T: serde::de::DeserializeOwned>(
     max_bytes: usize,
     what: &str,
 ) -> Result<T, AppError> {
-    let body = read_bounded(response, max_bytes, what).await?;
+    // It may carry a token.
+    let body = Zeroizing::new(read_bounded(response, max_bytes, what).await?);
     Ok(serde_json::from_slice(&body)?)
 }
 
@@ -183,8 +185,13 @@ async fn read_within(
     {
         return Err(too_large());
     }
+    // The declared length up front, checked above, and without one the most there can be: a body
+    // that grows is copied, and the old buffer stays behind with its tokens.
+    let capacity = response
+        .content_length()
+        .map_or(max_bytes, |length| length as usize);
     let read = async {
-        let mut body = Vec::new();
+        let mut body = Vec::with_capacity(capacity);
         while let Some(chunk) = response.chunk().await? {
             if body.len() + chunk.len() > max_bytes {
                 return Err(too_large());
@@ -343,6 +350,25 @@ mod tests {
             message.contains("the list could not be loaded (answer took longer than"),
             "{message}"
         );
+    }
+
+    #[tokio::test]
+    async fn read_within_refuses_an_answer_without_a_length_once_it_is_too_large() {
+        // No content-length: only the count of what has arrived can refuse it. The rest would
+        // take far longer than the test waits.
+        let mut parts = vec!["12345678"; 3];
+        parts.extend(["never read"; 600]);
+        let url = serve_dripping(parts, Duration::from_millis(100)).await;
+        let response = get(&url).await;
+        assert_eq!(response.content_length(), None);
+        let read = tokio::time::timeout(
+            Duration::from_secs(30),
+            read_within(response, 20, "list", Duration::from_secs(60)),
+        )
+        .await
+        .expect("the answer was read to its end");
+        let message = read.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(message.contains("answer larger than"), "{message}");
     }
 
     #[tokio::test]
