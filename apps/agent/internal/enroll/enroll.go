@@ -259,6 +259,20 @@ func refreshRepoCA(chain []byte) {
 	}
 }
 
+// repoCAStale reports whether the public copy exists and differs from the stored bundle: a
+// commit broken off before the refresh, or a refresh that failed (R-2469).
+func repoCAStale(dir string) bool {
+	if repoCAOS != "linux" {
+		return false
+	}
+	stored, err := os.ReadFile(CAPath(dir))
+	if err != nil || len(stored) == 0 {
+		return false
+	}
+	public, err := os.ReadFile(RepoCACopy)
+	return err == nil && !bytes.Equal(public, stored)
+}
+
 // storableProbe is what CheckStorable writes per file: more than Store writes (a key
 // PEM, a fullchain, a chain, each well under 4 KiB) and one block of the usual 4 KiB,
 // because an empty file needs no data block and would pass on a disk without free space.
@@ -488,17 +502,23 @@ func RemoveIdentity(dir string) error {
 }
 
 // RemoveStaleTemps first finishes a commit an interrupted Store left in dir (its marker,
-// finishCommit), then removes the staged copies an interrupted Store or CheckStorable left
-// there: regular files <agent.key|agent.crt|ca.crt|identity.commit>.<digits>.tmp, the names
-// writeTemp gives them. The caller holds LockIdentity(dir): every writer of these files
-// holds it too, so none of them is still being written. Best effort: a file it cannot
-// remove stays for the next run.
+// finishCommit) and brings the repo CA copy to the stored bundle where it differs, then
+// removes the staged copies an interrupted Store or CheckStorable left there: regular files
+// <agent.key|agent.crt|ca.crt|identity.commit>.<digits>.tmp, the names writeTemp gives
+// them. The caller holds LockIdentity(dir): every writer of these files holds it too, so
+// none of them is still being written. Best effort: a file it cannot remove stays for the
+// next run.
 func RemoveStaleTemps(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	kept := finishCommit(dir)
+	if repoCAStale(dir) {
+		if chain, err := os.ReadFile(CAPath(dir)); err == nil {
+			refreshRepoCA(chain)
+		}
+	}
 	for _, e := range entries {
 		if !e.Type().IsRegular() || !isStagedName(e.Name()) || kept[e.Name()] {
 			continue

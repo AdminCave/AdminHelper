@@ -35,8 +35,10 @@ Beweis: R-2464; dm-thin.c `pool_status` endet mit `DMEMIT("Error")`; der Test is
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Thin ./internal/probe/
 Doku: keine (die Doku nennt ausgefallene Pools allgemein)
 
-### T4 — CA-Kopie nach einem abgebrochenen Commit  [ ]
+### T4 — CA-Kopie nach einem abgebrochenen Commit  [x]
 Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go, apps/agent/internal/enroll/renew.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/enroll/) @4b2ac8280 2026-12-25T10:14:15+01:00
+Review: approve (.ah-out/review/kern-agent-43/T4.verdict.json)
 Änderung: R-2469: der reguläre Lauf (`MaybeRenew`) und der Aufräumschritt unter dem Lock gleichen die Kopie für apt/dnf an das abgelegte CA-Bündel an, wenn sie
 abweicht.
 Beweis: R-2469; Test mit Abbruch vor und nach dem Umbenennen, vor dem Fix rot.
@@ -45,8 +47,8 @@ Doku: keine (internes Verhalten)
 
 ### T5 — Paket-Upgrade: laufende, abgeschaltete Units und liegender Marker  [ ]
 Komponente: agent · Dateien: apps/agent/deb/DEBIAN/postinst, apps/agent/rpm/adminhelper-agent.spec, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go, tasks/kern-agent-43.md
-Änderung: R-2551: eine nicht eingeschaltete Unit bekommt `try-restart`; ein Upgrade entfernt den Marker einer
-abgebrochenen Installation, statt sich wie eine Installation zu verhalten.
+Änderung: R-2551: eine nicht eingeschaltete Unit bekommt `try-restart`; ein rpm-Upgrade entfernt den Marker einer
+abgebrochenen Installation, statt sich wie eine Installation zu verhalten. Beim deb bleibt er wirksam (Entscheidungen).
 Beweis: R-2551; die Skript-Tests sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T13
@@ -112,4 +114,7 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+- T5: Das deb behält den Marker beim Upgrade. Jedes durchgelaufene `postinst configure` entfernt ihn; liegt er bei
+  `preinst upgrade`, ist eine Neuinstallation nach `dpkg -r` nie fertig geworden, und erst der Marker schaltet Timer und
+  frpc ein. R-2551 nennt nur den Marker der rpm-Spec.
 - Kevin 2026-12-25: alle Zeilen angenommen; R-2470: neuer Versuch nach 24 h mit wachsendem Abstand.
