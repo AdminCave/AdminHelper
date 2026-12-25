@@ -51,8 +51,10 @@ Beweis: Test mit einem Stub, der stdin liest, ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp
 Doku: → T13
 
-### T6 — Testlücken in http_client und tofu  [ ]
+### T6 — Testlücken in http_client und tofu  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- tofu) @1a727d982 2026-12-25T13:05:38+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T6.verdict.json)
 Änderung: R-2438: der Redirect-Test prüft die Ursache statt nur einen Fehler, der Abbau von https nach http geht über einen Listener, `confirm_pin_with` hat einen Test für einen nicht erreichbaren Speicher.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tofu
 Doku: keine (nur Tests)
@@ -120,3 +122,10 @@ Task-Review: am Ende
   gemessen), `DOMAIN\user` nicht. Ohne Benutzer endet der Start ohne Passwortabfrage. Ein geändertes oder unbekanntes Zertifikat
   beendet den Start also mit der Meldung, statt still auf eine Antwort zu warten.
 - T5: Die Meldung nennt den Eintrag aus der Zeile von FreeRDP; steht dort keiner, bleibt „this host and port“.
+- T6: Gegenproben statt Rot-zuerst (nur Tests): mit einem Vergleich nur von Host und Port in `follows` und mit
+  `Unavailable` als Erfolg in `confirm_pin_with` fallen die neuen Tests.
+- T8: Sind alle acht Plätze belegt, endet die älteste Anmeldung ohne angenommenen Handshake, sonst die älteste; die neue
+  Verbindung kommt immer zum Zug. Der Test, der das sofortige Schließen der neunten Verbindung verlangte, ist durch den
+  für das neue Verhalten ersetzt. Nur der erste abgelehnte Handshake einer Sitzung steht als Warnung im Log.
+- T9: Höchstens 64 Teile je Wert (rund 80.000 Zeichen). Liest sich der alte Kopf nicht, beginnt der neue Wert bei einer
+  Generation aus der Uhrzeit; alte Teile bleiben dann liegen und kosten nur Platz.

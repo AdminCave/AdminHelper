@@ -408,7 +408,9 @@ mod tests {
             .body("secret")
             .send()
             .await;
-        assert!(sent.is_err(), "{sent:?}");
+        let error = sent.expect_err("a redirect to another origin is refused");
+        // Not a connection that failed for some other reason.
+        assert!(error.is_redirect(), "{error:?}");
         assert_eq!(other_hits.load(Ordering::SeqCst), 0);
     }
 
