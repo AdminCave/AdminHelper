@@ -538,9 +538,10 @@ def generate_frpc_toml(
             lines.append(f"allowUsers = [{user_list}]")
 
         if tunnel.tunnel_type == "https" and tunnel.custom_domains:
-            domains = [d.strip() for d in tunnel.custom_domains.split(",")]
-            domain_list = ", ".join(f'"{d}"' for d in domains)
-            lines.append(f"customDomains = [{domain_list}]")
+            domains = [d.strip() for d in tunnel.custom_domains.split(",") if d.strip()]
+            if domains:
+                domain_list = ", ".join(f'"{d}"' for d in domains)
+                lines.append(f"customDomains = [{domain_list}]")
 
         if tunnel.extra_config:
             extra = (

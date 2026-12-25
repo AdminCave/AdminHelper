@@ -24,7 +24,7 @@ from app.modules.frp._helpers import (
 )
 from app.modules.frp.config_generator import https_hostname_set
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
-from app.modules.frp.policy import PolicyInputs, policy_inputs, sync_policy
+from app.modules.frp.policy import domain_conflicts, sync_policy
 from app.modules.frp.schemas import (
     PORT_MAX,
     PORT_MIN,
@@ -168,15 +168,13 @@ def _reject_unknown_connection(db: Session, connection_id: str | None) -> None:
         )
 
 
-def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> PolicyInputs:
+def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> None:
     """409 when frps would route a hostname of the tunnel (flushed, not committed) to a
     tunnel of another server too (custom domain, subdomain or wildcard; policy._conflicts):
-    the policy leaves such proxies out. Returns the policy inputs it read, for sync_policy
-    after the commit."""
-    inputs = policy_inputs(db)
+    the policy leaves such proxies out."""
     clash = sorted(
         name
-        for name, proxies in inputs.conflicts.items()
+        for name, proxies in domain_conflicts(db).items()
         if (tunnel.server_id, tunnel.id) in proxies
     )
     if clash:
@@ -187,7 +185,6 @@ def _reject_domain_conflict(db: Session, tunnel: FrpTunnel) -> PolicyInputs:
             "domain, subdomain or wildcard); keep it on one server, or give all tunnels with "
             "exactly this name the same loadBalancer.group",
         )
-    return inputs
 
 
 def _attach_auto_connection(
@@ -289,7 +286,7 @@ def create_tunnel(
     )
     try:
         _add_with_a_free_port(db, tunnel, chosen=is_stcp and not data.visitor_port)
-        inputs = _reject_domain_conflict(db, tunnel)
+        _reject_domain_conflict(db, tunnel)
         if data.auto_create_connection:
             _attach_auto_connection(db, tunnel, data)
         queue_event(
@@ -297,24 +294,26 @@ def create_tunnel(
             "frp.tunnel.created",
             {"id": tunnel.id, "name": tunnel.display_name(), "serverId": server.id},
         )
+        # Before the commit: a parallel request may change or delete the row right after it.
+        tunnel_id, tunnel_name = tunnel.id, tunnel.display_name()
+        db.flush()
+        response = tunnel.to_dict(mask_secrets=True)
         db.commit()
     except IntegrityError:
-        # Lost a race against a concurrent create on the same STCP visitor_port (the
-        # read-then-check above has a TOCTOU window; the DB constraint is the only
-        # race-free guard). Map to the same 409.
+        # Creates and updates hold the FRP lock over check and insert, so the constraint on
+        # visitor_port only fires for a writer outside that lock. Map to the same 409.
         db.rollback()
         raise HTTPException(status_code=409, detail="Visitor-Port ist bereits belegt")
-    db.refresh(tunnel)
-    sync_policy(db, inputs)
+    sync_policy(db)
     audit.record(
         db,
         "frp.tunnel.created",
         actor=actor_from_request(request),
         object_type="frp_tunnel",
-        object_id=tunnel.id,
-        object_label=tunnel.display_name(),
+        object_id=tunnel_id,
+        object_label=tunnel_name,
     )
-    return tunnel.to_dict(mask_secrets=True)
+    return response
 
 
 @router.get("/tunnels/{tunnel_id}", response_model=FrpTunnelOut)
@@ -426,11 +425,10 @@ def update_tunnel(
         tunnel.tags = json.dumps(data.tags) if data.tags else None
 
     followed = None
-    inputs = None
     try:
         if sent & {"custom_domains", "enabled", "tunnel_type", "extra_config"}:
             db.flush()
-            inputs = _reject_domain_conflict(db, tunnel)
+            _reject_domain_conflict(db, tunnel)
         linked = (
             db.get(Connection, tunnel.connection_id)
             if (tunnel.tunnel_type, tunnel.protocol) != old_shape and tunnel.connection_id
@@ -441,7 +439,10 @@ def update_tunnel(
             followed = (linked.id, linked.display_name())
         if data.auto_create_connection and not tunnel.connection_id:
             _attach_auto_connection(db, tunnel, data)
-        queue_event(db, "frp.tunnel.updated", {"id": tunnel.id, "name": tunnel.display_name()})
+        tunnel_name = tunnel.display_name()
+        queue_event(db, "frp.tunnel.updated", {"id": tunnel_id, "name": tunnel_name})
+        db.flush()
+        response = tunnel.to_dict(mask_secrets=True)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -451,15 +452,14 @@ def update_tunnel(
         raise HTTPException(
             status_code=409, detail="Tunnel verletzt eine Datenbank-Bedingung"
         ) from exc
-    db.refresh(tunnel)
-    sync_policy(db, inputs)
+    sync_policy(db)
     audit.record(
         db,
         "frp.tunnel.updated",
         actor=actor_from_request(request),
         object_type="frp_tunnel",
-        object_id=tunnel.id,
-        object_label=tunnel.display_name(),
+        object_id=tunnel_id,
+        object_label=tunnel_name,
     )
     if followed:
         audit.record(
@@ -469,9 +469,9 @@ def update_tunnel(
             object_type="connection",
             object_id=followed[0],
             object_label=followed[1],
-            detail=f"follows frp tunnel {tunnel.id}",
+            detail=f"follows frp tunnel {tunnel_id}",
         )
-    return tunnel.to_dict(mask_secrets=True)
+    return response
 
 
 @router.delete("/tunnels/{tunnel_id}", status_code=status.HTTP_204_NO_CONTENT)

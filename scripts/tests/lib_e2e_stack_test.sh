@@ -1122,6 +1122,31 @@ out=$(upre after-migration); rc=$?
   && ok "upgrade_exceptions.py: premigrated, exceptions must keep origin api" \
   || bad "upx after-migration: rc=$rc: $(grep -c '^FAIL' <<<"$out") FAIL"
 
+# e2e_rdp_shim: only the session client gets the client name xrdp is searched for.
+RDP="$WORK/rdp"; mkdir -p "$RDP/real" "$RDP/shim"
+printf '#!/bin/sh\nprintf "<%%s>" "$@"\n' > "$RDP/real/xfreerdp"; chmod +x "$RDP/real/xfreerdp"
+rdp() {
+  PATH="$RDP/real:/usr/bin:/bin" bash -c '
+    . "$1/scripts/tests/lib_e2e_stack.sh"
+    e2e_rdp_shim "$2"; shift 2; PATH="$RDP_SHIM:$PATH"; xfreerdp "$@"' _ "$REPO_ROOT" "$RDP/shim" "$@"
+}
+export RDP_SHIM="$RDP/shim"
+[ "$(rdp '/title:a b' /u:e2e)" = '</title:a b></u:e2e></client-hostname:ah-session>' ] \
+  && ok "e2e_rdp_shim: the session client gets the client name" || bad "rdp shim: $(rdp '/title:a b' /u:e2e)"
+[ "$(rdp /u:e2e +auth-only /log-level:INFO)$(rdp --version)" = '</u:e2e><+auth-only></log-level:INFO><--version>' ] \
+  && ok "e2e_rdp_shim: the credential check and the version query stay as they are" \
+  || bad "rdp shim: $(rdp /u:e2e +auth-only /log-level:INFO)$(rdp --version)"
+seen() {
+  printf '#!/bin/sh\ncat "%s"\n' "$RDP/xrdp.log" > "$RDP/real/docker"; chmod +x "$RDP/real/docker"
+  PATH="$RDP/real:$PATH" bash -c '. "$1/scripts/tests/lib_e2e_stack.sh"; e2e_rdp_session_seen c' _ "$REPO_ROOT"
+}
+printf '%s\n' '[INFO ] connected client computer name: 5c66c84066ac' \
+  '[DEBUG] xrdp_wm_log_msg: sending login info to session manager, please wait...' > "$RDP/xrdp.log"
+seen; rc=$?
+echo '[INFO ] connected client computer name: ah-session' >> "$RDP/xrdp.log"
+[ "$rc" = 1 ] && seen \
+  && ok "e2e_rdp_session_seen: a login of the credential check is not the session" || bad "rdp seen: rc=$rc"
+
 echo ""
 echo "lib_e2e_stack_test: $PASS passed, $FAIL failed, $SKIP skipped"
 [ "$FAIL" -eq 0 ] || exit 1

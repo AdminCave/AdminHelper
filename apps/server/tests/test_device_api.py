@@ -139,6 +139,17 @@ def test_self_revocation_is_limited_per_user(
     assert resp.status_code == 204, resp.text
 
 
+def test_a_user_revokes_five_devices_a_day(test_client, db_session, admin_user):
+    # The limit in force, not one the test sets: five a day, the sixth is refused.
+    assert enrollment_router._REVOKE_LIMIT[1] == 24 * 3600
+    codes = []
+    for _ in range(6):
+        headers, cert = _leaf("admin")
+        _record(db_session, cert, "admin")
+        codes.append(test_client.post("/api/enrollment/self/revoke", headers=headers).status_code)
+    assert codes == [204] * 5 + [429]
+
+
 # --- the admin ----------------------------------------------------------------------
 
 

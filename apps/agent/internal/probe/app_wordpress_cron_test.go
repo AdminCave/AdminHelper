@@ -493,6 +493,11 @@ func TestReadWPCronTakesTheOptionFromAnHonestServer(t *testing.T) {
 }
 
 func TestReadWPCronStopsAServerThatSendsMoreThanItReads(t *testing.T) {
+	// The test is about what is read, not about how long it takes: a busy host must not turn the
+	// error into a timeout.
+	old := wpDBTimeout
+	wpDBTimeout = time.Minute
+	t.Cleanup(func() { wpDBTimeout = old })
 	db := wpDB{host: "db", user: "wpuser", password: wpSecret, name: "site_1", prefix: "wp_"}
 	for name, answer := range map[string]func(string, func(byte, []byte) error) error{
 		// The count of columns the driver allocates by: 2^38 is an out of memory, no panic.
@@ -522,7 +527,7 @@ func TestReadWPCronStopsAServerThatSendsMoreThanItReads(t *testing.T) {
 				go fakeMySQL(s, answer)
 				return c, nil
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			got, err := readWPCron(ctx, dial, db, true)
 			if err == nil {

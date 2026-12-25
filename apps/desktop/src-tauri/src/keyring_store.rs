@@ -72,6 +72,10 @@ pub fn get(key: &str) -> Option<String> {
 /// Like [`get`], but a real read failure is an `Err` (see [`os_try_get`]).
 pub fn try_get(key: &str) -> Result<Option<String>, AppError> {
     #[cfg(test)]
+    if memory_backend::locked() {
+        return Err(AppError::Keyring("locked".to_string()));
+    }
+    #[cfg(test)]
     if let Some(value) = memory_backend::with(|m| m.get(key).cloned()) {
         return Ok(value);
     }
@@ -113,6 +117,14 @@ pub fn memory() -> MemoryKeyring {
 pub struct MemoryKeyring(());
 
 #[cfg(test)]
+impl MemoryKeyring {
+    /// From now on every [`try_get`] of this thread fails, as with a locked keyring.
+    pub fn lock(&self) {
+        memory_backend::lock();
+    }
+}
+
+#[cfg(test)]
 impl Drop for MemoryKeyring {
     fn drop(&mut self) {
         memory_backend::switch(false);
@@ -135,11 +147,21 @@ mod memory_backend {
 
     pub(super) fn switch(on: bool) {
         STORE.with(|store| *store.borrow_mut() = on.then(HashMap::new));
+        LOCKED.with(|locked| locked.set(false));
         EPOCH.with(|epoch| epoch.set(epoch.get() + 1));
     }
 
     thread_local! {
         static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+        static LOCKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+
+    pub(super) fn lock() {
+        LOCKED.with(|locked| locked.set(true));
+    }
+
+    pub(super) fn locked() -> bool {
+        LOCKED.with(|locked| locked.get())
     }
 
     pub(super) fn epoch() -> u64 {

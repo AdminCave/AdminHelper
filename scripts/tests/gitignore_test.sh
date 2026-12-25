@@ -60,6 +60,8 @@ for f in .secret_key .bootstrap_token; do
   ignored "$G" none "apps/data/$f"; rc=$?
   [ "$rc" = 0 ] && ok "apps/data/$f is ignored" || bad "apps/data/$f: check-ignore rc=$rc"
 done
+ignored "$G" none .adminhelper-ops.lock; rc=$?
+[ "$rc" = 0 ] && ok "the lock file of update.sh is ignored" || bad ".adminhelper-ops.lock: check-ignore rc=$rc"
 ignored "$G" none apps/server/app/main.py; rc=$?
 [ "$rc" = 1 ] && ok "while apps/server/app/main.py is not" || bad "apps/server/app/main.py: check-ignore rc=$rc"
 

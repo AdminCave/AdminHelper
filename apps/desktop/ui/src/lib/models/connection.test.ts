@@ -138,6 +138,7 @@ describe('displayUrl', () => {
   it('keeps a URL without user unchanged', () => {
     expect(displayUrl('https://portal.example')).toBe('https://portal.example');
     expect(displayUrl('intranet.example')).toBe('intranet.example');
+    expect(displayUrl('nas:/x@y')).toBe('nas:/x@y');
   });
   it('drops user and password from a URL without scheme', () => {
     expect(displayUrl('admin:s3cret@intranet.example/x')).toBe('intranet.example/x');
@@ -148,6 +149,8 @@ describe('displayUrl', () => {
     ['https://admin:s3/cret@portal.example/ui', 'https://portal.example/ui'],
     ['https://admin:s3#cret@portal.example/ui', 'https://portal.example/ui'],
     ['https://admin:s3?cret@portal.example/ui', 'https://portal.example/ui'],
+    ['https:/admin:s3/cret@portal.example', 'https:/portal.example'],
+    ['HTTP:admin:s3/cret@portal.example', 'HTTP:portal.example'],
     ['admin:s3/cret@portal.example', 'portal.example'],
     ['admin:s3 cret@portal.example/x@y', 'portal.example/x@y'],
     ['//admin:s3 c/ret@portal.example', '//portal.example'],

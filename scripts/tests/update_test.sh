@@ -100,7 +100,9 @@ compose_v=$("$AH_TEST_REAL_DOCKER" compose version --short 2>/dev/null) || compo
 # AH_TEST_RESTORE_FAIL=1, the DROP DATABASE with AH_TEST_DROP_FAIL=1; once that
 # `compose up` ran (until `compose rm … postgres`) postgres is AH_TEST_PG18_CID
 # (default cid18) on AH_TEST_PG18_MOUNTS (default ahproj_postgres18-data) and
-# answers server_version_num with AH_TEST_PG18_VERNUM (default 180001) ---
+# answers server_version_num with AH_TEST_PG18_VERNUM (default 180001). The lookup
+# of the postgres container fails with AH_TEST_PG_PS_FAIL=before|after that `compose
+# up`, reading its volumes with AH_TEST_PG_INSPECT_FAIL=before|after ---
 BIN="$WORK/bin"
 mkdir -p "$BIN"
 cat > "$BIN/docker" <<'EOF'
@@ -128,6 +130,12 @@ case "$*" in
   "volume rm "*)
     [ "${AH_TEST_VOLRM_FAIL:-}" != 1 ] || { echo "stub: volume is in use" >&2; exit 1; }
     rm -f "$AH_TEST_VOLS/$3"; exit 0 ;;
+  "compose ps -q postgres"|"inspect -f "*)
+    phase=before; [ -z "${AH_TEST_VOLS:-}" ] || [ ! -e "$AH_TEST_VOLS/.pg18-up" ] || phase=after
+    case "$1" in compose) fail=${AH_TEST_PG_PS_FAIL:-} ;; *) fail=${AH_TEST_PG_INSPECT_FAIL:-} ;; esac
+    [ "$fail" != "$phase" ] || { echo "stub: docker does not answer" >&2; exit 1; } ;;
+esac
+case "$*" in
   "compose ps -q postgres")
     if [ -n "${AH_TEST_VOLS:-}" ] && [ -e "$AH_TEST_VOLS/.pg18-up" ]; then
       [ -z "${AH_TEST_PG18_CID-cid18}" ] || echo "${AH_TEST_PG18_CID-cid18}"
@@ -2170,6 +2178,12 @@ pg_refused "a new volume left beside a running 17" "docker volume rm ahproj_post
 pg_inst e 0.34.0 "$SRC_NEW"; before=$(snapshot_install "$INST")
 out=$(AH_TEST_PG_CID='' pg_update --ref v0.40.0 2>&1); rc=$?
 pg_refused "17 does not run" "start the installed stack"
+pg_inst e2 0.34.0 "$SRC_NEW"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_PS_FAIL=before pg_update --ref v0.40.0 2>&1); rc=$?
+pg_refused "docker does not name the postgres container" "docker compose ps -q postgres failed"
+pg_inst e3 0.34.0 "$SRC_NEW"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_INSPECT_FAIL=before pg_update --ref v0.40.0 2>&1); rc=$?
+pg_refused "docker does not read its volumes" "docker inspect cid17 failed"
 pg_inst f 0.34.0 "$SRC_NEW"; before=$(snapshot_install "$INST")
 out=$(AH_TEST_PG_SIZE=100000000000000000 pg_update --ref v0.40.0 2>&1); rc=$?
 pg_refused "too little free space" "not enough free space for the move to PostgreSQL 18"
@@ -2188,6 +2202,12 @@ pg_refused "--ref back to a release on PostgreSQL 17" "Going back over this line
 { grep -qF 'v0.33.9 still runs PostgreSQL 17' <<<"$msg" && grep -qF './scripts/restore.sh' <<<"$msg" \
     && ! grep -q 'uebergebe an die neue Version' <<<"$out"; } \
   && ok "the refusal names the target and the restore, before the hand-off" || bad "refusal back to 17: $out"
+pg_inst p2 0.40.0 "$SRC_PG"; : > "$VOLS/ahproj_postgres18-data"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_PS_FAIL=before pg_update --ref v0.33.9 2>&1); rc=$?
+pg_refused "--ref back to 17, docker does not name the container" "docker compose ps -q postgres failed"
+pg_inst p3 0.40.0 "$SRC_PG"; : > "$VOLS/ahproj_postgres18-data"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_INSPECT_FAIL=before pg_update --ref v0.33.9 2>&1); rc=$?
+pg_refused "--ref back to 17, docker does not read its volumes" "docker inspect cid17 failed"
 # After an update that stopped half way 17 still runs on the old volume (as in o, also
 # with a new volume left): going back is the way out the refusal of o names.
 for left in "" ahproj_postgres18-data; do
@@ -2245,6 +2265,16 @@ done
 pg_inst i6 0.34.0 "$SRC_NEW"
 out=$(AH_TEST_PG18_CID='' pg_update --ref v0.40.0 2>&1); rc=$?
 pg_rolled_back "no started postgres container" "stop dump pg18 undo stack "
+pg_inst i7 0.34.0 "$SRC_NEW"
+out=$(AH_TEST_PG_PS_FAIL=after pg_update --ref v0.40.0 2>&1); rc=$?
+pg_rolled_back "docker does not name the started container" "stop dump pg18 undo stack "
+grep -qF 'ERROR: the postgres container cannot be looked up (docker compose ps -q postgres failed), nothing dropped.' <<<"$out" \
+  && ok "a failed lookup after the start is told" || bad "failed lookup after the start: $out"
+pg_inst i8 0.34.0 "$SRC_NEW"
+out=$(AH_TEST_PG_INSPECT_FAIL=after pg_update --ref v0.40.0 2>&1); rc=$?
+pg_rolled_back "docker does not read the volumes of the started container" "stop dump pg18 undo stack "
+grep -qF 'ERROR: the volumes of the postgres container cannot be read (docker inspect cid18 failed), nothing dropped.' <<<"$out" \
+  && ok "a failed inspect after the start is told" || bad "failed inspect after the start: $out"
 pg_inst j 0.34.0 "$SRC_NEW"
 out=$(AH_TEST_RESTORE_FAIL=1 pg_update --ref v0.40.0 --no-rollback 2>&1); rc=$?
 pg_rolled_back "--no-rollback and a failed restore" "stop dump pg18 drop restore undo stack "
@@ -2364,6 +2394,22 @@ out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
     && [ -f "$INST/.shipped-paths" ]; } \
   && ok "without a list: as before, and the list is there afterwards" \
   || bad "swap without a list: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ')"
+# The list cannot be written (its temp name is a dangling symlink): the warning names
+# what the next update does, with the old list there and without one.
+INST="$WORK/inst50d"; shipped_inst "$INST"; ln -s "$WORK/no-such-dir/x" "$INST/.shipped-paths.ah-new"
+list_before=$(cat "$INST/.shipped-paths")
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ "$(cat "$INST/.shipped-paths")" = "$list_before" ] && [ ! -L "$INST/.shipped-paths.ah-new" ] \
+    && grep -qF 'the list of the release before stays; the next update keeps a scripts/*.sh that only this release shipped' <<<"$out"; } \
+  && ok "the list cannot be written: the old one stays, and the warning says so" \
+  || bad "unwritable list, old one there: rc=$rc $(grep 'shipped-paths' <<<"$out")"
+INST="$WORK/inst50e"; shipped_inst "$INST"; rm "$INST/.shipped-paths"
+ln -s "$WORK/no-such-dir/x" "$INST/.shipped-paths.ah-new"
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ ! -e "$INST/.shipped-paths" ] \
+    && grep -qF '.shipped-paths not written; the next update removes every scripts/*.sh its release does not ship.' <<<"$out"; } \
+  && ok "the list cannot be written and none is there: the warning names the old rule" \
+  || bad "unwritable list, none there: rc=$rc $(grep 'shipped-paths' <<<"$out")"
 # A rollback keeps the list of the release it goes back to.
 INST="$WORK/inst50c"; shipped_inst "$INST"; list_before=$(cat "$INST/.shipped-paths")
 out=$(AH_TEST_HEALTH=1 run_update "$INST" --ref v0.37.0 2>&1); rc=$?
@@ -2396,6 +2442,10 @@ repo_release "$INST" "+30 days +1 hour"
 out=$(run_update "$INST" --check 2>&1)
 { grep -q '(30 days left)' <<<"$out" && ! grep -q 'WARNING: the agent repo' <<<"$out"; } \
   && ok "no warning at 30 days" || bad "--check, 30 days: $out"
+repo_release "$INST" "+2 hours"
+out=$(run_update "$INST" --check 2>&1)
+grep -q 'WARNING: the agent repo expires in less than a day (.*its repo is valid for 180 days from its build' <<<"$out" \
+  && ok "--check, hours before the end: less than a day, not 0 days" || bad "--check, 2 hours: $out"
 repo_release "$INST" "-1 day"
 out=$(run_update "$INST" --check 2>&1)
 grep -q 'WARNING: the agent repo expired on ' <<<"$out" && ok "--check names an expired repo" || bad "--check, expired: $out"
@@ -2432,11 +2482,17 @@ rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
 # ── the number of full backups (R-2229) ─────────────────────────────────────
 # After its backup, update.sh names how many full backups backups/ holds and, from
 # four on, the command that thins them out; it deletes none (Kevin 2026-12-22).
+# It counts what --keep would: its own names, files of this user, no link.
 INST="$WORK/inst-count"; make_install 0.34.0 "$SRC_NEW" "$INST"
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
+mkdir -p "$INST/backups/adminhelper-backup-2026-12-01_10-00-00.tar.gz"
+: > "$INST/backups/adminhelper-backup-before-upgrade.tar.gz"
+ln -s adminhelper-backup-before-upgrade.tar.gz "$INST/backups/adminhelper-backup-2026-12-02_10-00-00.tar.gz"
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 1\.' <<<"$out" && ! grep -q -- '--keep N' <<<"$out"; } \
   && ok "backups: update.sh names one full backup, no hint" || bad "one backup: rc=$rc $out"
 INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 mkdir -p "$INST/backups"
 for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
@@ -2444,6 +2500,8 @@ out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
     && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
     && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
   && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
+# The update brought the release's own backup.sh stub back.
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 out=$(run_update "$INST" --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
     && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \

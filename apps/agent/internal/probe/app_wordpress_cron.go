@@ -245,7 +245,8 @@ func wpCronCounts(data []byte, now time.Time) (map[string]any, error) {
 }
 
 // wpDBTimeout bounds the dial, every read and write of the connection to the database, and the query.
-const wpDBTimeout = 5 * time.Second
+// A variable so that a test can lengthen it.
+var wpDBTimeout = 5 * time.Second
 
 var (
 	// wpDBIdent is a name of a database or a user the view takes, wpDBPrefix a table prefix: the characters

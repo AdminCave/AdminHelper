@@ -64,6 +64,10 @@ services:
       - MONITOR_DB_PASSWORD=${MONITOR_DB_PASSWORD}
       - CA_DB_PASSWORD=${CA_DB_PASSWORD}
       - BACKUP_DB_PASSWORD=${BACKUP_DB_PASSWORD}
+    # Its only peer is postgres: with both options Docker's DNS answers that name alone, also
+    # while postgres is down, and passes it neither bare nor with the host's search domain on.
+    dns_opt: ["ndots:1"]
+    dns_search: "."
     depends_on:
       postgres:
         condition: service_healthy
@@ -554,7 +558,7 @@ services:
     stop_grace_period: 30s
     healthcheck:
       # Healthy while waiting, running or stopped and the heartbeat in the status file is
-      # at most three polls old; reads the status file only.
+      # no older than three polls and the deadlines of one round; reads the status file only.
       test: ["CMD", "/bin/sh", "/usr/local/bin/frps-supervisor.sh", "health"]
       interval: 10s
       timeout: 3s
@@ -723,6 +727,10 @@ services:
       - BACKUP_DB_PASSWORD=${BACKUP_DB_PASSWORD}
       - BACKUP_DIR=/backups
       - RETENTION_DAYS=7
+    # Its only peer is postgres: with both options Docker's DNS answers that name alone, also
+    # while postgres is down, and passes it neither bare nor with the host's search domain on.
+    dns_opt: ["ndots:1"]
+    dns_search: "."
     entrypoint: ["sh", "-c", "while true; do /usr/local/bin/pg-backup.sh; sleep 86400; done"]
     restart: unless-stopped
     logging: *default-logging

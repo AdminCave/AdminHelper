@@ -25,17 +25,17 @@ s kern R-0001 --dry-run; [ $rc -eq 2 ] && ok "kern takes no argument" || bad "ke
 s arch --dry-run; [ $rc -eq 2 ] && grep -q 'needs the row' <<<"$OUT" && ok "arch without a project -> 2" || bad "arch: rc=$rc $OUT"
 
 s kern --dry-run
-[ $rc -eq 0 ] && grep -q -- '--model opus --effort medium --autocompact 200k -n adminhelper-kern' <<<"$OUT" \
+[ $rc -eq 0 ] && grep -q -- '--model opus --effort medium --autocompact 400k -n adminhelper-kern' <<<"$OUT" \
   && grep -q 'zuege\\ --stufe\\ kern' <<<"$OUT" && grep -q 'Züge\\ unterwegs' <<<"$OUT" \
-  && ok "kern: Opus medium, 200k, its trains, the moving ones first" || bad "kern: rc=$rc $OUT"
+  && ok "kern: Opus medium, 400k, its trains, the moving ones first" || bad "kern: rc=$rc $OUT"
 s klein --dry-run
 [ $rc -eq 0 ] && grep -q -- '--model sonnet --effort medium --autocompact 200k -n adminhelper-klein' <<<"$OUT" \
   && grep -q 'zuege\\ --stufe\\ klein' <<<"$OUT" && grep -q 'Züge\\ unterwegs' <<<"$OUT" \
   && ok "klein: Sonnet medium, 200k, its trains, the moving ones first" || bad "klein: rc=$rc $OUT"
 s arch R-0684 --dry-run
-[ $rc -eq 0 ] && grep -q -- '--model opus --effort xhigh' <<<"$OUT" && grep -q 'R-0684' <<<"$OUT" \
+[ $rc -eq 0 ] && grep -q -- '--model opus --effort xhigh --autocompact 400k -n adminhelper-arch' <<<"$OUT" && grep -q 'R-0684' <<<"$OUT" \
   && grep -q 'beginnt\\ mit\\ arch-' <<<"$OUT" \
-  && ok "arch: Opus xhigh, the named project" || bad "arch: rc=$rc $OUT"
+  && ok "arch: Opus xhigh, 400k, the named project" || bad "arch: rc=$rc $OUT"
 grep -q '^/goal\\ ' <<<"${OUT##*adminhelper-arch }" && ok "the prompt starts with /goal" || bad "goal: ${OUT##*adminhelper-arch }"
 
 echo "── registration ──"

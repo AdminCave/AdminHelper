@@ -5,7 +5,7 @@
 # The one Rust version of the desktop backend: dev box, test boxes, CI and release build with it
 # (R-2107). A new clippy lint arrives with a raise of this line, in the PR that raises it, not on
 # main without a change. The workflows install the same version: test_ci_workflow.py holds them
-# together.
+# together. The weekly audit.yml turns red once a newer stable release is out (R-2529).
 [toolchain]
-channel = "1.100.1"
+channel = "1.101.0"
 components = ["clippy", "rustfmt"]

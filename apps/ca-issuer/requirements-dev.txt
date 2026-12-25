@@ -15,6 +15,8 @@
 
 pytest>=9.2.0
 httpx>=0.28.1
+# Shuffles the tests on every run, so an order dependence shows; `-p no:randomly` turns it off.
+pytest-randomly>=5.0.0
 
 # Generatoren (Harness 8b): schema-getriebene API-Tests gegen die eigene OpenAPI.
 hypothesis==6.170.14

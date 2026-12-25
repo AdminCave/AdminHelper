@@ -37,7 +37,9 @@ bad() { echo "  FAIL $*"; FAIL=$((FAIL + 1)); }
 TARGETS=()
 FRP_VOL=""
 ID_VOL=""
+RDP_WATCH=""
 cleanup_extra() {
+    [ -n "$RDP_WATCH" ] && kill "$RDP_WATCH" 2>/dev/null
     for c in "${TARGETS[@]:-}"; do [ -n "$c" ] && docker rm -f "$c" >/dev/null 2>&1; done
     [ -n "$FRP_VOL" ] && docker volume rm "$FRP_VOL" >/dev/null 2>&1
     [ -n "$ID_VOL" ] && docker volume rm "$ID_VOL" >/dev/null 2>&1
@@ -49,21 +51,6 @@ wait_log() {  # container pattern timeout
     for _ in $(seq 1 "$3"); do
         log=$(docker logs "$1" 2>&1)
         grep -qE "$2" <<<"$log" && return 0
-        sleep 1
-    done
-    return 1
-}
-
-# The RDP client is spawned by the app and connects a moment AFTER the GUI spec
-# returns — a one-shot grep races it (SSH/web land earlier and were never
-# flaky). Poll the container log instead of asserting once.
-wait_rdp_log() {  # container timeout
-    local log
-    for _ in $(seq 1 "$2"); do
-        log=$(docker exec "$1" sh -c 'cat /var/log/xrdp.log /var/log/xrdp-sesman.log 2>/dev/null' 2>/dev/null)
-        grep -qiE "connect|incoming|login|session|TLS" <<<"$log" && return 0
-        log=$(docker logs "$1" 2>&1)
-        grep -qiE "connect|incoming" <<<"$log" && return 0
         sleep 1
     done
     return 1
@@ -145,8 +132,8 @@ e2e_dc up -d --build frps >/dev/null 2>&1 && ok "frps started" || { bad "frps fa
 FRP_VOL="ah-e2e-frp-$$"; ID_VOL="ah-e2e-id-$$"
 docker volume create "$FRP_VOL" >/dev/null; docker volume create "$ID_VOL" >/dev/null
 PTOK=$(e2e_api "$TOKEN" provision-token "$SERVER_ID")
-docker run --rm --network host -v "$AGENT_BIN:/agent:ro" -v "$FRP_VOL:/etc/frp" -v "$ID_VOL:/etc/adminhelper" debian:bookworm-slim \
-    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token '$PTOK' --server-id '$SERVER_ID' --insecure" \
+printf '%s\n' "$PTOK" | docker run --rm -i --network host -v "$AGENT_BIN:/agent:ro" -v "$FRP_VOL:/etc/frp" -v "$ID_VOL:/etc/adminhelper" debian:bookworm-slim \
+    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token-stdin --server-id '$SERVER_ID' --insecure" \
     > "$E2E_WORK/agent-prov.log" 2>&1
 grep -q "frpc.toml geschrieben" "$E2E_WORK/agent-prov.log" \
     && ok "agent wrote the frpc.toml (STCP server config)" \
@@ -179,8 +166,24 @@ ENROLL_TOKEN=$(e2e_dc exec -T server python -m app.cli mint-enroll-token --usern
 [ -n "$ENROLL_TOKEN" ] && ok "minted enrollment token" || { bad "could not mint enrollment token"; exit 1; }
 
 XDG_DATA_HOME="$E2E_WORK/xdg-data"; export XDG_DATA_HOME
+# xfreerdp keeps the certificates it has seen under the config home, and the RDP target makes a
+# new one on each start: with a store an earlier run left behind, /cert:tofu refuses the target.
+XDG_CONFIG_HOME="$E2E_WORK/xdg-config"; export XDG_CONFIG_HOME
+mkdir -p "$XDG_CONFIG_HOME"
 mkdir -p "$XDG_DATA_HOME/com.admincave.adminhelper"
 echo '{"mode": "server", "allowSelfSignedCerts": true}' > "$XDG_DATA_HOME/com.admincave.adminhelper/settings.json"
+
+# The spec waits for the mark this watcher sets once the session client the app started reached
+# xrdp (e2e_rdp_shim).
+e2e_rdp_shim "$SHIM_DIR"
+AH_RDP_MARKS="$E2E_WORK/rdp-marks"; mkdir -p "$AH_RDP_MARKS"; export AH_RDP_MARKS
+(
+    for _ in $(seq 1 1200); do
+        e2e_rdp_session_seen "$RDP_C" && { touch "$AH_RDP_MARKS/client"; break; }
+        sleep 0.5
+    done
+) &
+RDP_WATCH=$!
 
 echo "[tun] driving enroll → login → tunnels → ssh/web/rdp-through-tunnel under xvfb..."
 export AH_SERVER_URL="$E2E_SERVER_URL" AH_ADMIN_USER="admin" AH_ADMIN_PASS="$E2E_ADMIN_PW" \
@@ -214,10 +217,10 @@ else
     docker logs --tail 15 "$WEB_C"
 fi
 
-if wait_rdp_log "$RDP_C" 20; then
-    ok "xrdp logged the RDP connection over the tunnel"
+if e2e_rdp_session_seen "$RDP_C"; then
+    ok "xrdp logged the RDP session client over the tunnel"
 else
-    bad "xrdp saw no tunneled connection"
+    bad "xrdp saw no RDP session client over the tunnel"
     docker exec "$RDP_C" sh -c 'tail -25 /var/log/xrdp.log 2>/dev/null' 2>/dev/null
 fi
 

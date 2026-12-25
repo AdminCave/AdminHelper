@@ -59,17 +59,20 @@ def _snapshot(pki_dir) -> dict[str, str]:
     }
 
 
-@pytest.fixture(autouse=True)
-def _umask_022():
-    """The files are created with os.open(mode), which the umask narrows: the modes the
-    tests expect hold for 022, the umask of the container, not for the box's."""
-    old = os.umask(0o022)
-    yield
-    os.umask(old)
-
-
 def _mode(path) -> int:
     return stat.S_IMODE(path.stat().st_mode)
+
+
+def test_the_umask_does_not_narrow_the_modes_of_a_rotation(tmp_path):
+    """The public files stay readable for the group and others under a strict umask."""
+    storage.ensure_hierarchy(tmp_path, PW)
+    old = os.umask(0o077)
+    try:
+        rotation.stage_root(tmp_path, NEXT_PW)
+    finally:
+        os.umask(old)
+    assert _mode(tmp_path / NEXT_KEY) == 0o600
+    assert _mode(tmp_path / NEXT_CRT) == 0o644
 
 
 def _spki(holder) -> bytes:
