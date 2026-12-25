@@ -112,6 +112,7 @@ for u in "$@"; do
             rm -f "$s/$u.enabled" "$s/$u.stale" "$AH_SYSTEMCTL_ROOT"/etc/systemd/system/*.wants/"$u"
             if [ -n "$now" ]; then rm -f "$s/$u.active"; fi ;;
         is-enabled) if [ -f "$s/$u.stale" ] || [ ! -f "$s/$u.enabled" ]; then rc=1; fi ;;
+        is-active) [ -f "$s/$u.active" ] || rc=1 ;;
         start) start "$u" ;;
         restart) start "$u" restart ;;
         try-restart) if [ -f "$s/$u.active" ]; then start "$u" restart; fi ;;
@@ -261,9 +262,26 @@ func (h *rpmHost) run(t *testing.T, steps []scriptletStep) []stepLog {
 		if strings.Contains(string(out), "has not been booted") {
 			t.Errorf("%s ($1=%d) shows the failed systemctl call:\n%s", s.name, s.arg, out)
 		}
+		// The released scriptlets, used as the new package by the counter-checks, have no %posttrans.
+		if strings.HasSuffix(s.name, "%posttrans") && s.body != "" {
+			h.checkTimerMessage(t, s.name, string(out))
+		}
 		logs = append(logs, stepLog{s.name, h.lines(t, "calls"), h.lines(t, "starts")})
 	}
 	return logs
+}
+
+// checkTimerMessage: the last message of an installation says the timer runs only if it does
+// (R-2550).
+func (h *rpmHost) checkTimerMessage(t *testing.T, step, out string) {
+	t.Helper()
+	_, active := h.unit(timerUnit)
+	if says := strings.Contains(out, "Timer ist aktiv"); says != active {
+		t.Errorf("%s: timer active=%v, the message says active=%v:\n%s", step, active, says, out)
+	}
+	if says := strings.Contains(out, "systemctl enable --now "+timerUnit); says == active {
+		t.Errorf("%s: timer active=%v, the message names the command to switch it on: %v\n%s", step, active, says, out)
+	}
 }
 
 func (h *rpmHost) lines(t *testing.T, name string) []string {
