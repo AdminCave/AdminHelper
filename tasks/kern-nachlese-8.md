@@ -1,0 +1,49 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-nachlese-8 — Nachlese: Nits aus ops-27 und den Kern-Zügen vom 2026-12-25 — Task-Ledger
+Status: geplant · Branch: feature/kern-nachlese-8 · Review: pro Task
+Spec: docs/features/kern-nachlese-8.md (Roadmap R-2594, R-2599)
+Heavy: linux-full — restore.sh, frps-Image, Server-API
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Neuer Benutzer: Antwort ohne zweites Lesen (R-2599)  [ ]
+Komponente: server · Dateien: apps/server/app/modules/users/service.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-nachlese-8.md
+Änderung: `create_user` gibt den Benutzer mit den Werten von vor dem Commit zurück; `POST /api/users` und der Bootstrap antworten damit auch, wenn die Zeile inzwischen gelöscht ist.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users.py tests/test_users_service.py tests/test_auth.py
+Doku: changelog.d/kern-nachlese-8.md
+
+### T2 — restore.sh: letzte SERVER_IMAGE-Zeile, Sperre in drei Skripten gleich (R-2594)  [ ]
+Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-nachlese-8.md, changelog.d/ops-24.md
+Änderung: Die Versionsprüfung nimmt die letzte Zeile wie Compose; ein Test vergleicht `ops_lock_open` der drei Skripte; die Doku nennt die Umgebung vor der `.env`.
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test doc_smoke_test
+Doku: docs/admin/betrieb.html DE+EN · changelog.d/kern-nachlese-8.md
+
+### T3 — frps-Healthcheck: Lesefrist dreimal je Runde (R-2599)  [ ]
+Komponente: server · Dateien: apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, changelog.d/kern-nachlese-8.md
+Änderung: Die Grenze für den Heartbeat rechnet `FRPS_READ_SECONDS` dreimal, der Kommentar nennt die drei Abfragen.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py
+Doku: changelog.d/kern-nachlese-8.md
+
+### T4 — box_space.sh meldet ein gescheitertes Löschen; Kommentar in release.yml (R-2599)  [ ]
+Komponente: scripts · Dateien: scripts/vm/box_space.sh, scripts/tests/iter_flags_test.sh, .github/workflows/release.yml
+Änderung: Scheitert `rm`, kommt trotzdem die Warnung mit dem Weg zur neuen Box. Der Kommentar in `release.yml` nennt, wen der Eigentümer im Archiv betrifft.
+Verify: bash scripts/dev/verify.sh scripts --strict -- iter_flags_test
+Doku: keine (Test-Harness, Kommentar)
+
+### T5 — Agent: Test für den Fehlertext von Run, Kommentar an extras (R-2599)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/provision/provision_test.go, apps/agent/internal/service/install_plan.go
+Änderung: Ein Test hält den Text bei fehlenden Angaben fest; der Kommentar an `extras` nennt den Lizenztext.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (Test, Kommentar)
+
+### T6 — Desktop: Tests und Kommentare (R-2599)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/ssh.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/diagnostics.rs
+Änderung: Test für einen Link an Stelle des Workspace-Ordners; der Test der Anonymisierung stellt die Nummer nach vorn; Kommentare umbrochen und berichtigt.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (Tests, Kommentare)
+
+## Entscheidungen
+- Der Branch steht auf feature/ops-27, feature/kern-server-24 und feature/ci-35: Sie ändern dieselben Dateien. Der PR folgt nach ihrem Merge.
