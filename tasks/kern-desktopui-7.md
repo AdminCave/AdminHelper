@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-7 — Nachlese des Monitorings, Farben der Texte — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-7 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktopui-7 · Review: am Ende
 Spec: docs/features/kern-desktopui-7.md (Roadmap R-2488, R-2567)
 Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -18,8 +18,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring src/lib/stores/monitoring.test.ts src/lib/models/monitoring.test.ts src/lib/i18n/i18n.test.ts
 Doku: changelog.d/kern-desktopui-7.md
 
-### T2 — `--text-subtle` und `--warning` erreichen den Kontrast für Text (R-2567)  [ ]
+### T2 — `--text-subtle` und `--warning` erreichen den Kontrast für Text (R-2567)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/styles/tokens.test.ts, changelog.d/kern-desktopui-7.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/styles/tokens.test.ts) @680ecc0e3 2026-12-25T23:32:56+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die drei Werte aus dem Web-Frontend; ein Test rechnet 4,5:1 auf jeder Fläche nach.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/styles/tokens.test.ts
 Doku: changelog.d/kern-desktopui-7.md

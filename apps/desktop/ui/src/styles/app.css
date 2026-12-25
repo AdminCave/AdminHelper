@@ -24,7 +24,7 @@
   --text: #ededee;
   --text-strong: #fff;
   --text-muted: #9aa1a8;
-  --text-subtle: #6e757c;
+  --text-subtle: #8a9197;
   --text-inverse: #000;
 
   /* Akzent — Blau nur als Akzent */
@@ -165,7 +165,7 @@
   --text: #16181c;
   --text-strong: #000;
   --text-muted: #565c64;
-  --text-subtle: #868d94;
+  --text-subtle: #696f76;
   --text-inverse: #fff;
 
   --accent: #2563eb;
@@ -185,7 +185,7 @@
   --rdp-backdrop: #0b0f14;
   --success-bg: rgba(31, 157, 87, 0.1);
   --success-border: rgba(31, 157, 87, 0.28);
-  --warning: #b9780f;
+  --warning: #99630c;
   --warning-bg: rgba(224, 150, 31, 0.12);
   --warning-border: rgba(224, 150, 31, 0.3);
   --danger: #c4363b;
