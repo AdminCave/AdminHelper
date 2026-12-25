@@ -11,6 +11,7 @@ Roadmap: R-1954, R-1997, R-1998, R-2002, R-2126, R-2127, R-2128, R-2129, R-2130,
 - **R-1997:** Die Update-Routen schreiben ein ausdrückliches `null` durch. `local_ip: null` wird zu
   `localIP = "None"`. `tunnel_type`/`protocol: null` enden im Sammel-409 „Visitor-Port ist bereits belegt“
   (`tunnel_router.py:250`). `name`/`server_addr: null` an der Config enden im 500. `protocol` ist ein freier String.
+  Gebaut in `docs/features/kern-frp-17.md`.
 - **R-1998:** Ohne Server-Zuordnungen enthält das Bulk-ZIP eine gemeinsame `visitor.toml` mit dem Benutzer
   `ops-admin` (`generate_router.py:257`), den `allowUsers` der Hosts nicht kennt. Mit Zuordnungen bekommen Admins
   ohne Zuordnung keine Datei.

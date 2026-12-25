@@ -82,7 +82,7 @@
 # While frps runs from a valid copy, every poll checks the certificate of current/: once it has
 # expired the state is degraded (cert_expired), and frps runs on until a renewed input replaces
 # the copy. The health check fails when the state is none of waiting, running and stopped, or
-# when the heartbeat is older than three polls.
+# when the heartbeat is older than three polls and the deadlines of one round (health).
 # Log lines carry codes and paths, never the token.
 #
 # The server's tunnel status view (GET /api/frp/status) cannot reach the dashboard of frps,
@@ -230,7 +230,8 @@ token_hash() { grep '^auth\.token = ' "$1" | sha256sum | cut -d ' ' -f 1; }
 # `key = value` with true, false, a number or a one-line string without quotes, backslashes
 # or braces; every key once per table, in any case; no control characters. At top level only
 # the keys in TOP_KEYS, compared exactly, and bindPort among them; webServer.port neither 443
-# nor bindPort nor FRP_BIND_PORT. Anything else is verify_failed. Then: at top level
+# nor bindPort nor vhostHTTPSPort nor FRP_BIND_PORT; webServer.user without a colon. Anything
+# else is verify_failed. Then: at top level
 # auth.method "token", a token of at least 16 characters and no other auth key, and a
 # [transport.tls] table with nothing but force = true and the three files in <tls dir>.
 check_config() {
@@ -987,7 +988,9 @@ on_signal() {
 }
 
 # health — the container's health check; reads the status file and nothing else. Every poll
-# rewrites it, so a heartbeat older than three polls means a supervisor that hangs or is gone.
+# rewrites it, but a round may first wait FRPS_READ_SECONDS for an answer, FRPS_STOP_SECONDS for
+# frps to stop and FRPS_KILL_SECONDS for its processes to go. A heartbeat older than three polls
+# and those three means a supervisor that hangs or is gone.
 health() {
     state=$(sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' "$STATUS" 2>/dev/null)
     echo "${state:-no status}"
@@ -996,11 +999,14 @@ health() {
     *) exit 1 ;;
     esac
     beat=$(sed -n 's/.*"heartbeat": *"\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\)Z".*/\1 \2 \3 \4 \5 \6/p' "$STATUS" 2>/dev/null)
-    case $FRPS_POLL_SECONDS in
-    0* | *[!0-9]* | '') exit 1 ;;
-    esac
-    if [ -z "$beat" ] || [ $(($(epoch) - $(printf '%s\n' "$beat" | to_epoch))) -gt $((3 * FRPS_POLL_SECONDS)) ]; then
-        echo "heartbeat older than three polls"
+    for seconds in "$FRPS_POLL_SECONDS" "$FRPS_READ_SECONDS" "$FRPS_STOP_SECONDS" "$FRPS_KILL_SECONDS"; do
+        case $seconds in
+        0* | *[!0-9]* | '') exit 1 ;;
+        esac
+    done
+    limit=$((3 * FRPS_POLL_SECONDS + FRPS_READ_SECONDS + FRPS_STOP_SECONDS + FRPS_KILL_SECONDS))
+    if [ -z "$beat" ] || [ $(($(epoch) - $(printf '%s\n' "$beat" | to_epoch))) -gt "$limit" ]; then
+        echo "heartbeat older than $limit seconds"
         exit 1
     fi
     exit 0
