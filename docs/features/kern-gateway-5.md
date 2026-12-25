@@ -15,7 +15,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 - Von einer Anfragezeile, die nginx verwirft (`$uri` leer), bleibt im Zugriffslog nur die Methode.
 - `db-init` und `pg-backup` lösen interne Namen nur in Dockers DNS auf. Beide haben kein externes Ziel.
-- `server`, `scheduler` und `monitoring`: offene Frage, siehe unten.
+- Nicht: dieselben Optionen für `server`, `scheduler` und `monitoring` (Kevin 2026-12-25). Monitoring-Checks, Mailserver
+  und andere externe Ziele brauchten dann einen vollen Namen oder eine Adresse; kurze Namen im eigenen Netz sind üblich.
 - Nicht: Dienste, die keine anderen Dienste ansprechen oder nur in internen Netzen liegen.
 
 ## Messung zu R-2577
@@ -39,8 +40,3 @@ Eine verworfene Anfragezeile steht nicht mehr im Zugriffslog; Status und Adresse
 ## Doku-Impact
 
 `docs/developer/index.html` DE und EN (Gateway-Betrieb); Changelog.
-
-## Offene Fragen
-
-- Sollen `server`, `scheduler` und `monitoring` beide Optionen bekommen? Dann brauchen Monitoring-Checks, Mailserver und
-  andere externe Ziele einen vollen Namen oder eine Adresse. Empfehlung: nein, kurze Namen im eigenen Netz sind üblich.

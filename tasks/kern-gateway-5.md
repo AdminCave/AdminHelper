@@ -33,7 +33,7 @@ Review: approve (.ah-out/review/kern-gateway-5/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_entrypoint.py
 Doku: changelog.d/kern-gateway-5.md
 
-### T4 — server, scheduler und monitoring ebenso (R-2577)  [?] (kurze Namen externer Ziele lösen dann nicht mehr auf: trotzdem?)
+### T4 — server, scheduler und monitoring ebenso (R-2577)  [~] (Kevin 2026-12-25: nein, kurze Namen externer Ziele bleiben nutzbar)
 Komponente: server · Dateien: docker-compose.yml, apps/server/tests/test_compose_hardening.py, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-gateway-5.md
 Änderung: Beide Optionen an den drei Diensten; die Doku nennt, dass externe Ziele einen vollen Namen brauchen.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py
