@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-27 — Betriebsskripte: Nachlese zu Restore, Sperre und Meldungen — Task-Ledger
-Status: aktiv · Branch: feature/ops-27 · Review: pro Task
+Status: bereit · Branch: feature/ops-27 · Review: pro Task
 Spec: docs/features/ops-27.md (Roadmap R-2528, R-2536, R-2537, R-2538, R-2539, R-2542, R-2544)
 Heavy: linux-full — scripts/update.sh, backup.sh, restore.sh (backup_restore und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,8 +36,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- update_test diagnostics_t
 Doku: → T4
 Abhängt von: T2
 
-### T4 — Doku und Changelog (R-2528, R-2537, R-2538)  [ ]
+### T4 — Doku und Changelog (R-2528, R-2537, R-2538)  [x]
 Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-24.md, changelog.d/ops-27.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @21c11a73f 2026-12-25T16:26:18+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: `agent-install.sh` gibt apts Angabe wieder, seit wann das Repo abgelaufen ist, kein Datum. Der Betrieb nennt die Regel für den Staging-Ordner beim Restore. Changelog-Eintrag.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/admin/ und docs/en/admin/ DE+EN, changelog.d/ops-27.md
