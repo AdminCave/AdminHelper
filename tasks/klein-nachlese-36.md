@@ -1,6 +1,6 @@
 # Nachlese 36 — Task-Ledger
 Status: bereit · Branch: feature/klein-nachlese-36 · Review: pro Task
-Spec: docs/features/klein-nachlese-36.md (Roadmap R-2583, R-2584, R-2580, R-2575, R-2582, R-2601)
+Spec: docs/features/klein-nachlese-36.md (Roadmap R-2583, R-2584, R-2580, R-2575, R-2582, R-2601, R-2603)
 Heavy: linux-full — Desktop-Backend (diagnostics.rs) und E2E-Skripte, Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
@@ -61,6 +61,15 @@ Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @b5f5
 Review: approve (.ah-out/review/klein-nachlese-36/T6.verdict.json)
 Änderung: Nach dem Merge von #877: der zweite `publishedPorts`-Stub entfällt; die drei nackten `<-accepted` warten mit Frist.
 Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
+### T8 — Schemathesis-Tests lassen den Alert-Pool des Prozesses offen (R-2603)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/tests/test_schemathesis.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_schemathesis.py tests/test_template_overrides.py) @e6f3f07d1 2026-12-25T22:25:12+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T8.verdict.json)
+Änderung: Die Fixture der Schemathesis-Tests gibt jedem Fall einen eigenen `check_engine._alert_pool`; der Stop der App im Test beendet damit nicht mehr den Pool des Prozesses.
+Beweis: `pytest tests/test_schemathesis.py tests/test_template_overrides.py` im selben Prozess: `test_a_start_leaves_the_alert_pool_of_the_process_open` rot.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_schemathesis.py tests/test_template_overrides.py
 Doku: keine (nur Tests)
 
 ## Entscheidungen
