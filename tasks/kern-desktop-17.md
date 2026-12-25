@@ -9,8 +9,10 @@ Heavy: linux-full — Desktop-Journeys
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — RDP startet auch mit FreeRDP 2 (R-2571)  [ ]
+### T1 — RDP startet auch mit FreeRDP 2 (R-2571)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, changelog.d/kern-desktop-17.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- connection::rdp) @33149b13c 2026-12-25T18:22:38+01:00
+Review: approve (.ah-out/review/kern-desktop-17/T1.verdict.json)
 Änderung: Das Tastaturlayout richtet sich nach der Hauptversion; `freerdp_major` läuft vor jedem Start.
 Beweis: `apps/desktop/src-tauri/src/connection/rdp.rs:501` baut nur die Form von FreeRDP 3; `cmdline.c` 2.11.5 liest `/kbd` als Zahl oder Layoutnamen und endet mit „Could not identify keyboard layout“.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
