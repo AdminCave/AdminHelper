@@ -1,5 +1,5 @@
 # Access-Tokens an die Anmeldesitzung binden — Task-Ledger
-Status: bereit · Branch: feature/kern-web-9 · Review: pro Task
+Status: erledigt · Branch: feature/kern-web-9 · Review: pro Task
 Spec: docs/features/kern-web-9.md (Roadmap R-2466)
 Heavy: linux-full — die Anmeldung des Servers, über die Web und Desktop laufen
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
