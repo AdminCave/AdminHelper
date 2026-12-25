@@ -15,13 +15,16 @@ import logging
 import os
 import random
 import stat
+import threading
 import time
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from sqlalchemy import delete
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import sessionmaker
 
@@ -35,6 +38,7 @@ from app.modules.monitoring_proxy import router as monitoring_proxy
 from app.modules.notifications import stream_hub
 from app.modules.servers import router as servers_router
 from app.modules.servers.models import Server
+from tests.test_frp_tunnels import _waits_for_the_frp_lock
 
 # The IDs and SECRET_KEY placeholder of the plugin's fixture (frpspolicy/policy_test.go).
 SERVER_A = "0f1e2d3c-4b5a-4968-8776-655443322110"
@@ -442,10 +446,11 @@ def test_the_conflicts_of_2000_hostnames_take_no_quadratic_time():
     assert elapsed < 0.25, elapsed
 
 
-def test_a_tunnel_route_reads_the_policy_inputs_once(
+def test_a_tunnel_route_reads_the_policy_inputs_again_after_its_commit(
     test_client, db_session, admin_user, monkeypatch
 ):
-    # R-2129: the conflict check before the commit and sync_policy after it share one read.
+    # R-2476: the conflict check reads before the commit, sync_policy after it: what the check
+    # read may be older than another request's commit.
     _seed(db_session)
     h = _login(test_client)
     reads = []
@@ -463,12 +468,12 @@ def test_a_tunnel_route_reads_the_policy_inputs_once(
 
     created = test_client.post("/api/frp/tunnels", json=body, headers=h)
     assert created.status_code == 201, created.text
-    assert len(reads) == 1
+    assert len(reads) == 2
     updated = test_client.put(
         f"/api/frp/tunnels/{created.json()['id']}", json={"custom_domains": "c.example"}, headers=h
     )
     assert updated.status_code == 200, updated.text
-    assert len(reads) == 2
+    assert len(reads) == 4
     assert policy.build_policy(db_session) == json.loads(
         (docker_manager.FRP_CONFIG_DIR / docker_manager.POLICY_FILE).read_text()
     )
@@ -610,6 +615,87 @@ def test_user_routes_write_the_policy(test_client, db_session, admin_user, _poli
     # An https proxy has no allowed users and no secret key.
     web = _policy(_policy_dir)["servers"][SERVER_A]["proxies"]["t-web"]
     assert (web["allowUsers"], web["skHash"]) == ([], "")
+
+
+def test_the_last_of_two_syncs_writes_the_newest_state(pg_engine, monkeypatch, _policy_dir):
+    # R-2476: a sync that read before another request's commit must not write after that
+    # request's sync. Rows written here are removed at the end.
+    new_session = sessionmaker(bind=pg_engine)
+    read, go = threading.Event(), threading.Event()
+    write = policy.write_frps_policy
+
+    def _held_once(text):
+        if not read.is_set():
+            read.set()
+            assert go.wait(60)
+        return write(text)
+
+    monkeypatch.setattr(policy, "write_frps_policy", _held_once)
+
+    def _sync():
+        with new_session() as db:
+            return policy.sync_policy(db)
+
+    ex = ThreadPoolExecutor(max_workers=2)
+    try:
+        with new_session() as setup:
+            _seed(setup)
+        first = ex.submit(_sync)
+        assert read.wait(30)
+        with new_session() as change:
+            change.delete(change.get(FrpTunnel, "t-ssh"))
+            change.commit()
+        second = ex.submit(_sync)
+        waited = _waits_for_the_frp_lock(pg_engine, timeout=30)
+        go.set()
+        assert first.result(60) and second.result(60)
+        assert sorted(_policy(_policy_dir)["servers"][SERVER_A]["proxies"]) == ["t-lb", "t-web"]
+        assert waited, "the second sync must wait for the first"
+    finally:
+        go.set()
+        ex.shutdown(wait=True)
+        with pg_engine.begin() as conn:
+            conn.execute(delete(FrpTunnel).where(FrpTunnel.frp_config_id == "cfg-1"))
+            conn.execute(delete(FrpServerConfig).where(FrpServerConfig.id == "cfg-1"))
+            conn.execute(delete(Server).where(Server.id.in_([SERVER_A, SERVER_B])))
+
+
+def test_a_sync_reads_past_what_its_session_holds(pg_engine, monkeypatch, _policy_dir):
+    # A route refreshes its row before it syncs; a commit since then counts, and the session
+    # holds no transaction (and with it no lock) afterwards.
+    new_session = sessionmaker(bind=pg_engine)
+    try:
+        with new_session() as setup:
+            _seed(setup)
+        with new_session() as db:
+            held = db.get(FrpTunnel, "t-ssh")  # the session itself holds rows only weakly
+            assert held.enabled
+            with new_session() as change:
+                change.get(FrpTunnel, "t-ssh").enabled = False
+                change.commit()
+            assert policy.sync_policy(db)
+            assert not db.in_transaction()
+        assert sorted(_policy(_policy_dir)["servers"][SERVER_A]["proxies"]) == ["t-lb", "t-web"]
+    finally:
+        with pg_engine.begin() as conn:
+            conn.execute(delete(FrpTunnel).where(FrpTunnel.frp_config_id == "cfg-1"))
+            conn.execute(delete(FrpServerConfig).where(FrpServerConfig.id == "cfg-1"))
+            conn.execute(delete(Server).where(Server.id.in_([SERVER_A, SERVER_B])))
+
+
+def test_a_sync_that_loses_its_connection_fails_without_raising(
+    pg_engine, monkeypatch, _policy_dir, caplog
+):
+    # The caller has committed: an error here must not turn its answer into a 500.
+    def _lose_connection(_text):
+        pid = db.connection().connection.dbapi_connection.info.backend_pid
+        with pg_engine.connect() as other:
+            other.execute(sql_text("SELECT pg_terminate_backend(:pid)"), {"pid": pid})
+
+    monkeypatch.setattr(policy, "write_frps_policy", _lose_connection)
+    with sessionmaker(bind=pg_engine)() as db:
+        assert policy.sync_policy(db) is False
+    assert "frps policy not written (OperationalError)" in caplog.text
 
 
 def test_server_delete_writes_the_policy(
