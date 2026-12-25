@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Server: Grenzen und Logs nachgezogen — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-23 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-23 · Review: pro Task
 Spec: docs/features/kern-server-23.md (Roadmap R-2443, R-2456, R-2467, R-2496, R-2450, R-2499, R-2512, R-2545)
 Heavy: linux-full — Server-API (Enrollment-Routen, Hooks); der Stack-Test widerruft ein Gerät über die Route
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -69,8 +69,10 @@ Beweis: ein Playbook über den Grenzen in der DB, Umbenennen per PUT, vor dem Fi
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_schema_limits.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T8 — Doku und CHANGELOG  [ ]
+### T8 — Doku und CHANGELOG  [x]
 Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/server.html, docs/en/developer/server.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-server-23.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @e47317574 2026-12-25T14:45:53+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: 429 der Selbstbedienung, Regel für `keyPath` auch für Hooks, Grenzen der Playbooks beim Bearbeiten, `next_run` beim Abschalten.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: docs/developer/api-reference.html DE+EN · docs/developer/server.html DE+EN · docs/developer/desktop.html DE+EN · changelog.d/kern-server-23.md
