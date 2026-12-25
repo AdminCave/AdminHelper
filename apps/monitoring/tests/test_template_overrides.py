@@ -597,7 +597,7 @@ def test_a_start_leaves_the_alert_pool_of_the_process_open(start):
 
     pool = check_engine._alert_pool
     start()
-    assert pool.submit(int).result(timeout=5) == 0
+    assert pool.submit(int).result(timeout=30) == 0
 
 
 def test_start_registers_the_system_jobs(start):
