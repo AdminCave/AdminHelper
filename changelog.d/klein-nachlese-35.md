@@ -1,4 +1,4 @@
 ### Fixed
 
-- Desktop: Der Diagnosebericht ersetzt den Pfad des Home-Verzeichnisses jetzt auch, wenn direkt
-  dahinter ein Satzpunkt steht.
+- **Desktop: Diagnosebericht:** Der Pfad des Home-Verzeichnisses wird jetzt auch ersetzt, wenn direkt dahinter ein
+  Satzpunkt steht.

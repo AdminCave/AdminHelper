@@ -17,7 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ## Ziel und Nicht-Ziele
 
-Nur Tests, Test-Selektoren (`data-field` in zwei Dialogen) und die genannten Nits. Kein sichtbares Verhalten, keine
+Nur Tests, Test-Selektoren (`data-field` an Formularfeldern) und die genannten Nits. Kein sichtbares Verhalten, keine
 API. Ausnahme: der Diagnosebericht ersetzt den Home-Pfad auch vor einem Satzpunkt.
 
 ## Doku-Impact
