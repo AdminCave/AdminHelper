@@ -42,8 +42,10 @@ Review: approve (.ah-out/review/klein-nachlese-35/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)
 
-### T5 — Desktop-UI: Nits aus kern-desktop-9 (R-2437)  [ ]
+### T5 — Desktop-UI: Nits aus kern-desktop-9 (R-2437)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/SettingsModal.{nav,workspace,dialog,identity,save,seed,enroll}.test.ts, apps/desktop/ui/src/components/Login.trust.test.ts, apps/desktop/ui/src/components/connections/ConnectionTable.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @3e19d0a7c 2026-12-25T13:22:54+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T5.verdict.json)
 Änderung: Tote `plugin-dialog`-Mocks entfernen, die zwei Leerzeilen vor dem Options-Argument entfernen, den Durchreicher `target()` durch `toCardMeta(c).<feld>` ersetzen.
 Beweis: reviewer kern-desktop-9 T3, T6, T9 (R-2437) · Dedup-Key: ref:desktop-ui:kern-desktop-9-nits
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
