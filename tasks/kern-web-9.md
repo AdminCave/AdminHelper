@@ -24,6 +24,22 @@ Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T1
 
+### T3 — Abmeldung ohne Schlüsselkonflikt in der Sperrliste (R-2466)  [x]
+Komponente: server · Dateien: apps/server/app/core/auth.py, apps/server/app/modules/users/auth_router.py, apps/server/app/modules/users/models.py, apps/server/tests/test_auth_session_binding.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_auth_session_binding.py tests/test_auth_token_lifecycle.py tests/test_auth_query_count.py) @0c9a7a57d 2026-12-25T15:31:22+01:00
+Review: approve (.ah-out/review/kern-web-9/T3.verdict.json)
+Änderung: Fund der Abschlussprüfung: Access- und Refresh-Token einer Anmeldung tragen dieselbe `sid`, der zweite Eintrag scheiterte bei jeder Abmeldung am Schlüssel. Der Eintrag nutzt `ON CONFLICT DO NOTHING`; Kommentare an Route und Modell nennen die Sitzung.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_auth_session_binding.py tests/test_auth_token_lifecycle.py tests/test_auth_query_count.py
+Doku: → T4
+Abhängt von: T1
+
+### T4 — Web-Kommentare und Entwickler-Doku zur Abmeldung (R-2466)  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/stores/auth.ts, docs/developer/webui.html, docs/en/developer/webui.html, docs/developer/server.html, docs/en/developer/server.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Änderung: Fund der Abschlussprüfung: Ein Refresh mit dem Token einer abgemeldeten Sitzung bekommt nur `401`; als Wiederverwendung gilt ein schon rotierter Token.
+Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts
+Doku: diese Task
+Abhängt von: T3
+
 ## Entscheidungen
 - Kevin 2026-12-25: Das Token trägt die Sitzungs-ID, die Abmeldung sperrt alle Tokens dieser Sitzung; andere Browser und Geräte bleiben angemeldet.
 - 2026-12-25 T1: Jede Anmeldung bekommt eine `sid`, auch die des Desktops; die Prüfung unterscheidet die Clients nicht.

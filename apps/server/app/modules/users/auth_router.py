@@ -352,10 +352,11 @@ def refresh_token(
     return _token_response(request, response, access, refresh)
 
 
-# The route works without a bearer (the refresh token from body or cookie is blacklisted
-# and the cookie cleared), so the schema declares the auth optional. FastAPI deep-merges
-# openapi_extra and appends lists, which turns the derived [{HTTPBearer}] into
-# [{HTTPBearer}, {}] — `{}` being OpenAPI's "no auth" alternative (R-0054).
+# The route works without a bearer (the refresh token from body or cookie names the
+# session to end, and the cookie is cleared), so the schema declares the auth optional.
+# FastAPI deep-merges openapi_extra and appends lists, which turns the derived
+# [{HTTPBearer}] into [{HTTPBearer}, {}] — `{}` being OpenAPI's "no auth" alternative
+# (R-0054).
 @router.post("/logout", response_model=LogoutOut, openapi_extra={"security": [{}]})
 def logout(
     request: Request,

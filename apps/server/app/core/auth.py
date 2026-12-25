@@ -15,7 +15,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.security.utils import get_authorization_scheme_param
 from jwt.exceptions import InvalidTokenError
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ah_common.auth import key_matches
@@ -175,17 +175,16 @@ def blacklist_token(token: str, db: Session) -> bool:
 
 
 def _add_to_blacklist(jti: str, expires_at: datetime, db: Session) -> bool:
-    db.add(TokenBlacklist(jti=jti, expires_at=expires_at))
-    try:
-        db.commit()
-    except IntegrityError:
-        # A parallel request with the same token (multi-tab /auth/refresh sharing the refresh
-        # cookie, or a double-click logout) can pass a pre-check and then both insert the same jti
-        # PK. Catch the conflict instead of pre-checking (which was TOCTOU): the token is
-        # blacklisted either way, so this is a benign False, not a 500 (4.65).
-        db.rollback()
-        return False
-    return True
+    # The insert itself decides who was first, not a look beforehand: a parallel request can
+    # carry the same token (4.65), and a logout names its session twice, once by each token.
+    added = db.execute(
+        insert(TokenBlacklist)
+        .values(jti=jti, expires_at=expires_at)
+        .on_conflict_do_nothing(index_elements=["jti"])
+        .returning(TokenBlacklist.jti)
+    ).scalar_one_or_none()
+    db.commit()
+    return added is not None
 
 
 def is_token_blacklisted(token: str, db: Session) -> bool:

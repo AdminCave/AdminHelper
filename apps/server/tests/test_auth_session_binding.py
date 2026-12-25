@@ -8,6 +8,7 @@ from datetime import timedelta
 
 import jwt
 import pytest
+from sqlalchemy import event
 
 from app.core.auth import (
     ALGORITHM,
@@ -144,3 +145,25 @@ def test_the_first_refresh_of_a_token_without_a_session_id_gives_it_one(test_cli
     pair = _refresh(test_client, create_refresh_token(claims_for("admin"))).json()
     assert _sid(pair["access_token"])
     assert _sid(pair["access_token"]) == _sid(pair["refresh_token"])
+
+
+def test_a_logout_with_both_tokens_of_a_session_hits_no_key_conflict(
+    test_client, admin_user, db_session
+):
+    # Both tokens name one session, so the second one meets the row of the first.
+    access, refresh = _login(test_client)
+    errors = []
+    engine = db_session.get_bind()
+    engine = getattr(engine, "engine", engine)
+
+    def note(context):
+        errors.append(type(context.original_exception).__name__)
+
+    event.listen(engine, "handle_error", note)
+    try:
+        _logout(test_client, access=access, refresh=refresh)
+    finally:
+        event.remove(engine, "handle_error", note)
+    assert errors == []
+    assert _me(test_client, access) == 401
+    assert _refresh(test_client, refresh).status_code == 401
