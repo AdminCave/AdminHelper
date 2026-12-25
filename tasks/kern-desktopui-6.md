@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-6 — Desktop-UI: Passwort merken nur für gespeicherte Verbindungen, Nachlese — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-6 · Review: am Ende
+Status: bereit · Branch: feature/kern-desktopui-6 · Review: am Ende
 Spec: docs/features/kern-desktopui-6.md (Roadmap R-2540, R-2477, R-2495)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -19,8 +19,10 @@ Beweis: rememberAllowed gibt außerhalb des Server-Modus immer true zurück (con
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connectFlow.test.ts
 Doku: docs/developer/desktop.html · docs/en/developer/desktop.html · changelog.d/kern-desktopui-6.md
 
-### T2 — R-2495 — Statusleiste im abgelösten RDP-Fenster, Obergrenze fürs Rad, schärferer Center-Test  [ ]
+### T2 — R-2495 — Statusleiste im abgelösten RDP-Fenster, Obergrenze fürs Rad, schärferer Center-Test  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/terminal/DetachedRdp.svelte, apps/desktop/ui/src/components/terminal/DetachedRdp.test.ts, apps/desktop/ui/src/lib/rdp/input.ts, apps/desktop/ui/src/lib/rdp/input.test.ts, apps/desktop/ui/src/lib/stores/notifications.test.ts, changelog.d/kern-desktopui-6.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/terminal/DetachedRdp.test.ts src/lib/rdp/input.test.ts src/lib/stores/notifications.test.ts) @d2f6acca4 2026-12-25T15:59:14+01:00
+Review: am Ende (Branch-Review)
 Änderung: `DetachedRdp.svelte` zeigt `StatusBar` wie `DetachedTerminal.svelte`; `wheelChunks` liefert höchstens 32 Stücke; der Test zur abgelaufenen Sitzung füllt das Center vorher und erwartet es danach leer.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/terminal/DetachedRdp.test.ts src/lib/rdp/input.test.ts src/lib/stores/notifications.test.ts
 Doku: changelog.d/kern-desktopui-6.md (die Seite nennt „in jedem Fenster“ schon)
