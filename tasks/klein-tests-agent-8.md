@@ -5,8 +5,10 @@ Heavy: linux-full — Code unter apps/agent (`wpDBTimeout` const zu var), Sammel
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Kein echtes Docker und keine knappe Frist in zwei Probe-Tests (R-2574)  [ ]
+### T1 — Kein echtes Docker und keine knappe Frist in zwei Probe-Tests (R-2574)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/sensor_net_test.go, apps/agent/internal/probe/app_wordpress_cron_test.go, apps/agent/internal/probe/app_wordpress_cron.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @c45df2171 2026-12-25T17:52:25+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die zwei `rawServer`-Tests ohne `stubHost` bekommen ihn. `wpDBTimeout` wird eine Variable; `TestReadWPCronStopsAServerThatSendsMoreThanItReads` hebt sie und seine Frist auf 60 s. Dauerlauf 50/50 beider Flaky-Tests im Commit-Body.
 Beweis: klein 2026-12-25, verify agent rot bei Last 36, grün bei 6; Gegenprobe mit einem langsamen `docker` im PATH
 Verify: bash scripts/dev/verify.sh agent --strict
