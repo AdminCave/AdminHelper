@@ -240,8 +240,8 @@ fn client_for(
     crate::validation::validate_server_url_secure(server_url)?;
 
     let generation = CLIENT_CACHE.generation();
-    // One is_enrolled() check (the held identity, no keyring read), for both the cache key and the
-    // trust-anchor choice below.
+    // One is_enrolled() check (the held identity; the keyring is read while none is held), for both
+    // the cache key and the trust-anchor choice below.
     // The key carries the choice, so a client built without the identity never answers a call
     // that wants it (and the other way round).
     // A keyring that fails to answer ends the call here, not at the gateway (R-2163).
@@ -522,5 +522,21 @@ mod tests {
             build_client(url, false).is_err(),
             "the cached client without identity must not answer a call that wants the identity"
         );
+    }
+
+    #[test]
+    fn without_a_readable_keyring_no_client_goes_without_the_identity() {
+        let keyring = keyring_store::memory();
+        let _standard = crate::workspace::enter(crate::workspace::Workspace {
+            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
+            name: "Standard".to_string(),
+            legacy_keys: true,
+        });
+        keyring.lock();
+        let url = "https://locked-keyring.example/";
+
+        let error = build_client(url, false).map(|_| ()).unwrap_err();
+        assert_eq!(error.code(), "ERR_KEYRING", "{error}");
+        assert!(build_client_without_identity(url, false).is_ok());
     }
 }

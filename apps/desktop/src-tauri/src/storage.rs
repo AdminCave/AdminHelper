@@ -1533,7 +1533,11 @@ mod settings_tests {
     fn a_workspace_json_has_a_schema_and_keeps_fields_of_a_newer_version() {
         let scratch = Scratch::new("meta-newer");
         let base = &scratch.0;
-        make(base, "a", &meta(SyncMode::Local, None));
+        make(
+            base,
+            "a",
+            &meta(SyncMode::Server, Some("https://srm.example")),
+        );
         let path = workspace("a").data_dir(base).join("workspace.json");
         let mut newer = json_of(&path);
         assert_eq!(newer["schemaVersion"], super::SCHEMA_VERSION);
@@ -1547,6 +1551,7 @@ mod settings_tests {
         let after = json_of(&path);
         assert_eq!(after["name"], "Kunde B");
         assert_eq!(after["laterField"], json!([1]));
+        assert!(after["url"].is_null(), "a removed value does not come back");
         assert_eq!(meta_in(base, "a"), changed);
     }
 
