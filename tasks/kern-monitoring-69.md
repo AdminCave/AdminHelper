@@ -38,8 +38,10 @@ Beweis: Review kern-monitoring-67 T1 2026-12-23 · `template_sync.py` `apply_tem
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py
 Doku: → T8
 
-### T5 — R-2547: Verschieben einer Template-Regel auf einen belegten Server ist 409  [ ]
+### T5 — R-2547: Verschieben einer Template-Regel auf einen belegten Server ist 409  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/alerts.py, apps/monitoring/tests/test_template_unique.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_template_unique.py) @1a2baa56a 2026-12-25T12:26:33+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T5.verdict.json)
 Änderung: `update_alert_rule` fängt die verletzte Eindeutigkeit ab, rollt zurück und antwortet 409.
 Beweis: Prüfung kern-monitoring-67 T2 2026-12-23 · `routers/alerts.py` `update_alert_rule`: IntegrityError endet als 500 · Test: `test_template_unique.py`, erst rot
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_unique.py
