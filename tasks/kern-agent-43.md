@@ -65,8 +65,10 @@ Beweis: R-2568, CI-Lauf 51375930422 (leerer Block); der Allowlist-Test ist vor d
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/allowlist/ ./internal/monitor/ ./internal/opnsense/
 Doku: → T13
 
-### T7 — Platten: ein Mechanismus, eine Frist auch für die Laufwerksliste  [ ]
+### T7 — Platten: ein Mechanismus, eine Frist auch für die Laufwerksliste  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_bounded.go, apps/agent/internal/monitor/disks_freebsd.go, apps/agent/internal/monitor/disks_other_test.go, apps/agent/internal/monitor/disks_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run Disk|Stats|Mount ./internal/monitor/) @602851ebd 2026-12-25T10:40:34+01:00
+Review: approve (.ah-out/review/kern-agent-43/T7.verdict.json)
 Änderung: R-2480: Warnungen zu einzelnen Laufwerken lassen die übrigen stehen, und die Laufwerksliste hat eine Frist.
 R-2487: disks_other.go nutzt den Helfer aus disks_bounded.go.
 Beweis: R-2480, gopsutil v4 disk_windows.go `PartitionsWithContext` gibt Warnungen als err zurück; Test vor dem Fix rot.
@@ -89,14 +91,14 @@ Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|Crash ./int
 Doku: keine (Fehlerkorrektur, Verhalten wie dokumentiert)
 
 ### T10 — Lizenztext von frp neben frpc.exe  [ ]
-Komponente: agent · Dateien: apps/agent/internal/service/service_windows.go, apps/agent/internal/service/service_windows_test.go, apps/agent/internal/service/frplicense.go, apps/agent/internal/service/frplicense_test.go, apps/agent/internal/service/frpc-LICENSE.txt, REUSE.toml, tasks/kern-agent-43.md
+Komponente: agent · Dateien: apps/agent/internal/service/service_windows.go, apps/agent/internal/service/service_windows_test.go, apps/agent/internal/service/frplicense.go, apps/agent/internal/service/frplicense_test.go, apps/agent/internal/service/LICENSE-frpc.txt, THIRD_PARTY_LICENSES.md, tasks/kern-agent-43.md
 Änderung: R-2541: der Agent trägt den Lizenztext eingebettet und legt ihn bei jeder Installation neben `frpc.exe`; ein Test
 hält ihn gleich mit `third_party/frp/LICENSE`. Neue Go-Dateien mit SPDX-Header.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T13
 
 ### T11 — Temperaturen: stabile Namen  [ ]
-Komponente: agent monitoring · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md
+Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md
 Änderung: R-2486: der Zähler gleichnamiger Sensoren zählt auch den ohne Messwert. R-2481: Zähler und Log in
 temperatures.go, Docstring von `_evaluate_auto`.
 Beweis: R-2486; Test vor dem Fix rot.
@@ -111,7 +113,7 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
 Doku: keine (internes Verhalten)
 
 ### T13 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/features/kern-agent-36.md, changelog.d/kern-agent-43.md, tasks/kern-agent-43.md
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/features/kern-agent-36.md, changelog.d/kern-agent-43.md, tasks/kern-agent-43.md, docs/developer/agent.html, docs/en/developer/agent.html, docs/features/kern-agent-43.md
 Änderung: neuer Versuch des Windows-Updates, Paket-Upgrade, Zeitabgleich, Platten und Netzsumme, Lizenztext; Changelog.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
@@ -124,5 +126,7 @@ Task-Review: am Ende
 - Kevin 2026-12-25: alle Zeilen angenommen; R-2470: neuer Versuch nach 24 h mit wachsendem Abstand.
 - T5: Beim rpm verwirft ein Upgrade den Marker einer abgebrochenen Erstinstallation; Timer und frpc schaltet dann erst
   `provision` oder `monitor init` ein. Das ist die gewollte Seite der Abwägung: nichts Abgeschaltetes geht von selbst an.
+- T10: Die Kopie heißt `LICENSE-frpc.txt`: Dateien dieses Namens prüft REUSE nicht, `REUSE.toml` bleibt also, wie es
+  ist. Scheitert ihr Schreiben, warnt die Installation nur.
 - T7: Die Frist von 5 s gilt für die Laufwerksliste und dann für alle Mounts zusammen, statt je Mount. Ein doppelt
   gelisteter Pfad (übereinander gemountet) kommt einmal, mit dem Dateisystem der obersten Schicht.
