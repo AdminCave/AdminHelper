@@ -144,6 +144,16 @@ describe('displayUrl', () => {
     expect(displayUrl('admin:p@ss@intranet.example/x@y')).toBe('intranet.example/x@y');
     expect(displayUrl('//admin:pw@intranet.example/')).toBe('//intranet.example/');
   });
+  it.each([
+    ['https://admin:s3/cret@portal.example/ui', 'https://portal.example/ui'],
+    ['https://admin:s3#cret@portal.example/ui', 'https://portal.example/ui'],
+    ['https://admin:s3?cret@portal.example/ui', 'https://portal.example/ui'],
+    ['admin:s3/cret@portal.example', 'portal.example'],
+    ['admin:s3 cret@portal.example/x@y', 'portal.example/x@y'],
+    ['//admin:s3 c/ret@portal.example', '//portal.example'],
+  ])('drops user and password with unencoded characters: %s', (url, shown) => {
+    expect(displayUrl(url)).toBe(shown);
+  });
   it('is empty for no URL', () => {
     expect(displayUrl(null)).toBe('');
     expect(displayUrl(undefined)).toBe('');

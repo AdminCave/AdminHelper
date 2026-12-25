@@ -204,7 +204,13 @@ impl LocalHead {
             .map_err(|_| {
                 AppError::Connection("no randomness for the frpc admin API password".to_string())
             })?;
-        let password = Zeroizing::new(secret.iter().map(|b| format!("{b:02x}")).collect());
+        // In place: a string per byte would leave the password in the freed heap.
+        let mut password = Zeroizing::new(String::with_capacity(2 * secret.len()));
+        for byte in &secret {
+            for nibble in [*byte >> 4, *byte & 0x0f] {
+                password.push(char::from(b"0123456789abcdef"[usize::from(nibble)]));
+            }
+        }
         secret.zeroize();
         Ok(Self { port, password })
     }
@@ -850,7 +856,7 @@ fn common_part(config: &toml::Value) -> Option<toml::Table> {
 }
 
 /// The file frpc reads its config from, in the run dir of the workspace.
-const VISITOR_CONFIG: &str = "visitor.toml";
+pub(crate) const VISITOR_CONFIG: &str = "visitor.toml";
 
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
     app.path().app_data_dir().map_err(path_error)

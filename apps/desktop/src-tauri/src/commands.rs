@@ -126,12 +126,12 @@ fn pin_server_cert_in(base: &Path, sent: &str, fingerprint: &str) -> Result<(), 
     tofu::confirm_pin(&workspace::own_url(&meta, sent)?, fingerprint)
 }
 
-/// SHA-256 fingerprint of the CA pinned at enrollment (the access
-/// intermediate). The provisioning tab embeds it as the agent's `--ca-fp`, so
-/// the agent's first contact is verified instead of TOFU. None until enrolled.
+/// SHA-256 fingerprint of the CA pinned at enrollment (the root of the internal CA).
+/// The provisioning tab embeds it as the agent's `--ca-fp`, so the agent's first
+/// contact is verified instead of TOFU. None until enrolled, an error when it cannot be read.
 #[tauri::command]
 pub async fn pinned_ca_fingerprint() -> Result<Option<String>, AppError> {
-    blocking(|| Ok(enrollment::pinned_ca_fingerprint())).await
+    blocking(enrollment::pinned_ca_fingerprint).await
 }
 
 /// Opens a page of the AdminHelper docs in the default browser; `path` names the page

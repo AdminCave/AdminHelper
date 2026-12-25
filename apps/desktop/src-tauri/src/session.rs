@@ -302,7 +302,7 @@ async fn send_renewing<B, R, F>(
 ) -> Result<(reqwest::Response, SignedIn), AppError>
 where
     B: Fn(&str, bool) -> Result<reqwest::RequestBuilder, AppError>,
-    R: FnOnce(String, String, bool) -> F,
+    R: FnOnce(String, Zeroizing<String>, bool) -> F,
     F: Future<Output = Result<Renewed, RenewalFailure>>,
 {
     let seen = state.current().await.ok_or_else(no_session)?;
@@ -322,7 +322,7 @@ where
     if current.generation == seen.generation {
         let renewal = renew(
             current.server_url.clone(),
-            current.refresh.to_string(),
+            current.refresh.clone(),
             current.allow_self_signed,
         );
         // Past the deadline the session ends as on a refusal: the server may have rotated the
@@ -478,9 +478,9 @@ mod tests {
     async fn granted(
         renewals: Renewals,
         url: String,
-        refresh: String,
+        refresh: Zeroizing<String>,
     ) -> Result<Renewed, RenewalFailure> {
-        renewals.lock().unwrap().push((url, refresh));
+        renewals.lock().unwrap().push((url, refresh.to_string()));
         // The renewal is under way while another request may meet its 401.
         tokio::task::yield_now().await;
         Ok(Renewed {
@@ -493,9 +493,9 @@ mod tests {
     async fn refused(
         renewals: Renewals,
         url: String,
-        refresh: String,
+        refresh: Zeroizing<String>,
     ) -> Result<Renewed, RenewalFailure> {
-        renewals.lock().unwrap().push((url, refresh));
+        renewals.lock().unwrap().push((url, refresh.to_string()));
         Err(RenewalFailure::Refused(AppError::Validation(
             "Refresh fehlgeschlagen".to_string(),
         )))
@@ -506,9 +506,9 @@ mod tests {
     async fn unanswered(
         renewals: Renewals,
         url: String,
-        refresh: String,
+        refresh: Zeroizing<String>,
     ) -> Result<Renewed, RenewalFailure> {
-        renewals.lock().unwrap().push((url, refresh));
+        renewals.lock().unwrap().push((url, refresh.to_string()));
         Err(RenewalFailure::Unanswered(AppError::Validation(
             "Refresh fehlgeschlagen (502 Bad Gateway)".to_string(),
         )))

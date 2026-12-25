@@ -19,6 +19,7 @@
 
 use std::io;
 use std::net::Ipv4Addr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -29,7 +30,7 @@ use ironrdp_client::rdp::DesktopUpdate;
 use serde::{Deserialize, Serialize};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Notify};
-use tokio::task::{JoinError, JoinSet};
+use tokio::task::{AbortHandle, JoinError, JoinSet};
 use tokio::time::{interval_at, timeout, Instant, MissedTickBehavior};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::{header::ORIGIN, StatusCode};
@@ -41,9 +42,9 @@ use super::session::{Display, Layout};
 
 const TOKEN_BYTES: usize = 32;
 const LOGIN_DEADLINE: Duration = Duration::from_secs(5);
-/// Logins that run side by side; a connection beyond them is closed at once. Each ends at the
-/// deadline, so a local process that opens connections and stays silent can refuse the webview
-/// a login only while it keeps all of them taken, not queue it behind its own.
+/// Logins that run side by side; a connection beyond them takes the place of one ([`make_room`]).
+/// So a local process that opens connections and stays silent cannot keep the webview out by
+/// having them all taken.
 const MAX_PENDING_LOGINS: usize = 8;
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 /// The client sends the token and small JSON messages; anything larger is not ours.
@@ -238,6 +239,9 @@ impl FrameServer {
         // A wrong token, or none in time, closes only that connection, and logins do not wait for
         // each other: a local process that connects first must not lock the webview out.
         let mut pending = JoinSet::new();
+        // The same logins, oldest first.
+        let mut waiting: Vec<Waiting> = Vec::new();
+        let refused_before = Arc::new(AtomicBool::new(false));
         // At most one per screen: the client that streams it.
         let mut clients: [JoinSet<Ended>; SCREENS] = Default::default();
         let mut alone_until = None;
@@ -260,15 +264,17 @@ impl FrameServer {
                             continue;
                         }
                     };
-                    if pending.len() >= MAX_PENDING_LOGINS {
-                        drop(tcp);
-                        continue;
-                    }
+                    make_room(&mut waiting);
                     let (tokens, deadline) = (self.tokens.clone(), self.login_deadline);
                     let origin = Arc::clone(&self.origin);
-                    pending.spawn(async move {
-                        timeout(deadline, login(tcp, &tokens, &origin)).await
+                    let refused_before = Arc::clone(&refused_before);
+                    let accepted = Arc::new(AtomicBool::new(false));
+                    let handshake = Arc::clone(&accepted);
+                    let task = pending.spawn(async move {
+                        let login = login(tcp, &tokens, &origin, &handshake, &refused_before);
+                        timeout(deadline, login).await
                     });
+                    waiting.push(Waiting { task, accepted });
                 }
                 Some(done) = pending.join_next() => {
                     if let Ok(Ok(Some((ws, screen)))) = done {
@@ -289,6 +295,36 @@ impl FrameServer {
                     if alone_until.is_some() => return Ok(()),
             }
         }
+    }
+}
+
+/// A login that is not through yet.
+struct Waiting {
+    task: AbortHandle,
+    /// Its handshake came from the webviews' `Origin`; only the token is still to come.
+    accepted: Arc<AtomicBool>,
+}
+
+/// Leaves a place free for one more login: with all of them taken, the oldest one whose handshake
+/// was not accepted yet ends, or the oldest of all.
+fn make_room(waiting: &mut Vec<Waiting>) {
+    waiting.retain(|login| !login.task.is_finished());
+    if waiting.len() >= MAX_PENDING_LOGINS {
+        let oldest = waiting
+            .iter()
+            .position(|login| !login.accepted.load(Ordering::Relaxed))
+            .unwrap_or(0);
+        waiting.remove(oldest).task.abort();
+    }
+}
+
+/// The level a refused handshake is logged at: a warning for the first of a session, so that a
+/// page or process that keeps trying does not fill the log.
+fn refusal_level(refused_before: &AtomicBool) -> log::Level {
+    if refused_before.swap(true, Ordering::Relaxed) {
+        log::Level::Debug
+    } else {
+        log::Level::Warn
     }
 }
 
@@ -317,10 +353,13 @@ enum Ended {
 
 /// The client and the screen its token belongs to. A handshake without the webviews' `Origin`
 /// gets a 403: a page in a browser on this machine sends its own, and webviews always send one.
+/// `accepted` is set once a handshake is not one of those.
 async fn login(
     tcp: TcpStream,
     tokens: &Tokens,
     origin: &str,
+    accepted: &AtomicBool,
+    refused_before: &AtomicBool,
 ) -> Option<(WebSocketStream<TcpStream>, usize)> {
     let limits = WebSocketConfig::default()
         .max_message_size(Some(MAX_CLIENT_MESSAGE))
@@ -330,9 +369,11 @@ async fn login(
     let check = |request: &Request, response: Response| {
         let presented = request.headers().get(ORIGIN);
         if presented.is_some_and(|presented| presented.as_bytes() == origin.as_bytes()) {
+            accepted.store(true, Ordering::Relaxed);
             return Ok(response);
         }
-        log::warn!(
+        log::log!(
+            refusal_level(refused_before),
             "the RDP frame socket refused a connection from the origin {presented:?}, not {origin}"
         );
         let mut refused = ErrorResponse::new(None);
@@ -1023,29 +1064,42 @@ mod tests {
         assert_eq!(header(&next_frame(&mut ws).await), [1, 0, 0, 4, 3, 4, 3]);
     }
 
-    #[tokio::test]
-    async fn frame_ws_closes_a_connection_beyond_the_pending_logins_at_once() {
-        let running = start(Duration::from_secs(60));
-        running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
-        // The webview's handshake is through, its token still to come.
-        let mut webview = connect(running.port).await;
-        let mut silent = Vec::new();
-        for _ in 1..MAX_PENDING_LOGINS {
-            silent.push(
+    /// `count` connections that send nothing.
+    async fn silent(running: &Running, count: usize) -> Vec<TcpStream> {
+        let mut connections = Vec::new();
+        for _ in 0..count {
+            connections.push(
                 TcpStream::connect((Ipv4Addr::LOCALHOST, running.port))
                     .await
                     .unwrap(),
             );
         }
+        connections
+    }
 
-        let mut beyond = TcpStream::connect((Ipv4Addr::LOCALHOST, running.port))
-            .await
-            .unwrap();
+    #[tokio::test]
+    async fn frame_ws_silent_connections_on_every_place_do_not_refuse_the_login() {
+        let running = start(Duration::from_secs(60));
+        running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
+        let _silent = silent(&running, MAX_PENDING_LOGINS).await;
+
+        let mut ws = logged_in(&running).await;
+        assert_eq!(header(&next_frame(&mut ws).await), [1, 0, 0, 4, 3, 4, 3]);
+    }
+
+    #[tokio::test]
+    async fn frame_ws_a_connection_beyond_the_pending_logins_ends_the_oldest_silent_one() {
+        let running = start(Duration::from_secs(60));
+        running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
+        // The webview's handshake is through, its token still to come.
+        let mut webview = connect(running.port).await;
+        let mut silent = silent(&running, MAX_PENDING_LOGINS).await;
+
         // Green comes back at once; the bound only ends a red run.
-        let read = timeout(Duration::from_secs(30), beyond.read(&mut [0u8; 1])).await;
+        let read = timeout(Duration::from_secs(30), silent[0].read(&mut [0u8; 1])).await;
         assert!(
             matches!(read, Ok(Ok(0) | Err(_))),
-            "a connection beyond the pending logins stayed open: {read:?}"
+            "the oldest silent connection stayed open: {read:?}"
         );
 
         webview
@@ -1056,7 +1110,14 @@ mod tests {
             header(&next_frame(&mut webview).await),
             [1, 0, 0, 4, 3, 4, 3]
         );
-        drop(silent);
+    }
+
+    #[test]
+    fn frame_ws_warns_about_the_first_refused_handshake_only() {
+        let refused_before = AtomicBool::new(false);
+        assert_eq!(refusal_level(&refused_before), log::Level::Warn);
+        assert_eq!(refusal_level(&refused_before), log::Level::Debug);
+        assert_eq!(refusal_level(&refused_before), log::Level::Debug);
     }
 
     #[test]

@@ -80,7 +80,7 @@ Konfiguration `plugins.shell.open` (https://v2.tauri.app/plugin/shell/). Vor T7 
 - **R-1968:**
   - Beiseitelegen statt das Speichern abzulehnen: Der Nutzer verliert nichts und kann trotzdem weiterarbeiten.
   - Nur im lokalen Workspace: Im Sync-Workspace ist die Datei ein Cache, Kopien würden sich dort ansammeln.
-  - Das UI sperrt zusätzlich „Neu“, solange der Ladefehler steht. So entsteht die Lage gar nicht erst.
+  - „Neu“ bleibt im UI offen, auch solange der Ladefehler steht: Das Beiseitelegen genügt.
 - **R-2043:** Nur das Fenster `main` setzt die Basis. Abgelöste Fenster speichern nie, ihre Capability hat kein
   `save_settings`. Eine Basis je Fenster-Label wäre mehr Zustand ohne Nutzen.
 - **R-2045:**
