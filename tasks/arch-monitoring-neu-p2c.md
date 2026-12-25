@@ -252,8 +252,10 @@ kritisches Objekt; die API nimmt die Ausnahme an, Schublade und Querschnitt „D
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py
 Doku: → T15
 
-### T18 — Tests: Der Abgleich mit der gelöschten Dienste-Karte entfällt (R-1886)  [ ]
+### T18 — Tests: Der Abgleich mit der gelöschten Dienste-Karte entfällt (R-1886)  [x]
 Komponente: server · Dateien: apps/monitoring/tests/test_unit_types_ui_sync.py, apps/monitoring/tests/test_agent_ping_checker.py, .github/scripts/ci_changes.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_changes.py tests/test_ci_workflow.py) @4aed12879 2026-12-25T16:18:44+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T18.verdict.json)
 Änderung:
 - T13 hat `SecServices.svelte` gelöscht, die einzige Kopie von `_UNIT_TYPES` in der Oberfläche. Der Test, der beide
   gleich hielt, liest die Datei noch und ist rot; er hat keinen Gegenstand mehr, weil der Zustand vom Objekt kommt.
