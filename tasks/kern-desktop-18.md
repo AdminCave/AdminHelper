@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-18 — Geräte-Identität bei Lesefehlern, HTTPS-Tunnel, RDP ohne H.264 — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-18 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-18 · Review: pro Task
 Spec: docs/features/kern-desktop-18.md (Roadmap R-2593, R-2600, R-2602)
 Heavy: linux-full — Desktop-Journeys (Registrierung, Tunnel, RDP)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
