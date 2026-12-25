@@ -30,8 +30,10 @@ Regeln für den Bau:
 - `feature/klein-nachlese-35` (R-2074, R-2437) ändert dieselben E2E-Specs wie T14; alle anderen Dateien sind frei.
 - Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
 
-### T1 — Checker: letztes Backup und nicht bewertete Gäste im Ergebnis (R-1534, R-1536)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py
+### T1 — Checker: letztes Backup und nicht bewertete Gäste im Ergebnis (R-1534, R-1536)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py, apps/monitoring/app/routers/checks.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_plugin_checkers.py tests/test_catalog_proxmox.py tests/test_catalog_backup.py) @59d30e550 2026-12-25T09:08:44+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T1.verdict.json)
 Änderung:
 - `ProxmoxBackupChecker` gibt je Gast in `_details.vms` zusätzlich `lastBackupTs` aus (Unix-Sekunden oder `null`).
 - Ausgenommene und gestoppte Gäste stehen neu in `_details.unrated` mit denselben Feldern und `reason` (`excluded`,
