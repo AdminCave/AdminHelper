@@ -23,8 +23,10 @@ the engine defaults to.
 
 Every service drops all capabilities and adds back only those its entrypoint needs as root
 before it switches to its own user: CHOWN and DAC_OVERRIDE to hand its mounted paths to that
-user, SETUID and SETGID for the switch. None adds a capability outside Docker's default set,
-which leaves DAC_READ_SEARCH out on purpose (DAC_OVERRIDE walks the user's directories as well).
+user, SETUID and SETGID for the switch, for postgres also FOWNER (its entrypoint changes the
+mode of directories the user postgres holds already). None adds a capability outside Docker's
+default set, which leaves DAC_READ_SEARCH out on purpose (DAC_OVERRIDE walks the user's
+directories as well).
 The gateway's nginx master and frps keep theirs (test_gateway_container.py,
 test_compose_frps.py).
 
@@ -97,7 +99,7 @@ def _entries(service: dict, key: str) -> dict[str, str]:
 _SWITCH_USER = ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
 # Every service with the capabilities it adds back; a new service has to be listed here.
 _CAP_ADD = {
-    "postgres": _SWITCH_USER,
+    "postgres": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
     "db-init": [],
     "server": _SWITCH_USER,
     "scheduler": _SWITCH_USER,

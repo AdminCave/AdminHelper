@@ -31,9 +31,10 @@ services:
     restart: unless-stopped
     # The image's entrypoint starts as root to hand the data directory to the user postgres (CHOWN,
     # and DAC_OVERRIDE to walk it once postgres holds it with mode 0700), then switches to that
-    # user (SETUID, SETGID). As for the server: Docker's defaults, without DAC_READ_SEARCH.
+    # user (SETUID, SETGID). FOWNER for its chmod of directories another user holds already. As for
+    # the server: Docker's defaults, without DAC_READ_SEARCH.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true

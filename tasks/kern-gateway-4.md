@@ -38,8 +38,10 @@ der Container-Test ist mit `valid=30s` rot. Dauerlauf des Container-Tests: je Fa
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_compose_hardening.py
 Doku: → T5
 
-### T4 — Reload-Basis vor dem Fork, FOWNER für postgres  [ ]
+### T4 — Reload-Basis vor dem Fork, FOWNER für postgres  [x]
 Komponente: server · Dateien: apps/gateway/docker-entrypoint.sh, docker-compose.yml, apps/server/tests/test_compose_hardening.py, tasks/kern-gateway-4.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_compose_hardening.py tests/test_gateway_container.py) @042cc1453 2026-12-25T11:25:38+01:00
+Review: approve (.ah-out/review/kern-gateway-4/T4.verdict.json)
 Änderung: R-2451: `LOADED` entsteht vor der Subshell, also sicher vor dem Start von nginx; `postgres` bekommt `FOWNER`
 für das `chmod` seines Entrypoints auf fremde Verzeichnisse.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_container.py
