@@ -217,9 +217,10 @@ def gen_bulk_zip(
 
         # Together with the line above this is active_tunnels, split so the visitor TOMLs
         # keep what they don't need: a new filter there belongs here as well.
-        # A tunnel without a usable local_port, an https tunnel without a hostname, or one
-        # with a stored extra_config the API would refuse is left out of the frpc.toml files only, once as well; the visitor TOMLs
-        # below need neither and keep it, like the visitor routes.
+        # Three reasons leave a tunnel out of the frpc.toml files only, warned about once as
+        # well: no usable local_port, https without a hostname, a stored extra_config the API
+        # would refuse. The visitor TOMLs below need none of the three and keep the tunnel,
+        # like the visitor routes.
         by_server = {}
         for t in without_hostless_https(
             without_refused_extra_config(without_unreachable_local(all_tunnels))
