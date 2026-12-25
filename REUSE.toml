@@ -5,7 +5,10 @@
 # REUSE (R-2237): a file that carries its own SPDX header keeps it ("closest"); every other tracked
 # file - Markdown, HTML, JSON, images, configuration, test fixtures, and the two harness scripts
 # scripts/tests/run.sh and scripts/vm/bootstrap_linux.sh - is the project's own work under the
-# project's licence. Third-party code is never vendored into the tree (THIRD_PARTY_LICENSES.md).
+# project's licence. Third-party code is not vendored into the tree (THIRD_PARTY_LICENSES.md); the
+# only text of others is third_party/frp/LICENSE (Apache-2.0), the licence that goes out with frpc.
+# reuse skips files of that name, so the annotation below does not claim it, and an own one would
+# leave Apache-2.0 as an unused licence, which the lint refuses (R-2562).
 version = 1
 
 [[annotations]]
