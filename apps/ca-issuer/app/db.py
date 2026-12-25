@@ -165,6 +165,7 @@ def make_engine(url: str) -> Engine:
         url,
         pool_pre_ping=True,
         pool_timeout=10,  # SQLAlchemy: cap waiting for a pooled connection
+        hide_parameters=True,  # the text of a statement's error ends up in the log
         connect_args={
             "connect_timeout": 5,  # libpq: cap the TCP/TLS connect
             "options": "-c statement_timeout=5000",  # Postgres: cap any single statement (ms)

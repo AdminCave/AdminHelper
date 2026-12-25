@@ -53,21 +53,23 @@ def create_user(
             "user.created",
             {"id": user.id, "username": user.username, "is_admin": user.is_admin},
         )
+        # Before the commit: a parallel request may change or delete the row right after it.
+        user_id = user.id
+        who = actor(user) if callable(actor) else actor
         db.commit()
     except IntegrityError:
         # A pre-check by name leaves a window; the unique constraint closes it.
         # The rollback drops the queued event with the row.
         db.rollback()
         raise UsernameTaken(username) from None
-    db.refresh(user)
     # A user's access is part of every STCP proxy's allowUsers, which frps' plugin checks.
     sync_policy(db)
     audit.record(
         db,
         audit_action,
-        actor=actor(user) if callable(actor) else actor,
+        actor=who,
         object_type="user",
-        object_id=user.id,
-        object_label=user.username,
+        object_id=user_id,
+        object_label=username,
     )
     return user

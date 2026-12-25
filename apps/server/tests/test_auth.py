@@ -461,8 +461,8 @@ class TestTokenBlacklist:
     def test_duplicate_jti_returns_false_not_error(self, db_session, admin_user):
         # 4.65: blacklisting the same token twice must return False on the second attempt, not
         # raise an IntegrityError on the duplicate jti PK (which surfaced as a 500 in the parallel
-        # multi-tab-refresh / double-click-logout race). With the TOCTOU pre-check removed, the
-        # second sequential call drives the same except-IntegrityError branch the race hits.
+        # multi-tab-refresh / double-click-logout race). Nothing looks for the row beforehand, so
+        # the second sequential call takes the ON CONFLICT DO NOTHING path the race takes.
         token = create_access_token(claims_for(admin_user.username))
         assert blacklist_token(token, db_session) is True  # newly added
-        assert blacklist_token(token, db_session) is False  # PK conflict -> benign False
+        assert blacklist_token(token, db_session) is False  # already there

@@ -32,13 +32,15 @@ def set_session_utc(dbapi_connection, connection_record) -> None:
 def make_engine(url: str, *, pool_size: int, max_overflow: int) -> Engine:
     """Postgres pool, per process. With WEB_CONCURRENCY=N the total is
     N*(pool_size+max_overflow) — watch Postgres max_connections. pool_pre_ping catches
-    dead connections after restarts."""
+    dead connections after restarts. hide_parameters keeps SQLAlchemy from
+    appending the bound values to the text of a statement's error, which ends up in the log."""
     engine = create_engine(
         url,
         pool_size=pool_size,
         max_overflow=max_overflow,
         pool_pre_ping=True,
         pool_recycle=3600,
+        hide_parameters=True,
     )
     # insert=True: the UTC session comes before any other connect listener.
     event.listen(engine, "connect", set_session_utc, insert=True)

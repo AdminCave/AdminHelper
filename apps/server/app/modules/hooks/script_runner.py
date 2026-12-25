@@ -99,6 +99,9 @@ _MAX_HOOK_OUTPUT_BYTES = 8 * 1024 * 1024
 # end of the text is kept.
 _LOGGED_ERROR_MAX = 1000
 
+# What a webhook caller reads for a script or worker that failed.
+_PUBLIC_ERROR = "Script mit Fehler beendet"
+
 _WORKER_SCRIPT = str(Path(__file__).parent / "script_worker.py")
 
 
@@ -126,8 +129,8 @@ def run_hook_script(
     public: bool = False,
 ) -> dict:
     """Run the script in an isolated subprocess and return the result. public: the result
-    goes to an unauthenticated caller (webhook trigger), so a crashed worker's stderr stays
-    in the server log."""
+    goes to an unauthenticated caller (webhook trigger), so the text of an error of the
+    script or its worker stays in the server log."""
     payload = json.dumps(
         {
             "script": script,
@@ -341,7 +344,7 @@ def run_hook_script(
                 "success": False,
                 "result": {},
                 "logs": [],
-                "error": "Script mit Fehler beendet",
+                "error": _PUBLIC_ERROR,
             }
         return {
             "success": False,
@@ -353,12 +356,21 @@ def run_hook_script(
     try:
         result = json.loads(out)
     except (json.JSONDecodeError, ValueError):
+        if public:
+            logger.warning("Webhook worker wrote no readable result: %r", out[:_LOGGED_ERROR_MAX])
+            out = ""
         return {
             "success": False,
             "result": {},
             "logs": [out[:4096]] if out else [],
             "error": "Ungueltige Worker-Ausgabe",
         }
+
+    if public and (error := failed_run_error(result)) is not None:
+        logger.warning("Webhook script failed: %r", error)
+        # The worker appends the exception's text to logs as the last line; the lines before it
+        # and result are the script's own.
+        return {**result, "logs": result["logs"][:-1], "error": _PUBLIC_ERROR}
 
     return result
 

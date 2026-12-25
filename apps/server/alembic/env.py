@@ -75,6 +75,7 @@ def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        hide_parameters=True,  # as make_engine (ah_common/database.py)
     )
 
     with connectable.connect() as connection:

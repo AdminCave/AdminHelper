@@ -80,8 +80,10 @@ def create_server_config(
     db.add(config)
     db.flush()
     queue_event(db, "frp.config.created", {"id": config.id, "name": config.name})
+    # Before the commit, like the audit values of every route here: a parallel request may
+    # change or delete the row right after it.
+    config_id, response = config.id, config.to_dict()
     db.commit()
-    db.refresh(config)
     # Best-effort like the startup path (frp.startup_checks.ensure_frps_config): the DB is the
     # source of truth, so a full/read-only FRP volume must not turn a committed change into a 500
     # whose retry would then create a duplicate. The next successful write / restart reconciles
@@ -89,16 +91,16 @@ def create_server_config(
     try:
         write_frps_config(config, warn_restart=True)
     except Exception:
-        logger.exception("frps.toml schreiben nach Config-Create fehlgeschlagen (id=%s)", config.id)
+        logger.exception("frps.toml schreiben nach Config-Create fehlgeschlagen (id=%s)", config_id)
     audit.record(
         db,
         "frp.config.created",
         actor=actor_from_request(request),
         object_type="frp_config",
-        object_id=config.id,
-        object_label=config.name,
+        object_id=config_id,
+        object_label=data.name,
     )
-    return config.to_dict()
+    return response
 
 
 @router.get("/server-config/{config_id}", response_model=FrpServerConfigDetail)
@@ -183,26 +185,28 @@ def update_server_config(
     if config.dashboard_port and not config.dashboard_password:
         config.dashboard_password = secrets.token_urlsafe(24)
 
-    queue_event(db, "frp.config.updated", {"id": config.id, "name": config.name})
+    config_name = config.name
+    queue_event(db, "frp.config.updated", {"id": config_id, "name": config_name})
+    db.flush()
+    # Mask like the GET paths (models.py invariant): a PUT (even an unrelated rename)
+    # must not echo auth.token / dashboard_password back into DevTools / debug logs.
+    # The create path reveals the freshly generated token once; a plain update must not (3.93).
+    response = config.to_dict(mask_secrets=True)
     db.commit()
-    db.refresh(config)
     try:
         write_frps_config(config, warn_restart=True)
     except Exception:
-        logger.exception("frps.toml schreiben nach Config-Update fehlgeschlagen (id=%s)", config.id)
+        logger.exception("frps.toml schreiben nach Config-Update fehlgeschlagen (id=%s)", config_id)
     sync_policy(db)
     audit.record(
         db,
         "frp.config.updated",
         actor=actor_from_request(request),
         object_type="frp_config",
-        object_id=config.id,
-        object_label=config.name,
+        object_id=config_id,
+        object_label=config_name,
     )
-    # Mask like the GET paths (models.py invariant): a PUT (even an unrelated rename)
-    # must not echo auth.token / dashboard_password back into DevTools / debug logs.
-    # The create path reveals the freshly generated token once; a plain update must not (3.93).
-    return config.to_dict(mask_secrets=True)
+    return response
 
 
 @router.delete("/server-config/{config_id}", status_code=status.HTTP_204_NO_CONTENT)

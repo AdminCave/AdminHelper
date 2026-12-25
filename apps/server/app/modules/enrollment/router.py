@@ -199,7 +199,8 @@ def revoke_own_device(
             detail="No verified client certificate: there is no device to revoke",
         )
     _count_self_service("revoke", line.subject_id, _REVOKE_LIMIT)
-    if not revoke_line(db, line.id, "self"):
+    line_id = line.id
+    if not revoke_line(db, line_id, "self"):
         return
     # R-1953: as for a revocation by an admin, the device's tunnel keys change.
     user = db.query(User).filter(User.username == line.subject_id).first()
@@ -212,7 +213,7 @@ def revoke_own_device(
         "device.revoked",
         actor=Actor("user", None, identity.cn, resolve_client_ip(request)),
         object_type="device",
-        object_id=line.id,
+        object_id=line_id,
         object_label=identity.cn,
         detail="reason=self",
     )
