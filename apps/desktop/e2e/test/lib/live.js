@@ -286,14 +286,23 @@ export async function openServerTab(tabId) {
   await tab.click();
 }
 
-// JS .click() bypasses the WebDriver hit-test — the fixed status bar overlaps
-// the modal's bottom action row, so a coordinate click is intercepted.
+// A click as a user makes it: centred first, so the fixed status bar does not lie over it, and
+// through WebDriver, whose hit test rejects a covered element that JS .click() would still hit.
+export async function click(el) {
+  await el.waitForExist({ timeout: 30000 });
+  await el.scrollIntoView({ block: 'center', inline: 'center' });
+  await el.waitForClickable({ timeout: 30000 });
+  await el.click();
+}
+
+// For a spec's own housekeeping, not for what it tests: it clicks what WebDriver's hit test would
+// reject or find gone.
 export async function jsClick(el) {
   await browser.execute((node) => node.click(), el);
 }
 
 export async function clickInModal(selector) {
-  await jsClick(await $(`${MODAL} ${selector}`));
+  await click(await $(`${MODAL} ${selector}`));
 }
 
 // The text of `el` as the DOM holds it, for a name the UI cuts off with `overflow: hidden;
@@ -362,7 +371,7 @@ export async function waitForConnRows(timeout = 30000) {
   });
 }
 
-// A mouse event on the connection row whose name matches, dispatched in the page like jsClick,
+// A mouse event on the connection row whose name matches, dispatched in the page like click,
 // so WebKitWebDriver's pointer actions play no part.
 async function dispatchOnRow(name, type) {
   await browser.waitUntil(

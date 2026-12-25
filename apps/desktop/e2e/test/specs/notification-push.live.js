@@ -22,6 +22,7 @@ import {
   injectEvent,
   ensureAllSubscription,
   clickItemByName,
+  click,
   jsClick,
   textContentOf,
   texts,
@@ -35,6 +36,7 @@ async function toastsTitled(title) {
 }
 
 async function dismissToasts() {
+  // jsClick: a toast can close by itself between the listing and the click.
   for (const button of await $$(".toast .dismiss")) await jsClick(button);
   await browser.waitUntil(async () => (await $$(".toast")).length === 0, {
     timeout: 30000,
@@ -105,7 +107,7 @@ describe("Notification bell — SSE push", () => {
     if (!(await $(".sidebar-nav").isExisting())) await login();
     ensureAllSubscription();
     if (await $(".notif-panel").isExisting()) {
-      await jsClick(await $(".notif-backdrop"));
+      await click(await $(".notif-backdrop"));
     }
     await dismissToasts();
 
@@ -129,7 +131,7 @@ describe("Notification bell — SSE push", () => {
     await clickItemByName(".notif-item-main", ".notif-item-title", title);
     await $(".nc-detail .nd-ack").waitForExist({ timeout: 30000 });
     expect(await textContentOf(await $(".nc-detail .nd-title"))).toBe(title);
-    await jsClick(await $(".nc-detail .nd-ack"));
+    await click(await $(".nc-detail .nd-ack"));
     await $(".nc-detail .nd-ack").waitForExist({
       reverse: true,
       timeout: 30000,

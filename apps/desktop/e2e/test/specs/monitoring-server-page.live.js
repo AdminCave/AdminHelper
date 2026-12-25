@@ -19,7 +19,7 @@
 // have (compose projects, Proxmox guests, ZFS pools, package and process names).
 
 import { spawnSync } from "node:child_process";
-import { login, clickItemByName, jsClick, textContentOf } from "../lib/live.js";
+import { login, clickItemByName, click, textContentOf } from "../lib/live.js";
 import {
   makeShot,
   fixtureAgentConf,
@@ -152,7 +152,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
   it("adopts the port finding into a module card that shows the agent's result", async () => {
     const item = await findingItem(FINDING);
     // The first action of a finding adopts it, the second dismisses it.
-    await jsClick(await item.$(".inbox-actions button:first-of-type"));
+    await click(await item.$(".inbox-actions button:first-of-type"));
     const card = await waitForCard(moduleCardTitle, `for ${FINDING}`);
     expect(await domTexts(".inbox-item .inbox-instance")).not.toContain(FINDING);
     // Adopted and not run yet: pending, so the card stays closed.
@@ -173,7 +173,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
       { timeout: REFRESH_WAIT, timeoutMsg: `the card of ${FINDING} never showed the agent's ok` },
     );
     const done = await cardByTitle(moduleCardTitle);
-    await jsClick(await done.$(".mon-card-toggle"));
+    await click(await done.$(".mon-card-toggle"));
     await (await done.$(".module-figures")).waitForExist({
       timeout: 30000,
       timeoutMsg: `the open card of ${FINDING} shows no figures`,
@@ -184,7 +184,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
   it("opens the System card on a click", async () => {
     const system = await cardByTitle((t) => t === SYSTEM_TITLE);
     const toggle = await system.$(".mon-card-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await jsClick(toggle);
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await click(toggle);
     await (await system.$(".mon-card-body")).waitForExist({ timeout: 30000 });
     await shot("system-open");
   });

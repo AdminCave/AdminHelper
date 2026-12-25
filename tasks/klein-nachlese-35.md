@@ -34,8 +34,10 @@ Review: approve (.ah-out/review/klein-nachlese-35/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui desktop-e2e --strict
 Doku: keine (Test-Attribute)
 
-### T4 — E2E: echte Klicks, jsClick nur wo belegt nötig (R-2074)  [ ]
+### T4 — E2E: echte Klicks, jsClick nur wo belegt nötig (R-2074)  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/lib/monitoring-live.js, apps/desktop/e2e/test/specs/*.js (nur die mit `jsClick`)
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @ae0bed53b 2026-12-25T13:11:45+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T4.verdict.json)
 Änderung: Ein Helfer `click(el)` scrollt das Element in die Mitte, wartet, bis es klickbar ist, und klickt über WebDriver (mit Hit-Test). Die `jsClick`-Aufrufe wechseln darauf; wo auf der VM eine Überdeckung bleibt, behält die Stelle `jsClick` mit dem Grund im Kommentar.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)
@@ -57,3 +59,4 @@ Doku: changelog.d/klein-nachlese-35.md
 ## Entscheidungen
 - 2026-12-25 (Session): Die RDP-Assertion aus T2 wandert nach R-2571. Auf der VM mit FreeRDP 2 beendet sich der Client der App sofort (`/kbd`-Syntax von FreeRDP 3), die neue Assertion wäre zu Recht rot; der Fix ist Produktcode der Kern-Session.
 - 2026-12-25 (Session): R-2190, R-2550 und R-2555 fahren nicht mit (IPC-Vertrag ist Kevins Bereich; Paketskript, Datenformat und Keyring gehören der Kern-Session).
+- 2026-12-25 (Session): T4: `jsClick` bleibt nur für Aufräumen ohne Prüfabsicht (`setTheme`, `dismissToasts`): der Theme-Schalter liegt im schmalen Fenster unter der Leiste, ein Toast schließt sich selbst. Das Radio im Ausnahme-Dialog ist 1 px und durchsichtig, der Spec klickt sein Label. Alle zwölf GUI-Schritte auf der VM grün (2026-12-25).

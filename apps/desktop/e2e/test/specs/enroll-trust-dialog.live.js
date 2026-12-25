@@ -17,7 +17,7 @@
 // Only this spec sees whether the dialog is on top of the login screen: jsdom in
 // the Vitest tests has no stacking.
 
-import { fillServerUrlIfAsked, jsClick } from '../lib/live.js';
+import { fillServerUrlIfAsked, click } from '../lib/live.js';
 
 describe('AdminHelper desktop — first-contact trust dialog', () => {
   it('opens the trust dialog instead of a dead-end TLS error', async () => {
@@ -55,10 +55,7 @@ describe('AdminHelper desktop — first-contact trust dialog', () => {
   });
 
   it('accepting trusts the server (TOFU) and retries through the TLS layer', async () => {
-    // jsClick skips WebDriver's hit test. That test once rejected the coordinate click
-    // because the login screen covered the dialog, not a status bar (there is none
-    // before login); the check above now proves the button is on top.
-    await jsClick(await $('[data-action="trust-accept"]'));
+    await click(await $('[data-action="trust-accept"]'));
     await $('[data-testid="trust-dialog"]').waitForExist({ reverse: true, timeout: 30000 });
 
     // The retry passes the transport now: the next failure must be the

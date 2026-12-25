@@ -17,7 +17,7 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { login, connectByName, waitForConnRows, jsClick } from '../lib/live.js';
+import { login, connectByName, waitForConnRows, click } from '../lib/live.js';
 
 const RDP = '.rdp';
 const CANVAS = `${RDP} .rdp-view canvas`;
@@ -34,12 +34,12 @@ async function chooseAdminHelperForRdp() {
   await $('.sm-panel [data-section="rdp"]').click();
   const select = await $('.sm-panel [data-field="rdp-client"]');
   await select.waitForDisplayed({ timeout: 30000 });
-  // Set in the page like jsClick: Svelte's bind:value listens to change.
+  // Set in the page like click: Svelte's bind:value listens to change.
   await browser.execute((el) => {
     el.value = 'embedded';
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }, select);
-  await jsClick(await $('.sm-panel [data-action="settings-save"]'));
+  await click(await $('.sm-panel [data-action="settings-save"]'));
   await $('.sm-panel').waitForExist({ reverse: true, timeout: 30000 });
 }
 
@@ -197,7 +197,7 @@ async function dockButton() {
 // reconnect; then docks it back into the tab, which shows the picture again without one.
 async function detachOnce(main) {
   await watchOverlays();
-  await jsClick(await $(DETACH_BUTTON));
+  await click(await $(DETACH_BUTTON));
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2, {
     timeout: 30000,
     timeoutMsg: 'no window opened for the detached RDP session',
@@ -214,7 +214,7 @@ async function detachOnce(main) {
   await browser.pause(2000);
   expect(await reconnects()).toEqual([]);
 
-  await jsClick(await dockButton());
+  await click(await dockButton());
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
     timeout: 30000,
     timeoutMsg: 'the window of the detached RDP session stayed after Dock',
@@ -237,7 +237,7 @@ async function detachAndDock() {
   const second = await detachOnce(main);
   expect(second).toBe(first);
 
-  await jsClick(await $(`${RDP} .rdp-head button:is([aria-label="Verbindungsinfo"], [aria-label="Connection info"])`));
+  await click(await $(`${RDP} .rdp-head button:is([aria-label="Verbindungsinfo"], [aria-label="Connection info"])`));
   const info = await $('.modal-panel .rdp-info');
   await info.waitForExist({
     timeout: 30000,
@@ -304,7 +304,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
     await connectByName('rdp-embedded');
     await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
-    await jsClick(await $('.pw-panel .btn.primary'));
+    await click(await $('.pw-panel .btn.primary'));
 
     // The container makes its certificate at every start: unknown, so the tab asks first.
     const trust = await $('.modal-panel .modal-footer .ui-btn-primary');
@@ -312,7 +312,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
       timeout: 30000,
       timeoutMsg: 'the tab never asked to confirm the certificate',
     });
-    await jsClick(trust);
+    await click(trust);
 
     // Connected: the canvas shows, and the first frame gave it the desktop's size (a canvas
     // nobody drew on keeps 300x150).
@@ -389,8 +389,8 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
       { timeout: 30000, interval: 250, timeoutMsg: 'the fixed desktop never had 1920x1080' },
     );
     const full = await moveTo(400, 300);
-    await jsClick(await $(ZOOM_OUT));
-    await jsClick(await $(ZOOM_OUT));
+    await click(await $(ZOOM_OUT));
+    await click(await $(ZOOM_OUT));
     await $(`${RDP} .rdp-zoom`).waitUntil(async function () {
       return (await this.getText()) === '50 %';
     }, { timeout: 30000, timeoutMsg: 'the zoom never showed 50 %' });
@@ -404,7 +404,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
     await detachAndDock();
     await acrossMonitors();
 
-    await jsClick(await $(DISCONNECT));
+    await click(await $(DISCONNECT));
     await browser.waitUntil(
       async () => browser.execute((sel) => document.querySelector(sel)?.classList.contains('hidden'), CANVAS),
       { timeout: 30000, timeoutMsg: 'the tab still showed the session after "Disconnect"' },

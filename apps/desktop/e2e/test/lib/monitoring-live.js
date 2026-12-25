@@ -21,6 +21,8 @@ async function themeIs(theme) {
 export async function setTheme(theme, timeout) {
   if (await themeIs(theme)) return;
   // The only item of the sidebar footer with an aria-label (theme-toggle.live.js).
+  // In a narrow window or under an open drawer the switch is covered; the screenshot needs the theme
+  // all the same (theme-toggle.live.js clicks it as a user).
   await jsClick(await $(".sidebar-bottom .sidebar-item[aria-label]"));
   await browser.waitUntil(() => themeIs(theme), {
     timeout,
@@ -30,6 +32,7 @@ export async function setTheme(theme, timeout) {
 
 // An alarm toast sits in the corner of the screenshot and hides what is below it.
 async function dismissToasts() {
+  // A toast can close by itself between the listing and the click.
   for (const button of await $$(".toast .dismiss")) await jsClick(button);
   await browser.waitUntil(async () => (await $$(".toast")).length === 0, {
     timeout: 30000,

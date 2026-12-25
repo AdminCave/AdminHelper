@@ -13,7 +13,7 @@
 // The last step (R-0402) creates a second STCP tunnel in the GUI while the tunnel
 // runs: the running frpc has to take its visitor over by a reload, not a restart.
 
-import { login, gotoInfrastructure, openServerTab, jsClick } from '../lib/live.js';
+import { login, gotoInfrastructure, openServerTab, click } from '../lib/live.js';
 
 const SERVER_URL = process.env.AH_SERVER_URL;
 const ENROLL_TOKEN = process.env.AH_ENROLL_TOKEN;
@@ -145,8 +145,7 @@ describe('AdminHelper desktop — start a tunnel against live frps', () => {
     // server picks secret and visitor port.
     await $('.editor-panel input[name="name"]').setValue(ADDED_TUNNEL);
     await $('.editor-panel input[name="localPort"]').setValue('22');
-    // Click via JS: the fixed status bar overlaps the modal's bottom action row.
-    await jsClick(await $('.editor-panel .btn.primary'));
+    await click(await $('.editor-panel .btn.primary'));
 
     // The dialog reconciles right after the save (refreshNow), not at the next 60 s tick.
     // The visitor of the new tunnel is named after its ID, which the tunnel list gives once the

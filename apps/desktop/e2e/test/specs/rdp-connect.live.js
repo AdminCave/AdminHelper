@@ -8,7 +8,7 @@
 // xfreerdp3 as an external process, so the orchestrator (desktop_e2e_connect.sh)
 // verifies from the target side via the xrdp log.
 
-import { login, connectByName, waitForConnRows, jsClick } from '../lib/live.js';
+import { login, connectByName, waitForConnRows, click } from '../lib/live.js';
 
 describe('Open an RDP connection through the GUI', () => {
   it('launches xfreerdp3 to the target after the password prompt', async () => {
@@ -21,7 +21,7 @@ describe('Open an RDP connection through the GUI', () => {
 
     await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
-    await jsClick(await $('.pw-panel .btn.primary')); // Verbinden -> preflight + xfreerdp3
+    await click(await $('.pw-panel .btn.primary')); // Verbinden -> preflight + xfreerdp3
 
     // Give xfreerdp3 time to reach xrdp (verified container-side via the xrdp log).
     await browser.pause(7000);

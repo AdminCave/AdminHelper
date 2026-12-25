@@ -14,7 +14,7 @@
 // tests in Rust prove that; desktop_e2e_workspaces.sh starts its workspaces with --workspace.
 
 import fs from 'node:fs';
-import { MODAL, clickItemByName, jsClick, textContentOf } from '../lib/live.js';
+import { MODAL, clickItemByName, click, textContentOf } from '../lib/live.js';
 
 const NAME = 'E2E Lokal';
 const RENAMED = 'E2E Lokal umbenannt';
@@ -116,7 +116,7 @@ async function idOf(name) {
 async function save(name) {
   const button = await $(`${MODAL} .modal-footer .btn.primary`);
   await button.waitForEnabled({ timeout: 30000 });
-  await jsClick(button);
+  await click(button);
   try {
     await $(MODAL).waitForExist({ reverse: true, timeout: 30000 });
   } catch (error) {
@@ -217,7 +217,7 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
     expect(translations('workspace.picker.delete.confirm.local', { name: RENAMED })).toContain(
       await question.getText(),
     );
-    await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
+    await click(await $(`${CONFIRM} .modal-footer .btn.danger`));
     await $(CONFIRM).waitForExist({ reverse: true, timeout: 30000 });
 
     // The purge runs in a process of its own; the picker says how it ended.

@@ -24,7 +24,7 @@ import {
   clickInModal,
   clickItemByName,
   waitForRow,
-  jsClick,
+  click,
   texts,
   textContentOf,
 } from "../lib/live.js";
@@ -167,7 +167,7 @@ describe("Monitoring check via the GUI", () => {
       timeoutMsg: "removing the assignment did not ask first",
     });
     expect(await question.getText()).toContain(LINUX_BASE_NAME);
-    await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
+    await click(await $(`${CONFIRM} .modal-footer .btn.danger`));
     await $(CONFIRM).waitForExist({
       reverse: true,
       timeout: WAIT,

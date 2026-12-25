@@ -13,7 +13,7 @@
 // is revoked, and by itself, the orchestrator checks at stack B, as it checks that the
 // directory of Kunde B is gone.
 
-import { jsClick } from '../lib/live.js';
+import { click } from '../lib/live.js';
 
 const WS_B = process.env.AH_E2E_WORKSPACE_B;
 const SERVER_URL_B = process.env.AH_E2E_SERVER_URL_B;
@@ -97,7 +97,7 @@ describe('Launcher: deleting a server workspace revokes its device', () => {
     const question = await $(`${CONFIRM} .confirm-message`);
     await question.waitForExist({ timeout: 30000 });
     expect(await question.getText()).toContain(NAME);
-    await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
+    await click(await $(`${CONFIRM} .modal-footer .btn.danger`));
     await $(CONFIRM).waitForExist({ reverse: true, timeout: 30000 });
 
     // The purge runs in a process of its own and asks stack B; the picker says how it ended.

@@ -7,7 +7,7 @@
 // api_proxy → nginx gateway → server → Postgres. The orchestrator then re-checks
 // the tunnel via the server API.
 
-import { login, gotoInfrastructure, openServerTab, texts } from '../lib/live.js';
+import { login, gotoInfrastructure, openServerTab, texts, click } from '../lib/live.js';
 
 const TUNNEL_NAME = 'e2e-ssh';
 // The list shows the display name the server derives from its server (R-1210); the orchestrator
@@ -32,10 +32,8 @@ describe('AdminHelper desktop — create a tunnel against a live server', () => 
     await $('.editor-panel input[name="name"]').setValue(TUNNEL_NAME);
     await $('.editor-panel input[name="localPort"]').setValue('22');
 
-    // Save → real POST /api/frp/tunnels. Click via JS: the fixed status bar overlaps
-    // the modal's bottom action row, so a coordinate click is intercepted.
-    const saveBtn = await $('.editor-panel .btn.primary');
-    await browser.execute((el) => el.click(), saveBtn);
+    // Save → real POST /api/frp/tunnels.
+    await click(await $('.editor-panel .btn.primary'));
 
     // The modal closes and TunnelsTab reloads from the server.
     await browser.waitUntil(

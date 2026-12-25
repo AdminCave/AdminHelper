@@ -11,7 +11,7 @@
 // it this session: the spec only makes it.
 
 import fs from 'node:fs';
-import { MODAL, jsClick, textContentOf } from '../lib/live.js';
+import { MODAL, click, textContentOf } from '../lib/live.js';
 
 const SERVER_URL_B = process.env.AH_E2E_SERVER_URL_B;
 const WS_B_FILE = process.env.AH_E2E_WS_B_FILE;
@@ -77,7 +77,7 @@ describe('Launcher: a server workspace for the second installation', () => {
 
     const save = await $(`${MODAL} .modal-footer .btn.primary`);
     await save.waitForEnabled({ timeout: 30000 });
-    await jsClick(save);
+    await click(save);
     // The editor closes once Rust saved the workspace; a refusal stays in it as an alert.
     try {
       await $(MODAL).waitForExist({ reverse: true, timeout: 30000 });

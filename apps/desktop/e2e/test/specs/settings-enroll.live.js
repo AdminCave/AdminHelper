@@ -16,7 +16,7 @@
 // After each registration the settings name the identity (R-0240): the subject the
 // token was minted for and a date in the future.
 
-import { adminDevices, login, jsClick, SERVER_URL } from '../lib/live.js';
+import { adminDevices, login, click, SERVER_URL } from '../lib/live.js';
 
 const TOKEN = process.env.AH_SETTINGS_ENROLL_TOKEN;
 const REENROLL_TOKEN = process.env.AH_SETTINGS_REENROLL_TOKEN;
@@ -57,7 +57,7 @@ async function registerInSettings(token) {
   const field = await $('.sm-panel [data-action="enroll-token"]');
   await field.waitForExist({ timeout: 30000 });
   await field.setValue(token);
-  await jsClick(await $('.sm-panel [data-action="enroll-submit"]'));
+  await click(await $('.sm-panel [data-action="enroll-submit"]'));
   // Registered: the block switches to the reset.
   await $('.sm-panel [data-action="device-reset"]').waitForExist({
     timeout: 30000,
@@ -86,9 +86,8 @@ async function expectIdentityLine() {
   expect(shown.getTime()).toBeGreaterThan(today.getTime());
 }
 
-// jsClick skips WebDriver's hit test (lib/live.js), so it also clicks an element that
-// something else covers. The point a user clicks, the element's centre, has to hit the
-// element itself; otherwise the test names what lies above it.
+// The point a user clicks, the element's centre, has to hit the element itself; otherwise
+// the test names what lies above it.
 async function expectOnTop(el, what) {
   const problem = await browser.execute((node) => {
     const r = node.getBoundingClientRect();
@@ -171,7 +170,7 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
     expect(await resetMsg.isExisting()).toBe(false);
     const resetButton = await $('.sm-panel [data-action="device-reset"]');
     const resetLabel = await resetButton.getText();
-    await jsClick(resetButton);
+    await click(resetButton);
     // The question opens in the app's own dialog; its confirm button repeats the label.
     const confirmButton = await $('.confirm-layer .modal-panel .btn.danger');
     await confirmButton.waitForExist({
@@ -180,9 +179,9 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
     });
     expect(await confirmButton.getText()).toBe(resetLabel);
     // The question has to lie above the settings that ask it (.confirm-layer over
-    // .sm-overlay, App.svelte); a covered one would still take the jsClick.
+    // .sm-overlay, App.svelte).
     await expectOnTop(confirmButton, 'the confirm button');
-    await jsClick(confirmButton);
+    await click(confirmButton);
     // A message after the confirmation is the done one: the missing-URL message comes
     // before the question, and a failed reset clears the message.
     await resetMsg.waitForExist({

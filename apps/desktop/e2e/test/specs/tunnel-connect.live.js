@@ -16,7 +16,7 @@
 // nothing listens on the local port of the held tunnel's visitor.
 
 import net from 'node:net';
-import { adminTunnels, login, connectByName, waitForConnRows, jsClick } from '../lib/live.js';
+import { adminTunnels, login, connectByName, waitForConnRows, click } from '../lib/live.js';
 
 const SERVER_URL = process.env.AH_SERVER_URL;
 const ENROLL_TOKEN = process.env.AH_ENROLL_TOKEN;
@@ -180,7 +180,7 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
     await connectByName('rdp-tunnel');
     await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
-    await jsClick(await $('.pw-panel .btn.primary'));
+    await click(await $('.pw-panel .btn.primary'));
 
     // Let all three traverse their tunnels (verified at the target containers).
     await browser.pause(7000);
