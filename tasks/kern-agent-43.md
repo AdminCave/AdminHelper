@@ -148,8 +148,10 @@ Beweis: PR-CI, `the_journal_unit_class_is_the_agents` FAILED (Linux und Windows)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ssh
 Doku: → T17
 
-### T16 — CI-Scope kennt den neuen Leser  [ ]
+### T16 — CI-Scope kennt den neuen Leser  [x]
 Komponente: server · Dateien: .github/scripts/ci_changes.py, apps/server/tests/test_ci_changes.py, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_changes.py) @57c69c226 2026-12-25T12:07:01+01:00
+Review: approve (.ah-out/review/kern-agent-43/T16.verdict.json)
 Änderung: `services_windows.go` gehört in den Scope `rust-windows`, weil der Desktop-Test sie ab T15 einbindet; sonst fällt `test_what_the_rust_sources_include_is_in_the_scope_of_rust_windows` (Fund der Prüfung zu T15). Wird vor T15 committet.
 Beweis: derselbe Test, rot mit T15 ohne diesen Eintrag.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py

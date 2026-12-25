@@ -119,6 +119,7 @@ SCOPES = {
         # include_str! in src/connection/ssh.rs
         "apps/agent/internal/credentials/store.go",
         "apps/agent/internal/allowlist/allowlist.go",
+        "apps/agent/internal/monitor/services_windows.go",
     ),
 }
 
