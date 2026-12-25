@@ -71,6 +71,9 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 if [ "$1" -eq 1 ]; then
     mkdir -p /etc/adminhelper
     : > /etc/adminhelper/.fresh-install
+else
+    # Der Marker einer abgebrochenen Installation machte aus dem Upgrade eine Installation.
+    rm -f /etc/adminhelper/.fresh-install
 fi
 
 %preun
@@ -91,8 +94,8 @@ systemctl daemon-reload >/dev/null 2>&1 || true
 # des alten Pakets; aeltere Pakete stoppen dort Timer und frpc auch beim Upgrade.
 # Installation (Marker aus post): Timer aktivieren, laeuft ohne Config harmlos
 # (Sync/Push skippen still); frpc.service nur, wenn bereits provisioniert.
-# Upgrade: nur neu starten, was eingeschaltet ist (frpc dann auf dem neuen Binary); eine
-# abgeschaltete Unit bleibt aus (R-2468). Der .wants-Link zaehlt mit: Pakete bis 0.48 legten
+# Upgrade: neu starten, was eingeschaltet ist oder laeuft (frpc dann auf dem neuen Binary);
+# eine abgeschaltete Unit bleibt abgeschaltet (R-2468, R-2551). Der .wants-Link zaehlt mit: Pakete bis 0.48 legten
 # die Units unter /etc/systemd/system ab, ihr Link zeigt danach ins Leere.
 # reenable statt enable setzt einen solchen Link neu (R-2152).
 if [ -f /etc/adminhelper/.fresh-install ]; then
@@ -108,6 +111,8 @@ else
         if systemctl is-enabled --quiet "$unit" 2>/dev/null || [ -L "/etc/systemd/system/$target.wants/$unit" ]; then
             systemctl reenable "$unit" >/dev/null 2>&1 || true
             systemctl restart "$unit" >/dev/null 2>&1 || true
+        else
+            systemctl try-restart "$unit" >/dev/null 2>&1 || true
         fi
     done
 fi

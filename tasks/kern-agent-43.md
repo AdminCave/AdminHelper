@@ -45,8 +45,10 @@ Beweis: R-2469; Test mit Abbruch vor und nach dem Umbenennen, vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/
 Doku: keine (internes Verhalten)
 
-### T5 — Paket-Upgrade: laufende, abgeschaltete Units und liegender Marker  [ ]
+### T5 — Paket-Upgrade: laufende, abgeschaltete Units und liegender Marker  [x]
 Komponente: agent · Dateien: apps/agent/deb/DEBIAN/postinst, apps/agent/rpm/adminhelper-agent.spec, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./cmd/adminhelper-agent/) @3dd59a6ae 2026-12-25T10:19:25+01:00
+Review: approve (.ah-out/review/kern-agent-43/T5.verdict.json)
 Änderung: R-2551: eine nicht eingeschaltete Unit bekommt `try-restart`; ein rpm-Upgrade entfernt den Marker einer
 abgebrochenen Installation, statt sich wie eine Installation zu verhalten. Beim deb bleibt er wirksam (Entscheidungen).
 Beweis: R-2551; die Skript-Tests sind vor dem Fix rot.
@@ -118,3 +120,5 @@ Task-Review: am Ende
   `preinst upgrade`, ist eine Neuinstallation nach `dpkg -r` nie fertig geworden, und erst der Marker schaltet Timer und
   frpc ein. R-2551 nennt nur den Marker der rpm-Spec.
 - Kevin 2026-12-25: alle Zeilen angenommen; R-2470: neuer Versuch nach 24 h mit wachsendem Abstand.
+- T5: Beim rpm verwirft ein Upgrade den Marker einer abgebrochenen Erstinstallation; Timer und frpc schaltet dann erst
+  `provision` oder `monitor init` ein. Das ist die gewollte Seite der Abwägung: nichts Abgeschaltetes geht von selbst an.
