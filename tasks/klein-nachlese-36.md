@@ -14,8 +14,10 @@ Beweis: reviewer klein-nachlese-35 T6 2026-12-25 · apps/desktop/src-tauri/src/d
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: changelog.d/klein-nachlese-36.md
 
-### T2 — Fristen der Desktop-UI-Tests für belastete Rechner (R-2584)  [ ]
+### T2 — Fristen der Desktop-UI-Tests für belastete Rechner (R-2584)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/vitest.config.ts, apps/desktop/ui/vitest.setup.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/pages/Notifications.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/overview.test.ts) @c7162cf0a 2026-12-25T21:39:15+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T2.verdict.json)
 Änderung: `hookTimeout` und `testTimeout` 90 s (die Fristen sind Obergrenzen, keine Zusicherung). Dauerlauf 50/50 der drei genannten Testdateien im Commit-Body.
 Beweis: arch-monitoring-neu-p2c T13 2026-12-25 · Last ~23 auf 8 Kernen: 3 failed, 3794 passed
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/overview.test.ts
@@ -23,7 +25,7 @@ Doku: keine (nur Testkonfiguration)
 
 ### T3 — Compose-Projekt und gleichnamiger Container: Doku und zwei Tests (R-2580)  [ ]
 Komponente: monitoring server · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, apps/monitoring/tests/test_check_engine.py, apps/server/tests/test_scheduler_schema_gate.py
-Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; Test, dass `ok_count` bei einem nicht gesunden Ergebnis 0 wird; der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
+Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; im Test `test_only_a_probe_reports_the_same_run_again` bekommt der Zustand `ok_count=0`, damit er ohne den Fix an seiner Assertion rot wird; der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py && bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_schema_gate.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
 
@@ -34,8 +36,8 @@ Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
 ### T5 — E2E-Selektoren, Wartezeit und Klick-Kommentare (R-2582)  [ ]
-Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/unit/app-args.test.js, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/ui/src/components/AppShell.svelte, changelog.d/klein-nachlese-35.md
-Änderung: Die 4 Nits: `waitFor` im Unit-Test mit 30 s; der Einstellungen-Knopf bekommt `data-nav` und die Specs wählen ihn darüber; die zwei falschen Kommentare „like click“; der Grund für die zwei JS-Klicks im Kommentar. Dazu entfällt der doppelte changelog-Eintrag.
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/unit/app-args.test.js, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/ui/src/components/AppShell.svelte, changelog.d/klein-nachlese-35.md, changelog.d/klein-nachlese-36.md
+Änderung: Die 4 Nits: `waitFor` im Unit-Test mit 30 s; der Einstellungen-Knopf bekommt `data-nav` und die Specs wählen ihn darüber; die zwei falschen Kommentare „like click“; der Grund für die zwei JS-Klicks im Kommentar. Dazu entfallen die Einträge in `changelog.d/klein-nachlese-35.md` und `-36.md`: die Home-Pfad-Ersetzung ist noch in keinem Release, der Eintrag zu R-2043/R-2438 beschreibt sie schon.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict && bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (nur Tests)
 
