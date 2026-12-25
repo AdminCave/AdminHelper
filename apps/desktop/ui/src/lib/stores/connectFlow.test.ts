@@ -110,6 +110,7 @@ import { patchInMemory, sessionsChanged, upsert } from './connections';
 import { closeEditor } from './editor';
 import { openRdp, openTerminal, reconnectRdp } from './terminals';
 import { requestPassword } from './passwordPrompt';
+import { getMappings } from './tunnel';
 
 const settleAll = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -128,6 +129,8 @@ beforeEach(() => {
   state.setSession({ settings: { mode: 'local', storePasswords: false }, session: null });
   state.setConnections([]);
   state.setTerminals({ sessions: [], active: 'page' });
+  // clearAllMocks keeps an implementation: a test's mappings would reach every test after it.
+  vi.mocked(getMappings).mockReturnValue([]);
 });
 
 describe('markRdpError race guard', () => {
@@ -414,13 +417,13 @@ describe('RDP start after the prompt remembers the password', () => {
   interface PromptRun {
     saveFails?: boolean;
     mode?: 'local' | 'server' | 'sync';
-    // What the connections store holds: in server mode, what the server already keeps.
+    // What the connections store holds; without the connection it is a draft of the editor.
     inList?: Connection[];
   }
 
   async function connectAfterPrompt(
     remember: boolean,
-    { saveFails = false, mode = 'local', inList = [] }: PromptRun = {},
+    { saveFails = false, mode = 'local', inList = [listed] }: PromptRun = {},
   ) {
     const invoke = vi.fn(async (cmd: string, args?: { connection?: Connection }) => {
       if (cmd === 'password_state') return { canStore: true, stored: false };
@@ -499,35 +502,28 @@ describe('RDP start after the prompt remembers the password', () => {
     expect(invoke).not.toHaveBeenCalledWith('open_connection_stored', expect.anything());
   });
 
-  // The keyring key holds the connection's id. In server mode one the server does not keep yet
-  // (the editor's "Connect" before "Save") has a client id the server replaces when it is saved,
-  // so a password stored under it would belong to no connection.
-  it('offers no remembering in server mode for a connection the server does not keep', async () => {
-    const { invoke, requestPassword } = await connectAfterPrompt(true, { mode: 'server' });
+  // The keyring key holds the connection's id. A draft (the editor's "Connect" before "Save") is
+  // in no list: discarded, or saved by the server under an id of its own, it would leave the
+  // password behind without a connection (R-2540).
+  it.each(['local', 'sync', 'server'] as const)(
+    'offers no remembering in %s mode for a connection not in the list',
+    async (mode) => {
+      const { invoke, requestPassword } = await connectAfterPrompt(true, { mode, inList: [] });
 
-    expect(requestPassword).toHaveBeenCalledWith(listed, false, false);
-    expect(invoke).not.toHaveBeenCalledWith('save_password', expect.anything());
-    expect(invoke).toHaveBeenCalledWith('open_connection', {
-      connection: { ...typed, port: 23004 },
-      password: 'pw',
-      client: JSDOM_CLIENT,
-      correlationId: expect.any(String),
-    });
-    expect(invoke).not.toHaveBeenCalledWith('open_connection_stored', expect.anything());
-  });
+      expect(requestPassword).toHaveBeenCalledWith(listed, false, false);
+      expect(invoke).not.toHaveBeenCalledWith('save_password', expect.anything());
+      expect(invoke).toHaveBeenCalledWith('open_connection', {
+        connection: { ...typed, port: 23004 },
+        password: 'pw',
+        client: JSDOM_CLIENT,
+        correlationId: expect.any(String),
+      });
+      expect(invoke).not.toHaveBeenCalledWith('open_connection_stored', expect.anything());
+    },
+  );
 
-  it('offers remembering in server mode for a connection the server keeps', async () => {
-    const { invoke, requestPassword } = await connectAfterPrompt(true, {
-      mode: 'server',
-      inList: [listed],
-    });
-
-    expect(requestPassword).toHaveBeenCalledWith(listed, false, true);
-    expect(invoke).toHaveBeenCalledWith('save_password', { connection: typed, password: 'pw' });
-  });
-
-  it.each(['local', 'sync'] as const)(
-    'offers remembering in %s mode for a connection not in the list',
+  it.each(['local', 'sync', 'server'] as const)(
+    'offers remembering in %s mode for a connection in the list',
     async (mode) => {
       const { invoke, requestPassword } = await connectAfterPrompt(true, { mode });
 
@@ -1201,6 +1197,7 @@ describe('reconnect of an RDP tab (R-1196)', () => {
     trustCert: false,
   };
   const typed: Connection = { ...listed, username: 'alice', domain: 'CORP' };
+  beforeEach(() => state.setConnections([listed]));
 
   const tabEnded = (code: string) =>
     state.setTerminals({
