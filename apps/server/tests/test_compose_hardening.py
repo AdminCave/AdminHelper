@@ -143,6 +143,11 @@ def test_every_service_has_a_memory_limit_of_at_least_128m():
     assert {name: limit for name, limit in limits.items() if sizes[name] < 128 * 1024**2} == {}
 
 
+def test_the_names_of_the_gateways_upstreams_stay_in_dockers_dns():
+    # Without the option Docker passes the name of a stopped service on to the host's DNS servers.
+    assert _services()["gateway"].get("dns_opt") == ["ndots:1"]
+
+
 def test_every_service_drops_all_capabilities_and_adds_back_only_its_own():
     services = _services()
 

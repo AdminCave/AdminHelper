@@ -26,13 +26,16 @@ Access-Log gilt auch für Zeilen ohne Protokollfeld und für den Referer; Kommen
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_connections_authz.py
 Doku: → T5
 
-### T3 — Neue Adresse eines Dienstes nach Sekunden  [ ]
-Komponente: server scripts · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, scripts/tests/integration_stack_test.sh, tasks/kern-gateway-4.md
-Änderung: R-1829: `resolver … valid=5s`. Container-Test: der Dienst hinter dem Gateway kommt unter einer anderen Adresse
+### T3 — Neue Adresse eines Dienstes nach Sekunden  [x]
+Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, scripts/tests/integration_stack_test.sh, tasks/kern-gateway-4.md, docker-compose.yml, apps/server/tests/test_compose_hardening.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_gateway_container.py tests/test_compose_hardening.py) @0e3ae6ed2 2026-12-25T10:59:21+01:00
+Review: approve (.ah-out/review/kern-gateway-4/T3.verdict.json)
+Änderung: R-1829: `resolver … valid=5s`, `resolver_timeout 5s`; `dns_opt: ndots:1` am Gateway. Container-Test: der Dienst hinter dem Gateway kommt unter einer anderen Adresse
 wieder. Der Stack-Test wartet nach dem Neustart des ca-issuer, bis das Gateway ihn wieder erreicht.
 Beweis: R-1829, CI-Läufe 45967963931 (2026-11-27) und 51344246866 (2026-12-23), je drei `HTTP 502` nach dem Neustart;
-der Container-Test ist mit `valid=30s` rot.
-Verify: bash scripts/dev/verify.sh server scripts --strict -- tests/test_gateway_container.py
+der Container-Test ist mit `valid=30s` rot. Dauerlauf des Container-Tests: je Fall 50/50 grün
+(5 Läufe zu `20 passed`). Der Stack-Test selbst lief lokal nicht, ihn fährt die PR-CI.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_compose_hardening.py
 Doku: → T5
 
 ### T4 — Reload-Basis vor dem Fork, FOWNER für postgres  [ ]

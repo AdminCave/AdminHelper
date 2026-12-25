@@ -240,14 +240,17 @@ def test_the_trust_generation_is_asked_only_on_the_mtls_plane_under_its_own_zone
 
 
 def _run_args(gateway: dict) -> list[str]:
-    """docker run arguments for the capabilities, security options, sysctls and the process
-    limit compose gives the gateway."""
+    """docker run arguments for the capabilities, security options, sysctls, the process limit
+    and the DNS options compose gives the gateway; dns, which compose leaves out, names other
+    DNS servers."""
     args = [arg for cap in gateway["cap_drop"] for arg in ("--cap-drop", cap)]
     args += [arg for cap in gateway["cap_add"] for arg in ("--cap-add", cap)]
     args += [arg for option in gateway["security_opt"] for arg in ("--security-opt", option)]
     sysctls = gateway["sysctls"].items()
     args += [arg for key, value in sysctls for arg in ("--sysctl", f"{key}={value}")]
     args += ["--pids-limit", str(gateway["pids_limit"])]
+    args += [arg for option in gateway["dns_opt"] for arg in ("--dns-option", option)]
+    args += [arg for server in gateway.get("dns", []) for arg in ("--dns", server)]
     return args
 
 
@@ -795,6 +798,53 @@ def test_on_the_data_plane_no_log_shows_an_api_key_from_the_query(gateway_setup)
         assert '"GET /api/connections?***" 502' in logs, logs
         # Without a referrer the field stays "-", as in nginx's own combined format.
         assert re.search(r'"GET /api/connections\?\*\*\*" 502 \d+ "-" ', logs), logs
+
+
+@contextlib.contextmanager
+def _upstream(setup: Setup, alias: str, port: int = 8080):
+    """A container that answers every request on port with 200, reachable as alias in the
+    module's network; yields its address there."""
+    name = f"{setup.prefix}-{uuid.uuid4().hex[:8]}"
+    conf = f"server {{ listen {port}; location / {{ return 200; }} }}"
+    run = [setup.docker, "run", "-d", "--name", name, "--network", setup.network]
+    run += ["--network-alias", alias, "--entrypoint", "sh", setup.tag, "-c"]
+    main = f"events {{}} http {{ {conf} }}"
+    run += [f"echo '{main}' > /tmp/stub.conf && exec nginx -c /tmp/stub.conf -g 'daemon off;'"]
+    template = f'{{{{(index .NetworkSettings.Networks "{setup.network}").IPAddress}}}}'
+    try:
+        result = subprocess.run(run, capture_output=True, text=True)
+        assert result.returncode == 0, result.stderr
+        inspect = [setup.docker, "inspect", "--format", template, name]
+        yield subprocess.run(inspect, capture_output=True, text=True).stdout.strip()
+    finally:
+        subprocess.run([setup.docker, "rm", "-f", name], capture_output=True)
+
+
+# The second case: a lookup that fails with an error instead of an unknown name.
+@pytest.mark.parametrize(
+    "dns", [{}, {"dns_opt": [], "dns": ["192.0.2.1"]}], ids=["compose", "error"]
+)
+def test_a_server_back_on_another_address_is_reached_within_seconds(gateway_setup, dns):
+    # As after a restart or recreate: the name stays, the address may not. The server runs before
+    # the gateway, which so holds its address from the start for as long as the resolver allows.
+    # The filler takes the freed address, should Docker hand out the lowest free one; it serves
+    # nothing on the server's port. The pause lets the gateway look the name up while it is gone.
+    def reached(box: Gateway, seconds: float) -> str:
+        deadline = time.monotonic() + seconds
+        while (status := box.fetch("/", port=443)) != "200" and time.monotonic() < deadline:
+            time.sleep(0.3)
+        return status
+
+    with contextlib.ExitStack() as stack:
+        with _upstream(gateway_setup, "server") as before:
+            box = stack.enter_context(_gateway(gateway_setup, _compose_gateway() | dns))
+            assert reached(box, WAIT) == "200", box.logs()
+        time.sleep(7)
+        stack.enter_context(_upstream(gateway_setup, "filler", port=8099))
+        after = stack.enter_context(_upstream(gateway_setup, "server"))
+        assert before and after and after != before
+        # Well below the 30 s the gateway once kept an address; the setting is 5 s.
+        assert reached(box, 15) == "200", box.logs()
 
 
 def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:
