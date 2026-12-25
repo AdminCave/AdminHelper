@@ -385,12 +385,13 @@ fn replace_identity(
 }
 
 /// The stored identity of the workspace of this process as `(key_pem,
-/// fullchain_pem, ca_pem)`, if enrolled; none in the launcher. Used
+/// fullchain_pem, ca_pem)`, if enrolled; none in the launcher. An error when the keyring
+/// read fails, so a caller does not call the device not enrolled. Used
 /// internally and by the frpc visitor (F2) to present the desktop's access cert
 /// on the frp plane (frps trusts the access intermediate).
-pub(crate) fn load_identity() -> Option<(Zeroizing<String>, String, String)> {
-    let held = shown_identity()?;
-    Some((held.key.clone()?, held.cert.clone()?, held.ca.clone()?))
+pub(crate) fn load_identity() -> Result<Option<(Zeroizing<String>, String, String)>, AppError> {
+    Ok(held_identity()?
+        .and_then(|held| Some((held.key.clone()?, held.cert.clone()?, held.ca.clone()?))))
 }
 
 /// Whether the workspace of this process has an enrolled mTLS identity (key +
@@ -955,8 +956,8 @@ async fn renew_with(client: reqwest::Client, server_url: &str) -> Result<(), App
     // Reuse the existing private key (see `csr_for_existing_key`): the keyring
     // cannot atomically swap a key+cert pair, so keeping the key stable means
     // every crash state stays consistent — the cert always matches the key.
-    let (key_pem, _, _) =
-        load_identity().ok_or_else(|| AppError::Keyring("Keine enrollte Identität".to_string()))?;
+    let (key_pem, _, _) = load_identity()?
+        .ok_or_else(|| AppError::Keyring("Keine enrollte Identität".to_string()))?;
     let csr_pem = csr_for_existing_key(&key_pem, "renew")?;
     let proof = renew_proof(&key_pem, &csr_pem)?;
     let url = format!("{}/ca/renew", server_url.trim_end_matches('/'));
@@ -1067,7 +1068,7 @@ where
 {
     // The identity is read under the lock: a renewal that held it before has stored its own.
     let _renewing = RENEWING.lock().await;
-    let Some((_, cert_pem, ca_pem)) = load_identity() else {
+    let Some((_, cert_pem, ca_pem)) = load_identity()? else {
         return Ok(None);
     };
     if needs_renewal(&cert_pem, RENEWAL_FRACTION, now_unix())? {
@@ -1086,11 +1087,13 @@ where
     renew_identity(server_url).await?;
     // Should the desktop and the issuer ever compute the generation differently, every
     // check renews again; this names that loop.
-    match load_identity().map(|(_, _, ca)| trust_generation(&ca)) {
-        Some(Ok(held)) if held != issuer => log::warn!(
+    let renewed =
+        load_identity().and_then(|held| held.map(|(_, _, ca)| trust_generation(&ca)).transpose());
+    match renewed {
+        Ok(Some(held)) if held != issuer => log::warn!(
             "the renewed CA chain has trust generation {held}, the issuer named {issuer}; the next check renews again"
         ),
-        Some(Err(e)) => log::warn!("trust generation of the renewed CA chain: {e}"),
+        Err(e) => log::warn!("trust generation of the renewed CA chain: {e}"),
         _ => {}
     }
     Ok(Some(Renewal::NewTrust))
@@ -1352,8 +1355,8 @@ fn build_mtls_client(
 /// The reqwest client for the enrolled state: present our client cert + CA-pin
 /// the server. Loads the identity from the keyring (no AppHandle needed).
 pub fn enrolled_client() -> Result<reqwest::Client, AppError> {
-    let (key_pem, cert_pem, ca_pem) =
-        load_identity().ok_or_else(|| AppError::Keyring("Keine enrollte Identität".to_string()))?;
+    let (key_pem, cert_pem, ca_pem) = load_identity()?
+        .ok_or_else(|| AppError::Keyring("Keine enrollte Identität".to_string()))?;
     build_mtls_client(&key_pem, &cert_pem, &ca_pem)
 }
 
@@ -3153,7 +3156,7 @@ mod tests {
         }
         assert!(is_enrolled().unwrap());
         assert_eq!(
-            load_identity(),
+            load_identity().unwrap(),
             Some((Zeroizing::new(key), cert.clone(), cert))
         );
         assert_eq!(
@@ -3200,7 +3203,7 @@ mod tests {
         let _standard = workspace::enter(standard());
         let (cert, key, _) = leaf();
         store_identity(&key, &issued(&cert)).unwrap();
-        let before = load_identity().unwrap();
+        let before = load_identity().unwrap().unwrap();
         // Whole and valid but for its size: only the bound can refuse it.
         let oversized = format!(
             r#"{{"fullchain":"NEW","chain":"NEW","pad":"{}"}}"#,
@@ -3225,7 +3228,11 @@ mod tests {
             assert!(err.to_string().contains(expected), "{expected}: {err}");
             // From the keyring, not from what the process holds.
             reload_identity();
-            assert_eq!(load_identity().as_ref(), Some(&before), "{expected}");
+            assert_eq!(
+                load_identity().unwrap().as_ref(),
+                Some(&before),
+                "{expected}"
+            );
         }
     }
 
@@ -3242,12 +3249,12 @@ mod tests {
         let (cert, key, _) = leaf();
         store_identity(&key, &issued(&cert)).unwrap();
         assert_eq!(
-            load_identity(),
+            load_identity().unwrap(),
             Some((Zeroizing::new(key), cert.clone(), cert))
         );
 
         purge_identity().unwrap();
-        assert!(load_identity().is_none());
+        assert!(load_identity().unwrap().is_none());
     }
 
     #[test]
@@ -3271,6 +3278,31 @@ mod tests {
         assert_eq!(reads.get(), 3, "the failed read was held");
         assert!(held_identity_with(counting).unwrap().is_some());
         assert_eq!(reads.get(), 3, "the second call read the keyring again");
+    }
+
+    #[tokio::test]
+    async fn a_locked_keyring_is_reported_not_taken_for_a_missing_identity() {
+        let keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        enrolled_before_workspaces();
+        keyring.lock();
+        reload_identity();
+
+        let client = enrolled_client().map(|_| ()).unwrap_err();
+        let renewal = maybe_renew_with(
+            "https://192.0.2.1",
+            RENEW_BUDGET,
+            |_| async { panic!("asked for the trust generation without an identity") },
+            |_| async { panic!("renewed without an identity") },
+        )
+        .await
+        .map(|_| ())
+        .unwrap_err();
+
+        for error in [client, renewal] {
+            assert_eq!(error.code(), "ERR_KEYRING");
+            assert!(error.to_string().contains("could not be read"), "{error}");
+        }
     }
 
     #[test]
@@ -3319,7 +3351,7 @@ mod tests {
 
         assert!(is_enrolled().unwrap());
         assert_eq!(
-            load_identity(),
+            load_identity().unwrap(),
             Some((Zeroizing::new(key), cert.clone(), cert))
         );
         assert!(pinned_ca_fingerprint().unwrap().is_some());
@@ -3360,7 +3392,7 @@ mod tests {
 
         let _b = workspace::enter(created("b"));
         assert!(!is_enrolled().unwrap());
-        assert_eq!(load_identity(), None);
+        assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
@@ -3378,7 +3410,7 @@ mod tests {
         let _entered = workspace::enter(created("w-0a1b2c3d"));
 
         assert!(!is_enrolled().unwrap());
-        assert_eq!(load_identity(), None);
+        assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
     }
@@ -3470,7 +3502,7 @@ mod tests {
         let before: Vec<_> = ENTRIES.map(keyring_store::get).into();
 
         assert!(!is_enrolled().unwrap());
-        assert_eq!(load_identity(), None);
+        assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
@@ -3693,7 +3725,7 @@ s1nQfUzhBA==
 
         assert_eq!(outcome.unwrap(), None);
         assert_eq!(calls.seen(), (1, 0));
-        assert_eq!(load_identity().unwrap().2, VECTOR_PEM);
+        assert_eq!(load_identity().unwrap().unwrap().2, VECTOR_PEM);
     }
 
     #[tokio::test]
@@ -3709,7 +3741,7 @@ s1nQfUzhBA==
 
         assert_eq!(outcome.unwrap(), Some(Renewal::NewTrust));
         assert_eq!(calls.seen(), (1, 1));
-        assert_eq!(load_identity().unwrap().2, renewed.chain);
+        assert_eq!(load_identity().unwrap().unwrap().2, renewed.chain);
     }
 
     #[tokio::test]

@@ -117,6 +117,10 @@ else
     done
 fi
 rm -f /etc/adminhelper/.fresh-install
-echo "adminhelper-agent installiert. Timer ist aktiv (laeuft alle 5 Minuten)."
+if systemctl is-active --quiet adminhelper-agent.timer 2>/dev/null; then
+    echo "adminhelper-agent installiert. Timer ist aktiv (laeuft alle 5 Minuten)."
+else
+    echo "adminhelper-agent installiert. Der Timer laeuft nicht; einschalten: sudo systemctl enable --now adminhelper-agent.timer"
+fi
 echo "Einrichtung (Server + Monitor + FRP): sudo adminhelper-agent provision --url <ADMINHELPER_URL> --token-stdin --server-id <ID>  (Token danach einfuegen, Enter)"
 echo "Nur Monitoring (alternativ):          sudo adminhelper-agent monitor init --url <MONITOR_URL> --api-key-stdin --server-id <ID>  (Key danach einfuegen, Enter)"
