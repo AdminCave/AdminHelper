@@ -36,8 +36,10 @@ import hashlib
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -214,6 +216,38 @@ def test_the_release_pins_every_published_image_before_the_bundle():
     compose = (_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     for key, image in pairs:
         assert f"${{{key}:-ghcr.io/admincave/adminhelper/{image}:latest}}" in compose, (key, image)
+
+
+def _owners(archive: Path) -> set[tuple[int, int, str, str]]:
+    with tarfile.open(archive) as tar:
+        return {(m.uid, m.gid, m.uname, m.gname) for m in tar.getmembers()}
+
+
+# R-2445: root unpacks both archives on the host; a builder's id would stay on the files.
+def test_the_release_archives_carry_no_owner_of_the_builder(tmp_path):
+    assert os.getuid() != 0, "as root the archive shows 0:0 without the options as well"
+    work = tmp_path / "work"
+    (work / "stage").mkdir(parents=True)
+    (work / "stage" / "IMAGES").write_text("SERVER_IMAGE=x\n", encoding="utf-8")
+    for name in ("docker-compose.yml", ".env.example"):
+        shutil.copy(_ROOT / name, work / name)
+    (work / "scripts").mkdir()
+    for script in (_ROOT / "scripts").glob("*.sh"):
+        shutil.copy(script, work / "scripts" / script.name)
+    step = _step("release.yml", "release", "Build runtime bundle")
+    done = _run_step(step, tmp_path, work, os.environ["PATH"], {"GITHUB_REF_NAME": "v9.9.9"})
+    assert done.returncode == 0, done.stderr
+    release = work / "release"
+    assert _owners(release / "adminhelper-runtime-v9.9.9.tar.gz") == {(0, 0, "", "")}
+
+    # The script around it needs the signing key; its tar line runs alone.
+    text = (_ROOT / "scripts" / "release" / "sign-agent-repo.sh").read_text(encoding="utf-8")
+    pack = [line for line in text.splitlines() if line.startswith("tar czf ")]
+    assert len(pack) == 1, pack
+    (work / "repo" / "apt").mkdir(parents=True)
+    done = _run_step({"run": pack[0]}, tmp_path, work, os.environ["PATH"], {"TAG": "v9.9.9"})
+    assert done.returncode == 0, done.stderr
+    assert _owners(release / "adminhelper-agent-repo-v9.9.9.tar.gz") == {(0, 0, "", "")}
 
 
 def test_the_pin_job_runs_read_only_and_without_secrets():
