@@ -22,6 +22,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Skeleton from '../../ui/Skeleton.svelte';
   import Meter from './Meter.svelte';
   import StatusBadge from './StatusBadge.svelte';
+  import BackupDetail from './detail/BackupDetail.svelte';
+  import PoolDetail from './detail/PoolDetail.svelte';
+  import SmartDetail from './detail/SmartDetail.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
   import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
@@ -247,6 +250,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The object's check, as the overview loaded it: without it there is nothing to act on.
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
   const runnable = $derived(!!check && canRunManually(check));
+  // What the check knows of an object of this kind beyond its metrics.
+  const DETAIL = new Map([
+    ['disk', { title: 'monitoring.objects.drawer.smart', View: SmartDetail }],
+    ['pool', { title: 'monitoring.objects.drawer.pool', View: PoolDetail }],
+    ['guest-backup', { title: 'monitoring.objects.drawer.backup', View: BackupDetail }],
+  ]);
+  const detail = $derived(DETAIL.get(object.kind));
+  // A check that is skipped keeps the details of its last run; the service sends the object
+  // without its values then, so nothing here may show them as current.
+  const skipped = $derived(
+    object.exception?.source === 'exception' && object.exception.effect === 'skip',
+  );
   const runBlocked = $derived(
     check && isPushOnlyCheck(check.checkType)
       ? $t('monitoring.check.runPushOnly')
@@ -365,6 +380,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
           mono: false,
         }))}
       />
+    </section>
+  {/if}
+
+  {#if check && detail}
+    <section class="detail" aria-labelledby="{uid}-detail">
+      <h3 id="{uid}-detail">{$t(detail.title)}</h3>
+      <detail.View {object} details={skipped ? null : check.state?.details} />
     </section>
   {/if}
 

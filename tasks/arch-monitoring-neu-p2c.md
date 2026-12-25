@@ -140,8 +140,10 @@ Doku: → T15
 Abhängt von: T5
 Test-Löschung: apps/desktop/ui/src/components/monitoring/cross/CertsView.test.ts::* — die Ansicht entfällt; ersetzt durch monitorExpiry.test.ts, monitorCross.test.ts und CrossView.test.ts im selben Commit; apps/desktop/ui/src/components/monitoring/cross/UpdatesView.test.ts::* — die Ansicht entfällt; ersetzt durch monitorUpdates.test.ts und UpdatesCross.test.ts im selben Commit; apps/desktop/ui/src/lib/models/monitoringText.test.ts::expiryLevel (concept §5) — die Funktion entfällt mit CertsView, die Oberfläche stuft den Ablauf nicht mehr selbst ein; apps/desktop/ui/src/pages/Monitoring.test.ts::switches to the certificate and update tabs through the store — die Reiter entfallen; ersetzt durch „switches to the findings through the store, without a tab for a cross view“; apps/desktop/ui/src/pages/Monitoring.test.ts::gives the %s tab the checks, the servers and the server link — die Reiter entfallen; ersetzt durch CrossView.test.ts und UpdatesCross.test.ts
 
-### T8 — Desktop: Detailblöcke SMART, Pool, Backup (R-1886, R-1537, R-1536)  [ ]
+### T8 — Desktop: Detailblöcke SMART, Pool, Backup (R-1886, R-1537, R-1536)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/detail/SmartDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/PoolDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/BackupDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/objects src/lib/models/checkDetails.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @f5faa5e22 2026-12-25T12:18:54+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T8.verdict.json)
 Änderung:
 - SMART: Urteil des Laufwerks, Temperatur mit Schwellen, Laufzeit; HDD und SSD defekte, wartende und nicht
   korrigierbare Sektoren und CRC-Fehler; NVMe Reserve, Verschleiß, Media-Errors, kritische Warnungen im Klartext.
@@ -251,3 +253,5 @@ Abhängt von: T14
 - T7: Updates sind eine Zeile je Server, ihr Zustand ist das schlechteste Update- oder Neustart-Objekt.
 - T7: Meldet eine Prüfung nur ganze Resttage, zeigt die Oberfläche diese Tage, bis seit der Messung ein ganzer Tag
   vergangen ist, nie Stunden: 0 Tage heißt noch gültig, erst darunter abgelaufen.
+- T8: Ein Laufwerk ohne Attribut `device` (seit dem Start des Agenten im Schlaf) findet der Block über seinen Namen.
+  Schwellen stehen als Text neben dem Wert, eine eigene Einstufung gibt es nicht.

@@ -3,11 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect } from 'vitest';
+import type { MonitorObject } from '$lib/api/types';
 import {
   backupDetails,
   backupGuestDetails,
   containerDetails,
+  diskOf,
   forecastDetails,
+  guestOf,
+  poolOf,
   probeDetails,
   resourceDetails,
   serviceDetails,
@@ -479,5 +483,55 @@ describe('systemStateNames', () => {
         problems: ['reboot'],
       }),
     ).toEqual({});
+  });
+});
+
+describe('the details of one object', () => {
+  const object = (name: string, attributes: Record<string, string> = {}) =>
+    ({
+      name,
+      attributes: Object.entries(attributes).map(([key, value]) => ({ key, value })),
+    }) as unknown as MonitorObject;
+
+  it('finds a disk by its device, not by the name with the model', () => {
+    const raw = { disks: [{ device: '/dev/sda' }, { device: '/dev/sdaa' }] };
+    expect(diskOf(object('/dev/sda (WD Red)', { device: '/dev/sda' }), raw)?.device).toBe(
+      '/dev/sda',
+    );
+    expect(diskOf(object('/dev/sdaa'), raw)?.device).toBe('/dev/sdaa');
+    expect(diskOf(object('/dev/sda (WD Red)'), raw)).toBeUndefined();
+  });
+
+  it('gives a replaced disk nothing of the one that took its device over', () => {
+    const raw = { disks: [{ device: '/dev/sda', id: '0x5000new' }] };
+    const at = (key: string) => ({ ...object('/dev/sda (WD Red)', { device: '/dev/sda' }), key });
+    expect(diskOf(at('srv/disk/0x5000new'), raw)?.id).toBe('0x5000new');
+    expect(diskOf(at('srv/disk/0x5000old'), raw)).toBeUndefined();
+    // A key the service cut does not tell.
+    expect(diskOf(at('srv/disk/'.padEnd(200, 'x')), raw)?.id).toBe('0x5000new');
+  });
+
+  it('finds a pool by its name', () => {
+    const pool = (name: string) => ({ name, health: 'ONLINE', capacityPercent: 1 });
+    const raw = { pools: [pool('rpool'), pool('tank')] };
+    expect(poolOf(object('tank'), raw)?.name).toBe('tank');
+    expect(poolOf(object('tan'), raw)).toBeUndefined();
+  });
+
+  it('finds a guest by its number, sent as a number or a text, rated or not', () => {
+    const raw = { vms: [{ vmid: 100 }], unrated: [{ vmid: '101' }] };
+    expect(guestOf(object('web', { vmid: '100' }), raw)?.vmid).toBe(100);
+    expect(guestOf(object('old', { vmid: '101' }), raw)?.vmid).toBe('101');
+    expect(guestOf(object('new', { vmid: '10' }), raw)).toBeUndefined();
+    expect(guestOf(object('web'), raw)).toBeUndefined();
+  });
+
+  it.each([null, {}, { disks: [], pools: [], vms: [] }])('finds nothing in %j', (raw) => {
+    const o = object('tank', { device: '/dev/sda', vmid: '100' });
+    expect([diskOf(o, raw), poolOf(o, raw), guestOf(o, raw)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

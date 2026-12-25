@@ -15,6 +15,9 @@
 // come again when the dialog closes, and a failed request says so beside the rules.
 // kern-monitoring-59 T7 (R-1923): an admin runs, edits or deletes the object's check from the
 // drawer; a push check cannot be run, a delete asks first, and a reader gets none of it.
+// arch-monitoring-neu-p2c T8 (R-1886, R-1537): a disk, a pool and a guest show what their check
+// knows of them alone, under their own head; another kind of object has no such block, nor has
+// one whose check is not loaded.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -813,6 +816,77 @@ describe('ObjectDrawer', () => {
     store.set({ checks: [check({ id: 'other' })], servers: [] });
     show();
     expect(screen.queryByRole('region', { name: 'Check' })).toBeNull();
+  });
+
+  it.each([
+    [
+      'SMART-Werte',
+      { kind: 'disk', attributes: [{ key: 'device', value: '/dev/sda' }] },
+      { disks: [{ device: '/dev/sda', smart_passed: true }] },
+      'bestanden',
+    ],
+    [
+      'ZFS-Pool',
+      { kind: 'pool', name: 'CPU-Temperatur' },
+      { pools: [{ name: 'CPU-Temperatur', health: 'DEGRADED', capacityPercent: 1 }] },
+      'DEGRADED',
+    ],
+    [
+      'Backup',
+      { kind: 'guest-backup', attributes: [{ key: 'vmid', value: '100' }] },
+      { vms: [{ vmid: 100, backupStorage: 'pbs' }] },
+      'pbs',
+    ],
+  ])('shows under "%s" what the check of the object says of it', (head, object, details, words) => {
+    store.set({
+      checks: [check({ state: { details } } as unknown as Partial<MonitorCheck>)],
+      servers: [],
+    });
+    show(object);
+    expect(section(head).textContent).toContain(words);
+  });
+
+  it.each([
+    ['skip', 'Nicht erhoben'],
+    ['no_rating', 'ONLINE'],
+  ])('shows the last details of a check with the exception %s as "%s"', (effect, words) => {
+    const details = { pools: [{ name: 'tank', health: 'ONLINE', capacityPercent: 72 }] };
+    store.set({
+      checks: [check({ state: { details } } as unknown as Partial<MonitorCheck>)],
+      servers: [],
+    });
+    show({
+      kind: 'pool',
+      name: 'tank',
+      status: 'not_collected',
+      metrics: [],
+      attributes: [],
+      exception: {
+        source: 'exception',
+        effect: effect as 'skip' | 'no_rating',
+        setting: null,
+        id: 'e1',
+        scopeKind: 'check',
+        reason: null,
+        unstable: null,
+      },
+    });
+    const text = section('ZFS-Pool').textContent ?? '';
+    expect(text).toContain(words);
+    expect(text.includes('72')).toBe(effect === 'no_rating');
+  });
+
+  it('has no such block for another kind of object, nor without the check', () => {
+    const heads = () =>
+      ['SMART-Werte', 'ZFS-Pool', 'Backup'].filter((name) =>
+        screen.queryByRole('region', { name }),
+      );
+    show({ kind: 'disk' });
+    expect(heads()).toEqual([]);
+    cleanup();
+    store.set({ checks: [check()], servers: [] });
+    show();
+    expect(heads()).toEqual([]);
   });
 
   it('speaks English with the English dictionary', async () => {

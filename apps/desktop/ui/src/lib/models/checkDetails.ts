@@ -11,6 +11,7 @@
 import type {
   MonitorContainerDetails,
   MonitorForecastDetails,
+  MonitorObject,
   MonitorProbeDetails,
   MonitorProbeValue,
   MonitorResourceDetails,
@@ -137,7 +138,7 @@ export const resourceDetails = details(
 );
 
 // The names behind the counts of a system_state check. The counts themselves are read
-// where they are shown (SecSystem, UpdatesView).
+// where they are shown (SecSystem).
 export interface SystemStateNames {
   security_packages?: string[];
   reboot_packages?: string[];
@@ -265,6 +266,15 @@ export const backupDetails = details(
   }),
 );
 
+const attribute = (o: MonitorObject, key: string) => o.attributes.find((a) => a.key === key)?.value;
+
+/** The guest a guest-backup object stands for, rated or not. */
+export function guestOf(o: MonitorObject, raw: unknown): BackupGuest | undefined {
+  const vmid = attribute(o, 'vmid');
+  const found = backupDetails(raw);
+  return [...(found?.vms ?? []), ...(found?.unrated ?? [])].find((g) => String(g.vmid) === vmid);
+}
+
 type Pool = NonNullable<MonitorZfsDetails['pools']>[number];
 
 // state as zpool status -j names it (SCANNING, FINISHED, ...); end in epoch seconds.
@@ -314,10 +324,17 @@ export const zfsDetails = details(
   }),
 );
 
+/** The pool a pool object stands for. */
+export function poolOf(o: MonitorObject, raw: unknown): ZfsPool | undefined {
+  return zfsDetails(raw)?.pools?.find((p) => p.name === o.name);
+}
+
 type Disk = NonNullable<MonitorSmartDetails['disks']>[number];
 
 /** What the checker keeps of a disk beside its rated values. */
 export type SmartDisk = Disk & {
+  /** What the disk's object is keyed by (smart.py _disk_ident). */
+  id?: string;
   /** The verdict of the disk itself; null without one. */
   smart_passed?: boolean | null;
   reported_uncorrect?: number;
@@ -337,6 +354,7 @@ export const smartDetails = details(
     disks: listOf(
       shape<SmartDisk>(
         {
+          id: str,
           device: str,
           kind: str,
           protocol: str,
@@ -363,6 +381,19 @@ export const smartDetails = details(
     ),
   }),
 );
+
+// The service cuts a longer object key and ends it in a hash (app/objects.py KEY_MAX).
+const KEY_MAX = 200;
+
+/** The disk a disk object stands for. A disk that has slept since the agent started has no
+ *  attributes yet; its device is its name. A disk put in its place may have taken the device
+ *  over while the object of the old one still stands: the details name theirs by its id. */
+export function diskOf(o: MonitorObject, raw: unknown): SmartDisk | undefined {
+  const device = attribute(o, 'device') ?? o.name;
+  const disk = smartDetails(raw)?.disks?.find((d) => d.device === device);
+  if (disk?.id === undefined || o.key.length >= KEY_MAX) return disk;
+  return o.key.endsWith(`/${disk.id}`) ? disk : undefined;
+}
 
 type Mount = NonNullable<MonitorForecastDetails['mounts']>[number];
 
