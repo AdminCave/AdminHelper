@@ -390,7 +390,17 @@ def test_an_admin_login_changes_the_key_path(test_client, db_session, admin_user
     assert r.json()["keyPath"] == "/tmp/k2"
 
 
-@pytest.mark.parametrize("path", ["x" * 4097, "/tmp/a\nb", "/tmp/a\x00b", "/tmp/a\x7fb"])
+@pytest.mark.parametrize(
+    "path",
+    ["x" * 4097]
+    + [
+        f"/tmp/a{char}b"
+        # C0, DEL, C1 and every character that switches the writing direction; the same
+        # list as in the desktop's validation.rs.
+        for char in "\n\x00\x7f\x80\x9f\u061c\u200e\u200f"
+        "\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+    ],
+)
 def test_a_bad_key_path_is_refused(test_client, db_session, admin_user, path):
     h = _admin(test_client)
     r = test_client.post(
@@ -400,6 +410,15 @@ def test_a_bad_key_path_is_refused(test_client, db_session, admin_user, path):
     cid = _with_key_path(test_client)
     r = test_client.put(f"/api/connections/{cid}", json={"keyPath": path}, headers=h)
     assert r.status_code == 422, r.text
+
+
+@pytest.mark.parametrize(
+    "path", ["/home/jürgen/schlüssel", "/home/\u05d0\u05d1/key", "C:\\k \u00a0"]
+)
+def test_a_key_path_in_any_script_is_kept(test_client, db_session, admin_user, path):
+    cid = _with_key_path(test_client, path)
+    got = test_client.get("/api/connections", headers=_admin(test_client)).json()
+    assert [c["keyPath"] for c in got if c["id"] == cid] == [path]
 
 
 def test_a_long_key_path_within_the_limit_is_kept(test_client, db_session, admin_user):

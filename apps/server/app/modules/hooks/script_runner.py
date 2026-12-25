@@ -333,7 +333,7 @@ def run_hook_script(
             # stderr is a traceback with server paths, up to _MAX_HOOK_OUTPUT_BYTES; its end
             # names the exception.
             logger.warning(
-                "Webhook worker exited with %s: %s",
+                "Webhook worker exited with %s: %r",
                 proc.returncode,
                 stderr[-_LOGGED_ERROR_MAX:] or "no stderr",
             )
