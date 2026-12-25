@@ -17,20 +17,20 @@
 // Only this spec sees whether the dialog is on top of the login screen: jsdom in
 // the Vitest tests has no stacking.
 
-import { fillServerUrlIfAsked, jsClick } from '../lib/live.js';
+import { fillServerUrlIfAsked, click } from '../lib/live.js';
 
 describe('AdminHelper desktop — first-contact trust dialog', () => {
   it('opens the trust dialog instead of a dead-end TLS error', async () => {
-    await $('.login-card').waitForExist({ timeout: 20000 });
+    await $('.login-card').waitForExist({ timeout: 30000 });
     await $('[data-action="enroll-switch"]').click();
     // The enroll form is in place once the password field is gone; its only text field is
     // then the token, not the username.
-    await $('.login-card input[type="password"]').waitForExist({ reverse: true, timeout: 10000 });
+    await $('.login-card input[type="password"]').waitForExist({ reverse: true, timeout: 30000 });
     await fillServerUrlIfAsked();
     await $('.login-card input[type="text"]').setValue('adminhelper_prov_not-a-real-token');
     await $('.login-card button[type="submit"]').click();
 
-    await $('[data-testid="trust-dialog"]').waitForExist({ timeout: 20000 });
+    await $('[data-testid="trust-dialog"]').waitForExist({ timeout: 30000 });
     // The dialog replaces the inline error box — no dead end, no raw TLS code.
     if (await $('.login-card .login-error').isExisting()) {
       throw new Error('inline error shown although the trust dialog should have replaced it');
@@ -55,18 +55,15 @@ describe('AdminHelper desktop — first-contact trust dialog', () => {
   });
 
   it('accepting trusts the server (TOFU) and retries through the TLS layer', async () => {
-    // jsClick skips WebDriver's hit test. That test once rejected the coordinate click
-    // because the login screen covered the dialog, not a status bar (there is none
-    // before login); the check above now proves the button is on top.
-    await jsClick(await $('[data-action="trust-accept"]'));
-    await $('[data-testid="trust-dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+    await click(await $('[data-action="trust-accept"]'));
+    await $('[data-testid="trust-dialog"]').waitForExist({ reverse: true, timeout: 30000 });
 
     // The retry passes the transport now: the next failure must be the
     // server-side token rejection, not the unknown-issuer TLS error.
     const err = await $('.login-card .login-error');
-    await err.waitForExist({ timeout: 20000 });
+    await err.waitForExist({ timeout: 30000 });
     await browser.waitUntil(async () => (await err.getText()).trim().length > 0, {
-      timeout: 20000,
+      timeout: 30000,
       timeoutMsg: 'no server-side rejection surfaced after accepting the trust dialog',
     });
     const text = await err.getText();

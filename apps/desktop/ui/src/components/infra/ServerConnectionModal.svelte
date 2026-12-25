@@ -193,7 +193,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {:else}
           <label class="field">
             <span class="field-label">{$t('infra.conn.host')}</span>
-            <input type="text" bind:value={form.host} />
+            <input type="text" data-field="host" bind:value={form.host} />
           </label>
 
           <FormField label={$t('infra.conn.port')} error={portError}>

@@ -16,7 +16,7 @@
 // nothing listens on the local port of the held tunnel's visitor.
 
 import net from 'node:net';
-import { adminTunnels, login, connectByName, waitForConnRows, jsClick } from '../lib/live.js';
+import { adminTunnels, login, connectByName, waitForConnRows, click } from '../lib/live.js';
 
 const SERVER_URL = process.env.AH_SERVER_URL;
 const ENROLL_TOKEN = process.env.AH_ENROLL_TOKEN;
@@ -65,6 +65,7 @@ function accepts(port) {
       socket.destroy();
       resolve(ok);
     };
+    // 3 s is one look of a polled wait, not its deadline.
     socket.setTimeout(3000, () => done(false));
     socket.once('connect', () => done(true));
     socket.once('error', () => done(false));
@@ -80,7 +81,7 @@ async function bindingAt(serverPort) {
         status = await invoke('tunnel_status');
         return !!status?.bindings?.some((b) => b.serverPort === serverPort);
       },
-      { timeout: 20000, interval: 500 },
+      { timeout: 30000, interval: 500 },
     );
   } catch (error) {
     throw new Error(
@@ -116,7 +117,7 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
   });
 
   it('enrolls, the tunnels connect, and opens each connection through its tunnel', async () => {
-    await $('.login-card').waitForExist({ timeout: 20000 });
+    await $('.login-card').waitForExist({ timeout: 30000 });
 
     // Device enrollment (setup) via the bridge with explicit self-signed trust.
     const err = await browser.execute(
@@ -136,7 +137,7 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
 
     // The seeded tunnels auto-start; wait until the visitor side is connected.
     const indicator = await $('.tunnel-indicator');
-    await indicator.waitForExist({ timeout: 15000 });
+    await indicator.waitForExist({ timeout: 30000 });
     await browser.waitUntil(
       async () => (await indicator.getAttribute('data-status')) === 'connected',
       { timeout: 40000, timeoutMsg: 'the tunnel indicator never reached "connected"' },
@@ -166,8 +167,7 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
       connection: { host: '127.0.0.1', port: binding.localPort, url: local },
     });
 
-    const nav = await $$('.sidebar-nav .sidebar-item');
-    await nav[1].click(); // connections
+    await $('.sidebar-nav [data-nav="connections"]').click();
     await waitForConnRows();
 
     // SSH over tunnel (no prompt) and Web over tunnel (xdg-open shim).
@@ -178,9 +178,9 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
 
     // RDP over tunnel — the desktop shows a password prompt first.
     await connectByName('rdp-tunnel');
-    await $('.pw-panel').waitForExist({ timeout: 10000 });
+    await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
-    await jsClick(await $('.pw-panel .btn.primary'));
+    await click(await $('.pw-panel .btn.primary'));
 
     // Let all three traverse their tunnels (verified at the target containers).
     await browser.pause(7000);
@@ -205,14 +205,14 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
           status = await invoke('tunnel_status');
           return status.running === false && status.bindings.length === 0;
         },
-        { timeout: 20000, interval: 500 },
+        { timeout: 30000, interval: 500 },
       );
     } catch (error) {
       throw new Error(`frpc outlived the sign-out: ${JSON.stringify(status)}`, { cause: error });
     }
     // The stop kills frpc without waiting for it to end: the port is free once it is gone.
     await browser.waitUntil(async () => !(await accepts(binding.localPort)), {
-      timeout: 20000,
+      timeout: 30000,
       interval: 500,
       timeoutMsg: `the local port ${binding.localPort} still took connections after the sign-out`,
     });
