@@ -5,8 +5,10 @@ Heavy: linux-full — die Anmeldung des Servers, über die Web und Desktop laufe
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Sitzungs-ID im Token, Abmeldung beendet die Sitzung  [ ]
-Komponente: server · Dateien: apps/server/app/core/auth.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_auth_session_binding.py, tasks/kern-web-9.md
+### T1 — Sitzungs-ID im Token, Abmeldung beendet die Sitzung  [x]
+Komponente: server · Dateien: apps/server/app/core/auth.py, apps/server/app/modules/users/auth_router.py, apps/server/tests/test_auth_session_binding.py, tasks/kern-web-9.md, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_auth_session_binding.py tests/test_auth.py tests/test_auth_token_lifecycle.py tests/test_web_session_max.py tests/test_audit_wiring.py tests/test_cert_user_binding.py tests/test_blacklist_cleanup.py tests/test_naive_utc_writes.py tests/test_openapi_snapshot.py) @908ed25db 2026-12-25T15:00:24+01:00
+Review: approve (.ah-out/review/kern-web-9/T1.verdict.json)
 Änderung: R-2466: Login und Bootstrap vergeben eine `sid`, der Refresh behält sie; die Abmeldung beendet die Sitzung der vorgelegten Tokens, und die Token-Prüfung lehnt Tokens einer beendeten Sitzung ab. Andere Sitzungen des Kontos bleiben gültig. Neue Testdatei mit SPDX-Header.
 Beweis: die neuen Tests sind vor der Änderung rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_auth_session_binding.py tests/test_auth.py tests/test_auth_token_lifecycle.py tests/test_web_session_max.py tests/test_audit_wiring.py tests/test_cert_user_binding.py tests/test_blacklist_cleanup.py tests/test_naive_utc_writes.py tests/test_openapi_snapshot.py
@@ -22,3 +24,8 @@ Abhängt von: T1
 
 ## Entscheidungen
 - Kevin 2026-12-25: Das Token trägt die Sitzungs-ID, die Abmeldung sperrt alle Tokens dieser Sitzung; andere Browser und Geräte bleiben angemeldet.
+- 2026-12-25 T1: Jede Anmeldung bekommt eine `sid`, auch die des Desktops; die Prüfung unterscheidet die Clients nicht.
+- 2026-12-25 T1: Ein noch nicht rotiertes Refresh-Token einer beendeten Sitzung wird abgelehnt, ohne als Wiederverwendung zu gelten; sonst
+  meldete die Abmeldung in einem Browser über den Reuse-Schutz auch die anderen ab.
+- 2026-12-25 T1: Tokens von vor dem Update tragen keine `sid`; für sie sperrt die Abmeldung wie bisher nur die
+  vorgelegten Tokens. Eine Migration ist nicht nötig, die Sperre nutzt die vorhandene Tabelle.
