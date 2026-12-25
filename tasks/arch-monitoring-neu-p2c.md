@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2c — Task-Ledger
-Status: geplant · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2c.md (Roadmap R-1886, R-1534, R-1535, R-1536, R-1537, R-1538, R-1544)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions.cluster`), geänderter Push-Bewertungspfad, erweiterte Ausnahme-API hinter dem Server-Proxy und geänderte Desktop-Journeys; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel (T14); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
