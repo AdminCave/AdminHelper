@@ -5,8 +5,10 @@ Heavy: none — Skript-Tests und ein Workflow-Auslöser; der PR ändert nightly.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Test für die drei Signier-Wrapper (R-2378)  [ ]
+### T1 — Test für die drei Signier-Wrapper (R-2378)  [x]
 Komponente: scripts · Dateien: scripts/tests/release_sign_test.sh, scripts/tests/run.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @51d30cb2f 2026-12-25T23:28:52+01:00
+Review: approve (.ah-out/review/klein-ci-restore-1/T1.verdict.json)
 Änderung: Neuer Test (SPDX-Header) fährt die Wrapper mit Wegwerf-Schlüsseln in einem eigenen Baum mit Stub-Bauskripten: falsche base64-Form, fremder Schlüssel, fehlender Pin, Erfolgsweg, kein Schlüssel bleibt liegen; Eintrag in `AH_SCRIPT_TESTS_DEFAULT`.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
