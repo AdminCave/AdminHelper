@@ -141,8 +141,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
 
-### T15 — Desktop-Test liest die Klasse der Windows-Dienstnamen am neuen Ort  [ ]
+### T15 — Desktop-Test liest die Klasse der Windows-Dienstnamen am neuen Ort  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/ssh.rs, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- ssh) @bc164faca 2026-12-25T12:08:32+01:00
+Review: approve (.ah-out/review/kern-agent-43/T15.verdict.json)
 Änderung: T6 nahm die Klasse `winservice` aus der Allowlist; der Desktop-Test, der sie dort las, liest die Zeichenklasse jetzt in `services_windows.go`. Nur Test und Kommentar.
 Beweis: PR-CI, `the_journal_unit_class_is_the_agents` FAILED (Linux und Windows).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ssh
