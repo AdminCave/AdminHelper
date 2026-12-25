@@ -78,15 +78,17 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- frame_ws
 Doku: → T13
 Test-Löschung: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs::frame_ws_closes_a_connection_beyond_the_pending_logins_at_once — gewolltes Verhalten geändert, Ersatz frame_ws_a_connection_beyond_the_pending_logins_ends_the_oldest_silent_one
 
-### T9 — Geteilte Keyring-Werte  [ ]
+### T9 — Geteilte Keyring-Werte  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- keyring_store) @68bf0846d 2026-12-25T13:40:34+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T9.verdict.json)
 Änderung: R-2490: Deckel für die Teilezahl eines Kopfs; nach einem Lesefehler des alten Kopfs eine Generation, die keine lebenden Teile überschreibt; ein Fehler beim Löschen alter Teile lässt `set` nicht scheitern (Logzeile). Tests je Fall.
 Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- keyring_store
 Doku: keine (inneres Verhalten)
 
 ### T10 — Enrollment: Probe-Rest, Testlücken, Kopien  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs, tasks/kern-desktop-16.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs, tasks/kern-desktop-16.md, apps/desktop/src-tauri/src/auth.rs
 Änderung: R-2490: der Probe-Eintrag eines abgestürzten Laufs verschwindet mit der Identität; Tests für den Weg über `spawn_blocking`, die Grenze ohne content-length, einen zu großen Renew-Körper und die alte Identität nach einer Ablehnung; vermeidbare Klartext-Kopien weg.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
 Doku: keine (inneres Verhalten)
@@ -132,3 +134,8 @@ Task-Review: am Ende
   für das neue Verhalten ersetzt. Nur der erste abgelehnte Handshake einer Sitzung steht als Warnung im Log.
 - T9: Höchstens 64 Teile je Wert (rund 80.000 Zeichen). Liest sich der alte Kopf nicht, beginnt der neue Wert bei einer
   Generation aus der Uhrzeit; alte Teile bleiben dann liegen und kosten nur Platz.
+- T10: Vermeidbare Klartext-Kopien des Refresh-Tokens, der Antworten mit Tokens und des Passworts der frpc-Admin-API
+  sind weg. Unvermeidbar bleiben die Puffer von serde_json und reqwest beim Senden einer Anfrage.
+- T11: Der Abbruch-Sender einer Sitzung verschwindet mit ihrer letzten Übertragung; der Empfänger wird unter derselben
+  Sperre abgegeben, damit zwei gleichzeitig endende Übertragungen nichts zurücklassen. `migration.rs` und `main.rs`
+  liegen außerhalb des Filters `sftp`; ihre Tests fahren die Probe-Kopie und die PR-CI.
