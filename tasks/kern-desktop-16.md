@@ -68,8 +68,10 @@ Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connection
 Doku: keine (Anzeige unverändert für gültige URLs)
 
-### T8 — Bild-WebSocket: Anmeldeplätze und Log  [ ]
+### T8 — Bild-WebSocket: Anmeldeplätze und Log  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- frame_ws) @6da3e8766 2026-12-25T13:16:06+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T8.verdict.json)
 Änderung: R-2453: sind alle Plätze belegt, endet die älteste offene Anmeldung und die neue kommt zum Zug; abgelehnte Handshakes schreiben eine Warnung je Sitzung, weitere auf debug.
 Beweis: Test mit acht stillen Verbindungen und kurzer Wartezeit ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- frame_ws
