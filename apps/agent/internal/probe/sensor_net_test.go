@@ -162,6 +162,7 @@ func TestHTTPSensorReadsNoBodyWithoutTheFieldBodyMatch(t *testing.T) {
 	// A server that sends the headers of a body and then holds it back: a probe that reads the body
 	// runs into the deadline, one that does not has its answer at once. The deadline is fixed and
 	// long: it is only reached when the body is read, and then the test fails.
+	stubHost(t, &fakeHost{live: true})
 	port := rawServer(t, func(c net.Conn) {
 		// The request first: an answer before it is read can be lost to a reset on a busy host.
 		if _, err := bufio.NewReader(c).ReadString('\n'); err != nil {
@@ -460,6 +461,7 @@ func TestHTTPSensorAsksThePortWhetherItSpeaksTLS(t *testing.T) {
 // A server of plain text that keeps silent on a TLS hello (it waits for the end of a request line)
 // leaves a probe of timeout_s 1 half of its time for the request: http, and healthy.
 func TestHTTPSensorTellsASilentServerOfPlainTextWithinAShortTimeout(t *testing.T) {
+	stubHost(t, &fakeHost{live: true})
 	port := rawServer(t, func(c net.Conn) {
 		r := bufio.NewReader(c)
 		if b, err := r.Peek(1); err != nil || b[0] == 0x16 {
