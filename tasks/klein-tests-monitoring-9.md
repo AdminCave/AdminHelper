@@ -10,8 +10,10 @@ Heavy: none — nur Monitoring-Tests
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber, SPDX bei neuen Dateien).
 Task-Status: [ ] offen · [x] fertig · [~] uebersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Lifespan-Fixture laesst den echten Alarm-Pool offen (R-2505)  [ ]
+### T1 — Lifespan-Fixture laesst den echten Alarm-Pool offen (R-2505)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_template_overrides.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_template_overrides.py) @e9bede02a 2026-12-25T14:43:51+01:00
+Review: am Ende (Branch-Review)
 Änderung: `start` gibt dem Lauf einen eigenen `_alert_pool` (monkeypatch), wie `alert_pool` in `test_check_engine.py`. Erst der rote Test: nach `start()` nimmt `check_engine._alert_pool` noch Arbeit an.
 Beweis: Branch-Review kern-monitoring-65 · apps/monitoring/tests/test_template_overrides.py:580 · Dedup-Key: bug:monitoring:test_template_overrides.py:alert_pool
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_overrides.py
