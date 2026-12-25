@@ -34,6 +34,9 @@ coverage/
 .coverage
 .coverage.*
 
+# Lock file of update.sh, backup.sh and restore.sh in the directory they run in
+/.adminhelper-ops.lock
+
 # Logs
 *.log
 npm-debug.log*

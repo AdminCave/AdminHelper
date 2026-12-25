@@ -46,21 +46,42 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 1
 fi
 
+# The lock below counts per directory: outside an install dir it would hold off nobody
+# and leave its file behind. COMPOSE_FILE names the compose files where they are not here.
+if [ -z "${COMPOSE_FILE:-}" ] && ! grep -qs '^COMPOSE_FILE=' .env \
+    && [ ! -f docker-compose.yml ] && [ ! -f docker-compose.yaml ] && [ ! -f compose.yaml ] && [ ! -f compose.yml ]; then
+    echo "[restore] ERROR: no compose file in $PWD; run restore.sh from the installation directory. Nothing changed." >&2
+    exit 1
+fi
+
 # One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
 # run stops here, before it changes anything. A run one of them starts (update.sh calls
 # backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
 # goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
-# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+# uses 9 for its staging dir and 5 for its output dir, and the scripts use 3 and 4; another
+# exec on 7 would drop it. Others may be able to write to the dir: the file is created with
+# O_EXCL (set -C), which follows no link, opened by its name once, for reading, and must be
+# the file under that name (lstat). The second open goes through the descriptor: flock on
+# NFS wants one open for writing.
 command -v flock >/dev/null 2>&1 \
     || { echo "[restore] ERROR: flock (util-linux) is missing; nothing changed." >&2; exit 1; }
-{ [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
-    || { echo "[restore] ERROR: cannot create .adminhelper-ops.lock (or it is a symlink); nothing changed." >&2; exit 1; }
-if [ "${AH_OPS_LOCK:-}" != "$PWD" ] || flock -n .adminhelper-ops.lock true; then
-    exec 7>>.adminhelper-ops.lock \
-        || { echo "[restore] ERROR: cannot open .adminhelper-ops.lock; nothing changed." >&2; exit 1; }
-    flock -n 7 || { echo "[restore] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed." >&2; exit 1; }
+ops_lock_open() {
+    local f=.adminhelper-ops.lock id
+    [ -e "$f" ] || [ -L "$f" ] || ( umask 077; set -C; : >"$f" ) 2>/dev/null || true
+    [ -f "$f" ] && [ ! -L "$f" ] && { exec 6<"$f"; } 2>/dev/null || return 1
+    id=$(stat -L -c '%d %i' /dev/fd/6) && [ -n "$id" ] && [ "$id" = "$(stat -c '%d %i' -- "$f")" ] \
+        && { exec 6>>/dev/fd/6; } 2>/dev/null
+}
+ops_lock_open \
+    || { echo "[restore] ERROR: cannot create or open .adminhelper-ops.lock (or it is a symlink); nothing changed." >&2; exit 1; }
+if flock -n 6; then
+    exec 7>&6
     export AH_OPS_LOCK="$PWD"
+elif [ "${AH_OPS_LOCK:-}" != "$PWD" ]; then
+    echo "[restore] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed." >&2
+    exit 1
 fi
+exec 6>&-
 
 # Where the archive comes from (R-1786): opened once, the checks look at the open file
 # and every later read goes to the copy in $HOLD, so nothing swapped in between counts.
@@ -71,25 +92,44 @@ TRUSTED_UIDS=" $(id -u) ${SUDO_UID:-} 0 "
 # RAM (R-2100). AH_STAGE_DIR moves it elsewhere. The helper containers mount $STAGE by
 # its name, so the name must stay ours: the base dir belongs to us or root, and others
 # may not write to it unless the sticky bit keeps them from renaming our 0700 dirs.
+# The same holds for every dir above it: whoever renames one of them swaps the staging.
+# A dir of ours that lets nobody else through puts all below it out of reach, but its own
+# name still hangs on the dirs above. A dir stat cannot read is refused.
 # An installation dir the group may write to (a clone under umask 002) falls back to
-# $TMPDIR, as before R-2100; an AH_STAGE_DIR set by hand that fails is refused.
-stage_base_ok() {
+# $TMPDIR, as before R-2100; a $TMPDIR or an AH_STAGE_DIR that fails is refused.
+stage_dir_ok() {
     local uid mode
-    [ -d "$1" ] || return 1
     read -r uid mode <<< "$(stat -c '%u %a' -- "$1")"
+    [ -n "$mode" ] || return 1
     case "$TRUSTED_UIDS" in *" $uid "*) ;; *) return 1 ;; esac
     (( (8#$mode & 8#022) == 0 || (8#$mode & 8#1000) != 0 ))
 }
+# stage_base_ok <dir without symlinks, from readlink -f>
+stage_base_ok() {
+    local d="$1" uid mode open=0
+    [ -d "$d" ] && stage_dir_ok "$d" || return 1
+    while [ "$d" != / ]; do
+        d=$(dirname -- "$d")
+        read -r uid mode <<< "$(stat -c '%u %a' -- "$d")"
+        [ -n "$mode" ] || return 1
+        stage_dir_ok "$d" || open=1
+        case "$TRUSTED_UIDS" in *" $uid "*) (( (8#$mode & 8#011) != 0 )) || open=0 ;; esac
+    done
+    [ "$open" = 0 ]
+}
 if [ -n "${AH_STAGE_DIR:-}" ]; then
     STAGE_BASE=$(readlink -f -- "$AH_STAGE_DIR") && stage_base_ok "$STAGE_BASE" || {
-        echo "[restore] ERROR: AH_STAGE_DIR $AH_STAGE_DIR is no directory of yours or others may write to it (mode $(stat -c %a -- "$AH_STAGE_DIR" 2>/dev/null)); nothing was changed." >&2
+        echo "[restore] ERROR: AH_STAGE_DIR $AH_STAGE_DIR is no directory of yours, or others may write to it (mode $(stat -c %a -- "$AH_STAGE_DIR" 2>/dev/null)) or a folder above it; nothing was changed." >&2
         exit 1
     }
 else
     STAGE_BASE=$(readlink -f -- "$PWD")
     if ! stage_base_ok "$STAGE_BASE"; then
-        STAGE_BASE=$(readlink -f -- "${TMPDIR:-/tmp}")
-        echo "[restore] Others may write to $PWD: staging in $STAGE_BASE instead (AH_STAGE_DIR picks a directory with room for twice the backup)."
+        STAGE_BASE=$(readlink -f -- "${TMPDIR:-/tmp}") && stage_base_ok "$STAGE_BASE" || {
+            echo "[restore] ERROR: others may write to $PWD and to ${TMPDIR:-/tmp}, or to a folder above them: no safe place for the staging; set AH_STAGE_DIR to a directory only you can write to. Nothing was changed." >&2
+            exit 1
+        }
+        echo "[restore] Others may write to $PWD or a folder above it: staging in $STAGE_BASE instead (AH_STAGE_DIR picks a directory with room for twice the backup)."
     fi
 fi
 STAGE="" HOLD=""
@@ -384,28 +424,6 @@ NEW_ENV=""
 ENV_FILE=.env
 [ -z "$NEW_ENV" ] || ENV_FILE="$NEW_ENV"
 
-# A backup newer than the installation carries migrations the installed images do not
-# know: the server would refuse the restored databases. Stop before anything changes
-# (R-2101). The installed version is the X.Y.Z tag pinned on SERVER_IMAGE of the env
-# file compose will read, as backup.sh and update.sh read it; a side without one
-# (a floating tag, an older backup without the field) only warns.
-semver() {
-    LC_ALL=C grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$1" && printf '%s' "$1" || printf 'unknown'
-}
-BACKUP_VERSION=unknown
-[ ! -f "$STAGE/MANIFEST.txt" ] \
-    || BACKUP_VERSION=$(semver "$(sed -n 's/^app_version:[[:space:]]*//p' "$STAGE/MANIFEST.txt" | head -n 1)")
-INSTALLED_VERSION=unknown
-[ ! -f "$ENV_FILE" ] || INSTALLED_VERSION=$(semver "$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' "$ENV_FILE" || true; } \
-    | head -n 1 | sed -e 's/@.*//' -e 's/.*://')")
-if [ "$BACKUP_VERSION" = unknown ] || [ "$INSTALLED_VERSION" = unknown ]; then
-    echo "[restore] WARNING: version check skipped (backup: $BACKUP_VERSION, installation: $INSTALLED_VERSION)."
-elif [ "$BACKUP_VERSION" != "$INSTALLED_VERSION" ] \
-    && [ "$(printf '%s\n%s\n' "$BACKUP_VERSION" "$INSTALLED_VERSION" | sort -V | tail -n 1)" = "$BACKUP_VERSION" ]; then
-    echo "[restore] ERROR: the backup comes from $BACKUP_VERSION, the installation runs $INSTALLED_VERSION." >&2
-    echo "[restore]   Update first (./scripts/update.sh --ref v$BACKUP_VERSION), then restore; nothing was changed." >&2
-    exit 1
-fi
 role_password() {
     local key="$1" value="${!1:-}" rc=0
     if [ -z "$value" ] && [ -f "$ENV_FILE" ]; then
@@ -556,11 +574,41 @@ if [ "$FRESH" = 0 ]; then
         exit 1
     fi
 fi
+# A backup newer than the installation carries migrations the installed images do not
+# know: the server would refuse the restored databases. Stop before anything changes
+# (R-2101). The installed version is the X.Y.Z tag pinned on SERVER_IMAGE as compose will
+# read it: the environment first, then ENV_FILE, which is settled only here (the .env of
+# the backup counts on a fresh host alone, R-2538). A side without one (a floating tag,
+# an older backup without the field) only warns.
+semver() {
+    # =~ matches the whole value, grep -x any line of it; the digits spelled out: a range
+    # follows the locale.
+    local n='[0123456789]+'
+    if [[ "$1" =~ ^$n\.$n\.$n$ ]]; then printf '%s' "$1"; else printf 'unknown'; fi
+}
+BACKUP_VERSION=unknown
+[ ! -f "$STAGE/MANIFEST.txt" ] \
+    || BACKUP_VERSION=$(semver "$(sed -n 's/^app_version:[[:space:]]*//p' "$STAGE/MANIFEST.txt" | head -n 1)")
+# Set but empty in the environment counts for compose too, so .env is not asked then.
+INSTALLED_IMAGE="${SERVER_IMAGE:-}"
+if [ -z "${SERVER_IMAGE+set}" ] && [ -f "$ENV_FILE" ]; then
+    INSTALLED_IMAGE=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' "$ENV_FILE" || true; } | head -n 1)
+fi
+INSTALLED_VERSION=$(semver "$(sed -e 's/@.*//' -e 's/.*://' <<<"$INSTALLED_IMAGE")")
+if [ "$BACKUP_VERSION" = unknown ] || [ "$INSTALLED_VERSION" = unknown ]; then
+    echo "[restore] WARNING: version check skipped (backup: $BACKUP_VERSION, installation: $INSTALLED_VERSION)."
+elif [ "$BACKUP_VERSION" != "$INSTALLED_VERSION" ] \
+    && [ "$(printf '%s\n%s\n' "$BACKUP_VERSION" "$INSTALLED_VERSION" | sort -V | tail -n 1)" = "$BACKUP_VERSION" ]; then
+    echo "[restore] ERROR: the backup comes from $BACKUP_VERSION, the installation runs $INSTALLED_VERSION." >&2
+    echo "[restore]   Update first (./scripts/update.sh --ref v$BACKUP_VERSION), then restore; nothing was changed." >&2
+    exit 1
+fi
+
 SERVER_PW=$(role_password SERVER_DB_PASSWORD) || exit 1
 MONITOR_PW=$(role_password MONITOR_DB_PASSWORD) || exit 1
 
 # Every part is read through before the question (R-2097): a part cut short or a dump
-# pg_restore cannot list would otherwise stop the restore halfway, with the volumes
+# pg_restore cannot read would otherwise stop the restore halfway, with the volumes
 # already wiped. ./data is unpacked with the host's tar into the installation (not
 # jailed like the volumes): its members are checked for escapes here as well.
 for part in "$STAGE"/*.tar.gz; do
