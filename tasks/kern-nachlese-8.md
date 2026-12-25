@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-nachlese-8 — Nachlese: Nits aus ops-27 und den Kern-Zügen vom 2026-12-25 — Task-Ledger
-Status: geplant · Branch: feature/kern-nachlese-8 · Review: pro Task
+Status: aktiv · Branch: feature/kern-nachlese-8 · Review: pro Task
 Spec: docs/features/kern-nachlese-8.md (Roadmap R-2594, R-2599)
 Heavy: linux-full — restore.sh, frps-Image, Server-API
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
