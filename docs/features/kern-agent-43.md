@@ -39,8 +39,8 @@ kein neues Feld im Report; keine Änderung am Health-Check selbst.
 `apps/monitoring/app/checkers/agent.py` (nur Docstring).
 
 ## Datenmodell / API / Migrationen
-Keine. Die Datei `failed` im Update-Ordner des Windows-Agents bekommt Zeit und Zähler; das alte Format (nur die Version)
-wird weiter gelesen.
+Keine. Die Datei `failed` im Update-Ordner des Windows-Agents bleibt, wie sie ist (nur die Version); ihre Änderungszeit
+ist die Zeit des Fehlschlags, die Zahl der Fehlschläge steht daneben in `failed-count`.
 
 ## Externe Integrationen
 - [dm-thin.c](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/tree/drivers/md/dm-thin.c): `Fail` und
@@ -56,7 +56,7 @@ wird weiter gelesen.
 - **Absturz-Ereignisse:** U+FFFD gilt als Platzhalter für mindestens ein Zeichen und zählt nur, wenn genau ein Dienst passt.
   Die Codepage von `wevtutil` in eine Pipe ist nicht dokumentiert, eine Umrechnung wäre geraten.
 - **Netzsumme:** unter Linux fällt weg, wessen `master` selbst ein Gerät hat (die VF; Bond und Bridge haben keins). Unter
-  Windows zählt je permanenter MAC nur der Adapter mit den meisten Bytes.
+  Windows zählt je permanenter MAC eine Karte, je Richtung mit dem höchsten Wert.
 - **Platten:** ein generischer Helfer für alle Plattformen statt zweier Mechanismen.
 
 ## Risiken & Rollback
@@ -64,7 +64,7 @@ Die Netzsumme sinkt auf betroffenen Azure-VMs einmalig; der Dienst liest einen k
 Jede Task ist einzeln zurücknehmbar.
 
 ## Doku-Impact
-`docs/admin/agent-deployment.html` und `docs/admin/monitoring.html` mit den englischen Fassungen, dazu die Aussage in
+`docs/admin/agent-deployment.html` und `docs/developer/agent.html` mit den englischen Fassungen, dazu die Aussage in
 `docs/features/kern-agent-36.md` zum nächsten Versuch. Changelog.
 
 ## Offene Fragen
