@@ -755,6 +755,48 @@ def test_the_access_log_shows_no_api_key_from_the_query(gateway_setup):
         assert f"GET {kept} HTTP/" in logs, logs
 
 
+def test_on_the_data_plane_no_log_shows_an_api_key_from_the_query(gateway_setup):
+    # Without an upstream every request ends in 502, the case in which nginx quotes the request
+    # line in the error log; a line without a protocol field (HTTP/0.9) goes through the mask too.
+    key = "K3y-" + uuid.uuid4().hex
+    paths = [f"/api/connections?api_key={key}", f"/api/notifications/stream?api_key={key}"]
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        for path in paths:
+            assert box.fetch(path, port=443) == "502", box.logs()
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        with (
+            socket.create_connection((box.address(), 443), timeout=WAIT) as raw,
+            context.wrap_socket(raw) as tls,
+        ):
+            tls.sendall(f"GET {paths[0]}\r\n".encode())
+            while tls.recv(4096):
+                pass
+        # The favicon of a page opened with such a URL, and a query with a space (400).
+        referer = f"Referer: https://gateway.test{paths[0]}\r\n"
+        for line, header in (("/favicon.ico", referer), (f"/api/x?a=1 &api_key={key}", "")):
+            with (
+                socket.create_connection((box.address(), 443), timeout=WAIT) as raw,
+                context.wrap_socket(raw) as tls,
+            ):
+                tls.sendall(
+                    f"GET {line} HTTP/1.1\r\nHost: x\r\n{header}Connection: close\r\n\r\n".encode()
+                )
+                while tls.recv(4096):
+                    pass
+        deadline = time.monotonic() + WAIT
+        while box.logs().count("?***") < 5:
+            assert time.monotonic() < deadline, box.logs()
+            time.sleep(0.5)
+        logs = box.logs()
+        assert key not in logs, logs
+        assert '"GET /api/connections?***" 502' in logs, logs
+        # Without a referrer the field stays "-", as in nginx's own combined format.
+        assert re.search(r'"GET /api/connections\?\*\*\*" 502 \d+ "-" ', logs), logs
+
+
 def _fill(setup: Setup, volume: str, pems: Path, names: str = "*") -> None:
     """Copies the files names (a glob) of pems into volume as the ca-issuer leaves them.
 

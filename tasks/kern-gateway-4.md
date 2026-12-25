@@ -17,10 +17,12 @@ Review: approve (.ah-out/review/kern-gateway-4/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
 Doku: → T5
 
-### T2 — Logs der Datenebene  [ ]
+### T2 — Logs der Datenebene  [x]
 Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/app/core/auth.py, apps/server/tests/test_gateway_container.py, tasks/kern-gateway-4.md, apps/server/tests/test_connections_authz.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_gateway_container.py tests/test_connections_authz.py) @0252cfb4c 2026-12-25T09:58:21+01:00
+Review: approve (.ah-out/review/kern-gateway-4/T2.verdict.json)
 Änderung: R-2455, R-2457: `error_log … crit` für die beiden App-Pfade auf :443; die Darstellung der Anfragezeile im
-Access-Log gilt auch für Zeilen ohne Protokollfeld; Kommentar und Warntext in `_get_api_key` beschreiben den Stand.
+Access-Log gilt auch für Zeilen ohne Protokollfeld und für den Referer; Kommentar und Warntext in `_get_api_key` beschreiben den Stand.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_connections_authz.py
 Doku: → T5
 
