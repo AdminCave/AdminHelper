@@ -6,7 +6,7 @@
 - **Desktop:** Fehlt einem registrierten Geraet das gespeicherte CA-Zertifikat, meldet der Provisioning-Dialog einen
   Fehler statt eines Befehls ohne Fingerabdruck (R-2595).
 
-### Documentation
+### Changed
 
 - **Desktop (Linux):** Die Doku nennt den Secret Service als Voraussetzung fuer Server-Workspaces, mit Meldung und
   Abhilfe (R-2591).
