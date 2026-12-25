@@ -617,7 +617,7 @@ def test_only_a_probe_reports_the_same_run_again():
     from app.models import MonitorCheck, MonitorState
 
     check = MonitorCheck(id="c1", name="c1", check_type="docker", config="{}", consecutive_fails=2)
-    state = MonitorState(check_id="c1", status="ok", fail_count=0)
+    state = MonitorState(check_id="c1", status="ok", fail_count=0, ok_count=0)
     for _ in range(2):
         details = {"_same_run": True, "containers": []}
         apply_result(_DummyDb(), check, state, "critical", "down", details, utcnow_naive())

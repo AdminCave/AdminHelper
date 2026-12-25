@@ -23,8 +23,10 @@ Beweis: arch-monitoring-neu-p2c T13 2026-12-25 · Last ~23 auf 8 Kernen: 3 faile
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/overview.test.ts
 Doku: keine (nur Testkonfiguration)
 
-### T3 — Compose-Projekt und gleichnamiger Container: Doku und Test (R-2580)  [ ]
+### T3 — Compose-Projekt und gleichnamiger Container: Doku und Test (R-2580)  [x]
 Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, apps/monitoring/tests/test_check_engine.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_check_engine.py) @ebeadb538 2026-12-25T21:41:21+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T3.verdict.json)
 Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; im Test `test_only_a_probe_reports_the_same_run_again` bekommt der Zustand `ok_count=0`, damit er ohne den Fix an seiner Assertion rot wird.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
