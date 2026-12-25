@@ -17,10 +17,12 @@ Review: approve (.ah-out/review/kern-nachlese-8/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users.py tests/test_users_service.py tests/test_auth.py tests/test_bootstrap.py tests/test_bootstrap_workers.py
 Doku: changelog.d/kern-nachlese-8.md
 
-### T2 — restore.sh: letzte SERVER_IMAGE-Zeile, Sperre in drei Skripten gleich (R-2594)  [ ]
-Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-nachlese-8.md, changelog.d/ops-24.md
-Änderung: Die Versionsprüfung nimmt die letzte Zeile wie Compose; ein Test vergleicht `ops_lock_open` der drei Skripte; die Doku nennt die Umgebung vor der `.env`.
-Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test doc_smoke_test
+### T2 — restore.sh: letzte SERVER_IMAGE-Zeile, Sperre in drei Skripten gleich (R-2594)  [x]
+Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/kern-nachlese-8.md, changelog.d/ops-24.md, scripts/backup.sh, scripts/update.sh, scripts/diagnostics.sh, scripts/tests/diagnostics_test.sh, docs/features/kern-nachlese-8.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- restore_guard_test diagnostics_test update_test doc_smoke_test) @04cd279e1 2026-12-25T22:16:42+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T2.verdict.json)
+Änderung: `backup.sh`, `restore.sh`, `update.sh` und `diagnostics.sh` nehmen die letzte Zeile wie Compose; ein Test vergleicht `ops_lock_open` der drei Skripte; die Doku nennt die Umgebung vor der `.env`.
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test diagnostics_test update_test doc_smoke_test
 Doku: docs/admin/betrieb.html DE+EN · changelog.d/kern-nachlese-8.md
 
 ### T3 — frps-Healthcheck: Lesefrist dreimal je Runde (R-2599)  [ ]

@@ -11,8 +11,8 @@ Roadmap: R-2594, R-2599 (Kevin 2026-12-25).
 
 R-2594 (ops-27):
 
-- `restore.sh` vergleicht die Version des Backups mit der ersten Zeile `SERVER_IMAGE=` der `.env`. Compose nimmt bei
-  doppelten Zeilen die letzte.
+- `backup.sh`, `restore.sh`, `update.sh` und `diagnostics.sh` lesen die installierte Version aus der ersten Zeile
+  `SERVER_IMAGE=` der `.env`. Compose nimmt bei doppelten Zeilen die letzte.
 - `ops_lock_open` steht wortgleich in `backup.sh`, `restore.sh` und `update.sh`. Kein Test hält die Kopien gleich.
 - `docs/admin/betrieb.html` (EN `operations.html`) nennt für die Versionsprüfung nur die `.env`; `restore.sh` nimmt zuerst
   die Umgebung.
@@ -32,12 +32,12 @@ R-2599 (Kern-Züge):
 
 - Jeder Punkt ist behoben oder hier verworfen.
 - Verworfen: Wer in den Installationsordner schreiben darf, kann die Sperrdatei zwischen Prüfung und Öffnen gegen eine FIFO
-  tauschen; das Skript bleibt dann stehen. Derselbe Benutzer kontrolliert `docker-compose.yml`, geschrieben wird nichts.
+  tauschen; das Skript bleibt dann stehen, geschrieben wird nichts. Anhalten kann er es auch, indem er die Sperre hält.
 - Schon erledigt: die Rust-Prüfung in `audit.yml` (ci-35).
 
 ## Betroffene Komponenten und Dateien
 
-Server (`modules/users`), frps-Supervisor, `scripts/restore.sh`, `scripts/vm/box_space.sh`, `release.yml` (nur ein
+Server (`modules/users`), frps-Supervisor, `scripts/{backup,restore,update,diagnostics}.sh`, `scripts/vm/box_space.sh`, `release.yml` (nur ein
 Kommentar), Agent, Desktop-Backend, Admin-Doku.
 
 ## Datenmodell, API, Migrationen
