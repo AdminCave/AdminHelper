@@ -284,8 +284,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T19.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/models/monitorUpdates.test.ts src/components/monitoring/objects src/components/monitoring/fleet src/components/ui/globalcss.test.ts src/styles
 Doku: keine (Darstellung, kein dokumentiertes Verhalten)
 
-### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
+### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/lib/monitoring-live.js, scripts/tests/desktop_e2e_monitoring.sh
+Evidenz: run.sh[quick] desktop-e2e scripts: 7 passed, 0 failed, 11 skipped, 0 test-skips @eb9ba468f 2026-12-25T19:33:41+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T14.verdict.json)
 Änderung:
 - Zuerst `origin/main` hereinmergen (`feature/klein-nachlese-35` ändert dieselben Specs).
 - Die Specs verlassen „Bisherige Ansicht“ und prüfen dieselben Aussagen auf der neuen Seite, in der Schublade und in

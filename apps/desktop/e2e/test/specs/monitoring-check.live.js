@@ -12,8 +12,7 @@
 // leaves the server as the first step left it.
 // The last two steps (R-1103): the history of the server, whose agent_resources
 // check the first step made, and the comparison tab show the agent's push. The
-// history is part of the System card of the server page (arch-monitoring-ui), which
-// the step opens.
+// history is a closed card of the server page, which the step opens.
 
 import {
   MODAL,
@@ -26,9 +25,8 @@ import {
   waitForRow,
   click,
   texts,
-  textContentOf,
 } from "../lib/live.js";
-import { previousServerPage } from "../lib/monitoring-live.js";
+import { PAGE, openListView } from "../lib/monitoring-live.js";
 
 // The built-in linux-base (apps/monitoring/app/builtin_templates.py): its
 // checkbox in the suggestion carries the slug, its label the template name.
@@ -47,8 +45,8 @@ const WAIT = 30000;
 // The capstone seeds other names (box_serverbox.sh) and names its own via the env.
 const SERVER_NAME = process.env.AH_E2E_SERVER_NAME || "e2e-server";
 const HISTORY = ".history-panel";
-// The System card's title, the same in every language of the app.
-const SYSTEM_TITLE = "System";
+// The card of the history: the costs of the agent's collectors are a card of their own below it.
+const HISTORY_TOGGLE = `${PAGE} .block > .mon-card .mon-card-toggle`;
 const COMPARE = ".compare-view";
 // The period group is the last of the header (after the history tabs or the metrics).
 const PERIOD_BUTTONS = ".mon-segmented:last-of-type .mon-seg-btn";
@@ -75,31 +73,6 @@ async function switchPeriod(scope, index) {
   );
   await (await periodButton(scope, index)).click();
   await waitForChart(scope);
-}
-
-// A card whose checks are green or pending stays closed (concept §3.14), and the
-// admin's choice to open it holds only for the status it was made at. The check the
-// first step made is push-only: it stays pending until the agent reports again, which
-// it does not during this spec, so the card opened at pending stays open.
-async function openSystemCard() {
-  let toggle = null;
-  await browser.waitUntil(
-    async () => {
-      try {
-        for (const c of await $$(".mon-card")) {
-          if ((await textContentOf(await c.$(".mon-card-title"))) === SYSTEM_TITLE) {
-            toggle = await c.$(".mon-card-toggle");
-            return true;
-          }
-        }
-        return false;
-      } catch {
-        return false; // a card re-rendered under the handle
-      }
-    },
-    { timeout: 30000, timeoutMsg: "no System card on the server page" },
-  );
-  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
 }
 
 // The period buttons by position (1h, 24h, 7d, 30d); their labels are translated.
@@ -177,14 +150,15 @@ describe("Monitoring check via the GUI", () => {
   });
 
   it("shows the server's resource history for 24 hours, then for 1 hour (R-1103)", async () => {
-    await $('.sidebar-nav [data-nav="monitoring"]').click();
-    await $('.mon-tabs [data-tab="overview"]').click();
-    // The list view, which holds the dashboard: the first option of the view switch.
-    await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
+    await openListView();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
-    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(30000);
-    await openSystemCard();
+    // The check the first step made is push-only: without a report since, it has no object yet,
+    // and the page names it among the checks that wait for their first result.
+    await waitForRow(`${PAGE} .off-row .off-name`, "cpu-check");
+    const toggle = await $(HISTORY_TOGGLE);
+    await toggle.waitForExist({ timeout: WAIT, timeoutMsg: "no history card on the server page" });
+    expect(await toggle.getAttribute("aria-expanded")).toBe("false");
+    await click(toggle);
 
     await waitForChart(HISTORY);
     expect(await (await periodButton(HISTORY, 1)).getAttribute("aria-pressed")).toBe("true");

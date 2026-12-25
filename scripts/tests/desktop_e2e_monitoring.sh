@@ -14,8 +14,8 @@
 # the agent push from agent_monitoring_test.sh. Shared boot/seed/teardown via
 # lib_e2e_stack.sh. Run: bash scripts/tests/desktop_e2e_monitoring.sh
 #
-# The second spec (arch-monitoring-ui T11) walks the server page and the cross
-# tabs and saves a screenshot of every step under .ah-out/screenshots/. The agent
+# The second spec (arch-monitoring-ui T11) walks the server page and three views
+# across the servers and saves a screenshot of every step under .ah-out/screenshots/. The agent
 # stays in its container for it: the spec lets it report again, and its first
 # report made the port finding the spec adopts (the gateway's published port, a
 # docker-proxy listener on the host network the agent shares).
@@ -30,17 +30,21 @@
 # server: an SSH target container whose journalctl is a stand-in that prints its
 # arguments, so the spec sees what the remote shell made of the fixed command.
 #
-# Since R-1560 the server page shows the objects of the server; the three specs
-# above switch to the previous page, which they were written for. The fourth
-# spec (arch-monitoring-neu-p2 T13) walks the new page: the agent's tiles, a
-# fixture report with more mounts than a group shows at first, the switch, the
-# order of the server list and the list as a drawer of a narrow window.
+# The fourth spec (arch-monitoring-neu-p2 T13) walks the objects of the server
+# page: the agent's tiles, a fixture report with more mounts than a group shows
+# at first, the order of the server list and the list as a drawer of a narrow
+# window.
 #
 # The fifth spec (arch-monitoring-neu-p2b T11) makes exceptions in the drawer of
 # an object: one for an object of the fixture server, one for a rule of the port
 # check the second spec adopted and one for a tag it gives the fixture server,
 # and finds each in the tab "Ausgeblendet". It ends its exceptions (they stay
 # readable as ended) and takes the tag off again.
+#
+# The sixth spec (arch-monitoring-neu-p2c T14) works across the servers: the tab
+# "Objekte", the nine views of the tab "Querschnitte", an exception for a guest
+# in its whole cluster and "Verbinden" on the server page, which signs in to the
+# SSH target of the third spec.
 
 # shellcheck disable=SC2015
 set -uo pipefail
@@ -172,7 +176,8 @@ e2e_api "$TOKEN" connection fixture-ssh ssh 127.0.0.1 "$SSH_PORT" e2e "$FIX_SID"
 
 # ssh would check the user's own known_hosts (the home of the passwd entry, not
 # $HOME): a shim gives the app's ssh a known_hosts of the run, empty at the start
-# (desktop_e2e_connect.sh). Only the third spec runs with it on its PATH.
+# (desktop_e2e_connect.sh). Only the third and the sixth spec run with it on their
+# PATH.
 SHIM_DIR="$E2E_WORK/bin"; mkdir -p "$SHIM_DIR"
 REAL_SSH=$(command -v ssh) || { bad "ssh not found"; exit 1; }
 E2E_KNOWN_HOSTS="$E2E_WORK/known_hosts"; : > "$E2E_KNOWN_HOSTS"
@@ -217,6 +222,13 @@ dbus-run-session -- bash -c '
     cd "$E2E_DIR" && xvfb-run -a npx wdio run wdio.conf.js \
         --spec test/specs/monitoring-exceptions.live.js
 ' && ok "monitoring-exceptions GUI spec passed" || bad "monitoring-exceptions GUI spec failed"
+
+echo "[mon] running the monitoring-cross spec under xvfb..."
+PATH="$SHIM_DIR:$PATH" dbus-run-session -- bash -c '
+    e2e_keyring_start || exit 1
+    cd "$E2E_DIR" && xvfb-run -a npx wdio run wdio.conf.js \
+        --spec test/specs/monitoring-cross.live.js
+' && ok "monitoring-cross GUI spec passed" || bad "monitoring-cross GUI spec failed"
 
 echo ""
 echo "desktop_e2e_monitoring: $PASS passed, $FAIL failed"
