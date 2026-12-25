@@ -1,5 +1,5 @@
 # Monitoring: Nachlese Meldungen, Aufräumen, Templates — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-69 · Review: pro Task
+Status: aktiv · Branch: feature/kern-monitoring-69 · Review: pro Task
 Spec: docs/features/kern-monitoring-69.md (Roadmap R-2504, R-2511, R-2556, R-2546, R-2547, R-2503, R-2506)
 Heavy: none — keine Route, keine Migration, kein Stack-, Gateway- oder PKI-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
