@@ -51,8 +51,10 @@ Beweis: je Zeile ein Test, der vor dem Fix rot ist.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hooks_webhook_payload.py
 Doku: → T8
 
-### T6 — Benachrichtigungen: E-Mail-Muster  [ ]
+### T6 — Benachrichtigungen: E-Mail-Muster  [x]
 Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_notification_prefs_limits.py) @93a0948be 2026-12-25T14:15:44+01:00
+Review: approve (.ah-out/review/kern-server-23/T6.verdict.json)
 Änderung: R-2450. Der Doppelpunkt ist in beiden Teilen der Adresse ausgeschlossen.
 Beweis: Negativfälle im Test, vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py
