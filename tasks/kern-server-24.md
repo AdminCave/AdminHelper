@@ -49,5 +49,5 @@ Doku: changelog.d/kern-server-24.md
 
 ## Entscheidungen
 - Kevin 2026-12-25: alle vier Zeilen angenommen; Webhook-Aufrufer bekommen einen allgemeinen Text, die Einzelheiten stehen im Log und im Testlauf.
-- T5 baut auf PR #868 auf (`tunnel_router.py`, Rollback in `sync_policy`): erst nach dessen Merge und dem Merge von `origin/main` in diesen Branch.
+- T5 baut auf PR #868 auf (`tunnel_router.py`, Rollback in `sync_policy`): dessen fertig geprüfter Branch ist hier hineingemergt, der PR dieses Zugs öffnet erst nach dem Merge von #868.
 - R-2592: Die Zählung vor dem Widerruf bleibt, wie sie ist: Eine Grenze zählt vor der Arbeit. Die Punkte zu Desktop, Gateway und CI-Skript fahren in den Zügen ihrer Bereiche.
