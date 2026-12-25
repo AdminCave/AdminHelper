@@ -1,0 +1,43 @@
+<!--
+SPDX-FileCopyrightText: 2026 Kevin Stenzel
+
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# klein-tests-agent-7 — Task-Ledger
+Status: geplant · Branch: feature/klein-tests-agent-7 · Review: pro Task
+Spec: docs/features/klein-tests-agent-7.md (Roadmap R-2525, R-2440, R-2441, R-2339, R-2340)
+Heavy: linux-full — apps/agent
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Guard-Test wartet mit Frist auf den Accept (R-2525)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/guard_test.go
+Beweis: PR #812 CI run 50259338219 job 155017282462 (Go Agent test, Windows) 2026-12-18, Timeout nach 10 min
+Änderung: `srv := <-accepted` wird ein `select` mit 30 s. Bleibt der Accept aus, ist das nur auf Windows und FreeBSD erlaubt (Reset vor dem Accept, wie ab3a39d45), sonst Fehler.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Test)
+
+### T2 — Fristen für positive Bedingungen (R-2440)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/monitor/updates_linux_test.go, apps/agent/internal/push/push_test.go, apps/agent/internal/probe/sensor_net_test.go, apps/agent/internal/probe/sensor_proto_test.go, apps/agent/internal/probe/probe_test.go
+Änderung: Feste Fristen unter 30 s, die auf eine erwartete Antwort warten, werden 30 s. Fristen, deren Ablauf der Test prüft, bleiben.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
+### T3 — Test-PKIs über testpki (R-2441)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/enroll/renew_test.go, apps/agent/internal/httpclient/cafp_test.go, apps/agent/internal/httpclient/httpclient_test.go, apps/agent/internal/provision/provision_test.go, apps/agent/internal/testpki/testpki.go
+Änderung: Die eigenen CA-/Leaf-Generatoren weichen `testpki`. Wo ein Test etwas braucht, das `testpki` nicht kann (Ablaufzeit, fremde CA), bekommt `testpki` die Option oder der Test behält seinen Generator mit Grund im Kommentar.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
+### T4 — Herkunft der Fixtures (R-2339)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/smart_test.go, apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/probe/*_test.go (nur die mit `pvesh`, `zpool`, `repadmin`, `w32tm`)
+Änderung: Jede dieser Fixtures bekommt eine Zeile `Fixture:` mit Herkunft (Mitschnitt mit Werkzeugversion, oder von Hand nach welcher Doku). Nichts wird als Mitschnitt bezeichnet, was keiner ist.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (Kommentare)
+
+### T5 — Naht und Test für `winUpdates` (R-2340)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/winviews_windows.go, apps/agent/internal/probe/winupdates_windows_test.go
+Änderung: `winUpdates` liest über die Paket-Variable `wuaReader = wuaRead`. Neue Windows-Testdatei (SPDX-Header): Werte aus dem Leser, verpackter Fehler, aufgefangene Panik, ein hängender Leser endet am Kontext und wird nicht doppelt gestartet, sein spätes Ergebnis beantwortet die nächste Sonde. Der Test läuft im Windows-Job der PR-CI.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (interne Naht)
