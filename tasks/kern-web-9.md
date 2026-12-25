@@ -1,5 +1,5 @@
 # Access-Tokens an die Anmeldesitzung binden — Task-Ledger
-Status: aktiv · Branch: feature/kern-web-9 · Review: pro Task
+Status: bereit · Branch: feature/kern-web-9 · Review: pro Task
 Spec: docs/features/kern-web-9.md (Roadmap R-2466)
 Heavy: linux-full — die Anmeldung des Servers, über die Web und Desktop laufen
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,8 +14,10 @@ Beweis: die neuen Tests sind vor der Änderung rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_auth_session_binding.py tests/test_auth.py tests/test_auth_token_lifecycle.py tests/test_web_session_max.py tests/test_audit_wiring.py tests/test_cert_user_binding.py tests/test_blacklist_cleanup.py tests/test_naive_utc_writes.py tests/test_openapi_snapshot.py
 Doku: → T2
 
-### T2 — Doku  [ ]
+### T2 — Doku  [x]
 Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/server.html, docs/en/developer/server.html, docs/admin/benutzer.html, docs/en/admin/users.html, changelog.d/kern-web-9.md, tasks/kern-web-9.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @7160674ba 2026-12-25T15:03:28+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Logout, Token-Inhalt und Sitzungsmodell beschreiben, DE und EN; Changelog-Fragment.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
