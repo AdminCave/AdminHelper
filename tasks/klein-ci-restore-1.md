@@ -1,5 +1,5 @@
 # CI Restore 1 — Task-Ledger
-Status: bereit · Branch: feature/klein-ci-restore-1 · Review: pro Task
+Status: erledigt · Branch: feature/klein-ci-restore-1 · Review: pro Task
 Spec: docs/features/klein-ci-restore-1.md (Roadmap R-2378, R-2379)
 Heavy: none — Skript-Tests und ein Workflow-Auslöser; der PR ändert nightly.yml und fährt die Restore-Probe damit selbst, vor dem Einreihen muss ihr Job grün sein
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
