@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-14 — Server-Test ohne fremde Warnungen (R-2535) — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-server-14 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-server-14 · Review: am Ende
 Spec: docs/features/klein-tests-server-14.md (Roadmap R-2535)
 Heavy: none — nur ein Server-Test
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber).
