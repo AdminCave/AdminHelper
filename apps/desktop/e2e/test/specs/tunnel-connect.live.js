@@ -15,15 +15,17 @@
 // (logoutAndReload), ends frpc in the backend: tunnel_status lists no visitor any more, and
 // nothing listens on the local port of the held tunnel's visitor.
 
+import { existsSync } from 'node:fs';
 import net from 'node:net';
+import { join } from 'node:path';
 import { adminTunnels, login, connectByName, waitForConnRows, click } from '../lib/live.js';
 
 const SERVER_URL = process.env.AH_SERVER_URL;
 const ENROLL_TOKEN = process.env.AH_ENROLL_TOKEN;
 
 // The web tunnel and its connection, as desktop_e2e_connect_tunnel.sh seeds them. Its port and
-// not the SSH or RDP one: the probe below reaches the target, and sshd and xrdp log a bare TCP
-// connection, which the orchestrator would count as the GUI's open; nginx logs requests only.
+// not the SSH one: the probe below reaches the target, and sshd logs a bare TCP connection,
+// which the orchestrator would count as the GUI's open; nginx logs requests only.
 const HELD_TUNNEL = 'e2e-web-tun';
 const HELD_CONNECTION = 'web-tunnel';
 // FALLBACK_PORTS in port_registry.rs.
@@ -182,8 +184,19 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
     await $('.pw-panel input[type="password"]').setValue('e2e');
     await click(await $('.pw-panel .btn.primary'));
 
-    // Let all three traverse their tunnels (verified at the target containers).
-    await browser.pause(7000);
+    // The orchestrator's watcher sets the mark once the RDP session client reached xrdp, the last
+    // of the three to reach its target (SSH and Web are verified at their containers).
+    const marks = process.env.AH_RDP_MARKS;
+    if (!marks) {
+      throw new Error(
+        'AH_RDP_MARKS is not set: run through scripts/tests/desktop_e2e_connect_tunnel.sh',
+      );
+    }
+    await browser.waitUntil(async () => existsSync(join(marks, 'client')), {
+      timeout: 30000,
+      interval: 500,
+      timeoutMsg: 'the session client of the app never reached xrdp',
+    });
   });
 
   it('the sign-out alone ends frpc and frees the local port of its visitor', async () => {

@@ -18,9 +18,11 @@ Beweis: `apps/desktop/src-tauri/src/connection/rdp.rs:501` baut nur die Form von
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
 Doku: changelog.d/kern-desktop-17.md
 
-### T2 — Journeys: RDP zählt erst mit der Anmeldung an xrdp (R-2570, R-2571)  [ ]
-Komponente: desktop-e2e · Dateien: scripts/tests/desktop_e2e_connect.sh, scripts/tests/desktop_e2e_connect_tunnel.sh, apps/desktop/e2e/test/specs/rdp-connect.live.js, apps/desktop/e2e/test/specs/tunnel-connect.live.js
-Änderung: Ein Wächter setzt eine Marke, sobald xrdp die Anmeldung weitergibt; Spec und Skript warten auf sie statt auf eine Pause und `wait_rdp_log`. Eigenes `XDG_CONFIG_HOME`, weil xfreerdp dort Zertifikate merkt.
+### T2 — Journeys: RDP zählt erst mit dem Sitzungs-Client an xrdp (R-2570, R-2571)  [x]
+Komponente: desktop-e2e · Dateien: scripts/tests/desktop_e2e_connect.sh, scripts/tests/desktop_e2e_connect_tunnel.sh, apps/desktop/e2e/test/specs/rdp-connect.live.js, apps/desktop/e2e/test/specs/tunnel-connect.live.js, scripts/tests/lib_e2e_stack.sh, scripts/tests/lib_e2e_stack_test.sh, docs/features/kern-desktop-17.md
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @f5c3bf5d8 2026-12-25T19:58:12+01:00
+Review: approve (.ah-out/review/kern-desktop-17/T2.verdict.json)
+Änderung: Ein Shim gibt dem Sitzungs-Client einen eigenen Clientnamen, nicht dem `+auth-only`-Check; ein Wächter setzt eine Marke, sobald xrdp ihn loggt. Die Specs warten auf sie statt auf eine Pause, die Skripte prüfen den Namen statt `wait_rdp_log`. Eigenes `XDG_CONFIG_HOME`, weil xfreerdp dort Zertifikate merkt.
 Beweis: `scripts/tests/desktop_e2e_connect.sh:59` und `scripts/tests/desktop_e2e_connect_tunnel.sh:60` treffen auf „connect“; das loggt xrdp schon bei einer reinen TCP-Verbindung.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (nur Test)
@@ -49,3 +51,4 @@ Task-Review: am Ende
 - Kevin 2026-12-25: alle vier Zeilen angenommen; R-2591: gesperrt lassen, dokumentieren.
 - Der Branch baut auf den fertig geprüften Branches der PRs #872, #874 und #875 auf (gleiche Dateien); der PR dieses Zugs öffnet erst nach deren Merge.
 - T2 wird vor dem PR auf einer VM belegt: dort ist FreeRDP 2 installiert.
+- T2: Die Zeile „sending login info to session manager“ taugt nicht als Marke, sie entstand in 10 von 20 reinen `+auth-only`-Läufen. Der Clientname stand in 0 von 20 solchen Läufen und in 10 von 10 Sitzungen (FreeRDP 2.11 gegen das xrdp-Image der Journey).

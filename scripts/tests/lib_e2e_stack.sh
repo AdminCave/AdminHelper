@@ -382,6 +382,32 @@ for _ in range(30):
 PY
 }
 
+# e2e_rdp_shim <dir> — shims for the installed FreeRDP clients in <dir>, which goes in front of
+# PATH: the desktop's session client reaches the target under the client name ah-session. The
+# desktop also probes the port and, with +auth-only, the credentials; xrdp logs a connection for
+# both and for the check often a login as well, so only the name tells the session apart.
+e2e_rdp_shim() {
+    local name real
+    for name in xfreerdp3 xfreerdp; do
+        real=$(command -v "$name") || continue
+        cat > "$1/$name" <<SHIM
+#!/bin/sh
+case " \$* " in *" +auth-only "*|*" --version "*) exec "$real" "\$@" ;; esac
+exec "$real" "\$@" /client-hostname:ah-session
+SHIM
+        chmod +x "$1/$name"
+    done
+}
+
+# e2e_rdp_session_seen <container> — whether xrdp in it logged the client of e2e_rdp_shim. In a
+# variable first: under pipefail a "grep -q" that stops at its match gives the "cat" in front of
+# it a SIGPIPE, and the match would not count.
+e2e_rdp_session_seen() {
+    local log
+    log=$(docker exec "$1" cat /var/log/xrdp.log 2>/dev/null)
+    grep -q 'connected client computer name: ah-session$' <<<"$log"
+}
+
 # e2e_login [curl-args...] — one admin login through the gateway, no retry; the args go
 # to curl (the client cert). Prints nothing: sets E2E_JWT and returns 0, or sets
 # E2E_LOGIN_ERR to one line for the caller's FAIL message and returns 1. That line never

@@ -21,7 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - FreeRDP 2 bekommt `/kbd:0x…` und `/kbd-lang:0x…`. Beide Optionen kennt jede 2.x-Version ab 2.0.0
   ([cmdline.h 2.0.0](https://github.com/FreeRDP/FreeRDP/blob/2.0.0/client/common/cmdline.h)); FreeRDP 3 behält die neue Form.
 - Lässt sich die Version nicht lesen, bleibt es ohne RD-Gateway bei der Form von FreeRDP 3, wie bisher.
-- Die Journeys zählen die Anmeldung, die xrdp an seinen Sitzungsdienst weitergibt.
+- Die Journeys zählen den Sitzungs-Client der App, erkennbar an einem eigenen Clientnamen im Log von xrdp.
 - Nicht: ein Betrieb der Server-Workspaces ohne Secret Service.
 
 ## Betroffene Komponenten und Dateien
