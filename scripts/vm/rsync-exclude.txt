@@ -37,6 +37,10 @@ backups
 # The same for ./repo, which compose binds for the :8445 repo plane: a stack
 # start creates it as root when it is missing (gitignored).
 /repo/
+# The frpc sidecar. The box's bootstrap downloads it (bootstrap_linux.sh, pinned
+# version and checksum); it is gitignored, so a fresh worktree has none and its
+# sync --deleted the box's: the next tauri build failed (R-2521).
+/apps/desktop/src-tauri/binaries/
 # Per-host, gitignored, and holding the hypervisor token: a throwaway VM has no
 # business carrying the credential that can clone and destroy it, and `bake`
 # would write it into the template. vm.py reads this file on the CLIENT.
