@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/kern-monitoring-69/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py tests/test_damping_per_stage.py
 Doku: keine (intern)
 
-### T3 — R-2511: Der Hub holt das Aufräumen gelöschter Server nach  [ ]
+### T3 — R-2511: Der Hub holt das Aufräumen gelöschter Server nach  [x]
 Komponente: server · Dateien: apps/server/app/modules/servers/monitoring_cleanup.py, apps/server/app/modules/hooks/scheduler.py, apps/server/app/scheduler_main.py, apps/server/tests/test_monitoring_cleanup_retry.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_monitoring_cleanup_retry.py) @d8aa303d6 2026-12-25T12:22:37+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T3.verdict.json)
 Änderung: System-Job alle 5 Minuten: für jede Löschung der letzten 7 Tage aus dem Audit-Log, deren Server es nicht mehr gibt, `DELETE /servers/{id}/cleanup`, bis das Monitoring einmal zustimmt. Neue Dateien mit SPDX-Header.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_cleanup_retry.py
 Doku: → T8
