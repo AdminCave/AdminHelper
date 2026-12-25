@@ -1,0 +1,30 @@
+# klein-nachlese-38 — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-38 · Review: am Ende
+Spec: docs/features/klein-nachlese-38.md (Roadmap R-2590, R-2604, R-2608)
+Heavy: linux-full — geänderte Desktop-Journeys (drei Live-Specs des Monitorings)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+## Tasks
+
+### T1 — Verwaiste Teile der alten Server-Ansicht entfernen, Nits aus P2c (R-2590, R-2608)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonSparkline.svelte, apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts, apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/lib/models/monitoringText.ts, apps/desktop/ui/src/lib/models/monitoringText.test.ts, apps/desktop/ui/src/components/monitoring/card/MonCard.svelte, apps/desktop/ui/src/components/monitoring/card/MonCard.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js
+Änderung: `MonSparkline` samt `.mon-spark*`, `ignoreService`, `serviceDetails`, `backupGuestDetails`, `cardStatus`, `statusClass`, `cardSummary`, Prop `note` von `MonCard`, `.mon-chip-row`, `.mon-hero-badge-row`, `.mon-period-selector` entfernen, dazu was dadurch verwaist. Der Ausnahme-Dialog wählt `leadMetric` vor (Test zuerst rot). Live-Specs: Chart-Werte statt nur `aria-expanded`, Scrub-Text prüfen, zwei Kommentare. Mehr als acht Dateien, weil fast alles Löschungen sind.
+Test-Löschung: apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts::* — die Komponente entfällt; apps/desktop/ui/src/lib/stores/monitoring.test.ts::masks [, * and ? so the entry matches the name and nothing else — ignoreService entfällt; apps/desktop/ui/src/lib/stores/monitoring.test.ts::keeps the check as it was and reports a failed PUT — ignoreService entfällt; apps/desktop/ui/src/lib/stores/monitoring.test.ts::puts the answer of the PUT in place of the check — ignoreService entfällt; apps/desktop/ui/src/lib/models/checkDetails.test.ts::returns valid details unchanged — serviceDetails entfällt; apps/desktop/ui/src/lib/models/checkDetails.test.ts::drops a field of the wrong type — serviceDetails entfällt; apps/desktop/ui/src/lib/models/checkDetails.test.ts::returns valid details unchanged and ignores the fields of the guest beside them — backupGuestDetails entfällt; apps/desktop/ui/src/lib/models/checkDetails.test.ts::keeps an empty job list: no job covers the guest — backupGuestDetails entfällt; apps/desktop/ui/src/lib/models/checkDetails.test.ts::drops a field of the wrong type and a job that is no object — backupGuestDetails entfällt; apps/desktop/ui/src/lib/models/monitoring.test.ts::a card with a hint shows info, a problem still wins (R-1280) — cardStatus entfällt; apps/desktop/ui/src/lib/models/monitoring.test.ts::maps status to css class — statusClass entfällt; apps/desktop/ui/src/lib/models/monitoringText.test.ts::counts the problems by status, worst first — cardSummary entfällt; apps/desktop/ui/src/lib/models/monitoringText.test.ts::counts the checks when nothing is wrong — cardSummary entfällt
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: keine (toter Code und Vorauswahl ohne dokumentiertes Verhalten)
+
+### T2 — `_free_ports` bei niedrigem ephemeren Bereich (R-2604)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_frps_supervisor_policy.py, tasks/klein-tests-server-15.md
+Änderung: untere Grenze nie unter 1024, mit Test bei gestubter Grenze (zuerst rot); die Zahl im alten Ledger an den Code angleichen.
+Beweis: `apps/server/tests/test_frps_supervisor_policy.py:96` `randrange(below - 12000, below - count)` bei `below` < 12000.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor_policy.py
+Doku: keine (nur Test)
+
+### T3 — Kommentar zum Load-Gate bei `consecutive_fails` > 1 (R-2608)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py
+Änderung: Kommentar an `objects["rest"] = shedding`, was bei `consecutive_fails` > 1 gilt; kein Verhalten.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py
+Doku: keine (Kommentar)
+
+## Entscheidungen
