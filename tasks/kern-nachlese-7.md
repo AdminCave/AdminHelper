@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-nachlese-7 — Nachlese Paketmeldung und Desktop-Dateien — Task-Ledger
-Status: aktiv · Branch: feature/kern-nachlese-7 · Review: am Ende
+Status: bereit · Branch: feature/kern-nachlese-7 · Review: am Ende
 Spec: docs/features/kern-nachlese-7.md (Roadmap R-2550, R-2555)
 Heavy: linux-full — apps/agent (deb/rpm)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -17,8 +17,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: changelog.d/kern-nachlese-7.md
 
-### T2 — Keyring-Fehler der Geräte-Identität melden, schemaVersion nach der Migration (R-2555)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/storage.rs, changelog.d/kern-nachlese-7.md
+### T2 — Keyring-Fehler der Geräte-Identität melden, schemaVersion nach der Migration (R-2555)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/migration.rs, apps/desktop/src-tauri/src/storage.rs, changelog.d/kern-nachlese-7.md, apps/desktop/src-tauri/src/keyring_store.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @9bca157fa 2026-12-25T16:38:13+01:00
+Review: am Ende (Branch-Review)
 Änderung: `load_identity` gibt `Result<Option<…>>` zurück; die Migration schreibt `prefs.json` über `write_json_keeping`; Test für `build_client` mit nicht lesbarem Keyring, Kommentar und Testfeld berichtigt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/kern-nachlese-7.md
