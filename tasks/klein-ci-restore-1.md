@@ -1,5 +1,5 @@
 # CI Restore 1 — Task-Ledger
-Status: aktiv · Branch: feature/klein-ci-restore-1 · Review: pro Task
+Status: bereit · Branch: feature/klein-ci-restore-1 · Review: pro Task
 Spec: docs/features/klein-ci-restore-1.md (Roadmap R-2378, R-2379)
 Heavy: none — Skript-Tests und ein Workflow-Auslöser; der PR ändert nightly.yml und fährt die Restore-Probe damit selbst, vor dem Einreihen muss ihr Job grün sein
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -29,8 +29,10 @@ Review: approve (.ah-out/review/klein-ci-restore-1/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
 
-### T4 — Nightly-Workflow auf PRs, die Backup oder Restore ändern (R-2379)  [ ]
+### T4 — Nightly-Workflow auf PRs, die Backup oder Restore ändern (R-2379)  [x]
 Komponente: server · Dateien: .github/workflows/nightly.yml, apps/server/tests/test_ci_workflow.py, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_workflow.py) @6978f95c4 2026-12-26T00:11:28+01:00
+Review: approve (.ah-out/review/klein-ci-restore-1/T4.verdict.json)
 Änderung: Die `pull_request`-Pfade nehmen scripts/backup.sh, scripts/restore.sh, scripts/pg-*.sh, docker-compose*.yml, scripts/tests/backup_restore_test.sh und scripts/tests/lib_e2e_stack.sh dazu; der Workflow-Test verlangt die Liste.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py
 Doku: docs/developer/cicd.html und docs/en/developer/cicd.html

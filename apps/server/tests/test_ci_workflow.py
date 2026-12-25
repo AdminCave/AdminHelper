@@ -264,12 +264,22 @@ def _nightly() -> dict:
     return yaml.safe_load(_NIGHTLY.read_text(encoding="utf-8"))
 
 
-def test_the_nightly_runs_once_a_day_by_hand_and_on_a_pull_request_that_changes_it():
+def test_the_nightly_runs_once_a_day_by_hand_and_on_a_pull_request_that_changes_it_or_the_restore():
     triggers = _nightly()[True]
     assert set(triggers) == {"schedule", "workflow_dispatch", "pull_request"}
     (schedule,) = triggers["schedule"]
     assert re.fullmatch(r"\d+ \d+ \* \* \*", schedule["cron"]), schedule
-    assert triggers["pull_request"] == {"paths": [".github/workflows/nightly.yml"]}
+    assert triggers["pull_request"] == {
+        "paths": [
+            ".github/workflows/nightly.yml",
+            "scripts/backup.sh",
+            "scripts/restore.sh",
+            "scripts/pg-*.sh",
+            "docker-compose*.yml",
+            "scripts/tests/backup_restore_test.sh",
+            "scripts/tests/lib_e2e_stack.sh",
+        ]
+    }
 
 
 def test_the_nightly_reads_the_tree_and_no_secret():
