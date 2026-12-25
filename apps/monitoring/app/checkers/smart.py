@@ -447,6 +447,8 @@ class SmartHealthChecker:
         category_counts = {"warning": 0, "critical": 0}
         disk_details = []
         objects = []
+        # The disks asleep whose objects go on showing what the status counts of them.
+        kept = []
         complete = whole_list(report["smart"])
 
         for disk in smart:
@@ -471,6 +473,8 @@ class SmartHealthChecker:
                     # Asleep it sends no model or serial to key its object by: the object
                     # keeps its last read state, and the result marks nothing gone.
                     complete = False
+                    if isinstance(prev.get("id"), str):
+                        kept.append({"kind": "disk", "id": prev["id"]})
                 else:
                     objects.append(
                         {
@@ -519,6 +523,8 @@ class SmartHealthChecker:
         if baseline:
             metrics["_details"]["baseline"] = baseline
         metrics["_objects"] = {"complete": complete, "items": objects}
+        if kept:
+            metrics["_objects"]["kept"] = kept
         return _smart_result(
             critical_problems, warning_problems, unreadable, ok_count, metrics, asleep
         )

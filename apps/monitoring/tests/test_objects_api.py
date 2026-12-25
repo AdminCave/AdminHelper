@@ -916,6 +916,27 @@ def test_the_history_of_the_object_of_a_check_starts_when_its_objects_went(histo
     assert [e["newStatus"] for e in _history(client, key=key)] == ["critical", "warning"]
 
 
+def test_the_history_of_the_object_of_a_check_next_to_others_starts_with_its_problem(history):
+    client, factory = history
+    now = utcnow_naive()
+    bad_since = now - timedelta(days=2)
+    with factory() as db:
+        _object(db, "c1", "c1", "critical", kind=FALLBACK_KIND, bad_since=bad_since)
+        _object(db, "c1", "sda")
+        _change(db, "c1", None, now - timedelta(days=1), "warning", "critical")
+        _change(db, "c1", None, bad_since, "ok", "warning")
+        _change(db, "c1", None, now - timedelta(days=3), "ok", "critical")
+        # Neither a later change of an object nor one that went cuts it short.
+        _object(db, "c1", "sdb", gone_at=now - timedelta(hours=2))
+        _change(db, "c1", SDA, now - timedelta(hours=1))
+        db.commit()
+    key = object_key("srv-1", FALLBACK_KIND, "c1")
+    assert [(e["oldStatus"], e["newStatus"]) for e in _history(client, key=key)] == [
+        ("warning", "critical"),
+        ("ok", "warning"),
+    ]
+
+
 def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):
     client, factory = history
     now = utcnow_naive()

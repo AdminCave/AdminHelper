@@ -596,19 +596,22 @@ def load_shed_since(report: dict) -> datetime | None:
         return None
 
 
-def _grade_load_shed(grader: _Grader, report: dict) -> None:
+def _grade_load_shed(grader: _Grader, report: dict) -> str:
+    """Grades the agent's load gate; what it says without the minutes, "" while it is open."""
     # A warning from the first run of it (R-1400): the checks of the collectors the gate holds
     # back go unmeasured meanwhile. Only a warning: the load itself is graded above, and a host
     # that sheds is still measured in its core. A begin in the future (the agent's clock ahead)
     # counts as now.
     since = load_shed_since(report)
     if since is None:
-        return
+        return ""
     minutes = max(0, int((utcnow_naive() - since).total_seconds() // 60))
-    grader.problems.append(f"Load shedding since {since:%Y-%m-%d %H:%M} UTC ({minutes} min)")
+    problem = f"Load shedding since {since:%Y-%m-%d %H:%M} UTC"
+    grader.problems.append(f"{problem} ({minutes} min)")
     grader.problem_levels["load_shed"] = "warning"
     if grader.status != "critical":
         grader.status = "warning"
+    return problem
 
 
 # The reason of a host object within its limits: fixed, so an ok object costs no write while
@@ -870,7 +873,7 @@ class AgentResourcesChecker:
         cpu, mem, swap, swap_total = _grade_usage(grader, config, resources)
         load_rated = not _in_container(report)
         cpu_count, load_per_cpu = _grade_load(grader, config, resources, load_rated)
-        _grade_load_shed(grader, report)
+        shedding = _grade_load_shed(grader, report)
         disks, excluded = _grade_disks(grader, config, resources)
         temperatures = _grade_temperatures(grader, config, resources)
 
@@ -896,6 +899,10 @@ class AgentResourcesChecker:
         objects = _resource_objects(
             grader, resources, cpu, mem, load_per_cpu, disks, excluded, temperatures
         )
+        # No object stands for the gate, so the check does, with the check's own status: next
+        # to a critical measure that would call the gate critical, which it never is.
+        if shedding and grader.status == "warning":
+            objects["rest"] = shedding
         return grader.status, message, {"_details": details, "_objects": objects}
 
 

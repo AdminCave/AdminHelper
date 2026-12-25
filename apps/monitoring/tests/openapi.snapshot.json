@@ -6818,7 +6818,7 @@
     },
     "/objects/history": {
       "get": {
-        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know. The object of a check without\nobjects of its own has the check's changes since the check last had objects.",
+        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know. The object of the check itself\nhas the check's changes since the check last had objects of its own, next to such\nobjects since it turned bad.",
         "operationId": "object_history_objects_history_get",
         "parameters": [
           {

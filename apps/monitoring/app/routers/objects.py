@@ -269,8 +269,9 @@ def object_history(
     db: Session = Depends(get_db),
 ):
     """The status changes of one object of a check in the last `days` days, newest first,
-    at most 500; none for an object the check does not know. The object of a check without
-    objects of its own has the check's changes since the check last had objects."""
+    at most 500; none for an object the check does not know. The object of the check itself
+    has the check's changes since the check last had objects of its own, next to such
+    objects since it turned bad."""
     log = MonitorStatusChange
     start = utcnow_naive() - timedelta(days=days)
     state = db.get(MonitorObjectState, (check_id, key))
@@ -288,18 +289,20 @@ def object_history(
         # repeat one change once per notified rule, as in the server's events. A change of
         # the check from while it had objects was theirs: the last time it had any is when
         # they went, or a change of one of them (a gone row is deleted after 30 days).
+        # Next to objects present it stands for what they do not carry: since it turned bad.
         objects = MonitorObjectState
-        went = (
-            db.query(func.max(objects.gone_at))
-            .filter(objects.check_id == check_id, objects.kind != FALLBACK_KIND)
-            .scalar()
-        )
-        changed = (
-            db.query(func.max(log.at))
-            .filter(log.check_id == check_id, log.object_key.isnot(None), log.at >= start)
-            .scalar()
-        )
-        start = max([start, *(at for at in (went, changed) if at is not None)])
+        own = db.query(objects).filter(objects.check_id == check_id, objects.kind != FALLBACK_KIND)
+        if own.filter(objects.gone_at.is_(None)).first() is not None:
+            since = [state.bad_since or state.since]
+        else:
+            went = own.with_entities(func.max(objects.gone_at)).scalar()
+            changed = (
+                db.query(func.max(log.at))
+                .filter(log.check_id == check_id, log.object_key.isnot(None), log.at >= start)
+                .scalar()
+            )
+            since = [at for at in (went, changed) if at is not None]
+        start = max([start, *since])
         last_seen: dict[tuple, datetime] = {}
         checks = (
             db.query(log)

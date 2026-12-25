@@ -140,7 +140,7 @@ def test_healthy_state_is_ok_with_the_values_in_details():
             ],
             id="security-updates",
         ),
-        # An OOM kill is an event, no object: the objects stay ok.
+        # An OOM kill is an event, no object: the objects stay ok, the result names it.
         pytest.param(
             {"oom_kills": 2},
             "2 OOM kills since last report",
@@ -153,9 +153,10 @@ def test_healthy_state_is_ok_with_the_values_in_details():
 def test_each_point_alone_is_a_warning(fields, message, problem, objects):
     status, msg, metrics = _rate(**fields)
     assert (status, msg) == ("warning", message)
+    rest = {"rest": message} if problem == "oom" else {}
     assert metrics == {
         "_details": {**_HEALTHY, **fields, "problems": [problem]},
-        "_objects": {"complete": True, "items": objects},
+        "_objects": {"complete": True, "items": objects, **rest},
     }
     assert _object_result(metrics) == (True, objects)
 
@@ -234,6 +235,25 @@ def test_grace_period_holds_back_only_the_clock():
     status, msg, metrics = _rate(uptime=600, time_synchronized=False, oom_kills=1)
     assert (status, msg) == ("warning", "1 OOM kills since last report")
     assert metrics["_details"]["problems"] == ["oom"]
+
+
+@pytest.mark.parametrize(
+    ("config", "fields", "rest"),
+    [
+        pytest.param({}, {"oom_kills": 2, "reboot_required": True}, "2 OOM kills", id="both"),
+        pytest.param({}, {"oom_kills": 2}, "2 OOM kills", id="oom"),
+        pytest.param({}, {"oom_kills": 0, "reboot_required": True}, None, id="reboot"),
+        pytest.param({"check_oom": False}, {"oom_kills": 2}, None, id="off"),
+    ],
+)
+def test_the_oom_kills_are_the_rest_no_object_carries(config, fields, rest):
+    status, msg, metrics = _rate(config, **fields)
+    if rest is None:
+        assert "rest" not in metrics["_objects"]
+    else:
+        assert status == "warning"
+        assert metrics["_objects"]["rest"] == f"{rest} since last report"
+        assert metrics["_objects"]["rest"] in msg
 
 
 @pytest.mark.parametrize("field", ["reboot_required", "time_synchronized"])

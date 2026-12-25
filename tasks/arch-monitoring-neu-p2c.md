@@ -167,16 +167,20 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T15
 Abhängt von: T8
 
-### T16 — Monitoring: Ein Problem, das kein Objekt trägt, steht als Objekt des Checks da (R-1886)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/checkers/system.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_system_state_checker.py
+### T16 — Monitoring: Ein Problem, das kein Objekt trägt, steht als Objekt des Checks da (R-1886)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/checkers/system.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_system_state_checker.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/app/checkers/smart.py, apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_smart_checker.py, apps/monitoring/tests/test_agent_resources_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_object_state.py tests/test_objects_api.py tests/test_system_state_checker.py tests/test_smart_checker.py tests/test_agent_resources_checker.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_openapi_snapshot.py) @62b3642c3 2026-12-25T13:41:07+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T16.verdict.json)
 Änderung:
 - Ist ein Ergebnis schlecht und keines seiner Objekte so schlecht wie der Check (Docker-Daemon nicht erreichbar,
   Proxmox- oder ZFS-Abfrage gescheitert, kein Block im Report), steht das Objekt der Art `check` neben den übrigen, bis ein Ergebnis
-  es nicht mehr braucht; nicht während der Erholungsphase.
+  es nicht mehr braucht. Die Erholungsphase allein legt keines an, ein stehendes erholt sich mit dem Check.
 - Ein Checker nennt mit `rest` den Teil seines Problems, den kein Objekt trägt: `system_state` die OOM-Kills, auch neben
-  einem offenen Neustart.
+  einem offenen Neustart, `agent_resources` das Load-Gate des Agents.
+- Mit `kept` nennt er Objekte, deren letzten Stand er weiter zählt, ohne sie zu messen (SMART: eine schlafende Platte):
+  ihr Problem steht nur an ihnen.
 - Der Verlauf eines solchen Objekts sind die Wechsel des Checks, seit es dasteht.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_system_state_checker.py tests/test_check_engine.py tests/test_module_boundaries.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_system_state_checker.py tests/test_smart_checker.py tests/test_agent_resources_checker.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_openapi_snapshot.py
 Doku: → T15
 
 ### T10 — Desktop: Aktionen am Check in der Schublade (R-1886)  [ ]
@@ -242,11 +246,12 @@ Abhängt von: T13
 Test-Löschung: apps/desktop/e2e/test/specs/monitoring-objects.live.js::switches to the previous server page and back — die bisherige Ansicht entfällt (Kevin 2026-11-30); ersetzt durch „no previous view is offered“ im selben Commit
 
 ### T15 — Doku DE und EN, ADR, CHANGELOG (alle Zeilen)  [ ]
-Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2c.md
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2c.md, docs/developer/api-reference.html, docs/en/developer/api-reference.html
 Änderung:
 - Admin: Server-Seite mit Verlauf, Diensten und „Verbinden“, Reiter Objekte, neun Querschnitte, Cluster-Ausnahme und
   Ausnahme-Knopf, SMART in der Schublade; der Abschnitt „Bisherige Ansicht“ entfällt.
-- Entwickler: Geltung `cluster`, `lastBackupTs`, `unrated`, zwei Metriken. ADR: §7 und §13 auf den Stand P2c.
+- Entwickler: Geltung `cluster`, `lastBackupTs`, `unrated`, zwei Metriken; das Objekt des Checks neben anderen (T16)
+  mit `rest`, `kept` und seinem Verlauf, auch in der API-Referenz. ADR: §7 und §13 auf den Stand P2c.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: diese Task
 Task-Review: am Ende
