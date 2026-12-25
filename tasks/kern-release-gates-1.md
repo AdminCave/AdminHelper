@@ -9,8 +9,10 @@ Heavy: linux-full — Lockfile der Desktop-Journeys und iter.sh; behebt zwei rot
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Desktop-E2E ohne cheerio  [ ]
+### T1 — Desktop-E2E ohne cheerio  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/package.json, apps/desktop/e2e/package-lock.json, apps/desktop/e2e/stubs/cheerio/package.json, apps/desktop/e2e/stubs/cheerio/index.js, apps/desktop/e2e/test/unit/cheerio-stub.test.js, apps/desktop/e2e/README.md, tasks/kern-release-gates-1.md
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @60c458735 2026-12-25T09:10:30+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2514: `cheerio` wird per `overrides` durch einen lokalen Platzhalter ersetzt, `semver` 6 auf 6.3.2. Ein
 Unit-Test löst `cheerio` von `webdriverio` aus auf und belegt den Platzhalter und seinen Fehlertext.
 Beweis: R-2514, audit.yml-Lauf 51341899241 vom 2026-12-23; `npm audit --audit-level=high` in `apps/desktop/e2e` vorher

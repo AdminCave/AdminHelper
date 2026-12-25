@@ -1,0 +1,9 @@
+{
+  "name": "cheerio",
+  "version": "1.2.0",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "type": "module",
+  "description": "Placeholder for webdriverio's getHTML(), which this suite does not use.",
+  "exports": "./index.js"
+}
