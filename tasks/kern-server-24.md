@@ -9,8 +9,10 @@ Heavy: linux-full — Server-API, apps/ca-issuer
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Webhook-Trigger antwortet mit einem allgemeinen Fehlertext (R-2581)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/hooks/script_runner.py, apps/server/tests/test_hooks.py, docs/developer/hooks.html, docs/en/developer/hooks.html, changelog.d/kern-server-24.md
+### T1 — Webhook-Trigger antwortet mit einem allgemeinen Fehlertext (R-2581)  [x]
+Komponente: server · Dateien: apps/server/app/modules/hooks/script_runner.py, apps/server/tests/test_hooks.py, docs/developer/hooks.html, docs/en/developer/hooks.html, changelog.d/kern-server-24.md, apps/server/app/modules/hooks/script_worker.py, apps/server/app/modules/hooks/router.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_hooks.py tests/test_hook_isolation.py tests/test_hooks_webhook_payload.py) @2f82d12e0 2026-12-25T17:15:18+01:00
+Review: approve (.ah-out/review/kern-server-24/T1.verdict.json)
 Änderung: Mit `public=True` ersetzt `run_hook_script` den Fehlertext eines gescheiterten Skripts und lässt die Zeile `Fehler: …` weg; der Text geht gekürzt als eine Zeile ins Log. Eine unlesbare Worker-Ausgabe geht ebenso nur ins Log. `/run` bleibt gleich.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hook_isolation.py tests/test_hooks_webhook_payload.py
 Doku: docs/developer/hooks.html DE+EN · changelog.d/kern-server-24.md

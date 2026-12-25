@@ -38,7 +38,7 @@ from app.modules.hooks.schemas import (
     HookTokenOut,
     HookUpdate,
 )
-from app.modules.hooks.script_runner import run_hook_script
+from app.modules.hooks.script_runner import failed_run_error, run_hook_script
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +236,7 @@ async def _do_trigger(token: str, request: Request, db: Session):
     if not hook.enabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Hook ist deaktiviert")
     script = hook.script
+    hook_name = hook.name
     # The lookup opened a transaction that would hold its pool connection for the whole run
     # (up to the hook timeout, one per concurrent webhook); rollback ends it and hands the
     # connection back. Nothing below reads the database.
@@ -311,6 +312,8 @@ async def _do_trigger(token: str, request: Request, db: Session):
             "logs": [],
         }
 
+    if failed_run_error(result) is not None:
+        logger.warning("Webhook hook %r failed", hook_name)
     return result
 
 
