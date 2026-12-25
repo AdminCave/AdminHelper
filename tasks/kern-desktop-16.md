@@ -1,5 +1,5 @@
 # Desktop: Fehleranzeige, Aufräumen, Diagnosebericht, Nachlese — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-16 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-16 · Review: pro Task
 Spec: docs/features/kern-desktop-16.md (Roadmap R-2489, R-2435, R-2438, R-2453, R-2490, R-2491, R-2494, R-2522, R-2534)
 Heavy: none — alles über Unit-Tests der Rust-Module und der UI belegt; kein Journey-, Stack-, Gateway- oder Install-Pfad ändert sich
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
