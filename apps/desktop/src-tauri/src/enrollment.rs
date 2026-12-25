@@ -421,8 +421,8 @@ pub fn holds_identity(prefix: &str) -> Result<bool, AppError> {
 /// first contact into a verified handshake instead of blind TOFU: the gateway
 /// presents the root in its TLS chain (leaf + intermediate + root), and the
 /// root survives every intermediate rotation. `None` until enrolled. An error when the
-/// keyring read fails or the stored chain has no readable root: "not enrolled" would hand
-/// out a command without the pin.
+/// keyring read fails, or the chain of an enrolled device is missing or has no readable
+/// root: "not enrolled" would hand out a command without the pin.
 pub fn pinned_ca_fingerprint() -> Result<Option<String>, AppError> {
     pinned_ca_fingerprint_with(keyring_read)
 }
@@ -431,7 +431,16 @@ fn pinned_ca_fingerprint_with(
     read: impl Fn(&str) -> Result<Option<String>, AppError>,
 ) -> Result<Option<String>, AppError> {
     let held = held_identity_with(read)?;
-    let Some(chain) = held.as_ref().and_then(|held| held.ca.as_ref()) else {
+    let Some(held) = held else {
+        return Ok(None);
+    };
+    let Some(chain) = held.ca.as_ref() else {
+        if held.key.is_some() && held.cert.is_some() {
+            return Err(AppError::Validation(
+                "the CA certificate of this enrolled device is missing from the keyring"
+                    .to_string(),
+            ));
+        }
         return Ok(None);
     };
     match root_fingerprint_of_chain(chain) {
@@ -3318,6 +3327,12 @@ mod tests {
 
         keyring_store::set(KEYRING_CA, "not a certificate").unwrap();
         reload_identity();
+        assert!(pinned_ca_fingerprint().is_err());
+
+        // An enrolled device whose chain is gone is not "not enrolled".
+        keyring_store::delete(KEYRING_CA).unwrap();
+        reload_identity();
+        assert!(is_enrolled().unwrap());
         assert!(pinned_ca_fingerprint().is_err());
     }
 
