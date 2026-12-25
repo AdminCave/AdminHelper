@@ -123,7 +123,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
     // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(15000);
+    await previousServerPage(30000);
     expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(SERVER_NAME);
 
     // Concept §3.14: what is green is one line, a problem opens its card.
@@ -175,7 +175,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     const done = await cardByTitle(moduleCardTitle);
     await jsClick(await done.$(".mon-card-toggle"));
     await (await done.$(".module-figures")).waitForExist({
-      timeout: 5000,
+      timeout: 30000,
       timeoutMsg: `the open card of ${FINDING} shows no figures`,
     });
     await shot("module-result");
@@ -185,7 +185,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     const system = await cardByTitle((t) => t === SYSTEM_TITLE);
     const toggle = await system.$(".mon-card-toggle");
     if ((await toggle.getAttribute("aria-expanded")) !== "true") await jsClick(toggle);
-    await (await system.$(".mon-card-body")).waitForExist({ timeout: 5000 });
+    await (await system.$(".mon-card-body")).waitForExist({ timeout: 30000 });
     await shot("system-open");
   });
 
@@ -200,7 +200,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
             (sel) => document.querySelector(sel)?.childElementCount ?? 0,
             content,
           )) > 0,
-        { timeout: 15000, timeoutMsg: `the tab ${tab} shows nothing` },
+        { timeout: 30000, timeoutMsg: `the tab ${tab} shows nothing` },
       );
       if (tab === "findings") {
         // The adopted finding left the inbox of every server.

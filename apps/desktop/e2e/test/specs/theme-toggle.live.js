@@ -20,12 +20,12 @@ describe('Theme toggle', () => {
     // The theme toggle is the only sidebar-footer item carrying an aria-label
     // (settings has only a title; nav items only titles) — language-independent.
     const toggle = await $('.sidebar-bottom .sidebar-item[aria-label]');
-    await toggle.waitForExist({ timeout: 15000 });
+    await toggle.waitForExist({ timeout: 30000 });
     await toggle.click();
 
     await browser.waitUntil(
       async () => (await browser.execute(() => document.documentElement.dataset.theme)) === 'light',
-      { timeout: 5000, timeoutMsg: 'theme did not switch to light after toggle' },
+      { timeout: 30000, timeoutMsg: 'theme did not switch to light after toggle' },
     );
     // light tokens are actually active: pure-white app background
     const bg = await browser.execute(() => getComputedStyle(document.body).backgroundColor);
@@ -33,7 +33,7 @@ describe('Theme toggle', () => {
 
     // survives a reload — the FOUC <head> script re-applies the persisted theme
     await browser.refresh();
-    await $('.sidebar-nav, .login-card').waitForExist({ timeout: 20000 });
+    await $('.sidebar-nav, .login-card').waitForExist({ timeout: 30000 });
     const afterReload = await browser.execute(() => document.documentElement.dataset.theme);
     expect(afterReload).toBe('light');
   });

@@ -71,10 +71,10 @@ describe('Launcher: deleting a server workspace revokes its device', () => {
   it(`lists "${NAME}" closed, as the server workspace at stack B`, async () => {
     // A session that opened a workspace shows its login, never the picker. Waiting for either
     // and then asking for the context names a set AH_E2E_WORKSPACE as that, not as a missing list.
-    await $('.picker-list, .login-card').waitForExist({ timeout: 20000 });
+    await $('.picker-list, .login-card').waitForExist({ timeout: 30000 });
     expect(await invoke('workspace_context')).toMatchObject({ launcher: true });
     const item = await $(`.picker-item[data-id="${WS_B}"]`);
-    await item.waitForExist({ timeout: 15000 });
+    await item.waitForExist({ timeout: 30000 });
     expect(await domText(await item.$('.picker-name'))).toBe(NAME);
     // Only a closed workspace is deleted: both windows of the run before have ended.
     expect(await item.$('.picker-open').isExisting()).toBe(false);
@@ -91,14 +91,14 @@ describe('Launcher: deleting a server workspace revokes its device', () => {
     await item.click();
     await browser.waitUntil(
       async () => (await item.getAttribute('aria-selected')) === 'true',
-      { timeout: 10000, timeoutMsg: `the picker never selected "${NAME}"` },
+      { timeout: 30000, timeoutMsg: `the picker never selected "${NAME}"` },
     );
     await $('[data-action="workspace-delete"]').click();
     const question = await $(`${CONFIRM} .confirm-message`);
-    await question.waitForExist({ timeout: 10000 });
+    await question.waitForExist({ timeout: 30000 });
     expect(await question.getText()).toContain(NAME);
     await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
-    await $(CONFIRM).waitForExist({ reverse: true, timeout: 10000 });
+    await $(CONFIRM).waitForExist({ reverse: true, timeout: 30000 });
 
     // The purge runs in a process of its own and asks stack B; the picker says how it ended.
     await browser.waitUntil(
@@ -122,7 +122,7 @@ describe('Launcher: deleting a server workspace revokes its device', () => {
   });
 
   it('lists it no more, in the picker and in Rust, and keeps Standard', async () => {
-    await $(`.picker-item[data-id="${WS_B}"]`).waitForExist({ reverse: true, timeout: 15000 });
+    await $(`.picker-item[data-id="${WS_B}"]`).waitForExist({ reverse: true, timeout: 30000 });
     expect(await listed(WS_B)).toBeUndefined();
     expect(await listed('standard')).toMatchObject({ kind: 'server' });
   });

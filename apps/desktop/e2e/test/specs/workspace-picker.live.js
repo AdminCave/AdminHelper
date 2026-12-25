@@ -107,7 +107,7 @@ async function idOf(name) {
       }
       return false;
     },
-    { timeout: 15000, timeoutMsg: `the picker never listed "${name}"` },
+    { timeout: 30000, timeoutMsg: `the picker never listed "${name}"` },
   );
   return id;
 }
@@ -115,10 +115,10 @@ async function idOf(name) {
 // Saves the open editor; it closes once Rust saved, a refusal stays in it as an alert.
 async function save(name) {
   const button = await $(`${MODAL} .modal-footer .btn.primary`);
-  await button.waitForEnabled({ timeout: 10000 });
+  await button.waitForEnabled({ timeout: 30000 });
   await jsClick(button);
   try {
-    await $(MODAL).waitForExist({ reverse: true, timeout: 15000 });
+    await $(MODAL).waitForExist({ reverse: true, timeout: 30000 });
   } catch (error) {
     const alert = await $(`${MODAL} [role="alert"]`);
     const why = (await alert.isExisting()) ? await alert.getText() : 'no message';
@@ -136,11 +136,11 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
   it('lists the migrated Standard as a server workspace, with the note on the migration once', async () => {
     // A session that opened a workspace shows its login, never the picker. Waiting for either
     // and then asking for the context names a set AH_E2E_WORKSPACE as that, not as a missing list.
-    await $('.picker-list, .login-card').waitForExist({ timeout: 20000 });
+    await $('.picker-list, .login-card').waitForExist({ timeout: 30000 });
     expect(await invoke('workspace_context')).toMatchObject({ launcher: true });
-    await $('.picker-list').waitForExist({ timeout: 10000 });
+    await $('.picker-list').waitForExist({ timeout: 30000 });
     const standard = await $('.picker-item[data-id="standard"]');
-    await standard.waitForExist({ timeout: 15000 });
+    await standard.waitForExist({ timeout: 30000 });
     expect(await textContentOf(await standard.$('.picker-name'))).toBe('Standard');
     expect(translations('settings.mode.server')).toContain(await kindShown('standard'));
     expect((await $$('[data-msg="migrated"]')).length).toBe(1);
@@ -158,11 +158,11 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
   it(`makes the local workspace "${NAME}" with a colour`, async () => {
     await $('[data-action="workspace-new"]').click();
     const kind = await $(`${MODAL} select`);
-    await kind.waitForExist({ timeout: 10000 });
+    await kind.waitForExist({ timeout: 30000 });
     await kind.selectByAttribute('value', 'local');
     expect(await kind.getValue()).toBe('local');
     // A local workspace has no URL to ask for.
-    await $(`${MODAL} input[name="url"]`).waitForExist({ reverse: true, timeout: 10000 });
+    await $(`${MODAL} input[name="url"]`).waitForExist({ reverse: true, timeout: 30000 });
     await $(`${MODAL} input[name="name"]`).setValue(NAME);
     const swatch = await $(`${MODAL} .ws-swatch[aria-label="${COLOR}"]`);
     await swatch.click();
@@ -187,11 +187,11 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
     await browser.waitUntil(
       async () =>
         (await $(`.picker-item[data-id="${made}"]`).getAttribute('aria-selected')) === 'true',
-      { timeout: 10000, timeoutMsg: `the picker never selected "${NAME}"` },
+      { timeout: 30000, timeoutMsg: `the picker never selected "${NAME}"` },
     );
     await $('[data-action="workspace-edit"]').click();
     const kind = await $(`${MODAL} select`);
-    await kind.waitForExist({ timeout: 10000 });
+    await kind.waitForExist({ timeout: 30000 });
     expect(await kind.isEnabled()).toBe(false);
     expect(await kind.getValue()).toBe('local');
     const name = await $(`${MODAL} input[name="name"]`);
@@ -213,12 +213,12 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
     // Still the one selected: the rename did not change the selection.
     await $('[data-action="workspace-delete"]').click();
     const question = await $(`${CONFIRM} .confirm-message`);
-    await question.waitForExist({ timeout: 10000 });
+    await question.waitForExist({ timeout: 30000 });
     expect(translations('workspace.picker.delete.confirm.local', { name: RENAMED })).toContain(
       await question.getText(),
     );
     await jsClick(await $(`${CONFIRM} .modal-footer .btn.danger`));
-    await $(CONFIRM).waitForExist({ reverse: true, timeout: 10000 });
+    await $(CONFIRM).waitForExist({ reverse: true, timeout: 30000 });
 
     // The purge runs in a process of its own; the picker says how it ended.
     await browser.waitUntil(
@@ -234,7 +234,7 @@ describe('Launcher: the picker replaces the switch of the app mode', () => {
     expect(await $('[data-msg="deleted"]').getText()).toContain(RENAMED);
     // A local workspace has no device identity whose revoke could fail.
     expect(await $('[data-msg="deleted-local-only"]').isExisting()).toBe(false);
-    await $(`.picker-item[data-id="${made}"]`).waitForExist({ reverse: true, timeout: 15000 });
+    await $(`.picker-item[data-id="${made}"]`).waitForExist({ reverse: true, timeout: 30000 });
     expect(await listed(made)).toBeUndefined();
     expect(await listed('standard')).toMatchObject({ kind: 'server' });
     // The note stays once through every listing since.

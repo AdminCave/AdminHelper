@@ -30,17 +30,17 @@ const COMMAND = ['Enter', 'KeyT', 'KeyO', 'KeyU', 'KeyC', 'KeyH', 'Space', 'KeyA
 
 async function chooseAdminHelperForRdp() {
   await $('.sidebar-bottom .sidebar-item:first-child').click();
-  await $('.sm-panel').waitForExist({ timeout: 10000 });
+  await $('.sm-panel').waitForExist({ timeout: 30000 });
   await $('.sm-panel [data-section="rdp"]').click();
   const select = await $('.sm-panel [data-field="rdp-client"]');
-  await select.waitForDisplayed({ timeout: 10000 });
+  await select.waitForDisplayed({ timeout: 30000 });
   // Set in the page like jsClick: Svelte's bind:value listens to change.
   await browser.execute((el) => {
     el.value = 'embedded';
     el.dispatchEvent(new Event('change', { bubbles: true }));
   }, select);
   await jsClick(await $('.sm-panel [data-action="settings-save"]'));
-  await $('.sm-panel').waitForExist({ reverse: true, timeout: 10000 });
+  await $('.sm-panel').waitForExist({ reverse: true, timeout: 30000 });
 }
 
 // A pointer press grabs the keyboard; then keys go to the session as scancodes. Dispatched in
@@ -117,7 +117,7 @@ async function moveTo(x, y) {
     y,
   );
   await browser.waitUntil(async () => (await seen()).mouse.length > before, {
-    timeout: 5000,
+    timeout: 30000,
     timeoutMsg: 'the tab sent no mouse message for a move over the picture',
   });
   const { mouse } = await seen();
@@ -199,16 +199,16 @@ async function detachOnce(main) {
   await watchOverlays();
   await jsClick(await $(DETACH_BUTTON));
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: 'no window opened for the detached RDP session',
   });
   await browser.switchToWindow((await browser.getWindowHandles()).find((w) => w !== main));
   const route = /#\/detached-rdp\/(rdp-[0-9]+)$/.exec(await browser.getUrl());
   expect(route).not.toBeNull();
-  await $(CANVAS).waitForExist({ timeout: 15000 });
+  await $(CANVAS).waitForExist({ timeout: 30000 });
   await watchOverlays();
   await browser.waitUntil(showsPicture, {
-    timeout: 20000,
+    timeout: 30000,
     timeoutMsg: 'the detached window never showed the picture of the session',
   });
   await browser.pause(2000);
@@ -216,12 +216,12 @@ async function detachOnce(main) {
 
   await jsClick(await dockButton());
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: 'the window of the detached RDP session stayed after Dock',
   });
   await browser.switchToWindow(main);
   await browser.waitUntil(showsPicture, {
-    timeout: 20000,
+    timeout: 30000,
     timeoutMsg: 'the tab never showed the picture again after Dock',
   });
   await browser.pause(2000);
@@ -240,12 +240,12 @@ async function detachAndDock() {
   await jsClick(await $(`${RDP} .rdp-head button:is([aria-label="Verbindungsinfo"], [aria-label="Connection info"])`));
   const info = await $('.modal-panel .rdp-info');
   await info.waitForExist({
-    timeout: 10000,
+    timeout: 30000,
     timeoutMsg: 'the connection info of the docked session never showed',
   });
   expect(await info.getText()).not.toBe('');
   await browser.keys('Escape');
-  await info.waitForExist({ reverse: true, timeout: 5000 });
+  await info.waitForExist({ reverse: true, timeout: 30000 });
   console.log(`[rdp-embedded] detached and docked ${first} twice without a new session`);
 }
 
@@ -263,7 +263,7 @@ async function acrossMonitors() {
       return path !== '';
     },
     {
-      timeout: 20000,
+      timeout: 30000,
       interval: 250,
       timeoutMsg: 'multi-monitor neither opened a second window nor said there is one screen',
     },
@@ -275,7 +275,7 @@ async function acrossMonitors() {
     await browser.switchToWindow((await browser.getWindowHandles()).find((w) => w !== main));
     expect(await browser.getUrl()).toMatch(/#\/detached-rdp\/rdp-[0-9]+\/1$/);
     await browser.waitUntil(showsPicture, {
-      timeout: 20000,
+      timeout: 30000,
       timeoutMsg: 'the window of the second monitor never showed its picture',
     });
     await browser.switchToWindow(main);
@@ -284,11 +284,11 @@ async function acrossMonitors() {
   // Back to one screen: the second window goes.
   await chooseWindowMode('fit');
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: 'the window of the second monitor stayed after Fit',
   });
   await browser.waitUntil(showsPicture, {
-    timeout: 20000,
+    timeout: 30000,
     timeoutMsg: 'the tab lost its picture after Fit',
   });
 }
@@ -303,7 +303,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
     await waitForConnRows();
 
     await connectByName('rdp-embedded');
-    await $('.pw-panel').waitForExist({ timeout: 10000 });
+    await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
     await jsClick(await $('.pw-panel .btn.primary'));
 
@@ -340,6 +340,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
       timeoutMsg: 'xrdp never logged the session of e2e on',
     });
     let arrived = false;
+    // 4 s is one attempt of five, not the deadline: a key typed before the window is there is lost.
     for (let attempt = 0; attempt < 5 && !arrived; attempt++) {
       await typeIntoSession(COMMAND);
       arrived = await browser
@@ -367,7 +368,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
           now.height === canvas.height
         );
       },
-      { timeout: 20000, interval: 250, timeoutMsg: 'the session never took the new size of the tab' },
+      { timeout: 30000, interval: 250, timeoutMsg: 'the session never took the new size of the tab' },
     );
     await browser.pause(3000);
     const after = await footFigures();
@@ -386,14 +387,14 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
         const now = await footFigures();
         return now.width === 1920 && now.height === 1080;
       },
-      { timeout: 20000, interval: 250, timeoutMsg: 'the fixed desktop never had 1920x1080' },
+      { timeout: 30000, interval: 250, timeoutMsg: 'the fixed desktop never had 1920x1080' },
     );
     const full = await moveTo(400, 300);
     await jsClick(await $(ZOOM_OUT));
     await jsClick(await $(ZOOM_OUT));
     await $(`${RDP} .rdp-zoom`).waitUntil(async function () {
       return (await this.getText()) === '50 %';
-    }, { timeout: 5000, timeoutMsg: 'the zoom never showed 50 %' });
+    }, { timeout: 30000, timeoutMsg: 'the zoom never showed 50 %' });
     const half = await moveTo(400, 300);
     for (const at of [full, half]) {
       expect(Math.abs(at.x - 400)).toBeLessThanOrEqual(1);
@@ -407,7 +408,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
     await jsClick(await $(DISCONNECT));
     await browser.waitUntil(
       async () => browser.execute((sel) => document.querySelector(sel)?.classList.contains('hidden'), CANVAS),
-      { timeout: 15000, timeoutMsg: 'the tab still showed the session after "Disconnect"' },
+      { timeout: 30000, timeoutMsg: 'the tab still showed the session after "Disconnect"' },
     );
     expect(await $(`${RDP} .rdp-overlay`).isExisting()).toBe(true);
   });

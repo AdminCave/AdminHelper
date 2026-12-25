@@ -20,7 +20,7 @@ describe('Open an RDP connection through the GUI', () => {
 
     await connectByName('rdp-direct'); // -> RDP password prompt
 
-    await $('.pw-panel').waitForExist({ timeout: 10000 });
+    await $('.pw-panel').waitForExist({ timeout: 30000 });
     await $('.pw-panel input[type="password"]').setValue('e2e');
     await jsClick(await $('.pw-panel .btn.primary')); // Verbinden -> preflight + xfreerdp3
 

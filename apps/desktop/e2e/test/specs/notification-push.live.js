@@ -37,7 +37,7 @@ async function toastsTitled(title) {
 async function dismissToasts() {
   for (const button of await $$(".toast .dismiss")) await jsClick(button);
   await browser.waitUntil(async () => (await $$(".toast")).length === 0, {
-    timeout: 5000,
+    timeout: 30000,
     timeoutMsg: "the toasts did not close",
   });
 }
@@ -67,6 +67,7 @@ describe("Notification bell — SSE push", () => {
         return notified >= 1 && (await $(".notif-badge").isExisting());
       },
       {
+        // Under 30 s on purpose: the next poll is some 25 s away, and only the push is earlier.
         timeout: 20000,
         interval: 1500,
         timeoutMsg: "the pushed notification never reached the bell within 20s",
@@ -83,11 +84,11 @@ describe("Notification bell — SSE push", () => {
     // the feed store, which the panel-open path can still be refreshing — assert
     // with a bounded wait like the badge check above (a one-shot $$ raced it and
     // saw an empty list intermittently). A real regression still fails here: the
-    // list never fills within 10s.
+    // list never fills within 30s.
     await $(".notif-bell").click();
-    await $(".notif-panel").waitForExist({ timeout: 5000 });
+    await $(".notif-panel").waitForExist({ timeout: 30000 });
     await browser.waitUntil(async () => (await $$(".notif-item")).length > 0, {
-      timeout: 10000,
+      timeout: 30000,
       interval: 500,
       timeoutMsg:
         "the notification panel stayed empty although the bell showed unread items",
@@ -124,14 +125,14 @@ describe("Notification bell — SSE push", () => {
 
     // From the bell into the center; the detail acknowledges it: resolving stays.
     await $(".notif-bell").click();
-    await $(".notif-panel").waitForExist({ timeout: 5000 });
+    await $(".notif-panel").waitForExist({ timeout: 30000 });
     await clickItemByName(".notif-item-main", ".notif-item-title", title);
-    await $(".nc-detail .nd-ack").waitForExist({ timeout: 15000 });
+    await $(".nc-detail .nd-ack").waitForExist({ timeout: 30000 });
     expect(await textContentOf(await $(".nc-detail .nd-title"))).toBe(title);
     await jsClick(await $(".nc-detail .nd-ack"));
     await $(".nc-detail .nd-ack").waitForExist({
       reverse: true,
-      timeout: 15000,
+      timeout: 30000,
     });
     await expect($(".nc-detail .nd-resolve")).toBeExisting();
 
@@ -159,7 +160,7 @@ describe("Notification bell — SSE push", () => {
       interval: 500,
       timeoutMsg: "the all-clear never showed a toast",
     });
-    await $(".nc-detail .nd-reopen").waitForExist({ timeout: 15000 });
+    await $(".nc-detail .nd-reopen").waitForExist({ timeout: 30000 });
     await expect($(".nc-detail .nd-resolve")).not.toBeExisting();
     await expect($(".nc-detail .nd-ack")).not.toBeExisting();
   });

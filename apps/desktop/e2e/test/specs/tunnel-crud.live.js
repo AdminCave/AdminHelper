@@ -26,9 +26,9 @@ describe('Tunnel CRUD via the GUI', () => {
     await openServerTab('tunnels');
 
     // create (the lone seeded FRP config is preselected)
-    await $('[data-action="tun-new"]').waitForEnabled({ timeout: 15000 });
+    await $('[data-action="tun-new"]').waitForEnabled({ timeout: 30000 });
     await $('[data-action="tun-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await $('.editor-overlay input[name="name"]').setValue('crud-tun');
     let nums = await $$('.editor-overlay input[type="number"]');
     await nums[0].setValue('22'); // local port
@@ -37,14 +37,14 @@ describe('Tunnel CRUD via the GUI', () => {
 
     // rename
     await openRowByName('.tun-row', '.tun-name', shown('crud-tun'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await $('.editor-overlay input[name="name"]').setValue('crud-tun-renamed');
     await clickInModal('.btn.primary');
     await waitForRow('.tun-row .tun-name', shown('crud-tun-renamed'));
 
     // delete
     await openRowByName('.tun-row', '.tun-name', shown('crud-tun-renamed'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await clickInModal('.btn.danger');
     await clickInModal('.btn.danger');
     await waitForRow('.tun-row .tun-name', shown('crud-tun-renamed'), false);

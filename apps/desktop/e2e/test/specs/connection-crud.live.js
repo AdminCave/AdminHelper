@@ -28,7 +28,7 @@ describe('Connection CRUD via the GUI', () => {
 
     // create (ssh kind by default: an own text, the host starts at the server's address)
     await $('[data-action="conn-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     let inputs = await $$('.editor-overlay input[type="text"]'); // [0]=own text, [1]=host
     await inputs[0].setValue('crud-conn');
     await inputs[1].setValue('10.0.0.9');
@@ -37,7 +37,7 @@ describe('Connection CRUD via the GUI', () => {
 
     // rename
     await openRowByName('.conn-row', '.conn-name', shown('crud-conn'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     inputs = await $$('.editor-overlay input[type="text"]');
     await inputs[0].setValue('crud-conn-renamed');
     await clickInModal('.btn.primary');
@@ -46,7 +46,7 @@ describe('Connection CRUD via the GUI', () => {
 
     // delete (two-step danger button)
     await openRowByName('.conn-row', '.conn-name', shown('crud-conn-renamed'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await clickInModal('.btn.danger'); // arm the confirm
     await clickInModal('.btn.danger'); // confirm delete
     await waitForRow('.conn-row .conn-name', shown('crud-conn-renamed'), false);

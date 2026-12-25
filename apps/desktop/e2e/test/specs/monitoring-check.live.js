@@ -62,7 +62,7 @@ const OLD_CHART = "data-e2e-old";
 async function waitForChart(scope) {
   const selector = `${scope} .time-chart:not([${OLD_CHART}])`;
   await $(selector).waitForExist({
-    timeout: 20000,
+    timeout: 30000,
     timeoutMsg: `no chart in ${scope}: no value of the agent's push in the period?`,
   });
 }
@@ -97,7 +97,7 @@ async function openSystemCard() {
         return false; // a card re-rendered under the handle
       }
     },
-    { timeout: 20000, timeoutMsg: "no System card on the server page" },
+    { timeout: 30000, timeoutMsg: "no System card on the server page" },
   );
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
 }
@@ -114,7 +114,7 @@ describe("Monitoring check via the GUI", () => {
     await openServerTab("monitoring");
 
     await $('[data-action="check-new"]').click();
-    await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 10000 });
+    await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 30000 });
     await (await $$(`${MODAL} input[type="text"]`))[0].setValue("cpu-check");
     const selects = await $$(`${MODAL} select`); // checkType, interval, severity
     await selects[0].selectByAttribute("value", "agent_resources");
@@ -126,7 +126,7 @@ describe("Monitoring check via the GUI", () => {
   it("suggests the Linux standard template and assigning it creates its checks (R-0421)", async () => {
     // The tab loaded its suggestions when it opened, after the agent's push.
     await $(LINUX_BASE_BOX).waitForExist({
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `no suggestion ${LINUX_BASE} in the monitoring tab — did the agent's report carry its host block?`,
     });
     expect(await $(LINUX_BASE_BOX).parentElement().getText()).toContain(LINUX_BASE_NAME);
@@ -141,7 +141,7 @@ describe("Monitoring check via the GUI", () => {
     }
     const assign = await $('[data-action="tpl-suggest-assign"]');
     await assign.waitForEnabled({
-      timeout: 10000,
+      timeout: 30000,
       timeoutMsg: "the Assign button of the suggestion never became enabled",
     });
     await assign.click();
@@ -149,7 +149,7 @@ describe("Monitoring check via the GUI", () => {
     for (const name of LINUX_BASE_CHECKS) await waitForRow(CHECK_NAMES, name);
     await $(LINUX_BASE_BOX).waitForExist({
       reverse: true,
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `the suggestion ${LINUX_BASE} was still shown after its assignment`,
     });
 
@@ -157,7 +157,7 @@ describe("Monitoring check via the GUI", () => {
     // button's label ends with the template name, whatever the UI language.
     const remove = await $(`.tpl-remove[aria-label$="${LINUX_BASE_NAME}"]`);
     await remove.waitForEnabled({
-      timeout: 10000,
+      timeout: 30000,
       timeoutMsg: `no enabled remove button on the assignment of ${LINUX_BASE_NAME}`,
     });
     await remove.click();
@@ -184,7 +184,7 @@ describe("Monitoring check via the GUI", () => {
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
     // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(20000);
+    await previousServerPage(30000);
     await openSystemCard();
 
     await waitForChart(HISTORY);

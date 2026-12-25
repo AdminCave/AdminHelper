@@ -47,15 +47,15 @@ async function invokeValue(cmd, args = {}) {
 async function openSettings() {
   // The gear in the sidebar footer opens the settings.
   await $('.sidebar-bottom .sidebar-item:first-child').click();
-  await $('.sm-panel').waitForExist({ timeout: 10000 });
+  await $('.sm-panel').waitForExist({ timeout: 30000 });
   // Registration, identity and reset live in the section "Device" (R-1063).
   await $('.sm-panel [data-section="device"]').click();
-  await $('.sm-panel [data-pane="device"]').waitForDisplayed({ timeout: 10000 });
+  await $('.sm-panel [data-pane="device"]').waitForDisplayed({ timeout: 30000 });
 }
 
 async function registerInSettings(token) {
   const field = await $('.sm-panel [data-action="enroll-token"]');
-  await field.waitForExist({ timeout: 10000 });
+  await field.waitForExist({ timeout: 30000 });
   await field.setValue(token);
   await jsClick(await $('.sm-panel [data-action="enroll-submit"]'));
   // Registered: the block switches to the reset.
@@ -71,7 +71,7 @@ async function registerInSettings(token) {
 async function expectIdentityLine() {
   const line = await $('.sm-panel [data-msg="device-identity"]');
   await line.waitForExist({
-    timeout: 10000,
+    timeout: 30000,
     timeoutMsg: 'the settings never showed the device identity line',
   });
   expect(await line.getAttribute('data-state')).toBe('valid');
@@ -113,7 +113,7 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
         );
       }
     }
-    await $('.login-card').waitForExist({ timeout: 20000 });
+    await $('.login-card').waitForExist({ timeout: 30000 });
     // Setup, not the flow under test: clear whatever identity the keyring holds
     // through the bridge: the settings need a session.
     const err = await browser.execute(
@@ -135,7 +135,7 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
     // until that attempt is over: it must not be connected, or the check at the end
     // proves nothing, and a late answer must not overwrite the state after enrolling.
     const indicator = await $('.tunnel-indicator');
-    await indicator.waitForExist({ timeout: 15000 });
+    await indicator.waitForExist({ timeout: 30000 });
     await browser.waitUntil(
       async () => (await indicator.getAttribute('data-status')) !== 'connecting',
       { timeout: 30000, timeoutMsg: 'the tunnel start at login never finished' },
@@ -175,7 +175,7 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
     // The question opens in the app's own dialog; its confirm button repeats the label.
     const confirmButton = await $('.confirm-layer .modal-panel .btn.danger');
     await confirmButton.waitForExist({
-      timeout: 10000,
+      timeout: 30000,
       timeoutMsg: 'the reset never asked in the app dialog',
     });
     expect(await confirmButton.getText()).toBe(resetLabel);

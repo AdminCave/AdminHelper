@@ -53,7 +53,7 @@ async function fetchTunnels() {
 // The indicator goes connecting → connected once frpc has started.
 async function waitForTunnelConnected() {
   const indicator = await $('.tunnel-indicator');
-  await indicator.waitForExist({ timeout: 15000 });
+  await indicator.waitForExist({ timeout: 30000 });
   await browser.waitUntil(
     async () => (await indicator.getAttribute('data-status')) === 'connected',
     { timeout: 30000, timeoutMsg: 'the tunnel indicator never reached "connected"' },
@@ -62,7 +62,7 @@ async function waitForTunnelConnected() {
 
 describe('AdminHelper desktop — start a tunnel against live frps', () => {
   it('enrolls a device cert (setup) over the certless plane', async () => {
-    await $('.login-card').waitForExist({ timeout: 20000 });
+    await $('.login-card').waitForExist({ timeout: 30000 });
 
     // Enrollment is device setup, not the flow under test. Do it via the bridge
     // with explicit self-signed trust, so the spec does not depend on the
@@ -111,9 +111,9 @@ describe('AdminHelper desktop — start a tunnel against live frps', () => {
         }
       },
       {
-        timeout: 20000,
+        timeout: 30000,
         interval: 250,
-        timeoutMsg: 'the sign-out never reloaded the window onto the login screen within 20 s',
+        timeoutMsg: 'the sign-out never reloaded the window onto the login screen within 30 s',
       },
     );
 
@@ -138,9 +138,9 @@ describe('AdminHelper desktop — start a tunnel against live frps', () => {
     await openServerTab('tunnels');
     // The "add tunnel" button enables only once the seeded FRP config loads.
     const add = await $('[data-action="tun-new"]');
-    await add.waitForEnabled({ timeout: 15000 });
+    await add.waitForEnabled({ timeout: 30000 });
     await add.click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     // STCP is the default type and the lone seeded FRP config is preselected; the
     // server picks secret and visitor port.
     await $('.editor-panel input[name="name"]').setValue(ADDED_TUNNEL);
@@ -163,9 +163,9 @@ describe('AdminHelper desktop — start a tunnel against live frps', () => {
         return Array.isArray(after.visitors) && after.visitors.includes(addedVisitor);
       },
       {
-        timeout: 20000,
+        timeout: 30000,
         interval: 500,
-        timeoutMsg: `the running frpc never took over the visitor of "${ADDED_TUNNEL}" within 20 s`,
+        timeoutMsg: `the running frpc never took over the visitor of "${ADDED_TUNNEL}" within 30 s`,
       },
     );
     expect(before.visitors).not.toContain(addedVisitor);

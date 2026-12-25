@@ -53,10 +53,10 @@ describe('Launcher: a server workspace for the second installation', () => {
   it('opens the picker, which lists the migrated Standard', async () => {
     // A session that opened a workspace shows its login, never the picker. Waiting for either
     // and then asking for the context names a set AH_E2E_WORKSPACE as that, not as a missing list.
-    await $('.picker-list, .login-card').waitForExist({ timeout: 20000 });
+    await $('.picker-list, .login-card').waitForExist({ timeout: 30000 });
     expect(await invoke('workspace_context')).toMatchObject({ launcher: true });
-    await $('.picker-list').waitForExist({ timeout: 10000 });
-    await $('.picker-item[data-id="standard"]').waitForExist({ timeout: 15000 });
+    await $('.picker-list').waitForExist({ timeout: 30000 });
+    await $('.picker-item[data-id="standard"]').waitForExist({ timeout: 30000 });
   });
 
   it('makes "Kunde B" in the editor and writes its id for the orchestrator', async () => {
@@ -64,7 +64,7 @@ describe('Launcher: a server workspace for the second installation', () => {
     // keeps the kind of the selected Standard and would move Standard to stack B.
     await $('[data-action="workspace-new"]').click();
     const kind = await $(`${MODAL} select`);
-    await kind.waitForExist({ timeout: 10000 });
+    await kind.waitForExist({ timeout: 30000 });
     expect(await kind.isEnabled()).toBe(true);
     await kind.selectByAttribute('value', 'server');
     expect(await kind.getValue()).toBe('server');
@@ -76,11 +76,11 @@ describe('Launcher: a server workspace for the second installation', () => {
     expect(await name.getValue()).toBe(NAME);
 
     const save = await $(`${MODAL} .modal-footer .btn.primary`);
-    await save.waitForEnabled({ timeout: 10000 });
+    await save.waitForEnabled({ timeout: 30000 });
     await jsClick(save);
     // The editor closes once Rust saved the workspace; a refusal stays in it as an alert.
     try {
-      await $(MODAL).waitForExist({ reverse: true, timeout: 15000 });
+      await $(MODAL).waitForExist({ reverse: true, timeout: 30000 });
     } catch (error) {
       const alert = await $(`${MODAL} [role="alert"]`);
       const why = (await alert.isExisting()) ? await alert.getText() : 'no message';
@@ -103,7 +103,7 @@ describe('Launcher: a server workspace for the second installation', () => {
         }
         return false;
       },
-      { timeout: 15000, timeoutMsg: `the picker never listed "${NAME}"` },
+      { timeout: 30000, timeoutMsg: `the picker never listed "${NAME}"` },
     );
 
     // Once, as a server workspace at stack B. Rust gives the URL in its own spelling (a path

@@ -10,8 +10,10 @@ Heavy: linux-full — Desktop-Journeys; dazu vor dem Merge der GUI-Teil der Desk
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — E2E: Fristen auf mindestens 30 s (R-2074)  [ ]
-Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/lib/monitoring-live.js, apps/desktop/e2e/test/specs/*.js (nur die mit einer Frist unter 30 s)
+### T1 — E2E: Fristen auf mindestens 30 s (R-2074)  [x]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/connection-crud.live.js, apps/desktop/e2e/test/specs/connection-editor.live.js, apps/desktop/e2e/test/specs/enroll-form.live.js, apps/desktop/e2e/test/specs/enroll-trust-dialog.live.js, apps/desktop/e2e/test/specs/login-error.live.js, apps/desktop/e2e/test/specs/logout.live.js, apps/desktop/e2e/test/specs/monitoring-alerts.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/notification-push.live.js, apps/desktop/e2e/test/specs/rdp-connect.live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/server-crud.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/smoke.e2e.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/theme-toggle.live.js, apps/desktop/e2e/test/specs/tunnel-connect.live.js, apps/desktop/e2e/test/specs/tunnel-create.live.js, apps/desktop/e2e/test/specs/tunnel-crud.live.js, apps/desktop/e2e/test/specs/tunnel-start.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/e2e/test/specs/workspace-add-server.live.js, apps/desktop/e2e/test/specs/workspace-delete-server.live.js, apps/desktop/e2e/test/specs/workspace-picker.live.js, apps/desktop/e2e/wdio.conf.js, apps/desktop/e2e/wdio.workspaces.conf.js
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @1c9c0fd91 2026-12-25T08:54:03+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T1.verdict.json)
 Änderung: Jede `timeout:`-Obergrenze eines Wartens unter 30000 wird 30000 (testing.md „Fristen“). Ausgenommen ist ein Warten, das eine Frist selbst prüft oder ein Versuch einer Wiederholschleife ist; es sagt das in einem Kommentar.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)

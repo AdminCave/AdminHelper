@@ -20,12 +20,12 @@ describe('AdminHelper desktop — create a tunnel against a live server', () => 
     await gotoInfrastructure();
     await openServerTab('tunnels');
     // The "add tunnel" button enables only once the seeded FRP config loads.
-    await $('[data-action="tun-new"]').waitForEnabled({ timeout: 15000 });
+    await $('[data-action="tun-new"]').waitForEnabled({ timeout: 30000 });
   });
 
   it('creates a tunnel via the modal and sees it in the list', async () => {
     await $('[data-action="tun-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
 
     // The lone seeded FRP config is preselected; fill name + local port. Select the
     // name field by its stable name= attr, not the placeholder example text (4.35).
@@ -43,7 +43,7 @@ describe('AdminHelper desktop — create a tunnel against a live server', () => 
       async () => {
         return (await texts('.tun-row .tun-name')).includes(TUNNEL_SHOWN);
       },
-      { timeout: 15000, timeoutMsg: 'the created tunnel never appeared in the list' },
+      { timeout: 30000, timeoutMsg: 'the created tunnel never appeared in the list' },
     );
   });
 });

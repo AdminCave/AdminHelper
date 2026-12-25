@@ -21,11 +21,11 @@ describe("Monitoring alert rule via the GUI", () => {
     // Switch to the alerts tab by its stable id (the tab button, not the content div).
     await $('.mon-tabs [data-tab="alerts"]').click();
 
-    await $('[data-action="alert-new"]').waitForExist({ timeout: 15000 });
+    await $('[data-action="alert-new"]').waitForExist({ timeout: 30000 });
     await $('[data-action="alert-new"]').click();
 
     // channel defaults to webhook → name + webhookUrl are the required fields.
-    await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 10000 });
+    await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 30000 });
     await (await $$(`${MODAL} input[type="text"]`))[0].setValue("e2e-cpu-alert");
     await $(`${MODAL} input[type="url"]`).setValue(
       "https://hooks.example.com/e2e",
