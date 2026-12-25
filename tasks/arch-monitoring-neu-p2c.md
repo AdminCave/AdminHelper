@@ -64,8 +64,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_
 Doku: → T15
 Abhängt von: T1
 
-### T3 — Desktop: Cluster im Ausnahme-Dialog und in „Ausgeblendet“, Ausnahme-Knopf (R-1535, R-1538)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.svelte, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T3 — Desktop: Cluster im Ausnahme-Dialog und in „Ausgeblendet“, Ausnahme-Knopf (R-1535, R-1538)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.svelte, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorExceptions.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ExceptionButton.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/api/types.contract.test.ts src/lib/api/monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @e679ea353 2026-12-25T09:56:44+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T3.verdict.json)
 Änderung:
 - `MonitorExceptionScope` kennt `cluster`; `covers()` und die Anzeige folgen dem Server.
 - Für ein Backup-Objekt mit Cluster ist „ganzer Cluster“ die Vorgabe; der Dialog nennt vor dem Speichern die

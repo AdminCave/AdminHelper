@@ -980,6 +980,7 @@ export const translations: Translations = {
     'monitoring.objects.drawer.scope.all': 'alle Server',
     'monitoring.objects.drawer.scope.rule': 'eine Regel dieses Objekts',
     'monitoring.objects.drawer.scope.tag': 'alle Server mit einem Tag',
+    'monitoring.objects.drawer.scope.cluster': 'diesen Gast im ganzen Cluster',
     'monitoring.objects.drawer.unstable':
       'Das Muster nennt Objekte bei einem Namen, den ein anderes Objekt bekommen kann.',
     'monitoring.objects.drawer.noException': 'Keine Ausnahme.',
@@ -1007,8 +1008,11 @@ export const translations: Translations = {
     'monitoring.exceptions.scope.checkType': 'Alle Checks {type}',
     'monitoring.exceptions.scope.server': 'Server {name}',
     'monitoring.exceptions.scope.tag': 'Ein Tag des Servers',
+    'monitoring.exceptions.scope.cluster': 'Dieser Gast im ganzen Cluster {cluster}',
     'monitoring.exceptions.scope.all': 'Alle Server',
     'monitoring.exceptions.scopeHint.object': 'Die übrigen Objekte des Checks melden weiter',
+    'monitoring.exceptions.scopeHint.cluster':
+      'Auf jedem Knoten, der ihn meldet, auch nach einem Umzug',
     'monitoring.exceptions.scopeHint.rule': 'Die übrigen Regeln bewerten weiter',
     'monitoring.exceptions.scopeHint.check': 'Alle Objekte, die dieser Check meldet',
     'monitoring.exceptions.scopeHint.checkType':
@@ -1089,6 +1093,10 @@ export const translations: Translations = {
     'monitoring.exceptions.summary.condition': 'Bedingung',
     'monitoring.exceptions.summary.conditionText': 'nur solange {object} „{field}: {value}“ meldet',
     'monitoring.exceptions.summary.noReason': 'keiner angegeben',
+    'monitoring.exceptions.summary.servers': 'Server',
+    'monitoring.exceptions.summary.serversLoading': 'werden geladen …',
+    'monitoring.exceptions.summary.serversUnknown':
+      'unbekannt: Die Objekte der anderen Server konnten nicht geladen werden',
     'monitoring.exceptions.summary.affected': 'Betrifft',
     'monitoring.exceptions.summary.lost': 'Nicht mehr betroffen',
     'monitoring.exceptions.summary.lostText': '{objects}; für sie gilt die Ausnahme nicht mehr',
@@ -1098,6 +1106,19 @@ export const translations: Translations = {
     'monitoring.exceptions.end': 'Aufheben',
     'monitoring.exceptions.endConfirm':
       'Diese Ausnahme aufheben? Die betroffenen Objekte werden wieder wie sonst geprüft, bewertet und gemeldet.',
+    'monitoring.exceptions.endConfirmWide':
+      'Diese Ausnahme gilt für {scope}, nicht nur für „{name}“. Ganz aufheben? Alles, was sie betrifft, wird wieder wie sonst geprüft, bewertet und gemeldet.',
+    'monitoring.exceptions.add': 'Ausnahme hinzufügen',
+    'monitoring.exceptions.addFor': 'Ausnahme hinzufügen: {name}',
+    'monitoring.exceptions.endFor': 'Ausnahme aufheben: {name}',
+    'monitoring.exceptions.toCheck': 'Im Check ausgenommen',
+    'monitoring.exceptions.toCheckHint':
+      'Die Einstellung „{setting}“ des Checks {check} nimmt „{name}“ aus. Sie wird dort geändert.',
+    'monitoring.exceptions.toTemplate': 'In der Vorlage ausgenommen',
+    'monitoring.exceptions.toTemplateHint':
+      'Die Einstellung „{setting}“ der Vorlage von {check} nimmt „{name}“ aus. Sie wird dort geändert.',
+    'monitoring.exceptions.maintenanceHint':
+      'Nur für eine Arbeit vorübergehend nicht melden? Dafür gibt es das Wartungsfenster auf der Serverseite.',
     'monitoring.exceptions.saved.created': 'Ausnahme angelegt.',
     'monitoring.exceptions.saved.changed': 'Ausnahme geändert.',
     'monitoring.exceptions.saved.ended': 'Ausnahme aufgehoben.',
@@ -1124,6 +1145,7 @@ export const translations: Translations = {
     'monitoring.hidden.scope.rule': 'Regel „{rule}“ von {check} auf {server}',
     'monitoring.hidden.scope.check': 'Check {check} auf {server}',
     'monitoring.hidden.scope.tag': 'Server mit Tag {tag}',
+    'monitoring.hidden.scope.cluster': 'Gast „{pattern}“ im ganzen Cluster {cluster}',
     'monitoring.hidden.trail.created': 'angelegt von {by}{at}',
     'monitoring.hidden.trail.migrated': 'migriert, wer und wann unbekannt',
     'monitoring.hidden.trail.changed': 'geändert von {by}{at}',
@@ -2969,6 +2991,7 @@ export const translations: Translations = {
     'monitoring.objects.drawer.scope.all': 'all servers',
     'monitoring.objects.drawer.scope.rule': 'one rule of this object',
     'monitoring.objects.drawer.scope.tag': 'all servers with a tag',
+    'monitoring.objects.drawer.scope.cluster': 'this guest in the whole cluster',
     'monitoring.objects.drawer.unstable':
       'The pattern names objects by a name another object can take.',
     'monitoring.objects.drawer.noException': 'No exception.',
@@ -2995,8 +3018,10 @@ export const translations: Translations = {
     'monitoring.exceptions.scope.checkType': 'All {type} checks',
     'monitoring.exceptions.scope.server': 'Server {name}',
     'monitoring.exceptions.scope.tag': 'A tag of the server',
+    'monitoring.exceptions.scope.cluster': 'This guest in the whole cluster {cluster}',
     'monitoring.exceptions.scope.all': 'All servers',
     'monitoring.exceptions.scopeHint.object': 'The other objects of the check keep reporting',
+    'monitoring.exceptions.scopeHint.cluster': 'On every node that reports it, also after it moves',
     'monitoring.exceptions.scopeHint.rule': 'The other rules keep rating',
     'monitoring.exceptions.scopeHint.check': 'Every object this check reports',
     'monitoring.exceptions.scopeHint.checkType': 'On every server or only on servers with a tag',
@@ -3074,6 +3099,10 @@ export const translations: Translations = {
     'monitoring.exceptions.summary.condition': 'Condition',
     'monitoring.exceptions.summary.conditionText': 'only while {object} reports “{field}: {value}”',
     'monitoring.exceptions.summary.noReason': 'none given',
+    'monitoring.exceptions.summary.servers': 'Servers',
+    'monitoring.exceptions.summary.serversLoading': 'loading …',
+    'monitoring.exceptions.summary.serversUnknown':
+      'unknown: the objects of the other servers could not be loaded',
     'monitoring.exceptions.summary.affected': 'Affects',
     'monitoring.exceptions.summary.lost': 'No longer affected',
     'monitoring.exceptions.summary.lostText': '{objects}; the exception no longer applies to them',
@@ -3083,6 +3112,19 @@ export const translations: Translations = {
     'monitoring.exceptions.end': 'End',
     'monitoring.exceptions.endConfirm':
       'End this exception? The affected objects are checked, rated and notified as usual again.',
+    'monitoring.exceptions.endConfirmWide':
+      'This exception applies to {scope}, not only to “{name}”. End it altogether? Everything it affects is checked, rated and notified as usual again.',
+    'monitoring.exceptions.add': 'Add exception',
+    'monitoring.exceptions.addFor': 'Add exception: {name}',
+    'monitoring.exceptions.endFor': 'End exception: {name}',
+    'monitoring.exceptions.toCheck': 'Excluded in the check',
+    'monitoring.exceptions.toCheckHint':
+      'The setting “{setting}” of the check {check} excludes “{name}”. It is changed there.',
+    'monitoring.exceptions.toTemplate': 'Excluded in the template',
+    'monitoring.exceptions.toTemplateHint':
+      'The setting “{setting}” of the template of {check} excludes “{name}”. It is changed there.',
+    'monitoring.exceptions.maintenanceHint':
+      'Only silent for a while during some work? That is what the maintenance window on the server page is for.',
     'monitoring.exceptions.saved.created': 'Exception created.',
     'monitoring.exceptions.saved.changed': 'Exception changed.',
     'monitoring.exceptions.saved.ended': 'Exception ended.',
@@ -3109,6 +3151,7 @@ export const translations: Translations = {
     'monitoring.hidden.scope.rule': 'Rule “{rule}” of {check} on {server}',
     'monitoring.hidden.scope.check': 'Check {check} on {server}',
     'monitoring.hidden.scope.tag': 'Servers with tag {tag}',
+    'monitoring.hidden.scope.cluster': 'Guest “{pattern}” in the whole cluster {cluster}',
     'monitoring.hidden.trail.created': 'created by {by}{at}',
     'monitoring.hidden.trail.migrated': 'migrated, who and when unknown',
     'monitoring.hidden.trail.changed': 'changed by {by}{at}',

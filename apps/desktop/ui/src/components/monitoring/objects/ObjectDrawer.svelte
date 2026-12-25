@@ -51,6 +51,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
+  import { scopeText } from '$lib/models/monitorExceptions';
   import { reloadObjects } from '$lib/stores/monitorObjects';
   import { loadMonitoring, monitoring, openCheckEditor, runCheck } from '$lib/stores/monitoring';
   import { reportError, showStatus } from '$lib/stores/statusBar';
@@ -72,16 +73,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     off: 'monitoring.objects.rule.origin.off',
     own: 'monitoring.objects.rule.origin.own',
   };
-
-  const SCOPE_KEY = new Map<string, string>([
-    ['object', 'monitoring.objects.drawer.scope.object'],
-    ['rule', 'monitoring.objects.drawer.scope.rule'],
-    ['check', 'monitoring.objects.drawer.scope.check'],
-    ['check_type', 'monitoring.objects.drawer.scope.checkType'],
-    ['server', 'monitoring.objects.drawer.scope.server'],
-    ['tag', 'monitoring.objects.drawer.scope.tag'],
-    ['all', 'monitoring.objects.drawer.scope.all'],
-  ]);
 
   interface Props {
     object: MonitorObject;
@@ -210,9 +201,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   ): { key: string; value: string; mono?: boolean }[] {
     if (e.source === 'setting')
       return e.setting ? [{ key: $t('monitoring.objects.drawer.setting'), value: e.setting }] : [];
-    const scope = e.scopeKind ? SCOPE_KEY.get(e.scopeKind) : undefined;
-    return scope
-      ? [{ key: $t('monitoring.objects.drawer.scope'), value: $t(scope), mono: false }]
+    return e.scopeKind
+      ? [
+          {
+            key: $t('monitoring.objects.drawer.scope'),
+            value: scopeText($t, e.scopeKind),
+            mono: false,
+          },
+        ]
       : [];
   }
 
