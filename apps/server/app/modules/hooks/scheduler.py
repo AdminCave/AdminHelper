@@ -566,3 +566,23 @@ def schedule_certificate_expiry_watch(hours: int = 24) -> None:
     _register_system_job(
         _run_certificate_expiry_watch, _CERTIFICATE_EXPIRY_WATCH_JOB_ID, hours=hours
     )
+
+
+_MONITORING_CLEANUP_JOB_ID = "system:monitoring-cleanup"
+
+
+def _run_monitoring_cleanup() -> None:
+    """Ask the monitoring service again to drop what it holds for deleted servers."""
+    from app.modules.servers.monitoring_cleanup import repeat_cleanups
+
+    def work(db):
+        agreed = repeat_cleanups(db)
+        return f"monitoring cleanup: {agreed} deleted servers done" if agreed else None
+
+    _run_in_session("monitoring cleanup of deleted servers", work)
+
+
+def schedule_monitoring_cleanup(minutes: int = 5) -> None:
+    """Register the periodic monitoring cleanup of deleted servers (idempotent). Runs
+    once at start and then every `minutes` minutes."""
+    _register_system_job(_run_monitoring_cleanup, _MONITORING_CLEANUP_JOB_ID, minutes=minutes)

@@ -278,7 +278,10 @@ def apply_result(
     # app.objects imports the damping from here.
     from app.objects import apply_objects
 
-    same_run = isinstance(details, dict) and details.pop("_same_run", False) is True
+    # Only the probe checker sets it; taken out of the details of every check, so that it is
+    # never stored, but no other check's result counts as a run already counted (R-2556).
+    marked = isinstance(details, dict) and details.pop("_same_run", False) is True
+    same_run = marked and check.check_type == "probe"
     unrated = result_status == NOT_COLLECTED
     if unrated:
         result_status = "ok"

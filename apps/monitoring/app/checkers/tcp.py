@@ -7,6 +7,8 @@ from __future__ import annotations
 import socket
 import time
 
+from app.checkers.reason import reason
+
 
 class TcpChecker:
     """TCP Port Check via socket.create_connection."""
@@ -41,4 +43,4 @@ class TcpChecker:
         except ConnectionRefusedError:
             return "critical", f"Port {port}: connection refused", None
         except OSError as exc:
-            return "critical", f"Port {port}: {exc}", None
+            return "critical", f"Port {port}: {reason(exc)}", None

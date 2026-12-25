@@ -29,6 +29,9 @@ MAIL_SPACING_S = 15 * 60.0
 # An interval job fires a little early or late (pool wait, DNS); without the slack a
 # check whose interval equals the spacing would be skipped every other run.
 MAIL_SPACING_SLACK_S = 30.0
+# The targets (address and port) one check may queue for: a run asks for up to three (the
+# addresses of its host, tls.MAX_ADDRESSES). Past the limit the one asked for longest ago goes.
+MAX_MAIL_TARGETS = 4
 
 SKIPPED_SPACING_MESSAGE = "skipped: minimum spacing"
 SKIPPED_BUSY_MESSAGE = "skipped: too many central checks at once"
@@ -125,9 +128,21 @@ class Limits:
                 rank = (True, now)
             if check_id is not None:
                 queue[check_id] = (rank, now + interval_s)
+                self._bound_targets(check_id, key)
             elif not queue:
                 del self._mail_queue[key]
             return granted
+
+    def _bound_targets(self, check_id: str, current: tuple[str, int]) -> None:
+        """Leaves `check_id` queued for `current` and the MAX_MAIL_TARGETS - 1 targets it asked
+        for last. All its entries carry the same interval, unless that changed, so the
+        earliest next run is the oldest request."""
+        others = [k for k, q in self._mail_queue.items() if check_id in q and k != current]
+        others.sort(key=lambda k: self._mail_queue[k][check_id][1])
+        for key in others[: max(0, len(others) - (MAX_MAIL_TARGETS - 1))]:
+            del self._mail_queue[key][check_id]
+            if not self._mail_queue[key]:
+                del self._mail_queue[key]
 
     def _prune(self, now: float) -> None:
         # Entries that no longer hold anything back go, so the tables stay as small
