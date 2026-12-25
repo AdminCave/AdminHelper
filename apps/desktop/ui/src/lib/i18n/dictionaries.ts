@@ -985,6 +985,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.chartShow': 'Diagramm zeigen',
     'monitoring.objects.drawer.chartHide': 'Diagramm ausblenden',
     'monitoring.objects.process.onlyUnderLoad': 'Der Agent nennt die Prozesse erst bei hoher Last.',
+    'monitoring.objects.connect.choose': 'Verbindung wählen',
+    'monitoring.objects.connect.create': 'Verbindung anlegen',
     'monitoring.objects.packages.none': 'Keine.',
     'monitoring.objects.packages.more': 'und {count} weitere',
     'monitoring.objects.container.reason': 'Grund',
@@ -3113,6 +3115,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.chartHide': 'Hide chart',
     'monitoring.objects.process.onlyUnderLoad':
       'The agent names the processes only under high load.',
+    'monitoring.objects.connect.choose': 'Choose a connection',
+    'monitoring.objects.connect.create': 'Create connection',
     'monitoring.objects.packages.none': 'None.',
     'monitoring.objects.packages.more': 'and {count} more',
     'monitoring.objects.container.reason': 'Reason',

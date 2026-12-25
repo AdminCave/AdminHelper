@@ -15,6 +15,7 @@
 // arch-monitoring-neu-p2c T11 (R-1886): the history of the server loads only once its card is
 // open and not again with a poll; the list of all services opens in a dialog that closes before
 // the jump to the journal; a check that stands beside its objects counts like one of them.
+// arch-monitoring-neu-p2c T12 (R-1544): the head leads to the connections of an inventory server.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -60,6 +61,7 @@ const mocks = vi.hoisted(() => ({
   maintenance: vi.fn(),
   checkModal: vi.fn(),
   services: vi.fn(),
+  connect: vi.fn(),
   serverHistory: vi.fn((..._args: unknown[]) => new Promise(() => {})),
   rules: vi.fn(() =>
     Promise.resolve({
@@ -124,6 +126,7 @@ vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
 vi.mock('../MaintenanceModal.svelte', () => ({ default: mocks.maintenance }));
 vi.mock('../MonitorCheckModal.svelte', () => ({ default: mocks.checkModal }));
 vi.mock('../section/ServiceList.svelte', () => ({ default: mocks.services }));
+vi.mock('./ServerConnect.svelte', () => ({ default: mocks.connect }));
 // The history's chart -> uPlot; the panel itself is real, so its loads can be counted.
 vi.mock('../charts/TimeChart.svelte', () => ({ default: vi.fn() }));
 
@@ -275,6 +278,7 @@ beforeEach(() => {
     mocks.maintenance,
     mocks.checkModal,
     mocks.services,
+    mocks.connect,
     mocks.serverHistory,
   ]) {
     m.mockClear();
@@ -911,6 +915,17 @@ describe('ServerObjectsPage', () => {
     expect(props.platform).toBe('linux');
     props.onJournal();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Alle Dienste' })).toBeNull());
+  });
+
+  it('leads to the connections of the server only while the inventory has it (R-1544)', () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(propsOf(mocks.connect).server).toMatchObject({ id: 's1', name: 'web-01' });
+    cleanup();
+    mocks.connect.mockClear();
+    servers.set([]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.connect).not.toHaveBeenCalled();
   });
 
   it('counts a check that stands beside its objects like one of them (R-1886)', () => {

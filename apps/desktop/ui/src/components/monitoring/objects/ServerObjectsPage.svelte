@@ -30,6 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import KindGroups from './KindGroups.svelte';
   import Meter from './Meter.svelte';
   import ObjectDrawer from './ObjectDrawer.svelte';
+  import ServerConnect from './ServerConnect.svelte';
   import ObjectRow from './ObjectRow.svelte';
   import StatusBar from './StatusBar.svelte';
   import { t } from '$lib/i18n';
@@ -290,6 +291,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if st.serverId}
       <div class="actions">
         {#if scanInfo}<span class="scan-info">{scanInfo}</span>{/if}
+        {#if server}
+          {#key server.id}<ServerConnect {server} />{/key}
+        {/if}
         <Button
           variant="ghost"
           size="sm"

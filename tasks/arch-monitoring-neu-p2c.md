@@ -207,8 +207,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T15
 Abhängt von: T16
 
-### T12 — Desktop: „Verbinden“ auf der Serverseite (R-1544)  [ ]
+### T12 — Desktop: „Verbinden“ auf der Serverseite (R-1544)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerConnect.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerConnect.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/objects src/lib/stores/connectFlow.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @0e77eac55 2026-12-25T14:28:07+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T12.verdict.json)
 Änderung:
 - Hauptteil startet die zuletzt benutzte Verbindung mit `serverId` dieses Servers über `initiateConnect`; der Pfeil
   öffnet alle (SSH, RDP, Web, Tunnel) mit Symbol und Ziel. Ohne benutzte Verbindung öffnet auch der Hauptteil die Liste,
