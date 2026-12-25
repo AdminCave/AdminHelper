@@ -47,8 +47,10 @@ Beweis: Prüfung kern-monitoring-67 T2 2026-12-23 · `routers/alerts.py` `update
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_unique.py
 Doku: → T8
 
-### T6 — R-2503: Mail-Warteschlange je Check begrenzen  [ ]
+### T6 — R-2503: Mail-Warteschlange je Check begrenzen  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/central/limits.py, apps/monitoring/tests/test_central_net.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_central_net.py) @52de50071 2026-12-25T12:27:27+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T6.verdict.json)
 Änderung: Je Check-ID höchstens vier Ziele (Adresse und Port); kommt ein weiteres dazu, weicht das am längsten nicht angefragte.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_central_net.py
 Doku: keine (intern)

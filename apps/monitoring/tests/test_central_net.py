@@ -457,3 +457,30 @@ def test_default_parallelism():
         assert (a, b, c, d) == (True, True, True, True)
         with lim.slot(0) as e:
             assert e is False
+
+
+def test_one_check_holds_a_place_for_at_most_four_mail_targets():
+    # R-2503: a check whose target changes with every run queued for each of them.
+    # _mail_queue is private: it is the only place the memory bound of the queue can be seen.
+    fake = FakeTime(sleep_moves_clock=False)
+    lim = _limits(fake)
+    lim.mail_turn("192.0.2.1", 25, "other", 86_400.0)
+    for i in range(1, 41):
+        fake.now += 1
+        lim.mail_turn(f"192.0.2.{i}", 25, "a", 86_400.0)
+
+    assert [key[0] for key, queue in lim._mail_queue.items() if "a" in queue] == [
+        f"192.0.2.{i}" for i in range(37, 41)
+    ]
+    # Another check's place is not touched.
+    assert set(lim._mail_queue[("192.0.2.1", 25)]) == {"other"}
+
+
+def test_a_check_asking_for_a_target_again_keeps_it_among_its_four():
+    fake = FakeTime(sleep_moves_clock=False)
+    lim = _limits(fake)
+    for host in (1, 2, 3, 4, 1, 5):
+        fake.now += 1
+        lim.mail_turn(f"192.0.2.{host}", 25, "a")
+
+    assert {key[0] for key in lim._mail_queue} == {f"192.0.2.{i}" for i in (1, 3, 4, 5)}
