@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # Server: Grenzen und Logs nachgezogen — Task-Ledger
-Status: bereit · Branch: feature/kern-server-23 · Review: pro Task
+Status: erledigt · Branch: feature/kern-server-23 · Review: pro Task
 Spec: docs/features/kern-server-23.md (Roadmap R-2443, R-2456, R-2467, R-2496, R-2450, R-2499, R-2512, R-2545)
 Heavy: linux-full — Server-API (Enrollment-Routen, Hooks); der Stack-Test widerruft ein Gerät über die Route
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
