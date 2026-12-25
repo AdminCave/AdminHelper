@@ -1471,7 +1471,6 @@ mod tests {
 
     /// A stub `rdp_binary` in a directory of its own: `body` is its shell script.
     pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!(
             "adminhelper-rdp-stub-{}-{case}",
             std::process::id()
@@ -1479,8 +1478,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("xfreerdp");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_script::write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 

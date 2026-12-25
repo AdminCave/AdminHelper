@@ -106,8 +106,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- sftp
 Doku: → T13
 Abhängt von: T3
 
-### T12 — Ansible-PTY-Test wackelt  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, tasks/kern-desktop-16.md
+### T12 — Ansible-PTY-Test wackelt  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, tasks/kern-desktop-16.md, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/test_script.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- ansible) @b6c2df98b 2026-12-25T14:40:36+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T12.verdict.json)
 Änderung: R-2534: Ursache unter Parallel-Last belegen, dann beheben; Dauerlauf 50/50.
 Beweis: Lauf 2026-12-18 im Gesamtlauf mit Exit 1 statt 0.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible
@@ -145,3 +147,8 @@ Task-Review: am Ende
 - T11: Der Abbruch-Sender einer Sitzung verschwindet mit ihrer letzten Übertragung; der Empfänger wird unter derselben
   Sperre abgegeben, damit zwei gleichzeitig endende Übertragungen nichts zurücklassen. `migration.rs` und `main.rs`
   liegen außerhalb des Filters `sftp`; ihre Tests fahren die Probe-Kopie und die PR-CI.
+- T12: Ursache: Ein Test schreibt sein Stub-Programm, während ein anderer Test gerade einen Prozess startet; dessen Kind
+  hält bis zu seinem `exec` den Schreib-Deskriptor, und das Stub-Programm startet nicht (ETXTBSY). Eine Probe zeigte das
+  bei direktem Schreiben 1-mal in 1000 Starts, beim Schreiben über eine Shell 0-mal. Dauerlauf der Ansible-Tests 50/50.
+- T12: `ssh_g_reads_the_host_as_a_host` hing an der OpenSSH-Version (erst ab 9.6 lehnt `ssh -G` einen solchen Host ab)
+  und prüft jetzt die Wirkung des `--` selbst; ein Nachtrag aus kern-desktop-9 in derselben Datei.

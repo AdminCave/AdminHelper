@@ -35,6 +35,8 @@ mod sftp;
 mod storage;
 mod sync;
 mod terminal;
+#[cfg(all(test, unix))]
+mod test_script;
 #[cfg(test)]
 mod test_tls;
 mod tofu;

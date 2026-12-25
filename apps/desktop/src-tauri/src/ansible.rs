@@ -1467,20 +1467,16 @@ mod tests {
     #[cfg(unix)]
     fn stub_ansible_playbook(case: &str, before: &str, then: &str) -> Removed {
         use crate::terminal::shell_escape;
-        use std::os::unix::fs::PermissionsExt;
         let dir = scratch(&format!("stub-{case}"));
         let args = shell_escape(dir.0.join("args").to_str().unwrap());
         let partial = shell_escape(dir.0.join("args.partial").to_str().unwrap());
-        let stub = dir.0.join("ansible-playbook");
-        fs::write(
-            &stub,
-            format!(
+        crate::test_script::write_script(
+            &dir.0.join("ansible-playbook"),
+            &format!(
                 "#!/bin/sh\n{before}\n[ -f \"$2\" ] && [ -f \"$3\" ] && printf '%s\\n' \"$*\" \
                  > {partial} && mv {partial} {args}\n{then}\n"
             ),
-        )
-        .unwrap();
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         dir
     }
 
@@ -2394,11 +2390,16 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn ssh_g_reads_the_host_as_a_host() {
-        // R-2047: after `--` a host that looks like a switch is a (bad) host name: `-V` as a
-        // switch would end ssh with 0 and no jump host, as a host it fails the lookup. A switch
-        // in front of the host still counts.
-        let host_only = ssh_config_jump(&["-V".to_string()]);
-        assert!(host_only.is_err(), "{host_only:?}");
+        // R-2047: after `--` a last argument that looks like a switch does not count as one.
+        // ssh reads switches behind a host too, so without the `--` this jump host would show.
+        // Whether ssh takes the argument or refuses it depends on its version.
+        let last = ssh_config_jump(&[
+            "192.0.2.5".to_string(),
+            "-oProxyJump=198.51.100.7".to_string(),
+        ]);
+        let jump = last.map(|jump| jump.as_deref().map(normalize_hop));
+        assert_ne!(jump, Ok(Some("198.51.100.7".to_string())));
+        // A switch in front of the host still counts.
         let switch = ssh_config_jump(&[
             "-oProxyJump=198.51.100.9".to_string(),
             "192.0.2.5".to_string(),
