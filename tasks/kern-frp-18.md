@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-frp-18/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_input_hardening.py tests/test_frp_policy.py
 Doku: → T5
 
-### T2 — Policy-Abgleiche nacheinander, mit frischem Stand (R-2476)  [ ]
+### T2 — Policy-Abgleiche nacheinander, mit frischem Stand (R-2476)  [x]
 Komponente: server · Dateien: apps/server/app/modules/frp/policy.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/tests/test_frp_policy.py, apps/server/tests/test_frps_policy_live.py, apps/server/app/modules/frp/models.py, docs/features/kern-frp-18.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frp_policy.py tests/test_frp_query_count.py tests/test_frp_config.py tests/test_frp_extra_config.py tests/test_users_service.py) @f51208bd4 2026-12-25T15:09:14+01:00
+Review: approve (.ah-out/review/kern-frp-18/T2.verdict.json)
 Änderung: R-2476: `sync_policy` verwirft den Stand der Session, nimmt eine eigene Advisory-Sperre, liest und schreibt darunter und gibt sie mit dem Rollback am Ende frei. Der Parameter `inputs` entfällt; die Tunnel-Routen prüfen vor dem Commit und lesen danach frisch (der Test zu R-2129 zählt dann zwei Lesungen je Schreibzugriff). Der Kommentar in `create_tunnel` nennt, wann die Constraint noch greift (R-2479). Test: zwei gleichzeitige Abgleiche hinterlassen den zuletzt festgeschriebenen Stand.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_policy.py tests/test_frp_query_count.py tests/test_frp_config.py tests/test_frp_extra_config.py tests/test_users_service.py
 Doku: → T5

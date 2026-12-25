@@ -15,7 +15,7 @@ Roadmap: R-2471, R-2476, R-2478, R-2479, R-2482 (von Kevin 2026-12-25 angenommen
 ## Ziel & Nicht-Ziele
 - Leere Einträge fallen im Generator weg; das gilt auch für gespeicherte Altzeilen. Die API nimmt die Eingabe weiter an
   (kein neues 422, kein Vertragsbruch).
-- `sync_policy` liest und schreibt unter einer eigenen Sperre in einer eigenen Session, mit frischem Stand. Die
+- `sync_policy` liest und schreibt unter einer eigenen Sperre in der Session des Aufrufers, mit frischem Stand. Die
   vorab gelesenen Eingaben (R-2129) reicht keine Route mehr durch.
 - Healthcheck-Grenze: drei Abfragen plus die Fristen einer Runde (`FRPS_READ_SECONDS`, `FRPS_STOP_SECONDS`,
   `FRPS_KILL_SECONDS`).
