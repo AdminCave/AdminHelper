@@ -18,8 +18,10 @@ Review: approve (.ah-out/review/kern-server-23/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_enrollment_mint.py tests/test_device_api.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T2 — Server: keyPath einheitlich prüfen  [ ]
+### T2 — Server: keyPath einheitlich prüfen  [x]
 Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/storage.py, apps/server/tests/test_connections_options_authz.py, apps/server/tests/test_connections_storage.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_connections_options_authz.py tests/test_connections_storage.py tests/test_openapi_snapshot.py) @690b1d8c5 2026-12-25T13:46:36+01:00
+Review: approve (.ah-out/review/kern-server-23/T2.verdict.json)
 Änderung: R-2456. `_key_path` lehnt auch C1-Zeichen und Zeichen zur Schreibrichtung ab; `save_connections` prüft einen neuen oder geänderten `keyPath` mit derselben Regel, sonst wird nichts geschrieben.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
 Doku: → T8
