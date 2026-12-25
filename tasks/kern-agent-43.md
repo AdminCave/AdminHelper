@@ -26,8 +26,10 @@ Review: approve (.ah-out/review/kern-agent-43/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict -- -run UrBackup ./internal/probe/
 Doku: keine (keine dokumentierte Zusage geändert)
 
-### T3 — lvm_thin zählt den Status Error als ausgefallen  [ ]
+### T3 — lvm_thin zählt den Status Error als ausgefallen  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/host_storage.go, apps/agent/internal/probe/host_storage_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run Thin ./internal/probe/) @47e7727c9 2026-12-25T10:08:30+01:00
+Review: approve (.ah-out/review/kern-agent-43/T3.verdict.json)
 Änderung: R-2464: `Error` allein zählt wie `Fail`.
 Beweis: R-2464; dm-thin.c `pool_status` endet mit `DMEMIT("Error")`; der Test ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Thin ./internal/probe/

@@ -124,7 +124,8 @@ func TestLvmThinCountsPoolsAndTheirFill(t *testing.T) {
 }
 
 // Each pool that is not plain rw counts as failed: read-only metadata, out of data space, a pending
-// check or "Fail" after device errors; a line without the device name counts as well.
+// check, "Fail" after device errors or "Error" when the kernel cannot read the pool's state; a
+// line without the device name counts as well.
 func TestLvmThinCountsEveryUnhealthyMode(t *testing.T) {
 	for name, tc := range map[string]struct {
 		out    string
@@ -136,6 +137,7 @@ func TestLvmThinCountsEveryUnhealthyMode(t *testing.T) {
 		"out of data space": {poolLine("p", "1/100", "3/3", "out_of_data_space", "-"), 1, 100},
 		"needs check":       {poolLine("p", "1/100", "1/3", "rw", "needs_check"), 1, 33.33},
 		"fail":              {"vg0-pool-tpool: 0 209715200 thin-pool Fail\n", 1, 0},
+		"error":             {"vg0-pool-tpool: 0 209715200 thin-pool Error\n", 1, 0},
 		"no name":           {"0 209715200 thin-pool 7 1/100 2/4 - rw discard_passdown queue_if_no_space -\n", 0, 50},
 		"older kernel":      {"p: 0 8 thin-pool 7 1/100 2/4 - rw discard_passdown queue_if_no_space\n", 0, 50},
 	} {
