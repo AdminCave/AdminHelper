@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-7 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-agent-7 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-agent-7 · Review: pro Task
 Spec: docs/features/klein-tests-agent-7.md (Roadmap R-2525, R-2440, R-2441, R-2339, R-2340)
 Heavy: linux-full — apps/agent
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
