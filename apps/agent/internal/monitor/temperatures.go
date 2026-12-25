@@ -26,7 +26,9 @@ var readTemperatures = sensors.SensorsTemperatures
 // On VMs without hwmon sensors, nil is returned (no error). gopsutil returns the sensors it read
 // together with a *sensors.Warnings for those it could not; one unreadable sensor costs only itself.
 // Two sensors of one name (two NVMe drives, two sockets without a label) get _2, _3 in the order
-// gopsutil reads them, which follows the hwmon numbering and so may change across a reboot.
+// gopsutil reads them, which follows the hwmon numbering and so may change across a reboot. A sensor
+// that reads 0 or less is left out but keeps its number; one gopsutil could not read at all is only in
+// the warnings, without its name, so the later ones of that name move up for this report.
 func collectTemperatures() []TempInfo {
 	temps, err := readTemperatures()
 	if err != nil {
@@ -40,11 +42,12 @@ func collectTemperatures() []TempInfo {
 	var result []TempInfo
 	seen := map[string]int{}
 	for _, t := range temps {
+		// A sensor without a reading keeps its number, or the next of its name would take it over.
+		seen[t.SensorKey]++
 		if t.Temperature <= 0 {
 			continue
 		}
 		name := t.SensorKey
-		seen[t.SensorKey]++
 		if n := seen[t.SensorKey]; n > 1 {
 			name = fmt.Sprintf("%s_%d", t.SensorKey, n)
 		}

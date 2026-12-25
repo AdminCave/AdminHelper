@@ -777,14 +777,88 @@ func TestAPathThatHangsIsLeftBehind(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
 	defer cancel()
 
-	markers, whole := checkMarkers(ctx, wholeMarkers)
+	// The path of "after" is looked up after the one that hangs.
+	markers, whole := checkMarkers(ctx, append(slices.Clone(wholeMarkers),
+		probe.Marker{ID: "after", Paths: []string{"/etc/zzz"}}))
 
 	if whole {
 		t.Error("whole = true, want a check left behind to count")
 	}
-	// nginx is installed, its path checked before /etc/redis; the others are undecided.
-	if !reflect.DeepEqual(markers, map[string]bool{"nginx": true}) {
-		t.Errorf("markers = %v, want nginx alone", markers)
+	// Only the marker whose path hangs is undecided.
+	if want := map[string]bool{"nginx": true, "pkgonly": false, "after": false}; !reflect.DeepEqual(markers, want) {
+		t.Errorf("markers = %v, want %v", markers, want)
+	}
+}
+
+func TestAPrivateTreeThatHangsCostsNoMarker(t *testing.T) {
+	// R-2485: /home on a server that went away.
+	h := stubHost(t)
+	h.paths = map[string]bool{"/etc/plain": true, "/var/roothome/.bashrc": true}
+	oldTimeout := treeTimeout
+	t.Cleanup(func() { treeTimeout = oldTimeout })
+	// The time limit itself is under test; every answer but /home's comes long before it.
+	treeTimeout = 2 * time.Second
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	resolvePath = func(p string) (string, error) {
+		switch p {
+		case "/home":
+			<-release
+		case "/root":
+			return "/var/roothome", nil
+		}
+		return p, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	present, late := presentPaths(ctx, []string{"/etc/gone", "/etc/plain", "/var/roothome/.bashrc"})
+	// The tree that answered still hides what lies below its target.
+	if len(late) != 0 || !reflect.DeepEqual(present, map[string]bool{"/etc/plain": true}) || ctx.Err() != nil {
+		t.Errorf("present = %v, late %v, ctx %v; want /etc/plain, nothing late", present, late, ctx.Err())
+	}
+}
+
+func TestAPathIsUndecidedWhileAPrivateTreeIsOpen(t *testing.T) {
+	// R-2485: /home leads to /srv/home, but its answer never comes.
+	for _, tc := range []struct {
+		name string
+		// The path answers once the trees were given up, or at once with ctx ending first.
+		afterTrees bool
+		exists     bool
+	}{
+		{"the path answers after the trees were given up", true, true},
+		{"a missing path answers after the trees were given up", true, false},
+		{"ctx ends before the trees", false, true},
+		{"ctx ends before the trees, the path is missing", false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := stubHost(t)
+			h.paths = map[string]bool{"/srv/home/x": tc.exists}
+			oldTimeout := treeTimeout
+			t.Cleanup(func() { treeTimeout = oldTimeout })
+			treeTimeout = time.Hour
+			limit := 200 * time.Millisecond
+			if tc.afterTrees {
+				treeTimeout, limit = 0, 30*time.Second
+			}
+			release := make(chan struct{})
+			t.Cleanup(func() { close(release) })
+			resolvePath = func(p string) (string, error) {
+				switch {
+				case p == "/home":
+					<-release
+				case p == "/srv/home/x" && tc.afterTrees:
+					time.Sleep(time.Second)
+				}
+				return p, nil
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), limit)
+			defer cancel()
+			present, late := presentPaths(ctx, []string{"/srv/home/x"})
+			if len(present) != 0 || !late["/srv/home/x"] {
+				t.Errorf("present = %v, late = %v; want the path late", present, late)
+			}
+		})
 	}
 }
 
@@ -1173,9 +1247,9 @@ func TestPresentPathsCountsALinkIntoAPrivateTreeAsAbsent(t *testing.T) {
 		}
 		return p, nil
 	}
-	present, whole := presentPaths(context.Background(), []string{"/etc/plain", "/var/run/user/1000/bus", "/etc/unresolvable"})
-	if !whole || len(present) != 1 || !present["/etc/plain"] {
-		t.Errorf("present = %v, whole %v; want only /etc/plain", present, whole)
+	present, late := presentPaths(context.Background(), []string{"/etc/plain", "/var/run/user/1000/bus", "/etc/unresolvable"})
+	if len(late) != 0 || len(present) != 1 || !present["/etc/plain"] {
+		t.Errorf("present = %v, late %v; want only /etc/plain", present, late)
 	}
 }
 
@@ -1194,10 +1268,10 @@ func TestPresentPathsRefusesTheLinkTargetOfAPrivateTree(t *testing.T) {
 		}
 		return p, nil
 	}
-	present, whole := presentPaths(context.Background(), []string{"/etc/plain", "/usr/home/alice/.ssh/id_ed25519",
+	present, late := presentPaths(context.Background(), []string{"/etc/plain", "/usr/home/alice/.ssh/id_ed25519",
 		"/var/roothome/.bash_history", "/usr/homework"})
-	if !whole || len(present) != 2 || !present["/etc/plain"] || !present["/usr/homework"] {
-		t.Errorf("present = %v, whole %v; want only /etc/plain and /usr/homework", present, whole)
+	if len(late) != 0 || len(present) != 2 || !present["/etc/plain"] || !present["/usr/homework"] {
+		t.Errorf("present = %v, late %v; want only /etc/plain and /usr/homework", present, late)
 	}
 }
 

@@ -66,7 +66,7 @@ func TestBoundedStatsLeavesOutAHungMount(t *testing.T) {
 		deadline <- time.Time{}
 	}()
 
-	got := boundedStats([]string{"/mnt/a", "/mnt/hung", "/mnt/gone", "/mnt/b"}, deadline, stat)
+	got, late := boundedStats([]string{"/mnt/a", "/mnt/hung", "/mnt/gone", "/mnt/b"}, deadline, stat)
 
 	var mounts []string
 	for _, st := range got {
@@ -75,12 +75,15 @@ func TestBoundedStatsLeavesOutAHungMount(t *testing.T) {
 	if want := []string{"/mnt/a", "/mnt/b"}; !reflect.DeepEqual(mounts, want) {
 		t.Fatalf("mounts = %v, want %v", mounts, want)
 	}
+	if want := []string{"/mnt/hung"}; !reflect.DeepEqual(late, want) {
+		t.Fatalf("late = %v, want %v", late, want)
+	}
 }
 
 func TestBoundedStatsDoesNotWaitForTheDeadlineWhenAllAnswer(t *testing.T) {
 	stat := func(m string) (fsStat, error) { return fsStat{Mount: m}, nil }
 	// A deadline that never fires: boundedStats returns only because both mounts answered.
-	got := boundedStats([]string{"/x", "/y"}, make(chan time.Time), stat)
+	got, _ := boundedStats([]string{"/x", "/y"}, make(chan time.Time), stat)
 	if len(got) != 2 {
 		t.Fatalf("got %d stats, want 2", len(got))
 	}
@@ -122,7 +125,7 @@ func TestBoundedStatsAsksAHungMountOnlyOnce(t *testing.T) {
 		deadline <- time.Time{}
 	}()
 	mounts := []string{"/mnt/once-ok", "/mnt/once-hung"}
-	if got := boundedStats(mounts, deadline, stat); len(got) != 1 || got[0].Mount != "/mnt/once-ok" {
+	if got, _ := boundedStats(mounts, deadline, stat); len(got) != 1 || got[0].Mount != "/mnt/once-ok" {
 		t.Fatalf("first run = %+v, want /mnt/once-ok only", got)
 	}
 	select {
@@ -133,7 +136,7 @@ func TestBoundedStatsAsksAHungMountOnlyOnce(t *testing.T) {
 
 	// The hung mount is not asked: the run ends without a deadline, since all it asked answered.
 	answered.Add(1)
-	if got := boundedStats(mounts, time.After(30*time.Second), stat); len(got) != 1 || got[0].Mount != "/mnt/once-ok" {
+	if got, _ := boundedStats(mounts, time.After(30*time.Second), stat); len(got) != 1 || got[0].Mount != "/mnt/once-ok" {
 		t.Fatalf("second run = %+v, want /mnt/once-ok only", got)
 	}
 	mu.Lock()
@@ -149,7 +152,7 @@ func TestBoundedStatsAsksAHungMountOnlyOnce(t *testing.T) {
 		t.Fatal("the hung stat did not come back")
 	}
 	answered.Add(1)
-	if got := boundedStats(mounts, make(chan time.Time), stat); len(got) != 2 {
+	if got, _ := boundedStats(mounts, make(chan time.Time), stat); len(got) != 2 {
 		t.Fatalf("after the answer = %+v, want both mounts", got)
 	}
 	mu.Lock()

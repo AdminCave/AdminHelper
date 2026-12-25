@@ -5,8 +5,10 @@
 package selfupdate
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -68,5 +70,79 @@ func TestEnabled(t *testing.T) {
 	}
 	if !Enabled(map[string]string{}) {
 		t.Error("Enabled without the key = false, want true")
+	}
+}
+
+// failAt marks version as failed in dir with the failure at the time at.
+func failAt(t *testing.T, dir, version string, at time.Time) {
+	t.Helper()
+	if err := markFailed(dir, version); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(filepath.Join(dir, failedFile), at, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A version that failed comes back after a day, then after twice the last wait, at most 30 days.
+func TestAFailedVersionIsOfferedAgainAfterAGrowingWait(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	if got := skipVersion(dir, now); got != "" {
+		t.Fatalf("skipVersion without a failure = %q", got)
+	}
+	day := 24 * time.Hour
+	for i, wait := range []time.Duration{day, 2 * day, 4 * day, 8 * day, 16 * day, 30 * day, 30 * day} {
+		failAt(t, dir, "1.2.3", now)
+		if got := skipVersion(dir, now.Add(wait-time.Second)); got != "1.2.3" {
+			t.Errorf("failure %d: skipVersion just before %v = %q, want 1.2.3", i+1, wait, got)
+		}
+		if got := skipVersion(dir, now.Add(wait)); got != "" {
+			t.Errorf("failure %d: skipVersion after %v = %q, want none", i+1, wait, got)
+		}
+	}
+	// Another version starts over.
+	failAt(t, dir, "1.2.4", now)
+	if got := skipVersion(dir, now.Add(day)); got != "" {
+		t.Errorf("first failure of another version: skipVersion after a day = %q, want none", got)
+	}
+	if got := skipVersion(dir, now.Add(-time.Hour)); got != "" {
+		t.Errorf("clock went back: skipVersion = %q, want none", got)
+	}
+}
+
+// The earlier agent reads what the failed release wrote and the other way round: agents before
+// R-2470 write and expect the version alone.
+func TestTheFailedMarkerStaysReadableForEarlierAgents(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	failAt(t, dir, "1.2.3", now)
+	b, err := os.ReadFile(filepath.Join(dir, failedFile))
+	if err != nil || strings.TrimSpace(string(b)) != "1.2.3" {
+		t.Fatalf("failed marker = %q (%v), want the version alone", b, err)
+	}
+	for _, count := range []string{"", "x", "1.2.3", "1.2.3 x", "1.2.3 -4", "1.2.2 9"} {
+		if err := os.WriteFile(filepath.Join(dir, failedCountFile), []byte(count), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if a, b := skipVersion(dir, now.Add(time.Hour)), skipVersion(dir, now.Add(25*time.Hour)); a != "1.2.3" || b != "" {
+			t.Errorf("count file %q: skipVersion = %q after an hour, %q after 25 hours", count, a, b)
+		}
+	}
+}
+
+// Fetch offers the version again once the wait is over.
+func TestFetchTakesTheFailedVersionAfterTheWait(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	failAt(t, dir, "1.2.3", now)
+	for wait, want := range map[time.Duration]error{time.Hour: ErrUpToDate, 25 * time.Hour: nil} {
+		t.Run(fmt.Sprint(wait), func(t *testing.T) {
+			o := repo(t, nil)
+			o.Skip = skipVersion(dir, now.Add(wait))
+			if _, err := Fetch(t.Context(), o); err != want {
+				t.Fatalf("Fetch = %v, want %v", err, want)
+			}
+		})
 	}
 }

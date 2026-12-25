@@ -60,22 +60,23 @@ func underNetMount(mount string, shares []string) bool {
 // a mount that has not answered by then is left out, in the order of mounts otherwise. The
 // goroutine of a hung mount stays in the kernel until the mount answers; the run does not wait
 // for it, and later runs do not ask that mount again until it has answered, so it stays left out.
-func boundedStats(mounts []string, deadline <-chan time.Time, stat func(string) (fsStat, error)) []fsStat {
+// late names the mounts this run asked in vain, not those that still hang from an earlier one.
+func boundedStats[T any](mounts []string, deadline <-chan time.Time, stat func(string) (T, error)) (stats []T, late []string) {
 	type answer struct {
 		i  int
-		st fsStat
+		st T
 		ok bool
 	}
 	answers := make(chan answer, len(mounts))
 	queued := afterAnswer
-	asked := 0
+	asked := map[int]bool{}
 	pendingStats.Lock()
 	for i, m := range mounts {
 		if pendingStats.mounts[m] {
 			continue
 		}
 		pendingStats.mounts[m] = true
-		asked++
+		asked[i] = true
 		go func() {
 			st, err := stat(m)
 			pendingStats.Lock()
@@ -86,33 +87,37 @@ func boundedStats(mounts []string, deadline <-chan time.Time, stat func(string) 
 		}()
 	}
 	pendingStats.Unlock()
-	got := make([]*fsStat, len(mounts))
+	got := make([]*T, len(mounts))
+	take := func(a answer) {
+		delete(asked, a.i)
+		if a.ok {
+			got[a.i] = &a.st
+		}
+	}
 wait:
-	for range asked {
+	for len(asked) > 0 {
 		select {
 		case a := <-answers:
-			if a.ok {
-				got[a.i] = &a.st
-			}
+			take(a)
 		case <-deadline:
 			// Answers already queued when the deadline fires still count.
 			for {
 				select {
 				case a := <-answers:
-					if a.ok {
-						got[a.i] = &a.st
-					}
+					take(a)
 				default:
 					break wait
 				}
 			}
 		}
 	}
-	var stats []fsStat
-	for _, st := range got {
+	for i, st := range got {
 		if st != nil {
 			stats = append(stats, *st)
 		}
+		if asked[i] {
+			late = append(late, mounts[i])
+		}
 	}
-	return stats
+	return stats, late
 }

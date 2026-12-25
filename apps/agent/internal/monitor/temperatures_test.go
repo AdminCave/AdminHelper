@@ -74,3 +74,14 @@ func TestCollectTemperaturesNamesEachInstanceOfASensorApart(t *testing.T) {
 		t.Fatalf("sensor names = %v, want %s", names, want)
 	}
 }
+
+func TestCollectTemperaturesKeepsTheNumberOfASensorWithoutAReading(t *testing.T) {
+	stubTemperatures(t, []sensors.TemperatureStat{
+		{SensorKey: "nvme_composite", Temperature: 0},
+		{SensorKey: "nvme_composite", Temperature: 44},
+	}, nil)
+	got := collectTemperatures()
+	if len(got) != 1 || got[0].Sensor != "nvme_composite_2" || got[0].TempC != 44 {
+		t.Fatalf("collectTemperatures() = %+v, want the second drive under its own name", got)
+	}
+}

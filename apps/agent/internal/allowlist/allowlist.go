@@ -52,8 +52,6 @@ var classes = map[string]string{
 	"container": `[0-9a-f]{12,64}`,
 	// A container name or ID as the probe's container target takes it (containerPattern).
 	"containername": `[A-Za-z0-9][A-Za-z0-9_.-]*`,
-	// A Windows service name, the class collectWatchedServices lets through (reWinServiceName).
-	"winservice": `[A-Za-z0-9._$][A-Za-z0-9._$-]*`,
 	// An absolute directory, meant for the agent's state directory (config.MonitorDir) but not bound to
 	// it; no segment begins with '.', so no "..".
 	"statedir": `(?:/[A-Za-z0-9_,-][A-Za-z0-9_.,-]*)+`,
@@ -271,11 +269,8 @@ var commands = map[string][][]string{
 	"mysql":      append(slices.Clone(mariadbCalls), pilerCall),
 	"dpkg-query": {{"--show", `--showformat=${Package}\t${db:Status-Abbrev}\n`, "--", "<package>..."}},
 	"rpm":        {{"--query", `--queryformat=%{NAME}\n`, "<package>..."}},
-	"sc": {
-		{"query", "state=", "all"},
-		{"query", "<winservice>"},
-		{"queryex", "<winservice>"},
-	},
+	// Windows: the state of the time service (monitor.w32tmStatus), read only.
+	"w32tm": {{"/query", "/status"}},
 	// Windows: the Service Control Manager's crash events 7031/7034 of the last 24 hours
 	// (monitor.scmCrashArgs), and the two queries of a stopped service's error lines: the SCM's
 	// events and the Application log's errors and warnings of the last 24 hours, rendered

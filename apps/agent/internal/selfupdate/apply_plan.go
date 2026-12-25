@@ -30,13 +30,13 @@ type ApplyHooks struct {
 	WaitHealthy func(version string) bool
 	// Restore stops the service, puts the saved files back and starts it.
 	Restore func() error
-	// MarkFailed remembers version, so that the daily check does not offer it again.
+	// MarkFailed remembers version, so that the daily check does not offer it again at once.
 	MarkFailed func(version string)
 	Logf       func(format string, args ...any)
 }
 
 // Apply installs the staged release version and keeps it only if its service reports a healthy
-// cycle; otherwise the earlier agent comes back and version is not tried again.
+// cycle; otherwise the earlier agent comes back and version is tried again only after a wait.
 func Apply(h ApplyHooks, version string) error {
 	if err := h.ClearHealthy(); err != nil {
 		return fmt.Errorf("selfupdate: clear the health marker: %w", err)
@@ -56,8 +56,8 @@ func Apply(h ApplyHooks, version string) error {
 	return nil
 }
 
-// rollback marks version first, so that a restore that fails half way does not lead to the same
-// update again the next day.
+// rollback marks version first, so that the attempt counts and the next one waits even when the
+// restore fails half way.
 func rollback(h ApplyHooks, version string, cause error) error {
 	h.MarkFailed(version)
 	h.Logf("%v; restoring the earlier agent", cause)

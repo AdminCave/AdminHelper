@@ -114,6 +114,7 @@ for u in "$@"; do
         is-enabled) if [ -f "$s/$u.stale" ] || [ ! -f "$s/$u.enabled" ]; then rc=1; fi ;;
         start) start "$u" ;;
         restart) start "$u" restart ;;
+        try-restart) if [ -f "$s/$u.active" ]; then start "$u" restart; fi ;;
         stop) rm -f "$s/$u.active" ;;
     esac
 done
@@ -299,6 +300,27 @@ func (h *rpmHost) leaveStale(t *testing.T, units ...string) {
 	}
 }
 
+// startedByHand marks the units as running but not enabled.
+func (h *rpmHost) startedByHand(t *testing.T, units ...string) {
+	t.Helper()
+	for _, u := range units {
+		if err := os.WriteFile(filepath.Join(h.state, u+".active"), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// leaveFreshMarker leaves the marker of an installation that broke off before it was used.
+func (h *rpmHost) leaveFreshMarker(t *testing.T) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(h.root, "etc/adminhelper"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.root, "etc/adminhelper/.fresh-install"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // freshMarker reports whether the marker of a first install is left on the host.
 func (h *rpmHost) freshMarker(t *testing.T) bool {
 	t.Helper()
@@ -400,6 +422,40 @@ func TestRPMUpgradeLeavesDisabledUnitsOff(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A unit that runs without being enabled gets onto the new binary and stays not enabled
+// (R-2551). Only from this package on: the released one stops it in its %preun.
+func TestRPMUpgradeRestartsAUnitThatRunsButIsNotEnabled(t *testing.T) {
+	spec := specScriptlets(t)
+	h := newRPMHost(t, true)
+	h.startedByHand(t, timerUnit, frpcUnit)
+	logs := h.run(t, upgradeSteps(spec, spec))
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); enabled || !active {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v, want only active", u, enabled, active)
+		}
+		if !startedAfter(logs, "old %preun", u) {
+			t.Errorf("%s not restarted after the old %%preun", u)
+		}
+	}
+}
+
+// The marker of an installation that broke off does not turn the next upgrade into an
+// installation, which would enable what the admin disabled (R-2551).
+func TestRPMUpgradeIgnoresTheMarkerOfABrokenInstall(t *testing.T) {
+	spec := specScriptlets(t)
+	h := newRPMHost(t, true)
+	h.leaveFreshMarker(t)
+	h.run(t, upgradeSteps(spec, spec))
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); enabled || active {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v, want neither", u, enabled, active)
+		}
+	}
+	if h.freshMarker(t) {
+		t.Error("the marker is left after the upgrade")
 	}
 }
 

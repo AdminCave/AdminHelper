@@ -349,7 +349,8 @@ func TestInstallUpdatesAndMovesTheRunningService(t *testing.T) {
 		t.Errorf("the service still runs process %d of the first install", first)
 	}
 	dest := filepath.Join(newDir, agentExeName)
-	for path, want := range map[string][]byte{dest: newer, filepath.Join(newDir, frpcExeName): frpcExe} {
+	for path, want := range map[string][]byte{dest: newer, filepath.Join(newDir, frpcExeName): frpcExe,
+		filepath.Join(newDir, frpcLicenseName): frpcLicense} {
 		if data, err := os.ReadFile(path); err != nil || !slices.Equal(data, want) {
 			t.Errorf("%s holds %d bytes (%v), want %d", path, len(data), err, len(want))
 		}

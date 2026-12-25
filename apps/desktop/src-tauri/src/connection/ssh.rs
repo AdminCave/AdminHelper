@@ -107,8 +107,8 @@ static JOURNAL_UNIT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!("^(?:{JOURNAL_UNIT_CLASS})$")).expect("journal unit pattern")
 });
 
-/// The Windows service names "Mehr Log" takes: the agent's `winservice` class, whole, and at most
-/// the SCM's 256 characters. No character of it ends a PowerShell string in single quotes or
+/// The Windows service names "Mehr Log" takes: those the agent collects (`reWinServiceName`), but
+/// none that begins with `-`, and at most the SCM's 256 characters. No character of it ends a PowerShell string in single quotes or
 /// starts a wildcard of `Get-Service -Name`.
 const WINDOWS_SERVICE_CLASS: &str = r"[A-Za-z0-9._$][A-Za-z0-9._$-]*";
 const WINDOWS_SERVICE_MAX: usize = 256;
@@ -917,20 +917,26 @@ mod tests {
         }
     }
 
-    /// The same classes as the agent's allowlist, whose inventory hands the names over.
+    /// The same classes as the agent, whose inventory hands the names over: the allowlist's, and
+    /// for a Windows service the characters its collector lets through.
     #[test]
     fn the_journal_unit_class_is_the_agents() {
         let allowlist = include_str!("../../../../agent/internal/allowlist/allowlist.go");
-        for (name, class) in [
-            ("unit", JOURNAL_UNIT_CLASS),
-            ("winservice", WINDOWS_SERVICE_CLASS),
-            ("rcscript", RC_SCRIPT_CLASS),
-        ] {
+        for (name, class) in [("unit", JOURNAL_UNIT_CLASS), ("rcscript", RC_SCRIPT_CLASS)] {
             assert!(
                 allowlist.contains(&format!("\"{name}\": `{class}`,")),
                 "the agent's {name} class changed"
             );
         }
+        let services = include_str!("../../../../agent/internal/monitor/services_windows.go");
+        assert!(
+            services.contains("regexp.MustCompile(`^[A-Za-z0-9._$-]+$`)"),
+            "the agent's service name class changed"
+        );
+        assert_eq!(
+            WINDOWS_SERVICE_CLASS, r"[A-Za-z0-9._$][A-Za-z0-9._$-]*",
+            "the class here is the agent's without a leading '-'"
+        );
     }
 
     #[test]
