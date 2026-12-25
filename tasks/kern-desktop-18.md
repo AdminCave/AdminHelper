@@ -17,8 +17,10 @@ Review: approve (.ah-out/review/kern-desktop-18/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enrollment
 Doku: changelog.d/kern-desktop-18.md
 
-### T2 — HTTPS-Tunnel: erste nicht leere Domain (R-2600)  [ ]
+### T2 — HTTPS-Tunnel: erste nicht leere Domain (R-2600)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tunnel.rs, changelog.d/kern-desktop-18.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- tunnel) @6f1355e2e 2026-12-25T21:11:52+01:00
+Review: approve (.ah-out/review/kern-desktop-18/T2.verdict.json)
 Änderung: `resolve_connection` überspringt leere Einträge der Domainliste.
 Beweis: reviewer branch kern-frp-19 2026-12-25 · apps/desktop/src-tauri/src/tunnel.rs:106 @a945309da
 Dedup-Key: bug:desktop:tunnel.rs:custom_domains
