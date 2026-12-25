@@ -24,8 +24,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ProvisioningDialog
 Doku: → T13
 Abhängt von: T1
 
-### T3 — Löschen eines Workspaces räumt auch das lokale Verzeichnis  [ ]
+### T3 — Löschen eines Workspaces räumt auch das lokale Verzeichnis  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/main.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- launcher) @5087af75a 2026-12-25T12:00:59+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T3.verdict.json)
 Änderung: R-2435: `purge` bekommt das lokale Basisverzeichnis und entfernt `workspaces/<id>` auch dort; gleiche Verzeichnisse werden nur einmal gelöscht, ein Link nicht verfolgt. R-2494: `drop_orphan_ports` umbenennen, Fristen für `Deleting::take` im Test und den zweiten `delete_within`.
 Beweis: Test mit zwei Basisverzeichnissen ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher

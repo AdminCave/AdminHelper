@@ -207,7 +207,8 @@ fn main() {
                     // the device identity went.
                     let id = held.workspace.id.clone();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
-                    let code = match launcher::purge(&base, meta.as_ref(), |url| {
+                    let local_base = app.path().app_local_data_dir()?;
+                    let code = match launcher::purge(&base, &local_base, meta.as_ref(), |url| {
                         tauri::async_runtime::block_on(enrollment::reset_identity(url))
                     }) {
                         Ok(outcome) => {
@@ -231,7 +232,7 @@ fn main() {
                 }
                 Plan::Launcher => {
                     // After the migration, which hands the entries from before workspaces on.
-                    if let Err(e) = launcher::drop_orphan_ports(&base) {
+                    if let Err(e) = launcher::drop_orphans(&base) {
                         log::warn!(
                             "the registry or the port map keeps what removed workspaces left: {}",
                             workspace::failure(&e)
