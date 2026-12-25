@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-release-gates-1 — Rote Prüfungen vor dem Release — Task-Ledger
-Status: geplant · Branch: feature/kern-release-gates-1 · Review: am Ende
+Status: aktiv · Branch: feature/kern-release-gates-1 · Review: am Ende
 Spec: docs/features/kern-release-gates-1.md (Roadmap R-2514, R-2527, R-2569)
 Heavy: linux-full — Lockfile der Desktop-Journeys und iter.sh; behebt zwei rote Schritte des Sammellaufs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
