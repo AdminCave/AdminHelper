@@ -113,8 +113,9 @@ func TestProvisionCmdTokenFlagsExclusive(t *testing.T) {
 
 func TestProvisionCmdTokenRequired(t *testing.T) {
 	calls, _, err := runProvisionCmd(t, strings.NewReader("adminhelper_prov_test9\n"), provisionArgs()...)
-	if err == nil || !strings.Contains(err.Error(), "token-stdin") {
-		t.Errorf("neither --token nor --token-stdin: err %v, want the flag group error", err)
+	// The deprecated --token is not in the help, so the error must not name it either.
+	if err == nil || err.Error() != "--token-stdin is required" {
+		t.Errorf("neither --token nor --token-stdin: err %v, want exactly %q", err, "--token-stdin is required")
 	}
 	if len(calls) != 0 {
 		t.Errorf("provision ran: %+v", calls)

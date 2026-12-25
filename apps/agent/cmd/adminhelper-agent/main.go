@@ -198,6 +198,17 @@ func readStdinSecret(in io.Reader, prompt io.Writer, what string) (string, error
 	return "", fmt.Errorf("no %s on stdin", what)
 }
 
+// requireSecretFlag fails a call that passes the secret neither as --<name> nor on stdin. It names
+// only the stdin form: --<name> is deprecated, and MarkFlagsOneRequired would offer both. A wrong
+// call shows the usage, which the pre-run hook has silenced by now.
+func requireSecretFlag(cmd *cobra.Command, name string) error {
+	if cmd.Flags().Changed(name) || cmd.Flags().Changed(name+"-stdin") {
+		return nil
+	}
+	cmd.SilenceUsage = false
+	return fmt.Errorf("--%s-stdin is required", name)
+}
+
 func provisionCmd() *cobra.Command {
 	var url, token, serverID, cacert, caFP string
 	var insecure, tokenStdin bool
@@ -206,6 +217,9 @@ func provisionCmd() *cobra.Command {
 		Use:   "provision",
 		Short: "Provision this host against an AdminHelper server (server API key + optional monitor + FRP)",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireSecretFlag(cmd, "token"); err != nil {
+				return err
+			}
 			if tokenStdin {
 				t, err := readStdinSecret(cmd.InOrStdin(), cmd.ErrOrStderr(), "provision token")
 				if err != nil {
@@ -228,7 +242,6 @@ func provisionCmd() *cobra.Command {
 	// R-2024: an argument sits in the process list and the shell history. Still accepted for
 	// scripts and older installers, but it warns and the help shows only the stdin form.
 	_ = cmd.Flags().MarkDeprecated("token", "the token is visible in the process list; use --token-stdin")
-	cmd.MarkFlagsOneRequired("token", "token-stdin")
 	cmd.MarkFlagsMutuallyExclusive("token", "token-stdin")
 	cmd.MarkFlagRequired("server-id")
 	return cmd
@@ -276,6 +289,9 @@ func monitorInitCmd() *cobra.Command {
 		Use:   "init",
 		Short: "Set up the monitor agent",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := requireSecretFlag(cmd, "api-key"); err != nil {
+				return err
+			}
 			if apiKeyStdin {
 				k, err := readStdinSecret(cmd.InOrStdin(), cmd.ErrOrStderr(), "API key")
 				if err != nil {
@@ -301,7 +317,6 @@ func monitorInitCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&insecure, "insecure", false, "disable TLS verification for this call (TOFU-pins the presented cert)")
 	cmd.MarkFlagRequired("url")
 	_ = cmd.Flags().MarkDeprecated("api-key", "the key is visible in the process list; use --api-key-stdin")
-	cmd.MarkFlagsOneRequired("api-key", "api-key-stdin")
 	cmd.MarkFlagsMutuallyExclusive("api-key", "api-key-stdin")
 	cmd.MarkFlagRequired("server-id")
 	return cmd

@@ -246,6 +246,64 @@ func TestBoxScriptsCallTheAgentCLIAsItIs(t *testing.T) {
 	}
 }
 
+// mountedRE is the agent binary mounted into a container as /agent, called there.
+var mountedRE = regexp.MustCompile(`(^|[\s"';])/agent(\s)`)
+
+// mountedCalls turns the /agent calls of a stack script into the form parseCalls reads; every
+// other line is empty, so the line numbers stay.
+func mountedCalls(lines []string) []string {
+	out := make([]string, len(lines))
+	joined, numbers := logicalLines(lines)
+	for i, l := range joined {
+		if mountedRE.MatchString(l) && !strings.HasPrefix(strings.TrimSpace(l), "#") {
+			l = mountedRE.ReplaceAllString(l, " ; adminhelper-agent$2")
+			out[numbers[i]-1] = strings.ReplaceAll(l, `"`, " ")
+		}
+	}
+	return out
+}
+
+// The stack scripts run in the nightly run only, after the merge (R-2460).
+func TestStackScriptsCallTheAgentCLIAsItIs(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "..", "scripts", "tests")
+	files, err := filepath.Glob(filepath.Join(dir, "*.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provisions := map[string]int{}
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		base := filepath.Base(f)
+		calls, unknown := parseCalls(base, mountedCalls(strings.Split(string(data), "\n")))
+		for _, u := range unknown {
+			t.Error(u)
+		}
+		for _, c := range calls {
+			if c.words[0] == "provision" {
+				provisions[base]++
+			}
+			if err := checkCall(c); err != nil {
+				t.Errorf("%s: %v", c.where, err)
+			}
+		}
+	}
+	// As in the box list: fewer calls found means the parser lost them or the script changed.
+	for want, n := range map[string]int{
+		"agent_monitoring_test.sh":      1,
+		"desktop_e2e_connect_tunnel.sh": 1,
+		"desktop_e2e_monitoring.sh":     2,
+		"desktop_e2e_workspaces.sh":     1,
+		"upgrade_path_test.sh":          1,
+	} {
+		if provisions[want] != n {
+			t.Errorf("%s: %d provision calls found, want %d", want, provisions[want], n)
+		}
+	}
+}
+
 func TestBoxCLICheckCanFail(t *testing.T) {
 	for _, c := range []struct {
 		line string

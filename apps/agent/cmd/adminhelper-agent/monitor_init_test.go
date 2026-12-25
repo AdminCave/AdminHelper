@@ -149,6 +149,16 @@ func TestMonitorInitAPIKeyTerminalPrompt(t *testing.T) {
 	}
 }
 
+func TestMonitorInitCmdKeyRequired(t *testing.T) {
+	out, err := execRoot(t, "monitor", "init", "--url", "https://192.0.2.1", "--server-id", "s")
+	if err == nil || err.Error() != "--api-key-stdin is required" {
+		t.Errorf("neither --api-key nor --api-key-stdin: err %v, want exactly %q", err, "--api-key-stdin is required")
+	}
+	if !strings.Contains(out, "Usage:") {
+		t.Errorf("output %q, want the usage", out)
+	}
+}
+
 // R-2024: like provision --token, --api-key warns and the help offers only --api-key-stdin.
 func TestMonitorInitAPIKeyFlagIsDeprecated(t *testing.T) {
 	stubMonitorInit(t, func(push.InitParams) error { return nil }, nil)
