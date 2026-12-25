@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-17 — RDP mit FreeRDP 2, RDP-Journey, Geräte-Identität, Schlüsselbund — Task-Ledger
-Status: geplant · Branch: feature/kern-desktop-17 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktop-17 · Review: pro Task
 Spec: docs/features/kern-desktop-17.md (Roadmap R-2571, R-2570, R-2595, R-2591)
 Heavy: linux-full — Desktop-Journeys
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
