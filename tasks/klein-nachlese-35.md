@@ -18,10 +18,12 @@ Review: approve (.ah-out/review/klein-nachlese-35/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)
 
-### T2 — E2E: Web- und RDP-Journey prüfen den Start statt fest zu pausieren (R-2074)  [ ]
-Komponente: desktop-e2e, scripts · Dateien: apps/desktop/e2e/test/specs/web-connect.live.js, apps/desktop/e2e/test/specs/rdp-connect.live.js, scripts/tests/desktop_e2e_connect.sh
-Änderung: Die Web-Spec wartet, bis der xdg-open-Shim die Ziel-URL in `AH_XDG_LOG` geschrieben hat; die RDP-Spec wartet auf eine Marke, die der Orchestrator setzt, sobald das xrdp-Log die Verbindung zeigt. Beide Specs haben damit eine Assertion.
-Verify: bash scripts/dev/verify.sh desktop-e2e scripts --strict
+### T2 — E2E: die Web-Journey prüft den Start statt fest zu pausieren (R-2074)  [x]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/web-connect.live.js
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @03a62fd3e 2026-12-25T09:53:01+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T2.verdict.json)
+Änderung: Die Web-Spec wartet, bis der xdg-open-Shim die Ziel-URL in `AH_XDG_LOG` geschrieben hat, und hat damit eine Assertion. Der RDP-Teil fährt nicht mit (Entscheidung unten, R-2571).
+Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)
 
 ### T3 — E2E: stabile Selektoren statt Positionen (R-2074)  [ ]
@@ -51,4 +53,5 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/klein-nachlese-35.md
 
 ## Entscheidungen
+- 2026-12-25 (Session): Die RDP-Assertion aus T2 wandert nach R-2571. Auf der VM mit FreeRDP 2 beendet sich der Client der App sofort (`/kbd`-Syntax von FreeRDP 3), die neue Assertion wäre zu Recht rot; der Fix ist Produktcode der Kern-Session.
 - 2026-12-25 (Session): R-2190, R-2550 und R-2555 fahren nicht mit (IPC-Vertrag ist Kevins Bereich; Paketskript, Datenformat und Keyring gehören der Kern-Session).
