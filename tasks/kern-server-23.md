@@ -42,8 +42,10 @@ Review: approve (.ah-out/review/kern-server-23/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_log_request_path.py
 Doku: keine (Log-Format)
 
-### T5 — Hooks: Fehlertexte und next_run  [ ]
+### T5 — Hooks: Fehlertexte und next_run  [x]
 Komponente: server · Dateien: apps/server/app/modules/hooks/router.py, apps/server/app/modules/hooks/script_runner.py, apps/server/tests/test_hooks.py, apps/server/tests/test_hooks_webhook_payload.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_hooks.py tests/test_hooks_webhook_payload.py) @e6833f125 2026-12-25T14:00:50+01:00
+Review: approve (.ah-out/review/kern-server-23/T5.verdict.json)
 Änderung: R-2496, R-2499, R-2512. Der Webhook-Trigger antwortet bei einer Ausnahme mit festem Text und loggt sie; die Worker-Ausgabe steht mit `%r` im Log; `PUT` mit `enabled=false` leert `next_run` eines Zeitplan-Hooks sofort.
 Beweis: je Zeile ein Test, der vor dem Fix rot ist.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hooks_webhook_payload.py
