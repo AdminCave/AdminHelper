@@ -7,6 +7,8 @@ past a bound is a 422 at its field; a server note stored before the bound stays 
 
 import pytest
 
+from app.modules.ansible import router as ansible_router
+from app.modules.ansible.models import Playbook
 from app.modules.servers.models import Server
 
 PLAYBOOK = {"name": "Site", "filename": "site.yml", "content": "- hosts: all\n"}
@@ -119,6 +121,50 @@ def test_a_playbook_at_its_bounds_is_stored(test_client, admin_headers):
     r = test_client.post("/api/ansible/playbooks", json=body, headers=admin_headers)
 
     assert r.status_code == 201, r.text
+
+
+@pytest.fixture
+def old_playbook(db_session, tmp_path, monkeypatch) -> dict:
+    """A playbook from before the bounds, past each of them."""
+    monkeypatch.setattr(ansible_router, "PLAYBOOKS_DIR", tmp_path)
+    content = PLAYBOOK["content"] + "#" + "c" * 1_000_000
+    db_session.add(Playbook(id="old", name="p" * 300, filename="site.yml", description="d" * 3000))
+    db_session.commit()
+    path = tmp_path / "old" / "site.yml"
+    path.parent.mkdir()
+    path.write_text(content, encoding="utf-8")
+    return {"name": "p" * 300, "description": "d" * 3000, "content": content}
+
+
+def test_an_old_playbook_sent_back_unchanged_stays_savable(
+    test_client, admin_headers, old_playbook
+):
+    # R-2545: the editor sends every field; only a changed one meets the bounds.
+    r = test_client.put(
+        "/api/ansible/playbooks/old",
+        json={**old_playbook, "filename": "renamed.yml"},
+        headers=admin_headers,
+    )
+
+    assert r.status_code == 200, r.text
+    assert r.json()["filename"] == "renamed.yml"
+    content = test_client.get("/api/ansible/playbooks/old/content", headers=admin_headers)
+    assert content.json()["content"] == old_playbook["content"]
+
+
+@pytest.mark.parametrize(("field", "value"), PLAYBOOK_PAST)
+def test_a_changed_value_of_an_old_playbook_past_its_bound_is_refused(
+    test_client, db_session, admin_headers, old_playbook, field, value
+):
+    r = test_client.put(
+        "/api/ansible/playbooks/old",
+        json={"filename": "renamed.yml", field: value},
+        headers=admin_headers,
+    )
+
+    assert _loc(r) == ["body", field]
+    db_session.expire_all()
+    assert db_session.get(Playbook, "old").filename == "site.yml"
 
 
 @pytest.mark.parametrize("server_ids", [["s"] * 10_001, ["s" * 65]])

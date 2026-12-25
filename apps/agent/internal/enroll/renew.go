@@ -151,9 +151,9 @@ func (r Renewal) String() string {
 // lifetime asks the issuer for its trust generation (trustFunc) and is due when that
 // differs from the held ca.crt's; a server without the route leaves it at the half.
 //
-// It takes LockIdentity only for a due identity: a lock that is not released holds
-// up no service cycle with nothing to renew, and one with a due identity gets the
-// error of LockIdentity once its wait is over or ctx has ended. The lock is held
+// It takes LockIdentity only for a due identity, a commit to finish or a repo CA copy that
+// fell behind: a lock that is not released holds up no service cycle with nothing to do,
+// and one with work gets the error of LockIdentity once its wait is over or ctx has ended. The lock is held
 // from reading the certificate to the commit in Store (R-0384). A provisioning that
 // held the lock before it may have dropped or replaced the identity, and the issuer
 // has revoked the line of the old one: so the check runs again under the lock, and
@@ -164,8 +164,9 @@ func MaybeRenew(ctx context.Context, dir, baseURL string, timeout time.Duration)
 	}
 	// A commit broken off between its renames leaves a key that does not fit the cert:
 	// the trust request below cannot even open its mTLS connection, so the commit is
-	// finished first, under the lock (R-2149).
-	if fileExists(filepath.Join(dir, commitMarker)) {
+	// finished first, under the lock (R-2149). A repo CA copy that fell behind the stored
+	// bundle is brought up here too: no renewal may be due for months (R-2469).
+	if fileExists(filepath.Join(dir, commitMarker)) || repoCAStale(dir) {
 		unlock, err := LockIdentity(ctx, dir)
 		if err != nil {
 			return NoRenewal, err

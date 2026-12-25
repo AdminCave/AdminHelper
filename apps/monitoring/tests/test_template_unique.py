@@ -10,6 +10,7 @@ import json
 import uuid
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 
@@ -133,3 +134,45 @@ def test_a_sync_meeting_the_rows_of_a_concurrent_sync_keeps_them_and_goes_on(fac
         assert result["created"] == 0
         assert db.query(MonitorCheck).filter_by(template_id=template_id).count() == 1
         assert db.query(MonitorAlertRule).filter_by(template_id=template_id).count() == 1
+
+
+def test_moving_a_template_rule_to_a_server_that_has_it_is_409(factory):
+    # R-2547: the constraint answered with a 500.
+    from app.core.auth import require_internal
+    from app.core.database import get_db
+    from app.main import app
+
+    def override_get_db():
+        with factory() as db:
+            yield db
+
+    with factory() as db:
+        db.add(
+            MonitorTemplate(
+                id="t1",
+                name="Linux Base",
+                check_definitions="[]",
+                alert_definitions=json.dumps([MAIL_DEF]),
+            )
+        )
+        moved, other = _rule("t1"), _rule("t1", server_id="srv-2")
+        db.add_all([moved, other])
+        db.commit()
+        rule_id = moved.id
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[require_internal] = lambda: None
+    try:
+        client = TestClient(app)
+        resp = client.put(f"/alerts/{rule_id}", json={"name": "New", "match_server_id": "srv-2"})
+        assert resp.status_code == 409
+        with factory() as db:
+            rule = db.get(MonitorAlertRule, rule_id)
+            assert (rule.name, rule.match_server_id) == ("Mail", "srv-1")
+        assert (
+            client.put(f"/alerts/{rule_id}", json={"match_server_id": "srv-3"}).status_code == 200
+        )
+        # Another violated constraint is not reported as a double rule.
+        with pytest.raises(IntegrityError):
+            client.put(f"/alerts/{rule_id}", json={"name": None})
+    finally:
+        app.dependency_overrides.clear()

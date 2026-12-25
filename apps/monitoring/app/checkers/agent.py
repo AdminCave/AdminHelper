@@ -1110,10 +1110,10 @@ class ServiceProcessChecker:
     def _evaluate_auto(self, config: dict, report: dict) -> tuple[str, str, dict | None]:
         """Auto mode: checks systemd health from the report.
 
-        failed and enabled_inactive are always sent. enabled_inactive is taken as the agent
-        sends it: only the agent re-checks its candidates (oneshot units that finished,
-        Condition skips, Timer/Socket activation) with properties the inventory lacks, so
-        the server must not re-derive the list from all_services.
+        failed is always sent; enabled_inactive too, unless the agent could not list the unit
+        files. It is taken as the agent sends it: only the agent re-checks its candidates
+        (oneshot units that finished, Condition skips, Timer/Socket activation) with properties
+        the inventory lacks, so the server must not re-derive the list from all_services.
 
         all_services, the large, mostly-static inventory, is throttled: v2 agents OMIT the
         key on most pushes. It only adds failed services systemd.failed lacks, after

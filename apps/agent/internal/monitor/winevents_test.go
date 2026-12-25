@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 // winEvent renders one event as wevtutil qe /f:RenderedXml prints it (namespace, RenderingInfo).
@@ -218,5 +219,18 @@ func TestWindowsLogReaderSurvivesFailedCalls(t *testing.T) {
 	read(context.Background(), "MSSQLSERVER")
 	if len(*calls) != 3 {
 		t.Errorf("calls = %v, want 3", *calls)
+	}
+}
+
+func TestWinServiceLogLinesFindsAServiceNamedOutsideASCII(t *testing.T) {
+	_, byName := windowsServiceEntries([]winService{{Name: "AdminHelperAgent", Display: "AdminHelper Agent — Sync"}})
+	at := time.Date(2026, 11, 19, 8, 0, 0, 0, time.UTC)
+	got := winServiceLogLines([]winLogLine{
+		{at: at, name: "adminhelper agent \uFFFD sync", scm: true, text: "crashed"},
+		// A provider's name is the service name itself and never resolved.
+		{at: at, name: "adminhelper agent \uFFFD sync", text: "not its line"},
+	}, byName, "AdminHelperAgent")
+	if !reflect.DeepEqual(got, []string{"crashed"}) {
+		t.Errorf("lines = %q, want the crash alone", got)
 	}
 }

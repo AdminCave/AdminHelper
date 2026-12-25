@@ -11,6 +11,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ah_common.pagination import paginate
@@ -140,9 +141,27 @@ def update_alert_rule(rule_id: str, data: AlertRuleUpdate, db: Session = Depends
     changed = {f: getattr(rule, f) for f in TEMPLATE_RULE_FIELDS if f in sent}
     if "channel_config" in changed:
         changed["channel_config"] = json.loads(rule.channel_config)
-    mark_rule_overrides(db, rule, changed)
-
-    db.commit()
+    try:
+        # Its first query already writes the changed rule.
+        mark_rule_overrides(db, rule, changed)
+        db.commit()
+    except IntegrityError:
+        # A template's rule exists once per server (uq_rule_template_server_def): the server
+        # it was moved to has its own copy (R-2547).
+        db.rollback()
+        taken = rule.template_id and (
+            db.query(MonitorAlertRule.id)
+            .filter(
+                MonitorAlertRule.id != rule_id,
+                MonitorAlertRule.template_id == rule.template_id,
+                MonitorAlertRule.template_def_id == rule.template_def_id,
+                MonitorAlertRule.match_server_id == data.match_server_id,
+            )
+            .first()
+        )
+        if not taken:
+            raise
+        raise HTTPException(409, "The server already has this rule of the template")
     db.refresh(rule)
     return rule.to_dict()
 

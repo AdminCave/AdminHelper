@@ -14,11 +14,14 @@ import (
 )
 
 func TestHardwareNetTotalsWindows(t *testing.T) {
-	// Get-NetAdapter reads the same flag (MSFT_NetAdapter.HardwareInterface) and lists no filter
-	// module rows: both count the same present hardware adapters, hidden ones included. The GitHub
-	// runner carries two NotPresent NIC rows that Get-NetAdapter leaves out.
+	// Get-NetAdapter reads the same rows and flags without the filter modules: a hardware adapter
+	// counts unless its InterfaceOperationalStatus is 6 (NotPresent: removed or disabled, R-2493), and
+	// adapters of one PermanentAddress are one card (the synthetic NIC and the virtual function of the
+	// GitHub runner, R-2492).
 	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
-		`@(Get-NetAdapter -IncludeHidden | Where-Object { $_.HardwareInterface -and $_.Status -ne 'Not Present' }).Count`).Output()
+		`@(Get-NetAdapter -IncludeHidden | Where-Object { $_.HardwareInterface -and $_.InterfaceOperationalStatus -ne 6 } |
+			ForEach-Object { if ($_.PermanentAddress -match '[1-9A-F]') { $_.PermanentAddress } else { $_.InterfaceGuid } } |
+			Sort-Object -Unique).Count`).Output()
 	if err != nil {
 		t.Fatalf("Get-NetAdapter: %v", err)
 	}
@@ -31,11 +34,11 @@ func TestHardwareNetTotalsWindows(t *testing.T) {
 		t.Fatalf("hardwareNetTotals: %v", err)
 	}
 	if n != want {
-		t.Errorf("hardwareNetTotals counted %d hardware adapters, Get-NetAdapter %d", n, want)
+		t.Errorf("hardwareNetTotals counted %d net cards, Get-NetAdapter %d", n, want)
 	}
 	// The runner fetched this repository over its NIC.
 	if n > 0 && rx == 0 {
 		t.Errorf("hardwareNetTotals = %d received, %d sent over %d adapters, want traffic", rx, tx, n)
 	}
-	t.Logf("%d hardware adapter(s), %d bytes received, %d sent", n, rx, tx)
+	t.Logf("%d net card(s), %d bytes received, %d sent", n, rx, tx)
 }

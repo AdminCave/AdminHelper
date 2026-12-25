@@ -165,8 +165,9 @@ func lvmThin(ctx context.Context) (map[string]any, error) {
 		// The status line (Documentation/admin-guide/device-mapper/thin-provisioning.rst): <transaction
 		// id> <used>/<total metadata blocks> <used>/<total data blocks> <held root> ro|rw|out_of_data_space
 		// [no_]discard_passdown error|queue_if_no_space needs_check|- <metadata low watermark>; a pool
-		// failed after device errors says "Fail" alone. Older kernels end before needs_check.
-		if len(f) == 1 && f[0] == "Fail" {
+		// failed after device errors says "Fail" alone, and "Error" alone when the kernel cannot read
+		// its state (pool_status in drivers/md/dm-thin.c). Older kernels end before needs_check.
+		if len(f) == 1 && (f[0] == "Fail" || f[0] == "Error") {
 			failed++
 			continue
 		}

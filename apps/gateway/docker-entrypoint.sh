@@ -68,8 +68,9 @@ case "$INTERVAL" in
     ''|*[!0-9]*|0) INTERVAL=60 ;;
 esac
 material() { cat $NEED 2>/dev/null | sha256sum; }
+# Before the fork, so before nginx reads the files: a renewal in between must count as a change.
+LOADED="$(material)"
 (
-    LOADED="$(material)"
     while sleep "$INTERVAL"; do
         CURRENT="$(material)"
         [ "$CURRENT" = "$LOADED" ] && continue

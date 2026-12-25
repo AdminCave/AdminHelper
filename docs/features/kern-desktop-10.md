@@ -53,8 +53,8 @@ Roadmap: R-1948, R-2039, R-2042, R-2163, R-2164, R-2165, R-2166, R-2167, R-2168,
 - **R-2042:** Keyring-Aufrufe aus async-Funktionen laufen über `off_worker` (`spawn_blocking`). Die synchronen Stellen
   im Handshake und im ersten Lesen der Identität gehen über einen Helfer, der auf einer Multi-Thread-Laufzeit
   `block_in_place` nutzt und sonst direkt ruft.
-- **R-2163** (verschoben in kern-desktop-11, T4 wartet auf eine Entscheidung): Ein Lesefehler der Identität wird nicht mehr zu „nicht registriert“. `build_client` gibt den Keyring-Fehler
-  zurück (`AppError::Keyring`), `is_enrolled` bleibt dabei falsch. `build_client_without_identity` bleibt unberührt.
+- **R-2163** (gebaut in kern-desktop-15): Ein Lesefehler der Identität wird nicht mehr zu „nicht registriert“.
+  `build_client` gibt den Keyring-Fehler zurück (`AppError::Keyring`), `is_enrolled` bleibt dabei falsch. `build_client_without_identity` bleibt unberührt.
 - **R-2164:** Alle genannten Antworten gehen über `read_bounded` mit festen Grenzen (Auth/Enrollment 64 KiB, Proxy
   16 MiB) und der Gesamtfrist. Die Fehlertexte bleiben in Form und Code gleich.
 - **R-2165:** Die gehaltene Identität liegt als `Arc` im Cache, Schlüssel-PEM als `Zeroizing<String>`. Dazu

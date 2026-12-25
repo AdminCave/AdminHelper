@@ -13,6 +13,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -230,6 +231,65 @@ func TestStoreRefreshesTheRepoCACopy(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(path + ".*" + tmpSuffix); len(left) != 0 {
 		t.Fatalf("staged copies left: %v", left)
+	}
+}
+
+// A process that dies between the renames, or after the last one and before the refresh,
+// leaves the copy on the old trust generation, as does a refresh that failed. The next
+// MaybeRenew brings the copy to ca.crt although no renewal is due (R-2469).
+func TestMaybeRenewRefreshesARepoCACopyLeftBehind(t *testing.T) {
+	for name, midway := range map[string]bool{"between the renames": true, "after the commit": false} {
+		t.Run(name, func(t *testing.T) {
+			path := useRepoCACopy(t, "linux", "old-chain")
+			dir := filepath.Join(t.TempDir(), "identity")
+			key, _ := GenerateKey()
+			resp := issuedFor(t, key)
+			if midway {
+				breakCommitAt(t, 3)
+				if err := Store(dir, key, resp); err == nil {
+					t.Fatal("the broken commit reported success")
+				}
+				rename = os.Rename
+			} else {
+				if err := Store(dir, key, resp); err != nil {
+					t.Fatal(err)
+				}
+				mustWrite(t, path, []byte("old-chain"))
+			}
+			orig := trustFunc
+			t.Cleanup(func() { trustFunc = orig })
+			trustFunc = func(context.Context, string, string, time.Duration) (string, error) {
+				return "", errors.New("not reachable")
+			}
+
+			_, _ = MaybeRenew(context.Background(), dir, "https://ca.invalid", time.Second)
+
+			if b, _ := os.ReadFile(path); string(b) != resp.Chain {
+				t.Fatalf("repo CA copy = %q, want the stored chain", b)
+			}
+		})
+	}
+}
+
+// The copy is written only where it differs from a stored bundle, and never created.
+func TestRemoveStaleTempsLeavesOtherRepoCACopiesAlone(t *testing.T) {
+	for name, tc := range map[string]struct{ goos, public, stored string }{
+		"no stored bundle":    {"linux", "public", ""},
+		"empty stored bundle": {"linux", "public", "-"},
+		"no copy":             {"linux", "", "stored"},
+		"outside Linux":       {"windows", "public", "stored"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := useRepoCACopy(t, tc.goos, tc.public)
+			dir := t.TempDir()
+			if tc.stored != "" {
+				mustWrite(t, CAPath(dir), []byte(strings.TrimPrefix(tc.stored, "-")))
+			}
+			RemoveStaleTemps(dir)
+			if b, _ := os.ReadFile(path); string(b) != tc.public {
+				t.Fatalf("repo CA copy = %q, want %q", b, tc.public)
+			}
+		})
 	}
 }
 

@@ -158,12 +158,6 @@ fn migrate_with(
     }
     // Before the settings are set aside: a run that stops here changes nothing.
     refuse_link(&workspaces_dir(base))?;
-    let (settings, set_aside) = legacy_settings(base, now)?;
-    if set_aside.is_some() {
-        step("set aside")?;
-    }
-    let planned = plan(base, &settings)?;
-
     // A finished workspace whose registry is gone holds data no run here could build again.
     if !base.join(STARTED_FILE).try_exists()? {
         for template in TEMPLATES {
@@ -176,8 +170,36 @@ fn migrate_with(
                 ))));
             }
         }
-        fs::write(base.join(STARTED_FILE), "")?;
     }
+    let (settings, set_aside) = legacy_settings(base, now)?;
+    let name = set_aside.clone();
+    build_all(base, &settings, set_aside, step).map_err(|e| match name {
+        // The error is all the user sees of this run: the file they miss is not lost.
+        Some(name) => {
+            let hint = format!("{LEGACY_SETTINGS} did not load and is now {name}");
+            AppError::Io(match e {
+                AppError::Io(e) => io::Error::new(e.kind(), format!("{e}; {hint}")),
+                e => io::Error::other(format!("{e}; {hint}")),
+            })
+        }
+        None => e,
+    })
+}
+
+/// The part of [`migrate_with`] that builds: every workspace `settings` makes, then the registry
+/// with `set_aside`, the name of settings that did not load.
+fn build_all(
+    base: &Path,
+    settings: &Settings,
+    set_aside: Option<String>,
+    step: &mut dyn FnMut(&str) -> Result<(), AppError>,
+) -> Result<(), AppError> {
+    if set_aside.is_some() {
+        step("set aside")?;
+    }
+    let planned = plan(base, settings)?;
+
+    fs::write(base.join(STARTED_FILE), "")?;
     // What an aborted run left. No process opens a workspace the registry does not name.
     for template in TEMPLATES {
         let dir = data_dir(base, &WorkspaceId::parse(template.id)?);
@@ -199,7 +221,7 @@ fn migrate_with(
         fs::rename(&partial, &dir)?;
         step(&format!("placed {}", ws.id))?;
     }
-    write_json_atomic(&base.join(PREFS_FILE), &Prefs::from(&settings))?;
+    write_json_atomic(&base.join(PREFS_FILE), &Prefs::from(settings))?;
     step("prefs")?;
     let ports = PortRegistry::new(base);
     match planned.iter().find(|ws| ws.meta.kind == SyncMode::Server) {
@@ -1098,7 +1120,13 @@ mod tests {
                 let scratch = Scratch::new(&format!("aside-abort-{first}-{second}"));
                 install_with_settings(&scratch.0, broken);
 
-                assert!(run_aborting_at(&scratch.0, first).is_err(), "{after}");
+                let error = run_aborting_at(&scratch.0, first).unwrap_err().to_string();
+                assert!(
+                    error.ends_with(&format!(
+                        "settings.json did not load and is now {SET_ASIDE}"
+                    )),
+                    "{after}: {error}"
+                );
                 assert_eq!(read(scratch.0.join(SET_ASIDE)), broken, "{after}");
                 assert_eq!(Registry::load(&scratch.0).unwrap(), None, "{after}");
                 assert_eq!(
@@ -1111,6 +1139,22 @@ mod tests {
                 assert_eq!(snapshot(&scratch.0), expected, "{after}");
             }
         }
+    }
+
+    #[test]
+    fn a_finished_workspace_without_its_registry_stops_before_the_settings_are_set_aside() {
+        let scratch = Scratch::new("aside-finished");
+        let base = &scratch.0;
+        install_with_settings(base, r#"{"mode": "geheim"}"#);
+        let standard = dir_of(base, "standard");
+        fs::create_dir_all(&standard).unwrap();
+        fs::write(standard.join("workspace.json"), "{}").unwrap();
+        let before = snapshot(base);
+
+        let error = migrate_now(base).unwrap_err().to_string();
+
+        assert!(error.contains("nothing was moved or deleted"), "{error}");
+        assert_eq!(snapshot(base), before);
     }
 
     #[test]

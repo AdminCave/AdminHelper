@@ -1297,3 +1297,21 @@ def test_the_credentials_column_takes_references_only(value):
 def test_the_credentials_column_takes_references():
     row = MonitorDiscovery(server_id="srv-1", credentials='{"db/main/password": true}')
     assert json.loads(row.credentials) == {"db/main/password": True}
+
+
+@pytest.mark.parametrize("single_first", [True, False], ids=["single-first", "project-first"])
+def test_a_container_named_like_a_compose_project_does_not_take_its_place(single_first):
+    # R-2506: both have the key "docs"; the project has the services, so it stays the instance.
+    project = [
+        _container("docs-web-1", PAPERLESS_IMAGE, "docs", "webserver"),
+        _container("docs-db-1", "postgres:16", "docs", "db"),
+    ]
+    single = [_container("docs", PAPERLESS_IMAGE)]
+    inv = clean_inventory(_block(containers=single + project if single_first else project + single))
+
+    found = match_inventory(inv, CATALOG)
+
+    assert found[("paperless", "docs")]["services"] == {
+        "db": "postgres",
+        "webserver": PAPERLESS_IMAGE,
+    }

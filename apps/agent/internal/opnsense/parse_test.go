@@ -22,11 +22,7 @@ func TestServiceNameAddsOnlyARealInstanceID(t *testing.T) {
 		{`{}`, "openvpn"},
 	}
 	for _, c := range cases {
-		var raw json.RawMessage
-		if c.raw != "" {
-			raw = json.RawMessage(c.raw)
-		}
-		if got := serviceName("openvpn", raw); got != c.want {
+		if got := serviceName("openvpn", json.RawMessage(c.raw)); got != c.want {
 			t.Errorf("serviceName(openvpn, %s) = %q, want %q", c.raw, got, c.want)
 		}
 	}

@@ -1046,6 +1046,14 @@ mod tests {
     }
 
     #[test]
+    fn a_confirmed_pin_the_store_cannot_keep_is_a_keyring_error() {
+        for store in [&FailingPinStore as &dyn PinStore, &UnwritablePinStore] {
+            let error = confirm_pin_with(store, "z.example", FP_A).unwrap_err();
+            assert!(matches!(error, AppError::Keyring(_)), "{error:?}");
+        }
+    }
+
+    #[test]
     fn pin_identity_normalizes_host_and_port() {
         assert_eq!(pin_identity("https://h.example:8443/"), "h.example:8443");
         assert_eq!(pin_identity("https://h.example:8443"), "h.example:8443");
@@ -1230,6 +1238,41 @@ mod tests {
             tokio::spawn(serve_once(listener, server_config(CERT_B, KEY_B)));
             let client = pinning_client_for("pin-test", store);
             assert_eq!(get(&client, port).await, Err(()));
+        }
+
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn a_redirect_from_https_to_http_is_refused() {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            // Same host and port, so that only the scheme differs.
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let server = tokio::spawn(async move {
+                let acceptor = tokio_rustls::TlsAcceptor::from(server_config(CERT_A, KEY_A));
+                let (tcp, _) = listener.accept().await.unwrap();
+                let mut tls = acceptor.accept(tcp).await.unwrap();
+                let _ = tls.read(&mut [0u8; 1024]).await;
+                let answer = format!(
+                    "HTTP/1.1 307 Temporary Redirect\r\nlocation: http://127.0.0.1:{port}/\r\n\
+                     content-length: 0\r\nconnection: close\r\n\r\n"
+                );
+                tls.write_all(answer.as_bytes()).await.unwrap();
+                let _ = tls.shutdown().await;
+                listener
+            });
+            let client = pinning_client_for("pin-test", Arc::new(InMemoryPinStore::default()));
+
+            let error = client
+                .post(format!("https://127.0.0.1:{port}/"))
+                .body("secret")
+                .send()
+                .await
+                .expect_err("a redirect to http is refused");
+
+            assert!(error.is_redirect(), "{error:?}");
+            // The port still listens: a client that followed would have connected by now.
+            let listener = server.await.unwrap();
+            let next = tokio::time::timeout(std::time::Duration::ZERO, listener.accept()).await;
+            assert!(next.is_err(), "the client connected without TLS");
         }
 
         #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

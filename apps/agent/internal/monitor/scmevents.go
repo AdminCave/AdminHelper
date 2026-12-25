@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // scmCrashQuery selects the Service Control Manager's events 7031 and 7034 (a service terminated
@@ -67,13 +68,49 @@ func parseScmCrashes(out []byte) map[string]time.Time {
 	}
 }
 
+// serviceNamed resolves the name an event carries, in lower case, through byName. A name with U+FFFD
+// lost its characters outside ASCII (parseScmCrashes), while the service list has them all: it names
+// the service whose name is the same but for those characters, if there is exactly one (R-2474).
+func serviceNamed(byName map[string]string, name string) (string, bool) {
+	if unit, ok := byName[name]; ok || !strings.Contains(name, "\uFFFD") {
+		return unit, ok
+	}
+	lossy, found := lossyName(name), ""
+	for full, unit := range byName {
+		if lossyName(full) != lossy || unit == found {
+			continue
+		}
+		if found != "" {
+			return "", false
+		}
+		found = unit
+	}
+	return found, found != ""
+}
+
+// lossyName is name with every run of characters outside ASCII as one U+FFFD: how many bytes of the
+// unknown encoding a character took does not matter then.
+func lossyName(name string) string {
+	var b strings.Builder
+	lost := false
+	for _, r := range name {
+		if r < utf8.RuneSelf {
+			b.WriteRune(r)
+		} else if !lost {
+			b.WriteRune(utf8.RuneError)
+		}
+		lost = r >= utf8.RuneSelf
+	}
+	return b.String()
+}
+
 // addScmCrashes marks the services that carry an exit and have a crash event: result crashed, since
 // the time of the latest one. byName resolves a folded service or display name to the service name
-// (windowsServiceEntries); a running service with a crash event was restarted and stays as it is.
+// (windowsServiceEntries, serviceNamed); a running service with a crash event was restarted and stays as it is.
 func addScmCrashes(services []ServiceEntry, byName map[string]string, crashes map[string]time.Time) {
 	latest := map[string]time.Time{}
 	for name, at := range crashes {
-		if unit, ok := byName[name]; ok && at.After(latest[unit]) {
+		if unit, ok := serviceNamed(byName, name); ok && at.After(latest[unit]) {
 			latest[unit] = at
 		}
 	}

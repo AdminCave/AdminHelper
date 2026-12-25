@@ -897,6 +897,35 @@ class TestHookDescription:
         assert r.json()["description"] == "neu"
 
 
+class TestDisableClearsNextRun:
+    @pytest.mark.parametrize("way", ["put", "toggle"])
+    def test_a_disabled_schedule_shows_no_next_run(self, test_client, db_session, admin_user, way):
+        # R-2512: a PUT left the old time until the scheduler process's next reconcile.
+        from datetime import datetime
+
+        from app.modules.hooks.models import Hook
+
+        h = _login(test_client, "admin", "adminpass")
+        body = {"name": "s", "hook_type": "schedule", "script": "pass", "schedule_interval": "1h"}
+        r = test_client.post("/api/hooks", json=body, headers=h)
+        assert r.status_code == 201, r.text
+        hid = r.json()["id"]
+        planned = "2026-10-05T13:00:00Z"
+        db_session.get(Hook, hid).next_run = datetime(2026, 10, 5, 13, 0, 0)
+        db_session.commit()
+
+        kept = test_client.put(f"/api/hooks/{hid}", json={"name": "s2"}, headers=h)
+        assert kept.json()["next_run"] == planned, kept.text
+        if way == "put":
+            off = test_client.put(f"/api/hooks/{hid}", json={"enabled": False}, headers=h)
+        else:
+            off = test_client.post(f"/api/hooks/{hid}/toggle", headers=h)
+
+        assert off.status_code == 200, off.text
+        assert off.json()["enabled"] is False
+        assert off.json()["next_run"] is None
+
+
 class TestWebhookTriggerRun:
     # R-2121: a crashed worker's stderr (traceback, server paths) went to the webhook caller.
     _CRASH = (
@@ -928,6 +957,28 @@ class TestWebhookTriggerRun:
             "error": "Script mit Fehler beendet",
         }
         assert "secret-path" in caplog.text
+
+    def test_the_stderr_of_a_crashed_webhook_is_one_log_line(
+        self, test_client, db_session, admin_user, caplog
+    ):
+        # R-2499: a line break in the worker's output must not start a second log line.
+        script = self._CRASH.replace("line 7", "line 7\\nFORGED line")
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post(
+            "/api/hooks", json={**WEBHOOK, "name": "wh-lines", "script": script}, headers=h
+        )
+        assert r.status_code == 201, r.text
+
+        with caplog.at_level(logging.WARNING, logger="app.modules.hooks.script_runner"):
+            trig = test_client.post(
+                "/api/hooks/trigger", json={}, headers={"X-Hook-Token": r.json()["token"]}
+            )
+
+        assert trig.status_code == 200, trig.text
+        messages = [m for m in caplog.messages if "FORGED" in m]
+        assert len(messages) == 1
+        assert "\n" not in messages[0]
+        assert "line 7\\nFORGED line" in messages[0]
 
     def test_the_admin_run_still_shows_the_stderr(self, test_client, db_session, admin_user):
         h = _login(test_client, "admin", "adminpass")

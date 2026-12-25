@@ -16,6 +16,7 @@ import copy
 import json
 import logging
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -577,6 +578,9 @@ def start(client, monkeypatch):
     def run() -> bool:
         loaded.clear()
         jobs.clear()
+        # The stop shuts the alert pool down (drain_alerts), so each run gets its own.
+        pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="alert-test")
+        monkeypatch.setattr("app.check_engine._alert_pool", pool)
         with TestClient(app):
             pass
         return loaded == [True]
@@ -584,6 +588,16 @@ def start(client, monkeypatch):
     run.jobs = jobs
     run.hydrations = hydrations
     return run
+
+
+def test_a_start_leaves_the_alert_pool_of_the_process_open(start):
+    """Its shutdown drains _alert_pool; one shut down takes no dispatch of a later test
+    (R-2505)."""
+    from app import check_engine
+
+    pool = check_engine._alert_pool
+    start()
+    assert pool.submit(int).result(timeout=30) == 0
 
 
 def test_start_registers_the_system_jobs(start):

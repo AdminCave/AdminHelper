@@ -76,10 +76,16 @@ def _matching(pattern: re.Pattern, what: str):
     return AfterValidator(check)
 
 
+# Control characters (C0, DEL, C1) and the characters that switch the writing direction: a
+# path with one of them reads as another path than it names. The desktop refuses the same
+# set (validate_key_path in validation.rs).
+_NOT_IN_A_PATH = re.compile(r"[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
 def _key_path(value: str) -> str:
     # The desktop opens this path as the key file of an ssh session (R-2434). Not as Field
     # constraints: they would change the published schema of a request field.
-    if len(value) > 4096 or re.search(r"[\x00-\x1f\x7f]", value):
+    if len(value) > 4096 or _NOT_IN_A_PATH.search(value):
         raise ValueError("invalid key path")
     return value
 

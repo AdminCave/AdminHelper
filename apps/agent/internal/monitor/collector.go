@@ -189,9 +189,17 @@ func loopbackNames() (map[string]bool, error) {
 
 // hasNetDevice is true for a Linux interface backed by a device (NIC, virtio), false for bridges,
 // veth, tap, tun and bonds, which only carry traffic a device already counts.
-func hasNetDevice(name string) bool {
-	_, err := os.Stat("/sys/class/net/" + name + "/device")
-	return err == nil
+func hasNetDevice(name string) bool { return countsAsNIC("/sys/class/net", name) }
+
+// countsAsNIC is hasNetDevice on the interface directory root. A device below a master that has a
+// device itself is left out: Hyper-V's synthetic NIC (hv_netvsc) is the master of the virtual function
+// of accelerated networking and counts its traffic too (R-2492). A bond or bridge has no device.
+func countsAsNIC(root, name string) bool {
+	if _, err := os.Stat(root + "/" + name + "/device"); err != nil {
+		return false
+	}
+	_, err := os.Stat(root + "/" + name + "/master/device")
+	return err != nil
 }
 
 // collectNetwork sums the byte counters since boot over the counted interfaces: on Linux those

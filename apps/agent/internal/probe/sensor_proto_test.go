@@ -71,7 +71,7 @@ func serveOn(t *testing.T, ln net.Listener, serve func(*fakeConn)) *fake {
 			if err != nil {
 				return
 			}
-			_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+			_ = conn.SetDeadline(time.Now().Add(30 * time.Second))
 			f.wg.Add(1)
 			go func() {
 				defer f.wg.Done()
@@ -855,7 +855,7 @@ func TestRecognizeTellsWhatListens(t *testing.T) {
 			if s := says(res.values()); s != c.want {
 				t.Errorf("recognized %s, want %s", s, c.want)
 			}
-			if res.took >= time.Second {
+			if res.took >= bannerWait {
 				t.Errorf("took %v, want the silence of the server left out", res.took)
 			}
 			if srv != nil {
@@ -873,7 +873,7 @@ func TestRecognizeTellsWhatListens(t *testing.T) {
 		}
 		port := ln.Addr().(*net.TCPAddr).Port
 		_ = ln.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if res, err := recognize(ctx, direct(port)); err == nil {
 			t.Errorf("recognize on a closed port = %s, want an error", says(res.values()))

@@ -45,6 +45,25 @@ router = APIRouter(prefix="/api/enrollment", tags=["enrollment"])
 # needs longer than DEFAULT_TTL, but the single-use secret should not outlive a day.
 MAX_TTL_MINUTES = 24 * 60
 
+# Self-service limits per user, as (requests, seconds) of each route (R-2443). They count
+# apart, so that a used-up token limit does not keep a device from revoking itself. An admin
+# is not limited: /token/for and the revocation of a user's device stay open.
+_TOKEN_LIMIT = (20, 3600)
+_REVOKE_LIMIT = (5, 24 * 3600)
+_LIMITED = {429: {"description": "Too many self-service requests of this user"}}
+
+
+def _count_self_service(route: str, username: str, limit: tuple[int, int]) -> None:
+    from app.core.rate_limit import get_backend
+
+    most, window = limit
+    if get_backend().increment(f"enrollment_{route}:{username}", window) > most:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail=f"More than {most} requests within {window // 3600} h; try again later "
+            "or ask an admin",
+        )
+
 
 def _mint_token(
     db: Session, subject_id: str, browser: bool, ttl: datetime.timedelta = DEFAULT_TTL
@@ -93,7 +112,7 @@ def _browser_detail(browser: bool) -> str:
     return "browser=False"
 
 
-@router.post("/token", response_model=EnrollmentGrantOut)
+@router.post("/token", response_model=EnrollmentGrantOut, responses=_LIMITED)
 def mint_self_enrollment_token(
     request: Request,
     browser: bool = False,
@@ -104,6 +123,7 @@ def mint_self_enrollment_token(
 
     The self-service door: the caller authenticates with its JWT and mints a
     token for *its own* identity, then redeems it at the ca-issuer."""
+    _count_self_service("token", current_user.username, _TOKEN_LIMIT)
     res = _mint_token(db, current_user.username, browser)
     audit.record(
         db,
@@ -155,7 +175,7 @@ def mint_enrollment_token_for(
     return res
 
 
-@router.post("/self/revoke", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/self/revoke", status_code=status.HTTP_204_NO_CONTENT, responses=_LIMITED)
 def revoke_own_device(
     request: Request,
     db: Session = Depends(get_db),
@@ -178,6 +198,7 @@ def revoke_own_device(
             status_code=status.HTTP_409_CONFLICT,
             detail="No verified client certificate: there is no device to revoke",
         )
+    _count_self_service("revoke", line.subject_id, _REVOKE_LIMIT)
     if not revoke_line(db, line.id, "self"):
         return
     # R-1953: as for a revocation by an admin, the device's tunnel keys change.

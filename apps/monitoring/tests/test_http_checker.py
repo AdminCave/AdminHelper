@@ -12,6 +12,7 @@ no further than that MiB, as httpx would decode it. The certificate of the first
 hop goes into the details, read from a real TLS connection."""
 
 import contextlib
+import errno
 import http.server
 import socket
 import ssl
@@ -62,7 +63,7 @@ def _connections_refused(monkeypatch) -> list[tuple]:
 
     def _refuse(address, *a, **k):
         connected.append(address)
-        raise ConnectionRefusedError("refused by the test")
+        raise ConnectionRefusedError(errno.ECONNREFUSED, "refused by the test")
 
     monkeypatch.setattr(socket, "create_connection", _refuse)
     return connected
@@ -331,7 +332,7 @@ def test_http_checker_connects_to_the_checked_address(monkeypatch):
     status, msg, metrics = http_mod.HttpChecker().run({"url": "http://checks.example:8080/x"})
 
     assert connected == [(_FIRST, 8080)]
-    assert (status, msg, metrics) == ("critical", "Connection failed: refused by the test", None)
+    assert (status, msg, metrics) == ("critical", "Connection failed: Connection refused", None)
 
 
 def test_http_checker_connects_each_hop_to_its_checked_address(monkeypatch):
@@ -372,7 +373,7 @@ def test_http_checker_with_a_proxy_for_the_scheme_the_proxy_connects(monkeypatch
 
     assert asked == ["checks.example"]
     assert connected == [("192.0.2.10", 3128)]
-    assert (status, msg) == ("critical", "Connection failed: refused by the test")
+    assert (status, msg) == ("critical", "Connection failed: Connection refused")
 
 
 def test_http_checker_beside_a_proxy_no_proxy_connects_to_the_checked_address(monkeypatch):
@@ -387,7 +388,7 @@ def test_http_checker_beside_a_proxy_no_proxy_connects_to_the_checked_address(mo
 
     assert asked == ["checks.example"]
     assert connected == [(_FIRST, 8080)]
-    assert (status, msg) == ("critical", "Connection failed: refused by the test")
+    assert (status, msg) == ("critical", "Connection failed: Connection refused")
 
 
 _MIB = 1_048_576

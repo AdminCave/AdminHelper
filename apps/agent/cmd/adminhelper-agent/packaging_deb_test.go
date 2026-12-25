@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -180,6 +181,38 @@ func TestDEBUpgradeLeavesDisabledUnitsOff(t *testing.T) {
 		if enabled, active := h.unit(u); enabled || active {
 			t.Errorf("%s after the upgrade: enabled=%v active=%v, want neither", u, enabled, active)
 		}
+	}
+}
+
+// A unit that runs without being enabled gets onto the new binary and stays not enabled
+// (R-2551).
+func TestDEBUpgradeRestartsAUnitThatRunsButIsNotEnabled(t *testing.T) {
+	h := newRPMHost(t, true)
+	h.startedByHand(t, timerUnit, frpcUnit)
+	h.runDEB(t, debUpgrade...)
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); enabled || !active {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v, want only active", u, enabled, active)
+		}
+		if !slices.Contains(h.lines(t, "starts"), u) {
+			t.Errorf("%s not restarted by the upgrade", u)
+		}
+	}
+}
+
+// dpkg calls preinst upgrade over a reinstall whose postinst failed, too: its marker is still
+// there, and the timer it never got to enable has to start with the next package.
+func TestDEBUpgradeFinishesAReinstallThatBrokeOff(t *testing.T) {
+	h := newRPMHost(t, true)
+	h.runDEB(t, debReinstall[0])
+	h.runDEB(t, debUpgrade...)
+	for _, u := range []string{timerUnit, frpcUnit} {
+		if enabled, active := h.unit(u); !enabled || !active {
+			t.Errorf("%s after the upgrade: enabled=%v active=%v, want both", u, enabled, active)
+		}
+	}
+	if h.freshMarker(t) {
+		t.Error("the marker is left after postinst")
 	}
 }
 

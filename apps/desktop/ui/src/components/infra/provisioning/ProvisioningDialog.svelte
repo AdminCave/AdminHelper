@@ -53,8 +53,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Counts the tokens minted here: each one starts the progress over (it stops once done).
   let minted = $state(0);
   // The desktop's pinned CA fingerprint, handed to the agent as --ca-fp so its first contact
-  // is verified instead of trust-on-first-use. Null while this device is not enrolled.
-  let caFp = $state<string | null>(null);
+  // is verified instead of trust-on-first-use. Null while this device is not enrolled,
+  // undefined while it is unknown: a command that would name it waits for the answer.
+  let caFp = $state<string | null | undefined>(undefined);
+  let caFpError = $state<string | null>(null);
 
   const platform = $derived(catalog?.find((p) => p.id === platformId) ?? null);
   const actions = $derived(
@@ -65,14 +67,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const needsToken = $derived(
     spec?.args.some((a) => a.value === 'token' || a.value === 'tokenStdin') ?? false,
   );
+  const caFpMissing = $derived(
+    caFp === undefined && (spec?.args.some((a) => a.value === 'caFp') ?? false),
+  );
   const command = $derived(
-    spec && $session
+    spec && $session && !caFpMissing
       ? buildCommand(
           spec,
           {
             serverUrl: $session.serverUrl,
             serverId: server.id,
-            caFp,
+            caFp: caFp ?? null,
             token: token || null,
             allowInsecure: $settings?.allowSelfSignedCerts ?? false,
           },
@@ -184,7 +189,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     void loadCatalog();
     pinnedCaFingerprint()
       .then((fp) => (caFp = fp))
-      .catch(() => (caFp = null));
+      .catch((err) => (caFpError = errMsg(err)));
   });
 </script>
 
@@ -257,12 +262,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
             </div>
           </div>
 
-          {#if caFp}
+          {#if caFpError !== null}
+            <div data-testid="ca-fp-error">
+              <Callout tone="danger">{$t('infra.prov.caFpError', { message: caFpError })}</Callout>
+            </div>
+          {:else if caFp}
             <p class="prov-fp" data-testid="ca-fp">
               <span>{$t('infra.prov.caFp')}</span>
               <code>{caFp}</code>
             </p>
-          {:else}
+          {:else if caFp === null}
             <p class="prov-fp-warn" data-testid="no-ca-fp">{$t('infra.prov.noCaFp')}</p>
           {/if}
 
@@ -306,9 +315,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
               </div>
               <CodeBlock code={command} copyable={false} />
             </div>
-          {:else if automation && needsToken && !token}
+          {:else if !caFpMissing && automation && needsToken && !token}
             <p class="muted" data-testid="prov-need-token">{$t('infra.prov.needToken')}</p>
-          {:else}
+          {:else if !caFpMissing}
             <div data-testid="prov-no-command">
               <Callout tone="danger">{$t('infra.prov.noCommand')}</Callout>
             </div>
