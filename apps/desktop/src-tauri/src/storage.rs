@@ -241,7 +241,7 @@ fn remove_stale_temps(path: &Path) {
 
 /// Writes `bytes` to a new or emptied file at `path`, created 0600 on Unix, and waits until they
 /// are on the disk.
-fn fill_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn fill_private(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
     #[cfg(unix)]
@@ -279,8 +279,14 @@ pub fn load_connections(app: &tauri::AppHandle) -> Result<Vec<Connection>, AppEr
 }
 
 fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
+    Ok(load_connections_counted(base)?.0)
+}
+
+/// The connections in `base`, and how many entries of the file this version does not read.
+pub(crate) fn load_connections_counted(base: &Path) -> Result<(Vec<Connection>, usize), AppError> {
     let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(base)?)?;
-    Ok(readable_connections(entries).0)
+    let (read, _, unreadable) = readable_connections(entries);
+    Ok((read, unreadable.len()))
 }
 
 /// Splits the entries of a connections file into those this version reads, each with the

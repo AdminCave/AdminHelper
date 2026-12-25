@@ -35,6 +35,8 @@ mod sftp;
 mod storage;
 mod sync;
 mod terminal;
+#[cfg(all(test, unix))]
+mod test_script;
 #[cfg(test)]
 mod test_tls;
 mod tofu;
@@ -107,7 +109,12 @@ pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
     match url.scheme() {
         // A port leaves the app's own scheme handler for whatever listens there.
         "tauri" => host == Some("localhost") && url.port().is_none(),
-        "http" | "https" if host == Some("tauri.localhost") => url.port().is_none(),
+        // Elsewhere that name is a page like any other.
+        "http" | "https"
+            if cfg!(any(windows, target_os = "android")) && host == Some("tauri.localhost") =>
+        {
+            url.port().is_none()
+        }
         _ => dev && url.origin() == tauri::Url::parse(DEV_URL).unwrap().origin(),
     }
 }
@@ -207,7 +214,8 @@ fn main() {
                     // the device identity went.
                     let id = held.workspace.id.clone();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
-                    let code = match launcher::purge(&base, meta.as_ref(), |url| {
+                    let local_base = app.path().app_local_data_dir()?;
+                    let code = match launcher::purge(&base, &local_base, meta.as_ref(), |url| {
                         tauri::async_runtime::block_on(enrollment::reset_identity(url))
                     }) {
                         Ok(outcome) => {
@@ -231,7 +239,7 @@ fn main() {
                 }
                 Plan::Launcher => {
                     // After the migration, which hands the entries from before workspaces on.
-                    if let Err(e) = launcher::drop_orphan_ports(&base) {
+                    if let Err(e) = launcher::drop_orphans(&base) {
                         log::warn!(
                             "the registry or the port map keeps what removed workspaces left: {}",
                             workspace::failure(&e)
@@ -465,10 +473,18 @@ mod tests {
         for app in [
             "tauri://localhost/",
             "tauri://localhost/index.html#/detached/3",
+        ] {
+            assert!(app_origin(&url(app), false), "{app}");
+        }
+        for windows_only in [
             "http://tauri.localhost/index.html",
             "https://tauri.localhost/",
         ] {
-            assert!(app_origin(&url(app), false), "{app}");
+            assert_eq!(
+                app_origin(&url(windows_only), false),
+                cfg!(windows),
+                "{windows_only}"
+            );
         }
         for foreign in [
             "https://example.com/",

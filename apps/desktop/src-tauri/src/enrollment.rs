@@ -276,7 +276,11 @@ fn with_cell<T>(f: impl FnOnce(&mut IdentityCell) -> T) -> T {
 /// read that fails is an error (not held, read again next time): a caller that wants the
 /// identity must not go on as if the device had none (R-2163).
 fn held_identity() -> Result<Option<Arc<HeldIdentity>>, AppError> {
-    held_identity_with(|key| keyring_store::blocking(|| keyring_store::try_get(key)))
+    held_identity_with(keyring_read)
+}
+
+fn keyring_read(key: &str) -> Result<Option<String>, AppError> {
+    keyring_store::blocking(|| keyring_store::try_get(key))
 }
 
 fn held_identity_with(
@@ -415,9 +419,26 @@ pub fn holds_identity(prefix: &str) -> Result<bool, AppError> {
 /// provisioning tab embeds it as the agent's `--ca-fp`, turning the agent's
 /// first contact into a verified handshake instead of blind TOFU: the gateway
 /// presents the root in its TLS chain (leaf + intermediate + root), and the
-/// root survives every intermediate rotation. `None` until enrolled.
-pub fn pinned_ca_fingerprint() -> Option<String> {
-    root_fingerprint_of_chain(shown_identity()?.ca.as_ref()?)
+/// root survives every intermediate rotation. `None` until enrolled. An error when the
+/// keyring read fails or the stored chain has no readable root: "not enrolled" would hand
+/// out a command without the pin.
+pub fn pinned_ca_fingerprint() -> Result<Option<String>, AppError> {
+    pinned_ca_fingerprint_with(keyring_read)
+}
+
+fn pinned_ca_fingerprint_with(
+    read: impl Fn(&str) -> Result<Option<String>, AppError>,
+) -> Result<Option<String>, AppError> {
+    let held = held_identity_with(read)?;
+    let Some(chain) = held.as_ref().and_then(|held| held.ca.as_ref()) else {
+        return Ok(None);
+    };
+    match root_fingerprint_of_chain(chain) {
+        Some(fingerprint) => Ok(Some(fingerprint)),
+        None => Err(AppError::Validation(
+            "the CA certificate stored for this device cannot be read".to_string(),
+        )),
+    }
 }
 
 /// The fingerprint of the last PEM certificate in `chain_pem`.
@@ -690,10 +711,11 @@ pub fn clear_identity() -> Result<(), AppError> {
 
 /// [`clear_identity`] with the keyring delete as a parameter, so a test can make it fail.
 /// Every entry is tried and the first failure returned: one that fails leaves no other
-/// behind. The launcher has none to delete.
+/// behind. The probe entry goes too: a run that ended inside [`probe_keyring`] left it. The
+/// launcher has none to delete.
 fn clear_identity_with(delete: impl Fn(&str) -> Result<(), AppError>) -> Result<(), AppError> {
     let mut deleted = Ok(());
-    for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA] {
+    for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA, KEYRING_PROBE] {
         if let Ok(key) = keyring_key(entry) {
             let result = delete(&key);
             if deleted.is_ok() {
@@ -708,12 +730,19 @@ fn clear_identity_with(delete: impl Fn(&str) -> Result<(), AppError>) -> Result<
 }
 
 /// Forget every identity entry of the workspace of this process, the leaf it
-/// remembers for its next enrollment (`enroll|replaces`) too: for the purge of
-/// the workspace (R-0431), after which no enrollment of it follows. Unlike
+/// remembers for its next enrollment (`enroll|replaces`) and a leftover probe
+/// entry too: for the purge of the workspace (R-0431), after which no
+/// enrollment of it follows. Unlike
 /// `clear_identity`, a delete that fails stops the purge at once, while
 /// the workspace is still there to delete again; the launcher has no entries.
 pub fn purge_identity() -> Result<(), AppError> {
-    for entry in [KEYRING_CERT, KEYRING_KEY, KEYRING_CA, KEYRING_REPLACES] {
+    for entry in [
+        KEYRING_CERT,
+        KEYRING_KEY,
+        KEYRING_CA,
+        KEYRING_REPLACES,
+        KEYRING_PROBE,
+    ] {
         keyring_store::delete(&keyring_key(entry)?)?;
     }
     reload_identity();
@@ -918,7 +947,11 @@ fn now_unix() -> i64 {
 /// `<server_url>/ca/renew` with a fresh CSR, then store the new key + cert. The
 /// issuer re-uses the presented cert's identity, so the CSR subject is cosmetic.
 async fn renew(server_url: &str) -> Result<(), AppError> {
-    let client = enrolled_client()?;
+    renew_with(enrolled_client()?, server_url).await
+}
+
+/// [`renew`] over `client`, which a test points at its own listener.
+async fn renew_with(client: reqwest::Client, server_url: &str) -> Result<(), AppError> {
     // Reuse the existing private key (see `csr_for_existing_key`): the keyring
     // cannot atomically swap a key+cert pair, so keeping the key stable means
     // every crash state stays consistent — the cert always matches the key.
@@ -3146,7 +3179,54 @@ mod tests {
         });
 
         assert_eq!(result.unwrap_err().to_string(), "locked");
-        assert_eq!(tried.borrow().len(), 3);
+        assert_eq!(tried.borrow().len(), 4);
+    }
+
+    #[test]
+    fn the_leftover_probe_of_a_crashed_run_goes_with_the_identity() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        for forget in [clear_identity, purge_identity] {
+            enrolled_before_workspaces();
+            keyring_store::set(KEYRING_PROBE, "p").unwrap();
+            forget().unwrap();
+            assert_eq!(read(KEYRING_PROBE), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_renewal_keeps_the_old_identity() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (cert, key, _) = leaf();
+        store_identity(&key, &issued(&cert)).unwrap();
+        let before = load_identity().unwrap();
+        // Whole and valid but for its size: only the bound can refuse it.
+        let oversized = format!(
+            r#"{{"fullchain":"NEW","chain":"NEW","pad":"{}"}}"#,
+            "x".repeat(crate::http_client::MAX_AUTH_ANSWER)
+        );
+        for (answer, expected) in [
+            (json_response("200 OK", &oversized), "larger than 64 KiB"),
+            (
+                json_response("403 Forbidden", r#"{"detail":"revoked"}"#),
+                "403",
+            ),
+            (
+                json_response("200 OK", r#"{"fullchain":"NEW","chain":""}"#),
+                "Unvollständige Renew-Antwort",
+            ),
+        ] {
+            let (url, _request) = answer_once(answer).await;
+            let client = crate::http_client::with_timeouts(reqwest::Client::builder())
+                .build()
+                .unwrap();
+            let err = renew_with(client, &url).await.unwrap_err();
+            assert!(err.to_string().contains(expected), "{expected}: {err}");
+            // From the keyring, not from what the process holds.
+            reload_identity();
+            assert_eq!(load_identity().as_ref(), Some(&before), "{expected}");
+        }
     }
 
     #[test]
@@ -3194,6 +3274,22 @@ mod tests {
     }
 
     #[test]
+    fn a_ca_fingerprint_that_cannot_be_read_is_an_error() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        enrolled_before_workspaces();
+        let failing = |_: &str| Err(AppError::Keyring("locked".to_string()));
+        let err = pinned_ca_fingerprint_with(failing).unwrap_err().to_string();
+        assert!(err.contains("keyring") && err.contains("locked"), "{err}");
+        // The keyring answers again: nothing of the failure is held.
+        assert!(pinned_ca_fingerprint().unwrap().is_some());
+
+        keyring_store::set(KEYRING_CA, "not a certificate").unwrap();
+        reload_identity();
+        assert!(pinned_ca_fingerprint().is_err());
+    }
+
+    #[test]
     fn a_read_that_a_reload_overlaps_is_not_held() {
         let _keyring = keyring_store::memory();
         let _standard = workspace::enter(standard());
@@ -3226,7 +3322,7 @@ mod tests {
             load_identity(),
             Some((Zeroizing::new(key), cert.clone(), cert))
         );
-        assert!(pinned_ca_fingerprint().is_some());
+        assert!(pinned_ca_fingerprint().unwrap().is_some());
     }
 
     #[test]
@@ -3266,7 +3362,7 @@ mod tests {
         assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
-        assert_eq!(pinned_ca_fingerprint(), None);
+        assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
         assert!(enrolled_client().is_err());
         // Nor does the migrated workspace see it.
@@ -3376,7 +3472,7 @@ mod tests {
         assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
-        assert_eq!(pinned_ca_fingerprint(), None);
+        assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
         assert!(enrolled_client().is_err());
         assert!(store_identity(&key, &issued(&cert)).is_err());

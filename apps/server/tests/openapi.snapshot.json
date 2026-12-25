@@ -5373,7 +5373,6 @@
           "content": {
             "anyOf": [
               {
-                "maxLength": 1000000,
                 "type": "string"
               },
               {
@@ -5385,7 +5384,6 @@
           "description": {
             "anyOf": [
               {
-                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5408,7 +5406,6 @@
           "name": {
             "anyOf": [
               {
-                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -8815,6 +8812,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "429": {
+            "description": "Too many self-service requests of this user"
           }
         },
         "summary": "Revoke Own Device",
@@ -8859,6 +8859,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many self-service requests of this user"
           }
         },
         "security": [

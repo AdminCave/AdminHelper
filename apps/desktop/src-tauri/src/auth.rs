@@ -208,13 +208,15 @@ pub async fn try_refresh(
 
     // Not the decode error itself: serde quotes the value it could not take, and the answer
     // carries tokens.
-    let body = crate::http_client::read_bounded(
-        response,
-        crate::http_client::MAX_AUTH_ANSWER,
-        "refresh answer",
-    )
-    .await
-    .map_err(RenewalFailure::Refused)?;
+    let body = zeroize::Zeroizing::new(
+        crate::http_client::read_bounded(
+            response,
+            crate::http_client::MAX_AUTH_ANSWER,
+            "refresh answer",
+        )
+        .await
+        .map_err(RenewalFailure::Refused)?,
+    );
     let resp: RefreshResponse = serde_json::from_slice(&body).map_err(|_| {
         RenewalFailure::Refused(AppError::Validation(
             "Refresh answer unreadable".to_string(),

@@ -283,6 +283,27 @@ describe('ProvisioningDialog — trust anchor handover', () => {
     expect(commandText(doc)).not.toContain('--ca-fp');
   });
 
+  it('shows the error and no command when the fingerprint cannot be read', async () => {
+    h.pinnedCaFingerprint.mockRejectedValueOnce(new Error('keyring locked'));
+    const { doc } = await open();
+    await waitFor(() =>
+      expect(byTestId(doc, 'ca-fp-error')?.textContent).toContain('keyring locked'),
+    );
+    expect(byTestId(doc, 'no-ca-fp')).toBeNull();
+    expect(byTestId(doc, 'provision-command')).toBeNull();
+  });
+
+  it('shows no command before the fingerprint is known', async () => {
+    let answer: (fp: string) => void = () => {};
+    h.pinnedCaFingerprint.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    const { doc } = await open();
+    await waitFor(() => expect(byTestId(doc, 'prov-prereq')).not.toBeNull());
+    expect(byTestId(doc, 'provision-command')).toBeNull();
+    expect(byTestId(doc, 'no-ca-fp')).toBeNull();
+    answer(FP);
+    await waitFor(() => expect(commandText(doc)).toContain(`--ca-fp ${FP}`));
+  });
+
   it('puts a session URL with a quote into single quotes', async () => {
     h.serverUrl.value = "https://srm.example/a'b";
     const { doc } = await open();
