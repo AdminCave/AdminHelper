@@ -11,8 +11,10 @@ Heavy: linux-full — apps/agent
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Guard-Test wartet mit Frist auf den Accept (R-2525)  [ ]
+### T1 — Guard-Test wartet mit Frist auf den Accept (R-2525)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/guard_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @85fe74efd 2026-12-25T10:27:57+01:00
+Review: approve (.ah-out/review/klein-tests-agent-7/T1.verdict.json)
 Beweis: PR #812 CI run 50259338219 job 155017282462 (Go Agent test, Windows) 2026-12-18, Timeout nach 10 min
 Änderung: `srv := <-accepted` wird ein `select` mit 30 s. Bleibt der Accept aus, ist das nur auf Windows und FreeBSD erlaubt (Reset vor dem Accept, wie ab3a39d45), sonst Fehler.
 Verify: bash scripts/dev/verify.sh agent --strict
