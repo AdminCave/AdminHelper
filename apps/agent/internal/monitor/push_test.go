@@ -38,7 +38,7 @@ func TestPushBudgetKeepsThePushReserve(t *testing.T) {
 	monitor.StubReportHost(t)
 	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
 	oldReserve := push.Reserve
-	push.Reserve = 300 * time.Millisecond
+	push.Reserve = 30 * time.Second
 	t.Cleanup(func() { push.Reserve = oldReserve })
 	// A collector that hangs until its context ends: only the collection deadline
 	// push.Reserve before the run's deadline leaves the push its time.
@@ -64,7 +64,9 @@ func TestPushBudgetKeepsThePushReserve(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	// The collection ends push.Reserve before this deadline, after 5 s on purpose; the push has the
+	// 30 s of the reserve.
+	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
 	deadline, _ := ctx.Deadline()
 	if err := push.Push(ctx); err != nil {

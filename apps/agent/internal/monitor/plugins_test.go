@@ -226,7 +226,7 @@ const dockerHelperEnv = "AH_DOCKER_HELPER"
 // grandchildLifetime bounds the "chatter" grandchild of "orphan". It ends at its first failed write,
 // once runTimed has closed the pipe; without a WaitDelay that never happens, and the call lasts this
 // long. A grandchild that outlived the test would keep go test from deleting the test binary on Windows.
-const grandchildLifetime = 20 * time.Second
+const grandchildLifetime = 90 * time.Second
 
 // spinCPU is the CPU time the "spin" helper burns before it exits.
 const spinCPU = 300 * time.Millisecond
@@ -290,10 +290,11 @@ func TestDockerRunTimedHungCall(t *testing.T) {
 func TestRunTimedEndsWhenAGrandchildHoldsStdout(t *testing.T) {
 	// The timeout kills the tool, not the grandchild that holds its stdout; without a WaitDelay,
 	// Output read the pipe until the grandchild ended (here after grandchildLifetime). The timeout
-	// leaves the helper time to start its grandchild; the marker in the output proves it did.
+	// leaves the helper time to start its grandchild; the marker in the output proves it did. The
+	// timeout is short of 30 s on purpose: the test is about its end.
 	t.Setenv(dockerHelperEnv, "orphan")
 	start := time.Now()
-	out, err := execTimed(context.Background(), time.Second, nil, os.Args[0], "-test.run=^TestHelperDockerProcess$")
+	out, err := execTimed(context.Background(), 5*time.Second, nil, os.Args[0], "-test.run=^TestHelperDockerProcess$")
 	elapsed := time.Since(start)
 	if !strings.Contains(string(out), orphanStarted) {
 		t.Fatalf("output = %q, the grandchild did not start before the timeout", out)
@@ -301,7 +302,7 @@ func TestRunTimedEndsWhenAGrandchildHoldsStdout(t *testing.T) {
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v, want context.DeadlineExceeded", err)
 	}
-	if elapsed > 10*time.Second {
+	if elapsed > 60*time.Second {
 		t.Errorf("runTimed returned after %s, the grandchild held it past the timeout", elapsed)
 	}
 }
@@ -318,7 +319,7 @@ func TestRunTimedEndsWithTheContext(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want context.Canceled", err)
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
+	if elapsed := time.Since(start); elapsed > 30*time.Second {
 		t.Errorf("runTimed returned after %s, the context did not end the call", elapsed)
 	}
 }

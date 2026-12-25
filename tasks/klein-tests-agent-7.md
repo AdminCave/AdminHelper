@@ -20,8 +20,10 @@ Beweis: PR #812 CI run 50259338219 job 155017282462 (Go Agent test, Windows) 202
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Test)
 
-### T2 — Fristen für positive Bedingungen (R-2440)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/monitor/updates_linux_test.go, apps/agent/internal/push/push_test.go, apps/agent/internal/probe/sensor_net_test.go, apps/agent/internal/probe/sensor_proto_test.go, apps/agent/internal/probe/probe_test.go
+### T2 — Fristen für positive Bedingungen (R-2440)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/monitor/updates_linux_test.go, apps/agent/internal/probe/sensor_net_test.go, apps/agent/internal/probe/sensor_proto_test.go, apps/agent/internal/probe/probe_test.go, apps/agent/internal/monitor/push_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @6a4320ee7 2026-12-25T10:55:14+01:00
+Review: approve (.ah-out/review/klein-tests-agent-7/T2.verdict.json)
 Änderung: Feste Fristen unter 30 s, die auf eine erwartete Antwort warten, werden 30 s. Fristen, deren Ablauf der Test prüft, bleiben.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
@@ -43,3 +45,6 @@ Komponente: agent · Dateien: apps/agent/internal/probe/winviews_windows.go, app
 Änderung: `winUpdates` liest über die Paket-Variable `wuaReader = wuaRead`. Neue Windows-Testdatei (SPDX-Header): Werte aus dem Leser, verpackter Fehler, aufgefangene Panik, ein hängender Leser endet am Kontext und wird nicht doppelt gestartet, sein spätes Ergebnis beantwortet die nächste Sonde. Der Test läuft im Windows-Job der PR-CI.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (interne Naht)
+
+## Entscheidungen
+- 2026-12-25: T2 — Fristen, deren Ende der Test prüft, bleiben unter 30 s und sagen es im Kommentar (orphan 5 s, TLS-Stille 1,8 s); der Puffer liegt in den Schranken danach.
