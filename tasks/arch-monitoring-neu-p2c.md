@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2c — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2c.md (Roadmap R-1886, R-1534, R-1535, R-1536, R-1537, R-1538, R-1544)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions.cluster`), geänderter Push-Bewertungspfad, erweiterte Ausnahme-API hinter dem Server-Proxy und geänderte Desktop-Journeys; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel (T14); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -317,8 +317,10 @@ Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T14
 
-### T20 — Doku: Korrekturen aus der Abschlussprüfung (R-1886, R-1538)  [ ]
+### T20 — Doku: Korrekturen aus der Abschlussprüfung (R-1886, R-1538)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/arch-monitoring-neu-p2c.md, docs/features/arch-monitoring-neu-p2c.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @1f104f2a3 2026-12-25T20:33:33+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung:
 - CHANGELOG: Pools haben keinen Ausnahme-Knopf (T5), sie fallen aus der Aufzählung.
 - Querschnitt „Updates“: ausstehende Pakete und Prüfzeit kommen aus den Modulen `windows-host`, `opnsense` und

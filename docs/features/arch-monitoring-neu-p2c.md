@@ -49,7 +49,8 @@ Objekte sind dort nicht zurückzuholen.
 5. **Ausnahme-Knopf** (R-1538) in jeder Zeile von Platten, Backups, Container, Mounts, Dienste und Reiter Objekte: nur
    für Admins, über den vorhandenen Dialog mit Rückfrage, Grund und Audit; an einer ausgenommenen Zeile hebt er auf.
    Eine Ausnahme aus einer Einstellung des Checks oder seiner Vorlage wird erklärt und verlinkt, nicht aufgehoben. Der
-   Dialog nennt weiter das Wartungsfenster als den Weg für „vorübergehend nicht melden“.
+   Dialog nennt weiter das Wartungsfenster als den Weg für „vorübergehend nicht melden“. An einem Dienst wirkt die
+   Ausnahme vorerst nur im Modus `auto`; der Modus `list` (T17) folgt in `kern-monitoring-70`.
 6. **SMART** (R-1537): je Platte Zustand mit Grund, Temperatur gegen Schwellen, Laufzeit und Verschleiß bzw. defekte
    Sektoren; alle übrigen Werte in der Schublade.
 7. **„Verbinden“** (R-1544) im Kopf der Serverseite: startet die zuletzt benutzte Verbindung des Servers, der Pfeil
@@ -80,7 +81,7 @@ Objekte sind dort nicht zurückzuholen.
 | System: ZFS (`SecZfs`) | Objekt Pool, Block „Pool“; Querschnitt Pools | T5, T8 |
 | System: SMART (`SecSmart`) | Objekt Platte, Block „SMART“; Querschnitt Platten | T5, T8 |
 | System: Prognose (`SecForecast`) | Block „Prognose“ am Mount; Kennzahl im Querschnitt Mounts | T5, T9 |
-| Karte Dienste (`SecServices`) mit „Ignorieren“ | Objekte Dienst mit Ausnahme-Knopf, wirksam in beiden Modi; Querschnitt Dienste | T4, T5, T17 |
+| Karte Dienste (`SecServices`) mit „Ignorieren“ | Objekte Dienst mit Ausnahme-Knopf, wirksam im Modus `auto` (`list`: `kern-monitoring-70`); Querschnitt Dienste | T4, T5 |
 | Alle Dienste eines Servers (`ServiceList`) | Aktion „Alle Dienste“ der Serverseite | T11 |
 | Karte Docker (`SecDocker`) | Objekte Container, Block „Container“; Querschnitt Container | T5, T9 |
 | Karte Backups (`SecBackups`) | Objekte Backup, Block „Backup“; Querschnitt Backups | T6, T8 |
