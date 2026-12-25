@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-ca-20 — Dateimodus der Rotation, gemischte Testreihenfolge — Task-Ledger
-Status: bereit · Branch: feature/kern-ca-20 · Review: am Ende
+Status: erledigt · Branch: feature/kern-ca-20 · Review: am Ende
 Spec: docs/features/kern-ca-20.md (Roadmap R-2447, R-2448)
 Heavy: linux-full — apps/ca-issuer
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
