@@ -33,8 +33,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_auth_session_bi
 Doku: → T4
 Abhängt von: T1
 
-### T4 — Web-Kommentare und Entwickler-Doku zur Abmeldung (R-2466)  [ ]
+### T4 — Web-Kommentare und Entwickler-Doku zur Abmeldung (R-2466)  [x]
 Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/stores/auth.ts, docs/developer/webui.html, docs/en/developer/webui.html, docs/developer/server.html, docs/en/developer/server.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/stores/auth.test.ts) @46372018e 2026-12-25T15:39:33+01:00
+Review: approve (.ah-out/review/kern-web-9/T4.verdict.json)
 Änderung: Fund der Abschlussprüfung: Ein Refresh mit dem Token einer abgemeldeten Sitzung bekommt nur `401`; als Wiederverwendung gilt ein schon rotierter Token.
 Verify: bash scripts/dev/verify.sh web --strict -- src/lib/stores/auth.test.ts
 Doku: diese Task

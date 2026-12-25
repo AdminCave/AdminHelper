@@ -34,8 +34,8 @@ const LOGOUT_PENDING_KEY = 'adminhelper_logout_pending';
 
 // All tabs of the origin share the refresh cookie, but each holds its own access token in memory:
 // a session ended in one tab is ended in every tab (R-1978). The other tabs only clear what they
-// hold; a logout or refresh of theirs would send the cookie this logout blocks, which the server
-// reads as reuse (R-0649). BroadcastChannel reaches the other tabs, never the sender; without it a
+// hold: this logout has ended the session on the server for every token of it, and a refresh of
+// theirs would only get a 401. BroadcastChannel reaches the other tabs, never the sender; without it a
 // storage event does, which fires only on a changed value (hence the random part).
 const SESSION_CHANNEL = 'adminhelper-auth';
 const SESSION_ENDED_KEY = 'adminhelper_session_ended';
