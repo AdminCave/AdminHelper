@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-17 — RDP mit FreeRDP 2, RDP-Journey, Geräte-Identität, Schlüsselbund — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-17 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-17 · Review: pro Task
 Spec: docs/features/kern-desktop-17.md (Roadmap R-2571, R-2570, R-2595, R-2591)
 Heavy: linux-full — Desktop-Journeys
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -58,3 +58,4 @@ Task-Review: am Ende
 - Der Branch baut auf den fertig geprüften Branches der PRs #872, #874 und #875 auf (gleiche Dateien); der PR dieses Zugs öffnet erst nach deren Merge.
 - T2 wird vor dem PR auf einer VM belegt: dort ist FreeRDP 2 installiert.
 - T2: Die Zeile „sending login info to session manager“ taugt nicht als Marke, sie entstand in 10 von 20 reinen `+auth-only`-Läufen. Der Clientname stand in 0 von 20 solchen Läufen und in 10 von 10 Sitzungen (FreeRDP 2.11 gegen das xrdp-Image der Journey).
+- Journeys auf einer VM mit Ubuntu 24.04 und nur FreeRDP 2.11.5, HEAD 086857731: `run.sh all --strict --step desktop_e2e_connect` und `--step desktop_e2e_connect_tunnel` je 1 passed, 0 failed, 0 skipped, 0 test-skips; xrdp hat in beiden den Sitzungs-Client gesehen.
