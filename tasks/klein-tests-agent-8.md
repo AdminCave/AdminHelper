@@ -1,5 +1,5 @@
 # Agent-Tests ohne Last-Wackler — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-agent-8 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-agent-8 · Review: am Ende
 Spec: docs/features/klein-tests-agent-8.md (Roadmap R-2574, R-2576)
 Heavy: linux-full — Code unter apps/agent (`wpDBTimeout` const zu var), Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,8 +14,10 @@ Beweis: klein 2026-12-25, verify agent rot bei Last 36, grün bei 6; Gegenprobe 
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T2 — Auf angenommene Verbindungen nur mit Frist warten (R-2576)  [ ]
+### T2 — Auf angenommene Verbindungen nur mit Frist warten (R-2576)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/guard_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @c01b93b4e 2026-12-25T17:54:57+01:00
+Review: am Ende (Branch-Review)
 Änderung: Ein Helfer wartet höchstens 30 s auf die Verbindung aus `takenBy` und lässt den Test sonst scheitern; er ersetzt die drei nackten `<-accepted`.
 Beweis: reviewer+security branch klein-tests-agent-7 2026-12-25 · apps/agent/internal/probe/guard_test.go:1428, :1450, :1491
 Verify: bash scripts/dev/verify.sh agent --strict
