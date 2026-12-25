@@ -50,4 +50,4 @@ Der Healthcheck meldet einen hängenden Supervisor um zwei Lesefristen später (
 
 ## Doku-Impact
 
-`docs/admin/betrieb.html` DE+EN (Versionsprüfung), Changelog.
+`docs/admin/betrieb.html` DE+EN (Versionsprüfung, Healthcheck von frps), Changelog.

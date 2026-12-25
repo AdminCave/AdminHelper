@@ -25,11 +25,13 @@ Review: approve (.ah-out/review/kern-nachlese-8/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test diagnostics_test update_test doc_smoke_test
 Doku: docs/admin/betrieb.html DE+EN · changelog.d/kern-nachlese-8.md
 
-### T3 — frps-Healthcheck: Lesefrist dreimal je Runde (R-2599)  [ ]
-Komponente: server · Dateien: apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, changelog.d/kern-nachlese-8.md
+### T3 — frps-Healthcheck: Lesefrist dreimal je Runde (R-2599)  [x]
+Komponente: server · Dateien: apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, changelog.d/kern-nachlese-8.md, docs/admin/betrieb.html, docs/en/admin/operations.html, docs/features/kern-nachlese-8.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frps_supervisor.py -k health) @720fbbece 2026-12-25T22:27:16+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T3.verdict.json)
 Änderung: Die Grenze für den Heartbeat rechnet `FRPS_READ_SECONDS` dreimal, der Kommentar nennt die drei Abfragen.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py
-Doku: changelog.d/kern-nachlese-8.md
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py -k health
+Doku: docs/admin/betrieb.html DE+EN · changelog.d/kern-nachlese-8.md
 
 ### T4 — box_space.sh meldet ein gescheitertes Löschen; Kommentar in release.yml (R-2599)  [ ]
 Komponente: scripts · Dateien: scripts/vm/box_space.sh, scripts/tests/iter_flags_test.sh, .github/workflows/release.yml

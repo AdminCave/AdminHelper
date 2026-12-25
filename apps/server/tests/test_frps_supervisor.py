@@ -1468,10 +1468,11 @@ def _status_with_heartbeat(box: Box, age: int | None) -> None:
     box.status_file.write_text(f'{{"v":1,"boot":"ab",{beat}"state":"running","reason":"none"}}\n')
 
 
-@pytest.mark.parametrize(("age", "healthy"), [(0, True), (100, True), (150, False), (None, False)])
+@pytest.mark.parametrize(("age", "healthy"), [(0, True), (130, True), (170, False), (None, False)])
 def test_health_fails_once_the_heartbeat_is_older_than_a_slow_round(box, age, healthy):
     # R-2134: a supervisor that hangs or is gone writes no status; its last one says running.
-    # A round that waits out every deadline is no hang (R-2482): 3 x 20 + 10 + 30 + 20 seconds.
+    # A round that waits out every deadline is no hang (R-2482): 3 x 20 + 3 x 10 + 30 + 20
+    # seconds, its three reads being the dashboard, the plugin and the plugin it starts anew.
     box.env |= {
         "FRPS_POLL_SECONDS": "20",
         "FRPS_READ_SECONDS": "10",
