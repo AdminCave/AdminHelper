@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-server-14 — Server-Test ohne fremde Warnungen (R-2535) — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-14 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-server-14 · Review: am Ende
 Spec: docs/features/klein-tests-server-14.md (Roadmap R-2535)
 Heavy: none — nur ein Server-Test
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber).
@@ -19,8 +19,10 @@ Beweis: main-CI 50338148195 (cbcb69f55, Shard 1/4, py3.14) · Dedup-Key: bug:ser
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_secret_key_file.py
 Doku: keine (nur Test)
 
-### T2 — Traceback nur an der eigenen Warnung pruefen, Dauerlauf (R-2535)  [ ]
+### T2 — Traceback nur an der eigenen Warnung pruefen, Dauerlauf (R-2535)  [x]
 Komponente: server · Dateien: apps/server/tests/test_secret_key_file.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_secret_key_file.py) @090202755 2026-12-25T16:13:09+01:00
+Review: am Ende (Branch-Review)
 Änderung: `exc_info` nur an `warnings[0]` statt an allen Records (derselbe fremde Logger); der Dauerlauf 50/50 aus testing.md („Wackler“) steht im Commit-Body.
 Beweis: Branch-Review klein-tests-server-14 · apps/server/tests/test_secret_key_file.py:149
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_secret_key_file.py

@@ -146,7 +146,7 @@ def test_a_failed_directory_sync_is_logged_by_type_and_not_raised(tmp_path, monk
     assert len(warnings) == 1
     assert "OSError" in warnings[0].getMessage()
     assert "Invalid argument" not in caplog.text
-    assert not any(r.exc_info for r in caplog.records)
+    assert not warnings[0].exc_info
 
 
 @pytest.fixture()
