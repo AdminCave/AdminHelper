@@ -5,8 +5,10 @@ Heavy: linux-full — Desktop-Backend (diagnostics.rs) und E2E-Skripte, Sammella
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Home-Pfad auch vor Punkt plus Satzzeichen ersetzen (R-2583)  [ ]
+### T1 — Home-Pfad auch vor Punkt plus Satzzeichen ersetzen (R-2583)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/klein-nachlese-36.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- diagnostics) @e5bce2772 2026-12-25T19:06:07+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T1.verdict.json)
 Änderung: Ein Punkt hinter dem Home-Pfad gehört nur dann zum Namen, wenn ein Zeichen eines Dateinamens folgt; vor `.)`, `."` und `...` wird ersetzt. Testfälle dazu, erst rot.
 Beweis: reviewer klein-nachlese-35 T6 2026-12-25 · apps/desktop/src-tauri/src/diagnostics.rs:196
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
