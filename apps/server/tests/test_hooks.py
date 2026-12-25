@@ -992,6 +992,72 @@ class TestWebhookTriggerRun:
         assert run.status_code == 200, run.text
         assert "secret-path" in run.json()["error"]
 
+    # Raises after it stored a result and logged a line of its own.
+    _RAISE = (
+        "result['step'] = 2\n"
+        "result['lines'] = logs\n"
+        "log('step 2')\n"
+        "raise ValueError('no such file: /srv/hooks/secret-path\\nFORGED line')\n"
+    )
+
+    def test_the_caller_of_a_failed_script_gets_no_exception_text(
+        self, test_client, db_session, admin_user, caplog
+    ):
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post(
+            "/api/hooks", json={**WEBHOOK, "name": "wh-raise", "script": self._RAISE}, headers=h
+        )
+        assert r.status_code == 201, r.text
+
+        with caplog.at_level(logging.WARNING, logger="app.modules.hooks"):
+            trig = test_client.post(
+                "/api/hooks/trigger", json={}, headers={"X-Hook-Token": r.json()["token"]}
+            )
+
+        assert trig.status_code == 200, trig.text
+        # What the script itself stored and logged is meant for the caller and stays.
+        assert trig.json() == {
+            "success": False,
+            "result": {"step": 2, "lines": ["step 2"]},
+            "logs": ["step 2"],
+            "error": "Script mit Fehler beendet",
+        }
+        messages = [m for m in caplog.messages if "secret-path" in m]
+        assert len(messages) == 1
+        assert "\n" not in messages[0]
+        assert "Webhook hook 'wh-raise' failed: Script mit Fehler beendet" in caplog.messages
+
+        run = test_client.post(f"/api/hooks/{r.json()['id']}/run", headers=h)
+        assert "secret-path" in run.json()["error"]
+        assert any("secret-path" in line for line in run.json()["logs"])
+
+    def test_the_caller_gets_no_unreadable_worker_output(
+        self, test_client, db_session, admin_user, caplog
+    ):
+        script = "import os\nos.write(1, b'/srv/hooks/secret-path')\n"
+        h = _login(test_client, "admin", "adminpass")
+        r = test_client.post(
+            "/api/hooks", json={**WEBHOOK, "name": "wh-raw", "script": script}, headers=h
+        )
+        assert r.status_code == 201, r.text
+
+        with caplog.at_level(logging.WARNING, logger="app.modules.hooks.script_runner"):
+            trig = test_client.post(
+                "/api/hooks/trigger", json={}, headers={"X-Hook-Token": r.json()["token"]}
+            )
+
+        assert trig.status_code == 200, trig.text
+        assert trig.json() == {
+            "success": False,
+            "result": {},
+            "logs": [],
+            "error": "Ungueltige Worker-Ausgabe",
+        }
+        assert "secret-path" in caplog.text
+
+        run = test_client.post(f"/api/hooks/{r.json()['id']}/run", headers=h)
+        assert "secret-path" in run.json()["logs"][0]
+
     def test_the_script_runs_without_an_open_transaction(
         self, test_client, db_session, admin_user, monkeypatch
     ):

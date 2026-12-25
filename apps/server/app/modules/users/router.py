@@ -141,10 +141,8 @@ def update_user(
         rotate_tunnel_secrets(db, None)
     elif not user.is_admin:
         rotate_tunnel_secrets(db, old_server_ids - {s.id for s in user.servers})
-    db.commit()
-    db.refresh(user)
-    sync_policy(db)
-    # detail names the changed fields and carries no value but the new admin flag.
+    # detail names the changed fields and carries no value but the new admin flag. Taken
+    # before the commit: a parallel request may change or delete the row right after it.
     changed = []
     if data.password is not None:
         changed.append("password")
@@ -152,16 +150,21 @@ def update_user(
         changed.append(f"is_admin={str(user.is_admin).lower()}")
     if {s.id for s in user.servers} != old_server_ids:
         changed.append("server_ids")
+    username = user.username
+    db.flush()
+    response = _user_response(user)
+    db.commit()
+    sync_policy(db)
     audit.record(
         db,
         "user.updated",
         actor=actor_from_request(request),
         object_type="user",
-        object_id=user.id,
-        object_label=user.username,
+        object_id=user_id,
+        object_label=username,
         detail=", ".join(changed) or None,
     )
-    return _user_response(user)
+    return response
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -255,6 +258,7 @@ def revoke_device(
         return
     # R-1953: the device may hold the keys of every tunnel its user could open.
     rotate_tunnel_secrets(db, tunnel_servers_seen_by(user))
+    username = user.username
     db.commit()
     sync_policy(db)
     audit.record(
@@ -262,8 +266,8 @@ def revoke_device(
         "device.revoked",
         actor=actor_from_request(request),
         object_type="device",
-        object_id=line.id,
-        object_label=user.username,
+        object_id=device_id,
+        object_label=username,
         detail="reason=admin",
     )
 

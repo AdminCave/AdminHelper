@@ -186,11 +186,12 @@ def main() -> None:
         output = {"success": True, "result": namespace["result"], "logs": namespace["logs"]}
     except Exception as exc:
         message = type(exc).__name__ if isinstance(exc, _DATABASE_ERRORS) else str(exc)
-        namespace["logs"].append(f"Fehler: {message}")
         output = {
             "success": False,
             "result": namespace["result"],
-            "logs": namespace["logs"],
+            # A new list: the script may have put its logs into result as well, and what a webhook
+            # caller gets loses only the last line of this one (script_runner.py).
+            "logs": [*namespace["logs"], f"Fehler: {message}"],
             "error": message,
         }
 
