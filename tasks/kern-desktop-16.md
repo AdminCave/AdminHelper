@@ -94,8 +94,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
 Doku: keine (inneres Verhalten)
 Abhängt von: T1
 
-### T11 — SFTP-Abbruch, Migrationsmeldung, app_origin  [ ]
+### T11 — SFTP-Abbruch, Migrationsmeldung, app_origin  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sftp.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/migration.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- sftp) @d5598404c 2026-12-25T13:49:41+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T11.verdict.json)
 Änderung: R-2491: der Abbruch-Sender einer Sitzung geht mit ihrer letzten Übertragung; der Testhelfer wartet nicht mehr auf eine Frist; die Migrationsmeldung nennt eine beiseitegelegte `settings.json`; `tauri.localhost` gilt nur unter Windows und Android.
 Beweis: Test, dass nach dem Ende kein Eintrag bleibt, ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- sftp

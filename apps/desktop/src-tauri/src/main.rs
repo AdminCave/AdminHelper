@@ -107,7 +107,12 @@ pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
     match url.scheme() {
         // A port leaves the app's own scheme handler for whatever listens there.
         "tauri" => host == Some("localhost") && url.port().is_none(),
-        "http" | "https" if host == Some("tauri.localhost") => url.port().is_none(),
+        // Elsewhere that name is a page like any other.
+        "http" | "https"
+            if cfg!(any(windows, target_os = "android")) && host == Some("tauri.localhost") =>
+        {
+            url.port().is_none()
+        }
         _ => dev && url.origin() == tauri::Url::parse(DEV_URL).unwrap().origin(),
     }
 }
@@ -466,10 +471,18 @@ mod tests {
         for app in [
             "tauri://localhost/",
             "tauri://localhost/index.html#/detached/3",
+        ] {
+            assert!(app_origin(&url(app), false), "{app}");
+        }
+        for windows_only in [
             "http://tauri.localhost/index.html",
             "https://tauri.localhost/",
         ] {
-            assert!(app_origin(&url(app), false), "{app}");
+            assert_eq!(
+                app_origin(&url(windows_only), false),
+                cfg!(windows),
+                "{windows_only}"
+            );
         }
         for foreign in [
             "https://example.com/",

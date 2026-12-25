@@ -11,7 +11,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use russh_sftp::client::SftpSession;
@@ -154,11 +154,14 @@ pub async fn download(
 }
 
 /// The transfers running per session, for `sftp_cancel`: each one watches the flag of its
-/// session. A cancel raises the flag and takes it away, so a transfer begun later gets a new one.
+/// session. A cancel raises the flag and takes it away, so a transfer begun later gets a new one;
+/// the last transfer of a session to end takes it away too.
 #[derive(Default)]
 pub struct Transfers {
-    by_session: Mutex<HashMap<u64, watch::Sender<bool>>>,
+    by_session: Flags,
 }
+
+type Flags = Arc<Mutex<HashMap<u64, watch::Sender<bool>>>>;
 
 impl Transfers {
     /// The cancel of a transfer that begins now in `session`.
@@ -167,7 +170,11 @@ impl Transfers {
         let flag = by_session
             .entry(session)
             .or_insert_with(|| watch::channel(false).0);
-        Cancel(flag.subscribe())
+        Cancel {
+            session,
+            raised: flag.subscribe(),
+            by_session: Arc::clone(&self.by_session),
+        }
     }
 
     /// Stops the transfers of `session` running now.
@@ -178,13 +185,33 @@ impl Transfers {
     }
 }
 
-/// Raised once its transfer is to stop ([`Transfers::cancel`]).
-pub struct Cancel(watch::Receiver<bool>);
+/// Raised once its transfer is to stop ([`Transfers::cancel`]). It lives as long as the transfer.
+pub struct Cancel {
+    session: u64,
+    raised: watch::Receiver<bool>,
+    by_session: Flags,
+}
+
+impl Drop for Cancel {
+    fn drop(&mut self) {
+        let mut by_session = lock(&self.by_session);
+        let Some(flag) = by_session.get(&self.session) else {
+            return;
+        };
+        // After a cancel the flag there belongs to transfers begun since.
+        let ours = flag.subscribe().same_channel(&self.raised);
+        // Given up under the lock: of two transfers ending at once, the second sees none left.
+        self.raised = watch::channel(false).1;
+        if ours && flag.receiver_count() == 0 {
+            by_session.remove(&self.session);
+        }
+    }
+}
 
 impl Cancel {
     /// Ready once the transfer is to stop.
     async fn cancelled(&self) {
-        let mut flag = self.0.clone();
+        let mut flag = self.raised.clone();
         // The value is looked at before the flag is found gone: a cancel that took it away
         // still counts. A flag gone without one never happens, and stops nothing.
         if flag.wait_for(|raised| *raised).await.is_err() {
@@ -794,6 +821,7 @@ async fn end(child: &mut Child, stderr: JoinHandle<Vec<u8>>, kill: bool) -> Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::FutureExt;
 
     /// The cancel of a transfer nobody stops.
     #[cfg(target_os = "linux")]
@@ -801,25 +829,43 @@ mod tests {
         Transfers::default().begin(0)
     }
 
-    /// Whether `cancel` is raised within a moment.
-    async fn raised(cancel: &Cancel) -> bool {
-        tokio::time::timeout(Duration::from_millis(50), cancel.cancelled())
-            .await
-            .is_ok()
+    /// Whether `cancel` is raised already.
+    fn raised(cancel: &Cancel) -> bool {
+        cancel.cancelled().now_or_never().is_some()
     }
 
-    #[tokio::test]
-    async fn a_cancel_stops_the_transfers_of_its_session_running_now() {
+    #[test]
+    fn a_session_keeps_no_flag_after_its_last_transfer() {
+        let transfers = Transfers::default();
+        let sessions = || lock(&transfers.by_session).len();
+        let first = transfers.begin(1);
+        let second = transfers.begin(1);
+        drop(first);
+        assert_eq!(sessions(), 1);
+        transfers.cancel(1);
+        assert!(raised(&second));
+        // The end of a cancelled transfer leaves the flag of one begun since.
+        let later = transfers.begin(1);
+        drop(second);
+        transfers.cancel(1);
+        assert!(raised(&later));
+        drop(later);
+        drop(transfers.begin(2));
+        assert_eq!(sessions(), 0);
+    }
+
+    #[test]
+    fn a_cancel_stops_the_transfers_of_its_session_running_now() {
         let transfers = Transfers::default();
         let running = transfers.begin(1);
         let also_running = transfers.begin(1);
         let other = transfers.begin(2);
         transfers.cancel(1);
-        assert!(raised(&running).await);
-        assert!(raised(&also_running).await);
-        assert!(!raised(&other).await);
+        assert!(raised(&running));
+        assert!(raised(&also_running));
+        assert!(!raised(&other));
         // A transfer begun after the cancel goes on.
-        assert!(!raised(&transfers.begin(1)).await);
+        assert!(!raised(&transfers.begin(1)));
         // A session without a transfer has nothing to stop.
         transfers.cancel(3);
     }
