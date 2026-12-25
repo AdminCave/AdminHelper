@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/klein-ci-restore-1/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
 
-### T3 — pg-restore.sh gegen ein echtes Postgres (R-2378)  [ ]
+### T3 — pg-restore.sh gegen ein echtes Postgres (R-2378)  [x]
 Komponente: scripts · Dateien: scripts/tests/pg_restore_test.sh, scripts/tests/run.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @0c7054f56 2026-12-26T00:07:18+01:00
+Review: approve (.ah-out/review/klein-ci-restore-1/T3.verdict.json)
 Änderung: Neuer Test (SPDX-Header) startet ein Wegwerf-Postgres (Image wie in docker-compose.yml, ohne Netz), dumpt eine Datenbank, verändert sie, spielt den Dump mit pg-restore.sh zurück und prüft Daten und Registerzeile; ohne Docker Exit 75.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
