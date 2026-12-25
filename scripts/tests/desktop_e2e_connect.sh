@@ -53,23 +53,6 @@ wait_log() {  # container pattern timeout — readiness via the log, so we don't
     return 1
 }
 
-# The RDP client is spawned by the app and connects a moment AFTER the GUI spec
-# returns — a one-shot grep races it (SSH/web land earlier and were never
-# flaky). Poll the container log instead of asserting once.
-wait_rdp_log() {  # container timeout
-    local xrdp_log ctr_log
-    for _ in $(seq 1 "$2"); do
-        # In a variable first: under pipefail a "grep -q" that stops at its match gives the
-        # producer in front of it a SIGPIPE, and the match would not count.
-        xrdp_log=$(docker exec "$1" sh -c 'cat /var/log/xrdp.log /var/log/xrdp-sesman.log 2>/dev/null' 2>/dev/null)
-        grep -qiE "connect|incoming|login|session|TLS" <<<"$xrdp_log" && return 0
-        ctr_log=$(docker logs "$1" 2>&1)
-        grep -qiE "connect|incoming" <<<"$ctr_log" && return 0
-        sleep 1
-    done
-    return 1
-}
-
 # ssh_clients <container> [pattern] — the SSH clients the target saw, as client ends
 # (address and port) on the lines sshd logs once a client spoke SSH: [preauth] before
 # a sign-in, "Accepted" and "Disconnected from" after one. With a pattern, only the
@@ -163,16 +146,24 @@ printf '#!/bin/bash\nexec %q -o %q "$@"\n' "$REAL_SSH" "UserKnownHostsFile=$E2E_
 chmod +x "$SHIM_DIR/ssh"
 USER_HOST_KEY_BEFORE=$(user_host_key)
 
+e2e_rdp_shim "$SHIM_DIR"
+
 XDG_DATA_HOME="$E2E_WORK/xdg-data"; export XDG_DATA_HOME
+# xfreerdp keeps the certificates it has seen under the config home, and the RDP target makes a
+# new one on each start: with a store an earlier run left behind, /cert:tofu refuses the target.
+XDG_CONFIG_HOME="$E2E_WORK/xdg-config"; export XDG_CONFIG_HOME
+mkdir -p "$XDG_CONFIG_HOME"
 mkdir -p "$XDG_DATA_HOME/com.admincave.adminhelper"
 echo '{"mode": "server", "allowSelfSignedCerts": true}' > "$XDG_DATA_HOME/com.admincave.adminhelper/settings.json"
 
-# The RDP tab draws xrdp's own screen before the session of e2e is up, and keys typed then
-# are lost: the spec waits for marks this watcher sets from the container, "session" once
-# xrdp logged the session on, "key" once the typed command made its file.
+# The specs wait for marks this watcher sets from the containers. "client": the session client
+# the app started for rdp-direct reached xrdp (e2e_rdp_shim). The RDP tab draws xrdp's own
+# screen before the session of e2e is up, and keys typed then are lost: "session" once xrdp
+# logged the session on, "key" once the typed command made its file.
 AH_RDP_MARKS="$E2E_WORK/rdp-marks"; mkdir -p "$AH_RDP_MARKS"; export AH_RDP_MARKS
 (
     for _ in $(seq 1 1200); do
+        [ -f "$AH_RDP_MARKS/client" ] || ! e2e_rdp_session_seen "$RDP_C" || touch "$AH_RDP_MARKS/client"
         # In a variable first: under pipefail a "grep -q" that stops at its match gives the "cat" in
         # front of it a SIGPIPE, and the mark would come late or never.
         if [ ! -f "$AH_RDP_MARKS/session" ]; then
@@ -240,11 +231,10 @@ else
     docker logs --tail 15 "$WEB_C"
 fi
 
-# RDP: the xrdp server logged the desktop's incoming connection (xfreerdp3).
-if wait_rdp_log "$RDP_C" 20; then
-    ok "xrdp logged the desktop's RDP connection (direct)"
+if e2e_rdp_session_seen "$RDP_C"; then
+    ok "xrdp logged the desktop's RDP session client (direct)"
 else
-    bad "xrdp saw no connection from the desktop"
+    bad "xrdp saw no RDP session client of the desktop"
     docker exec "$RDP_C" sh -c 'tail -25 /var/log/xrdp.log 2>/dev/null' 2>/dev/null
     docker logs --tail 15 "$RDP_C"
 fi

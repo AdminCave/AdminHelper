@@ -193,7 +193,10 @@ export function displayUrl(url: string | null | undefined): string {
   // Greedy up to the last @: a password with @ in it must not show its tail. Before the path, as
   // the URL parser reads the authority once webUrl() adds a scheme; over the whole text where the
   // parser reads nothing, since an unencoded / ? or # of a password ends the authority early.
-  const [, scheme = '', rest] = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([\s\S]*)$/i.exec(url)!;
+  // After http: and https: the parser takes any number of slashes, and backslashes as well.
+  const [, scheme = '', rest] = /^(https?:[\\/]*|(?:[a-z][a-z0-9+.-]*:)?\/\/)?([\s\S]*)$/i.exec(
+    url,
+  )!;
   let user = /^[^/?#]*@/;
   try {
     new URL(`https://${rest}`);

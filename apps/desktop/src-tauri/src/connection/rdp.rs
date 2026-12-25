@@ -168,9 +168,9 @@ pub fn open_rdp(
             preflight_rdp(host, port)?;
         }
 
-        let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language)?;
+        let freerdp3 = freerdp3_syntax(freerdp_major(&rdp_binary), via_gateway)?;
+        let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language, freerdp3)?;
         if let Some(own) = own {
-            let freerdp3 = !via_gateway || freerdp_major(&rdp_binary)? >= 3;
             args = with_connection_args(args, connection_args(own, freerdp3));
         }
         let password = password.filter(|value| !value.is_empty());
@@ -291,6 +291,7 @@ fn build_rdp_args(
     client: Option<&ClientInfo>,
     rdp: RdpOptions,
     ui_language: Option<&str>,
+    freerdp3: bool,
 ) -> Result<Vec<String>, AppError> {
     let mut args = vec![format!("/v:{host}:{port}")];
     let username = connection
@@ -348,7 +349,7 @@ fn build_rdp_args(
         }
     }
     #[cfg(target_os = "linux")]
-    args.push(linux_keyboard_layout_arg_from_ui_language(ui_language));
+    args.extend(linux_keyboard_layout_args(ui_language, freerdp3));
 
     args.push("+clipboard".to_string());
     let title = window_title(&connection.name);
@@ -427,6 +428,18 @@ fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
     })
 }
 
+/// Whether the client takes FreeRDP 3's option syntax. A version that cannot be read counts as
+/// 3, except behind an RD gateway: with the wrong form of that option the client would connect
+/// without the gateway or not at all.
+#[cfg(unix)]
+fn freerdp3_syntax(major: Result<u32, AppError>, via_gateway: bool) -> Result<bool, AppError> {
+    match major {
+        Ok(major) => Ok(major >= 3),
+        Err(error) if via_gateway => Err(error),
+        Err(_) => Ok(true),
+    }
+}
+
 /// Reads `This is FreeRDP version 2.11.7 (…)`, or with the binary named first as FreeRDP 3's
 /// `freerdp_client_print_version_ex` prints it: `This is FreeRDP version [xfreerdp] 3.10.3 (…)`.
 #[cfg(unix)]
@@ -498,14 +511,21 @@ fn performance_args(profile: RdpPerformanceProfile) -> Vec<String> {
 }
 
 #[cfg(target_os = "linux")]
-fn linux_keyboard_layout_arg_from_ui_language(ui_language: Option<&str>) -> String {
+fn linux_keyboard_layout_args(ui_language: Option<&str>, freerdp3: bool) -> Vec<String> {
     let language = ui_language.unwrap_or("en").trim().to_ascii_lowercase();
     let lang_id: u32 = if language.starts_with("de") {
         0x0407
     } else {
         0x0409
     };
-    format!("/kbd:layout:0x{lang_id:08X},lang:0x{lang_id:04X}")
+    if freerdp3 {
+        vec![format!("/kbd:layout:0x{lang_id:08X},lang:0x{lang_id:04X}")]
+    } else {
+        vec![
+            format!("/kbd:0x{lang_id:08X}"),
+            format!("/kbd-lang:0x{lang_id:04X}"),
+        ]
+    }
 }
 
 /// What the monitors of a password-fed xfreerdp report: its end, and at most one error.
@@ -1652,7 +1672,7 @@ mod args_tests {
         assert_eq!(merged.scaling_mode, RdpScalingMode::Normal);
         assert_eq!(merged.performance_profile, RdpPerformanceProfile::Auto);
 
-        let args = build_rdp_args(&conn("n", false), "h", 3389, None, merged, None).unwrap();
+        let args = build_rdp_args(&conn("n", false), "h", 3389, None, merged, None, true).unwrap();
         assert!(args.iter().any(|a| a == "/size:1280x720"), "{args:?}");
 
         let all = own_all();
@@ -1699,7 +1719,8 @@ mod args_tests {
         // On is what every session starts with: nothing to pass.
         assert!(connection_args(&own(serde_json::json!({"clipboard": true})), true).is_empty());
 
-        let general = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        let general =
+            build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
         assert!(general.iter().any(|a| a == "+clipboard"), "{general:?}");
         let args = with_connection_args(general.clone(), off);
         assert!(!args.iter().any(|a| a == "+clipboard"), "{args:?}");
@@ -1837,12 +1858,13 @@ mod args_tests {
 
     #[test]
     fn trust_cert_pins_the_first_certificate_and_never_ignores_it() {
-        let without = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        let without =
+            build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
         assert!(
             !without.iter().any(|a| a.starts_with("/cert")),
             "no trust_cert keeps the full TLS check: {without:?}"
         );
-        let with = build_rdp_args(&conn("n", true), "h", 3389, None, opts(), None).unwrap();
+        let with = build_rdp_args(&conn("n", true), "h", 3389, None, opts(), None, true).unwrap();
         let cert: Vec<_> = with.iter().filter(|a| a.starts_with("/cert")).collect();
         assert_eq!(
             cert,
@@ -1860,6 +1882,7 @@ mod args_tests {
             None,
             opts(),
             None,
+            true,
         )
         .unwrap();
         let title = args
@@ -1873,7 +1896,7 @@ mod args_tests {
     }
 
     fn title_of(name: &str) -> Option<String> {
-        build_rdp_args(&conn(name, false), "h", 3389, None, opts(), None)
+        build_rdp_args(&conn(name, false), "h", 3389, None, opts(), None, true)
             .unwrap()
             .into_iter()
             .find_map(|a| a.strip_prefix("/title:").map(str::to_string))
@@ -1932,13 +1955,54 @@ mod args_tests {
             window_mode: RdpWindowMode::Fullscreen,
             ..opts()
         };
-        let args =
-            build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, Some("de")).unwrap();
+        let args = build_rdp_args(
+            &conn("n", false),
+            "h",
+            3389,
+            None,
+            fullscreen,
+            Some("de"),
+            true,
+        )
+        .unwrap();
         let mut expected = vec!["/v:h:3389", "/f", "/u:user", "/d:dom"];
         #[cfg(target_os = "linux")]
         expected.push("/kbd:layout:0x00000407,lang:0x0407");
         expected.extend(["+clipboard", "/title:n", "/network:auto", "+compression"]);
         assert_eq!(args, expected);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_keyboard_layout_takes_the_form_of_the_major_version() {
+        let kbd = |freerdp3| -> Vec<String> {
+            build_rdp_args(
+                &conn("n", false),
+                "h",
+                3389,
+                None,
+                opts(),
+                Some("de"),
+                freerdp3,
+            )
+            .unwrap()
+            .into_iter()
+            .filter(|arg| arg.starts_with("/kbd"))
+            .collect()
+        };
+        assert_eq!(kbd(true), ["/kbd:layout:0x00000407,lang:0x0407"]);
+        // FreeRDP 2 reads /kbd as one number or name and ends at the form of version 3.
+        assert_eq!(kbd(false), ["/kbd:0x00000407", "/kbd-lang:0x0407"]);
+    }
+
+    #[test]
+    fn an_unreadable_version_counts_as_3_except_behind_a_gateway() {
+        let unreadable = || Err(AppError::Connection("no version".to_string()));
+        assert!(!freerdp3_syntax(Ok(2), false).unwrap());
+        assert!(!freerdp3_syntax(Ok(2), true).unwrap());
+        assert!(freerdp3_syntax(Ok(3), true).unwrap());
+        assert!(freerdp3_syntax(unreadable(), false).unwrap());
+        assert!(freerdp3_syntax(unreadable(), true).is_err());
     }
 
     #[test]
@@ -1947,8 +2011,10 @@ mod args_tests {
             window_mode: RdpWindowMode::Fullscreen,
             ..opts()
         };
-        let plain = build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, None).unwrap();
-        let pinned = build_rdp_args(&conn("n", true), "h", 3389, None, fullscreen, None).unwrap();
+        let plain =
+            build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, None, true).unwrap();
+        let pinned =
+            build_rdp_args(&conn("n", true), "h", 3389, None, fullscreen, None, true).unwrap();
         let mut rest = pinned.clone();
         rest.retain(|a| a != "/cert:tofu");
         assert_eq!(rest, plain, "{pinned:?}");
@@ -1960,7 +2026,7 @@ mod args_tests {
         let mut connection = conn("n", false);
         connection.username = Some("  ".into());
         connection.domain = None;
-        let args = build_rdp_args(&connection, "h", 3389, None, opts(), None).unwrap();
+        let args = build_rdp_args(&connection, "h", 3389, None, opts(), None, true).unwrap();
         assert!(
             !args
                 .iter()
