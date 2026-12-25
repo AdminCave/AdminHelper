@@ -32,8 +32,10 @@ if [ ! -x "${PKG_TOOL_PREFIX:-/nonexistent}/sbin/pkg" ]; then
         set -e
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends \
-            $(bash scripts/release/build-pkg-tool.sh --deps) openssl >/dev/null
+        deps=$(bash scripts/release/build-pkg-tool.sh --deps)
+        # dpkg reports its errors on stdout, so keep that for a red run.
+        apt-get install -y --no-install-recommends $deps openssl >/tmp/apt.log 2>&1 \
+            || { rc=$?; grep -A1 "^dpkg: error" /tmp/apt.log | head -20; tail -20 /tmp/apt.log; exit "$rc"; }
         bash scripts/release/build-pkg-tool.sh /opt/pkg
         export PKG_TOOL_PREFIX=/opt/pkg
         exec bash scripts/tests/pkg_repo_build_test.sh

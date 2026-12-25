@@ -226,8 +226,10 @@ else
   esac
   [ -n "${AH_SCHEMATHESIS_EXAMPLES:-}" ] \
     && ENVS="$ENVS AH_SCHEMATHESIS_EXAMPLES='$AH_SCHEMATHESIS_EXAMPLES'"
+  # A box that lives for weeks fills up with build output; make room first (R-2569).
+  REMOTE="bash scripts/vm/box_space.sh; $ENVS bash scripts/tests/run.sh $LAYER$FLAGS"
   if [ "${AH_DRY_RUN:-0}" = "1" ]; then
-    echo "$ENVS bash scripts/tests/run.sh $LAYER$FLAGS"; exit 0
+    echo "$REMOTE"; exit 0
   fi
   bash "$DIR/warm.sh" "$SLOT" >/dev/null || exit 1
   BOX="$(warm_get "$SLOT")"
@@ -239,7 +241,7 @@ else
   # (~20 min). The bound only catches a hang: a kill mid-suite reads exactly like
   # a test failure (no summary line, box kept) — give the long layer its own headroom.
   case "$LAYER" in all) LAYER_TMO=9000 ;; *) LAYER_TMO=3000 ;; esac
-  if box_run "$BOX" "$LAYER_TMO" "$ENVS bash scripts/tests/run.sh $LAYER$FLAGS"; then
+  if box_run "$BOX" "$LAYER_TMO" "$REMOTE"; then
     echo "  ✓ run.sh $LAYER$FLAGS_SHOWN green$STALE"
   else rc=$?; report_fail "$BOX"; exit "$rc"; fi
 fi
