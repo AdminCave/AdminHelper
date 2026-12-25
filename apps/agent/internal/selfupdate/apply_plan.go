@@ -56,8 +56,8 @@ func Apply(h ApplyHooks, version string) error {
 	return nil
 }
 
-// rollback marks version first, so that a restore that fails half way does not lead to the same
-// update again the next day.
+// rollback marks version first, so that the attempt counts and the next one waits even when the
+// restore fails half way.
 func rollback(h ApplyHooks, version string, cause error) error {
 	h.MarkFailed(version)
 	h.Logf("%v; restoring the earlier agent", cause)

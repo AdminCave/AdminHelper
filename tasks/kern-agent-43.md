@@ -55,12 +55,14 @@ Beweis: R-2551; die Skript-Tests sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
 Doku: → T13
 
-### T6 — Allowlist: w32tm dazu, sc weg  [ ]
-Komponente: agent · Dateien: apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/monitor/allowlist_test.go, apps/agent/internal/monitor/system_windows_test.go, apps/agent/internal/monitor/parse_test.go, tasks/kern-agent-43.md
+### T6 — Allowlist: w32tm dazu, sc weg  [x]
+Komponente: agent · Dateien: apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/monitor/allowlist_test.go, apps/agent/internal/monitor/system_windows_test.go, tasks/kern-agent-43.md, apps/agent/internal/opnsense/parse_test.go, apps/agent/internal/selfupdate/apply_plan.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/allowlist/ ./internal/monitor/ ./internal/opnsense/) @25f363e73 2026-12-25T10:31:16+01:00
+Review: approve (.ah-out/review/kern-agent-43/T6.verdict.json)
 Änderung: R-2568: `w32tm /query /status` steht in der Allowlist, der Echtlauf-Test verlangt den Start des Aufrufs.
 R-2484, R-2481: die `sc`-Einträge ohne Aufrufer und der tote Zweig in parse_test.go entfallen.
 Beweis: R-2568, CI-Lauf 51375930422 (leerer Block); der Allowlist-Test ist vor dem Fix rot.
-Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/allowlist/ ./internal/monitor/
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/allowlist/ ./internal/monitor/ ./internal/opnsense/
 Doku: → T13
 
 ### T7 — Platten: ein Mechanismus, eine Frist auch für die Laufwerksliste  [ ]
@@ -122,3 +124,5 @@ Task-Review: am Ende
 - Kevin 2026-12-25: alle Zeilen angenommen; R-2470: neuer Versuch nach 24 h mit wachsendem Abstand.
 - T5: Beim rpm verwirft ein Upgrade den Marker einer abgebrochenen Erstinstallation; Timer und frpc schaltet dann erst
   `provision` oder `monitor init` ein. Das ist die gewollte Seite der Abwägung: nichts Abgeschaltetes geht von selbst an.
+- T7: Die Frist von 5 s gilt für die Laufwerksliste und dann für alle Mounts zusammen, statt je Mount. Ein doppelt
+  gelisteter Pfad (übereinander gemountet) kommt einmal, mit dem Dateisystem der obersten Schicht.
