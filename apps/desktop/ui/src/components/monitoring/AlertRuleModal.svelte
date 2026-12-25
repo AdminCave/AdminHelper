@@ -131,7 +131,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div class="form-grid">
     <label class="field span2">
       <span class="field-label">{$t('infra.field.name')}</span>
-      <input type="text" bind:value={name} required />
+      <input type="text" data-field="alert-name" bind:value={name} required />
     </label>
 
     <label class="field">

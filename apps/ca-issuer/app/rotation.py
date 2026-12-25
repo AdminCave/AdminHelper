@@ -672,6 +672,7 @@ def _replace(path: Path, data: bytes, mode: int) -> None:
         tmp.unlink(missing_ok=True)  # left by an interrupted run; the lock keeps others out
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
         with os.fdopen(fd, "wb") as f:
+            os.fchmod(fd, mode)  # os.open narrows the mode by the umask
             f.write(data)
             f.flush()
             os.fsync(f.fileno())

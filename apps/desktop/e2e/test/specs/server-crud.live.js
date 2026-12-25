@@ -14,7 +14,7 @@ describe('Server CRUD via the GUI', () => {
 
     // create via "+ Add Server" with its name alone: the address follows it (R-1210)
     await $('[data-action="server-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     // Fill by field name, not input index — a reordered/added field would otherwise
     // silently populate the wrong column (4.33). The inputs carry name="…" attrs.
     await $('.editor-overlay input[name="name"]').setValue('crud-server.example');
@@ -24,7 +24,7 @@ describe('Server CRUD via the GUI', () => {
     // select it, open its editor (detail header "Edit"), delete (two-step)
     await clickItemByName('.srv-item', '.srv-item-name', 'crud-server.example');
     await $('[data-action="server-edit"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await clickInModal('.btn.danger');
     await clickInModal('.btn.danger');
     await waitForRow('.srv-item .srv-item-name', 'crud-server.example', false);

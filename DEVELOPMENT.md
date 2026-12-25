@@ -31,11 +31,12 @@ SPDX-Header neuer Quelldateien schreibt `reuse annotate` (CLAUDE.md §10). Ohne 
 
 ```bash
 python3 -m venv ~/.local/share/ah-tools/reuse-venv
-~/.local/share/ah-tools/reuse-venv/bin/pip install -q reuse==6.2.0
+~/.local/share/ah-tools/reuse-venv/bin/pip install -q 'reuse[charset-normalizer]==6.3.0'
 mkdir -p ~/.local/bin && ln -sfn ~/.local/share/ah-tools/reuse-venv/bin/reuse ~/.local/bin/reuse
 ```
 
-Der CI-Job `python-lint` faehrt `reuse lint` mit derselben Version: jede Datei braucht einen
+Der CI-Job `python-lint` faehrt `reuse lint` mit derselben Version aus `.github/requirements-reuse.txt` (mit
+Hashes; neu erzeugen: Befehl im Kopf der Datei): jede Datei braucht einen
 SPDX-Header oder einen Eintrag in `REUSE.toml`. Lokal pruefen mit `reuse lint` im Repo-Root.
 
 ### Rust Toolchain
@@ -678,10 +679,10 @@ Uebergabe), die Ablaeufe in den Skills unter `.claude/skills/`; hier steht, welc
   (ohne das Verzeichnis `~/.cache/adminhelper-py.lock`) aufeinander, ueber alle Worktrees (Abschnitt
   „Python-Tests lokal“).
 - **Sessions und Zuege (2026-10-29, CLAUDE.md §2):** `bash scripts/dev/start-session.sh kern|klein`
-  startet die Kern-Session (Opus, medium) bzw. die Klein-Session (Sonnet, medium) mit
-  `--autocompact 200k` und einem `/goal`, `start-session.sh arch R-nnnn` eine Architektur-Session
-  (Opus, xhigh); `--dry-run` zeigt nur den Befehl. Welche Zeilen zusammen fahren, zeigt
-  `roadmap.py zuege`; `bash scripts/dev/overlap.sh [--except <branch>] <pfad>...` nennt die offenen
+  startet die Kern-Session (Opus, medium, `--autocompact 400k`) bzw. die Klein-Session (Sonnet,
+  medium, `--autocompact 200k`) mit einem `/goal`, `start-session.sh arch R-nnnn` eine
+  Architektur-Session (Opus, xhigh, `--autocompact 400k`); `--dry-run` zeigt nur den Befehl. Welche
+  Zeilen zusammen fahren, zeigt `roadmap.py zuege`; `bash scripts/dev/overlap.sh [--except <branch>] <pfad>...` nennt die offenen
   `feature/*`-Branches, die dieselben Dateien aendern (Exit 1 bei Ueberschneidung). CHANGELOG-Eintraege
   schreibt jeder Branch nach `changelog.d/<slug>.md`; der Release faltet sie mit
   `python3 scripts/release/changelog-assemble.py` in `CHANGELOG.md` (`changelog.d/README.md`).

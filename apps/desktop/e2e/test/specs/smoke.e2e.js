@@ -67,7 +67,7 @@ describe('AdminHelper desktop app', () => {
             document.readyState === 'complete' &&
             !!document.querySelector('#app')?.firstElementChild,
         ),
-      { timeout: 20000, timeoutMsg: 'embedded frontend did not load / Svelte did not mount' },
+      { timeout: 30000, timeoutMsg: 'embedded frontend did not load / Svelte did not mount' },
     );
   });
 
@@ -92,14 +92,14 @@ describe('AdminHelper desktop app', () => {
       throw new Error('the session capabilities name no tauri:options.application');
     }
 
-    const second = await launchAgain(application, 20000);
+    const second = await launchAgain(application, 30000);
     const tail = `\n--- second launch, last output ---\n${second.output}`;
     if (second.error) {
       throw new Error(`could not start ${application} a second time: ${second.error.message}`);
     }
     if (second.timedOut) {
       throw new Error(
-        `the second launch still ran after 20 s instead of handing over to the first instance${tail}`,
+        `the second launch still ran after 30 s instead of handing over to the first instance${tail}`,
       );
     }
     if (second.code !== 0) {

@@ -124,10 +124,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return grouping === 'host' ? Server : Folder;
   }
 
-  function target(c: Connection): string {
-    return toCardMeta(c);
-  }
-
   function onRowKey(e: KeyboardEvent, c: Connection): void {
     if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter') onConnect(c);
@@ -290,11 +286,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <span class="conn-name">{c.name || $t('list.noName')}</span>
           {@render star(c)}
         </div>
-        <div class="sub-target">{target(c)}</div>
+        <div class="sub-target">{toCardMeta(c)}</div>
       </div>
     </div>
     <div class="cell-target" role="gridcell">
-      <span class="target">{target(c)}</span>
+      <span class="target">{toCardMeta(c)}</span>
       {#if tunnel}
         <span class="tunnel" title={tunnel}><Cable size={13} /></span>
       {/if}
@@ -350,7 +346,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <span class="conn-name">{c.name || $t('list.noName')}</span>
           {@render star(c)}
         </div>
-        <div class="card-target">{target(c)}</div>
+        <div class="card-target">{toCardMeta(c)}</div>
       </div>
     </div>
     <div class="card-status" role="gridcell">

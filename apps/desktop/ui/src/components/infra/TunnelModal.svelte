@@ -249,6 +249,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         <FormField label={$t('infra.tun.localPort')} error={localPortError} required>
           <Input
             type="number"
+            name="localPort"
             value={String(form.localPort ?? '')}
             oninput={(e) => {
               const v = (e.currentTarget as HTMLInputElement).value;

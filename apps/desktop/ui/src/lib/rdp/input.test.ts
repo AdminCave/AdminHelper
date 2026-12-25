@@ -117,6 +117,11 @@ describe('wheel and buttons', () => {
     expect(wheelChunks(-960)).toEqual([-256, -256, -256, -192]);
   });
 
+  it('caps the pieces of one wheel event', () => {
+    expect(wheelChunks(1e6)).toHaveLength(32);
+    expect(wheelChunks(-1e6)).toHaveLength(32);
+  });
+
   it('keeps left, right and middle', () => {
     expect(buttonsOf(1 | 2 | 4 | 8 | 16)).toBe(7);
   });

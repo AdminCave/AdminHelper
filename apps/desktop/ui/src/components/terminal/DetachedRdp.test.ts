@@ -31,7 +31,6 @@ const h = vi.hoisted(() => {
     rdpSessionStop: vi.fn(async () => {}),
     listen: vi.fn(async () => () => {}),
     refreshSettings: vi.fn(async () => {}),
-    reportError: vi.fn(),
   };
 });
 
@@ -47,7 +46,6 @@ vi.mock('$lib/bridge', () => ({
   rdpSessionStop: h.rdpSessionStop,
   setFullscreen: vi.fn(async () => {}),
 }));
-vi.mock('$lib/stores/statusBar', () => ({ reportError: h.reportError }));
 vi.mock('$lib/stores/session', async () => {
   const { writable } = await import('svelte/store');
   return {
@@ -62,6 +60,7 @@ vi.mock('$lib/stores/tunnel', async () => {
 });
 
 import DetachedRdp from './DetachedRdp.svelte';
+import { clearStatus, installErrorReporting } from '$lib/stores/statusBar';
 
 beforeAll(() => setLanguage('en'));
 
@@ -79,6 +78,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  clearStatus();
   vi.unstubAllGlobals();
 });
 
@@ -112,6 +112,15 @@ describe('DetachedRdp', () => {
     expect(h.rdpDock).toHaveBeenCalledTimes(2);
     await vi.waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(h.rdpSessionStop).not.toHaveBeenCalled();
+  });
+
+  // main.ts sends what nothing caught to the status bar of every window (R-2064).
+  it('shows an error nothing caught in its own window', async () => {
+    const target = new EventTarget();
+    installErrorReporting(target as unknown as Window);
+    await mount();
+    target.dispatchEvent(new ErrorEvent('error', { error: new Error('boom') }));
+    expect(await screen.findByText(/boom/)).toBeTruthy();
   });
 
   it('shows the second monitor without a Dock button', async () => {
