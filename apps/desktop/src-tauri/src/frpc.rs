@@ -501,7 +501,7 @@ fn rewrite_identity_paths(config: &mut toml::Value, abs_identity_dir: &str) {
 /// frpc sidecar can read it as files. The visitor presents the desktop's own
 /// access cert (F2); the server no longer mints one.
 fn export_identity(identity_dir: &Path) -> Result<(), AppError> {
-    let (key_pem, cert_pem, ca_pem) = crate::enrollment::load_identity()
+    let (key_pem, cert_pem, ca_pem) = crate::enrollment::load_identity()?
         .ok_or_else(|| AppError::Validation(NO_IDENTITY_HINT.to_string()))?;
     std::fs::create_dir_all(identity_dir)?;
     write_secret(&identity_dir.join("key.pem"), key_pem.as_bytes())?;
@@ -2323,7 +2323,7 @@ bindPort = 6000
             "the dotted keys are the same table"
         );
 
-        let _keyring = keyring_store::memory();
+        let keyring = keyring_store::memory();
         let _standard = crate::workspace::enter(crate::workspace::Workspace {
             id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
             name: "Standard".to_string(),
@@ -2364,6 +2364,13 @@ bindPort = 6000
             matches!(&error, AppError::Validation(hint) if hint == NO_IDENTITY_HINT),
             "{error}"
         );
+        assert!(!dir.join(VISITOR_CONFIG).exists());
+
+        // A locked keyring is no missing certificate: enrolling again would not help.
+        keyring.lock();
+        crate::enrollment::reload_identity();
+        let error = write_visitor_config(&dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
+        assert_eq!(error.code(), "ERR_KEYRING", "{error}");
         assert!(!dir.join(VISITOR_CONFIG).exists());
         let _ = std::fs::remove_dir_all(&dir);
     }

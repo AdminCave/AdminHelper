@@ -563,19 +563,24 @@ fn normalize_hop(hop: &str) -> String {
     }
 }
 
+/// The argument list of `ssh -G` for `args`, whose last one is the host: after `--` it cannot
+/// read as a switch (R-2047).
+fn ssh_g_args(args: &[String]) -> Option<Vec<&str>> {
+    let (host, switches) = args.split_last()?;
+    let mut argv = vec!["-G"];
+    argv.extend(switches.iter().map(String::as_str));
+    argv.extend(["--", host.as_str()]);
+    Some(argv)
+}
+
 /// [`JumpLookup`] with the real `ssh -G`, which reads the user's and the system's ssh config.
 fn ssh_config_jump(args: &[String]) -> Result<Option<String>, String> {
     // The host is the last argument; after `--` it cannot read as a switch (R-2047).
-    let (host, switches) = args
-        .split_last()
-        .ok_or_else(|| "ssh -G without a host".to_string())?;
+    let argv = ssh_g_args(args).ok_or_else(|| "ssh -G without a host".to_string())?;
     let ssh = which("ssh").ok_or_else(|| "ssh -G did not start: ssh not found".to_string())?;
     let mut command = std::process::Command::new(ssh);
     command
-        .arg("-G")
-        .args(switches)
-        .arg("--")
-        .arg(host)
+        .args(argv)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -1054,7 +1059,7 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, launch_ansible_in_pty, launch_ansible_with,
-        playbook_args, proxy_command, pty_spawn_with, run, run_agent, run_in,
+        playbook_args, proxy_command, pty_spawn_with, run, run_agent, run_in, ssh_g_args,
         sweep_left_behind_run_dirs, write_playbook_temp, AnsibleTarget, JumpLookup, Playbook,
         RunAgent, RunSwitches,
     };
@@ -2385,6 +2390,18 @@ mod tests {
             assert!(args.contains(&format!("'ProxyJump={none}'")), "{args}");
             assert!(!args.contains("ProxyCommand"), "{args}");
         }
+    }
+
+    #[test]
+    fn ssh_g_gets_the_host_after_the_end_of_switches() {
+        // R-2047: asserted on the argument list, because what ssh answers to a host that looks
+        // like a switch differs between OpenSSH versions.
+        let args = ["-J", "192.0.2.1", "-V"].map(String::from);
+        assert_eq!(
+            ssh_g_args(&args),
+            Some(vec!["-G", "-J", "192.0.2.1", "--", "-V"])
+        );
+        assert_eq!(ssh_g_args(&[]), None);
     }
 
     #[cfg(unix)]

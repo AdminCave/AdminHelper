@@ -10,6 +10,7 @@ index again before the next one. sudo and apt-get are stand-ins on PATH that log
 """
 
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -90,6 +91,20 @@ def test_the_key_reads_the_index_first_and_hashes_the_archive_list(stub):
     assert calls[0].endswith("update -qq")
     assert "--print-uris" in calls[1] and calls[1].endswith("libgtk-3-dev patchelf")
     assert f"Dir::Cache::Archives={stub.dir}" in calls[1]
+
+
+# R-2463: without the option apt-get update ends with 0 when a mirror does not answer.
+def test_every_index_read_of_the_ci_fails_with_an_unreached_mirror(stub):
+    _, calls = _key(stub)
+    _, retried = stub("install", str(stub.dir), "gnome-keyring", fail=1)
+    updates = [c for c in calls + retried if c.endswith("update -qq")]
+    assert len(updates) == 2
+    assert all("-o APT::Update::Error-Mode=any" in c for c in updates), updates
+    ci = (_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    direct = [line.strip() for line in ci.splitlines() if re.search(r"apt-get\b.*\bupdate", line)]
+    assert direct == [
+        "bash .github/scripts/retry.sh 3 180 sudo apt-get -o APT::Update::Error-Mode=any update -qq"
+    ]
 
 
 def test_the_key_stays_with_the_same_archives_and_moves_with_one_changed(stub):
@@ -203,3 +218,24 @@ def test_no_job_keeps_the_weekly_apt_key():
     text = (_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "apt-week" not in text
     assert "--download-only" not in text
+
+
+# playwright runs its own apt-get update, which only the configuration of the runner reaches.
+def test_the_index_read_of_playwright_fails_with_an_unreached_mirror(tmp_path):
+    workflow = yaml.safe_load((_ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    runs = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
+    steps = [run for run in runs if "playwright install-deps" in run]
+    assert len(steps) == 1, steps
+    for name, body in (
+        ("sudo", '#!/bin/sh\nexec "$@"\n'),
+        ("tee", f'#!/bin/sh\necho "$1" > {tmp_path}/path\ncat > {tmp_path}/conf\n'),
+        ("npx", f"#!/bin/sh\ncp {tmp_path}/conf {tmp_path}/seen\n"),
+        ("bash", "#!/bin/sh\nexit 0\n"),
+    ):
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    done = subprocess.run(["/bin/bash", "-ec", steps[0]], env=env, check=False)
+    assert done.returncode == 0
+    assert (tmp_path / "path").read_text().startswith("/etc/apt/apt.conf.d/")
+    assert 'APT::Update::Error-Mode "any";' in (tmp_path / "seen").read_text().splitlines()

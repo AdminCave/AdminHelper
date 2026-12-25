@@ -8,8 +8,8 @@
 # once its crate leaves the build graph.
 
 [graph]
-# The release builds the backend for Linux, Windows and macOS; a crate only one of them pulls in
-# counts as well.
+# The release builds the backend for Linux and Windows. macOS is no release target, but its crates
+# are checked with them, for a build from source.
 targets = [
   "x86_64-unknown-linux-gnu",
   "x86_64-pc-windows-msvc",

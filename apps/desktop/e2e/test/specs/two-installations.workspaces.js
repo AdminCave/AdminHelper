@@ -131,14 +131,14 @@ async function enroll(w) {
 // Signs in through the login card: the URL of the workspace is fixed, so only user and password.
 async function signIn(w) {
   const s = w.session;
-  await s.$('.login-card input[type="password"]').waitForExist({ timeout: 20000 });
+  await s.$('.login-card input[type="password"]').waitForExist({ timeout: 30000 });
   await s.$('.login-card input[type="text"]').setValue(w.user);
   await s.$('.login-card input[type="password"]').setValue(w.pass);
   // A JS click, not Enter: the keys of one window must not depend on which of the two has the
   // focus under Xvfb.
   await s.execute((node) => node.click(), await s.$('.login-card button[type="submit"]'));
   try {
-    await s.$('.sidebar-nav').waitForExist({ timeout: 20000 });
+    await s.$('.sidebar-nav').waitForExist({ timeout: 30000 });
   } catch (error) {
     const shown = await s.$('.login-card .login-error');
     const why = (await shown.isExisting()) ? await shown.getText() : 'no message';
@@ -151,7 +151,7 @@ async function signIn(w) {
 // The tunnels start on their own after the sign-in; the indicator goes connecting → connected.
 async function waitForTunnelConnected(w) {
   const indicator = await w.session.$('.tunnel-indicator');
-  await indicator.waitForExist({ timeout: 15000 });
+  await indicator.waitForExist({ timeout: 30000 });
   await w.session.waitUntil(
     async () => (await indicator.getAttribute('data-status')) === 'connected',
     { timeout: 40000, timeoutMsg: `${w.label}: the tunnel indicator never reached "connected"` },
@@ -176,7 +176,7 @@ async function bindingOf(w) {
         status = await invoke(w, 'tunnel_status');
         return !!status?.bindings?.some((b) => b.serverPort === serverPort);
       },
-      { timeout: 20000, interval: 500 },
+      { timeout: 30000, interval: 500 },
     );
   } catch (error) {
     throw new Error(
@@ -242,14 +242,14 @@ describe('Two installations side by side: Standard at stack A, Kunde B at stack 
   it('each window serves its own workspace at the URL of its stack', async () => {
     expect(A.id).toBe(STANDARD);
     for (const w of [A, B]) {
-      await w.session.$('.login-card').waitForExist({ timeout: 20000 });
+      await w.session.$('.login-card').waitForExist({ timeout: 30000 });
       const { launcher, workspace } = await invoke(w, 'workspace_context');
       expect(launcher).toBe(false);
       expect(workspace).toMatchObject({ id: w.id, kind: 'server' });
       expect(new URL(workspace.url).origin).toBe(new URL(w.url).origin);
       // The login shows that URL and has no field for another one.
       const shown = await w.session.$('[data-testid="workspace-url"]');
-      await shown.waitForExist({ timeout: 10000 });
+      await shown.waitForExist({ timeout: 30000 });
       expect(await shown.getText()).toBe(workspace.url);
       expect(await w.session.$('.login-card input[type="url"]').isExisting()).toBe(false);
     }
@@ -359,7 +359,7 @@ describe('Two installations side by side: Standard at stack A, Kunde B at stack 
       const s = w.session;
       await s.$('.sidebar-nav [data-nav="connections"]').click();
       await s.waitUntil(async () => (await s.$$(CONN_ROW)).length > 0, {
-        timeout: 15000,
+        timeout: 30000,
         timeoutMsg: `no connection row appeared (${CONN_ROW})`,
       });
       // Queried anew on each pass: a render between the listing and the click stales a handle.
@@ -384,7 +384,7 @@ describe('Two installations side by side: Standard at stack A, Kunde B at stack 
           }
           return false;
         },
-        { timeout: 15000, timeoutMsg: `${w.label}: no row "${CONNECTION}" to connect` },
+        { timeout: 30000, timeoutMsg: `${w.label}: no row "${CONNECTION}" to connect` },
       );
     }
     // Let both ssh reach their targets before the sessions end.

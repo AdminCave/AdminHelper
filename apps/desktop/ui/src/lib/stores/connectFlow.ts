@@ -163,14 +163,12 @@ function passwordStoreEnabled(): boolean {
 }
 
 /**
- * Whether the prompt may offer "remember password" for `connection`. The keyring key holds the
- * connection's id; in server mode one the list does not hold yet (the editor's "Connect" before
- * "Save") has a client id the server replaces on save, so a password stored under it would
- * belong to no connection.
+ * Whether the prompt may offer "remember password" for `connection`: only for one the list holds.
+ * The keyring key holds the connection's id, and a draft (the editor's "Connect" before "Save")
+ * may be discarded or, in server mode, get an id of the server's on save. A password stored
+ * under the draft's id would then belong to no connection.
  */
 function rememberAllowed(connection: Connection): boolean {
-  const { settings } = get(sessionStore);
-  if (settings?.mode !== 'server') return true;
   return get(connectionsStore).some((c) => c.id === connection.id);
 }
 

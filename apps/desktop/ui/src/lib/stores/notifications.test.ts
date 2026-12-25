@@ -629,9 +629,14 @@ describe('notifications center load states (R-2061)', () => {
     expect(get(centerItems).map((n) => n.id)).toEqual([2]);
   });
 
-  it('names no error for an expired session: the login follows', async () => {
+  it('empties the center and names no error for an expired session: the login follows', async () => {
+    h.fetchFeed.mockResolvedValueOnce([item({ id: 2 })]);
+    await loadCenter();
+    expect(get(centerItems)).toHaveLength(1);
+
     h.fetchFeed.mockRejectedValueOnce(new IpcError('Session expired', SESSION_EXPIRED));
     await loadCenter();
+    expect(get(centerItems)).toEqual([]);
     expect(get(centerError)).toBeNull();
     expect(get(centerLoading)).toBe(false);
   });

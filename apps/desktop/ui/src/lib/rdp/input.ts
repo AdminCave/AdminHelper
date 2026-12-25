@@ -170,6 +170,8 @@ const UNITS_PER_DELTA = [WHEEL_STEP / 100, WHEEL_STEP / 3, WHEEL_STEP * 8];
 // What one RDP pointer event carries (MousePdu::WHEEL_ROTATION_RANGE); the backend clamps to it.
 const WHEEL_MIN = -256;
 const WHEEL_MAX = 255;
+// Pointer events one wheel event may turn into: 8192 units, more than 8 pages.
+const WHEEL_MAX_CHUNKS = 32;
 
 /**
  * Turns the DOM's wheel deltas into RDP rotation units, in proportion (R-2062): a touchpad's
@@ -188,10 +190,13 @@ export function wheelSteps(): (deltaY: number, deltaMode?: number) => number {
   };
 }
 
-/** Splits rotation units into pieces one pointer event carries, so no notch is cut off. */
+/**
+ * Splits rotation units into pieces one pointer event carries, so no notch is cut off; what goes
+ * beyond WHEEL_MAX_CHUNKS pieces is dropped.
+ */
 export function wheelChunks(units: number): number[] {
   const chunks: number[] = [];
-  for (let left = units; left !== 0;) {
+  for (let left = units; left !== 0 && chunks.length < WHEEL_MAX_CHUNKS;) {
     const piece = Math.max(WHEEL_MIN, Math.min(WHEEL_MAX, left));
     chunks.push(piece);
     left -= piece;
