@@ -30,7 +30,8 @@ import (
 	"time"
 )
 
-// selfSigned builds a self-signed leaf + PKCS#8 key PEM with the given validity.
+// selfSigned builds a self-signed leaf + PKCS#8 key PEM with the given validity. Not testpki: the
+// renewal tests set the validity themselves and use the leaf as its own client CA.
 func selfSigned(t *testing.T, cn string, notBefore, notAfter time.Time) (certPEM, keyPEM []byte) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -64,51 +65,16 @@ type gatewayCert struct {
 
 func gatewayServerCert(t *testing.T) gatewayCert {
 	t.Helper()
-	newKey := func() *ecdsa.PrivateKey {
-		k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return k
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
 	}
-	issue := func(tmpl, parent *x509.Certificate, pub *ecdsa.PublicKey, signer *ecdsa.PrivateKey) (*x509.Certificate, []byte) {
-		der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, signer)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c, err := x509.ParseCertificate(der)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return c, der
-	}
-	ca := func(serial int64, cn string) *x509.Certificate {
-		return &x509.Certificate{
-			SerialNumber:          big.NewInt(serial),
-			Subject:               pkix.Name{CommonName: cn},
-			NotBefore:             time.Now().Add(-time.Hour),
-			NotAfter:              time.Now().Add(time.Hour),
-			IsCA:                  true,
-			KeyUsage:              x509.KeyUsageCertSign,
-			BasicConstraintsValid: true,
-		}
-	}
-	rootKey, interKey, leafKey := newKey(), newKey(), newKey()
-	rootTmpl := ca(1, "AdminHelper Root CA")
-	root, rootDER := issue(rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey)
-	inter, interDER := issue(ca(2, "AdminHelper Access Intermediate"), root, &interKey.PublicKey, rootKey)
-	_, leafDER := issue(&x509.Certificate{
-		SerialNumber: big.NewInt(3),
-		Subject:      pkix.Name{CommonName: "gateway"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		IPAddresses:  []net.IP{net.IPv4(127, 0, 0, 1)},
-	}, inter, &leafKey.PublicKey, interKey)
+	pki := testpki.NewWithIntermediate(t, "AdminHelper Access Intermediate")
+	leaf, _ := pem.Decode([]byte(pki.IssueServer(t, &key.PublicKey, net.IPv4(127, 0, 0, 1)).Cert))
+	_, interDER := pki.CADER()
 	return gatewayCert{
-		cert:  tls.Certificate{Certificate: [][]byte{leafDER, interDER}, PrivateKey: leafKey},
-		caPEM: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: rootDER}),
+		cert:  tls.Certificate{Certificate: [][]byte{leaf.Bytes, interDER}, PrivateKey: key},
+		caPEM: pki.RootPEM(),
 	}
 }
 

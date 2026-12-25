@@ -94,6 +94,16 @@ func block(der []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }
 
+// RootPEM is the root alone, as a CA bundle carries it.
+func (p *PKI) RootPEM() []byte {
+	return []byte(block(p.rootDER))
+}
+
+// CADER is the DER of the root and of the intermediate.
+func (p *PKI) CADER() (root, inter []byte) {
+	return p.rootDER, p.interDER
+}
+
 // Issue signs a leaf with the CN and the public key, valid for an hour.
 func (p *PKI) Issue(t testing.TB, cn string, pub *ecdsa.PublicKey) Issued {
 	t.Helper()

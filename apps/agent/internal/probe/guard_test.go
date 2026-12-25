@@ -1336,7 +1336,17 @@ func TestGuardDropsAConnectionAnotherSocketTook(t *testing.T) {
 			if h.peerCalls != wantCalls {
 				t.Errorf("asked %d times, want %d", h.peerCalls, wantCalls)
 			}
-			srv := <-accepted
+			var srv net.Conn
+			select {
+			case srv = <-accepted:
+			case <-time.After(30 * time.Second):
+				// Windows and FreeBSD may drop a connection reset before its accept (R-1625,
+				// R-2525): the refusal and the calls checked above are all there is then.
+				if runtime.GOOS == "windows" || runtime.GOOS == "freebsd" {
+					return
+				}
+				t.Fatal("the listener never accepted the connection")
+			}
 			defer srv.Close()
 			_ = srv.SetReadDeadline(time.Now().Add(30 * time.Second))
 			// A reset reads as an error that is neither the orderly end (io.EOF) nor the deadline;

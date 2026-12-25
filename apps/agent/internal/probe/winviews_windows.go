@@ -93,13 +93,16 @@ func rdsLicenses(ctx context.Context, _ Target) (map[string]any, error) {
 // the next probe up to wuaKeep (lateResult).
 var wuaSearch = lateResult[wuaState]{maxAge: wuaKeep}
 
+// wuaReader is the read behind winUpdates, a variable for its tests.
+var wuaReader = wuaRead
+
 // winUpdates asks the Windows Update Agent for the open updates, offline: the search reads
 // the agent's own catalog and contacts no update server (Online=false). Read only: no
 // download, no install, no change of a setting.
 func winUpdates(ctx context.Context) (map[string]any, error) {
 	s, err := wuaSearch.get(ctx, func() (s wuaState, err error) {
 		if err := recovered(func() (err error) {
-			s, err = wuaRead()
+			s, err = wuaReader()
 			return err
 		}); err != nil {
 			return s, fmt.Errorf("windows update: %w", err)
