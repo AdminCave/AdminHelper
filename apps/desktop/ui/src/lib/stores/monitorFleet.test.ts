@@ -214,6 +214,7 @@ describe('what the user chose in a tab', () => {
       store.setFleetSort('objects', { key: 'server', dir: 'desc' });
       store.setFleetSort('disks', { key: 'state', dir: 'asc' });
       store.setCrossView('pools');
+      store.setBackupFilter('missing');
       end();
       use();
       expect(get(store.objectsFilter)).toEqual({ ...store.NO_FILTER, kind: 'disk', query: 'web' });
@@ -222,6 +223,7 @@ describe('what the user chose in a tab', () => {
         disks: { key: 'state', dir: 'asc' },
       });
       expect(get(store.crossView)).toBe('pools');
+      expect(get(store.backupFilter)).toBe('missing');
       expect(setItem).not.toHaveBeenCalled();
     } finally {
       setItem.mockRestore();
@@ -236,6 +238,7 @@ describe('what the user chose in a tab', () => {
     store.setObjectsFilter({ server: 's1' });
     store.setFleetSort('objects', { key: 'server', dir: 'desc' });
     store.setCrossView('pools');
+    store.setBackupFilter('missing');
     end();
     h.session = { username: 'other' };
     h.fetchObjects.mockReturnValue(new Promise(() => {}));
@@ -244,5 +247,6 @@ describe('what the user chose in a tab', () => {
     expect(get(store.objectsFilter)).toEqual(store.NO_FILTER);
     expect(get(store.fleetSorts)).toEqual({});
     expect(get(store.crossView)).toBe('disks');
+    expect(get(store.backupFilter)).toBe('');
   });
 });

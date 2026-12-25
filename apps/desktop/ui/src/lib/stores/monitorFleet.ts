@@ -12,6 +12,7 @@ import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
 import type { AuthSession } from '$lib/bridge/types';
 import { currentLocale, t } from '$lib/i18n';
+import type { BackupState } from '$lib/models/monitorBackups';
 import type { CrossId } from '$lib/models/monitorCross';
 import { objectsCapped, uniqueObjects } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
@@ -121,6 +122,14 @@ export function setCrossView(id: CrossId): void {
   _cross.set(id);
 }
 
+const _backups = writable<BackupState | ''>('');
+/** The state the cross view "Backups" shows; empty for all. */
+export const backupFilter = { subscribe: _backups.subscribe };
+
+export function setBackupFilter(state: BackupState | ''): void {
+  _backups.set(state);
+}
+
 // Generation token: an answer that comes back after a newer load started, or after the last
 // tab left, is dropped.
 let gen = 0;
@@ -138,6 +147,7 @@ function own(): AuthSession | null {
     _sorts.set({});
     _filter.set(NO_FILTER);
     _cross.set(FIRST_VIEW);
+    _backups.set('');
   }
   return session;
 }

@@ -83,7 +83,7 @@ const SDA = obj({
     { key: 'temp', value: 41, unit: '°C', warn: 55, crit: 60, status: 'ok' },
     { key: 'realloc', value: 0, warn: 1, crit: 10, status: 'ok' },
     { key: 'pending', value: 0, warn: 1, crit: 10, status: 'ok' },
-    { key: 'hours', value: 1000, unit: 'h' },
+    { key: 'hours', value: 1000, unit: 'h', warn: null, crit: null, status: null },
   ] as MonitorObject['metrics'],
 });
 const SDB = obj({

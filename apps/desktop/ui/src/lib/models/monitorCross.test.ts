@@ -13,12 +13,12 @@ import { setLanguage, t } from '$lib/i18n';
 import type { MonitorCheck, MonitorObject, MonitorObjectMetric } from '$lib/api/types';
 import {
   CROSS,
-  CROSS_IDS,
+  TABLE_IDS,
   crossRows,
   forecasts,
   type CrossCell,
   type CrossContext,
-  type CrossId,
+  type TableId,
 } from './monitorCross';
 
 const metric = (
@@ -58,7 +58,7 @@ const context = (checks: MonitorCheck[] = []): CrossContext => ({
   forecasts: forecasts(checks),
 });
 
-function cell(id: CrossId, key: string, o: MonitorObject, c = context()): CrossCell {
+function cell(id: TableId, key: string, o: MonitorObject, c = context()): CrossCell {
   const column = CROSS[id].columns.find((col) => col.key === key);
   if (!column) throw new Error(`no column ${key} in ${id}`);
   return column.cell(o, c);
@@ -70,7 +70,7 @@ beforeEach(() => setLanguage('de'));
 
 describe('every view', () => {
   it('shows at most four values, each one a dash until it was measured', () => {
-    for (const id of CROSS_IDS) {
+    for (const id of TABLE_IDS) {
       const { kind, columns } = CROSS[id];
       expect(columns.length).toBeLessThanOrEqual(4);
       for (const c of columns) expect(c.cell(obj({ kind }), context()), c.key).toEqual(NONE);
@@ -88,7 +88,7 @@ describe('every view', () => {
   });
 
   it('offers an exception where one can name the object: not for a pool', () => {
-    expect(CROSS_IDS.filter((id) => !CROSS[id].exceptions)).toEqual(['pools']);
+    expect(TABLE_IDS.filter((id) => !CROSS[id].exceptions)).toEqual(['pools']);
   });
 });
 

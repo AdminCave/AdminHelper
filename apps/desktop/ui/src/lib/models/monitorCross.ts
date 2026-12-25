@@ -13,7 +13,10 @@ import { forecastDetails } from './checkDetails';
 import { statusRank } from './monitorObjects';
 import { spanText } from './monitoringText';
 
-export const CROSS_IDS = ['disks', 'pools', 'mounts', 'containers', 'services'] as const;
+export const TABLE_IDS = ['disks', 'pools', 'mounts', 'containers', 'services'] as const;
+/** The views with one row per object; "backups" merges the reports of a cluster. */
+export type TableId = (typeof TABLE_IDS)[number];
+export const CROSS_IDS = [...TABLE_IDS, 'backups'] as const;
 export type CrossId = (typeof CROSS_IDS)[number];
 
 export interface CrossCell {
@@ -129,7 +132,7 @@ function forecast(o: MonitorObject, { t, forecasts }: CrossContext): CrossCell {
   return note ? { text: t(note), sort: null } : NONE;
 }
 
-export const CROSS: Record<CrossId, CrossSpec> = {
+export const CROSS: Record<TableId, CrossSpec> = {
   disks: {
     kind: 'disk',
     exceptions: true,
@@ -224,7 +227,7 @@ export const CROSS: Record<CrossId, CrossSpec> = {
 };
 
 /** The objects a view lists. */
-export function crossRows(id: CrossId, objects: readonly MonitorObject[]): MonitorObject[] {
+export function crossRows(id: TableId, objects: readonly MonitorObject[]): MonitorObject[] {
   const { kind, shows } = CROSS[id];
   return objects.filter((o) => o.kind === kind && (!shows || shows(o)));
 }

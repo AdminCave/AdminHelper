@@ -31,7 +31,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonitoringLog from '../components/monitoring/MonitoringLog.svelte';
   import MonitoringHidden from '../components/monitoring/MonitoringHidden.svelte';
   import CertsView from '../components/monitoring/cross/CertsView.svelte';
-  import BackupsView from '../components/monitoring/cross/BackupsView.svelte';
   import UpdatesView from '../components/monitoring/cross/UpdatesView.svelte';
   import FindingsView from '../components/monitoring/cross/FindingsView.svelte';
   import Callout from '../components/ui/Callout.svelte';
@@ -58,7 +57,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { id: 'cross', label: $t('monitoring.tab.cross') },
     { id: 'history', label: $t('monitoring.tab.history') },
     { id: 'certs', label: $t('monitoring.tab.certs') },
-    { id: 'backups', label: $t('monitoring.tab.backups') },
     { id: 'updates', label: $t('monitoring.tab.updates') },
     {
       id: 'findings',
@@ -112,11 +110,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <div class="mon-tab-content" data-tab="certs">
   {#if tab === 'certs'}
     <CertsView checks={$monitoringChecks} servers={$monitoringServers} onOpen={openServerPage} />
-  {/if}
-</div>
-<div class="mon-tab-content" data-tab="backups">
-  {#if tab === 'backups'}
-    <BackupsView checks={$monitoringChecks} servers={$monitoringServers} onOpen={openServerPage} />
   {/if}
 </div>
 <div class="mon-tab-content" data-tab="updates">

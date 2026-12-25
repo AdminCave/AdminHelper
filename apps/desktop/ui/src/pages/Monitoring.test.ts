@@ -21,7 +21,6 @@ const h = vi.hoisted(() => ({
   openServerPage: vi.fn(),
   stub: vi.fn(),
   certs: vi.fn(),
-  backups: vi.fn(),
   updates: vi.fn(),
   findings: vi.fn(),
   hidden: vi.fn(),
@@ -58,7 +57,6 @@ vi.mock('../components/monitoring/MonitoringTemplates.svelte', () => ({ default:
 vi.mock('../components/monitoring/MonitoringLog.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringHidden.svelte', () => ({ default: h.hidden }));
 vi.mock('../components/monitoring/cross/CertsView.svelte', () => ({ default: h.certs }));
-vi.mock('../components/monitoring/cross/BackupsView.svelte', () => ({ default: h.backups }));
 vi.mock('../components/monitoring/cross/UpdatesView.svelte', () => ({ default: h.updates }));
 vi.mock('../components/monitoring/cross/FindingsView.svelte', () => ({ default: h.findings }));
 
@@ -101,13 +99,11 @@ describe('Monitoring page', () => {
     expect(h.setTab).toHaveBeenCalledWith('history');
   });
 
-  it('switches to the certificate and backup tabs through the store', async () => {
+  it('switches to the certificate and update tabs through the store', async () => {
     render(Monitoring);
     await tick();
     await fireEvent.click(screen.getByRole('tab', { name: 'Zertifikate & Domains' }));
     expect(h.setTab).toHaveBeenCalledWith('certs');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Backups' }));
-    expect(h.setTab).toHaveBeenCalledWith('backups');
     await fireEvent.click(screen.getByRole('tab', { name: 'Updates & Neustarts' }));
     expect(h.setTab).toHaveBeenCalledWith('updates');
     await fireEvent.click(screen.getByRole('tab', { name: /Funde/ }));
@@ -179,8 +175,7 @@ describe('Monitoring page', () => {
   });
 
   it.each([
-    ['certs', 'certs', 'backups'],
-    ['backups', 'backups', 'certs'],
+    ['certs', 'certs', 'updates'],
     ['updates', 'updates', 'findings'],
   ] as const)(
     'gives the %s tab the checks, the servers and the server link',

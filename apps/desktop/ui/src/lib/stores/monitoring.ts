@@ -43,7 +43,6 @@ export type MonitoringTab =
   | 'cross'
   | 'history'
   | 'certs'
-  | 'backups'
   | 'updates'
   | 'findings'
   | 'alerts'

@@ -57,6 +57,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     hidden?: (row: R) => boolean;
     /** The stripe on the left of a row. */
     status?: (row: R) => string | undefined;
+    /** The heading a row stands under. The group of the first row comes first, so the order
+     *  of the groups follows the order of the rows. */
+    group?: (row: R) => string;
     pageSize: number;
     /** The filters as text: another one starts at the first page. */
     filter?: string;
@@ -74,6 +77,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     tie,
     hidden,
     status,
+    group,
     pageSize,
     filter = '',
     selected = null,
@@ -91,14 +95,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (typeof a === 'number' && typeof b === 'number') return sign * (a - b);
       return sign * collator.compare(String(a), String(b));
     };
-    return rows
-      .map((row) => ({ row, last: hidden?.(row) ? 1 : 0, v: value ? value(row) : null }))
+    const list = rows
+      .map((row) => ({
+        row,
+        last: hidden?.(row) ? 1 : 0,
+        v: value ? value(row) : null,
+        group: group?.(row),
+      }))
       .sort((a, b) => a.last - b.last || compare(a.v, b.v) || tie(a.row, b.row));
+    if (!group) return list;
+    const rank = new Map([...new Set(list.map((r) => r.group))].map((g, i) => [g, i]));
+    return list.sort((a, b) => rank.get(a.group)! - rank.get(b.group)!);
   });
 
   const view = $derived(`${sort.key} ${sort.dir} ${filter}`);
   let more = $state({ view: '', pages: 1 });
   const limit = $derived(pageSize * (more.view === view ? more.pages : 1));
+  const visible = $derived(sorted.slice(0, limit));
 
   function sortBy(col: FleetColumn<R>): void {
     const turned = sort.dir === 'asc' ? 'desc' : 'asc';
@@ -142,7 +155,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </tr>
     </thead>
     <tbody>
-      {#each sorted.slice(0, limit) as { row, last } (rowKey(row))}
+      {#each visible as { row, last, group: head }, i (rowKey(row))}
+        {#if head !== undefined && head !== visible[i - 1]?.group}
+          <tr class="fleet-group">
+            <th scope="colgroup" colspan={columns.length}>{head}</th>
+          </tr>
+        {/if}
         <!-- The keyboard has the button in the row; the row is only a larger target. -->
         <tr
           class:is-hidden={last === 1}
@@ -217,6 +235,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-family: inherit;
     font-weight: 500;
     white-space: nowrap;
+  }
+  .fleet-table .fleet-group,
+  .fleet-table .fleet-group:hover {
+    background: var(--surface-raised);
+  }
+  .fleet-group th {
+    color: var(--text-strong);
+    font-weight: 600;
   }
   .fleet-table .acts {
     text-align: right;

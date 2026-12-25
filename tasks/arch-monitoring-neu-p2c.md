@@ -109,8 +109,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: → T15
 Abhängt von: T4
 
-### T6 — Desktop: Querschnitt Backups (R-1534, R-1535, R-1536)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.svelte, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T6 — Desktop: Querschnitt Backups (R-1534, R-1535, R-1536)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.svelte, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/models/monitorBackups.ts, apps/desktop/ui/src/lib/models/monitorBackups.test.ts, apps/desktop/ui/src/components/monitoring/fleet/FleetTable.svelte, apps/desktop/ui/src/lib/stores/monitorFleet.ts, apps/desktop/ui/src/lib/stores/monitorFleet.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/i18n/i18n.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/lib/models/monitorBackups.test.ts src/lib/stores/monitorFleet.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @4d26d48c9 2026-12-25T11:33:50+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T6.verdict.json)
 Änderung:
 - Je Cluster und VMID eine Zeile mit dem schlechtesten Zustand der Knoten und der Liste der meldenden Server; ohne
   Cluster je Objekt eine Zeile.
@@ -119,7 +121,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.t
 - Ausgenommene grau mit „Ausnahme“, gestoppte mit „gestoppt, nicht bewertet“; `ExceptionButton` je Zeile.
 - Ein Server ohne `unrated` (Monitoring vor diesem Stand) zeigt dieselben Zeilen aus den Objekten, ohne Zeitangabe.
 - Der Reiter „Backups“ entfällt.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/lib/models/monitorBackups.test.ts src/lib/stores/monitorFleet.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T15
 Abhängt von: T3, T5
 Test-Löschung: apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts::* — die Ansicht entfällt; ersetzt durch BackupsCross.test.ts und monitorCross.test.ts im selben Commit
@@ -236,3 +238,8 @@ Abhängt von: T14
 - Plan: Cluster als eigene Geltung (ADR 0004 §7), nicht eine Zeile je Check. Der Report liefert `cluster_name`
   inzwischen; die Übergangslösung über ein Tag (§14 Frage 10) bleibt daneben gültig.
 - Plan: Ausgenommene und gestoppte Gäste in `_details.unrated` statt in `vms`, weil ältere Desktops dort „ok“ läsen.
+- T5: In einer Querschnitts-Tabelle ist ein nicht erhobener Wert ein Strich, „nicht erhoben“ sagen Badge und Schublade;
+  null schlechte Sektoren sind eine „0“ ohne Schwelle, damit die Zeile einer gesunden Platte kurz bleibt.
+- T6: Backups bekommen ein eigenes Modell (`monitorBackups.ts`), weil eine Zeile mehrere Objekte zusammenfasst. Der
+  Zustand kommt immer aus dem Objekt, Zeit, Ablage und Prüfung aus den Check-Details; ohne `lastBackupTs` bleibt die Zeit
+  ein Strich und wird nicht aus der gerundeten Metrik `age` abgeleitet.

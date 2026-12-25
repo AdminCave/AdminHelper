@@ -8,6 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The tab "Querschnitte" (ADR 0004 §3.1, R-1886): one kind of object over all servers, worst
   // first. Each view starts with the state, its reason and since when; what else it shows is in
   // monitorCross. A row opens the drawer of the object, its exception is one click away (R-1538).
+  // Backups have a table of their own: one row per guest, not per object.
   import Dot from '../../ui/Dot.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -15,6 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import ExceptionButton from '../objects/ExceptionButton.svelte';
   import Meter from '../objects/Meter.svelte';
   import StatusBadge from '../objects/StatusBadge.svelte';
+  import BackupsCross from './BackupsCross.svelte';
   import FleetFrame from './FleetFrame.svelte';
   import FleetTable, { type FleetColumn } from './FleetTable.svelte';
   import type { MonitorObject } from '$lib/api/types';
@@ -49,10 +51,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const PAGE = 150;
 
   const id = $derived($crossView);
-  const spec = $derived(CROSS[id]);
-  const rows = $derived(crossRows(id, $monitorFleet.objects));
+  const table = $derived(id === 'backups' ? null : id);
+  const spec = $derived(table && CROSS[table]);
+  const rows = $derived(table ? crossRows(table, $monitorFleet.objects) : []);
   const context = $derived({ t: $t, forecasts: forecasts($monitoringChecks) });
-  const cells = $derived(new Map(spec.columns.map((c) => [c.key, c.cell])));
+  const cells = $derived(new Map(spec?.columns.map((c) => [c.key, c.cell])));
   const options = $derived(
     CROSS_IDS.map((value) => ({ value, label: $t(`monitoring.cross.view.${value}`) })),
   );
@@ -117,7 +120,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         sort: (o) => (o.serverId === null ? null : $serverText(o.serverId)),
         cell: server,
       },
-      ...spec.columns.map((c) => ({
+      ...(spec?.columns ?? []).map((c) => ({
         key: c.key,
         label: $t(c.label),
         first: c.first,
@@ -125,7 +128,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         sort: (o: MonitorObject) => c.cell(o, context).sort,
         cell: value,
       })),
-      ...(spec.exceptions
+      ...(spec?.exceptions
         ? [{ key: 'actions', label: $t('monitoring.fleet.col.actions'), cell: actions }]
         : []),
     ] satisfies FleetColumn<MonitorObject>[]}
@@ -138,7 +141,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       />
     </div>
     <p class="cross-hint">{$t(`monitoring.cross.hint.${id}`)}</p>
-    {#if rows.length === 0}
+    {#if !table}
+      <BackupsCross {clock} {selected} onOpen={open} onAdd={except} pageSize={PAGE} />
+    {:else if rows.length === 0}
       <EmptyState description={$t(`monitoring.cross.empty.${id}`)} />
     {:else}
       {#key id}

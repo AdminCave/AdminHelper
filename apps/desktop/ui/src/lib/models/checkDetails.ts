@@ -223,14 +223,45 @@ export interface BackupGuestDetails {
   backupErrorTs?: number;
 }
 
-export const backupGuestDetails = details(
-  shape<BackupGuestDetails>({
-    backupStorage: str,
-    backupSize: num,
-    backupVerify: str,
-    backupJobs: listOf(shape<BackupJob>({ id: str, schedule: str, storage: str })),
-    backupError: str,
-    backupErrorTs: num,
+const BACKUP_GUEST: Shape<BackupGuestDetails> = {
+  backupStorage: str,
+  backupSize: num,
+  backupVerify: str,
+  backupJobs: listOf(shape<BackupJob>({ id: str, schedule: str, storage: str })),
+  backupError: str,
+  backupErrorTs: num,
+};
+
+export const backupGuestDetails = details(shape<BackupGuestDetails>(BACKUP_GUEST));
+
+export interface BackupGuest extends BackupGuestDetails {
+  /** A number from the agent; compared as text, the object key carries it as such. */
+  vmid: number | string;
+  /** Epoch seconds, null without a backup; missing from a server before 0.49. */
+  lastBackupTs?: number | null;
+}
+
+export interface BackupDetails {
+  /** Only false is an outage. */
+  available?: boolean;
+  error?: string | null;
+  /** The guests the check rates. */
+  vms?: BackupGuest[];
+  /** The excluded and the stopped ones. */
+  unrated?: BackupGuest[];
+}
+
+const backupGuest = shape<BackupGuest>(
+  { ...BACKUP_GUEST, vmid: (v) => num(v) ?? str(v), lastBackupTs: nullable(num) },
+  ['vmid'],
+);
+
+export const backupDetails = details(
+  shape<BackupDetails>({
+    available: bool,
+    error: nullable(str),
+    vms: listOf(backupGuest),
+    unrated: listOf(backupGuest),
   }),
 );
 

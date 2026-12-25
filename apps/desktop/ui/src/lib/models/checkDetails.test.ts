@@ -4,6 +4,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  backupDetails,
   backupGuestDetails,
   containerDetails,
   forecastDetails,
@@ -16,6 +17,7 @@ import {
 } from './checkDetails';
 
 const ALL = {
+  backupDetails,
   backupGuestDetails,
   resourceDetails,
   serviceDetails,
@@ -321,6 +323,25 @@ describe('backupGuestDetails', () => {
       backupJobs: [{ schedule: 'daily' }, ...valid.backupJobs],
       backupError: valid.backupError,
     });
+  });
+});
+
+// arch-monitoring-neu-p2c T6 (R-1534, R-1536): the backup details of a whole check.
+describe('backupDetails', () => {
+  it('reads the rated and the unrated guests with the time of their last backup', () => {
+    const valid = {
+      available: true,
+      error: null,
+      vms: [{ vmid: 101, lastBackupTs: 1_762_900_000, backupStorage: 'pbs' }],
+      unrated: [{ vmid: '102', lastBackupTs: null }],
+    };
+    expect(backupDetails({ ...valid, other: 1 })).toEqual(valid);
+  });
+
+  it('drops a guest without a VMID and a time of the wrong type', () => {
+    expect(
+      backupDetails({ vms: [{ lastBackupTs: 1 }, { vmid: 103, lastBackupTs: 'gestern' }] }),
+    ).toEqual({ vms: [{ vmid: 103 }] });
   });
 });
 

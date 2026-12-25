@@ -40,6 +40,9 @@ const DYNAMIC_PREFIXES = [
   'monitoring.cross.view.',
   'monitoring.cross.hint.',
   'monitoring.cross.empty.',
+  // The states of the cross view "Backups" (fleet/BackupsCross.svelte).
+  'monitoring.backups.state.',
+  'monitoring.backups.badge.',
   // Bell and center (NotificationBell.svelte, pages/Notifications.svelte): notifications.empty.${tab},
   // notifications.day.${g.bucket}, notifications.severity.${n.severity}, notifications.mailbox.${m}.
   'notifications.empty.',
