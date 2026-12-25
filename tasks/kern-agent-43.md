@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-agent-43 — Agent: Windows-Nachlese, Platten, Netzsummen, Pakete — Task-Ledger
-Status: aktiv · Branch: feature/kern-agent-43 · Review: pro Task
+Status: bereit · Branch: feature/kern-agent-43 · Review: pro Task
 Spec: docs/features/kern-agent-43.md (Roadmap R-2470, R-2465, R-2464, R-2469, R-2474, R-2480, R-2492, R-2541, R-2568, R-2481, R-2484, R-2485, R-2486, R-2487, R-2493, R-2551)
 Heavy: linux-full — apps/agent (Sammellauf); die Windows-Tests fährt die PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -159,8 +159,10 @@ Beweis: derselbe Test, rot mit T15 ohne diesen Eintrag.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py
 Doku: keine (CI-Zuordnung)
 
-### T17 — Doku: Klasse der Windows-Dienstnamen  [ ]
+### T17 — Doku: Klasse der Windows-Dienstnamen  [x]
 Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/developer/agent.html, docs/en/developer/agent.html, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @ddae7a1ec 2026-12-25T12:12:18+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Beide Seiten nennen den Ort der Klasse seit T6; die Agent-Seite führt den Windows-Dienst nicht mehr als variablen Teil der Allowlist.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
