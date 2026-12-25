@@ -10,8 +10,10 @@ import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
+import psycopg
 import pytest
 from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app import db
 from app.tokens import CertRecord, EnrollmentGrant, RenewalRefused
@@ -98,12 +100,24 @@ def test_make_engine_forces_psycopg_driver():
 @pytest.fixture()
 def pg_engine(db_engine):
     if db_engine.dialect.name != "postgresql":
-        pytest.skip("kein Postgres (AH_TEST_DB) — der TOCTOU-Test braucht echte Nebenläufigkeit")
+        pytest.skip("kein Postgres (AH_TEST_DB) — der Test braucht echtes Postgres")
     # An engine of its own on the same database: a connection another test left
     # checked out on the shared one does not take a slot here.
     eng = db.make_engine(db_engine.url.render_as_string(hide_password=False))
     yield eng
     eng.dispose()
+
+
+def test_the_error_of_a_failed_statement_names_no_bound_value(pg_engine):
+    # R-2579: the text ends up in the log. An error whose text from postgres quotes no value
+    # itself, unlike a failed cast.
+    with pg_engine.connect() as conn, pytest.raises(DBAPIError) as caught:
+        conn.execute(
+            text("SELECT 1 / (length(CAST(:value AS text)) - 16)"),
+            {"value": "bound-value-7c1d"},
+        )
+    assert isinstance(caught.value.orig, psycopg.errors.DivisionByZero)
+    assert "bound-value-7c1d" not in str(caught.value)
 
 
 def test_concurrent_consume_only_one_wins(pg_engine):

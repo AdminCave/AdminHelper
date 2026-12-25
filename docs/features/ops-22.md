@@ -52,7 +52,7 @@ Nicht-Ziele:
 
 ## Externe Integrationen
 - Docker Compose `up --wait`/`--wait-timeout` (ab v2.17; `update.sh` setzt die Version schon voraus).
-- `gzip -t`, `tar tzf`, `pg_restore -l` im gepinnten postgres-Hilfs-Image (`--network none`), so wie `restore.sh`
+- `gzip -t`, `tar tzf`, `pg_restore -f /dev/null` im gepinnten postgres-Hilfs-Image (`--network none`), so wie `restore.sh`
   es bereits nutzt.
 
 ## Trade-offs & Alternativen

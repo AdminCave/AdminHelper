@@ -1384,6 +1384,8 @@ u_rel "+29 days +23 hours"
 grep -q '^WARNING: the agent repo expires in 29 days' <<<"$(u_repo)" || { echo "(u) 29 days: $(u_repo)" >&2; fail=1; }
 u_rel "+30 days +1 hour"
 grep -qx '(30 days left)' <<<"$(u_repo)" || { echo "(u) 30 days: $(u_repo)" >&2; fail=1; }
+u_rel "+2 hours"
+grep -q '^WARNING: the agent repo expires in less than a day (' <<<"$(u_repo)" || { echo "(u) 2 hours: $(u_repo)" >&2; fail=1; }
 u_rel "-1 day"
 grep -q '^WARNING: the agent repo expired on ' <<<"$(u_repo)" || { echo "(u) expired: $(u_repo)" >&2; fail=1; }
 u_rel ""

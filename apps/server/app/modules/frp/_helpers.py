@@ -46,7 +46,8 @@ def connection_kind(protocol: str) -> str:
 
 
 def _first_domain(tunnel: FrpTunnel) -> str:
-    return (tunnel.custom_domains or "").split(",")[0].strip()
+    domains = (domain.strip() for domain in (tunnel.custom_domains or "").split(","))
+    return next(filter(None, domains), "")
 
 
 def tunnel_url(tunnel: FrpTunnel, scheme: str | None, path: str | None) -> str | None:

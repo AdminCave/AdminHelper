@@ -274,6 +274,7 @@ def rotate_frp_key(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Server nicht gefunden")
     server.frp_key_generation += 1
     generation = server.frp_key_generation
+    server_name = server.name
     db.commit()
     policy_synced = sync_policy(db)
     audit.record(
@@ -282,7 +283,7 @@ def rotate_frp_key(
         actor=actor_from_request(request),
         object_type="server",
         object_id=server_id,
-        object_label=server.name,
+        object_label=server_name,
         detail=f"generation={generation}",
     )
     return {"generation": generation, "policySynced": policy_synced}
