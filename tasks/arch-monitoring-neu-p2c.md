@@ -238,17 +238,31 @@ Doku: → T15
 Abhängt von: T7, T10, T12, T16
 Test-Löschung: apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts::* — die Ansicht entfällt; ihre Fälle prüfen ServerObjectsPage.test.ts und ObjectDrawer.test.ts; apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts::* — ersetzt durch CheckActions.test.ts und ObjectDrawer.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts::* — ersetzt durch detail.test.ts (T9) und CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/SecBackups.test.ts::* — ersetzt durch detail.test.ts (T8) und BackupsCross.test.ts (T6); apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecForecast.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecHeartbeat.test.ts::* — die Totmann-Leiste prüft MonHeartbeatBar.test.ts; apps/desktop/ui/src/components/monitoring/section/SecLive.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts::* — ersetzt durch CrossView.test.ts (T5) und ServerObjectsPage.test.ts (T11); apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts::* — ersetzt durch detail.test.ts (T8); apps/desktop/ui/src/components/monitoring/section/SecSystem.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecZfs.test.ts::* — ersetzt durch detail.test.ts (T8)
 
-### T17 — Monitoring: Eine Ausnahme an einem Dienst gilt auch im Modus `list` (R-1538)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_service_process_checker.py
+### T17 — Monitoring: Eine Ausnahme an einem Dienst gilt auch im Modus `list` (R-1538)  [?] (Kevin: dritte Prüfrunde erlauben; Restrisiko der seit 0.48.0 über ignore entstandenen Ausnahmen hinnehmen)
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exception_migration.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_template_sync.py
 Änderung:
 - `_evaluate_list` wendet die `no_rating`-Ausnahmen des Checks an wie der Modus `auto`: der Dienst zählt nicht mehr, sein
   Objekt ist ausgenommen und nennt die Ausnahme. Sind alle Dienste ausgenommen, ist der Check „ok“, nicht „unbekannt“.
 - Der letzte Stand eines ausgenommenen Dienstes bleibt in den Details, damit er nach dem Ende der Ausnahme sofort gilt.
-- Die Einstellung `ignore` wirkt weiter nur im Modus `auto`: im Modus `list` streicht man den Namen.
+- Die Einstellung `ignore` wirkt weiter nur im Modus `auto`: im Modus `list` streicht man den Namen. Damit sie auch über
+  die API nichts bewirkt, macht der Dienst im Modus `list` keine Ausnahmen daraus, und der Wechsel von `auto` nach `list`
+  legt die geltenden in die Liste zurück. Stellt ein Template den Check um, enden sie, ohne in die Liste zu gehen.
 Beweis: `_evaluate_list` mit `services: ["cron"]`, inaktivem `cron.service` und einer Ausnahme liefert `critical` und ein
 kritisches Objekt; die API nimmt die Ausnahme an, Schublade und Querschnitt „Dienste“ bieten den Knopf dazu. Zuerst rot.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_object_state.py tests/test_check_engine.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py
 Doku: → T15
+
+### T18 — Tests: Der Abgleich mit der gelöschten Dienste-Karte entfällt (R-1886)  [ ]
+Komponente: server · Dateien: apps/monitoring/tests/test_unit_types_ui_sync.py, apps/monitoring/tests/test_agent_ping_checker.py, .github/scripts/ci_changes.py
+Änderung:
+- T13 hat `SecServices.svelte` gelöscht, die einzige Kopie von `_UNIT_TYPES` in der Oberfläche. Der Test, der beide
+  gleich hielt, liest die Datei noch und ist rot; er hat keinen Gegenstand mehr, weil der Zustand vom Objekt kommt.
+- `ci_changes.py` nennt die Datei nicht mehr im Scope `monitoring`; ein Kommentar in `test_agent_ping_checker.py` nennt
+  `SecHeartbeat.svelte` nicht mehr, die den Meldungstext zerlegte.
+Beweis: auf `dc582577f` fällt `test_ui_unit_types_match_checker` mit `FileNotFoundError` (1 failed, 2 passed).
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py tests/test_ci_workflow.py
+Doku: → T15
+Test-Löschung: apps/monitoring/tests/test_unit_types_ui_sync.py::* — die Kopie der Endungen in der Oberfläche ist mit der alten Ansicht entfallen (Kevin 2026-11-30); kein Ersatz nötig, die Oberfläche stuft Dienste nicht mehr selbst ein
 
 ### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/lib/monitoring-live.js, scripts/tests/desktop_e2e_monitoring.sh
@@ -272,6 +286,8 @@ Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monito
   Ausnahme-Knopf, SMART in der Schublade; der Abschnitt „Bisherige Ansicht“ entfällt.
 - Entwickler: Geltung `cluster`, `lastBackupTs`, `unrated`, zwei Metriken; das Objekt des Checks neben anderen (T16)
   mit `rest`, `kept` und seinem Verlauf, auch in der API-Referenz. ADR: §7 und §13 auf den Stand P2c.
+- Dienste (T17): Ausnahmen gelten auch im Modus `list`, `ignore` dort nicht; was beim Wechsel des Modus geschieht, auch
+  durch ein Template; die Bestätigung übernommener Ausnahmen. Das CHANGELOG nennt die seit 0.48.0 weiter geltenden.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: diese Task
 Task-Review: am Ende
@@ -306,6 +322,14 @@ Abhängt von: T14
   stimmen Kopf, Problemliste, Zähler und der Reiter Objekte zugleich (ADR 0004: die Oberfläche bewertet nie selbst).
 - T17 (Nachtrag): R-1538 verlangt den Ausnahme-Knopf auch für Dienste. Im Modus `list` nahm der Dienst die Ausnahme an,
   der Check wertete den Dienst aber weiter; ein Knopf ohne Wirkung wäre schlechter als keiner.
+- T17 (Prüfrunde 1): `ignore` wird seit R-1637 beim Speichern zur Ausnahme, auch im Modus `list`, in dem es nie wirkte;
+  mit T17 hätte es einen gelisteten Dienst still genommen. Ausnahmen, die die Übernahme (R-1637) aus einem solchen
+  `ignore` gemacht hat, gelten im Modus `list` erst, wenn jemand sie bestätigt hat (Gruppe „Zur Prüfung“ in „Ausgeblendet“).
+  Nicht unterscheidbar bleibt eine seit 0.48.0 über `ignore` gespeicherte Ausnahme von einer aus dem Dialog: sie gilt
+  nach dem Update; das CHANGELOG nennt es. Keine Migration der Bestandsdaten.
+- T17 (Prüfrunde 2): Der Abgleich eines Templates setzt die Config an `_store_list` vorbei. Stellt er einen Dienst-Check
+  von `auto` auf `list` um, enden die schlichten Ausnahmen (`endedBy` „system“). In die Liste zurück gehen sie dort nicht:
+  der Check wiche sonst vom Template ab, und dessen Änderungen kämen nicht mehr an.
 - T13: „Ohne Server“ lädt die Objekte der Flotte und behält die ohne Server: der Dienst kennt dafür keinen Filter, und es
   sind wenige. Checks, die noch kein Objekt haben (nie gelaufen), stehen als eigener Block „Noch nicht geprüft“ auf der
   Seite, mit Bearbeiten und „Jetzt prüfen“; bisher zeigte sie nur die alte Ansicht.
@@ -315,6 +339,8 @@ Abhängt von: T14
   `backupGuestDetails`, `cardStatus`, `statusClass`, `cardSummary`, `note` von `MonCard`. Ihren Wegfall trägt eine
   eigene Roadmap-Zeile, ebenso die schon vorher ungenutzten Klassen `.mon-chip-row`, `.mon-hero-badge-row`,
   `.mon-period-selector`.
+- T18 (Nachtrag): `ci_changes.py` ist CI-Harness; geändert wird nur der Eintrag, dessen Datei T13 gelöscht hat, als eigene
+  Task wegen des roten Produkttests (CLAUDE.md §4).
 - T13: Warum ein Check nicht meldet (`mutedReason`: Host down, Wartungsfenster, stiller Check), stand an den Karten der
   alten Ansicht. Es steht jetzt im Kopf der Schublade, für den ganzen Server im Kopf der Serverseite.
 - T13: Der Hauptteil von „Verbinden“ steht außerhalb des Menüs, damit ein Klick darauf die offene Liste schließt (Hinweis
