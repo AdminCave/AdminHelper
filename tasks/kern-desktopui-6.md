@@ -10,8 +10,10 @@ Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI-
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2540, R-2477 — Passwort merken nur für eine Verbindung aus der Liste  [ ]
+### T1 — R-2540, R-2477 — Passwort merken nur für eine Verbindung aus der Liste  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connectFlow.ts, apps/desktop/ui/src/lib/stores/connectFlow.test.ts, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktopui-6.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/stores/connectFlow.test.ts) @be7516a01 2026-12-25T15:54:30+01:00
+Review: am Ende (Branch-Review)
 Beweis: rememberAllowed gibt außerhalb des Server-Modus immer true zurück (connectFlow.ts, main@49ce2d084); `npx vitest run src/lib/stores/connectFlow.test.ts --sequence.shuffle --sequence.seed=1` ist rot (1 failed, 62 passed) · Dedup-Key: BUG:desktop-ui:connectFlow.ts:rememberAllowed
 Änderung: `rememberAllowed` prüft in jedem Modus, ob die Liste die Verbindung führt; roter Test zuerst (lokal und Sync, Entwurf und gespeicherte Verbindung). `beforeEach` setzt `getMappings` zurück, so hält die Datei jede Testreihenfolge aus.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/connectFlow.test.ts
