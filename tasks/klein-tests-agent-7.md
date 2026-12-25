@@ -36,8 +36,10 @@ Review: approve (.ah-out/review/klein-tests-agent-7/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T4 — Herkunft der Fixtures (R-2339)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/smart_test.go, apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/probe/*_test.go (nur die mit `pvesh`, `zpool`, `repadmin`, `w32tm`)
+### T4 — Herkunft der Fixtures (R-2339)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/smart_test.go, apps/agent/internal/monitor/plugins_test.go, apps/agent/internal/monitor/system_windows_test.go, apps/agent/internal/probe/app_pve_test.go, apps/agent/internal/probe/winviews_test.go, apps/agent/internal/monitor/w32tm_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @30143233e 2026-12-25T11:16:21+01:00
+Review: approve (.ah-out/review/klein-tests-agent-7/T4.verdict.json)
 Änderung: Jede dieser Fixtures bekommt eine Zeile `Fixture:` mit Herkunft (Mitschnitt mit Werkzeugversion, oder von Hand nach welcher Doku). Nichts wird als Mitschnitt bezeichnet, was keiner ist.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Kommentare)

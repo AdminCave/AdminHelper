@@ -20,6 +20,9 @@ func stubW32tm(t *testing.T, out string, err error) {
 	t.Cleanup(func() { w32tmStatus = orig })
 }
 
+// Fixture: written by hand, no capture, not compared with real output; the w32tm
+// answers of the stubbed tests in this file follow `w32tm /query /status` (Microsoft Learn, Windows
+// Time service tools and settings).
 func TestCollectSystemStateTimeSynchronized(t *testing.T) {
 	st := reportState{}
 	stubW32tm(t, "Leap Indicator: 3(not synchronized)\r\nSource: Local CMOS Clock\r\n", nil)

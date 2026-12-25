@@ -21,6 +21,9 @@ func stubNode(t *testing.T) {
 	t.Cleanup(func() { hostName = old })
 }
 
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
+// This holds for every pvesh answer in this file.
 func pveCall(path string, args ...string) []string {
 	return append(append([]string{"pvesh", "get", path}, args...), "--output-format", "json")
 }

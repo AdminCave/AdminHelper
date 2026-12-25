@@ -17,6 +17,8 @@ import (
 	"time"
 )
 
+// Fixture: written by hand, no capture, not compared with real output
+// (`repadmin /showrepl * /csv`, Microsoft Learn); this holds for the repadmin inputs in this file.
 const repadminCSV = `showrepl_COLUMNS,Destination DSA Site,Destination DSA,Naming Context,Source DSA Site,Source DSA,Transport Type,Number of Failures,Last Failure Time,Last Success Time,Last Failure Status
 showrepl_INFO,Site-A,DC1,"DC=example,DC=org",Site-A,DC2,RPC,0,0,2026-11-14 11:50:00,0
 showrepl_INFO,Site-A,DC1,"CN=Configuration,DC=example,DC=org",Site-A,dc2,RPC,0,0,2026-11-14 11:00:00,0

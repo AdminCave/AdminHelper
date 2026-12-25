@@ -802,6 +802,8 @@ func TestCollectZFSNoPools(t *testing.T) {
 	}
 }
 
+// Fixture: written by hand, no capture, not compared with real output (zpool-list(8),
+// zpool-status(8)); this holds for the inline zpool answers of the tests in this file.
 func TestCollectZFSPools(t *testing.T) {
 	const list = "tank\t3.62T\t1.2T\t2.4T\t33%\tONLINE\t4%\nbackup\t1T\t900G\t100G\t90%\tDEGRADED\t-\n"
 	const status = "  pool: backup\n state: DEGRADED\n"
@@ -868,6 +870,8 @@ func TestCollectZFSPools(t *testing.T) {
 // TestCollectZFSDetails drives collectZFS with the output of a real zpool status -j (OpenZFS 2.4.2 on
 // FreeBSD 15.1: a file-backed mirror with a log vdev, one side overwritten, then scrubbed) and with
 // the ways the call fails on a zpool that cannot give it: the pools go out as zpool list has them.
+//
+// Fixture: testdata/zpool-status-scrub.json is a capture of OpenZFS 2.4.2 on FreeBSD 15.1.
 func TestCollectZFSDetails(t *testing.T) {
 	fixture, err := os.ReadFile("testdata/zpool-status-scrub.json")
 	if err != nil {
@@ -1003,6 +1007,10 @@ func TestCollectZFSParseStatus(t *testing.T) {
 // stubPvesh swaps pveshCLI for a fake pvesh that is on the PATH and answers each `pvesh get` by its
 // API path from replies, like stubZpool; a call with --type is answered by "<path>?type=<type>"
 // (pveshVMs, pveshStorages). A path without a reply fails the test. It returns the recorded calls.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
+// This holds for the inline pvesh answers of the tests that use this stub.
 func stubPvesh(t *testing.T, replies map[string]dockerReply) *[][]string {
 	t.Helper()
 	old := pveshCLI
@@ -1104,6 +1112,8 @@ func captureWarnings(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 const pveshNodeStatusFixture = `{"cpu":0.05,"memory":{"total":1000,"used":250}}`
 
 // A fork/exec failure names pvesh's path; the report must carry neither it nor stderr.
@@ -1223,6 +1233,9 @@ func TestCollectProxmoxNoVMs(t *testing.T) {
 }
 
 // Two running guests as `pvesh get /cluster/resources --type vm` lists them.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 const pveshVMsFixture = `[{"id":"qemu/100","type":"qemu","vmid":100,"name":"web","status":"running","node":"pve"},
 {"id":"lxc/101","type":"lxc","vmid":101,"name":"dns","status":"running","node":"pve"}]`
 
@@ -1234,6 +1247,9 @@ func pveshStorage(t *testing.T, id, status string) string {
 }
 
 // pveshStorageOn is such an entry of any node, with the given content list.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 func pveshStorageOn(t *testing.T, node, id, content, status string) string {
 	t.Helper()
 	entry := fmt.Sprintf(`{"id":"storage/%s/%s","type":"storage","storage":"%s","node":"%s","content":"%s",`+
@@ -1245,6 +1261,9 @@ func pveshStorageOn(t *testing.T, node, id, content, status string) string {
 }
 
 // pveshBackup is one entry of `pvesh get /nodes/<node>/storage/<storage>/content --content backup`.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 func pveshBackup(storage string, vmid int, ctime int64) string {
 	return fmt.Sprintf(`{"volid":"%s:backup/vzdump-qemu-%d-%d.vma.zst","format":"vma.zst","size":1048576,`+
 		`"vmid":%d,"ctime":%d}`, storage, vmid, ctime, vmid, ctime)
@@ -1498,6 +1517,9 @@ func TestCollectProxmoxOutageKeepsSavedIndex(t *testing.T) {
 }
 
 // Five guests as `pvesh get /cluster/resources --type vm` lists them, on two nodes, one in a pool.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 const pveshGuestsFixture = `[
 {"id":"qemu/100","type":"qemu","vmid":100,"name":"web","status":"running","node":"pve","pool":"prod"},
 {"id":"lxc/101","type":"lxc","vmid":101,"name":"dns","status":"running","node":"pve2"},
@@ -1512,6 +1534,9 @@ const (
 )
 
 // pveshFailedTask is the reply of the task list with one failed vzdump task.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 func pveshFailedTask(upid string, start int64) string {
 	return fmt.Sprintf(`[{"upid":%q,"node":"pve","pid":43981,"pstart":19088333,"starttime":%d,"type":"vzdump",`+
 		`"id":"","user":"root@pam","status":"job errors","endtime":%d}]`, upid, start, start+600)
@@ -1611,6 +1636,9 @@ func TestCollectProxmoxBackupDetails(t *testing.T) {
 
 // pveshJobsFixture are backup jobs as `pvesh get /cluster/backup` lists them, with the booleans as
 // numbers, strings and JSON booleans, as the API hands them on.
+//
+// Fixture: written by hand, no capture, not compared with real output; the
+// calls are in the PVE API viewer (https://pve.proxmox.com/pve-docs/api-viewer/).
 const pveshJobsFixture = `[
 {"id":"backup-a","type":"vzdump","enabled":1,"schedule":"daily","storage":"local","vmid":"100,101"},
 {"id":"backup-b","type":"vzdump","schedule":"sun 01:00","storage":"pbs","all":1,"exclude":"101 102;103,104"},
@@ -1967,6 +1995,9 @@ func TestCollectDockerComposeNumber(t *testing.T) {
 }
 
 // corosyncConfFixture is /etc/pve/corosync.conf of a two-node cluster, as pvecm writes it.
+//
+// Fixture: written by hand, no capture, not compared with real output
+// (corosync.conf(5)).
 const corosyncConfFixture = `logging {
   debug: off
   to_syslog: yes

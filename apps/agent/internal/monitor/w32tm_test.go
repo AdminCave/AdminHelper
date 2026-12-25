@@ -6,6 +6,9 @@ package monitor
 
 import "testing"
 
+// Fixture: written by hand, no capture, not compared with real output, after `w32tm /query /status`
+// (Microsoft Learn, Windows Time service tools and settings); the German labels were not compared
+// with a German Windows.
 func TestParseW32tmStatus(t *testing.T) {
 	const synced = "Leap Indicator: 0(no warning)\r\n" +
 		"Stratum: 4 (secondary reference - syncd by (S)NTP)\r\n" +
