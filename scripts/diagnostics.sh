@@ -572,7 +572,7 @@ report_version() {
 REPO_RELEASE=repo/apt/dists/stable/Release
 REPO_WARN_DAYS=30
 agent_repo_validity() {
-    local until epoch days msg
+    local until epoch days left msg
     if [ ! -f "$REPO_RELEASE" ]; then echo "(no agent repo: ${REPO_RELEASE} is missing)"; return 0; fi
     until=$(LC_ALL=C sed -n 's/^Valid-Until: *//p' "$REPO_RELEASE" | head -1)
     if [ -z "$until" ]; then echo "(${REPO_RELEASE} carries no Valid-Until)"; return 0; fi
@@ -581,10 +581,11 @@ agent_repo_validity() {
         echo "(Valid-Until is no date this host can read)"; return 0
     fi
     days=$(( (epoch - $(date -u +%s)) / 86400 ))
+    left="${days} days"; [ "$days" -ne 0 ] || left="less than a day"
     if [ "$epoch" -le "$(date -u +%s)" ]; then
         msg="WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Update the server (./scripts/update.sh) to get a new repo."
     elif [ "$days" -lt "$REPO_WARN_DAYS" ]; then
-        msg="WARNING: the agent repo expires in ${days} days (${until}): after that apt update fails on every agent host. Update the server (./scripts/update.sh) before then."
+        msg="WARNING: the agent repo expires in ${left} (${until}): after that apt update fails on every agent host. Update the server (./scripts/update.sh) before then."
     else
         echo "(${days} days left)"; return 0
     fi
