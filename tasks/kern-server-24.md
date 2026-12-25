@@ -25,8 +25,10 @@ Review: approve (.ah-out/review/kern-server-24/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_engine_errors.py tests/test_db_session_utc.py tests/test_migrations_smoke.py
 Doku: changelog.d/kern-server-24.md
 
-### T3 — Dasselbe für den CA-Issuer (R-2579)  [ ]
+### T3 — Dasselbe für den CA-Issuer (R-2579)  [x]
 Komponente: ca-issuer · Dateien: apps/ca-issuer/app/db.py, apps/ca-issuer/tests/test_db_token_store.py
+Evidenz: run.sh[quick] ca-issuer: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_db_token_store.py) @5e7da312b 2026-12-25T17:20:47+01:00
+Review: approve (.ah-out/review/kern-server-24/T3.verdict.json)
 Änderung: `make_engine` setzt `hide_parameters=True`, Test wie in T2.
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_db_token_store.py
 Doku: keine (Changelog-Eintrag in T2)
