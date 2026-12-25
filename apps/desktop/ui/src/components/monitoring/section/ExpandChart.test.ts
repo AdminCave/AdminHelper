@@ -135,6 +135,14 @@ describe('ExpandChart on a polling page (R-1977)', () => {
     await waitFor(() => expect(container.textContent).toContain('Fehler beim Laden'), WAIT);
   });
 
+  it('says so when the data of another check does not load', async () => {
+    h.fetch.mockResolvedValueOnce(metrics('a')).mockRejectedValue(new Error('proxy down'));
+    const { container, page } = renderPolled();
+    await waitFor(() => expect(shown()).toBe('a'), WAIT);
+    page.set({ ...check(0), id: 'chk-2' });
+    await waitFor(() => expect(container.textContent).toContain('Fehler beim Laden'), WAIT);
+  });
+
   it('skips the grid reload while the window is hidden', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     h.fetch.mockResolvedValue(metrics('a'));

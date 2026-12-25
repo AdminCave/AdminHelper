@@ -464,11 +464,13 @@ export async function loadAlerts(): Promise<void> {
     const alerts = asList<AlertRule>(await monitoringApi.fetchAlerts(session));
     _state.update((s) => ({ ...s, alerts, lists: listLoaded(s.lists, 'alerts') }));
   } catch (err) {
+    const msg = errMsg(err);
     _state.update((s) => ({
       ...s,
       alerts: isSessionExpired(err) ? [] : s.alerts,
       lists: listFailed(s.lists, 'alerts', err),
     }));
+    if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
 

@@ -25,8 +25,8 @@ Text verlangt. Das Web-Frontend hat seine Werte mit kern-web-6 schon geändert.
 
 - Die Grafik bleibt nach einem gescheiterten Nachladen stehen. Ohne Daten für den gewählten Check und Zeitraum steht
   weiter der Fehler da: Eine Grafik des alten Zeitraums unter dem neuen Knopf wäre falsch.
-- Alarmregeln und Log zeigen einen Ladefehler nur noch in der Liste. Die Vorlagen behalten den Toast: Die Übersicht
-  lädt sie für die Sammelzuweisung und hat dort keinen eigenen Hinweis.
+- Das Log zeigt einen Ladefehler nur noch in der Liste. Alarmregeln und Vorlagen behalten den Toast: Das Log und die
+  Übersicht laden sie mit und haben dort keinen eigenen Hinweis.
 - Der Desktop nimmt die Werte des Web-Frontends; ein Test rechnet den Kontrast nach.
 - Nicht Teil: die Farbpalette des Terminals (`lib/terminal/themes.ts`), eine eigene Palette mit eigenen Regeln.
 - Entfallen: der Nit an `ModuleCard.svelte` (die Datei gibt es nicht mehr), die an `changelog.d` und Ledger von
@@ -44,7 +44,8 @@ Keine.
 
 ## Trade-offs & Alternativen
 
-Den Toast ganz zu streichen, auch bei den Vorlagen, hieße, dass die Sammelzuweisung einen Fehler verschweigt.
+Den Toast ganz zu streichen, auch bei Alarmregeln und Vorlagen, hieße, dass Log und Sammelzuweisung einen Fehler
+verschweigen.
 
 ## Risiken & Rollback
 
