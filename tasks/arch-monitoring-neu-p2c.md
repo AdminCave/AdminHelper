@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2c — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2c.md (Roadmap R-1886, R-1534, R-1535, R-1536, R-1537, R-1538, R-1544)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions.cluster`), geänderter Push-Bewertungspfad, erweiterte Ausnahme-API hinter dem Server-Proxy und geänderte Desktop-Journeys; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel (T14); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -301,8 +301,10 @@ Doku: keine (nur Tests)
 Abhängt von: T13
 Test-Löschung: apps/desktop/e2e/test/specs/monitoring-objects.live.js::switches to the previous server page and back — die bisherige Ansicht entfällt (Kevin 2026-11-30); ersetzt durch „no previous view is offered“ im selben Commit
 
-### T15 — Doku DE und EN, ADR, CHANGELOG (alle Zeilen)  [ ]
+### T15 — Doku DE und EN, ADR, CHANGELOG (alle Zeilen)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2c.md, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @3b8980f22 2026-12-25T19:50:16+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung:
 - Admin: Server-Seite mit Verlauf, Diensten und „Verbinden“, Reiter Objekte, neun Querschnitte, Cluster-Ausnahme und
   Ausnahme-Knopf, SMART in der Schublade; der Abschnitt „Bisherige Ansicht“ entfällt.

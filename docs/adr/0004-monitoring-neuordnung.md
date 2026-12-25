@@ -289,6 +289,8 @@ den Daten darf sie nicht unbemerkt verlängern.
 
 - **Geltung:** Objekt, Regel, Check, Check-Typ, Server, Tag, Cluster. Greifen mehrere, gewinnt die engste
   (Objekt > Regel > Check > Check-Typ > Server > Tag > Cluster), damit der Admin am Objekt genau einen Grund liest.
+  Als eigene Geltung gibt es Cluster seit P2c (R-1535) für Gast-Backups: ein Gast wandert zwischen den Knoten,
+  und jeder Knoten hat seinen eigenen Check. Für alles andere steht ein Tag für den Cluster (Frage 10).
 - **Wirkung:** nicht prüfen (das Objekt ist „nicht erhoben“) · prüfen, nicht bewerten (grau) · bewerten, nicht melden
   · nur für mich still (bleibt im Hub gespeichert).
 - **Dauer:** dauerhaft · bis Zeitpunkt · wiederkehrendes Fenster mit Zeitzone.
@@ -524,6 +526,10 @@ einer Maschine, keine Lastmessung.
 | P4 Abdeckung | R-1562 | Profile an Tags mit Fund-Politik, Hinweis bei neuen Funden, Massen-Aktionen, Abdeckungsansicht | „Ist alles überwacht?“ je Server beantwortet |
 | P5 Feinschliff | R-1563 | Befehlspalette, gespeicherte Ansichten, Sparklines | — |
 
+P2 läuft in sechs Schritten (Kevin 2026-11-30). Mit P2c (R-1886) sind der Reiter Objekte und die neun
+Querschnitte da, und die alte Server-Ansicht ist entfallen; ihre Paritätsliste steht im Commit, der sie löscht. Ein
+Problem eines Checks, das keines seiner Objekte trägt, führt der Dienst seitdem als Objekt des Checks neben ihnen.
+
 Leitplanken: jede Phase ist für sich auslieferbar und besser als vorher; eine alte Ansicht fällt erst, wenn die neue
 alles kann; Verhalten und Migration entscheidet Kevin je Phase. Messbare Ziele: Benachrichtigungen und Fehlalarme je
 Woche, „was ist kaputt und seit wann“ auf einen Blick, Ausblenden mit zwei Klicks und Spur, keine Zusatzlast auf
@@ -553,7 +559,8 @@ die gewählte Variante. Frage 12 hat Kevin nach fünf Runden am 2026-11-19 abgen
    Kevin 2026-11-18: „Ja, nicht wecken (Empfohlen)“.
 9. **Ende einer Ausnahme meldet nach.** Empfehlung: ja. Kevin 2026-11-18: „Ja, nachmelden (Empfohlen)“.
 10. **Cluster-Geltung:** bis der Report die Cluster-ID liefert, gilt ein Tag als Ersatz. Empfehlung: ja.
-    Kevin 2026-11-18: „Ja, Tag als Ersatz (Empfohlen)“.
+    Kevin 2026-11-18: „Ja, Tag als Ersatz (Empfohlen)“. Der Report nennt den Clusternamen inzwischen: seit P2c gilt
+    für Gast-Backups der Cluster selbst (§7), sonst weiter der Tag.
 11. **R-1515:** beide Formen der Bedingung (§6.4), R-1515 selbst als `when` im Katalog-Modul `nextcloud-aio`.
     Kevin 2026-11-18: „Beide, R-1515 als when (Empfohlen)“.
 12. **Abnahme der Screens** (Lage, Server, Objekte, Querschnitte, Abdeckung, Ausnahme-Dialog, Schublade, jede
