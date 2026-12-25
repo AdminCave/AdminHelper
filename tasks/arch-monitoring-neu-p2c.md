@@ -238,7 +238,7 @@ Doku: → T15
 Abhängt von: T7, T10, T12, T16
 Test-Löschung: apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts::* — die Ansicht entfällt; ihre Fälle prüfen ServerObjectsPage.test.ts und ObjectDrawer.test.ts; apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts::* — ersetzt durch CheckActions.test.ts und ObjectDrawer.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts::* — ersetzt durch detail.test.ts (T9) und CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/SecBackups.test.ts::* — ersetzt durch detail.test.ts (T8) und BackupsCross.test.ts (T6); apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecForecast.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecHeartbeat.test.ts::* — die Totmann-Leiste prüft MonHeartbeatBar.test.ts; apps/desktop/ui/src/components/monitoring/section/SecLive.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts::* — ersetzt durch CrossView.test.ts (T5) und ServerObjectsPage.test.ts (T11); apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts::* — ersetzt durch detail.test.ts (T8); apps/desktop/ui/src/components/monitoring/section/SecSystem.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecZfs.test.ts::* — ersetzt durch detail.test.ts (T8)
 
-### T17 — Monitoring: Eine Ausnahme an einem Dienst gilt auch im Modus `list` (R-1538)  [?] (Kevin: dritte Prüfrunde erlauben; Restrisiko der seit 0.48.0 über ignore entstandenen Ausnahmen hinnehmen)
+### T17 — Monitoring: Eine Ausnahme an einem Dienst gilt auch im Modus `list` (R-1538)  [~] (verschoben in kern-monitoring-70: Prüfrunde 3 und Restrisiko brauchen Kevins Wort)
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exception_migration.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_template_sync.py
 Änderung:
 - `_evaluate_list` wendet die `no_rating`-Ausnahmen des Checks an wie der Modus `auto`: der Dienst zählt nicht mehr, sein
@@ -308,8 +308,8 @@ Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monito
   Ausnahme-Knopf, SMART in der Schublade; der Abschnitt „Bisherige Ansicht“ entfällt.
 - Entwickler: Geltung `cluster`, `lastBackupTs`, `unrated`, zwei Metriken; das Objekt des Checks neben anderen (T16)
   mit `rest`, `kept` und seinem Verlauf, auch in der API-Referenz. ADR: §7 und §13 auf den Stand P2c.
-- Dienste (T17): Ausnahmen gelten auch im Modus `list`, `ignore` dort nicht; was beim Wechsel des Modus geschieht, auch
-  durch ein Template; die Bestätigung übernommener Ausnahmen. Das CHANGELOG nennt die seit 0.48.0 weiter geltenden.
+- Dienste: T17 ist verschoben. Die Doku sagt, dass eine Ausnahme an einem Dienst im Modus `list` noch nicht wirkt und
+  man dort den Namen aus „Dienste“ streicht.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: diese Task
 Task-Review: am Ende
@@ -352,6 +352,10 @@ Abhängt von: T14
 - T17 (Prüfrunde 2): Der Abgleich eines Templates setzt die Config an `_store_list` vorbei. Stellt er einen Dienst-Check
   von `auto` auf `list` um, enden die schlichten Ausnahmen (`endedBy` „system“). In die Liste zurück gehen sie dort nicht:
   der Check wiche sonst vom Template ab, und dessen Änderungen kämen nicht mehr an.
+- T17 (2026-12-25, verschoben): Gebaut und grün, aber nach zwei Prüfrunden ohne `approve`. Eine dritte Runde und das
+  Restrisiko der seit 0.48.0 über `ignore` entstandenen Ausnahmen entscheidet Kevin; ohne Antwort bis zum Abschluss fährt
+  R-1538 mit dem Rest in `kern-monitoring-70` („Ein Zug wartet nicht“). Bis dahin bleibt es wie in 0.48.x: der Dienst
+  nimmt die Ausnahme im Modus `list` an, der Check bewertet weiter.
 - T13: „Ohne Server“ lädt die Objekte der Flotte und behält die ohne Server: der Dienst kennt dafür keinen Filter, und es
   sind wenige. Checks, die noch kein Objekt haben (nie gelaufen), stehen als eigener Block „Noch nicht geprüft“ auf der
   Seite, mit Bearbeiten und „Jetzt prüfen“; bisher zeigte sie nur die alte Ansicht.
