@@ -86,8 +86,10 @@ Beweis: R-2492, CI-Lauf 49326050501 (Ethernet 3 und Ethernet 4 mit fast gleichen
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Net ./internal/monitor/
 Doku: → T13
 
-### T9 — Absturz-Ereignis mit Anzeigenamen außerhalb ASCII  [ ]
+### T9 — Absturz-Ereignis mit Anzeigenamen außerhalb ASCII  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/winevents.go, apps/agent/internal/monitor/winevents_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run Scm|WinLog|WinServiceLog|Crash ./internal/monitor/) @7358ad8b3 2026-12-25T10:48:06+01:00
+Review: approve (.ah-out/review/kern-agent-43/T9.verdict.json)
 Änderung: R-2474: ein Name mit U+FFFD findet den einzigen Dienst, auf den er passt.
 Beweis: R-2474, merge_group 48605001804; Test vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|WinServiceLog|Crash ./internal/monitor/

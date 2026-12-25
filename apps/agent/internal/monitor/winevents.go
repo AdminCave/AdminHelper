@@ -114,14 +114,16 @@ func winLogText(ev winLogEvent, at time.Time) string {
 
 // winServiceLogLines are the last maxLogLines lines of unit among lines, oldest first, each through
 // cleanLogLine. byName resolves an SCM line's name to its service (a folded service or display name
-// → service name, windowsServiceEntries); a name it does not know, and any other line's name, counts as the
+// → service name, windowsServiceEntries, serviceNamed); a name it does not know, and any other line's name, counts as the
 // service name itself.
 func winServiceLogLines(lines []winLogLine, byName map[string]string, unit string) []string {
 	var own []winLogLine
 	for _, l := range lines {
-		owner, known := byName[l.name]
-		if !known || !l.scm {
-			owner = l.name
+		owner := l.name
+		if l.scm {
+			if named, ok := serviceNamed(byName, l.name); ok {
+				owner = named
+			}
 		}
 		if strings.EqualFold(owner, unit) {
 			own = append(own, l)
