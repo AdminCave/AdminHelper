@@ -197,7 +197,7 @@ _SUPERVISOR_PROGRAMS = [
 
 
 def test_in_the_frps_image_every_program_the_supervisor_calls_is_found(frps_image):
-    # R-2134: su-exec, openssl and curl came from the base image alone; a base without one of
+    # R-2133: su-exec, openssl and curl came from the base image alone; a base without one of
     # them would break the supervisor at its first call.
     found = _run(
         frps_image,

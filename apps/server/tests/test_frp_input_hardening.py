@@ -1594,3 +1594,31 @@ def test_generator_leaves_out_an_old_hostless_https_row(caplog):
     assert "t-bare" in caplog.text
     text = generate_frpc_toml(_legacy_row(), [hostless, named, sub], "srv1", key_generation=0)
     assert [p["name"] for p in tomllib.loads(text)["proxies"]] == ["t-named", "t-sub"]
+
+
+@pytest.mark.parametrize(
+    "stored, written",
+    [
+        ("app.example.net", ["app.example.net"]),
+        (" , app.example.net", ["app.example.net"]),
+        ("app.example.net,", ["app.example.net"]),
+        ("a.example.net, ,b.example.net", ["a.example.net", "b.example.net"]),
+        (" , ", None),
+    ],
+    ids=["one", "leading-blank", "trailing-comma", "blank-between", "only-blanks"],
+)
+def test_generator_writes_no_empty_custom_domain(stored, written):
+    # R-2471: custom_domains is stored as typed. The subdomain keeps the row without any
+    # custom domain in the config.
+    row = _stored_tunnel(
+        id="t-web",
+        tunnel_type="https",
+        protocol="web",
+        secret_key=None,
+        visitor_port=None,
+        custom_domains=stored,
+        extra_config='{"subdomain": "app"}',
+    )
+    text = generate_frpc_toml(_legacy_row(), [row], "srv1", key_generation=0)
+    [proxy] = tomllib.loads(text)["proxies"]
+    assert proxy.get("customDomains") == written

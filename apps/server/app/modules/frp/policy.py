@@ -27,6 +27,7 @@ import logging
 import threading
 import tomllib
 from collections import defaultdict
+from contextlib import suppress
 from typing import NamedTuple
 
 from sqlalchemy import Connection, text
@@ -51,6 +52,9 @@ _TYPES = ("stcp", "https")
 SYNC_INTERVAL = 60
 # Held by one worker for as long as its connection lives; the others skip the rounds.
 _ROUND_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext('adminhelper.frp.sync'))"
+# Held over reading the state and writing the file. Not the lock of lock_frp_writes: a sync
+# would hold up every tunnel change for as long as it writes.
+_POLICY_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext('adminhelper.frp.policy'))"
 
 
 def _flat(table: dict, prefix: str = "") -> dict:
@@ -248,8 +252,8 @@ def _conflicts(servers: dict, subdomain_host: str) -> dict[str, set[tuple[str, s
 
 
 class PolicyInputs(NamedTuple):
-    """What the policy is built from, read once: a tunnel route checks the conflicts of
-    its flushed state and hands the same inputs to sync_policy after the commit (R-2129)."""
+    """What the policy is built from. A tunnel route checks the conflicts of its flushed
+    state with it."""
 
     servers: dict
     subdomain_host: str
@@ -267,13 +271,10 @@ def domain_conflicts(db: Session) -> dict[str, set[tuple[str, str]]]:
     return policy_inputs(db).conflicts
 
 
-def build_policy(db: Session, inputs: PolicyInputs | None = None) -> dict:
-    """The policy for the DB's state, or for inputs read from it before: the hosts with at
-    least one proxy, by server ID, without the proxies that carry a conflicting domain
-    (domain_conflicts)."""
-    servers, _, conflicts = inputs or policy_inputs(db)
-    # The proxies are taken out of copies: the inputs stay as they were read.
-    servers = {sid: {**entry, "proxies": dict(entry["proxies"])} for sid, entry in servers.items()}
+def build_policy(db: Session) -> dict:
+    """The policy for the DB's state: the hosts with at least one proxy, by server ID,
+    without the proxies that carry a conflicting domain (domain_conflicts)."""
+    servers, _, conflicts = policy_inputs(db)
     for name in sorted(conflicts):
         if _first_warning(repr(name), ("policy", "domain")):
             logger.warning(
@@ -290,21 +291,30 @@ def build_policy(db: Session, inputs: PolicyInputs | None = None) -> dict:
     return {"servers": servers, "version": POLICY_VERSION}
 
 
-def policy_text(db: Session, inputs: PolicyInputs | None = None) -> str:
+def policy_text(db: Session) -> str:
     """The file's text: sorted keys, so the same state gives the same bytes."""
-    return json.dumps(build_policy(db, inputs), sort_keys=True, indent=2) + "\n"
+    return json.dumps(build_policy(db), sort_keys=True, indent=2) + "\n"
 
 
-def sync_policy(db: Session, inputs: PolicyInputs | None = None) -> bool:
-    """Writes the policy for the DB's state, best effort: the DB stays the source of truth
-    and the next sync writes what this one could not. A failure rolls db back and is logged
-    with its type alone (a psycopg error quotes the connection string), so a request goes on
-    with its own work. Returns whether the policy was written."""
+def sync_policy(db: Session) -> bool:
+    """Writes the policy for the DB's committed state, best effort: the DB stays the source of
+    truth and the next sync writes what this one could not. One sync at a time across the
+    workers reads and writes, so the last write holds the newest state (R-2476).
+
+    db is rolled back before and after: the caller has committed its work. Before, so the
+    state is read under the lock and not from rows the session loaded earlier; after, so the
+    lock goes at once. A failure is logged with its type alone (a psycopg error quotes the
+    connection string), and a request goes on with its own work. Returns whether the policy
+    was written."""
     try:
-        write_frps_policy(policy_text(db, inputs))
-    except Exception as exc:
         db.rollback()
+        db.execute(text(_POLICY_LOCK_SQL))
+        write_frps_policy(policy_text(db))
+        db.rollback()
+    except Exception as exc:
         logger.error("frps policy not written (%s)", type(exc).__name__)
+        with suppress(Exception):  # a lost connection holds no lock either
+            db.rollback()
         return False
     return True
 
