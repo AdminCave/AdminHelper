@@ -8,6 +8,8 @@ import ipaddress
 import re
 import subprocess
 
+from app.checkers.reason import reason
+
 # A hostname or IPv4 address: it starts with a letter or a digit, so ping never reads
 # it as an option. fullmatch, since $ also matches before a trailing newline.
 _VALID_HOST = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._-]*")
@@ -68,7 +70,7 @@ class PingChecker:
         except subprocess.TimeoutExpired:
             return "critical", f"Timeout after {timeout}s", None
         except Exception as exc:
-            return "unknown", f"Error: {exc}", None
+            return "unknown", f"Error: {reason(exc)}", None
 
 
 def _parse_rtt(output: str) -> float | None:

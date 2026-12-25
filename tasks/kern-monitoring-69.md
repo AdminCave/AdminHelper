@@ -5,10 +5,12 @@ Heavy: none — keine Route, keine Migration, kein Stack-, Gateway- oder PKI-Pfa
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — R-2504: Feste Gründe in den Meldungen der Checker  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/reason.py, apps/monitoring/app/checkers/http.py, apps/monitoring/app/checkers/ping.py, apps/monitoring/app/checkers/tcp.py, apps/monitoring/tests/test_checker_messages.py, apps/monitoring/tests/test_http_checker.py, apps/monitoring/tests/test_tcp.py, apps/monitoring/tests/test_ping.py
+### T1 — R-2504: Feste Gründe in den Meldungen der Checker  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/reason.py, apps/monitoring/app/checkers/http.py, apps/monitoring/app/checkers/ping.py, apps/monitoring/app/checkers/tcp.py, apps/monitoring/tests/test_checker_messages.py, apps/monitoring/tests/test_http_checker.py, apps/monitoring/tests/test_tcp.py, apps/monitoring/tests/test_ping.py, apps/monitoring/tests/test_checker_reason.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_checker_reason.py tests/test_checker_messages.py tests/test_http_checker.py tests/test_tcp.py tests/test_ping.py) @22fb7500c 2026-12-25T12:17:37+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T1.verdict.json)
 Änderung: `reason(exc)` liefert den Text zum Fehlercode, den Grund der Zertifikatsprüfung oder den Ausnahmetyp; die drei Checker bauen ihre Meldung daraus. Neue Datei mit SPDX-Header.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_checker_messages.py tests/test_http_checker.py tests/test_tcp.py tests/test_ping.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_checker_reason.py tests/test_checker_messages.py tests/test_http_checker.py tests/test_tcp.py tests/test_ping.py
 Doku: → T8
 
 ### T2 — R-2556: Kennzeichen der Probe-Bewertung nur bei Probes  [ ]
@@ -58,3 +60,11 @@ Task-Review: am Ende
 Abhängt von: T1, T3, T4, T5
 
 ## Entscheidungen
+
+- T1: Die Meldungen der Checker nennen den Grund jetzt in festen Worten; die Erwartungen in `test_http_checker.py` und
+  `test_checker_messages.py` sind deshalb angepasst (gewollte Textänderung). `httpx.DecodingError` behält seinen Text:
+  er stammt vom eigenen Code oder von zlib und nennt nichts aus der Anfrage.
+- T3: Welche Löschungen schon bestätigt sind, merkt sich der Scheduler nur im Speicher. Nach einem Neustart fragt er
+  die Löschungen der letzten sieben Tage einmal erneut an; der Endpunkt ist idempotent, eine Tabelle braucht es nicht.
+- T7: Tragen ein Projekt und ein Einzelcontainer denselben Namen, bleibt das Projekt die Instanz, weil es die Dienste
+  kennt; der Einzelcontainer erscheint dann nicht als eigene.
