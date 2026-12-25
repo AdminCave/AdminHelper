@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-23 — Zweite Box im Wochenlauf, Token über stdin — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-23 · Review: am Ende
+Status: erledigt · Branch: feature/kern-harness-23 · Review: am Ende
 Spec: docs/features/kern-harness-23.md (Roadmap R-2521, R-2460)
 Heavy: linux-full — agent_monitoring, desktop_e2e_* und upgrade_path fahren die geänderten Skripte im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
