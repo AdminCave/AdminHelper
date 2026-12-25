@@ -23,11 +23,17 @@ Beweis: arch-monitoring-neu-p2c T13 2026-12-25 · Last ~23 auf 8 Kernen: 3 faile
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/overview.test.ts
 Doku: keine (nur Testkonfiguration)
 
-### T3 — Compose-Projekt und gleichnamiger Container: Doku und zwei Tests (R-2580)  [ ]
-Komponente: monitoring server · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, apps/monitoring/tests/test_check_engine.py, apps/server/tests/test_scheduler_schema_gate.py
-Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; im Test `test_only_a_probe_reports_the_same_run_again` bekommt der Zustand `ok_count=0`, damit er ohne den Fix an seiner Assertion rot wird; der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py && bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_schema_gate.py
+### T3 — Compose-Projekt und gleichnamiger Container: Doku und Test (R-2580)  [ ]
+Komponente: monitoring · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, apps/monitoring/tests/test_check_engine.py
+Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; im Test `test_only_a_probe_reports_the_same_run_again` bekommt der Zustand `ok_count=0`, damit er ohne den Fix an seiner Assertion rot wird.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
+
+### T7 — Scheduler-Test verlangt den Cleanup-Job (R-2580)  [ ]
+Komponente: server · Dateien: apps/server/tests/test_scheduler_schema_gate.py
+Änderung: Der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_schema_gate.py
+Doku: keine (nur Testcode)
 
 ### T4 — testpki-Import in seinen Block (R-2575)  [ ]
 Komponente: agent · Dateien: apps/agent/internal/httpclient/cafp_test.go, apps/agent/internal/httpclient/httpclient_test.go
