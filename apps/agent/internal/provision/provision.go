@@ -91,7 +91,7 @@ var enableTimer = service.EnableTimer
 func Run(adminHelperURL, token, serverID, cacert string, insecure bool, caFP string) error {
 	adminHelperURL = strings.TrimRight(adminHelperURL, "/")
 	if adminHelperURL == "" || token == "" || serverID == "" {
-		return fmt.Errorf("--url, --token and --server-id are required")
+		return fmt.Errorf("--url, --token-stdin and --server-id are required")
 	}
 	if err := config.RequireHTTPS(adminHelperURL); err != nil {
 		return err

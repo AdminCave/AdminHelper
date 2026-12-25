@@ -1726,6 +1726,35 @@ def test_the_root_repo_dir_survives_a_sync_with_delete(tmp_path):
     assert not (dst / "apps/x/repo/stale.txt").exists()
 
 
+def test_the_frpc_sidecar_survives_a_sync_from_a_tree_without_one(tmp_path):
+    """The box's own bootstrap put it there; tauri build fails without it (R-2521).
+
+    The folder is gitignored, so a fresh worktree has none, and a synced --delete
+    removed the box's. A client that has one does not replace the box's either. A
+    folder of that name elsewhere is still synced.
+    """
+    side = "apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu"
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    for path in (
+        src / "apps/desktop/src-tauri/tauri.conf.json",
+        dst / side,
+        dst / "apps/x/apps/desktop/src-tauri/binaries/stale.txt",
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("box")
+    argv = ["rsync", "-a", "--delete", "--exclude-from", vm.RSYNC_EXCLUDE]
+    argv += ["%s/" % src, "%s/" % dst]
+    subprocess.run(argv, check=True)
+    assert (dst / side).read_text() == "box"
+    assert (dst / "apps/desktop/src-tauri/tauri.conf.json").exists()
+    assert not (dst / "apps/x").exists()
+
+    (src / side).parent.mkdir(parents=True)
+    (src / side).write_text("the client's")
+    subprocess.run(argv, check=True)
+    assert (dst / side).read_text() == "box"
+
+
 def test_ssh_without_a_command_opens_a_login_shell(cfg, api, reachable, shell):
     assert verb("ssh", cfg, api, "3000") == 0
     argv = shell.of("ssh")[0]["argv"]
