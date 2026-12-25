@@ -32,7 +32,7 @@ Review: approve (.ah-out/review/ops-22/T2.verdict.json)
 - R-2100: `STAGE`/`HOLD` im Installationsverzeichnis (übersteuerbar mit `AH_STAGE_DIR`) mit absolutem Pfad
   (Docker-Mounts).
 - R-2097: Vor der Rückfrage prüft das Skript jedes innere Teilarchiv mit `gzip -t`/`tar tzf`, die Dumps mit
-  `pg_restore -l` im Hilfs-Image. Die Pfad- und Link-Prüfung von `server-data.tar.gz` läuft auch vorher. Ein Fehler
+  `pg_restore -f /dev/null` im Hilfs-Image. Die Pfad- und Link-Prüfung von `server-data.tar.gz` läuft auch vorher. Ein Fehler
   bricht mit „nothing was changed“ ab.
 - R-2220: `env.new` entsteht in `HOLD`, nicht im entpackten Archiv.
 - Tests: kaputtes inneres Archiv und kaputter Dump brechen vor jedem ändernden Docker-Aufruf ab; ein Archivmitglied

@@ -1184,7 +1184,7 @@ proj_run() {
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
 proj_run "$WORK/proj/a" AH_TEST_PROJECT=ah-prod
-# the read-only pg_restore -l of the pre-check aside (case 31)
+# the read-only pg_restore -f /dev/null of the pre-check aside (case 31)
 runs=$(grep '^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
 { [ $rc -eq 0 ] && grep -qF -- '-v ah-prod_ca-pki:/dst ' <<<"$runs" && grep -qF -- '-v ah-prod_monitoring-data:/dst ' <<<"$runs" \
     && grep -qF '[restore] Ziel-Compose-Projekt: ah-prod' <<<"$out"; } \
@@ -1586,8 +1586,13 @@ pre_run() {
   local d="$WORK/pre/$1"; mkdir -p "$d"; rm -f "$d/calls.log"; cp "$WORK/.env" "$d/.env"
   fresh_run "$d" "$2" AH_TEST_PGVOL=1 "${@:3}"
 }
+# asked: the run got as far as the question. --yes skips the question itself, the line
+# in front of it still comes.
+asked() { grep -q 'DIES ÜBERSCHREIBT' <<<"$out"; }
+pre_run c0 "$WORK/pre/ok.tar.gz"
+{ [ $rc -eq 0 ] && asked; } && ok "pre-check: a whole backup gets to the question" || bad "whole backup: rc=$rc out=[$out]"
 pre_run c1 "$WORK/pre/cut.tar.gz"
-{ [ $rc -ne 0 ] && grep -q 'ca-pki.tar.gz in the backup is damaged' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+{ [ $rc -ne 0 ] && grep -q 'ca-pki.tar.gz in the backup is damaged' <<<"$out" && ! asked; } \
   && ok "pre-check: a part cut short stops before the question" || bad "cut part: rc=$rc out=[$out]"
 untouched "pre-check: cut part"
 pre_run c2 "$WORK/pre/ok.tar.gz" AH_TEST_DUMP_BAD=1
@@ -1597,7 +1602,7 @@ pre_run c2 "$WORK/pre/ok.tar.gz" AH_TEST_DUMP_BAD=1
 changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
 [ -z "$changed" ] && ok "pre-check: bad dump: nothing changed" || bad "bad dump: calls=[$calls]"
 pre_run c3 "$WORK/pre/datalink.tar.gz"
-{ [ $rc -ne 0 ] && grep -q 'server-data.tar.gz enthaelt' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+{ [ $rc -ne 0 ] && grep -q 'server-data.tar.gz enthaelt' <<<"$out" && ! asked; } \
   && ok "pre-check: a link in server-data stops before the question" || bad "server-data link: rc=$rc out=[$out]"
 untouched "pre-check: server-data link"
 # on a host without a .env, where restore.sh would take the .env of the backup
@@ -1634,6 +1639,44 @@ src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/
 { [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c9tmp" ] && grep -q 'staging in .*c9tmp instead' <<<"$out" \
     && [ -z "$(ls -A "$WORK/pre/c9tmp")" ]; } \
   && ok "staging: a group-writable installation dir falls back to TMPDIR" || bad "0775 install dir: rc=$rc src=[$src] out=[$out]"
+# TMPDIR itself is held to the same rule
+chmod 0777 "$WORK/pre/c9tmp"
+pre_run c9 "$WORK/pre/ok.tar.gz" TMPDIR="$WORK/pre/c9tmp"
+{ [ $rc -ne 0 ] && grep -q 'set AH_STAGE_DIR' <<<"$out" && [ -z "$(ls -A "$WORK/pre/c9tmp")" ]; } \
+  && ok "staging: a TMPDIR others may write to is refused" || bad "open TMPDIR: rc=$rc out=[$out]"
+untouched "staging: open TMPDIR"
+# the folders above count too: whoever can rename one of them swaps the staging. $WORK is
+# 0700, and so may be a dir above it: nobody else gets below. The stat wrapper shows them
+# all as 755, and cannot read $AH_TEST_STAT_GONE.
+cat > "$WORK/pre/statbin" <<STATEOF
+#!/usr/bin/env bash
+[ -z "\${AH_TEST_STAT_GONE:-}" ] || [ "\${!#}" != "\$AH_TEST_STAT_GONE" ] || exit 1
+out=\$("$REAL_STAT" "\$@") || exit
+case "$WORK/" in "\${!#}"/*) out="\${out% *} 755" ;; esac
+printf '%s\n' "\$out"
+STATEOF
+mkdir -p "$WORK/pre/obin" "$WORK/pre/oabove/in"
+mv "$WORK/pre/statbin" "$WORK/pre/obin/stat"; chmod +x "$WORK/pre/obin/stat"
+chmod 0777 "$WORK/pre/oabove"
+PATH="$WORK/pre/obin:$PATH" pre_run c10 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/oabove/in"
+{ [ $rc -ne 0 ] && grep -q 'or a folder above it' <<<"$out" && [ -z "$(ls -A "$WORK/pre/oabove/in")" ]; } \
+  && ok "staging: a dir below one others may write to is refused" || bad "open folder above: rc=$rc out=[$out]"
+untouched "staging: open folder above"
+chmod 0755 "$WORK/pre/oabove"
+PATH="$WORK/pre/obin:$PATH" pre_run c10 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/oabove/in"
+[ $rc -eq 0 ] && ok "staging: a dir below closed ones is taken" || bad "closed folder above: rc=$rc out=[$out]"
+PATH="$WORK/pre/obin:$PATH" pre_run c10 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/oabove/in" AH_TEST_STAT_GONE="$WORK/pre/oabove"
+{ [ $rc -ne 0 ] && grep -q 'or a folder above it' <<<"$out"; } \
+  && ok "staging: a folder above that stat cannot read is refused" || bad "unreadable folder above: rc=$rc out=[$out]"
+# a 0700 dir hides what is below it, but not its own name from who may write above it
+mkdir -p "$WORK/pre/oabove/priv/in"; chmod 0700 "$WORK/pre/oabove/priv"; chmod 0777 "$WORK/pre/oabove"
+PATH="$WORK/pre/obin:$PATH" pre_run c10 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/oabove/priv/in"
+{ [ $rc -ne 0 ] && grep -q 'or a folder above it' <<<"$out" && [ -z "$(ls -A "$WORK/pre/oabove/priv/in")" ]; } \
+  && ok "staging: an open folder above a 0700 one is refused" || bad "open above 0700: rc=$rc out=[$out]"
+untouched "staging: open folder above a 0700 one"
+pre_run c10 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/oabove/in"
+[ $rc -eq 0 ] && ok "staging: an open folder nobody else reaches (0700 above) does not count" || bad "open folder below 0700: rc=$rc out=[$out]"
+chmod 0755 "$WORK/pre/oabove"
 
 # --- 32. restore.sh compares the versions before the question, waits for a healthy stack (R-2101)
 mkdir -p "$WORK/ver/arch"
@@ -1662,6 +1705,10 @@ ver_run v2 "$WORK/ver/older.tar.gz" 0.48.3
   && ok "version: an older backup restores without a warning" || bad "older backup: rc=$rc out=[$out]"
 ver_run v3 "$WORK/ver/older.tar.gz" 0.48.2
 [ $rc -eq 0 ] && ok "version: the same version restores" || bad "same version: rc=$rc out=[$out]"
+# set but empty in the environment is what compose takes, not the .env
+ver_run v3b "$WORK/ver/older.tar.gz" 0.9.4 SERVER_IMAGE=
+{ [ $rc -eq 0 ] && grep -q 'version check skipped (backup: 0.48.2, installation: unknown)' <<<"$out"; } \
+  && ok "version: an empty SERVER_IMAGE in the environment counts before the .env" || bad "empty SERVER_IMAGE: rc=$rc out=[$out]"
 ver_arch nofield ""
 ver_run v4 "$WORK/ver/nofield.tar.gz" 0.48.3
 { [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: 0.48.3)' <<<"$out"; } \
@@ -1670,6 +1717,24 @@ ver_arch unknown unknown
 ver_run v5 "$WORK/ver/unknown.tar.gz" latest
 { [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: unknown)' <<<"$out"; } \
   && ok "version: unknown on both sides warns and restores" || bad "unknown: rc=$rc out=[$out]"
+# no .env here, but a database volume: compose reads the environment, not the .env of the
+# backup, whose own SERVER_IMAGE would always match (R-2538)
+ver_arch newer 0.10.0
+mkdir -p "$WORK/ver/own" "$WORK/pre/v6" "$WORK/pre/v7"
+cp "$WORK/ver/arch/"* "$WORK/ver/own/"
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.10.0\n' >> "$WORK/ver/own/env.sanitized"
+tar czf "$WORK/ver/own.tar.gz" -C "$WORK/ver/own" .
+fresh_run "$WORK/pre/v6" "$WORK/ver/own.tar.gz" AH_TEST_PGVOL=1 $ROLE_ENV POSTGRES_PASSWORD=pw-pg SERVER_IMAGE=ghcr.io/example/server:0.9.4
+{ [ $rc -ne 0 ] && grep -q 'the backup comes from 0.10.0, the installation runs 0.9.4' <<<"$out"; } \
+  && ok "version: without a .env the image of the environment counts, not the backup's" || bad "version from the environment: rc=$rc out=[$out]"
+untouched "version: image of the environment"
+fresh_run "$WORK/pre/v7" "$WORK/ver/own.tar.gz" AH_TEST_PGVOL=1 $ROLE_ENV POSTGRES_PASSWORD=pw-pg
+{ [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: 0.10.0, installation: unknown)' <<<"$out"; } \
+  && ok "version: without a .env and an image in the environment it warns" || bad "version without a source: rc=$rc out=[$out]"
+# semver takes the whole value, not one line of it
+eval "$(sed -n '/^semver() {/,/^}/p' "$RESTORE")"
+[ "$(semver 1.2.3)|$(semver $'x\n1.2.3')|$(semver $'1.2.3\nx')|$(semver 1.2)" = '1.2.3|unknown|unknown|unknown' ] \
+  && ok "version: a value of several lines is no version" || bad "semver: [$(semver $'x\n1.2.3')] [$(semver $'1.2.3\nx')]"
 # the stack starts with --wait; its failure is exit 1 after the data went back
 ver_run w1 "$WORK/ver/older.tar.gz" 0.48.3 AH_WAIT_TIMEOUT=42
 { [ $rc -eq 0 ] && grep -qx 'compose up -d --wait --wait-timeout 42' <<<"$calls"; } \
@@ -1683,7 +1748,7 @@ ver_run w3 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_WAIT_FAIL=1
   && ok "start: a stack that does not get healthy is exit 1, .env.restored is still written" || bad "wait fail: rc=$rc out=[$out]"
 ver_run w4 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_OLD_COMPOSE=1
 { [ $rc -eq 1 ] && grep -q "lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer); nothing was changed" <<<"$out" \
-    && ! grep -q '^Fortfahren' <<<"$out"; } \
+    && ! asked; } \
   && ok "start: a compose without up --wait stops before the question" || bad "old compose: rc=$rc out=[$out]"
 untouched "start: old compose"
 

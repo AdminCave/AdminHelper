@@ -9,8 +9,10 @@ Heavy: linux-full — scripts/update.sh, backup.sh, restore.sh (backup_restore u
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Restore: Versionsprüfung gegen die geltende .env, Staging-Ordner samt Vorfahren (R-2536, R-2537, R-2538, R-2539)  [ ]
+### T1 — Restore: Versionsprüfung gegen die geltende .env, Staging-Ordner samt Vorfahren (R-2536, R-2537, R-2538, R-2539)  [x]
 Komponente: scripts · Dateien: scripts/restore.sh, scripts/tests/restore_guard_test.sh, docs/features/ops-22.md, tasks/ops-22.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- restore_guard_test) @1e648ec98 2026-12-25T15:23:54+01:00
+Review: approve (.ah-out/review/ops-27/T1.verdict.json)
 Änderung: Die Versionsprüfung läuft, sobald feststeht, ob die `.env` des Backups gilt. `semver` nimmt nur eine einzelne Zeile. `stage_base_ok` prüft auch die Ordner darüber, der Rückfall auf `TMPDIR` läuft durch dieselbe Prüfung. Der Test w4 prüft die Frage, die unter `--yes` wirklich käme; Spec und Ledger ops-22 nennen `pg_restore -f /dev/null`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Beweis: feature/ops-22@225ce7fc4 Prüfer-Funde, main@10b2a86f9 Code-Lesung scripts/restore.sh (Versionsprüfung vor FRESH) · Dedup-Key: BUG:scripts:restore.sh:version_check_fresh
