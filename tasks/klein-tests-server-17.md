@@ -1,5 +1,5 @@
 # klein-tests-server-17 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-server-17 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-server-17 · Review: am Ende
 Spec: docs/features/klein-tests-server-17.md (Roadmap R-2617)
 Heavy: none — nur ein Server-Test
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
