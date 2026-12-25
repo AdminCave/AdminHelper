@@ -53,8 +53,10 @@ Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, ap
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tofu
 Doku: keine (nur Tests)
 
-### T7 — displayUrl zeigt keine Zugangsdaten bei unkodierten Zeichen  [ ]
+### T7 — displayUrl zeigt keine Zugangsdaten bei unkodierten Zeichen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connection.test.ts, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- connection) @289400c5c 2026-12-25T12:06:33+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T7.verdict.json)
 Änderung: R-2438: eine URL, die der Parser nicht liest und die ein `@` enthält, wird ohne den Teil davor gezeigt, auch mit `/`, `#`, `?` oder Leerzeichen darin.
 Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connection
