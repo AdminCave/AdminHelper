@@ -1,0 +1,46 @@
+# Nachlese 36 — Task-Ledger
+Status: geplant · Branch: feature/klein-nachlese-36 · Review: pro Task
+Spec: docs/features/klein-nachlese-36.md (Roadmap R-2583, R-2584, R-2580, R-2575, R-2582, R-2601)
+Heavy: linux-full — Desktop-Backend (diagnostics.rs) und E2E-Skripte, Sammellauf
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Home-Pfad auch vor Punkt plus Satzzeichen ersetzen (R-2583)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/klein-nachlese-36.md
+Änderung: Ein Punkt hinter dem Home-Pfad gehört nur dann zum Namen, wenn ein Zeichen eines Dateinamens folgt; vor `.)`, `."` und `...` wird ersetzt. Testfälle dazu, erst rot.
+Beweis: reviewer klein-nachlese-35 T6 2026-12-25 · apps/desktop/src-tauri/src/diagnostics.rs:196
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
+Doku: changelog.d/klein-nachlese-36.md
+
+### T2 — Fristen der Desktop-UI-Tests für belastete Rechner (R-2584)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/vitest.config.ts, apps/desktop/ui/vitest.setup.ts
+Änderung: `hookTimeout` und `testTimeout` 90 s (die Fristen sind Obergrenzen, keine Zusicherung). Dauerlauf 50/50 der drei genannten Testdateien im Commit-Body.
+Beweis: arch-monitoring-neu-p2c T13 2026-12-25 · Last ~23 auf 8 Kernen: 3 failed, 3794 passed
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/pages/Notifications.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/overview.test.ts
+Doku: keine (nur Testkonfiguration)
+
+### T3 — Compose-Projekt und gleichnamiger Container: Doku und zwei Tests (R-2580)  [ ]
+Komponente: monitoring server · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, apps/monitoring/tests/test_check_engine.py, apps/server/tests/test_scheduler_schema_gate.py
+Änderung: Doku-Satz „Heißen beide gleich, gibt es nur die Instanz des Projekts“ DE+EN; Test, dass `ok_count` bei einem nicht gesunden Ergebnis 0 wird; der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py && bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_schema_gate.py
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
+
+### T4 — testpki-Import in seinen Block (R-2575)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/httpclient/cafp_test.go, apps/agent/internal/httpclient/httpclient_test.go
+Änderung: Der `testpki`-Import steht nicht mehr im Block der Standardbibliothek.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
+### T5 — E2E-Selektoren, Wartezeit und Klick-Kommentare (R-2582)  [ ]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/unit/app-args.test.js, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/ui/src/components/AppShell.svelte, changelog.d/klein-nachlese-35.md
+Änderung: Die 4 Nits: `waitFor` im Unit-Test mit 30 s; der Einstellungen-Knopf bekommt `data-nav` und die Specs wählen ihn darüber; die zwei falschen Kommentare „like click“; der Grund für die zwei JS-Klicks im Kommentar. Dazu entfällt der doppelte changelog-Eintrag.
+Verify: bash scripts/dev/verify.sh desktop-e2e --strict && bash scripts/dev/verify.sh desktop-ui --strict
+Doku: keine (nur Tests)
+
+### T6 — Probe-Tests: überflüssiger Stub und Warten ohne Frist (R-2601)  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/sensor_net_test.go, apps/agent/internal/probe/peer_linux_test.go, apps/agent/internal/probe/peer_freebsd_test.go, apps/agent/internal/probe/listen_linux_test.go
+Änderung: Nach dem Merge von #877: der zweite `publishedPorts`-Stub entfällt; die drei nackten `<-accepted` warten mit Frist.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
+## Entscheidungen
