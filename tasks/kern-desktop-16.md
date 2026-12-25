@@ -14,8 +14,10 @@ Beweis: der neue Test ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
 Doku: → T13
 
-### T2 — Provisionierungsdialog zeigt den Lesefehler  [ ]
+### T2 — Provisionierungsdialog zeigt den Lesefehler  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.svelte, apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- ProvisioningDialog) @74e57e61f 2026-12-25T11:52:26+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T2.verdict.json)
 Änderung: R-2489: Scheitert das Kommando, zeigt der Dialog den Fehler statt „kein Zertifikat“ und keinen Befehl. Text DE+EN.
 Beweis: der neue Test ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ProvisioningDialog
