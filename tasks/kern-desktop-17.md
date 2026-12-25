@@ -28,8 +28,10 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (nur Test)
 Abhängt von: T1
 
-### T3 — Anzeige von Adressen mit einem Schrägstrich (R-2595)  [ ]
+### T3 — Anzeige von Adressen mit einem Schrägstrich (R-2595)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connection.test.ts, changelog.d/kern-desktop-17.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/connection.test.ts) @2a90888bb 2026-12-25T20:25:37+01:00
+Review: approve (.ah-out/review/kern-desktop-17/T3.verdict.json)
 Änderung: `displayUrl` trennt bei `http` und `https` das Schema so ab wie der URL-Parser, unabhängig von der Zahl der Schrägstriche.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts
 Doku: changelog.d/kern-desktop-17.md
