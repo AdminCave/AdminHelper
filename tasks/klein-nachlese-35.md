@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-35 — E2E-Haertung und Desktop-Nachlese (R-2074, R-2437) — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-35 · Review: pro Task
+Status: erledigt · Branch: feature/klein-nachlese-35 · Review: pro Task
 Spec: docs/features/klein-nachlese-35.md (Roadmap R-2074, R-2437)
 Heavy: linux-full — Desktop-Journeys; dazu vor dem Merge der GUI-Teil der Desktop-E2E auf der Lane-VM (iter.sh e2e --strict --part gui), weil die PR-CI die Specs nur lintet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
