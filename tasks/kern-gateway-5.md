@@ -17,10 +17,12 @@ Review: approve (.ah-out/review/kern-gateway-5/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py -k log
 Doku: docs/developer/index.html DE+EN · changelog.d/kern-gateway-5.md
 
-### T2 — Test: Prüfsumme der Zertifikate vor dem Start von nginx (R-2596)  [ ]
-Komponente: server · Dateien: apps/server/tests/test_gateway_entrypoint.py
-Änderung: Der Test fährt den Entrypoint mit gestellten Programmen und erneuert die Zertifikate, sobald nginx startet; die Schleife muss neu laden. Neue Testdatei mit SPDX-Header.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_entrypoint.py
+### T2 — Test: Prüfsumme der Zertifikate vor dem Start von nginx; Maske für den Trigger-Pfad (R-2596, R-2578)  [x]
+Komponente: server · Dateien: apps/server/tests/test_gateway_entrypoint.py, apps/server/tests/test_gateway_container.py, apps/gateway/nginx.conf
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_gateway_entrypoint.py tests/test_gateway_container.py::test_of_a_request_line_nginx_refuses_the_access_log_keeps_only_the_method) @8b3089a7a 2026-12-25T18:33:21+01:00
+Review: approve (.ah-out/review/kern-gateway-5/T2.verdict.json)
+Änderung: Der Test fährt den Entrypoint mit gestellten Programmen und erneuert die Zertifikate, sobald nginx startet; die Schleife muss neu laden. Neue Testdatei mit SPDX-Header. Dazu nimmt das Muster des Trigger-Pfads mehrere Leerzeichen vor dem Ziel wie seit T1 das der Query.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_entrypoint.py tests/test_gateway_container.py::test_of_a_request_line_nginx_refuses_the_access_log_keeps_only_the_method
 Doku: keine (nur Test)
 
 ### T3 — db-init und pg-backup: interne Namen nur in Dockers DNS (R-2577)  [ ]

@@ -815,6 +815,8 @@ def test_of_a_request_line_nginx_refuses_the_access_log_keeps_only_the_method(ga
         f"GET\t/api/x?api_key={secret} HTTP/1.1": "***",
         f"{hook} HTTP/1.1": "***",
         f"GET /{'a' * 40000}?api_key={secret} HTTP/1.1": "GET ***",
+        # Taken with two spaces before a target that dot segments lead out of the trigger path.
+        f"POST  {hook}/../../x HTTP/1.1": "POST  /api/hooks/trigger/*** HTTP/1.1",
     }
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     context.check_hostname = False
