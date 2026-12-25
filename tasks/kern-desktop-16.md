@@ -122,6 +122,15 @@ Review: am Ende (nur Doku, Branch-Review)
 Änderung: Entwicklerseite DE+EN zu T1 bis T11, `shown_url` ohne Benutzer und Passwort; je eine Zeile in den Specs von kern-desktop-10 und kern-desktop-11; Changelog.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
+
+### T14 — Form der gezeigten URL in der Doku  [x]
+Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-16.md, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @46314336c 2026-12-25T15:11:13+01:00
+Review: am Ende (nur Doku, Branch-Review)
+Änderung: Fund der Abschlussprüfung: `shown_url` zeigt Benutzer und Passwort zusammen als `***@`; der Changelog-Satz zu den Web-Adressen nennt den Fall genau.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Task-Review: am Ende
+Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen

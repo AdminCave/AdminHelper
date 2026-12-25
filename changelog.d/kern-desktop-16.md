@@ -12,7 +12,7 @@
 - **Desktop: Diagnose-Bericht:** Hostnamen, die der Workspace kennt, werden an jeder Stelle ersetzt; aeltere Berichte
   sind nur noch fuer den eigenen Nutzer lesbar (R-2438).
 - **Desktop: Adressen in der Oberflaeche:** Benutzer und Passwort einer Web-Adresse bleiben auch dann verborgen, wenn
-  das Passwort unkodierte Sonderzeichen enthaelt (R-2438).
+  sich die Adresse wegen unkodierter Sonderzeichen im Passwort nicht lesen laesst (R-2438).
 - **Desktop: Eingebettetes RDP:** Offene Verbindungen ohne Anmeldung halten das Fenster nicht mehr von seinem Bild ab
   (R-2453).
 - **Desktop: Geraete-Identitaet im Keyring:** Beschaedigte oder halb geloeschte Eintraege verhindern das Speichern
