@@ -30,6 +30,9 @@
 # Return value: {"status": int, "body": str, "json": Any|None}
 # Both helpers reject private/internal/metadata targets (SSRF guard) and do NOT
 # follow redirects; the reflected body is capped at 1 MB.
+#
+# A `raise` ends the run: the webhook caller gets only a generic error, the message is in
+# the server log. What the caller should read goes through log() or result before it.
 
 DEFAULT_API_URL = "https://cmdb.example.com/api/servers"
 DEFAULT_KIND = "ssh"

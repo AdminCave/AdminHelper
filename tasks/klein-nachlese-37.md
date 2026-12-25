@@ -5,8 +5,10 @@ Heavy: none — Beispiele, Doku und Tests, kein Produktcode
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Hook-Beispiele, keyPath-Regel, Docstring, serverName-Test (R-2598)  [ ]
+### T1 — Hook-Beispiele, keyPath-Regel, Docstring, serverName-Test (R-2598)  [x]
 Komponente: server · Dateien: docs/examples/webhook_add_connection.py, docs/examples/webhook_http_import.py, docs/developer/hooks.html, docs/en/developer/hooks.html, docs/en/developer/server.html, apps/server/tests/test_schema_limits.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-frp-18.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_audit_after_sync.py tests/test_schema_limits.py tests/test_hook_examples.py) @1ffc2d5c7 2026-12-26T00:49:06+01:00
+Review: am Ende (Branch-Review)
 Änderung: Kopf der zwei Beispiele sagt, was der Webhook-Aufrufer bei `raise` bekommt; Hook-Anleitung nennt die keyPath-Regel (DE+EN); Docstring nennt beide Altwert-Fälle; Test für `serverName` der Aktivierung bei gleichzeitig gelöschtem Server; Satz und Changelog-Titel richten.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_schema_limits.py tests/test_hook_examples.py
 Doku: docs/developer/hooks.html DE+EN · docs/en/developer/server.html
