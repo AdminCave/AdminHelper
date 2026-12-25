@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-server-24 — Fehlertexte, Log und Audit des Servers — Task-Ledger
-Status: geplant · Branch: feature/kern-server-24 · Review: pro Task
+Status: aktiv · Branch: feature/kern-server-24 · Review: pro Task
 Spec: docs/features/kern-server-24.md (Roadmap R-2579, R-2581, R-2586, R-2592)
 Heavy: linux-full — Server-API, apps/ca-issuer
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
