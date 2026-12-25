@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-agent-43 — Agent: Windows-Nachlese, Platten, Netzsummen, Pakete — Task-Ledger
-Status: bereit · Branch: feature/kern-agent-43 · Review: pro Task
+Status: erledigt · Branch: feature/kern-agent-43 · Review: pro Task
 Spec: docs/features/kern-agent-43.md (Roadmap R-2470, R-2465, R-2464, R-2469, R-2474, R-2480, R-2492, R-2541, R-2568, R-2481, R-2484, R-2485, R-2486, R-2487, R-2493, R-2551)
 Heavy: linux-full — apps/agent (Sammellauf); die Windows-Tests fährt die PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
