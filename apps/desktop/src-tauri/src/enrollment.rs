@@ -276,7 +276,11 @@ fn with_cell<T>(f: impl FnOnce(&mut IdentityCell) -> T) -> T {
 /// read that fails is an error (not held, read again next time): a caller that wants the
 /// identity must not go on as if the device had none (R-2163).
 fn held_identity() -> Result<Option<Arc<HeldIdentity>>, AppError> {
-    held_identity_with(|key| keyring_store::blocking(|| keyring_store::try_get(key)))
+    held_identity_with(keyring_read)
+}
+
+fn keyring_read(key: &str) -> Result<Option<String>, AppError> {
+    keyring_store::blocking(|| keyring_store::try_get(key))
 }
 
 fn held_identity_with(
@@ -415,9 +419,26 @@ pub fn holds_identity(prefix: &str) -> Result<bool, AppError> {
 /// provisioning tab embeds it as the agent's `--ca-fp`, turning the agent's
 /// first contact into a verified handshake instead of blind TOFU: the gateway
 /// presents the root in its TLS chain (leaf + intermediate + root), and the
-/// root survives every intermediate rotation. `None` until enrolled.
-pub fn pinned_ca_fingerprint() -> Option<String> {
-    root_fingerprint_of_chain(shown_identity()?.ca.as_ref()?)
+/// root survives every intermediate rotation. `None` until enrolled. An error when the
+/// keyring read fails or the stored chain has no readable root: "not enrolled" would hand
+/// out a command without the pin.
+pub fn pinned_ca_fingerprint() -> Result<Option<String>, AppError> {
+    pinned_ca_fingerprint_with(keyring_read)
+}
+
+fn pinned_ca_fingerprint_with(
+    read: impl Fn(&str) -> Result<Option<String>, AppError>,
+) -> Result<Option<String>, AppError> {
+    let held = held_identity_with(read)?;
+    let Some(chain) = held.as_ref().and_then(|held| held.ca.as_ref()) else {
+        return Ok(None);
+    };
+    match root_fingerprint_of_chain(chain) {
+        Some(fingerprint) => Ok(Some(fingerprint)),
+        None => Err(AppError::Validation(
+            "the CA certificate stored for this device cannot be read".to_string(),
+        )),
+    }
 }
 
 /// The fingerprint of the last PEM certificate in `chain_pem`.
@@ -3194,6 +3215,22 @@ mod tests {
     }
 
     #[test]
+    fn a_ca_fingerprint_that_cannot_be_read_is_an_error() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        enrolled_before_workspaces();
+        let failing = |_: &str| Err(AppError::Keyring("locked".to_string()));
+        let err = pinned_ca_fingerprint_with(failing).unwrap_err().to_string();
+        assert!(err.contains("keyring") && err.contains("locked"), "{err}");
+        // The keyring answers again: nothing of the failure is held.
+        assert!(pinned_ca_fingerprint().unwrap().is_some());
+
+        keyring_store::set(KEYRING_CA, "not a certificate").unwrap();
+        reload_identity();
+        assert!(pinned_ca_fingerprint().is_err());
+    }
+
+    #[test]
     fn a_read_that_a_reload_overlaps_is_not_held() {
         let _keyring = keyring_store::memory();
         let _standard = workspace::enter(standard());
@@ -3226,7 +3263,7 @@ mod tests {
             load_identity(),
             Some((Zeroizing::new(key), cert.clone(), cert))
         );
-        assert!(pinned_ca_fingerprint().is_some());
+        assert!(pinned_ca_fingerprint().unwrap().is_some());
     }
 
     #[test]
@@ -3266,7 +3303,7 @@ mod tests {
         assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
-        assert_eq!(pinned_ca_fingerprint(), None);
+        assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
         assert!(enrolled_client().is_err());
         // Nor does the migrated workspace see it.
@@ -3376,7 +3413,7 @@ mod tests {
         assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
-        assert_eq!(pinned_ca_fingerprint(), None);
+        assert_eq!(pinned_ca_fingerprint().unwrap(), None);
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
         assert!(enrolled_client().is_err());
         assert!(store_identity(&key, &issued(&cert)).is_err());

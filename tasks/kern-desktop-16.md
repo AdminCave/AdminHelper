@@ -5,8 +5,10 @@ Heavy: none — alles über Unit-Tests der Rust-Module und der UI belegt; kein J
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — CA-Fingerabdruck: ein Lesefehler ist ein Fehler  [ ]
+### T1 — CA-Fingerabdruck: ein Lesefehler ist ein Fehler  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/commands.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- enroll) @efb6a68f8 2026-12-25T11:36:43+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T1.verdict.json)
 Änderung: R-2489: `pinned_ca_fingerprint` gibt `Result<Option<String>, AppError>` zurück wie `is_enrolled`; das Kommando reicht den Fehler durch, sein Kommentar nennt die Root. Test mit einem Keyring, der beim Lesen scheitert.
 Beweis: der neue Test ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
