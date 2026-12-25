@@ -1,5 +1,5 @@
 # FRP-Nachlese: Hostnamen-Liste, Policy-Abgleich, Healthcheck — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-18 · Review: pro Task
+Status: erledigt · Branch: feature/kern-frp-18 · Review: pro Task
 Spec: docs/features/kern-frp-18.md (Roadmap R-2471, R-2476, R-2478, R-2479, R-2482)
 Heavy: linux-full — Server-API (FRP) und das frps-Image aus docker-compose; Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
