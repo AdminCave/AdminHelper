@@ -229,16 +229,17 @@ def get_user_from_refresh_token(token: str, db: Session) -> User | None:
 
 
 def _get_api_key(db: Session, key: str, from_query: bool = False) -> ApiKey | None:
-    # Header is the safe path. The query-param fallback (documented for sync URLs)
-    # lands the key in nginx/uvicorn access logs, so audit any key that arrives that
-    # way — naming it so the operator can rotate the exposed one (3.87). Dropping the
-    # fallback entirely would be safer but is a breaking change to a documented feature.
+    # Header is the safe path. Our own logs mask the query-param fallback (documented for
+    # sync URLs), but a URL also ends up in browser histories and the logs of proxies on the
+    # way, so audit any key that arrives that way — naming it so the operator can rotate the
+    # exposed one (3.87). Dropping the fallback would be safer but breaks a documented feature.
     hashed = hash_api_key(key)
     api_key = db.query(ApiKey).filter(ApiKey.hashed_key == hashed).first()
     if api_key and from_query:
         logger.warning(
-            "API-Key '%s' kam als Query-Parameter (?api_key=) — er steht damit im Klartext "
-            "in den Access-Logs. Bitte rotieren und den X-API-Key-Header nutzen.",
+            "API-Key '%s' kam als Query-Parameter (?api_key=) — Proxys, Browser-Verlauf und "
+            "ältere Logs können ihn im Klartext enthalten. Bitte rotieren und den "
+            "X-API-Key-Header nutzen.",
             api_key.name,
         )
     return api_key

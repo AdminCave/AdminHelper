@@ -23,8 +23,10 @@ the engine defaults to.
 
 Every service drops all capabilities and adds back only those its entrypoint needs as root
 before it switches to its own user: CHOWN and DAC_OVERRIDE to hand its mounted paths to that
-user, SETUID and SETGID for the switch. None adds a capability outside Docker's default set,
-which leaves DAC_READ_SEARCH out on purpose (DAC_OVERRIDE walks the user's directories as well).
+user, SETUID and SETGID for the switch, for postgres also FOWNER (its entrypoint changes the
+mode of directories the user postgres holds already). None adds a capability outside Docker's
+default set, which leaves DAC_READ_SEARCH out on purpose (DAC_OVERRIDE walks the user's
+directories as well).
 The gateway's nginx master and frps keep theirs (test_gateway_container.py,
 test_compose_frps.py).
 
@@ -97,7 +99,7 @@ def _entries(service: dict, key: str) -> dict[str, str]:
 _SWITCH_USER = ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
 # Every service with the capabilities it adds back; a new service has to be listed here.
 _CAP_ADD = {
-    "postgres": _SWITCH_USER,
+    "postgres": ["CHOWN", "DAC_OVERRIDE", "FOWNER", "SETGID", "SETUID"],
     "db-init": [],
     "server": _SWITCH_USER,
     "scheduler": _SWITCH_USER,
@@ -141,6 +143,11 @@ def test_every_service_has_a_memory_limit_of_at_least_128m():
     assert malformed == {}
     sizes = {name: int(limit[:-1]) * _BYTE_UNITS[limit[-1]] for name, limit in limits.items()}
     assert {name: limit for name, limit in limits.items() if sizes[name] < 128 * 1024**2} == {}
+
+
+def test_the_names_of_the_gateways_upstreams_stay_in_dockers_dns():
+    # Without the option Docker passes the name of a stopped service on to the host's DNS servers.
+    assert _services()["gateway"].get("dns_opt") == ["ndots:1"]
 
 
 def test_every_service_drops_all_capabilities_and_adds_back_only_its_own():

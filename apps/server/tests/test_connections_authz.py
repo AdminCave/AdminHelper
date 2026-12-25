@@ -79,8 +79,8 @@ class TestConnectionsWriteAuthz:
 
 def test_apikey_via_query_param_is_audited(test_client, db_session, caplog):
     """3.87: the ?api_key= fallback still authenticates but logs a WARNING naming the
-    key, so the operator can rotate the one that just leaked into the access logs; the
-    header path stays quiet."""
+    key, so the operator can rotate the one that left in a URL; the header path
+    stays quiet."""
     key = _api_key(db_session, "read")
     with caplog.at_level(logging.WARNING, logger="adminhelper.auth"):
         r = test_client.get(f"/api/connections?api_key={key}")
