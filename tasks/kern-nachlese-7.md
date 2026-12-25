@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-nachlese-7 — Nachlese Paketmeldung und Desktop-Dateien — Task-Ledger
-Status: geplant · Branch: feature/kern-nachlese-7 · Review: am Ende
+Status: aktiv · Branch: feature/kern-nachlese-7 · Review: am Ende
 Spec: docs/features/kern-nachlese-7.md (Roadmap R-2550, R-2555)
 Heavy: linux-full — apps/agent (deb/rpm)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
