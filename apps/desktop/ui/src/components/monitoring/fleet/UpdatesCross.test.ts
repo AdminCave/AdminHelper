@@ -160,7 +160,7 @@ describe('a row', () => {
     const [first] = rows();
     expect(cell(first, 'Server')).toBe('web1');
     expect(cell(first, 'Zustand')).toContain('Warnung');
-    expect(text(first)).toContain('Neustart nötig · 3 Sicherheitsupdates · seit');
+    expect(text(first)).toContain('3 Sicherheitsupdates · Neustart nötig · seit');
   });
 
   it('shows the values of each source, and a dash for what it does not report', async () => {

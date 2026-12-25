@@ -137,6 +137,15 @@ describe('updateRows', () => {
     ]);
   });
 
+  it('is led by the updates while the restart is just as bad, whatever comes first', () => {
+    const warning = { status: 'warning' };
+    for (const objects of [
+      [reboot('yes', warning), security(3, warning)],
+      [security(3, warning), reboot('yes', warning)],
+    ])
+      expect(rowsOf(objects)[0].object.kind).toBe('updates');
+  });
+
   it('lets a rated object lead before one an exception hides', () => {
     const exception = { source: 'exception', effect: 'no_rating' };
     const [row] = rowsOf([security(9, { status: 'critical', exception }), reboot('no')]);
@@ -162,6 +171,15 @@ describe('updateReasons', () => {
       reasons(
         reboot('yes', { status: 'warning', reason: 'Neustart nötig' }),
         security(3, { status: 'critical', reason: '3 Sicherheitsupdates' }),
+      ),
+    ).toEqual(['3 Sicherheitsupdates', 'Neustart nötig']);
+  });
+
+  it('names the updates before a restart that is just as bad', () => {
+    expect(
+      reasons(
+        reboot('yes', { status: 'warning', reason: 'Neustart nötig' }),
+        security(3, { status: 'warning', reason: '3 Sicherheitsupdates' }),
       ),
     ).toEqual(['3 Sicherheitsupdates', 'Neustart nötig']);
   });

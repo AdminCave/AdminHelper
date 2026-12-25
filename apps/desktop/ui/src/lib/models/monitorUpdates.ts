@@ -91,9 +91,12 @@ function valuesOf(o: MonitorObject, check: MonitorCheck | undefined): Values | u
   };
 }
 
-/** An object the server rates before one an exception hides, then the worst. */
-const worse = (a: MonitorObject, b: MonitorObject): boolean =>
-  isHidden(a) === isHidden(b) ? statusRank(a.status) < statusRank(b.status) : isHidden(b);
+/** An object the server rates before one an exception hides, then the worst; of two alike the
+ *  updates lead, whose drawer names the packages. */
+const order = (a: MonitorObject, b: MonitorObject): number =>
+  Number(isHidden(a)) - Number(isHidden(b)) ||
+  statusRank(a.status) - statusRank(b.status) ||
+  Number(b.kind === 'updates') - Number(a.kind === 'updates');
 
 export function updateRows(
   objects: readonly MonitorObject[],
@@ -109,7 +112,7 @@ export function updateRows(
     const row = rows.get(key);
     rows.set(key, {
       key,
-      object: row && !worse(o, row.object) ? row.object : o,
+      object: row && order(row.object, o) <= 0 ? row.object : o,
       objects: [...(row?.objects ?? []), o],
       security: row?.security ?? values.security,
       pending: row?.pending ?? values.pending,
@@ -124,7 +127,5 @@ export function updateRows(
 export function updateReasons(row: UpdateRow): string[] {
   const bad = row.objects.filter((o) => !isHidden(o) && statusRank(o.status) < statusRank('ok'));
   const shown = bad.length > 0 ? bad : isHidden(row.object) ? [] : [row.object];
-  return shown
-    .sort((a, b) => statusRank(a.status) - statusRank(b.status))
-    .flatMap((o) => (o.reason ? [o.reason] : []));
+  return shown.sort(order).flatMap((o) => (o.reason ? [o.reason] : []));
 }

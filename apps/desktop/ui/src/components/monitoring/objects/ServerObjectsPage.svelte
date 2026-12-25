@@ -40,6 +40,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     coverage,
     formatValue,
     kindLabel,
+    leadMetric,
     metricLabel,
     objectId,
     problems,
@@ -302,8 +303,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {/if}
     {#if held}<p class="held">{held}</p>{/if}
     {#if st.serverId}
+      {#if scanInfo}<p class="scan-info">{scanInfo}</p>{/if}
       <div class="actions">
-        {#if scanInfo}<span class="scan-info">{scanInfo}</span>{/if}
         {#if server}
           {#key server.id}<ServerConnect {server} />{/key}
         {/if}
@@ -475,7 +476,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if vitals.length > 0}
       <div class="vitals" role="group" aria-label={$t('monitoring.objects.vitals')}>
         {#each vitals as v, i (objectId(v))}
-          {@const m = v.metrics[0]}
+          {@const m = leadMetric(v)}
           <button
             type="button"
             class="vital"
@@ -644,12 +645,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .identity,
   .coverage,
-  .held {
+  .held,
+  .scan-info {
     margin: var(--space-1) 0 0;
     font-size: var(--text-sm);
     color: var(--text-muted);
   }
-  .coverage {
+  .coverage,
+  .scan-info {
     color: var(--text-subtle);
   }
   .actions {
@@ -659,11 +662,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     justify-content: flex-end;
     gap: var(--space-2);
     margin-top: var(--space-3);
-  }
-  .scan-info {
-    margin-right: auto;
-    font-size: var(--text-sm);
-    color: var(--text-subtle);
   }
   .adopt-note {
     margin-bottom: var(--space-4);

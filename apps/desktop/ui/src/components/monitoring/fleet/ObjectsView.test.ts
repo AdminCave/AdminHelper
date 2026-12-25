@@ -168,6 +168,13 @@ describe('the table', () => {
     expect(screen.getByRole('switch', { name: 'Ausgeblendete zeigen (1)' })).toBeTruthy();
   });
 
+  // The global .field of app.css would stack the filters in capitals and draw a second arrow.
+  it('keeps the global field rule away from the filters', async () => {
+    await show();
+    expect(screen.getByLabelText('Art').closest('.fleet-filters')).not.toBeNull();
+    expect(document.querySelector('.field')).toBeNull();
+  });
+
   it('says state, reason, kind, server and since when', async () => {
     await show();
     expect(cells(rows()[0]).slice(0, 5)).toEqual([

@@ -227,12 +227,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-bottom: 0;
   }
   .fleet-table .numeric {
-    font-family: var(--font-mono);
     text-align: right;
+  }
+  .fleet-table td.numeric {
+    font-family: var(--font-mono);
   }
   .fleet-table thead th {
     color: var(--text-subtle);
-    font-family: inherit;
     font-weight: 500;
     white-space: nowrap;
   }

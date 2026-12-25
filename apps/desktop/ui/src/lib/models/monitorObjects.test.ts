@@ -27,6 +27,7 @@ import {
   isHidden,
   isProblem,
   kindLabel,
+  leadMetric,
   meterOf,
   metricLabel,
   metricText,
@@ -331,6 +332,37 @@ describe('groupObjects', () => {
         'check',
       ]),
     );
+  });
+});
+
+describe('leadMetric', () => {
+  const metric = (key: string, status: MonitorObjectMetric['status']): MonitorObjectMetric => ({
+    key,
+    value: 1,
+    unit: null,
+    warn: null,
+    crit: null,
+    below: null,
+    status,
+  });
+  const lead = (...metrics: MonitorObjectMetric[]) =>
+    leadMetric(obj('sdb', 'warning', 'disk', { metrics }))?.key;
+
+  it('is the metric with the worst state, not the first', () => {
+    expect(lead(metric('temp', 'ok'), metric('pending', 'warning'))).toBe('pending');
+    expect(
+      lead(metric('temp', 'warning'), metric('pending', 'critical'), metric('wear', 'critical')),
+    ).toBe('pending');
+  });
+
+  it('stays the first one while none is worse, a metric without a state included', () => {
+    expect(lead(metric('temp', 'ok'), metric('pending', 'ok'))).toBe('temp');
+    expect(lead(metric('used', null), metric('free', 'ok'))).toBe('used');
+    expect(lead(metric('used', null), metric('free', null))).toBe('used');
+  });
+
+  it('is nothing for an object without metrics', () => {
+    expect(lead()).toBeUndefined();
   });
 });
 

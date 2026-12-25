@@ -181,7 +181,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       { key: 'actions', label: $t('monitoring.fleet.col.actions'), cell: actions },
     ] satisfies FleetColumn<MonitorObject>[]}
     <div class="fleet-filters">
-      <label class="field" for="{uid}-kind">
+      <label class="fleet-field" for="{uid}-kind">
         {$t('monitoring.fleet.col.kind')}
         <Select
           id="{uid}-kind"
@@ -191,7 +191,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           onChange={(v) => setObjectsFilter({ kind: chosen(v) })}
         />
       </label>
-      <label class="field" for="{uid}-status">
+      <label class="fleet-field" for="{uid}-status">
         {$t('monitoring.fleet.col.state')}
         <Select
           id="{uid}-status"
@@ -201,7 +201,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           onChange={(v) => setObjectsFilter({ status: chosen(v) })}
         />
       </label>
-      <label class="field" for="{uid}-server">
+      <label class="fleet-field" for="{uid}-server">
         {$t('monitoring.fleet.col.server')}
         <Select
           id="{uid}-server"
@@ -264,7 +264,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     align-items: center;
     gap: var(--space-3) var(--space-5);
   }
-  .field {
+  /* Not .field: the global rule of that name stacks and capitalises. */
+  .fleet-field {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);

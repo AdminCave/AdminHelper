@@ -385,6 +385,22 @@ describe('ServerObjectsPage', () => {
     expect(container.querySelector('.identity')).toBeNull();
   });
 
+  it('shows in a tile the metric that made the object bad', () => {
+    const metric = { unit: '%', warn: 80, crit: 95, below: false };
+    loaded([
+      obj('cpu', 'cpu', {
+        status: 'warning',
+        metrics: [
+          { ...metric, key: 'usage', value: 16, status: 'ok' },
+          { ...metric, key: 'load', value: 6.2, unit: null, warn: 5, crit: 8, status: 'warning' },
+        ],
+      }),
+    ]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    expect(container.querySelector('.vital .v-label')?.textContent).toBe('Last');
+    expect(container.querySelector('.vital .v-value')?.textContent).toBe('6,2');
+  });
+
   it('shows the vital objects as tiles in a fixed order, without hidden ones', () => {
     loaded(OBJECTS);
     const { container } = render(ServerObjectsPage, { now: NOW });

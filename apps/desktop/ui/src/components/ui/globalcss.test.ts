@@ -97,6 +97,13 @@ describe('ui library vs. global app.css', () => {
     expect(rule('.btn.danger:hover:not(:disabled)')).toMatch(/border-color:\s*var\(--danger\)/);
   });
 
+  // Without a height WebKitGTK draws a sideways bar thick enough to hide a table row.
+  it('the scrollbar rule sets the height of a sideways bar beside the width', () => {
+    const bar = /^::-webkit-scrollbar\s*\{([^}]*)\}/m.exec(APP_CSS)?.[1] ?? '';
+    expect(bar).toMatch(/width:\s*6px/);
+    expect(bar).toMatch(/height:\s*6px/);
+  });
+
   it('a FormField label keeps its own case under the global field rule', () => {
     const { getByText } = render(FormsHarness);
     const field = getByText('Farbe').closest('div')!;

@@ -46,6 +46,15 @@ export function statusRank(s: string): number {
   return i < 0 ? 0 : i;
 }
 
+/** The one metric a row or tile has room for: the worst the server rated, else the first. */
+export function leadMetric(o: MonitorObject): MonitorObjectMetric | undefined {
+  const rank = (m: MonitorObjectMetric) => statusRank(m.status ?? 'ok');
+  return o.metrics.reduce<MonitorObjectMetric | undefined>(
+    (lead, m) => (lead === undefined || rank(m) < rank(lead) ? m : lead),
+    undefined,
+  );
+}
+
 const PROBLEM_RANK = statusRank('unknown');
 
 /** A skip or a "no rating" keeps the object out of the rating; "no notify" still rates it, so

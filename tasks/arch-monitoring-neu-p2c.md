@@ -266,17 +266,22 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py t
 Doku: → T15
 Test-Löschung: apps/monitoring/tests/test_unit_types_ui_sync.py::* — die Kopie der Endungen in der Oberfläche ist mit der alten Ansicht entfallen (Kevin 2026-11-30); kein Ersatz nötig, die Oberfläche stuft Dienste nicht mehr selbst ein
 
-### T19 — Desktop: Nachlese aus den Screenshots der neuen Ansichten (R-1886)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/globalcss.test.ts, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.svelte, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts
+### T19 — Desktop: Nachlese aus den Screenshots der neuen Ansichten (R-1886)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/globalcss.test.ts, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.svelte, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/lib/models/monitorUpdates.ts, apps/desktop/ui/src/lib/models/monitorUpdates.test.ts, apps/desktop/ui/src/components/monitoring/fleet/UpdatesCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/FleetTable.svelte
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorObjects.test.ts src/lib/models/monitorUpdates.test.ts src/components/monitoring/objects src/components/monitoring/fleet src/components/ui/globalcss.test.ts src/styles) @e18913490 2026-12-25T17:23:43+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T19.verdict.json)
 Änderung:
 - Reiter „Objekte“: die Filter tragen die globale Klasse `.field` aus `app.css` (Beschriftung in Großbuchstaben mittig über
   dem Feld, zweiter Pfeil im Auswahlfeld); sie bekommen einen eigenen Namen.
-- `::-webkit-scrollbar` setzt nur die Breite: ein waagerechter Balken bekommt die Höhe 6 px, statt die letzte Zeile einer
-  Tabelle zu verdecken. Die Schwellentexte der Querschnitte brechen um, damit die Tabelle bei 1440 px passt.
+- `::-webkit-scrollbar` setzt nur die Breite: ein waagerechter Balken bekommt die Höhe 6 px, statt die letzte Zeile
+  einer Tabelle zu verdecken. Köpfe von Zahlenspalten stehen in der Schrift der anderen Köpfe. Die Schwellentexte der
+  Querschnitte brechen um, damit die Tabelle bei 1440 px passt.
 - Kopf der Serverseite: der Stand des Scans steht in eigener Zeile, die Knöpfe passen in eine.
 - Zeile und Kachel eines Objekts zeigen die Kennzahl, die den Zustand auslöst (`leadMetric`: der schlechteste Zustand vom
   Server, sonst die erste), nicht immer die erste; eine Platte mit Pending Sectors zeigte ihre Temperatur.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/components/monitoring/objects src/components/monitoring/fleet src/components/ui/globalcss.test.ts src/styles
+- Querschnitt „Updates“: sind Updates und Neustart gleich schlecht, führt das Objekt der Updates die Zeile; ein Klick
+  zeigt dann die Pakete.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/lib/models/monitorUpdates.test.ts src/components/monitoring/objects src/components/monitoring/fleet src/components/ui/globalcss.test.ts src/styles
 Doku: keine (Darstellung, kein dokumentiertes Verhalten)
 
 ### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]

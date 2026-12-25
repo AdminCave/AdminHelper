@@ -220,6 +220,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: block;
     color: var(--text-muted);
     font-size: var(--text-xs);
-    white-space: nowrap;
+    text-wrap: balance;
   }
 </style>
