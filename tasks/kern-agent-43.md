@@ -71,12 +71,15 @@ Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -
 Review: approve (.ah-out/review/kern-agent-43/T7.verdict.json)
 Änderung: R-2480: Warnungen zu einzelnen Laufwerken lassen die übrigen stehen, und die Laufwerksliste hat eine Frist.
 R-2487: disks_other.go nutzt den Helfer aus disks_bounded.go.
-Beweis: R-2480, gopsutil v4 disk_windows.go `PartitionsWithContext` gibt Warnungen als err zurück; Test vor dem Fix rot.
+Beweis: R-2480; Tests vor dem Fix rot. gopsutil v4.26.10 verliert die Warnungen einzelner Laufwerke unterwegs
+(`disk_windows.go`, `warnings` als Wert); dieser Teil sichert nur ab, falls sie einmal ankommen.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Disk|Stats|Mount ./internal/monitor/
 Doku: → T13
 
-### T8 — Netzsumme: synthetische NIC und VF sind eine Karte  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/collector_test.go, apps/agent/internal/monitor/netphys.go, apps/agent/internal/monitor/netphys_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_windows_test.go, apps/agent/internal/monitor/netphys_other.go, tasks/kern-agent-43.md
+### T8 — Netzsumme: synthetische NIC und VF sind eine Karte  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/netphys.go, apps/agent/internal/monitor/netphys_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_windows_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run Net ./internal/monitor/) @0b8c49154 2026-12-25T10:46:24+01:00
+Review: approve (.ah-out/review/kern-agent-43/T8.verdict.json)
 Änderung: R-2492: unter Linux zählt ein Gerät nicht, dessen `master` selbst ein Gerät ist; unter Windows zählt je
 permanenter MAC ein Adapter. R-2493: Test und Kommentar beschreiben denselben Filter.
 Beweis: R-2492, CI-Lauf 49326050501 (Ethernet 3 und Ethernet 4 mit fast gleichen Bytes); Tests vor dem Fix rot.
@@ -87,7 +90,7 @@ Doku: → T13
 Komponente: agent · Dateien: apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/winevents.go, apps/agent/internal/monitor/winevents_test.go, tasks/kern-agent-43.md
 Änderung: R-2474: ein Name mit U+FFFD findet den einzigen Dienst, auf den er passt.
 Beweis: R-2474, merge_group 48605001804; Test vor dem Fix rot.
-Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|Crash ./internal/monitor/
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|WinServiceLog|Crash ./internal/monitor/
 Doku: keine (Fehlerkorrektur, Verhalten wie dokumentiert)
 
 ### T10 — Lizenztext von frp neben frpc.exe  [ ]
@@ -98,9 +101,9 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T13
 
 ### T11 — Temperaturen: stabile Namen  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md
+Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md, apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_other_test.go
 Änderung: R-2486: der Zähler gleichnamiger Sensoren zählt auch den ohne Messwert. R-2481: Zähler und Log in
-temperatures.go, Docstring von `_evaluate_auto`.
+temperatures.go, Docstring von `_evaluate_auto`. Dazu der Kommentar von `partitionsOf` (Nit aus T7).
 Beweis: R-2486; Test vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Temperature ./internal/monitor/
 Doku: keine (die Doku nennt keine Zählweise)
@@ -113,7 +116,7 @@ Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
 Doku: keine (internes Verhalten)
 
 ### T13 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/features/kern-agent-36.md, changelog.d/kern-agent-43.md, tasks/kern-agent-43.md, docs/developer/agent.html, docs/en/developer/agent.html, docs/features/kern-agent-43.md
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/features/kern-agent-36.md, changelog.d/kern-agent-43.md, tasks/kern-agent-43.md, docs/developer/agent.html, docs/en/developer/agent.html, docs/features/kern-agent-43.md
 Änderung: neuer Versuch des Windows-Updates, Paket-Upgrade, Zeitabgleich, Platten und Netzsumme, Lizenztext; Changelog.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
@@ -128,5 +131,6 @@ Task-Review: am Ende
   `provision` oder `monitor init` ein. Das ist die gewollte Seite der Abwägung: nichts Abgeschaltetes geht von selbst an.
 - T10: Die Kopie heißt `LICENSE-frpc.txt`: Dateien dieses Namens prüft REUSE nicht, `REUSE.toml` bleibt also, wie es
   ist. Scheitert ihr Schreiben, warnt die Installation nur.
+- T7: Hängt schon die Laufwerksliste, kommt der Bericht ohne Platten, mit Warnung im Log; vorher kam gar keiner.
 - T7: Die Frist von 5 s gilt für die Laufwerksliste und dann für alle Mounts zusammen, statt je Mount. Ein doppelt
   gelisteter Pfad (übereinander gemountet) kommt einmal, mit dem Dateisystem der obersten Schicht.
