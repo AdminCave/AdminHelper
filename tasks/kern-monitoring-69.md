@@ -1,5 +1,5 @@
 # Monitoring: Nachlese Meldungen, Aufräumen, Templates — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-69 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-69 · Review: pro Task
 Spec: docs/features/kern-monitoring-69.md (Roadmap R-2504, R-2511, R-2556, R-2546, R-2547, R-2503, R-2506)
 Heavy: none — keine Route, keine Migration, kein Stack-, Gateway- oder PKI-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -63,8 +63,10 @@ Review: approve (.ah-out/review/kern-monitoring-69/T7.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_discovery_match.py
 Doku: keine (intern)
 
-### T8 — Doku und Changelog  [ ]
+### T8 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/developer/server.html, docs/en/developer/server.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, changelog.d/kern-monitoring-69.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @67c2b5234 2026-12-25T12:32:15+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: System-Job, Aufräumen nach einer Löschung, 422/409 der Routen; CHANGELOG-Fragment umlautfrei.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
