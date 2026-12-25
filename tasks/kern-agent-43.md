@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-agent-43 — Agent: Windows-Nachlese, Platten, Netzsummen, Pakete — Task-Ledger
-Status: erledigt · Branch: feature/kern-agent-43 · Review: pro Task
+Status: aktiv · Branch: feature/kern-agent-43 · Review: pro Task
 Spec: docs/features/kern-agent-43.md (Roadmap R-2470, R-2465, R-2464, R-2469, R-2474, R-2480, R-2492, R-2541, R-2568, R-2481, R-2484, R-2485, R-2486, R-2487, R-2493, R-2551)
 Heavy: linux-full — apps/agent (Sammellauf); die Windows-Tests fährt die PR-CI (agent-windows)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -140,6 +140,13 @@ Review: am Ende (nur Doku, Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
 Task-Review: am Ende
+
+### T15 — Desktop-Test liest die Klasse der Windows-Dienstnamen am neuen Ort  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/ssh.rs, tasks/kern-agent-43.md
+Änderung: T6 nahm die Klasse `winservice` aus der Allowlist; der Desktop-Test, der sie dort las, liest die Zeichenklasse jetzt in `services_windows.go`. Nur Test und Kommentar.
+Beweis: PR-CI, `the_journal_unit_class_is_the_agents` FAILED (Linux und Windows).
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ssh
+Doku: keine (nur Test)
 
 ## Entscheidungen
 - T5: Das deb behält den Marker beim Upgrade. Jedes durchgelaufene `postinst configure` entfernt ihn; liegt er bei
