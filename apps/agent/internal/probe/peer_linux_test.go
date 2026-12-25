@@ -204,5 +204,5 @@ func TestGuardConnectsWhenTheKernelListsTheTaker(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	_ = conn.Close()
-	(<-accepted).Close()
+	closeAccepted(t, accepted)
 }

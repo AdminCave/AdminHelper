@@ -96,7 +96,7 @@ func TestGuardConnectsWhenFreeBSDListsTheTaker(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	_ = conn.Close()
-	(<-accepted).Close()
+	closeAccepted(t, accepted)
 }
 
 // TestGuardRefusesAPfRedirectOnFreeBSD: a pf rdr rule hands a connection to the dialed port over to
