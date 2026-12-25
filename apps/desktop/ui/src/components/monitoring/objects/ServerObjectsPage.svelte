@@ -10,17 +10,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // grouped by kind. It shows the objects of the server selected in the overview; the store
   // reloads them with the overview's refresh while the page is mounted.
   import { onMount, tick } from 'svelte';
-  import { ListChecks, Plus, RefreshCw, TriangleAlert, Wrench, X } from '@lucide/svelte';
+  import { Cog, ListChecks, Plus, RefreshCw, TriangleAlert, Wrench, X } from '@lucide/svelte';
   import FindingsInbox from '../card/FindingsInbox.svelte';
+  import MonCard from '../card/MonCard.svelte';
   import MonCosts from '../card/MonCosts.svelte';
+  import HistoryPanel from '../HistoryPanel.svelte';
   import MaintenanceModal from '../MaintenanceModal.svelte';
   import MonHeartbeatBar from '../MonHeartbeatBar.svelte';
   import MonitorCheckModal from '../MonitorCheckModal.svelte';
+  import ServiceList from '../section/ServiceList.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import IconButton from '../../ui/IconButton.svelte';
+  import Modal from '../../ui/Modal.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import KindGroups from './KindGroups.svelte';
@@ -71,7 +75,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleCheck,
   } from '$lib/stores/monitoring';
   import { adoptNoteLines, ageText } from '$lib/models/monitoringText';
-  import type { MonitorFinding } from '$lib/api/types';
+  import type { MonitorCheckType, MonitorFinding } from '$lib/api/types';
 
   interface Props {
     /** The time "seit" counts from; by default the moment the objects came in. */
@@ -115,6 +119,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ),
   );
   let maintOpen = $state(false);
+
+  // The history has the values of agent_resources; the network checks add their latency.
+  const checksOf = (...types: MonitorCheckType[]) =>
+    $monitoring.checks.filter((c) => c.serverId === st.serverId && types.includes(c.checkType));
+  const hasHistory = $derived(checksOf('agent_resources').length > 0);
+  const latencyChecks = $derived(checksOf('ping', 'tcp', 'http'));
+  // The store emits with every poll: a derived only passes a changed id on, so a poll neither
+  // loads the open history again nor closes it.
+  const shownId = $derived(st.serverId);
+
+  const hasServices = $derived(checksOf('service_process').length > 0);
+  // The list loads when its dialog opens. It holds for the server it was opened on.
+  let servicesFor = $state<string | null>(null);
   // A switched-off check has no objects, so only this block keeps it in reach (R-1924).
   const switchedOff = $derived(
     $monitoring.checks.filter((c) => c.serverId === st.serverId && c.enabled === false),
@@ -293,6 +310,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
           disabled={busy !== null}
           onclick={() => void checkEverything()}>{$t('monitoring.checkAll')}</Button
         >
+        {#if hasServices}
+          <Button
+            variant="ghost"
+            size="sm"
+            iconLeft={Cog}
+            data-action="services-all"
+            onclick={() => (servicesFor = st.serverId)}
+            >{$t('monitoring.services.list.title')}</Button
+          >
+        {/if}
         <Button
           variant="ghost"
           size="sm"
@@ -484,10 +511,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </section>
   {/if}
 
+  {#if shownId && hasHistory}
+    {#key shownId}
+      <div class="block">
+        <MonCard title={$t('monitoring.history.title')} status={null} defaultOpen={false}>
+          <HistoryPanel serverId={shownId} serverName={name} {latencyChecks} />
+        </MonCard>
+      </div>
+    {/key}
+  {/if}
+
   {#if st.serverId}
     <MonCosts serverId={st.serverId} />
   {/if}
 </div>
+
+{#if shownId}
+  <Modal
+    open={servicesFor === shownId}
+    title={$t('monitoring.services.list.title')}
+    width="1040px"
+    onClose={() => (servicesFor = null)}
+  >
+    <ServiceList
+      serverId={shownId}
+      platform={server?.osType ?? null}
+      onJournal={() => (servicesFor = null)}
+    />
+  </Modal>
+{/if}
 
 <MonitorCheckModal
   open={$checkEditor.open}

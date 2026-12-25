@@ -12,6 +12,9 @@
 // scans now and checks everything now.
 // kern-monitoring-59 T7 (R-1923): the head offers maintenance and a new check as the old page
 // does, shows the agent's heartbeat, and the page shows what the checks of the server cost.
+// arch-monitoring-neu-p2c T11 (R-1886): the history of the server loads only once its card is
+// open and not again with a poll; the list of all services opens in a dialog that closes before
+// the jump to the journal; a check that stands beside its objects counts like one of them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -56,6 +59,8 @@ const mocks = vi.hoisted(() => ({
   heartbeat: vi.fn(),
   maintenance: vi.fn(),
   checkModal: vi.fn(),
+  services: vi.fn(),
+  serverHistory: vi.fn((..._args: unknown[]) => new Promise(() => {})),
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -118,6 +123,9 @@ vi.mock('../card/MonCosts.svelte', () => ({ default: mocks.costs }));
 vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
 vi.mock('../MaintenanceModal.svelte', () => ({ default: mocks.maintenance }));
 vi.mock('../MonitorCheckModal.svelte', () => ({ default: mocks.checkModal }));
+vi.mock('../section/ServiceList.svelte', () => ({ default: mocks.services }));
+// The history's chart -> uPlot; the panel itself is real, so its loads can be counted.
+vi.mock('../charts/TimeChart.svelte', () => ({ default: vi.fn() }));
 
 /** The props of the last mount of a mocked part. */
 function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
@@ -126,7 +134,11 @@ function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
 }
 
 vi.mock('$lib/api/monitoring', () => ({
-  monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
+  monitoringApi: {
+    fetchObjectHistory: mocks.history,
+    fetchCheckRules: mocks.rules,
+    fetchServerHistory: mocks.serverHistory,
+  },
 }));
 vi.mock('$lib/stores/session', async () => {
   const { writable } = await import('svelte/store');
@@ -262,6 +274,8 @@ beforeEach(() => {
     mocks.heartbeat,
     mocks.maintenance,
     mocks.checkModal,
+    mocks.services,
+    mocks.serverHistory,
   ]) {
     m.mockClear();
   }
@@ -826,5 +840,92 @@ describe('ServerObjectsPage', () => {
     loaded(OBJECTS);
     render(ServerObjectsPage, { now: NOW });
     expect(screen.queryByRole('region', { name: /Ausgeschaltet/ })).toBeNull();
+  });
+
+  const AGENT = { id: 'c-agent', serverId: 's1', checkType: 'agent_resources', name: 'Agent' };
+  const historyCard = () => screen.getByRole('button', { name: 'Verlauf' });
+
+  it('loads the history of the server once its card is open, and not again with a poll', async () => {
+    checks.set({
+      checks: [
+        AGENT,
+        { id: 'c-ping', serverId: 's1', checkType: 'ping', name: 'Ping' },
+        { id: 'c-ssh', serverId: 's2', checkType: 'tcp', name: 'SSH' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(historyCard().getAttribute('aria-expanded')).toBe('false');
+    expect(mocks.serverHistory).not.toHaveBeenCalled();
+
+    await fireEvent.click(historyCard());
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+    expect(mocks.serverHistory.mock.calls[0]).toContain('s1');
+    // The latency tab is there with a network check of this server.
+    expect(screen.getByRole('tab', { name: 'Latenz' })).toBeTruthy();
+
+    loaded([...OBJECTS]);
+    await tick();
+    expect(historyCard().getAttribute('aria-expanded')).toBe('true');
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+
+    // Another server starts closed again.
+    checks.set({ checks: [{ ...AGENT, serverId: 's2' }] as MonitorCheck[] });
+    loaded(OBJECTS, { serverId: 's2' });
+    await tick();
+    expect(historyCard().getAttribute('aria-expanded')).toBe('false');
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no history and no service list for a server without the checks that feed them', () => {
+    checks.set({
+      checks: [
+        { id: 'c-ping', serverId: 's1', checkType: 'ping', name: 'Ping' },
+        { ...AGENT, serverId: 's2' },
+        { id: 'c-svc', serverId: 's2', checkType: 'service_process', name: 'Dienste' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('button', { name: 'Verlauf' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Alle Dienste' })).toBeNull();
+  });
+
+  it('opens the list of all services, which closes before the jump to the journal', async () => {
+    checks.set({
+      checks: [
+        { id: 'c-svc', serverId: 's1', checkType: 'service_process', name: 'Dienste' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.services).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle Dienste' }));
+    expect(screen.getByRole('dialog', { name: 'Alle Dienste' })).toBeTruthy();
+    const props = propsOf(mocks.services) as {
+      serverId: string;
+      platform: string;
+      onJournal: () => void;
+    };
+    expect(props.serverId).toBe('s1');
+    expect(props.platform).toBe('linux');
+    props.onJournal();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Alle Dienste' })).toBeNull());
+  });
+
+  it('counts a check that stands beside its objects like one of them (R-1886)', () => {
+    loaded([
+      obj('reboot', 'reboot'),
+      obj('s1/check/c1', 'check', {
+        name: 'Systemzustand',
+        status: 'critical',
+        reason: '3 OOM kills since last report',
+      }),
+    ]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    expect(container.querySelector('.head')?.getAttribute('data-worst')).toBe('critical');
+    const open = screen.getByRole('region', { name: /^Probleme/ });
+    expect(open.textContent).toContain('Systemzustand');
+    expect(open.textContent).toContain('3 OOM kills since last report');
   });
 });

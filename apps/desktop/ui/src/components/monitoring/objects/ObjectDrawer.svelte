@@ -43,6 +43,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
+  import { systemStateNames } from '$lib/models/checkDetails';
   import { formatCheckTime } from '$lib/models/monitoring';
   import {
     STATUS_ORDER,
@@ -272,6 +273,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // A check that is skipped keeps the details of its last run; the service sends the object
   // without its values then, so nothing here may show them as current.
   const current = $derived(isSkipped(object) ? null : check?.state?.details);
+  // The processes the kernel ended for lack of memory: no object of system_state stands for
+  // them, only the check itself.
+  const killed = $derived(
+    object.kind === 'check' ? (systemStateNames(current)?.oom_processes ?? []) : [],
+  );
   // Only once open: the chart loads its values as soon as it is there.
   let chartOpen = $state(false);
   // The credential ref whose dialog is open.
@@ -379,6 +385,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <section class="detail" aria-labelledby="{uid}-detail">
       <h3 id="{uid}-detail">{$t(detail.title)}</h3>
       <detail.View {object} {objects} details={current} />
+    </section>
+  {/if}
+
+  {#if killed.length > 0}
+    <section class="killed" aria-labelledby="{uid}-killed">
+      <h3 id="{uid}-killed">{$t('monitoring.objects.drawer.killed')}</h3>
+      <ul>
+        {#each killed as p, i (i)}
+          <li>{p.name} (PID {p.pid})</li>
+        {/each}
+      </ul>
     </section>
   {/if}
 
@@ -620,6 +637,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .identity {
     font-size: var(--text-sm);
+  }
+  .killed ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
   .reason {
     color: var(--text);

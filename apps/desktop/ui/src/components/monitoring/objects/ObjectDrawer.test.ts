@@ -21,6 +21,8 @@
 // arch-monitoring-neu-p2c T10 (R-1886): the check's credentials dialog opens over the drawer with
 // the server's SSH connections, and Escape closes the dialog alone. What the other actions do is
 // in CheckActions.test.ts.
+// arch-monitoring-neu-p2c T11 (R-1886): the drawer of a check object names the processes ended
+// for lack of memory, which no object of the check stands for.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -843,6 +845,44 @@ describe('ObjectDrawer', () => {
     }) as HTMLButtonElement;
     expect(off.disabled).toBe(true);
     expect(off.title).not.toBe(run.title);
+  });
+
+  it('names the processes ended for lack of memory in the drawer of the check alone', () => {
+    const details = {
+      oom_kills: 2,
+      oom_processes: [
+        { pid: 4711, name: 'java' },
+        { pid: 4712, name: 'java' },
+      ],
+    };
+    const state = { details } as unknown as MonitorCheck['state'];
+    const killed = () => screen.queryByRole('region', { name: 'Wegen Speichermangel beendet' });
+    store.set({ checks: [check({ checkType: 'system_state', state })], servers: [] });
+    show({ kind: 'check', key: 's1/check/c-temp' });
+    expect([...killed()!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'java (PID 4711)',
+      'java (PID 4712)',
+    ]);
+    cleanup();
+    // Another object of the same check has its own block for what it stands for.
+    show({ kind: 'reboot', key: 's1/reboot' });
+    expect(killed()).toBeNull();
+    cleanup();
+    // A skipped check keeps the names of its last run: they are not current.
+    show({
+      kind: 'check',
+      key: 's1/check/c-temp',
+      status: 'not_collected',
+      exception: { ...HELD, effect: 'skip', scopeKind: 'check' },
+    });
+    expect(killed()).toBeNull();
+    cleanup();
+    store.set({
+      checks: [check({ state: { details: { oom_kills: 0 } } as unknown as MonitorCheck['state'] })],
+      servers: [],
+    });
+    show({ kind: 'check', key: 's1/check/c-temp' });
+    expect(killed()).toBeNull();
   });
 
   it('opens the credentials dialog of the check over the drawer (R-1886)', async () => {

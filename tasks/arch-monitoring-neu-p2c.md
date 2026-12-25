@@ -195,8 +195,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T15
 Abhängt von: T9
 
-### T11 — Desktop: Verlauf und alle Dienste auf der Serverseite (R-1886)  [ ]
+### T11 — Desktop: Verlauf und alle Dienste auf der Serverseite (R-1886)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/objects src/components/monitoring/HistoryPanel.test.ts src/components/monitoring/section/ServiceList.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @a8e3904e5 2026-12-25T14:11:16+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T11.verdict.json)
 Änderung:
 - Abschnitt „Verlauf“ mit `HistoryPanel` (Latenz aus den Netzwerk-Checks), erst beim Aufklappen geladen, und
   Aktion „Alle Dienste“ mit `ServiceList` im Dialog, der sich vor dem Sprung ins Journal schließt.
