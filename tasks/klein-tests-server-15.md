@@ -1,5 +1,5 @@
 # Server-Tests: Portwahl der Policy-Tests — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-server-15 · Review: am Ende
+Status: erledigt · Branch: feature/klein-tests-server-15 · Review: am Ende
 Spec: docs/features/klein-tests-server-15.md (Roadmap R-2589)
 Heavy: none — nur eine Testdatei
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
