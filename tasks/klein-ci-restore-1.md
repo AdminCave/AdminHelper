@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/klein-ci-restore-1/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
 
-### T2 — Test für gen-third-party-licenses.sh (R-2378)  [ ]
+### T2 — Test für gen-third-party-licenses.sh (R-2378)  [x]
 Komponente: scripts · Dateien: scripts/tests/third_party_inventory_test.sh, scripts/tests/run.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @7d6d04729 2026-12-25T23:45:13+01:00
+Review: approve (.ah-out/review/klein-ci-restore-1/T2.verdict.json)
 Änderung: Neuer Test (SPDX-Header) fährt das Skript mit Stub-Werkzeugen auf PATH in einem Kopie-Baum: eine Datei je Komponente, Skip-Meldungen ohne Toolchain bzw. node_modules, Abbruch bei scheiterndem pip.
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (nur Tests)
