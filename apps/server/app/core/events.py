@@ -199,7 +199,7 @@ def queue_event(db: Session, event_type: str, event_data: Any) -> None:
     Build event_data before the commit: expire_on_commit empties the objects, and no SQL
     may run where the event is dispatched.
     A SAVEPOINT rolled back does not take the event with it: only the outer transaction
-    decides (app/ opens no SAVEPOINT).
+    decides, so queue it outside of one.
     """
     # Without a transaction a rollback or close ends none, and the event would wait for
     # whatever commits next.

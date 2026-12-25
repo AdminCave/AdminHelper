@@ -21,6 +21,7 @@ verify passing a copy with the block is in test_frps_supervisor.py
 import contextlib
 import os
 import pwd
+import random
 import re
 import shutil
 import signal
@@ -77,14 +78,22 @@ def _listen(port: int, box: Box) -> str:
     return f"-listen 127.0.0.1:{port} -path /handler -policy {box.config.parent}/frps-policy.json"
 
 
+def _ephemeral_from() -> int:
+    """The first port the kernel hands out to an outgoing connection."""
+    try:
+        with open("/proc/sys/net/ipv4/ip_local_port_range") as f:
+            return int(f.read().split()[0])
+    except FileNotFoundError:
+        return 32768
+
+
 def _free_ports(count: int) -> int:
-    """The first of count ports in a row on 127.0.0.1 that nothing listens at just now."""
+    """The first of count ports in a row on 127.0.0.1 that nothing listens at just now, below the
+    ephemeral range: a test takes the later ones long after this look, and a connection of
+    another test or of curl may not get one of them in between."""
+    below = _ephemeral_from()
     for _ in range(50):
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            first = probe.getsockname()[1]
-        if first + count - 1 > 65535:
-            continue
+        first = random.SystemRandom().randrange(below - 12000, below - count)
         with contextlib.ExitStack() as stack:
             try:
                 for port in range(first, first + count):

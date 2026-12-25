@@ -23,7 +23,7 @@ use crate::error::AppError;
 use crate::models::{Settings, SyncMode};
 use crate::port_registry::{PortRegistry, DEFAULT_OWNER};
 use crate::storage::{
-    connections_file_name, harden_permissions, migrate_between, write_json_atomic, Prefs,
+    connections_file_name, harden_permissions, migrate_between, write_json_keeping, Prefs,
     PREFS_FILE,
 };
 use crate::workspace::{
@@ -221,7 +221,7 @@ fn build_all(
         fs::rename(&partial, &dir)?;
         step(&format!("placed {}", ws.id))?;
     }
-    write_json_atomic(&base.join(PREFS_FILE), &Prefs::from(settings))?;
+    write_json_keeping(&base.join(PREFS_FILE), &Prefs::from(settings))?;
     step("prefs")?;
     let ports = PortRegistry::new(base);
     match planned.iter().find(|ws| ws.meta.kind == SyncMode::Server) {
@@ -788,6 +788,7 @@ mod tests {
         assert_eq!(
             prefs_in(base),
             json!({
+                "schemaVersion": crate::storage::SCHEMA_VERSION,
                 "language": "en",
                 "storePasswords": true,
                 "rdpScalingMode": "hdpi",
@@ -958,6 +959,7 @@ mod tests {
         assert_eq!(
             prefs_in(base),
             json!({
+                "schemaVersion": crate::storage::SCHEMA_VERSION,
                 "language": null,
                 "storePasswords": false,
                 "rdpScalingMode": "auto",

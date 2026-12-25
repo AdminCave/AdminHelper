@@ -52,8 +52,8 @@ for i in $(seq 1 "$AGENTS"); do
     PTOK=$(e2e_api "$TOKEN" provision-token "$SID")
     [ -n "$SID" ] && [ -n "$PTOK" ] || { bad "seed/token for agent $i"; continue; }
     echo "[agent $i] provision + push (server $SID)..."
-    docker run --rm --network host -v "$AGENT_BIN:/agent:ro" debian:bookworm-slim \
-        sh -c "/agent provision --url '$AGENT_URL' --token '$PTOK' --server-id '$SID' --insecure; /agent run --once" \
+    printf '%s\n' "$PTOK" | docker run --rm -i --network host -v "$AGENT_BIN:/agent:ro" debian:bookworm-slim \
+        sh -c "/agent provision --url '$AGENT_URL' --token-stdin --server-id '$SID' --insecure; /agent run --once" \
         > "$E2E_WORK/agent-$i.log" 2>&1
     if grep -q "mTLS client certificate enrolled" "$E2E_WORK/agent-$i.log" \
         && grep -q "Report gesendet" "$E2E_WORK/agent-$i.log"; then

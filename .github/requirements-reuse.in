@@ -1,0 +1,4 @@
+# reuse of the CI job python-lint (ci.yml); requirements-reuse.txt pins it with its dependencies
+# and their hashes (R-2563). Raise it here, then run the command in the head of the .txt with
+# Python 3.14. DEVELOPMENT.md installs the same version locally.
+reuse[charset-normalizer]==6.3.0

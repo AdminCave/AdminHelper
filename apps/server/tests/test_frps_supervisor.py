@@ -1468,19 +1468,37 @@ def _status_with_heartbeat(box: Box, age: int | None) -> None:
     box.status_file.write_text(f'{{"v":1,"boot":"ab",{beat}"state":"running","reason":"none"}}\n')
 
 
-@pytest.mark.parametrize(("age", "healthy"), [(0, True), (25, True), (35, False), (None, False)])
-def test_health_fails_once_the_heartbeat_is_older_than_three_polls(box, age, healthy):
-    # R-2133: a supervisor that hangs or is gone writes no status; its last one says running.
-    box.env["FRPS_POLL_SECONDS"] = "10"
+@pytest.mark.parametrize(("age", "healthy"), [(0, True), (100, True), (150, False), (None, False)])
+def test_health_fails_once_the_heartbeat_is_older_than_a_slow_round(box, age, healthy):
+    # R-2134: a supervisor that hangs or is gone writes no status; its last one says running.
+    # A round that waits out every deadline is no hang (R-2482): 3 x 20 + 10 + 30 + 20 seconds.
+    box.env |= {
+        "FRPS_POLL_SECONDS": "20",
+        "FRPS_READ_SECONDS": "10",
+        "FRPS_STOP_SECONDS": "30",
+        "FRPS_KILL_SECONDS": "20",
+    }
     _status_with_heartbeat(box, age)
 
     assert box.health() == (0 if healthy else 1)
 
 
+@pytest.mark.parametrize(
+    "name", ["FRPS_POLL_SECONDS", "FRPS_READ_SECONDS", "FRPS_STOP_SECONDS", "FRPS_KILL_SECONDS"]
+)
+def test_health_fails_on_a_deadline_that_is_no_whole_number(box, name):
+    _status_with_heartbeat(box, 0)
+    assert box.health() == 0
+    box.env[name] = "08"
+    assert box.health() == 1
+
+
 def test_a_certificate_that_expires_while_frps_runs_degrades_it(box):
-    # R-2133: the copy was checked when it was taken over; its certificate expires later.
+    # R-2134: the copy was checked when it was taken over; its certificate expires later.
     leaf_key = serialization.load_pem_private_key(box.pems["frps.key"], None)
     now = datetime.now(UTC)
+    # The first poll has to take it over while it is valid, on a loaded machine too.
+    valid_for = 30
     short = (
         x509.CertificateBuilder()
         .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "frps")]))
@@ -1488,7 +1506,7 @@ def test_a_certificate_that_expires_while_frps_runs_degrades_it(box):
         .public_key(leaf_key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - timedelta(days=1))
-        .not_valid_after(now + timedelta(seconds=6))
+        .not_valid_after(now + timedelta(seconds=valid_for))
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
         .sign(leaf_key, hashes.SHA256())
         .public_bytes(serialization.Encoding.PEM)
@@ -1497,7 +1515,7 @@ def test_a_certificate_that_expires_while_frps_runs_degrades_it(box):
     box.write_input(pems={"frps.crt": short})
     assert box.run(frps=True)["state"] == "running"
 
-    status = box.wait_state("degraded", timeout=WAIT + 6)
+    status = box.wait_state("degraded", timeout=WAIT + valid_for)
 
     assert status.reason == "cert_expired"
     assert box.runs() == 1 and all(_alive(pid) for pid in box.pids())

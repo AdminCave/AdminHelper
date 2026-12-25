@@ -80,9 +80,9 @@ class FrpTunnel(Base):
     __tablename__ = "frp_tunnels"
     # A given STCP visitor_port may be bound by at most one tunnel — two
     # tunnels on the same port would generate a conflicting visitor.toml. The
-    # partial unique index is the only race-free guard (the read-then-assign in
-    # the router has a TOCTOU window). HTTPS tunnels have visitor_port NULL and
-    # are excluded.
+    # partial unique index also holds for a writer outside the FRP lock, which the
+    # router takes over its read-then-assign. HTTPS tunnels have visitor_port NULL
+    # and are excluded.
     __table_args__ = (
         Index(
             "uq_frp_tunnel_visitor_port",
