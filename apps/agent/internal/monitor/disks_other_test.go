@@ -164,7 +164,7 @@ func TestCollectDisksLeavesOutAFailedMount(t *testing.T) {
 	wantMounts(t, "disks once /gone is back", "/data", "/gone", "/empty")
 }
 
-// R-2480: gopsutil returns the failure of a single Windows drive as the error next to the others.
+// An error next to a list costs only what the list lacks.
 func TestCollectDisksKeepsTheDrivesNextToAFailedOne(t *testing.T) {
 	stubDisks(t, nil, someUsage)
 	diskCalls.partitions = func(bool) ([]disk.PartitionStat, error) {

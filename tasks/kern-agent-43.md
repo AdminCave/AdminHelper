@@ -104,8 +104,10 @@ hält ihn gleich mit `third_party/frp/LICENSE`. Neue Go-Dateien mit SPDX-Header.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
 Doku: → T13
 
-### T11 — Temperaturen: stabile Namen  [ ]
+### T11 — Temperaturen: stabile Namen  [x]
 Komponente: agent · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md, apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_other_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run Temperature ./internal/monitor/) @952fd5e41 2026-12-25T10:50:13+01:00
+Review: approve (.ah-out/review/kern-agent-43/T11.verdict.json)
 Änderung: R-2486: der Zähler gleichnamiger Sensoren zählt auch den ohne Messwert. R-2481: Zähler und Log in
 temperatures.go, Docstring von `_evaluate_auto`. Dazu der Kommentar von `partitionsOf` (Nit aus T7).
 Beweis: R-2486; Test vor dem Fix rot.

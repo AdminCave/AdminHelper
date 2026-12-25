@@ -68,8 +68,9 @@ func collectDisks() []DiskInfo {
 	})
 }
 
-// partitionsOf keeps the partitions that were read when others failed: on Windows gopsutil returns
-// the failures of single drives as the error next to the list of the rest.
+// partitionsOf keeps the partitions that were read when an error comes next to them. That is how
+// gopsutil means to report the failures of single drives on Windows; v4.26 loses them on the way
+// and leaves the drive out without an error.
 func partitionsOf(partitions func(all bool) ([]disk.PartitionStat, error)) ([]disk.PartitionStat, error) {
 	parts, err := partitions(false)
 	if err != nil {
