@@ -26,8 +26,10 @@ Review: approve (.ah-out/review/kern-server-23/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
 Doku: → T8
 
-### T3 — Desktop: dieselbe Regel für keyPath  [ ]
+### T3 — Desktop: dieselbe Regel für keyPath  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- validation) @d5ddd75b8 2026-12-25T13:50:50+01:00
+Review: approve (.ah-out/review/kern-server-23/T3.verdict.json)
 Änderung: R-2456. `validate_key_path` lehnt auch die Zeichen zur Schreibrichtung ab; Test mit derselben Zeichenliste wie am Server.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
 Doku: → T8
