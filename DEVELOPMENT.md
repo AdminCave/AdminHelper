@@ -678,10 +678,10 @@ Uebergabe), die Ablaeufe in den Skills unter `.claude/skills/`; hier steht, welc
   (ohne das Verzeichnis `~/.cache/adminhelper-py.lock`) aufeinander, ueber alle Worktrees (Abschnitt
   „Python-Tests lokal“).
 - **Sessions und Zuege (2026-10-29, CLAUDE.md §2):** `bash scripts/dev/start-session.sh kern|klein`
-  startet die Kern-Session (Opus, medium) bzw. die Klein-Session (Sonnet, medium) mit
-  `--autocompact 200k` und einem `/goal`, `start-session.sh arch R-nnnn` eine Architektur-Session
-  (Opus, xhigh); `--dry-run` zeigt nur den Befehl. Welche Zeilen zusammen fahren, zeigt
-  `roadmap.py zuege`; `bash scripts/dev/overlap.sh [--except <branch>] <pfad>...` nennt die offenen
+  startet die Kern-Session (Opus, medium, `--autocompact 400k`) bzw. die Klein-Session (Sonnet,
+  medium, `--autocompact 200k`) mit einem `/goal`, `start-session.sh arch R-nnnn` eine
+  Architektur-Session (Opus, xhigh, `--autocompact 400k`); `--dry-run` zeigt nur den Befehl. Welche
+  Zeilen zusammen fahren, zeigt `roadmap.py zuege`; `bash scripts/dev/overlap.sh [--except <branch>] <pfad>...` nennt die offenen
   `feature/*`-Branches, die dieselben Dateien aendern (Exit 1 bei Ueberschneidung). CHANGELOG-Eintraege
   schreibt jeder Branch nach `changelog.d/<slug>.md`; der Release faltet sie mit
   `python3 scripts/release/changelog-assemble.py` in `CHANGELOG.md` (`changelog.d/README.md`).
