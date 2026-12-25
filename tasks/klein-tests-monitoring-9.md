@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-9 — Test-Luecken Monitoring (R-2505, R-2507) — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
 Spec: docs/features/klein-tests-monitoring-9.md (Roadmap R-2505, R-2507)
 Heavy: none — nur Monitoring-Tests
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber, SPDX bei neuen Dateien).
@@ -19,8 +19,10 @@ Beweis: Branch-Review kern-monitoring-65 · apps/monitoring/tests/test_template_
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_overrides.py
 Doku: keine (nur Test)
 
-### T2 — Paritaetstest load_mutings gegen load_muting (R-2507)  [ ]
+### T2 — Paritaetstest load_mutings gegen load_muting (R-2507)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_load_mutings_parity.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_load_mutings_parity.py) @6fcd74642 2026-12-25T14:45:19+01:00
+Review: am Ende (Branch-Review)
 Änderung: neue Testdatei mit SPDX-Header: Ausnahmen mit Bedingung und mit Tags, mehrere Zeitpunkte (auch einer, an dem der gelesene Wert veraltet ist); `load_mutings(db, times)[t]` stumm-stellt dieselben Checks wie `load_muting(db, t)`. Gegenprobe: ein Zeitpunkt, an dem sich beide Antworten von einem anderen Zeitpunkt unterscheiden.
 Beweis: Branch-Review kern-monitoring-65 · apps/monitoring/app/exception_scope.py:722
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_load_mutings_parity.py
