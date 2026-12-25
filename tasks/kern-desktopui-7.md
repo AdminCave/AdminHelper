@@ -10,8 +10,10 @@ Heavy: none — nur UI unter apps/desktop/ui, hermetisch (jsdom); kein Stack-, G
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Monitoring: Grafik bleibt stehen, ein Fehler wird einmal gemeldet (R-2488)  [ ]
+### T1 — Monitoring: Grafik bleibt stehen, ein Fehler wird einmal gemeldet (R-2488)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/section/ExpandChart.svelte, apps/desktop/ui/src/components/monitoring/section/ExpandChart.test.ts, apps/desktop/ui/src/components/monitoring/MonCurrentValues.svelte, apps/desktop/ui/src/components/monitoring/MonCurrentValues.test.ts, apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringTemplates.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringAlerts.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringLog.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/lib/i18n/i18n.test.ts, changelog.d/kern-desktopui-7.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring src/lib/stores/monitoring.test.ts src/lib/models/monitoring.test.ts src/lib/i18n/i18n.test.ts) @ca767fb14 2026-12-25T23:25:59+01:00
+Review: am Ende (Branch-Review)
 Änderung: Ein gescheitertes Nachladen lässt die Detailgrafik stehen, solange sie zu Check und Zeitraum gehört. Alarmregeln und Log melden einen Ladefehler nur in der Liste. `MonCurrentValues` verliert die ungelesene Prop; die Testlücken aus der Spec sind geschlossen. Mehr als acht Dateien, weil jede Lücke in der Testdatei ihrer Komponente liegt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring src/lib/stores/monitoring.test.ts src/lib/models/monitoring.test.ts src/lib/i18n/i18n.test.ts
 Doku: changelog.d/kern-desktopui-7.md

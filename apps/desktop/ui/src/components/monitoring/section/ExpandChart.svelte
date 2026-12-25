@@ -24,6 +24,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const PERIODS = ['1h', '6h', '24h', '7d'] as const;
   let activePeriod = $state<(typeof PERIODS)[number]>('1h');
   // The period of the data shown: until a switch answered, the bar keeps the old data's window.
+  let metricsId = '';
   let metricsPeriod = $state<(typeof PERIODS)[number]>('1h');
   let metrics = $state<MonitoringMetricsResponse | null>(null);
   let loading = $state(false);
@@ -48,8 +49,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (gen !== loadGen) return;
       metrics = res;
       metricsPeriod = period;
+      metricsId = id;
     } catch (err) {
       if (gen !== loadGen) return;
+      // A failed reload leaves the chart of this check and period; that of another is wrong here.
+      if (metrics && metricsId === id && metricsPeriod === period) return;
       error = errMsg(err);
       metrics = null;
     } finally {
@@ -82,7 +86,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <div class="mon-expand-chart">
-  <MonCurrentValues {metrics} checkType={check.checkType} />
+  <MonCurrentValues {metrics} />
 
   <div class="mon-segmented">
     {#each PERIODS as p (p)}

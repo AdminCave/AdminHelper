@@ -143,6 +143,17 @@ describe('MonitoringLog names check, server and rule of an entry (R-2076)', () =
     expect(line?.querySelector('.mon-log-server')).toBeNull();
   });
 
+  it('shows the server of a known check as a shortened id when nothing names it', () => {
+    (monitoringChecks as unknown as Writable<unknown[]>).set([
+      { id: 'c1', name: 'cpu-load', serverId: 'fedcba98-0000-1111' },
+    ]);
+    log.set([entry(1)]);
+    const { container } = render(MonitoringLog);
+    const line = container.querySelector('.mon-log-entry');
+    expect(line?.querySelector('.mon-log-check')?.textContent).toBe('cpu-load');
+    expect(line?.querySelector('.mon-log-server')?.textContent).toBe('fedcba98…');
+  });
+
   it('loads the rules once when the alerts tab never did', () => {
     lists.update((l) => ({ ...l, alerts: { loaded: false, error: null } }));
     render(MonitoringLog);

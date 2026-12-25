@@ -464,13 +464,11 @@ export async function loadAlerts(): Promise<void> {
     const alerts = asList<AlertRule>(await monitoringApi.fetchAlerts(session));
     _state.update((s) => ({ ...s, alerts, lists: listLoaded(s.lists, 'alerts') }));
   } catch (err) {
-    const msg = errMsg(err);
     _state.update((s) => ({
       ...s,
       alerts: isSessionExpired(err) ? [] : s.alerts,
       lists: listFailed(s.lists, 'alerts', err),
     }));
-    if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
 
@@ -481,13 +479,11 @@ export async function loadAlertLog(): Promise<void> {
     const log = asList<AlertLogEntry>(await monitoringApi.fetchAlertLog(session, 50));
     _state.update((s) => ({ ...s, log, lists: listLoaded(s.lists, 'log') }));
   } catch (err) {
-    const msg = errMsg(err);
     _state.update((s) => ({
       ...s,
       log: isSessionExpired(err) ? [] : s.log,
       lists: listFailed(s.lists, 'log', err),
     }));
-    if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
 

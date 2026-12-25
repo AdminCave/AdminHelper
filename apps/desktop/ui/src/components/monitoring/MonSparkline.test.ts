@@ -228,21 +228,19 @@ describe('MonSparkline on a polling page (R-1977)', () => {
 
   it('skips the grid reload while the curve is scrolled out of view', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    {
-      mocks.fetchMetrics.mockResolvedValue(series(3));
-      const { container } = renderPolled('c-away', DeferredIO);
-      await waitFor(() => expect(deferred.length).toBeGreaterThan(0), WAIT);
-      const io = deferred[deferred.length - 1];
-      io.reveal();
-      await waitFor(() => expect(pointsOf(container)).toBe(3), WAIT);
-      io.reveal(false);
-      vi.advanceTimersByTime(60_000);
-      await tick();
-      expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
-      io.reveal();
-      vi.advanceTimersByTime(60_000);
-      await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(2), WAIT);
-    }
+    mocks.fetchMetrics.mockResolvedValue(series(3));
+    const { container } = renderPolled('c-away', DeferredIO);
+    await waitFor(() => expect(deferred.length).toBeGreaterThan(0), WAIT);
+    const io = deferred[deferred.length - 1];
+    io.reveal();
+    await waitFor(() => expect(pointsOf(container)).toBe(3), WAIT);
+    io.reveal(false);
+    vi.advanceTimersByTime(60_000);
+    await tick();
+    expect(mocks.fetchMetrics).toHaveBeenCalledTimes(1);
+    io.reveal();
+    vi.advanceTimersByTime(60_000);
+    await waitFor(() => expect(mocks.fetchMetrics).toHaveBeenCalledTimes(2), WAIT);
   });
 
   // A check whose grid reload brings no curve any more shows none, as on a first load.

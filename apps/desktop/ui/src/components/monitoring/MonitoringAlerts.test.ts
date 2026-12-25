@@ -206,4 +206,9 @@ describe('MonitoringAlerts says where a rule applies (R-2076)', () => {
     render(MonitoringAlerts);
     expect(h.loadTemplates).toHaveBeenCalledTimes(1);
   });
+
+  it('does not load the templates again when they are there', () => {
+    render(MonitoringAlerts);
+    expect(h.loadTemplates).not.toHaveBeenCalled();
+  });
 });
