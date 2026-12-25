@@ -238,6 +238,18 @@ Doku: → T15
 Abhängt von: T7, T10, T12, T16
 Test-Löschung: apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts::* — die Ansicht entfällt; ihre Fälle prüfen ServerObjectsPage.test.ts und ObjectDrawer.test.ts; apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts::* — ersetzt durch CheckActions.test.ts und ObjectDrawer.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts::* — ersetzt durch detail.test.ts (T9) und CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/SecBackups.test.ts::* — ersetzt durch detail.test.ts (T8) und BackupsCross.test.ts (T6); apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecForecast.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecHeartbeat.test.ts::* — die Totmann-Leiste prüft MonHeartbeatBar.test.ts; apps/desktop/ui/src/components/monitoring/section/SecLive.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts::* — ersetzt durch CrossView.test.ts (T5) und ServerObjectsPage.test.ts (T11); apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts::* — ersetzt durch detail.test.ts (T8); apps/desktop/ui/src/components/monitoring/section/SecSystem.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecZfs.test.ts::* — ersetzt durch detail.test.ts (T8)
 
+### T17 — Monitoring: Eine Ausnahme an einem Dienst gilt auch im Modus `list` (R-1538)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/tests/test_service_process_checker.py
+Änderung:
+- `_evaluate_list` wendet die `no_rating`-Ausnahmen des Checks an wie der Modus `auto`: der Dienst zählt nicht mehr, sein
+  Objekt ist ausgenommen und nennt die Ausnahme. Sind alle Dienste ausgenommen, ist der Check „ok“, nicht „unbekannt“.
+- Der letzte Stand eines ausgenommenen Dienstes bleibt in den Details, damit er nach dem Ende der Ausnahme sofort gilt.
+- Die Einstellung `ignore` wirkt weiter nur im Modus `auto`: im Modus `list` streicht man den Namen.
+Beweis: `_evaluate_list` mit `services: ["cron"]`, inaktivem `cron.service` und einer Ausnahme liefert `critical` und ein
+kritisches Objekt; die API nimmt die Ausnahme an, Schublade und Querschnitt „Dienste“ bieten den Knopf dazu. Zuerst rot.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_object_state.py tests/test_check_engine.py
+Doku: → T15
+
 ### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/lib/monitoring-live.js, scripts/tests/desktop_e2e_monitoring.sh
 Änderung:
@@ -292,6 +304,8 @@ Abhängt von: T14
 - T16 (Nachtrag): Die neue Serverseite rechnet nur aus Objekten. Ein Check, dessen Problem keines seiner Objekte trägt,
   verschwände dort, sobald die alte Ansicht fällt. Der Dienst liefert es als Objekt des Checks, nicht die Oberfläche: so
   stimmen Kopf, Problemliste, Zähler und der Reiter Objekte zugleich (ADR 0004: die Oberfläche bewertet nie selbst).
+- T17 (Nachtrag): R-1538 verlangt den Ausnahme-Knopf auch für Dienste. Im Modus `list` nahm der Dienst die Ausnahme an,
+  der Check wertete den Dienst aber weiter; ein Knopf ohne Wirkung wäre schlechter als keiner.
 - T13: „Ohne Server“ lädt die Objekte der Flotte und behält die ohne Server: der Dienst kennt dafür keinen Filter, und es
   sind wenige. Checks, die noch kein Objekt haben (nie gelaufen), stehen als eigener Block „Noch nicht geprüft“ auf der
   Seite, mit Bearbeiten und „Jetzt prüfen“; bisher zeigte sie nur die alte Ansicht.

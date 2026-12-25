@@ -80,7 +80,7 @@ Objekte sind dort nicht zurückzuholen.
 | System: ZFS (`SecZfs`) | Objekt Pool, Block „Pool“; Querschnitt Pools | T5, T8 |
 | System: SMART (`SecSmart`) | Objekt Platte, Block „SMART“; Querschnitt Platten | T5, T8 |
 | System: Prognose (`SecForecast`) | Block „Prognose“ am Mount; Kennzahl im Querschnitt Mounts | T5, T9 |
-| Karte Dienste (`SecServices`) mit „Ignorieren“ | Objekte Dienst mit Ausnahme-Knopf; Querschnitt Dienste | T4, T5 |
+| Karte Dienste (`SecServices`) mit „Ignorieren“ | Objekte Dienst mit Ausnahme-Knopf, wirksam in beiden Modi; Querschnitt Dienste | T4, T5, T17 |
 | Alle Dienste eines Servers (`ServiceList`) | Aktion „Alle Dienste“ der Serverseite | T11 |
 | Karte Docker (`SecDocker`) | Objekte Container, Block „Container“; Querschnitt Container | T5, T9 |
 | Karte Backups (`SecBackups`) | Objekte Backup, Block „Backup“; Querschnitt Backups | T6, T8 |
