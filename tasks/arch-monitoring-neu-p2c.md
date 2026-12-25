@@ -183,8 +183,10 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T16.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_system_state_checker.py tests/test_smart_checker.py tests/test_agent_resources_checker.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_openapi_snapshot.py
 Doku: → T15
 
-### T10 — Desktop: Aktionen am Check in der Schublade (R-1886)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T10 — Desktop: Aktionen am Check in der Schublade (R-1886)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/objects src/components/monitoring/card/CredentialDialog.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @450c963bb 2026-12-25T13:58:53+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T10.verdict.json)
 Änderung:
 - Ein- und Ausschalten (mit der Sperre gegen Doppelklicks aus `MonCheckLine`), Auf Vorlage zurücksetzen mit Rückfrage,
   Hinweis auf abweichende Felder, Zugangsdaten eines Moduls (`CredentialDialog`); Bearbeiten und Jetzt prüfen bleiben.

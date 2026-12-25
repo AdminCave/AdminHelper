@@ -18,6 +18,9 @@
 // arch-monitoring-neu-p2c T8 (R-1886, R-1537): a disk, a pool and a guest show what their check
 // knows of them alone, under their own head; another kind of object has no such block, nor has
 // one whose check is not loaded.
+// arch-monitoring-neu-p2c T10 (R-1886): the check's credentials dialog opens over the drawer with
+// the server's SSH connections, and Escape closes the dialog alone. What the other actions do is
+// in CheckActions.test.ts.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -45,6 +48,9 @@ const api = vi.hoisted(() => ({
   removeCheck: vi.fn(),
   runCheck: vi.fn(),
   openCheckEditor: vi.fn(),
+  toggleCheck: vi.fn(),
+  resetCheck: vi.fn(),
+  connectCredential: vi.fn(),
   loadMonitoring: vi.fn(),
   confirm: vi.fn(),
   status: vi.fn(),
@@ -77,6 +83,8 @@ vi.mock('$lib/stores/monitoring', async () => {
     monitoringServers: derived(monitoring, (s) => s.servers),
     runCheck: api.runCheck,
     openCheckEditor: api.openCheckEditor,
+    toggleCheck: api.toggleCheck,
+    resetCheck: api.resetCheck,
     loadMonitoring: api.loadMonitoring,
   };
 });
@@ -84,6 +92,18 @@ vi.mock('$lib/stores/monitorObjects', async () => {
   const { writable } = await import('svelte/store');
   return { monitorObjects: writable({ objects: [] }), reloadObjects: api.reloadObjects };
 });
+vi.mock('$lib/stores/connections', async () => {
+  const { writable } = await import('svelte/store');
+  const ssh = (id: string, serverId: string) => ({ id, name: id, kind: 'ssh', serverId });
+  return {
+    connections: writable([
+      ssh('Konsole', 's1'),
+      ssh('Fremder Host', 's2'),
+      { ...ssh('Weboberfläche', 's1'), kind: 'web' },
+    ]),
+  };
+});
+vi.mock('$lib/stores/connectFlow', () => ({ connectCredential: api.connectCredential }));
 vi.mock('$lib/stores/notifications', () => ({ muteServer: vi.fn() }));
 vi.mock('$lib/stores/statusBar', () => ({ showStatus: api.status, reportError: api.error }));
 vi.mock('../../ui/ConfirmDialog.svelte', () => ({ confirmDialog: api.confirm }));
@@ -823,6 +843,35 @@ describe('ObjectDrawer', () => {
     }) as HTMLButtonElement;
     expect(off.disabled).toBe(true);
     expect(off.title).not.toBe(run.title);
+  });
+
+  it('opens the credentials dialog of the check over the drawer (R-1886)', async () => {
+    const probe = check({
+      checkType: 'probe',
+      config: { credential: { ref: 'postgres/main' } },
+      state: { details: { status: 'no_credential' } } as unknown as MonitorCheck['state'],
+    });
+    store.set({ checks: [probe], servers: [{ id: 's1', name: 'web-1', osType: 'linux' }] });
+    const { onClose } = show();
+    await fireEvent.click(
+      within(section('Check')).getByRole('button', { name: 'Zugangsdaten hinterlegen' }),
+    );
+    const dialog = screen.getByRole('dialog', { name: /Zugangsdaten/ });
+    expect(dialog.textContent).toContain('credential set postgres/main');
+    await fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: /Zugangsdaten/ })).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+
+    // The SSH connections of this server alone: one, so there is nothing to choose.
+    await fireEvent.click(
+      within(section('Check')).getByRole('button', { name: 'Zugangsdaten hinterlegen' }),
+    );
+    expect(screen.queryByRole('radio')).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Terminal öffnen' }));
+    expect(api.connectCredential).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 'Konsole' }),
+      'postgres/main',
+    );
   });
 
   it('offers a reader no check actions, and nobody one for a check it does not know', () => {

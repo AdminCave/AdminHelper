@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
   // service knows of it, read only; an admin opens the exception dialog from here (R-1885) and
-  // runs, edits or deletes the object's check (R-1923); editing rules comes with P2d.
+  // acts on the object's check (CheckActions); editing rules comes with P2d.
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
@@ -19,6 +19,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import IconButton from '../../ui/IconButton.svelte';
   import MetaList from '../../ui/MetaList.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import CheckActions from './CheckActions.svelte';
   import Meter from './Meter.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import BackupDetail from './detail/BackupDetail.svelte';
@@ -30,8 +31,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import RulesDetail, { type RuleRow } from './detail/RulesDetail.svelte';
   import SmartDetail from './detail/SmartDetail.svelte';
   import ExpandChart from '../section/ExpandChart.svelte';
+  import CredentialDialog from '../card/CredentialDialog.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
-  import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
     MonitorCheckRules,
@@ -42,7 +43,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
-  import { canRunManually, formatCheckTime, isPushOnlyCheck } from '$lib/models/monitoring';
+  import { formatCheckTime } from '$lib/models/monitoring';
   import {
     STATUS_ORDER,
     attributeLabel,
@@ -60,9 +61,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     thresholdText,
   } from '$lib/models/monitorObjects';
   import { scopeText } from '$lib/models/monitorExceptions';
+  import { connections } from '$lib/stores/connections';
   import { reloadObjects } from '$lib/stores/monitorObjects';
-  import { loadMonitoring, monitoring, openCheckEditor, runCheck } from '$lib/stores/monitoring';
-  import { reportError, showStatus } from '$lib/stores/statusBar';
+  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
@@ -248,7 +249,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // The object's check, as the overview loaded it: without it there is nothing to act on.
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
-  const runnable = $derived(!!check && canRunManually(check));
   // What the check knows of an object of this kind beyond its metrics.
   interface DetailProps {
     object: MonitorObject;
@@ -274,34 +274,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const current = $derived(isSkipped(object) ? null : check?.state?.details);
   // Only once open: the chart loads its values as soon as it is there.
   let chartOpen = $state(false);
-  const runBlocked = $derived(
-    check && isPushOnlyCheck(check.checkType)
-      ? $t('monitoring.check.runPushOnly')
-      : $t('monitoring.check.runDisabled'),
+  // The credential ref whose dialog is open.
+  let credential = $state<string | null>(null);
+  const host = $derived($monitoringServers.find((s) => s.id === object.serverId));
+  const sshConnections = $derived(
+    object.serverId
+      ? $connections.filter((c) => c.kind === 'ssh' && c.serverId === object.serverId)
+      : [],
   );
-  let deleting = $state(false);
-
-  async function deleteCheck(): Promise<void> {
-    const session = currentSession();
-    const id = check?.id;
-    if (!session || !id) return;
-    const ok = await confirmDialog($t('monitoring.checkEdit.deleteConfirm'), {
-      confirmLabel: $t('action.delete'),
-    });
-    if (!ok) return;
-    deleting = true;
-    try {
-      await monitoringApi.removeCheck(session, id);
-      showStatus($t('monitoring.checkEdit.deleted'));
-      void loadMonitoring();
-      void reloadObjects();
-      onClose();
-    } catch (err) {
-      reportError(errMsg(err));
-    } finally {
-      deleting = false;
-    }
-  }
 
   /** The rules an exception of this check keeps out of the rating now: the probe skips a rule
    *  only while its exception is active (load_rating_exceptions), so a resting one marks none. */
@@ -535,24 +515,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if admin && check}
     <section class="check" aria-labelledby="{uid}-check">
       <h3 id="{uid}-check">{$t('monitoring.objects.drawer.checkActions')}</h3>
-      <div class="check-actions">
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!runnable}
-          title={runnable ? undefined : runBlocked}
-          onclick={() => void runCheck(check.id)}>{$t('monitoring.check.runNow')}</Button
-        >
-        <Button
-          size="sm"
-          variant="secondary"
-          onclick={() => openCheckEditor(check, check.serverId ?? object.serverId ?? '')}
-          >{$t('action.edit')}</Button
-        >
-        <Button size="sm" variant="danger" loading={deleting} onclick={() => void deleteCheck()}
-          >{$t('action.delete')}</Button
-        >
-      </div>
+      <CheckActions
+        {check}
+        serverId={object.serverId ?? ''}
+        onCredential={(ref) => (credential = ref)}
+        onDeleted={onClose}
+      />
     </section>
   {/if}
 
@@ -582,6 +550,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     existing={dialog.existing}
     {now}
     onClose={closeDialog}
+  />
+{/if}
+{#if credential && check}
+  <CredentialDialog
+    open
+    checkName={check.name}
+    credentialRef={credential}
+    connections={sshConnections}
+    windows={host?.osType === 'windows'}
+    onClose={() => (credential = null)}
   />
 {/if}
 
@@ -642,11 +620,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .identity {
     font-size: var(--text-sm);
-  }
-  .check-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
   }
   .reason {
     color: var(--text);

@@ -128,13 +128,11 @@ function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
 vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
 }));
-vi.mock('$lib/stores/session', () => ({
-  currentSession: () => ({
-    serverUrl: 'https://monitor.example.org',
-    username: 'a',
-    isAdmin: true,
-  }),
-}));
+vi.mock('$lib/stores/session', async () => {
+  const { writable } = await import('svelte/store');
+  const session = { serverUrl: 'https://monitor.example.org', username: 'a', isAdmin: true };
+  return { currentSession: () => session, sessionStore: writable({ session, settings: {} }) };
+});
 
 // The mocks above are writables; the page only reads them.
 const state = monitorObjects as unknown as Writable<MonitorObjectsState>;
