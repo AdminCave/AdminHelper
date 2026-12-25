@@ -411,12 +411,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <TunnelIndicator />
 
     <div class="sidebar-bottom">
-      <button class="sidebar-item" onclick={openSettings} title={$t('settings.label')}>
+      <button
+        class="sidebar-item"
+        data-nav="settings"
+        onclick={openSettings}
+        title={$t('settings.label')}
+      >
         <Settings class="sidebar-icon" />
         <span class="sidebar-label">{$t('settings.label')}</span>
       </button>
-      <!-- After the settings and without an aria-label: the live specs take the first item here
-           for the settings and the one with an aria-label for the theme toggle. -->
+      <!-- Without an aria-label: the live specs take the one item here that has it for the theme
+           toggle. -->
       <button class="sidebar-item" onclick={toLauncher} title={$t('workspace.openLauncher')}>
         <ArrowLeftRight class="sidebar-icon" />
         <span class="sidebar-label">{$t('workspace.openLauncher')}</span>

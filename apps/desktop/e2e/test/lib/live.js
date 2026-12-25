@@ -371,7 +371,7 @@ export async function waitForConnRows(timeout = 30000) {
   });
 }
 
-// A mouse event on the connection row whose name matches, dispatched in the page like click,
+// A mouse event on the connection row whose name matches, dispatched in the page like jsClick,
 // so WebKitWebDriver's pointer actions play no part.
 async function dispatchOnRow(name, type) {
   await browser.waitUntil(

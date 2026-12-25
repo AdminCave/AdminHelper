@@ -119,7 +119,8 @@ async function detachAndDock() {
 }
 
 // Clicks the button under `root` that shows the Lucide icon `icon` (its class `lucide-<icon>`):
-// the buttons of the terminal header are icons, their names follow the language.
+// the buttons of the terminal header are icons, their names follow the language. The click runs in
+// the page, as jsClick does: the button is the way to what the spec tests, not what it tests.
 async function clickIcon(root, icon) {
   const svg = await $(`${root} svg.lucide-${icon}`);
   await svg.waitForExist({ timeout: 30000 });

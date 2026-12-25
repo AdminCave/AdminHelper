@@ -46,7 +46,7 @@ async function invokeValue(cmd, args = {}) {
 
 async function openSettings() {
   // The gear in the sidebar footer opens the settings.
-  await $('.sidebar-bottom .sidebar-item:first-child').click();
+  await $('.sidebar-bottom [data-nav="settings"]').click();
   await $('.sm-panel').waitForExist({ timeout: 30000 });
   // Registration, identity and reset live in the section "Device" (R-1063).
   await $('.sm-panel [data-section="device"]').click();

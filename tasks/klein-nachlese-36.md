@@ -47,8 +47,10 @@ Review: approve (.ah-out/review/klein-nachlese-36/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
-### T5 — E2E-Selektoren, Wartezeit und Klick-Kommentare (R-2582)  [ ]
-Komponente: desktop-e2e desktop-ui · Dateien: apps/desktop/e2e/test/unit/app-args.test.js, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/ui/src/components/AppShell.svelte, changelog.d/klein-nachlese-35.md, changelog.d/klein-nachlese-36.md
+### T5 — E2E-Selektoren, Wartezeit und Klick-Kommentare (R-2582)  [x]
+Komponente: desktop-e2e desktop-ui · Dateien: apps/desktop/e2e/test/unit/app-args.test.js, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/e2e/test/specs/ssh-connect.live.js, apps/desktop/e2e/test/specs/two-installations.workspaces.js, apps/desktop/ui/src/components/AppShell.svelte, changelog.d/klein-nachlese-35.md, changelog.d/klein-nachlese-36.md, apps/desktop/ui/src/components/AppShell.shell.test.ts
+Evidenz: run.sh[quick] desktop-e2e desktop-ui: 2 passed, 0 failed, 16 skipped, 0 test-skips @cd16f0f9f 2026-12-25T22:09:39+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T5.verdict.json)
 Änderung: Die 4 Nits: `waitFor` im Unit-Test mit 30 s; der Einstellungen-Knopf bekommt `data-nav` und die Specs wählen ihn darüber; die zwei falschen Kommentare „like click“; der Grund für die zwei JS-Klicks im Kommentar. Dazu entfallen die Einträge in `changelog.d/klein-nachlese-35.md` und `-36.md`: die Home-Pfad-Ersetzung ist noch in keinem Release, der Eintrag zu R-2043/R-2438 beschreibt sie schon.
 Verify: bash scripts/dev/verify.sh desktop-e2e desktop-ui --strict
 Doku: keine (nur Tests)
