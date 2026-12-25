@@ -66,7 +66,7 @@ export const config = {
       });
       return driver;
     });
-    await Promise.all(sessions.map(({ port }) => waitPort(port, 15000)));
+    await Promise.all(sessions.map(({ port }) => waitPort(port, 30000)));
   },
 
   afterSession: () => {

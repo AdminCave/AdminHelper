@@ -81,7 +81,7 @@ fn segment(part: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum CertPolicy {
     /// The connection's `trust_cert`: accept any certificate without a dialog and leave the pins
-    /// alone, like `/cert:ignore` of the OS client.
+    /// alone.
     TrustAll,
     /// Accept only the certificate pinned for `identity`, and only from `endpoint`, the
     /// destination the session connects to as IronRDP names it to the callback (`host:port`);

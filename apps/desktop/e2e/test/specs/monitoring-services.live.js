@@ -17,7 +17,7 @@
 import {
   login,
   clickItemByName,
-  jsClick,
+  click,
   terminalLines,
   textContentOf,
   typeInTerminal,
@@ -115,12 +115,12 @@ async function clickInRow(unit, inner) {
 }
 
 async function openList() {
-  await jsClick(await $(".mon-section-foot button"));
+  await click(await $(".mon-section-foot button"));
   await $(SWITCH).waitForExist({ timeout: 30000, timeoutMsg: "the service list did not load" });
 }
 
 async function closeList() {
-  await jsClick(await $(".modal-panel .modal-header button"));
+  await click(await $(".modal-panel .modal-header button"));
   await $(LIST).waitForExist({ timeout: WAIT, reverse: true });
 }
 
@@ -204,20 +204,20 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
   it("filters by state and finds a service by its alias", async () => {
     const filters = await $$(FILTER);
     expect(filters.length).toBe(4);
-    await jsClick(filters[FILTER_INDEX.failed]);
+    await click(filters[FILTER_INDEX.failed]);
     await waitForUnits([NGINX, BACKUP], "filter failed");
     expect((await listRows()).every((r) => r.state === "failed")).toBe(true);
     await shot("filter-failed");
 
-    await jsClick((await $$(FILTER))[FILTER_INDEX.inactive]);
+    await click((await $$(FILTER))[FILTER_INDEX.inactive]);
     await waitForUnits(["apt-daily.service", "fstrim.service"], "filter inactive");
-    await jsClick((await $$(FILTER))[FILTER_INDEX.active]);
+    await click((await $$(FILTER))[FILTER_INDEX.active]);
     await waitForUnits(
       ["ssh.service", "cron.service", "docker.service", "postgresql.service"],
       "filter active",
     );
 
-    await jsClick((await $$(FILTER))[FILTER_INDEX.all]);
+    await click((await $$(FILTER))[FILTER_INDEX.all]);
     const search = await $(`${LIST} input[type="search"]`);
     await search.setValue("sshd");
     await waitForUnits(["ssh.service"], "search for the alias sshd");
@@ -226,7 +226,7 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
     await waitForUnits([BACKUP], "search for restic");
     // WebKitWebDriver's element clear fires no input event, so the bound value would keep
     // "restic"; the field's own clear button is what a user presses anyway.
-    await jsClick(await $(`${LIST} .search button.clear`));
+    await click(await $(`${LIST} .search button.clear`));
     await waitForUnits(ALL_UNITS, "empty search");
   });
 
@@ -246,7 +246,7 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
   });
 
   it("the switch drops the error lines until it is on and the agent reports again", async () => {
-    await jsClick(await $(SWITCH));
+    await click(await $(SWITCH));
     await waitForSwitchSaved(false);
     await browser.waitUntil(async () => (await listRows()).every((r) => !r.logToggle), {
       timeout: WAIT,
@@ -266,7 +266,7 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
     await openList();
     expect((await listRows()).some((r) => r.logToggle)).toBe(false);
 
-    await jsClick(await $(SWITCH));
+    await click(await $(SWITCH));
     // A report before the server saved the switch would store no lines.
     await waitForSwitchSaved(true);
     await pushServices(conf);

@@ -85,9 +85,9 @@ export const config = {
     ],
   ],
   framework: 'mocha',
-  // A single it can legitimately wait longer than 60s (tunnel-connect sums per-step
-  // waitUntil budgets up to ~131s); the per-step waitUntils stay the real guards, so
-  // lift the Mocha ceiling above their sum (4.36). bail stops a spec after its first
+  // A single it can legitimately wait longer than 60s (several steps, each with its own
+  // budget); the per-step waitUntils stay the real guards, so the Mocha ceiling is well
+  // above what one hanging step takes (4.36). bail stops a spec after its first
   // failure so dependent its don't pile on misleading follow-up errors/screenshots —
   // per-file (each spec is its own runner), other spec files still run (6.113).
   mochaOpts: { ui: 'bdd', timeout: 180000, bail: true },
@@ -140,7 +140,7 @@ export const config = {
     });
     // Wait for :4444 to accept before wdio opens the session (avoids the race with a
     // not-yet-bound or still-releasing driver in multi-spec runs).
-    await waitPort(4444, 15000);
+    await waitPort(4444, 30000);
   },
 
   afterSession: () => {

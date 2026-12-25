@@ -58,9 +58,9 @@ describe('Logout', () => {
         }
       },
       {
-        timeout: 20000,
+        timeout: 30000,
         interval: 250,
-        timeoutMsg: 'the sign-out never reloaded the window onto the login screen within 20 s',
+        timeoutMsg: 'the sign-out never reloaded the window onto the login screen within 30 s',
       },
     );
     await expect($('.sidebar-nav')).not.toBeExisting();

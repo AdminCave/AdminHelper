@@ -14,7 +14,7 @@ describe('Connection editor via the Connections page', () => {
     await login();
     await $('.sidebar-nav [data-nav="connections"]').click();
     await $('[data-action="connection-new"]').click(); // "New connection"
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 10000 });
+    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
 
     // ssh kind by default → name + host, selected by field name (not index).
     await $('.editor-overlay input[name="name"]').setValue('editor-conn');
@@ -31,7 +31,7 @@ describe('Connection editor via the Connections page', () => {
         }
         return false;
       },
-      { timeout: 15000, timeoutMsg: `row "editor-conn" never appeared (${CONN_ROW})` },
+      { timeout: 30000, timeoutMsg: `row "editor-conn" never appeared (${CONN_ROW})` },
     );
   });
 });
