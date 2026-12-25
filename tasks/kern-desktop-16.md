@@ -74,6 +74,7 @@ Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame
 Beweis: Test mit acht stillen Verbindungen und kurzer Wartezeit ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- frame_ws
 Doku: → T13
+Test-Löschung: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs::frame_ws_closes_a_connection_beyond_the_pending_logins_at_once — gewolltes Verhalten geändert, Ersatz frame_ws_a_connection_beyond_the_pending_logins_ends_the_oldest_silent_one
 
 ### T9 — Geteilte Keyring-Werte  [ ]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, tasks/kern-desktop-16.md
