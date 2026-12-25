@@ -1,0 +1,100 @@
+# Desktop: Fehleranzeige, Aufräumen, Diagnosebericht, Nachlese — Task-Ledger
+Status: geplant · Branch: feature/kern-desktop-16 · Review: pro Task
+Spec: docs/features/kern-desktop-16.md (Roadmap R-2489, R-2435, R-2438, R-2453, R-2490, R-2491, R-2494, R-2522, R-2534)
+Heavy: none — alles über Unit-Tests der Rust-Module und der UI belegt; kein Journey-, Stack-, Gateway- oder Install-Pfad ändert sich
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — CA-Fingerabdruck: ein Lesefehler ist ein Fehler  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/commands.rs, tasks/kern-desktop-16.md
+Änderung: R-2489: `pinned_ca_fingerprint` gibt `Result<Option<String>, AppError>` zurück wie `is_enrolled`; das Kommando reicht den Fehler durch, sein Kommentar nennt die Root. Test mit einem Keyring, der beim Lesen scheitert.
+Beweis: der neue Test ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
+Doku: → T13
+
+### T2 — Provisionierungsdialog zeigt den Lesefehler  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.svelte, apps/desktop/ui/src/components/infra/provisioning/ProvisioningDialog.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, tasks/kern-desktop-16.md
+Änderung: R-2489: Scheitert das Kommando, zeigt der Dialog den Fehler statt „kein Zertifikat“ und keinen Befehl. Text DE+EN.
+Beweis: der neue Test ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- ProvisioningDialog
+Doku: → T13
+Abhängt von: T1
+
+### T3 — Löschen eines Workspaces räumt auch das lokale Verzeichnis  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/main.rs, tasks/kern-desktop-16.md
+Änderung: R-2435: `purge` bekommt das lokale Basisverzeichnis und entfernt `workspaces/<id>` auch dort; gleiche Verzeichnisse werden nur einmal gelöscht, ein Link nicht verfolgt. R-2494: `drop_orphan_ports` umbenennen, Fristen für `Deleting::take` im Test und den zweiten `delete_within`.
+Beweis: Test mit zwei Basisverzeichnissen ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher
+Doku: → T13
+
+### T4 — Diagnosebericht: Hosts, Datei, Pfade  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, tasks/kern-desktop-16.md
+Änderung: R-2438: Hosts des Workspaces (Server, Verbindungen, Tunnel) werden überall ersetzt; der Bericht entsteht in einer neuen Datei und wird umbenannt; ältere Berichte bekommen 0600; App-Kennung in Pfaden bleibt, Home am Satzende wird ersetzt. Tests je Punkt.
+Beweis: die neuen Fälle sind vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
+Doku: → T13
+
+### T5 — RDP: kein Terminal als Eingabe, Host-Form getestet  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp_logic.rs, tasks/kern-desktop-16.md
+Änderung: R-2438: der interaktive Start setzt stdin auf null; die Meldung zum geänderten Zertifikat nennt den Eintrag mit Host und Port. R-2522: Test, dass `open_rdp` den Host über `address_host` formt.
+Beweis: Test mit einem Stub, der stdin liest, ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp
+Doku: → T13
+
+### T6 — Testlücken in http_client und tofu  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, tasks/kern-desktop-16.md
+Änderung: R-2438: der Redirect-Test prüft die Ursache statt nur einen Fehler, der Abbau von https nach http geht über einen Listener, `confirm_pin_with` hat einen Test für einen nicht erreichbaren Speicher.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tofu
+Doku: keine (nur Tests)
+
+### T7 — displayUrl zeigt keine Zugangsdaten bei unkodierten Zeichen  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connection.test.ts, tasks/kern-desktop-16.md
+Änderung: R-2438: eine URL, die der Parser nicht liest und die ein `@` enthält, wird ohne den Teil davor gezeigt, auch mit `/`, `#`, `?` oder Leerzeichen darin.
+Beweis: die neuen Fälle sind vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- connection
+Doku: keine (Anzeige unverändert für gültige URLs)
+
+### T8 — Bild-WebSocket: Anmeldeplätze und Log  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/rdp_embedded/frame_ws.rs, tasks/kern-desktop-16.md
+Änderung: R-2453: sind alle Plätze belegt, endet die älteste offene Anmeldung und die neue kommt zum Zug; abgelehnte Handshakes schreiben eine Warnung je Sitzung, weitere auf debug.
+Beweis: Test mit acht stillen Verbindungen und kurzer Wartezeit ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- frame_ws
+Doku: → T13
+
+### T9 — Geteilte Keyring-Werte  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/keyring_store.rs, tasks/kern-desktop-16.md
+Änderung: R-2490: Deckel für die Teilezahl eines Kopfs; nach einem Lesefehler des alten Kopfs eine Generation, die keine lebenden Teile überschreibt; ein Fehler beim Löschen alter Teile lässt `set` nicht scheitern (Logzeile). Tests je Fall.
+Beweis: die neuen Fälle sind vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- keyring_store
+Doku: keine (inneres Verhalten)
+
+### T10 — Enrollment: Probe-Rest, Testlücken, Kopien  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/frpc.rs, tasks/kern-desktop-16.md
+Änderung: R-2490: der Probe-Eintrag eines abgestürzten Laufs verschwindet mit der Identität; Tests für den Weg über `spawn_blocking`, die Grenze ohne content-length, einen zu großen Renew-Körper und die alte Identität nach einer Ablehnung; vermeidbare Klartext-Kopien weg.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enroll
+Doku: keine (inneres Verhalten)
+Abhängt von: T1
+
+### T11 — SFTP-Abbruch, Migrationsmeldung, app_origin  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/sftp.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/migration.rs, tasks/kern-desktop-16.md
+Änderung: R-2491: der Abbruch-Sender einer Sitzung geht mit ihrer letzten Übertragung; der Testhelfer wartet nicht mehr auf eine Frist; die Migrationsmeldung nennt eine beiseitegelegte `settings.json`; `tauri.localhost` gilt nur unter Windows und Android.
+Beweis: Test, dass nach dem Ende kein Eintrag bleibt, ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- sftp
+Doku: → T13
+Abhängt von: T3
+
+### T12 — Ansible-PTY-Test wackelt  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, tasks/kern-desktop-16.md
+Änderung: R-2534: Ursache unter Parallel-Last belegen, dann beheben; Dauerlauf 50/50.
+Beweis: Lauf 2026-12-18 im Gesamtlauf mit Exit 1 statt 0.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible
+Doku: keine (nur Test)
+
+### T13 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/features/kern-desktop-10.md, docs/features/kern-desktop-11.md, changelog.d/kern-desktop-16.md, tasks/kern-desktop-16.md
+Änderung: Entwicklerseite DE+EN zu T1 bis T11, `shown_url` ohne Benutzer und Passwort; je eine Zeile in den Specs von kern-desktop-10 und kern-desktop-11; Changelog.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
