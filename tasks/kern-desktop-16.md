@@ -42,8 +42,10 @@ Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: → T13
 
-### T5 — RDP: kein Terminal als Eingabe, Host-Form getestet  [ ]
+### T5 — RDP: kein Terminal als Eingabe, Host-Form getestet  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/connection/rdp_logic.rs, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- rdp) @9d7985355 2026-12-25T12:53:34+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T5.verdict.json)
 Änderung: R-2438: der interaktive Start setzt stdin auf null; die Meldung zum geänderten Zertifikat nennt den Eintrag mit Host und Port. R-2522: Test, dass `open_rdp` den Host über `address_host` formt.
 Beweis: Test mit einem Stub, der stdin liest, ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- rdp
@@ -112,3 +114,9 @@ Task-Review: am Ende
 - T4: Gegenprobe statt Rot-zuerst, weil die neuen Tests neue Signaturen aufrufen: mit zurückgenommenen Einzelpunkten
   (Hosts, Satzende, App-Kennung, Umbenennen, Rechte alter Berichte, nicht gelesene Einträge) fallen die Tests je Punkt.
 - T4: Lädt eine Datei des Workspaces nicht oder nur teilweise, entsteht der Bericht trotzdem und sagt das in einer Zeile.
+- T5: stdin auf null, nicht auf ein Pseudoterminal: FreeRDP (Quelle 2.11.7 und 3.10.3) lehnt eine Zertifikatsfrage am
+  Ende von stdin ab und öffnet für die Passwortabfrage das Terminal selbst. FreeRDP 3 fragt davor nach einer fehlenden
+  Domäne, und zwar über stdin; ein Benutzer ohne Domäne bekommt deshalb ein leeres `/d:` (vom Prüfer an 3.15.0
+  gemessen), `DOMAIN\user` nicht. Ohne Benutzer endet der Start ohne Passwortabfrage. Ein geändertes oder unbekanntes Zertifikat
+  beendet den Start also mit der Meldung, statt still auf eine Antwort zu warten.
+- T5: Die Meldung nennt den Eintrag aus der Zeile von FreeRDP; steht dort keiner, bleibt „this host and port“.
