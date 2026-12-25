@@ -31,8 +31,10 @@ Review: approve (.ah-out/review/klein-nachlese-36/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py
 Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html
 
-### T7 — Scheduler-Test verlangt den Cleanup-Job (R-2580)  [ ]
+### T7 — Scheduler-Test verlangt den Cleanup-Job (R-2580)  [x]
 Komponente: server · Dateien: apps/server/tests/test_scheduler_schema_gate.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_scheduler_schema_gate.py) @b7ee47a74 2026-12-25T21:42:35+01:00
+Review: approve (.ah-out/review/klein-nachlese-36/T7.verdict.json)
 Änderung: Der Scheduler-Test verlangt, dass `main()` `schedule_monitoring_cleanup` aufruft.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_schema_gate.py
 Doku: keine (nur Testcode)

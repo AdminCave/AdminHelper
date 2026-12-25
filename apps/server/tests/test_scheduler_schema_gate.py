@@ -69,6 +69,11 @@ def test_scheduler_fires_server_startup_once_and_drains_events_on_stop(monkeypat
             monkeypatch.setattr(hooks_scheduler, name, lambda: None)
     monkeypatch.setattr(
         hooks_scheduler,
+        "schedule_monitoring_cleanup",
+        lambda: calls.append("schedule_monitoring_cleanup"),
+    )
+    monkeypatch.setattr(
+        hooks_scheduler,
         "scheduler",
         types.SimpleNamespace(
             start=lambda: calls.append("scheduler.start"),
@@ -95,6 +100,7 @@ def test_scheduler_fires_server_startup_once_and_drains_events_on_stop(monkeypat
     scheduler_main.main()
 
     assert calls == [
+        "schedule_monitoring_cleanup",
         "scheduler.start",
         "fire server.startup",
         "stop",
