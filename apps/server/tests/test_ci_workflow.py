@@ -1622,15 +1622,24 @@ def test_the_rust_job_runs_cargo_deny_from_a_checked_binary():
         assert entry.get("reason"), entry
 
 
-# R-2237: the REUSE check runs in a job of every pull request, with a pinned reuse.
+# R-2237, R-2563: the REUSE check runs in a job of every pull request, with a reuse whose lock pins
+# it and all it pulls in by hash.
 def test_reuse_lint_runs_pinned_in_python_lint():
     job = _workflow()["jobs"]["python-lint"]
     assert "if" not in job, job.get("if")
     runs = [str(step.get("run", "")).strip() for step in job["steps"]]
     assert "reuse lint" in runs, runs
-    pins = [run for run in runs if re.fullmatch(r"pip install reuse==\d+\.\d+\.\d+", run)]
-    assert len(pins) == 1, runs
-    assert runs.index(pins[0]) < runs.index("reuse lint"), runs
+    install = "pip install --only-binary :all: --require-hashes -r .github/requirements-reuse.txt"
+    assert [run for run in runs if "install" in run and "ruff" not in run] == [install], runs
+    assert runs.index(install) < runs.index("reuse lint"), runs
+
+    source = (_ROOT / ".github" / "requirements-reuse.in").read_text(encoding="utf-8")
+    pin = re.search(r"^reuse\[charset-normalizer\]==(\d+\.\d+\.\d+)$", source, re.MULTILINE)
+    assert pin, source
+    lock = (_ROOT / ".github" / "requirements-reuse.txt").read_text(encoding="utf-8")
+    assert f"\nreuse=={pin[1]} \\\n" in lock and "\ncharset-normalizer==" in lock, lock
+    # DEVELOPMENT.md installs the same version locally.
+    assert f"reuse[charset-normalizer]=={pin[1]}" in (_ROOT / "DEVELOPMENT.md").read_text("utf-8")
 
 
 def test_every_shell_script_carries_an_spdx_header_or_is_named_in_reuse_toml():

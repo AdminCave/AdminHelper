@@ -66,6 +66,7 @@ _PINNED = (
     _FRPS_DOCKERFILE,
     "scripts/vm/bootstrap_linux.sh",
     "scripts/tests/freebsd_box.sh",
+    "THIRD_PARTY_LICENSES.md",
     "apps/agent/internal/frpc/frpcpin.go",
     # Not a pin: the step runs it for the tauri-cli pins.
     ".github/scripts/tauri_cli_pins.sh",
@@ -576,9 +577,11 @@ def test_the_frps_image_builds_on_the_frp_version_the_workflows_pin():
     assert _workflow("release.yml")["env"]["FRP_VERSION"] == version
 
 
-def _lockstep(tmp_path: Path, dockerfile: str | None = None) -> subprocess.CompletedProcess:
+def _lockstep(
+    tmp_path: Path, dockerfile: str | None = None, licences: str | None = None
+) -> subprocess.CompletedProcess:
     """The pin comparison of frp-consistency on a copy of the files it reads, nothing else; the
-    copy of the Dockerfile replaced by dockerfile if given."""
+    copy of the Dockerfile or of the licence list replaced if given."""
     tree = tmp_path / "tree"
     for name in _PINNED:
         target = tree / name
@@ -586,6 +589,8 @@ def _lockstep(tmp_path: Path, dockerfile: str | None = None) -> subprocess.Compl
         target.write_bytes((_ROOT / name).read_bytes())
     if dockerfile is not None:
         (tree / _FRPS_DOCKERFILE).write_text(dockerfile, encoding="utf-8")
+    if licences is not None:
+        (tree / "THIRD_PARTY_LICENSES.md").write_text(licences, encoding="utf-8")
     step = _step("ci.yml", "frp-consistency", "Compare the FRP_VERSION pins")
     return _run_step(step, tmp_path, tree, os.environ["PATH"])
 
@@ -603,6 +608,19 @@ def test_the_lockstep_job_fails_when_the_frps_image_moves_alone(tmp_path):
     assert moved != dockerfile
 
     result = _lockstep(tmp_path, moved)
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "FRP_VERSION drift" in result.stdout, result.stdout + result.stderr
+
+
+# R-2543: the licence list names the frpc we ship; a list without the row counts as drift too.
+@pytest.mark.parametrize("row", ["| frp (`frpc`) | 0.0.1 |", "| frpc | {version} |"])
+def test_the_lockstep_job_fails_when_the_licence_list_stays_behind(tmp_path, row):
+    version = _frps_base()[2]
+    licences = (_ROOT / "THIRD_PARTY_LICENSES.md").read_text(encoding="utf-8")
+    stale = licences.replace(f"| frp (`frpc`) | {version} |", row.format(version=version))
+    assert stale != licences
+
+    result = _lockstep(tmp_path, licences=stale)
     assert result.returncode != 0, result.stdout + result.stderr
     assert "FRP_VERSION drift" in result.stdout, result.stdout + result.stderr
 

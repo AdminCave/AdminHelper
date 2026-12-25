@@ -218,3 +218,24 @@ def test_no_job_keeps_the_weekly_apt_key():
     text = (_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     assert "apt-week" not in text
     assert "--download-only" not in text
+
+
+# playwright runs its own apt-get update, which only the configuration of the runner reaches.
+def test_the_index_read_of_playwright_fails_with_an_unreached_mirror(tmp_path):
+    workflow = yaml.safe_load((_ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8"))
+    runs = [step.get("run", "") for job in workflow["jobs"].values() for step in job["steps"]]
+    steps = [run for run in runs if "playwright install-deps" in run]
+    assert len(steps) == 1, steps
+    for name, body in (
+        ("sudo", '#!/bin/sh\nexec "$@"\n'),
+        ("tee", f'#!/bin/sh\necho "$1" > {tmp_path}/path\ncat > {tmp_path}/conf\n'),
+        ("npx", f"#!/bin/sh\ncp {tmp_path}/conf {tmp_path}/seen\n"),
+        ("bash", "#!/bin/sh\nexit 0\n"),
+    ):
+        (tmp_path / name).write_text(body)
+        (tmp_path / name).chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    done = subprocess.run(["/bin/bash", "-ec", steps[0]], env=env, check=False)
+    assert done.returncode == 0
+    assert (tmp_path / "path").read_text().startswith("/etc/apt/apt.conf.d/")
+    assert 'APT::Update::Error-Mode "any";' in (tmp_path / "seen").read_text().splitlines()

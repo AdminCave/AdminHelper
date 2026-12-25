@@ -31,7 +31,7 @@ SPDX-Header neuer Quelldateien schreibt `reuse annotate` (CLAUDE.md §10). Ohne 
 
 ```bash
 python3 -m venv ~/.local/share/ah-tools/reuse-venv
-~/.local/share/ah-tools/reuse-venv/bin/pip install -q reuse==6.2.0
+~/.local/share/ah-tools/reuse-venv/bin/pip install -q 'reuse[charset-normalizer]==6.3.0'
 mkdir -p ~/.local/bin && ln -sfn ~/.local/share/ah-tools/reuse-venv/bin/reuse ~/.local/bin/reuse
 ```
 

@@ -263,8 +263,10 @@ jobs:
         run: ruff format --check apps/server apps/monitoring apps/ca-issuer apps/pycommon scripts
       # Every tracked file states copyright and licence, in its own header or through
       # REUSE.toml (R-2237). Pinned like ruff: a new reuse release can change what it reports.
+      # Unlike ruff it pulls in packages of others, so the lock pins those as well, with hashes (R-2563).
+      # Wheels only: pip builds an sdist with build requirements that no hash covers.
       - name: Install reuse
-        run: pip install reuse==6.2.0
+        run: 'pip install --only-binary :all: --require-hashes -r .github/requirements-reuse.txt'
       - name: reuse lint
         run: reuse lint
 
@@ -1115,7 +1117,8 @@ jobs:
         working-directory: apps/web
         timeout-minutes: 12
         run: |
-          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\n' |
+          # Error-Mode any: playwright reads the index itself; without it an unreached mirror ends with 0.
+          printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAPT::Update::Error-Mode "any";\n' |
             sudo tee /etc/apt/apt.conf.d/80-ci-retries >/dev/null
           npx playwright install-deps chromium
           bash ../../.github/scripts/retry.sh 3 180 npx playwright install chromium
@@ -1458,6 +1461,7 @@ jobs:
   # bootstrap (scripts/vm/bootstrap_linux.sh) stages the same frpc sidecar
   # and is the 4th pin; scripts/tests/freebsd_box.sh (frpc freebsd_amd64) the 5th;
   # PinnedVersion in apps/agent/internal/frpc/frpcpin.go the 6th.
+  # THIRD_PARTY_LICENSES.md names the version too (R-2543).
   frp-consistency:
     name: Pinned versions + signing key in lockstep
     runs-on: ubuntu-26.04
@@ -1480,9 +1484,11 @@ jobs:
           sha_ci=$(grep -m1 'FRP_SHA256_LINUX_AMD64:' .github/workflows/ci.yml | grep -o '[0-9a-f]\{64\}')
           sha_rel=$(grep -m1 'FRP_SHA256_LINUX_AMD64:' .github/workflows/release.yml | grep -o '[0-9a-f]\{64\}')
           sha_boot=$(grep -m1 'FRP_SHA256_LINUX_AMD64=' scripts/vm/bootstrap_linux.sh | grep -o '[0-9a-f]\{64\}')
-          echo "ci.yml=$ci release.yml=$rel apps/frps/Dockerfile=$frps bootstrap_linux=$boot freebsd_box=$bsd"
-          test -n "$ci" && test "$ci" = "$rel" && test "$ci" = "$frps" && test "$ci" = "$boot" && test "$ci" = "$bsd" || {
-            echo "::error::FRP_VERSION drift (ci=$ci, release=$rel, frps image=$frps, bootstrap=$boot, freebsd_box=$bsd)"; exit 1; }
+          # The licence list names the version of the frpc binary we ship (R-2543).
+          lic=$(grep -m1 '^| frp (`frpc`) |' THIRD_PARTY_LICENSES.md | cut -d'|' -f3 | tr -d ' ')
+          echo "ci.yml=$ci release.yml=$rel apps/frps/Dockerfile=$frps bootstrap_linux=$boot freebsd_box=$bsd licences=$lic"
+          test -n "$ci" && test "$ci" = "$rel" && test "$ci" = "$frps" && test "$ci" = "$boot" && test "$ci" = "$bsd" && test "$ci" = "$lic" || {
+            echo "::error::FRP_VERSION drift (ci=$ci, release=$rel, frps image=$frps, bootstrap=$boot, freebsd_box=$bsd, THIRD_PARTY_LICENSES.md=$lic)"; exit 1; }
           test "$sha_ci" = "$sha_rel" && test "$sha_ci" = "$sha_boot" || {
             echo "::error::FRP_SHA256_LINUX_AMD64 differs across ci.yml/release.yml/bootstrap_linux.sh"; exit 1; }
           # Windows SHA (ci vs release): a FRP_VERSION bump that updates only the ci copy
