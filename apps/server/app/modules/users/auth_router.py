@@ -18,11 +18,14 @@ from app.core.auth import (
     blacklist_token,
     create_access_token,
     create_refresh_token,
+    end_session,
     get_current_user,
     get_user_from_refresh_token,
     hash_api_key,
     hash_password,
     is_token_blacklisted,
+    new_session_id,
+    session_id,
     token_claims,
     user_id_from_token_unverified,
     username_from_token_unverified,
@@ -150,10 +153,11 @@ def _is_browser(request: Request) -> bool:
     return "sec-fetch-site" in request.headers
 
 
-def _token_pair(user: User, web_start: int | None) -> tuple[str, str]:
-    """Access and refresh token; a browser session (`web_start` = its sign-in) carries its
-    start in the refresh token and gets no access token that outlives it (R-0887)."""
-    claims = token_claims(user)
+def _token_pair(user: User, web_start: int | None, sid: str | None = None) -> tuple[str, str]:
+    """Access and refresh token of the session `sid`, a new one without it; a browser session
+    (`web_start` = its sign-in) carries its start in the refresh token and gets no access
+    token that outlives it (R-0887)."""
+    claims = {**token_claims(user), "sid": sid or new_session_id()}
     if web_start is None:
         return create_access_token(claims), create_refresh_token(claims)
     lifetime = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
@@ -336,7 +340,7 @@ def refresh_token(
     # concurrent call with the same token sets once it fails after that commit, so a
     # reuse kills this pair too. Issued after it, a delayed call could stamp a later
     # second and outlive the watermark (`iat` has whole seconds, core/auth.py).
-    access, refresh = _token_pair(user, web_start)
+    access, refresh = _token_pair(user, web_start, session_id(token))
 
     # Rotation: only the call that blacklists the old refresh token gets the new
     # pair. False means the jti was already there (a concurrent call with the same
@@ -348,10 +352,11 @@ def refresh_token(
     return _token_response(request, response, access, refresh)
 
 
-# The route works without a bearer (the refresh token from body or cookie is blacklisted
-# and the cookie cleared), so the schema declares the auth optional. FastAPI deep-merges
-# openapi_extra and appends lists, which turns the derived [{HTTPBearer}] into
-# [{HTTPBearer}, {}] — `{}` being OpenAPI's "no auth" alternative (R-0054).
+# The route works without a bearer (the refresh token from body or cookie names the
+# session to end, and the cookie is cleared), so the schema declares the auth optional.
+# FastAPI deep-merges openapi_extra and appends lists, which turns the derived
+# [{HTTPBearer}] into [{HTTPBearer}, {}] — `{}` being OpenAPI's "no auth" alternative
+# (R-0054).
 @router.post("/logout", response_model=LogoutOut, openapi_extra={"security": [{}]})
 def logout(
     request: Request,
@@ -360,19 +365,19 @@ def logout(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ):
-    """Blacklist the bearer token, if one is sent, and the refresh token from body
-    or cookie; clear the refresh cookie."""
-    # Audited only when this call revoked a token: a logout without a token, with an
-    # invalid or expired one, or a repeat of an earlier logout ends no session.
-    # Both tokens are blacklisted unconditionally — no short circuit between them.
+    """End the session of the bearer token, if one is sent, and of the refresh token from
+    body or cookie, with every token issued in it; clear the refresh cookie."""
+    # Audited only when this call ended a session: a logout without a token, with an
+    # invalid or expired one, or a repeat of an earlier logout ends none.
+    # Both tokens are looked at unconditionally — no short circuit between them.
     uname = None
     revoked = False
     if credentials:
-        revoked = blacklist_token(credentials.credentials, db)
+        revoked = end_session(credentials.credentials, db)
         uname = username_from_token_unverified(credentials.credentials)
     refresh = _resolve_refresh_token(request, data.refresh_token if data else None)
     if refresh:
-        refresh_revoked = blacklist_token(refresh, db)
+        refresh_revoked = end_session(refresh, db)
         revoked = revoked or refresh_revoked
         if refresh_revoked and not uname:
             uname = username_from_token_unverified(refresh)

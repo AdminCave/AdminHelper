@@ -8131,7 +8131,7 @@
     },
     "/api/auth/logout": {
       "post": {
-        "description": "Blacklist the bearer token, if one is sent, and the refresh token from body\nor cookie; clear the refresh cookie.",
+        "description": "End the session of the bearer token, if one is sent, and of the refresh token from\nbody or cookie, with every token issued in it; clear the refresh cookie.",
         "operationId": "logout_api_auth_logout_post",
         "requestBody": {
           "content": {

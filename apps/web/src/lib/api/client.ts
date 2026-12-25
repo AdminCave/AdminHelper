@@ -84,9 +84,9 @@ export function registerAuthFailureHandler(handler: () => void): void {
 
 // refreshInFlight bundles only within this tab, but all tabs share the refresh cookie. The server
 // rotates the refresh token and treats a second refresh with the same token as reuse: every
-// session of the user ends (R-0649). A logout blocks the cookie, so a refresh that still sends it
-// counts as reuse too. A Web Lock holds per origin across all tabs: the refreshes and the logout
-// (auth.ts) run under it one after another, and a tab that gets the lock after another one
+// session of the user ends (R-0649). A logout ends its session, so a refresh that still sends the
+// cookie of that session gets a 401. A Web Lock holds per origin across all tabs: the refreshes and
+// the logout (auth.ts) run under it one after another, and a tab that gets the lock after another one
 // already sends the new cookie. Web Locks exist only in secure contexts (HTTPS, localhost);
 // without them nothing orders the tabs, but the calls of this tab still run one after another
 // (localAuthQueue), or a refresh of an ended session could overlap one of the current session.

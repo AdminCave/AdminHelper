@@ -15,7 +15,7 @@ from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.security.utils import get_authorization_scheme_param
 from jwt.exceptions import InvalidTokenError
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from ah_common.auth import key_matches
@@ -97,9 +97,9 @@ def _get_user_from_token(token: str, db: Session, expected_type: str = "access")
         uid = payload.get("uid")
         if not isinstance(uid, int) or isinstance(uid, bool):
             return None
-        # Blacklist check: reject revoked tokens
-        jti = payload.get("jti")
-        if jti and db.query(TokenBlacklist).filter(TokenBlacklist.jti == jti).first():
+        # Blacklist check: reject revoked tokens and those of an ended session
+        ids = [i for i in (payload.get("jti"), payload.get("sid")) if i]
+        if ids and db.query(TokenBlacklist).filter(TokenBlacklist.jti.in_(ids)).first():
             return None
     except InvalidTokenError:
         return None
@@ -128,8 +128,39 @@ def _get_user_from_token(token: str, db: Session, expected_type: str = "access")
     return user
 
 
+def new_session_id() -> str:
+    """The `sid` claim of a sign-in: every token refreshed from it carries it on."""
+    return str(_uuid.uuid4())
+
+
+def session_id(token: str) -> str | None:
+    """The `sid` of a token the caller has just validated, None for one issued before
+    tokens carried it."""
+    payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM], options={"verify_exp": False})
+    return payload.get("sid")
+
+
+def end_session(token: str, db: Session) -> bool:
+    """End the sign-in session a valid token belongs to: no token with its `sid` holds any
+    more. A token without one is blacklisted alone. Returns True if this call ended it,
+    False for an invalid token or a session that is already over."""
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except InvalidTokenError:
+        return False
+    sid = payload.get("sid")
+    if not sid:
+        return blacklist_token(token, db)
+    # The row has to outlast every token of the session, also a pair that a concurrent
+    # refresh issues right now.
+    expires_at = utcnow_naive() + timedelta(
+        days=REFRESH_TOKEN_EXPIRE_DAYS, minutes=ACCESS_TOKEN_EXPIRE_MINUTES
+    )
+    return _add_to_blacklist(sid, expires_at, db)
+
+
 def blacklist_token(token: str, db: Session) -> bool:
-    """Add a token to the blacklist (e.g. on logout or refresh rotation).
+    """Add a token to the blacklist (e.g. on refresh rotation).
     Returns True if newly added, False if already present or the token is
     invalid."""
     try:
@@ -140,18 +171,20 @@ def blacklist_token(token: str, db: Session) -> bool:
     exp = payload.get("exp")
     if not jti or not exp:
         return False
-    expires_at = datetime.fromtimestamp(exp, tz=UTC).replace(tzinfo=None)
-    db.add(TokenBlacklist(jti=jti, expires_at=expires_at))
-    try:
-        db.commit()
-    except IntegrityError:
-        # A parallel request with the same token (multi-tab /auth/refresh sharing the refresh
-        # cookie, or a double-click logout) can pass a pre-check and then both insert the same jti
-        # PK. Catch the conflict instead of pre-checking (which was TOCTOU): the token is
-        # blacklisted either way, so this is a benign False, not a 500 (4.65).
-        db.rollback()
-        return False
-    return True
+    return _add_to_blacklist(jti, datetime.fromtimestamp(exp, tz=UTC).replace(tzinfo=None), db)
+
+
+def _add_to_blacklist(jti: str, expires_at: datetime, db: Session) -> bool:
+    # The insert itself decides who was first, not a look beforehand: a parallel request can
+    # carry the same token (4.65), and a logout names its session twice, once by each token.
+    added = db.execute(
+        insert(TokenBlacklist)
+        .values(jti=jti, expires_at=expires_at)
+        .on_conflict_do_nothing(index_elements=["jti"])
+        .returning(TokenBlacklist.jti)
+    ).scalar_one_or_none()
+    db.commit()
+    return added is not None
 
 
 def is_token_blacklisted(token: str, db: Session) -> bool:
