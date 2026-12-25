@@ -1,5 +1,5 @@
 # Agent-Tests ohne Last-Wackler — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-agent-8 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-agent-8 · Review: am Ende
 Spec: docs/features/klein-tests-agent-8.md (Roadmap R-2574, R-2576)
 Heavy: linux-full — Code unter apps/agent (`wpDBTimeout` const zu var), Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
