@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-nachlese-8 — Nachlese: Nits aus ops-27 und den Kern-Zügen vom 2026-12-25 — Task-Ledger
-Status: aktiv · Branch: feature/kern-nachlese-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-nachlese-8 · Review: pro Task
 Spec: docs/features/kern-nachlese-8.md (Roadmap R-2594, R-2599)
 Heavy: linux-full — restore.sh, frps-Image, Server-API
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -49,8 +49,10 @@ Review: approve (.ah-out/review/kern-nachlese-8/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Test, Kommentar)
 
-### T6 — Desktop: Tests und Kommentare (R-2599)  [ ]
+### T6 — Desktop: Tests und Kommentare (R-2599)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/ssh.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/diagnostics.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @4462ed1f6 2026-12-25T23:06:57+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T6.verdict.json)
 Änderung: Test für einen Link an Stelle des Workspace-Ordners; der Test der Anonymisierung stellt die Nummer nach vorn; Kommentare umbrochen und berichtigt.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (Tests, Kommentare)
