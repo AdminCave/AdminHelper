@@ -1025,7 +1025,7 @@ class TestWebhookTriggerRun:
         messages = [m for m in caplog.messages if "secret-path" in m]
         assert len(messages) == 1
         assert "\n" not in messages[0]
-        assert "Webhook hook 'wh-raise' failed" in caplog.messages
+        assert "Webhook hook 'wh-raise' failed: Script mit Fehler beendet" in caplog.messages
 
         run = test_client.post(f"/api/hooks/{r.json()['id']}/run", headers=h)
         assert "secret-path" in run.json()["error"]

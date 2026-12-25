@@ -33,11 +33,13 @@ Review: approve (.ah-out/review/kern-server-24/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh ca-issuer --strict -- tests/test_db_token_store.py
 Doku: keine (Changelog-Eintrag in T2)
 
-### T4 — Tests: Grenze des Geräte-Widerrufs, Kommentar in test_auth (R-2592)  [ ]
-Komponente: server · Dateien: apps/server/tests/test_device_api.py, apps/server/tests/test_auth.py
-Änderung: Ein Test fährt den Widerruf mit den echten Werten der Grenze. Der Kommentar in `test_auth.py` beschreibt den heutigen Weg.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_device_api.py tests/test_auth.py
-Doku: keine (nur Tests)
+### T4 — Tests: Grenze des Geräte-Widerrufs, Kommentar in test_auth (R-2592)  [x]
+Komponente: server · Dateien: apps/server/tests/test_device_api.py, apps/server/tests/test_auth.py, apps/server/app/modules/hooks/router.py, apps/server/tests/test_hooks.py, docs/developer/hooks.html, docs/en/developer/hooks.html
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_device_api.py tests/test_auth.py tests/test_hooks.py) @6c2e7128a 2026-12-25T17:26:42+01:00
+Review: approve (.ah-out/review/kern-server-24/T4.verdict.json)
+Änderung: Ein Test fährt den Widerruf mit den echten Werten der Grenze. Der Kommentar in `test_auth.py` beschreibt den heutigen Weg. Nachbesserung aus der Prüfung von T1: Die Log-Zeile mit dem Hook-Namen nennt den Fehlertext der Antwort.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_device_api.py tests/test_auth.py tests/test_hooks.py
+Doku: docs/developer/hooks.html DE+EN
 
 ### T5 — Audit-Werte vor dem Ende der Transaktion festhalten (R-2586)  [ ]
 Komponente: server · Dateien: apps/server/app/modules/users/router.py, apps/server/app/modules/users/service.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_router.py, apps/server/app/modules/servers/router.py, apps/server/app/modules/enrollment/router.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-server-24.md

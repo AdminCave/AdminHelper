@@ -312,8 +312,8 @@ async def _do_trigger(token: str, request: Request, db: Session):
             "logs": [],
         }
 
-    if failed_run_error(result) is not None:
-        logger.warning("Webhook hook %r failed", hook_name)
+    if (error := failed_run_error(result)) is not None:
+        logger.warning("Webhook hook %r failed: %s", hook_name, error)
     return result
 
 
