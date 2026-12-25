@@ -32,7 +32,8 @@ VERSION="$VER" REPO_GPG_KEY_ID="$KEY_ID" OUT_DIR=repo DEB="$DEB" RPM="$RPM" \
 cp -a pkg-out/freebsd repo/freebsd
 # The signed Windows update set of the step before; served as /windows/.
 cp -a windows-out repo/windows
-tar czf "release/adminhelper-agent-repo-${TAG}.tar.gz" -C repo .
+# Owner 0:0 instead of the builder's id, as in the runtime bundle (R-2445).
+tar czf "release/adminhelper-agent-repo-${TAG}.tar.gz" --owner=0 --group=0 --numeric-owner -C repo .
 # Also publish the archive keyring as its OWN asset — a second, independent
 # channel so an admin can fetch it and fingerprint-verify it against
 # SHA256SUMS + minisign, instead of only trusting the certless :8445 repo

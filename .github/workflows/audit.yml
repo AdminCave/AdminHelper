@@ -18,6 +18,7 @@ on:
     paths:
       - .github/workflows/audit.yml
       - .github/scripts/cargo_audit_warnings.py
+      - .github/scripts/rust_pin.py
       - apps/server/requirements.txt
       - apps/monitoring/requirements.txt
       - apps/ca-issuer/requirements.txt
@@ -92,6 +93,14 @@ jobs:
         run: |
           cargo audit --no-fetch --json > "$RUNNER_TEMP/cargo-audit.json"
           python3 ../../../.github/scripts/cargo_audit_warnings.py "$RUNNER_TEMP/cargo-audit.json" .cargo/audit-warnings.txt
+      - name: Rust pin against the stable release
+        # A fix in the standard library shows in no crate audit; only a raise of the pin brings it
+        # (R-2529). Not on a pull request: a new release is no fault of the change.
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        run: |
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-time 30 --speed-limit 1024 \
+            -o "$RUNNER_TEMP/channel.toml" https://static.rust-lang.org/dist/channel-rust-stable.toml
+          python3 .github/scripts/rust_pin.py apps/desktop/src-tauri/rust-toolchain.toml "$RUNNER_TEMP/channel.toml"
 
   go:
     name: govulncheck (agent)

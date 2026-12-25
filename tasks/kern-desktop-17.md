@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-17 — RDP mit FreeRDP 2, RDP-Journey, Geräte-Identität, Schlüsselbund — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-17 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-17 · Review: pro Task
 Spec: docs/features/kern-desktop-17.md (Roadmap R-2571, R-2570, R-2595, R-2591)
 Heavy: linux-full — Desktop-Journeys
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,14 +36,18 @@ Review: approve (.ah-out/review/kern-desktop-17/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts
 Doku: changelog.d/kern-desktop-17.md
 
-### T4 — Geräte-Identität ohne CA-Zertifikat ist ein Fehler (R-2595)  [ ]
+### T4 — Geräte-Identität ohne CA-Zertifikat ist ein Fehler (R-2595)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-17.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- enrollment) @ff3283d30 2026-12-25T20:33:23+01:00
+Review: approve (.ah-out/review/kern-desktop-17/T4.verdict.json)
 Änderung: Hat das Gerät Schlüssel und Zertifikat, aber kein CA-Zertifikat, meldet `pinned_ca_fingerprint` einen Fehler statt „nicht registriert“.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enrollment
 Doku: changelog.d/kern-desktop-17.md
 
-### T5 — Doku: Server-Workspaces brauchen unter Linux einen Secret Service (R-2591)  [ ]
+### T5 — Doku: Server-Workspaces brauchen unter Linux einen Secret Service (R-2591)  [x]
 Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-17.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @12a7522d7 2026-12-25T20:36:16+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Voraussetzung beim Registrieren, Meldung und Abhilfe in der Fehlerbehebung, FreeRDP-Versionen in der Entwickler-Doku.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task (DE+EN) · changelog.d/kern-desktop-17.md
