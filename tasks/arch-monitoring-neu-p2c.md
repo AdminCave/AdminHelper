@@ -1,0 +1,228 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# arch-monitoring-neu-p2c — Task-Ledger
+Status: geplant · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
+Spec: docs/features/arch-monitoring-neu-p2c.md (Roadmap R-1886, R-1534, R-1535, R-1536, R-1537, R-1538, R-1544)
+Heavy: linux-full — Monitoring-Migration (`monitor_exceptions.cluster`), geänderter Push-Bewertungspfad, erweiterte Ausnahme-API hinter dem Server-Proxy und geänderte Desktop-Journeys; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel (T14); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Stand `origin/main@f7e54e4a5`, Alembic-Kopf `d5f7a9c1e3b6`. P2c der Monitoring-Neuordnung (ADR 0004 §3, §3.1, §7,
+§13; Zuschnitt Kevin 2026-11-30): Reiter Objekte, neun Querschnitte, Detailblöcke der Schublade, Cluster-Ausnahme für
+Backups, „Verbinden“ auf der Serverseite; danach fällt die alte Server-Ansicht nach der Paritätsliste der Spec.
+
+Invarianten über alle Tasks: Die Oberfläche bewertet nie selbst (Status, Grund und Schwellen kommen vom Server).
+Nicht Gemessenes heißt „nicht erhoben“. Jede bestehende Ausnahme wirkt wie heute.
+
+Regeln für den Bau:
+- Neue Quelldateien bekommen den SPDX-Header (`reuse annotate --copyright "Kevin Stenzel" --license
+  GPL-3.0-or-later <datei>`).
+- Produktcode importiert nichts aus `src/mockups/` (`isolation.test.ts`); das Mockup bleibt unverändert.
+- Bis T13 bleibt die alte Ansicht lauffähig: T3 bis T12 bauen neben ihr, nicht auf ihr.
+- Risikopfade (`alembic/versions/*`, `app/schemas.py`, `app/routers/agent.py`, `ui/src/lib/api/types.ts`): `security`
+  je Task dazu.
+- `tests/test_migrations_smoke.py` läuft ohne Postgres als test-skip: T2 fährt es zusätzlich gegen die Test-DB des
+  Worktrees und nennt die Summary-Zeile im Commit-Body.
+- Alembic-Kopf: vor jedem Push `origin/main` hereinmergen; wer als Zweiter auf `d5f7a9c1e3b6` aufsetzt, hängt um.
+- `feature/klein-nachlese-35` (R-2074, R-2437) ändert dieselben E2E-Specs wie T14; alle anderen Dateien sind frei.
+- Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
+
+### T1 — Checker: letztes Backup und nicht bewertete Gäste im Ergebnis (R-1534, R-1536)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/plugins.py, apps/monitoring/tests/test_plugin_checkers.py
+Änderung:
+- `ProxmoxBackupChecker` gibt je Gast in `_details.vms` zusätzlich `lastBackupTs` aus (Unix-Sekunden oder `null`).
+- Ausgenommene und gestoppte Gäste stehen neu in `_details.unrated` mit denselben Feldern und `reason` (`excluded`,
+  `stopped`), nicht in `vms`: ein Desktop bis 0.48.x läse dort einen unbekannten Zustand als „ok“.
+- Metriken `proxmox_backup_excluded` und `proxmox_backup_stopped`; Status, Meldung und die drei vorhandenen Metriken
+  bleiben gleich.
+- Tests: beide Gründe, Gast ohne Backup, Status unverändert gegenüber heute.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_plugin_checkers.py tests/test_catalog_proxmox.py tests/test_catalog_backup.py
+Doku: → T15
+
+### T2 — Geltung Cluster für Backup-Ausnahmen: Migration, API, Bewertung (R-1535)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/models.py, apps/monitoring/alembic/versions/e7a9c1d3f5b8_exception_cluster.py, apps/monitoring/app/schemas.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_migrations_smoke.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/openapi.snapshot.json
+Änderung:
+- Spalte `cluster` (nullable) in `monitor_exceptions`; Downgrade löscht erst die Zeilen dieser Geltung, dann die
+  Spalte.
+- `scope_kind = "cluster"` mit `scope_value` = Cluster-Name, `object_kind = "guest-backup"` und `object_pattern`; nur
+  Wirkung `no_rating`, ohne Wertbindung und Bedingung, sonst 422. Rang nach Tag, vor „alle“ (ADR 0004 §7).
+- Der Push-Pfad lädt zu den Ausnahmen des Checks die seines Clusters aus dem Report (`cluster_name`); ohne Namen
+  greift keine. Zählung, `covers`, „kein Objekt mehr“ und Prüfhinweis lesen das Attribut `cluster` der Objekte.
+- Anlegen, Ändern und Beenden bewerten jeden betroffenen `proxmox_backup`-Check neu; scheitert einer, laufen die
+  übrigen weiter.
+- Mehr als acht Dateien, weil Schema, Bewertung und API nur zusammen einen stimmigen Stand ergeben.
+- Tests: zwei Knoten eines Clusters, anderer Cluster mit gleicher VMID, neuer Knoten nach dem Anlegen, Report ohne
+  Cluster-Name, Aufheben, Upgrade und Downgrade.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_exception_scope.py tests/test_exceptions_api.py tests/test_agent_report.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_plugin_checkers.py tests/test_openapi_snapshot.py tests/test_openapi_integer_bounds.py tests/test_response_shapes.py tests/test_module_boundaries.py
+Doku: → T15
+Abhängt von: T1
+
+### T3 — Desktop: Cluster im Ausnahme-Dialog und in „Ausgeblendet“, Ausnahme-Knopf (R-1535, R-1538)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/types.ts, apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.svelte, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- `MonitorExceptionScope` kennt `cluster`; `covers()` und die Anzeige folgen dem Server.
+- Für ein Backup-Objekt mit Cluster ist „ganzer Cluster“ die Vorgabe; der Dialog nennt vor dem Speichern die
+  betroffenen Server. Ohne Cluster bleibt die Objekt-Ausnahme.
+- `ExceptionButton`: nur für Admins; an einem bewerteten Objekt „Ausnahme hinzufügen“ (öffnet den Dialog), an einem
+  ausgenommenen „aufheben“ mit Rückfrage; bei einer Einstellung des Checks oder der Vorlage der Verweis dorthin.
+- Der Dialog nennt das Wartungsfenster als Weg für „vorübergehend nicht melden“.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorExceptions.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ExceptionButton.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/lib/api/types.contract.test.ts src/lib/api/monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T2
+
+### T4 — Desktop: Bestand über alle Server und Reiter „Objekte“ (R-1886, R-1538)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/monitorFleet.ts, apps/desktop/ui/src/lib/stores/monitorFleet.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/components/monitoring/fleet/FleetTable.svelte, apps/desktop/ui/src/components/monitoring/fleet/FleetTable.test.ts, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.svelte, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- `monitorFleet`: lädt alle Objekte seitenweise, nur solange ein Reiter ihn braucht, mit dem Refresh der Seite; eine
+  veraltete Antwort zählt nicht; Fehler und erreichte Grenze sind sichtbar.
+- `FleetTable`: Sortieren per Spaltenkopf (zweiter Klick dreht, `aria-sort`), leere Werte in beiden Richtungen hinten,
+  Ausgeblendete am Ende, „N weitere anzeigen“, Zeilenklick und Tastatur, Wahl gilt für die Sitzung, scrollt im Kasten.
+- Reiter „Objekte“ mit den Filtern der Spec, Zähler, 200 Zeilen, Schublade und `ExceptionButton`.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitorFleet.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/stores/monitoring.test.ts src/lib/stores/monitoring.lifecycle.test.ts src/lib/models/monitorObjects.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T3
+
+### T5 — Desktop: Reiter „Querschnitte“ mit Platten, Pools, Mounts, Container, Dienste (R-1886, R-1537, R-1538)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Rahmen mit Umschalter der Sichten (Wahl gilt für die Sitzung), 150 Zeilen, erste Spalte Zustand mit Grund und
+  „seit“ bzw. Ausnahme, dann höchstens vier Kennzahlen mit Schwelle.
+- Platten: Temperatur, defekte Sektoren bzw. Verschleiß, Laufzeit; der Leser der SMART-Details liest dazu
+  `reported_uncorrect`, `udma_crc_errors`, `media_errors`, `smart_passed` (Anzeige in T8).
+- Pools: Belegung, Fehler, Zustand. Mounts: Belegung, frei, Inodes, Prognose. Container: Zustand, Neustarts, Projekt.
+  Dienste: nur nicht laufende und ausgenommene.
+- `ExceptionButton` in Platten, Mounts, Container und Diensten; ein Pool hat keine Objekt-Ausnahme.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T4
+
+### T6 — Desktop: Querschnitt Backups (R-1534, R-1535, R-1536)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.svelte, apps/desktop/ui/src/components/monitoring/fleet/BackupsCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.svelte, apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Je Cluster und VMID eine Zeile mit dem schlechtesten Zustand der Knoten und der Liste der meldenden Server; ohne
+  Cluster je Objekt eine Zeile.
+- Zeit des letzten Backups (absolut und relativ), Größe, Ziel, Prüfung; Zusammenfassung ok, veraltet, fehlt,
+  ausgenommen, gestoppt als Filter; Gruppen nach Cluster bzw. Server, Probleme zuerst.
+- Ausgenommene grau mit „Ausnahme“, gestoppte mit „gestoppt, nicht bewertet“; `ExceptionButton` je Zeile.
+- Ein Server ohne `unrated` (Monitoring vor diesem Stand) zeigt dieselben Zeilen aus den Objekten, ohne Zeitangabe.
+- Der Reiter „Backups“ entfällt.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T3, T5
+Test-Löschung: apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts::* — die Ansicht entfällt; ersetzt durch BackupsCross.test.ts und monitorCross.test.ts im selben Commit
+
+### T7 — Desktop: Querschnitte Zertifikate, Domains, Updates (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts, apps/desktop/ui/src/components/monitoring/cross/CertsView.svelte, apps/desktop/ui/src/components/monitoring/cross/CertsView.test.ts, apps/desktop/ui/src/components/monitoring/cross/UpdatesView.svelte, apps/desktop/ui/src/components/monitoring/cross/UpdatesView.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Zertifikate (HTTP, `tls`, Zertifikatsdateien der Module) und Domains (`rdap`): Zustand vom Objekt des Checks; Ablauf,
+  Resttage, Aussteller und Name aus seinen Details.
+- Updates: Sicherheitsupdates, ausstehende Pakete, Neustart nötig, Stand der Paketliste je Server.
+- Die Reiter „Zertifikate“ und „Updates“ entfallen; `FindingsView` und `CrossTable` bleiben.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/components/monitoring/fleet src/components/monitoring/cross src/pages/Monitoring.test.ts src/lib/stores/monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T5
+Test-Löschung: apps/desktop/ui/src/components/monitoring/cross/CertsView.test.ts::* — die Ansicht entfällt; ersetzt durch monitorCross.test.ts und CrossView.test.ts im selben Commit; apps/desktop/ui/src/components/monitoring/cross/UpdatesView.test.ts::* — die Ansicht entfällt; ersetzt durch monitorCross.test.ts und CrossView.test.ts im selben Commit
+
+### T8 — Desktop: Detailblöcke SMART, Pool, Backup (R-1886, R-1537, R-1536)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/detail/SmartDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/PoolDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/BackupDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- SMART: Urteil des Laufwerks, Temperatur mit Schwellen, Laufzeit; HDD und SSD defekte, wartende und nicht
+  korrigierbare Sektoren und CRC-Fehler; NVMe Reserve, Verschleiß, Media-Errors, kritische Warnungen im Klartext.
+- Pool: Zustand, Belegung, vdevs mit Fehlerzählern, letzter Scrub. Backup: letztes Backup, Größe, Ziel, Prüfung,
+  Auftrag, letzter Fehler.
+- Die Zuordnung läuft über das Attribut des Objekts (Gerät, Pool-Name, VMID); ohne Treffer steht „nicht erhoben“.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/models/checkDetails.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T5
+
+### T9 — Desktop: Detailblöcke Prozesse, Container, Pakete, Prognose, Regeln, Diagramm (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/detail/ProcessDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ContainerDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/PackagesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ForecastDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/RulesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- CPU und Speicher: Prozesse mit dem höchsten Verbrauch. Container: Compose-Projekt und -Dienst, Abbild, Ports,
+  Neustarts. Updates: ausstehende Pakete. Mount: Prognose des Vorhersage-Checks desselben Servers.
+- Modul-Check: Werte und Zustand seiner Regeln mit Klartext, ausgenommene markiert.
+- Diagramm des Checks über `ExpandChart`, erst beim Aufklappen geladen.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/components/monitoring/section/ExpandChart.test.ts src/lib/models/checkDetails.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T8
+
+### T10 — Desktop: Aktionen am Check in der Schublade (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Ein- und Ausschalten (mit der Sperre gegen Doppelklicks aus `MonCheckLine`), Auf Vorlage zurücksetzen mit Rückfrage,
+  Hinweis auf abweichende Felder, Zugangsdaten eines Moduls (`CredentialDialog`); Bearbeiten und Jetzt prüfen bleiben.
+- Nur für Admins; die Fälle aus `MonCheckLine.{edit,run,template}.test.ts` gelten hier weiter.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/components/monitoring/card/CredentialDialog.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T9
+
+### T11 — Desktop: Verlauf und alle Dienste auf der Serverseite (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Abschnitt „Verlauf“ mit `HistoryPanel` (Latenz aus den Netzwerk-Checks), erst beim Aufklappen geladen, und
+Aktion „Alle Dienste“ mit `ServiceList` im Dialog, der sich vor dem Sprung ins Journal schließt.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ServerObjectsPage.test.ts src/components/monitoring/HistoryPanel.test.ts src/components/monitoring/section/ServiceList.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+
+### T12 — Desktop: „Verbinden“ auf der Serverseite (R-1544)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerConnect.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerConnect.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Hauptteil startet die zuletzt benutzte Verbindung mit `serverId` dieses Servers über `initiateConnect`; der Pfeil
+  öffnet alle (SSH, RDP, Web, Tunnel) mit Symbol und Ziel. Ohne benutzte Verbindung öffnet auch der Hauptteil die Liste,
+  bei genau einer startet er sie.
+- Ohne Verbindung: Admins „Verbindung anlegen“ (`ServerConnectionModal` mit vorbelegtem Server), andere nichts; nur für
+  Inventar-Server.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/lib/stores/connectFlow.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T15
+Abhängt von: T11
+
+### T13 — Desktop: Checks ohne Server auf der neuen Seite, die alte Ansicht fällt (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/MonitoringOverview.svelte, apps/desktop/ui/src/components/monitoring/MonitoringOverview.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringOverview.firstload.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/stores/monitorObjects.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/MonServerDashboard.svelte, apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts, apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts, apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts, apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts, apps/desktop/ui/src/components/monitoring/card/ModuleCard.svelte, apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts, apps/desktop/ui/src/components/monitoring/section
+Änderung:
+- „Ohne Server“ nutzt die Serverseite mit den Objekten der Checks ohne Server; Scan, Wartung, Verlauf, Dienste und
+  „Verbinden“ entfallen dort.
+- Schalter „Bisherige Ansicht“, `objectsChoice.page`, `MonServerDashboard`, `ModuleCard`, `MonCheckLine`,
+  `MonSectionHeader` und die `Sec*`-Abschnitte entfallen, dazu verwaiste Texte und Helfer. `ServiceList`, `ExpandChart`,
+  `MonSectionIcon`, `MonCard`, `CredentialDialog`, `HistoryPanel` bleiben.
+- Vor dem Löschen: Paritätsliste der Spec Zeile für Zeile am Code belegt, Ergebnis im Commit-Body. Mehr als acht
+  Dateien, weil fast alle nur entfallen.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: → T15
+Abhängt von: T7, T10, T12
+Test-Löschung: apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts::* — die Ansicht entfällt; ihre Fälle prüfen ServerObjectsPage.test.ts und ObjectDrawer.test.ts; apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts::* — ersetzt durch CheckActions.test.ts und ObjectDrawer.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts::* — ersetzt durch detail.test.ts (T9) und CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/SecBackups.test.ts::* — ersetzt durch detail.test.ts (T8) und BackupsCross.test.ts (T6); apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecForecast.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecHeartbeat.test.ts::* — die Totmann-Leiste prüft MonHeartbeatBar.test.ts; apps/desktop/ui/src/components/monitoring/section/SecLive.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts::* — ersetzt durch CrossView.test.ts (T5) und ServerObjectsPage.test.ts (T11); apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts::* — ersetzt durch detail.test.ts (T8); apps/desktop/ui/src/components/monitoring/section/SecSystem.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecZfs.test.ts::* — ersetzt durch detail.test.ts (T8)
+
+### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/lib/monitoring-live.js, scripts/tests/desktop_e2e_monitoring.sh
+Änderung:
+- Zuerst `origin/main` hereinmergen (`feature/klein-nachlese-35` ändert dieselben Specs).
+- Die Specs verlassen „Bisherige Ansicht“ und prüfen dieselben Aussagen auf der neuen Seite, in der Schublade und in
+  den Querschnitten; der Fall „switches to the previous server page and back“ weicht „no previous view is offered“.
+- Neu `monitoring-cross.live.js`: Reiter Objekte (Filter, Sortieren, Schublade), neun Sichten, VM im Cluster ausnehmen
+  und aufheben, „Verbinden“.
+- Lauf auf der warmen Desktop-VM (`/vm`, Lane des Worktrees); Evidenz ist die Summary-Zeile im Commit-Body.
+  Screenshots jeder Zeile der Paritätsliste, hell und dunkel, gehen an Kevin.
+Verify: bash scripts/dev/verify.sh desktop-e2e scripts --strict
+Doku: keine (nur Tests)
+Abhängt von: T13
+Test-Löschung: apps/desktop/e2e/test/specs/monitoring-objects.live.js::switches to the previous server page and back — die bisherige Ansicht entfällt (Kevin 2026-11-30); ersetzt durch „no previous view is offered“ im selben Commit
+
+### T15 — Doku DE und EN, ADR, CHANGELOG (alle Zeilen)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2c.md
+Änderung:
+- Admin: Server-Seite mit Verlauf, Diensten und „Verbinden“, Reiter Objekte, neun Querschnitte, Cluster-Ausnahme und
+  Ausnahme-Knopf, SMART in der Schublade; der Abschnitt „Bisherige Ansicht“ entfällt.
+- Entwickler: Geltung `cluster`, `lastBackupTs`, `unrated`, zwei Metriken. ADR: §7 und §13 auf den Stand P2c.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T14
+
+## Entscheidungen
+- Kevin 2026-11-30: P2-Zuschnitt in sechs Schritte, die alte Ansicht fällt mit P2c; R-1535, R-1536, R-1537 und R-1544
+  fahren mit. Kevin 2026-12-07: R-1534 und R-1538 fahren mit.
+- Kevin 2026-11-17: Eine Backup-Ausnahme gilt für den ganzen Cluster, der Grund ist optional, wer und wann stehen dabei.
+- Plan: Cluster als eigene Geltung (ADR 0004 §7), nicht eine Zeile je Check. Der Report liefert `cluster_name`
+  inzwischen; die Übergangslösung über ein Tag (§14 Frage 10) bleibt daneben gültig.
+- Plan: Ausgenommene und gestoppte Gäste in `_details.unrated` statt in `vms`, weil ältere Desktops dort „ok“ läsen.
