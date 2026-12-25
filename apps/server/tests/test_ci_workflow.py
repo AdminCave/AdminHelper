@@ -1428,7 +1428,7 @@ def test_the_dependency_audit_runs_on_each_pr_that_changes_what_it_reads():
             if "govulncheck ./..." in run:
                 read.update({f"{work}/go.mod", f"{work}/go.sum"})
             for rel in re.findall(r"(\S*\.github/scripts/\S+\.py|\.cargo/\S+\.txt)", run):
-                read.add(os.path.normpath(f"{work}/{rel}"))
+                read.add(os.path.normpath(f"{work or '.'}/{rel}"))
     assert len(read) > 10, read
     assert read <= paths, sorted(read - paths)
     missing = sorted(p for p in paths if not (_ROOT / p).is_file())
