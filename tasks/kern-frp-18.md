@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/kern-frp-18/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_policy.py tests/test_frp_query_count.py tests/test_frp_config.py tests/test_frp_extra_config.py tests/test_users_service.py
 Doku: → T5
 
-### T3 — Healthcheck-Grenze mit den Fristen einer Runde (R-2479, R-2482)  [ ]
+### T3 — Healthcheck-Grenze mit den Fristen einer Runde (R-2479, R-2482)  [x]
 Komponente: server · Dateien: apps/frps/frps-supervisor.sh, apps/server/tests/test_frps_supervisor.py, docker-compose.yml
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frps_supervisor.py) @92c12cd99 2026-12-25T15:20:14+01:00
+Review: approve (.ah-out/review/kern-frp-18/T3.verdict.json)
 Änderung: R-2479, R-2482: `health` erlaubt dem Heartbeat drei Abfragen plus `FRPS_READ_SECONDS`, `FRPS_STOP_SECONDS` und `FRPS_KILL_SECONDS`; der Kopfkommentar von `check_config` nennt auch `vhostHTTPSPort` und `webServer.user`. R-2478, R-2482: der Ablauf-Test bekommt ein Zertifikatsfenster, das unter Last hält; die R-ID am Healthcheck-Test und am Ablauf-Test wird R-2134.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py
 Doku: → T5
