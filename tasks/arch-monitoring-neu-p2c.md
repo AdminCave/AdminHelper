@@ -266,6 +266,19 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py t
 Doku: → T15
 Test-Löschung: apps/monitoring/tests/test_unit_types_ui_sync.py::* — die Kopie der Endungen in der Oberfläche ist mit der alten Ansicht entfallen (Kevin 2026-11-30); kein Ersatz nötig, die Oberfläche stuft Dienste nicht mehr selbst ein
 
+### T19 — Desktop: Nachlese aus den Screenshots der neuen Ansichten (R-1886)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/globalcss.test.ts, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.svelte, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectRow.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts
+Änderung:
+- Reiter „Objekte“: die Filter tragen die globale Klasse `.field` aus `app.css` (Beschriftung in Großbuchstaben mittig über
+  dem Feld, zweiter Pfeil im Auswahlfeld); sie bekommen einen eigenen Namen.
+- `::-webkit-scrollbar` setzt nur die Breite: ein waagerechter Balken bekommt die Höhe 6 px, statt die letzte Zeile einer
+  Tabelle zu verdecken. Die Schwellentexte der Querschnitte brechen um, damit die Tabelle bei 1440 px passt.
+- Kopf der Serverseite: der Stand des Scans steht in eigener Zeile, die Knöpfe passen in eine.
+- Zeile und Kachel eines Objekts zeigen die Kennzahl, die den Zustand auslöst (`leadMetric`: der schlechteste Zustand vom
+  Server, sonst die erste), nicht immer die erste; eine Platte mit Pending Sectors zeigte ihre Temperatur.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorObjects.test.ts src/components/monitoring/objects src/components/monitoring/fleet src/components/ui/globalcss.test.ts src/styles
+Doku: keine (Darstellung, kein dokumentiertes Verhalten)
+
 ### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-services.live.js, apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/e2e/test/specs/monitoring-objects.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/monitoring-cross.live.js, apps/desktop/e2e/test/lib/monitoring-live.js, scripts/tests/desktop_e2e_monitoring.sh
 Änderung:
