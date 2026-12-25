@@ -731,8 +731,8 @@ jobs:
           printf '%s\n' "$TAG" > stage/VERSION
           ( cd stage && find docker-compose.yml .env.example IMAGES scripts -type f | sort \
               | xargs sha256sum > MANIFEST.sha256 )
-          # Owner 0:0 in the archive: the host unpacks it as root, and a user of the runner's id there
-          # would own the scripts (R-2445).
+          # Owner 0:0 in the archive: install.sh and update.sh unpack with --no-same-owner, but whoever
+          # unpacks it by hand as root would give the scripts to the user with the runner's id (R-2445).
           tar czf "release/adminhelper-runtime-${TAG}.tar.gz" --owner=0 --group=0 --numeric-owner -C stage .
           echo "=== runtime bundle ==="; tar tzf "release/adminhelper-runtime-${TAG}.tar.gz"
       # The FreeBSD packages (adminhelper-agent, OPNsense plugin os-adminhelper) and their

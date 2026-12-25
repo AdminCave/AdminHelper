@@ -1673,6 +1673,18 @@ else
     && ok "--check on :main over a NUL line names :main" || bad "--check on :main over a NUL line: rc=$rc $out"
 fi
 
+# Of two SERVER_IMAGE lines compose takes the last, and so do both readers (R-2594).
+INST="$WORK/inst39-two"; make_install 0.33.0 "$SRC_OLD" "$INST"
+sed -i '1i SERVER_IMAGE=ghcr.io/example/server:0.99.0' "$INST/.env"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Installiert: 0\.33\.0 ' <<<"$out"; } \
+  && ok "--check names the version of the last SERVER_IMAGE line" || bad "--check on two SERVER_IMAGE lines: rc=$rc $out"
+INST="$WORK/inst39-two-main"; make_install main "$SRC_OLD" "$INST"
+sed -i '1i SERVER_IMAGE=ghcr.io/example/server:latest' "$INST/.env"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Installiert: :main ' <<<"$out"; } \
+  && ok "--check names the tag of the last SERVER_IMAGE line" || bad "--check on two tags: rc=$rc $out"
+
 # ── 40. read-only files and a terminal on stdin: replaced without a question ──
 # GNU mv asks before it replaces a file it may not write when stdin is a terminal
 # and -f is missing, and waits for the answer. update.sh replaces .env at the

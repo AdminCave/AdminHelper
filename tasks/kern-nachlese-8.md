@@ -33,10 +33,12 @@ Review: approve (.ah-out/review/kern-nachlese-8/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py -k health
 Doku: docs/admin/betrieb.html DE+EN · changelog.d/kern-nachlese-8.md
 
-### T4 — box_space.sh meldet ein gescheitertes Löschen; Kommentar in release.yml (R-2599)  [ ]
-Komponente: scripts · Dateien: scripts/vm/box_space.sh, scripts/tests/iter_flags_test.sh, .github/workflows/release.yml
-Änderung: Scheitert `rm`, kommt trotzdem die Warnung mit dem Weg zur neuen Box. Der Kommentar in `release.yml` nennt, wen der Eigentümer im Archiv betrifft.
-Verify: bash scripts/dev/verify.sh scripts --strict -- iter_flags_test
+### T4 — box_space.sh meldet ein gescheitertes Löschen; Kommentar in release.yml (R-2599)  [x]
+Komponente: scripts · Dateien: scripts/vm/box_space.sh, scripts/tests/iter_flags_test.sh, .github/workflows/release.yml, scripts/tests/update_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- iter_flags_test update_test) @9d892246f 2026-12-25T22:46:56+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T4.verdict.json)
+Änderung: Scheitert `rm`, kommt trotzdem die Warnung mit dem Weg zur neuen Box. Zwei Tests halten fest, dass `update.sh` die letzte Zeile `SERVER_IMAGE=` liest (T2). Der Kommentar in `release.yml` nennt, wen der Eigentümer im Archiv betrifft.
+Verify: bash scripts/dev/verify.sh scripts --strict -- iter_flags_test update_test
 Doku: keine (Test-Harness, Kommentar)
 
 ### T5 — Agent: Test für den Fehlertext von Run, Kommentar an extras (R-2599)  [ ]
