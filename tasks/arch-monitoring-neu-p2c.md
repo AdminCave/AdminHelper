@@ -167,6 +167,18 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T15
 Abhängt von: T8
 
+### T16 — Monitoring: Ein Problem, das kein Objekt trägt, steht als Objekt des Checks da (R-1886)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/objects.py, apps/monitoring/app/checkers/system.py, apps/monitoring/app/routers/objects.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_system_state_checker.py
+Änderung:
+- Ist ein Ergebnis schlecht und keines seiner Objekte so schlecht wie der Check (Docker-Daemon nicht erreichbar,
+  Proxmox- oder ZFS-Abfrage gescheitert, kein Block im Report), steht das Objekt der Art `check` neben den übrigen, bis ein Ergebnis
+  es nicht mehr braucht; nicht während der Erholungsphase.
+- Ein Checker nennt mit `rest` den Teil seines Problems, den kein Objekt trägt: `system_state` die OOM-Kills, auch neben
+  einem offenen Neustart.
+- Der Verlauf eines solchen Objekts sind die Wechsel des Checks, seit es dasteht.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_object_state.py tests/test_objects_api.py tests/test_system_state_checker.py tests/test_check_engine.py tests/test_module_boundaries.py
+Doku: → T15
+
 ### T10 — Desktop: Aktionen am Check in der Schublade (R-1886)  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
 Änderung:
@@ -178,11 +190,14 @@ Doku: → T15
 Abhängt von: T9
 
 ### T11 — Desktop: Verlauf und alle Dienste auf der Serverseite (R-1886)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
-Änderung: Abschnitt „Verlauf“ mit `HistoryPanel` (Latenz aus den Netzwerk-Checks), erst beim Aufklappen geladen, und
-Aktion „Alle Dienste“ mit `ServiceList` im Dialog, der sich vor dem Sprung ins Journal schließt.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects/ServerObjectsPage.test.ts src/components/monitoring/HistoryPanel.test.ts src/components/monitoring/section/ServiceList.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- Abschnitt „Verlauf“ mit `HistoryPanel` (Latenz aus den Netzwerk-Checks), erst beim Aufklappen geladen, und
+  Aktion „Alle Dienste“ mit `ServiceList` im Dialog, der sich vor dem Sprung ins Journal schließt.
+- Die Schublade des Check-Objekts von `system_state` (T16) nennt die wegen Speichermangel beendeten Prozesse.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/components/monitoring/HistoryPanel.test.ts src/components/monitoring/section/ServiceList.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T15
+Abhängt von: T16
 
 ### T12 — Desktop: „Verbinden“ auf der Serverseite (R-1544)  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/ServerConnect.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerConnect.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
@@ -208,7 +223,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/Mon
   Dateien, weil fast alle nur entfallen.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T15
-Abhängt von: T7, T10, T12
+Abhängt von: T7, T10, T12, T16
 Test-Löschung: apps/desktop/ui/src/components/monitoring/MonServerDashboard.test.ts::* — die Ansicht entfällt; ihre Fälle prüfen ServerObjectsPage.test.ts und ObjectDrawer.test.ts; apps/desktop/ui/src/components/monitoring/MonCheckLine.edit.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.run.test.ts::* — ersetzt durch CheckActions.test.ts und ObjectDrawer.test.ts (T10); apps/desktop/ui/src/components/monitoring/MonCheckLine.template.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/card/ModuleCard.test.ts::* — ersetzt durch detail.test.ts (T9) und CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/MonCheckLine.test.ts::* — ersetzt durch CheckActions.test.ts (T10); apps/desktop/ui/src/components/monitoring/section/SecBackups.test.ts::* — ersetzt durch detail.test.ts (T8) und BackupsCross.test.ts (T6); apps/desktop/ui/src/components/monitoring/section/SecDocker.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecForecast.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecHeartbeat.test.ts::* — die Totmann-Leiste prüft MonHeartbeatBar.test.ts; apps/desktop/ui/src/components/monitoring/section/SecLive.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecServices.test.ts::* — ersetzt durch CrossView.test.ts (T5) und ServerObjectsPage.test.ts (T11); apps/desktop/ui/src/components/monitoring/section/SecSmart.test.ts::* — ersetzt durch detail.test.ts (T8); apps/desktop/ui/src/components/monitoring/section/SecSystem.test.ts::* — ersetzt durch detail.test.ts (T9); apps/desktop/ui/src/components/monitoring/section/SecZfs.test.ts::* — ersetzt durch detail.test.ts (T8)
 
 ### T14 — Desktop-E2E: Journeys auf den neuen Ansichten, Screenshots für Kevin (R-1886, R-1535, R-1544)  [ ]
@@ -261,3 +276,6 @@ Abhängt von: T14
   „unbekannt“ für jede Regel, auch wenn der Check nur an einem Wert scheitert: die Details trennen beides nicht.
 - T9: Prozesse nennt die Schublade nur neben einem Zustand, der nicht „OK“ ist; sonst steht dort, wann der Agent sie
   erhebt. Eine Prognose, deren Check eine Ausnahme stoppt, gilt überall als nicht erhoben (Schublade und Ansicht).
+- T16 (Nachtrag): Die neue Serverseite rechnet nur aus Objekten. Ein Check, dessen Problem keines seiner Objekte trägt,
+  verschwände dort, sobald die alte Ansicht fällt. Der Dienst liefert es als Objekt des Checks, nicht die Oberfläche: so
+  stimmen Kopf, Problemliste, Zähler und der Reiter Objekte zugleich (ADR 0004: die Oberfläche bewertet nie selbst).

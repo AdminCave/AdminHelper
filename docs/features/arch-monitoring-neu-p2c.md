@@ -76,6 +76,7 @@ Objekte sind dort nicht zurückzuholen.
 | System: Live-Werte, Top-Prozesse (`SecLive`) | Kacheln, Objekte CPU/Speicher/Mount, Block „Prozesse“ | T9 |
 | System: Netzwerk (`SecNetwork`) | Objekt des Checks, Diagramm in der Schublade, Latenz im Verlauf | T9, T11 |
 | System: Updates, Neustart, Zeit, Logs (`SecSystem`) | Objekte (seit P2a), Block „Pakete“, Regelwerte | T9 |
+| Meldung eines Checks, die keines seiner Objekte trägt (OOM, Quelle nicht erreichbar) | Objekt des Checks, vom Dienst geliefert; beendete Prozesse in der Schublade | T16, T11 |
 | System: ZFS (`SecZfs`) | Objekt Pool, Block „Pool“; Querschnitt Pools | T5, T8 |
 | System: SMART (`SecSmart`) | Objekt Platte, Block „SMART“; Querschnitt Platten | T5, T8 |
 | System: Prognose (`SecForecast`) | Block „Prognose“ am Mount; Kennzahl im Querschnitt Mounts | T5, T9 |
