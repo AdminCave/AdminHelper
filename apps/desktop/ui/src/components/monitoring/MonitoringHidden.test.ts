@@ -373,9 +373,19 @@ describe('a line', () => {
       exception({ id: 'e-server', scopeKind: 'server', scopeValue: 's2', serverId: 's2' }),
       exception({ id: 'e-tag', scopeKind: 'tag', scopeValue: 'web', serverId: null }),
       exception({ id: 'e-all', scopeKind: 'all', scopeValue: null, serverId: null }),
+      exception({
+        id: 'e-cluster',
+        scopeKind: 'cluster',
+        scopeValue: 'pve-main',
+        serverId: null,
+        objectKind: 'guest-backup',
+        objectPattern: '101',
+        effect: 'no_rating',
+      }),
     ]);
     show();
-    await waitFor(() => expect(idsIn('active')).toHaveLength(6));
+    await waitFor(() => expect(idsIn('active')).toHaveLength(7));
+    expect(row('e-cluster').textContent).toContain('Gast „101“ im ganzen Cluster pve-main');
     const object = row('e-object').textContent ?? '';
     expect(object).toContain('Objekte „/var*“ von Platten auf db1');
     expect(object).toContain('gilt nur bei used_pct = 91');

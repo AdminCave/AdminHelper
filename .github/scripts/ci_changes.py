@@ -94,7 +94,6 @@ SCOPES = {
         "apps/monitoring/**",
         "apps/pycommon/**",
         "apps/server/app/modules/notifications/schemas.py",
-        "apps/desktop/ui/src/components/monitoring/section/SecServices.svelte",
         "apps/desktop/ui/src/lib/models/monitoring.ts",
         "apps/agent/internal/monitor/hostfacts.go",
     ),

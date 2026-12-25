@@ -33,6 +33,7 @@ from app.checkers.agent import (
     NO_MOUNT,
     NO_RATING,
     agent_number,
+    cap_agent_text,
     capped_objects,
     entry_text,
     load_shed_block,
@@ -651,7 +652,7 @@ def _evaluate_push_check(
             # Set for every run, so a key of that name in the stored config counts for nothing.
             excepted: list[MonitorException] = []
             if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
-                excepted = load_rating_exceptions(db, check.id, now)
+                excepted = load_rating_exceptions(db, check.id, now, _cluster(check, report))
             if check.check_type == "probe":
                 config[EXCEPTED_RULES] = {
                     e.rule_key: e.id for e in excepted if e.scope_kind == "rule"
@@ -706,9 +707,19 @@ def _evaluate_push_check(
     return result_lines, transition, alert
 
 
+def _cluster(check: MonitorCheck, report: dict) -> str | None:
+    """The cluster whose exceptions take in the check's objects (R-1535), as the attribute
+    cluster of a guest backup shows it; None for another check type or without a name."""
+    if check.check_type != OBJECT_KINDS["guest-backup"].check_type:
+        return None
+    proxmox = report.get("proxmox")
+    return cap_agent_text(proxmox.get("cluster_name")) if isinstance(proxmox, dict) else None
+
+
 def _no_rating(excepted) -> list[tuple[str, str]]:
-    """NO_RATING of the object exceptions among `excepted`: (pattern, exception id)."""
-    return [(e.object_pattern, e.id) for e in excepted if e.scope_kind == "object"]
+    """NO_RATING of the object and cluster exceptions among `excepted`, in their order:
+    (pattern, exception id)."""
+    return [(e.object_pattern, e.id) for e in excepted if e.scope_kind in ("object", "cluster")]
 
 
 def _end_broken_bindings(

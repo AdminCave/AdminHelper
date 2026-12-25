@@ -460,7 +460,7 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
 
 describe('server link of the cross views (arch-monitoring-ui T7)', () => {
   it('opens the server page in the list view of the overview tab', () => {
-    setTab('certs');
+    setTab('cross');
     setOverviewView('grid');
     setSelectedServer('srv-a');
 

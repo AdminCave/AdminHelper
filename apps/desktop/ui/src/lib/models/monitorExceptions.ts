@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the exception dialog offers and sends (R-1885, R-1826; docs/features/
-// arch-monitoring-neu-p2b.md, matrix): the scopes and effects the monitoring service takes, which
-// objects an exception takes in (as count_affected in app/exception_scope.py counts them), the
-// window of a weekly exception and the state a draft would have. The server decides: this only
-// keeps the dialog from offering what it refuses and previews what it will say.
+// What the exception dialog offers and sends (R-1885, R-1826, R-1535; docs/features/
+// arch-monitoring-neu-p2b.md, matrix, and arch-monitoring-neu-p2c.md, cluster): the scopes and
+// effects the monitoring service takes, which objects an exception takes in (as count_affected in
+// app/exception_scope.py counts them), the window of a weekly exception and the state a draft
+// would have. The server decides: this only keeps the dialog from offering what it refuses and
+// previews what it will say.
 
 import type {
   MonitorException,
@@ -23,9 +24,11 @@ import { parseServerTime } from '$lib/utils/timestamp';
 /** "Only for me" is no monitoring exception: the desktop saves it as a hub server mute. */
 export type DialogEffect = MonitorExceptionEffect | 'mute_me';
 
-/** Narrow to wide (ADR 0004 §7); the dialog lists them in this order. */
+/** Narrow to wide (ADR 0004 §7); the dialog lists them in this order. The cluster ranks
+ *  behind the tag, but takes in one guest: it stands beside the object. */
 export const SCOPES: readonly MonitorExceptionScope[] = [
   'object',
+  'cluster',
   'rule',
   'check',
   'check_type',
@@ -37,6 +40,7 @@ export const SCOPES: readonly MonitorExceptionScope[] = [
 /** The effects each scope takes (schemas.EFFECT_SCOPES), the gentler one first. */
 export const SCOPE_EFFECTS: Readonly<Record<MonitorExceptionScope, readonly DialogEffect[]>> = {
   object: ['no_rating'],
+  cluster: ['no_rating'],
   rule: ['no_rating'],
   check: ['no_notify', 'skip'],
   check_type: ['no_notify'],
@@ -56,11 +60,41 @@ export const CONDITION_SCOPES: readonly MonitorExceptionScope[] = [
 /** The object kinds an exception can be bound to a value of (exception_scope.BINDABLE_KINDS). */
 export const BINDABLE_KINDS: readonly string[] = ['mount', 'disk', 'container', 'guest-backup'];
 
+/** The one kind a cluster exception takes (schemas.ExceptionInput). */
+export const CLUSTER_KIND = 'guest-backup';
+
+/** Whom a scope reaches, for a line that says what an exception applies to. */
+export function scopeText(t: TranslateFn, scope: MonitorExceptionScope): string {
+  // A newer service can know a scope this client does not: it shows as it came.
+  return SCOPE_TEXT[scope] ? t(SCOPE_TEXT[scope]) : scope;
+}
+const SCOPE_TEXT: Record<MonitorExceptionScope, string> = {
+  object: 'monitoring.objects.drawer.scope.object',
+  cluster: 'monitoring.objects.drawer.scope.cluster',
+  rule: 'monitoring.objects.drawer.scope.rule',
+  check: 'monitoring.objects.drawer.scope.check',
+  check_type: 'monitoring.objects.drawer.scope.checkType',
+  server: 'monitoring.objects.drawer.scope.server',
+  tag: 'monitoring.objects.drawer.scope.tag',
+  all: 'monitoring.objects.drawer.scope.all',
+};
+
 /** What decides which objects an exception takes in; an exception and a draft both have it. */
 export type ScopeTarget = Pick<
   MonitorException,
   'scopeKind' | 'scopeValue' | 'objectKind' | 'objectPattern' | 'tag'
 >;
+
+/** The scopes that name objects by kind and pattern. */
+export const PATTERN_SCOPES: readonly MonitorExceptionScope[] = ['object', 'cluster'];
+
+/** The cluster a guest's backup belongs to; null for one of a lone node and for every other
+ *  kind: only guests have a cluster exception (schemas.ExceptionInput). */
+export function clusterOf(o: Pick<MonitorObject, 'kind' | 'attributes'>): string | null {
+  if (o.kind !== CLUSTER_KIND) return null;
+  const name = o.attributes.find((a) => a.key === 'cluster')?.value;
+  return typeof name === 'string' && name !== '' ? name : null;
+}
 
 /** What the objects alone do not say: the type of a check and the tags of a server. */
 export interface CoverContext {
@@ -134,16 +168,24 @@ export function fnmatchcase(name: string, pattern: string): boolean {
   }
 }
 
+function matchesPattern(target: ScopeTarget, o: MonitorObject): boolean {
+  if (o.kind !== target.objectKind || o.pattern === null || target.objectPattern === null)
+    return false;
+  const name = unmask(o.pattern);
+  return name !== null && fnmatchcase(name, target.objectPattern);
+}
+
 /** Whether the exception takes the object in by its scope, whether it applies now or not. */
 export function covers(target: ScopeTarget, o: MonitorObject, ctx: CoverContext): boolean {
   switch (target.scopeKind) {
-    case 'object': {
-      if (o.checkId !== target.scopeValue || o.kind !== target.objectKind) return false;
-      const name = o.pattern === null ? null : unmask(o.pattern);
+    case 'object':
+      return o.checkId === target.scopeValue && matchesPattern(target, o);
+    case 'cluster':
       return (
-        name !== null && target.objectPattern !== null && fnmatchcase(name, target.objectPattern)
+        target.scopeValue !== null &&
+        clusterOf(o) === target.scopeValue &&
+        matchesPattern(target, o)
       );
-    }
     case 'rule':
     case 'check':
       return o.checkId === target.scopeValue;
@@ -270,8 +312,8 @@ export function toInput(d: ExceptionDraft): MonitorExceptionInput {
   return {
     scope_kind: d.scopeKind,
     scope_value: d.scopeKind === 'all' ? null : d.scopeValue,
-    object_kind: d.scopeKind === 'object' ? d.objectKind : null,
-    object_pattern: d.scopeKind === 'object' ? d.objectPattern : null,
+    object_kind: PATTERN_SCOPES.includes(d.scopeKind) ? d.objectKind : null,
+    object_pattern: PATTERN_SCOPES.includes(d.scopeKind) ? d.objectPattern : null,
     effect: d.effect,
     duration_kind: dur.kind,
     starts_at: dur.kind === 'once' ? dur.startsAt : null,

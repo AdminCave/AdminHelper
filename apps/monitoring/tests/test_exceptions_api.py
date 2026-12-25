@@ -11,6 +11,7 @@ of each one: its state, the objects it takes in and why it is up for review
 (docs/features/arch-monitoring-neu-p2b.md)."""
 
 import json
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -482,6 +483,19 @@ def _no_rating(check_id="m1", kind="mount", pattern="/data*", **over):
     }
 
 
+def _cluster(cluster="pve", vmid="101", **over):
+    return {
+        **_payload(
+            scope_kind="cluster",
+            scope_value=cluster,
+            object_kind="guest-backup",
+            object_pattern=vmid,
+            effect="no_rating",
+        ),
+        **over,
+    }
+
+
 def _checks(factory):
     """c1, c2: ping checks; m1, m2: agent_resources checks, whose objects are mounts."""
     for cid, check_type in (
@@ -571,6 +585,16 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         _no_rating("c-unknown"),
         _payload(object_kind="mount", object_pattern="/data"),
         _payload(scope_kind="check", scope_value="m1", object_pattern="/data"),
+        _cluster(object_kind=None),
+        _cluster(vmid=None),
+        _cluster(object_kind="mount", object_pattern="/data"),
+        _cluster(cluster=None),
+        _cluster(cluster="x" * 256),
+        _cluster(effect="no_notify"),
+        _cluster(effect="skip"),
+        _cluster(bound_metric="size"),
+        _cluster(tag="web"),
+        _cluster(rule_key="x"),
     ],
     ids=[
         "skip_once",
@@ -601,6 +625,16 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         "object_of_an_unknown_check",
         "check_type_with_object_fields",
         "check_with_a_pattern",
+        "cluster_without_kind",
+        "cluster_without_pattern",
+        "cluster_of_another_kind",
+        "cluster_without_name",
+        "cluster_name_256",
+        "cluster_no_notify",
+        "cluster_skip",
+        "cluster_bound",
+        "cluster_with_a_tag",
+        "cluster_with_a_rule",
     ],
 )
 def test_refused_standing(client_db, body):
@@ -778,6 +812,9 @@ def test_a_no_rating_or_no_notify_leaves_the_scheduler_alone(client_db, monkeypa
         (_no_rating(), _payload(scope_kind="check", scope_value="m1")),
         (_payload(), _skip()),
         (_payload(), _no_rating()),
+        (_cluster(), _cluster("lab")),
+        (_cluster("m1"), _no_rating("m1")),
+        (_no_rating("m1"), _cluster("m1")),
     ],
     ids=[
         "skip_to_no_notify",
@@ -786,6 +823,9 @@ def test_a_no_rating_or_no_notify_leaves_the_scheduler_alone(client_db, monkeypa
         "no_rating_to_no_notify",
         "no_notify_to_skip",
         "no_notify_to_no_rating",
+        "cluster_to_another",
+        "cluster_to_a_check_of_its_name",
+        "check_to_a_cluster_of_its_name",
     ],
 )
 def test_an_exception_keeps_its_effect_and_a_standing_one_its_check(
@@ -1144,8 +1184,9 @@ def test_a_condition_is_refused_off_its_server(client_db, scope, cond, detail):
         {"scope_kind": "check_type", "scope_value": "ping"},
         {"scope_kind": "tag", "scope_value": "web"},
         {"scope_kind": "all", "scope_value": ""},
+        _cluster(),
     ],
-    ids=["check_type", "tag", "all"],
+    ids=["check_type", "tag", "all", "cluster"],
 )
 def test_a_scope_without_one_server_refuses_a_condition_by_itself(client_db, scope):
     # The scope alone refuses it (schemas.CONDITION_SCOPES), not the missing server the
@@ -1154,7 +1195,7 @@ def test_a_scope_without_one_server_refuses_a_condition_by_itself(client_db, sco
     _check(factory, "c1", "srv-1")
     _present(factory, "c1", "service", "k1", key="k1")
 
-    r = client.post("/exceptions", json=_payload(**scope, condition=_COND))
+    r = client.post("/exceptions", json={**_payload(**scope), "condition": _COND})
 
     assert r.status_code == 422
     assert [e["msg"] for e in r.json()["detail"]] == [
@@ -1481,6 +1522,169 @@ def test_a_failing_rating_keeps_the_answer(client_db, monkeypatch):
     assert client.delete(f"/exceptions/{eid}").status_code == 204
     with factory() as db:
         assert db.query(MonitorException).count() == 1
+
+
+# --- the guests of a cluster (R-1535) --------------------------------------------
+
+
+def _backup_check(factory, check_id, server_id, **over):
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id=check_id,
+                name=check_id,
+                server_id=server_id,
+                check_type="proxmox_backup",
+                config="{}",
+                interval="5m",
+                severity="critical",
+                consecutive_fails=1,
+                **over,
+            )
+        )
+        db.commit()
+
+
+def _report_guests(client, server_id, cluster, *vmids):
+    """A report of guests that run and have no backup, each a problem of its check."""
+    from app.core.auth import require_agent
+    from app.main import app
+
+    app.dependency_overrides[require_agent] = lambda: server_id
+    proxmox = {
+        "vms": [
+            {"vmid": vmid, "name": f"vm{vmid}", "status": "running", "last_backup_ts": None}
+            for vmid in vmids
+        ]
+    }
+    if cluster is not None:
+        proxmox["cluster_name"] = cluster
+    r = client.post(f"/agent/{server_id}/report", json={"proxmox": proxmox})
+    assert r.status_code == 200, r.text
+
+
+def _guest_marks(factory, check_id):
+    """The status of the check, and of each guest (by VMID) what excluded it."""
+    with factory() as db:
+        objects = db.query(MonitorObjectState).filter(MonitorObjectState.check_id == check_id)
+        state = db.get(MonitorState, check_id)
+        return state.status, {int(re.search(r"\d+$", o.object_key)[0]): o.excluded for o in objects}
+
+
+def _two_clusters(client, factory):
+    """Two nodes of the cluster pve, one of lab and one outside, each with a guest 101; the
+    second node of pve has 201 too."""
+    for check_id, server_id in (("b1", "n1"), ("b2", "n2"), ("b3", "l1"), ("b4", "s1")):
+        _backup_check(factory, check_id, server_id)
+    _report_guests(client, "n1", "pve", 101)
+    _report_guests(client, "n2", "pve", 101, 201)
+    _report_guests(client, "l1", "lab", 101)
+    _report_guests(client, "s1", None, 101)
+
+
+def test_a_cluster_exception_takes_the_guest_out_on_every_node_at_once(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _two_clusters(client, factory)
+    assert _guest_marks(factory, "b1") == ("critical", {101: None})
+
+    r = client.post("/exceptions", json=_cluster(reason="test box"))
+
+    assert r.status_code == 201, r.text
+    body = r.json()
+    eid = body["id"]
+    shown = ("scopeKind", "scopeValue", "serverId", "objectKind", "objectPattern", "unstable")
+    assert [body[k] for k in shown] == ["cluster", "pve", None, "guest-backup", "101", False]
+    assert (body["state"], body["affected"], body["reviewReason"]) == ("active", 2, None)
+    assert _guest_marks(factory, "b1") == ("ok", {101: eid})
+    assert _guest_marks(factory, "b2") == ("critical", {101: eid, 201: None})
+    # The VMID of another cluster, or of a host that names none, is another guest.
+    assert _guest_marks(factory, "b3") == ("critical", {101: None})
+    assert _guest_marks(factory, "b4") == ("critical", {101: None})
+
+
+def test_a_cluster_exception_takes_in_a_node_that_reports_later(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    # Nothing it is about yet: it stands and says so.
+    body = client.post("/exceptions", json=_cluster()).json()
+    assert (body["affected"], body["reviewReason"]) == (0, "no_object")
+
+    _backup_check(factory, "b1", "n1")
+    _report_guests(client, "n1", "pve", 101)
+
+    assert _guest_marks(factory, "b1") == ("ok", {101: body["id"]})
+    (listed,) = client.get("/exceptions").json()
+    assert (listed["affected"], listed["reviewReason"]) == (1, None)
+
+
+def test_changing_and_ending_a_cluster_exception_rates_every_node_again(client_db, monkeypatch):
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _two_clusters(client, factory)
+    eid = client.post("/exceptions", json=_cluster()).json()["id"]
+
+    changed = client.put(f"/exceptions/{eid}", json=_cluster(vmid="*"))
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["affected"] == 3
+    assert _guest_marks(factory, "b2") == ("ok", {101: eid, 201: eid})
+    assert _guest_marks(factory, "b3") == ("critical", {101: None})
+
+    sent.clear()
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+    assert _guest_marks(factory, "b1") == ("critical", {101: None})
+    assert _guest_marks(factory, "b2") == ("critical", {101: None, 201: None})
+    # A problem that comes back is reported as any other, of each check.
+    assert sorted(a[0] for a in sent) == ["b1", "b2"]
+
+
+def test_an_object_exception_comes_before_the_one_of_the_cluster(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _two_clusters(client, factory)
+    whole = client.post("/exceptions", json=_cluster()).json()["id"]
+    own = client.post("/exceptions", json=_no_rating("b1", "guest-backup", "101")).json()["id"]
+
+    assert _guest_marks(factory, "b1") == ("ok", {101: own})
+
+    assert client.delete(f"/exceptions/{own}").status_code == 204
+    assert _guest_marks(factory, "b1") == ("ok", {101: whole})
+
+
+def test_a_node_whose_rating_fails_leaves_the_others_rated(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _two_clusters(client, factory)
+    from app.routers import agent as agent_router
+
+    evaluate = agent_router._evaluate_push_check
+
+    def fail_first(db, check, *args, **kwargs):
+        if check.id == "b1":
+            raise RuntimeError("checker broke")
+        return evaluate(db, check, *args, **kwargs)
+
+    monkeypatch.setattr(agent_router, "_evaluate_push_check", fail_first)
+
+    r = client.post("/exceptions", json=_cluster())
+
+    assert r.status_code == 201, r.text
+    assert _guest_marks(factory, "b1") == ("critical", {101: None})
+    assert _guest_marks(factory, "b2")[1][101] == r.json()["id"]
+
+
+def test_a_cluster_exception_rates_no_check_that_does_not_run(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _two_clusters(client, factory)
+    with factory() as db:
+        db.get(MonitorCheck, "b1").enabled = False
+        db.commit()
+
+    eid = client.post("/exceptions", json=_cluster()).json()["id"]
+
+    assert _guest_marks(factory, "b1") == ("critical", {101: None})
+    assert _guest_marks(factory, "b2")[1][101] == eid
 
 
 # --- Two skips at once (R-2137) ----------------------------------------------------

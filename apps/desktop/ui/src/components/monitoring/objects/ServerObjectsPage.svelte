@@ -5,27 +5,33 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  // The new server page (ADR 0004 §3.1, R-1560): who the server is, a bar of its objects by
-  // state and what is watched, its vital objects as tiles, its open problems, then every object
+  // The server page (ADR 0004 §3.1, R-1560): who the server is, a bar of its objects by state
+  // and what is watched, its vital objects as tiles, its open problems, then every object
   // grouped by kind. It shows the objects of the server selected in the overview; the store
-  // reloads them with the overview's refresh while the page is mounted.
+  // reloads them with the overview's refresh while the page is mounted. The checks without a
+  // server have the same page, less what needs a machine.
   import { onMount, tick } from 'svelte';
-  import { ListChecks, Plus, RefreshCw, TriangleAlert, Wrench, X } from '@lucide/svelte';
+  import { Cog, ListChecks, Plus, RefreshCw, TriangleAlert, Wrench, X } from '@lucide/svelte';
   import FindingsInbox from '../card/FindingsInbox.svelte';
+  import MonCard from '../card/MonCard.svelte';
   import MonCosts from '../card/MonCosts.svelte';
+  import HistoryPanel from '../HistoryPanel.svelte';
   import MaintenanceModal from '../MaintenanceModal.svelte';
   import MonHeartbeatBar from '../MonHeartbeatBar.svelte';
   import MonitorCheckModal from '../MonitorCheckModal.svelte';
+  import ServiceList from '../section/ServiceList.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import IconButton from '../../ui/IconButton.svelte';
+  import Modal from '../../ui/Modal.svelte';
   import Segmented from '../../ui/Segmented.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import KindGroups from './KindGroups.svelte';
   import Meter from './Meter.svelte';
   import ObjectDrawer from './ObjectDrawer.svelte';
+  import ServerConnect from './ServerConnect.svelte';
   import ObjectRow from './ObjectRow.svelte';
   import StatusBar from './StatusBar.svelte';
   import { t } from '$lib/i18n';
@@ -34,6 +40,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     coverage,
     formatValue,
     kindLabel,
+    leadMetric,
     metricLabel,
     objectId,
     problems,
@@ -51,6 +58,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     reloadObjects,
     setObjectsChoice,
   } from '$lib/stores/monitorObjects';
+  import { NO_SERVER } from '$lib/stores/monitorFleet';
   import {
     adoptAllFindings,
     adoptFinding,
@@ -68,10 +76,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     monitoringServers,
     openCheckEditor,
     requestScan,
+    runCheck,
     toggleCheck,
   } from '$lib/stores/monitoring';
-  import { adoptNoteLines, ageText } from '$lib/models/monitoringText';
-  import type { MonitorFinding } from '$lib/api/types';
+  import { canRunManually } from '$lib/models/monitoring';
+  import { adoptNoteLines, ageText, cardNote } from '$lib/models/monitoringText';
+  import type { MonitorCheckType, MonitorFinding } from '$lib/api/types';
 
   interface Props {
     /** The time "seit" counts from; by default the moment the objects came in. */
@@ -87,8 +97,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const st = $derived($monitorObjects);
   const objects = $derived(st.objects);
-  const server = $derived($monitoringServers.find((s) => s.id === st.serverId));
-  const name = $derived(server ? server.name || server.hostname || server.id : (st.serverId ?? ''));
+  // The machine of the page: none for the checks without a server. The store emits with every
+  // poll; a derived only passes a changed id on, so a poll neither loads the open history again
+  // nor closes it.
+  const machine = $derived(st.serverId === NO_SERVER ? null : st.serverId);
+  const server = $derived($monitoringServers.find((s) => s.id === machine));
+  const name = $derived.by(() => {
+    if (st.serverId === NO_SERVER) return $t('monitoring.server.noServer');
+    return server ? server.name || server.hostname || server.id : (st.serverId ?? '');
+  });
   // Until the host object of P2e, who the server is comes from the server's own data.
   const identity = $derived(
     [
@@ -108,17 +125,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const vitals = $derived(tiles(objects));
   const issues = $derived(problems(objects));
 
-  // The agent's heartbeat of the old page's head: its first plain agent_ping check.
-  const heartbeat = $derived(
-    $monitoring.checks.find(
-      (c) => c.serverId === st.serverId && c.checkType === 'agent_ping' && !c.moduleId,
-    ),
+  const checks = $derived(
+    $monitoring.checks.filter((c) => (c.serverId || NO_SERVER) === st.serverId),
   );
+  const held = $derived(cardNote($t, checks));
+  // The agent's heartbeat: the first plain agent_ping check.
+  const heartbeat = $derived(checks.find((c) => c.checkType === 'agent_ping' && !c.moduleId));
   let maintOpen = $state(false);
-  // A switched-off check has no objects, so only this block keeps it in reach (R-1924).
-  const switchedOff = $derived(
-    $monitoring.checks.filter((c) => c.serverId === st.serverId && c.enabled === false),
-  );
+
+  // The history has the values of agent_resources; the network checks add their latency.
+  const checksOf = (...types: MonitorCheckType[]) =>
+    checks.filter((c) => types.includes(c.checkType));
+  const hasHistory = $derived(checksOf('agent_resources').length > 0);
+  const latencyChecks = $derived(checksOf('ping', 'tcp', 'http'));
+
+  const hasServices = $derived(checksOf('service_process').length > 0);
+  // The list loads when its dialog opens. It holds for the server it was opened on.
+  let servicesFor = $state<string | null>(null);
+  // A switched-off check has no objects, so only this block keeps it in reach (R-1924), and so
+  // it is with one that has no result yet. A failed or cut-off read says nothing about the latter.
+  const switchedOff = $derived(checks.filter((c) => c.enabled === false));
+  const waiting = $derived.by(() => {
+    if (!st.loaded || st.error || st.truncated) return [];
+    const seen = new Set(objects.map((o) => o.checkId));
+    return checks.filter((c) => c.enabled !== false && !seen.has(c.id));
+  });
 
   // toggleCheck flips the check, so a second click before the reload would switch it off again.
   let switching = $state<string | null>(null);
@@ -180,13 +211,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
 
-  // New findings, scan and "check everything now" as on the previous page (R-1919, R-1920);
-  // the monitoring page loads findings and discovery with its own refresh.
+  // New findings, scan and "check everything now" (R-1919, R-1920); the monitoring page loads
+  // findings and discovery with its own refresh.
   const findings = $derived($monitoringFindings.filter((f) => f.serverId === st.serverId));
   // A failed load keeps the old list, so the block stays and says it is not current; without any
   // list it says the findings cannot be loaded, never that nothing was found.
-  const findingsError = $derived($monitoringFindingsError);
-  const discovery = $derived(st.serverId ? $monitoringDiscovery[st.serverId] : undefined);
+  const findingsError = $derived(machine ? $monitoringFindingsError : null);
+  const discovery = $derived(machine ? $monitoringDiscovery[machine] : undefined);
   const scanInfo = $derived(
     discovery
       ? discovery.scannedAt
@@ -220,7 +251,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  // What adopting left out stays visible until closed or the next adopt (as on the previous page).
+  // What adopting left out stays visible until closed or the next adopt.
   let adoptNote = $state<{ serverId: string; lines: string[] } | null>(null);
   const adoptLines = $derived(adoptNote?.serverId === st.serverId ? adoptNote.lines : []);
 
@@ -270,41 +301,56 @@ SPDX-License-Identifier: GPL-3.0-or-later
         })}
       </p>
     {/if}
+    {#if held}<p class="held">{held}</p>{/if}
     {#if st.serverId}
+      {#if scanInfo}<p class="scan-info">{scanInfo}</p>{/if}
       <div class="actions">
-        {#if scanInfo}<span class="scan-info">{scanInfo}</span>{/if}
-        <Button
-          variant="ghost"
-          size="sm"
-          iconLeft={RefreshCw}
-          data-action="scan-now"
-          loading={busy === 'scan'}
-          disabled={busy !== null || scanRequested}
-          onclick={() => void scanNow()}
-          >{scanRequested ? $t('monitoring.scan.requested') : $t('monitoring.scan.now')}</Button
-        >
-        <Button
-          variant="secondary"
-          size="sm"
-          iconLeft={ListChecks}
-          data-action="check-all"
-          title={$t('monitoring.checkAll.hint')}
-          loading={busy === 'all'}
-          disabled={busy !== null}
-          onclick={() => void checkEverything()}>{$t('monitoring.checkAll')}</Button
-        >
-        <Button
-          variant="ghost"
-          size="sm"
-          iconLeft={Wrench}
-          data-action="maintenance-new"
-          onclick={() => (maintOpen = true)}>{$t('monitoring.maint.title')}</Button
-        >
+        {#if server}
+          {#key server.id}<ServerConnect {server} />{/key}
+        {/if}
+        {#if machine}
+          <Button
+            variant="ghost"
+            size="sm"
+            iconLeft={RefreshCw}
+            data-action="scan-now"
+            loading={busy === 'scan'}
+            disabled={busy !== null || scanRequested}
+            onclick={() => void scanNow()}
+            >{scanRequested ? $t('monitoring.scan.requested') : $t('monitoring.scan.now')}</Button
+          >
+          <Button
+            variant="secondary"
+            size="sm"
+            iconLeft={ListChecks}
+            data-action="check-all"
+            title={$t('monitoring.checkAll.hint')}
+            loading={busy === 'all'}
+            disabled={busy !== null}
+            onclick={() => void checkEverything()}>{$t('monitoring.checkAll')}</Button
+          >
+          {#if hasServices}
+            <Button
+              variant="ghost"
+              size="sm"
+              iconLeft={Cog}
+              data-action="services-all"
+              onclick={() => (servicesFor = machine)}>{$t('monitoring.services.list.title')}</Button
+            >
+          {/if}
+          <Button
+            variant="ghost"
+            size="sm"
+            iconLeft={Wrench}
+            data-action="maintenance-new"
+            onclick={() => (maintOpen = true)}>{$t('monitoring.maint.title')}</Button
+          >
+        {/if}
         <Button
           size="sm"
           iconLeft={Plus}
           data-action="check-new"
-          onclick={() => openCheckEditor(null, st.serverId ?? '')}
+          onclick={() => openCheckEditor(null, machine ?? '')}
           >{$t('monitoring.checkEdit.add')}</Button
         >
       </div>
@@ -358,6 +404,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           <li class="off-row">
             <span class="off-name">{c.name}</span>
             <span class="off-type">{c.checkType}</span>
+            <Button size="sm" variant="ghost" onclick={() => openCheckEditor(c, c.serverId ?? '')}
+              >{$t('action.edit')}</Button
+            >
             <Button
               size="sm"
               variant="secondary"
@@ -365,6 +414,28 @@ SPDX-License-Identifier: GPL-3.0-or-later
               disabled={switching !== null}
               onclick={() => void switchOn(c.id)}>{$t('monitoring.objects.switchOn')}</Button
             >
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if waiting.length > 0}
+    <section class="block" aria-labelledby="objects-waiting">
+      <h3 id="objects-waiting">{$t('monitoring.objects.waiting', { count: waiting.length })}</h3>
+      <ul class="list-box off-list">
+        {#each waiting as c (c.id)}
+          <li class="off-row">
+            <span class="off-name">{c.name}</span>
+            <span class="off-type">{c.checkType}</span>
+            <Button size="sm" variant="ghost" onclick={() => openCheckEditor(c, c.serverId ?? '')}
+              >{$t('action.edit')}</Button
+            >
+            {#if canRunManually(c)}
+              <Button size="sm" variant="secondary" onclick={() => void runCheck(c.id)}
+                >{$t('monitoring.check.runNow')}</Button
+              >
+            {/if}
           </li>
         {/each}
       </ul>
@@ -398,12 +469,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Skeleton height={36} count={5} gap={6} />
     </div>
   {:else if objects.length === 0}
-    {#if !st.error}<EmptyState description={$t('monitoring.objects.empty')} />{/if}
+    {#if !st.error && waiting.length === 0}
+      <EmptyState description={$t('monitoring.objects.empty')} />
+    {/if}
   {:else}
     {#if vitals.length > 0}
       <div class="vitals" role="group" aria-label={$t('monitoring.objects.vitals')}>
         {#each vitals as v, i (objectId(v))}
-          {@const m = v.metrics[0]}
+          {@const m = leadMetric(v)}
           <button
             type="button"
             class="vital"
@@ -484,10 +557,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
     </section>
   {/if}
 
-  {#if st.serverId}
-    <MonCosts serverId={st.serverId} />
+  {#if machine && hasHistory}
+    {#key machine}
+      <div class="block">
+        <MonCard title={$t('monitoring.history.title')} status={null} defaultOpen={false}>
+          <HistoryPanel serverId={machine} serverName={name} {latencyChecks} />
+        </MonCard>
+      </div>
+    {/key}
+  {/if}
+
+  {#if machine}
+    <MonCosts serverId={machine} />
   {/if}
 </div>
+
+{#if machine}
+  <Modal
+    open={servicesFor === machine}
+    title={$t('monitoring.services.list.title')}
+    width="1040px"
+    onClose={() => (servicesFor = null)}
+  >
+    <ServiceList
+      serverId={machine}
+      platform={server?.osType ?? null}
+      onJournal={() => (servicesFor = null)}
+    />
+  </Modal>
+{/if}
 
 <MonitorCheckModal
   open={$checkEditor.open}
@@ -497,11 +595,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onSaved={() => void loadMonitoring()}
 />
 
-{#if st.serverId}
+{#if machine}
   <MaintenanceModal
     open={maintOpen}
     editing={null}
-    serverId={st.serverId}
+    serverId={machine}
     onClose={() => (maintOpen = false)}
     onSaved={() => void loadMaintenanceWindows()}
   />
@@ -509,7 +607,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {#if opened}
   {#key objectId(opened)}
-    <ObjectDrawer object={opened} now={clock} {catalogRules} onClose={() => void close()} />
+    <ObjectDrawer
+      object={opened}
+      objects={$monitorObjects.objects}
+      now={clock}
+      {catalogRules}
+      onClose={() => void close()}
+    />
   {/key}
 {/if}
 
@@ -540,12 +644,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     color: var(--text-strong);
   }
   .identity,
-  .coverage {
+  .coverage,
+  .held,
+  .scan-info {
     margin: var(--space-1) 0 0;
     font-size: var(--text-sm);
     color: var(--text-muted);
   }
-  .coverage {
+  .coverage,
+  .scan-info {
     color: var(--text-subtle);
   }
   .actions {
@@ -555,11 +662,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     justify-content: flex-end;
     gap: var(--space-2);
     margin-top: var(--space-3);
-  }
-  .scan-info {
-    margin-right: auto;
-    font-size: var(--text-sm);
-    color: var(--text-subtle);
   }
   .adopt-note {
     margin-bottom: var(--space-4);

@@ -6,14 +6,21 @@
 
 A checker hands its objects to the engine next to `_details`, as
 ``metrics["_objects"] = {"complete": bool, "items": [{"kind", "id", "name", "status",
-"reason", "stable"?, "excluded"?}], "others_ok"?: str}``; the callers take it out of the
-metrics before they go to VictoriaMetrics. apply_result calls apply_objects under the check's
-locked MonitorState row, so both result paths write here in the same transaction and nothing
-else locks.
+"reason", "stable"?, "excluded"?}], "others_ok"?: str, "rest"?: str, "kept"?: [{"kind",
+"id"}]}``; the callers take it out of the metrics before they go to VictoriaMetrics.
+apply_result calls apply_objects under the check's locked MonitorState row, so both result
+paths write here in the same transaction and nothing else locks.
 
 ``others_ok`` is for a check that hears only of its bad objects (service_process in auto
 mode): an incomplete result with it says that every stored object it does not name is ok,
 for that reason.
+
+``rest`` is the part of a bad result none of its items stands for, in words (the OOM kills
+of system_state): the check then stands as an object of its own next to them. So it does
+without ``rest`` when no item is as bad as the check, as after a run that failed.
+
+``kept`` names the stored objects an incomplete result has no item for but still counts, by
+their last state, in its status (a disk asleep): what they show, the check need not.
 
 An item may carry ``"metrics": [{"key", "value", "unit"?, "warn"?, "crit"?, "below"?,
 "status"?}]`` and ``"attributes": [{"key", "value"}]`` (R-1560): what the UI shows next to
@@ -307,7 +314,8 @@ def apply_objects(
     One read of the rows that can change, then only what changed. A complete result
     marks the objects it no longer names gone; an incomplete one leaves them as they
     are, or with `others_ok` turns them ok. The fallback object stands for the check
-    while it has no object of its own. The values of the objects the result names go to
+    while it has no object of its own, and next to them for a problem none of them
+    carries (_uncarried). The values of the objects the result names go to
     `state.object_values`, written with every result like the state. An `unrated` result
     (not collected, stored as ok on the check) leaves the fallback object not collected."""
     whole, items = _read(raw, check.server_id)
@@ -348,8 +356,10 @@ def apply_objects(
             for key in new[room:]:
                 del items[key]
     changes: list[MonitorStatusChange] = []
-    for key, item in items.items():
+    named = [
         _apply_item(db, check, stored.pop(key, None), key, item, now, changes)
+        for key, item in items.items()
+    ]
     if isinstance(others_ok, str) and others_ok:
         # Through _apply_item like a named object: damped, logged, and a row that is ok
         # already is not written.
@@ -372,8 +382,15 @@ def apply_objects(
     # A check that names objects, or kept them from an incomplete result (a failed run,
     # a report without the block), is not a check without objects.
     if items or any(row.gone_at is None for row in stored.values()):
-        for row in fallbacks:
-            db.delete(row)
+        rest = raw.get("rest") if isinstance(raw, dict) else None
+        rest = _cut(storable(rest), MAX_MESSAGE) if isinstance(rest, str) else ""
+        named += [stored[key].status for key in _kept(check, raw) if key in stored]
+        standing = any(row.status in _BAD for row in fallbacks)
+        if _uncarried(state, named, rest, standing):
+            _apply_fallback(db, check, state, fallbacks, unrated, beside=now, rest=rest)
+        else:
+            for row in fallbacks:
+                db.delete(row)
     else:
         _apply_fallback(db, check, state, fallbacks, unrated)
         metrics = [] if unrated else _probe_metrics(check, state)
@@ -390,8 +407,9 @@ def _apply_item(
     item: dict,
     now: datetime,
     changes: list[MonitorStatusChange],
-) -> None:
-    """Damp and write one object; a change of its status goes to `changes`."""
+) -> str:
+    """Damp and write one object; a change of its status goes to `changes`. Returns the
+    damped status."""
     old_status = row.status if row is not None else "pending"
     eff_status, fail_count, reason = damp_object(
         item["status"],
@@ -429,6 +447,7 @@ def _apply_item(
                 origin="state",
             )
         )
+    return eff_status
 
 
 def _log_changes(
@@ -463,16 +482,52 @@ def _log_changes(
     db.add_all(changes[:room])
 
 
+def _kept(check: MonitorCheck, raw: object) -> list[str]:
+    """The keys of the stored objects the result says it keeps."""
+    kept = raw.get("kept") if isinstance(raw, dict) else None
+    return [
+        object_key(check.server_id, ref["kind"], storable(ref["id"]))
+        for ref in (kept if isinstance(kept, list) else [])
+        if isinstance(ref, dict)
+        and isinstance(ref.get("kind"), str)
+        and isinstance(ref.get("id"), str)
+    ]
+
+
+def _uncarried(state: MonitorState, named: list[str], rest: str, standing: bool) -> bool:
+    """Whether the result just written on the check is bad by something none of the
+    objects it names or keeps shows (`named`: their damped statuses): `rest`, or a status
+    worse than theirs. The stored objects a failed run does neither with do not count: they
+    show the run before.
+
+    Not by what the damping alone holds: in its recovery hold the check stands bad on an
+    ok result, and a held stage leaves it worse than its object. A fallback `standing` bad
+    already recovers with the check instead."""
+    rank = _rank(state.status)
+    if not standing:
+        rank = max(rank, _rank(state.last_raw_status))
+    if rank > _rank("unknown"):
+        return False
+    return bool(rest) or all(_rank(status) > rank for status in named)
+
+
 def _apply_fallback(
     db: Session,
     check: MonitorCheck,
     state: MonitorState,
     fallbacks: list[MonitorObjectState],
     unrated: bool,
+    *,
+    beside: datetime | None = None,
+    rest: str = "",
 ) -> None:
     """The object of a check without objects of its own: the check, with its damped
     status, reason and since. Its changes are the check's rows in the status change log,
-    so it writes none."""
+    so it writes none.
+
+    `beside` (the time of the result) puts it next to the check's objects, for a problem
+    they do not carry: since then, not since the check is bad, which may be for one of
+    them; its reason is `rest` if the result has one."""
     key = object_key(check.server_id, FALLBACK_KIND, check.id)
     row = None
     for other in fallbacks:
@@ -483,17 +538,20 @@ def _apply_fallback(
     # An unrated result is stored as ok on the check; its object says why nothing was rated,
     # unless the check still holds a reported problem in its recovery hold (R-1930).
     status = NOT_COLLECTED if unrated and state.status == "ok" else state.status
+    since = state.since
+    if beside is not None:
+        since = row.since if row is not None and row.status == status else beside
     values = {
         "kind": FALLBACK_KIND,
         "name": _cut(check.name, MAX_NAME),
         "status": status,
         # Not the message of an ok check: a ping or http check names its latency there,
         # and the row would be written with every run.
-        "reason": "" if status == "ok" else state.message or "",
-        "since": state.since,
+        "reason": "" if status == "ok" else rest or state.message or "",
+        "since": since,
         # The check's since: a check that stood critical before the update did not
         # turn bad on it.
-        "bad_since": _bad_since(row, status, state.since),
+        "bad_since": _bad_since(row, status, since),
         "fail_count": min(state.fail_count, check.consecutive_fails),
         "stable": True,
         "gone_at": None,

@@ -37,8 +37,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <div class="mon-grid-empty">{$t('monitoring.serverList.empty')}</div>
   {:else}
     {#each groups as g (g.key)}
-      <!-- Own worst-* modifiers on the root: statusClass would drag the GLOBAL
-           .mon-pending {opacity:.5} etc. onto the whole tile. -->
+      <!-- Own worst-* modifiers on the root, scoped to the tile. -->
       <button class="mon-tile worst-{g.worst}" type="button" onclick={() => open(g.key)}>
         <span class="mon-tile-head">
           <Dot st={g.worst} ring />

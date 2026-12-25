@@ -475,13 +475,13 @@ def test_compose_containers_and_cluster_guests_get_host_kind_and_stable_id_keys(
 # --- object exceptions and checks a skip keeps from running (R-1637) ---------------
 
 
-def _no_rating(ident, unstable, reason=None):
+def _no_rating(ident, unstable, reason=None, scope_kind="object"):
     return {
         "source": "exception",
         "effect": "no_rating",
         "setting": None,
         "id": ident,
-        "scopeKind": "object",
+        "scopeKind": scope_kind,
         "reason": reason,
         "unstable": unstable,
     }
@@ -509,6 +509,29 @@ def test_an_object_a_no_rating_exception_excludes_comes_last_and_names_it(client
         ("srv-1/disk/sdb", _from_exception("e-c1", "check")),
         ("srv-1/disk/sda", _no_rating("exc-disk", True, "spare")),
         ("srv-1/mount/srv-data", _no_rating("exc-mount", False, "spare")),
+    ]
+
+
+def test_a_guest_a_cluster_exception_excludes_names_that_scope(client_db):
+    client, factory = client_db
+    with factory() as db:
+        _check(db, "c1", check_type="proxmox_backup")
+        db.flush()
+        _object(db, "c1", "101", NOT_COLLECTED, kind="guest-backup", excluded="exc-pve")
+        _exception(
+            db,
+            "exc-pve",
+            "cluster",
+            effect="no_rating",
+            cluster="pve",
+            object_kind="guest-backup",
+            object_pattern="101",
+            reason="spare",
+        )
+        db.commit()
+
+    assert _marks(client.get("/objects")) == [
+        ("srv-1/guest-backup/101", _no_rating("exc-pve", None, "spare", scope_kind="cluster")),
     ]
 
 
@@ -891,6 +914,27 @@ def test_the_history_of_the_object_of_a_check_starts_when_its_objects_went(histo
         db.query(MonitorStatusChange).filter(MonitorStatusChange.object_key.isnot(None)).delete()
         db.commit()
     assert [e["newStatus"] for e in _history(client, key=key)] == ["critical", "warning"]
+
+
+def test_the_history_of_the_object_of_a_check_next_to_others_starts_with_its_problem(history):
+    client, factory = history
+    now = utcnow_naive()
+    bad_since = now - timedelta(days=2)
+    with factory() as db:
+        _object(db, "c1", "c1", "critical", kind=FALLBACK_KIND, bad_since=bad_since)
+        _object(db, "c1", "sda")
+        _change(db, "c1", None, now - timedelta(days=1), "warning", "critical")
+        _change(db, "c1", None, bad_since, "ok", "warning")
+        _change(db, "c1", None, now - timedelta(days=3), "ok", "critical")
+        # Neither a later change of an object nor one that went cuts it short.
+        _object(db, "c1", "sdb", gone_at=now - timedelta(hours=2))
+        _change(db, "c1", SDA, now - timedelta(hours=1))
+        db.commit()
+    key = object_key("srv-1", FALLBACK_KIND, "c1")
+    assert [(e["oldStatus"], e["newStatus"]) for e in _history(client, key=key)] == [
+        ("warning", "critical"),
+        ("ok", "warning"),
+    ]
 
 
 def test_the_history_of_the_object_of_a_check_holds_at_most_its_limit(history):

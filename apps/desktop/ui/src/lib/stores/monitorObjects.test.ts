@@ -24,7 +24,11 @@ vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchStatus: h.fetchStatus, fetchObjects: h.fetchObjects },
 }));
 vi.mock('./statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
-vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k }));
+vi.mock('$lib/i18n', async () => {
+  const { readable } = await import('svelte/store');
+  const same = (k: string) => k;
+  return { t: readable(same), tNow: same, currentLocale: () => 'de-DE' };
+});
 
 type MonitoringModule = typeof import('./monitoring');
 type ObjectsModule = typeof import('./monitorObjects');
@@ -217,12 +221,22 @@ describe('monitor objects store', () => {
     expect(state()).toMatchObject({ loaded: true, error: null, objects: [] });
   });
 
-  it('the checks without a server ask for nothing', async () => {
+  it('the checks without a server read the fleet and keep the objects without one', async () => {
+    const lost = { ...obj('a'), serverId: '' };
+    h.fetchObjects.mockResolvedValueOnce([{ ...obj('b'), serverId: 'srv-crit' }, lost]);
     store.activateObjects();
     await statusLoad([check('', 'critical')]);
     expect(get(mon.selectedServerId)).toBe('__none');
-    expect(h.fetchObjects).not.toHaveBeenCalled();
-    expect(state()).toMatchObject({ serverId: '__none', objects: [] });
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session]]);
+    expect(state()).toMatchObject({ serverId: '__none', objects: [lost], truncated: false });
+  });
+
+  it('without a server, the limit is read from the whole answer', async () => {
+    const other = { ...obj('a'), serverId: 'srv-crit' };
+    h.fetchObjects.mockResolvedValueOnce(Array(OBJECT_PAGE * OBJECT_PAGES_MAX).fill(other));
+    store.activateObjects();
+    await statusLoad([check('', 'critical')]);
+    expect(state()).toMatchObject({ objects: [], truncated: true });
   });
 
   it('without a session nothing is asked', async () => {
@@ -265,20 +279,33 @@ describe('monitor objects store', () => {
     expect(h.fetchObjects).toHaveBeenLastCalledWith(h.session, 'srv-crit');
     expect(state().objects).toEqual([obj('b')]);
   });
+
+  it('reloadObjects reads the fleet too while one of its tabs is open', async () => {
+    const fleet = await import('./monitorFleet');
+    const leave = fleet.useFleet();
+    h.fetchObjects.mockResolvedValue([obj('a')]);
+    await store.reloadObjects();
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session]]);
+    expect(get(fleet.monitorFleet).objects).toEqual([obj('a')]);
+    leave();
+    await store.reloadObjects();
+    expect(h.fetchObjects).toHaveBeenCalledOnce();
+  });
 });
 
 describe('choices of the page', () => {
-  it('start with the new page by state, change in parts, and are never stored', async () => {
+  it('start by state, change in parts, and are never stored', async () => {
     const setItem = vi.spyOn(Storage.prototype, 'setItem');
     try {
-      expect(get(store.objectsChoice)).toEqual({ page: 'new', servers: 'state', groups: 'state' });
+      expect(get(store.objectsChoice)).toEqual({ servers: 'state', groups: 'state' });
       store.setObjectsChoice({ servers: 'name' });
-      store.setObjectsChoice({ page: 'old' });
-      expect(get(store.objectsChoice)).toEqual({ page: 'old', servers: 'name', groups: 'state' });
+      expect(get(store.objectsChoice)).toEqual({ servers: 'name', groups: 'state' });
+      store.setObjectsChoice({ groups: 'name' });
+      expect(get(store.objectsChoice)).toEqual({ servers: 'name', groups: 'name' });
       expect(setItem).not.toHaveBeenCalled();
       vi.resetModules();
       const fresh = await import('./monitorObjects');
-      expect(get(fresh.objectsChoice)).toEqual({ page: 'new', servers: 'state', groups: 'state' });
+      expect(get(fresh.objectsChoice)).toEqual({ servers: 'state', groups: 'state' });
     } finally {
       setItem.mockRestore();
     }

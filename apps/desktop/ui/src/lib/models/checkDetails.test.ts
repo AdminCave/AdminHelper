@@ -3,10 +3,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, it, expect } from 'vitest';
+import type { MonitorObject } from '$lib/api/types';
 import {
+  backupDetails,
   backupGuestDetails,
   containerDetails,
+  diskOf,
   forecastDetails,
+  guestOf,
+  poolOf,
   probeDetails,
   resourceDetails,
   serviceDetails,
@@ -16,6 +21,7 @@ import {
 } from './checkDetails';
 
 const ALL = {
+  backupDetails,
   backupGuestDetails,
   resourceDetails,
   serviceDetails,
@@ -209,11 +215,12 @@ describe('containerDetails', () => {
   const compose = {
     ...valid.containers[0],
     compose_project: 'mailcow',
+    compose_service: 'nginx-mailcow',
     ports: ['0.0.0.0:443->443/tcp', '[::]:443->443/tcp'],
     started_at: 1_762_900_000,
   };
 
-  it('returns compose project, ports and start time unchanged', () => {
+  it('returns compose project, service, ports and start time unchanged', () => {
     expect(containerDetails({ ...valid, containers: [compose] })).toEqual({
       ...valid,
       containers: [compose],
@@ -223,7 +230,13 @@ describe('containerDetails', () => {
   it('drops a compose field of the wrong type and keeps the container', () => {
     const d = containerDetails({
       containers: [
-        { ...compose, compose_project: 7, ports: '443/tcp', started_at: '1762900000' },
+        {
+          ...compose,
+          compose_project: 7,
+          compose_service: ['nginx'],
+          ports: '443/tcp',
+          started_at: '1762900000',
+        },
         { ...compose, ports: ['443/tcp', 443, null] },
       ],
     });
@@ -324,6 +337,25 @@ describe('backupGuestDetails', () => {
   });
 });
 
+// arch-monitoring-neu-p2c T6 (R-1534, R-1536): the backup details of a whole check.
+describe('backupDetails', () => {
+  it('reads the rated and the unrated guests with the time of their last backup', () => {
+    const valid = {
+      available: true,
+      error: null,
+      vms: [{ vmid: 101, lastBackupTs: 1_762_900_000, backupStorage: 'pbs' }],
+      unrated: [{ vmid: '102', lastBackupTs: null }],
+    };
+    expect(backupDetails({ ...valid, other: 1 })).toEqual(valid);
+  });
+
+  it('drops a guest without a VMID and a time of the wrong type', () => {
+    expect(
+      backupDetails({ vms: [{ lastBackupTs: 1 }, { vmid: 103, lastBackupTs: 'gestern' }] }),
+    ).toEqual({ vms: [{ vmid: 103 }] });
+  });
+});
+
 describe('smartDetails', () => {
   const valid = {
     disks: [
@@ -339,11 +371,17 @@ describe('smartDetails', () => {
         power_on_hours: 1000,
         reallocated_sectors: 2,
         pending_sectors: 0,
+        smart_passed: true,
+        reported_uncorrect: 1,
+        udma_crc_errors: 4,
       },
       {
         device: '/dev/nvme0',
         available_spare_pct: 100,
         percentage_used: 3,
+        // Without a verdict of the disk.
+        smart_passed: null,
+        media_errors: 2,
         critical_warning_bits: ['spare'],
       },
     ],
@@ -360,7 +398,10 @@ describe('smartDetails', () => {
   it('drops a field of the wrong type and a disk without its device', () => {
     const d = smartDetails({
       absent: 1,
-      disks: [{ model: 'x' }, { device: '/dev/sdb', temp_c: '40' }],
+      disks: [
+        { model: 'x' },
+        { device: '/dev/sdb', temp_c: '40', smart_passed: 'yes', media_errors: '1' },
+      ],
     });
     expect(d).toEqual({ disks: [{ device: '/dev/sdb' }] });
   });
@@ -395,6 +436,8 @@ describe('probeDetails', () => {
     values: { duration_ms: 12, detail: 'HTTP/1.1 200', healthy: true, version: null },
     baseline: null,
     problems: ['duration_ms 12 > 10'],
+    firing: ['duration_ms.warning'],
+    resting: [{ key: 'healthy.critical' }],
   };
 
   it('returns valid details unchanged', () => {
@@ -408,11 +451,15 @@ describe('probeDetails', () => {
       values: { a: [1], b: { c: 1 }, d: Number.NaN, e: 'x' },
       baseline: { a: 1, b: [2] },
       problems: ['p', 7],
+      firing: ['a.warning', 3],
+      resting: [{ key: 'b.warning' }, { key: 4 }, 'c.warning'],
     });
     expect(d).not.toHaveProperty('status');
     expect(d?.values).toEqual({ e: 'x' });
     expect(d?.baseline).toEqual({ a: 1 });
     expect(d?.problems).toEqual(['p']);
+    expect(d?.firing).toEqual(['a.warning']);
+    expect(d?.resting).toEqual([{ key: 'b.warning' }]);
   });
 });
 
@@ -449,5 +496,55 @@ describe('systemStateNames', () => {
         problems: ['reboot'],
       }),
     ).toEqual({});
+  });
+});
+
+describe('the details of one object', () => {
+  const object = (name: string, attributes: Record<string, string> = {}) =>
+    ({
+      name,
+      attributes: Object.entries(attributes).map(([key, value]) => ({ key, value })),
+    }) as unknown as MonitorObject;
+
+  it('finds a disk by its device, not by the name with the model', () => {
+    const raw = { disks: [{ device: '/dev/sda' }, { device: '/dev/sdaa' }] };
+    expect(diskOf(object('/dev/sda (WD Red)', { device: '/dev/sda' }), raw)?.device).toBe(
+      '/dev/sda',
+    );
+    expect(diskOf(object('/dev/sdaa'), raw)?.device).toBe('/dev/sdaa');
+    expect(diskOf(object('/dev/sda (WD Red)'), raw)).toBeUndefined();
+  });
+
+  it('gives a replaced disk nothing of the one that took its device over', () => {
+    const raw = { disks: [{ device: '/dev/sda', id: '0x5000new' }] };
+    const at = (key: string) => ({ ...object('/dev/sda (WD Red)', { device: '/dev/sda' }), key });
+    expect(diskOf(at('srv/disk/0x5000new'), raw)?.id).toBe('0x5000new');
+    expect(diskOf(at('srv/disk/0x5000old'), raw)).toBeUndefined();
+    // A key the service cut does not tell.
+    expect(diskOf(at('srv/disk/'.padEnd(200, 'x')), raw)?.id).toBe('0x5000new');
+  });
+
+  it('finds a pool by its name', () => {
+    const pool = (name: string) => ({ name, health: 'ONLINE', capacityPercent: 1 });
+    const raw = { pools: [pool('rpool'), pool('tank')] };
+    expect(poolOf(object('tank'), raw)?.name).toBe('tank');
+    expect(poolOf(object('tan'), raw)).toBeUndefined();
+  });
+
+  it('finds a guest by its number, sent as a number or a text, rated or not', () => {
+    const raw = { vms: [{ vmid: 100 }], unrated: [{ vmid: '101' }] };
+    expect(guestOf(object('web', { vmid: '100' }), raw)?.vmid).toBe(100);
+    expect(guestOf(object('old', { vmid: '101' }), raw)?.vmid).toBe('101');
+    expect(guestOf(object('new', { vmid: '10' }), raw)).toBeUndefined();
+    expect(guestOf(object('web'), raw)).toBeUndefined();
+  });
+
+  it.each([null, {}, { disks: [], pools: [], vms: [] }])('finds nothing in %j', (raw) => {
+    const o = object('tank', { device: '/dev/sda', vmid: '100' });
+    expect([diskOf(o, raw), poolOf(o, raw), guestOf(o, raw)]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

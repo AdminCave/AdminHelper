@@ -6,13 +6,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   // One object in a list (ADR 0004 §2): state, name, one sentence of reason and "seit"; under
-  // it the first metric with its threshold context and the exception that applies. The columns
+  // it its lead metric with the threshold context and the exception that applies. The columns
   // sit at the same place in every row, so a list reads like a table; the stripe on the left
   // carries the state for the eye, the badge for the reader. A button: Tab reaches it, Enter
   // and Space open the drawer.
-  import Badge from '../../ui/Badge.svelte';
   import Dot from '../../ui/Dot.svelte';
   import Meter from './Meter.svelte';
+  import StatusBadge from './StatusBadge.svelte';
   import type { MonitorObject } from '$lib/api/types';
   import { t } from '$lib/i18n';
   import {
@@ -21,21 +21,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     exceptionMark,
     formatValue,
     isHidden,
+    leadMetric,
     metricLabel,
     objectId,
     sinceText,
-    statusLabel,
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
-
-  type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
-  const TONE: Record<string, Tone> = {
-    critical: 'danger',
-    warning: 'warning',
-    info: 'info',
-    ok: 'success',
-  };
 
   interface Props {
     object: MonitorObject;
@@ -49,7 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const hidden = $derived(isHidden(object));
   // A status this client does not know looks like the one it ranks as.
   const shownStatus = $derived(STATUS_ORDER[statusRank(object.status)]);
-  const metric = $derived(object.metrics[0]);
+  const metric = $derived(leadMetric(object));
   const badSince = $derived(badSinceText($t, object, now));
 </script>
 
@@ -64,11 +56,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   onclick={() => onOpen?.(objectId(object))}
 >
   <span class="state">
-    {#if hidden}
-      <Badge>{$t('monitoring.objects.hidden')}</Badge>
-    {:else}
-      <Badge tone={TONE[shownStatus] ?? 'neutral'} dot>{statusLabel($t, object.status)}</Badge>
-    {/if}
+    <StatusBadge {object} />
   </span>
   <span class="name" title={object.name}>{object.name}</span>
   <span class="reason" title={object.reason}>{object.reason}</span>

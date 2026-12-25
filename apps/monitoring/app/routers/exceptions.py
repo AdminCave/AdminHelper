@@ -10,7 +10,8 @@ rows (routers/maintenance.py).
 
 A skip made, changed or ended here switches its check as the check's own switch does
 (app.check_switch, R-1637): the scheduler, the all-clear and the fresh start follow. A
-no_rating one rates its check again at once (R-1917, _rerate).
+no_rating one rates its check again at once (R-1917, _rerate), one of a cluster every check
+with guests of that cluster (R-1535).
 
 Each exception goes out with its state, the number of present objects it takes in and why
 it is up for review (docs/features/arch-monitoring-neu-p2b.md): computed, not stored."""
@@ -38,6 +39,7 @@ from app.exception_scope import (
     OBJECT_KINDS,
     check_runs,
     check_skips,
+    cluster_checks,
     conditions_gone,
     count_affected,
     exception_state,
@@ -177,6 +179,7 @@ def _apply(db: Session, row: MonitorException, data: ExceptionInput) -> None:
     elif data.scope_kind == "check_type":
         row.check_type = data.scope_value
     row.tag = data.scope_value if data.scope_kind == "tag" else data.tag
+    row.cluster = data.scope_value if data.scope_kind == "cluster" else None
     row.rule_key = data.rule_key
     row.object_kind = data.object_kind
     row.object_pattern = data.object_pattern
@@ -278,22 +281,29 @@ def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTask
     and quietly (check_engine.apply_result), so the objects it takes in or gives back and
     the check's status follow now, not with its next run (R-1917): from its server's last
     report, before the answer. Only push checks have objects and rules an exception names
-    (OBJECT_KINDS, probe); without a report the agent's next one rates the check."""
-    if row.effect != "no_rating" or row.check_id is None:
+    (OBJECT_KINDS, probe); without a report the agent's next one rates the check. One of a
+    cluster rates every check with guests of it, each on its own: one that fails leaves the
+    others rated."""
+    if row.effect != "no_rating":
         return
-    check = db.get(MonitorCheck, row.check_id)
-    if check is None or not check_runs(db, check):
-        return
-    try:
-        _, alert = rerate_push_check(db, check)
-    except Exception:
-        # The exception is stored: a checker that raises on the report must not turn the
-        # answer into an error a retry would store twice. The next report rates the check.
-        db.rollback()
-        logger.exception("Rating check '%s' again failed", check.name)
-        return
-    if alert is not None:
-        background_tasks.add_task(dispatch_alert_bg, *alert)
+    if row.scope_kind == "cluster":
+        check_ids = cluster_checks(db, row.cluster)
+    else:
+        check_ids = [row.check_id] if row.check_id is not None else []
+    for check_id in check_ids:
+        check = db.get(MonitorCheck, check_id)
+        if check is None or not check_runs(db, check):
+            continue
+        try:
+            _, alert = rerate_push_check(db, check)
+        except Exception:
+            # The exception is stored: a checker that raises on the report must not turn the
+            # answer into an error a retry would store twice. The next report rates the check.
+            db.rollback()
+            logger.exception("Rating check '%s' again failed", check.name)
+            continue
+        if alert is not None:
+            background_tasks.add_task(dispatch_alert_bg, *alert)
 
 
 @router.get(
@@ -363,12 +373,18 @@ def update_exception(
     actor: Actor = Depends(request_actor),
 ):
     """Full update of an exception (same payload as create); an ended one is 409. Its
-    effect stays, and a skip or no_rating keeps its check (422)."""
+    effect stays, and a skip or no_rating keeps its check or cluster (422)."""
     row = _open(db, exception_id)
     if data.effect != row.effect or (
-        row.effect in CHECK_BOUND_EFFECTS and data.scope_value != row.check_id
+        row.effect in CHECK_BOUND_EFFECTS
+        and (
+            data.scope_value != row.scope_value
+            or (data.scope_kind == "cluster") != (row.scope_kind == "cluster")
+        )
     ):
-        raise HTTPException(422, "An exception keeps its effect, a skip or no_rating its check")
+        raise HTTPException(
+            422, "An exception keeps its effect, a skip or no_rating its check or cluster"
+        )
     check, ran = _before(db, row)
     _apply(db, row, data)
     row.updated_at = utcnow_naive()

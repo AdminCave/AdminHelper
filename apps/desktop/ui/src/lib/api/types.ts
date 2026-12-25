@@ -665,7 +665,7 @@ export interface MonitorObject {
 // ── Monitoring exceptions (R-1885, R-1826): /exceptions ──
 /** Where an exception applies (schemas.EXCEPTION_SCOPES). */
 export type MonitorExceptionScope =
-  'object' | 'rule' | 'check' | 'check_type' | 'server' | 'tag' | 'all';
+  'object' | 'rule' | 'check' | 'check_type' | 'server' | 'tag' | 'cluster' | 'all';
 export type MonitorExceptionEffect = 'skip' | 'no_rating' | 'no_notify';
 export type MonitorExceptionDuration = 'permanent' | 'once' | 'weekly';
 /** active: it applies now; resting: it may apply again; ended: for good. */
@@ -700,7 +700,8 @@ export interface MonitorExceptionCondition {
 export interface MonitorException {
   id: string;
   scopeKind: MonitorExceptionScope;
-  /** The check id (object, rule, check), the check type, the server id or the tag. */
+  /** The check id (object, rule, check), the check type, the server id, the tag or the
+   *  name of the cluster. */
   scopeValue: string | null;
   serverId: string | null;
   objectKind: string | null;

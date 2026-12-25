@@ -7,12 +7,16 @@
 // servers once they are loaded), the binding and the condition, the confirm step, the bodies of
 // create and change, that a refusal of the service stays in the dialog, that "only for me" is a
 // hub mute and no exception, and that ending asks first.
+// arch-monitoring-neu-p2c T3 (R-1535): a guest of a cluster starts from the whole cluster, the
+// confirm step names its servers and waits for them, and a change keeps the cluster.
+// T4 (R-1886): an object of another server than the page's counts once all objects are here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import type { Writable } from 'svelte/store';
 import type { MonitorException, MonitorObject } from '$lib/api/types';
 import { setLanguage, tNow } from '$lib/i18n';
+import { OBJECT_PAGE, OBJECT_PAGES_MAX } from '$lib/models/monitorObjects';
 import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
 const h = vi.hoisted(() => ({
@@ -338,6 +342,16 @@ describe('ExceptionDialog', () => {
       ),
     );
     expect(takesIn('Ein Tag des Servers')).toBe('Alle Server mit diesem Tag · betrifft 3 Objekte');
+  });
+
+  it('counts nothing for an object of another server until all objects are here', async () => {
+    const load = pending<MonitorObject[]>();
+    h.fetchObjects.mockReturnValue(load.promise);
+    h.stores.objects?.set({ objects: [obj({ checkId: 'c-page', serverId: 's9' })] });
+    open();
+    expect(preview()).toBe('betrifft … Objekte, gilt sofort');
+    load.resolve(ALL);
+    await waitFor(() => expect(preview()).toBe('betrifft 1 Objekt, gilt sofort'));
   });
 
   it('says it cannot count the other servers when they do not load', async () => {
@@ -788,4 +802,111 @@ describe('ExceptionDialog dismiss (R-2066)', () => {
     await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(2));
     expect(second.onClose).not.toHaveBeenCalled();
   });
+});
+
+describe('a guest of a cluster', () => {
+  const CLUSTER = 'Dieser Gast im ganzen Cluster pve-main';
+  const HINT = 'Auf jedem Knoten, der ihn meldet, auch nach einem Umzug';
+  function guest(over: Partial<MonitorObject> = {}): MonitorObject {
+    return obj({
+      checkId: 'c-pve-1',
+      checkName: 'Proxmox',
+      key: 'vm-101',
+      kind: 'guest-backup',
+      name: 'VM 101 (web)',
+      pattern: '101',
+      attributes: [{ key: 'cluster', value: 'pve-main' }],
+      ...over,
+    });
+  }
+  const GUEST = guest();
+  const MOVED = guest({ checkId: 'c-pve-2', serverId: 's2' });
+  const LAB = guest({
+    checkId: 'c-pve-3',
+    serverId: 's3',
+    attributes: [{ key: 'cluster', value: 'pve-lab' }],
+  });
+  const ON_CLUSTER = exception({
+    scopeKind: 'cluster',
+    scopeValue: 'pve-main',
+    serverId: null,
+    objectKind: 'guest-backup',
+    objectPattern: '101',
+    effect: 'no_rating',
+  });
+
+  beforeEach(() => {
+    h.stores.objects?.set({ objects: [GUEST] });
+    h.fetchObjects.mockResolvedValue([GUEST, MOVED, LAB]);
+  });
+
+  it('starts from the whole cluster and saves the guest for it, without a reason', async () => {
+    open(GUEST);
+    expect(choices('Geltung').find((c) => c.checked)?.label).toBe(CLUSTER);
+    expect(labels('Wirkung')).toEqual(['prüfen, nicht bewerten']);
+    await waitFor(() => expect(takesIn(CLUSTER)).toBe(`${HINT} · betrifft 2 Objekte`));
+    await fireEvent.click(button('Weiter'));
+    // The servers, by name: a second cluster of the same name shows here.
+    expect(summary()).toMatchObject({ Geltung: CLUSTER, Server: 'db1, web1' });
+    await fireEvent.click(button('Anlegen'));
+    await waitFor(() => expect(h.createException).toHaveBeenCalledOnce());
+    expect(h.createException.mock.calls[0][1]).toMatchObject({
+      scope_kind: 'cluster',
+      scope_value: 'pve-main',
+      object_kind: 'guest-backup',
+      object_pattern: '101',
+      effect: 'no_rating',
+      reason: null,
+    });
+  });
+
+  it('waits with the save until the servers are known, and says when they are not', async () => {
+    const load = pending<MonitorObject[]>();
+    h.fetchObjects.mockReturnValue(load.promise);
+    open(GUEST);
+    await fireEvent.click(button('Weiter'));
+    expect(summary().Server).toBe('werden geladen …');
+    expect(button('Anlegen').disabled).toBe(true);
+    load.reject(new Error('offline'));
+    await waitFor(() => expect(summary().Server).toMatch(/^unbekannt: /));
+    expect(button('Anlegen').disabled).toBe(false);
+  });
+
+  it('says that the servers may be more when the read of the objects was cut short', async () => {
+    const many = Array.from({ length: OBJECT_PAGE * OBJECT_PAGES_MAX - 2 }, () => LAB);
+    h.fetchObjects.mockResolvedValue([GUEST, MOVED, ...many]);
+    open(GUEST);
+    await fireEvent.click(button('Weiter'));
+    await waitFor(() =>
+      expect(summary().Server).toBe(
+        'db1, web1 und vielleicht weitere: Die Liste der Objekte ist unvollständig',
+      ),
+    );
+  });
+
+  it('starts from the object where the node has no cluster, and names no servers', async () => {
+    open(guest({ attributes: [] }));
+    expect(choices('Geltung').find((c) => c.checked)?.label).toBe('Dieses Objekt');
+    expect(labels('Geltung').some((l) => l.includes('Cluster'))).toBe(false);
+    await fireEvent.click(button('Weiter'));
+    expect(summary()).not.toHaveProperty('Server');
+  });
+
+  it('keeps a cluster exception with its cluster, and no other scope becomes one', () => {
+    // Opened from a guest of another cluster, it still names its own.
+    open(LAB, { existing: ON_CLUSTER });
+    expect(labels('Geltung')).toEqual([CLUSTER]);
+    cleanup();
+    open(GUEST, { existing: { ...ON_CLUSTER, scopeKind: 'object', scopeValue: 'c-pve-1' } });
+    expect(labels('Geltung')).toContain('Dieses Objekt');
+    expect(labels('Geltung')).not.toContain(CLUSTER);
+  });
+});
+
+it('names the maintenance window for a pause, on a new exception only', () => {
+  open();
+  expect(screen.getByText(/Dafür gibt es das Wartungsfenster/)).toBeTruthy();
+  cleanup();
+  open(VAR, { existing: exception({}) });
+  expect(screen.queryByText(/Dafür gibt es das Wartungsfenster/)).toBeNull();
 });

@@ -39,10 +39,9 @@ import type { AuthSession } from '$lib/bridge/types';
 
 export type MonitoringTab =
   | 'overview'
+  | 'objects'
+  | 'cross'
   | 'history'
-  | 'certs'
-  | 'backups'
-  | 'updates'
   | 'findings'
   | 'alerts'
   | 'templates'
@@ -100,7 +99,6 @@ interface MonitoringState {
   // can never flicker the empty/error states away.
   hasLoaded: boolean;
   error: string | null;
-  expandedCheckId: string | null;
   selectedServerId: string | null;
   serverSearch: string;
   overviewView: OverviewView;
@@ -136,7 +134,6 @@ const initial: MonitoringState = {
   loading: false,
   hasLoaded: false,
   error: null,
-  expandedCheckId: null,
   selectedServerId: null,
   serverSearch: '',
   overviewView: initialOverviewView(),
@@ -193,7 +190,7 @@ export const monitoringFindingsError = derived(_state, ($s) => $s.findingsError)
 export const monitoringDiscovery = derived(_state, ($s) => $s.discovery);
 
 export function setSelectedServer(id: string | null): void {
-  _state.update((s) => ({ ...s, selectedServerId: id, expandedCheckId: null }));
+  _state.update((s) => ({ ...s, selectedServerId: id }));
   // Only while the page is active; activateMonitoring loads it for the first selection.
   if (refreshTimer && id) void loadDiscovery(id);
 }
@@ -214,7 +211,7 @@ export function setOverviewView(view: OverviewView): void {
 export const filteredChecks = derived(_state, ($s) => filterChecks($s.checks, $s.filters));
 
 export function setTab(tab: MonitoringTab): void {
-  _state.update((s) => ({ ...s, tab, expandedCheckId: null }));
+  _state.update((s) => ({ ...s, tab }));
   if (tab === 'alerts') void loadAlerts();
   else if (tab === 'templates') void loadTemplates();
   else if (tab === 'log') void loadAlertLog();
@@ -232,17 +229,6 @@ export function setFilter<K extends keyof MonitoringFilters>(
   value: MonitoringFilters[K],
 ): void {
   _state.update((s) => ({ ...s, filters: { ...s.filters, [key]: value } }));
-}
-
-export function setExpanded(id: string | null): void {
-  _state.update((s) => ({ ...s, expandedCheckId: id }));
-}
-
-export function toggleExpanded(id: string): void {
-  _state.update((s) => ({
-    ...s,
-    expandedCheckId: s.expandedCheckId === id ? null : id,
-  }));
 }
 
 export async function loadServers(): Promise<void> {
@@ -629,7 +615,7 @@ export async function deleteAlert(id: string): Promise<boolean> {
 }
 
 // ── Check editor modal (T18) ─────────────────────────────────────────────────
-// Store-driven so MonCheckLine (nested in the type sections) can open the
+// Store-driven so the actions of a check (nested in the drawer) can open the
 // editor without threading callbacks through every section component.
 interface CheckEditorState {
   open: boolean;
@@ -810,5 +796,4 @@ export function deactivateMonitoring(): void {
     clearTimeout(runReloadTimer);
     runReloadTimer = null;
   }
-  _state.update((s) => ({ ...s, expandedCheckId: null }));
 }

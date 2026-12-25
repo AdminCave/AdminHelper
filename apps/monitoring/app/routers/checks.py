@@ -347,6 +347,8 @@ CHECK_TYPE_METRICS: dict[str, list[str]] = {
         "monitor_proxmox_backup_ok_value",
         "monitor_proxmox_backup_missing_value",
         "monitor_proxmox_backup_outdated_value",
+        "monitor_proxmox_backup_excluded_value",
+        "monitor_proxmox_backup_stopped_value",
     ],
     "zfs_health": [],  # dynamic: monitor_zfs_capacity_{pool}_value
     "docker_health": [

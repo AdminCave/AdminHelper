@@ -1279,3 +1279,52 @@ def test_the_stage_count_upgrades_to_zero_and_downgrades(monkeypatch):
             assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
                 ("c1", "warning")
             ]
+
+
+def test_the_cluster_of_an_exception_upgrades_to_none_and_downgrades(monkeypatch):
+    # R-1535: existing exceptions name no cluster; the downgrade ends the rows of the scope
+    # the code before does not know, then drops the column.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    def insert(conn, id, scope, **extra):
+        cols = {
+            "id": id,
+            "scope_kind": scope,
+            "effect": "no_rating",
+            "duration_kind": "permanent",
+            "origin": "api",
+            "object_kind": "guest-backup",
+            "object_pattern": "101",
+            **extra,
+        }
+        conn.execute(
+            text(
+                f"INSERT INTO monitor_exceptions ({', '.join(cols)})"
+                f" VALUES ({', '.join(':' + c for c in cols)})"
+            ),
+            cols,
+        )
+
+    with scratch_db(monkeypatch, "exccluster") as (cfg, engine):
+        command.upgrade(cfg, "d5f7a9c1e3b6")  # just before the cluster scope
+        with engine.begin() as conn:
+            insert(conn, "e-object", "object")
+
+        command.upgrade(cfg, "e7a9c1d3f5b8")
+        columns = {c["name"]: c for c in inspect(engine).get_columns("monitor_exceptions")}
+        assert columns["cluster"]["nullable"] is True
+        with engine.begin() as conn:
+            insert(conn, "e-cluster", "cluster", cluster="pve")
+            assert conn.execute(
+                text("SELECT id, cluster FROM monitor_exceptions ORDER BY id")
+            ).all() == [("e-cluster", "pve"), ("e-object", None)]
+
+        command.downgrade(cfg, "d5f7a9c1e3b6")
+        assert "cluster" not in {
+            c["name"] for c in inspect(engine).get_columns("monitor_exceptions")
+        }
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT id, scope_kind FROM monitor_exceptions")).all() == [
+                ("e-object", "object")
+            ]

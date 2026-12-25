@@ -2,10 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Live (arch-monitoring-neu-p2 T13, R-1560): the server page of the new kind, the default of
-// the list view, with a screenshot of every step in both themes for the look before the merge.
-// desktop_e2e_monitoring.sh runs it after the specs of the previous page and passes the
-// containers of both agents.
+// Live (arch-monitoring-neu-p2 T13, R-1560): the server page of objects, the only one of the
+// list view, with a screenshot of every step in both themes for the look before the merge.
+// desktop_e2e_monitoring.sh runs it and passes the containers of both agents.
 //
 // The seeded server shows what the real agent reports of the test box: its tiles and the
 // drawer of a tile. The fixture server gets a fixed report through the real agent route with
@@ -14,20 +13,24 @@
 // mount whose attributes are known. The report rates the checks the specs before this one
 // created on the fixture server.
 //
-// Then the switch to the previous server page and back, the order of the server list, and the
-// list as a drawer of a narrow window.
+// Then the order of the server list, and the list as a drawer of a narrow window.
 
-import { spawnSync } from "node:child_process";
 import { login, clickItemByName, textContentOf } from "../lib/live.js";
-import { makeShot, FIXTURE_VOLUMES, pushFixtureReport } from "../lib/monitoring-live.js";
+import {
+  DRAWER,
+  FIXTURE_VOLUMES,
+  PAGE,
+  agentReport,
+  makeShot,
+  openListView,
+  pushFixtureReport,
+  waitForPage,
+} from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
 const FIXTURE_AGENT = process.env.AH_E2E_FIXTURE_AGENT;
 const SERVER_NAME = "e2e-server";
 const FIXTURE_SERVER = "e2e-fixture";
-const PAGE = ".page-objects";
-const DRAWER = '.drawer[role="dialog"]';
-const SWITCH = '.mon-main-head [role="switch"]';
 const ORDER = '.mon-srv-order [role="radio"]';
 const PICK = ".mon-pick";
 const NAV = "#mon-server-nav";
@@ -52,46 +55,6 @@ const RANK = {
 const WAIT = 30000;
 
 const shot = makeShot("objects", WAIT);
-
-// One run of the real agent in its container: it fetches its plan, runs the due probes and
-// reports.
-function agentReport() {
-  const run = spawnSync("docker", ["exec", AGENT, "/agent", "run", "--once"], {
-    encoding: "utf8",
-    timeout: 120000,
-  });
-  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
-  if (run.status !== 0 || !out.includes("Report gesendet")) {
-    throw new Error(`the agent did not report (exit ${run.status}):\n${out}`);
-  }
-}
-
-async function openListView() {
-  await $('.sidebar-nav [data-nav="monitoring"]').click();
-  await $('.mon-tabs [data-tab="overview"]').click();
-  // The list view, which holds the server page: the first option of the view switch.
-  await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
-}
-
-// Waits for the new page of the server with its objects loaded.
-async function waitForPage(name) {
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        (sel, want) => {
-          const page = document.querySelector(sel);
-          return (
-            page !== null &&
-            page.querySelector("h2")?.textContent.trim() === want &&
-            page.querySelector(".groups") !== null
-          );
-        },
-        PAGE,
-        name,
-      ),
-    { timeout: WAIT, timeoutMsg: `the server page of ${name} did not load its objects` },
-  );
-}
 
 // What has the focus: its classes, its object key, and as a server of the list its name.
 async function focused() {
@@ -167,20 +130,18 @@ describe("Monitoring: the server page of objects (arch-monitoring-neu-p2 T13)", 
         );
       }
     }
-    agentReport();
+    agentReport(AGENT);
   });
 
   after(async () => {
     if (windowSize) await browser.setWindowSize(windowSize.width, windowSize.height);
   });
 
-  it("opens the new server page by default, with the tiles of the agent's data", async () => {
+  it("opens the server page of objects, with the tiles of the agent's data", async () => {
     await login();
     await openListView();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
     await waitForPage(SERVER_NAME);
-    expect(await $(SWITCH).getAttribute("aria-checked")).toBe("false");
-    expect(await $(".mon-dashboard").isExisting()).toBe(false);
 
     const tiles = await browser.execute(() =>
       [...document.querySelectorAll(".vitals .vital")].map((el) => ({
@@ -296,17 +257,10 @@ describe("Monitoring: the server page of objects (arch-monitoring-neu-p2 T13)", 
     await shot("all-open");
   });
 
-  it("switches to the previous server page and back", async () => {
-    await $(SWITCH).click();
-    await $(".mon-dashboard-name").waitForExist({ timeout: WAIT });
-    expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(FIXTURE_SERVER);
-    expect(await $(SWITCH).getAttribute("aria-checked")).toBe("true");
-    expect(await $(PAGE).isExisting()).toBe(false);
-    await shot("previous");
-
-    await $(SWITCH).click();
-    await waitForPage(FIXTURE_SERVER);
-    expect(await $(SWITCH).getAttribute("aria-checked")).toBe("false");
+  it("offers no previous view", async () => {
+    // The controls of the pane belong to the page itself: nothing above it switches the page.
+    expect(await $(PAGE).isExisting()).toBe(true);
+    expect(await $('.mon-main-head [role="switch"]').isExisting()).toBe(false);
     expect(await $(".mon-dashboard").isExisting()).toBe(false);
   });
 

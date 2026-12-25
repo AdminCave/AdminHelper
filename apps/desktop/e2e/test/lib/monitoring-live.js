@@ -2,17 +2,26 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// What the live monitoring specs (monitoring-server-page.live.js, monitoring-services.live.js,
-// monitoring-objects.live.js, monitoring-exceptions.live.js) share: the theme switch and the
-// screenshot of a step in both themes, the switch to the previous server page, a call through
-// the app's API proxy, and the helpers that seed a fixture agent's server: its monitor.conf, a
-// check, the agent's push with its key and the fixed report it pushes.
+// What the live monitoring specs (monitoring-*.live.js) share: the theme switch and the
+// screenshot of a step in both themes, a call through the app's API proxy, the helpers that seed
+// a fixture agent's server (its monitor.conf, a check, the agent's push with its key and the
+// fixed report it pushes), a run of the real agent, and the way through the pages: the tabs, the
+// server page, the row of an object, its drawer and the exception dialog.
 
 import path from "node:path";
 import https from "node:https";
 import { spawnSync } from "node:child_process";
 import { ahOutDir } from "../../wdio.conf.js";
-import { jsClick } from "./live.js";
+import { click, clickItemByName, jsClick } from "./live.js";
+
+// The server page, the drawer of an object and the exception dialog.
+export const PAGE = ".page-objects";
+export const DRAWER = '.drawer[role="dialog"]';
+export const DIALOG = '.modal-panel[role="dialog"]';
+// The tab "Ausgeblendet", which lists the exceptions.
+export const HIDDEN = '.mon-tab-content[data-tab="hidden"]';
+// The bound of every wait for a condition (.claude/rules/testing.md).
+const WAIT = 30000;
 
 async function themeIs(theme) {
   return (await browser.execute(() => document.documentElement.dataset.theme ?? "dark")) === theme;
@@ -37,19 +46,6 @@ async function dismissToasts() {
   await browser.waitUntil(async () => (await $$(".toast")).length === 0, {
     timeout: 30000,
     timeoutMsg: "the toasts did not close",
-  });
-}
-
-// The server page of the list view before the server page of objects (R-1560): the specs
-// written for it switch to it after they pick a server. The choice holds while the app runs, so
-// a later pick finds the switch on.
-export async function previousServerPage(timeout) {
-  const toggle = await $('.mon-main-head [role="switch"]');
-  await toggle.waitForExist({ timeout, timeoutMsg: "the switch of the server page is missing" });
-  if ((await toggle.getAttribute("aria-checked")) !== "true") await toggle.click();
-  await $(".mon-dashboard-name").waitForExist({
-    timeout,
-    timeoutMsg: "the previous server page did not open",
   });
 }
 
@@ -157,11 +153,12 @@ export function postReport(url, apiKey, report) {
 
 // The fixed report of the fixture server (fixtureReport), pushed with its agent's key. It rates
 // the checks the earlier specs created on that server, and with them what an exception changes:
-// an object exception holds from the next run of its check on.
-export async function pushFixtureReport(container) {
+// an object exception holds from the next run of its check on. `blocks` replaces or adds
+// blocks of the report.
+export async function pushFixtureReport(container, blocks = {}) {
   const conf = fixtureAgentConf(container);
   const url = `${conf.MONITOR_URL}/agent/${encodeURIComponent(conf.SERVER_ID)}/report`;
-  const res = await postReport(url, conf.API_KEY, fixtureReport());
+  const res = await postReport(url, conf.API_KEY, { ...fixtureReport(), ...blocks });
   if (res.status !== 200) throw new Error(`the fixture report was refused: ${res.status} ${res.text}`);
   if (!(JSON.parse(res.text).checksUpdated > 0)) {
     throw new Error(
@@ -169,6 +166,9 @@ export async function pushFixtureReport(container) {
     );
   }
 }
+
+// The cluster the fixture host reports, for the exceptions of a guest on all of its nodes.
+export const FIXTURE_CLUSTER = "e2e-cluster";
 
 // The container volumes the fixture report mounts: more than a group shows at first.
 export const FIXTURE_VOLUMES = 64;
@@ -266,6 +266,7 @@ export function fixtureReport() {
     },
     proxmox: {
       available: true,
+      cluster_name: FIXTURE_CLUSTER,
       vms: [guest(200, "dns", 1_200), guest(231, "nextcloud", 61_000)],
     },
     // Every unit runs: the services check of the fixture server rates OK.
@@ -277,4 +278,267 @@ export function fixtureReport() {
       failed_logs: {},
     },
   };
+}
+
+// Whether a check came with the adopted finding of this instance: the server names it
+// "<module> (<instance>): <check>" (module_sync.py).
+export const adoptedFrom = (checkName, instance) => checkName.includes(` (${instance}): `);
+
+// One run of the real agent in its container: it fetches its plan, runs the due probes and
+// reports.
+export function agentReport(container) {
+  const run = spawnSync("docker", ["exec", container, "/agent", "run", "--once"], {
+    encoding: "utf8",
+    timeout: 120000,
+  });
+  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
+  if (run.status !== 0 || !out.includes("Report gesendet")) {
+    throw new Error(`the agent did not report (exit ${run.status}):\n${out}`);
+  }
+}
+
+// Waits for at least one match: $() stands for exactly one element (strictSelectors).
+export async function waitForAny(selector, timeoutMsg, timeout = WAIT) {
+  await browser.waitUntil(
+    () => browser.execute((sel) => document.querySelector(sel) !== null, selector),
+    { timeout, timeoutMsg },
+  );
+}
+
+export async function openTab(id) {
+  await $(`.mon-tabs [data-tab="${id}"]`).click();
+}
+
+export async function openListView() {
+  await $('.sidebar-nav [data-nav="monitoring"]').click();
+  await openTab("overview");
+  // The list view, which holds the server page: the first option of the view switch.
+  await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
+}
+
+// The views of the whole fleet in the order of their switch (CROSS_IDS in
+// lib/models/monitorCross.ts).
+export const CROSS = '.mon-tab-content[data-tab="cross"]';
+export const CROSS_VIEWS = [
+  "disks",
+  "pools",
+  "mounts",
+  "containers",
+  "services",
+  "certificates",
+  "domains",
+  "updates",
+  "backups",
+];
+
+// Opens one of them and waits for its table or its empty state.
+export async function openCrossView(view) {
+  await openTab("cross");
+  const options = `${CROSS} .cross-switch [role="radio"]`;
+  await waitForAny(options, "the fleet views have no switch");
+  await click((await $$(options))[CROSS_VIEWS.indexOf(view)]);
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (sel, choice, index) => {
+          const root = document.querySelector(sel);
+          return (
+            root !== null &&
+            document.querySelectorAll(choice)[index]?.getAttribute("aria-checked") === "true" &&
+            root.querySelector(".fleet-loading") === null &&
+            root.querySelector(".fleet-table, .empty-state") !== null
+          );
+        },
+        CROSS,
+        options,
+        CROSS_VIEWS.indexOf(view),
+      ),
+    { timeout: WAIT, timeoutMsg: `the view ${view} shows nothing` },
+  );
+}
+
+// Waits for the new page of the server with its objects loaded.
+export async function waitForPage(name) {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (sel, want) => {
+          const page = document.querySelector(sel);
+          return (
+            page !== null &&
+            page.querySelector("h2")?.textContent.trim() === want &&
+            page.querySelector(".groups") !== null
+          );
+        },
+        PAGE,
+        name,
+      ),
+    { timeout: WAIT, timeoutMsg: `the server page of ${name} did not load its objects` },
+  );
+}
+
+export async function openServer(name) {
+  await clickItemByName(".mon-srv-item", ".mon-srv-name", name);
+  await waitForPage(name);
+}
+
+export async function serverId(name) {
+  const server = (await apiProxy("GET", "/api/servers")).find((s) => s.name === name);
+  if (!server) throw new Error(`the hub has no server ${name}`);
+  return server.id;
+}
+
+export async function objectsOf(id) {
+  return apiProxy("GET", `/api/monitoring/objects?server_id=${encodeURIComponent(id)}&limit=1000`);
+}
+
+// The object of a server with this kind and name, as the service lists it.
+export async function objectOf(id, kind, name) {
+  const object = (await objectsOf(id)).find((o) => o.kind === kind && o.name === name);
+  if (!object) throw new Error(`the server has no object ${kind} ${name}`);
+  return object;
+}
+
+const rowOf = (key) => `button.row[data-key="${key}"]`;
+
+// The row of an object. A group draws rows once it is open, 60 at a time, and a hidden object
+// sorts last. Searched within the group: an object with a problem has a second row under
+// Probleme, and a page-wide selector would match both (strictSelectors).
+export async function findRow(object) {
+  const group = await $(`${PAGE} details.group[data-kind="${object.kind}"]`);
+  await group.waitForExist({ timeout: WAIT, timeoutMsg: `the page has no group ${object.kind}` });
+  if (!(await group.getProperty("open"))) await click(await group.$("summary"));
+  await browser.waitUntil(
+    async () => {
+      if (await group.$(rowOf(object.key)).isExisting()) return true;
+      for (const more of await group.$$(".page-btn")) await click(more);
+      return false;
+    },
+    { timeout: WAIT, timeoutMsg: `the row of ${object.name} is not on the page` },
+  );
+  return group.$(rowOf(object.key));
+}
+
+export async function rowState(object) {
+  const row = await findRow(object);
+  return {
+    status: await row.getAttribute("data-status"),
+    mark: await row.$("span.exception").isExisting(),
+  };
+}
+
+// The page loads its objects when it mounts: leaving the tab and coming back shows what the
+// last report made of them, until `want` holds for the row of `object`.
+export async function waitForObjectRow(name, object, want, what) {
+  let state = null;
+  await browser.waitUntil(
+    async () => {
+      await openTab("hidden");
+      await openTab("overview");
+      await waitForPage(name);
+      state = await rowState(object);
+      return want(state);
+    },
+    { timeout: WAIT, interval: 2000, timeoutMsg: `${what}: the row stayed ${JSON.stringify(state)}` },
+  );
+  return state;
+}
+
+export async function openDrawer(object) {
+  await click(await findRow(object));
+  await $(DRAWER).waitForExist({ timeout: WAIT, timeoutMsg: `the drawer of ${object.name} did not open` });
+}
+
+export async function closeDrawer() {
+  await browser.keys("Escape");
+  await browser.waitUntil(async () => !(await $(DRAWER).isExisting()), {
+    timeout: WAIT,
+    timeoutMsg: "Escape did not close the drawer",
+  });
+}
+
+// The exception dialog from the drawer's button (the object has no exception of its own yet).
+export async function openDialog() {
+  await click(await $(`${DRAWER} section.exception button`));
+  await $(DIALOG).waitForExist({ timeout: WAIT, timeoutMsg: "the exception dialog did not open" });
+}
+
+export async function choose(name, value) {
+  const input = await $(`${DIALOG} input[type="radio"][name="${name}"][value="${value}"]`);
+  await input.waitForExist({ timeout: WAIT, timeoutMsg: `the dialog offers no ${name} ${value}` });
+  // The input is 1px and transparent; its label is what a user clicks.
+  await click(await input.parentElement());
+  await browser.waitUntil(() => input.isSelected(), {
+    timeout: WAIT,
+    timeoutMsg: `the ${name} ${value} was not chosen`,
+  });
+}
+
+export async function chosen(name, value) {
+  return $(`${DIALOG} input[type="radio"][name="${name}"][value="${value}"]`).isSelected();
+}
+
+// Fills in the reason and saves what the dialog holds: next, the summary, then create; the
+// dialog closes once the exception is saved. `shot` takes both steps under `name`.
+export async function createException(reason, shot, name) {
+  const primary = `${DIALOG} .modal-footer .ui-btn-primary`;
+  await $(`${DIALOG} .form input[name="reason"]`).setValue(reason);
+  expect(await $(`${DIALOG} p.problem`).isExisting()).toBe(false);
+  await shot(`${name}-dialog`);
+  await click(await $(primary));
+  await $(`${DIALOG} dl.summary`).waitForExist({
+    timeout: WAIT,
+    timeoutMsg: "the dialog did not ask to confirm",
+  });
+  await shot(`${name}-confirm`);
+  // For a cluster the dialog first looks up which servers it covers.
+  await $(primary).waitForEnabled({ timeout: WAIT });
+  await click(await $(primary));
+  await browser.waitUntil(async () => !(await $(DIALOG).isExisting()), {
+    timeout: WAIT,
+    timeoutMsg: "the dialog did not close after saving",
+  });
+}
+
+// The tab "Ausgeblendet" loads when it opens: the group whose list holds the exception.
+export async function hiddenGroupOf(id) {
+  const line = `${HIDDEN} li[data-id="${id}"]`;
+  await openTab("overview");
+  await openTab("hidden");
+  await $(line).waitForExist({ timeout: WAIT, timeoutMsg: `the tab lists no exception ${id}` });
+  return browser.execute((sel) => document.querySelector(sel).closest("section").dataset.group, line);
+}
+
+// Ends the exception from its line in the tab "Ausgeblendet": the last action, and it asks first.
+export async function endInHiddenTab(id) {
+  const line = `${HIDDEN} li[data-id="${id}"]`;
+  const actions = await $$(`${line} .actions button`);
+  await click(actions[actions.length - 1]);
+  const yes = await $(".confirm-layer .modal-panel .btn.danger");
+  await yes.waitForExist({ timeout: WAIT, timeoutMsg: "ending did not ask first" });
+  await click(yes);
+  await browser.waitUntil(async () => !(await $(line).isExisting()), {
+    timeout: WAIT,
+    timeoutMsg: "the ended exception stayed in the tab",
+  });
+}
+
+// The one exception with this reason and `scopeKind`, as the service lists it now.
+export async function ownException(reason, scopeKind) {
+  const found = (await apiProxy("GET", "/api/monitoring/exceptions")).filter(
+    (e) => e.reason === reason && e.scopeKind === scopeKind,
+  );
+  if (found.length !== 1) {
+    throw new Error(`expected one ${scopeKind} exception of this run, the service lists ${found.length}`);
+  }
+  return found[0];
+}
+
+// Housekeeping: ends every open exception whose reason starts with `prefix`.
+export async function endExceptions(prefix) {
+  for (const e of await apiProxy("GET", "/api/monitoring/exceptions")) {
+    if (e.endedAt === null && (e.reason ?? "").startsWith(prefix)) {
+      await apiProxy("DELETE", `/api/monitoring/exceptions/${encodeURIComponent(e.id)}`);
+    }
+  }
 }

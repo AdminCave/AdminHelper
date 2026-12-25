@@ -1342,7 +1342,7 @@
         "type": "object"
       },
       "ExceptionInput": {
-        "description": "Create/full-update payload of an exception: where it applies (scope_kind with\nscope_value: the check id, the check type, the server id or the tag; none for all;\nthe check id for object, whose objects of object_kind matching object_pattern it\nnames, fnmatch and case-sensitive, and for rule, whose rule rule_key it names; a\ncheck type takes in only the servers carrying tag when one is given), what it does,\nfor how long. The time fields follow MaintenanceInput, except that a once without\nstarts_at starts now; permanent takes none. bound_metric binds an object exception\nwhose pattern names one object to the value that metric holds now (bound_value: the\nvalue the caller expects; another one now is a 409); condition lets it apply only\nwhile a field of an object on its server has a value.",
+        "description": "Create/full-update payload of an exception: where it applies (scope_kind with\nscope_value: the check id, the check type, the server id, the tag or the cluster;\nnone for all; the check id for object, whose objects of object_kind matching\nobject_pattern it names, fnmatch and case-sensitive, and for rule, whose rule rule_key\nit names; for cluster the name the reports give it, whose guests of object_kind\nguest-backup matching object_pattern it names on every node; a check type takes in only\nthe servers carrying tag when one is given), what it does,\nfor how long. The time fields follow MaintenanceInput, except that a once without\nstarts_at starts now; permanent takes none. bound_metric binds an object exception\nwhose pattern names one object to the value that metric holds now (bound_value: the\nvalue the caller expects; another one now is a 409); condition lets it apply only\nwhile a field of an object on its server has a value.",
         "properties": {
           "bound_metric": {
             "anyOf": [
@@ -3217,7 +3217,7 @@
         "type": "object"
       },
       "ObjectExceptionOut": {
-        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind\nobject, R-1637); else the narrowest exception in force over its check (source\nexception, its id, scope kind, effect and reason). The fields of the other source are\nnull. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
+        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind\nobject, R-1637, or cluster, R-1535); else the narrowest exception in force over its\ncheck (source exception, its id, scope kind, effect and reason). The fields of the other\nsource are null. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
         "properties": {
           "effect": {
             "title": "Effect",
@@ -6167,7 +6167,7 @@
         "summary": "End Exception"
       },
       "put": {
-        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check (422).",
+        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check or cluster (422).",
         "operationId": "update_exception_exceptions__exception_id__put",
         "parameters": [
           {
@@ -6818,7 +6818,7 @@
     },
     "/objects/history": {
       "get": {
-        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know. The object of a check without\nobjects of its own has the check's changes since the check last had objects.",
+        "description": "The status changes of one object of a check in the last `days` days, newest first,\nat most 500; none for an object the check does not know. The object of the check itself\nhas the check's changes since the check last had objects of its own, next to such\nobjects since it turned bad.",
         "operationId": "object_history_objects_history_get",
         "parameters": [
           {

@@ -46,6 +46,15 @@ export function statusRank(s: string): number {
   return i < 0 ? 0 : i;
 }
 
+/** The one metric a row or tile has room for: the worst the server rated, else the first. */
+export function leadMetric(o: MonitorObject): MonitorObjectMetric | undefined {
+  const rank = (m: MonitorObjectMetric) => statusRank(m.status ?? 'ok');
+  return o.metrics.reduce<MonitorObjectMetric | undefined>(
+    (lead, m) => (lead === undefined || rank(m) < rank(lead) ? m : lead),
+    undefined,
+  );
+}
+
 const PROBLEM_RANK = statusRank('unknown');
 
 /** A skip or a "no rating" keeps the object out of the rating; "no notify" still rates it, so
@@ -278,6 +287,12 @@ function label(t: TranslateFn, key: string | undefined, fallback: string): strin
   const text = t(key);
   return text === key ? fallback : text;
 }
+
+/** An exception stopped the object's check: the service sends the object without values, but the
+ *  check keeps the details of its last run. An object a setting leaves out carries "skip" too,
+ *  and its check runs. */
+export const isSkipped = (o: MonitorObject): boolean =>
+  o.exception?.source === 'exception' && o.exception.effect === 'skip';
 
 export function statusLabel(t: TranslateFn, status: string): string {
   return label(t, STATUS_KEY.get(status), status);
