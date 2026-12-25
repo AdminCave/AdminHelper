@@ -1,5 +1,5 @@
 # Desktop: Fehleranzeige, Aufräumen, Diagnosebericht, Nachlese — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-16 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-16 · Review: pro Task
 Spec: docs/features/kern-desktop-16.md (Roadmap R-2489, R-2435, R-2438, R-2453, R-2490, R-2491, R-2494, R-2522, R-2534)
 Heavy: none — alles über Unit-Tests der Rust-Module und der UI belegt; kein Journey-, Stack-, Gateway- oder Install-Pfad ändert sich
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -115,8 +115,10 @@ Beweis: Lauf 2026-12-18 im Gesamtlauf mit Exit 1 statt 0.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ansible
 Doku: keine (nur Test)
 
-### T13 — Doku und Changelog  [ ]
+### T13 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/features/kern-desktop-10.md, docs/features/kern-desktop-11.md, changelog.d/kern-desktop-16.md, tasks/kern-desktop-16.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @66ca5fc18 2026-12-25T14:44:46+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Entwicklerseite DE+EN zu T1 bis T11, `shown_url` ohne Benutzer und Passwort; je eine Zeile in den Specs von kern-desktop-10 und kern-desktop-11; Changelog.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
