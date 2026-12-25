@@ -1,0 +1,230 @@
+// SPDX-FileCopyrightText: 2026 Kevin Stenzel
+//
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The cross views (ADR 0004 §3.1, R-1886): one kind of object over all servers, side by side.
+// State, object and server are the same in each; here is what else a view shows, at most four
+// values. The columns pick what the server measured and rated, they rate nothing themselves: a
+// value nobody measured is a dash and sorts last.
+
+import type { MonitorCheck, MonitorObject, MonitorObjectMetric } from '$lib/api/types';
+import type { TranslateFn } from '$lib/i18n';
+import { forecastDetails } from './checkDetails';
+import { statusRank } from './monitorObjects';
+import { spanText } from './monitoringText';
+
+export const CROSS_IDS = ['disks', 'pools', 'mounts', 'containers', 'services'] as const;
+export type CrossId = (typeof CROSS_IDS)[number];
+
+export interface CrossCell {
+  /** Drawn with their threshold and status. */
+  metrics?: MonitorObjectMetric[];
+  /** Each metric needs its own label: the column holds more than one. */
+  labels?: boolean;
+  /** What a cell without metrics says. */
+  text?: string;
+  /** null sorts last in both directions. */
+  sort: number | string | null;
+}
+
+export interface CrossContext {
+  t: TranslateFn;
+  /** forecasts() of the checks. */
+  forecasts: ReadonlyMap<string, MountForecast>;
+}
+
+export interface CrossColumn {
+  key: string;
+  /** Translation key. */
+  label: string;
+  /** The high values are the bad ones: the first click starts there. */
+  first?: 'desc';
+  numeric?: boolean;
+  cell: (o: MonitorObject, c: CrossContext) => CrossCell;
+}
+
+export interface CrossSpec {
+  kind: string;
+  columns: CrossColumn[];
+  /** Which objects of the kind the view lists; all without. */
+  shows?: (o: MonitorObject) => boolean;
+  /** Whether an exception can name an object of this kind. */
+  exceptions: boolean;
+}
+
+const NONE: CrossCell = { text: '–', sort: null };
+
+const metricOf = (o: MonitorObject, key: string): MonitorObjectMetric | undefined =>
+  o.metrics.find((m) => m.key === key);
+
+function metric(key: string): CrossColumn['cell'] {
+  return (o) => {
+    const m = metricOf(o, key);
+    return m ? { metrics: [m], sort: m.value } : NONE;
+  };
+}
+
+function attribute(key: string): CrossColumn['cell'] {
+  return (o) => {
+    const value = o.attributes.find((a) => a.key === key)?.value;
+    return value ? { text: value, sort: value } : NONE;
+  };
+}
+
+/** Reallocated and pending sectors of an ATA disk: each has its own threshold, so each count
+ *  above zero stands for itself. */
+function sectors(o: MonitorObject): CrossCell {
+  const counts = ['realloc', 'pending'].flatMap((key) => metricOf(o, key) ?? []);
+  if (counts.length === 0) return NONE;
+  const found = counts.filter((m) => m.value !== 0);
+  const sort = counts.reduce((sum, m) => sum + Number(m.value), 0);
+  return found.length > 0 ? { metrics: found, labels: true, sort } : { text: '0', sort };
+}
+
+type MountForecast = NonNullable<NonNullable<ReturnType<typeof forecastDetails>>['mounts']>[number];
+
+const forecastKey = (serverId: string | null | undefined, mount: string): string =>
+  `${serverId ?? ''}\u0000${mount}`;
+
+/** A time to full before "stable", and both before a mount without a forecast. */
+function urgency(m: MountForecast): number {
+  if (typeof m.hours_left === 'number') return m.hours_left;
+  return m.hours_left === null ? Number.MAX_VALUE : Infinity;
+}
+
+/** The forecast of each mount, from the forecast checks of its server; of two checks the one
+ *  that sees it full first. */
+export function forecasts(checks: readonly MonitorCheck[]): Map<string, MountForecast> {
+  const byMount = new Map<string, MountForecast>();
+  for (const check of checks) {
+    if (check.checkType !== 'disk_forecast' || check.enabled === false) continue;
+    for (const m of forecastDetails(check.state?.details)?.mounts ?? []) {
+      const key = forecastKey(check.serverId, m.mount);
+      const known = byMount.get(key);
+      if (!known || urgency(m) < urgency(known)) byMount.set(key, m);
+    }
+  }
+  return byMount;
+}
+
+// The notes the disk_forecast checker leaves instead of a time.
+const FORECAST_NOTE = new Map<string, string>([
+  ['enough free space', 'monitoring.cross.forecast.enoughFree'],
+  ['insufficient history', 'monitoring.cross.forecast.noHistory'],
+]);
+
+/** Without a status: the check rates the server, not the mount. */
+function forecast(o: MonitorObject, { t, forecasts }: CrossContext): CrossCell {
+  const m = forecasts.get(forecastKey(o.serverId, o.name));
+  if (!m) return NONE;
+  if (typeof m.hours_left === 'number') {
+    const text =
+      m.hours_left <= 0
+        ? t('monitoring.cross.forecast.full')
+        : t('monitoring.cross.forecast.fullIn', { span: spanText(t, m.hours_left * 3600) });
+    return { text, sort: m.hours_left };
+  }
+  if (m.hours_left === null) return { text: t('monitoring.forecast.stable'), sort: null };
+  const note = FORECAST_NOTE.get(m.note ?? '');
+  return note ? { text: t(note), sort: null } : NONE;
+}
+
+export const CROSS: Record<CrossId, CrossSpec> = {
+  disks: {
+    kind: 'disk',
+    exceptions: true,
+    columns: [
+      {
+        key: 'temp',
+        label: 'monitoring.objects.metric.temp',
+        first: 'desc',
+        cell: metric('temp'),
+      },
+      { key: 'sectors', label: 'monitoring.cross.col.sectors', first: 'desc', cell: sectors },
+      {
+        key: 'wear',
+        label: 'monitoring.objects.metric.wear',
+        first: 'desc',
+        cell: metric('wear'),
+      },
+      {
+        key: 'hours',
+        label: 'monitoring.objects.metric.hours',
+        first: 'desc',
+        numeric: true,
+        cell: metric('hours'),
+      },
+    ],
+  },
+  pools: {
+    kind: 'pool',
+    exceptions: false,
+    columns: [
+      {
+        key: 'used',
+        label: 'monitoring.objects.metric.used',
+        first: 'desc',
+        cell: metric('used'),
+      },
+      {
+        key: 'errors',
+        label: 'monitoring.objects.metric.errors',
+        first: 'desc',
+        cell: metric('errors'),
+      },
+      { key: 'health', label: 'monitoring.cross.col.health', cell: attribute('health') },
+    ],
+  },
+  mounts: {
+    kind: 'mount',
+    exceptions: true,
+    columns: [
+      {
+        key: 'used',
+        label: 'monitoring.objects.metric.used',
+        first: 'desc',
+        cell: metric('used'),
+      },
+      { key: 'free', label: 'monitoring.objects.metric.free', cell: metric('free') },
+      {
+        key: 'inodes',
+        label: 'monitoring.objects.metric.inodes',
+        first: 'desc',
+        cell: metric('inodes'),
+      },
+      { key: 'forecast', label: 'monitoring.cross.col.forecast', cell: forecast },
+    ],
+  },
+  containers: {
+    kind: 'container',
+    exceptions: true,
+    columns: [
+      { key: 'docker', label: 'monitoring.cross.col.docker', cell: metric('state') },
+      {
+        key: 'restarts',
+        label: 'monitoring.objects.metric.restarts',
+        first: 'desc',
+        numeric: true,
+        cell: metric('restarts'),
+      },
+      {
+        key: 'project',
+        label: 'monitoring.objects.attribute.composeProject',
+        cell: attribute('compose_project'),
+      },
+    ],
+  },
+  // A server has hundreds of running services: the list of all is on its page.
+  services: {
+    kind: 'service',
+    exceptions: true,
+    columns: [],
+    shows: (o) => o.exception !== null || statusRank(o.status) < statusRank('ok'),
+  },
+};
+
+/** The objects a view lists. */
+export function crossRows(id: CrossId, objects: readonly MonitorObject[]): MonitorObject[] {
+  const { kind, shows } = CROSS[id];
+  return objects.filter((o) => o.kind === kind && (!shows || shows(o)));
+}

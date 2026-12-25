@@ -24,7 +24,11 @@ vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchStatus: h.fetchStatus, fetchObjects: h.fetchObjects },
 }));
 vi.mock('./statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
-vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k }));
+vi.mock('$lib/i18n', async () => {
+  const { readable } = await import('svelte/store');
+  const same = (k: string) => k;
+  return { t: readable(same), tNow: same, currentLocale: () => 'de-DE' };
+});
 
 type MonitoringModule = typeof import('./monitoring');
 type ObjectsModule = typeof import('./monitorObjects');

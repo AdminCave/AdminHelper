@@ -285,14 +285,26 @@ export const zfsDetails = details(
 
 type Disk = NonNullable<MonitorSmartDetails['disks']>[number];
 
+/** What the checker keeps of a disk beside its rated values. */
+export type SmartDisk = Disk & {
+  /** The verdict of the disk itself; null without one. */
+  smart_passed?: boolean | null;
+  reported_uncorrect?: number;
+  udma_crc_errors?: number;
+  media_errors?: number;
+};
+
 // Without a disk the checker writes {absent: <reason code>} instead of disks.
-export type SmartDetails = MonitorSmartDetails & { absent?: string };
+export type SmartDetails = Omit<MonitorSmartDetails, 'disks'> & {
+  disks?: SmartDisk[];
+  absent?: string;
+};
 
 export const smartDetails = details(
   shape<SmartDetails>({
     absent: str,
     disks: listOf(
-      shape<Disk>(
+      shape<SmartDisk>(
         {
           device: str,
           kind: str,
@@ -307,6 +319,10 @@ export const smartDetails = details(
           percentage_used: num,
           reallocated_sectors: num,
           pending_sectors: num,
+          smart_passed: nullable(bool),
+          reported_uncorrect: num,
+          udma_crc_errors: num,
+          media_errors: num,
           critical_warning_bits: listOf(str),
           standby: bool,
           read_at: str,

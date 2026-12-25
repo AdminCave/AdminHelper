@@ -23,7 +23,11 @@ vi.mock('$lib/api/monitoring', () => ({
   monitoringApi: { fetchStatus: h.fetchStatus, fetchObjects: h.fetchObjects },
 }));
 vi.mock('./statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
-vi.mock('$lib/i18n', () => ({ tNow: (k: string) => k }));
+vi.mock('$lib/i18n', async () => {
+  const { readable } = await import('svelte/store');
+  const same = (k: string) => k;
+  return { t: readable(same), tNow: same, currentLocale: () => 'de-DE' };
+});
 
 let mon: typeof import('./monitoring');
 let store: typeof import('./monitorFleet');
@@ -209,6 +213,7 @@ describe('what the user chose in a tab', () => {
       store.setObjectsFilter({ query: 'web' });
       store.setFleetSort('objects', { key: 'server', dir: 'desc' });
       store.setFleetSort('disks', { key: 'state', dir: 'asc' });
+      store.setCrossView('pools');
       end();
       use();
       expect(get(store.objectsFilter)).toEqual({ ...store.NO_FILTER, kind: 'disk', query: 'web' });
@@ -216,6 +221,7 @@ describe('what the user chose in a tab', () => {
         objects: { key: 'server', dir: 'desc' },
         disks: { key: 'state', dir: 'asc' },
       });
+      expect(get(store.crossView)).toBe('pools');
       expect(setItem).not.toHaveBeenCalled();
     } finally {
       setItem.mockRestore();
@@ -229,6 +235,7 @@ describe('what the user chose in a tab', () => {
     await flush();
     store.setObjectsFilter({ server: 's1' });
     store.setFleetSort('objects', { key: 'server', dir: 'desc' });
+    store.setCrossView('pools');
     end();
     h.session = { username: 'other' };
     h.fetchObjects.mockReturnValue(new Promise(() => {}));
@@ -236,5 +243,6 @@ describe('what the user chose in a tab', () => {
     expect(state()).toMatchObject({ objects: [], loaded: false });
     expect(get(store.objectsFilter)).toEqual(store.NO_FILTER);
     expect(get(store.fleetSorts)).toEqual({});
+    expect(get(store.crossView)).toBe('disks');
   });
 });

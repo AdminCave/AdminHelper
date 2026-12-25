@@ -339,11 +339,17 @@ describe('smartDetails', () => {
         power_on_hours: 1000,
         reallocated_sectors: 2,
         pending_sectors: 0,
+        smart_passed: true,
+        reported_uncorrect: 1,
+        udma_crc_errors: 4,
       },
       {
         device: '/dev/nvme0',
         available_spare_pct: 100,
         percentage_used: 3,
+        // Without a verdict of the disk.
+        smart_passed: null,
+        media_errors: 2,
         critical_warning_bits: ['spare'],
       },
     ],
@@ -360,7 +366,10 @@ describe('smartDetails', () => {
   it('drops a field of the wrong type and a disk without its device', () => {
     const d = smartDetails({
       absent: 1,
-      disks: [{ model: 'x' }, { device: '/dev/sdb', temp_c: '40' }],
+      disks: [
+        { model: 'x' },
+        { device: '/dev/sdb', temp_c: '40', smart_passed: 'yes', media_errors: '1' },
+      ],
     });
     expect(d).toEqual({ disks: [{ device: '/dev/sdb' }] });
   });

@@ -7,13 +7,15 @@
 // included), and stay in memory between two tabs. What the user chose in a tab (order, filters)
 // holds for the session: memory only, never stored.
 
-import { writable } from 'svelte/store';
+import { derived, writable } from 'svelte/store';
 import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
 import type { AuthSession } from '$lib/bridge/types';
+import { currentLocale, t } from '$lib/i18n';
+import type { CrossId } from '$lib/models/monitorCross';
 import { objectsCapped, uniqueObjects } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
-import { monitoring } from './monitoring';
+import { monitoring, monitoringServers } from './monitoring';
 import { currentSession } from './session';
 
 export interface MonitorFleetState {
@@ -38,6 +40,35 @@ const initial: MonitorFleetState = {
 const _state = writable<MonitorFleetState>(initial);
 export const monitorFleet = { subscribe: _state.subscribe };
 
+/** The key of the page for checks without a server. */
+export const NO_SERVER = '__none';
+
+export const serverKey = (o: MonitorObject): string => o.serverId ?? NO_SERVER;
+
+/** The name of a server by its key. */
+export const serverText = derived([t, monitoringServers], ([$t, servers]) => {
+  const names = new Map(servers.map((s) => [s.id, s.name || s.hostname || s.id]));
+  return (key: string): string =>
+    key === NO_SERVER ? $t('monitoring.server.noServer') : (names.get(key) ?? key);
+});
+
+/** Orders two names. One collator for all comparisons: a localeCompare with options per pair
+ *  takes seconds at 10 000 rows. */
+export const byText = derived(t, () => {
+  const collator = new Intl.Collator(currentLocale(), { numeric: true });
+  return (a: string, b: string): number => collator.compare(a, b);
+});
+
+/** The order of two objects a column does not tell apart. */
+export const objectTie = derived(
+  [byText, serverText],
+  ([$byText, $serverText]) =>
+    (a: MonitorObject, b: MonitorObject): number =>
+      $byText(a.name, b.name) ||
+      $byText($serverText(serverKey(a)), $serverText(serverKey(b))) ||
+      $byText(a.key, b.key),
+);
+
 export type SortDir = 'asc' | 'desc';
 
 export interface FleetSort {
@@ -58,7 +89,7 @@ export interface ObjectsFilter {
   kind: string;
   /** A status, or "problems" for every open problem. */
   status: string;
-  /** A server id, or NO_SERVER for the checks without one. */
+  /** A server id, or NO_SERVER. */
   server: string;
   query: string;
   /** Excluded objects are left out until asked for. */
@@ -80,6 +111,16 @@ export function setObjectsFilter(patch: Partial<ObjectsFilter>): void {
   _filter.update((f) => ({ ...f, ...patch }));
 }
 
+const FIRST_VIEW: CrossId = 'disks';
+
+/** The view the tab "Querschnitte" shows. */
+const _cross = writable<CrossId>(FIRST_VIEW);
+export const crossView = { subscribe: _cross.subscribe };
+
+export function setCrossView(id: CrossId): void {
+  _cross.set(id);
+}
+
 // Generation token: an answer that comes back after a newer load started, or after the last
 // tab left, is dropped.
 let gen = 0;
@@ -96,6 +137,7 @@ function own(): AuthSession | null {
     _state.set(initial);
     _sorts.set({});
     _filter.set(NO_FILTER);
+    _cross.set(FIRST_VIEW);
   }
   return session;
 }

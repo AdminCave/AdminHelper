@@ -93,8 +93,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/stores/monitor
 Doku: → T15
 Abhängt von: T3
 
-### T5 — Desktop: Reiter „Querschnitte“ mit Platten, Pools, Mounts, Container, Dienste (R-1886, R-1537, R-1538)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T5 — Desktop: Reiter „Querschnitte“ mit Platten, Pools, Mounts, Container, Dienste (R-1886, R-1537, R-1538)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/fleet/FleetTable.svelte, apps/desktop/ui/src/components/monitoring/fleet/ObjectsView.svelte, apps/desktop/ui/src/lib/i18n/i18n.test.ts, apps/desktop/ui/src/lib/stores/monitorFleet.test.ts, apps/desktop/ui/src/lib/stores/monitorFleet.ts, apps/desktop/ui/src/lib/stores/monitorObjects.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/lib/stores/monitorFleet.test.ts src/lib/stores/monitorObjects.test.ts src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @9a77a6a67 2026-12-25T10:57:54+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T5.verdict.json)
 Änderung:
 - Rahmen mit Umschalter der Sichten (Wahl gilt für die Sitzung), 150 Zeilen, erste Spalte Zustand mit Grund und
   „seit“ bzw. Ausnahme, dann höchstens vier Kennzahlen mit Schwelle.
@@ -103,7 +105,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.t
 - Pools: Belegung, Fehler, Zustand. Mounts: Belegung, frei, Inodes, Prognose. Container: Zustand, Neustarts, Projekt.
   Dienste: nur nicht laufende und ausgenommene.
 - `ExceptionButton` in Platten, Mounts, Container und Diensten; ein Pool hat keine Objekt-Ausnahme.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorCross.test.ts src/lib/models/checkDetails.test.ts src/components/monitoring/fleet src/lib/stores/monitorFleet.test.ts src/lib/stores/monitorObjects.test.ts src/pages/Monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T15
 Abhängt von: T4
 

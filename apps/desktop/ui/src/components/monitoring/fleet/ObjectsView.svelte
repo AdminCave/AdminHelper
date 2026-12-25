@@ -34,11 +34,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusLabel,
     statusRank,
   } from '$lib/models/monitorObjects';
-  import { monitoringServers, openServerPage } from '$lib/stores/monitoring';
+  import { openServerPage } from '$lib/stores/monitoring';
   import {
     NO_FILTER,
+    NO_SERVER,
+    byText,
     monitorFleet,
+    objectTie,
     objectsFilter,
+    serverKey,
+    serverText,
     setObjectsFilter,
   } from '$lib/stores/monitorFleet';
 
@@ -50,25 +55,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // Of a select, whose empty value is a placeholder.
   const ALL = 'all';
   const PROBLEMS = 'problems';
-  // The key of the page for checks without a server.
-  const NO_SERVER = '__none';
 
   const f = $derived($objectsFilter);
   const objects = $derived($monitorFleet.objects);
-
-  const names = $derived(
-    new Map($monitoringServers.map((s) => [s.id, s.name || s.hostname || s.id])),
-  );
-  function serverText(key: string): string {
-    return key === NO_SERVER ? $t('monitoring.server.noServer') : (names.get(key) ?? key);
-  }
-  const serverKey = (o: MonitorObject): string => o.serverId ?? NO_SERVER;
-  // One for all comparisons: a localeCompare with options per pair takes seconds at 10 000 rows.
-  const collator = $derived.by(() => {
-    void $t;
-    return new Intl.Collator(currentLocale(), { numeric: true });
-  });
-  const byText = (a: string, b: string): number => collator.compare(a, b);
 
   // Only what the objects have, plus the choice: it stays in sight when its last object goes.
   const own = (values: string[], chosen: string): string[] => [
@@ -81,14 +70,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       objects.map((o) => o.kind),
       f.kind,
     )
-      .sort((a, b) => rank(a) - rank(b) || byText(a, b))
+      .sort((a, b) => rank(a) - rank(b) || $byText(a, b))
       .map((value) => ({ value, label: kindLabel($t, value) }));
   });
   const servers = $derived(
     own(objects.map(serverKey), f.server)
-      .map((value) => ({ value, label: serverText(value) }))
+      .map((value) => ({ value, label: $serverText(value) }))
       .sort((a, b) =>
-        a.value === NO_SERVER ? 1 : b.value === NO_SERVER ? -1 : byText(a.label, b.label),
+        a.value === NO_SERVER ? 1 : b.value === NO_SERVER ? -1 : $byText(a.label, b.label),
       ),
   );
   const statuses = $derived([
@@ -105,7 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       o.reason,
       o.checkName,
       kindLabel($t, o.kind),
-      serverText(serverKey(o)),
+      $serverText(serverKey(o)),
       ...o.attributes.map((a) => `${attributeLabel($t, a.key)} ${a.value}`),
     ]
       .join('\n')
@@ -132,10 +121,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ),
   );
 
-  const tie = (a: MonitorObject, b: MonitorObject): number =>
-    byText(a.name, b.name) ||
-    byText(serverText(serverKey(a)), serverText(serverKey(b))) ||
-    byText(a.key, b.key);
   const chosen = (value: string): string => (value === ALL ? '' : value);
 </script>
 
@@ -147,7 +132,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {/snippet}
 {#snippet kind(o: MonitorObject)}{kindLabel($t, o.kind)}{/snippet}
 {#snippet server(o: MonitorObject)}
-  <ServerLink name={serverText(serverKey(o))} serverKey={serverKey(o)} onOpen={openServerPage} />
+  <ServerLink name={$serverText(serverKey(o))} serverKey={serverKey(o)} onOpen={openServerPage} />
 {/snippet}
 
 <FleetFrame {now}>
@@ -182,7 +167,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {
         key: 'server',
         label: $t('monitoring.fleet.col.server'),
-        sort: (o) => (o.serverId === null ? null : serverText(o.serverId)),
+        sort: (o) => (o.serverId === null ? null : $serverText(o.serverId)),
         cell: server,
       },
       {
@@ -260,7 +245,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {columns}
         rowKey={objectId}
         initial={{ key: 'state', dir: 'asc' }}
-        {tie}
+        tie={$objectTie}
         hidden={isHidden}
         status={(o) => STATUS_ORDER[statusRank(o.status)]}
         pageSize={PAGE}

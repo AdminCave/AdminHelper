@@ -18,7 +18,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     sort?: (row: R) => SortValue;
     /** Where the first click starts; ascending without. */
     first?: SortDir;
-    cell: Snippet<[R]>;
+    /** Gets the key of its column too: one snippet can draw several. */
+    cell: Snippet<[R, string]>;
     /** The cell is the button that opens the row: Tab reaches it, a click anywhere else on the
      *  row does the same. Its content is text. */
     opens?: boolean;
@@ -157,10 +158,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
                   type="button"
                   class="fleet-open"
                   aria-haspopup="dialog"
-                  onclick={(e) => onOpen(row, e.currentTarget)}>{@render col.cell(row)}</button
+                  onclick={(e) => onOpen(row, e.currentTarget)}
+                  >{@render col.cell(row, col.key)}</button
                 >
               {:else}
-                {@render col.cell(row)}
+                {@render col.cell(row, col.key)}
               {/if}
               {#if col.note}<div class="fleet-note">{@render col.note(row)}</div>{/if}
             </td>

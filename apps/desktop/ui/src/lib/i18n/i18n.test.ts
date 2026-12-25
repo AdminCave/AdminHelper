@@ -36,6 +36,10 @@ const DYNAMIC_PREFIXES = [
   'monitoring.history.tab.',
   'monitoring.history.period.',
   'monitoring.compare.metric.',
+  // The cross views (fleet/CrossView.svelte): monitoring.cross.view.${id}, .hint.${id}, .empty.${id}.
+  'monitoring.cross.view.',
+  'monitoring.cross.hint.',
+  'monitoring.cross.empty.',
   // Bell and center (NotificationBell.svelte, pages/Notifications.svelte): notifications.empty.${tab},
   // notifications.day.${g.bucket}, notifications.severity.${n.severity}, notifications.mailbox.${m}.
   'notifications.empty.',
