@@ -797,6 +797,7 @@ export const translations: Translations = {
 
     // ── Desktop: Monitoring ───────────────────────────────────────────
     'monitoring.tab.overview': 'Uebersicht',
+    'monitoring.tab.objects': 'Objekte',
     'monitoring.tab.alerts': 'Alerts',
     'monitoring.tab.hidden': 'Ausgeblendet',
     'monitoring.tab.log': 'Log',
@@ -952,6 +953,22 @@ export const translations: Translations = {
     'monitoring.objects.loading': 'Objekte werden geladen',
     'monitoring.objects.truncated':
       'Dieser Server meldet mehr Objekte, als die Liste lädt; es fehlen welche.',
+    'monitoring.fleet.label': 'Objekte aller Server',
+    'monitoring.fleet.empty': 'Es gibt noch keine Objekte. Sie entstehen mit dem ersten Check.',
+    'monitoring.fleet.truncated':
+      'Die Server melden zusammen mehr Objekte, als die Liste lädt; es fehlen welche.',
+    'monitoring.fleet.noMatch': 'Kein Objekt passt zu Filter und Suche.',
+    'monitoring.fleet.reset': 'Filter zurücksetzen',
+    'monitoring.fleet.all': 'Alle',
+    'monitoring.fleet.problems': 'Nur Probleme',
+    'monitoring.fleet.showHidden': 'Ausgeblendete zeigen ({count})',
+    'monitoring.fleet.search': 'Objekte suchen',
+    'monitoring.fleet.col.state': 'Zustand',
+    'monitoring.fleet.col.object': 'Objekt',
+    'monitoring.fleet.col.kind': 'Art',
+    'monitoring.fleet.col.server': 'Server',
+    'monitoring.fleet.col.since': 'Seit',
+    'monitoring.fleet.col.actions': 'Aktionen',
     'monitoring.objects.drawer.metrics': 'Kennzahlen',
     'monitoring.objects.drawer.noMetrics': 'Keine Kennzahlen.',
     'monitoring.objects.drawer.noThreshold': 'ohne Schwelle',
@@ -1095,6 +1112,8 @@ export const translations: Translations = {
     'monitoring.exceptions.summary.noReason': 'keiner angegeben',
     'monitoring.exceptions.summary.servers': 'Server',
     'monitoring.exceptions.summary.serversLoading': 'werden geladen …',
+    'monitoring.exceptions.summary.serversCapped':
+      '{servers} und vielleicht weitere: Die Liste der Objekte ist unvollständig',
     'monitoring.exceptions.summary.serversUnknown':
       'unbekannt: Die Objekte der anderen Server konnten nicht geladen werden',
     'monitoring.exceptions.summary.affected': 'Betrifft',
@@ -2810,6 +2829,7 @@ export const translations: Translations = {
 
     // ── Desktop: Monitoring ───────────────────────────────────────────
     'monitoring.tab.overview': 'Overview',
+    'monitoring.tab.objects': 'Objects',
     'monitoring.tab.alerts': 'Alerts',
     'monitoring.tab.hidden': 'Hidden',
     'monitoring.tab.log': 'Log',
@@ -2964,6 +2984,22 @@ export const translations: Translations = {
     'monitoring.objects.loading': 'Loading objects',
     'monitoring.objects.truncated':
       'This server reports more objects than the list loads; some are missing.',
+    'monitoring.fleet.label': 'Objects of all servers',
+    'monitoring.fleet.empty': 'There are no objects yet. They come with the first check.',
+    'monitoring.fleet.truncated':
+      'Together the servers report more objects than the list loads; some are missing.',
+    'monitoring.fleet.noMatch': 'No object matches the filters and the search.',
+    'monitoring.fleet.reset': 'Reset filters',
+    'monitoring.fleet.all': 'All',
+    'monitoring.fleet.problems': 'Problems only',
+    'monitoring.fleet.showHidden': 'Show hidden ({count})',
+    'monitoring.fleet.search': 'Search objects',
+    'monitoring.fleet.col.state': 'State',
+    'monitoring.fleet.col.object': 'Object',
+    'monitoring.fleet.col.kind': 'Kind',
+    'monitoring.fleet.col.server': 'Server',
+    'monitoring.fleet.col.since': 'Since',
+    'monitoring.fleet.col.actions': 'Actions',
     'monitoring.objects.drawer.metrics': 'Metrics',
     'monitoring.objects.drawer.noMetrics': 'No metrics.',
     'monitoring.objects.drawer.noThreshold': 'no threshold',
@@ -3101,6 +3137,8 @@ export const translations: Translations = {
     'monitoring.exceptions.summary.noReason': 'none given',
     'monitoring.exceptions.summary.servers': 'Servers',
     'monitoring.exceptions.summary.serversLoading': 'loading …',
+    'monitoring.exceptions.summary.serversCapped':
+      '{servers} and maybe more: the list of objects is incomplete',
     'monitoring.exceptions.summary.serversUnknown':
       'unknown: the objects of the other servers could not be loaded',
     'monitoring.exceptions.summary.affected': 'Affects',

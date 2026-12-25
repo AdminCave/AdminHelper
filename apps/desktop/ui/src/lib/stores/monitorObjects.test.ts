@@ -265,6 +265,18 @@ describe('monitor objects store', () => {
     expect(h.fetchObjects).toHaveBeenLastCalledWith(h.session, 'srv-crit');
     expect(state().objects).toEqual([obj('b')]);
   });
+
+  it('reloadObjects reads the fleet too while one of its tabs is open', async () => {
+    const fleet = await import('./monitorFleet');
+    const leave = fleet.useFleet();
+    h.fetchObjects.mockResolvedValue([obj('a')]);
+    await store.reloadObjects();
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session]]);
+    expect(get(fleet.monitorFleet).objects).toEqual([obj('a')]);
+    leave();
+    await store.reloadObjects();
+    expect(h.fetchObjects).toHaveBeenCalledOnce();
+  });
 });
 
 describe('choices of the page', () => {

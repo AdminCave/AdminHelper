@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // arch-monitoring-neu-p2c T3 (R-1538): the exception button of a row. Pins that only an admin
-// has one, that it opens the dialog for the object, that ending asks first and names a scope
+// has one, that it asks for an exception of its object, that ending asks first and names a scope
 // wider than the row, that what a setting keeps out leads to the check or its template and ends
-// nothing, that a failure is told, and that no click reaches the row.
+// nothing, and that a failure is told and reads the objects again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
@@ -16,7 +16,6 @@ import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
 const h = vi.hoisted(() => ({
   endException: vi.fn(),
-  fetchObjects: vi.fn(),
   reloadObjects: vi.fn(),
   openCheckEditor: vi.fn(),
   setTab: vi.fn(),
@@ -27,24 +26,18 @@ const h = vi.hoisted(() => ({
 }));
 
 vi.mock('$lib/api/monitoring', () => ({
-  monitoringApi: { endException: h.endException, fetchObjects: h.fetchObjects },
+  monitoringApi: { endException: h.endException },
 }));
 vi.mock('$lib/stores/session', () => ({ currentSession: () => h.session }));
 vi.mock('$lib/stores/monitoring', async () => {
-  const { derived, writable } = await import('svelte/store');
-  const monitoring = writable({ checks: [], servers: [] });
+  const { writable } = await import('svelte/store');
   return {
-    monitoring,
-    monitoringServers: derived(monitoring, (s) => s.servers),
+    monitoring: writable({ checks: [] }),
     openCheckEditor: h.openCheckEditor,
     setTab: h.setTab,
   };
 });
-vi.mock('$lib/stores/monitorObjects', async () => {
-  const { writable } = await import('svelte/store');
-  return { monitorObjects: writable({ objects: [] }), reloadObjects: h.reloadObjects };
-});
-vi.mock('$lib/stores/notifications', () => ({ muteServer: vi.fn() }));
+vi.mock('$lib/stores/monitorObjects', () => ({ reloadObjects: h.reloadObjects }));
 vi.mock('$lib/stores/statusBar', () => ({ showStatus: h.status, reportError: h.error }));
 vi.mock('../../ui/ConfirmDialog.svelte', () => ({ confirmDialog: h.confirm }));
 
@@ -52,7 +45,7 @@ import { monitoring } from '$lib/stores/monitoring';
 import ExceptionButton from './ExceptionButton.svelte';
 
 // The mock above is a writable; the button only reads it.
-const store = monitoring as unknown as Writable<{ checks: MonitorCheck[]; servers: unknown[] }>;
+const store = monitoring as unknown as Writable<{ checks: MonitorCheck[] }>;
 
 const OBJECT = {
   checkId: 'c-svc',
@@ -95,28 +88,21 @@ function check(over: Partial<MonitorCheck> = {}): MonitorCheck {
   return { id: 'c-svc', name: 'Dienste', serverId: 's1', ...over } as MonitorCheck;
 }
 
-// What stands around the button. Svelte hears a click at the container and passes it on itself,
-// so what the button lets through arrives at the body.
-const row = vi.fn();
+const onAdd = vi.fn();
 function show(object: MonitorObject): void {
-  render(ExceptionButton, { object });
+  render(ExceptionButton, { object, onAdd });
 }
 
 beforeEach(() => {
   setLanguage('de');
   h.session.isAdmin = true;
-  store.set({ checks: [check()], servers: [] });
-  h.fetchObjects.mockResolvedValue([]);
+  store.set({ checks: [check()] });
   h.endException.mockResolvedValue({});
   h.confirm.mockResolvedValue(true);
-  document.body.addEventListener('click', row);
 });
 afterEach(() => {
   cleanup();
-  document.body.removeEventListener('click', row);
-  const passed = row.mock.calls.length;
   vi.resetAllMocks();
-  expect(passed).toBe(0);
 });
 
 describe('ExceptionButton', () => {
@@ -129,14 +115,11 @@ describe('ExceptionButton', () => {
     }
   });
 
-  it('opens the dialog for its object, and a click in there is none on the row', async () => {
+  it('asks for an exception of its object', async () => {
     show(OBJECT);
     await fireEvent.click(screen.getByRole('button', { name: 'Ausnahme hinzufügen: nginx' }));
-    const dialog = screen.getByRole('dialog', { name: 'Ausnahme anlegen' });
-    expect(dialog.textContent).toContain('nginx');
-    await fireEvent.click(dialog);
-    await fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onAdd).toHaveBeenCalledExactlyOnceWith(OBJECT);
+    expect(h.endException).not.toHaveBeenCalled();
   });
 
   it('ends the exception of the object after a yes, and reads the objects again', async () => {
@@ -168,25 +151,28 @@ describe('ExceptionButton', () => {
     },
   );
 
-  it('tells a failure and stays usable; an expired session is told elsewhere', async () => {
+  it('tells a failure, reads again and stays usable; an expired session is told elsewhere', async () => {
     h.endException.mockRejectedValueOnce(new Error('offline'));
     show(excepted());
     const end = screen.getByRole('button', { name: 'Ausnahme aufheben: nginx' });
     await fireEvent.click(end);
     await waitFor(() => expect(h.error).toHaveBeenCalledWith('offline'));
-    expect(h.reloadObjects).not.toHaveBeenCalled();
+    // Someone else may have ended it: the row must not offer it again.
+    expect(h.reloadObjects).toHaveBeenCalledOnce();
+    expect(h.status).not.toHaveBeenCalled();
     await waitFor(() => expect((end as HTMLButtonElement).disabled).toBe(false));
     h.endException.mockRejectedValueOnce(new IpcError('expired', SESSION_EXPIRED));
     await fireEvent.click(end);
     await waitFor(() => expect(h.endException).toHaveBeenCalledTimes(2));
     await waitFor(() => expect((end as HTMLButtonElement).disabled).toBe(false));
     expect(h.error).toHaveBeenCalledOnce();
+    expect(h.reloadObjects).toHaveBeenCalledOnce();
   });
 
   it('leads from a setting of the check to the check, and ends nothing', async () => {
     const own = check({ templateId: 't1', overriddenFields: ['config'] });
     for (const c of [check(), own]) {
-      store.set({ checks: [c], servers: [] });
+      store.set({ checks: [c] });
       show(SETTING);
       const button = screen.getByRole('button', { name: 'Im Check ausgenommen' });
       expect(button.title).toContain('„ignore_services“ des Checks Dienste nimmt „nginx“ aus');
@@ -200,7 +186,7 @@ describe('ExceptionButton', () => {
 
   it('leads from a setting of the template to the templates', async () => {
     const templated = check({ templateId: 't1', overriddenFields: ['interval'] });
-    store.set({ checks: [templated], servers: [] });
+    store.set({ checks: [templated] });
     show(SETTING);
     const button = screen.getByRole('button', { name: 'In der Vorlage ausgenommen' });
     expect(button.title).toContain('der Vorlage von Dienste nimmt „nginx“ aus');
@@ -210,7 +196,7 @@ describe('ExceptionButton', () => {
   });
 
   it('shows no way to a check the page does not know', () => {
-    store.set({ checks: [], servers: [] });
+    store.set({ checks: [] });
     show(SETTING);
     expect(screen.queryByRole('button')).toBeNull();
   });

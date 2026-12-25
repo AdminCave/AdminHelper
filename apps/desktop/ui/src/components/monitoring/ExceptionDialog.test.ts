@@ -9,12 +9,14 @@
 // hub mute and no exception, and that ending asks first.
 // arch-monitoring-neu-p2c T3 (R-1535): a guest of a cluster starts from the whole cluster, the
 // confirm step names its servers and waits for them, and a change keeps the cluster.
+// T4 (R-1886): an object of another server than the page's counts once all objects are here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import type { Writable } from 'svelte/store';
 import type { MonitorException, MonitorObject } from '$lib/api/types';
 import { setLanguage, tNow } from '$lib/i18n';
+import { OBJECT_PAGE, OBJECT_PAGES_MAX } from '$lib/models/monitorObjects';
 import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
 const h = vi.hoisted(() => ({
@@ -340,6 +342,16 @@ describe('ExceptionDialog', () => {
       ),
     );
     expect(takesIn('Ein Tag des Servers')).toBe('Alle Server mit diesem Tag · betrifft 3 Objekte');
+  });
+
+  it('counts nothing for an object of another server until all objects are here', async () => {
+    const load = pending<MonitorObject[]>();
+    h.fetchObjects.mockReturnValue(load.promise);
+    h.stores.objects?.set({ objects: [obj({ checkId: 'c-page', serverId: 's9' })] });
+    open();
+    expect(preview()).toBe('betrifft … Objekte, gilt sofort');
+    load.resolve(ALL);
+    await waitFor(() => expect(preview()).toBe('betrifft 1 Objekt, gilt sofort'));
   });
 
   it('says it cannot count the other servers when they do not load', async () => {
@@ -858,6 +870,18 @@ describe('a guest of a cluster', () => {
     load.reject(new Error('offline'));
     await waitFor(() => expect(summary().Server).toMatch(/^unbekannt: /));
     expect(button('Anlegen').disabled).toBe(false);
+  });
+
+  it('says that the servers may be more when the read of the objects was cut short', async () => {
+    const many = Array.from({ length: OBJECT_PAGE * OBJECT_PAGES_MAX - 2 }, () => LAB);
+    h.fetchObjects.mockResolvedValue([GUEST, MOVED, ...many]);
+    open(GUEST);
+    await fireEvent.click(button('Weiter'));
+    await waitFor(() =>
+      expect(summary().Server).toBe(
+        'db1, web1 und vielleicht weitere: Die Liste der Objekte ist unvollständig',
+      ),
+    );
   });
 
   it('starts from the object where the node has no cluster, and names no servers', async () => {

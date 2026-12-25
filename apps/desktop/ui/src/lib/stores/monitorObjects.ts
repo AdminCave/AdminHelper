@@ -12,6 +12,7 @@ import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
 import { objectsCapped, uniqueObjects, type ObjectOrder } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
+import { reloadFleet } from './monitorFleet';
 import { monitoring, selectedServerId } from './monitoring';
 import { currentSession } from './session';
 
@@ -109,9 +110,10 @@ export function deactivateObjects(): void {
   gen++;
 }
 
-/** The retry of the error state. */
-export function reloadObjects(): Promise<void> {
-  return load(get(selectedServerId));
+/** Reads the objects of the server page again, and those of the fleet while a tab shows them:
+ *  the retry of the error state, and after a change to an object. */
+export async function reloadObjects(): Promise<void> {
+  await Promise.all([load(get(selectedServerId)), reloadFleet()]);
 }
 
 export interface ObjectsChoice {

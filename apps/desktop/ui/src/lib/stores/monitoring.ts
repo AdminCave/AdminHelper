@@ -39,6 +39,7 @@ import type { AuthSession } from '$lib/bridge/types';
 
 export type MonitoringTab =
   | 'overview'
+  | 'objects'
   | 'history'
   | 'certs'
   | 'backups'

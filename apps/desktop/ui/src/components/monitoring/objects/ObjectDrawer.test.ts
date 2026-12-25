@@ -281,12 +281,24 @@ async function ruleRowsShown(count = 4): Promise<HTMLElement[]> {
 }
 
 describe('ObjectDrawer', () => {
+  it('names the server where the page around it does not', () => {
+    render(ObjectDrawer, {
+      object: OBJECT,
+      now: NOW,
+      catalogRules: false,
+      serverName: 'web1',
+      onClose: vi.fn(),
+    });
+    const dialog = screen.getByRole('dialog', { name: 'CPU-Temperatur' });
+    expect(dialog.querySelector('.identity')?.textContent?.trim()).toBe('Sensor · Sensoren · web1');
+  });
+
   it('is a dialog named by the object, says what it is and takes the focus', () => {
     show();
     const dialog = screen.getByRole('dialog', { name: 'CPU-Temperatur' });
     expect(document.activeElement).toBe(dialog);
     expect(dialog.querySelector('.badge')?.textContent?.trim()).toBe('Warnung');
-    expect(dialog.querySelector('.identity')?.textContent).toBe('Sensor · Sensoren');
+    expect(dialog.querySelector('.identity')?.textContent?.trim()).toBe('Sensor · Sensoren');
     expect(dialog.querySelector('.reason')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
       'Temperatur 58 über 55 seit 2 h · nicht ok seit 3 Tagen',
     );

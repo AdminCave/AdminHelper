@@ -10,7 +10,8 @@
 // gets the findings with their load error and counts a non-empty list (T8). The page itself
 // is for admins only (the shell hides it from everyone else, R-1333), so the tab asks no role.
 // The list of hidden things has its own tab after the templates (arch-monitoring-neu-p2b T9,
-// R-1885).
+// R-1885). The objects of every server have theirs after the overview (arch-monitoring-neu-p2c
+// T4, R-1886).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -24,6 +25,7 @@ const h = vi.hoisted(() => ({
   updates: vi.fn(),
   findings: vi.fn(),
   hidden: vi.fn(),
+  objects: vi.fn(),
 }));
 
 vi.mock('$lib/stores/monitoring', async () => {
@@ -47,6 +49,7 @@ vi.mock('$lib/stores/monitoringPulse', async () => {
   return { monitoringSilentMinutes: writable<number | null>(null) };
 });
 vi.mock('../components/monitoring/MonitoringOverview.svelte', () => ({ default: h.stub }));
+vi.mock('../components/monitoring/fleet/ObjectsView.svelte', () => ({ default: h.objects }));
 vi.mock('../components/monitoring/CompareView.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringAlerts.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringTemplates.svelte', () => ({ default: h.stub }));
@@ -107,6 +110,20 @@ describe('Monitoring page', () => {
     expect(h.setTab).toHaveBeenCalledWith('updates');
     await fireEvent.click(screen.getByRole('tab', { name: /Funde/ }));
     expect(h.setTab).toHaveBeenCalledWith('findings');
+  });
+
+  it('has the tab of all objects after the overview, switched through the store', async () => {
+    render(Monitoring);
+    await tick();
+    const names = screen.getAllByRole('tab').map((t) => t.textContent?.trim() ?? '');
+    expect(names.slice(0, 2)).toEqual(['Uebersicht', 'Objekte']);
+    await fireEvent.click(screen.getByRole('tab', { name: 'Objekte' }));
+    expect(h.setTab).toHaveBeenCalledWith('objects');
+    // They load only while their tab is open.
+    expect(h.objects).not.toHaveBeenCalled();
+    state.set({ tab: 'objects' });
+    await tick();
+    expect(h.objects).toHaveBeenCalled();
   });
 
   it('has the tab of hidden things after the templates, switched through the store', async () => {

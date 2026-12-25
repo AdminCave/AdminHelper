@@ -23,6 +23,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { monitoringSilentMinutes } from '$lib/stores/monitoringPulse';
   import { TriangleAlert } from '@lucide/svelte';
   import MonitoringOverview from '../components/monitoring/MonitoringOverview.svelte';
+  import ObjectsView from '../components/monitoring/fleet/ObjectsView.svelte';
   import CompareView from '../components/monitoring/CompareView.svelte';
   import MonitoringAlerts from '../components/monitoring/MonitoringAlerts.svelte';
   import MonitoringTemplates from '../components/monitoring/MonitoringTemplates.svelte';
@@ -52,6 +53,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const count = (n: number) => (n > 0 ? n : undefined);
   const tabs = $derived([
     { id: 'overview', label: $t('monitoring.tab.overview') },
+    { id: 'objects', label: $t('monitoring.tab.objects') },
     { id: 'history', label: $t('monitoring.tab.history') },
     { id: 'certs', label: $t('monitoring.tab.certs') },
     { id: 'backups', label: $t('monitoring.tab.backups') },
@@ -95,6 +97,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <div class="mon-tab-content" data-tab="overview">
   {#if tab === 'overview'}<MonitoringOverview />{/if}
+</div>
+<div class="mon-tab-content" data-tab="objects">
+  {#if tab === 'objects'}<ObjectsView />{/if}
 </div>
 <div class="mon-tab-content" data-tab="history">
   {#if tab === 'history'}<CompareView />{/if}

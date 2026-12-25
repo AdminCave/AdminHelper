@@ -21,6 +21,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MetaList from '../../ui/MetaList.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
   import Meter from './Meter.svelte';
+  import StatusBadge from './StatusBadge.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
   import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
@@ -41,7 +42,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     badSinceText,
     exceptionMark,
     formatValue,
-    isHidden,
     kindLabel,
     metricLabel,
     ruleKey,
@@ -58,14 +58,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
-  type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
-  const TONE: Record<string, Tone> = {
-    critical: 'danger',
-    warning: 'warning',
-    info: 'info',
-    ok: 'success',
-  };
-
   type Origin = 'catalog' | 'changed' | 'off' | 'own';
   const ORIGIN_KEY: Record<Origin, string> = {
     catalog: 'monitoring.objects.rule.origin.catalog',
@@ -79,10 +71,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     now: Date;
     /** A module's probe check: its rules come from the catalog (GET /checks/{id}/rules). */
     catalogRules: boolean;
+    /** Names the server where the page around the drawer does not. */
+    serverName?: string;
     onClose: () => void;
   }
 
-  let { object, now, catalogRules, onClose }: Props = $props();
+  let { object, now, catalogRules, serverName, onClose }: Props = $props();
 
   const uid = $props.id();
   let panel: HTMLElement | undefined = $state();
@@ -177,7 +171,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
-  const hidden = $derived(isHidden(object));
   const badSince = $derived(badSinceText($t, object, now));
   const thresholds = $derived(object.metrics.filter((m) => m.warn !== null || m.crit !== null));
 
@@ -318,17 +311,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 >
   <header class="head">
     <div class="title">
-      {#if hidden}
-        <Badge>{$t('monitoring.objects.hidden')}</Badge>
-      {:else}
-        <Badge tone={TONE[look(object.status)] ?? 'neutral'} dot
-          >{statusLabel($t, object.status)}</Badge
-        >
-      {/if}
+      <StatusBadge {object} />
       <h2 id="{uid}-title">{object.name}</h2>
       <IconButton icon={X} size="sm" label={$t('action.close')} onclick={onClose} />
     </div>
-    <p class="identity">{kindLabel($t, object.kind)} · {object.checkName}</p>
+    <p class="identity">
+      {[kindLabel($t, object.kind), object.checkName, serverName].filter(Boolean).join(' · ')}
+    </p>
     <p class="reason">
       {object.reason}
       <span class="since"

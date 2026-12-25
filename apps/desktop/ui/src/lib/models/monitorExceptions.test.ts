@@ -38,6 +38,7 @@ import {
   reasonText,
   reportedValue,
   reviewText,
+  scopeText,
   toInput,
   unmask,
   utcIsoToLocalInput,
@@ -569,6 +570,11 @@ describe('the state a draft would have', () => {
 });
 
 describe('texts', () => {
+  it('names every scope, and shows one a newer service brings as it came', () => {
+    for (const scope of SCOPES) expect(scopeText(get(t), scope)).not.toBe(scope);
+    expect(scopeText(get(t), 'galaxy' as never)).toBe('galaxy');
+  });
+
   it('counts objects, names the reasons of a state and the hub mute', () => {
     setLanguage('de');
     const tr = get(t);

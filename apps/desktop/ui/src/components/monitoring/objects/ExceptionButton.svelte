@@ -10,7 +10,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // has nothing to end: the button names the setting and leads to where it is changed.
   import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import Button from '../../ui/Button.svelte';
-  import ExceptionDialog from '../ExceptionDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type { MonitorCheck, MonitorObject, MonitorObjectException } from '$lib/api/types';
   import { t } from '$lib/i18n';
@@ -23,14 +22,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Props {
     object: MonitorObject;
+    /** Opens the dialog, outside the row: a refresh or a filter can take the row away while
+     *  the user types. */
+    onAdd: (object: MonitorObject) => void;
   }
 
-  let { object }: Props = $props();
+  let { object, onAdd }: Props = $props();
 
   // The session is the user's: the app makes a new page when it changes.
   const admin = currentSession()?.isAdmin ?? false;
 
-  let dialogOpen = $state(false);
   let ending = $state(false);
 
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
@@ -42,7 +43,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function end(exception: MonitorObjectException): Promise<void> {
     const session = currentSession();
     if (!session || ending || exception.id === null) return;
-    // From one row an exception can end that holds many objects: the question says so.
+    // From one row an exception can end that holds more: the question names a wider scope. A
+    // pattern of an object exception it cannot name, the object does not carry it.
     const question =
       exception.scopeKind === null || exception.scopeKind === 'object'
         ? $t('monitoring.exceptions.endConfirm')
@@ -55,12 +57,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       await monitoringApi.endException(session, exception.id);
       showStatus($t('monitoring.exceptions.saved.ended'));
-      void reloadObjects();
     } catch (err) {
-      if (!isSessionExpired(err)) reportError(errMsg(err));
+      if (isSessionExpired(err)) return;
+      reportError(errMsg(err));
     } finally {
       ending = false;
     }
+    // After an error too: someone else may have ended it, and the row must not offer it again.
+    void reloadObjects();
   }
 
   function openSetting(of: MonitorCheck): void {
@@ -70,56 +74,42 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 {#if admin}
-  <!-- A click here, also one in the dialog, is none on the row around it. -->
-  <span class="exception-button" role="presentation" onclick={(e) => e.stopPropagation()}>
-    {#if object.exception === null}
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-label={$t('monitoring.exceptions.addFor', { name: object.name })}
-        onclick={() => (dialogOpen = true)}
-      >
-        {$t('monitoring.exceptions.add')}
-      </Button>
-    {:else if object.exception.source === 'exception'}
-      {@const exception = object.exception}
-      <Button
-        size="sm"
-        variant="ghost"
-        loading={ending}
-        aria-label={$t('monitoring.exceptions.endFor', { name: object.name })}
-        onclick={() => void end(exception)}
-      >
-        {$t('monitoring.exceptions.end')}
-      </Button>
-    {:else if check}
-      {@const hint = {
-        setting: object.exception.setting ?? '',
-        check: check.name,
-        name: object.name,
-      }}
-      {@const of = check}
-      <Button
-        size="sm"
-        variant="ghost"
-        title={fromTemplate
-          ? $t('monitoring.exceptions.toTemplateHint', hint)
-          : $t('monitoring.exceptions.toCheckHint', hint)}
-        onclick={() => openSetting(of)}
-      >
-        {fromTemplate
-          ? $t('monitoring.exceptions.toTemplate')
-          : $t('monitoring.exceptions.toCheck')}
-      </Button>
-    {/if}
-    {#if dialogOpen}
-      <ExceptionDialog anchor={object} onClose={() => (dialogOpen = false)} />
-    {/if}
-  </span>
+  {#if object.exception === null}
+    <Button
+      size="sm"
+      variant="ghost"
+      aria-label={$t('monitoring.exceptions.addFor', { name: object.name })}
+      onclick={() => onAdd(object)}
+    >
+      {$t('monitoring.exceptions.add')}
+    </Button>
+  {:else if object.exception.source === 'exception'}
+    {@const exception = object.exception}
+    <Button
+      size="sm"
+      variant="ghost"
+      loading={ending}
+      aria-label={$t('monitoring.exceptions.endFor', { name: object.name })}
+      onclick={() => void end(exception)}
+    >
+      {$t('monitoring.exceptions.end')}
+    </Button>
+  {:else if check}
+    {@const hint = {
+      setting: object.exception.setting ?? '',
+      check: check.name,
+      name: object.name,
+    }}
+    {@const of = check}
+    <Button
+      size="sm"
+      variant="ghost"
+      title={fromTemplate
+        ? $t('monitoring.exceptions.toTemplateHint', hint)
+        : $t('monitoring.exceptions.toCheckHint', hint)}
+      onclick={() => openSetting(of)}
+    >
+      {fromTemplate ? $t('monitoring.exceptions.toTemplate') : $t('monitoring.exceptions.toCheck')}
+    </Button>
+  {/if}
 {/if}
-
-<style>
-  .exception-button {
-    display: inline-flex;
-  }
-</style>

@@ -65,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     formatValue,
     kindLabel,
     metricLabel,
+    objectsCapped,
     statusLabel,
   } from '$lib/models/monitorObjects';
   import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
@@ -260,9 +261,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // The anchor can be of another server than the page's (the tabs across the fleet).
+  const anchorOnPage = $derived(pageObjects.some((o) => o.checkId === anchor.checkId));
+
   /** The objects a scope takes in, or null while the ones of other servers are not here. */
   function countOf(scope: MonitorExceptionScope): number | null {
-    if (WIDE.includes(scope) && allObjects === null) return null;
+    if (allObjects === null && (WIDE.includes(scope) || !anchorOnPage)) return null;
     return coveredKeys(targetOf(scope), allObjects ?? pageObjects, ctx).size;
   }
 
@@ -485,18 +489,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   // Two clusters can bear one name, and the service tells them apart by nothing else: the
-  // servers are what shows it before the save.
+  // servers are what shows it before the save. A list that was cut short says so.
   const clusterServers = $derived.by((): string | null => {
     if (allObjects === null) return null;
     const target = targetOf('cluster');
     const ids = allObjects
       .filter((o) => o.goneAt === null && covers(target, o, ctx))
       .map((o) => o.serverId);
-    return [...new Set(ids)]
+    const servers = [...new Set(ids)]
       .filter((id) => id !== null)
       .map(nameOf)
       .sort((a, b) => a.localeCompare(b))
       .join(', ');
+    return objectsCapped(allObjects)
+      ? $t('monitoring.exceptions.summary.serversCapped', { servers })
+      : servers;
   });
   const serversPending = $derived(form.scope === 'cluster' && allObjects === null && !allFailed);
 

@@ -65,7 +65,8 @@ export const CLUSTER_KIND = 'guest-backup';
 
 /** Whom a scope reaches, for a line that says what an exception applies to. */
 export function scopeText(t: TranslateFn, scope: MonitorExceptionScope): string {
-  return t(SCOPE_TEXT[scope]);
+  // A newer service can know a scope this client does not: it shows as it came.
+  return SCOPE_TEXT[scope] ? t(SCOPE_TEXT[scope]) : scope;
 }
 const SCOPE_TEXT: Record<MonitorExceptionScope, string> = {
   object: 'monitoring.objects.drawer.scope.object',
