@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-27 — Betriebsskripte: Nachlese zu Restore, Sperre und Meldungen — Task-Ledger
-Status: bereit · Branch: feature/ops-27 · Review: pro Task
+Status: erledigt · Branch: feature/ops-27 · Review: pro Task
 Spec: docs/features/ops-27.md (Roadmap R-2528, R-2536, R-2537, R-2538, R-2539, R-2542, R-2544)
 Heavy: linux-full — scripts/update.sh, backup.sh, restore.sh (backup_restore und upgrade_path im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
