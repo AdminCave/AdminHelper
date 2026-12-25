@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-frp-19 — Go-Stufe des frps-Images, erster Hostname eines Tunnels — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-19 · Review: am Ende
+Status: bereit · Branch: feature/kern-frp-19 · Review: am Ende
 Spec: docs/features/kern-frp-19.md (Roadmap R-2573, R-2587)
 Heavy: linux-full — frps-Image im Stack
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -17,8 +17,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_policy_image.py
 Doku: changelog.d/kern-frp-19.md
 
-### T2 — Automatische Verbindung nimmt den ersten nicht leeren Hostnamen (R-2587)  [ ]
+### T2 — Automatische Verbindung nimmt den ersten nicht leeren Hostnamen (R-2587)  [x]
 Komponente: server · Dateien: apps/server/app/modules/frp/_helpers.py, apps/server/tests/test_frp_auto_connection.py, changelog.d/kern-frp-19.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frp_auto_connection.py) @ffe206776 2026-12-25T17:56:51+01:00
+Review: am Ende (Branch-Review)
 Änderung: `_first_domain` überspringt leere Einträge.
 Beweis: `apps/server/app/modules/frp/_helpers.py:49` nimmt `split(",")[0]`; `config_generator.py:541` filtert leere Einträge.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_auto_connection.py

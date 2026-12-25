@@ -72,6 +72,13 @@ def test_web_auto_connection_carries_scheme_and_path_not_a_user(test_client, db_
     assert conn.username == ""
 
 
+@pytest.mark.parametrize("domains", [",app.example.test", " , app.example.test ,b.example.test"])
+def test_an_empty_first_hostname_is_passed_over(test_client, db_session, h, domains):
+    # frpc.toml leaves empty entries out as well (config_generator.py).
+    t = _create(test_client, h, tunnel_type="https", visitor_port=None, custom_domains=domains)
+    assert _conn(db_session, t).url == "https://app.example.test"
+
+
 def test_a_client_from_before_gets_http_without_a_path(test_client, db_session, h):
     conn = _conn(db_session, _create(test_client, h))
     assert conn.url == "http://127.0.0.1:6100"
