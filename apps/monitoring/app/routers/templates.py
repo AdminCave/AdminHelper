@@ -122,6 +122,16 @@ def _keep_smtp_password(channel_config: dict, stored: dict | None) -> None:
         raise HTTPException(422, str(exc))
 
 
+def _reject_double_def_ids(definitions: list[dict]) -> None:
+    """422 for a def_id used twice: each names one check or rule per server, so assigning
+    such a template would fail (R-2546)."""
+    seen: set[str] = set()
+    for d in definitions:
+        if d["def_id"] in seen:
+            raise HTTPException(422, f"def_id used twice: {d['def_id']}")
+        seen.add(d["def_id"])
+
+
 # ---------------------------------------------------------------------------
 # Template CRUD
 # ---------------------------------------------------------------------------
@@ -260,6 +270,8 @@ def create_template(data: TemplateCreate, db: Session = Depends(get_db)):
             d["def_id"] = str(uuid.uuid4())
         check_defs.append(d)
 
+    _reject_double_def_ids(check_defs)
+
     alert_defs = []
     for ad in data.alert_definitions:
         d = ad.model_dump()
@@ -272,6 +284,7 @@ def create_template(data: TemplateCreate, db: Session = Depends(get_db)):
             )
         _keep_smtp_password(d["channel_config"], None)
         alert_defs.append(d)
+    _reject_double_def_ids(alert_defs)
 
     template = MonitorTemplate(
         id=str(uuid.uuid4()),
@@ -341,6 +354,7 @@ def update_template(
             if not d.get("def_id"):
                 d["def_id"] = str(uuid.uuid4())
             check_defs.append(d)
+        _reject_double_def_ids(check_defs)
         template.check_definitions = json.dumps(check_defs)
     if "alert_definitions" in sent:
         stored_configs = _stored_channel_configs(template)
@@ -351,6 +365,7 @@ def update_template(
                 d["def_id"] = str(uuid.uuid4())
             _keep_smtp_password(d["channel_config"], stored_configs.get(d["def_id"]))
             alert_defs.append(d)
+        _reject_double_def_ids(alert_defs)
         template.alert_definitions = json.dumps(alert_defs)
 
     db.commit()

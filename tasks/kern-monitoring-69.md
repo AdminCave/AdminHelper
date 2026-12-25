@@ -29,8 +29,10 @@ Review: approve (.ah-out/review/kern-monitoring-69/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_cleanup_retry.py
 Doku: → T8
 
-### T4 — R-2546: Doppelte def_id beim Speichern ablehnen  [ ]
+### T4 — R-2546: Doppelte def_id beim Speichern ablehnen  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/templates.py, apps/monitoring/tests/test_templates_router.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_templates_router.py) @dfd1a9f1e 2026-12-25T12:24:16+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T4.verdict.json)
 Änderung: `create_template` und `update_template` antworten 422, wenn zwei Definitionen einer Liste dieselbe `def_id` tragen.
 Beweis: Review kern-monitoring-67 T1 2026-12-23 · `template_sync.py` `apply_template`: Speichern gelingt, Zuweisen endet mit 409 „already assigned“ · Test: `test_templates_router.py`, erst rot
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_templates_router.py
