@@ -33,8 +33,10 @@ Beweis: Test mit zwei Basisverzeichnissen ist vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- launcher
 Doku: → T13
 
-### T4 — Diagnosebericht: Hosts, Datei, Pfade  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, tasks/kern-desktop-16.md
+### T4 — Diagnosebericht: Hosts, Datei, Pfade  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, tasks/kern-desktop-16.md, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/frpc.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- diagnostics) @0639d195e 2026-12-25T12:27:35+01:00
+Review: approve (.ah-out/review/kern-desktop-16/T4.verdict.json)
 Änderung: R-2438: Hosts des Workspaces (Server, Verbindungen, Tunnel) werden überall ersetzt; der Bericht entsteht in einer neuen Datei und wird umbenannt; ältere Berichte bekommen 0600; App-Kennung in Pfaden bleibt, Home am Satzende wird ersetzt. Tests je Punkt.
 Beweis: die neuen Fälle sind vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
@@ -106,3 +108,7 @@ Doku: diese Task
 Task-Review: am Ende
 
 ## Entscheidungen
+
+- T4: Gegenprobe statt Rot-zuerst, weil die neuen Tests neue Signaturen aufrufen: mit zurückgenommenen Einzelpunkten
+  (Hosts, Satzende, App-Kennung, Umbenennen, Rechte alter Berichte, nicht gelesene Einträge) fallen die Tests je Punkt.
+- T4: Lädt eine Datei des Workspaces nicht oder nur teilweise, entsteht der Bericht trotzdem und sagt das in einer Zeile.

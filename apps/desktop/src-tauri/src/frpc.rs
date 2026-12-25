@@ -850,7 +850,7 @@ fn common_part(config: &toml::Value) -> Option<toml::Table> {
 }
 
 /// The file frpc reads its config from, in the run dir of the workspace.
-const VISITOR_CONFIG: &str = "visitor.toml";
+pub(crate) const VISITOR_CONFIG: &str = "visitor.toml";
 
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
     app.path().app_data_dir().map_err(path_error)
