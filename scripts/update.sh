@@ -516,16 +516,17 @@ installed_label() {
 # agent host, and only the repo of a newer release moves the date (R-1982). Named on
 # every run that installs no release, with a warning from 30 days before it on.
 agent_repo_note() {
-    local rel=repo/apt/dists/stable/Release until epoch now days
+    local rel=repo/apt/dists/stable/Release until epoch now days left
     [ -f "$rel" ] || return 0
     until=$(LC_ALL=C sed -n 's/^Valid-Until: *//p' "$rel" | head -1) || until=""
     [ -n "$until" ] || return 0
     epoch=$(LC_ALL=C date -u -d "$until" +%s 2>/dev/null) || { log "Agent repo valid until: ${until}"; return 0; }
     now=$(date -u +%s); days=$(( (epoch - now) / 86400 ))
+    left="${days} days"; [ "$days" -ne 0 ] || left="less than a day"
     if [ "$epoch" -le "$now" ]; then
-        log "WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Install a newer release (./scripts/update.sh); its repo is valid for another 180 days."
+        log "WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Install a newer release (./scripts/update.sh); its repo is valid for 180 days from its build."
     elif [ "$days" -lt 30 ]; then
-        log "WARNING: the agent repo expires in ${days} days (${until}): after that apt update fails on every agent host. Install a newer release before then (./scripts/update.sh); its repo is valid for another 180 days."
+        log "WARNING: the agent repo expires in ${left} (${until}): after that apt update fails on every agent host. Install a newer release before then (./scripts/update.sh); its repo is valid for 180 days from its build."
     else
         log "Agent repo valid until: ${until} (${days} days left)"
     fi
@@ -694,11 +695,22 @@ stack_up() {
 # in. The old volume postgres-data is never touched: it is the way back, the admin
 # removes it after checking. upgrade_path_test.sh runs this block on its own
 # against real data, so it uses only docker, log and say.
-PG_OLD_VOL=""; PG_NEW_VOL=""; PG_CID=""; PG_DUMP=""; PG_WHY=""
+PG_OLD_VOL=""; PG_NEW_VOL=""; PG_CID=""; PG_MOUNTS=" "; PG_DUMP=""; PG_WHY=""
 PG_MIGRATE=0    # the old volume holds a running 17, the new one is not there yet
 PG_MIGRATED=0   # from here on a rollback owns the new volume
 PG_DONE=0       # the dump is in the new cluster
 pg_volume_exists() { docker volume inspect "$1" >/dev/null 2>&1; }
+# The postgres container (empty: none runs) and its volumes, " a b ". Status 1 with
+# PG_WHY when docker does not answer: set -e would end the run without a word.
+pg_container() {
+    PG_CID=$(docker compose ps -q postgres 2>/dev/null) \
+        || { PG_WHY="the postgres container cannot be looked up (docker compose ps -q postgres failed)"; return 1; }
+    PG_CID=${PG_CID%%$'\n'*}; PG_MOUNTS=" "
+    [ -n "$PG_CID" ] || return 0
+    PG_MOUNTS=$(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$PG_CID" 2>/dev/null) \
+        || { PG_WHY="the volumes of the postgres container cannot be read (docker inspect $PG_CID failed)"; return 1; }
+    PG_MOUNTS=" $PG_MOUNTS "
+}
 pg18_names() {
     local proj
     proj=$(docker compose config 2>/dev/null | sed -n 's/^name: *//p' | head -n 1)
@@ -709,20 +721,18 @@ pg18_names() {
 # Sets PG_MIGRATE=1 when the data still live in the old volume. Returns 1 with
 # PG_WHY when the state is not safe to go on with.
 pg18_detect() {
-    local mounts=" "
     pg18_names || return 1
     pg_volume_exists "$PG_OLD_VOL" || return 0
-    PG_CID=$(docker compose ps -q postgres 2>/dev/null | head -n 1)
-    [ -z "$PG_CID" ] || mounts=" $(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$PG_CID" 2>/dev/null) "
+    pg_container || return 1
     if pg_volume_exists "$PG_NEW_VOL"; then
-        case "$mounts" in
+        case "$PG_MOUNTS" in
             *" $PG_OLD_VOL "*)
                 PG_WHY="volume $PG_NEW_VOL is left from an aborted move to PostgreSQL 18 while PostgreSQL 17 still runs on $PG_OLD_VOL; remove it (docker volume rm $PG_NEW_VOL) and run the update again"
                 return 1 ;;
         esac
         return 0
     fi
-    case "$mounts" in
+    case "$PG_MOUNTS" in
         *" $PG_OLD_VOL "*) ;;
         *)
             PG_WHY="the data in $PG_OLD_VOL move to PostgreSQL 18 by a dump of the running database, but postgres does not run on it; start the installed stack (docker compose up -d) and run the update again"
@@ -761,15 +771,14 @@ pg18_space() {
 # another server or volume there, and the old database must never be the one
 # that goes.
 pg18_target() {
-    local cid mounts num
-    cid=$(docker compose ps -q postgres 2>/dev/null | head -n 1)
-    [ -n "$cid" ] || { log "ERROR: the started postgres container is not found (docker compose ps -q postgres), nothing dropped."; return 1; }
-    mounts=" $(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$cid" 2>/dev/null) "
-    case "$mounts" in
+    local num
+    pg_container || { log "ERROR: ${PG_WHY}, nothing dropped."; return 1; }
+    [ -n "$PG_CID" ] || { log "ERROR: the started postgres container is not found (docker compose ps -q postgres), nothing dropped."; return 1; }
+    case "$PG_MOUNTS" in
         *" $PG_NEW_VOL "*) ;;
-        *) log "ERROR: the started postgres does not run on ${PG_NEW_VOL} (volumes:${mounts% }), nothing dropped."; return 1 ;;
+        *) log "ERROR: the started postgres does not run on ${PG_NEW_VOL} (volumes:${PG_MOUNTS% }), nothing dropped."; return 1 ;;
     esac
-    num=$(docker exec "$cid" psql -X -U adminhelper -d postgres -tAc 'SHOW server_version_num' </dev/null 2>/dev/null \
+    num=$(docker exec "$PG_CID" psql -X -U adminhelper -d postgres -tAc 'SHOW server_version_num' </dev/null 2>/dev/null \
         | tr -d '[:space:]') || num=""
     case "$num" in
         18[0-9][0-9][0-9][0-9]) ;;
@@ -919,10 +928,8 @@ EXTRACT=$(fetch_bundle "$TARGET" "$TMP")
 if ! grep -q 'postgres18-data' "${EXTRACT}/docker-compose.yml" && grep -q 'postgres18-data' docker-compose.yml; then
     pg18_names || die "${PG_WHY}. Update abgebrochen, nichts geaendert."
     if pg_volume_exists "$PG_NEW_VOL"; then
-        _pg_cid=$(docker compose ps -q postgres 2>/dev/null | head -n 1)
-        _pg_mounts=" "
-        [ -z "$_pg_cid" ] || _pg_mounts=" $(docker inspect -f '{{range .Mounts}}{{.Name}} {{end}}' "$_pg_cid" 2>/dev/null) "
-        case "$_pg_mounts" in
+        pg_container || die "${PG_WHY}. Update abgebrochen, nichts geaendert."
+        case "$PG_MOUNTS" in
             *" $PG_OLD_VOL "*) ;;
             *) die "the data live in PostgreSQL 18 (${PG_NEW_VOL}), ${TARGET} still runs PostgreSQL 17 on ${PG_OLD_VOL}, which holds the data of before the move to 18 or none. Going back over this line is a restore: install ${TARGET} on its own and restore a backup made on it (./scripts/restore.sh ./backups/<archive>). Update abgebrochen, nichts geaendert." ;;
         esac
@@ -1335,6 +1342,11 @@ stack_up || rollback_after_deploy "stack start or health check failed (docker co
 # stands, so a rollback keeps the list of the release it goes back to.
 { printf '%s\n' "$MANIFEST_PATHS" | sed -e 's|^\./||' -e '/^$/d' > .shipped-paths.ah-new \
     && mv -fT .shipped-paths.ah-new .shipped-paths; } \
-    || { rm -f .shipped-paths.ah-new; log "WARN: .shipped-paths not written; the next update removes every scripts/*.sh its release does not ship."; }
+    || { rm -f .shipped-paths.ah-new
+         if [ -f .shipped-paths ]; then
+             log "WARN: .shipped-paths not written, the list of the release before stays; the next update keeps a scripts/*.sh that only this release shipped."
+         else
+             log "WARN: .shipped-paths not written; the next update removes every scripts/*.sh its release does not ship."
+         fi; }
 log "backups/ holds $(du -sh backups 2>/dev/null | cut -f1) (delete older adminhelper-backup-* by hand)."
 log "Fertig. Jetzt auf ${TARGET_VER}. Bei Problemen: ./scripts/restore.sh ./backups/<neuestes>.tar.gz"

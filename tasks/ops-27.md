@@ -27,8 +27,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update
 Doku: → T4
 Abhängt von: T1
 
-### T3 — Meldungen von update.sh und diagnostics.sh (R-2528)  [ ]
+### T3 — Meldungen von update.sh und diagnostics.sh (R-2528)  [x]
 Komponente: scripts · Dateien: scripts/update.sh, scripts/diagnostics.sh, scripts/tests/update_test.sh, scripts/tests/diagnostics_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- update_test diagnostics_test) @5f20d029b 2026-12-25T16:22:33+01:00
+Review: approve (.ah-out/review/ops-27/T3.verdict.json)
 Änderung: Die Warnung zu `.shipped-paths` nennt, was das nächste Update wirklich tut. Unter einem Tag Restlaufzeit steht „less than a day“ statt „0 days“; die Frist läuft ab dem Bau des Release. Scheitert `docker compose ps` oder `docker inspect` in `update.sh`, bricht es mit einer Meldung ab.
 Verify: bash scripts/dev/verify.sh scripts --strict -- update_test diagnostics_test
 Doku: → T4
@@ -44,3 +46,5 @@ Abhängt von: T3
 
 ## Entscheidungen
 - Kevin 2026-12-25: die sieben Zeilen angenommen, ops-27 darf `update.sh` ändern.
+- T3: Die Liste in `.shipped-paths` bleibt nach `--ref` auf ein Release ohne diese Mechanik auf dem Stand davor stehen. Das ist unverändert und führt nur dazu, dass ein altes Skript liegen bleiben kann; kein Eingriff.
+- T3: `pg18_target` setzt `PG_CID` auf den neu gestarteten Container. Der Dump liest `PG_CID` vorher, danach braucht ihn nur der neue Cluster.
