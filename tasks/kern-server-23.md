@@ -1,0 +1,68 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# Server: Grenzen und Logs nachgezogen — Task-Ledger
+Status: geplant · Branch: feature/kern-server-23 · Review: pro Task
+Spec: docs/features/kern-server-23.md (Roadmap R-2443, R-2456, R-2467, R-2496, R-2450, R-2499, R-2512, R-2545)
+Heavy: linux-full — Server-API (Enrollment-Routen, Hooks); der Stack-Test widerruft ein Gerät über die Route
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Enrollment: Ratelimit je Benutzer in der Selbstbedienung  [ ]
+Komponente: server · Dateien: apps/server/app/modules/enrollment/router.py, apps/server/tests/test_enrollment_mint.py, apps/server/tests/test_device_api.py, apps/server/tests/openapi.snapshot.json
+Änderung: R-2443. `POST /token` und `POST /self/revoke` zählen je Benutzer im Backend `rate_limit` und antworten über der Grenze mit 429; getrennte Zähler, gezählt nach den übrigen Ablehnungen. Tests: Grenze, zweiter Benutzer frei, `/token/for` und Admin-Widerruf frei.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_enrollment_mint.py tests/test_device_api.py tests/test_openapi_snapshot.py
+Doku: → T8
+
+### T2 — Server: keyPath einheitlich prüfen  [ ]
+Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/storage.py, apps/server/tests/test_connections_options_authz.py, apps/server/tests/test_hooks.py
+Änderung: R-2456. `_key_path` lehnt auch C1-Zeichen und Zeichen zur Schreibrichtung ab; `save_connections` prüft einen neuen oder geänderten `keyPath` mit derselben Regel, sonst wird nichts geschrieben.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_hooks.py tests/test_openapi_snapshot.py
+Doku: → T8
+
+### T3 — Desktop: dieselbe Regel für keyPath  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs
+Änderung: R-2456. `validate_key_path` lehnt auch die Zeichen zur Schreibrichtung ab; Test mit derselben Zeichenliste wie am Server.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
+Doku: → T8
+
+### T4 — Log-Zeilen der Zertifikatsbindung  [ ]
+Komponente: server · Dateien: apps/server/app/core/identity.py, apps/server/tests/test_certificate_check.py
+Änderung: R-2467. Werte aus der Anfrage stehen mit `%r` im Log; Test mit einem Zeilenumbruch.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_certificate_check.py
+Doku: keine (Log-Format)
+
+### T5 — Hooks: Fehlertexte und next_run  [ ]
+Komponente: server · Dateien: apps/server/app/modules/hooks/router.py, apps/server/app/modules/hooks/script_runner.py, apps/server/tests/test_hooks.py, apps/server/tests/test_hooks_webhook_payload.py
+Änderung: R-2496, R-2499, R-2512. Der Webhook-Trigger antwortet bei einer Ausnahme mit festem Text und loggt sie; die Worker-Ausgabe steht mit `%r` im Log; `PUT` mit `enabled=false` leert `next_run` eines Zeitplan-Hooks sofort.
+Beweis: je Zeile ein Test, der vor dem Fix rot ist.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hooks_webhook_payload.py
+Doku: → T8
+
+### T6 — Benachrichtigungen: E-Mail-Muster  [ ]
+Komponente: server · Dateien: apps/server/app/modules/notifications/schemas.py, apps/server/tests/test_notification_prefs_limits.py
+Änderung: R-2450. Der Doppelpunkt ist in beiden Teilen der Adresse ausgeschlossen.
+Beweis: Negativfälle im Test, vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py
+Doku: keine (Eingabeprüfung)
+
+### T7 — Playbooks: Grenzen nur für geänderte Werte  [ ]
+Komponente: server · Dateien: apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/ansible/router.py, apps/server/tests/test_ansible.py, apps/server/tests/test_text_bounds.py, apps/server/tests/openapi.snapshot.json
+Änderung: R-2545. `PUT /api/ansible/playbooks/{id}` prüft `name`, `description` und `content` nur gegen die Grenzen, wenn sie vom gespeicherten Wert abweichen; 422 in derselben Form wie bisher.
+Beweis: ein Playbook über den Grenzen in der DB, Umbenennen per PUT, vor dem Fix 422.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_text_bounds.py tests/test_openapi_snapshot.py
+Doku: → T8
+
+### T8 — Doku und CHANGELOG  [ ]
+Komponente: scripts · Dateien: docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/developer/server.html, docs/en/developer/server.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-server-23.md
+Änderung: 429 der Selbstbedienung, Regel für `keyPath` auch für Hooks, Grenzen der Playbooks beim Bearbeiten, `next_run` beim Abschalten.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/developer/api-reference.html DE+EN · docs/developer/server.html DE+EN · docs/developer/desktop.html DE+EN · changelog.d/kern-server-23.md
+Task-Review: am Ende
+Abhängt von: T1, T2, T3, T5, T7
+
+## Entscheidungen
+
+- Kevin 2026-12-25: R-2443 als Ratelimit je Benutzer für beide Routen der Selbstbedienung, ohne Migration.
