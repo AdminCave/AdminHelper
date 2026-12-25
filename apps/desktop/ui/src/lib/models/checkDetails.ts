@@ -175,6 +175,7 @@ type Container = NonNullable<MonitorContainerDetails['containers']>[number];
 // started_at: epoch seconds of the last start, also for a container that stopped since.
 export type DockerContainer = Container & {
   compose_project?: string;
+  compose_service?: string;
   ports?: string[];
   started_at?: number;
 };
@@ -198,6 +199,7 @@ export const containerDetails = details(
           exit_code: nullable(num),
           restart_count: nullable(num),
           compose_project: str,
+          compose_service: str,
           ports: listOf(str),
           started_at: num,
         },
@@ -420,7 +422,12 @@ const probeValue: Reader<MonitorProbeValue> = (v) =>
 
 // Partial: unlike the other forms, MonitorProbeDetails names every field as present,
 // and an empty or foreign object must not read as one that has them.
-export type ProbeDetails = Partial<MonitorProbeDetails>;
+export type ProbeDetails = Partial<MonitorProbeDetails> & {
+  /** The keys of the rules that held in the last rated run; a run without a rating keeps them. */
+  firing?: string[];
+  /** The rules whose condition kept them out of this run. */
+  resting?: { key: string }[];
+};
 
 export const probeDetails = details(
   shape<ProbeDetails>({
@@ -431,5 +438,7 @@ export const probeDetails = details(
     values: recordOf(probeValue),
     baseline: nullable(recordOf(probeValue)),
     problems: listOf(str),
+    firing: listOf(str),
+    resting: listOf(shape<{ key: string }>({ key: str }, ['key'])),
   }),
 );

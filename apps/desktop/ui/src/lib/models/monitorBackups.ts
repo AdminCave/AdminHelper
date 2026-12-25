@@ -9,7 +9,7 @@
 
 import type { MonitorCheck, MonitorObject } from '$lib/api/types';
 import { backupDetails, type BackupGuest } from './checkDetails';
-import { isHidden, objectId, statusRank } from './monitorObjects';
+import { isHidden, isSkipped, objectId, statusRank } from './monitorObjects';
 
 /** The states of the summary, problems first; "unknown" is a guest the check could not rate. */
 export const BACKUP_STATES = [
@@ -144,12 +144,7 @@ export function backupNotes(
   objects: readonly MonitorObject[],
 ): BackupNote[] {
   const guests = new Set(objects.filter((o) => o.kind === KIND).map((o) => o.checkId));
-  // The guests a check setting leaves out carry "skip" too, and their check runs.
-  const skipped = new Set(
-    objects
-      .filter((o) => o.exception?.effect === 'skip' && o.exception.source === 'exception')
-      .map((o) => o.checkId),
-  );
+  const skipped = new Set(objects.filter(isSkipped).map((o) => o.checkId));
   return checks.flatMap((check): BackupNote[] => {
     if (check.checkType !== 'proxmox_backup' || check.enabled === false) return [];
     if (skipped.has(check.id)) return [];

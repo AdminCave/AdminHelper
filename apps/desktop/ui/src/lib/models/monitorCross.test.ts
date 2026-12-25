@@ -58,7 +58,8 @@ function check(mounts: unknown[], over: Partial<MonitorCheck> = {}): MonitorChec
 const context = (
   checks: MonitorCheck[] = [],
   expiries: CrossContext['expiries'] = new Map(),
-): CrossContext => ({ t: get(t), forecasts: forecasts(checks), expiries });
+  objects: MonitorObject[] = [],
+): CrossContext => ({ t: get(t), forecasts: forecasts(checks, objects), expiries });
 
 const keys = (id: TableId, objects: MonitorObject[], c = context()) =>
   crossRows(id, objects, c).map((o) => o.key);
@@ -187,6 +188,34 @@ describe('the forecast of a mount', () => {
     for (const list of [checks.slice(0, 2), checks.slice(0, 2).reverse()]) {
       expect(cell('mounts', 'forecast', mount(), context(list)).text).toBe('stabil');
     }
+  });
+});
+
+describe('the forecast of a check that does not run', () => {
+  const mount = obj({ kind: 'mount', key: 'mount:/var', name: '/var' });
+  const stopped = (source: string, effect: string | null) =>
+    obj({
+      kind: 'check',
+      checkId: 'f1',
+      status: 'not_collected',
+      exception: { source, effect } as unknown as MonitorObject['exception'],
+    });
+
+  it('is none under an exception that skips the check, whatever it said last', () => {
+    const c = context([check([{ mount: '/var', hours_left: 3 }])], new Map(), [
+      stopped('exception', 'skip'),
+    ]);
+    expect(cell('mounts', 'forecast', mount, c)).toEqual(NONE);
+  });
+
+  it.each([
+    ['exception', 'no_rating'],
+    ['setting', null],
+  ])('stays where the check still runs (%s, %s)', (source, effect) => {
+    const c = context([check([{ mount: '/var', hours_left: 3 }])], new Map(), [
+      stopped(source, effect),
+    ]);
+    expect(cell('mounts', 'forecast', mount, c).sort).toBe(3);
   });
 });
 

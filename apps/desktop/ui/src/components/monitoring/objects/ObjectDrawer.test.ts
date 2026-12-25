@@ -52,6 +52,10 @@ const api = vi.hoisted(() => ({
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
 }));
 
+// ExpandChart -> MonChart -> uPlot, whose module init needs matchMedia.
+vi.mock('../section/ExpandChart.svelte', async () => ({
+  default: (await import('./__fixtures__/ChartStub.svelte')).default,
+}));
 vi.mock('$lib/api/monitoring', () => ({
   // Only reads: the drawer's two, the exception it changes and the objects the dialog counts.
   // A call of anything that writes would throw.
@@ -407,12 +411,27 @@ describe('ObjectDrawer', () => {
     const rows = [...rules.querySelectorAll<HTMLElement>('tr')];
     const text = (r: HTMLElement) =>
       [...r.querySelectorAll('td')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
-    expect(text(rows[0])).toEqual(['temp > 55, zurück bei 50', 'Warnung', 'Katalog']);
+    expect(text(rows[0])).toEqual([
+      'temp > 55, zurück bei 50',
+      '— unbekannt',
+      'Warnung',
+      'Katalog',
+    ]);
     // The admin raised the limit: the drawer says the value the check rates with.
-    expect(text(rows[1])).toEqual(['temp > 65', 'Kritisch', 'geändert']);
+    expect(text(rows[1])).toEqual(['temp > 65', '— unbekannt', 'Kritisch', 'geändert']);
     // A new level keeps the rule's key.
-    expect(text(rows[2])).toEqual(['state ist eines von failed, dead', 'Warnung', 'geändert']);
-    expect(text(rows[3])).toEqual(['age älter als 600 s', 'Warnung', 'abgeschaltet']);
+    expect(text(rows[2])).toEqual([
+      'state ist eines von failed, dead',
+      '— unbekannt',
+      'Warnung',
+      'geändert',
+    ]);
+    expect(text(rows[3])).toEqual([
+      'age älter als 600 s',
+      '— nicht bewertet',
+      'Warnung',
+      'abgeschaltet',
+    ]);
     expect(rows.map((r) => r.classList.contains('off'))).toEqual([false, false, false, true]);
     expect(rules.textContent).not.toContain('eingebauter Check');
   });
@@ -837,13 +856,104 @@ describe('ObjectDrawer', () => {
       { vms: [{ vmid: 100, backupStorage: 'pbs' }] },
       'pbs',
     ],
+    [
+      'Prozesse',
+      { kind: 'cpu', status: 'warning' },
+      { top_processes: { cpu: [{ pid: 1, name: 'java', cpu_pct: 99 }] } },
+      'java',
+    ],
+    [
+      'Prozesse',
+      { kind: 'memory', status: 'warning' },
+      { top_processes: { memory: [{ pid: 1, name: 'postgres', rss: 1024 }] } },
+      'postgres',
+    ],
+    [
+      'Container',
+      { kind: 'container', name: 'nginx' },
+      { containers: [{ name: 'nginx', state: 'running', category: 'ok', ports: ['443/tcp'] }] },
+      '443/tcp',
+    ],
+    ['Pakete', { kind: 'updates' }, { security_packages: ['openssl'] }, 'openssl'],
+    ['Pakete', { kind: 'reboot' }, { reboot_packages: ['linux-image'] }, 'linux-image'],
   ])('shows under "%s" what the check of the object says of it', (head, object, details, words) => {
     store.set({
       checks: [check({ state: { details } } as unknown as Partial<MonitorCheck>)],
       servers: [],
     });
-    show(object);
+    show(object as Partial<MonitorObject>);
     expect(section(head).textContent).toContain(words);
+  });
+
+  it('shows for a mount what the forecast check of its server says, unless that one is stopped', () => {
+    const forecast = check({
+      id: 'f1',
+      serverId: 's1',
+      checkType: 'disk_forecast',
+      state: { details: { mounts: [{ mount: '/var', hours_left: 0 }] } },
+    } as unknown as Partial<MonitorCheck>);
+    store.set({ checks: [check(), forecast], servers: [] });
+    const mount = { ...OBJECT, serverId: 's1', kind: 'mount', name: '/var' };
+    const stopped = {
+      ...OBJECT,
+      checkId: 'f1',
+      exception: { source: 'exception', effect: 'skip' } as MonitorObjectException,
+    };
+    const props = { object: mount, now: NOW, catalogRules: false, onClose: vi.fn() };
+    render(ObjectDrawer, { ...props, objects: [mount] });
+    expect(section('Prognose').textContent).toContain('Aussicht voll');
+    cleanup();
+    render(ObjectDrawer, { ...props, objects: [mount, stopped] });
+    expect(section('Prognose').textContent).toContain('Nicht erhoben');
+  });
+
+  it('loads the chart of the check only once it is opened, and drops it again', async () => {
+    store.set({ checks: [check()], servers: [] });
+    show();
+    const chart = section('Diagramm');
+    expect(chart.querySelector('[data-stub="chart"]')).toBeNull();
+    const open = within(chart).getByRole('button', { name: 'Diagramm zeigen' });
+    expect(open.getAttribute('aria-expanded')).toBe('false');
+    await fireEvent.click(open);
+    expect(chart.querySelector('[data-stub="chart"]')?.textContent).toBe('c-temp');
+    const close = within(chart).getByRole('button', { name: 'Diagramm ausblenden' });
+    expect(close.getAttribute('aria-expanded')).toBe('true');
+    await fireEvent.click(close);
+    expect(chart.querySelector('[data-stub="chart"]')).toBeNull();
+    cleanup();
+    store.set({ checks: [], servers: [] });
+    show();
+    expect(screen.queryByRole('region', { name: 'Diagramm' })).toBeNull();
+  });
+
+  it('puts the state the check gave a rule beside it, none under an exception that skips it', async () => {
+    const details = {
+      status: 'ok',
+      values: { temp: 61, state: 'active', age: 30 },
+      firing: ['temp.warning'],
+      resting: [],
+    };
+    store.set({
+      checks: [
+        check({ state: { status: 'warning', details } } as unknown as Partial<MonitorCheck>),
+      ],
+      servers: [],
+    });
+    show({}, true);
+    let rows = await ruleRowsShown();
+    expect(rows.map((r) => r.dataset.state)).toEqual(['firing', 'ok', 'ok', 'unrated']);
+    expect(rows[0].querySelector('td.now')?.textContent).toContain('61');
+    cleanup();
+    show(
+      {
+        status: 'not_collected',
+        exception: { source: 'exception', effect: 'skip' } as MonitorObjectException,
+      },
+      true,
+    );
+    rows = await ruleRowsShown();
+    expect(rows.map((r) => r.dataset.state)).toEqual(['unknown', 'unknown', 'unknown', 'unrated']);
+    expect(section('Regeln').textContent).not.toContain('61');
   });
 
   it.each([
@@ -878,8 +988,8 @@ describe('ObjectDrawer', () => {
 
   it('has no such block for another kind of object, nor without the check', () => {
     const heads = () =>
-      ['SMART-Werte', 'ZFS-Pool', 'Backup'].filter((name) =>
-        screen.queryByRole('region', { name }),
+      ['SMART-Werte', 'ZFS-Pool', 'Backup', 'Prozesse', 'Container', 'Pakete', 'Prognose'].filter(
+        (name) => screen.queryByRole('region', { name }),
       );
     show({ kind: 'disk' });
     expect(heads()).toEqual([]);

@@ -11,9 +11,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import X from '@lucide/svelte/icons/x';
-  import Badge from '../../ui/Badge.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
@@ -23,13 +22,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Meter from './Meter.svelte';
   import StatusBadge from './StatusBadge.svelte';
   import BackupDetail from './detail/BackupDetail.svelte';
+  import ContainerDetail from './detail/ContainerDetail.svelte';
+  import ForecastDetail from './detail/ForecastDetail.svelte';
+  import PackagesDetail from './detail/PackagesDetail.svelte';
   import PoolDetail from './detail/PoolDetail.svelte';
+  import ProcessDetail from './detail/ProcessDetail.svelte';
+  import RulesDetail, { type RuleRow } from './detail/RulesDetail.svelte';
   import SmartDetail from './detail/SmartDetail.svelte';
+  import ExpandChart from '../section/ExpandChart.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
   import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
-    MonitorCheckRule,
     MonitorCheckRules,
     MonitorException,
     MonitorObject,
@@ -45,6 +49,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     badSinceText,
     exceptionMark,
     formatValue,
+    isSkipped,
     kindLabel,
     metricLabel,
     ruleKey,
@@ -61,16 +66,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
-  type Origin = 'catalog' | 'changed' | 'off' | 'own';
-  const ORIGIN_KEY: Record<Origin, string> = {
-    catalog: 'monitoring.objects.rule.origin.catalog',
-    changed: 'monitoring.objects.rule.origin.changed',
-    off: 'monitoring.objects.rule.origin.off',
-    own: 'monitoring.objects.rule.origin.own',
-  };
-
   interface Props {
     object: MonitorObject;
+    /** All objects of the page around the drawer, the hidden ones too. */
+    objects?: readonly MonitorObject[];
     now: Date;
     /** A module's probe check: its rules come from the catalog (GET /checks/{id}/rules). */
     catalogRules: boolean;
@@ -79,7 +78,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     onClose: () => void;
   }
 
-  let { object, now, catalogRules, serverName, onClose }: Props = $props();
+  let { object, objects = [], now, catalogRules, serverName, onClose }: Props = $props();
 
   const uid = $props.id();
   let panel: HTMLElement | undefined = $state();
@@ -180,7 +179,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   /** The catalog's rules in its order, each as the check rates with it and where that comes
    *  from; a frozen check has only its own rules. A rule whose level the admin changed keeps
    *  the key of its catalog rule in `effective` (rule_layer.effective). */
-  function ruleRows(d: MonitorCheckRules): { rule: MonitorCheckRule; origin: Origin }[] {
+  function ruleRows(d: MonitorCheckRules): RuleRow[] {
     if (d.frozen) return d.effective.map((rule) => ({ rule, origin: 'own' }));
     const effective = new Map(d.effective.map((r) => [ruleKey(r), r]));
     return d.catalog.map((c) => {
@@ -251,17 +250,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
   const runnable = $derived(!!check && canRunManually(check));
   // What the check knows of an object of this kind beyond its metrics.
-  const DETAIL = new Map([
+  interface DetailProps {
+    object: MonitorObject;
+    objects: readonly MonitorObject[];
+    details: unknown;
+  }
+  const PROCESSES = { title: 'monitoring.objects.drawer.processes', View: ProcessDetail };
+  const PACKAGES = { title: 'monitoring.objects.drawer.packages', View: PackagesDetail };
+  const DETAIL = new Map<string, { title: string; View: Component<DetailProps> }>([
+    ['cpu', PROCESSES],
+    ['memory', PROCESSES],
+    ['mount', { title: 'monitoring.cross.col.forecast', View: ForecastDetail }],
     ['disk', { title: 'monitoring.objects.drawer.smart', View: SmartDetail }],
     ['pool', { title: 'monitoring.objects.drawer.pool', View: PoolDetail }],
+    ['updates', PACKAGES],
+    ['reboot', PACKAGES],
+    ['container', { title: 'monitoring.objects.drawer.container', View: ContainerDetail }],
     ['guest-backup', { title: 'monitoring.objects.drawer.backup', View: BackupDetail }],
   ]);
   const detail = $derived(DETAIL.get(object.kind));
   // A check that is skipped keeps the details of its last run; the service sends the object
   // without its values then, so nothing here may show them as current.
-  const skipped = $derived(
-    object.exception?.source === 'exception' && object.exception.effect === 'skip',
-  );
+  const current = $derived(isSkipped(object) ? null : check?.state?.details);
+  // Only once open: the chart loads its values as soon as it is there.
+  let chartOpen = $state(false);
   const runBlocked = $derived(
     check && isPushOnlyCheck(check.checkType)
       ? $t('monitoring.check.runPushOnly')
@@ -386,7 +398,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if check && detail}
     <section class="detail" aria-labelledby="{uid}-detail">
       <h3 id="{uid}-detail">{$t(detail.title)}</h3>
-      <detail.View {object} details={skipped ? null : check.state?.details} />
+      <detail.View {object} {objects} details={current} />
+    </section>
+  {/if}
+
+  {#if check}
+    <section class="chart" aria-labelledby="{uid}-chart">
+      <h3 id="{uid}-chart">{$t('monitoring.objects.drawer.chart')}</h3>
+      <Button
+        size="sm"
+        variant="secondary"
+        aria-expanded={chartOpen}
+        onclick={() => (chartOpen = !chartOpen)}
+        >{$t(
+          chartOpen ? 'monitoring.objects.drawer.chartHide' : 'monitoring.objects.drawer.chartShow',
+        )}</Button
+      >
+      {#if chartOpen}<ExpandChart {check} />{/if}
     </section>
   {/if}
 
@@ -457,28 +485,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if rows.length === 0}
         <p class="muted">{$t('monitoring.objects.drawer.noRules')}</p>
       {:else}
-        <table class="tbl">
-          <tbody>
-            {#each rows as r, i (i)}
-              {@const out = exceptedRules.has(ruleKey(r.rule))}
-              <tr
-                class:off={r.origin === 'off'}
-                data-origin={r.origin}
-                data-excepted={out || undefined}
-              >
-                <td class="mono">{ruleText($t, r.rule)}</td>
-                <td class="level">
-                  <Dot st={look(r.rule.level)} size={6} />
-                  {statusLabel($t, r.rule.level)}
-                </td>
-                <td class="origin">
-                  {$t(ORIGIN_KEY[r.origin])}
-                  {#if out}<Badge>{$t('monitoring.objects.rule.excepted')}</Badge>{/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <RulesDetail {object} {check} {rows} excepted={exceptedRules} details={current} />
       {/if}
       {#if exceptionsError}
         <p class="note">
@@ -678,20 +685,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .threshold,
-  .origin {
+  .threshold {
     color: var(--text-subtle);
-  }
-  .level {
-    white-space: nowrap;
-  }
-  .tbl tr.off td {
-    color: var(--text-subtle);
-    text-decoration: line-through;
-  }
-  .mono {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
   }
   .history {
     list-style: none;

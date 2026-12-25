@@ -509,7 +509,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {#if opened}
   {#key objectId(opened)}
-    <ObjectDrawer object={opened} now={clock} {catalogRules} onClose={() => void close()} />
+    <ObjectDrawer
+      object={opened}
+      objects={$monitorObjects.objects}
+      now={clock}
+      {catalogRules}
+      onClose={() => void close()}
+    />
   {/key}
 {/if}
 

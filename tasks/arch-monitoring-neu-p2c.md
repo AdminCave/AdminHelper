@@ -154,14 +154,16 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: → T15
 Abhängt von: T5
 
-### T9 — Desktop: Detailblöcke Prozesse, Container, Pakete, Prognose, Regeln, Diagramm (R-1886)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/detail/ProcessDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ContainerDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/PackagesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ForecastDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/RulesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T9 — Desktop: Detailblöcke Prozesse, Container, Pakete, Prognose, Regeln, Diagramm (R-1886)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/objects/detail/ProcessDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ContainerDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/PackagesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/ForecastDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/RulesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts, apps/desktop/ui/src/components/monitoring/objects/__fixtures__/ChartStub.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/FleetFrame.svelte, apps/desktop/ui/src/lib/models/checkDetails.ts, apps/desktop/ui/src/lib/models/checkDetails.test.ts, apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/lib/models/monitorBackups.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring/objects src/components/monitoring/section/ExpandChart.test.ts src/components/monitoring/fleet src/lib/models/checkDetails.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @0975925c7 2026-12-25T12:52:46+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T9.verdict.json)
 Änderung:
 - CPU und Speicher: Prozesse mit dem höchsten Verbrauch. Container: Compose-Projekt und -Dienst, Abbild, Ports,
   Neustarts. Updates: ausstehende Pakete. Mount: Prognose des Vorhersage-Checks desselben Servers.
 - Modul-Check: Werte und Zustand seiner Regeln mit Klartext, ausgenommene markiert.
 - Diagramm des Checks über `ExpandChart`, erst beim Aufklappen geladen.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/components/monitoring/section/ExpandChart.test.ts src/lib/models/checkDetails.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring/objects src/components/monitoring/section/ExpandChart.test.ts src/components/monitoring/fleet src/lib/models/checkDetails.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T15
 Abhängt von: T8
 
@@ -255,3 +257,7 @@ Abhängt von: T14
   vergangen ist, nie Stunden: 0 Tage heißt noch gültig, erst darunter abgelaufen.
 - T8: Ein Laufwerk ohne Attribut `device` (seit dem Start des Agenten im Schlaf) findet der Block über seinen Namen.
   Schwellen stehen als Text neben dem Wert, eine eigene Einstufung gibt es nicht.
+- T9: Der Zustand einer Regel kommt nur aus dem Check (`firing`, `resting`, `unless`). Ein Lauf ohne Bewertung heißt
+  „unbekannt“ für jede Regel, auch wenn der Check nur an einem Wert scheitert: die Details trennen beides nicht.
+- T9: Prozesse nennt die Schublade nur neben einem Zustand, der nicht „OK“ ist; sonst steht dort, wann der Agent sie
+  erhebt. Eine Prognose, deren Check eine Ausnahme stoppt, gilt überall als nicht erhoben (Schublade und Ansicht).

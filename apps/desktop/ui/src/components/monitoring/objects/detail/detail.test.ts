@@ -7,14 +7,32 @@
 // NVMe in words, a sleeping disk with and without a last state, the vdevs with errors against a
 // pool the agent could not read, the backup of a guest with and without one, and "Nicht erhoben"
 // wherever the check has no entry for the object or no value.
+//
+// T9 (R-1886): the processes only under load, a container's reason, service, ports and uptime,
+// the packages behind a count, the forecast with the thresholds of its own check, and the rules
+// of a module with their last value and the state the check gave them, never one worked out here.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
-import type { MonitorObject } from '$lib/api/types';
+import type { MonitorCheck, MonitorCheckRule, MonitorObject } from '$lib/api/types';
+import { monitoring } from '$lib/stores/monitoring';
+import type { Writable } from 'svelte/store';
 import BackupDetail from './BackupDetail.svelte';
+import ContainerDetail from './ContainerDetail.svelte';
+import ForecastDetail from './ForecastDetail.svelte';
+import PackagesDetail from './PackagesDetail.svelte';
 import PoolDetail from './PoolDetail.svelte';
+import ProcessDetail from './ProcessDetail.svelte';
+import RulesDetail, { type Origin } from './RulesDetail.svelte';
 import SmartDetail from './SmartDetail.svelte';
+
+vi.mock('$lib/stores/monitoring', async () => {
+  const { writable } = await import('svelte/store');
+  return { monitoring: writable({ checks: [], servers: [] }) };
+});
+
+const store = monitoring as unknown as Writable<{ checks: MonitorCheck[]; servers: unknown[] }>;
 
 const NOW = new Date('2026-12-25T12:00:00Z');
 const DAY = 86_400;
@@ -47,6 +65,7 @@ const said = (root: HTMLElement) => root.textContent?.replace(/\s+/g, ' ').trim(
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   setLanguage('de');
+  store.set({ checks: [], servers: [] });
 });
 afterEach(() => {
   cleanup();
@@ -312,5 +331,333 @@ describe('BackupDetail', () => {
       details: { available: false, error: 'timeout', vms: [] },
     });
     expect(said(container)).toBe('Nicht erhoben');
+  });
+});
+
+/** The text of each cell, row by row. */
+const cells = (root: HTMLElement): string[][] =>
+  [...root.querySelectorAll('tr')].map((tr) =>
+    [...tr.querySelectorAll('th, td')].map((td) => td.textContent?.trim() ?? ''),
+  );
+
+describe('ProcessDetail', () => {
+  const details = {
+    top_processes: {
+      cpu: [
+        { pid: 4711, name: 'java', cpu_pct: 187.46 },
+        { pid: 12, name: 'postgres', cpu_pct: 3 },
+      ],
+      memory: [{ pid: 4711, name: 'java', rss: 3 * 1024 ** 3 }],
+    },
+  };
+  const show = (kind: string, status: string, d: unknown = details) =>
+    render(ProcessDetail, {
+      object: { ...object(kind, kind), status } as MonitorObject,
+      details: d,
+    }).container;
+
+  it('lists what uses the CPU or the memory, in the order of the agent', () => {
+    expect(cells(show('cpu', 'warning'))).toEqual([
+      ['Prozess', 'PID', 'CPU'],
+      ['java', '4711', '187,5 %'],
+      ['postgres', '12', '3 %'],
+    ]);
+    cleanup();
+    expect(cells(show('memory', 'critical'))).toEqual([
+      ['Prozess', 'PID', 'RAM'],
+      ['java', '4711', '3 GiB'],
+    ]);
+  });
+
+  it('names none beside a good state, even while the agent already sends some', () => {
+    const root = show('cpu', 'ok');
+    expect(said(root)).toBe('Der Agent nennt die Prozesse erst bei hoher Last.');
+  });
+
+  it.each([[null], [{}], [{ top_processes: { cpu: [] } }]])(
+    'says "Nicht erhoben" under load without a list (%j)',
+    (d) => {
+      expect(said(show('cpu', 'warning', d))).toBe('Nicht erhoben');
+    },
+  );
+});
+
+describe('ContainerDetail', () => {
+  const running = {
+    name: 'nginx',
+    state: 'running',
+    category: 'ok',
+    reason: null,
+    compose_project: 'mailcow',
+    compose_service: 'nginx-mailcow',
+    ports: ['0.0.0.0:443->443/tcp', '[::]:443->443/tcp'],
+    started_at: nowS - 3 * DAY,
+  };
+  const show = (c: unknown, name = 'nginx') =>
+    render(ContainerDetail, { object: object('container', name), details: { containers: [c] } })
+      .container;
+
+  it('says the compose service, the ports and how long it runs', () => {
+    expect(values(show(running))).toEqual({
+      Laufzeit: '3 Tage',
+      'Compose-Dienst': 'nginx-mailcow',
+      Ports: '0.0.0.0:443->443/tcp, [::]:443->443/tcp',
+    });
+  });
+
+  it.each([
+    [{ reason: 'exit:137', state: 'exited' }, 'Code 137'],
+    [{ reason: 'exit:-1', state: 'exited' }, 'Code -1'],
+    [{ reason: 'oom', state: 'exited' }, 'Speicher erschöpft'],
+    [{ reason: 'a_new_one', state: 'removing' }, 'removing'],
+  ])('says why it is not fine, and no uptime once it is down (%j)', (over, words) => {
+    const v = values(show({ ...running, ...over }));
+    expect(v.Grund).toContain(words);
+    expect(v).not.toHaveProperty('Laufzeit');
+  });
+
+  it('counts the restarts in the reason', () => {
+    const v = values(show({ ...running, reason: 'restarted', restart_count: 7 }));
+    expect(v.Grund).toContain('7');
+    expect(v.Laufzeit).toBe('3 Tage');
+  });
+
+  it('tells a container without anything more from one docker does not name', () => {
+    expect(said(show({ name: 'nginx', state: 'exited', category: 'ok' }))).toBe(
+      'Keine weiteren Angaben.',
+    );
+    cleanup();
+    expect(said(show(running, 'redis'))).toBe('Nicht erhoben');
+  });
+});
+
+describe('PackagesDetail', () => {
+  const show = (kind: string, metrics: unknown[], details: unknown) =>
+    render(PackagesDetail, { object: object(kind, kind, {}, metrics), details }).container;
+  const names = (root: HTMLElement) => [...root.querySelectorAll('li')].map((li) => li.textContent);
+
+  it('lists the packages with a security update and says how many more there are', () => {
+    const root = show('updates', [{ key: 'security', value: 5 }], {
+      security_packages: ['openssl', 'libssl3'],
+      reboot_packages: ['linux-image-amd64'],
+    });
+    expect(names(root)).toEqual(['openssl', 'libssl3']);
+    expect(said(root)).toContain('und 3 weitere');
+  });
+
+  it('lists the packages that wait for the reboot, without a count', () => {
+    const root = show('reboot', [{ key: 'required', value: 'yes' }], {
+      security_packages: ['openssl'],
+      reboot_packages: ['linux-image-amd64'],
+    });
+    expect(names(root)).toEqual(['linux-image-amd64']);
+    expect(said(root)).toBe('linux-image-amd64');
+  });
+
+  it.each([
+    ['updates', { key: 'security', value: 0 }, 'Keine.'],
+    ['updates', { key: 'security', value: 2 }, 'Nicht erhoben'],
+    ['reboot', { key: 'required', value: 'no' }, 'Keine.'],
+    ['reboot', { key: 'required', value: 'yes' }, 'Nicht erhoben'],
+  ])('tells none from unnamed (%s, %j)', (kind, metric, words) => {
+    expect(said(show(kind, [metric], {}))).toBe(words);
+  });
+
+  it('says "Nicht erhoben" where nothing was counted', () => {
+    expect(said(show('updates', [], null))).toBe('Nicht erhoben');
+  });
+});
+
+describe('ForecastDetail', () => {
+  const mount = { ...object('mount', '/var'), serverId: 's1' } as MonitorObject;
+  const forecast = (m: unknown, over: Partial<MonitorCheck> = {}) =>
+    ({
+      id: 'f1',
+      name: 'Prognose web1',
+      serverId: 's1',
+      checkType: 'disk_forecast',
+      enabled: true,
+      config: {},
+      state: { details: { mounts: [m] } },
+      ...over,
+    }) as unknown as MonitorCheck;
+  const show = (check: MonitorCheck, objects: MonitorObject[] = []) => {
+    store.set({ checks: [check], servers: [] });
+    return render(ForecastDetail, { object: mount, objects }).container;
+  };
+
+  it('says when the mount is full, against the thresholds of the forecast check', () => {
+    const root = show(
+      forecast(
+        { mount: '/var', percent: 81, hours_left: 48, rate_pp_per_hour: 0.4 },
+        { config: { warn_hours: 72, crit_hours: 12 } },
+      ),
+    );
+    expect(values(root)).toEqual({
+      Aussicht: 'noch ~2 Tage bis voll',
+      'Schwellen (Stunden bis voll)': 'Warnung unter 72, kritisch unter 12',
+      Zuwachs: '9,6 Prozentpunkte je Tag',
+      Check: 'Prognose web1',
+    });
+  });
+
+  // By the hour every one of them would read 0 beside a time to full (R-1886).
+  it.each([
+    [0.042, 240, '1 Prozentpunkte je Tag'],
+    [0.011, 900, '0,3 Prozentpunkte je Tag'],
+    [-0.003, null, '-0,1 Prozentpunkte je Tag'],
+    [-0.001, null, '0 Prozentpunkte je Tag'],
+    [0, null, '0 Prozentpunkte je Tag'],
+  ])('tells a slow growth from none (%s points an hour)', (rate, left, words) => {
+    const v = values(show(forecast({ mount: '/var', hours_left: left, rate_pp_per_hour: rate })));
+    expect(v.Zuwachs).toBe(words);
+  });
+
+  it('takes the defaults of the checker where the check names no threshold', () => {
+    const v = values(show(forecast({ mount: '/var', hours_left: null })));
+    expect(v.Aussicht).toBe('stabil');
+    expect(v['Schwellen (Stunden bis voll)']).toBe('Warnung unter 24, kritisch unter 8');
+    expect(v).not.toHaveProperty('Zuwachs');
+  });
+
+  it('says "Nicht erhoben" without a forecast, and for one whose check an exception stops', () => {
+    expect(said(show(forecast({ mount: '/', hours_left: 48 })))).toBe('Nicht erhoben');
+    cleanup();
+    const stopped = {
+      ...object('check', 'Prognose web1'),
+      checkId: 'f1',
+      exception: { source: 'exception', effect: 'skip' },
+    } as unknown as MonitorObject;
+    expect(said(show(forecast({ mount: '/var', hours_left: 48 }), [stopped]))).toBe(
+      'Nicht erhoben',
+    );
+  });
+});
+
+describe('RulesDetail', () => {
+  const rule = (over: Partial<MonitorCheckRule>): MonitorCheckRule => ({
+    field: 'temp',
+    op: 'gt',
+    value: 55,
+    level: 'warning',
+    ...over,
+  });
+  const WARN = rule({});
+  const CRIT = rule({ value: 65, level: 'critical' });
+  const probe = (over: object = {}) => ({
+    status: 'ok',
+    measured_ts: nowS - 60,
+    values: { temp: 61 },
+    firing: ['temp.warning'],
+    resting: [],
+    ...over,
+  });
+
+  function show(
+    rules: MonitorCheckRule[],
+    details: unknown,
+    {
+      origin = 'catalog' as Origin,
+      excepted = [] as string[],
+      status = 'warning',
+      checkStatus = 'warning',
+    } = {},
+  ) {
+    const { container } = render(RulesDetail, {
+      object: { ...object('check', 'nginx'), status } as MonitorObject,
+      check: { state: { status: checkStatus } } as unknown as MonitorCheck,
+      rows: rules.map((r) => ({ rule: r, origin })),
+      excepted: new Set(excepted),
+      details,
+    });
+    return container;
+  }
+  const states = (root: HTMLElement) =>
+    [...root.querySelectorAll<HTMLElement>('tr')].map((tr) => tr.dataset.state);
+  const now = (root: HTMLElement) =>
+    [...root.querySelectorAll('td.now')].map((td) => td.textContent?.replace(/\s+/g, ' ').trim());
+
+  it('puts the value and what the check made of it beside each rule', () => {
+    const root = show([WARN, CRIT], probe());
+    expect(now(root)).toEqual(['61 schlägt an', '61 in Ordnung']);
+    expect(root.querySelector('.note')).toBeNull();
+  });
+
+  // The value is over the limit, the check says it holds (hysteresis, "when", a delta): the
+  // screen repeats the check.
+  it('never compares the value with the limit itself', () => {
+    expect(states(show([WARN, CRIT], probe({ values: { temp: 99 }, firing: [] })))).toEqual([
+      'ok',
+      'ok',
+    ]);
+    cleanup();
+    expect(states(show([WARN], probe({ values: { temp: 52 } })))).toEqual(['firing']);
+  });
+
+  it('marks a rule that is switched off or excepted as not rated, whatever it said', () => {
+    expect(states(show([WARN], probe(), { origin: 'off' }))).toEqual(['unrated']);
+    cleanup();
+    const root = show([WARN, CRIT], probe(), { excepted: ['temp.warning'] });
+    expect(states(root)).toEqual(['unrated', 'ok']);
+    expect(root.querySelector('tr')?.dataset.excepted).toBe('true');
+  });
+
+  it('says that a rule rests: the check says so, or its "unless" applies', () => {
+    expect(
+      states(show([WARN, CRIT], probe({ firing: [], resting: [{ key: 'temp.warning' }] }))),
+    ).toEqual(['resting', 'ok']);
+    cleanup();
+    const unless = rule({ unless: { field: 'maintenance', value: true } });
+    expect(
+      states(show([unless], probe({ values: { temp: 61, maintenance: true }, firing: [] }))),
+    ).toEqual(['resting']);
+    cleanup();
+    expect(states(show([unless], probe({ values: { temp: 61, maintenance: false } })))).toEqual([
+      'firing',
+    ]);
+  });
+
+  it.each([
+    ['a run that failed', probe({ status: 'timeout' }), {}],
+    ['a check without a rating', probe(), { checkStatus: 'unknown' }],
+    ['an object without a rating', probe(), { status: 'unknown' }],
+    ['a stale object', probe(), { status: 'stale' }],
+    ['no details', null, {}],
+  ])('does not read "firing" from %s', (_, details, over) => {
+    expect(states(show([WARN, CRIT], details, over))).toEqual(['unknown', 'unknown']);
+  });
+
+  it.each([
+    ['a run that failed', { status: 'timeout' }, {}],
+    ['a stale object', {}, { status: 'stale' }],
+  ])('does not read "resting" from %s either', (_, over, shown) => {
+    const unless = rule({ value: 65, unless: { field: 'maintenance', value: true } });
+    const details = probe({
+      values: { temp: 61, maintenance: true },
+      firing: [],
+      resting: [{ key: 'temp.critical' }],
+      ...over,
+    });
+    expect(states(show([CRIT, unless], details, shown))).toEqual(['unknown', 'unknown']);
+  });
+
+  it('says how old the values are once a run measured nothing', () => {
+    const root = show([WARN], probe({ status: 'timeout', measured_ts: nowS - 2 * 3600 }));
+    expect(root.querySelector('.note')?.textContent).toBe('Werte der letzten Messung, vor 2 h.');
+    expect(now(root)).toEqual(['61 unbekannt']);
+  });
+
+  it('takes a missing value for unknown, but for good where the rule says so', () => {
+    const d = probe({ values: {}, firing: ['temp.warning', 'temp.critical'] });
+    expect(now(show([WARN, rule({ ...CRIT, if_absent: 'ok' })], d))).toEqual([
+      '— unbekannt',
+      '— in Ordnung',
+    ]);
+  });
+
+  it('knows no answer to a number rule from a text, but does to a comparison', () => {
+    const d = probe({ values: { temp: 'failed' }, firing: ['state'] });
+    const isFailed = rule({ op: 'in', value: ['failed', 'dead'], key: 'state' });
+    expect(states(show([WARN, isFailed], d))).toEqual(['unknown', 'firing']);
   });
 });

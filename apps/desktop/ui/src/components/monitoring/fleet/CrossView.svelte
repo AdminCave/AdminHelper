@@ -58,7 +58,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const spec = $derived(table && CROSS[table]);
   const context = $derived({
     t: $t,
-    forecasts: forecasts($monitoringChecks),
+    forecasts: forecasts($monitoringChecks, $monitorFleet.objects),
     expiries: expiries($monitoringChecks),
   });
   const rows = $derived(table ? crossRows(table, $monitorFleet.objects, context) : []);

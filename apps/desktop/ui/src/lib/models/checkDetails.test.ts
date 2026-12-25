@@ -215,11 +215,12 @@ describe('containerDetails', () => {
   const compose = {
     ...valid.containers[0],
     compose_project: 'mailcow',
+    compose_service: 'nginx-mailcow',
     ports: ['0.0.0.0:443->443/tcp', '[::]:443->443/tcp'],
     started_at: 1_762_900_000,
   };
 
-  it('returns compose project, ports and start time unchanged', () => {
+  it('returns compose project, service, ports and start time unchanged', () => {
     expect(containerDetails({ ...valid, containers: [compose] })).toEqual({
       ...valid,
       containers: [compose],
@@ -229,7 +230,13 @@ describe('containerDetails', () => {
   it('drops a compose field of the wrong type and keeps the container', () => {
     const d = containerDetails({
       containers: [
-        { ...compose, compose_project: 7, ports: '443/tcp', started_at: '1762900000' },
+        {
+          ...compose,
+          compose_project: 7,
+          compose_service: ['nginx'],
+          ports: '443/tcp',
+          started_at: '1762900000',
+        },
         { ...compose, ports: ['443/tcp', 443, null] },
       ],
     });
@@ -429,6 +436,8 @@ describe('probeDetails', () => {
     values: { duration_ms: 12, detail: 'HTTP/1.1 200', healthy: true, version: null },
     baseline: null,
     problems: ['duration_ms 12 > 10'],
+    firing: ['duration_ms.warning'],
+    resting: [{ key: 'healthy.critical' }],
   };
 
   it('returns valid details unchanged', () => {
@@ -442,11 +451,15 @@ describe('probeDetails', () => {
       values: { a: [1], b: { c: 1 }, d: Number.NaN, e: 'x' },
       baseline: { a: 1, b: [2] },
       problems: ['p', 7],
+      firing: ['a.warning', 3],
+      resting: [{ key: 'b.warning' }, { key: 4 }, 'c.warning'],
     });
     expect(d).not.toHaveProperty('status');
     expect(d?.values).toEqual({ e: 'x' });
     expect(d?.baseline).toEqual({ a: 1 });
     expect(d?.problems).toEqual(['p']);
+    expect(d?.firing).toEqual(['a.warning']);
+    expect(d?.resting).toEqual([{ key: 'b.warning' }]);
   });
 });
 

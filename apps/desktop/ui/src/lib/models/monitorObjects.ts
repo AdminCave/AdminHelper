@@ -279,6 +279,12 @@ function label(t: TranslateFn, key: string | undefined, fallback: string): strin
   return text === key ? fallback : text;
 }
 
+/** An exception stopped the object's check: the service sends the object without values, but the
+ *  check keeps the details of its last run. An object a setting leaves out carries "skip" too,
+ *  and its check runs. */
+export const isSkipped = (o: MonitorObject): boolean =>
+  o.exception?.source === 'exception' && o.exception.effect === 'skip';
+
 export function statusLabel(t: TranslateFn, status: string): string {
   return label(t, STATUS_KEY.get(status), status);
 }

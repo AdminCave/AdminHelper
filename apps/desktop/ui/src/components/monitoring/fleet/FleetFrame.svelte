@@ -144,6 +144,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#key selected}
     <ObjectDrawer
       object={opened}
+      objects={$monitorFleet.objects}
       now={clock}
       serverName={openedServer}
       {catalogRules}

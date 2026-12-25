@@ -11,7 +11,7 @@ import type { MonitorCheck, MonitorObject, MonitorObjectMetric } from '$lib/api/
 import type { TranslateFn } from '$lib/i18n';
 import { forecastDetails } from './checkDetails';
 import type { Expiry } from './monitorExpiry';
-import { statusRank } from './monitorObjects';
+import { isSkipped, statusRank } from './monitorObjects';
 import { spanText, valueText } from './monitoringText';
 
 export const TABLE_IDS = [
@@ -100,27 +100,34 @@ function sectors(o: MonitorObject): CrossCell {
   return found.length > 0 ? { metrics: found, labels: true, sort } : { text: '0', sort };
 }
 
-type MountForecast = NonNullable<NonNullable<ReturnType<typeof forecastDetails>>['mounts']>[number];
+type Mount = NonNullable<NonNullable<ReturnType<typeof forecastDetails>>['mounts']>[number];
+/** The forecast of a mount and the check it comes from. */
+export type MountForecast = Mount & { check: MonitorCheck };
 
 const forecastKey = (serverId: string | null | undefined, mount: string): string =>
   `${serverId ?? ''}\u0000${mount}`;
 
 /** A time to full before "stable", and both before a mount without a forecast. */
-function urgency(m: MountForecast): number {
+function urgency(m: Mount): number {
   if (typeof m.hours_left === 'number') return m.hours_left;
   return m.hours_left === null ? Number.MAX_VALUE : Infinity;
 }
 
 /** The forecast of each mount, from the forecast checks of its server; of two checks the one
- *  that sees it full first. */
-export function forecasts(checks: readonly MonitorCheck[]): Map<string, MountForecast> {
+ *  that sees it full first. A check that does not run has none: what it said last is old. */
+export function forecasts(
+  checks: readonly MonitorCheck[],
+  objects: readonly MonitorObject[],
+): Map<string, MountForecast> {
+  const skipped = new Set(objects.filter(isSkipped).map((o) => o.checkId));
   const byMount = new Map<string, MountForecast>();
   for (const check of checks) {
     if (check.checkType !== 'disk_forecast' || check.enabled === false) continue;
+    if (skipped.has(check.id)) continue;
     for (const m of forecastDetails(check.state?.details)?.mounts ?? []) {
       const key = forecastKey(check.serverId, m.mount);
       const known = byMount.get(key);
-      if (!known || urgency(m) < urgency(known)) byMount.set(key, m);
+      if (!known || urgency(m) < urgency(known)) byMount.set(key, { ...m, check });
     }
   }
   return byMount;
@@ -132,20 +139,28 @@ const FORECAST_NOTE = new Map<string, string>([
   ['insufficient history', 'monitoring.cross.forecast.noHistory'],
 ]);
 
+export const forecastOf = (
+  o: MonitorObject,
+  forecasts: ReadonlyMap<string, MountForecast>,
+): MountForecast | undefined => forecasts.get(forecastKey(o.serverId, o.name));
+
+/** When the mount is full, or why there is no time; null for a note this UI does not know. */
+export function forecastText(t: TranslateFn, m: MountForecast): string | null {
+  if (typeof m.hours_left === 'number') {
+    return m.hours_left <= 0
+      ? t('monitoring.cross.forecast.full')
+      : t('monitoring.cross.forecast.fullIn', { span: spanText(t, m.hours_left * 3600) });
+  }
+  if (m.hours_left === null) return t('monitoring.forecast.stable');
+  const note = FORECAST_NOTE.get(m.note ?? '');
+  return note ? t(note) : null;
+}
+
 /** Without a status: the check rates the server, not the mount. */
 function forecast(o: MonitorObject, { t, forecasts }: CrossContext): CrossCell {
-  const m = forecasts.get(forecastKey(o.serverId, o.name));
-  if (!m) return NONE;
-  if (typeof m.hours_left === 'number') {
-    const text =
-      m.hours_left <= 0
-        ? t('monitoring.cross.forecast.full')
-        : t('monitoring.cross.forecast.fullIn', { span: spanText(t, m.hours_left * 3600) });
-    return { text, sort: m.hours_left };
-  }
-  if (m.hours_left === null) return { text: t('monitoring.forecast.stable'), sort: null };
-  const note = FORECAST_NOTE.get(m.note ?? '');
-  return note ? { text: t(note), sort: null } : NONE;
+  const m = forecastOf(o, forecasts);
+  const text = m ? forecastText(t, m) : null;
+  return m && text !== null ? { text, sort: m.hours_left ?? null } : NONE;
 }
 
 const watches =

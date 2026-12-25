@@ -111,6 +111,8 @@ vi.mock('$lib/stores/monitoring', async () => {
     loadMaintenanceWindows: vi.fn(),
   };
 });
+// The drawer's chart -> uPlot, whose module init needs matchMedia.
+vi.mock('../section/ExpandChart.svelte', () => ({ default: vi.fn() }));
 // The old page's parts, each with its own loads: seen here only by the props they get.
 vi.mock('../card/MonCosts.svelte', () => ({ default: mocks.costs }));
 vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
