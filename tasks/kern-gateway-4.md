@@ -1,0 +1,51 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-gateway-4 — Gateway-Basis, Logs der Datenebene, Adresswechsel — Task-Ledger
+Status: geplant · Branch: feature/kern-gateway-4 · Review: pro Task
+Spec: docs/features/kern-gateway-4.md (Roadmap R-2515, R-2455, R-2457, R-2454, R-1829, R-2451)
+Heavy: linux-full — apps/gateway und docker-compose.yml (Stack im Sammellauf)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — nginx 1.30.7 als Basis  [ ]
+Komponente: server · Dateien: apps/gateway/Dockerfile, tasks/kern-gateway-4.md
+Änderung: R-2515: `FROM nginx:1.30.7-alpine` mit Digest.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
+Doku: → T5
+
+### T2 — Logs der Datenebene  [ ]
+Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/app/core/auth.py, apps/server/tests/test_gateway_container.py, tasks/kern-gateway-4.md
+Änderung: R-2455, R-2457: `error_log … crit` für die beiden App-Pfade auf :443; die Darstellung der Anfragezeile im
+Access-Log gilt auch für Zeilen ohne Protokollfeld; Kommentar und Warntext in `_get_api_key` beschreiben den Stand.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_connections_authz.py
+Doku: → T5
+
+### T3 — Neue Adresse eines Dienstes nach Sekunden  [ ]
+Komponente: server scripts · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, scripts/tests/integration_stack_test.sh, tasks/kern-gateway-4.md
+Änderung: R-1829: `resolver … valid=5s`. Container-Test: der Dienst hinter dem Gateway kommt unter einer anderen Adresse
+wieder. Der Stack-Test wartet nach dem Neustart des ca-issuer, bis das Gateway ihn wieder erreicht.
+Beweis: R-1829, CI-Läufe 45967963931 (2026-11-27) und 51344246866 (2026-12-23), je drei `HTTP 502` nach dem Neustart;
+der Container-Test ist mit `valid=30s` rot.
+Verify: bash scripts/dev/verify.sh server scripts --strict -- tests/test_gateway_container.py
+Doku: → T5
+
+### T4 — Reload-Basis vor dem Fork, FOWNER für postgres  [ ]
+Komponente: server · Dateien: apps/gateway/docker-entrypoint.sh, docker-compose.yml, apps/server/tests/test_compose_hardening.py, tasks/kern-gateway-4.md
+Änderung: R-2451: `LOADED` entsteht vor der Subshell, also sicher vor dem Start von nginx; `postgres` bekommt `FOWNER`
+für das `chmod` seines Entrypoints auf fremde Verzeichnisse.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_container.py
+Doku: → T5
+
+### T5 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/benutzer.html, docs/en/admin/users.html, docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/features/kern-ca-18.md, changelog.d/kern-gateway-4.md, tasks/kern-gateway-4.md
+Änderung: Logs auf :443 und Query-Fallback; ungültiger Eintrag in `CA_FRPS_EXTRA_SANS`; Handshake-Timeout in der Spec
+von kern-ca-18 richtiggestellt (R-2451); Changelog.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-25: alle Zeilen angenommen, der Query-Fallback bleibt, Fehler-Log der App-Pfade auf `crit`.
+- R-2454 ist auf `main` behoben (6cb272b4e, 50/50 grün); kein Code, die Zeile schließt mit dem Zug.
