@@ -3,7 +3,7 @@
 Roadmap: R-2515, R-2455, R-2457, R-2454, R-1829, R-2451.
 
 ## Problem / Motivation
-- **R-2515:** Das Gateway-Image steht auf nginx 1.30.6; 1.30.7 ist die aktuelle stabile Version.
+- **R-2515:** Das Gateway-Image steht auf nginx 1.30.6; 1.30.9 ist die aktuelle stabile Version.
 - **R-2455, R-2457:** Auf :443 folgen Fehler-Log und Access-Log nicht durchgehend derselben Darstellung der
   Anfragezeile, und die Warnung des Servers zum Query-Fallback beschreibt einen alten Stand.
 - **R-1829:** Startet ein Dienst neu und bekommt dabei eine andere Adresse, fragt nginx den Namen erst nach bis zu

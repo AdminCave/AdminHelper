@@ -9,14 +9,16 @@ Heavy: linux-full — apps/gateway und docker-compose.yml (Stack im Sammellauf)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — nginx 1.30.7 als Basis  [ ]
-Komponente: server · Dateien: apps/gateway/Dockerfile, tasks/kern-gateway-4.md
-Änderung: R-2515: `FROM nginx:1.30.7-alpine` mit Digest.
+### T1 — nginx 1.30.9 als Basis  [x]
+Komponente: server · Dateien: apps/gateway/Dockerfile, tasks/kern-gateway-4.md, docs/features/kern-gateway-4.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_gateway_container.py) @3ba77f03e 2026-12-25T09:45:20+01:00
+Review: approve (.ah-out/review/kern-gateway-4/T1.verdict.json)
+Änderung: R-2515: `FROM nginx:1.30.9-alpine` mit Digest.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py
 Doku: → T5
 
 ### T2 — Logs der Datenebene  [ ]
-Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/app/core/auth.py, apps/server/tests/test_gateway_container.py, tasks/kern-gateway-4.md
+Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/app/core/auth.py, apps/server/tests/test_gateway_container.py, tasks/kern-gateway-4.md, apps/server/tests/test_connections_authz.py
 Änderung: R-2455, R-2457: `error_log … crit` für die beiden App-Pfade auf :443; die Darstellung der Anfragezeile im
 Access-Log gilt auch für Zeilen ohne Protokollfeld; Kommentar und Warntext in `_get_api_key` beschreiben den Stand.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py tests/test_connections_authz.py
