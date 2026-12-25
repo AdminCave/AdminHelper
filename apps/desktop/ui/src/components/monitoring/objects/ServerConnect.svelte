@@ -70,19 +70,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 {#if own.length > 0}
   <div class="connect">
+    {#if main}
+      <!-- Outside the menu: a click on it closes the list the arrow opened. -->
+      <Button
+        variant="primary"
+        size="sm"
+        class="connect-main"
+        iconLeft={Link}
+        data-action="connect"
+        title={`${main.name} · ${target(main)}`}
+        onclick={() => void initiateConnect(main)}>{$t('action.connect')}</Button
+      >
+    {/if}
     <Menu {items} align="end" width={340}>
       {#snippet trigger(p)}
-        {#if main}
-          <Button
-            variant="primary"
-            size="sm"
-            class="connect-main"
-            iconLeft={Link}
-            data-action="connect"
-            title={`${main.name} · ${target(main)}`}
-            onclick={() => void initiateConnect(main)}>{$t('action.connect')}</Button
-          >
-        {:else}
+        {#if !main}
           <Button
             {...p}
             variant="primary"

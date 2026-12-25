@@ -113,6 +113,17 @@ describe('ServerConnect', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('closes the open list when the main part starts the connection', async () => {
+    have(SSH, RDP, WEB);
+    render(ServerConnect, { server: SERVER });
+    await fireEvent.click(arrow());
+    expect(entries()).toHaveLength(3);
+    await fireEvent.mouseDown(main());
+    await fireEvent.click(main());
+    expect(mocks.connect).toHaveBeenCalledExactlyOnceWith(WEB);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('opens the list with the main part while none of several was used', async () => {
     have(SSH, conn('Zweite'));
     render(ServerConnect, { server: SERVER });

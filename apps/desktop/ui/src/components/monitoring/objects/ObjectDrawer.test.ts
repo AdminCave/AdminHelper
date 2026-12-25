@@ -333,6 +333,22 @@ describe('ObjectDrawer', () => {
     );
   });
 
+  it.each([
+    ['host down', 'Host down — Meldungen unterdrückt'],
+    ['silent check', 'Stiller Check — meldet erst nach dem Übernehmen'],
+    ['maintenance window', 'Wartungsfenster — Meldungen unterdrückt'],
+  ] as const)('says why its check does not alert: %s', (mutedReason, text) => {
+    store.set({ checks: [check({ mutedReason })], servers: [] });
+    show();
+    expect(screen.getByRole('dialog').querySelector('.head .held')?.textContent).toBe(text);
+  });
+
+  it('says nothing of alerts while its check alerts as usual', () => {
+    store.set({ checks: [check({ mutedReason: null })], servers: [] });
+    show();
+    expect(screen.getByRole('dialog').querySelector('.held')).toBeNull();
+  });
+
   it('marks a hidden object as hidden instead of its state', () => {
     show({
       exception: {

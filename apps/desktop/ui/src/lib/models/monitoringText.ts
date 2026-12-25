@@ -58,9 +58,9 @@ export function mutedReasonText(
 }
 
 /**
- * Why a card's notifications are held back. Host down outranks a maintenance window as
- * soon as one check has it; "silent" only when every check is silent, otherwise the
- * card marks its silent checks one by one. Null when the card alerts as usual.
+ * Why the notifications of a server are held back. Host down outranks a maintenance window
+ * as soon as one check has it; "silent" only when every check is silent, otherwise the
+ * drawer of an object says it of its check. Null when the server alerts as usual.
  */
 export function cardNote(t: TranslateFn, checks: MonitorCheck[]): string | null {
   for (const reason of ['host down', 'maintenance window'] as const) {

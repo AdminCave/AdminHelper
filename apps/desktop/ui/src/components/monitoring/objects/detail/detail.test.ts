@@ -643,8 +643,19 @@ describe('RulesDetail', () => {
 
   it('says how old the values are once a run measured nothing', () => {
     const root = show([WARN], probe({ status: 'timeout', measured_ts: nowS - 2 * 3600 }));
-    expect(root.querySelector('.note')?.textContent).toBe('Werte der letzten Messung, vor 2 h.');
+    expect([...root.querySelectorAll('.note')].map((n) => n.textContent)).toEqual([
+      'Fühler meldet „timeout“',
+      'Werte der letzten Messung, vor 2 h.',
+    ]);
     expect(now(root)).toEqual(['61 unbekannt']);
+  });
+
+  it('says why the sensor delivered nothing, and nothing of it after a good run', () => {
+    const root = show([WARN], probe({ status: 'denied' }));
+    expect(root.querySelector('.note')?.textContent).toBe(
+      'Zugriff verweigert, der Agent wartet auf neue Zugangsdaten',
+    );
+    expect(show([WARN], probe()).querySelector('.note')).toBeNull();
   });
 
   it('takes a missing value for unknown, but for good where the rule says so', () => {

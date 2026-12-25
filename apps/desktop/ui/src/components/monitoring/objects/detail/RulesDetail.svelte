@@ -30,7 +30,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusLabel,
     statusRank,
   } from '$lib/models/monitorObjects';
-  import { epochAgeText, valueText } from '$lib/models/monitoringText';
+  import { epochAgeText, probeStatusText, valueText } from '$lib/models/monitoringText';
 
   interface Props {
     object: MonitorObject;
@@ -80,6 +80,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
       : null,
   );
 
+  /** Why the sensor delivered nothing. */
+  const silent = $derived(
+    probe?.status && probe.status !== 'ok' ? probeStatusText($t, probe.status) : null,
+  );
+
   function stateOf({ rule, origin }: RuleRow): RuleState {
     const key = ruleKey(rule);
     if (origin === 'off' || excepted.has(key)) return 'unrated';
@@ -94,6 +99,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+{#if silent}<p class="note">{silent}</p>{/if}
 {#if measured !== null}
   <p class="note">{$t('monitoring.objects.rule.lastMeasured', { when: measured })}</p>
 {/if}

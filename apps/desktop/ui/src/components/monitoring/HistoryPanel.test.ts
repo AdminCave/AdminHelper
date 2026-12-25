@@ -116,6 +116,8 @@ describe('HistoryPanel', () => {
       '50 %',
     ]);
     expect(screen.queryByRole('tab', { name: 'Latency' })).toBeNull();
+    // The card around it already carries the title.
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 
   it('reloads on a period switch and drops the previous period on request', async () => {

@@ -9,7 +9,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup } from '@testing-library/svelte';
 import { tick } from 'svelte';
 
-// MonServerDashboard -> ExpandChart -> uPlot needs matchMedia; never rendered here.
+// ServerObjectsPage -> HistoryPanel -> uPlot needs matchMedia; never rendered here.
 vi.mock('uplot', () => ({ default: class {} }));
 
 const h = vi.hoisted(() => ({
@@ -42,7 +42,7 @@ vi.mock('$lib/stores/session', async () => {
   return {
     currentSession: () => ({ session: {}, settings: {} }),
     session: writable({ session: {}, settings: {} }),
-    // stores/connections derives its favorites from it on import (via ModuleCard).
+    // stores/connections derives its favorites from it on import (via ServerConnect).
     sessionStore: writable({ session: {}, settings: {} }),
   };
 });

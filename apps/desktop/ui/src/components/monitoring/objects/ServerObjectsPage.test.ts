@@ -56,6 +56,7 @@ const mocks = vi.hoisted(() => ({
   dismiss: vi.fn(() => Promise.resolve(true)),
   openEditor: vi.fn(),
   toggle: vi.fn(() => Promise.resolve()),
+  run: vi.fn(() => Promise.resolve(true)),
   costs: vi.fn(),
   heartbeat: vi.fn(),
   maintenance: vi.fn(),
@@ -85,7 +86,7 @@ vi.mock('$lib/stores/monitorObjects', async () => {
     truncated: false,
     error: null,
   });
-  const choice = writable<ObjectsChoice>({ page: 'new', servers: 'state', groups: 'state' });
+  const choice = writable<ObjectsChoice>({ servers: 'state', groups: 'state' });
   return {
     monitorObjects: state,
     objectsChoice: choice,
@@ -113,6 +114,7 @@ vi.mock('$lib/stores/monitoring', async () => {
     checkEditor: writable({ open: false, target: null, serverId: '' }),
     openCheckEditor: mocks.openEditor,
     toggleCheck: mocks.toggle,
+    runCheck: mocks.run,
     closeCheckEditor: vi.fn(),
     loadMonitoring: vi.fn(),
     loadMaintenanceWindows: vi.fn(),
@@ -273,6 +275,7 @@ beforeEach(() => {
     mocks.dismiss,
     mocks.openEditor,
     mocks.toggle,
+    mocks.run,
     mocks.costs,
     mocks.heartbeat,
     mocks.maintenance,
@@ -295,7 +298,7 @@ beforeEach(() => {
       osType: 'linux',
     } as Server,
   ]);
-  choice.set({ page: 'new', servers: 'state', groups: 'state' });
+  choice.set({ servers: 'state', groups: 'state' });
   state.set({
     serverId: 's1',
     objects: [],
@@ -349,6 +352,29 @@ describe('ServerObjectsPage', () => {
     expect(container.querySelector('.head .status-bar')?.getAttribute('aria-label')).toBe(
       '1 Kritisch, 1 Warnung, 1 Nicht erhoben, 2 OK, 2 ausgeblendet',
     );
+  });
+
+  it('says why the server does not alert', async () => {
+    const held = () => document.querySelector('.head .held')?.textContent;
+    const pair = (a: MonitorCheck['mutedReason'], b: MonitorCheck['mutedReason']) =>
+      checks.set({
+        checks: [
+          { id: 'c1', serverId: 's1', name: 'Agent', checkType: 'agent_resources', mutedReason: a },
+          { id: 'c2', serverId: 's1', name: 'Port 443', checkType: 'tcp', mutedReason: b },
+          { id: 'c3', serverId: 's2', name: 'DNS', checkType: 'tcp', mutedReason: 'host down' },
+        ] as MonitorCheck[],
+      });
+    pair(null, null);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(held()).toBeUndefined();
+    pair('host down', null);
+    await waitFor(() => expect(held()).toBe('Host down — Meldungen unterdrückt'));
+    pair('maintenance window', 'maintenance window');
+    await waitFor(() => expect(held()).toBe('Wartungsfenster — Meldungen unterdrückt'));
+    // One silent check among others is said by the drawer of its objects.
+    pair('silent check', null);
+    await waitFor(() => expect(held()).toBeUndefined());
   });
 
   it('names the server by its host name without a name, and leaves the host out then', () => {
@@ -837,6 +863,62 @@ describe('ServerObjectsPage', () => {
     await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
   });
 
+  it('opens the editor of a switched-off check', async () => {
+    checks.set({
+      checks: [{ id: 'off', serverId: 's1', name: 'Nextcloud', enabled: false }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    await fireEvent.click(within(block).getByRole('button', { name: 'Bearbeiten' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(expect.objectContaining({ id: 'off' }), 's1');
+  });
+
+  it('lists the checks without an object yet, to edit and to run (R-1886)', async () => {
+    checks.set({
+      checks: [
+        { id: 'c1', serverId: 's1', name: 'Agent', checkType: 'agent_resources', enabled: true },
+        { id: 'new', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+        {
+          id: 'push',
+          serverId: 's1',
+          name: 'Dienste',
+          checkType: 'service_process',
+          enabled: true,
+        },
+        { id: 'off', serverId: 's1', name: 'Mail', checkType: 'tcp', enabled: false },
+        { id: 'other', serverId: 's2', name: 'DNS', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Noch nicht geprüft (2)' });
+    const [fresh, push] = within(block).getAllByRole('listitem');
+    expect(fresh.textContent).toContain('Port 443');
+    expect(push.textContent).toContain('Dienste');
+    // Only the agent brings the values of a push check.
+    expect(within(push).queryByRole('button', { name: 'Jetzt prüfen' })).toBeNull();
+    await fireEvent.click(within(fresh).getByRole('button', { name: 'Jetzt prüfen' }));
+    expect(mocks.run).toHaveBeenCalledWith('new');
+    await fireEvent.click(within(fresh).getByRole('button', { name: 'Bearbeiten' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' }), 's1');
+  });
+
+  it.each([
+    ['before the first load', { loaded: false }],
+    ['after a failed load', { error: 'HTTP 502' }],
+    ['when the load ran into the page cap', { truncated: true }],
+  ])('calls no check unchecked %s', (_, over) => {
+    checks.set({
+      checks: [
+        { id: 'new', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    loaded([], over);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('region', { name: /Noch nicht geprüft/ })).toBeNull();
+  });
+
   it('shows no switched-off block when every check of the server is on', () => {
     checks.set({
       checks: [{ id: 'on', serverId: 's1', name: 'Disk', enabled: true }] as MonitorCheck[],
@@ -942,5 +1024,39 @@ describe('ServerObjectsPage', () => {
     const open = screen.getByRole('region', { name: /^Probleme/ });
     expect(open.textContent).toContain('Systemzustand');
     expect(open.textContent).toContain('3 OOM kills since last report');
+  });
+
+  it('shows the checks without a server on the same page, less what needs a machine (R-1886)', async () => {
+    checks.set({
+      checks: [
+        { id: 'c1', serverId: '', name: 'Website', checkType: 'http', enabled: true },
+        { id: 'svc', serverId: null, checkType: 'service_process', name: 'Dienste', enabled: true },
+        { id: 'c-s1', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    findings.set([finding('f1', 's1')]);
+    findingsError.set('HTTP 502');
+    loaded([obj('http:example.org', 'http', { serverId: '', status: 'critical' })], {
+      serverId: '__none',
+    });
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ohne Server');
+    expect(screen.getByRole('region', { name: /^Probleme/ }).textContent).toContain('example.org');
+    expect(screen.getByRole('region', { name: 'Noch nicht geprüft (1)' }).textContent).toContain(
+      'Dienste',
+    );
+    const actions = document.querySelector('.actions') as HTMLElement;
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((b) => b.dataset.action),
+    ).toEqual(['check-new']);
+    await fireEvent.click(within(actions).getByRole('button'));
+    expect(mocks.openEditor).toHaveBeenCalledWith(null, '');
+    expect(screen.queryByRole('button', { name: 'Verlauf' })).toBeNull();
+    expect(screen.queryByText(/HTTP 502/)).toBeNull();
+    for (const part of [mocks.connect, mocks.costs, mocks.services, mocks.maintenance]) {
+      expect(part).not.toHaveBeenCalled();
+    }
   });
 });

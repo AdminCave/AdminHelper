@@ -133,7 +133,7 @@ describe('CheckConfigFields outage switch (R-0419)', () => {
 
 // monitoring-services T7 (R-0418): the list mode now takes names with or
 // without .service and aliases, ignore takes globs; the editor says so. A
-// name entered twice gave SecServices a duplicate {#each} key.
+// name entered twice gave the service list a duplicate {#each} key.
 describe('CheckConfigFields service_process (R-0418)', () => {
   function hints(container: HTMLElement): string[] {
     return Array.from(container.querySelectorAll('.field-hint')).map(

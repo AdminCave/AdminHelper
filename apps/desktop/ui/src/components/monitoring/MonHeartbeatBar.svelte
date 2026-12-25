@@ -13,8 +13,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonStatusTimeline from './MonStatusTimeline.svelte';
 
   // Availability bar for a server's agent_ping check (Uptime-Kuma-style):
-  // lazily loads the status timeline when scrolled into view — same pattern
-  // as MonSparkline, one metrics request per visible bar.
+  // lazily loads the status timeline when scrolled into view, one metrics
+  // request per visible bar.
   interface Props {
     checkId: string;
     period?: '1h' | '6h' | '24h' | '7d';

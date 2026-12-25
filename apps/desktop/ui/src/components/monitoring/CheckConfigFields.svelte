@@ -71,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const v = config[key];
     return Array.isArray(v) ? v.join(', ') : '';
   }
-  // unique keeps each entry once (SecServices keys its rows by service name).
+  // unique keeps each entry once (the result has one object per service name).
   // Only on change, never per keystroke: the field re-renders from config, so
   // collapsing "nginx, nginx" on the way to "nginx, nginx-exporter" would eat
   // the typing. Save is a button, and its click blurs the field first.

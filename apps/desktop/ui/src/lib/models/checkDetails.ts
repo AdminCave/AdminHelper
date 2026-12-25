@@ -137,8 +137,8 @@ export const resourceDetails = details(
   }),
 );
 
-// The names behind the counts of a system_state check. The counts themselves are read
-// where they are shown (SecSystem).
+// The names behind the counts of a system_state check. The counts themselves are metrics of
+// its objects.
 export interface SystemStateNames {
   security_packages?: string[];
   reboot_packages?: string[];

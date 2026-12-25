@@ -5,15 +5,15 @@
 // T19: the overview finally consumes the store's loading flag and the new
 // error state — first-load skeleton, inline error banner with retry, and an
 // EmptyState with a CTA to the templates tab instead of a blank split view.
-// R-1560: the list view shows the new server page by default, the previous page through the
-// switch; the server list orders by state or name and is a drawer on a phone.
+// R-1560: the list view shows the server page of the objects; the server list orders by state
+// or name and is a drawer on a phone.
 
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { render, cleanup, fireEvent, waitFor, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import { get } from 'svelte/store';
 
-// MonServerDashboard -> ExpandChart -> uPlot needs matchMedia; never rendered here.
+// ServerObjectsPage -> HistoryPanel -> uPlot needs matchMedia; never rendered here.
 vi.mock('uplot', () => ({ default: class {} }));
 
 const h = vi.hoisted(() => ({
@@ -46,7 +46,7 @@ vi.mock('$lib/stores/session', async () => {
   return {
     currentSession: () => ({ session: {}, settings: {} }),
     session: writable({ session: {}, settings: {} }),
-    // stores/connections derives its favorites from it on import (via ModuleCard).
+    // stores/connections derives its favorites from it on import (via ServerConnect).
     sessionStore: writable({ session: {}, settings: {} }),
   };
 });
@@ -95,7 +95,7 @@ async function resetStore(): Promise<void> {
   h.fetchServers.mockReset();
   h.fetchTemplates.mockReset();
   h.fetchObjects.mockClear();
-  setObjectsChoice({ page: 'new', servers: 'state', groups: 'state' });
+  setObjectsChoice({ servers: 'state', groups: 'state' });
   setTab('overview');
 }
 
@@ -352,51 +352,38 @@ describe('MonitoringOverview with the new server page (R-1560)', () => {
       e.textContent?.trim(),
     );
 
-  it('shows the new server page by default and the previous one through the switch', async () => {
+  it('shows the server page, without a switch to the previous one', async () => {
     await seed();
     setSelectedServer('srv-1');
     const { container } = render(MonitoringOverview);
     await waitFor(() => expect(h.fetchObjects).toHaveBeenCalledWith(expect.anything(), 'srv-1'));
     expect(container.querySelector('.page-objects')).toBeTruthy();
     expect(container.querySelector('.mon-dashboard')).toBeNull();
-
-    const toggle = screen.getByRole('switch', { name: 'Bisherige Ansicht' });
-    expect(toggle.getAttribute('aria-checked')).toBe('false');
-    await fireEvent.click(toggle);
-    expect(get(objectsChoice).page).toBe('old');
-    expect(toggle.getAttribute('aria-checked')).toBe('true');
-    expect(container.querySelector('.page-objects')).toBeNull();
-    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
-
-    await fireEvent.click(toggle);
-    expect(get(objectsChoice).page).toBe('new');
-    expect(container.querySelector('.page-objects')).toBeTruthy();
-    expect(container.querySelector('.mon-dashboard')).toBeNull();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
-  it('keeps the previous page for the session', async () => {
+  it('shows the server page again after the tiles', async () => {
     await seed();
     setSelectedServer('srv-1');
-    setObjectsChoice({ page: 'old' });
     const { container } = render(MonitoringOverview);
     await tick();
-    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
+    expect(container.querySelector('.page-objects')).toBeTruthy();
+    setOverviewView('grid');
+    await tick();
     expect(container.querySelector('.page-objects')).toBeNull();
-    expect(
-      screen.getByRole('switch', { name: 'Bisherige Ansicht' }).getAttribute('aria-checked'),
-    ).toBe('true');
-    expect(h.fetchObjects).not.toHaveBeenCalled();
+    setOverviewView('list');
+    await tick();
+    expect(container.querySelector('.page-objects')).toBeTruthy();
   });
 
-  it('keeps the previous page, without the switch, for the checks without a server', async () => {
+  it('shows the same page for the checks without a server', async () => {
     await seed([check('c4', null, 'warning')]);
     setSelectedServer('__none');
     const { container } = render(MonitoringOverview);
-    await tick();
-    expect(container.querySelector('.mon-dashboard')).toBeTruthy();
-    expect(container.querySelector('.page-objects')).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Bisherige Ansicht' })).toBeNull();
-    expect(h.fetchObjects).not.toHaveBeenCalled();
+    await waitFor(() => expect(h.fetchObjects).toHaveBeenCalled());
+    const page = container.querySelector('.page-objects') as HTMLElement;
+    expect(within(page).getByRole('heading', { level: 2 }).textContent).toBe('Ohne Server');
+    expect(container.querySelector('.mon-dashboard')).toBeNull();
   });
 
   it('orders the server list by state or by name, for the session', async () => {

@@ -45,6 +45,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '$lib/i18n';
   import { systemStateNames } from '$lib/models/checkDetails';
   import { formatCheckTime } from '$lib/models/monitoring';
+  import { mutedReasonText } from '$lib/models/monitoringText';
   import {
     STATUS_ORDER,
     attributeLabel,
@@ -250,6 +251,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // The object's check, as the overview loaded it: without it there is nothing to act on.
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
+  const held = $derived(mutedReasonText($t, check?.mutedReason));
   // What the check knows of an object of this kind beyond its metrics.
   interface DetailProps {
     object: MonitorObject;
@@ -337,6 +339,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         >{sinceText($t, object.since, now)}{#if badSince}{` · ${badSince}`}{/if}</span
       >
     </p>
+    {#if held}<p class="held">{held}</p>{/if}
   </header>
 
   <section class="metrics" aria-labelledby="{uid}-metrics">
@@ -651,12 +654,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .muted,
   .note,
+  .held,
   .mark {
     margin: 0;
     font-size: var(--text-sm);
   }
   .note {
     margin-bottom: var(--space-2);
+    color: var(--text-muted);
+  }
+  .held {
     color: var(--text-muted);
   }
   .mark {
