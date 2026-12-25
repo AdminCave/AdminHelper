@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-9 — Test-Luecken Monitoring (R-2505, R-2507) — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
+Status: erledigt · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
 Spec: docs/features/klein-tests-monitoring-9.md (Roadmap R-2505, R-2507)
 Heavy: none — nur Monitoring-Tests
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber, SPDX bei neuen Dateien).
