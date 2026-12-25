@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-gateway-5 — Zugriffslog, Namensauflösung, Zertifikatswechsel — Task-Ledger
-Status: aktiv · Branch: feature/kern-gateway-5 · Review: pro Task
+Status: bereit · Branch: feature/kern-gateway-5 · Review: pro Task
 Spec: docs/features/kern-gateway-5.md (Roadmap R-2577, R-2578, R-2596)
 Heavy: linux-full — Gateway, docker-compose.yml
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -25,10 +25,12 @@ Review: approve (.ah-out/review/kern-gateway-5/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_entrypoint.py tests/test_gateway_container.py::test_of_a_request_line_nginx_refuses_the_access_log_keeps_only_the_method
 Doku: keine (nur Test)
 
-### T3 — db-init und pg-backup: interne Namen nur in Dockers DNS (R-2577)  [ ]
-Komponente: server · Dateien: docker-compose.yml, apps/server/tests/test_compose_hardening.py, changelog.d/kern-gateway-5.md
+### T3 — db-init und pg-backup: interne Namen nur in Dockers DNS (R-2577)  [x]
+Komponente: server · Dateien: docker-compose.yml, apps/server/tests/test_compose_hardening.py, changelog.d/kern-gateway-5.md, apps/server/tests/test_gateway_entrypoint.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_compose_hardening.py tests/test_gateway_entrypoint.py) @6425e42ab 2026-12-25T19:57:42+01:00
+Review: approve (.ah-out/review/kern-gateway-5/T3.verdict.json)
 Änderung: `dns_opt: ["ndots:1"]` und `dns_search: "."` an beiden Diensten; der Test nennt die Dienste.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_compose_hardening.py tests/test_gateway_entrypoint.py
 Doku: changelog.d/kern-gateway-5.md
 
 ### T4 — server, scheduler und monitoring ebenso (R-2577)  [?] (kurze Namen externer Ziele lösen dann nicht mehr auf: trotzdem?)

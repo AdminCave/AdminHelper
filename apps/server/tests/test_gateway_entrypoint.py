@@ -68,7 +68,8 @@ def test_material_renewed_while_nginx_starts_is_reloaded(tmp_path):
     try:
         signals = state / "signals"
         deadline = time.monotonic() + WAIT
-        while not signals.exists():
+        # On the content: the shell creates the file before echo writes to it.
+        while not (signals.exists() and signals.read_text()):
             assert process.poll() is None, log.read_text()
             assert time.monotonic() < deadline, log.read_text()
             time.sleep(0.1)
