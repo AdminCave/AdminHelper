@@ -18,8 +18,10 @@ verdoppelt sich je Fehlschlag bis höchstens 30 Tage. Das alte Dateiformat bleib
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
 Doku: → T13
 
-### T2 — UrBackup: Antwort auf die Anmeldung strenger prüfen  [ ]
+### T2 — UrBackup: Antwort auf die Anmeldung strenger prüfen  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/app_backup.go, apps/agent/internal/probe/app_backup_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- -run UrBackup ./internal/probe/) @cb73b9573 2026-12-25T10:03:17+01:00
+Review: approve (.ah-out/review/kern-agent-43/T2.verdict.json)
 Änderung: R-2465: die Grenzen der Salt-Antwort entsprechen dem, was ein aktueller UrBackup-Server liefert.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run UrBackup ./internal/probe/
 Doku: keine (keine dokumentierte Zusage geändert)
@@ -32,8 +34,8 @@ Verify: bash scripts/dev/verify.sh agent --strict -- -run Thin ./internal/probe/
 Doku: keine (die Doku nennt ausgefallene Pools allgemein)
 
 ### T4 — CA-Kopie nach einem abgebrochenen Commit  [ ]
-Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go, tasks/kern-agent-43.md
-Änderung: R-2469: der Aufräumschritt beim Start gleicht die Kopie für apt/dnf an das abgelegte CA-Bündel an, wenn sie
+Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go, apps/agent/internal/enroll/renew.go, tasks/kern-agent-43.md
+Änderung: R-2469: der reguläre Lauf (`MaybeRenew`) und der Aufräumschritt unter dem Lock gleichen die Kopie für apt/dnf an das abgelegte CA-Bündel an, wenn sie
 abweicht.
 Beweis: R-2469; Test mit Abbruch vor und nach dem Umbenennen, vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/

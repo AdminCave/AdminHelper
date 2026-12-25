@@ -286,6 +286,10 @@ const maxUrBackupAnswer = 4 << 20
 // more than ten times that would make the agent hash for seconds on every run (R-2162).
 const maxUrBackupRounds = 100_000
 
+// minUrBackupRounds is what a current server gives every web user: at its start it raises older
+// users to it (urbackupserver/dllmain.cpp). An answer below it is refused (R-2465).
+const minUrBackupRounds = 10_000
+
 // urbackupStatus counts the clients of the UrBackup server of this host through its web API on
 // its own port, as its web interface does: all, those whose last file or image backup failed (a kind
 // of backup that is turned off or not supported is no failure), those not seen for 24 hours, and the
@@ -424,8 +428,8 @@ func (ub *urbackupClient) login(ctx context.Context, user, password string) (str
 	if err := ub.call(ctx, "salt", url.Values{"username": {user}}, &salt); err != nil {
 		return "", err
 	}
-	if salt.Session == "" || salt.Salt == "" || salt.Rnd == "" || salt.Rounds < 0 || salt.Rounds > maxUrBackupRounds {
-		return "", fmt.Errorf("%w: UrBackup knows no such web user", ErrDenied)
+	if salt.Session == "" || salt.Salt == "" || salt.Rnd == "" || salt.Rounds < minUrBackupRounds || salt.Rounds > maxUrBackupRounds {
+		return "", fmt.Errorf("%w: UrBackup knows no such web user, or asks for a hash the agent does not send", ErrDenied)
 	}
 	hash, err := urbackupHash(salt.Salt, salt.Rnd, password, salt.Rounds)
 	if err != nil {
@@ -443,19 +447,15 @@ func (ub *urbackupClient) login(ctx context.Context, user, password string) (str
 	return salt.Session, nil
 }
 
-// urbackupHash is the answer to UrBackup's login challenge: md5 of salt and password, with PBKDF2
-// over it when the server asks for rounds, then md5 of rnd and that, as hex.
+// urbackupHash is the answer to UrBackup's login challenge: md5 of salt and password, PBKDF2 with
+// the server's rounds over it, then md5 of rnd and that, as hex.
 func urbackupHash(salt, rnd, password string, rounds int) (string, error) {
 	inner := md5.Sum([]byte(salt + password)) //nolint:gosec // UrBackup's protocol
-	h := hex.EncodeToString(inner[:])
-	if rounds > 0 {
-		key, err := pbkdf2.Key(sha256.New, string(inner[:]), []byte(salt), rounds, sha256.Size)
-		if err != nil {
-			return "", errors.New("UrBackup: the login hash cannot be made")
-		}
-		h = hex.EncodeToString(key)
+	key, err := pbkdf2.Key(sha256.New, string(inner[:]), []byte(salt), rounds, sha256.Size)
+	if err != nil {
+		return "", errors.New("UrBackup: the login hash cannot be made")
 	}
-	outer := md5.Sum([]byte(rnd + h)) //nolint:gosec // UrBackup's protocol
+	outer := md5.Sum([]byte(rnd + hex.EncodeToString(key))) //nolint:gosec // UrBackup's protocol
 	return hex.EncodeToString(outer[:]), nil
 }
 
