@@ -60,8 +60,10 @@ Beweis: Negativfälle im Test, vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_prefs_limits.py
 Doku: keine (Eingabeprüfung)
 
-### T7 — Playbooks: Grenzen nur für geänderte Werte  [ ]
+### T7 — Playbooks: Grenzen nur für geänderte Werte  [x]
 Komponente: server · Dateien: apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/ansible/router.py, apps/server/tests/test_ansible.py, apps/server/tests/test_schema_limits.py, apps/server/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ansible.py tests/test_schema_limits.py tests/test_openapi_snapshot.py) @552ea0b3b 2026-12-25T14:42:06+01:00
+Review: approve (.ah-out/review/kern-server-23/T7.verdict.json)
 Änderung: R-2545. `PUT /api/ansible/playbooks/{id}` prüft `name`, `description` und `content` nur gegen die Grenzen, wenn sie vom gespeicherten Wert abweichen; 422 in derselben Form wie bisher.
 Beweis: ein Playbook über den Grenzen in der DB, Umbenennen per PUT, vor dem Fix 422.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_schema_limits.py tests/test_openapi_snapshot.py

@@ -5373,7 +5373,6 @@
           "content": {
             "anyOf": [
               {
-                "maxLength": 1000000,
                 "type": "string"
               },
               {
@@ -5385,7 +5384,6 @@
           "description": {
             "anyOf": [
               {
-                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5408,7 +5406,6 @@
           "name": {
             "anyOf": [
               {
-                "maxLength": 255,
                 "type": "string"
               },
               {
