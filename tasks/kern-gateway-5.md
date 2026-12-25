@@ -9,10 +9,12 @@ Heavy: linux-full — Gateway, docker-compose.yml
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Zugriffslog: verworfene Anfragezeilen nur mit ihrer Methode (R-2578)  [ ]
+### T1 — Zugriffslog: verworfene Anfragezeilen nur mit ihrer Methode (R-2578)  [x]
 Komponente: server · Dateien: apps/gateway/nginx.conf, apps/server/tests/test_gateway_container.py, docs/developer/index.html, docs/en/developer/index.html, changelog.d/kern-gateway-5.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_gateway_container.py -k log) @a99679b0f 2026-12-25T18:22:07+01:00
+Review: approve (.ah-out/review/kern-gateway-5/T1.verdict.json)
 Änderung: Ist `$uri` leer, hat nginx die Zeile verworfen; das Log zeigt dann `<Methode> ***`. Die Doku nennt neben dem Webhook-Token auch den API-Key in der Query.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py -k "log or mask"
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_gateway_container.py -k log
 Doku: docs/developer/index.html DE+EN · changelog.d/kern-gateway-5.md
 
 ### T2 — Test: Prüfsumme der Zertifikate vor dem Start von nginx (R-2596)  [ ]

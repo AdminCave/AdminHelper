@@ -777,9 +777,14 @@ def test_on_the_data_plane_no_log_shows_an_api_key_from_the_query(gateway_setup)
             tls.sendall(f"GET {paths[0]}\r\n".encode())
             while tls.recv(4096):
                 pass
-        # The favicon of a page opened with such a URL, and a query with a space (400).
+        # The favicon of a page opened with such a URL, a second space before the target, which
+        # nginx takes, and a query with a space (400).
         referer = f"Referer: https://gateway.test{paths[0]}\r\n"
-        for line, header in (("/favicon.ico", referer), (f"/api/x?a=1 &api_key={key}", "")):
+        for line, header in (
+            ("/favicon.ico", referer),
+            (f" {paths[0]}", ""),
+            (f"/api/x?a=1 &api_key={key}", ""),
+        ):
             with (
                 socket.create_connection((box.address(), 443), timeout=WAIT) as raw,
                 context.wrap_socket(raw) as tls,
@@ -790,7 +795,7 @@ def test_on_the_data_plane_no_log_shows_an_api_key_from_the_query(gateway_setup)
                 while tls.recv(4096):
                     pass
         deadline = time.monotonic() + WAIT
-        while box.logs().count("?***") < 5:
+        while box.logs().count("?***") < 5 or '"GET ***" 400' not in box.logs():
             assert time.monotonic() < deadline, box.logs()
             time.sleep(0.5)
         logs = box.logs()
@@ -798,6 +803,40 @@ def test_on_the_data_plane_no_log_shows_an_api_key_from_the_query(gateway_setup)
         assert '"GET /api/connections?***" 502' in logs, logs
         # Without a referrer the field stays "-", as in nginx's own combined format.
         assert re.search(r'"GET /api/connections\?\*\*\*" 502 \d+ "-" ', logs), logs
+
+
+def test_of_a_request_line_nginx_refuses_the_access_log_keeps_only_the_method(gateway_setup):
+    secret = "S3cret-" + uuid.uuid4().hex
+    hook = f"/api/hooks/trigger/{secret}"
+    lines = {
+        f"POST {hook} x HTTP/1.1": "POST ***",
+        f"POST  {hook}/%zz HTTP/1.1": "POST ***",
+        f"POST {hook} HTTP/x": "POST ***",
+        f"GET\t/api/x?api_key={secret} HTTP/1.1": "***",
+        f"{hook} HTTP/1.1": "***",
+        f"GET /{'a' * 40000}?api_key={secret} HTTP/1.1": "GET ***",
+    }
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = False
+    context.verify_mode = ssl.CERT_NONE
+    with _gateway(gateway_setup, _compose_gateway()) as box:
+        assert box.answer() == "200", box.logs()
+        for line, logged in lines.items():
+            before = box.logs().count(f'"{logged}" 4')
+            with (
+                socket.create_connection((box.address(), 8444), timeout=WAIT) as raw,
+                context.wrap_socket(raw) as tls,
+                # An answer before the whole line is read ends in a reset.
+                contextlib.suppress(ConnectionError, ssl.SSLError),
+            ):
+                tls.sendall(f"{line}\r\nHost: x\r\nConnection: close\r\n\r\n".encode())
+                while tls.recv(4096):
+                    pass
+            deadline = time.monotonic() + WAIT
+            while box.logs().count(f'"{logged}" 4') == before:
+                assert time.monotonic() < deadline, (line[:80], box.logs()[-2000:])
+                time.sleep(0.5)
+        assert secret not in box.logs()
 
 
 @contextlib.contextmanager
