@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/kern-monitoring-69/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_checker_reason.py tests/test_checker_messages.py tests/test_http_checker.py tests/test_tcp.py tests/test_ping.py
 Doku: → T8
 
-### T2 — R-2556: Kennzeichen der Probe-Bewertung nur bei Probes  [ ]
+### T2 — R-2556: Kennzeichen der Probe-Bewertung nur bei Probes  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/tests/test_check_engine.py, apps/monitoring/tests/test_damping_per_stage.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_check_engine.py tests/test_damping_per_stage.py) @e0f20f5d4 2026-12-25T12:21:31+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T2.verdict.json)
 Änderung: `apply_result` entfernt das Kennzeichen immer und wertet es nur bei `check_type == "probe"` aus.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine.py tests/test_damping_per_stage.py
 Doku: keine (intern)

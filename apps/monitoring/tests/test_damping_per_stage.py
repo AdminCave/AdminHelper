@@ -31,9 +31,14 @@ class _DummyDb:
         return []
 
 
-def _check() -> MonitorCheck:
+def _check(check_type: str = "ping") -> MonitorCheck:
     return MonitorCheck(
-        id="c1", name="c1", check_type="ping", config="{}", consecutive_fails=3, consecutive_oks=1
+        id="c1",
+        name="c1",
+        check_type=check_type,
+        config="{}",
+        consecutive_fails=3,
+        consecutive_oks=1,
     )
 
 
@@ -57,7 +62,13 @@ def test_the_same_run_sent_again_stays_held():
     _feed(state, "warning", "warning", "warning", "critical")
     assert state.status == "warning"
     apply_result(
-        _DummyDb(), _check(), state, "critical", "critical", {"_same_run": True}, utcnow_naive()
+        _DummyDb(),
+        _check("probe"),
+        state,
+        "critical",
+        "critical",
+        {"_same_run": True},
+        utcnow_naive(),
     )
     assert state.status == "warning"
     assert state.message == "critical (failure 1/3)"
