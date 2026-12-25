@@ -5,7 +5,6 @@
 package httpclient
 
 import (
-	"adminhelper-agent/internal/testpki"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -17,6 +16,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/testpki"
 )
 
 func TestDoReturnsBodyOn2xx(t *testing.T) {

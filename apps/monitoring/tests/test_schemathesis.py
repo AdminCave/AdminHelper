@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import os
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -200,6 +201,13 @@ def auth_headers(monkeypatch) -> dict[str, dict[str, str]]:
         victoria_mod.victoria,
         "query_range",
         lambda **kw: {"status": "success", "data": {"resultType": "matrix", "result": []}},
+    )
+
+    # A case runs the application lifespan, whose stop shuts the alert pool down: without a
+    # pool of its own the process has none left for the tests after this file (R-2603).
+    monkeypatch.setattr(
+        "app.check_engine._alert_pool",
+        ThreadPoolExecutor(max_workers=1, thread_name_prefix="alert-schemathesis"),
     )
 
     yield {

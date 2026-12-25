@@ -378,9 +378,9 @@ fn anonymize(s: &str, home: Option<&Path>, hosts: &KnownHosts) -> String {
         // A root or empty home would turn every separator into `~`.
         if home.trim_matches(['/', '\\']).len() > 1 {
             // Only at a path boundary: home /home/al must not turn /home/alice into ~ice. A dot
-            // is one at the end of a sentence only.
+            // belongs to a longer name only if a character of a name follows it.
             let at_boundary = Regex::new(&format!(
-                r#"(?m){}([/\\\s"':;,)\]]|\.(?:\s|$)|$)"#,
+                r#"(?m){}([/\\\s"':;,)\]]|\.+(?:[^\w.-]|$)|$)"#,
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -636,6 +636,15 @@ mod tests {
                 &KnownHosts::default()
             ),
             "left ~. Kept /home/al.old, wrote ~."
+        );
+        // The dot may be followed by more punctuation.
+        assert_eq!(
+            anonymize(
+                "(in /home/al.) said \"/home/al.\" then /home/al... kept /home/al..old",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "(in ~.) said \"~.\" then ~... kept /home/al..old"
         );
     }
 

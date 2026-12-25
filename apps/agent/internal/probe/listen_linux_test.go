@@ -251,9 +251,13 @@ func BenchmarkDiagListeners(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		s := <-accepted
 		defer c.Close()
-		defer s.Close()
+		select {
+		case s := <-accepted:
+			defer s.Close()
+		case <-time.After(30 * time.Second):
+			b.Fatal("the listener never accepted the connection")
+		}
 	}
 	for b.Loop() {
 		if _, err := diagListeners(); err != nil {

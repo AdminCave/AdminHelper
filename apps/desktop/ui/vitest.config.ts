@@ -24,8 +24,11 @@ export default defineConfig({
     globals: false,
     include: ['src/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],
-    // Matches asyncUtilTimeout in vitest.setup.ts: the test must not end before its own wait does.
-    testTimeout: 35_000,
+    // Upper bounds, not expectations: above asyncUtilTimeout in vitest.setup.ts, so a test does not
+    // end before its own wait does, and wide enough for a busy host, where mounting a large page
+    // alone takes tens of seconds.
+    testTimeout: 90_000,
+    hookTimeout: 90_000,
     // @vitest/coverage-v8 is a devDependency but was never wired up, so the 0%-coverage blind spots
     // (connectFlow, stores) stayed invisible. `npm run test:coverage` now surfaces them. No threshold
     // gate here — enforcing one (and in CI) is a separate call once coverage is raised (6.122).
