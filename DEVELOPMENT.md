@@ -1504,7 +1504,9 @@ SKIP und fehlen im Artefakt, die Summary nennt sie, eine unbekannte Id ist Exit 
   `node_modules/` bleiben vom Sync ausgenommen) und dauert Minuten statt ~40:
   `bash scripts/vm/iter.sh <layer>` bzw. `iter.sh --desktop`; `iter.sh
   --cmd '<befehl>'` faehrt einen beliebigen Einzel-Befehl (z. B. ein Task-`Verify:`)
-  auf der warmen Box. Ein vorangestelltes `--slot gui` (Layer-Form und `--cmd`) faehrt auf
+  auf der warmen Box. Vor einem Layer raeumt `scripts/vm/box_space.sh` auf der Box auf: unter
+  5 GiB frei loescht es das cargo-`target/` des Desktops, der naechste Build ist dann einmal
+  kalt. Ein vorangestelltes `--slot gui` (Layer-Form und `--cmd`) faehrt auf
   der Box des Slots `gui` statt `desktop`, mit deren Namen und Frist; mit `--desktop` gibt
   es kein `--slot`. `bash scripts/vm/reap.sh` raeumt die Warm-Boxen auf, mit
   `--role <desktop|server|gui>` nur diesen einen Slot samt seinen Eintraegen in `warm.env`
