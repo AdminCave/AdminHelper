@@ -8,6 +8,7 @@ replaces a symlink at the target name instead of writing through it. _resolve_se
 generated .secret_key with it. No database."""
 
 import errno
+import logging
 import os
 import pathlib
 import stat
@@ -128,15 +129,20 @@ def test_the_directory_is_synced_after_the_swap(tmp_path, monkeypatch):
     assert calls[2][2] == tmp_path.stat().st_ino
 
 
+def _config_warnings(caplog):
+    """The WARNING records of adminhelper.config; caplog holds those of every logger."""
+    return [
+        r for r in caplog.records if r.name == "adminhelper.config" and r.levelname == "WARNING"
+    ]
+
+
 def test_a_failed_directory_sync_is_logged_by_type_and_not_raised(tmp_path, monkeypatch, caplog):
     calls = []
     _spy_fsync_and_replace(monkeypatch, calls, fail_on_dirs=True)
     caplog.set_level("WARNING", logger="adminhelper.config")
     config.write_private_file(tmp_path / "f", "x")
     assert (tmp_path / "f").read_text() == "x"
-    warnings = [
-        r for r in caplog.records if r.name == "adminhelper.config" and r.levelname == "WARNING"
-    ]
+    warnings = _config_warnings(caplog)
     assert len(warnings) == 1
     assert "OSError" in warnings[0].getMessage()
     assert "Invalid argument" not in caplog.text
@@ -192,7 +198,7 @@ def test_a_key_file_others_may_read_is_used_with_a_warning(key_env, mode, caplog
     with caplog.at_level("WARNING", logger="adminhelper.config"):
         assert config._resolve_secret_key() == "stored-key"
 
-    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    warnings = _config_warnings(caplog)
     assert len(warnings) == 1
     text = warnings[0].getMessage()
     assert str(key_file) in text
@@ -210,8 +216,10 @@ def test_a_private_key_file_is_used_without_a_warning(key_env, mode, caplog):
 
     with caplog.at_level("WARNING", logger="adminhelper.config"):
         assert config._resolve_secret_key() == "stored-key"
+        # A warning of another logger, as a background thread may log it meanwhile (R-2535).
+        logging.getLogger("app.core.middleware").warning("resolver")
 
-    assert not [r for r in caplog.records if r.levelname == "WARNING"]
+    assert not _config_warnings(caplog)
 
 
 def _token_stand_in(monkeypatch, token_urlsafe):
@@ -283,9 +291,7 @@ def test_a_filesystem_without_hardlinks_falls_back_to_a_plain_write(
     caplog.set_level("WARNING", logger="adminhelper.config")
     assert config._resolve_secret_key() == "fresh-key"
     assert (empty_key_env / ".secret_key").read_text() == "fresh-key"
-    warnings = [
-        r for r in caplog.records if r.name == "adminhelper.config" and r.levelname == "WARNING"
-    ]
+    warnings = _config_warnings(caplog)
     assert len(warnings) == 1
     assert "PermissionError" in warnings[0].getMessage()
     assert _names(empty_key_env) == [".secret_key"]
@@ -304,7 +310,7 @@ def test_a_short_key_from_the_environment_is_used_with_a_warning(key_env, warns,
     with caplog.at_level("WARNING", logger="adminhelper.config"):
         assert config._resolve_secret_key() == key
 
-    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    warnings = _config_warnings(caplog)
     assert len(warnings) == (1 if warns else 0)
     assert key not in caplog.text
     assert not (key_env / ".secret_key").exists()
