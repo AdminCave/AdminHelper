@@ -78,6 +78,9 @@ func (h *rpmHost) runDEB(t *testing.T, steps ...debStep) {
 		if err != nil {
 			t.Fatalf("%s %s: %v\n%s", s.script, s.args, err, out)
 		}
+		if s.script == "postinst" {
+			h.checkTimerMessage(t, s.script+" "+s.args, string(out))
+		}
 		// The guard keeps the failed reload out of the dpkg output, too.
 		if strings.Contains(string(out), "has not been booted") {
 			t.Errorf("%s %s shows the failed systemctl call:\n%s", s.script, s.args, out)
