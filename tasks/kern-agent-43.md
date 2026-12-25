@@ -1,0 +1,109 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-agent-43 — Agent: Windows-Nachlese, Platten, Netzsummen, Pakete — Task-Ledger
+Status: geplant · Branch: feature/kern-agent-43 · Review: pro Task
+Spec: docs/features/kern-agent-43.md (Roadmap R-2470, R-2465, R-2464, R-2469, R-2474, R-2480, R-2492, R-2541, R-2568, R-2481, R-2484, R-2485, R-2486, R-2487, R-2493, R-2551)
+Heavy: linux-full — apps/agent (Sammellauf); die Windows-Tests fährt die PR-CI (agent-windows)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Self-Update: neuer Versuch nach Frist  [ ]
+Komponente: agent · Dateien: apps/agent/internal/selfupdate/schedule.go, apps/agent/internal/selfupdate/schedule_test.go, apps/agent/internal/selfupdate/apply_windows.go, apps/agent/internal/selfupdate/apply_windows_test.go, apps/agent/internal/selfupdate/apply_plan.go, apps/agent/internal/selfupdate/fetch.go, tasks/kern-agent-43.md
+Änderung: R-2470: die gemerkte Version trägt Zeit und Zähler; nach 24 h wird sie wieder angeboten, der Abstand
+verdoppelt sich je Fehlschlag bis höchstens 30 Tage. Das alte Dateiformat bleibt lesbar.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/selfupdate/
+Doku: → T13
+
+### T2 — UrBackup: Antwort auf die Anmeldung strenger prüfen  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/app_backup.go, apps/agent/internal/probe/app_backup_test.go, tasks/kern-agent-43.md
+Änderung: R-2465: die Grenzen der Salt-Antwort entsprechen dem, was ein aktueller UrBackup-Server liefert.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run UrBackup ./internal/probe/
+Doku: keine (keine dokumentierte Zusage geändert)
+
+### T3 — lvm_thin zählt den Status Error als ausgefallen  [ ]
+Komponente: agent · Dateien: apps/agent/internal/probe/host_storage.go, apps/agent/internal/probe/host_storage_test.go, tasks/kern-agent-43.md
+Änderung: R-2464: `Error` allein zählt wie `Fail`.
+Beweis: R-2464; dm-thin.c `pool_status` endet mit `DMEMIT("Error")`; der Test ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Thin ./internal/probe/
+Doku: keine (die Doku nennt ausgefallene Pools allgemein)
+
+### T4 — CA-Kopie nach einem abgebrochenen Commit  [ ]
+Komponente: agent · Dateien: apps/agent/internal/enroll/enroll.go, apps/agent/internal/enroll/enroll_test.go, tasks/kern-agent-43.md
+Änderung: R-2469: der Aufräumschritt beim Start gleicht die Kopie für apt/dnf an das abgelegte CA-Bündel an, wenn sie
+abweicht.
+Beweis: R-2469; Test mit Abbruch vor und nach dem Umbenennen, vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/enroll/
+Doku: keine (internes Verhalten)
+
+### T5 — Paket-Upgrade: laufende, abgeschaltete Units und liegender Marker  [ ]
+Komponente: agent · Dateien: apps/agent/deb/DEBIAN/postinst, apps/agent/rpm/adminhelper-agent.spec, apps/agent/cmd/adminhelper-agent/packaging_deb_test.go, apps/agent/cmd/adminhelper-agent/packaging_rpm_test.go, tasks/kern-agent-43.md
+Änderung: R-2551: eine nicht eingeschaltete Unit bekommt `try-restart`; ein Upgrade entfernt den Marker einer
+abgebrochenen Installation, statt sich wie eine Installation zu verhalten.
+Beweis: R-2551; die Skript-Tests sind vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./cmd/adminhelper-agent/
+Doku: → T13
+
+### T6 — Allowlist: w32tm dazu, sc weg  [ ]
+Komponente: agent · Dateien: apps/agent/internal/allowlist/allowlist.go, apps/agent/internal/monitor/allowlist_test.go, apps/agent/internal/monitor/system_windows_test.go, apps/agent/internal/monitor/parse_test.go, tasks/kern-agent-43.md
+Änderung: R-2568: `w32tm /query /status` steht in der Allowlist, der Echtlauf-Test verlangt den Start des Aufrufs.
+R-2484, R-2481: die `sc`-Einträge ohne Aufrufer und der tote Zweig in parse_test.go entfallen.
+Beweis: R-2568, CI-Lauf 51375930422 (leerer Block); der Allowlist-Test ist vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/allowlist/ ./internal/monitor/
+Doku: → T13
+
+### T7 — Platten: ein Mechanismus, eine Frist auch für die Laufwerksliste  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/disks_other.go, apps/agent/internal/monitor/disks_bounded.go, apps/agent/internal/monitor/disks_freebsd.go, apps/agent/internal/monitor/disks_other_test.go, apps/agent/internal/monitor/disks_test.go, tasks/kern-agent-43.md
+Änderung: R-2480: Warnungen zu einzelnen Laufwerken lassen die übrigen stehen, und die Laufwerksliste hat eine Frist.
+R-2487: disks_other.go nutzt den Helfer aus disks_bounded.go.
+Beweis: R-2480, gopsutil v4 disk_windows.go `PartitionsWithContext` gibt Warnungen als err zurück; Test vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Disk|Stats|Mount ./internal/monitor/
+Doku: → T13
+
+### T8 — Netzsumme: synthetische NIC und VF sind eine Karte  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/collector.go, apps/agent/internal/monitor/collector_test.go, apps/agent/internal/monitor/netphys.go, apps/agent/internal/monitor/netphys_test.go, apps/agent/internal/monitor/netphys_windows.go, apps/agent/internal/monitor/netphys_windows_test.go, apps/agent/internal/monitor/netphys_other.go, tasks/kern-agent-43.md
+Änderung: R-2492: unter Linux zählt ein Gerät nicht, dessen `master` selbst ein Gerät ist; unter Windows zählt je
+permanenter MAC ein Adapter. R-2493: Test und Kommentar beschreiben denselben Filter.
+Beweis: R-2492, CI-Lauf 49326050501 (Ethernet 3 und Ethernet 4 mit fast gleichen Bytes); Tests vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Net ./internal/monitor/
+Doku: → T13
+
+### T9 — Absturz-Ereignis mit Anzeigenamen außerhalb ASCII  [ ]
+Komponente: agent · Dateien: apps/agent/internal/monitor/scmevents.go, apps/agent/internal/monitor/scmevents_test.go, apps/agent/internal/monitor/winevents.go, apps/agent/internal/monitor/winevents_test.go, tasks/kern-agent-43.md
+Änderung: R-2474: ein Name mit U+FFFD findet den einzigen Dienst, auf den er passt.
+Beweis: R-2474, merge_group 48605001804; Test vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|Crash ./internal/monitor/
+Doku: keine (Fehlerkorrektur, Verhalten wie dokumentiert)
+
+### T10 — Lizenztext von frp neben frpc.exe  [ ]
+Komponente: agent · Dateien: apps/agent/internal/service/service_windows.go, apps/agent/internal/service/service_windows_test.go, apps/agent/internal/service/frplicense.go, apps/agent/internal/service/frplicense_test.go, apps/agent/internal/service/frpc-LICENSE.txt, REUSE.toml, tasks/kern-agent-43.md
+Änderung: R-2541: der Agent trägt den Lizenztext eingebettet und legt ihn bei jeder Installation neben `frpc.exe`; ein Test
+hält ihn gleich mit `third_party/frp/LICENSE`. Neue Go-Dateien mit SPDX-Header.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
+Doku: → T13
+
+### T11 — Temperaturen: stabile Namen  [ ]
+Komponente: agent monitoring · Dateien: apps/agent/internal/monitor/temperatures.go, apps/agent/internal/monitor/temperatures_test.go, apps/monitoring/app/checkers/agent.py, tasks/kern-agent-43.md
+Änderung: R-2486: der Zähler gleichnamiger Sensoren zählt auch den ohne Messwert. R-2481: Zähler und Log in
+temperatures.go, Docstring von `_evaluate_auto`.
+Beweis: R-2486; Test vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- -run Temperature ./internal/monitor/
+Doku: keine (die Doku nennt keine Zählweise)
+
+### T12 — Discovery: ein hängender Mount betrifft nur seine Marker  [ ]
+Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go, tasks/kern-agent-43.md
+Änderung: R-2485: private Bäume und Marker werden nebenläufig aufgelöst; ohne Antwort bleibt nur der betroffene Marker.
+Beweis: R-2485; Test mit hängendem Baum, vor dem Fix rot.
+Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
+Doku: keine (internes Verhalten)
+
+### T13 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/agent-deployment.html, docs/en/admin/agent-deployment.html, docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/features/kern-agent-36.md, changelog.d/kern-agent-43.md, tasks/kern-agent-43.md
+Änderung: neuer Versuch des Windows-Updates, Paket-Upgrade, Zeitabgleich, Platten und Netzsumme, Lizenztext; Changelog.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+
+## Entscheidungen
+- Kevin 2026-12-25: alle Zeilen angenommen; R-2470: neuer Versuch nach 24 h mit wachsendem Abstand.
