@@ -4,6 +4,11 @@
   die Antwort des Triggers nennt nur `Script mit Fehler beendet`. `result` und die eigenen Log-Zeilen des Skripts bleiben
   in der Antwort (R-2581).
 
+### Fixed
+
+- **Server:** Der Audit-Eintrag nennt auch dann die eigene Aenderung, wenn zugleich jemand anderes dieselbe Zeile aendert
+  oder loescht. Das betrifft Benutzer, Geraete, FRP-Tunnel, FRP-Konfiguration und den Schluesselwechsel (R-2586).
+
 ### Security
 
 - **Server, Monitoring, CA-Issuer:** SQLAlchemy haengt die Parameter einer gescheiterten Datenbank-Anweisung nicht mehr

@@ -282,6 +282,7 @@ def activate_provision(
     # The end of the activation: the spent provision token, the keys and the enrollment
     # token at once, and the server row is free again. The audit entries commit on their
     # own, so they come after it.
+    server_name = server.name
     db.commit()
     sync_policy(db)
     for key_id, key_name in replaced_keys:
@@ -304,7 +305,7 @@ def activate_provision(
     )
 
     return {
-        "serverName": server.name,
+        "serverName": server_name,
         "apiKey": raw_api_key,
         "monitorApiKey": monitor_key,
         # Server-relative path under the public API. The agent prepends the same

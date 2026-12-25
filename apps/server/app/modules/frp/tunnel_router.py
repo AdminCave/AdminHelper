@@ -294,6 +294,10 @@ def create_tunnel(
             "frp.tunnel.created",
             {"id": tunnel.id, "name": tunnel.display_name(), "serverId": server.id},
         )
+        # Before the commit: a parallel request may change or delete the row right after it.
+        tunnel_id, tunnel_name = tunnel.id, tunnel.display_name()
+        db.flush()
+        response = tunnel.to_dict(mask_secrets=True)
         db.commit()
     except IntegrityError:
         # Creates and updates hold the FRP lock over check and insert, so the constraint on
@@ -306,10 +310,10 @@ def create_tunnel(
         "frp.tunnel.created",
         actor=actor_from_request(request),
         object_type="frp_tunnel",
-        object_id=tunnel.id,
-        object_label=tunnel.display_name(),
+        object_id=tunnel_id,
+        object_label=tunnel_name,
     )
-    return tunnel.to_dict(mask_secrets=True)
+    return response
 
 
 @router.get("/tunnels/{tunnel_id}", response_model=FrpTunnelOut)
@@ -435,7 +439,10 @@ def update_tunnel(
             followed = (linked.id, linked.display_name())
         if data.auto_create_connection and not tunnel.connection_id:
             _attach_auto_connection(db, tunnel, data)
-        queue_event(db, "frp.tunnel.updated", {"id": tunnel.id, "name": tunnel.display_name()})
+        tunnel_name = tunnel.display_name()
+        queue_event(db, "frp.tunnel.updated", {"id": tunnel_id, "name": tunnel_name})
+        db.flush()
+        response = tunnel.to_dict(mask_secrets=True)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -451,8 +458,8 @@ def update_tunnel(
         "frp.tunnel.updated",
         actor=actor_from_request(request),
         object_type="frp_tunnel",
-        object_id=tunnel.id,
-        object_label=tunnel.display_name(),
+        object_id=tunnel_id,
+        object_label=tunnel_name,
     )
     if followed:
         audit.record(
@@ -462,9 +469,9 @@ def update_tunnel(
             object_type="connection",
             object_id=followed[0],
             object_label=followed[1],
-            detail=f"follows frp tunnel {tunnel.id}",
+            detail=f"follows frp tunnel {tunnel_id}",
         )
-    return tunnel.to_dict(mask_secrets=True)
+    return response
 
 
 @router.delete("/tunnels/{tunnel_id}", status_code=status.HTTP_204_NO_CONTENT)

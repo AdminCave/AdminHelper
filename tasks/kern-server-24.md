@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-server-24 — Fehlertexte, Log und Audit des Servers — Task-Ledger
-Status: aktiv · Branch: feature/kern-server-24 · Review: pro Task
+Status: bereit · Branch: feature/kern-server-24 · Review: pro Task
 Spec: docs/features/kern-server-24.md (Roadmap R-2579, R-2581, R-2586, R-2592)
 Heavy: linux-full — Server-API, apps/ca-issuer
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -41,10 +41,12 @@ Review: approve (.ah-out/review/kern-server-24/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_device_api.py tests/test_auth.py tests/test_hooks.py
 Doku: docs/developer/hooks.html DE+EN
 
-### T5 — Audit-Werte vor dem Ende der Transaktion festhalten (R-2586)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/users/router.py, apps/server/app/modules/users/service.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_router.py, apps/server/app/modules/servers/router.py, apps/server/app/modules/enrollment/router.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-server-24.md
+### T5 — Audit-Werte vor dem Ende der Transaktion festhalten (R-2586)  [x]
+Komponente: server · Dateien: apps/server/app/modules/users/router.py, apps/server/app/modules/users/service.py, apps/server/app/modules/frp/tunnel_router.py, apps/server/app/modules/frp/config_router.py, apps/server/app/modules/servers/router.py, apps/server/app/modules/enrollment/router.py, apps/server/tests/test_audit_after_sync.py, changelog.d/kern-server-24.md, apps/server/app/modules/provisioning/router.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_audit_after_sync.py tests/test_users_update_audit.py tests/test_users.py tests/test_users_service.py tests/test_audit_wiring.py tests/test_device_api.py tests/test_frp_tunnels.py tests/test_frp_config.py tests/test_provision_token_audit.py) @e4174d322 2026-12-25T17:44:15+01:00
+Review: approve (.ah-out/review/kern-server-24/T5.verdict.json)
 Änderung: Die Routen, die nach `sync_policy` einen Audit-Eintrag schreiben, halten ID, Name und Details vor dem Commit fest. Der Test ändert oder löscht die Zeile während `sync_policy` und prüft den Eintrag. Neue Testdatei mit SPDX-Header.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users_update_audit.py tests/test_users.py tests/test_users_service.py tests/test_audit_wiring.py tests/test_device_api.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_audit_after_sync.py tests/test_users_update_audit.py tests/test_users.py tests/test_users_service.py tests/test_audit_wiring.py tests/test_device_api.py tests/test_frp_tunnels.py tests/test_frp_config.py tests/test_provision_token_audit.py
 Doku: changelog.d/kern-server-24.md
 
 ## Entscheidungen
