@@ -29,8 +29,10 @@ Review: approve (.ah-out/review/kern-frp-18/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor.py
 Doku: → T5
 
-### T4 — Kommentare, Docstring, Log-Meldung (R-2478, R-2479, R-2482)  [ ]
+### T4 — Kommentare, Docstring, Log-Meldung (R-2478, R-2479, R-2482)  [x]
 Komponente: server · Dateien: apps/server/app/core/events.py, apps/server/app/modules/frp/generate_router.py, apps/server/tests/test_frps_policy_image.py, docs/features/kern-frp-16.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_events_after_commit.py tests/test_frp_config.py) @7c7921d73 2026-12-25T15:32:24+01:00
+Review: approve (.ah-out/review/kern-frp-18/T4.verdict.json)
 Änderung: Docstring von `queue_event` ohne die überholte Begründung; Kommentar in `generate_router.py` umbrochen und auf drei Gründe gebracht; R-ID am Programm-Test R-2133; Spec kern-frp-16 verweist für R-1997 auf kern-frp-17.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_events_after_commit.py tests/test_frp_config.py
 Doku: keine (Kommentare)
