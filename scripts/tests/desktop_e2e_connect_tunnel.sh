@@ -145,8 +145,8 @@ e2e_dc up -d --build frps >/dev/null 2>&1 && ok "frps started" || { bad "frps fa
 FRP_VOL="ah-e2e-frp-$$"; ID_VOL="ah-e2e-id-$$"
 docker volume create "$FRP_VOL" >/dev/null; docker volume create "$ID_VOL" >/dev/null
 PTOK=$(e2e_api "$TOKEN" provision-token "$SERVER_ID")
-docker run --rm --network host -v "$AGENT_BIN:/agent:ro" -v "$FRP_VOL:/etc/frp" -v "$ID_VOL:/etc/adminhelper" debian:bookworm-slim \
-    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token '$PTOK' --server-id '$SERVER_ID' --insecure" \
+printf '%s\n' "$PTOK" | docker run --rm -i --network host -v "$AGENT_BIN:/agent:ro" -v "$FRP_VOL:/etc/frp" -v "$ID_VOL:/etc/adminhelper" debian:bookworm-slim \
+    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token-stdin --server-id '$SERVER_ID' --insecure" \
     > "$E2E_WORK/agent-prov.log" 2>&1
 grep -q "frpc.toml geschrieben" "$E2E_WORK/agent-prov.log" \
     && ok "agent wrote the frpc.toml (STCP server config)" \

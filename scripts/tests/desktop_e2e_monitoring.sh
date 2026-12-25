@@ -94,8 +94,8 @@ docker run -d --rm --name "$AGENT_CTR" --network host --pid host \
     debian:bookworm-slim sleep 7200 >/dev/null \
     || { bad "agent container did not start"; exit 1; }
 PTOK=$(e2e_api "$TOKEN" provision-token "$SID")
-docker exec "$AGENT_CTR" \
-    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token '$PTOK' --server-id '$SID' --insecure; /agent run --once" \
+printf '%s\n' "$PTOK" | docker exec -i "$AGENT_CTR" \
+    sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token-stdin --server-id '$SID' --insecure; /agent run --once" \
     > "$E2E_WORK/agent.log" 2>&1
 grep -q "Report gesendet" "$E2E_WORK/agent.log" \
     && ok "real agent enrolled + pushed metrics" \
@@ -128,8 +128,8 @@ docker run -d --rm --name "$FIX_CTR" --network host -v "$AGENT_BIN:/agent:ro" \
     debian:bookworm-slim sleep 7200 >/dev/null \
     || { bad "fixture agent container did not start"; exit 1; }
 PTOK2=$(e2e_api "$TOKEN" provision-token "$FIX_SID")
-docker exec "$FIX_CTR" /agent provision --url "https://localhost:$E2E_HTTPS_PORT" \
-    --token "$PTOK2" --server-id "$FIX_SID" --insecure > "$E2E_WORK/fixture-agent.log" 2>&1
+printf '%s\n' "$PTOK2" | docker exec -i "$FIX_CTR" /agent provision --url "https://localhost:$E2E_HTTPS_PORT" \
+    --token-stdin --server-id "$FIX_SID" --insecure > "$E2E_WORK/fixture-agent.log" 2>&1
 grep -q "Test-Push erfolgreich" "$E2E_WORK/fixture-agent.log" \
     && ok "fixture agent provisioned" \
     || { bad "fixture agent provisioning failed"; sed 's/^/    /' "$E2E_WORK/fixture-agent.log"; }

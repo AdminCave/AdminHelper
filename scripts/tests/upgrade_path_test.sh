@@ -392,8 +392,8 @@ AGENT_BIN="$E2E_REPO_ROOT/apps/agent/bin/adminhelper-agent"
     && ok "agent built" || bad "agent build failed"
 if [ -x "$AGENT_BIN" ]; then
     PTOK=$(e2e_api "$TOKEN" provision-token "$SERVER_ID" 2>/dev/null)
-    docker run --rm --network host -v "$AGENT_BIN:/agent:ro" debian:bookworm-slim \
-        sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token '$PTOK' --server-id '$SERVER_ID' --insecure; /agent run --once" \
+    printf '%s\n' "$PTOK" | docker run --rm -i --network host -v "$AGENT_BIN:/agent:ro" debian:bookworm-slim \
+        sh -c "/agent provision --url 'https://localhost:$E2E_HTTPS_PORT' --token-stdin --server-id '$SERVER_ID' --insecure; /agent run --once" \
         > "$E2E_WORK/agent.log" 2>&1
     grep -q "Report gesendet" "$E2E_WORK/agent.log" \
         && ok "a fresh agent report lands on the upgraded stack" \

@@ -133,9 +133,9 @@ setup_stack() {
     docker volume create "$frp_vol" >/dev/null && VOLUMES+=("$frp_vol")
     docker volume create "$id_vol" >/dev/null && VOLUMES+=("$id_vol")
     ptok=$(e2e_api "$token" provision-token "$server") || { bad "[$key] provision token"; return 1; }
-    docker run --rm --network host -v "$AGENT_BIN:/agent:ro" -v "$frp_vol:/etc/frp" \
+    printf '%s\n' "$ptok" | docker run --rm -i --network host -v "$AGENT_BIN:/agent:ro" -v "$frp_vol:/etc/frp" \
         -v "$id_vol:/etc/adminhelper" debian:bookworm-slim \
-        sh -c "/agent provision --url '$E2E_SERVER_URL' --token '$ptok' --server-id '$server' --insecure" \
+        sh -c "/agent provision --url '$E2E_SERVER_URL' --token-stdin --server-id '$server' --insecure" \
         > "$E2E_WORK/agent-prov.log" 2>&1
     grep -q "frpc.toml geschrieben" "$E2E_WORK/agent-prov.log" \
         && ok "[$key] agent wrote the frpc.toml (STCP server config)" \
