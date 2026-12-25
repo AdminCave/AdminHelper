@@ -1308,15 +1308,17 @@ func takenBy(t *testing.T, h *fakeHost) (string, chan net.Conn) {
 	return ln.Addr().String(), accepted
 }
 
-// takeAccepted waits for the server's side of a connection to takenBy's listener.
-func takeAccepted(t *testing.T, accepted chan net.Conn) net.Conn {
+// closeAccepted closes the server's side of a refused connection to takenBy's listener. Windows and
+// FreeBSD may drop a connection reset before its accept (R-1625, R-2525): there is none to close then.
+func closeAccepted(t *testing.T, accepted chan net.Conn) {
 	t.Helper()
 	select {
 	case c := <-accepted:
-		return c
+		_ = c.Close()
 	case <-time.After(30 * time.Second):
-		t.Fatal("the listener never accepted the connection")
-		return nil
+		if runtime.GOOS != "windows" && runtime.GOOS != "freebsd" {
+			t.Fatal("the listener never accepted the connection")
+		}
 	}
 }
 
@@ -1437,7 +1439,7 @@ func TestGuardRefusesAFullQueueOrAnEndedConnectionWithoutRememberingIt(t *testin
 			if h.peerCalls != c.wantCalls {
 				t.Errorf("asked %d times, want %d", h.peerCalls, c.wantCalls)
 			}
-			takeAccepted(t, accepted).Close()
+			closeAccepted(t, accepted)
 
 			h.peer = nil
 			conn, err := NewGuard().DialContext(context.Background(), "tcp", address)
@@ -1459,7 +1461,7 @@ func TestGuardRemembersARedirectedPort(t *testing.T) {
 	if _, err := g.DialContext(context.Background(), "tcp", address); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("first dial = %v, want it refused", err)
 	}
-	takeAccepted(t, accepted).Close()
+	closeAccepted(t, accepted)
 
 	calls := h.peerCalls
 	for i := 0; i < 2; i++ {
@@ -1500,7 +1502,7 @@ func TestGuardRemembersARedirectedPortInTheNextRun(t *testing.T) {
 	if _, err := NewGuard().DialContext(context.Background(), "tcp", address); !errors.Is(err, ErrNotAllowed) {
 		t.Fatalf("first run's dial = %v, want it refused", err)
 	}
-	takeAccepted(t, accepted).Close()
+	closeAccepted(t, accepted)
 	saved := KeptRedirects()
 	if _, ok := saved[address]; len(saved) != 1 || !ok {
 		t.Fatalf("kept redirects = %v, want %s alone", saved, address)

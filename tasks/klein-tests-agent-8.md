@@ -23,4 +23,13 @@ Beweis: reviewer+security branch klein-tests-agent-7 2026-12-25 · apps/agent/in
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
+### T3 — Auf Windows und FreeBSD eine verworfene Verbindung hinnehmen (R-2576)  [x]
+Komponente: agent · Dateien: apps/agent/internal/probe/guard_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @4ec8ee35c 2026-12-25T18:08:35+01:00
+Review: am Ende (Branch-Review)
+Änderung: Der Helfer aus T2 schließt die angenommene Verbindung selbst; bleibt der Accept auf Windows oder FreeBSD aus, ist das kein Fehler (R-1625, R-2525).
+Beweis: reviewer branch klein-tests-agent-8 2026-12-25 · apps/agent/internal/probe/guard_test.go:1318
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: keine (nur Tests)
+
 ## Entscheidungen
