@@ -20,8 +20,10 @@ Exit 1, nachher `found 0 vulnerabilities`.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: apps/desktop/e2e/README.md
 
-### T2 — Log-Prüfung zählt nur die eigenen Einträge  [ ]
+### T2 — Log-Prüfung zählt nur die eigenen Einträge  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_agent_report.py, tasks/kern-release-gates-1.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_agent_report.py) @1844d1be6 2026-12-25T09:10:53+01:00
+Review: am Ende (Branch-Review)
 Änderung: R-2527: die Prüfungen auf `caplog.records` in den beiden Tests der Serien-Namen lesen nur Einträge des
 Loggers `app.routers.agent`.
 Beweis: R-2527, Sammelläufe 2026-12-17, -18, -20 bis -22 und -25 (`assert 2 == 1`); mit dem HTTP-Client-Logger auf INFO
