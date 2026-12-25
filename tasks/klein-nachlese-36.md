@@ -1,5 +1,5 @@
 # Nachlese 36 — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-36 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-36 · Review: pro Task
 Spec: docs/features/klein-nachlese-36.md (Roadmap R-2583, R-2584, R-2580, R-2575, R-2582, R-2601)
 Heavy: linux-full — Desktop-Backend (diagnostics.rs) und E2E-Skripte, Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
