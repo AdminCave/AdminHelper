@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-nachlese-35 — E2E-Haertung und Desktop-Nachlese (R-2074, R-2437) — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-35 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-35 · Review: pro Task
 Spec: docs/features/klein-nachlese-35.md (Roadmap R-2074, R-2437)
 Heavy: linux-full — Desktop-Journeys; dazu vor dem Merge der GUI-Teil der Desktop-E2E auf der Lane-VM (iter.sh e2e --strict --part gui), weil die PR-CI die Specs nur lintet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -51,8 +51,10 @@ Beweis: reviewer kern-desktop-9 T3, T6, T9 (R-2437) · Dedup-Key: ref:desktop-ui
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Tests und Umbau ohne Verhaltensänderung)
 
-### T6 — Desktop: Nits aus kern-desktop-9 (R-2437)  [ ]
+### T6 — Desktop: Nits aus kern-desktop-9 (R-2437)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, changelog.d/klein-nachlese-35.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @7329a9b78 2026-12-25T14:03:30+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T6.verdict.json)
 Änderung: `ssh_g_reads_the_host_as_a_host` hängt nicht mehr an der OpenSSH-Version; der Diagnosebericht ersetzt den Home-Pfad auch vor einem Satzpunkt (`/home/al.`), aber nicht in `/home/al.old` (erst der rote Test); der Kommentar von `CertPolicy::TrustAll` nennt nicht mehr `/cert:ignore` des OS-Clients.
 Beweis: reviewer kern-desktop-9 T4, T7, T8 (R-2437) · apps/desktop/src-tauri/src/diagnostics.rs:196
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
@@ -62,3 +64,4 @@ Doku: changelog.d/klein-nachlese-35.md
 - 2026-12-25 (Session): Die RDP-Assertion aus T2 wandert nach R-2571. Auf der VM mit FreeRDP 2 beendet sich der Client der App sofort (`/kbd`-Syntax von FreeRDP 3), die neue Assertion wäre zu Recht rot; der Fix ist Produktcode der Kern-Session.
 - 2026-12-25 (Session): R-2190, R-2550 und R-2555 fahren nicht mit (IPC-Vertrag ist Kevins Bereich; Paketskript, Datenformat und Keyring gehören der Kern-Session).
 - 2026-12-25 (Session): T4: `jsClick` bleibt nur für Aufräumen ohne Prüfabsicht (`setTheme`, `dismissToasts`): der Theme-Schalter liegt im schmalen Fenster unter der Leiste, ein Toast schließt sich selbst. Das Radio im Ausnahme-Dialog ist 1 px und durchsichtig, der Spec klickt sein Label. Alle zwölf GUI-Schritte auf der VM grün (2026-12-25).
+- 2026-12-25 (Session): T6: der Beleg für `--` hängt an der Argumentliste (`ssh_g_args`) statt an der Antwort von ssh. `ssh -G` ohne Host endet auch mit Fehler, ein Live-Test mit nur einem Schalter als Host bliebe ohne `--` grün.

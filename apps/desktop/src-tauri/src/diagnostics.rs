@@ -193,7 +193,7 @@ fn anonymize(s: &str, home: Option<&Path>) -> String {
         if home.trim_matches(['/', '\\']).len() > 1 {
             // Only at a path boundary: home /home/al must not turn /home/alice into ~ice.
             let at_boundary = Regex::new(&format!(
-                r#"(?m){}([/\\\s"':;,)\]]|$)"#,
+                r#"(?m){}([/\\\s"':;,)\]]|\.(?:\s|$)|$)"#,
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -429,6 +429,14 @@ mod tests {
                 Some(Path::new("/home/al"))
             ),
             "~/x /home/alice/y ~"
+        );
+        // A full stop ends the path too, a dot inside a longer name does not.
+        assert_eq!(
+            anonymize(
+                "in /home/al. not /home/al.old\n/home/al.",
+                Some(Path::new("/home/al"))
+            ),
+            "in ~. not /home/al.old\n~."
         );
     }
 
