@@ -17,10 +17,12 @@ Review: approve (.ah-out/review/kern-server-24/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hooks.py tests/test_hook_isolation.py tests/test_hooks_webhook_payload.py
 Doku: docs/developer/hooks.html DE+EN · changelog.d/kern-server-24.md
 
-### T2 — Engines von Server und Monitoring ohne gebundene Werte im Fehlertext (R-2579)  [ ]
-Komponente: server · Dateien: apps/pycommon/ah_common/database.py, apps/server/tests/test_engine_errors.py, changelog.d/kern-server-24.md
-Änderung: `make_engine` setzt `hide_parameters=True`. Der Test lässt eine Anweisung scheitern und sucht den Wert im Fehlertext. Neue Testdatei mit SPDX-Header.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_engine_errors.py tests/test_db_session_utc.py
+### T2 — Engines von Server und Monitoring ohne gebundene Werte im Fehlertext (R-2579)  [x]
+Komponente: server · Dateien: apps/pycommon/ah_common/database.py, apps/server/tests/test_engine_errors.py, changelog.d/kern-server-24.md, apps/server/alembic/env.py, apps/monitoring/alembic/env.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_engine_errors.py tests/test_db_session_utc.py tests/test_migrations_smoke.py) @674a6ab23 2026-12-25T17:19:49+01:00
+Review: approve (.ah-out/review/kern-server-24/T2.verdict.json)
+Änderung: `make_engine` und die Engines der Migrationen setzen `hide_parameters=True`. Der Test lässt eine Anweisung scheitern und sucht den Wert im Fehlertext. Neue Testdatei mit SPDX-Header.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_engine_errors.py tests/test_db_session_utc.py tests/test_migrations_smoke.py
 Doku: changelog.d/kern-server-24.md
 
 ### T3 — Dasselbe für den CA-Issuer (R-2579)  [ ]
