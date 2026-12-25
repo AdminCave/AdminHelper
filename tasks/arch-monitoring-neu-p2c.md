@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2c — Task-Ledger
-Status: bereit · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2c · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2c.md (Roadmap R-1886, R-1534, R-1535, R-1536, R-1537, R-1538, R-1544)
 Heavy: linux-full — Monitoring-Migration (`monitor_exceptions.cluster`), geänderter Push-Bewertungspfad, erweiterte Ausnahme-API hinter dem Server-Proxy und geänderte Desktop-Journeys; dazu vor dem Merge die Live-Specs auf der warmen Desktop-VM mit Screenshots hell und dunkel (T14); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -316,6 +316,20 @@ Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: diese Task
 Task-Review: am Ende
 Abhängt von: T14
+
+### T20 — Doku: Korrekturen aus der Abschlussprüfung (R-1886, R-1538)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, changelog.d/arch-monitoring-neu-p2c.md, docs/features/arch-monitoring-neu-p2c.md
+Änderung:
+- CHANGELOG: Pools haben keinen Ausnahme-Knopf (T5), sie fallen aus der Aufzählung.
+- Querschnitt „Updates“: ausstehende Pakete und Prüfzeit kommen aus den Modulen `windows-host`, `opnsense` und
+  `proxmox-ve`, nicht aus `system_state`. „Zertifikate“: es zählt das Zertifikat des ersten HTTPS-Hops.
+- Die Hinweise zu den Backup-Checks stehen über der Tabelle, der Stand des Scans steht über den Knöpfen, und die
+  Schublade lässt nur die Eigenschaften weg, wenn es keine gibt.
+- Spec: Ziel 5 und die Paritätsliste verweisen für den Modus `list` auf `kern-monitoring-70`.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T15
 
 ## Entscheidungen
 - Kevin 2026-11-30: P2-Zuschnitt in sechs Schritte, die alte Ansicht fällt mit P2c; R-1535, R-1536, R-1537 und R-1544
