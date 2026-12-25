@@ -150,6 +150,14 @@ def test_the_names_of_the_gateways_upstreams_stay_in_dockers_dns():
     assert _services()["gateway"].get("dns_opt") == ["ndots:1"]
 
 
+def test_services_without_an_outside_target_ask_only_dockers_dns():
+    services = _services()
+    for name in ("db-init", "pg-backup"):
+        assert services[name].get("dns_opt") == ["ndots:1"], name
+        # Without it a host's search domain is appended, and that name does go on to its DNS.
+        assert services[name].get("dns_search") == ".", name
+
+
 def test_every_service_drops_all_capabilities_and_adds_back_only_its_own():
     services = _services()
 
