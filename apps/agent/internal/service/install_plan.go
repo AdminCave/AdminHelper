@@ -24,7 +24,8 @@ type installHooks struct {
 	// create registers a new service; update points the registered one at the new binary.
 	create func() error
 	update func() error
-	// extras sets what only warns on failure: recovery actions, event source.
+	// extras sets what only warns on failure: frpc's licence text, event source, recovery
+	// actions.
 	extras func()
 	// removeOld deletes the binary of an earlier install in another folder.
 	removeOld func(binary string) error

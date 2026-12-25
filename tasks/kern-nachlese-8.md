@@ -41,8 +41,10 @@ Review: approve (.ah-out/review/kern-nachlese-8/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- iter_flags_test update_test
 Doku: keine (Test-Harness, Kommentar)
 
-### T5 — Agent: Test für den Fehlertext von Run, Kommentar an extras (R-2599)  [ ]
+### T5 — Agent: Test für den Fehlertext von Run, Kommentar an extras (R-2599)  [x]
 Komponente: agent · Dateien: apps/agent/internal/provision/provision_test.go, apps/agent/internal/service/install_plan.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @04f8d6cfc 2026-12-25T22:53:32+01:00
+Review: approve (.ah-out/review/kern-nachlese-8/T5.verdict.json)
 Änderung: Ein Test hält den Text bei fehlenden Angaben fest; der Kommentar an `extras` nennt den Lizenztext.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Test, Kommentar)
