@@ -95,8 +95,10 @@ Beweis: R-2474, merge_group 48605001804; Test vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Scm|WinLog|WinServiceLog|Crash ./internal/monitor/
 Doku: keine (Fehlerkorrektur, Verhalten wie dokumentiert)
 
-### T10 — Lizenztext von frp neben frpc.exe  [ ]
+### T10 — Lizenztext von frp neben frpc.exe  [x]
 Komponente: agent · Dateien: apps/agent/internal/service/service_windows.go, apps/agent/internal/service/service_windows_test.go, apps/agent/internal/service/frplicense.go, apps/agent/internal/service/frplicense_test.go, apps/agent/internal/service/LICENSE-frpc.txt, THIRD_PARTY_LICENSES.md, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/service/) @8347071fb 2026-12-25T10:49:26+01:00
+Review: approve (.ah-out/review/kern-agent-43/T10.verdict.json)
 Änderung: R-2541: der Agent trägt den Lizenztext eingebettet und legt ihn bei jeder Installation neben `frpc.exe`; ein Test
 hält ihn gleich mit `third_party/frp/LICENSE`. Neue Go-Dateien mit SPDX-Header.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/service/
@@ -113,7 +115,7 @@ Doku: keine (die Doku nennt keine Zählweise)
 ### T12 — Discovery: ein hängender Mount betrifft nur seine Marker  [ ]
 Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go, tasks/kern-agent-43.md
 Änderung: R-2485: private Bäume und Marker werden nebenläufig aufgelöst; ohne Antwort bleibt nur der betroffene Marker.
-Beweis: R-2485; Test mit hängendem Baum, vor dem Fix rot.
+Beweis: R-2485; ein hängender Baum kostete vorher jeden Marker. Der Test ruft die neue Signatur auf und kompiliert nicht gegen den alten Stand; belegt durch Mutanten im neuen Code.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
 Doku: keine (internes Verhalten)
 
