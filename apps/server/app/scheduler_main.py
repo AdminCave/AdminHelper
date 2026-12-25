@@ -79,6 +79,7 @@ def main() -> None:
         schedule_enrollment_token_cleanup,
         schedule_frps_supervisor_watch,
         schedule_hook_reconcile,
+        schedule_monitoring_cleanup,
         schedule_notification_cleanup,
         schedule_notification_digest,
         schedule_notification_escalation,
@@ -99,6 +100,7 @@ def main() -> None:
     schedule_notification_escalation()
     schedule_notification_cleanup()
     schedule_frps_supervisor_watch()
+    schedule_monitoring_cleanup()
     schedule_hook_reconcile()
     reconcile_scheduled_hooks()  # initial sync of scheduled hooks
     scheduler.start()

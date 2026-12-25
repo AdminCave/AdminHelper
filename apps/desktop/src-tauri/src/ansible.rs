@@ -563,19 +563,24 @@ fn normalize_hop(hop: &str) -> String {
     }
 }
 
+/// The argument list of `ssh -G` for `args`, whose last one is the host: after `--` it cannot
+/// read as a switch (R-2047).
+fn ssh_g_args(args: &[String]) -> Option<Vec<&str>> {
+    let (host, switches) = args.split_last()?;
+    let mut argv = vec!["-G"];
+    argv.extend(switches.iter().map(String::as_str));
+    argv.extend(["--", host.as_str()]);
+    Some(argv)
+}
+
 /// [`JumpLookup`] with the real `ssh -G`, which reads the user's and the system's ssh config.
 fn ssh_config_jump(args: &[String]) -> Result<Option<String>, String> {
     // The host is the last argument; after `--` it cannot read as a switch (R-2047).
-    let (host, switches) = args
-        .split_last()
-        .ok_or_else(|| "ssh -G without a host".to_string())?;
+    let argv = ssh_g_args(args).ok_or_else(|| "ssh -G without a host".to_string())?;
     let ssh = which("ssh").ok_or_else(|| "ssh -G did not start: ssh not found".to_string())?;
     let mut command = std::process::Command::new(ssh);
     command
-        .arg("-G")
-        .args(switches)
-        .arg("--")
-        .arg(host)
+        .args(argv)
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -1054,7 +1059,7 @@ mod tests {
     use super::{
         asks_password, check_targets, confined_run_dir, create_run_dir, create_temp_file,
         fetch_playbook, generate_inventory_with, launch_ansible_in_pty, launch_ansible_with,
-        playbook_args, proxy_command, pty_spawn_with, run, run_agent, run_in,
+        playbook_args, proxy_command, pty_spawn_with, run, run_agent, run_in, ssh_g_args,
         sweep_left_behind_run_dirs, write_playbook_temp, AnsibleTarget, JumpLookup, Playbook,
         RunAgent, RunSwitches,
     };
@@ -1467,20 +1472,16 @@ mod tests {
     #[cfg(unix)]
     fn stub_ansible_playbook(case: &str, before: &str, then: &str) -> Removed {
         use crate::terminal::shell_escape;
-        use std::os::unix::fs::PermissionsExt;
         let dir = scratch(&format!("stub-{case}"));
         let args = shell_escape(dir.0.join("args").to_str().unwrap());
         let partial = shell_escape(dir.0.join("args.partial").to_str().unwrap());
-        let stub = dir.0.join("ansible-playbook");
-        fs::write(
-            &stub,
-            format!(
+        crate::test_script::write_script(
+            &dir.0.join("ansible-playbook"),
+            &format!(
                 "#!/bin/sh\n{before}\n[ -f \"$2\" ] && [ -f \"$3\" ] && printf '%s\\n' \"$*\" \
                  > {partial} && mv {partial} {args}\n{then}\n"
             ),
-        )
-        .unwrap();
-        fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+        );
         dir
     }
 
@@ -2391,14 +2392,31 @@ mod tests {
         }
     }
 
+    #[test]
+    fn ssh_g_gets_the_host_after_the_end_of_switches() {
+        // R-2047: asserted on the argument list, because what ssh answers to a host that looks
+        // like a switch differs between OpenSSH versions.
+        let args = ["-J", "192.0.2.1", "-V"].map(String::from);
+        assert_eq!(
+            ssh_g_args(&args),
+            Some(vec!["-G", "-J", "192.0.2.1", "--", "-V"])
+        );
+        assert_eq!(ssh_g_args(&[]), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn ssh_g_reads_the_host_as_a_host() {
-        // R-2047: after `--` a host that looks like a switch is a (bad) host name: `-V` as a
-        // switch would end ssh with 0 and no jump host, as a host it fails the lookup. A switch
-        // in front of the host still counts.
-        let host_only = ssh_config_jump(&["-V".to_string()]);
-        assert!(host_only.is_err(), "{host_only:?}");
+        // R-2047: after `--` a last argument that looks like a switch does not count as one.
+        // ssh reads switches behind a host too, so without the `--` this jump host would show.
+        // Whether ssh takes the argument or refuses it depends on its version.
+        let last = ssh_config_jump(&[
+            "192.0.2.5".to_string(),
+            "-oProxyJump=198.51.100.7".to_string(),
+        ]);
+        let jump = last.map(|jump| jump.as_deref().map(normalize_hop));
+        assert_ne!(jump, Ok(Some("198.51.100.7".to_string())));
+        // A switch in front of the host still counts.
         let switch = ssh_config_jump(&[
             "-oProxyJump=198.51.100.9".to_string(),
             "192.0.2.5".to_string(),

@@ -17,11 +17,13 @@
     "@wdio/local-runner": "^10.2.0",
     "@wdio/mocha-framework": "^10.2.0",
     "@wdio/spec-reporter": "^10.2.0",
+    "cheerio": "file:./stubs/cheerio",
     "eslint": "^10.14.0",
     "globals": "^17.14.0",
     "webdriverio": "^10.2.0"
   },
   "overrides": {
+    "cheerio": "$cheerio",
     "glob": "^14.0.7",
     "minimatch": "^11.0.10"
   }

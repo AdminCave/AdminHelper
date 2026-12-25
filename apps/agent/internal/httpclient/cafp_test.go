@@ -5,6 +5,7 @@
 package httpclient
 
 import (
+	"adminhelper-agent/internal/testpki"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -12,6 +13,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"fmt"
 	"math/big"
 	"net"
@@ -24,7 +26,8 @@ import (
 )
 
 // chainPair is an internal-PKI-like two-tier chain: a CA and a ServerAuth leaf
-// signed by it — the shape the gateway presents ([leaf, intermediate]).
+// signed by it — the shape the gateway presents ([leaf, intermediate]). Not testpki:
+// the leaf hangs directly under the CA and names a DNS SAN.
 type chainPair struct {
 	caDER   []byte
 	leafDER []byte
@@ -188,19 +191,18 @@ func gatewayLeafTemplate(serial int64) *x509.Certificate {
 
 func makeThreeTier(t *testing.T, interCN string) threeTier {
 	t.Helper()
-	rootKey, interKey, leafKey := newECKey(t), newECKey(t), newECKey(t)
-	rootTmpl := caTemplate(1, "AdminHelper Root CA")
-	root, rootDER := issueCert(t, rootTmpl, rootTmpl, &rootKey.PublicKey, rootKey)
-	inter, interDER := issueCert(t, caTemplate(2, interCN), root, &interKey.PublicKey, rootKey)
-	_, leafDER := issueCert(t, gatewayLeafTemplate(3), inter, &leafKey.PublicKey, interKey)
-	return threeTier{rootDER: rootDER, interDER: interDER, leafDER: leafDER, leafKey: leafKey}
+	pki := testpki.NewWithIntermediate(t, interCN)
+	leafKey := newECKey(t)
+	leaf, _ := pem.Decode([]byte(pki.IssueServer(t, &leafKey.PublicKey, net.IPv4(127, 0, 0, 1)).Cert))
+	rootDER, interDER := pki.CADER()
+	return threeTier{rootDER: rootDER, interDER: interDER, leafDER: leaf.Bytes, leafKey: leafKey}
 }
 
 // renewal is the PKI of a root renewal (R-1021) after its switch, shaped as
 // apps/ca-issuer/app/pki.py builds it: the old root R with its tunnel intermediate, the
 // new root N with its access and tunnel intermediates (path length 0), the cross
 // certificate X (subject, key and SKI of N, signed by R, path length 1) and the gateway
-// leaf under N's access intermediate.
+// leaf under N's access intermediate. Not testpki: it has no cross certificate.
 type renewal struct {
 	oldRoot, oldTunnel, newRoot, newAccess, newTunnel, cross, leafDER []byte
 	leafKey                                                           *ecdsa.PrivateKey

@@ -12,6 +12,7 @@ echoed such a payload made the answer a 500, since JSONResponse cannot write a l
 and one that stored it failed at the database."""
 
 import json
+import logging
 
 import pytest
 
@@ -200,3 +201,22 @@ def test_a_body_that_is_not_json_stays_an_empty_payload(test_client, webhook, sc
     r = test_client.post(f"/api/hooks/trigger/{webhook}", content="not json", headers=_JSON)
     assert r.status_code == 200, r.text
     assert len(script_runs) == 1
+
+
+def test_a_run_that_raises_answers_with_a_fixed_text(test_client, webhook, monkeypatch, caplog):
+    # R-2496: the caller is not signed in, the exception's own text stays in the log.
+    def raises(**_kwargs):
+        raise OSError("no space left on /srv/data/hooks-home")
+
+    monkeypatch.setattr(hooks_router, "run_hook_script", raises)
+    with caplog.at_level(logging.ERROR, logger=hooks_router.__name__):
+        r = test_client.post(f"/api/hooks/trigger/{webhook}", json={})
+
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "success": False,
+        "error": "Script konnte nicht ausgeführt werden",
+        "result": {},
+        "logs": [],
+    }
+    assert "/srv/data/hooks-home" in caplog.text

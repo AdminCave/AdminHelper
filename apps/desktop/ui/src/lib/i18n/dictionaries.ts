@@ -68,6 +68,8 @@ export const translations: Translations = {
       'CA-Fingerprint für --ca-fp (verifizierter Erstkontakt; auch für den Out-of-band-Vergleich):',
     'infra.prov.noCaFp':
       'Dieses Gerät ist nicht registriert — Befehle ohne --ca-fp: Der Erstkontakt der Agents bleibt unverifiziert (Trust-on-first-use).',
+    'infra.prov.caFpError':
+      'Der CA-Fingerprint dieses Geräts ist nicht lesbar, deshalb gibt es keinen Befehl, der ihn braucht: {message}',
     'infra.prov.existingTokens': 'Vorhandene Tokens',
     'infra.prov.agent': 'Agent-Provisionierung',
     'infra.prov.noTokens': 'Keine Tokens',
@@ -2124,6 +2126,8 @@ export const translations: Translations = {
       'CA fingerprint for --ca-fp (verified first contact; also for out-of-band comparison):',
     'infra.prov.noCaFp':
       'This device is not enrolled — commands omit --ca-fp: the agents’ first contact stays unverified (trust-on-first-use).',
+    'infra.prov.caFpError':
+      'The CA fingerprint of this device cannot be read, so there is no command that needs it: {message}',
     'infra.prov.existingTokens': 'Existing tokens',
     'infra.prov.agent': 'Agent provisioning',
     'infra.prov.noTokens': 'No tokens',

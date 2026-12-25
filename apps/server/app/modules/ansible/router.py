@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
+from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.orm import Session
 
 from app.core.auth import get_current_admin
@@ -20,8 +21,11 @@ from app.core.events import queue_event
 from app.core.request_context import actor_from_request
 from app.modules.ansible.models import Playbook
 from app.modules.ansible.schemas import (
+    PlaybookContent,
     PlaybookContentOut,
     PlaybookCreate,
+    PlaybookDescription,
+    PlaybookName,
     PlaybookOut,
     PlaybookUpdate,
 )
@@ -63,6 +67,26 @@ def _check_yaml(content: str) -> None:
                     "input": None,
                 }
             ]
+        ) from None
+
+
+_BOUNDS = {
+    "name": TypeAdapter(PlaybookName),
+    "description": TypeAdapter(PlaybookDescription),
+    "content": TypeAdapter(PlaybookContent),
+}
+
+
+def _check_changed(field: str, value: str | None, stored: str | None) -> None:
+    """A changed value within the bound of a new playbook (R-2545); one sent back as stored
+    passes."""
+    if value is None or value == (stored or ""):
+        return
+    try:
+        _BOUNDS[field].validate_python(value)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**err, "loc": ("body", field)} for err in exc.errors(include_url=False)]
         ) from None
 
 
@@ -166,6 +190,12 @@ def update_playbook(
 
     sent = data.model_fields_set
     old_filename = playbook.filename
+    old_path = _playbook_path(playbook.id, old_filename)
+    previous = old_path.read_text(encoding="utf-8") if old_path.exists() else None
+
+    _check_changed("name", data.name, playbook.name)
+    _check_changed("description", data.description, playbook.description)
+    _check_changed("content", data.content, previous)
 
     for field in ["name", "description"]:
         if field in sent:
@@ -180,9 +210,7 @@ def update_playbook(
         _check_yaml(content)
     db.flush()  # surface DB constraint errors before touching the disk
 
-    old_path = _playbook_path(playbook.id, old_filename)
     new_path = _playbook_path(playbook.id, playbook.filename)
-    previous = old_path.read_text(encoding="utf-8") if old_path.exists() else None
     if content is not None:
         new_path.parent.mkdir(parents=True, exist_ok=True)
         new_path.write_text(content, encoding="utf-8")

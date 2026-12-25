@@ -13,6 +13,7 @@ from typing import NamedTuple
 import httpx
 
 from ah_common.ssrf import Target, UrlVerdict, check_target, pinned_client
+from app.checkers.reason import reason
 
 # Redirects are followed manually (see _fetch) so every hop is re-checked against the
 # SSRF guard; cap the chain length like a browser would.
@@ -83,9 +84,12 @@ class HttpChecker:
         except httpx.TimeoutException:
             return "critical", f"Timeout after {timeout}s", None
         except httpx.ConnectError as exc:
-            return "critical", f"Connection failed: {exc}", None
-        except Exception as exc:
+            return "critical", f"Connection failed: {reason(exc)}", None
+        except httpx.DecodingError as exc:
+            # Raised in _decoded, with its own words or zlib's.
             return "unknown", f"Error: {exc}", None
+        except Exception as exc:
+            return "unknown", f"Error: {reason(exc)}", None
 
 
 def _fetch(

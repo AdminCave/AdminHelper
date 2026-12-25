@@ -20,6 +20,9 @@ func stubW32tm(t *testing.T, out string, err error) {
 	t.Cleanup(func() { w32tmStatus = orig })
 }
 
+// Fixture: written by hand, no capture, not compared with real output; the w32tm
+// answers of the stubbed tests in this file follow `w32tm /query /status` (Microsoft Learn, Windows
+// Time service tools and settings).
 func TestCollectSystemStateTimeSynchronized(t *testing.T) {
 	st := reportState{}
 	stubW32tm(t, "Leap Indicator: 3(not synchronized)\r\nSource: Local CMOS Clock\r\n", nil)
@@ -53,15 +56,13 @@ func TestCollectSystemStateLeavesTimeOutWhenUnreadable(t *testing.T) {
 	}
 }
 
-// TestCollectSystemStateOnThisHost runs the real w32tm on the runner. Until R-2568 puts w32tm on the
-// command allowlist, runTimed refuses the call before it starts: the test then proves nothing and
-// says so in the log. Once the call runs, a runner whose Windows Time service answers must give the
-// parser a leap indicator, so the block names the time state.
+// TestCollectSystemStateOnThisHost runs the real w32tm on the runner: the command allowlist lets the
+// call start (R-2568), and a runner whose Windows Time service answers must give the parser a leap
+// indicator, so the block names the time state.
 func TestCollectSystemStateOnThisHost(t *testing.T) {
 	out, err := w32tmStatus(context.Background())
 	if errors.Is(err, errCommandNotAllowed) {
-		t.Logf("w32tm is refused by the command allowlist (R-2568): nothing of the real call is proven")
-		return
+		t.Fatal("w32tm is refused by the command allowlist")
 	}
 	if err != nil {
 		t.Logf("w32tm /query /status failed (%s): only that the call starts is proven, not the parser",

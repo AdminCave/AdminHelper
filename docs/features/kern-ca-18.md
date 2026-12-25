@@ -14,8 +14,8 @@ in `scripts/install.sh`), es geht in `tasks/kern-ca-19.md`.
   `x509.DNSName` beim Start (Traceback, Restart-Schleife); eine URL oder ein CIDR wird stumm ein DNS-SAN, auf den kein
   Client passt.
 - **R-2020:** Die Datenebene :443 läuft mit den nginx-Vorgaben (60 s Kopfzeilen, 75 s Keepalive, 60 s Handshake);
-  stehende Verbindungen belegen `worker_connections` aller Ebenen. Seit nginx 1.25.3 hat der TLS-Handshake einen eigenen
-  Timeout (`ssl_handshake_timeout`, Vorgabe 60 s), den auch :8444 und :8445 nicht setzen.
+  stehende Verbindungen belegen `worker_connections` aller Ebenen. Den TLS-Handshake begrenzt im http-Modul
+  `client_header_timeout`; ein eigenes `ssl_handshake_timeout` gibt es nur im stream-Modul (berichtigt mit kern-gateway-4).
 - **R-2146:** Die Pfad-Variante des Webhook-Triggers trägt das Token in der Anfragezeile, die das Access-Log des
   Gateways im Format `combined` mitschreibt.
 - **R-2147:** `cap_drop: [ALL]` fehlt bei `postgres`, `db-init`, `server`, `scheduler`, `ca-issuer`, `monitoring`,

@@ -246,6 +246,39 @@ def test_save_connections_refuses_options_the_api_refuses(db_session, monkeypatc
     }
 
 
+def test_save_connections_checks_a_new_key_path_like_the_api(db_session, monkeypatch):
+    _bind_sessionlocal(db_session, monkeypatch)
+    # A row from before the rule, and one with a good path.
+    old = {"id": "old", "name": "old", "kind": "ssh", "keyPath": "/k/a\u202eb"}
+    good = {"id": "good", "name": "good", "kind": "ssh", "keyPath": "/k/good"}
+    db_session.add_all([Connection.from_dict(old), Connection.from_dict(good)])
+    db_session.commit()
+
+    new = {"id": "new", "name": "new", "kind": "ssh", "keyPath": "/k/\nb"}
+    for refused in (
+        [old, good, new],
+        [old, {**good, "keyPath": "/k/a\x85b"}],
+        [{**old, "keyPath": "/k/\u202e"}, good],
+        [old, {**good, "keyPath": 5}],
+    ):
+        with pytest.raises(ValidationError):
+            storage.save_connections([{**row, "name": "changed"} for row in refused])
+        db_session.expire_all()
+        # Nothing is written, not the rows before the refused one either.
+        stored = {c.id: (c.name, c.key_path) for c in db_session.query(Connection)}
+        assert stored == {"old": ("old", "/k/a\u202eb"), "good": ("good", "/k/good")}
+
+    # The old value unchanged, a cleared one and one left out pass.
+    storage.save_connections(
+        [{**old, "name": "renamed"}, {**good, "keyPath": ""}, {**new, "keyPath": None}]
+    )
+    db_session.expire_all()
+    stored = {c.id: (c.name, c.key_path) for c in db_session.query(Connection)}
+    assert stored["old"] == ("renamed", "/k/a\u202eb")
+    assert not stored["good"][1]
+    assert not stored["new"][1]
+
+
 def test_null_kind_on_update_is_refused_with_422(test_client, db_session, admin_user):
     # kind is NOT NULL: a sent null must be a validation error, not a 500 from the commit (R-1986).
     h = _admin_headers(test_client)

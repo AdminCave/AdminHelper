@@ -11,6 +11,8 @@ script_runner. These functions now work with the database instead of JSON.
 
 from typing import Any
 
+from pydantic import TypeAdapter
+
 
 def load_connections() -> list[dict[str, Any]]:
     from app.core.database import SessionLocal
@@ -33,7 +35,7 @@ def save_connections(connections: list[dict[str, Any]]) -> None:
     """
     from app.core.database import SessionLocal
     from app.modules.connections.models import Connection
-    from app.modules.connections.schemas import ConnectionOptions
+    from app.modules.connections.schemas import ConnectionOptions, KeyPath
 
     # The options become command-line arguments on the desktop: a hook writes them through
     # the same checks as the API, or nothing is written. Stored is the validated form, as
@@ -49,6 +51,13 @@ def save_connections(connections: list[dict[str, Any]]) -> None:
     try:
         incoming_ids = {d.get("id") for d in connections if d.get("id")}
         existing = {c.id: c for c in db.query(Connection).all()}
+
+        # The key path goes to ssh on the desktop too. A stored one that comes back unchanged
+        # passes: a hook writes the whole list, and one old row must not stop it.
+        for data in connections:
+            path, stored = data.get("keyPath"), existing.get(data.get("id"))
+            if path is not None and (stored is None or path != stored.key_path):
+                TypeAdapter(KeyPath).validate_python(path)
 
         # Delete: IDs no longer in the new list
         for eid, conn in existing.items():

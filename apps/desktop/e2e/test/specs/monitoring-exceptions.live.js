@@ -20,7 +20,7 @@
 // tag) goes before and after.
 
 import { spawnSync } from "node:child_process";
-import { login, clickItemByName, jsClick } from "../lib/live.js";
+import { login, clickItemByName, click } from "../lib/live.js";
 import { makeShot, apiProxy, pushFixtureReport } from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
@@ -121,11 +121,11 @@ const rowOf = (key) => `button.row[data-key="${key}"]`;
 async function findRow(object) {
   const group = await $(`${PAGE} details.group[data-kind="${object.kind}"]`);
   await group.waitForExist({ timeout: WAIT, timeoutMsg: `the page has no group ${object.kind}` });
-  if (!(await group.getProperty("open"))) await jsClick(await group.$("summary"));
+  if (!(await group.getProperty("open"))) await click(await group.$("summary"));
   await browser.waitUntil(
     async () => {
       if (await group.$(rowOf(object.key)).isExisting()) return true;
-      for (const more of await group.$$(".page-btn")) await jsClick(more);
+      for (const more of await group.$$(".page-btn")) await click(more);
       return false;
     },
     { timeout: WAIT, timeoutMsg: `the row of ${object.name} is not on the page` },
@@ -159,7 +159,7 @@ async function waitForRow(name, object, want, what) {
 }
 
 async function openDrawer(object) {
-  await jsClick(await findRow(object));
+  await click(await findRow(object));
   await $(DRAWER).waitForExist({ timeout: WAIT, timeoutMsg: `the drawer of ${object.name} did not open` });
 }
 
@@ -173,14 +173,15 @@ async function closeDrawer() {
 
 // The exception dialog from the drawer's button (the object has no exception of its own yet).
 async function openDialog() {
-  await jsClick(await $(`${DRAWER} section.exception button`));
+  await click(await $(`${DRAWER} section.exception button`));
   await $(DIALOG).waitForExist({ timeout: WAIT, timeoutMsg: "the exception dialog did not open" });
 }
 
 async function choose(name, value) {
   const input = await $(`${DIALOG} input[type="radio"][name="${name}"][value="${value}"]`);
   await input.waitForExist({ timeout: WAIT, timeoutMsg: `the dialog offers no ${name} ${value}` });
-  await jsClick(input);
+  // The input is 1px and transparent; its label is what a user clicks.
+  await click(await input.parentElement());
   await browser.waitUntil(() => input.isSelected(), {
     timeout: WAIT,
     timeoutMsg: `the ${name} ${value} was not chosen`,
@@ -194,7 +195,7 @@ async function chosen(name, value) {
 // The duration switch: permanent, once, weekly.
 async function chooseDuration(index) {
   const button = (await $$(`${DIALOG} .seg button[role="radio"]`))[index];
-  await jsClick(button);
+  await click(button);
   await browser.waitUntil(async () => (await button.getAttribute("aria-checked")) === "true", {
     timeout: WAIT,
     timeoutMsg: `the duration ${index} was not chosen`,
@@ -202,9 +203,7 @@ async function chooseDuration(index) {
 }
 
 async function setReason() {
-  const inputs = await $$(`${DIALOG} .form input[type="text"]`);
-  expect(inputs).toHaveLength(1);
-  await inputs[0].setValue(REASON);
+  await $(`${DIALOG} .form input[name="reason"]`).setValue(REASON);
 }
 
 // Next, the summary, then create; the dialog closes once the exception is saved.
@@ -212,13 +211,13 @@ async function confirmAndCreate(name) {
   const primary = `${DIALOG} .modal-footer .ui-btn-primary`;
   expect(await $(`${DIALOG} p.problem`).isExisting()).toBe(false);
   await shot(`${name}-dialog`);
-  await jsClick(await $(primary));
+  await click(await $(primary));
   await $(`${DIALOG} dl.summary`).waitForExist({
     timeout: WAIT,
     timeoutMsg: "the dialog did not ask to confirm",
   });
   await shot(`${name}-confirm`);
-  await jsClick(await $(primary));
+  await click(await $(primary));
   await browser.waitUntil(async () => !(await $(DIALOG).isExisting()), {
     timeout: WAIT,
     timeoutMsg: "the dialog did not close after saving",
@@ -332,10 +331,10 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
 
     // End is the last action of the line, and it asks first.
     const actions = await $$(`${line} .actions button`);
-    await jsClick(actions[actions.length - 1]);
+    await click(actions[actions.length - 1]);
     const yes = await $(".confirm-layer .modal-panel .btn.danger");
     await yes.waitForExist({ timeout: WAIT, timeoutMsg: "ending did not ask first" });
-    await jsClick(yes);
+    await click(yes);
     await browser.waitUntil(async () => !(await $(line).isExisting()), {
       timeout: WAIT,
       timeoutMsg: "the ended exception stayed in the tab",

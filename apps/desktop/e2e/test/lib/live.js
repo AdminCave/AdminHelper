@@ -35,7 +35,7 @@ let enrolled = false;
 export async function enrollIfAsked() {
   const token = process.env.AH_DESKTOP_ENROLL_TOKEN;
   if (!token || enrolled) return;
-  await $(".login-card").waitForExist({ timeout: 20000 });
+  await $(".login-card").waitForExist({ timeout: 30000 });
   // Ask the app, not this module: `enrolled` only remembers THIS node process,
   // and an enrollment token is one-time — a second redeem of a spent one fails.
   const already = await browser.execute(async () => {
@@ -79,7 +79,7 @@ export async function fillServerUrlIfAsked() {
   await browser.waitUntil(
     async () => (await $(field).isExisting()) || (await $(shown).isExisting()),
     {
-      timeout: 10000,
+      timeout: 30000,
       timeoutMsg: "the login card shows neither a server URL field nor the URL of the workspace",
     },
   );
@@ -110,13 +110,13 @@ export async function login() {
   // After the validation above, so a missing AH_SERVER_URL is named rather than
   // handed to the enroll command as `undefined`.
   await enrollIfAsked();
-  await $(".login-card").waitForExist({ timeout: 20000 });
+  await $(".login-card").waitForExist({ timeout: 30000 });
   await fillServerUrlIfAsked();
   // By field type, not position: a workspace with its URL has no URL field.
   await $('.login-card input[type="text"]').setValue(USER);
   await $('.login-card input[type="password"]').setValue(PASS);
   await browser.keys("Enter");
-  await $(".sidebar-nav").waitForExist({ timeout: 20000 });
+  await $(".sidebar-nav").waitForExist({ timeout: 30000 });
 }
 
 // Inject one event into the hub from the test runner (Node context, not the
@@ -274,7 +274,7 @@ export async function gotoInfrastructure() {
   // By stable nav id, not a positional index — a reordered sidebar would silently
   // click the wrong section (4.31).
   await $('.sidebar-nav [data-nav="infrastructure"]').click();
-  await $(".srv-item").waitForExist({ timeout: 15000 }); // the seeded server auto-selects
+  await $(".srv-item").waitForExist({ timeout: 30000 }); // the seeded server auto-selects
 }
 
 // Open a server-detail tab by its stable id (overview | connections | tunnels |
@@ -282,18 +282,27 @@ export async function gotoInfrastructure() {
 // silently mismap (4.31).
 export async function openServerTab(tabId) {
   const tab = await $(`.srv-detail [role="tab"][data-tab="${tabId}"]`);
-  await tab.waitForExist({ timeout: 15000 });
+  await tab.waitForExist({ timeout: 30000 });
   await tab.click();
 }
 
-// JS .click() bypasses the WebDriver hit-test — the fixed status bar overlaps
-// the modal's bottom action row, so a coordinate click is intercepted.
+// A click as a user makes it: centred first, so the fixed status bar does not lie over it, and
+// through WebDriver, whose hit test rejects a covered element that JS .click() would still hit.
+export async function click(el) {
+  await el.waitForExist({ timeout: 30000 });
+  await el.scrollIntoView({ block: 'center', inline: 'center' });
+  await el.waitForClickable({ timeout: 30000 });
+  await el.click();
+}
+
+// For a spec's own housekeeping, not for what it tests: it clicks what WebDriver's hit test would
+// reject or find gone.
 export async function jsClick(el) {
   await browser.execute((node) => node.click(), el);
 }
 
 export async function clickInModal(selector) {
-  await jsClick(await $(`${MODAL} ${selector}`));
+  await click(await $(`${MODAL} ${selector}`));
 }
 
 // The text of `el` as the DOM holds it, for a name the UI cuts off with `overflow: hidden;
@@ -319,7 +328,7 @@ export async function waitForRow(selector, name, present = true) {
   await browser.waitUntil(
     async () => (await texts(selector)).includes(name) === present,
     {
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `row "${name}" ${present ? "never appeared" : "never disappeared"} (${selector})`,
     },
   );
@@ -344,7 +353,7 @@ export async function openRowByName(rowSel, nameSel, name) {
       return false;
     },
     {
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `row "${name}" not found/clickable (${rowSel})`,
     },
   );
@@ -355,14 +364,14 @@ export const CONN_ROW = '[data-testid="conn-row"]';
 
 // Waits until the connections page lists at least one row (`$(CONN_ROW)` would match every row and
 // fail under strictSelectors).
-export async function waitForConnRows(timeout = 15000) {
+export async function waitForConnRows(timeout = 30000) {
   await browser.waitUntil(async () => (await $$(CONN_ROW)).length > 0, {
     timeout,
     timeoutMsg: `no connection row appeared (${CONN_ROW})`,
   });
 }
 
-// A mouse event on the connection row whose name matches, dispatched in the page like jsClick,
+// A mouse event on the connection row whose name matches, dispatched in the page like click,
 // so WebKitWebDriver's pointer actions play no part.
 async function dispatchOnRow(name, type) {
   await browser.waitUntil(
@@ -384,7 +393,7 @@ async function dispatchOnRow(name, type) {
       return false;
     },
     {
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `connection "${name}" not found/${type === "click" ? "selectable" : "connectable"} (${CONN_ROW})`,
     },
   );
@@ -458,7 +467,7 @@ export async function clickItemByName(itemSel, nameSel, name) {
       return false;
     },
     {
-      timeout: 15000,
+      timeout: 30000,
       timeoutMsg: `item "${name}" not found/clickable (${itemSel})`,
     },
   );

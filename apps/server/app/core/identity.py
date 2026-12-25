@@ -345,7 +345,7 @@ def require_cert_server(server_id: str, request: Request) -> None:
     if not identity.verified or identity.scope != SCOPE_AGENT or identity.cn == server_id:
         return
     logger.warning(
-        "mTLS: %s %r — agent certificate CN=%s is not for server %s",
+        "mTLS: %s %r — agent certificate CN=%s is not for server %r",
         request.method,
         request.url.path,
         identity.cn,

@@ -45,6 +45,8 @@ def test_the_email_pattern_takes_ordinary_addresses():
         '"a"@example.org',
         "a@x.org,root",
         "a@x.org>,<root",
+        "a@x.org:",
+        "a:b@x.org",
     ):
         assert re.fullmatch(schemas._EMAIL_PATTERN, bad) is None, bad
 

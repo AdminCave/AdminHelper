@@ -269,6 +269,9 @@ mod parted {
 
     /// UTF-16 units one entry holds.
     pub(super) const MAX_UNITS: usize = 2560 / 2;
+    /// The most parts of one value, some 80,000 characters; the largest one, a certificate chain,
+    /// takes a handful. A damaged head must not have a caller read or remove billions of entries.
+    pub(super) const MAX_PARTS: usize = 64;
     /// Starts the head of a parted value. A NUL starts no stored secret: the app writes PEM,
     /// tokens, fingerprints and passwords typed into a form.
     const HEAD: &str = "\u{0}adminhelper-parts:";
@@ -307,7 +310,8 @@ mod parted {
         let rest = value.strip_prefix(HEAD)?;
         let parsed = rest
             .split_once(':')
-            .and_then(|(generation, count)| Some((generation.parse().ok()?, count.parse().ok()?)));
+            .and_then(|(generation, count)| Some((generation.parse().ok()?, count.parse().ok()?)))
+            .filter(|(_, count)| *count <= MAX_PARTS);
         Some(parsed.ok_or_else(|| AppError::Keyring("unreadable head of a parted value".into())))
     }
 
@@ -328,27 +332,41 @@ mod parted {
 
     pub(super) fn set(store: &impl Entries, key: &str, value: &str) -> Result<(), AppError> {
         // What the entry held before: its parts go once the new value stands. An unreadable
-        // old entry leaves its parts behind, which costs space only.
-        let old = match store.read(key) {
-            Ok(Some(old)) => head_of(&old).and_then(Result::ok),
-            _ => None,
+        // old entry leaves its parts behind, which costs space only; they may still be the
+        // stored value, so the new parts go to a generation of their own.
+        let (old, next) = match store.read(key).map(|old| old.as_deref().and_then(head_of)) {
+            Ok(None) => (None, 0),
+            Ok(Some(Ok(head))) => (Some(head), head.0.wrapping_add(1)),
+            Ok(Some(Err(_))) | Err(_) => (None, unused_generation()),
         };
         if value.encode_utf16().count() <= MAX_UNITS {
             store.write(key, value)?;
         } else {
-            let generation = old.map_or(0, |(generation, _)| generation.wrapping_add(1));
             let pieces = pieces(value);
-            for (index, piece) in pieces.iter().enumerate() {
-                store.write(&part_key(key, generation, index), piece)?;
+            if pieces.len() > MAX_PARTS {
+                return Err(AppError::Keyring("a value too large for the store".into()));
             }
-            store.write(key, &format!("{HEAD}{generation}:{}", pieces.len()))?;
+            for (index, piece) in pieces.iter().enumerate() {
+                store.write(&part_key(key, next, index), piece)?;
+            }
+            store.write(key, &format!("{HEAD}{next}:{}", pieces.len()))?;
         }
+        // The new value stands: an old part that stays is no reason to report it as not stored.
         if let Some((generation, count)) = old {
             for index in 0..count {
-                store.remove(&part_key(key, generation, index))?;
+                if let Err(error) = store.remove(&part_key(key, generation, index)) {
+                    log::warn!("an old part of a stored value stays in the store: {error}");
+                }
             }
         }
         Ok(())
+    }
+
+    /// A generation no stored value has: they count up from 0 or from an earlier one of these.
+    fn unused_generation() -> u64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(u64::MAX / 2, |now| now.as_nanos() as u64)
     }
 
     /// The value of `key`; a part missing under a head is a failed read, not "no entry".
@@ -397,7 +415,21 @@ mod tests {
 
     /// A store like the Credential Manager: an entry takes at most 2560 bytes of UTF-16.
     #[derive(Default)]
-    struct LimitedStore(std::cell::RefCell<std::collections::BTreeMap<String, String>>);
+    struct LimitedStore(
+        std::cell::RefCell<std::collections::BTreeMap<String, String>>,
+        std::cell::Cell<Broken>,
+    );
+
+    /// What of a [`LimitedStore`] fails.
+    #[derive(Clone, Copy, Default, PartialEq)]
+    enum Broken {
+        #[default]
+        Nothing,
+        /// Reading an entry that is no part.
+        Heads,
+        /// Removing a part.
+        Removal,
+    }
 
     impl parted::Entries for LimitedStore {
         fn write(&self, key: &str, value: &str) -> Result<(), AppError> {
@@ -410,9 +442,15 @@ mod tests {
             Ok(())
         }
         fn read(&self, key: &str) -> Result<Option<String>, AppError> {
+            if self.1.get() == Broken::Heads && !key.contains("|part|") {
+                return Err(AppError::Keyring("locked".into()));
+            }
             Ok(self.0.borrow().get(key).cloned())
         }
         fn remove(&self, key: &str) -> Result<(), AppError> {
+            if self.1.get() == Broken::Removal && key.contains("|part|") {
+                return Err(AppError::Keyring("locked".into()));
+            }
             self.0.borrow_mut().remove(key);
             Ok(())
         }
@@ -501,6 +539,48 @@ mod tests {
             .keys()
             .iter()
             .all(|k| !before.contains(k) || k == "enroll|cert"));
+    }
+
+    #[test]
+    fn an_old_head_that_does_not_read_keeps_its_parts() {
+        // The new value may stop before its head: the old one has to stay whole till then.
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|cert", &chain(2)).unwrap();
+        let before = store.0.borrow().clone();
+        store.1.set(Broken::Heads);
+        parted::set(&store, "enroll|cert", &chain(3)).unwrap();
+        for (key, part) in before.iter().filter(|(key, _)| key.contains("|part|")) {
+            assert_eq!(store.0.borrow().get(key), Some(part), "{key}");
+        }
+        store.1.set(Broken::Nothing);
+        assert_eq!(parted::get(&store, "enroll|cert").unwrap(), Some(chain(3)));
+    }
+
+    #[test]
+    fn an_old_part_that_stays_does_not_fail_the_new_value() {
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|cert", &chain(2)).unwrap();
+        store.1.set(Broken::Removal);
+        parted::set(&store, "enroll|cert", &chain(3)).unwrap();
+        assert_eq!(parted::get(&store, "enroll|cert").unwrap(), Some(chain(3)));
+    }
+
+    #[test]
+    fn the_number_of_parts_is_bounded() {
+        let store = LimitedStore::default();
+        let largest = "q".repeat(parted::MAX_PARTS * parted::MAX_UNITS);
+        parted::set(&store, "k", &largest).unwrap();
+        assert_eq!(parted::get(&store, "k").unwrap(), Some(largest.clone()));
+        assert!(parted::set(&store, "k", &(largest.clone() + "q")).is_err());
+        assert_eq!(parted::get(&store, "k").unwrap(), Some(largest));
+
+        // A head beyond the bound is unreadable: nobody goes through its parts.
+        let head = store.0.borrow()["k"].clone();
+        let (start, _) = head.rsplit_once(':').unwrap();
+        let damaged = format!("{start}:{}", parted::MAX_PARTS + 1);
+        store.0.borrow_mut().insert("k".into(), damaged);
+        let error = parted::get(&store, "k").unwrap_err().to_string();
+        assert!(error.contains("unreadable head"), "{error}");
     }
 
     #[test]

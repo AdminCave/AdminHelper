@@ -3,19 +3,24 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
+from typing import Annotated
 
 from pydantic import BaseModel, Field, field_validator
 
 from app.core.bounds import RequestModel
 from app.modules.frp.schemas import _validate_tags
 
+PlaybookName = Annotated[str, Field(max_length=255)]
+PlaybookDescription = Annotated[str, Field(max_length=2000)]
+PlaybookContent = Annotated[str, Field(max_length=1_000_000)]
+
 
 class PlaybookCreate(RequestModel):
-    name: str = Field(max_length=255)
+    name: PlaybookName
     filename: str
-    description: str | None = Field("", max_length=2000)
+    description: PlaybookDescription | None = ""
     tags: list[str] = []
-    content: str = Field(max_length=1_000_000)
+    content: PlaybookContent
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 
@@ -31,11 +36,13 @@ class PlaybookCreate(RequestModel):
 
 
 class PlaybookUpdate(RequestModel):
-    name: str | None = Field(None, max_length=255)
+    # name, description and content are bounded in the route, for a changed value only: a
+    # playbook from before the bounds stays savable.
+    name: str | None = None
     filename: str | None = None
-    description: str | None = Field(None, max_length=2000)
+    description: str | None = None
     tags: list[str] | None = None
-    content: str | None = Field(None, max_length=1_000_000)
+    content: str | None = None
 
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)
 

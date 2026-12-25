@@ -206,36 +206,33 @@ func TestUrBackupStatusAsTheAnonymousUser(t *testing.T) {
 }
 
 func TestUrBackupStatusLogsInWithTheWebUser(t *testing.T) {
-	// The hashes are Python's (hashlib.md5, hashlib.pbkdf2_hmac), as the author's wrapper makes them.
-	for rounds, hash := range map[int]string{0: "f67c3de9f03cfc96311071e791b7c2aa", 10000: "e4b0503e5ddef98e992657c7d214d6ea"} {
-		t.Run(fmt.Sprint(rounds), func(t *testing.T) {
-			stubNow(t, backupNow)
-			ub, port := serveUrBackup(t, map[string]func(map[string][]string) string{
-				"login": func(q map[string][]string) string {
-					if len(q["username"]) == 0 {
-						return `{"success":false}`
-					}
-					return fmt.Sprintf(`{"success":%v}`, q["username"][0] == "monitor" && q["password"][0] == hash && q["ses"][0] == "SeSs2")
-				},
-				"salt": func(q map[string][]string) string {
-					return fmt.Sprintf(`{"ses":"SeSs2","salt":"s4lTx","rnd":"rNd9q","pbkdf2_rounds":%d}`, rounds)
-				},
-				"status": func(map[string][]string) string { return urbackupStatusAnswer },
-			})
-			got, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor:Geh31m!"})
-			if err != nil || !reflect.DeepEqual(got, urbackupWant) {
-				t.Fatalf("urbackup_status = %v, %v; want %v", got, err, urbackupWant)
+	// The hash is Python's (hashlib.md5, hashlib.pbkdf2_hmac), as the author's wrapper makes it.
+	const rounds, hash = 10000, "e4b0503e5ddef98e992657c7d214d6ea"
+	stubNow(t, backupNow)
+	ub, port := serveUrBackup(t, map[string]func(map[string][]string) string{
+		"login": func(q map[string][]string) string {
+			if len(q["username"]) == 0 {
+				return `{"success":false}`
 			}
-			asked := ub.asked()
-			want := []string{"GET /x?a=login", "GET /x?a=salt&username=monitor",
-				"GET /x?a=login&password=" + hash + "&ses=SeSs2&username=monitor", "GET /x?a=status&ses=SeSs2"}
-			if !reflect.DeepEqual(asked, want) {
-				t.Errorf("asked %q, want %q", asked, want)
-			}
-			if strings.Contains(strings.Join(asked, " "), "Geh31m") {
-				t.Errorf("the password went to the server: %q", asked)
-			}
-		})
+			return fmt.Sprintf(`{"success":%v}`, q["username"][0] == "monitor" && q["password"][0] == hash && q["ses"][0] == "SeSs2")
+		},
+		"salt": func(q map[string][]string) string {
+			return fmt.Sprintf(`{"ses":"SeSs2","salt":"s4lTx","rnd":"rNd9q","pbkdf2_rounds":%d}`, rounds)
+		},
+		"status": func(map[string][]string) string { return urbackupStatusAnswer },
+	})
+	got, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor:Geh31m!"})
+	if err != nil || !reflect.DeepEqual(got, urbackupWant) {
+		t.Fatalf("urbackup_status = %v, %v; want %v", got, err, urbackupWant)
+	}
+	asked := ub.asked()
+	want := []string{"GET /x?a=login", "GET /x?a=salt&username=monitor",
+		"GET /x?a=login&password=" + hash + "&ses=SeSs2&username=monitor", "GET /x?a=status&ses=SeSs2"}
+	if !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+	if strings.Contains(strings.Join(asked, " "), "Geh31m") {
+		t.Errorf("the password went to the server: %q", asked)
 	}
 }
 
@@ -255,7 +252,7 @@ func TestUrBackupStatusIsDeniedWithoutAUserItTakes(t *testing.T) {
 			t.Errorf("%s = %v, want denied", name, err)
 		}
 	}
-	refuse["salt"] = func(map[string][]string) string { return `{"ses":"S","salt":"s","rnd":"r","pbkdf2_rounds":0}` }
+	refuse["salt"] = func(map[string][]string) string { return `{"ses":"S","salt":"s","rnd":"r","pbkdf2_rounds":10000}` }
 	_, port = serveUrBackup(t, refuse)
 	if _, err := urbackupStatus(context.Background(), urbackupUnit(port), appCredential{use: useBasic, secret: "monitor:falsch"}); !errors.Is(err, ErrDenied) {
 		t.Errorf("a wrong password = %v, want denied", err)
@@ -265,10 +262,12 @@ func TestUrBackupStatusIsDeniedWithoutAUserItTakes(t *testing.T) {
 	}
 }
 
-// TestUrBackupStatusRefusesRoundsPastTheLimit: a salt answer that asks for more PBKDF2 rounds than
-// maxUrBackupRounds is denied before the agent hashes; at the limit it logs in (R-2162).
-func TestUrBackupStatusRefusesRoundsPastTheLimit(t *testing.T) {
-	for rounds, logsIn := range map[int]bool{maxUrBackupRounds: true, maxUrBackupRounds + 1: false} {
+// TestUrBackupStatusRefusesRoundsOutsideTheLimits: a salt answer that asks for fewer PBKDF2
+// rounds than minUrBackupRounds (R-2465) or for more than maxUrBackupRounds (R-2162) is denied
+// before the agent hashes; at the limits it logs in.
+func TestUrBackupStatusRefusesRoundsOutsideTheLimits(t *testing.T) {
+	for rounds, logsIn := range map[int]bool{0: false, minUrBackupRounds - 1: false, minUrBackupRounds: true,
+		maxUrBackupRounds: true, maxUrBackupRounds + 1: false} {
 		ub, port := serveUrBackup(t, map[string]func(map[string][]string) string{
 			"login": func(map[string][]string) string { return `{"success":false}` },
 			"salt": func(map[string][]string) string {

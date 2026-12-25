@@ -186,7 +186,7 @@ pub fn save(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError
 /// not reach them (a purge that ended after its launcher, [`delete`]), or what an older version
 /// wrote after a downgrade. For the start of the launcher, after the migration handed over the
 /// entries from before workspaces; without a registry it is an error and drops nothing.
-pub fn drop_orphan_ports(base: &Path) -> Result<(), AppError> {
+pub fn drop_orphans(base: &Path) -> Result<(), AppError> {
     // Held throughout, so no workspace this launcher makes meanwhile loses its entries. A
     // registry entry without its directory is no workspace in the making: `create` names it only
     // once the directory is in place, and only the launcher, one at a time, writes the registry.
@@ -442,14 +442,15 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 }
 
 /// Deletes the workspace of this process, the purge child ([`delete`]); `base` is the app data
-/// dir, `meta` its `workspace.json`, none if that does not load or the directory is gone. A
+/// dir, `local_base` the local one (on Windows another directory, which holds the runtime files
+/// of the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load or the directory is gone. A
 /// server workspace with a URL revokes its device first: `revoke` gets the URL and gives how
 /// that went (`enrollment::reset_identity` at a real purge); without a server to ask, an
 /// identity goes here only (`LocalOnly`). A `revoke` that fails stops the purge before anything
 /// else goes, so it runs again. Then its identity, its RDP keys, the index, its port
 /// map entries and its directory go. The index goes on its own, once its keys
-/// are deleted or handed over, and the directory last: a purge that stopped on the way runs
-/// again. What names keys to delete or hand over is read before anything changes: a name that is
+/// are deleted or handed over, and the directory last, after the one in `local_base`: a purge
+/// that stopped on the way runs again. What names keys to delete or hand over is read before anything changes: a name that is
 /// no RDP key of this workspace, or a file of names that does not load, stops the purge before it
 /// revokes or deletes a thing.
 ///
@@ -463,6 +464,7 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 /// stops the purge, too.
 pub fn purge(
     base: &Path,
+    local_base: &Path,
     meta: Option<&Meta>,
     revoke: impl FnOnce(&str) -> Result<ResetOutcome, AppError>,
 ) -> Result<ResetOutcome, AppError> {
@@ -520,9 +522,19 @@ pub fn purge(
     }
     password::remove_index(&dir)?;
     PortRegistry::new(base).release(&ws.id.to_string())?;
-    match fs::remove_dir_all(&dir) {
+    let local_dir = ws.data_dir(local_base);
+    if local_dir != dir {
+        remove_dir(&local_dir)?;
+    }
+    remove_dir(&dir)?;
+    Ok(outcome)
+}
+
+/// Removes `dir` and all in it, a link only itself; one that is gone is fine.
+fn remove_dir(dir: &Path) -> Result<(), AppError> {
+    match fs::remove_dir_all(dir) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
-        _ => Ok(outcome),
+        _ => Ok(()),
     }
 }
 
@@ -927,7 +939,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        delete, delete_within, drop_orphan_ports, is_taken, list, new_id, open, open_launcher,
+        delete, delete_within, drop_orphans, is_taken, list, new_id, open, open_launcher,
         open_within, purge, purge_exit_code, purge_outcome, save, server_origin, shares_identity,
         Spawned, Spawner, WorkspaceDraft, WorkspaceId, WorkspaceList, EXIT_LOCAL_ONLY,
     };
@@ -1305,7 +1317,7 @@ mod tests {
                 ("bare", "rdp", 23001),
             ],
         );
-        drop_orphan_ports(base).unwrap();
+        drop_orphans(base).unwrap();
         assert_eq!(port_owners(base), ["standard", "broken", "bare"]);
         assert_eq!(registry_bytes(base), registry);
     }
@@ -2105,7 +2117,7 @@ mod tests {
     }
 
     #[test]
-    fn drop_orphan_ports_keeps_only_the_entries_of_workspaces_there_are() {
+    fn drop_orphans_keeps_only_the_entries_of_workspaces_there_are() {
         let scratch = Scratch::new("orphans");
         let base = &scratch.0;
         install(
@@ -2138,7 +2150,7 @@ mod tests {
             ],
         );
 
-        drop_orphan_ports(base).unwrap();
+        drop_orphans(base).unwrap();
 
         assert_eq!(port_owners(base), ["standard", "w-0a1b2c3d", "standard"]);
     }
@@ -2164,7 +2176,7 @@ mod tests {
         registry.last_used = Some(id("w-deadbeef"));
         registry.store(base).unwrap();
 
-        drop_orphan_ports(base).unwrap();
+        drop_orphans(base).unwrap();
 
         let registry = registry_of(base);
         let ids: Vec<String> = registry
@@ -2192,7 +2204,7 @@ mod tests {
         assert!(list(base).is_err());
         assert!(save(base, &draft(SyncMode::Local, "Kunde A", None)).is_err());
         assert!(save(base, &edit).is_err());
-        assert!(drop_orphan_ports(base).is_err());
+        assert!(drop_orphans(base).is_err());
 
         assert!(
             !base.join(REGISTRY_FILE).exists(),
@@ -2695,14 +2707,23 @@ mod tests {
         assert_eq!(registry_bytes(base), registry);
 
         // The next delete waits for the purge, which dropped the workspace: nothing to start.
+        // In a thread, as the wait for the purge has no end of its own.
         let again = FakeSpawner::new(base, Some(Course::ExitsWith(EXIT_LOCAL_ONLY)));
-        let result = delete_within(
-            base,
-            &id("w-0a1b2c3d"),
-            &again,
-            timeout,
-            Duration::from_millis(20),
-        );
+        let (done, ended) = std::sync::mpsc::channel();
+        let again_base = base.to_path_buf();
+        std::thread::spawn(move || {
+            let result = delete_within(
+                &again_base,
+                &id("w-0a1b2c3d"),
+                &again,
+                timeout,
+                Duration::from_millis(20),
+            );
+            let _ = done.send((result, again));
+        });
+        let (result, again) = ended
+            .recv_timeout(Duration::from_secs(60))
+            .expect("the next delete still waits for the purge");
 
         assert!(
             matches!(&result, Err(AppError::Validation(m)) if m.contains("no workspace")),
@@ -2823,7 +2844,33 @@ mod tests {
             other => panic!("expected the purge of {ws}, got {other:?}"),
         };
         let _entered = workspace::enter(held.workspace.clone());
-        purge(base, meta.as_ref(), |url| Ok(revoke(url)))
+        purge(base, base, meta.as_ref(), |url| Ok(revoke(url)))
+    }
+
+    #[test]
+    fn purge_removes_the_directory_in_the_local_base_too() {
+        let _keyring = keyring_store::memory();
+        let (scratch, local) = (Scratch::new("purge-roaming"), Scratch::new("purge-local"));
+        let base = &scratch.0;
+        install_two(base);
+        for ws in ["standard", "w-0a1b2c3d"] {
+            let run = dir_of(&local.0, ws).join("run");
+            fs::create_dir_all(&run).unwrap();
+            fs::write(run.join("visitor.toml"), "token").unwrap();
+        }
+        let (held, meta) = match startup(workspace::Mode::Purge(id("w-0a1b2c3d")), base, acquire) {
+            workspace::Plan::Purge(held, meta) => (held, meta),
+            other => panic!("expected the purge, got {other:?}"),
+        };
+        let _entered = workspace::enter(held.workspace.clone());
+
+        purge(base, &local.0, meta.as_ref(), |_| {
+            Ok(ResetOutcome::NotEnrolled)
+        })
+        .unwrap();
+
+        assert_eq!(workspace_dirs(base), ["standard"]);
+        assert_eq!(workspace_dirs(&local.0), ["standard"]);
     }
 
     /// A `revoke` for a purge that must not ask a server.
@@ -2931,7 +2978,7 @@ mod tests {
         };
         let _entered = workspace::enter(held.workspace.clone());
 
-        let error = purge(base, meta.as_ref(), |_| {
+        let error = purge(base, base, meta.as_ref(), |_| {
             Err(AppError::Keyring(
                 "deleting it on this device failed".into(),
             ))
@@ -4075,7 +4122,7 @@ mod tests {
         write_port_map(base, &[("w-0a1b2c3d", "ssh", 23000)]);
         let meta = Meta::load(&dir_of(base, "w-0a1b2c3d")).unwrap();
 
-        let result = purge(base, Some(&meta), |url| Ok(no_revoke(url)));
+        let result = purge(base, base, Some(&meta), |url| Ok(no_revoke(url)));
 
         assert!(matches!(result, Err(AppError::Validation(_))), "{result:?}");
         assert_eq!(held_keys(&keys), keys);

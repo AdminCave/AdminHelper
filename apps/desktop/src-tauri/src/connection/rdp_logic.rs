@@ -16,10 +16,6 @@ const AUTH_FAILED_MESSAGE: &str =
     "RDP Anmeldung fehlgeschlagen. Bitte Benutzer, Passwort und Domaene pruefen.";
 const CONNECT_FAILED_MESSAGE: &str =
     "RDP Verbindung fehlgeschlagen. Bitte Host, Port und Netzwerk pruefen.";
-const CERT_CHANGED_MESSAGE: &str = "The RDP server presents a different certificate than on the \
-     first connection, so the connection was refused. If its certificate was renewed on purpose, \
-     remove the entry for this host and port from FreeRDP's certificate store under \
-     ~/.config/freerdp (for a tunnel connection: 127.0.0.1 and its local port).";
 
 /// Classification of an xfreerdp error line.
 #[derive(Clone, Copy)]
@@ -30,13 +26,37 @@ enum ErrorClass {
 }
 
 impl ErrorClass {
-    fn message(self) -> &'static str {
+    /// The message for the error, `output` being all xfreerdp said.
+    fn message(self, output: &str) -> String {
         match self {
-            ErrorClass::Auth => AUTH_FAILED_MESSAGE,
-            ErrorClass::Connect => CONNECT_FAILED_MESSAGE,
-            ErrorClass::CertChanged => CERT_CHANGED_MESSAGE,
+            ErrorClass::Auth => AUTH_FAILED_MESSAGE.to_string(),
+            ErrorClass::Connect => CONNECT_FAILED_MESSAGE.to_string(),
+            ErrorClass::CertChanged => cert_changed_message(changed_entry(output)),
         }
     }
+}
+
+/// `entry` is the `host:port` FreeRDP keeps the certificate under: for a tunnel connection the
+/// local end of the tunnel, not the server the user knows.
+fn cert_changed_message(entry: Option<&str>) -> String {
+    let entry = entry.unwrap_or("this host and port");
+    format!(
+        "The RDP server presents a different certificate than on the first connection, so the \
+         connection was refused. If its certificate was renewed on purpose, remove the entry for \
+         {entry} from FreeRDP's certificate store under ~/.config/freerdp."
+    )
+}
+
+/// The `host:port` in the line in which FreeRDP reports a changed certificate (`The host key for
+/// <entry> has changed`, `Certificate for <entry> (RDP-Server) has changed`).
+fn changed_entry(output: &str) -> Option<&str> {
+    output
+        .lines()
+        .filter(|line| line.to_lowercase().contains("has changed"))
+        .find_map(|line| {
+            let entry = line.split_once(" for ")?.1.split_whitespace().next()?;
+            entry.contains(':').then_some(entry)
+        })
 }
 
 /// One rule per row: a line matches when it contains *all* needles
@@ -102,7 +122,7 @@ pub fn parse_freerdp_error(stderr: &[u8]) -> Option<String> {
         }
         for (needles, class) in ERROR_RULES {
             if needles.iter().all(|needle| lower.contains(needle)) {
-                return Some(class.message().to_string());
+                return Some(class.message(&output));
             }
         }
     }
@@ -344,17 +364,26 @@ mod tests {
     #[test]
     fn parse_freerdp_error_names_a_changed_certificate_before_the_connect_failure() {
         // FreeRDP 2 and 3 (tls.c) log the host-key line first; the client prints its own.
-        for output in [
-            "[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed\n\
-             [ERROR][com.freerdp.core] - freerdp_set_last_error_ex ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]",
-            "[ERROR][com.freerdp.crypto] - @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
-            "!!!Certificate for 192.0.2.10:3389 (RDP-Server) has changed!!!",
+        // The message names the entry FreeRDP keeps, where a line has it.
+        for (output, entry) in [
+            (
+                "[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed\n\
+                 [ERROR][com.freerdp.core] - freerdp_set_last_error_ex ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]",
+                "the entry for 192.0.2.10:3389 from",
+            ),
+            (
+                "[ERROR][com.freerdp.crypto] - @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+                "the entry for this host and port from",
+            ),
+            (
+                "[ERROR][com.freerdp.crypto] - @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n\
+                 !!!Certificate for 2001:db8::1:23000 (RDP-Server) has changed!!!",
+                "the entry for 2001:db8::1:23000 from",
+            ),
         ] {
-            assert_eq!(
-                parse_freerdp_error(output.as_bytes()).as_deref(),
-                Some(CERT_CHANGED_MESSAGE),
-                "{output}"
-            );
+            let message = parse_freerdp_error(output.as_bytes()).unwrap();
+            assert!(message.contains("a different certificate"), "{message}");
+            assert!(message.contains(entry), "{message}");
         }
     }
 

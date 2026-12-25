@@ -72,8 +72,6 @@ vi.mock('$lib/stores/tunnel', () => ({
   stop: vi.fn(async () => undefined),
 }));
 
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn(async () => null) }));
-
 import SettingsModal from './SettingsModal.svelte';
 import ConfirmDialog from './ui/ConfirmDialog.svelte';
 

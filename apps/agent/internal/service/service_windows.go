@@ -193,6 +193,11 @@ func install(t installTarget) error {
 			return nil
 		},
 		extras: func() {
+			if _, err := os.Stat(frpcDest); err == nil {
+				if err := placeFile(filepath.Join(t.dir, frpcLicenseName), frpcLicense); err != nil {
+					fmt.Printf("WARNING: frpc's licence text: %v\n", err)
+				}
+			}
 			// Without a registered source, Windows keeps the agent's entries in the Application
 			// log without a description.
 			if err := registerEventSource(t.eventSource); err != nil {

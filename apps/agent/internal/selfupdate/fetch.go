@@ -36,7 +36,7 @@ const (
 )
 
 // ErrUpToDate means the repo offers no release newer than the running one
-// (or only the version that failed before).
+// (or only one that failed recently).
 var ErrUpToDate = errors.New("selfupdate: no newer release")
 
 // Options for Fetch.
@@ -45,7 +45,7 @@ type Options struct {
 	Client     *http.Client
 	PublicKeys []string
 	Current    string // running version, "v1.2.3" or "1.2.3"
-	Skip       string // version that failed its health check before
+	Skip       string // version that failed recently and is not offered yet
 	StageDir   string // receives the verified AgentFile and FrpcFile
 }
 

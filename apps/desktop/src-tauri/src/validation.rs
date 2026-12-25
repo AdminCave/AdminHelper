@@ -33,7 +33,8 @@ pub fn validate_host(host: &str) -> Result<(), AppError> {
 /// A key path the desktop hands to ssh: only a local file (R-1969). A path starting with two
 /// slashes of either kind is a network share under Windows, `-` would read as a switch, and a
 /// `?` names no local file but a Windows device path prefix; mapped drives (`Z:\...`) stay
-/// allowed (Kevin 2026-12-09).
+/// allowed (Kevin 2026-12-09). A character that switches the writing direction makes the
+/// path read as another one than it names; the server refuses the same set (`_key_path`).
 fn validate_key_path(path: &str) -> Result<(), AppError> {
     let share = path
         .chars()
@@ -46,10 +47,15 @@ fn validate_key_path(path: &str) -> Result<(), AppError> {
         || path.contains("..")
         || path.contains('?')
         || path.contains(char::is_control)
+        || path.contains(switches_direction)
     {
         return Err(AppError::Validation("Ungueltiger SSH Key Pfad".to_string()));
     }
     Ok(())
+}
+
+fn switches_direction(c: char) -> bool {
+    matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 pub fn validate_no_control_chars(value: &str, label: &str) -> Result<(), AppError> {
@@ -700,6 +706,19 @@ mod tests {
     fn validate_connection_input_rejects_path_traversal_in_key_path() {
         let connection = ssh_connection_with_key_path("../../etc/passwd");
         assert!(validate_connection_input(&connection).is_err());
+    }
+
+    #[test]
+    fn validate_connection_input_refuses_the_characters_the_server_refuses_in_a_key_path() {
+        // The same list as in the server's test_a_bad_key_path_is_refused.
+        for c in "\n\0\x7f\u{80}\u{9f}\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}".chars() {
+            let connection = ssh_connection_with_key_path(&format!("/tmp/a{c}b"));
+            assert!(validate_connection_input(&connection).is_err(), "{c:?}");
+        }
+        for path in ["/home/jürgen/schlüssel", "/home/\u{5d0}\u{5d1}/key"] {
+            let connection = ssh_connection_with_key_path(path);
+            assert!(validate_connection_input(&connection).is_ok(), "{path}");
+        }
     }
 
     #[test]

@@ -89,6 +89,17 @@ const PREFLIGHT_TIMEOUT: Duration = Duration::from_secs(3); // TCP reachability 
 #[cfg(target_os = "windows")]
 const RDP_FILE_CLEANUP_DELAY: std::time::Duration = std::time::Duration::from_secs(30);
 
+/// The host and the port of `connection`. Every use of them is an address with the port, so the
+/// host has the form for one: xfreerdp's `/v:`, the probe, the `.rdp` file and its `TERMSRV/…`
+/// names (R-2051).
+fn rdp_address(connection: &Connection) -> Result<(String, u16), AppError> {
+    let host = connection
+        .host
+        .as_ref()
+        .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
+    Ok((super::address_host(host), connection.port.unwrap_or(3389)))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn open_rdp(
     connection: &Connection,
@@ -100,14 +111,8 @@ pub fn open_rdp(
     app: &tauri::AppHandle,
     deadline: &super::Deadline,
 ) -> Result<(), AppError> {
-    let host = connection
-        .host
-        .as_ref()
-        .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
-    // Every use below is an address with the port: xfreerdp's `/v:`, the probe, the `.rdp` file
-    // and its `TERMSRV/…` names (R-2051).
-    let host = &super::address_host(host);
-    let port = connection.port.unwrap_or(3389);
+    let (host, port) = rdp_address(connection)?;
+    let host = host.as_str();
     let username = connection
         .username
         .as_ref()
@@ -716,6 +721,34 @@ fn spawn_rdp_with_password(
     Ok(())
 }
 
+/// The start of an xfreerdp without a password from here. Its stdin is empty: started from a
+/// terminal, xfreerdp would put its question about an unknown or changed certificate into the
+/// pipe below, where nobody sees it, and wait for the answer; at the end of its input it
+/// refuses. The prompt for a password reads the terminal itself, not stdin (FreeRDP's
+/// `freerdp_passphrase_read`), but before it FreeRDP 3 asks for a domain it was not given, and
+/// that on stdin: an empty one keeps the question away.
+#[cfg(unix)]
+fn interactive_command(binary: &Path, args: &[String]) -> Command {
+    let mut command = Command::new(binary);
+    command
+        .args(args)
+        .args(asks_for_domain(args).then_some("/d:"))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env("WLOG_APPENDER", "console");
+    command
+}
+
+/// Whether FreeRDP 3 would ask for the domain: a user without one. `DOMAIN\user` carries it, and
+/// FreeRDP splits that only without a `/d:`.
+#[cfg(unix)]
+fn asks_for_domain(args: &[String]) -> bool {
+    args.iter()
+        .any(|arg| arg.starts_with("/u:") && !arg.contains('\\'))
+        && !args.iter().any(|arg| arg.starts_with("/d:"))
+}
+
 #[cfg(unix)]
 fn spawn_rdp_interactive(
     binary: &Path,
@@ -723,13 +756,7 @@ fn spawn_rdp_interactive(
     correlation_id: &str,
     app: &tauri::AppHandle,
 ) -> Result<(), AppError> {
-    let mut command = Command::new(binary);
-    command
-        .args(&args)
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .env("WLOG_APPENDER", "console");
-    let child = command.spawn()?;
+    let child = interactive_command(binary, &args).spawn()?;
 
     let app_handle = app.clone();
     let cid = correlation_id.to_string();
@@ -1241,6 +1268,63 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_interactive_start_names_an_empty_domain_for_a_user_without_one() {
+        let started = |args: &[&str]| -> Vec<String> {
+            let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
+            interactive_command(Path::new("xfreerdp"), &args)
+                .get_args()
+                .map(|arg| arg.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(started(&["/v:h", "/u:user"]), ["/v:h", "/u:user", "/d:"]);
+        for complete in [
+            &["/v:h", "/u:user", "/d:dom"][..],
+            &["/v:h", "/u:dom\\user"],
+            &["/v:h"],
+        ] {
+            assert_eq!(started(complete), complete);
+        }
+    }
+
+    // The test runs itself again with a stdin that stays open, as in a terminal: under a test
+    // runner stdin is often empty already, which would prove nothing.
+    #[test]
+    fn an_interactive_start_does_not_wait_for_an_answer_on_stdin() {
+        const INNER: &str = "AH_TEST_OPEN_STDIN";
+        if std::env::var_os(INNER).is_some() {
+            let script = "read -r answer || echo 'Certificate for 192.0.2.10:3389 has changed'";
+            let args = ["-c".to_string(), script.to_string()];
+            let child = interactive_command(Path::new("/bin/sh"), &args)
+                .spawn()
+                .unwrap();
+            let (done, result) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = done.send(wait_interactive(child));
+            });
+            let message = result
+                .recv_timeout(Duration::from_secs(30))
+                .expect("xfreerdp waits for an answer on stdin");
+            assert!(message.unwrap().contains("192.0.2.10:3389"));
+            return;
+        }
+        let mut inner = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "--nocapture"])
+            .arg(std::thread::current().name().unwrap())
+            .env(INNER, "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Held until the end; `wait_with_output` would close it first.
+        let _open = inner.stdin.take();
+        let output = inner.wait_with_output().unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+    }
+
     /// A connect timeout no test waits for: only the end decides.
     const NO_TIMEOUT: Duration = Duration::from_secs(3600);
 
@@ -1387,7 +1471,6 @@ mod tests {
 
     /// A stub `rdp_binary` in a directory of its own: `body` is its shell script.
     pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
-        use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!(
             "adminhelper-rdp-stub-{}-{case}",
             std::process::id()
@@ -1395,8 +1478,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("xfreerdp");
-        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        crate::test_script::write_script(&path, &format!("#!/bin/sh\n{body}\n"));
         path
     }
 
@@ -1524,6 +1606,27 @@ mod args_tests {
             server_id: None,
             options: None,
         }
+    }
+
+    #[test]
+    fn the_address_of_a_connection_brackets_an_ipv6_host() {
+        for (host, port, address) in [
+            ("2001:db8::1", None, ("[2001:db8::1]", 3389)),
+            (" rdp.example.com ", Some(3390), ("rdp.example.com", 3390)),
+        ] {
+            let connection = Connection {
+                host: Some(host.to_string()),
+                port,
+                ..conn("c", true)
+            };
+            let (host, port) = rdp_address(&connection).unwrap();
+            assert_eq!((host.as_str(), port), address);
+        }
+        let without = Connection {
+            host: None,
+            ..conn("c", true)
+        };
+        assert!(rdp_address(&without).is_err());
     }
 
     fn opts() -> RdpOptions<'static> {

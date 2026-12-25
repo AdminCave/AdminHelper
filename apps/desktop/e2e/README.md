@@ -119,6 +119,15 @@ webview; the Vitest component tests in `../ui` stop at the IPC boundary.
   stack b that this device, open before, is revoked by itself, and that
   `workspaces/<id of Kunde B>/` is gone.
 
+## Dependencies
+
+`cheerio` is a stub (`stubs/cheerio`, wired up through `devDependencies` and
+`overrides` in `package.json`). `webdriverio` loads the real package only for
+`getHTML()` in a BiDi session, which no spec here uses, and its newest release
+pins parsers with open high advisories. Read the DOM with `browser.execute`
+instead of `getHTML()`. Drop the stub once `webdriverio` ships a `cheerio` whose
+dependencies pass `npm audit --audit-level=high`.
+
 ## Prerequisites (Linux)
 
 1. **WebKitWebDriver** on `PATH` — Debian/Ubuntu: `sudo apt-get install

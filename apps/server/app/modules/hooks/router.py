@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
+import logging
 import math
 import uuid
 from datetime import UTC, datetime
@@ -38,6 +39,8 @@ from app.modules.hooks.schemas import (
     HookUpdate,
 )
 from app.modules.hooks.script_runner import run_hook_script
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/hooks", tags=["hooks"])
 # Public webhook ingest (token-authenticated, no access scope). Split from the
@@ -297,8 +300,16 @@ async def _do_trigger(token: str, request: Request, db: Session):
                 "params": dict(request.query_params),
             },
         )
-    except Exception as exc:
-        return {"success": False, "error": str(exc), "result": {}, "logs": []}
+    except Exception:
+        # The caller is not signed in: the exception's text can carry server paths or
+        # connection details and stays in the log.
+        logger.exception("Webhook run raised")
+        return {
+            "success": False,
+            "error": "Script konnte nicht ausgeführt werden",
+            "result": {},
+            "logs": [],
+        }
 
     return result
 
@@ -380,6 +391,9 @@ def update_hook(
         hook.schedule_interval = data.schedule_interval
     if data.enabled is not None:
         hook.enabled = data.enabled
+        # As in toggle_hook: no stale time until the scheduler process's next reconcile.
+        if hook.hook_type == "schedule" and not hook.enabled:
+            hook.next_run = None
 
     # The scheduler process reconciles enable/disable/interval changes from the
     # DB; no direct add/remove_job here (and next_run is refreshed there too).

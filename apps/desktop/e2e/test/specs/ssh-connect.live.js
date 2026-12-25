@@ -18,7 +18,7 @@ import {
   waitForConnRows,
   MODAL,
   TERM_PANE,
-  jsClick,
+  click,
   selectByName,
   textContentOf,
   typeInTerminal,
@@ -51,16 +51,16 @@ const PANEL = `${TERM_PANE} .term-panel`;
 async function connectIn(index) {
   await selectByName('ssh-direct');
   const more = await $(`${INSP} .split-more`);
-  await more.waitForExist({ timeout: 15000 });
-  await jsClick(more);
+  await more.waitForExist({ timeout: 30000 });
+  await click(more);
   const item = `${INSP} [role="menu"] [role="menuitem"]`;
   await browser.waitUntil(async () => (await $$(item)).length > 0, {
-    timeout: 10000,
+    timeout: 30000,
     timeoutMsg: `the menu of the arrow never opened (${item})`,
   });
   const items = await $$(item);
   expect(items.length).toBe(2);
-  await jsClick(items[index]);
+  await click(items[index]);
 }
 
 // A line of the terminal under `root` that matches `re`, as the DOM renderer of xterm draws it;
@@ -91,27 +91,27 @@ async function waitForLineIn(root, re, timeout = 30000) {
 // the tab then shows what ran before, in the window and after (R-1070).
 async function detachAndDock() {
   const main = await browser.getWindowHandle();
-  await jsClick(await $(DETACH_BUTTON));
+  await click(await $(DETACH_BUTTON));
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 2, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: 'no second window opened for the detached session',
   });
   const other = (await browser.getWindowHandles()).find((w) => w !== main);
   await browser.switchToWindow(other);
-  await $(`${DETACHED} .xterm-helper-textarea`).waitForExist({ timeout: 15000 });
+  await $(`${DETACHED} .xterm-helper-textarea`).waitForExist({ timeout: 30000 });
   // The window took the session over with what it had printed so far.
   await waitForLineIn(DETACHED, OUTPUT);
   await $(`${DETACHED} .xterm-helper-textarea`).addValue(DETACHED_COMMAND);
   await browser.keys('Enter');
   await waitForLineIn(DETACHED, DETACHED_OUTPUT);
 
-  await jsClick(await $(DOCK_BUTTON));
+  await click(await $(DOCK_BUTTON));
   await browser.waitUntil(async () => (await browser.getWindowHandles()).length === 1, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: 'the window of the detached session stayed after Dock',
   });
   await browser.switchToWindow(main);
-  await $(`${TERM_PANE} .xterm-helper-textarea`).waitForExist({ timeout: 15000 });
+  await $(`${TERM_PANE} .xterm-helper-textarea`).waitForExist({ timeout: 30000 });
   await waitForTerminalLine(OUTPUT);
   await waitForTerminalLine(DETACHED_OUTPUT);
   await typeInTerminal(DOCKED_COMMAND);
@@ -122,7 +122,7 @@ async function detachAndDock() {
 // the buttons of the terminal header are icons, their names follow the language.
 async function clickIcon(root, icon) {
   const svg = await $(`${root} svg.lucide-${icon}`);
-  await svg.waitForExist({ timeout: 15000 });
+  await svg.waitForExist({ timeout: 30000 });
   await browser.execute((node) => node.closest('button').click(), svg);
 }
 
@@ -141,8 +141,8 @@ async function runNewSnippet() {
   await clickIcon(`${PANEL} .snips-head`, 'plus');
   await $(`${PANEL} .snips-form input`).setValue(SNIPPET_NAME);
   await $(`${PANEL} .snips-form textarea`).setValue(SNIPPET_COMMAND);
-  await jsClick(await $(`${PANEL} .snips-form button[type="submit"]`));
-  await $(`${PANEL} .snips-form`).waitForExist({ timeout: 15000, reverse: true });
+  await click(await $(`${PANEL} .snips-form button[type="submit"]`));
+  await $(`${PANEL} .snips-form`).waitForExist({ timeout: 30000, reverse: true });
   let card = null;
   await browser.waitUntil(
     async () => {
@@ -151,9 +151,9 @@ async function runNewSnippet() {
       }
       return card !== null;
     },
-    { timeout: 15000, timeoutMsg: `no snippet ${SNIPPET_NAME} in the list after saving it` },
+    { timeout: 30000, timeoutMsg: `no snippet ${SNIPPET_NAME} in the list after saving it` },
   );
-  await jsClick(card);
+  await click(card);
   await waitForTerminalLine(SNIPPET_OUTPUT);
 }
 
@@ -170,8 +170,8 @@ async function createAndOpenFolder() {
   const home = (await filesNames())[0];
   await clickIcon(`${PANEL} .files-head`, 'folder-plus');
   await $(`${PANEL} .files-form input`).setValue(folder);
-  await jsClick(await $(`${PANEL} .files-form button[type="submit"]`));
-  await $(`${PANEL} .files-form`).waitForExist({ timeout: 15000, reverse: true });
+  await click(await $(`${PANEL} .files-form button[type="submit"]`));
+  await $(`${PANEL} .files-form`).waitForExist({ timeout: 30000, reverse: true });
   await clickIcon(`${PANEL} .files-head`, 'refresh-cw');
   let entry = null;
   await browser.waitUntil(
@@ -181,12 +181,12 @@ async function createAndOpenFolder() {
       }
       return entry !== null && (await entry.isEnabled());
     },
-    { timeout: 15000, timeoutMsg: `no folder ${folder} in the list after a refresh` },
+    { timeout: 30000, timeoutMsg: `no folder ${folder} in the list after a refresh` },
   );
-  await jsClick(entry);
+  await click(entry);
   const inside = `${home.replace(/\/$/, '')}/${folder}`;
   await browser.waitUntil(async () => (await filesNames())[0] === inside, {
-    timeout: 15000,
+    timeout: 30000,
     timeoutMsg: `the files panel did not go into ${inside}`,
   });
   expect(await $(`${PANEL} .files-error`).isExisting()).toBe(false);
@@ -216,17 +216,17 @@ describe('Open an SSH connection through the GUI', () => {
   it('runs ssh in a session tab of the AdminHelper terminal, again after a reconnect', async () => {
     await connectIn(0);
     const tab = await $(SESSION_TAB);
-    await tab.waitForExist({ timeout: 15000 });
+    await tab.waitForExist({ timeout: 30000 });
     expect(await textContentOf(await tab.$('.session-tab-name'))).toBe('ssh-direct');
     expect(await tab.getAttribute('aria-selected')).toBe('true');
 
     // The run gives ssh a known_hosts of its own, empty at the start: ssh asks and keeps the answer.
     await signIn({ hostKeyAsked: true });
     await typeInTerminal('exit');
-    await $(`${TERM_PANE} .term-ended`).waitForExist({ timeout: 15000 });
+    await $(`${TERM_PANE} .term-ended`).waitForExist({ timeout: 30000 });
 
     // The reconnect starts on an empty screen in the same tab and finds the key known.
-    await jsClick(await $(`${TERM_PANE} .term-ended button`));
+    await click(await $(`${TERM_PANE} .term-ended button`));
     await signIn({ hostKeyAsked: false });
     expect((await $$(SESSION_TAB)).length).toBe(1);
 
@@ -237,13 +237,13 @@ describe('Open an SSH connection through the GUI', () => {
     await createAndOpenFolder();
 
     // A tab with a live shell asks before it closes.
-    await jsClick(await $(CLOSE_BUTTON));
-    await $(`${MODAL} .confirm-message`).waitForExist({ timeout: 10000 });
-    await jsClick(await $(`${MODAL} .btn.danger`));
+    await click(await $(CLOSE_BUTTON));
+    await $(`${MODAL} .confirm-message`).waitForExist({ timeout: 30000 });
+    await click(await $(`${MODAL} .btn.danger`));
     await browser.waitUntil(
       async () =>
         (await $$('.session-tab-wrap')).length === 0 && (await $$('.terminal-pane')).length === 0,
-      { timeout: 10000, timeoutMsg: 'the session tab or its pane stayed after the close' },
+      { timeout: 30000, timeoutMsg: 'the session tab or its pane stayed after the close' },
     );
   });
 

@@ -43,6 +43,9 @@ const (
 	// portTimeout bounds the recognition of one port; portWorkers ports are recognized at once.
 	portTimeout = 10 * time.Second
 	portWorkers = 4
+	// pathWorkers marker paths are looked up at once: more than a plan has below one mount that hangs,
+	// far from the runtime's limit of 10000 threads.
+	pathWorkers = 512
 )
 
 // The caps of the contract the monitoring service holds the block to. A list cut at its cap makes the
@@ -92,6 +95,8 @@ var (
 	webVhosts     = probe.WebVhosts
 	netMounts     = probe.NetMounts
 	partTimeout   = 20 * time.Second
+	// treeTimeout bounds how long the markers wait for where the private trees lead.
+	treeTimeout = 5 * time.Second
 )
 
 // systemdDir exists on a host booted with systemd (sd_booted).
@@ -650,17 +655,17 @@ func checkMarkers(ctx context.Context, markers []probe.Marker) (map[string]bool,
 	slices.Sort(packages)
 	// The packages first: their tools end with their timeout, a stat that hangs only with ctx.
 	installed, packagesWhole := installedPackages(ctx, slices.Compact(packages))
-	present, pathsWhole := presentPaths(ctx, slices.Compact(paths))
+	present, late := presentPaths(ctx, slices.Compact(paths))
 	for _, m := range valid {
 		switch {
 		case slices.ContainsFunc(m.Paths, func(p string) bool { return present[p] }),
 			slices.ContainsFunc(m.Packages, func(p string) bool { return installed[p] }):
 			found[m.ID] = true
-		case pathsWhole && packagesWhole:
+		case packagesWhole && !slices.ContainsFunc(m.Paths, func(p string) bool { return late[p] }):
 			found[m.ID] = false
 		}
 	}
-	return found, pathsWhole && packagesWhole
+	return found, len(late) == 0 && packagesWhole
 }
 
 // validMarkers returns the markers the agent checks: an id of the contract, seen first, at most
@@ -727,52 +732,94 @@ func privatePath(p string) bool {
 	return false
 }
 
-// presentPaths returns which of paths exist and whether it got to check all of them. A stat that
-// hangs (a network file system that went away) is left behind when ctx ends.
-func presentPaths(ctx context.Context, paths []string) (map[string]bool, bool) {
-	type result struct {
-		path string
-		ok   bool
+// presentPaths returns which of paths exist and which it got no answer for: a stat that hangs (a
+// network file system that went away) is left behind when ctx ends and costs only its own path. The
+// paths are looked up side by side, pathWorkers at once, and the private trees at the same time.
+func presentPaths(ctx context.Context, paths []string) (present, late map[string]bool) {
+	type answer struct {
+		path, real string
+		ok         bool
 	}
-	results := make(chan result, len(paths))
-	stat, resolve := statPath, resolvePath // the goroutine may outlive the call
-	go func() {
-		// A private tree that is itself a link (FreeBSD /home -> /usr/home) is private under its
-		// target's name too.
-		var targets []string
-		for _, tree := range privateTrees {
-			if real, err := resolve(tree); err == nil && real != tree {
-				targets = append(targets, real)
+	answers := make(chan answer, len(paths))
+	targets := make(chan string, len(privateTrees))
+	queue := make(chan string, len(paths))
+	present, late = map[string]bool{}, map[string]bool{}
+	for _, p := range paths {
+		queue <- p
+		late[p] = true
+	}
+	close(queue)
+	stat, resolve := statPath, resolvePath // the goroutines may outlive the call
+	// A private tree that is itself a link (FreeBSD /home -> /usr/home) is private under its
+	// target's name too.
+	for _, tree := range privateTrees {
+		go func() {
+			real, err := resolve(tree)
+			if err != nil {
+				real = tree
 			}
-		}
-		for _, p := range paths {
-			if ctx.Err() != nil {
-				return
+			targets <- real
+		}()
+	}
+	for range min(pathWorkers, len(paths)) {
+		go func() {
+			for p := range queue {
+				if ctx.Err() != nil {
+					return
+				}
+				// A link such as /var/run -> /run reaches a private tree under another name: it counts
+				// as absent, the same answer as a missing path. The resolved path is the one statted, so
+				// a link turned elsewhere after the check is not followed.
+				real, err := resolve(p)
+				if err != nil || privatePath(real) {
+					answers <- answer{path: p}
+					continue
+				}
+				_, err = stat(real)
+				answers <- answer{p, real, err == nil}
 			}
-			// A link such as /var/run -> /run reaches a private tree under another name: it counts as
-			// absent, the same answer as a missing path. The resolved path is the one statted, so a
-			// link turned elsewhere after the check is not followed.
-			real, err := resolve(p)
-			if err != nil || privatePath(real) || inTrees(real, targets) {
-				results <- result{p, false}
-				continue
-			}
-			_, err = stat(real)
-			results <- result{p, err == nil}
-		}
-	}()
-	present := map[string]bool{}
-	for range paths {
+		}()
+	}
+	// A tree without an answer in time is given up: the paths answered by then count, held against the
+	// trees that answered. A path that answers later, with a tree still open, stays undecided whatever
+	// the answer, for the tree may lead to where the path lies; so does every path if ctx ends before
+	// that time.
+	treesEnd := time.After(treeTimeout)
+	var trees []string
+	reached := map[string]string{}
+	undecided := []string{}
+	gaveUp := false
+collect:
+	for len(late) > 0 || !gaveUp && len(trees) < len(privateTrees) {
 		select {
-		case r := <-results:
-			if r.ok {
-				present[r.path] = true
+		case a := <-answers:
+			delete(late, a.path)
+			switch {
+			case gaveUp && len(trees) < len(privateTrees):
+				undecided = append(undecided, a.path)
+			case a.ok:
+				reached[a.path] = a.real
 			}
+		case real := <-targets:
+			trees = append(trees, real)
+		case <-treesEnd:
+			gaveUp = true
 		case <-ctx.Done():
-			return present, false
+			break collect
 		}
 	}
-	return present, true
+	if !gaveUp && len(trees) < len(privateTrees) {
+		undecided, reached = paths, nil
+	}
+	for p, real := range reached {
+		if !inTrees(real, trees) {
+			present[p] = true
+		}
+	}
+	for _, p := range undecided {
+		late[p] = true
+	}
+	return present, late
 }
 
 // installedPackages returns which of names dpkg or rpm, whichever this host has, count as installed,

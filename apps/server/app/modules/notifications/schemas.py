@@ -39,7 +39,7 @@ MUTE_MAX = timedelta(days=7)
 # repetitions can take the same characters: the match stays linear in the input. The
 # local part and the domain labels exclude the characters that split or quote a header
 # address list, so the value stays one recipient.
-_EMAIL_PATTERN = r'^[^@\s,;<>"()\[\]\\]+@[^@\s.,;<>"()\[\]\\]+(?:\.[^@\s.,;<>"()\[\]\\]+)+$'
+_EMAIL_PATTERN = r'^[^@\s,:;<>"()\[\]\\]+@[^@\s.,:;<>"()\[\]\\]+(?:\.[^@\s.,:;<>"()\[\]\\]+)+$'
 # RFC 5321: a path holds at most 256 octets, the address without its brackets 254.
 EMAIL_MAX = 254
 # A Telegram chat: its numeric id (groups negative) or the @name of a public channel;

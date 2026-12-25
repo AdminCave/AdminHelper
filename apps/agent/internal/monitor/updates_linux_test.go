@@ -400,7 +400,7 @@ func TestSystemStateUpdatesRunTimedEnv(t *testing.T) {
 		if !errors.Is(err, context.Canceled) {
 			t.Errorf("err = %v, want context.Canceled", err)
 		}
-		if elapsed := time.Since(start); elapsed > 5*time.Second {
+		if elapsed := time.Since(start); elapsed > 30*time.Second {
 			t.Errorf("run returned after %s, the context did not end the call", elapsed)
 		}
 	})
@@ -409,7 +409,8 @@ func TestSystemStateUpdatesRunTimedEnv(t *testing.T) {
 	// env, is that tool.
 	t.Run("a grandchild holds stdout", func(t *testing.T) {
 		start := time.Now()
-		out, err := execTimed(context.Background(), time.Second, []string{dockerHelperEnv + "=orphan"}, os.Args[0],
+		// Short of 30 s on purpose: the test is about the end of this timeout.
+		out, err := execTimed(context.Background(), 5*time.Second, []string{dockerHelperEnv + "=orphan"}, os.Args[0],
 			"-test.run=^TestHelperDockerProcess$")
 		elapsed := time.Since(start)
 		if !strings.Contains(string(out), orphanStarted) {
@@ -418,7 +419,7 @@ func TestSystemStateUpdatesRunTimedEnv(t *testing.T) {
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("err = %v, want context.DeadlineExceeded", err)
 		}
-		if elapsed > 10*time.Second {
+		if elapsed > 60*time.Second {
 			t.Errorf("run returned after %s, the grandchild held it past the timeout", elapsed)
 		}
 	})

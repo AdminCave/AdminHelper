@@ -1585,6 +1585,11 @@ for pem in re.findall(r"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----"
 PY
 }
 is_generation() { [[ $1 =~ ^[0123456789abcdef]{64}$ ]]; }
+# issuer_reached — whether the gateway reaches the ca-issuer. After a restart it may have another
+# address, which nginx looks up again within seconds; until then /ca/trust ends in 502 (R-1829).
+issuer_reached() {
+    is_generation "$(trust_of "$E2E_WORK/client5-fullchain.pem" "$E2E_WORK/client5.key")"
+}
 ca_rotation() {
     local token today status out leaf_only gw_issuer gw_chain frps_cns code gen0 gen1 chain1 chain2 inter1
     today=$(date -u +%Y-%m-%d)
@@ -1622,6 +1627,8 @@ ca_rotation() {
     e2e_dc restart ca-issuer >/dev/null 2>&1
     until_ok 90 eval '[ "$(health_of ca-issuer)" = healthy ]' \
         || { bad "rotation: ca-issuer not healthy within 90 s after the restart"; return; }
+    until_ok 30 issuer_reached \
+        || { bad "rotation: the gateway does not reach the ca-issuer within 30 s after its restart"; return; }
 
     # The window before the gateway restart (R-1054): the gateway still holds the old
     # client-ca.pem, yet already passes the new generation through, and a leaf renewed there

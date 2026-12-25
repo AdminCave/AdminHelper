@@ -552,13 +552,13 @@ PULL_CASES = [
     pytest.param(
         lambda mp: _http(mp, _raise(httpx.ConnectError("refused"))),
         "critical",
-        "Connection failed: refused",
+        "Connection failed: ConnectError",
         id="http-connect-error",
     ),
     pytest.param(
         lambda mp: _http(mp, _raise(ValueError("weird"))),
         "unknown",
-        "Error: weird",
+        "Error: ValueError",
         id="http-other-error",
     ),
     # ping
@@ -593,7 +593,7 @@ PULL_CASES = [
     pytest.param(
         lambda mp: _icmp(mp, _raise(OSError("ping missing"))),
         "unknown",
-        "Error: ping missing",
+        "Error: OSError",
         id="ping-error",
     ),
     # tcp

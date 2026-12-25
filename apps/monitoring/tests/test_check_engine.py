@@ -610,6 +610,21 @@ def test_the_same_run_moves_neither_count_past_one():
     assert state.status == "ok"
 
 
+def test_only_a_probe_reports_the_same_run_again():
+    # R-2556: in the details of any other check the marker is no reason not to count, and
+    # it is not stored either.
+    from app.check_engine import apply_result
+    from app.models import MonitorCheck, MonitorState
+
+    check = MonitorCheck(id="c1", name="c1", check_type="docker", config="{}", consecutive_fails=2)
+    state = MonitorState(check_id="c1", status="ok", fail_count=0)
+    for _ in range(2):
+        details = {"_same_run": True, "containers": []}
+        apply_result(_DummyDb(), check, state, "critical", "down", details, utcnow_naive())
+        assert "_same_run" not in state.details
+    assert (state.status, state.fail_count) == ("critical", 2)
+
+
 @pytest.mark.parametrize("row", [True, False], ids=["update", "create"])
 @pytest.mark.parametrize(
     ("message", "consecutive_fails", "stored"),

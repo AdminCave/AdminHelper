@@ -787,3 +787,23 @@ def test_the_all_clear_of_a_deleted_check_goes_out_after_the_answer(client, monk
     assert remove(c, tid).status_code in (200, 204)
     assert queued == [send_all_clears]
     assert emitted == [cid]
+
+
+@pytest.mark.parametrize("field", ["check_definitions", "alert_definitions"])
+def test_a_def_id_twice_in_one_list_is_refused(client, field):
+    # R-2546: such a template was stored, and assigning it failed on the unique constraint.
+    c, factory = client
+    one = (
+        {"def_id": "a", "name": "A", "check_type": "ping", "config": {"target": "192.0.2.1"}}
+        if field == "check_definitions"
+        else {"def_id": "a", "name": "A", "channel": "email", "channel_config": {}}
+    )
+    twice = {"name": "New name", field: [one, {**one, "name": "B"}]}
+
+    resp = c.post("/templates", json=twice)
+    assert (resp.status_code, resp.json()["detail"]) == (422, "def_id used twice: a")
+
+    tid = _seed_template(factory)
+    resp = c.put(f"/templates/{tid}", json=twice)
+    assert (resp.status_code, resp.json()["detail"]) == (422, "def_id used twice: a")
+    assert [(t["id"], t["name"]) for t in c.get("/templates").json()] == [(tid, "T")]

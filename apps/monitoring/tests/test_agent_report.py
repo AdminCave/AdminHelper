@@ -740,6 +740,11 @@ def _tag(lines: list[str], measurement: str, tag: str) -> list[str]:
     return [ln.split(" ", 1)[0][len(head) :] for ln in lines if ln.startswith(head)]
 
 
+def _agent_records(caplog) -> list[logging.LogRecord]:
+    """The route's own records: other loggers, the test client's HTTP one too, may add theirs."""
+    return [rec for rec in caplog.records if rec.name == "app.routers.agent"]
+
+
 def test_a_mount_or_sensor_name_over_the_length_cap_writes_no_series(
     client_db, monkeypatch, caplog
 ):
@@ -766,7 +771,9 @@ def test_a_mount_or_sensor_name_over_the_length_cap_writes_no_series(
     assert r.status_code == 200, r.text
     assert _tag(written, "monitor_agent_disk_percent", "mount") == [longest]
     assert _tag(written, "monitor_agent_temp", "sensor") == ["c" * MAX_TAG_CHARS]
-    assert [rec.getMessage().split(": ", 1)[1].split(" ", 1)[0] for rec in caplog.records] == [
+    assert [
+        rec.getMessage().split(": ", 1)[1].split(" ", 1)[0] for rec in _agent_records(caplog)
+    ] == [
         "mount",
         "sensor",
     ]
@@ -802,13 +809,13 @@ def test_a_server_writes_at_most_the_capped_number_of_names_per_kind(
     assert _tag(written, "monitor_agent_disk_percent", "mount") == [first[0]]
     assert _tag(written, "monitor_agent_temp", "sensor") == ["cpu"]
     assert agent_router._series_name_written("srv-2", "mount", "/new")
-    assert len(caplog.records) == 1
+    assert len(_agent_records(caplog)) == 1
 
     caplog.clear()
     clock[0] += 3601
     with caplog.at_level(logging.WARNING, logger="app.routers.agent"):
         assert client.post("/agent/srv-1/report", json=disks(["/newest"])).status_code == 200
-    assert len(caplog.records) == 1
+    assert len(_agent_records(caplog)) == 1
 
 
 def test_a_name_unseen_for_the_window_frees_its_place(client_db, monkeypatch):

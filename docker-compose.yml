@@ -31,9 +31,10 @@ services:
     restart: unless-stopped
     # The image's entrypoint starts as root to hand the data directory to the user postgres (CHOWN,
     # and DAC_OVERRIDE to walk it once postgres holds it with mode 0700), then switches to that
-    # user (SETUID, SETGID). As for the server: Docker's defaults, without DAC_READ_SEARCH.
+    # user (SETUID, SETGID). FOWNER for its chmod of directories another user holds already. As for
+    # the server: Docker's defaults, without DAC_READ_SEARCH.
     cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, SETGID, SETUID]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     # No process gains privileges on exec (setuid bits, file capabilities).
     security_opt:
       - no-new-privileges:true
@@ -314,6 +315,9 @@ services:
       - gateway-certs:/etc/nginx/certs:ro
       # Agent package repo the updater populates host-side (empty/absent → 404).
       - ./repo:/usr/share/nginx/repo:ro
+    # The names of the services behind the gateway have no dot: with ndots:1 Docker's DNS answers
+    # them itself, also while a service is down, and passes none on to the host's DNS servers.
+    dns_opt: ["ndots:1"]
     environment:
       - TZ=${TZ:-Europe/Berlin}
       # Default true → data plane :443 is CERT_REQUIRED (ssl_verify_client on);

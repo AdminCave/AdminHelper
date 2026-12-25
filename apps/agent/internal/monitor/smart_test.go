@@ -24,6 +24,9 @@ import (
 
 // Abbreviated but structurally realistic `smartctl --all --json=c` output of an
 // ATA HDD (smartctl 7.x).
+//
+// Fixture: written by hand, no capture, not compared with real output (smartctl(8), --json);
+// this holds for the inline smartctl answers of the tests in this file.
 const ataFixture = `{
   "json_format_version": [1, 0],
   "smartctl": {"version": [7, 4], "exit_status": 0},
@@ -51,6 +54,8 @@ const ataFixture = `{
 
 // Abbreviated but structurally realistic `smartctl --all --json=c` output of an
 // NVMe SSD (smartctl 7.x).
+//
+// Fixture: written by hand, no capture, not compared with real output (smartctl(8), --json).
 const nvmeFixture = `{
   "json_format_version": [1, 0],
   "smartctl": {"version": [7, 4], "exit_status": 0},
@@ -199,6 +204,8 @@ func TestDetermineKind(t *testing.T) {
 }
 
 // `smartctl --scan --json=c` of a host with one SATA disk and one NVMe SSD (smartctl 7.x).
+//
+// Fixture: written by hand, no capture, not compared with real output (smartctl(8), --json).
 const smartScanFixture = `{"json_format_version":[1,0],"smartctl":{"version":[7,4],"exit_status":0},` +
 	`"devices":[{"name":"/dev/sda","info_name":"/dev/sda [SAT]","type":"sat","protocol":"ATA"},` +
 	`{"name":"/dev/nvme0","info_name":"/dev/nvme0","type":"nvme","protocol":"NVMe"}]}`
@@ -478,6 +485,9 @@ func TestCollectSmartStopsAtTheEndOfTheContext(t *testing.T) {
 
 // What smartctl 7.4 prints for a disk it cannot open (here: run without root), with exit status 2:
 // no smart_status, the reason only in the messages.
+//
+// Fixture: capture of smartctl 7.4 (svn 5530) on Linux 6.12 (Debian 13), 2026-10-19; the version
+// and platform are in the JSON.
 const smartOpenFailedFixture = `{"json_format_version":[1,0],"smartctl":{"version":[7,4],"pre_release":false,` +
 	`"svn_revision":"5530","platform_info":"x86_64-linux-6.12.107+deb13-amd64","build_info":"(local build)",` +
 	`"argv":["smartctl","--all","--json=c","/dev/sda"],"messages":[{"string":"Smartctl open device: /dev/sda ` +

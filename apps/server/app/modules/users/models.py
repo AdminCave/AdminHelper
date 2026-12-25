@@ -32,11 +32,11 @@ user_server_assoc = Table(
 
 
 class TokenBlacklist(Base):
-    """Revoked JWT tokens (e.g. after logout or password change)."""
+    """Refresh tokens already rotated, and sign-in sessions ended by a logout."""
 
     __tablename__ = "token_blacklist"
 
-    jti = Column(String, primary_key=True)  # JWT ID
+    jti = Column(String, primary_key=True)  # `jti` of a token or `sid` of a session
     expires_at = Column(DateTime, nullable=False)  # automatic cleanup after expiry
 
 

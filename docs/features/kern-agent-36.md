@@ -69,7 +69,7 @@ die den angefangenen Commit festhält. Sie ist agent-intern und wird nach dem Co
   Timer neu und frpc per `try-restart`, sonst wie bisher. Das ist dieselbe Semantik wie beim rpm.
 - **R-2022:** `cycle` meldet sein Ergebnis. Gesund ist der Agent nach dem ersten Zyklus ohne Fehler; ein Zyklus,
   den Stop abbricht, zählt weiter nicht. Die Folge: Ist der Server während des Updates nicht erreichbar, rollt das
-  Update zurück, und der nächste Lauf versucht es erneut. Die alte Version funktioniert weiter.
+  Update zurück, und die Version kommt nach einer Wartezeit wieder dran (seit R-2470: 24 h, je Fehlschlag verdoppelt). Die alte Version funktioniert weiter.
 - **R-2023:** Unter Linux stoppt und deaktiviert `service uninstall` den Timer und `frpc.service`. Unit-Dateien
   löscht es nicht mehr (sie gehören dem Paket). Scheitert ein Schritt, liefert es einen Fehler statt der
   Erfolgszeile. Unter FreeBSD stoppt es zusätzlich `adminhelper_frpc` und schaltet es ab. Dass das nächste

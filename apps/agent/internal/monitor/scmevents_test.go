@@ -90,3 +90,38 @@ func TestAddScmCrashes(t *testing.T) {
 		t.Errorf("services = %v\nwant %v", services, want)
 	}
 }
+
+// R-2474: wevtutil writes the names in an encoding of its own; the bytes outside ASCII are lost, but the
+// service list has the whole name.
+func TestScmCrashFindsAServiceNamedOutsideASCII(t *testing.T) {
+	_, byName := windowsServiceEntries([]winService{
+		{Name: "AdminHelperAgent", Display: "AdminHelper Agent — FRPC Sync + Monitoring"},
+		{Name: "Spooler", Display: "Druckwarteschlange"},
+		{Name: "WarmeA", Display: "Wärme"},
+		{Name: "WarmeB", Display: "Würme"},
+		{Name: "Größe", Display: "Größe"},
+	})
+	for name, want := range map[string]string{
+		"AdminHelper Agent \x97 FRPC Sync + Monitoring":         "AdminHelperAgent",
+		"AdminHelper Agent \xe2\x80 FRPC Sync + Monitoring":     "AdminHelperAgent",
+		"AdminHelper Agent — FRPC Sync + Monitoring":            "AdminHelperAgent",
+		"AdminHelper Agent \x97 FRPC Sync + Monitoring (Kopie)": "",
+		"Druckwarteschlange\x97":                                "",
+		"W\x84rme":                                              "", // two services could be meant
+		"Gr\x94\xe1e":                                           "Größe",
+	} {
+		crashes := parseScmCrashes([]byte(scmEventXML("7031", "2026-11-12T09:00:00Z", name)))
+		services := []ServiceEntry{{"unit": "AdminHelperAgent", "exit": "win32=1067"}, {"unit": "Spooler", "exit": "win32=1067"},
+			{"unit": "WarmeA", "exit": "win32=1067"}, {"unit": "WarmeB", "exit": "win32=1067"}, {"unit": "Größe", "exit": "win32=1067"}}
+		addScmCrashes(services, byName, crashes)
+		got := ""
+		for _, svc := range services {
+			if svc["result"] == "crashed" {
+				got += svc["unit"]
+			}
+		}
+		if got != want {
+			t.Errorf("crash of %q marks %q, want %q", name, got, want)
+		}
+	}
+}

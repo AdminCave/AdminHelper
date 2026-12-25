@@ -281,7 +281,8 @@ frp liefert keine `NOTICE`-Datei mit, § 4(d) greift also nicht. Den Text aus
 - **Agent-pkg (FreeBSD):** `/usr/local/share/doc/adminhelper-agent/frpc-LICENSE`, im Manifest
   `licenses: [GPLv3+, APACHE20]` mit `licenselogic: and`.
 - **Windows-Release:** das Asset `frpc-windows-x86_64.LICENSE.txt` neben `frpc-windows-x86_64.exe`. Der signierte
-  Windows-Update-Satz bleibt bei genau drei Dateien (R-2541).
+  Windows-Update-Satz bleibt bei genau drei Dateien; dafür trägt der Agent den Text eingebettet und legt ihn bei
+  jeder Installation und jedem Update als `LICENSE-frpc.txt` neben `frpc.exe`.
 - **Desktop-Bundle:** die Ressource `licenses/frpc-LICENSE` (`bundle.resources` in `tauri.conf.json`).
 
 Bei einem frp-Update wird der Text mit der Version abgeglichen

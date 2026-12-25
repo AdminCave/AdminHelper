@@ -190,9 +190,17 @@ export function displayUrl(url: string | null | undefined): string {
   } catch {
     // no scheme: fall through to the text form
   }
-  // Greedy up to the last @ before the path, as the URL parser reads the authority once
-  // webUrl() adds a scheme: a password with @ in it must not show its tail.
-  return url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)?[^/?#\s]*@/i, '$1');
+  // Greedy up to the last @: a password with @ in it must not show its tail. Before the path, as
+  // the URL parser reads the authority once webUrl() adds a scheme; over the whole text where the
+  // parser reads nothing, since an unencoded / ? or # of a password ends the authority early.
+  const [, scheme = '', rest] = /^((?:[a-z][a-z0-9+.-]*:)?\/\/)?([\s\S]*)$/i.exec(url)!;
+  let user = /^[^/?#]*@/;
+  try {
+    new URL(`https://${rest}`);
+  } catch {
+    user = /^[\s\S]*@/;
+  }
+  return scheme + rest.replace(user, '');
 }
 
 export function toCardMeta(c: Connection): string {
