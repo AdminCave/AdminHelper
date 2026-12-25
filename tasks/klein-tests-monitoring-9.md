@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-monitoring-9 — Test-Luecken Monitoring (R-2505, R-2507) — Task-Ledger
-Status: bereit · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-monitoring-9 · Review: am Ende
 Spec: docs/features/klein-tests-monitoring-9.md (Roadmap R-2505, R-2507)
 Heavy: none — nur Monitoring-Tests
 DoD je Task: CLAUDE.md (Tests gruen, Lint sauber, SPDX bei neuen Dateien).
@@ -26,6 +26,13 @@ Review: am Ende (Branch-Review)
 Änderung: neue Testdatei mit SPDX-Header: Ausnahmen mit Bedingung und mit Tags, mehrere Zeitpunkte (auch einer, an dem der gelesene Wert veraltet ist); `load_mutings(db, times)[t]` stumm-stellt dieselben Checks wie `load_muting(db, t)`. Gegenprobe: ein Zeitpunkt, an dem sich beide Antworten von einem anderen Zeitpunkt unterscheiden.
 Beweis: Branch-Review kern-monitoring-65 · apps/monitoring/app/exception_scope.py:722
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_load_mutings_parity.py
+Doku: keine (nur Test)
+
+### T3 — Frist des Pool-Tests auf 30 s (R-2505)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/tests/test_template_overrides.py
+Änderung: `result(timeout=5)` -> `result(timeout=30)`: die Obergrenze prueft der Test nicht selbst (testing.md, „Fristen“; Fund der Abschlusspruefung).
+Beweis: Branch-Review klein-tests-monitoring-9 · apps/monitoring/tests/test_template_overrides.py:600
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_template_overrides.py
 Doku: keine (nur Test)
 
 ## Entscheidungen
