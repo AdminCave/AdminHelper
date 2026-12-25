@@ -101,3 +101,21 @@ def test_a_certificate_of_another_user_escapes_the_username(monkeypatch, caplog)
     message = records[0].getMessage()
     assert "\n" not in message
     assert "'bob\\nFORGED line'" in message
+
+
+def test_a_certificate_of_another_server_escapes_the_server_id(monkeypatch, caplog):
+    """R-2467: the server id comes from the path, percent-decoded."""
+    client = identity.ClientIdentity(verified=True, cn="srv-2", scope=identity.SCOPE_AGENT)
+    monkeypatch.setattr(identity, "get_client_identity", lambda _request: client)
+
+    with (
+        caplog.at_level(logging.WARNING, logger=identity.logger.name),
+        pytest.raises(HTTPException),
+    ):
+        identity.require_cert_server("srv-1\nFORGED line", _request("/api/monitoring/agent/x/plan"))
+
+    records = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "\n" not in message
+    assert "'srv-1\\nFORGED line'" in message

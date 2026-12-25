@@ -34,8 +34,10 @@ Review: approve (.ah-out/review/kern-server-23/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
 Doku: → T8
 
-### T4 — Log-Zeilen der Zertifikatsbindung  [ ]
+### T4 — Log-Zeilen der Zertifikatsbindung  [x]
 Komponente: server · Dateien: apps/server/app/core/identity.py, apps/server/tests/test_log_request_path.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_log_request_path.py) @77a8e1be8 2026-12-25T13:57:22+01:00
+Review: approve (.ah-out/review/kern-server-23/T4.verdict.json)
 Änderung: R-2467. Werte aus der Anfrage stehen mit `%r` im Log; Test mit einem Zeilenumbruch.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_log_request_path.py
 Doku: keine (Log-Format)
