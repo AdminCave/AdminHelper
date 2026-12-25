@@ -9,9 +9,11 @@ Heavy: linux-full — Desktop-Journeys (Registrierung, Tunnel, RDP)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Zurücksetzen und Neuregistrieren melden einen Lesefehler (R-2593)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-18.md
-Änderung: `leaf_fingerprint` und `pending_replaces` geben den Fehler des Schlüsselbunds weiter; `reset_identity`, `enroll_at` und der Browser-Export brechen damit ab.
+### T1 — Zurücksetzen und Neuregistrieren melden einen Lesefehler (R-2593)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, changelog.d/kern-desktop-18.md, apps/desktop/src-tauri/src/keyring_store.rs, docs/features/kern-desktop-18.md, apps/desktop/src-tauri/src/error.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- enrollment) @45f30cd47 2026-12-25T21:08:24+01:00
+Review: approve (.ah-out/review/kern-desktop-18/T1.verdict.json)
+Änderung: `leaf_fingerprint` und `pending_replaces` geben den Fehler des Schlüsselbunds weiter, wenn er nicht antwortet (ein beschädigter Eintrag sperrt nicht); `reset_identity`, `enroll_at` und der Browser-Export brechen damit ab.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- enrollment
 Doku: changelog.d/kern-desktop-18.md
 

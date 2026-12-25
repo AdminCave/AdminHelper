@@ -56,20 +56,13 @@ pub fn set(key: &str, value: &str) -> Result<(), AppError> {
     os_set(key, value)
 }
 
-/// Read a stored secret, or `None` if absent or the store is unavailable (see
-/// [`os_get`] for why errors degrade to `None`).
+/// What the in-memory keyring of a test holds, also while it is locked.
+#[cfg(test)]
 pub fn get(key: &str) -> Option<String> {
-    #[cfg(test)]
-    if let Some(value) = memory_backend::with(|m| m.get(key).cloned()) {
-        return value;
-    }
-    if cfg!(test) {
-        return None;
-    }
-    os_get(key)
+    memory_backend::with(|m| m.get(key).cloned()).flatten()
 }
 
-/// Like [`get`], but a real read failure is an `Err` (see [`os_try_get`]).
+/// Read a stored secret; a real read failure is an `Err`, not `None` (see [`os_try_get`]).
 pub fn try_get(key: &str) -> Result<Option<String>, AppError> {
     #[cfg(test)]
     if memory_backend::locked() {
@@ -77,7 +70,11 @@ pub fn try_get(key: &str) -> Result<Option<String>, AppError> {
     }
     #[cfg(test)]
     if let Some(value) = memory_backend::with(|m| m.get(key).cloned()) {
-        return Ok(value);
+        return match value.as_deref() {
+            Some(DAMAGED) => Err(AppError::KeyringDamaged("damaged entry".to_string())),
+            Some(REFUSED) => Err(AppError::Keyring("refused entry".to_string())),
+            _ => Ok(value),
+        };
     }
     if cfg!(test) {
         return Ok(None);
@@ -110,6 +107,15 @@ pub fn memory() -> MemoryKeyring {
     memory_backend::switch(true);
     MemoryKeyring(())
 }
+
+/// Stored in the in-memory keyring, an entry that is there but cannot be read, as one of the
+/// Credential Manager with a missing part: [`try_get`] fails, setting and deleting it work.
+#[cfg(test)]
+pub const DAMAGED: &str = "\0damaged";
+
+/// Like [`DAMAGED`], but the read fails as any other does, while the other entries can be read.
+#[cfg(test)]
+pub const REFUSED: &str = "\0refused";
 
 /// The guard of [`memory`].
 #[cfg(test)]
@@ -206,28 +212,7 @@ fn os_set(_key: &str, _value: &str) -> Result<(), AppError> {
     Err(AppError::Keyring("Plattform nicht unterstützt".to_string()))
 }
 
-/// Read a stored secret, or `None` if absent or the store is unavailable. Errors
-/// degrade to `None` on purpose — callers treat "no value" and "cannot read"
-/// alike ("not enrolled" for the identity).
-#[cfg(unix)]
-fn os_get(key: &str) -> Option<String> {
-    os_entry(key).ok()?.get_password().ok()
-}
-
-#[cfg(target_os = "windows")]
-fn os_get(key: &str) -> Option<String> {
-    parted::get(&parted::CredentialManager, key)
-        .ok()
-        .flatten()
-        .filter(|v| !v.is_empty())
-}
-
-#[cfg(not(any(unix, target_os = "windows")))]
-fn os_get(_key: &str) -> Option<String> {
-    None
-}
-
-/// Like [`get`], but distinguishes a genuine "no entry" (`Ok(None)`, first use)
+/// Read a stored secret, distinguishing a genuine "no entry" (`Ok(None)`, first use)
 /// from a real read failure (`Err`) — a locked/unavailable store (locked login
 /// keyring, D-Bus hang) must NOT masquerade as "no value" to a security check that
 /// fails open on `None` (the TOFU pin capture, 3.60).
@@ -245,7 +230,7 @@ fn os_try_get(key: &str) -> Result<Option<String>, AppError> {
 #[cfg(target_os = "windows")]
 fn os_try_get(key: &str) -> Result<Option<String>, AppError> {
     // CredReadW reports a missing entry as ERROR_NOT_FOUND, which is "no entry"; any
-    // other failure is an `Err`. An empty value counts as no entry, as in `os_get`.
+    // other failure is an `Err`. An empty value counts as no entry.
     Ok(parted::get(&parted::CredentialManager, key)?.filter(|v| !v.is_empty()))
 }
 
@@ -334,7 +319,11 @@ mod parted {
             .split_once(':')
             .and_then(|(generation, count)| Some((generation.parse().ok()?, count.parse().ok()?)))
             .filter(|(_, count)| *count <= MAX_PARTS);
-        Some(parsed.ok_or_else(|| AppError::Keyring("unreadable head of a parted value".into())))
+        Some(
+            parsed.ok_or_else(|| {
+                AppError::KeyringDamaged("unreadable head of a parted value".into())
+            }),
+        )
     }
 
     /// `value` cut into pieces of at most [`MAX_UNITS`] UTF-16 units, never inside a character.
@@ -402,13 +391,15 @@ mod parted {
         let (generation, count) = head?;
         let mut whole = String::new();
         for index in 0..count {
-            let piece = store
-                .read(&part_key(key, generation, index))?
-                .ok_or_else(|| {
-                    AppError::Keyring(format!(
-                        "part {index} of {count} of a stored value is missing"
-                    ))
-                })?;
+            let Some(piece) = store.read(&part_key(key, generation, index))? else {
+                let missing = format!("part {index} of {count} of a stored value is missing");
+                // A write or delete meanwhile takes the old parts away after the head.
+                return Err(if store.read(key)?.as_ref() == Some(&value) {
+                    AppError::KeyringDamaged(missing)
+                } else {
+                    AppError::Keyring(missing)
+                });
+            };
             whole.push_str(&piece);
         }
         Ok(Some(whole))
@@ -451,6 +442,8 @@ mod tests {
         Heads,
         /// Removing a part.
         Removal,
+        /// Reading a part: another write has put a new value and taken the old parts.
+        Rewritten,
     }
 
     impl parted::Entries for LimitedStore {
@@ -466,6 +459,11 @@ mod tests {
         fn read(&self, key: &str) -> Result<Option<String>, AppError> {
             if self.1.get() == Broken::Heads && !key.contains("|part|") {
                 return Err(AppError::Keyring("locked".into()));
+            }
+            if self.1.get() == Broken::Rewritten && key.contains("|part|") {
+                let head = "enroll|ca".to_string();
+                self.0.borrow_mut().insert(head, "new".into());
+                return Ok(None);
             }
             Ok(self.0.borrow().get(key).cloned())
         }
@@ -545,7 +543,22 @@ mod tests {
             .find(|k| k.contains("|part|"))
             .unwrap();
         store.0.borrow_mut().remove(&part);
-        assert!(parted::get(&store, "enroll|ca").is_err());
+        assert!(matches!(
+            parted::get(&store, "enroll|ca"),
+            Err(AppError::KeyringDamaged(_))
+        ));
+    }
+
+    #[test]
+    fn a_read_that_fails_or_overlaps_a_write_does_not_call_the_entry_damaged() {
+        let store = LimitedStore::default();
+        parted::set(&store, "enroll|ca", &chain(2)).unwrap();
+        store.1.set(Broken::Heads);
+        let read = parted::get(&store, "enroll|ca");
+        assert!(matches!(read, Err(AppError::Keyring(_))), "{read:?}");
+        store.1.set(Broken::Rewritten);
+        let read = parted::get(&store, "enroll|ca");
+        assert!(matches!(read, Err(AppError::Keyring(_))), "{read:?}");
     }
 
     #[test]
@@ -726,7 +739,6 @@ mod tests {
         }
         assert!(matches!(os_try_get("probe"), Err(AppError::Keyring(_))));
         assert!(os_set("probe", "x").is_err());
-        assert_eq!(os_get("probe"), None);
         assert!(os_delete("probe").is_err());
     }
 

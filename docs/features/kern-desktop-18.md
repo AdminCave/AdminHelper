@@ -42,8 +42,9 @@ die Distribution. Nennt die Ausgabe nichts dazu, bleibt es beim heutigen Verhalt
 
 ## Risiken und Rollback
 
-Ein dauerhaft unlesbarer Schlüsselbund verhindert das Zurücksetzen; vorher scheiterte es dort beim Löschen. Rollback per
-Revert, keine Daten ändern sich.
+Ein Schlüsselbund, der einen Eintrag nicht herausgibt, verhindert Zurücksetzen und Neuregistrierung. Ein dauerhaft
+beschädigter Eintrag tut das nicht: Unter Windows liegen lange Werte in Teilen, und fehlt ein Teil oder ist der Kopf
+unlesbar, meldet der Leser das als eigenen Fehler (`KeyringDamaged`); beide Wege gehen dann weiter wie bisher. Rollback per Revert, keine Daten ändern sich.
 
 ## Doku-Impact
 
