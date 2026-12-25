@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-18 — Geräte-Identität bei Lesefehlern, HTTPS-Tunnel, RDP ohne H.264 — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-18 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-18 · Review: pro Task
 Spec: docs/features/kern-desktop-18.md (Roadmap R-2593, R-2600, R-2602)
 Heavy: linux-full — Desktop-Journeys (Registrierung, Tunnel, RDP)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,8 +27,10 @@ Dedup-Key: bug:desktop:tunnel.rs:custom_domains
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tunnel
 Doku: changelog.d/kern-desktop-18.md
 
-### T3 — RDP-Profile LAN und Breitband ohne H.264 (R-2602)  [ ]
+### T3 — RDP-Profile LAN und Breitband ohne H.264 (R-2602)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-18.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- rdp) @9cd3a72bc 2026-12-25T21:32:10+01:00
+Review: approve (.ah-out/review/kern-desktop-18/T3.verdict.json)
 Änderung: Der Start fragt den Client bei diesen beiden Profilen nach `/buildconfig`; bei `WITH_GFX_H264=OFF` gibt er `/gfx:rfx` mit.
 Beweis: reviewer task kern-desktop-17 T1 2026-12-25 · Container ubuntu:24.04, freerdp2-x11 2.11.5 und freerdp3-x11: rc 24 beim Lesen der Optionen
 Dedup-Key: bug:desktop:rdp.rs:performance_args-h264
