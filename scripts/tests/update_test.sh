@@ -2432,11 +2432,17 @@ rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
 # ── the number of full backups (R-2229) ─────────────────────────────────────
 # After its backup, update.sh names how many full backups backups/ holds and, from
 # four on, the command that thins them out; it deletes none (Kevin 2026-12-22).
+# It counts what --keep would: its own names, files of this user, no link.
 INST="$WORK/inst-count"; make_install 0.34.0 "$SRC_NEW" "$INST"
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
+mkdir -p "$INST/backups/adminhelper-backup-2026-12-01_10-00-00.tar.gz"
+: > "$INST/backups/adminhelper-backup-before-upgrade.tar.gz"
+ln -s adminhelper-backup-before-upgrade.tar.gz "$INST/backups/adminhelper-backup-2026-12-02_10-00-00.tar.gz"
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 1\.' <<<"$out" && ! grep -q -- '--keep N' <<<"$out"; } \
   && ok "backups: update.sh names one full backup, no hint" || bad "one backup: rc=$rc $out"
 INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 mkdir -p "$INST/backups"
 for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
@@ -2444,6 +2450,8 @@ out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
     && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
     && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
   && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
+# The update brought the release's own backup.sh stub back.
+sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 out=$(run_update "$INST" --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
     && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \

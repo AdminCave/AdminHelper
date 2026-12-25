@@ -18,10 +18,12 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test
 Beweis: feature/ops-22@225ce7fc4 Prüfer-Funde, main@10b2a86f9 Code-Lesung scripts/restore.sh (Versionsprüfung vor FRESH) · Dedup-Key: BUG:scripts:restore.sh:version_check_fresh
 Doku: → T4
 
-### T2 — Sperrdatei und --keep über den geöffneten Deskriptor (R-2542, R-2544)  [ ]
-Komponente: scripts · Dateien: scripts/backup.sh, scripts/restore.sh, scripts/update.sh, .gitignore, scripts/tests/restore_guard_test.sh, scripts/tests/update_test.sh
+### T2 — Sperrdatei und --keep über den geöffneten Deskriptor (R-2542, R-2544)  [x]
+Komponente: scripts · Dateien: scripts/backup.sh, scripts/restore.sh, scripts/update.sh, .gitignore, scripts/tests/restore_guard_test.sh, scripts/tests/update_test.sh, scripts/tests/gitignore_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- restore_guard_test update_test gitignore_test) @d3eec044f 2026-12-25T15:56:29+01:00
+Review: approve (.ah-out/review/ops-27/T2.verdict.json)
 Änderung: Die drei Skripte legen die Sperrdatei ohne Folgen eines Links an, öffnen sie einmal nur lesend und vergleichen Gerät und Inode mit dem Namen. `--keep` löscht über den zu Beginn geöffneten Zielordner. `backup_count` zählt nur eigene Archive in der Form von `backup.sh`. `restore.sh` prüft vor der Sperre, dass eine Compose-Datei da ist. `.gitignore` nimmt `.adminhelper-ops.lock` auf.
-Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update_test
+Verify: bash scripts/dev/verify.sh scripts --strict -- restore_guard_test update_test gitignore_test
 Doku: → T4
 Abhängt von: T1
 

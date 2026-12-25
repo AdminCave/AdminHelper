@@ -46,21 +46,42 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 1
 fi
 
+# The lock below counts per directory: outside an install dir it would hold off nobody
+# and leave its file behind. COMPOSE_FILE names the compose files where they are not here.
+if [ -z "${COMPOSE_FILE:-}" ] && ! grep -qs '^COMPOSE_FILE=' .env \
+    && [ ! -f docker-compose.yml ] && [ ! -f docker-compose.yaml ] && [ ! -f compose.yaml ] && [ ! -f compose.yml ]; then
+    echo "[restore] ERROR: no compose file in $PWD; run restore.sh from the installation directory. Nothing changed." >&2
+    exit 1
+fi
+
 # One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
 # run stops here, before it changes anything. A run one of them starts (update.sh calls
 # backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
 # goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
-# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+# uses 9 for its staging dir and 5 for its output dir, and the scripts use 3 and 4; another
+# exec on 7 would drop it. Others may be able to write to the dir: the file is created with
+# O_EXCL (set -C), which follows no link, opened by its name once, for reading, and must be
+# the file under that name (lstat). The second open goes through the descriptor: flock on
+# NFS wants one open for writing.
 command -v flock >/dev/null 2>&1 \
     || { echo "[restore] ERROR: flock (util-linux) is missing; nothing changed." >&2; exit 1; }
-{ [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
-    || { echo "[restore] ERROR: cannot create .adminhelper-ops.lock (or it is a symlink); nothing changed." >&2; exit 1; }
-if [ "${AH_OPS_LOCK:-}" != "$PWD" ] || flock -n .adminhelper-ops.lock true; then
-    exec 7>>.adminhelper-ops.lock \
-        || { echo "[restore] ERROR: cannot open .adminhelper-ops.lock; nothing changed." >&2; exit 1; }
-    flock -n 7 || { echo "[restore] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed." >&2; exit 1; }
+ops_lock_open() {
+    local f=.adminhelper-ops.lock id
+    [ -e "$f" ] || [ -L "$f" ] || ( umask 077; set -C; : >"$f" ) 2>/dev/null || true
+    [ -f "$f" ] && [ ! -L "$f" ] && { exec 6<"$f"; } 2>/dev/null || return 1
+    id=$(stat -L -c '%d %i' /dev/fd/6) && [ -n "$id" ] && [ "$id" = "$(stat -c '%d %i' -- "$f")" ] \
+        && { exec 6>>/dev/fd/6; } 2>/dev/null
+}
+ops_lock_open \
+    || { echo "[restore] ERROR: cannot create or open .adminhelper-ops.lock (or it is a symlink); nothing changed." >&2; exit 1; }
+if flock -n 6; then
+    exec 7>&6
     export AH_OPS_LOCK="$PWD"
+elif [ "${AH_OPS_LOCK:-}" != "$PWD" ]; then
+    echo "[restore] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing changed." >&2
+    exit 1
 fi
+exec 6>&-
 
 # Where the archive comes from (R-1786): opened once, the checks look at the open file
 # and every later read goes to the copy in $HOLD, so nothing swapped in between counts.

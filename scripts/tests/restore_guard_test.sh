@@ -115,6 +115,9 @@ trap 'rm -rf "$WORK"' EXIT
 # restore.sh reads the role passwords from the environment before .env, as compose
 # does: none may leak in from the caller.
 unset SERVER_DB_PASSWORD SCHEDULER_DB_PASSWORD MONITOR_DB_PASSWORD CA_DB_PASSWORD BACKUP_DB_PASSWORD POSTGRES_PASSWORD
+# restore.sh wants a compose file in the directory it runs in (31); the directories here
+# have none, the docker stubs read none.
+export COMPOSE_FILE=docker-compose.yml
 ROLE_ENV='SERVER_DB_PASSWORD=pw-server
 SCHEDULER_DB_PASSWORD=pw-scheduler
 MONITOR_DB_PASSWORD=pw-monitor
@@ -762,6 +765,9 @@ AH_TEST_REAL_SYNC=$(command -v sync); export AH_TEST_REAL_SYNC
 cat > "$WORK/bk/bin/sync" <<'STUB'
 #!/usr/bin/env bash
 last="${!#}"
+if [ -n "${AH_TEST_SYNC_SWAP:-}" ] && [ -d "$last" ] && [ ! -L "$last" ]; then
+  mv -- "$last" "$last.moved" && ln -s -- "$AH_TEST_SYNC_SWAP" "$last" || exit
+fi
 line="$*|$(stat -c '%F %s' -- "$last" 2>&1)"
 [ ! -d "$last" ] || line="$line|$(ls -A -- "$last" | paste -sd ' ' -)"
 printf '%s\n' "$line" >> "$STUB_DIR/sync.log"
@@ -849,6 +855,12 @@ fi
 AH_TEST_REAL_MKTEMP=$(command -v mktemp); export AH_TEST_REAL_MKTEMP
 cat > "$WORK/bk/bin/mktemp" <<'STUB'
 #!/usr/bin/env bash
+# AH_TEST_MKTEMP_OUTSWAP: the output dir moves away before the first file in it, and a
+# link to that path takes its name.
+if [ -n "${AH_TEST_MKTEMP_OUTSWAP:-}" ] && [[ "${!#}" == */.adminhelper-stage-*.XXXXXX ]]; then
+  out=${!#}; out=${out%/*}
+  mv -- "$out" "$out.moved" && ln -s -- "$AH_TEST_MKTEMP_OUTSWAP" "$out" || exit
+fi
 # The staging (mktemp -d …/.adminhelper-stage-*): AH_TEST_MKTEMP_STAGESWAP moves it
 # there and leaves a link under its name; AH_TEST_MKTEMP_STAGEMODE gives it that mode,
 # as a mount without Unix mode shows its fixed one.
@@ -956,6 +968,10 @@ if [ -n "${AH_TEST_STAT_SWAP:-}" ] && [ "$*" = "-L -c %u %a %h %s /dev/fd/3" ] &
   : > "$STUB_DIR/swapped"
   name=$(readlink "/proc/$PPID/fd/3") || exit
   mv -- "$name" "$AH_TEST_STAT_SWAP" && ln -s "$AH_TEST_STAT_SWAP" "$name" || exit
+fi
+# AH_TEST_STAT_LOCKSWAP: a link takes the lock file's name after the open.
+if [ -n "${AH_TEST_STAT_LOCKSWAP:-}" ] && [ "$*" = "-L -c %d %i /dev/fd/6" ]; then
+  rm -f .adminhelper-ops.lock && ln -s "$AH_TEST_STAT_LOCKSWAP" .adminhelper-ops.lock || exit
 fi
 exec "$AH_TEST_REAL_STAT" "$@"
 STUB
@@ -1792,6 +1808,24 @@ out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out4"); rc=$?
 { [ $rc -eq 1 ] && grep -q 'or it is a symlink' <<<"$out" && [ ! -e "$WORK/bk/lk3/elsewhere" ] && [ ! -e "$WORK/bk/lk3/out4" ]; } \
   && ok "lock: a symlinked lock file stops backup.sh" || bad "symlinked lock: rc=$rc out=[$out]"
 rm -f "$BK_LOCK"
+: > "$WORK/bk/lk3/other"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out5" AH_TEST_STAT_LOCKSWAP="$WORK/bk/lk3/other"); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'or it is a symlink' <<<"$out" && [ ! -e "$WORK/bk/lk3/out5" ]; } \
+  && ok "lock: a lock file swapped after the open stops backup.sh" || bad "swapped lock: rc=$rc out=[$out]"
+rm -f "$BK_LOCK"
+# Outside an install dir the lock would hold off nobody: restore.sh stops and leaves none.
+mkdir -p "$WORK/lk5"
+out=$( cd "$WORK/lk5" && env -u COMPOSE_FILE PATH="$WORK/cfg/bin:$PATH" bash "$RESTORE" "$WORK/good.tar.gz" </dev/null 2>&1 ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'no compose file in' <<<"$out" && [ -z "$(ls -A "$WORK/lk5")" ]; } \
+  && ok "lock: restore.sh stops in a directory without a compose file, no lock file left" || bad "no compose file: rc=$rc left=[$(ls -A "$WORK/lk5")] out=[$out]"
+for f in docker-compose.yml docker-compose.yaml compose.yaml compose.yml; do
+  rm -rf "$WORK/lk5"; mkdir -p "$WORK/lk5"; : > "$WORK/lk5/$f"
+  out=$( cd "$WORK/lk5" && env -u COMPOSE_FILE PATH="$WORK/cfg/bin:$PATH" bash "$RESTORE" "$WORK/good.tar.gz" </dev/null 2>&1 )
+  grep -q 'no compose file in' <<<"$out" && bad "restore.sh refuses $f: [$out]" || ok "lock: restore.sh takes $f"
+done
+rm -rf "$WORK/lk5"; mkdir -p "$WORK/lk5"; echo COMPOSE_FILE=prod.yml > "$WORK/lk5/.env"
+out=$( cd "$WORK/lk5" && env -u COMPOSE_FILE PATH="$WORK/cfg/bin:$PATH" bash "$RESTORE" "$WORK/good.tar.gz" </dev/null 2>&1 )
+grep -q 'no compose file in' <<<"$out" && bad "restore.sh refuses COMPOSE_FILE of .env: [$out]" || ok "lock: restore.sh takes COMPOSE_FILE from .env"
 echo 3 > "$WORK/lk4/tcp"
 out=$( cd "$WORK" && STUB_DIR="$WORK/lk4" AH_TEST_LOCK_PROBE="$RS_LOCK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 { [ $rc -eq 0 ] && [ "$(sort -u "$WORK/lk4/lock.log" 2>/dev/null)" = held ]; } \
@@ -1846,6 +1880,22 @@ for bad_n in 0 -1 x 2x '' 1000000 18446744073709551617; do
     && ok "--keep '$bad_n' stops before the backup, nothing written or deleted" \
     || bad "--keep '$bad_n': rc=$rc left=[$(ls -A "$KO")] out=[$out]"
 done
+# The name of the output dir leads elsewhere once the archive is written: --keep still
+# clears the dir it opened, the other one keeps its archives.
+KX="$WORK/bk/kp/other"
+rm -rf "$KO.moved"; keep_dir "$KO"; keep_dir "$KX"; : > "$KX/$FIXED_NAME"
+out=$(AH_TEST_SYNC_SWAP="$KX" bk_keep "$KO" 1); rc=$?
+left=$(LC_ALL=C ls -A "$KO.moved" 2>/dev/null | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ -L "$KO" ] && [ "$left" = "$FIXED_NAME $KEEP_FOREIGN notes.txt" ] && [ "$(ls -A "$KX" | wc -l)" -eq 9 ]; } \
+  && ok "--keep deletes in the dir it opened, not where its name leads now" \
+  || bad "--keep, dir swapped after: rc=$rc left=[$left] other=[$(ls -A "$KX")] out=[$out]"
+# Swapped before: this run's archive is not in the dir opened first, so nothing goes.
+rm -rf "$KO" "$KO.moved"; keep_dir "$KO"; keep_dir "$KX"
+out=$(AH_TEST_MKTEMP_OUTSWAP="$KX" bk_keep "$KO" 1); rc=$?
+{ [ $rc -eq 0 ] && [ -L "$KO" ] && grep -q 'nothing deleted' <<<"$out" && [ "$(ls -A "$KO.moved" | wc -l)" -eq 8 ] && [ "$(ls -A "$KX" | wc -l)" -eq 9 ]; } \
+  && ok "--keep deletes nothing when the dir was swapped before the archive" \
+  || bad "--keep, dir swapped before: rc=$rc moved=[$(ls -A "$KO.moved" 2>/dev/null)] other=[$(ls -A "$KX")] out=[$out]"
+rm -rf "$KO" "$KO.moved"
 keep_dir "$KO"
 out=$(bk_run "$WORK/bk/kp" "$KO"); rc=$?
 { [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ]; } \
