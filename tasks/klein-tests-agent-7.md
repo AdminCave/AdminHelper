@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # klein-tests-agent-7 — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-agent-7 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-agent-7 · Review: pro Task
 Spec: docs/features/klein-tests-agent-7.md (Roadmap R-2525, R-2440, R-2441, R-2339, R-2340)
 Heavy: linux-full — apps/agent
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -44,8 +44,10 @@ Review: approve (.ah-out/review/klein-tests-agent-7/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Kommentare)
 
-### T5 — Naht und Test für `winUpdates` (R-2340)  [ ]
+### T5 — Naht und Test für `winUpdates` (R-2340)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/winviews_windows.go, apps/agent/internal/probe/winupdates_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @89189a2d8 2026-12-25T11:32:36+01:00
+Review: approve (.ah-out/review/klein-tests-agent-7/T5.verdict.json)
 Änderung: `winUpdates` liest über die Paket-Variable `wuaReader = wuaRead`. Neue Windows-Testdatei (SPDX-Header): Werte aus dem Leser, verpackter Fehler, aufgefangene Panik, ein hängender Leser endet am Kontext und wird nicht doppelt gestartet, sein spätes Ergebnis beantwortet die nächste Sonde. Der Test läuft im Windows-Job der PR-CI.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (interne Naht)
