@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-gateway-5 — Zugriffslog, Namensauflösung, Zertifikatswechsel — Task-Ledger
-Status: geplant · Branch: feature/kern-gateway-5 · Review: pro Task
+Status: aktiv · Branch: feature/kern-gateway-5 · Review: pro Task
 Spec: docs/features/kern-gateway-5.md (Roadmap R-2577, R-2578, R-2596)
 Heavy: linux-full — Gateway, docker-compose.yml
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
