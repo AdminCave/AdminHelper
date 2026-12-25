@@ -179,12 +179,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   <div class="form-grid">
     <label class="field">
       <span class="field-label">{$t('infra.field.name')}</span>
-      <input type="text" bind:value={form.name} required />
+      <input type="text" data-field="check-name" bind:value={form.name} required />
     </label>
 
     <label class="field">
       <span class="field-label">{$t('monitoring.checkEdit.type')}</span>
       <select
+        data-field="check-type"
         value={form.checkType}
         onchange={(e) => {
           const next = e.currentTarget.value as MonitorCheckType;

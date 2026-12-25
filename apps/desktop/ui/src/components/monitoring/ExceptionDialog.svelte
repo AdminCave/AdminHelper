@@ -727,6 +727,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           hint={$t('monitoring.exceptions.reasonHint')}
         >
           <Input
+            name="reason"
             bind:value={form.reason}
             placeholder={$t('monitoring.exceptions.reasonPlaceholder')}
           />

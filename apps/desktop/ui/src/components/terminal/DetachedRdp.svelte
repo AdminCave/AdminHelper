@@ -17,6 +17,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { refreshSettings, settings } from '$lib/stores/session';
   import { adoptRdp, terminals } from '$lib/stores/terminals';
   import { errMsg } from '$lib/utils/errors';
+  import StatusBar from '../StatusBar.svelte';
   import RdpSession from './RdpSession.svelte';
 
   interface Props {
@@ -32,7 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let failure = $state<string | null>(null);
   let session = $derived($terminals.sessions.find((s) => s.key === key) ?? null);
 
-  // The status bar of the main window is not here: a failure shows in this window.
+  // A failed dock stays above the picture until the next try; anything else goes to the StatusBar.
   async function dock(): Promise<void> {
     failure = null;
     try {
@@ -63,6 +64,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <!-- The second monitor's window closes from its title bar; docking is the first one's. -->
     <RdpSession {session} {screen} onDock={screen === 0 ? () => void dock() : undefined} />
   {/if}
+  <StatusBar />
 </div>
 
 <style>

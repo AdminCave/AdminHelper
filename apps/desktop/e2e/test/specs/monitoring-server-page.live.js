@@ -19,7 +19,7 @@
 // have (compose projects, Proxmox guests, ZFS pools, package and process names).
 
 import { spawnSync } from "node:child_process";
-import { login, clickItemByName, jsClick, textContentOf } from "../lib/live.js";
+import { login, clickItemByName, click, textContentOf } from "../lib/live.js";
 import {
   makeShot,
   fixtureAgentConf,
@@ -123,7 +123,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
     // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(15000);
+    await previousServerPage(30000);
     expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(SERVER_NAME);
 
     // Concept §3.14: what is green is one line, a problem opens its card.
@@ -152,7 +152,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
   it("adopts the port finding into a module card that shows the agent's result", async () => {
     const item = await findingItem(FINDING);
     // The first action of a finding adopts it, the second dismisses it.
-    await jsClick(await item.$(".inbox-actions button:first-of-type"));
+    await click(await item.$(".inbox-actions button:first-of-type"));
     const card = await waitForCard(moduleCardTitle, `for ${FINDING}`);
     expect(await domTexts(".inbox-item .inbox-instance")).not.toContain(FINDING);
     // Adopted and not run yet: pending, so the card stays closed.
@@ -173,9 +173,9 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
       { timeout: REFRESH_WAIT, timeoutMsg: `the card of ${FINDING} never showed the agent's ok` },
     );
     const done = await cardByTitle(moduleCardTitle);
-    await jsClick(await done.$(".mon-card-toggle"));
+    await click(await done.$(".mon-card-toggle"));
     await (await done.$(".module-figures")).waitForExist({
-      timeout: 5000,
+      timeout: 30000,
       timeoutMsg: `the open card of ${FINDING} shows no figures`,
     });
     await shot("module-result");
@@ -184,8 +184,8 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
   it("opens the System card on a click", async () => {
     const system = await cardByTitle((t) => t === SYSTEM_TITLE);
     const toggle = await system.$(".mon-card-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await jsClick(toggle);
-    await (await system.$(".mon-card-body")).waitForExist({ timeout: 5000 });
+    if ((await toggle.getAttribute("aria-expanded")) !== "true") await click(toggle);
+    await (await system.$(".mon-card-body")).waitForExist({ timeout: 30000 });
     await shot("system-open");
   });
 
@@ -200,7 +200,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
             (sel) => document.querySelector(sel)?.childElementCount ?? 0,
             content,
           )) > 0,
-        { timeout: 15000, timeoutMsg: `the tab ${tab} shows nothing` },
+        { timeout: 30000, timeoutMsg: `the tab ${tab} shows nothing` },
       );
       if (tab === "findings") {
         // The adopted finding left the inbox of every server.

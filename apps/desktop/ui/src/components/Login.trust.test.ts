@@ -120,7 +120,6 @@ describe('Login — trust dialog (ERR_TLS_UNKNOWN_ISSUER)', () => {
         expect(container.querySelector('.login-error')?.textContent).toContain(
           'another certificate is pinned',
         ),
-
       { timeout: 30_000 },
     );
     expect(h.setAllowSelfSignedCerts).not.toHaveBeenCalled();
@@ -138,7 +137,6 @@ describe('Login — trust dialog (ERR_TLS_UNKNOWN_ISSUER)', () => {
     await waitFor(
       () =>
         expect(container.querySelector('.login-error')?.textContent).toContain('nicht öffentlich'),
-
       { timeout: 30_000 },
     );
     expect(queryByTestId('trust-dialog')).toBeNull();

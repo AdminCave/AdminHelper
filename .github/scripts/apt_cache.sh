@@ -15,6 +15,8 @@
 # cache to save, so the next run only fetches the rest. A mirror ahead of the index answers 404
 # for a superseded version (PR #591): after a failed attempt the index is read again.
 # Ownership of <dir> is left to the job: a step killed by its limit never reaches a chown here.
+# Without Error-Mode=any an update that reaches no mirror ends with 0 and a warning, so neither a
+# retry nor the job sees it, and the install then finds no package (R-2463).
 # APT_CACHE_ATTEMPTS and APT_CACHE_SECONDS (3, 180) and RETRY_PAUSE are for the tests.
 set -euo pipefail
 
@@ -24,7 +26,7 @@ usage="usage: apt_cache.sh key <dir> <prefix> <pkg…> | install <dir> <pkg…>"
 [ $# -ge 3 ] || { echo "$usage" >&2; exit 2; }
 cmd=$1 dir=$2
 shift 2
-opts=(-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o "Dir::Cache::Archives=$dir")
+opts=(-o APT::Update::Error-Mode=any -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o "Dir::Cache::Archives=$dir")
 
 case $cmd in
 key)
