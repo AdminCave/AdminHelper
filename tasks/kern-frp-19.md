@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-frp-19 — Go-Stufe des frps-Images, erster Hostname eines Tunnels — Task-Ledger
-Status: bereit · Branch: feature/kern-frp-19 · Review: am Ende
+Status: erledigt · Branch: feature/kern-frp-19 · Review: am Ende
 Spec: docs/features/kern-frp-19.md (Roadmap R-2573, R-2587)
 Heavy: linux-full — frps-Image im Stack
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
