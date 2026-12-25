@@ -450,11 +450,15 @@ def _instances(module: Module, inv: dict) -> tuple[dict[str, dict], list[dict], 
         matched: dict[str, list[dict]] = {}
         for c in containers:
             matched.setdefault(c["compose_project"], []).append(c)
+        # Projects in their own set, not looked up in found: a container without a project
+        # may carry a project's name. The project keeps the key then (R-2506).
+        done: set[str] = set()
         for c in containers:
             project = c["compose_project"]
-            if project and project in found:
+            if project in done:
                 continue  # the instance of an earlier container of the project
             if project:
+                done.add(project)
                 members = in_project[project]
                 # Every service of the project, not only the matched one: a check may ask
                 # another service of the instance (target.service).
@@ -470,7 +474,7 @@ def _instances(module: Module, inv: dict) -> tuple[dict[str, dict], list[dict], 
                 }
                 if tagged:
                     found[project]["tag_checks"] = _tag_checks(module, matched[project])
-            else:
+            elif c["name"] not in matched:
                 found[c["name"]] = {"container": c["name"], "image": image_repo(c["image"])}
                 if tagged:
                     found[c["name"]]["tag_checks"] = _tag_checks(module, [c])

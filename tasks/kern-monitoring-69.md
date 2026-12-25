@@ -55,8 +55,10 @@ Review: approve (.ah-out/review/kern-monitoring-69/T6.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_central_net.py
 Doku: keine (intern)
 
-### T7 — R-2506: Compose-Projekt neben gleichnamigem Einzelcontainer  [ ]
+### T7 — R-2506: Compose-Projekt neben gleichnamigem Einzelcontainer  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/discovery.py, apps/monitoring/tests/test_discovery_match.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_discovery_match.py) @14ff64653 2026-12-25T12:29:24+01:00
+Review: approve (.ah-out/review/kern-monitoring-69/T7.verdict.json)
 Änderung: Die Erkennung merkt sich erledigte Projekte in einem eigenen Set; das Projekt behält seinen Schlüssel, unabhängig von der Reihenfolge der Container.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_discovery_match.py
 Doku: keine (intern)
