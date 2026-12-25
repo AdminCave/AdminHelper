@@ -114,10 +114,12 @@ Beweis: R-2486; Test vor dem Fix rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- -run Temperature ./internal/monitor/
 Doku: keine (die Doku nennt keine Zählweise)
 
-### T12 — Discovery: ein hängender Mount betrifft nur seine Marker  [ ]
+### T12 — Discovery: ein hängender Mount betrifft nur seine Marker  [x]
 Komponente: agent · Dateien: apps/agent/internal/discovery/discovery.go, apps/agent/internal/discovery/discovery_test.go, tasks/kern-agent-43.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips (-- ./internal/discovery/) @28a21a3c3 2026-12-25T11:05:18+01:00
+Review: approve (.ah-out/review/kern-agent-43/T12.verdict.json)
 Änderung: R-2485: private Bäume und Marker werden nebenläufig aufgelöst; ohne Antwort bleibt nur der betroffene Marker.
-Beweis: R-2485; ein hängender Baum kostete vorher jeden Marker. Der Test ruft die neue Signatur auf und kompiliert nicht gegen den alten Stand; belegt durch Mutanten im neuen Code.
+Beweis: R-2485; ein hängender Baum kostete vorher jeden Marker. Der Test ruft die neue Signatur auf und kompiliert nicht gegen den alten Stand; belegt durch Mutanten im neuen Code (nur ein Pfad-Arbeiter; Pfad vor offenem Baum entschieden): beide rot.
 Verify: bash scripts/dev/verify.sh agent --strict -- ./internal/discovery/
 Doku: keine (internes Verhalten)
 
