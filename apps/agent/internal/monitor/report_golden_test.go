@@ -105,7 +105,7 @@ func TestReportGoldenDocker(t *testing.T) {
 	})
 	checkGolden(t, "docker_compose", wireValue(t, collectDocker(context.Background())))
 	checkGolden(t, "docker_unavailable",
-		wireValue(t, dockerUnavailable("info", "daemon_unreachable", errors.New("exit status 1"))))
+		wireValue(t, dockerUnavailable("info", "daemon_unreachable", runHelperDocker(t, "fail", time.Minute))))
 }
 
 func TestReportGoldenProxmox(t *testing.T) {
@@ -152,7 +152,7 @@ func TestReportGoldenZFS(t *testing.T) {
 		"status -j": {out: string(fixture)},
 	})
 	checkGolden(t, "zfs", wireValue(t, collectZFS(context.Background())))
-	checkGolden(t, "zfs_unavailable", wireValue(t, zfsUnavailable(errors.New("exit status 1"))))
+	checkGolden(t, "zfs_unavailable", wireValue(t, zfsUnavailable(runHelperDocker(t, "fail", time.Minute))))
 }
 
 func TestReportGoldenLoadShed(t *testing.T) {
@@ -211,7 +211,7 @@ func TestReportGoldenFreeBSDSystemState(t *testing.T) {
 func TestReportGoldenSCServices(t *testing.T) {
 	events := scmEventXML("7031", "2026-11-12T10:00:00.1234567Z", "Print Spooler") +
 		scmEventXML("7034", "2026-11-12T08:30:15.9876543Z", "myagent")
-	got := scServiceHealth([]byte(scExitFixture), nil, func() ([]byte, error) { return []byte(events), nil },
+	got := scServiceHealth(scExitFixture, nil, func() ([]byte, error) { return []byte(events), nil },
 		func([]string) map[string]string {
 			return map[string]string{
 				"Dnscache": "enabled", "Spooler": "enabled", "AppMgmt": "enabled", "MyAgent": "manual",
@@ -220,7 +220,7 @@ func TestReportGoldenSCServices(t *testing.T) {
 		})
 	checkGolden(t, "systemd_windows", wireValue(t, got))
 	checkGolden(t, "systemd_windows_sc_failed",
-		wireValue(t, scServiceHealth(nil, errors.New("exit status 5"), nil, nil)))
+		wireValue(t, scServiceHealth(nil, errors.New("Access is denied."), nil, nil)))
 }
 
 func TestReportGoldenSmart(t *testing.T) {

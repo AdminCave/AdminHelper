@@ -525,6 +525,43 @@ describe('SecDocker compose projects', () => {
     ).toEqual([['postfix', 'dovecot'], ['web', 'db'], ['lonely']]);
   });
 
+  // R-2077: the page reloads every 30 s; the open state of each group is the user's, its
+  // starting value (open when it has a problem) only counts when the group first appears.
+  it('keeps each group open or closed as the user left it through a poll', async () => {
+    const c = check({ status: 'critical', details: details([lonely, ...shop, ...mailcow]) });
+    const { container: el, rerender } = render(SecDocker, { props: { checks: [c] } });
+    await expand(el);
+    const [mail, shopGroup] = groups(el);
+    mail.open = false;
+    mail.dispatchEvent(new Event('toggle'));
+    shopGroup.open = true;
+    shopGroup.dispatchEvent(new Event('toggle'));
+    await tick();
+
+    const again = check({ status: 'critical', details: details([lonely, ...shop, ...mailcow]) });
+    await rerender({ checks: [again] });
+    await tick();
+    expect(groups(el).map((g) => [g.dataset.project, g.open])).toEqual([
+      ['mailcow', false],
+      ['shop', true],
+      ['', false],
+    ]);
+  });
+
+  it('does not open a group that turns bad after it appeared', async () => {
+    const c = check({ status: 'ok', details: details([...shop]) });
+    const { container: el, rerender } = render(SecDocker, { props: { checks: [c] } });
+    await expand(el);
+    expect(groups(el).map((g) => g.open)).toEqual([false]);
+    const down = rated('db', 'exited', 'critical', 'exit:1', {
+      compose_project: 'shop',
+      exit_code: 1,
+    });
+    await rerender({ checks: [check({ status: 'critical', details: details([shop[0], down]) })] });
+    await tick();
+    expect(groups(el).map((g) => g.open)).toEqual([false]);
+  });
+
   it('puts a critical group without a project before healthy projects', async () => {
     const down = rated('stray', 'exited', 'critical', 'exit:1', { exit_code: 1 });
     const c = check({ status: 'critical', details: details([...shop, down]) });

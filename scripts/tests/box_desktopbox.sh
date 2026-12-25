@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_desktopbox.sh — runs ON a desktop-client box (full bootstrap
 # profile: Tauri + xvfb + WebKitWebDriver + tauri-driver + frpc + gnome-keyring).

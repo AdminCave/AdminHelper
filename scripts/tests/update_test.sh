@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # update_test.sh — hermetic sandbox test for scripts/update.sh.
 #
@@ -734,6 +739,38 @@ INST="$WORK/inst12"; make_install 0.33.0 "$SRC_OLD" "$INST"
 out=$(run_update "$INST" 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'repo-marker-0.34.0' "$INST/repo/dists/Release" 2>/dev/null; } \
   && ok "agent-repo asset unpacked into ./repo" || bad "agent-repo not updated: rc=$rc"
+
+# ── 12b. bundle and agent repo are unpacked with --no-same-owner (R-1979) ────
+# As root, tar keeps the owners recorded in the archive. A tar wrapper logs every call.
+TARLOG="$WORK/tar.log"; TARBIN="$WORK/tarbin"; mkdir -p "$TARBIN"; : > "$TARLOG"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s"\nexec %s "$@"\n' "$TARLOG" "$(command -v tar)" > "$TARBIN/tar"
+chmod +x "$TARBIN/tar"
+INST="$WORK/inst12b"; make_install 0.33.0 "$SRC_OLD" "$INST"
+out=$(PATH="$TARBIN:$PATH" run_update "$INST" 2>&1); rc=$?
+nb=$(grep -c '^xzf .*adminhelper-runtime-v0.34.0.tar.gz .*--no-same-owner' "$TARLOG")
+nr=$(grep -c '^xzf .*adminhelper-agent-repo-v0.34.0.tar.gz .*--no-same-owner' "$TARLOG")
+nx=$(grep -c '^xzf .*adminhelper-' "$TARLOG")
+{ [ $rc -eq 0 ] && [ "$nb" -ge 1 ] && [ "$nr" -ge 1 ] && [ "$nx" = $((nb + nr)) ]; } \
+  && ok "bundle and agent repo unpacked with --no-same-owner" || bad "unpack without --no-same-owner: rc=$rc bundle=$nb repo=$nr all=$nx"
+! grep -q 'belong to another account' <<<"$out" \
+  && ok "an install owned by the updating account draws no owner warning" || bad "owner warning on a clean install"
+
+# ── 12c. paths owned by another account are named with the fix (R-1979) ──────
+# Installs before R-1979 left them to the UID of the release runner. A stat stub reports
+# scripts/ and scripts/update.sh as another UID; a test user cannot chown for real. Derived
+# from our own UID: a fixed 1001 is the UID of the GitHub runner itself.
+FOREIGN_UID=$(( $(id -u) + 1 ))
+STATBIN="$WORK/statbin"; mkdir -p "$STATBIN"
+cat > "$STATBIN/stat" <<EOF
+#!/usr/bin/env bash
+$(command -v stat) "\$@" | sed -E 's#^[0-9]+ (scripts|scripts/update\.sh)\$#$FOREIGN_UID \\1#'
+EOF
+chmod +x "$STATBIN/stat"
+INST="$WORK/inst12c"; make_install 0.33.0 "$SRC_OLD" "$INST"
+out=$(PATH="$STATBIN:$PATH" run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q '2 path(s) of the install directory belong to another account (scripts scripts/update.sh)' <<<"$out" \
+  && grep -q "Fix: chown $(id -u):$(id -g) scripts scripts/update.sh\$" <<<"$out"; } \
+  && ok "foreign-owned paths are named with the chown fix" || bad "foreign owner not named: rc=$rc"
 
 # ── 13. unarmed pubkey → warn + checksum-only, and it must FAIL OPEN on purpose ─
 # Making minisign a precondition removed the only coverage of this branch
@@ -2139,6 +2176,28 @@ pg_refused "too little free space" "not enough free space for the move to Postgr
 pg_inst o 0.34.0 "$SRC_PG"; before=$(snapshot_install "$INST")
 out=$(pg_update --ref v0.40.0 2>&1); rc=$?
 pg_refused "a compose file on 18 left by a half update" "already names postgres18-data while the data are still in ahproj_postgres-data"
+# Back from 18 to a release on 17 (R-2099): its compose file would start on the old volume.
+# A release on 17 brings an update.sh of its own, so 0.33.9 gets one that differs: the
+# refusal has to come before the hand-off to it.
+SRC_PG17="$WORK/src-0.33.9"; make_src 0.33.9 "$SRC_PG17"
+printf '# fixture updater of 0.33.9\n' >> "$SRC_PG17/scripts/update.sh"
+make_release 0.33.9 "$SRC_PG17" "$DL" "$API"
+pg_inst p 0.40.0 "$SRC_PG"; : > "$VOLS/ahproj_postgres18-data"; before=$(snapshot_install "$INST")
+out=$(AH_TEST_PG_MOUNTS=ahproj_postgres18-data pg_update --ref v0.33.9 2>&1); rc=$?
+pg_refused "--ref back to a release on PostgreSQL 17" "Going back over this line is a restore"
+{ grep -qF 'v0.33.9 still runs PostgreSQL 17' <<<"$msg" && grep -qF './scripts/restore.sh' <<<"$msg" \
+    && ! grep -q 'uebergebe an die neue Version' <<<"$out"; } \
+  && ok "the refusal names the target and the restore, before the hand-off" || bad "refusal back to 17: $out"
+# After an update that stopped half way 17 still runs on the old volume (as in o, also
+# with a new volume left): going back is the way out the refusal of o names.
+for left in "" ahproj_postgres18-data; do
+  pg_inst q 0.40.0 "$SRC_PG"; [ -z "$left" ] || : > "$VOLS/$left"
+  out=$(pg_update --ref v0.33.9 2>&1); rc=$?
+  { [ $rc -eq 0 ] && pinned_on "$INST" 0.33.9 && grep -q 'marker: 0.33.9' "$INST/docker-compose.yml" \
+      && grep -q 'uebergebe an die neue Version' <<<"$out"; } \
+    && ok "17 still on the old volume${left:+, $left left}: --ref back to 17 runs" \
+    || bad "back to 17 after a half update${left:+ ($left)}: rc=$rc $(grep 'FEHLER' <<<"$out")"
+done
 pg_inst g 0.34.0 "$SRC_NEW"
 out=$(AH_TEST_PG_SIZE=unknown pg_update --ref v0.40.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'WARN: size of the PostgreSQL 17 cluster unreadable' <<<"$out" \
@@ -2218,6 +2277,15 @@ out=$(AH_TEST_PG_MOUNTS=ahproj_postgres18-data pg_update --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q '^compose pull' "$DLOG"; } \
   && ok "--redeploy after the move runs" || bad "--redeploy after the move: rc=$rc $out"
 
+# An empty BACKUP_ARGS expands to nothing only behind ${a[@]+…}: bash < 4.4 calls a
+# bare "${a[@]}" of an empty array unbound under set -u (R-2223). The bash here is
+# newer, so the use sites are read: each guarded, or behind a length check.
+unguarded=$(grep -n '"\${BACKUP_ARGS\[@\]}"' "$REPO_ROOT/scripts/update.sh" \
+  | grep -vF '${BACKUP_ARGS[@]+"${BACKUP_ARGS[@]}"}' | grep -vF '[ ${#BACKUP_ARGS[@]} -gt 0 ] &&')
+uses=$(grep -c 'BACKUP_ARGS\[@\]' "$REPO_ROOT/scripts/update.sh")
+{ [ -z "$unguarded" ] && [ "$uses" -ge 3 ]; } && ok "every use of an empty BACKUP_ARGS holds under set -u of bash < 4.4" \
+  || bad "BACKUP_ARGS unguarded: $unguarded (uses $uses)"
+
 # ── 48. a failing backup-first ends the update before anything changes ──────
 INST="$WORK/inst48"; make_install 0.33.0 "$SRC_OLD" "$INST"; DLOG="$WORK/docker48.log"; rm -f "$DLOG"
 printf '#!/usr/bin/env bash\necho "[backup] stub failure" >&2\nexit 3\n' > "$INST/scripts/backup.sh"
@@ -2267,6 +2335,119 @@ out=$(AH_TEST_DOCKER_LOG="$DLOG" run_update "$INST" --ref v0.36.0 2>&1); rc=$?
     && [ "$(snapshot_install "$INST")" = "$before" ] && ! grep -qE '^compose (pull|up -d)' "$DLOG"; } \
   && ok "IMAGES of another version: exit $rc, nothing changed, no pull or up" \
   || { echo "$out" | sed 's/^/    │ /'; bad "bad IMAGES: rc=$rc docker $(tr '\n' ';' < "$DLOG" 2>/dev/null)"; }
+
+# ── 50. the swap removes only scripts the installed release shipped (R-2224) ──
+# 0.37.0 no longer ships restore.sh. The admin keeps a script of their own in scripts/.
+SRC_37="$WORK/src-0.37.0"; make_src 0.37.0 "$SRC_37"; rm "$SRC_37/scripts/restore.sh"
+make_release 0.37.0 "$SRC_37" "$DL" "$API"
+shipped_inst() {   # $1 dir: an install of 0.34.0 with an own script, with the list of 0.34.0
+  make_install 0.34.0 "$SRC_NEW" "$1"
+  ( cd "$1" && find docker-compose.yml .env.example scripts -type f | sort ) > "$1/.shipped-paths"
+  printf '#!/bin/sh\necho own\n' > "$1/scripts/own-hook.sh"; chmod +x "$1/scripts/own-hook.sh"
+}
+INST="$WORK/inst50a"; shipped_inst "$INST"
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ -x "$INST/scripts/own-hook.sh" ] && [ ! -e "$INST/scripts/restore.sh" ] \
+    && grep -q 'Keeping scripts/own-hook.sh: the installed release did not ship it' <<<"$out" \
+    && grep -q 'Entferne nicht mehr ausgelieferte Datei: scripts/restore.sh' <<<"$out"; } \
+  && ok "with the list: the own script stays, the dropped restore.sh goes" \
+  || bad "swap with the list: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ')"
+{ grep -qx 'scripts/update.sh' "$INST/.shipped-paths" && ! grep -qx 'scripts/restore.sh' "$INST/.shipped-paths" \
+    && ! grep -qx 'scripts/own-hook.sh' "$INST/.shipped-paths" && ! grep -q '^\./' "$INST/.shipped-paths" \
+    && [ ! -e "$INST/.shipped-paths.ah-new" ]; } \
+  && ok "after the update .shipped-paths lists what 0.37.0 shipped" \
+  || bad ".shipped-paths after the update: $(tr '\n' ' ' < "$INST/.shipped-paths")"
+# An install from before the list: the old rule, every script the release lacks goes.
+INST="$WORK/inst50b"; shipped_inst "$INST"; rm "$INST/.shipped-paths"
+out=$(run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && [ ! -e "$INST/scripts/own-hook.sh" ] && [ ! -e "$INST/scripts/restore.sh" ] \
+    && [ -f "$INST/.shipped-paths" ]; } \
+  && ok "without a list: as before, and the list is there afterwards" \
+  || bad "swap without a list: rc=$rc $(ls "$INST/scripts" | tr '\n' ' ')"
+# A rollback keeps the list of the release it goes back to.
+INST="$WORK/inst50c"; shipped_inst "$INST"; list_before=$(cat "$INST/.shipped-paths")
+out=$(AH_TEST_HEALTH=1 run_update "$INST" --ref v0.37.0 2>&1); rc=$?
+{ [ $rc -ne 0 ] && [ "$(cat "$INST/.shipped-paths")" = "$list_before" ] && [ -e "$INST/scripts/restore.sh" ]; } \
+  && ok "a rollback leaves the list of 0.34.0" || bad "list after a rollback: rc=$rc $(grep FEHLER <<<"$out")"
+
+# ── 51. runs that install no release name the Valid-Until of the agent repo (R-1982) ──
+repo_release() {   # $1 install dir, $2 date offset for Valid-Until
+  mkdir -p "$1/repo/apt/dists/stable"
+  { echo "Origin: AdminHelper"
+    echo "Valid-Until: $(LC_ALL=C date -u -d "$2" '+%a, %d %b %Y %H:%M:%S UTC')"
+    echo "Architectures: amd64"; } > "$1/repo/apt/dists/stable/Release"
+}
+INST="$WORK/inst51"; make_install 0.34.0 "$SRC_NEW" "$INST"
+repo_release "$INST" "+90 days +1 hour"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Agent repo valid until: .* (90 days left)' <<<"$out" && ! grep -q 'WARNING: the agent repo' <<<"$out"; } \
+  && ok "--check names the repo's Valid-Until, no warning 90 days ahead" || bad "--check, 90 days: rc=$rc $out"
+repo_release "$INST" "+10 days +1 hour"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "--check warns 10 days ahead" || bad "--check, 10 days: rc=$rc $out"
+out=$(run_update "$INST" 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Bereits auf der neuesten' <<<"$out" && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "the up-to-date run warns as well" || bad "up to date, 10 days: rc=$rc $out"
+out=$(run_update "$INST" --redeploy --skip-backup 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'WARNING: the agent repo expires in 10 days' <<<"$out"; } \
+  && ok "--redeploy warns as well" || bad "--redeploy, 10 days: rc=$rc $out"
+repo_release "$INST" "+30 days +1 hour"
+out=$(run_update "$INST" --check 2>&1)
+{ grep -q '(30 days left)' <<<"$out" && ! grep -q 'WARNING: the agent repo' <<<"$out"; } \
+  && ok "no warning at 30 days" || bad "--check, 30 days: $out"
+repo_release "$INST" "-1 day"
+out=$(run_update "$INST" --check 2>&1)
+grep -q 'WARNING: the agent repo expired on ' <<<"$out" && ok "--check names an expired repo" || bad "--check, expired: $out"
+rm -rf "$INST/repo"
+out=$(run_update "$INST" --check 2>&1); rc=$?
+{ [ $rc -eq 0 ] && ! grep -q 'Agent repo\|agent repo' <<<"$out"; } \
+  && ok "--check without a repo says nothing of it" || bad "--check without a repo: rc=$rc $out"
+
+# ── one of update.sh, backup.sh and restore.sh at a time (R-2098) ─────────────
+# Another run holds the lock of the install dir: update.sh stops before it changes
+# anything (--check takes no lock). Without another holder the backup.sh it starts
+# finds the lock taken by its parent and AH_OPS_LOCK set to the dir.
+INST="$WORK/inst-lock"; make_install 0.34.0 "$SRC_NEW" "$INST"
+before=$(snapshot_install "$INST")
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --ref v0.33.0 2>&1 ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" \
+    && [ "$(snapshot_install "$INST")" = "$before" ] && ! ls "$INST"/backups/runtime-prev-*.tar.gz >/dev/null 2>&1; } \
+  && ok "lock: update.sh stops while another run holds it, nothing changed" || bad "update locked: rc=$rc $out"
+out=$( exec 8>>"$INST/.adminhelper-ops.lock"; flock -n 8 || exit 99; run_update "$INST" --check 2>&1 ); rc=$?
+[ $rc -eq 0 ] && ok "lock: --check runs while another run holds it" || bad "--check locked: rc=$rc $out"
+cat > "$INST/scripts/backup.sh" <<'STUB'
+#!/usr/bin/env bash
+held=no; flock -n .adminhelper-ops.lock true || held=yes
+echo "held=$held env=$([ "${AH_OPS_LOCK:-}" = "$PWD" ] && echo dir || echo other)" > backups/lock-seen
+mkdir -p backups; : > backups/adminhelper-backup-test.tar.gz
+echo "[backup] OK -> backups/adminhelper-backup-test.tar.gz (0)"
+STUB
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+rc2=0; flock -n "$INST/.adminhelper-ops.lock" true || rc2=$?
+{ [ $rc -eq 0 ] && [ "$(cat "$INST/backups/lock-seen" 2>/dev/null)" = "held=yes env=dir" ] && [ $rc2 -eq 0 ]; } \
+  && ok "lock: the backup.sh of an update runs under its lock, free after" \
+  || bad "update lock inherited: rc=$rc seen=[$(cat "$INST/backups/lock-seen" 2>/dev/null)] free=$rc2 $out"
+
+# ── the number of full backups (R-2229) ─────────────────────────────────────
+# After its backup, update.sh names how many full backups backups/ holds and, from
+# four on, the command that thins them out; it deletes none (Kevin 2026-12-22).
+INST="$WORK/inst-count"; make_install 0.34.0 "$SRC_NEW" "$INST"
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 1\.' <<<"$out" && ! grep -q -- '--keep N' <<<"$out"; } \
+  && ok "backups: update.sh names one full backup, no hint" || bad "one backup: rc=$rc $out"
+INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
+mkdir -p "$INST/backups"
+for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
+out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" \
+    && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
+out=$(run_update "$INST" --redeploy 2>&1); rc=$?
+{ [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+  && ok "backups: --redeploy names them too" || bad "redeploy count: rc=$rc $out"
 
 echo
 echo "──────────────────────────────────────────"

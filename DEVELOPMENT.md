@@ -35,12 +35,19 @@ python3 -m venv ~/.local/share/ah-tools/reuse-venv
 mkdir -p ~/.local/bin && ln -sfn ~/.local/share/ah-tools/reuse-venv/bin/reuse ~/.local/bin/reuse
 ```
 
+Der CI-Job `python-lint` faehrt `reuse lint` mit derselben Version: jede Datei braucht einen
+SPDX-Header oder einen Eintrag in `REUSE.toml`. Lokal pruefen mit `reuse lint` im Repo-Root.
+
 ### Rust Toolchain
 
 ```bash
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 source "$HOME/.cargo/env"
 ```
+
+Die Version legt `apps/desktop/src-tauri/rust-toolchain.toml` fest: rustup installiert sie beim ersten
+`cargo`-Aufruf in `apps/desktop/src-tauri` selbst. Ein Anheben aendert die Datei, `rust-version` in `Cargo.toml` und
+die `toolchain:`-Zeilen der Workflows in einem Commit (`docs/developer/cicd.html`, „Gepinnte Bauwerkzeuge“).
 
 ### Tauri CLI
 
@@ -334,9 +341,10 @@ Exit 2. Bei `scripts` sind es Namen von Script-Tests, etwa
 `verify.sh scripts --strict -- ledger_test`: nur diese laufen, ein Name, der nicht in
 der Liste steht, ist Exit 2. Ein gezielter Lauf (`-- <args>`) laesst den Schritt
 `schemathesis` aus (`SKIP … (AH_ARGS)`, auch unter `--strict` kein Fehler): er kostete jede
-Task-Verify gut fuenf Minuten, voll laeuft er in der PR-CI. Ein cargo-, go- oder vitest-Schritt, den
-`-- <args>` auf keinen einzigen Test eingrenzt (ein Tippfehler im Filter: `0 passed; 291 filtered out`), ist
-rot statt gruen (R-0546); nennt `-- <args>` ein Go-Paket (`./internal/x/...`), ersetzt es das `./...` des
+Task-Verify gut fuenf Minuten, voll laeuft er in der PR-CI. Ein cargo-, go-, vitest- oder pytest-Schritt, den
+`-- <args>` auf keinen einzigen gelaufenen Test eingrenzt (ein Tippfehler im Filter: `0 passed; 291 filtered out`;
+bei pytest auch, wenn jeder gewaehlte Test uebersprungen wird, etwa ohne Datenbank), ist rot statt gruen (R-0546,
+R-2276); nennt `-- <args>` ein Go-Paket (`./internal/x/...`), ersetzt es das `./...` des
 Agents (R-1659). `AH_STEP`, `AH_PART`, `AH_EXCLUDE` und `AH_ONLY` aus der Umgebung verwirft `verify.sh`: was
 der Lauf tut, steht in seinen Flags (R-1362). Ein geerbtes `AH_REQUIRED` und `AH_SCRIPT_TESTS`,
 `AH_SCRIPT_TESTS_DIR`, `AH_SCRIPT_TESTS_ROOT` verwirft es ebenso; der Wert aus `.devenv.sh` gilt (R-1819). Ein Lauf, der die Suite erreicht, hinterlaesst
@@ -575,11 +583,17 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `*.e2e.*`, `*.live.*`; eine Umbenennung zaehlt als Loeschung): nur mit einer committeten
    `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`).
 5. **`review.sh sec --staged`:** was nie in dieses oeffentliche Repo darf (Exit 4).
-6. **Verify:** die `Verify:`-Zeile der Task, wie sie dasteht (`verify.sh <komp> --strict [-- <args>]`
-   oder `run.sh <layer> --strict --only <komp>`; nennt sie die `Komponente:` der Task nicht, Exit 2),
-   immer mit `--strict`: rot ist Exit 3, nicht lauffaehig Exit 74. Die Summary-Zeile wird die Evidenz.
+6. **Verify:** das erste Kommando der `Verify:`-Zeile (`verify.sh <komp> --strict [-- <args>]` oder
+   `run.sh quick --strict --only <komp>`; eine andere Ebene als `quick` ist Exit 2, eine schwerere
+   gehoert in `Heavy:`; nennt die Zeile die `Komponente:` der Task nicht, Exit 2), immer mit
+   `--strict`: rot ist Exit 3, nicht lauffaehig Exit 74. Was die Zeile darueber hinaus nennt, laeuft
+   nicht und steht als `(not run: …)` in der Ausgabe. Die Summary-Zeile wird die Evidenz:
+   `run.sh[quick] <komp>: N passed, M failed, K skipped, T test-skips (-- <args>)`, die Argumente nur
+   bei einem eingegrenzten Lauf.
 7. **Urteil:** `.ah-out/review/<slug>/<id>.verdict.json` des `reviewer`, juenger als jede gestagte
-   Datei, mit `verdict` = `approve` (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
+   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum, den `review-snap.sh` ueber
+   die gestagten Pfade ohne das Ledger zieht: das Urteil gilt nur fuer den Stand, den der Pruefer
+   gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
 8. **Index unveraendert** seit Schritt 3 (sonst Exit 2).
 9. **Haken:** `ledger.sh mark-done` mit der Summary-Zeile als `Evidenz:`; war es die letzte offene Task,
    geht der Kopf von `aktiv` auf `bereit`.
@@ -1490,7 +1504,9 @@ SKIP und fehlen im Artefakt, die Summary nennt sie, eine unbekannte Id ist Exit 
   `node_modules/` bleiben vom Sync ausgenommen) und dauert Minuten statt ~40:
   `bash scripts/vm/iter.sh <layer>` bzw. `iter.sh --desktop`; `iter.sh
   --cmd '<befehl>'` faehrt einen beliebigen Einzel-Befehl (z. B. ein Task-`Verify:`)
-  auf der warmen Box. Ein vorangestelltes `--slot gui` (Layer-Form und `--cmd`) faehrt auf
+  auf der warmen Box. Vor einem Layer raeumt `scripts/vm/box_space.sh` auf der Box auf: unter
+  5 GiB frei loescht es das cargo-`target/` des Desktops, der naechste Build ist dann einmal
+  kalt. Ein vorangestelltes `--slot gui` (Layer-Form und `--cmd`) faehrt auf
   der Box des Slots `gui` statt `desktop`, mit deren Namen und Frist; mit `--desktop` gibt
   es kein `--slot`. `bash scripts/vm/reap.sh` raeumt die Warm-Boxen auf, mit
   `--role <desktop|server|gui>` nur diesen einen Slot samt seinen Eintraegen in `warm.env`

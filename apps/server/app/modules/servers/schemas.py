@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.bounds import RequestModel
 from app.modules.connections.schemas import ConnectionOut
@@ -64,13 +64,18 @@ def stored_hostname(name: str, hostname: str | None) -> str | None:
     return None if hostname.lower() == name.strip().lower() else hostname
 
 
+# R-1991. An update checks it in the router, only on a changed value: a note stored
+# before the bound stays savable.
+ServerNotes = Annotated[str, Field(max_length=10_000)]
+
+
 class ServerCreate(RequestModel):
     name: str
     # None or blank: the address follows the name.
     hostname: str | None = None
     os_type: Platform | None = None
     tags: list[str] = []
-    notes: str | None = ""
+    notes: ServerNotes | None = ""
 
     _clean_name = field_validator("name")(_validate_server_name)
     _clean_tags = field_validator("tags", mode="before")(_validate_tags)

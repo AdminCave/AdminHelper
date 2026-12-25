@@ -12,8 +12,9 @@
 /apps/desktop/src-tauri/gen/
 /src-tauri/.cargo/
 /apps/desktop/src-tauri/.cargo/*
-# cargo audit (audit.yml) reads its exceptions from here
+# cargo audit (audit.yml) reads its exceptions and its allowed warnings from here
 !/apps/desktop/src-tauri/.cargo/audit.toml
+!/apps/desktop/src-tauri/.cargo/audit-warnings.txt
 /src-tauri/.tauri/
 /apps/desktop/src-tauri/.tauri/
 

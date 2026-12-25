@@ -17,6 +17,11 @@ export const translations: Translations = {
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Verbindungen',
+    'page.connections': 'Verbindungen',
+    'app.error.load': 'Die Einstellungen konnten nicht geladen werden: {message}',
+    'app.error.render': 'Diese Ansicht ist mit einem Fehler abgebrochen: {message}',
+    'app.error.reload': 'Neu laden',
+    'app.error.uncaught': 'Unerwarteter Fehler: {message}',
     'nav.infrastructure': 'Infrastruktur',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',
@@ -46,6 +51,7 @@ export const translations: Translations = {
     'infra.tab.overview': 'Übersicht',
     'infra.tab.connections': 'Verbindungen',
     'infra.tab.tunnels': 'Tunnel',
+    'infra.tab.loadError': 'Konnte nicht geladen werden: {message}',
     'infra.tab.monitoring': 'Monitoring',
     'infra.tab.provisioning': 'Provisionierung',
     'infra.validation.nameRequired': 'Name darf nicht leer sein',
@@ -77,6 +83,8 @@ export const translations: Translations = {
     'infra.prov.used': 'Verwendet ({time})',
     'infra.prov.active': 'Aktiv',
     'infra.prov.expired': 'Abgelaufen',
+    'infra.prov.revoke': 'Widerrufen',
+    'infra.prov.confirmRevoke': 'Wirklich widerrufen?',
     'infra.prov.badResponse':
       'Token oder Server-ID haben nicht das erwartete Format — es wurde kein Befehl erzeugt.',
     'infra.prov.open': 'Provisionieren …',
@@ -188,6 +196,7 @@ export const translations: Translations = {
       'Der Server konnte die frps-Policy nicht schreiben. frps lässt den alten Schlüssel zu, bis ein Abgleich gelingt (der Server versucht es etwa jede Minute); das Server-Log nennt den Grund.',
     'infra.tun.validation.configRequired': 'Bitte eine FRP-Konfiguration wählen',
     'infra.tun.validation.portRequired': 'Lokaler Port erforderlich',
+    'infra.validation.portRange': 'Port muss zwischen 1 und 65535 liegen',
     'infra.tun.validation.visitorPortRange': 'Visitor-Port muss zwischen 1 und 65535 liegen',
     'infra.tun.validation.path':
       'Der Pfad beginnt mit „/“, hat höchstens 255 Zeichen und keine Leer- oder Steuerzeichen und kein „#“',
@@ -198,6 +207,8 @@ export const translations: Translations = {
     'action.confirm': 'Bestätigen',
     'action.retry': 'Erneut versuchen',
     'confirm.title': 'Bestätigung',
+    'form.discard.message': 'Ungespeicherte Änderungen verwerfen?',
+    'form.discard.confirm': 'Verwerfen',
     'action.delete': 'Löschen',
     'action.edit': 'Bearbeiten',
     'action.close': 'Schließen',
@@ -287,6 +298,7 @@ export const translations: Translations = {
     'notifications.unmute': 'Stumm aufheben',
     'notifications.noAct': 'Bearbeiten kann nur, wer alle Server des Vorfalls sieht.',
     'notifications.loadFailed': 'Details konnten nicht geladen werden.',
+    'notifications.error.load': 'Benachrichtigungen konnten nicht geladen werden: {message}',
     'notifications.servers': 'Server',
     'notifications.rule': 'Regel',
     'notifications.channels': 'Kanäle',
@@ -437,6 +449,19 @@ export const translations: Translations = {
     'settings.nav.terminal': 'Terminal',
     'settings.nav.notifications': 'Benachrichtigungen',
     'settings.nav.device': 'Gerät',
+    'settings.nav.account': 'Konto',
+    'settings.account.title': 'Passwort ändern',
+    'settings.account.hint':
+      'Danach endet jede Sitzung dieses Kontos, auch diese; du meldest dich mit dem neuen Passwort neu an.',
+    'settings.account.current': 'Aktuelles Passwort',
+    'settings.account.new': 'Neues Passwort (mind. 8 Zeichen)',
+    'settings.account.repeat': 'Neues Passwort wiederholen',
+    'settings.account.submit': 'Passwort ändern',
+    'settings.account.working': 'Wird geändert …',
+    'settings.account.tooShort': 'Das neue Passwort braucht mindestens 8 Zeichen.',
+    'settings.account.mismatch': 'Die beiden neuen Passwörter stimmen nicht überein.',
+    'settings.account.wrongCurrent': 'Das aktuelle Passwort stimmt nicht.',
+    'settings.account.changed': 'Passwort geändert — bitte mit dem neuen Passwort anmelden.',
     'settings.section.theme': 'Design',
     'settings.theme.dark': 'Dunkel',
     'settings.theme.light': 'Hell',
@@ -580,6 +605,7 @@ export const translations: Translations = {
     'editor.audio.remote': 'Auf dem entfernten Rechner',
     'editor.audio.off': 'Aus',
     'editor.field.printers': 'Drucker umleiten',
+    'editor.field.clipboard': 'Zwischenablage',
     'editor.field.nla': 'NLA (Network Level Authentication)',
     'editor.field.gateway': 'RD-Gateway',
     'editor.field.gateway.placeholder': 'rdgw.example.com:443',
@@ -699,8 +725,10 @@ export const translations: Translations = {
       'Achtung: Ein unerwarteter Zertifikatswechsel kann auf einen MITM-Angriff hindeuten. Nur zurücksetzen, wenn der Server tatsächlich neu installiert bzw. sein Zertifikat neu ausgestellt wurde — sonst pinnst du das Zertifikat eines Angreifers und sendest ihm Zugangsdaten und Sitzung. Fortfahren?',
     'login.trust.title': 'Server-Zertifikat nicht öffentlich vertrauenswürdig',
     'login.trust.body':
-      'Das Zertifikat dieses Servers stammt nicht von einer öffentlich vertrauenswürdigen CA. Bei einer Standard-Installation mit AdminHelper-eigener PKI ist das zu erwarten. Dennoch vertrauen? Das Zertifikat wird beim ersten Kontakt gepinnt (wie bei SSH known_hosts), jede spätere Änderung wird abgelehnt. Die Einstellung „Selbstsignierte Zertifikate erlauben“ wird dabei dauerhaft aktiviert.',
+      'Das Zertifikat dieses Servers stammt nicht von einer öffentlich vertrauenswürdigen CA. Bei einer Standard-Installation mit AdminHelper-eigener PKI ist das zu erwarten. Dennoch vertrauen? Gepinnt wird genau das Zertifikat mit dem Fingerabdruck unten (wie bei SSH known_hosts), jedes andere wird abgelehnt. Die Einstellung „Selbstsignierte Zertifikate erlauben“ wird dabei dauerhaft aktiviert.',
     'login.trust.accept': 'Vertrauen & fortfahren',
+    'login.trust.fingerprint':
+      'SHA-256-Fingerabdruck des Zertifikats; vor dem Vertrauen mit dem des Servers vergleichen:',
 
     // ── Desktop: Dashboard ────────────────────────────────────────────
     'dashboard.total': 'Verbindungen gesamt',
@@ -740,6 +768,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Playbook ausfuehren',
     'ansible.run.check': 'Probelauf (--check)',
     'ansible.run.checkHint': 'Zeigt, was sich aendern wuerde, ohne etwas zu aendern.',
+    'ansible.run.askBecomePass': 'become-Passwort abfragen (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Passwort fuer become (sudo, su …); es wird nicht gespeichert.',
+    'ansible.run.askVaultPass': 'Vault-Passwort abfragen (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible fragt im Terminal des Laufs nach dem Vault-Passwort; es wird nicht gespeichert.',
     'ansible.run.console': 'Konsole für diesen Lauf',
     'ansible.run.noVisitor':
       'Ansible startet nicht: der Tunnel zu {name} laeuft nicht. Starte den Tunnel und versuche es erneut.',
@@ -824,6 +858,8 @@ export const translations: Translations = {
     'monitoring.status.critical': 'Kritisch',
     'monitoring.status.unknown': 'Unknown',
     'monitoring.status.pending': 'Pending',
+    'monitoring.timeline.label': 'Statusverlauf',
+    'monitoring.timeline.gap': 'Keine Daten',
     'monitoring.objects.status.critical': 'Kritisch',
     'monitoring.objects.status.warning': 'Warnung',
     'monitoring.objects.status.unknown': 'Unbekannt',
@@ -914,6 +950,8 @@ export const translations: Translations = {
     'monitoring.objects.empty': 'Für diesen Server gibt es noch keine Objekte.',
     'monitoring.objects.loadError': 'Objekte konnten nicht geladen werden: {message}',
     'monitoring.objects.loading': 'Objekte werden geladen',
+    'monitoring.objects.truncated':
+      'Dieser Server meldet mehr Objekte, als die Liste lädt; es fehlen welche.',
     'monitoring.objects.drawer.metrics': 'Kennzahlen',
     'monitoring.objects.drawer.noMetrics': 'Keine Kennzahlen.',
     'monitoring.objects.drawer.noThreshold': 'ohne Schwelle',
@@ -946,7 +984,7 @@ export const translations: Translations = {
       'Das Muster nennt Objekte bei einem Namen, den ein anderes Objekt bekommen kann.',
     'monitoring.objects.drawer.noException': 'Keine Ausnahme.',
     'monitoring.objects.drawer.ruleExceptions':
-      'Eine Ausnahme nimmt {count} Regel(n) dieses Checks aus der Bewertung (siehe Regeln).',
+      '{count} Regel(n) dieses Checks sind per Ausnahme aus der Bewertung genommen (siehe Regeln).',
     'monitoring.objects.drawer.raw': 'Rohdaten',
     'monitoring.objects.drawer.key': 'Schlüssel',
     'monitoring.objects.drawer.check': 'Check',
@@ -1068,6 +1106,7 @@ export const translations: Translations = {
     'monitoring.hidden.error': 'Ausnahmen konnten nicht geladen werden',
     'monitoring.hidden.mutesError': 'Deine Stummschaltungen konnten nicht geladen werden',
     'monitoring.hidden.loading': 'Lädt …',
+    'monitoring.lists.loading': 'Lädt …',
     'monitoring.hidden.empty.title': 'Keine Ausnahmen',
     'monitoring.hidden.empty.body': 'Alles, was gemeldet wird, wird bewertet.',
     'monitoring.hidden.group.review': 'Zur Prüfung',
@@ -1278,6 +1317,8 @@ export const translations: Translations = {
     'monitoring.alerts.cooldown': 'Cooldown',
     'monitoring.alerts.title': 'Alert-Regeln',
     'monitoring.alerts.active': 'Aktiv',
+    'monitoring.alerts.scopeAll': 'Alle Server',
+    'monitoring.alerts.scopeTemplate': 'Vorlage',
     'monitoring.tab.templates': 'Templates',
     'monitoring.alertEdit.add': 'Alert-Regel',
     'monitoring.alertEdit.new': 'Neue Alert-Regel',
@@ -1394,6 +1435,8 @@ export const translations: Translations = {
     'infra.monTab.templates': 'Monitoring-Templates',
     'infra.monTab.checks': 'Checks',
     'infra.monTab.noTemplates': 'Keine Templates zugewiesen',
+    'infra.monTab.unassignConfirm':
+      'Template „{name}“ von diesem Server entfernen? Seine Checks und Alarmregeln für diesen Server werden gelöscht.',
     'infra.monTab.selectTemplate': 'Template wählen …',
     'infra.monTab.assign': 'Zuweisen',
     'infra.monTab.builtin': 'Standard',
@@ -1430,6 +1473,10 @@ export const translations: Translations = {
     'monitoring.checkEdit.rebaselineConfirm':
       'Die nächste vollständige Antwort wird die neue Basislinie, auch eine falsche. Nur bestätigen, wenn die geänderten Adressen gewollt sind.',
     'monitoring.checkEdit.rebaselined': 'Basislinie verworfen, der nächste Lauf lernt sie neu',
+    'monitoring.checkEdit.rebaselineConfirmSmart':
+      'Die zuletzt gelesenen SMART-Zählerstände werden die neue Basis; bewertet wird danach nur ein Anstieg. Nur bestätigen, wenn die bisherigen Fehler bekannt sind.',
+    'monitoring.checkEdit.rebaselinedSmart':
+      'Basislinie gesetzt: die aktuellen Zählerstände sind die neue Basis',
     'monitoring.checkCfg.target': 'Ziel',
     'monitoring.checkCfg.port': 'Port',
     'monitoring.checkCfg.timeout': 'Timeout (s)',
@@ -1523,6 +1570,7 @@ export const translations: Translations = {
       'Die Probe des Agents auf demselben Dienst: zeigt ein roter Check von außen, ob der Weg oder der Dienst die Ursache ist.',
     'monitoring.log.empty': 'Keine Einträge',
     'monitoring.log.title': 'Gesendete Alerts',
+    'monitoring.log.rule': 'Regel',
     'monitoring.detail.loading': 'Lade…',
     'monitoring.detail.error': 'Fehler beim Laden',
     'monitoring.section.heartbeat': 'Heartbeat',
@@ -1705,6 +1753,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Verbindung gestartet',
     'status.syncSuccess': 'Sync erfolgreich.',
     'status.syncEditVolatile': 'Änderung nur temporär — der nächste Sync überschreibt sie.',
+    'status.unreadableStoreSetAside':
+      'Die Verbindungsdatei war unlesbar; ihr alter Inhalt liegt als connections.local.json.unreadable-… im Workspace-Ordner.',
     'status.ansibleStarted': 'Ansible gestartet: {name}',
     'error.invalidConnection': 'Ungültige Verbindung',
     'error.invalidSettings': 'Ungültige Einstellungen.',
@@ -1832,6 +1882,8 @@ export const translations: Translations = {
     'terminal.tabs': 'Sitzungen',
     'terminal.tabs.close': 'Sitzung „{name}“ schließen',
     'terminal.tabs.detach': 'Sitzung „{name}“ abdocken',
+    'terminal.tabs.detach.title': 'Sitzung „{name}“ abdocken (Umschalt+D auf dem Tab)',
+    'terminal.tabs.close.title': 'Sitzung „{name}“ schließen (Entf auf dem Tab)',
     'terminal.tabs.detached': 'In eigenem Fenster – Klick holt es nach vorn',
     'terminal.confirmEnd': 'Sitzung „{name}“ beenden? Die Verbindung wird getrennt.',
     'rdp.cad': 'Strg+Alt+Entf',
@@ -1861,6 +1913,8 @@ export const translations: Translations = {
     'rdp.end.watchdog':
       'Das Bild ist stehen geblieben und kam auch nach neuem Verbinden nicht zurück.',
     'rdp.end.redirect': 'Der Server leitet auf einen anderen Host um; das wird nicht unterstützt.',
+    'rdp.end.desktop':
+      'Der Server hat einen Desktop gemeldet, der größer ist als zwei der größten Monitore.',
     'rdp.end.panic': 'Die Sitzung ist mit einem internen Fehler abgebrochen.',
     'rdp.end.connect': 'Der Server ist nicht erreichbar.',
     'rdp.end.server': 'Der Server hat die Sitzung beendet.',
@@ -1926,6 +1980,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Schon vorhanden: {names}. Ersetzen?',
     'terminal.files.overwrite': 'Ersetzen',
     'terminal.files.busy': 'Warte, bis die laufende Aktion fertig ist.',
+    'terminal.files.truncated': 'Der Ordner ist zu groß, nicht gezeigte Einträge: {count}',
     'terminal.files.notRunning': 'Die Dateien sind erreichbar, solange die Sitzung läuft.',
     'terminal.files.windowsKey':
       'Unter Windows meldet sich SFTP für jede Aktion neu an und braucht dafür einen SSH-Schlüssel oder den SSH-Agent.',
@@ -1957,6 +2012,11 @@ export const translations: Translations = {
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.connections': 'Connections',
+    'page.connections': 'Connections',
+    'app.error.load': 'Could not load the settings: {message}',
+    'app.error.render': 'This view stopped with an error: {message}',
+    'app.error.reload': 'Reload',
+    'app.error.uncaught': 'Unexpected error: {message}',
     'nav.infrastructure': 'Infrastructure',
     'nav.ansible': 'Ansible',
     'nav.monitoring': 'Monitoring',
@@ -1986,6 +2046,7 @@ export const translations: Translations = {
     'infra.tab.overview': 'Overview',
     'infra.tab.connections': 'Connections',
     'infra.tab.tunnels': 'Tunnels',
+    'infra.tab.loadError': 'Could not load: {message}',
     'infra.tab.monitoring': 'Monitoring',
     'infra.tab.provisioning': 'Provisioning',
     'infra.validation.nameRequired': 'Name must not be empty',
@@ -2017,6 +2078,8 @@ export const translations: Translations = {
     'infra.prov.used': 'Used ({time})',
     'infra.prov.active': 'Active',
     'infra.prov.expired': 'Expired',
+    'infra.prov.revoke': 'Revoke',
+    'infra.prov.confirmRevoke': 'Confirm revoke?',
     'infra.prov.badResponse':
       'The token or server ID is not in the expected format — no command was generated.',
     'infra.prov.open': 'Provision …',
@@ -2126,6 +2189,7 @@ export const translations: Translations = {
       'The server could not write the frps policy. frps still admits the old key until a sync succeeds (the server retries about every minute); the server log names the reason.',
     'infra.tun.validation.configRequired': 'Please select an FRP configuration',
     'infra.tun.validation.portRequired': 'Local port is required',
+    'infra.validation.portRange': 'The port must be between 1 and 65535',
     'infra.tun.validation.visitorPortRange': 'The visitor port must be between 1 and 65535',
     'infra.tun.validation.path':
       'The path starts with "/", has at most 255 characters and no whitespace, control character or "#"',
@@ -2136,6 +2200,8 @@ export const translations: Translations = {
     'action.confirm': 'Confirm',
     'action.retry': 'Retry',
     'confirm.title': 'Confirmation',
+    'form.discard.message': 'Discard unsaved changes?',
+    'form.discard.confirm': 'Discard',
     'action.delete': 'Delete',
     'action.edit': 'Edit',
     'action.close': 'Close',
@@ -2225,6 +2291,7 @@ export const translations: Translations = {
     'notifications.unmute': 'Unmute',
     'notifications.noAct': 'Only someone who sees every server of the incident can act on it.',
     'notifications.loadFailed': 'Could not load the details.',
+    'notifications.error.load': 'Could not load notifications: {message}',
     'notifications.servers': 'Servers',
     'notifications.rule': 'Rule',
     'notifications.channels': 'Channels',
@@ -2375,6 +2442,19 @@ export const translations: Translations = {
     'settings.nav.terminal': 'Terminal',
     'settings.nav.notifications': 'Notifications',
     'settings.nav.device': 'Device',
+    'settings.nav.account': 'Account',
+    'settings.account.title': 'Change password',
+    'settings.account.hint':
+      'Afterwards every session of this account ends, this one too; you sign in again with the new password.',
+    'settings.account.current': 'Current password',
+    'settings.account.new': 'New password (at least 8 characters)',
+    'settings.account.repeat': 'Repeat the new password',
+    'settings.account.submit': 'Change password',
+    'settings.account.working': 'Changing …',
+    'settings.account.tooShort': 'The new password needs at least 8 characters.',
+    'settings.account.mismatch': 'The two new passwords do not match.',
+    'settings.account.wrongCurrent': 'The current password is wrong.',
+    'settings.account.changed': 'Password changed — please sign in with the new password.',
     'settings.section.theme': 'Theme',
     'settings.theme.dark': 'Dark',
     'settings.theme.light': 'Light',
@@ -2517,6 +2597,7 @@ export const translations: Translations = {
     'editor.audio.remote': 'On the remote computer',
     'editor.audio.off': 'Off',
     'editor.field.printers': 'Redirect printers',
+    'editor.field.clipboard': 'Clipboard',
     'editor.field.nla': 'NLA (Network Level Authentication)',
     'editor.field.gateway': 'RD gateway',
     'editor.field.gateway.placeholder': 'rdgw.example.com:443',
@@ -2636,8 +2717,10 @@ export const translations: Translations = {
       'Warning: an unexpected certificate change can indicate a MITM attack. Only reset if the server was genuinely reinstalled or its certificate re-issued — otherwise you pin an attacker’s certificate and hand them your credentials and session. Continue?',
     'login.trust.title': 'Server certificate is not publicly trusted',
     'login.trust.body':
-      'The certificate presented by this server is not issued by a publicly trusted CA. For a standard installation using the AdminHelper-managed PKI this is expected. Trust it anyway? The certificate is pinned on first contact (like SSH known_hosts) and any later change is rejected. This permanently enables the “Allow self-signed certificates” setting.',
+      'The certificate presented by this server is not issued by a publicly trusted CA. For a standard installation using the AdminHelper-managed PKI this is expected. Trust it anyway? Exactly the certificate with the fingerprint below is pinned (like SSH known_hosts), any other is rejected. This permanently enables the “Allow self-signed certificates” setting.',
     'login.trust.accept': 'Trust & continue',
+    'login.trust.fingerprint':
+      'SHA-256 fingerprint of the certificate; compare it with the server’s before trusting it:',
 
     // ── Desktop: Dashboard ────────────────────────────────────────────
     'dashboard.total': 'Connections total',
@@ -2677,6 +2760,12 @@ export const translations: Translations = {
     'ansible.run.button': 'Run playbook',
     'ansible.run.check': 'Dry run (--check)',
     'ansible.run.checkHint': 'Shows what would change, without changing anything.',
+    'ansible.run.askBecomePass': 'Ask for the become password (--ask-become-pass)',
+    'ansible.run.askBecomePassHint':
+      'Ansible asks for the become password (sudo, su …) in the terminal of the run; it is not stored.',
+    'ansible.run.askVaultPass': 'Ask for the vault password (--ask-vault-pass)',
+    'ansible.run.askVaultPassHint':
+      'Ansible asks for the vault password in the terminal of the run; it is not stored.',
     'ansible.run.console': 'Console for this run',
     'ansible.run.noVisitor':
       'Ansible does not start: the tunnel to {name} is not running. Start the tunnel and try again.',
@@ -2759,6 +2848,8 @@ export const translations: Translations = {
     'monitoring.status.critical': 'Critical',
     'monitoring.status.unknown': 'Unknown',
     'monitoring.status.pending': 'Pending',
+    'monitoring.timeline.label': 'Status history',
+    'monitoring.timeline.gap': 'No data',
     'monitoring.objects.status.critical': 'Critical',
     'monitoring.objects.status.warning': 'Warning',
     'monitoring.objects.status.unknown': 'Unknown',
@@ -2849,6 +2940,8 @@ export const translations: Translations = {
     'monitoring.objects.empty': 'There are no objects for this server yet.',
     'monitoring.objects.loadError': 'The objects could not be loaded: {message}',
     'monitoring.objects.loading': 'Loading objects',
+    'monitoring.objects.truncated':
+      'This server reports more objects than the list loads; some are missing.',
     'monitoring.objects.drawer.metrics': 'Metrics',
     'monitoring.objects.drawer.noMetrics': 'No metrics.',
     'monitoring.objects.drawer.noThreshold': 'no threshold',
@@ -2880,7 +2973,7 @@ export const translations: Translations = {
       'The pattern names objects by a name another object can take.',
     'monitoring.objects.drawer.noException': 'No exception.',
     'monitoring.objects.drawer.ruleExceptions':
-      'An exception keeps {count} rule(s) of this check out of the rating (see Rules).',
+      '{count} rule(s) of this check are kept out of the rating by an exception (see Rules).',
     'monitoring.objects.drawer.raw': 'Raw data',
     'monitoring.objects.drawer.key': 'Key',
     'monitoring.objects.drawer.check': 'Check',
@@ -2998,6 +3091,7 @@ export const translations: Translations = {
     'monitoring.hidden.error': 'Could not load the exceptions',
     'monitoring.hidden.mutesError': 'Could not load your mutes',
     'monitoring.hidden.loading': 'Loading …',
+    'monitoring.lists.loading': 'Loading …',
     'monitoring.hidden.empty.title': 'No exceptions',
     'monitoring.hidden.empty.body': 'Everything that is reported is rated.',
     'monitoring.hidden.group.review': 'Up for review',
@@ -3206,6 +3300,8 @@ export const translations: Translations = {
     'monitoring.alerts.cooldown': 'Cooldown',
     'monitoring.alerts.title': 'Alert rules',
     'monitoring.alerts.active': 'Active',
+    'monitoring.alerts.scopeAll': 'All servers',
+    'monitoring.alerts.scopeTemplate': 'Template',
     'monitoring.tab.templates': 'Templates',
     'monitoring.alertEdit.add': 'Alert rule',
     'monitoring.alertEdit.new': 'New alert rule',
@@ -3322,6 +3418,8 @@ export const translations: Translations = {
     'infra.monTab.templates': 'Monitoring templates',
     'infra.monTab.checks': 'Checks',
     'infra.monTab.noTemplates': 'No templates assigned',
+    'infra.monTab.unassignConfirm':
+      'Remove template “{name}” from this server? Its checks and alert rules for this server are deleted.',
     'infra.monTab.selectTemplate': 'Select template…',
     'infra.monTab.assign': 'Assign',
     'infra.monTab.builtin': 'Standard',
@@ -3358,6 +3456,10 @@ export const translations: Translations = {
     'monitoring.checkEdit.rebaselineConfirm':
       'The next complete answer becomes the new baseline, a wrong one too. Confirm only when the changed addresses are intended.',
     'monitoring.checkEdit.rebaselined': 'Baseline dropped, the next run learns it again',
+    'monitoring.checkEdit.rebaselineConfirmSmart':
+      'The SMART counters last read become the new baseline; afterwards only a rise is rated. Confirm only when the errors so far are known.',
+    'monitoring.checkEdit.rebaselinedSmart':
+      'Baseline set: the current counters are the new baseline',
     'monitoring.checkCfg.target': 'Target',
     'monitoring.checkCfg.port': 'Port',
     'monitoring.checkCfg.timeout': 'Timeout (s)',
@@ -3451,6 +3553,7 @@ export const translations: Translations = {
       'The agent’s probe of the same service: when the check from outside is red, it tells whether the path or the service is the cause.',
     'monitoring.log.empty': 'No entries',
     'monitoring.log.title': 'Sent alerts',
+    'monitoring.log.rule': 'Rule',
     'monitoring.detail.loading': 'Loading…',
     'monitoring.detail.error': 'Error loading',
     'monitoring.section.heartbeat': 'Heartbeat',
@@ -3632,6 +3735,8 @@ export const translations: Translations = {
     'status.connectionStarted': 'Connection started',
     'status.syncSuccess': 'Sync successful.',
     'status.syncEditVolatile': 'Change is temporary — the next sync will overwrite it.',
+    'status.unreadableStoreSetAside':
+      'The connections file was unreadable; its old content is kept as connections.local.json.unreadable-… in the workspace folder.',
     'status.ansibleStarted': 'Ansible started: {name}',
     'error.invalidConnection': 'Invalid connection',
     'error.invalidSettings': 'Invalid settings.',
@@ -3759,6 +3864,8 @@ export const translations: Translations = {
     'terminal.tabs': 'Sessions',
     'terminal.tabs.close': 'Close the session "{name}"',
     'terminal.tabs.detach': 'Detach the session "{name}"',
+    'terminal.tabs.detach.title': 'Detach the session "{name}" (Shift+D on the tab)',
+    'terminal.tabs.close.title': 'Close the session "{name}" (Delete on the tab)',
     'terminal.tabs.detached': 'In a window of its own – click to bring it to the front',
     'terminal.confirmEnd': 'End the session "{name}"? Its connection is closed.',
     'rdp.cad': 'Ctrl+Alt+Del',
@@ -3787,6 +3894,7 @@ export const translations: Translations = {
     'rdp.end.logon': 'Windows refused the logon.',
     'rdp.end.watchdog': 'The picture stopped and did not come back after reconnecting.',
     'rdp.end.redirect': 'The server redirects to another host; that is not supported.',
+    'rdp.end.desktop': 'The server reported a desktop larger than two of the largest monitors.',
     'rdp.end.panic': 'The session stopped with an internal error.',
     'rdp.end.connect': 'The server cannot be reached.',
     'rdp.end.server': 'The server ended the session.',
@@ -3851,6 +3959,7 @@ export const translations: Translations = {
     'terminal.files.confirmOverwrite': 'Already there: {names}. Replace?',
     'terminal.files.overwrite': 'Replace',
     'terminal.files.busy': 'Wait until the running action is done.',
+    'terminal.files.truncated': 'The folder is too large, entries not shown: {count}',
     'terminal.files.notRunning': 'The files can be reached while the session runs.',
     'terminal.files.windowsKey':
       'On Windows, SFTP logs in again for each action and needs an SSH key or the SSH agent for it.',

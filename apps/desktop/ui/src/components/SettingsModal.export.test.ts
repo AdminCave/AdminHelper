@@ -12,13 +12,10 @@ import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import { settingsModalOpen } from '$lib/stores/settings';
 
-const DEST = '/home/user/adminhelper-browser.p12';
-
 const h = vi.hoisted(() => ({
-  exportBrowserP12: vi.fn(async () => '/home/user/adminhelper-browser.p12'),
+  exportBrowserP12: vi.fn(async (): Promise<string | null> => '/home/user/adminhelper-browser.p12'),
   isDeviceEnrolled: vi.fn(async () => false),
   deviceIdentity: vi.fn(async () => null),
-  save: vi.fn(async () => '/home/user/adminhelper-browser.p12'),
 }));
 
 // Everything but the three calls below fails loudly, as in mount.smoke.test.ts:
@@ -65,8 +62,6 @@ vi.mock('$lib/stores/session', async () => {
   };
 });
 
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: h.save }));
-
 import SettingsModal from './SettingsModal.svelte';
 
 setLanguage('de');
@@ -98,7 +93,6 @@ describe('SettingsModal — browser-certificate export password (R-0219)', () =>
     const container = await exportWith('a'.repeat(11));
 
     await waitFor(() => expect(message(container)).toContain('12 Zeichen'));
-    expect(h.save).not.toHaveBeenCalled();
     expect(h.exportBrowserP12).not.toHaveBeenCalled();
   });
 
@@ -106,15 +100,26 @@ describe('SettingsModal — browser-certificate export password (R-0219)', () =>
     const password = 'b'.repeat(12);
     await exportWith(password);
 
-    await waitFor(() => expect(h.exportBrowserP12).toHaveBeenCalledWith(password, DEST));
-    expect(h.save).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(h.exportBrowserP12).toHaveBeenCalledWith(password));
+  });
+
+  it('says nothing and keeps the password once the save dialog is cancelled', async () => {
+    h.exportBrowserP12.mockResolvedValueOnce(null);
+    const password = 'c'.repeat(12);
+    const container = await exportWith(password);
+
+    await waitFor(() => expect(h.exportBrowserP12).toHaveBeenCalledWith(password));
+    await waitFor(() => expect(message(container)).toBe(''));
+    const input = container.querySelector<HTMLInputElement>(
+      '[data-action="browser-cert-password"]',
+    );
+    expect(input?.value).toBe(password);
   });
 
   it('counts characters like the backend: 6 outside the BMP are 6, not 12', async () => {
     const container = await exportWith('\u{1F512}'.repeat(6));
 
     await waitFor(() => expect(message(container)).toContain('12 Zeichen'));
-    expect(h.save).not.toHaveBeenCalled();
     expect(h.exportBrowserP12).not.toHaveBeenCalled();
   });
 });

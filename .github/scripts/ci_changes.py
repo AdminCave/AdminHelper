@@ -74,6 +74,16 @@ SCOPES = {
         "apps/pycommon/**",
         "apps/web/src/lib/**",
         "apps/desktop/src-tauri/src/tunnel.rs",
+        # the cargo-audit allow list; test_ci_workflow.py checks it against audit.yml
+        "apps/desktop/src-tauri/.cargo/audit-warnings.txt",
+        # the Rust pin; test_ci_workflow.py checks the workflow toolchains against both
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/src-tauri/rust-toolchain.toml",
+        # the staticcheck check set and the cargo-deny policy; test_ci_workflow.py reads both
+        "apps/agent/staticcheck.conf",
+        "apps/desktop/src-tauri/deny.toml",
+        # every shell script of the tree; test_ci_workflow.py checks each for an SPDX header
+        "apps/**.sh",
         "docs/examples/**",
         "docs/developer/api-reference.html",
         "docs/developer/monitoring.html",

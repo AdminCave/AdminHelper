@@ -239,29 +239,42 @@ Port = Annotated[int, Field(ge=PORT_MIN, le=PORT_MAX)]
 PortCount = Annotated[IntColumn, Field(ge=0)]
 
 
-def dashboard_port_refused(dashboard_port: int, bind_port: int | None, published: int) -> bool:
+def dashboard_port_refused(
+    dashboard_port: int, bind_port: int | None, vhost_https_port: int | None, published: int
+) -> bool:
     """Whether frps is not started with this webServer.port: check_config of
-    apps/frps/frps-supervisor.sh refuses 443, the bindPort and FRP_BIND_PORT (published), the
-    host port compose publishes for frps. A bind port of None matches nothing."""
-    return dashboard_port in (443, bind_port, published)
+    apps/frps/frps-supervisor.sh refuses 443, the bindPort, the vhostHTTPSPort and
+    FRP_BIND_PORT (published), the host port compose publishes for frps. A port of None
+    matches nothing."""
+    return dashboard_port in (443, bind_port, vhost_https_port, published)
 
 
-def check_dashboard_port(dashboard_port: int | None, bind_port: int | None) -> None:
+def check_dashboard_port(
+    dashboard_port: int | None, bind_port: int | None, vhost_https_port: int | None
+) -> None:
     """dashboard_port_refused for the API (create schema, update route) with this server's
     FRP_BIND_PORT: a 422 before the frps supervisor refuses the config."""
     if dashboard_port is not None and dashboard_port_refused(
-        dashboard_port, bind_port, FRP_BIND_PORT
+        dashboard_port, bind_port, vhost_https_port, FRP_BIND_PORT
     ):
         raise ValueError(
-            "the dashboard port must be neither 443 nor the bind port nor FRP_BIND_PORT "
-            f"({FRP_BIND_PORT})"
+            "the dashboard port must be neither 443 nor the bind port nor the vhost HTTPS "
+            f"port nor FRP_BIND_PORT ({FRP_BIND_PORT})"
         )
 
 
 def _check_create_dashboard_port(v: int | None, info: ValidationInfo) -> int | None:
-    # bind_port comes first, so info.data holds it as sent or as its default; it is
-    # missing only when it failed its own check, which is a 422 already.
-    check_dashboard_port(v, info.data.get("bind_port"))
+    # bind_port and vhost_https_port come first, so info.data holds them as sent or as
+    # their default; one is missing only when it failed its own check, a 422 already.
+    check_dashboard_port(v, info.data.get("bind_port"), info.data.get("vhost_https_port"))
+    return v
+
+
+def _check_dashboard_user(v: str | None) -> str | None:
+    # frps checks the dashboard login as HTTP Basic auth, which splits user:password at the
+    # first colon, and the supervisor reads the proxy list with that login.
+    if v is not None and ":" in v:
+        raise ValueError("must not contain a colon")
     return v
 
 
@@ -290,13 +303,16 @@ class FrpServerConfigCreate(RequestModel):
         "subdomain_host", "dashboard_user", "dashboard_password", "auth_token"
     )(_check_frps_string)
     _v_dashboard_port = field_validator("dashboard_port")(_check_create_dashboard_port)
+    _v_dashboard_user = field_validator("dashboard_user")(_check_dashboard_user)
 
 
 class FrpServerConfigUpdate(RequestModel):
-    # The route checks the dashboard port (check_dashboard_port): it needs the bind port
-    # the row has after the update.
-    name: str | None = None
-    server_addr: str | None = None
+    # The route checks the dashboard port (check_dashboard_port): it needs the bind and
+    # vhost HTTPS port the row has after the update.
+    # name and server_addr are NOT NULL columns: an explicit null is a 422 (R-1997), the None
+    # default only marks "not sent", as for bind_port below.
+    name: str = None
+    server_addr: str = None
     # Not Optional: an explicit null is a 422, else the row stores NULL and frps
     # gets the generator's fallback. The None default only marks "not sent" —
     # pydantic does not validate defaults, and the router applies only the fields
@@ -322,9 +338,12 @@ class FrpServerConfigUpdate(RequestModel):
     _v_frps = field_validator(
         "subdomain_host", "dashboard_user", "dashboard_password", "auth_token"
     )(_check_frps_string)
+    _v_dashboard_user = field_validator("dashboard_user")(_check_dashboard_user)
 
 
 # --- FRP Tunnel ---
+
+TunnelProtocol = Literal["ssh", "rdp", "web"]
 
 
 class FrpTunnelCreate(RequestModel):
@@ -335,7 +354,7 @@ class FrpTunnelCreate(RequestModel):
     name: str | None = None
     label: str | None = Field(None, max_length=255)
     tunnel_type: Literal["stcp", "https"]
-    protocol: str  # "ssh", "rdp", "web"
+    protocol: TunnelProtocol
     local_ip: str = "127.0.0.1"
     local_port: IntColumn
     secret_key: str | None = None  # auto-generated for STCP if empty
@@ -364,9 +383,11 @@ class FrpTunnelUpdate(RequestModel):
     name: str | None = None
     # The own text of the display name; '' takes it away.
     label: str | None = Field(None, max_length=255)
-    tunnel_type: Literal["stcp", "https"] | None = None
-    protocol: str | None = None
-    local_ip: str | None = None
+    # Not Optional (R-1997): an explicit null broke the NOT NULL column (a misleading 409) or
+    # wrote localIP = "None" into frpc.toml. The None default only marks "not sent".
+    tunnel_type: Literal["stcp", "https"] = None
+    protocol: TunnelProtocol = None
+    local_ip: str = None
     local_port: IntColumn | None = None
     secret_key: str | None = None
     custom_domains: str | None = None

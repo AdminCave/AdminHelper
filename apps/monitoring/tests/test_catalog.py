@@ -178,8 +178,12 @@ def test_sql_query_is_a_fixed_name_not_sql_text():
         target=None,
         params={"engine": "postgres", "query": "SELECT 1"},
         fields=["ok"],
+        rules=[],
+        credential=None,
     )
-    assert _load(_module(checks=[sql])).modules == {}
+    # No rules and no card: the module can only fall on the query, not on a rule field.
+    error = _only_error(_load(_module(checks=[sql], card=[])))
+    assert "checks.0.query" in error
 
 
 def test_duplicate_check_keys_are_rejected():
@@ -249,7 +253,9 @@ def test_data_fields_only_for_structured_sensors():
 
 @pytest.mark.parametrize("field", ["data.", "a b", "x;rm", "data..x", "a" * 129, "data.x\n"])
 def test_malformed_field_names_are_rejected(field):
-    assert _load(_module(checks=[_check(fields=[field])])).modules == {}
+    # No rules and no card, so the module cannot fall on a rule naming a field the check lacks.
+    error = _only_error(_load(_module(checks=[_check(fields=[field], rules=[])], card=[])))
+    assert "invalid field name" in error
 
 
 def test_more_than_32_fields_are_rejected():

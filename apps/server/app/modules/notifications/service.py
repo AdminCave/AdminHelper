@@ -37,7 +37,7 @@ from app.modules.notifications.models import (
 )
 from app.modules.notifications.schemas import IncomingEvent
 from app.modules.servers.models import Server
-from app.modules.users.models import User
+from app.modules.users.models import User, user_server_assoc
 
 logger = logging.getLogger("adminhelper.notifications")
 
@@ -171,28 +171,32 @@ def resolve_recipients(
         targets = [(server, event.source_id or "")]
     tags = [_server_tags(server) for server, _ in targets]
 
-    subs = (
-        db.query(NotificationSubscription).filter(NotificationSubscription.enabled.is_(True)).all()
-    )
+    query = db.query(NotificationSubscription).filter(NotificationSubscription.enabled.is_(True))
+    if event.severity in _SEVERITY_ORDER:
+        # The thresholds above the event's severity, in SQL: an unknown threshold
+        # stays in and passes severity_at_least, as it always has.
+        above = [
+            lv for lv in SEVERITY_LEVELS if _SEVERITY_ORDER[lv] > _SEVERITY_ORDER[event.severity]
+        ]
+        if above:
+            query = query.filter(NotificationSubscription.min_severity.notin_(above))
+    subs = query.all()
+    if not subs:
+        return []
+    users = {u.id: u for u in db.query(User).filter(User.id.in_({sub.user_id for sub in subs}))}
 
     per_user: dict[int, User] = {}
     per_user_hits: dict[int, set[int]] = {}  # user → target indices
-    user_cache: dict[int, User | None] = {}  # a user with several subs loads once
-    # Server ids assigned to each user, built once rather than scanned per
-    # server: a bundle checks up to 500 servers against it. Admins see all.
-    assigned: dict[int, set[str]] = {}
+    # Built once rather than scanned per server: a bundle checks up to 500 servers.
+    assigned = assigned_servers(db, users.values())
     for sub in subs:
-        if sub.user_id not in user_cache:
-            user_cache[sub.user_id] = db.query(User).filter(User.id == sub.user_id).first()
-        user = user_cache[sub.user_id]
+        user = users.get(sub.user_id)
         if user is None:
             continue
         if not severity_at_least(event.severity, sub.min_severity):
             continue
         if not _category_matches(sub, event.category):
             continue
-        if user.id not in assigned:
-            assigned[user.id] = set() if user.is_admin else {s.id for s in user.servers}
         hits = [
             i
             for i, (server, _) in enumerate(targets)
@@ -213,6 +217,23 @@ def resolve_recipients(
         (per_user[uid], {"bell": labels(hits), "out": labels(hits)})
         for uid, hits in per_user_hits.items()
     ]
+
+
+def assigned_servers(db: Session, users: Iterable[User]) -> dict[int, set[str]]:
+    """The ids of the servers assigned to each user, none for an admin (who sees all),
+    in one query: user.servers would load every Server with its connections and tunnels."""
+    users = list(users)
+    out: dict[int, set[str]] = {u.id: set() for u in users}
+    ids = [u.id for u in users if not u.is_admin]
+    if ids:
+        rows = db.execute(
+            select(user_server_assoc.c.user_id, user_server_assoc.c.server_id).where(
+                user_server_assoc.c.user_id.in_(ids)
+            )
+        )
+        for user_id, server_id in rows:
+            out[user_id].add(server_id)
+    return out
 
 
 def _bundle_text(event: IncomingEvent, servers: list[str]) -> tuple[str, str]:

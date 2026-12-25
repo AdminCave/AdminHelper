@@ -48,3 +48,56 @@ func TestEnableTimerInstallsTheCronFile(t *testing.T) {
 		t.Errorf("the staged file is still there: %v", err)
 	}
 }
+
+// R-2023: uninstall removes the cron file and stops and disables the tunnel's rc.d service.
+func TestUninstallSwitchesOffTheTunnel(t *testing.T) {
+	dir := t.TempDir()
+	oldCron, oldRc, oldSvc := cronFile, frpcRcScript, serviceCommand
+	t.Cleanup(func() { cronFile, frpcRcScript, serviceCommand = oldCron, oldRc, oldSvc })
+	cronFile = filepath.Join(dir, "adminhelper")
+	frpcRcScript = filepath.Join(dir, "adminhelper_frpc")
+	serviceCommand = filepath.Join(dir, "service")
+	calls := filepath.Join(dir, "calls")
+	for path, body := range map[string]string{
+		cronFile:       "cron",
+		frpcRcScript:   "#!/bin/sh\n",
+		serviceCommand: "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '" + calls + "'\n",
+	} {
+		if err := os.WriteFile(path, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if err := Uninstall(); err != nil {
+		t.Fatalf("Uninstall: %v", err)
+	}
+	if _, err := os.Stat(cronFile); !os.IsNotExist(err) {
+		t.Errorf("the cron file is still there: %v", err)
+	}
+	got, _ := os.ReadFile(calls)
+	if want := "adminhelper_frpc faststop\nadminhelper_frpc disable\n"; string(got) != want {
+		t.Errorf("service calls = %q, want %q", got, want)
+	}
+
+	// A failed step is an error.
+	if err := os.WriteFile(serviceCommand, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := Uninstall(); err == nil {
+		t.Error("Uninstall with a failing service(8) reported success")
+	}
+}
+
+// Without the tunnel's rc.d script (no pkg install) uninstall only removes the cron file.
+func TestUninstallWithoutTheTunnelScript(t *testing.T) {
+	dir := t.TempDir()
+	oldCron, oldRc, oldSvc := cronFile, frpcRcScript, serviceCommand
+	t.Cleanup(func() { cronFile, frpcRcScript, serviceCommand = oldCron, oldRc, oldSvc })
+	cronFile = filepath.Join(dir, "adminhelper")
+	frpcRcScript = filepath.Join(dir, "adminhelper_frpc")
+	serviceCommand = filepath.Join(dir, "service-must-not-run")
+
+	if err := Uninstall(); err != nil {
+		t.Fatalf("Uninstall without cron file and rc.d script: %v", err)
+	}
+}

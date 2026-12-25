@@ -23,7 +23,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import ts from 'typescript';
@@ -497,6 +497,30 @@ interface TsField {
   optional: boolean;
   nullable: boolean;
   kinds: Set<Kind>;
+  // The string literals of a field typed as a union of them (null and undefined aside); null for
+  // any other type.
+  literals: string[] | null;
+}
+
+function tsLiterals(node: ts.TypeNode, aliases: Map<string, ts.TypeNode>): string[] | null {
+  if (ts.isParenthesizedTypeNode(node)) return tsLiterals(node.type, aliases);
+  if (ts.isUnionTypeNode(node)) {
+    const out: string[] = [];
+    for (const t of node.types) {
+      if (t.kind === ts.SyntaxKind.UndefinedKeyword) continue;
+      if (ts.isLiteralTypeNode(t) && t.literal.kind === ts.SyntaxKind.NullKeyword) continue;
+      const part = tsLiterals(t, aliases);
+      if (!part) return null;
+      out.push(...part);
+    }
+    return out.length ? out : null;
+  }
+  if (ts.isLiteralTypeNode(node) && ts.isStringLiteral(node.literal)) return [node.literal.text];
+  if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName)) {
+    const alias = aliases.get(node.typeName.text);
+    return alias ? tsLiterals(alias, aliases) : null;
+  }
+  return null;
 }
 
 function tsKinds(
@@ -571,6 +595,7 @@ function readInterfaces(source: string): Map<string, Map<string, TsField>> {
         optional: m.questionToken !== undefined,
         nullable: out.nullable,
         kinds: out.kinds,
+        literals: tsLiterals(m.type, aliases),
       });
     }
     resolved.set(name, fields);
@@ -586,6 +611,26 @@ interface SchemaField {
   required: boolean;
   nullable: boolean;
   kinds: Set<Kind>;
+  // The allowed string values (`enum` or `const`, null branches aside); null where the schema
+  // does not limit the field to values.
+  enumValues: string[] | null;
+}
+
+function schemaEnum(schemas: Schemas, raw: Schema): string[] | null {
+  const s = deref(schemas, raw);
+  if (s.anyOf || s.allOf) {
+    const out: string[] = [];
+    for (const branch of [...(s.anyOf ?? []), ...(s.allOf ?? [])]) {
+      if (deref(schemas, branch).type === 'null') continue;
+      const part = schemaEnum(schemas, branch);
+      if (!part) return null;
+      out.push(...part);
+    }
+    return out.length ? out : null;
+  }
+  const one = (s as { const?: unknown }).const;
+  if (typeof one === 'string') return [one];
+  return s.enum?.every((v) => typeof v === 'string') ? (s.enum as string[]) : null;
 }
 
 interface SchemaShape {
@@ -627,6 +672,9 @@ function schemaKinds(
   }
 }
 
+const mergeEnums = (a: string[] | null, b: string[] | null): string[] | null =>
+  a && b ? [...new Set([...a, ...b])] : null;
+
 /** One or several component schemas merged into one shape. */
 function schemaShape(schemas: Schemas, names: string[]): SchemaShape {
   const fields = new Map<string, SchemaField>();
@@ -647,6 +695,10 @@ function schemaShape(schemas: Schemas, names: string[]): SchemaShape {
         required: (prev?.required ?? true) && required.has(key),
         nullable: (prev?.nullable ?? false) || out.nullable,
         kinds: new Set([...(prev?.kinds ?? []), ...out.kinds]),
+        // Merged schemas allow what either allows; one without a value list limits nothing.
+        enumValues: prev
+          ? mergeEnums(prev.enumValues, schemaEnum(schemas, prop))
+          : schemaEnum(schemas, prop),
       });
     }
   }
@@ -691,6 +743,14 @@ function compare(
       const a = [...f.kinds].sort().join('|');
       const b = [...s.kinds].sort().join('|');
       if (a !== b) problems.push(`${key}: kind ${a}, schema ${b}`);
+    }
+    if (f.literals && s.enumValues) {
+      // A response has to know every value the server sends; a request may only send values it accepts.
+      const unknown = f.literals.filter((v) => !s.enumValues?.includes(v));
+      const lacking = s.enumValues.filter((v) => !f.literals?.includes(v));
+      if (unknown.length) problems.push(`${key}: values the schema lacks: ${unknown.join(', ')}`);
+      if (direction === 'response' && lacking.length)
+        problems.push(`${key}: schema values the type lacks: ${lacking.join(', ')}`);
     }
   }
   for (const [key, s] of shape.fields) {
@@ -845,6 +905,209 @@ describe('the contract rules catch each kind of drift', () => {
       'name: not required, needs ?',
       'note: not required, needs ?',
       'flag: not required, needs ?',
+    ]);
+  });
+});
+
+// ── Endpoints of the wrappers ───────────────────────────────────────────
+
+type ApiPaths = Record<string, Record<string, unknown>>;
+
+/** `{x}` and `${expr}` both stand for one path segment, the query is not part of the path. */
+export const normalizePath = (path: string): string =>
+  path
+    // A placeholder glued to the last word is an optional suffix such as a query, not a segment.
+    .replace(/([^/])\$\{[^}]*\}$/, '$1')
+    .replace(/\$\{[^}]*\}|\{[^}]*\}/g, '{}')
+    .split('?')[0];
+
+/** Top-level comma split of a call's argument text. */
+function splitArgs(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let piece = '';
+  for (const c of text) {
+    if (quote) {
+      if (c === quote) quote = '';
+    } else if (c === "'" || c === '"' || c === '`') quote = c;
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    if (c === ',' && depth === 0 && !quote) {
+      out.push(piece.trim());
+      piece = '';
+    } else piece += c;
+  }
+  if (piece.trim()) out.push(piece.trim());
+  return out;
+}
+
+/** The path a helper like `const incident = (id, action = '') => `/api/…/${id}${action}`` builds. */
+function helperPath(src: string, name: string, args: string[]): string | null {
+  const def = new RegExp(`const ${name} = \\(([^)]*)\\)[^=]*=>\\s*\`([^\`]*)\``).exec(src);
+  if (!def) return null;
+  const params = splitArgs(def[1]).map((p) => /^(\w+)/.exec(p)?.[1] ?? '');
+  const literal = (expr: string): string | null => {
+    const i = params.indexOf(expr);
+    if (i < 0) return null;
+    const given = args[i];
+    if (given !== undefined) return /^'([^']*)'$/.exec(given)?.[1] ?? null;
+    return /=\s*''/.test(splitArgs(def[1])[i]) ? '' : null;
+  };
+  return def[2].replace(/\$\{([^}]*)\}/g, (all, expr: string) => literal(expr.trim()) ?? all);
+}
+
+export interface WrapperCall {
+  method: string;
+  path: string | null;
+}
+
+/** Every `apiRequest(session, 'METHOD', path, …)` of a wrapper file; a path it cannot read is null. */
+export function wrapperCalls(src: string): WrapperCall[] {
+  const out: WrapperCall[] = [];
+  const re = /apiRequest\s*(?:<[^(]*>)?\(\s*\w+,\s*'(GET|POST|PUT|PATCH|DELETE)',\s*/g;
+  for (const m of src.matchAll(re)) {
+    const rest = src.slice(m.index + m[0].length);
+    const literal = /^(['"`])((?:\\.|(?!\1)[^\\])*)\1/.exec(rest);
+    if (literal) {
+      out.push({ method: m[1], path: literal[2] });
+      continue;
+    }
+    const helper = /^(\w+)\(/.exec(rest);
+    let path: string | null = null;
+    if (helper) {
+      let depth = 0;
+      let end = helper[0].length - 1;
+      for (; end < rest.length; end++) {
+        if (rest[end] === '(') depth++;
+        if (rest[end] === ')' && --depth === 0) break;
+      }
+      path = helperPath(src, helper[1], splitArgs(rest.slice(helper[0].length, end)));
+    }
+    out.push({ method: m[1], path });
+  }
+  return out;
+}
+
+/** `METHOD /path` of every operation of a snapshot, paths normalized, behind `prefix`. */
+export function operations(paths: ApiPaths, prefix = ''): Set<string> {
+  const out = new Set<string>();
+  for (const [path, item] of Object.entries(paths))
+    for (const method of Object.keys(item))
+      out.add(`${method.toUpperCase()} ${normalizePath(prefix + path)}`);
+  return out;
+}
+
+const readPaths = (path: string): ApiPaths =>
+  (JSON.parse(readFileSync(path, 'utf-8')) as { paths: ApiPaths }).paths;
+
+/** The wrapper files and how many calls each has to hold: a count that drops is a lost scan. */
+const WRAPPER_FILES = [
+  'ansible',
+  'connections',
+  'frp',
+  'monitoring',
+  'notifications',
+  'provisioning',
+  'servers',
+];
+
+describe('the wrappers of lib/api call endpoints the snapshots have', () => {
+  const server = readPaths(SNAPSHOTS.server);
+  const monitoring = readPaths(SNAPSHOTS.monitoring);
+  // The server forwards /api/monitoring/{path} to the service; the catch-all is no evidence for a path.
+  const known = new Set([
+    ...operations(
+      Object.fromEntries(Object.entries(server).filter(([p]) => p !== '/api/monitoring/{path}')),
+    ),
+    ...operations(monitoring, '/api/monitoring'),
+  ]);
+
+  it('sends every call to a method and path of a snapshot', () => {
+    const calls = WRAPPER_FILES.flatMap((f) =>
+      wrapperCalls(readFileSync(join(HERE, `${f}.ts`), 'utf-8')).map((c) => ({ ...c, file: f })),
+    );
+    expect(
+      readdirSync(HERE)
+        .filter((f) => /^[a-z]+\.ts$/.test(f) && !['types.ts', 'request.ts'].includes(f))
+        .map((f) => f.replace('.ts', ''))
+        .sort(),
+    ).toEqual([...WRAPPER_FILES].sort());
+    expect(calls.length).toBeGreaterThanOrEqual(100);
+    const unreadable = calls.filter((c) => c.path === null).map((c) => `${c.file}: ${c.method}`);
+    expect(unreadable).toEqual([]);
+    const unknown = calls
+      .filter((c) => c.path !== null && !known.has(`${c.method} ${normalizePath(c.path)}`))
+      .map((c) => `${c.file}: ${c.method} ${c.path}`);
+    expect(unknown).toEqual([]);
+  });
+
+  it('reads paths, helpers and methods the way the wrappers write them (scanner self-test)', () => {
+    const src = [
+      "const inc = (id: number, action = '') => `/api/n/i/${id}${action}`;",
+      "apiRequest<A>(session, 'GET', '/api/a');",
+      "apiRequest<B>(session, 'POST', `/api/b/${encodeURIComponent(id)}/x?limit=${n}`, body);",
+      "apiRequest<C>(session, 'PUT', inc(id, '/mute'), { until });",
+      "apiRequest<D>(session, 'DELETE', inc(id));",
+      "apiRequest<E>(session, 'GET', somethingElse);",
+    ].join('\n');
+    expect(wrapperCalls(src)).toEqual([
+      { method: 'GET', path: '/api/a' },
+      { method: 'POST', path: '/api/b/${encodeURIComponent(id)}/x?limit=${n}' },
+      { method: 'PUT', path: '/api/n/i/${id}/mute' },
+      { method: 'DELETE', path: '/api/n/i/${id}' },
+      { method: 'GET', path: null },
+    ]);
+    expect(normalizePath('/api/b/${encodeURIComponent(id)}/x?limit=${n}')).toBe('/api/b/{}/x');
+    expect(normalizePath("/api/e${ended ? '?e=1' : ''}")).toBe('/api/e');
+    expect([...operations({ '/c/{id}': { get: {}, delete: {} } }, '/api')].sort()).toEqual([
+      'DELETE /api/c/{}',
+      'GET /api/c/{}',
+    ]);
+  });
+});
+
+describe('literal unions are held against the enum of the schema', () => {
+  const schemas: Schemas = {
+    Out: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['a', 'b'] },
+        mode: { anyOf: [{ type: 'string', enum: ['x', 'y'] }, { type: 'null' }] },
+        free: { type: 'string' },
+      },
+      required: ['kind', 'mode', 'free'],
+    },
+  };
+  const check = (source: string, dir: Direction): string[] => {
+    const fields = readInterfaces(source).get('Out');
+    if (!fields) throw new Error('no Out');
+    return compare(fields, schemaShape(schemas, ['Out']), dir);
+  };
+  const out = (kind: string, mode: string, free = 'string'): string =>
+    `type Kind = ${kind}; export interface Out { kind: Kind; mode: ${mode}; free: ${free}; }`;
+
+  it('passes the same values, an alias, null and a free string', () => {
+    expect(check(out("'a' | 'b'", "'x' | 'y' | null"), 'response')).toEqual([]);
+    expect(check(out("'a' | 'b'", "'x' | 'y' | null", "'p' | 'q'"), 'response')).toEqual([]);
+  });
+
+  it('flags a value the type lacks, or has extra', () => {
+    expect(check(out("'a'", "'x' | 'y' | null"), 'response')).toEqual([
+      'kind: schema values the type lacks: b',
+    ]);
+    expect(check(out("'a' | 'b' | 'c'", "'x' | 'y' | null"), 'response')).toEqual([
+      'kind: values the schema lacks: c',
+    ]);
+    expect(check(out("'a' | 'b'", "'x' | null"), 'response')).toEqual([
+      'mode: schema values the type lacks: y',
+    ]);
+  });
+
+  it('lets a request send fewer values than the schema takes, not more', () => {
+    expect(check(out("'a'", "'x' | 'y' | null"), 'request')).toEqual([]);
+    expect(check(out("'a' | 'z'", "'x' | 'y' | null"), 'request')).toEqual([
+      'kind: values the schema lacks: z',
     ]);
   });
 });

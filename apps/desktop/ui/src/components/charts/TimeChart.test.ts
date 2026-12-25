@@ -34,6 +34,29 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('TimeChart', () => {
+  it('draws a value between two gaps as a visible dash (R-2209)', () => {
+    const data = times.map((_, i) => (i === 4 ? 40 : null));
+    const { container } = render(TimeChart, {
+      series: [{ key: 'cpu', label: 'CPU', color: 'red', data }],
+      times,
+      label: 'lone',
+    });
+    const d = container.querySelector('[data-testid="chart-line"]')!.getAttribute('d')!;
+    expect(d).toMatch(/^M[\d.]+ [\d.]+h0\.01$/);
+  });
+
+  it('keeps a run of several points without the dash and dashes each lone point', () => {
+    const data = [1, 2, null, 3, null, 4, 5, 6, null, 7];
+    const { container } = render(TimeChart, {
+      series: [{ key: 'cpu', label: 'CPU', color: 'red', data }],
+      times,
+      label: 'runs',
+    });
+    const d = container.querySelector('[data-testid="chart-line"]')!.getAttribute('d')!;
+    expect(d.match(/h0\.01/g)).toHaveLength(2);
+    expect(d.match(/M/g)).toHaveLength(4);
+  });
+
   it('draws one line per visible series and leaves a hidden one out', () => {
     const s = series();
     s[1].hidden = true;

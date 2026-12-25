@@ -16,6 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import TunnelModal from '../TunnelModal.svelte';
   import Button from '../../ui/Button.svelte';
   import Panel from '../../ui/Panel.svelte';
+  import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
   import { t } from '$lib/i18n';
 
@@ -27,6 +28,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let tunnels = $state<FrpTunnel[]>([]);
   let configs = $state<FrpConfig[]>([]);
   let loading = $state(false);
+  // A failed load shows in the tab, not only as a toast: the empty state would claim there is nothing.
+  let loadError = $state<string | null>(null);
   let modalOpen = $state(false);
   let editing = $state<FrpTunnel | null>(null);
   let rotating = $state(false);
@@ -35,6 +38,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     loading = true;
+    loadError = null;
     try {
       const [tun, cfg] = await Promise.all([frpApi.listTunnels(s), frpApi.listConfigs(s)]);
       tunnels = (Array.isArray(tun) ? tun : [])
@@ -42,7 +46,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
         .sort((a, b) => a.name.localeCompare(b.name));
       configs = Array.isArray(cfg) ? cfg : [];
     } catch (err) {
-      reportError(errMsg(err));
+      loadError = errMsg(err);
     } finally {
       loading = false;
     }
@@ -110,12 +114,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {/snippet}
 
 <Panel title={$t('infra.tab.tunnels')} action={toolbar} pad={6}>
-  {#if !loading && configs.length === 0}
+  {#if !loading && loadError === null && configs.length === 0}
     <p class="muted">{$t('infra.tun.noConfig')}</p>
   {/if}
 
   {#if loading}
     <p class="muted">{$t('loading.generic')}</p>
+  {:else if loadError !== null}
+    <TabLoadError message={loadError} onRetry={() => void load()} />
   {:else if tunnels.length === 0}
     <p class="muted">{$t('infra.tun.empty')}</p>
   {:else}

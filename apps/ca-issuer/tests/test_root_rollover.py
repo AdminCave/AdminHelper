@@ -22,8 +22,8 @@ from cryptography.x509.verification import PolicyBuilder, Store, VerificationErr
 from app import pki, root_rollover, rotation, storage
 from app.root_rollover import CROSS, NEXT_CRT, NEXT_KEY, RETIRED, STATE
 
-PW = b"pw"  # root.key.enc of the old root R
-NEXT_PW = b"next-pw"  # root-next.key.enc of the new root N, root.key.enc after the switch
+PW = b"root-passphrase-of-the-tests"  # root.key.enc of the old root R
+NEXT_PW = b"next-root-passphrase-of-tests"  # root-next.key.enc of the new root N, root.key.enc after the switch
 
 
 @pytest.fixture
@@ -57,6 +57,15 @@ def _snapshot(pki_dir) -> dict[str, str]:
         for p in pki_dir.iterdir()
         if p.name != rotation.LOCK_NAME
     }
+
+
+@pytest.fixture(autouse=True)
+def _umask_022():
+    """The files are created with os.open(mode), which the umask narrows: the modes the
+    tests expect hold for 022, the umask of the container, not for the box's."""
+    old = os.umask(0o022)
+    yield
+    os.umask(old)
 
 
 def _mode(path) -> int:
@@ -182,6 +191,20 @@ def test_stage_is_refused_twice_and_without_a_passphrase(now, tmp_path):
     assert _snapshot(tmp_path) == before
 
 
+def test_stage_refuses_a_short_passphrase(now, tmp_path):
+    # R-2019: the new root key gets at least MIN_ROOT_PASSPHRASE_LEN characters.
+    storage.ensure_hierarchy(tmp_path, PW)
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="at least 20 characters"):
+        rotation.stage_root(tmp_path, b"x" * (pki.MIN_ROOT_PASSPHRASE_LEN - 1))
+
+    with pytest.raises(rotation.RotationError, match="at least 20 characters"):
+        rotation.stage_root(tmp_path, "ä".encode() * (pki.MIN_ROOT_PASSPHRASE_LEN - 1))
+    assert _snapshot(tmp_path) == before
+    rotation.stage_root(tmp_path, b"x" * pki.MIN_ROOT_PASSPHRASE_LEN)
+
+
 def test_a_stage_that_stopped_before_the_certificate_is_staged_again(monkeypatch, now, tmp_path):
     storage.ensure_hierarchy(tmp_path, PW)
     with monkeypatch.context() as m:
@@ -298,6 +321,46 @@ def test_a_refused_switch_changes_nothing(now, tmp_path, stage, kwargs, match):
     assert _snapshot(tmp_path) == before
 
 
+def test_a_switch_to_a_root_that_is_the_old_root_changes_nothing(now, tmp_path):
+    _staged(tmp_path)
+    # root-next.crt with the key of R: no new root at all.
+    (tmp_path / NEXT_CRT).write_bytes((tmp_path / "root.crt").read_bytes())
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="cannot switch: no new root beside"):
+        rotation.switch_root(tmp_path, NEXT_PW, PW)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_a_switch_to_a_root_that_is_not_valid_yet_changes_nothing(monkeypatch, tmp_path):
+    storage.ensure_hierarchy(tmp_path, PW)
+    # N is staged on a clock a month ahead, so its notBefore lies in the future.
+    ahead = pki._now() + datetime.timedelta(days=30)
+    with monkeypatch.context() as m:
+        m.setattr(pki, "_now", lambda: ahead)
+        rotation.stage_root(tmp_path, NEXT_PW)
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="the new root is not valid now.*NTP"):
+        rotation.switch_root(tmp_path, NEXT_PW, PW)
+
+    assert _snapshot(tmp_path) == before
+
+
+def test_a_finish_with_the_old_root_back_in_place_changes_nothing(now, tmp_path):
+    _staged(tmp_path)
+    rotation.switch_root(tmp_path, NEXT_PW, PW)
+    # A restore of the wrong volume: root.crt is R again, root-retired.pem is R as well.
+    (tmp_path / "root.crt").write_bytes((tmp_path / RETIRED).read_bytes())
+    before = _snapshot(tmp_path)
+
+    with pytest.raises(rotation.RotationError, match="cannot finish: root.crt is the root of"):
+        rotation.finish_root(tmp_path)
+
+    assert _snapshot(tmp_path) == before
+
+
 @pytest.mark.parametrize(
     ("signed_by", "ca", "match"),
     [
@@ -368,7 +431,7 @@ def test_after_the_switch_only_finish_is_left(now, tmp_path):
     with pytest.raises(rotation.RotationError, match="cannot abort: the switch has run"):
         rotation.abort_root(tmp_path)
     with pytest.raises(rotation.RotationError, match="cannot stage: the root switch has run"):
-        rotation.stage_root(tmp_path, b"third")
+        rotation.stage_root(tmp_path, b"third-root-passphrase-of-tests")
 
     assert _snapshot(tmp_path) == before
 
@@ -545,7 +608,7 @@ def test_a_second_stage_on_the_day_of_the_first_is_refused(now, tmp_path):
     before = _snapshot(tmp_path)
 
     with pytest.raises(rotation.RotationError, match="like root.crt; stage on another day"):
-        rotation.stage_root(tmp_path, b"third")
+        rotation.stage_root(tmp_path, b"third-root-passphrase-of-tests")
 
     assert _snapshot(tmp_path) == before
 

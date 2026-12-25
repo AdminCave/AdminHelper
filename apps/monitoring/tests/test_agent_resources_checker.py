@@ -90,6 +90,13 @@ def test_per_sensor_temperature_override_lowers_the_threshold():
     assert CHECKER.evaluate(cfg, report)[0] == "critical"
 
 
+def test_a_null_temperature_override_counts_as_unset():
+    # R-2008: the schema takes null for an override key, as for disks.
+    report = _report(temperatures=[{"sensor": "cpu", "temp_c": 85}])
+    cfg = {**T, "temp_warn": 80, "temp_crit": 95, "temp_overrides": {"cpu": {"crit": None}}}
+    assert CHECKER.evaluate(cfg, report)[0] == "warning"
+
+
 class TestHysteresis:
     """Per-metric entry/release hysteresis (T6): once a metric is warning or
     critical, its thresholds drop by hysteresis_pp (default 10) until the value

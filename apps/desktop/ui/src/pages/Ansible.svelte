@@ -20,6 +20,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ansibleSelectedPlaybook,
     ansibleCanRun,
     ansibleCheck,
+    ansibleAskBecomePass,
+    ansibleAskVaultPass,
     ansibleConsole,
     ansibleServerConnections,
     activateAnsible,
@@ -31,6 +33,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     toggleTag,
     runPlaybook,
     setCheck,
+    setAskBecomePass,
+    setAskVaultPass,
     setConsole,
     type AnsibleTargetMode,
   } from '$lib/stores/ansible';
@@ -73,10 +77,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <div class="ansible-page">
-  {#if $ansibleLoading}
+  {#if $ansibleLoading && $ansiblePlaybooks.length === 0 && $ansibleServers.length === 0}
     <div class="ansible-empty">{$t('ansible.loading')}</div>
   {:else if $ansibleLoadError}
-    <div class="ansible-empty error">{$t('ansible.error', { message: $ansibleLoadError })}</div>
+    <div class="ansible-empty error" role="alert">
+      <div>{$t('ansible.error', { message: $ansibleLoadError })}</div>
+      <Button size="sm" variant="secondary" data-action="ansible-retry" onclick={activateAnsible}
+        >{$t('action.retry')}</Button
+      >
+    </div>
   {:else}
     <div class="ansible">
       <aside class="ansible-rail">
@@ -216,6 +225,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
               description={$t('ansible.run.checkHint')}
               onChange={setCheck}
             />
+            <Checkbox
+              checked={$ansibleAskBecomePass}
+              label={$t('ansible.run.askBecomePass')}
+              description={$t('ansible.run.askBecomePassHint')}
+              onChange={setAskBecomePass}
+            />
+            <Checkbox
+              checked={$ansibleAskVaultPass}
+              label={$t('ansible.run.askVaultPass')}
+              description={$t('ansible.run.askVaultPassHint')}
+              onChange={setAskVaultPass}
+            />
 
             <label class="pb-console">
               <span>{$t('ansible.run.console')}</span>
@@ -304,6 +325,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .ansible-empty.error {
     color: var(--danger);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-3);
   }
   .pb-console {
     display: flex;

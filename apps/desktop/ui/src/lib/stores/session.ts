@@ -27,6 +27,8 @@ interface SessionState {
   settings: Settings | null;
   session: AuthSession | null;
   ready: boolean;
+  /** Why the settings did not load at start (R-2064); the app shows it instead of going on. */
+  loadError: string | null;
 }
 
 // The session store must not import ./connections: that module imports
@@ -43,12 +45,38 @@ export function registerConnectionsSync(hooks: ConnectionsSync): void {
   connectionsSync = hooks;
 }
 
-const initial: SessionState = { settings: null, session: null, ready: false };
+const initial: SessionState = { settings: null, session: null, ready: false, loadError: null };
 const _state = writable<SessionState>(initial);
 
 export const sessionStore = { subscribe: _state.subscribe };
 
 export const settings = derived(_state, ($s) => $s.settings);
+
+// Rust writes the settings whole, so every writer reads them, changes its fields and saves the lot.
+// Two writers that overlap (a star set while the open tabs are saved) would read the same settings,
+// and the later save would drop the change of the earlier one (R-2058). Every write runs through
+// this chain instead and reads the settings only when its turn has come.
+let settingsWrites: Promise<unknown> = Promise.resolve();
+
+/** Runs `write` after every settings write queued before it; `write` reads the settings it changes
+ * itself. A failed write rejects its own call only, the next one goes ahead. */
+export function queueSettingsWrite<T>(write: () => Promise<T>): Promise<T> {
+  const run = settingsWrites.then(write);
+  settingsWrites = run.catch(() => undefined);
+  return run;
+}
+
+/** Saves `change` applied to the settings as its turn finds them, then puts them in the store.
+ * Before the settings have loaded there is nothing to change. */
+function updateSettings(change: (current: Settings) => Settings): Promise<void> {
+  return queueSettingsWrite(async () => {
+    const current = get(_state).settings;
+    if (!current) return;
+    const next = change(current);
+    await bridge.saveSettings(next);
+    _state.update((s) => ({ ...s, settings: next }));
+  });
+}
 export const session = derived(_state, ($s) => $s.session);
 
 /** The current auth session, or null. Not a `require` — callers still guard with
@@ -57,6 +85,7 @@ export function currentSession(): AuthSession | null {
   return get(_state).session;
 }
 export const ready = derived(_state, ($s) => $s.ready);
+export const loadError = derived(_state, ($s) => $s.loadError);
 
 /** Returns true if the current mode requires auth AND a session exists. */
 export const isAuthenticated = derived(_state, ($s) => {
@@ -88,10 +117,10 @@ export async function hydrate(): Promise<void> {
     // requires a fresh password login every time the app is opened (the login
     // screen pre-fills server URL + username). The enrolled mTLS device cert
     // stays in the keyring; the session is renewed in Rust while the app runs.
-    _state.set({ settings: s, session: null, ready: true });
+    _state.set({ settings: s, session: null, ready: true, loadError: null });
   } catch (err) {
     console.error('hydrate failed', err);
-    _state.set({ settings: null, session: null, ready: true });
+    _state.set({ settings: null, session: null, ready: true, loadError: errMsg(err) });
   }
 }
 
@@ -105,22 +134,24 @@ export async function login(serverUrl: string, username: string, password: strin
   // username, and no other workspace signs in to this server as this user. The URL sent may be
   // the one the window shows, masked; the session names the one the workspace keeps. A failed
   // save must not block an otherwise successful login, but the user learns of it.
-  let next = current.settings;
   if (current.settings) {
-    next = { ...current.settings, serverUrl: sess.serverUrl, lastUsername: username.trim() };
     try {
-      await bridge.saveSettings(next);
+      await updateSettings((s) => ({
+        ...s,
+        serverUrl: sess.serverUrl,
+        lastUsername: username.trim(),
+      }));
       // A workspace without a URL took the one of this sign-in with the save.
       await reloadContextForUrl();
     } catch (err) {
-      next = current.settings;
       reportError(tNow('login.notSaved', { message: errMsg(err) }));
     }
   }
 
   // Fetch connections fresh from the new server — prevents the old
   // connections.json file cache from staying visible after a server switch.
-  _state.update((s) => ({ ...s, settings: next ?? s.settings, session: sess }));
+  const next = get(_state).settings;
+  _state.update((s) => ({ ...s, session: sess }));
   if (next) {
     await connectionsSync.reload(next, sess);
   }
@@ -146,39 +177,23 @@ export async function logout(): Promise<void> {
  * settings modal is unreachable, so the dialog is the only way to opt in to
  * the TOFU pin against a server running the standard own-PKI gateway. */
 export async function setAllowSelfSignedCerts(allow: boolean): Promise<void> {
-  const current = get(_state);
-  if (!current.settings) return;
-  const next = { ...current.settings, allowSelfSignedCerts: allow };
-  await bridge.saveSettings(next);
-  _state.update((s) => ({ ...s, settings: next }));
+  await updateSettings((s) => ({ ...s, allowSelfSignedCerts: allow }));
 }
 
 /** Persist the starred connections of this workspace. The whole list goes out every time:
  * a save without it would clear them. */
 export async function setFavoriteConnections(ids: string[]): Promise<void> {
-  const current = get(_state);
-  if (!current.settings) return;
-  const next = { ...current.settings, favoriteConnections: ids };
-  await bridge.saveSettings(next);
-  _state.update((s) => ({ ...s, settings: next }));
+  await updateSettings((s) => ({ ...s, favoriteConnections: ids }));
 }
 
 /** Saves the snippets of this workspace (R-1071), the whole list: an empty one stays empty. */
 export async function setSnippets(snippets: Snippet[]): Promise<void> {
-  const current = get(_state);
-  if (!current.settings) return;
-  const next = { ...current.settings, snippets };
-  await bridge.saveSettings(next);
-  _state.update((s) => ({ ...s, settings: next }));
+  await updateSettings((s) => ({ ...s, snippets }));
 }
 
 /** Keeps the ids of the open SSH tabs (R-1070) for the next sign-in. */
 export async function setOpenSessions(ids: string[]): Promise<void> {
-  const current = get(_state);
-  if (!current.settings) return;
-  const next = { ...current.settings, openSessions: ids };
-  await bridge.saveSettings(next);
-  _state.update((s) => ({ ...s, settings: next }));
+  await updateSettings((s) => ({ ...s, openSessions: ids }));
 }
 
 export async function refreshSettings(): Promise<void> {

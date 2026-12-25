@@ -104,6 +104,7 @@ def test_legit_hook_api_still_works():
 
 
 def test_hook_output_flood_is_capped():
+    # Checks a deadline itself: the kill of an over-budget hook must come promptly, not at the timeout.
     # 4.139: a hook flooding fd 1 past the byte budget is rejected with an error, instead of the
     # parent buffering the worker's output unbounded and OOMing (a public-webhook DoS). The drain
     # thread kills the worker on overflow, so this returns promptly (not after the full timeout).
@@ -122,6 +123,7 @@ def test_hook_output_flood_is_capped():
 
 
 def test_hook_backgrounded_grandchild_does_not_hang_parent():
+    # Checks a deadline itself: the parent must come back long before the grandchild's 30 s.
     # 4.139/4.69: a hook backgrounding a subprocess that inherits fd 1/2 and outlives the worker
     # must not hang the parent. proc.wait() only reaps the direct child, so the reader-thread join
     # is bounded and the process group is killed to close the inherited pipe. The grandchild
@@ -168,6 +170,7 @@ def _kill_background_sleep(pid_file):
 
 
 def test_hook_run_with_a_background_process_in_its_own_session_ends_soon(tmp_path):
+    # Checks the deadline itself (the second grace): the bound is the subject.
     # The killpg after the first grace does not reach a process in its own session, so the
     # readers stay blocked; the runner gives up after the second grace instead of after twice
     # the timeout per reader.
@@ -182,6 +185,7 @@ def test_hook_run_with_a_background_process_in_its_own_session_ends_soon(tmp_pat
 
 
 def test_hook_run_with_a_background_process_ends_soon_with_the_result(tmp_path):
+    # Checks the deadline itself (the first grace): the bound is the subject.
     # In the worker's process group the killpg after the first grace ends the background process,
     # the pipe closes and the runner still gets the worker's output.
     pid_file = tmp_path / "sleep.pid"
@@ -405,6 +409,7 @@ def test_hook_worker_env_leaves_out_proxy_vars_the_server_lacks(monkeypatch):
 
 
 def test_hook_semaphore_non_blocking_returns_busy_immediately():
+    # Checks that busy answers at once instead of waiting: the short bound is the subject.
     # 5.5: when all hook slots are taken, run_hook_script must return 'busy' IMMEDIATELY instead of
     # parking the anyio threadpool thread (which FastAPI shares with sync routes) for ~10s.
     import time

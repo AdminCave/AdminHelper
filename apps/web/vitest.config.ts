@@ -27,5 +27,7 @@ export default defineConfig({
     execArgv: ['--no-experimental-webstorage'],
     include: ['src/**/*.test.ts'],
     setupFiles: ['./vitest.setup.ts'],
+    // A loaded runner (CI, a parallel run) must not fail a test on the 5 s default.
+    testTimeout: 30_000,
   },
 });

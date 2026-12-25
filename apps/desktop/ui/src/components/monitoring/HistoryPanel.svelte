@@ -6,7 +6,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { save } from '@tauri-apps/plugin-dialog';
   import { errMsg } from '$lib/utils/errors';
   import { sessionStore } from '$lib/stores/session';
   import { monitoringApi } from '$lib/api/monitoring';
@@ -325,18 +324,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const slug = `${serverName}-${tab}-${period}`.replace(/[^A-Za-z0-9._-]+/g, '-');
     const grid = times.slice(0, gridLength);
     try {
-      const destPath = await save({
-        defaultPath: `adminhelper-${slug}.csv`,
-        filters: [{ name: 'CSV', extensions: ['csv'] }],
-      });
-      if (!destPath) return;
       const path = await writeExportCsv(
-        destPath,
+        `adminhelper-${slug}.csv`,
         toCsv(
           grid,
           measured.map((s) => ({ label: s.label, data: s.data })),
         ),
       );
+      if (path === null) return;
       exportMsg = $t('monitoring.history.csvSaved', { path });
     } catch (err) {
       exportMsg = $t('monitoring.history.csvError', { error: errMsg(err) });

@@ -87,13 +87,32 @@ pub async fn login(
 
     if !response.status().is_success() {
         let status = response.status();
-        let text = response.text().await.unwrap_or_default();
+        let text =
+            crate::http_client::error_text(response, crate::http_client::MAX_AUTH_ANSWER).await;
         return Err(login_failure(status, &text));
     }
 
-    let login_resp: LoginResponse = response.json().await?;
+    let login_resp: LoginResponse = crate::http_client::read_json(
+        response,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "login answer",
+    )
+    .await?;
 
-    let me = fetch_me(server_url, &login_resp.access_token, allow_self_signed).await?;
+    let me = match fetch_me(server_url, &login_resp.access_token, allow_self_signed).await {
+        Ok(me) => me,
+        Err(err) => {
+            // No session keeps these tokens: the server blacklists them, best effort.
+            let _ = notify_server_logout(
+                server_url,
+                &login_resp.access_token,
+                &login_resp.refresh_token,
+                allow_self_signed,
+            )
+            .await;
+            return Err(err);
+        }
+    };
 
     let user = AuthSession {
         server_url: server_url.trim_end_matches('/').to_string(),
@@ -136,7 +155,7 @@ async fn fetch_me(
         return Err(AppError::Validation("Session ungültig".to_string()));
     }
 
-    Ok(response.json().await?)
+    crate::http_client::read_json(response, crate::http_client::MAX_AUTH_ANSWER, "account").await
 }
 
 /// Whether a request that failed in transport leaves the refresh token without a verdict.
@@ -189,7 +208,14 @@ pub async fn try_refresh(
 
     // Not the decode error itself: serde quotes the value it could not take, and the answer
     // carries tokens.
-    let resp: RefreshResponse = response.json().await.map_err(|_| {
+    let body = crate::http_client::read_bounded(
+        response,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "refresh answer",
+    )
+    .await
+    .map_err(RenewalFailure::Refused)?;
+    let resp: RefreshResponse = serde_json::from_slice(&body).map_err(|_| {
         RenewalFailure::Refused(AppError::Validation(
             "Refresh answer unreadable".to_string(),
         ))
@@ -214,6 +240,33 @@ pub async fn authenticated_get(
         Ok(client.get(format!("{}{}", server_url.trim_end_matches('/'), path)))
     })
     .await
+}
+
+/// Changes the signed-in user's own password (R-2112), through [`crate::session::authed_send`]
+/// like every request of the session. The server ends every session of the account on success,
+/// so the caller signs out afterwards. A wrong current password is the server's 400
+/// (`AppError::http`, status 400), not a 401: a 401 would renew the session.
+pub async fn change_password(
+    session: &SessionState,
+    current_password: &str,
+    new_password: &str,
+) -> Result<(), AppError> {
+    let body = serde_json::json!({
+        "current_password": current_password,
+        "new_password": new_password,
+    });
+    let (resp, _) = crate::session::authed_send(session, |server_url, allow_self_signed| {
+        let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+        let base = server_url.trim_end_matches('/');
+        Ok(client.post(format!("{base}/api/auth/password")).json(&body))
+    })
+    .await?;
+    if resp.status().is_success() {
+        return Ok(());
+    }
+    let status = resp.status().as_u16();
+    let text = crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await;
+    Err(AppError::http(status, &text))
 }
 
 /// Signs out. The session leaves the state first, so no request sends or renews its tokens
@@ -572,6 +625,118 @@ mod tests {
         }
     }
 
+    /// A body one byte over the limit for answers of the auth routes.
+    fn oversized() -> String {
+        "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1)
+    }
+
+    #[tokio::test]
+    async fn an_oversized_login_answer_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+        assert!(session.current().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_oversized_login_refusal_is_not_read_into_the_message() {
+        let body = format!(r#"{{"detail":"{}"}}"#, oversized());
+        let (server, _log) = serve(move |_| reply("401 Unauthorized", &body)).await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(
+            !err.to_string().contains("xxxx"),
+            "the refusal was read whole"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_login_whose_account_answer_fails_signs_its_tokens_out() {
+        let _keyring = keyring_store::memory();
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/login ") {
+                reply(
+                    "200 OK",
+                    r#"{"access_token":"access-1","refresh_token":"refresh-1"}"#,
+                )
+            } else if request.starts_with("GET /api/auth/me ") {
+                reply("500 Internal Server Error", "")
+            } else {
+                reply("200 OK", "")
+            }
+        })
+        .await;
+        let session = SessionState::default();
+
+        assert!(login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .is_err());
+
+        assert_eq!(
+            request_lines(&log),
+            [
+                "POST /api/auth/login HTTP/1.1",
+                "GET /api/auth/me HTTP/1.1",
+                "POST /api/auth/logout HTTP/1.1"
+            ]
+        );
+        let logout = log.lock().unwrap()[2].clone();
+        assert_eq!(authorization(&logout), Some("Bearer access-1"));
+        assert!(
+            logout.contains(r#""refresh_token":"refresh-1""#),
+            "{logout}"
+        );
+        assert!(session.current().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn an_oversized_account_answer_is_refused_by_its_size() {
+        let _keyring = keyring_store::memory();
+        let (server, _log) = serve(|request| {
+            if request.starts_with("POST /api/auth/login ") {
+                reply(
+                    "200 OK",
+                    r#"{"access_token":"access-1","refresh_token":"refresh-1"}"#,
+                )
+            } else {
+                reply("200 OK", &oversized())
+            }
+        })
+        .await;
+        let session = SessionState::default();
+
+        let err = login(&session, &server, "ops-admin", "pw", false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_refresh_answer_is_refused_by_its_size() {
+        let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
+
+        let result = try_refresh(&server, "refresh", false).await;
+
+        assert!(
+            matches!(
+                &result,
+                Err(RenewalFailure::Refused(e)) if e.to_string().contains("larger than 64 KiB")
+            ),
+            "{:?}",
+            result.err()
+        );
+    }
+
     #[tokio::test]
     async fn a_failed_login_keeps_no_session() {
         let (server, _log) = serve(|_| reply("401 Unauthorized", "")).await;
@@ -675,6 +840,87 @@ mod tests {
         assert!(message.contains("not the signed-in server"), "{message}");
         assert_eq!(request_lines(&foreign_log), Vec::<String>::new());
         assert_eq!(request_lines(&log), Vec::<String>::new());
+    }
+
+    #[tokio::test]
+    async fn change_password_posts_both_passwords_with_the_session_token() {
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/password ") {
+                reply("204 No Content", "")
+            } else {
+                reply("404 Not Found", "")
+            }
+        })
+        .await;
+        let session = signed_in(&server, "access-1").await;
+
+        change_password(&session, "old-secret", "new-secret-1")
+            .await
+            .unwrap();
+
+        assert_eq!(request_lines(&log), ["POST /api/auth/password HTTP/1.1"]);
+        let request = log.lock().unwrap()[0].clone();
+        assert_eq!(authorization(&request), Some("Bearer access-1"));
+        let body = &request[request.find("\r\n\r\n").unwrap() + 4..];
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(body).unwrap(),
+            serde_json::json!({ "current_password": "old-secret", "new_password": "new-secret-1" })
+        );
+    }
+
+    #[tokio::test]
+    async fn change_password_hands_a_wrong_current_password_on_as_its_400() {
+        let (server, log) = serve(|_| {
+            reply(
+                "400 Bad Request",
+                r#"{"detail":"Aktuelles Passwort falsch"}"#,
+            )
+        })
+        .await;
+        let session = signed_in(&server, "access-1").await;
+
+        let err = change_password(&session, "wrong", "new-secret-1")
+            .await
+            .unwrap_err();
+
+        assert_eq!(
+            serde_json::to_value(&err).unwrap(),
+            serde_json::json!({ "code": "ERR_HTTP", "message": "Aktuelles Passwort falsch", "status": 400 })
+        );
+        // No renewal for a 400, and the session stays.
+        assert_eq!(request_lines(&log), ["POST /api/auth/password HTTP/1.1"]);
+        assert_eq!(
+            session.current().await.expect("a session").access.as_str(),
+            "access-1"
+        );
+    }
+
+    #[tokio::test]
+    async fn change_password_renews_an_expired_token_once() {
+        let (server, log) = serve(|request| {
+            if request.starts_with("POST /api/auth/refresh ") {
+                reply("200 OK", RENEWED)
+            } else if authorization(request) == Some("Bearer renewed") {
+                reply("204 No Content", "")
+            } else {
+                reply("401 Unauthorized", "")
+            }
+        })
+        .await;
+        let session = signed_in(&server, "expired").await;
+
+        change_password(&session, "old-secret", "new-secret-1")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            request_lines(&log),
+            [
+                "POST /api/auth/password HTTP/1.1",
+                "POST /api/auth/refresh HTTP/1.1",
+                "POST /api/auth/password HTTP/1.1",
+            ]
+        );
     }
 
     #[tokio::test]

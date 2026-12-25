@@ -41,6 +41,9 @@ import {
   thresholdText,
   tiles,
   uniqueObjects,
+  OBJECT_PAGE,
+  OBJECT_PAGES_MAX,
+  objectsCapped,
 } from './monitorObjects';
 
 function obj(name: string, status: string, kind = 'mount', over: Partial<MonitorObject> = {}) {
@@ -120,6 +123,14 @@ const t: TranslateFn = (key, vars = {}) =>
 
 beforeEach(() => {
   setLanguage('de');
+});
+
+describe('objectsCapped', () => {
+  const rows = (n: number) => Array.from({ length: n }, () => ({}));
+  it('is set from the cap on, not below it', () => {
+    expect(objectsCapped(rows(OBJECT_PAGE * OBJECT_PAGES_MAX - 1))).toBe(false);
+    expect(objectsCapped(rows(OBJECT_PAGE * OBJECT_PAGES_MAX))).toBe(true);
+  });
 });
 
 describe('rank and exceptions', () => {

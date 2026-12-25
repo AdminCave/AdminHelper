@@ -1,4 +1,9 @@
 #!/bin/bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Build .rpm package for adminhelper-agent (unified Go agent)
 set -euo pipefail
 
@@ -23,7 +28,7 @@ mkdir -p "${RPMBUILD_DIR}"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
 
 SRCDIR="${RPMBUILD_DIR}/SOURCES/${PKG_NAME}-${VERSION}"
 mkdir -p "${SRCDIR}/usr/bin"
-mkdir -p "${SRCDIR}/etc/systemd/system"
+mkdir -p "${SRCDIR}/usr/lib/systemd/system"
 mkdir -p "${SRCDIR}/etc/frp/pki"
 mkdir -p "${SRCDIR}/etc/adminhelper"
 
@@ -35,9 +40,11 @@ chmod 755 "${SRCDIR}/usr/bin/adminhelper-agent"
 require_binary frpc
 cp frpc "${SRCDIR}/usr/bin/frpc"
 chmod 755 "${SRCDIR}/usr/bin/frpc"
+cp third_party/frp/LICENSE "${SRCDIR}/frpc-LICENSE"
 
-# systemd units
-copy_units "${SRCDIR}/etc/systemd/system"
+# systemd units: the package's own go to /usr/lib, systemd's tree under /etc is the admin's
+# (overrides, `systemctl mask`).
+copy_units "${SRCDIR}/usr/lib/systemd/system"
 
 cd "${RPMBUILD_DIR}/SOURCES"
 tar czf "${PKG_NAME}-${VERSION}.tar.gz" "${PKG_NAME}-${VERSION}"

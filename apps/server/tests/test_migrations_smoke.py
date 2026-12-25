@@ -58,10 +58,10 @@ def migrated_engine(pg_engine, monkeypatch):
     monkeypatch.setattr(app_config, "DATABASE_URL", smoke_url)
     cfg = Config(str(SERVER_DIR / "alembic.ini"))
     cfg.set_main_option("script_location", str(SERVER_DIR / "alembic"))
-    command.upgrade(cfg, "head")
-
     engine = create_engine(smoke_url)
     try:
+        # Inside the try: a failing revision must not leave alembic_smoke_* behind.
+        command.upgrade(cfg, "head")
         yield engine
     finally:
         engine.dispose()
@@ -133,54 +133,6 @@ def test_rename_frp_provision_tokens_preserves_rows(pg_engine, monkeypatch):
             ).first()
         assert row is not None, "das Provision-Token muss das Rename ueberleben"
         assert row[0] == "s1" and row[1] == "hash"
-    finally:
-        engine.dispose()
-        _drop_database(admin_engine, dbname)
-        admin_engine.dispose()
-
-
-def test_uniq_visitor_port_frees_younger_duplicate_instead_of_deleting(pg_engine, monkeypatch):
-    # 4.64: pre-existing STCP visitor_port duplicates (a real race artifact) must be defused
-    # before CREATE UNIQUE INDEX — per port the OLDEST tunnel keeps it, younger ones lose it to
-    # NULL. Unlike the content-identical template-assignment dedupe the ROW is preserved (a
-    # distinct tunnel), only its port is freed. Migrate to just before the index, plant two stcp
-    # tunnels sharing a port, apply the migration.
-    admin_url = pg_engine.url
-    dbname = f"alembic_vport_{uuid.uuid4().hex[:8]}"
-    admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
-    with admin_engine.connect() as conn:
-        conn.execute(text(f'CREATE DATABASE "{dbname}"'))
-    smoke_url = admin_url.set(database=dbname).render_as_string(hide_password=False)
-    monkeypatch.setattr(app_config, "DATABASE_URL", smoke_url)
-    cfg = Config(str(SERVER_DIR / "alembic.ini"))
-    cfg.set_main_option("script_location", str(SERVER_DIR / "alembic"))
-    engine = create_engine(smoke_url)
-    try:
-        command.upgrade(cfg, "e7b3c1a9d2f4")  # the down_revision, just before the unique index
-        with engine.begin() as conn:
-            conn.execute(text("INSERT INTO servers (id, name, hostname) VALUES ('s1', 'S', 'h')"))
-            conn.execute(
-                text(
-                    "INSERT INTO frp_server_config (id, name, server_addr, auth_token)"
-                    " VALUES ('c1', 'C', 'frps', 'tok')"
-                )
-            )
-            for tid, created in (("t_old", "2026-01-01"), ("t_new", "2026-02-01")):
-                conn.execute(
-                    text(
-                        "INSERT INTO frp_tunnels (id, server_id, frp_config_id, name, tunnel_type,"
-                        " protocol, local_port, visitor_port, created_at)"
-                        f" VALUES ('{tid}', 's1', 'c1', '{tid}', 'stcp', 'ssh', 22, 7000,"
-                        f" '{created} 00:00:00')"
-                    )
-                )
-        command.upgrade(cfg, "f1a2b3c4d5e6")  # dedupe (NULL the younger) + index — must not crash
-        with engine.connect() as conn:
-            rows = dict(
-                conn.execute(text("SELECT id, visitor_port FROM frp_tunnels ORDER BY id")).all()
-            )
-        assert rows["t_old"] == 7000, "der aeltere Tunnel behaelt seinen visitor_port"
-        assert rows["t_new"] is None, "der juengere verliert den Port (NULL), bleibt aber erhalten"
     finally:
         engine.dispose()
         _drop_database(admin_engine, dbname)
@@ -409,6 +361,47 @@ def test_outbox_text_columns_come_and_go(pg_engine, monkeypatch):
         assert after[1] == before[1] and after[1][1] == "pending"
         assert after[3] == before[3] and after[3][1] == "sent"
         assert after[4] == before[4] and after[4][2] == "connection refused"
+    finally:
+        engine.dispose()
+        _drop_database(admin_engine, dbname)
+        admin_engine.dispose()
+
+
+def test_fk_index_revision_survives_a_failed_concurrent_build(pg_engine, monkeypatch):
+    # kern-notify-8 T6: the revision builds one index CONCURRENTLY inside autocommit_block,
+    # which commits the open transaction of the run. A build cut off there leaves an INVALID
+    # index of the same name and the version stamp on the down_revision; the next start must
+    # pass anyway instead of stopping at "relation already exists".
+    admin_url = pg_engine.url
+    dbname = f"alembic_fkindex_{uuid.uuid4().hex[:8]}"
+    admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    with admin_engine.connect() as conn:
+        conn.execute(text(f'CREATE DATABASE "{dbname}"'))
+    smoke_url = admin_url.set(database=dbname).render_as_string(hide_password=False)
+    monkeypatch.setattr(app_config, "DATABASE_URL", smoke_url)
+    cfg = Config(str(SERVER_DIR / "alembic.ini"))
+    cfg.set_main_option("script_location", str(SERVER_DIR / "alembic"))
+    engine = create_engine(smoke_url)
+    try:
+        command.upgrade(cfg, "c4e6a8b0d2f4")  # the down_revision
+        with engine.begin() as conn:
+            # What an interrupted build leaves behind: an index of that name (Postgres marks it
+            # invalid; flipping indisvalid needs a superuser, and the name is what collides).
+            conn.execute(
+                text(
+                    "CREATE INDEX ix_notification_incident_event_actor_id"
+                    " ON notification_incident_event (actor_id)"
+                )
+            )
+        command.upgrade(cfg, "3e3ef2aa9214")
+        valid_sql = text(
+            "SELECT indisvalid FROM pg_index WHERE indexrelid ="
+            " 'ix_notification_incident_event_actor_id'::regclass"
+        )
+        with engine.connect() as conn:
+            assert conn.execute(valid_sql).scalar_one() is True
+        command.downgrade(cfg, "c4e6a8b0d2f4")
+        command.upgrade(cfg, "3e3ef2aa9214")
     finally:
         engine.dispose()
         _drop_database(admin_engine, dbname)

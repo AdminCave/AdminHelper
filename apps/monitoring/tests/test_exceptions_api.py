@@ -18,7 +18,7 @@ import pytest
 from app import scheduler as sched
 from app.alerter import muted_reason
 from app.core.time import utcnow_naive
-from app.exception_scope import OBJECT_KINDS, check_runs
+from app.exception_scope import OBJECT_KINDS, check_runs, check_skips
 from app.models import MonitorCheck, MonitorException, MonitorObjectState, MonitorState
 
 from ._helpers import seed_bell_check
@@ -184,6 +184,15 @@ def test_filters_and_order(client_db):
     assert listed(server_id="srv-1") == ["e-s1", "e-c1"]
     assert listed(check_id="c2") == ["e-c2"]
     assert listed(server_id="srv-1", check_id="c2") == []
+
+    # limit and offset page the filtered list; X-Total-Count counts all of it (R-2135).
+    page = client.get("/exceptions", params={"limit": 2, "offset": 1})
+    assert [e["id"] for e in page.json()] == ["e-s1", "e-c1"]
+    assert page.headers["X-Total-Count"] == "4"
+    page = client.get("/exceptions", params={"server_id": "srv-1", "limit": 1})
+    assert [e["id"] for e in page.json()] == ["e-s1"]
+    assert page.headers["X-Total-Count"] == "2"
+    assert client.get("/exceptions").headers["X-Total-Count"] == "4"
 
 
 @pytest.mark.parametrize(
@@ -369,6 +378,35 @@ def test_the_trail_names_who_created_changed_and_ended(client_db):
     ended = client.get("/exceptions", params={"include_ended": True}).json()[0]
     assert (ended["endedBy"], ended["endedById"]) == ("deploy", "api_key:5")
     assert (ended["updatedBy"], ended["createdBy"]) == ("anna", "jürgen")
+
+
+def test_ending_an_exception_the_system_ended_meanwhile_keeps_the_system_end(
+    client_db, monkeypatch
+):
+    from app.routers import exceptions as router
+
+    client, factory = client_db
+    eid = client.post("/exceptions", json=_payload()).json()["id"]
+    before = router._before
+
+    def system_ends_first(db, row):
+        # The system ends it after _open read it open, before the user's end is written.
+        with factory() as other:
+            other.get(MonitorException, eid).ended_at = utcnow_naive()
+            other.get(MonitorException, eid).ended_by = "system"
+            other.get(MonitorException, eid).ended_reason = "bound_missing"
+            other.commit()
+        return before(db, row)
+
+    monkeypatch.setattr(router, "_before", system_ends_first)
+    deleted = client.delete(f"/exceptions/{eid}", headers=_as("user:1", "anna"))
+    assert deleted.status_code == 409
+    row = client.get("/exceptions", params={"include_ended": True}).json()[0]
+    assert (row["endedBy"], row["endedById"], row["stateReason"]) == (
+        "system",
+        None,
+        "bound_missing",
+    )
 
 
 def test_without_actor_headers_the_trail_stays_empty(client_db):
@@ -1443,3 +1481,85 @@ def test_a_failing_rating_keeps_the_answer(client_db, monkeypatch):
     assert client.delete(f"/exceptions/{eid}").status_code == 204
     with factory() as db:
         assert db.query(MonitorException).count() == 1
+
+
+# --- Two skips at once (R-2137) ----------------------------------------------------
+
+
+def _meet_first(monkeypatch, module, name):
+    """Each of two threads waits at its first call of module.name until the other comes
+    too, at most two seconds: without a lock both read before either writes. With the
+    lock the second thread comes only after the first has finished, so the two seconds
+    running out is the normal case, not a failure; what the test checks comes after."""
+    import threading
+
+    barrier = threading.Barrier(2)
+    seen = threading.local()
+    real = getattr(module, name)
+
+    def meet(*args, **kwargs):
+        if not getattr(seen, "met", False):
+            seen.met = True
+            try:
+                barrier.wait(timeout=2)
+            except threading.BrokenBarrierError:
+                pass
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, meet)
+
+
+def _at_once(*calls):
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(len(calls)) as pool:
+        return [f.result() for f in [pool.submit(call) for call in calls]]
+
+
+def _skips(factory, check_id="c1"):
+    """The skips in force on the check."""
+    with factory() as db:
+        return len(check_skips(db, check_id))
+
+
+@pytest.fixture()
+def racing_client(client_db, db_engine):
+    if db_engine.dialect.name != "postgresql":
+        pytest.skip("the row lock needs Postgres")
+    from fastapi.testclient import TestClient
+
+    c, factory = client_db
+    return TestClient(c.app, raise_server_exceptions=False), factory
+
+
+def test_two_skips_at_once_leave_one_in_force(racing_client, monkeypatch):
+    from app.routers import exceptions as exceptions_router
+
+    c, factory = racing_client
+    _check(factory)
+    _scheduler_calls(monkeypatch)
+    _meet_first(monkeypatch, exceptions_router, "check_skips")
+
+    codes = sorted(
+        r.status_code for r in _at_once(*[lambda: c.post("/exceptions", json=_skip())] * 2)
+    )
+
+    assert codes == [201, 409]
+    assert _skips(factory) == 1
+
+
+def test_two_toggles_at_once_never_leave_two_skips(racing_client, monkeypatch):
+    from app.routers import checks as checks_router
+
+    c, factory = racing_client
+    _check(factory)
+    monkeypatch.setattr(checks_router, "add_check", lambda *a, **k: None)
+    monkeypatch.setattr(checks_router, "remove_check", lambda *a, **k: None)
+    _meet_first(monkeypatch, checks_router, "check_runs")
+
+    answers = _at_once(*[lambda: c.post("/checks/c1/toggle")] * 2)
+
+    assert [r.status_code for r in answers] == [200, 200]
+    # One switched it off, the other, after it, on again.
+    assert sorted(r.json()["enabled"] for r in answers) == [False, True]
+    assert _skips(factory) == 0

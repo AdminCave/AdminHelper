@@ -124,6 +124,69 @@ def test_extra_sans_are_classified_into_dns_and_ip(tmp_path):
     assert ipaddress.ip_address("10.0.0.5") in san.get_values_for_type(x509.IPAddress)
 
 
+def _sans(path) -> x509.SubjectAlternativeName:
+    leaf = x509.load_pem_x509_certificates(path.read_bytes())[0]
+    return leaf.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+
+
+def test_an_internationalized_domain_becomes_its_a_label(tmp_path):
+    # R-2017: x509.DNSName raised on the umlaut and stopped the boot with a traceback.
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "bücher.example", extra_sans="straße.example")
+
+    leaf = x509.load_pem_x509_certificates((tmp_path / "gateway-fullchain.pem").read_bytes())[0]
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert "xn--bcher-kva.example" in names
+    assert "xn--strae-oqa.example" in names
+    cn = leaf.subject.get_attributes_for_oid(NameOID.COMMON_NAME)[0].value
+    assert cn == "xn--bcher-kva.example"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    ["https://admin.example", "192.0.2.0/24", "admin.example:8443", "a b.example", "-x.example"],
+)
+def test_an_extra_san_that_is_no_name_is_left_out_with_a_warning(tmp_path, caplog, entry):
+    # R-2017: a URL or a CIDR became a DNS SAN no client ever matches.
+    access, _ = _access_intermediate()
+    with caplog.at_level("WARNING", logger="ca-issuer.storage"):
+        ensure_gateway_cert(tmp_path, access, "admin.example", extra_sans=f"{entry}, alt.example")
+
+    san = _sans(tmp_path / "gateway-fullchain.pem")
+    assert set(san.get_values_for_type(x509.DNSName)) == {
+        "admin.example",
+        "localhost",
+        "alt.example",
+    }
+    assert set(san.get_values_for_type(x509.IPAddress)) == {ipaddress.ip_address("127.0.0.1")}
+    assert any(entry in r.getMessage() for r in caplog.records)
+
+
+def test_a_wildcard_and_an_underscore_name_stay_dns_sans(tmp_path):
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "admin.example", extra_sans="*.apps.example, my_host")
+
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert {"*.apps.example", "my_host"} <= set(names)
+
+
+def test_a_trailing_dot_and_an_internationalized_wildcard_become_plain_names(tmp_path):
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "admin.example.", extra_sans="*.bücher.example")
+
+    names = _sans(tmp_path / "gateway-fullchain.pem").get_values_for_type(x509.DNSName)
+    assert {"admin.example", "*.xn--bcher-kva.example"} <= set(names)
+    assert "admin.example." not in names
+
+
+@pytest.mark.parametrize("domain", ["https://admin.example", "192.0.2.0/24"])
+def test_a_domain_that_is_no_name_stops_the_provisioning_with_a_clear_error(tmp_path, domain):
+    access, _ = _access_intermediate()
+    with pytest.raises(ValueError, match="neither an IP address nor a host name"):
+        ensure_gateway_cert(tmp_path, access, domain)
+    assert not (tmp_path / "gateway-fullchain.pem").exists()
+
+
 def test_idempotent_keeps_existing_leaf_key(tmp_path):
     access, _ = _access_intermediate()
     ensure_gateway_cert(tmp_path, access, "localhost")
@@ -193,6 +256,36 @@ def test_leaf_needs_remint_detects_missing_and_fresh(tmp_path):
     assert _leaf_needs_remint(tmp_path / "gateway-fullchain.pem") is False  # fresh -> keep
 
 
+def _leaf_aged(tmp_path, monkeypatch, fraction: float):
+    """A gateway leaf whose age is `fraction` of its lifetime, on the real clock."""
+    leaf_days = pki.LEAF_DAYS_GATEWAY
+    past = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=leaf_days * fraction)
+    with monkeypatch.context() as m:
+        m.setattr(pki, "_now", lambda: past)
+        access, _ = _access_intermediate()
+        ensure_gateway_cert(tmp_path, access, "localhost")
+    return tmp_path / "gateway-fullchain.pem"
+
+
+@pytest.mark.parametrize(("fraction", "remint"), [(0.45, False), (0.55, True)])
+def test_leaf_remint_threshold_is_half_the_lifetime(tmp_path, monkeypatch, fraction, remint):
+    from app.storage import _leaf_needs_remint
+
+    assert storage.LEAF_REMINT_FRACTION == 0.5
+    assert _leaf_needs_remint(_leaf_aged(tmp_path, monkeypatch, fraction)) is remint
+
+
+def test_a_truncated_leaf_pem_is_reminted(tmp_path):
+    from app.storage import _leaf_needs_remint
+
+    access, _ = _access_intermediate()
+    ensure_gateway_cert(tmp_path, access, "localhost")
+    chain = tmp_path / "gateway-fullchain.pem"
+    chain.write_bytes(chain.read_bytes()[:200])
+
+    assert _leaf_needs_remint(chain) is True
+
+
 def test_remints_leaf_once_past_half_life(tmp_path, monkeypatch):
     import datetime
 
@@ -239,10 +332,10 @@ def test_ensure_hierarchy_aborts_on_partial_pki(tmp_path):
     # must abort with a clear error, not skip creation and FileNotFoundError in the load loop.
     from app.storage import ensure_hierarchy
 
-    ensure_hierarchy(tmp_path, root_passphrase=b"pw")  # full first boot
+    ensure_hierarchy(tmp_path, root_passphrase=b"root-passphrase-of-the-tests")  # full first boot
     (tmp_path / f"{pki.SCOPES[0]}.key").unlink()  # simulate a partial dir
     with pytest.raises(RuntimeError, match="unvollständig"):
-        ensure_hierarchy(tmp_path, root_passphrase=b"pw")
+        ensure_hierarchy(tmp_path, root_passphrase=b"root-passphrase-of-the-tests")
 
 
 # --- R-0667: after a rotation (retired access intermediates) ------------------
@@ -316,7 +409,7 @@ def test_fullchain_ends_with_the_root_of_the_hierarchy(tmp_path):
     from app.storage import ensure_hierarchy
 
     pki_dir, out = tmp_path / "pki", tmp_path / "gateway"
-    access = ensure_hierarchy(pki_dir, root_passphrase=b"pw")["access"]
+    access = ensure_hierarchy(pki_dir, root_passphrase=b"root-passphrase-of-the-tests")["access"]
     ensure_gateway_cert(out, access, "localhost")
 
     certs = x509.load_pem_x509_certificates((out / "gateway-fullchain.pem").read_bytes())
@@ -450,7 +543,7 @@ def test_each_phase_change_of_a_root_renewal_remints_what_changed(monkeypatch, t
 @pytest.mark.parametrize("domain", ["FRPS.adminhelper.invalid", "*.adminhelper.invalid"])
 def test_boot_refuses_a_domain_that_covers_the_frps_tls_name(monkeypatch, tmp_path, domain):
     # R-1112: the gateway leaf's primary name cannot be left out, so the boot stops instead.
-    inter = storage.ensure_hierarchy(tmp_path / "pki", b"pw")
+    inter = storage.ensure_hierarchy(tmp_path / "pki", b"root-passphrase-of-the-tests")
     monkeypatch.setenv("DOMAIN", domain)
     monkeypatch.setenv("CA_TRUST_DIR", "")
     monkeypatch.setenv("CA_FRPS_CERT_DIR", "")

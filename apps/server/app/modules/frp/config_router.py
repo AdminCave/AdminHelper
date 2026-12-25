@@ -16,6 +16,7 @@ from app.core.database import get_db
 from app.core.events import queue_event
 from app.core.request_context import actor_from_request
 from app.modules.audit import service as audit
+from app.modules.frp._helpers import lock_frp_writes
 from app.modules.frp.config_generator import frps_bind_port
 from app.modules.frp.docker_manager import remove_frps_config, write_frps_config
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
@@ -48,6 +49,7 @@ def create_server_config(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
+    lock_frp_writes(db)
     # frps runs one instance in token mode; the callers (agent sync, startup
     # frps.toml, status) resolve "the" config as a singleton. Enforce that here so
     # a second row can't make those callers non-deterministic (see get_frp_config).
@@ -122,6 +124,8 @@ def update_server_config(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
+    # The periodic sync rewrites frps.toml under this lock (policy._sync_in_own_session).
+    lock_frp_writes(db)
     config = db.query(FrpServerConfig).filter(FrpServerConfig.id == config_id).first()
     if not config:
         raise HTTPException(status_code=404, detail="FRP-Config nicht gefunden")
@@ -141,15 +145,18 @@ def update_server_config(
         if field in sent:
             setattr(config, field, getattr(data, field))
 
-    # Only when one of the two ports is sent: a row stored before this check stays editable,
+    # Only when one of these ports is sent: a row stored before this check stays editable,
     # and the startup check names its port. Against the bind port frps gets, which for a row
     # from before the port bounds is not the stored one.
-    if sent & {"dashboard_port", "bind_port"}:
+    port_fields = ("dashboard_port", "bind_port", "vhost_https_port")
+    if sent & set(port_fields):
         try:
-            check_dashboard_port(config.dashboard_port, frps_bind_port(config))
+            check_dashboard_port(
+                config.dashboard_port, frps_bind_port(config), config.vhost_https_port
+            )
         except ValueError as exc:
             db.rollback()
-            field = "dashboard_port" if "dashboard_port" in sent else "bind_port"
+            field = next(f for f in port_fields if f in sent)
             # The 422 the schema declares (HTTPValidationError), as for the create.
             raise RequestValidationError(
                 [
@@ -205,6 +212,8 @@ def delete_server_config(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
+    # The periodic sync rewrites frps.toml under this lock (policy._sync_in_own_session).
+    lock_frp_writes(db)
     config = db.query(FrpServerConfig).filter(FrpServerConfig.id == config_id).first()
     if not config:
         raise HTTPException(status_code=404, detail="FRP-Config nicht gefunden")

@@ -33,6 +33,7 @@ from sqlalchemy import (
     String,
     Table,
     create_engine,
+    func,
     select,
     text,
     update,
@@ -40,6 +41,8 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 
 from app.tokens import (
+    RENEWAL_WINDOW,
+    RENEWALS_PER_LINE,
     CertRecord,
     EnrollmentGrant,
     LineInfo,
@@ -320,6 +323,18 @@ class DbTokenStore:
                     raise RenewalRefused("the device line is revoked")
                 else:
                     line_id, kind = line.id, line.kind
+                    # Counted under the line lock, so parallel renewals cannot pass the quota.
+                    renewed = conn.execute(
+                        select(func.count())
+                        .select_from(issued_certificates)
+                        .where(
+                            issued_certificates.c.line_id == line_id,
+                            issued_certificates.c.renewed_from.is_not(None),
+                            issued_certificates.c.created_at > now - RENEWAL_WINDOW,
+                        )
+                    ).scalar_one()
+                    if renewed >= RENEWALS_PER_LINE:
+                        raise RenewalRefused("too many renewals of this device line, retry later")
                 leaf, response = sign(kind)
                 # Once more after signing: a deprovisioning committed meanwhile is not held
                 # off by the line lock, and the successor's later notBefore would pass it.

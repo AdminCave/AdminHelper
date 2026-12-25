@@ -23,7 +23,7 @@ from app.core.config import NOTIFICATION_MAX_ATTEMPTS
 from app.modules.notifications import mail_template
 from app.modules.notifications.channel_config import using
 from app.modules.notifications.models import NotificationOutbox, NotificationSettings
-from app.modules.notifications.outbox import _BACKOFF_MINUTES
+from app.modules.notifications.outbox import _BACKOFF_MINUTES, LOST_TARGET
 from app.modules.notifications.quiet import next_digest_at, zone
 from app.modules.notifications.sender import send_email
 
@@ -88,7 +88,14 @@ def _send(
     settings: NotificationSettings | None, entries: list[NotificationOutbox], now: datetime
 ) -> tuple[bool, int]:
     """One attempt at a person's digest: whether it went, and how many entries failed
-    for good."""
+    for good. An entry whose address no longer opens is discarded first."""
+    lost = [e for e in entries if e.address is None]
+    for e in lost:
+        e.status = "failed"
+        e.last_error = LOST_TARGET
+    entries = [e for e in entries if e.address is not None]
+    if not entries:
+        return False, len(lost)
     tz = zone(settings)
     lines = [
         f"{e.created_at.astimezone(tz):%Y-%m-%d %H:%M} [{e.severity or 'info'}] {e.title or ''}"
@@ -119,7 +126,7 @@ def _send(
             else:
                 e.next_attempt_at = now + timedelta(minutes=_BACKOFF_MINUTES * e.attempts)
         logger.warning("Notification digest failed (user=%s, %s)", entries[0].user_id, exc)
-        return False, gone
+        return False, gone + len(lost)
     for e in entries:
         e.attempts += 1
         e.status = "sent"
@@ -127,4 +134,4 @@ def _send(
         e.last_error = None
     if settings is not None:
         settings.digest_last_at = now
-    return True, 0
+    return True, len(lost)

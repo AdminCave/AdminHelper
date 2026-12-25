@@ -18,6 +18,7 @@ workers would need SELECT ... FOR UPDATE SKIP LOCKED here.
 """
 
 import logging
+import smtplib
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -42,7 +43,7 @@ logger = logging.getLogger("adminhelper.notifications")
 
 # Linear backoff between attempts: attempt N waits N * this many minutes.
 _BACKOFF_MINUTES = 5
-# A HTTP send that took this many seconds holds its target back like a timeout: a target
+# A send that took this many seconds holds its target back like a timeout: a target
 # that answers just inside the deadline would otherwise cost a deadline per entry.
 _SLOW_SEND = 10
 
@@ -67,8 +68,8 @@ def _drain(
     sent = 0
     failed = 0
     # The drain sends one at a time: a target that let one entry run out of time (or answered
-    # only after _SLOW_SEND) would
-    # hold up everyone's alerts for a timeout per entry. The further entries of that
+    # only after _SLOW_SEND) would hold up everyone's alerts for a timeout per entry; the SMTP
+    # relay is one target for every e-mail. The further entries of that
     # target, and the further HTTP entries of its person (who may vary the URL), wait
     # for the next run without an attempt. They take no place of the batch: the drain
     # reads on past them, so they cannot keep the entries of others out of it.
@@ -111,20 +112,26 @@ def _drain(
             attempted += 1
             started = time.monotonic()
             outcome, timed_out = _deliver(entry, notifs.get(entry.notification_id), now)
-            slow = entry.channel != "email" and time.monotonic() - started >= _SLOW_SEND
+            slow = time.monotonic() - started >= _SLOW_SEND
             db.commit()
             sent += outcome == "sent"
             failed += outcome == "failed"
             if timed_out or slow:
                 stalled_targets.add(_target(entry))
-                stalled_users.add(entry.user_id)
+                if entry.channel != "email":
+                    stalled_users.add(entry.user_id)
 
     return sent, failed
 
 
+# last_error of an entry whose target no longer opens (SECRET_KEY changed, R-1995).
+LOST_TARGET = "target sealed under an earlier SECRET_KEY, discarded"
+
+
 def _target(entry: NotificationOutbox) -> tuple[str, str]:
-    """Who answers the send: every Telegram entry goes to the one Bot API."""
-    return (entry.channel, "" if entry.channel == "telegram" else entry.address)
+    """Who answers the send: every Telegram entry goes to the one Bot API, every e-mail
+    to the one SMTP relay."""
+    return (entry.channel, "" if entry.channel in ("telegram", "email") else entry.address)
 
 
 def _deliver(
@@ -144,10 +151,15 @@ def _deliver(
     category = notif.category if notif else ""
 
     entry.attempts += 1
+    address = entry.address
+    if address is None:
+        entry.status = "failed"
+        entry.last_error = LOST_TARGET
+        return "failed", False
     try:
         if entry.channel == "email":
             send_email(
-                entry.address,
+                address,
                 subject,
                 body,
                 severity=level,
@@ -155,11 +167,11 @@ def _deliver(
                 when=entry.created_at,
             )
         elif entry.channel == "ntfy":
-            send_ntfy(entry.address, subject, body, level)
+            send_ntfy(address, subject, body, level)
         elif entry.channel == "telegram":
-            send_telegram(entry.address, subject, body)
+            send_telegram(address, subject, body)
         else:
-            send_webhook(entry.address, subject, body, level, category)
+            send_webhook(address, subject, body, level, category)
     except Exception as exc:
         entry.last_error = _error_text(entry.channel, exc)[:500]
         if isinstance(exc, BlockedTarget) or entry.attempts >= NOTIFICATION_MAX_ATTEMPTS:
@@ -169,13 +181,26 @@ def _deliver(
                 entry.id,
                 entry.last_error,
             )
-            return "failed", isinstance(exc, SendTimeout)
+            return "failed", _stalls(entry.channel, exc)
         entry.next_attempt_at = now + timedelta(minutes=_BACKOFF_MINUTES * entry.attempts)
-        return "retry", isinstance(exc, SendTimeout)
+        return "retry", _stalls(entry.channel, exc)
     entry.status = "sent"
     entry.sent_at = now
     entry.last_error = None
     return "sent", False
+
+
+def _stalls(channel: str, exc: Exception) -> bool:
+    """Whether the failure says the target hangs or is down, not that it refused this
+    one entry. SMTP errors are OSErrors too: those the relay sent as an answer (a
+    refused recipient) say nothing about the next e-mail."""
+    if isinstance(exc, SendTimeout):
+        return True
+    if channel != "email":
+        return False
+    if isinstance(exc, smtplib.SMTPServerDisconnected | smtplib.SMTPConnectError):
+        return True
+    return isinstance(exc, OSError) and not isinstance(exc, smtplib.SMTPException)
 
 
 def _error_text(channel: str, exc: Exception) -> str:

@@ -38,7 +38,12 @@ vi.mock('./ui/ConfirmDialog.svelte', () => ({ default: vi.fn(), confirmDialog: h
 // For App: hydrate is the store's, the context comes from loadContext below.
 vi.mock('$lib/stores/session', async () => {
   const { writable } = await import('svelte/store');
-  return { hydrate: vi.fn(), ready: writable(true), needsLogin: writable(false) };
+  return {
+    hydrate: vi.fn(),
+    ready: writable(true),
+    needsLogin: writable(false),
+    loadError: writable(null),
+  };
 });
 vi.mock('./Login.svelte', () => ({ default: vi.fn() }));
 vi.mock('./AppShell.svelte', () => ({ default: vi.fn() }));

@@ -117,6 +117,13 @@ def masked_alert_definitions(definitions):
 
 class MonitorCheck(Base):
     __tablename__ = "monitor_checks"
+    # One check per template definition and server (R-2003): two syncs at once must not
+    # both create it. NULLs (a hand-made check) stay free.
+    __table_args__ = (
+        UniqueConstraint(
+            "template_id", "server_id", "template_def_id", name="uq_check_template_server_def"
+        ),
+    )
 
     id = Column(String, primary_key=True)
     server_id = Column(String, nullable=True, index=True)
@@ -195,6 +202,10 @@ class MonitorState(Base):
     last_check = Column(DateTime, nullable=True)
     fail_count = Column(Integer, default=0)
     ok_count = Column(Integer, nullable=False, default=0, server_default="0")
+    # The undamped status of the last run and how many non-OK runs of that stage came
+    # in a row: a change of stage of a problem in effect is damped on its own (R-2013).
+    last_raw_status = Column(String, nullable=True)
+    stage_count = Column(Integer, nullable=False, default=0, server_default="0")
     message = Column(String, nullable=True)
     details = Column(String, nullable=True)
     # Sent-state (docs/features/alert-sent-state.md): the status the alerter
@@ -234,6 +245,14 @@ class MonitorState(Base):
 
 class MonitorAlertRule(Base):
     __tablename__ = "monitor_alert_rules"
+    __table_args__ = (
+        UniqueConstraint(
+            "template_id",
+            "match_server_id",
+            "template_def_id",
+            name="uq_rule_template_server_def",
+        ),
+    )
 
     id = Column(String, primary_key=True)
     name = Column(String, nullable=False)
@@ -245,6 +264,9 @@ class MonitorAlertRule(Base):
     enabled = Column(Boolean, default=True)
     template_id = Column(String, nullable=True, index=True)
     template_def_id = Column(String, nullable=True)
+    # The template fields a user changed on a template rule, as a JSON list in the
+    # order of template_sync.TEMPLATE_RULE_FIELDS: the sync leaves them alone (R-2007).
+    overridden_fields = Column(Text, nullable=False, default="[]", server_default="[]")
     created_at = Column(DateTime, server_default=utc_now_sql())
     updated_at = Column(DateTime, server_default=utc_now_sql(), onupdate=utc_now_sql())
 
@@ -467,6 +489,27 @@ class MonitorCheckTombstone(Base):
     created_at = Column(DateTime, server_default=utc_now_sql())
 
 
+class MonitorAlertRuleTombstone(Base):
+    """A template alert rule a user deleted on one server, so the template sync does
+    not create (template, server, def_id) again (R-2007). Deleting the template drops
+    its tombstones in the database (ON DELETE CASCADE, no ORM relationship)."""
+
+    __tablename__ = "monitor_alert_rule_tombstones"
+    __table_args__ = (
+        UniqueConstraint(
+            "template_id", "server_id", "def_id", name="uq_rule_tombstone_template_server_def"
+        ),
+    )
+
+    id = Column(String, primary_key=True)
+    template_id = Column(
+        String, ForeignKey("monitor_templates.id", ondelete="CASCADE"), nullable=False
+    )
+    server_id = Column(String, nullable=False, index=True)
+    def_id = Column(String, nullable=False)
+    created_at = Column(DateTime, server_default=utc_now_sql())
+
+
 class MonitorModuleTombstone(Base):
     """A module check the admin deleted on one server, so neither the catalog sync nor
     an adopt creates (server, module, instance, check key) again."""
@@ -637,7 +680,8 @@ class MonitorException(Base):
     exception ends. cond_* make it apply only while the object cond_object_key of the
     check cond_check_id has cond_field == cond_value. reviewed_* mark it as checked in
     the list of hidden things. ended_reason says why the system ended it (its binding
-    let go: bound_changed, bound_missing); an end by a user leaves it empty."""
+    let go: bound_changed, bound_missing; its end passed: expired); an end by a user
+    leaves it empty."""
 
     __tablename__ = "monitor_exceptions"
     # The engine loads the object exceptions in force of a check with every run.

@@ -263,6 +263,7 @@ func TestTailscaleStatusReadsStateHealthAndKeyExpiry(t *testing.T) {
 		out  string
 		want map[string]any
 	}{
+		// 100.64.0.1 is in the CGNAT range Tailscale assigns from, as the product reads it.
 		"running, key in 20.5 days": {
 			`{"BackendState":"Running","Health":["a","b"],"Self":{"HostName":"box","TailscaleIPs":["100.64.0.1"],"KeyExpiry":"` +
 				expiry(20*24*time.Hour+12*time.Hour) + `"}}`,

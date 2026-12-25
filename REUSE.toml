@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# REUSE (R-2237): a file that carries its own SPDX header keeps it ("closest"); every other tracked
+# file - Markdown, HTML, JSON, images, configuration, test fixtures, and the two harness scripts
+# scripts/tests/run.sh and scripts/vm/bootstrap_linux.sh - is the project's own work under the
+# project's licence. Third-party code is never vendored into the tree (THIRD_PARTY_LICENSES.md).
+version = 1
+
+[[annotations]]
+path = "**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 Kevin Stenzel"
+SPDX-License-Identifier = "GPL-3.0-or-later"

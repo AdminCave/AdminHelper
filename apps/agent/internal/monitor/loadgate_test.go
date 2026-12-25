@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -329,8 +330,7 @@ func TestBuildReportShedsNoThrottleItHasNot(t *testing.T) {
 	}
 }
 
-// Since kern-agent-23 this test runs runCycle (Collect, then Done), not Push; the name stays.
-func TestPushKeepsTheLoadGateAfterALostPush(t *testing.T) {
+func TestRunCycleKeepsTheLoadGateAfterALostPush(t *testing.T) {
 	stubReportHost(t)
 	stubCPU(t)
 	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
@@ -418,5 +418,52 @@ func TestArcAbove(t *testing.T) {
 		if got := arcAbove(c.size, c.cMin); got != c.want {
 			t.Errorf("arcAbove(%d, %d) = %d, want %d", c.size, c.cMin, got, c.want)
 		}
+	}
+}
+
+func TestLoadShedMeasuresEveryFourthRunAfterAnHourOfShedding(t *testing.T) {
+	// A host that stays over a limit: five-minute runs, shedding from the second one on.
+	base := time.Unix(1_700_000_000, 0)
+	var s loadShed
+	var measured []int
+	for i := 0; i < 30; i++ {
+		s = s.after(true, base.Add(time.Duration(i)*5*time.Minute))
+		if i >= 1 && !s.Active {
+			measured = append(measured, i)
+		}
+	}
+	// Shedding began in run 1; an hour later is run 13, so runs 16, 20, 24 and 28 measure everything.
+	want := []int{16, 20, 24, 28}
+	if !slices.Equal(measured, want) {
+		t.Fatalf("runs that measured everything = %v, want %v", measured, want)
+	}
+	if s.Since != base.Add(5*time.Minute).Unix() {
+		t.Errorf("Since = %d, want the start of the shedding", s.Since)
+	}
+}
+
+func TestLoadShedLeavesFromAPassRun(t *testing.T) {
+	base := time.Unix(1_700_000_000, 0)
+	s := loadShed{Since: base.Unix(), Late: 4} // a run that measured everything
+	s = s.after(false, base.Add(2*time.Hour))
+	if !s.Active || s.Clean != 1 || s.Since != base.Unix() {
+		t.Fatalf("after a pass run under the limits: %+v, want shedding with Clean 1", s)
+	}
+	s = s.after(false, base.Add(2*time.Hour+5*time.Minute))
+	s = s.after(false, base.Add(2*time.Hour+10*time.Minute))
+	if s != (loadShed{}) {
+		t.Errorf("after three runs under the limits: %+v, want no shedding", s)
+	}
+}
+
+func TestLoadShedBlockKeepsTheSheddingThroughAPassRun(t *testing.T) {
+	since := time.Unix(1_700_000_000, 0)
+	pass := loadShed{Since: since.Unix(), Late: 4} // a run that measures everything
+	b := pass.block(loadReading{MemAvailable: ptr(5)})
+	if !b.Active || b.Since != "2023-11-14T22:13:20Z" {
+		t.Errorf("block of a pass run = %+v, want active since the start of the shedding", b)
+	}
+	if b := (loadShed{}).block(loadReading{}); b.Active || b.Since != "" {
+		t.Errorf("block without shedding = %+v, want inactive without since", b)
 	}
 }

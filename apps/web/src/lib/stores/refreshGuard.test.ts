@@ -22,7 +22,6 @@ vi.mock('$lib/api/hooks', () => ({
   create: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
-  toggle: vi.fn(),
 }));
 vi.mock('$lib/api/apikeys', () => ({
   list: vi.fn(),
@@ -198,11 +197,11 @@ const mutations: MutationCase[] = [
     [hook('b')],
   ),
   mutationCase(
-    'hooks.toggle',
+    'hooks.setEnabled',
     HOOKS,
-    vi.mocked(hooksApi.toggle),
-    hook('a', 'a', false),
-    () => hooks.toggle('a'),
+    vi.mocked(hooksApi.update),
+    { ...hook('a', 'a', false), script: '' },
+    () => hooks.setEnabled('a', false),
     [hook('a', 'a', false), hook('b')],
   ),
   mutationCase(

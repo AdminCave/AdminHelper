@@ -35,7 +35,7 @@ use tokio::task::{JoinHandle, LocalSet};
 use tokio::time::MissedTickBehavior;
 use zeroize::Zeroizing;
 
-use super::frame_ws::{FrameServer, Frames, Input, Tokens, Viewport};
+use super::frame_ws::{FrameServer, Frames, Input, Tokens, Viewport, SCREENS};
 use super::tofu::{validation_callback, CertPolicy, CertProblem, CertReport, CALLBACK_SCOPE};
 use super::watchdog::{Verdict, Watchdog};
 use crate::error::AppError;
@@ -48,6 +48,9 @@ const DESKTOP_HEIGHT: u16 = 720;
 /// even width, a desktop scale factor of 100 to 500 percent.
 const MIN_SIDE: u16 = 200;
 const MAX_SIDE: u16 = 8192;
+/// The largest desktop the server may report: as many monitors of the largest size as there are
+/// screens, side by side or one above the other. The picture buffer holds that many pixels.
+const MAX_DESKTOP_PIXELS: usize = SCREENS * MAX_SIDE as usize * MAX_SIDE as usize;
 const MIN_SCALE: u32 = 100;
 const MAX_SCALE: u32 = 500;
 /// IronRDP's own reconnects of a session that lost its connection, before it gives up.
@@ -88,6 +91,8 @@ pub(crate) struct Target {
     pub(crate) drive: Option<PathBuf>,
     /// NLA (CredSSP) before the session; off only for `options.rdp.nla: false`, as the OS client.
     pub(crate) credssp: bool,
+    /// The clipboard channel; off only for `options.rdp.clipboard: false` (R-2184).
+    pub(crate) clipboard: bool,
     /// The connection's own profile, else `rdp_performance_profile` of the settings.
     pub(crate) performance: RdpPerformanceProfile,
     /// Cisco's OpenH264 library, checked against its pinned hash (R-1102); `None` decodes no
@@ -279,6 +284,8 @@ pub(crate) enum Code {
     Server,
     /// The connection broke.
     Network,
+    /// The server reported a larger desktop than the picture may hold.
+    Desktop,
 }
 
 /// A phase of the session; the last one ends it.
@@ -375,6 +382,14 @@ impl Machine {
                 Flow::Continue
             }
             RdpOutputEvent::DesktopUpdate(update) => {
+                let (width, height) = (update.width().get(), update.height().get());
+                if !desktop_fits(width, height) {
+                    log::warn!(
+                        "the RDP server reported a desktop of {width} x {height} pixels; an \
+                         embedded session shows at most {MAX_DESKTOP_PIXELS}"
+                    );
+                    return Flow::End(Report::Failed(Code::Desktop));
+                }
                 self.frames.apply(update);
                 self.watchdog.frame();
                 Flow::Continue
@@ -734,8 +749,13 @@ fn config(target: &Target, display: Display, cert: &CertReport) -> Result<Config
         .with_compression(false)
         .with_graphics_pipeline(true)
         // Text and pictures over the clipboard, no files (docs/features/kern-rdp-2.md). On Windows
-        // start_attempt() brings the backend; elsewhere IronRDP takes the native one.
-        .with_clipboard(ClipboardType::Enable)
+        // start_attempt() brings the backend; elsewhere IronRDP takes the native one. Disable
+        // opens no clipboard channel at all.
+        .with_clipboard(if target.clipboard {
+            ClipboardType::Enable
+        } else {
+            ClipboardType::Disable
+        })
         .with_audio_mode(audio_mode(target.audio))
         .with_audio_capture(false)
         // Device redirection carries the drive only: no printers, ports or smartcard.
@@ -832,12 +852,16 @@ fn start_attempt(target: &Target, display: Display, cert: &CertReport) -> Result
     };
     // Without a factory of its own IronRDP would offer files over the clipboard on Windows.
     #[cfg(windows)]
-    let (client, _clipboard) = match super::clipboard_win::ClipboardThread::start(input.clone()) {
-        Ok((thread, factory)) => (client.with_cliprdr_backend_factory(factory), Some(thread)),
-        Err(error) => {
-            log::warn!("the clipboard of the RDP session is off: {error}");
-            let factory = ironrdp_cliprdr_native::StubClipboard::new().backend_factory();
-            (client.with_cliprdr_backend_factory(factory), None)
+    let (client, _clipboard) = if !target.clipboard {
+        (client, None)
+    } else {
+        match super::clipboard_win::ClipboardThread::start(input.clone()) {
+            Ok((thread, factory)) => (client.with_cliprdr_backend_factory(factory), Some(thread)),
+            Err(error) => {
+                log::warn!("the clipboard of the RDP session is off: {error}");
+                let factory = ironrdp_cliprdr_native::StubClipboard::new().backend_factory();
+                (client.with_cliprdr_backend_factory(factory), None)
+            }
         }
     };
     // `RdpClient::run` is not Send: it runs on the session thread's LocalSet.
@@ -872,6 +896,11 @@ fn forward(machine: &mut Machine, input: &RdpInputSender, message: Input) {
     if !events.is_empty() {
         permit.send(RdpInputEvent::FastPath(events.into()));
     }
+}
+
+/// Whether the picture may hold a desktop of this size.
+fn desktop_fits(width: u16, height: u16) -> bool {
+    usize::from(width) * usize::from(height) <= MAX_DESKTOP_PIXELS
 }
 
 /// Takes the desktop the webview asks for and passes it on (`send_size`).
@@ -1030,11 +1059,12 @@ async fn run(
 /// after the one that ends the session, the thread is gone.
 pub(crate) fn spawn(
     target: Target,
+    origin: &str,
     frames: Frames,
     stop: oneshot::Receiver<()>,
     report: impl Fn(Report) + Send + 'static,
 ) -> Result<(u16, String, Tokens), AppError> {
-    let server = FrameServer::bind()?;
+    let server = FrameServer::bind(origin)?;
     let port = server.port()?;
     let (token, tokens) = (server.token(), server.tokens());
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -1071,6 +1101,8 @@ mod tests {
 
     const WAIT: Duration = Duration::from_secs(10);
     const LATER: Duration = Duration::from_secs(60);
+    /// The webviews' origin on Linux and macOS.
+    const ORIGIN: &str = "tauri://localhost";
 
     fn live() -> Machine {
         let mut machine = Machine::default();
@@ -1138,6 +1170,7 @@ mod tests {
             audio: None,
             drive: None,
             credssp: true,
+            clipboard: true,
             performance: RdpPerformanceProfile::Auto,
             #[cfg(target_os = "linux")]
             h264: None,
@@ -1644,6 +1677,48 @@ mod tests {
         RdpOutputEvent::DesktopUpdate(update)
     }
 
+    #[test]
+    fn a_desktop_larger_than_two_monitors_ends_the_session_without_a_picture() {
+        let mut machine = live();
+        // One changed pixel of a desktop one column wider than two 8192 x 8192 monitors.
+        let update = ironrdp_client::rdp::DesktopUpdate::new(
+            vec![0],
+            NonZeroU16::new(2 * MAX_SIDE + 1).unwrap(),
+            NonZeroU16::new(MAX_SIDE).unwrap(),
+            InclusiveRectangle {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            machine.on_event(RdpOutputEvent::DesktopUpdate(update), Instant::now()),
+            Flow::End(Report::Failed(Code::Desktop))
+        );
+        assert_eq!(machine.frames.pixels(), 0);
+        assert_eq!(
+            serde_json::to_value(Code::Desktop).unwrap(),
+            serde_json::json!("desktop")
+        );
+    }
+
+    #[test]
+    fn two_monitors_of_the_largest_size_fit_either_way() {
+        assert!(desktop_fits(2 * MAX_SIDE, MAX_SIDE));
+        assert!(desktop_fits(MAX_SIDE, 2 * MAX_SIDE));
+        assert!(!desktop_fits(2 * MAX_SIDE + 1, MAX_SIDE));
+        assert!(!desktop_fits(MAX_SIDE, 2 * MAX_SIDE + 2));
+        assert!(!desktop_fits(u16::MAX, u16::MAX));
+        let mut machine = live();
+        assert_eq!(
+            machine.on_event(desktop(4, 2), Instant::now()),
+            Flow::Continue
+        );
+        assert_eq!(machine.frames.pixels(), 8);
+    }
+
     /// Position, size and scale of a monitor in a layout sent.
     type SentMonitor = ((i32, i32), (u32, u32), Option<u32>);
 
@@ -2083,6 +2158,17 @@ mod tests {
     }
 
     #[test]
+    fn session_opens_no_clipboard_channel_when_the_connection_turns_it_off() {
+        let mut off = target(
+            Destination::from_parts("192.0.2.10", 3389),
+            CertPolicy::TrustAll,
+        );
+        off.clipboard = false;
+        let config = config(&off, Display::default(), &CertReport::default()).unwrap();
+        assert_eq!(config.channels().clipboard, ClipboardType::Disable);
+    }
+
+    #[test]
     fn session_goes_without_credssp_only_when_nla_is_off() {
         let mut tls_only = target(
             Destination::from_parts("192.0.2.10", 3389),
@@ -2207,6 +2293,7 @@ mod tests {
         let destination = Destination::from_parts("127.0.0.1", port);
         spawn(
             target(destination, CertPolicy::TrustAll),
+            ORIGIN,
             Frames::default(),
             stop,
             report,
@@ -2226,6 +2313,7 @@ mod tests {
         let destination = Destination::from_parts("127.0.0.1", port);
         let (ws_port, _, _) = spawn(
             target(destination, CertPolicy::TrustAll),
+            ORIGIN,
             Frames::default(),
             stop,
             report,
@@ -2270,6 +2358,8 @@ mod tests {
         use tokio::net::TcpStream;
         use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
         use tokio::time::timeout;
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        use tokio_tungstenite::tungstenite::http::HeaderValue;
         use tokio_tungstenite::tungstenite::Message;
         use tokio_tungstenite::{client_async, WebSocketStream};
 
@@ -2310,6 +2400,7 @@ mod tests {
                     audio: None,
                     drive: None,
                     credssp: true,
+                    clipboard: true,
                     performance: RdpPerformanceProfile::Auto,
                     #[cfg(target_os = "linux")]
                     h264: None,
@@ -2317,7 +2408,7 @@ mod tests {
                 let (sender, phases) = unbounded_channel();
                 let (stop, stop_rx) = oneshot::channel();
                 let (port, token, tokens) =
-                    spawn(target, Frames::default(), stop_rx, move |report| {
+                    spawn(target, ORIGIN, Frames::default(), stop_rx, move |report| {
                         let _ = sender.send(report);
                     })
                     .unwrap();
@@ -2376,10 +2467,13 @@ mod tests {
 
         async fn connect(port: u16, token: &str) -> Client {
             let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-            let mut ws = client_async(format!("ws://127.0.0.1:{port}/"), tcp)
-                .await
-                .unwrap()
-                .0;
+            let mut request = format!("ws://127.0.0.1:{port}/")
+                .into_client_request()
+                .unwrap();
+            request
+                .headers_mut()
+                .insert("origin", HeaderValue::from_static(ORIGIN));
+            let mut ws = client_async(request, tcp).await.unwrap().0;
             ws.send(Message::text(token)).await.unwrap();
             ws
         }

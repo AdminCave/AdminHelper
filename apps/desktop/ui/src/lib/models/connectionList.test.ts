@@ -186,6 +186,9 @@ describe('commandPreview', () => {
     expect(
       commandPreview(conn('a', { kind: 'rdp', host: 'w', username: 'adm', domain: 'CORP' })),
     ).toBe('xfreerdp /v:w:3389 /u:adm /d:CORP');
+    expect(
+      commandPreview(conn('a', { kind: 'web', url: 'https://admin:s3cret@intranet.example/' })),
+    ).toBe('https://intranet.example/');
     expect(commandPreview(conn('a', { kind: 'web', url: 'intranet.example' }))).toBe(
       'https://intranet.example',
     );

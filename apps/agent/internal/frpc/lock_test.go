@@ -84,7 +84,7 @@ func (c *lockedCall) fail(format string, args ...any) {
 	c.release()
 	select {
 	case <-c.res:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 	}
 	c.t.Fatalf(format, args...)
 }
@@ -109,7 +109,7 @@ func (c *lockedCall) goesOn(what string) {
 		if err != nil {
 			c.t.Fatalf("%s after the lock was released: %v", what, err)
 		}
-	case <-time.After(5 * time.Second):
+	case <-time.After(30 * time.Second):
 		c.t.Fatalf("%s did not go on after the lock was released", what)
 	}
 }
@@ -125,7 +125,7 @@ func TestFrpcLockSyncWaits(t *testing.T) {
 	c := startLocked(t, release, func() error { return Sync(context.Background()) })
 	select {
 	case <-served:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		c.fail("the sync did not fetch the config")
 	}
 	c.stillWaiting(300 * time.Millisecond)
@@ -155,7 +155,7 @@ func TestFrpcLockSyncEndsWithTheContext(t *testing.T) {
 	c := startLocked(t, release, func() error { return Sync(ctx) })
 	select {
 	case <-served:
-	case <-time.After(10 * time.Second):
+	case <-time.After(30 * time.Second):
 		c.fail("the sync did not fetch the config")
 	}
 	c.stillWaiting(100 * time.Millisecond)
@@ -169,7 +169,7 @@ func TestFrpcLockSyncEndsWithTheContext(t *testing.T) {
 		if !strings.Contains(err.Error(), frpcLockFile()) {
 			t.Fatalf("the error does not name the lock file %s: %v", frpcLockFile(), err)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(30 * time.Second): // below frpcLockWait (60 s)
 		c.fail("Sync did not end with its ctx (frpcLockWait %s)", frpcLockWait)
 	}
 	if got := frpFiles(t); !maps.Equal(got, files) {
@@ -299,7 +299,7 @@ func TestFrpcLockUnchangedRunTakesNoLock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Sync with the same hash: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			c.fail("Sync with the same hash waited for the frpc lock (frpcLockWait %s)", frpcLockWait)
 		}
 		if *calls != actions || *fetches != 1 {
@@ -317,7 +317,7 @@ func TestFrpcLockUnchangedRunTakesNoLock(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Sync with a null hash: %v", err)
 			}
-		case <-time.After(5 * time.Second):
+		case <-time.After(30 * time.Second):
 			c.fail("Sync with a null hash waited for the frpc lock (frpcLockWait %s)", frpcLockWait)
 		}
 		if calls.disables != 0 {

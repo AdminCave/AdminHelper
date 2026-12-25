@@ -91,7 +91,8 @@ export function registerAuthFailureHandler(handler: () => void): void {
 // without them nothing orders the tabs, but the calls of this tab still run one after another
 // (localAuthQueue), or a refresh of an ended session could overlap one of the current session.
 // Neither is reentrant: fn must never wait for tryRefresh, which would wait for the lock fn holds.
-// A request to an /auth/ path never calls tryRefresh.
+// A request to an /auth/ path never calls tryRefresh, except the own password change, whose 401
+// refreshes (refreshesOn401, R-2112).
 let localAuthQueue: Promise<unknown> = Promise.resolve();
 
 export async function withAuthLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -158,6 +159,12 @@ function authFailed(outcome: RefreshOutcome): never {
   throw new ApiError(401, 'Session expired');
 }
 
+// A 401 on the sign-in routes carries their own answer (wrong credentials, no cookie); the own
+// password change needs a valid session like any data route, so its 401 refreshes (R-2112).
+function refreshesOn401(path: string): boolean {
+  return !path.includes('/auth/') || path === '/api/auth/password';
+}
+
 async function request<T>(
   method: HttpMethod,
   path: string,
@@ -171,7 +178,7 @@ async function request<T>(
   const started = session;
   let res = await fetchWithTimeout(path, { method, headers, body: jsonBody }, opts?.timeoutMs);
 
-  if (res.status === 401 && !path.includes('/auth/')) {
+  if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
     if (started !== session) throw new ApiError(401, 'Session expired');
     if (outcome === 'renewed' && accessToken) {
@@ -252,7 +259,7 @@ export async function requestRaw(path: string): Promise<Response> {
 
   const started = session;
   let res = await doFetch();
-  if (res.status === 401 && !path.includes('/auth/')) {
+  if (res.status === 401 && refreshesOn401(path)) {
     const outcome = started === session ? await tryRefresh() : 'refused';
     if (started !== session) throw new ApiError(401, 'Session expired');
     if (outcome === 'renewed' && accessToken) {

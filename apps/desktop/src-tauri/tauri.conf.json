@@ -13,12 +13,12 @@
     "enableGTKAppId": false,
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*"
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
   },
   "plugins": {
     "shell": {
-      "open": true
+      "open": false
     }
   },
   "bundle": {
@@ -27,6 +27,7 @@
     "shortDescription": "AdminHelper — Remote-Verwaltung mit FRP-Tunneln",
     "longDescription": "Desktop-Client fuer AdminHelper. Verwaltet Remote-Verbindungen (RDP, SSH, HTTP) ueber sichere FRP-Tunnel mit zentralem Server, PKI-gestuetzter Verschluesselung und integriertem Monitoring.",
     "externalBin": ["binaries/frpc"],
+    "resources": { "../../../third_party/frp/LICENSE": "licenses/frpc-LICENSE" },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

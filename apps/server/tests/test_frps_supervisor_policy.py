@@ -435,7 +435,7 @@ def test_a_signal_while_the_plugin_hangs_ends_the_check_at_once(box):
     (plugin,) = _wait_plugins(box, 1)
     (box.stub / "policy-hangs").write_text(f"{plugin}\n")
     # A poll under way, its check held by the plugin: past the pause of a second between polls,
-    # the request is still there.
+    # the request is still there (a negative proof over a pause: nothing to poll for).
     time.sleep(2.5)
     assert any("(curl)" in line for line in _session(box.supervisor.pid)), box._log()
 

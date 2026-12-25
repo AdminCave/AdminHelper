@@ -14,6 +14,9 @@ could leave it open.
 
 Only the base file is read: docker-compose.test.yml carries `!override`, which
 `yaml.safe_load` refuses, and the shipped topology is the base file anyway.
+
+The gateway starts only once the ca-issuer is healthy (R-2238): the issuer serves /healthz only
+after it has written the gateway's TLS material, so nginx never waits on a half-started issuer.
 """
 
 from pathlib import Path
@@ -27,3 +30,9 @@ def test_ca_issuer_waits_for_the_healthy_server():
     services = yaml.safe_load(_COMPOSE.read_text(encoding="utf-8"))["services"]
     depends_on = services["ca-issuer"].get("depends_on", {})
     assert depends_on.get("server") == {"condition": "service_healthy"}, depends_on
+
+
+def test_the_gateway_waits_for_the_healthy_ca_issuer():
+    services = yaml.safe_load(_COMPOSE.read_text(encoding="utf-8"))["services"]
+    depends_on = services["gateway"].get("depends_on", {})
+    assert depends_on.get("ca-issuer") == {"condition": "service_healthy"}, depends_on

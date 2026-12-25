@@ -16,12 +16,17 @@ const AUTH_FAILED_MESSAGE: &str =
     "RDP Anmeldung fehlgeschlagen. Bitte Benutzer, Passwort und Domaene pruefen.";
 const CONNECT_FAILED_MESSAGE: &str =
     "RDP Verbindung fehlgeschlagen. Bitte Host, Port und Netzwerk pruefen.";
+const CERT_CHANGED_MESSAGE: &str = "The RDP server presents a different certificate than on the \
+     first connection, so the connection was refused. If its certificate was renewed on purpose, \
+     remove the entry for this host and port from FreeRDP's certificate store under \
+     ~/.config/freerdp (for a tunnel connection: 127.0.0.1 and its local port).";
 
 /// Classification of an xfreerdp error line.
 #[derive(Clone, Copy)]
 enum ErrorClass {
     Auth,
     Connect,
+    CertChanged,
 }
 
 impl ErrorClass {
@@ -29,6 +34,7 @@ impl ErrorClass {
         match self {
             ErrorClass::Auth => AUTH_FAILED_MESSAGE,
             ErrorClass::Connect => CONNECT_FAILED_MESSAGE,
+            ErrorClass::CertChanged => CERT_CHANGED_MESSAGE,
         }
     }
 }
@@ -38,6 +44,13 @@ impl ErrorClass {
 /// rules deliberately come before the broader connect rules (e.g. the plain
 /// `errconnect_` catch-all), mirroring the original if-cascade.
 const ERROR_RULES: &[(&[&str], ErrorClass)] = &[
+    // A certificate other than the pinned one (`/cert:tofu`): FreeRDP's tls.c and client.
+    (&["host key", "has changed"], ErrorClass::CertChanged),
+    (
+        &["remote host identification has changed"],
+        ErrorClass::CertChanged,
+    ),
+    (&["certificate for", "has changed"], ErrorClass::CertChanged),
     (&["errconnect_logon_failure"], ErrorClass::Auth),
     (&["errconnect_authentication_failed"], ErrorClass::Auth),
     (&["errconnect_password_expired"], ErrorClass::Auth),
@@ -66,6 +79,14 @@ const ERROR_RULES: &[(&[&str], ErrorClass)] = &[
     (&["connection timed out"], ErrorClass::Connect),
 ];
 
+/// Lines that match error rules below but report no failure: the logon notice the server
+/// sends to say the session goes on (xf_client.c `xf_logon_error_info`, at INFO), and the
+/// cancel FreeRDP records when the user ends the attempt (freerdp.c `sig_abort_connect`).
+const BENIGN_LINES: &[&[&str]] = &[
+    &["logon error info", "logon_msg_session_continue"],
+    &["errconnect_connect_cancelled"],
+];
+
 /// Heuristic classification of xfreerdp output into a user-facing error
 /// message. Returns `None` when no known failure pattern is present.
 #[cfg_attr(not(unix), allow(dead_code))]
@@ -73,6 +94,12 @@ pub fn parse_freerdp_error(stderr: &[u8]) -> Option<String> {
     let output = String::from_utf8_lossy(stderr);
     for line in output.lines() {
         let lower = line.to_lowercase();
+        if BENIGN_LINES
+            .iter()
+            .any(|needles| needles.iter().all(|needle| lower.contains(needle)))
+        {
+            continue;
+        }
         for (needles, class) in ERROR_RULES {
             if needles.iter().all(|needle| lower.contains(needle)) {
                 return Some(class.message().to_string());
@@ -235,6 +262,7 @@ pub fn hdpi_scale(client: Option<&ClientInfo>) -> Option<u32> {
 /// to support the auth-only precheck, so the check is skipped and the real launch surfaces any auth
 /// failure. Both halves are required: an unknown/unrecognized/invalid-option mention AND `auth-only`,
 /// so a genuine auth error ("auth-only failed") is not mistaken for an unsupported flag (6.105).
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn auth_only_unsupported(output_lower: &str) -> bool {
     ["unknown option", "unrecognized option", "invalid option"]
         .iter()
@@ -314,6 +342,23 @@ mod tests {
     }
 
     #[test]
+    fn parse_freerdp_error_names_a_changed_certificate_before_the_connect_failure() {
+        // FreeRDP 2 and 3 (tls.c) log the host-key line first; the client prints its own.
+        for output in [
+            "[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed\n\
+             [ERROR][com.freerdp.core] - freerdp_set_last_error_ex ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]",
+            "[ERROR][com.freerdp.crypto] - @    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @",
+            "!!!Certificate for 192.0.2.10:3389 (RDP-Server) has changed!!!",
+        ] {
+            assert_eq!(
+                parse_freerdp_error(output.as_bytes()).as_deref(),
+                Some(CERT_CHANGED_MESSAGE),
+                "{output}"
+            );
+        }
+    }
+
+    #[test]
     fn parse_freerdp_error_ignores_benign_output() {
         assert_eq!(
             classify("[INFO][com.freerdp.client.x11] - Connected to 192.168.1.10:3389"),
@@ -324,6 +369,43 @@ mod tests {
             None
         );
         assert_eq!(parse_freerdp_error(b""), None);
+    }
+
+    // R-1970: lines in the form FreeRDP prints them (default WLog layout; xf_client.c
+    // `xf_logon_error_info` at INFO, freerdp.c `freerdp_set_last_error_ex` at ERROR).
+    #[test]
+    fn parse_freerdp_error_ignores_the_session_continue_notice_and_a_cancel() {
+        for line in [
+            "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - [xf_logon_error_info]: \
+             Logon Error Info LOGON_FAILED_OTHER [LOGON_MSG_SESSION_CONTINUE]",
+            "[10:42:09:102] [48213:00007e1b] [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+             ERRCONNECT_CONNECT_CANCELLED [0x0002000B]",
+        ] {
+            assert_eq!(classify(line), None, "line: {line}");
+        }
+    }
+
+    #[test]
+    fn parse_freerdp_error_still_reports_a_refused_logon_and_a_failed_connect() {
+        assert_eq!(
+            classify(
+                "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - \
+                 [xf_logon_error_info]: Logon Error Info LOGON_FAILED_BAD_PASSWORD \
+                 [LOGON_MSG_SESSION_TERMINATE]"
+            )
+            .as_deref(),
+            Some(AUTH_FAILED_MESSAGE)
+        );
+        // A benign line skips only itself: the failure after it still counts.
+        let output = "[10:42:07:318] [48213:00007e1b] [INFO][com.freerdp.client.x11] - \
+                      [xf_logon_error_info]: Logon Error Info LOGON_FAILED_OTHER \
+                      [LOGON_MSG_SESSION_CONTINUE]\n\
+                      [10:42:09:102] [48213:00007e1b] [ERROR][com.freerdp.core] - \
+                      [freerdp_set_last_error_ex]: ERRCONNECT_CONNECT_FAILED [0x00020006]";
+        assert_eq!(
+            parse_freerdp_error(output.as_bytes()).as_deref(),
+            Some(CONNECT_FAILED_MESSAGE)
+        );
     }
 
     #[test]

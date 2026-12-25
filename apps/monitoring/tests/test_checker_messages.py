@@ -1097,7 +1097,7 @@ class _Boom:
     [
         pytest.param("ping", "{not json", None, "Invalid check configuration", id="bad-config"),
         pytest.param("no_such_type", "{}", None, "Unknown check type", id="unknown-type"),
-        pytest.param("ping", "{}", _Boom(), "Unexpected error: boom", id="checker-raises"),
+        pytest.param("ping", "{}", _Boom(), "Unexpected error: RuntimeError", id="checker-raises"),
     ],
 )
 def test_engine_message_is_english(monkeypatch, check_type, config, checker, message, db_engine):

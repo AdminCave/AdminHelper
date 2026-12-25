@@ -16,6 +16,7 @@ import json
 import os
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -353,6 +354,19 @@ def test_the_windows_job_installs_with_agent_install_ps1_and_proves_each_path():
     # The release it serves carries the frpc the agent pins, checked against the pin.
     release = steps["Release for agent-install.ps1"]["run"]
     assert 'echo "${FRP_SHA256_WINDOWS_AMD64}  $RUNNER_TEMP/frpc.zip" | sha256sum -c -' in release
+
+
+def test_no_step_of_the_windows_job_can_be_skipped_or_tolerated():
+    # R-2290: the checks above read the text of a step; a step-level `if` (even `${{ false }}`)
+    # or continue-on-error leaves that text in place while the step does not run or cannot fail
+    # the job. Only the job itself is conditional (the changed paths).
+    job = _workflow()["jobs"]["agent-windows"]
+    skippable = [
+        step.get("name") or step.get("uses")
+        for step in job["steps"]
+        if "if" in step or "continue-on-error" in step
+    ]
+    assert skippable == []
 
 
 def test_the_windows_job_proves_frpc_runs_as_a_child_of_the_service():
@@ -930,7 +944,9 @@ def test_the_release_signs_in_the_image_without_network_and_hands_each_key_only_
             # The empty-key check runs outside, before the container starts.
             assert head.index(f'[ -z "${{{key}:-}}" ]') < head.index("docker run"), name
         assert body.startswith("#!/usr/bin/env bash\n"), name
+        # REUSE-IgnoreStart
         assert "SPDX-License-Identifier: GPL-3.0-or-later" in body, name
+        # REUSE-IgnoreEnd
         code = [line for line in body.splitlines() if line and not line.startswith("#")]
         assert code[0] == "set -euo pipefail", name
         assert "docker" not in body and "sudo" not in body, name
@@ -1262,3 +1278,398 @@ def test_each_release_step_carries_its_own_comment():
     windows = _comment_above(lines, "Build signed Windows update set")
     assert "The agent package repo" in repo and "Windows" not in repo
     assert "The Windows agent updates itself" in windows and "agent package repo" not in windows
+
+
+def test_no_windows_job_needs_unzip():
+    """The Windows image of the runners ships no unzip since 2026-12-10 (R-2446): exit 127."""
+    for path in _WORKFLOWS:
+        for name, job in yaml.safe_load(path.read_text(encoding="utf-8"))["jobs"].items():
+            if "windows" not in str(job.get("runs-on", "")):
+                continue
+            for step in job.get("steps", []):
+                lines = step.get("run", "").splitlines()
+                code = "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+                assert not re.search(r"(^|[\s;&|(])unzip\s", code), (
+                    f"{path.name}:{name}: {step.get('name')}"
+                )
+
+
+_ROOT = _CI.parents[2]
+_ALLOW = _ROOT / "apps" / "desktop" / "src-tauri" / ".cargo" / "audit-warnings.txt"
+_WARNINGS_SCRIPT = _ROOT / ".github" / "scripts" / "cargo_audit_warnings.py"
+
+
+def _audit_report(*warnings: tuple[str, str, str | None]) -> dict:
+    """A cargo audit --json report with (kind, crate, advisory id or None) as its warnings."""
+    out: dict[str, list] = {}
+    for kind, crate, advisory in warnings:
+        entry = {
+            "kind": kind,
+            "package": {"name": crate, "version": "1.0.0"},
+            "advisory": {"id": advisory, "title": f"{crate} title"} if advisory else None,
+        }
+        out.setdefault(kind, []).append(entry)
+    return {"vulnerabilities": {"found": False, "count": 0, "list": []}, "warnings": out}
+
+
+def _compare(tmp_path: Path, report: dict | str, allow: str) -> subprocess.CompletedProcess:
+    audit = tmp_path / "audit.json"
+    audit.write_text(report if isinstance(report, str) else json.dumps(report), encoding="utf-8")
+    allow_file = tmp_path / "allow.txt"
+    allow_file.write_text(allow, encoding="utf-8")
+    return subprocess.run(
+        ["python3", str(_WARNINGS_SCRIPT), str(audit), str(allow_file)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+
+
+def test_the_cargo_audit_warnings_pass_when_each_has_its_line_and_each_line_its_warning(tmp_path):
+    report = _audit_report(("unsound", "heapless", "RUSTSEC-2026-0574"), ("yanked", "serde", None))
+    allow = "# comment\nRUSTSEC-2026-0574 via winscard  # trailing\n\nyanked:serde@1.0.0 pinned\n"
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "2 warnings, each on the allow list" in run.stdout
+
+
+def test_a_new_cargo_audit_warning_fails_and_is_named(tmp_path):
+    report = _audit_report(
+        ("unmaintained", "chrono", "RUSTSEC-2026-0543"), ("yanked", "ecdsa", None)
+    )
+    run = _compare(tmp_path, report, "RUSTSEC-2026-0543 direct dependency\n")
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::new warning yanked:ecdsa@1.0.0: yanked ecdsa@1.0.0" in run.stdout, run.stdout
+
+
+def test_an_allow_list_line_without_its_warning_fails_and_is_named(tmp_path):
+    report = _audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))
+    allow = "RUSTSEC-2026-0543 direct dependency\nRUSTSEC-2024-0429 glib 0.18\n"
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::allow-list entry RUSTSEC-2024-0429 has no warning any more" in run.stdout
+
+
+@pytest.mark.parametrize(
+    ("report", "allow"),
+    [
+        ("", "RUSTSEC-2026-0543 reason\n"),
+        ('{"warnings": {"unsound": [{"advisory": null}]}}', ""),
+        (
+            json.dumps(_audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))),
+            "RUSTSEC-2026-0543\n",
+        ),
+        (
+            json.dumps(_audit_report(("unmaintained", "chrono", "RUSTSEC-2026-0543"))),
+            "RUSTSEC-2026-0543 a\nRUSTSEC-2026-0543 b\n",
+        ),
+    ],
+    ids=["no-json", "no-package", "no-reason", "twice"],
+)
+def test_the_cargo_audit_comparison_fails_closed_on_input_it_cannot_read(tmp_path, report, allow):
+    run = _compare(tmp_path, report, allow)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "::error::cannot compare the cargo audit warnings" in run.stdout, run.stdout
+
+
+def test_the_repo_allow_list_reads_and_gives_each_entry_a_reason(tmp_path):
+    keys = [
+        line.split("#", 1)[0].split()[0]
+        for line in _ALLOW.read_text(encoding="utf-8").splitlines()
+        if line.split("#", 1)[0].strip()
+    ]
+    assert keys, "empty allow list"
+    report = _audit_report(*(("unsound", f"crate{n}", key) for n, key in enumerate(keys)))
+    run = _compare(tmp_path, report, _ALLOW.read_text(encoding="utf-8"))
+    assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_the_rust_audit_compares_its_warnings_after_the_vulnerability_check():
+    audit = yaml.safe_load((_CI.parent / "audit.yml").read_text(encoding="utf-8"))
+    steps = audit["jobs"]["rust"]["steps"]
+    names = [step.get("name") for step in steps]
+    check = steps[names.index("Audit Cargo.lock") + 1]
+    assert check["name"] == "Warnings against the allow list", names
+    assert check["working-directory"] == "apps/desktop/src-tauri"
+    assert "if" not in check and "continue-on-error" not in check, check
+    lines = [line.strip() for line in check["run"].splitlines() if line.strip()]
+    json_out = '"$RUNNER_TEMP/cargo-audit.json"'
+    assert lines == [
+        f"cargo audit --no-fetch --json > {json_out}",
+        f"python3 ../../../.github/scripts/cargo_audit_warnings.py {json_out} "
+        ".cargo/audit-warnings.txt",
+    ], lines
+    # The paths of the step, read from its working directory, are the files of this test.
+    work = _ROOT / check["working-directory"]
+    assert (work / "../../../.github/scripts/cargo_audit_warnings.py").resolve() == _WARNINGS_SCRIPT
+    assert (work / ".cargo/audit-warnings.txt").resolve() == _ALLOW
+
+
+def _audit_workflow():
+    return yaml.safe_load((_CI.parent / "audit.yml").read_text(encoding="utf-8"))
+
+
+def test_the_dependency_audit_runs_on_each_pr_that_changes_what_it_reads():
+    audit = _audit_workflow()
+    # PyYAML reads the bare key `on` as the boolean True.
+    triggers = audit[True]
+    assert {"schedule", "workflow_dispatch", "pull_request"} <= set(triggers), triggers
+    paths = set(triggers["pull_request"]["paths"])
+    read = {".github/workflows/audit.yml"}
+    for job in audit["jobs"].values():
+        for step in job["steps"]:
+            run, work = step.get("run", ""), step.get("working-directory")
+            read.update(re.findall(r"pip-audit -r (\S+)", run))
+            if "npm audit" in run:
+                read.add(f"{work}/package-lock.json")
+            if "cargo audit" in run:
+                read.add(f"{work}/Cargo.lock")
+                read.add(f"{work}/.cargo/audit.toml")
+            if "govulncheck ./..." in run:
+                read.update({f"{work}/go.mod", f"{work}/go.sum"})
+            for rel in re.findall(r"(\S*\.github/scripts/\S+\.py|\.cargo/\S+\.txt)", run):
+                read.add(os.path.normpath(f"{work}/{rel}"))
+    assert len(read) > 10, read
+    assert read <= paths, sorted(read - paths)
+    missing = sorted(p for p in paths if not (_ROOT / p).is_file())
+    assert not missing, missing
+
+
+def test_govulncheck_scans_each_goos_and_fails_if_one_of_them_does(tmp_path):
+    step = next(
+        s for s in _audit_workflow()["jobs"]["go"]["steps"] if s.get("name") == "Audit module"
+    )
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    seen = tmp_path / "seen"
+    stub = bin_dir / "govulncheck"
+    stub.write_text(
+        f'#!/bin/sh\necho "$GOOS $*" >> {seen}\n[ "$GOOS" != windows ]\n', encoding="utf-8"
+    )
+    stub.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
+    done = subprocess.run(
+        ["bash", "-e", "-c", step["run"]], env=env, capture_output=True, text=True, timeout=30
+    )
+    assert done.returncode == 1, done
+    assert seen.read_text(encoding="utf-8").split("\n")[:3] == [
+        "linux ./...",
+        "windows ./...",
+        "freebsd ./...",
+    ]
+    stub.write_text(f'#!/bin/sh\necho "$GOOS" >> {seen}\n', encoding="utf-8")
+    assert subprocess.run(["bash", "-e", "-c", step["run"]], env=env, timeout=30).returncode == 0
+
+
+def test_the_image_scan_covers_each_published_image_weekly_with_a_pinned_scanner():
+    audit = _audit_workflow()
+    job = audit["jobs"]["images"]
+    docker = yaml.safe_load((_CI.parent / "docker.yml").read_text(encoding="utf-8"))
+    assert (
+        job["strategy"]["matrix"]["include"]
+        == (docker["jobs"]["build"]["strategy"]["matrix"]["include"])
+    )
+    # Not on the lockfile PRs of the other jobs: five image builds per PR.
+    assert job["if"] == "${{ github.event_name != 'pull_request' }}"
+    assert {"schedule", "workflow_dispatch"} <= set(audit[True])
+    env = job["env"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", env["TRIVY_VERSION"]), env
+    assert re.fullmatch(r"[0-9a-f]{64}", env["TRIVY_SHA256"]), env
+    steps = {step.get("name"): step for step in job["steps"]}
+    install = steps["Install trivy"]["run"]
+    assert 'echo "${TRIVY_SHA256}  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c -' in install
+    assert "/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit" in install
+    scan = steps["Scan image"]["run"].split()
+    for flag in ("--exit-code", "--severity", "--ignore-unfixed"):
+        assert flag in scan, scan
+    assert scan[scan.index("--exit-code") + 1] == "1"
+    assert scan[scan.index("--severity") + 1] == "HIGH,CRITICAL"
+    # Matrix values reach the shell as variables, never spliced into the script.
+    for step in job["steps"]:
+        assert "${{" not in step.get("run", ""), step
+        assert "continue-on-error" not in step, step
+
+
+# R-2107, R-2232: one Rust version for every job, and no build that rewrites Cargo.lock.
+_DESKTOP_RS = _CI.parents[2] / "apps" / "desktop" / "src-tauri"
+_CARGO_BUILDS = re.compile(r"\bcargo (?:clippy|test|build|check|tauri build)\b")
+
+
+def _toolchain_channel() -> str:
+    import tomllib
+
+    return tomllib.loads((_DESKTOP_RS / "rust-toolchain.toml").read_text(encoding="utf-8"))[
+        "toolchain"
+    ]["channel"]
+
+
+def test_the_rust_toolchain_is_one_pinned_version():
+    channel = _toolchain_channel()
+    assert re.fullmatch(r"\d+\.\d+\.\d+", channel), channel
+    import tomllib
+
+    manifest = tomllib.loads((_DESKTOP_RS / "Cargo.toml").read_text(encoding="utf-8"))
+    assert channel.startswith(manifest["package"]["rust-version"] + "."), manifest["package"]
+
+
+def test_every_rust_job_installs_the_pinned_toolchain():
+    channel = _toolchain_channel()
+    seen = []
+    for where, step in _steps():
+        if str(step.get("uses", "")).startswith("dtolnay/rust-toolchain@"):
+            seen.append(where)
+            assert step.get("with", {}).get("toolchain") == channel, where
+    # ci.yml: rust, rust-windows, tauri-build-smoke, rdp-embedded; release.yml: two desktop
+    # builds; audit.yml: cargo audit.
+    assert len(seen) == 7, seen
+
+
+def test_no_cargo_build_of_a_workflow_may_rewrite_the_lock():
+    found = []
+    for where, step in _steps():
+        for line in str(step.get("run", "")).splitlines():
+            if _CARGO_BUILDS.search(line):
+                found.append(where)
+                assert "--locked" in line.split(), (where, line)
+    assert len(found) >= 5, found
+
+
+# R-2235: the script tests in CI and on a test box run one pytest, never one below what the
+# components themselves require.
+def _version(text: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in text.split("."))
+
+
+def test_the_script_tests_pin_one_pytest_at_or_above_every_floor():
+    root = _CI.parents[2]
+    ci = [
+        step["run"]
+        for _, step in _steps()
+        if step.get("name") == "Install pytest" and "run" in step
+    ]
+    assert len(ci) == 1, ci
+    ci_pin = re.fullmatch(r"pip install pytest==(\d+\.\d+\.\d+)", ci[0].strip())
+    assert ci_pin, ci[0]
+    box = re.search(
+        r'^PYTEST_VERSION="\$\{AH_PYTEST_VERSION:-(\d+\.\d+\.\d+)\}"$',
+        (root / "scripts" / "vm" / "bootstrap_linux.sh").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert box, "bootstrap_linux.sh: PYTEST_VERSION"
+    assert ci_pin[1] == box[1], (ci_pin[1], box[1])
+    floors = {}
+    for req in sorted(root.glob("apps/*/requirements-dev.txt")):
+        floor = re.search(
+            r"^pytest>=(\d+\.\d+\.\d+)", req.read_text(encoding="utf-8"), re.MULTILINE
+        )
+        assert floor, req
+        floors[req.parent.name] = floor[1]
+    assert len(floors) >= 3, floors
+    for name, floor in floors.items():
+        assert _version(ci_pin[1]) >= _version(floor), (name, floor, ci_pin[1])
+
+
+# R-2230: the Windows code of the desktop backend is linted where it compiles.
+def test_rust_windows_runs_clippy_before_the_tests():
+    job = _workflow()["jobs"]["rust-windows"]
+    runs = [str(step.get("run", "")).strip() for step in job["steps"]]
+    clippy = "cargo clippy --locked --all-targets -- -D warnings"
+    assert clippy in runs, runs
+    assert runs.index(clippy) < runs.index("cargo test --locked"), runs
+    toolchain = next(s for s in job["steps"] if str(s.get("uses", "")).startswith("dtolnay/"))
+    assert "clippy" in toolchain["with"].get("components", ""), toolchain
+
+
+def _step(job: str, name: str) -> dict:
+    return next(s for s in _workflow()["jobs"][job]["steps"] if s.get("name") == name)
+
+
+# R-2231: staticcheck over the agent, merged over the three GOOS it builds for.
+def test_the_agent_job_runs_a_pinned_staticcheck_merged_over_each_goos():
+    step = _step("agent", "staticcheck")
+    assert step["working-directory"] == "apps/agent"
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", step["env"]["STATICCHECK_VERSION"]), step["env"]
+    run = step["run"]
+    assert "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION" in run
+    assert "for os in linux windows freebsd; do" in run
+    assert '-f binary ./... > "$RUNNER_TEMP/staticcheck-$os.bin"' in run
+    merge = run[run.index('"$sc" -merge') :]
+    for goos in ("linux", "windows", "freebsd"):
+        assert f"staticcheck-{goos}.bin" in merge, goos
+    assert "|| true" not in run and "continue-on-error" not in step
+    conf = (_CI.parents[2] / "apps" / "agent" / "staticcheck.conf").read_text(encoding="utf-8")
+    assert re.search(r'^checks = \["inherit", "-ST1005"\]$', conf, re.MULTILINE), conf
+
+
+# R-2231: cargo deny over the desktop backend, a checked release binary and deny.toml.
+def test_the_rust_job_runs_cargo_deny_from_a_checked_binary():
+    step = _step("rust", "cargo deny")
+    assert step["working-directory"] == "apps/desktop/src-tauri"
+    env = step["env"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", env["CARGO_DENY_VERSION"]), env
+    assert re.fullmatch(r"[0-9a-f]{64}", env["CARGO_DENY_SHA256"]), env
+    lines = [line.strip() for line in step["run"].splitlines()]
+    check = lines.index('echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$f.tar.gz" | sha256sum -c -')
+    deny = lines.index('"$RUNNER_TEMP/$f/cargo-deny" --locked check')
+    assert check < deny, lines
+    assert "continue-on-error" not in step
+    deny_toml = _CI.parents[2] / "apps" / "desktop" / "src-tauri" / "deny.toml"
+    config = tomllib.loads(deny_toml.read_text(encoding="utf-8"))
+    assert config["bans"]["multiple-versions"] == "warn"
+    assert config["sources"]["unknown-git"] == "deny"
+    assert config["sources"]["allow-git"] == ["https://github.com/AdminCave/IronRDP"]
+    for entry in config["advisories"]["ignore"]:
+        assert entry.get("reason"), entry
+
+
+# R-2237: the REUSE check runs in a job of every pull request, with a pinned reuse.
+def test_reuse_lint_runs_pinned_in_python_lint():
+    job = _workflow()["jobs"]["python-lint"]
+    assert "if" not in job, job.get("if")
+    runs = [str(step.get("run", "")).strip() for step in job["steps"]]
+    assert "reuse lint" in runs, runs
+    pins = [run for run in runs if re.fullmatch(r"pip install reuse==\d+\.\d+\.\d+", run)]
+    assert len(pins) == 1, runs
+    assert runs.index(pins[0]) < runs.index("reuse lint"), runs
+
+
+def test_every_shell_script_carries_an_spdx_header_or_is_named_in_reuse_toml():
+    root = _CI.parents[2]
+    files = subprocess.run(
+        ["git", "ls-files", "*.sh"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.split()
+    assert len(files) > 100, len(files)
+    # REUSE-IgnoreStart
+    bare = [
+        name
+        for name in files
+        if "SPDX-License-Identifier:" not in (root / name).read_text(encoding="utf-8")
+    ]
+    # REUSE-IgnoreEnd
+    assert bare == ["scripts/tests/run.sh", "scripts/vm/bootstrap_linux.sh"], bare
+
+
+# R-2237: five scripts print their own comment head as --help; the SPDX block sits after it.
+@pytest.mark.parametrize(
+    ("script", "marker"),
+    [
+        ("backup.sh", None),
+        ("diagnostics.sh", None),
+        ("install.sh", None),
+        ("update.sh", "Advanced overrides"),
+        ("uninstall.sh", "uninstall.sh --rmi "),
+    ],
+)
+def test_the_help_of_a_script_shows_its_head_without_the_licence_block(script, marker):
+    root = _CI.parents[2]
+    out = subprocess.run(
+        ["bash", str(root / "scripts" / script), "--help"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    assert len(out.splitlines()) >= 15, out
+    assert "SPDX" not in out, out
+    if marker:
+        assert marker in out, out

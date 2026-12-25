@@ -55,6 +55,9 @@ import {
   ansibleLoadError,
   consoleOf,
   setConsole,
+  setAskBecomePass,
+  setAskVaultPass,
+  setCheck,
 } from './ansible';
 
 const pb = { id: 'pb1', name: 'Deploy', filename: 'deploy.yml' } as unknown as Playbook;
@@ -84,7 +87,13 @@ describe('ansible store: runPlaybook + toggleTag (6.41)', () => {
     await runPlaybook();
 
     // One call with the id, the targets and no dry run: the content never passes through the UI.
-    expect(h.run.mock.calls).toEqual([[pb.id, [{ hostname: 'web.lan', groups: ['web'] }], false]]);
+    expect(h.run.mock.calls).toEqual([
+      [
+        pb.id,
+        [{ hostname: 'web.lan', groups: ['web'] }],
+        { check: false, askBecomePass: false, askVaultPass: false },
+      ],
+    ]);
     expect(h.openAnsible).not.toHaveBeenCalled();
     expect(h.fetchContent).not.toHaveBeenCalled();
     expect(get(ansibleRunning)).toBe(false); // reset in finally despite the run failure
@@ -176,8 +185,62 @@ describe('ansible store: the console of a run (R-1927)', () => {
           { hostname: 'web.lan', groups: ['web'] },
           { hostname: 'app.lan', groups: ['web'] },
         ],
-        false,
+        { check: false, askBecomePass: false, askVaultPass: false },
       ],
     ]);
+  });
+});
+
+describe('ansible store: the password switches of a run (R-2178)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearSelection();
+    h.run.mockResolvedValue(undefined);
+  });
+
+  async function ready() {
+    await seed();
+    selectPlaybook(pb.id);
+    toggleServer('s1');
+    setAskBecomePass(true);
+    setAskVaultPass(true);
+  }
+
+  it('hands both switches to the terminal of the OS', async () => {
+    h.settings = { sshConsole: 'external' };
+    await ready();
+    await runPlaybook();
+    expect(h.run.mock.calls[0][2]).toEqual({
+      check: false,
+      askBecomePass: true,
+      askVaultPass: true,
+    });
+  });
+
+  it('hands both switches to the embedded terminal', async () => {
+    h.settings = { sshConsole: 'embedded' };
+    await ready();
+    setCheck(true);
+    await runPlaybook();
+    expect(h.openAnsible.mock.calls[0][3]).toEqual({
+      check: true,
+      askBecomePass: true,
+      askVaultPass: true,
+    });
+  });
+
+  it('does not keep them past the run selection', async () => {
+    h.settings = { sshConsole: 'external' };
+    await ready();
+    clearSelection();
+    await seed();
+    selectPlaybook(pb.id);
+    toggleServer('s1');
+    await runPlaybook();
+    expect(h.run.mock.calls[0][2]).toEqual({
+      check: false,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
   });
 });

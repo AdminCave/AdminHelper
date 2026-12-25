@@ -186,7 +186,8 @@ async function startLocalSession(connectionId: string): Promise<OpenSession | nu
 
 /**
  * Updates lastUsed and begins a session in a mode-specific way:
- *  - local:  upsert into local SQLite (persistent), session in the local history.
+ *  - local:  upsert into local SQLite (persistent), session in the local history; nothing for a
+ *            connection not in the list (an unsaved draft).
  *  - server: POST /api/connections/{id}/touch with this device -> memory patch with server
  *            response, session on the server.
  *  - sync:   memory patch only (sync URL is read-only, does not survive the next sync),
@@ -217,13 +218,11 @@ async function markConnectionUsed(connection: Connection): Promise<OpenSession |
     return startLocalSession(connection.id);
   }
 
-  const items = get(connectionsStore);
-  const existing = items.find((c) => c.id === connection.id);
-  const updated: Connection = {
-    ...(existing ?? connection),
-    lastUsed: new Date().toISOString(),
-  };
-  await upsert(updated);
+  // A draft from the editor that was never saved stays unsaved (Kevin 2026-12-22, R-2059), and
+  // gets no session: the history would point at an id nothing stores.
+  const existing = get(connectionsStore).find((c) => c.id === connection.id);
+  if (!existing) return null;
+  await upsert({ ...existing, lastUsed: new Date().toISOString() });
   return startLocalSession(connection.id);
 }
 

@@ -216,8 +216,8 @@ fi
 # the line's first field starting with "/" (checker/ignore.go,
 # api_change.go:131 @v1.32.0). So this holds two things. The file, byte for byte,
 # is the list below — date, roadmap id, reason and finding text of all
-# seventy lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
-# 2026-12-07, 2026-12-08); a further
+# one hundred and twelve lines (Kevin 2026-10-17, 2026-10-21, 2026-11-07, 2026-11-19, 2026-11-28, 2026-11-30,
+# 2026-12-07, 2026-12-08, 2026-12-10, 2026-12-18, 2026-12-22, 2026-12-23); a further
 # exception is Kevin's call and
 # changes the list. And every line, the next one too, has the form <date> <R-id>
 # <reason>: <METHOD> <path> <text>, its reason only letters, digits, blanks and
@@ -302,13 +302,55 @@ if [ -r "$IGNORE" ]; then
 2026-12-07 R-1908 review reason condition gone: POST /exceptions/{exception_id}/review added the new `condition_gone` enum value to the `reviewReason/anyOf[subschema #1]/` response property for the response status `200`
 2026-12-08 R-1894 bounded check id: GET /objects/history for the `query` request parameter `check_id`, the maxLength was set to `255`
 2026-12-08 R-1894 bounded object key: GET /objects/history for the `query` request parameter `key`, the maxLength was set to `200`
+2026-12-10 R-1946 bounded email: PUT /api/users/me/notification-prefs the `email/anyOf[subschema #1]/` request property's maxLength was set to `254`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs the `telegram_chat_id/anyOf[subschema #1]/` request property's maxLength was set to `33`
+2026-12-10 R-1946 bounded telegram chat: PUT /api/users/me/notification-prefs added the pattern `^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$` to the request property `telegram_chat_id/anyOf[subschema #1]/`
+2026-12-10 R-1950 bounded rule list: PUT /api/users/me/notification-prefs the `subscriptions` request property's maxItems was set to `50`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/` request property's maxItems was set to `32`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
+2026-12-10 R-1950 bounded rule categories: PUT /api/users/me/notification-prefs the `subscriptions/items/categories/anyOf[subschema #1]/items/` request property's minLength was set to `1`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `name` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: POST /api/hooks the `script` request property's maxLength was set to `262144`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `200`
+2026-12-18 R-2125 bounded hook fields: PUT /api/hooks/{hook_id} the `script/anyOf[subschema #1]/` request property's maxLength was set to `262144`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/server-config/{config_id} request property `name` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/server-config/{config_id} request property `server_addr` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: POST /api/frp/tunnels request property `protocol` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `protocol` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `tunnel_type` was restricted to a list of enum values
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `local_ip` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `protocol` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-22 R-1997 null and protocol enum refused: PUT /api/frp/tunnels/{tunnel_id} request property `tunnel_type` list-of-types was narrowed by removing types `null` from media type `application/json`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `content` request property's maxLength was set to `1000000`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-23 R-1991 bounded request fields: POST /api/ansible/playbooks the `name` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: POST /api/api-keys the `name` request property's maxLength was set to `100`
+2026-12-23 R-1991 bounded request fields: POST /api/api-keys the `name` request property's minLength was set to `1`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections/import the `connections` request property's maxItems was set to `5000`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `domain/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `host/anyOf[subschema #1]/` request property's maxLength was set to `253`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `notes/anyOf[subschema #1]/` request property's maxLength was set to `10000`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `tags/anyOf[subschema #1]/items/` request property's maxLength was set to `50`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `tags/anyOf[subschema #1]/` request property's maxItems was set to `50`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `url/anyOf[subschema #1]/` request property's maxLength was set to `2048`
+2026-12-23 R-1991 bounded connection fields: POST /api/connections the `username/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: POST /api/servers the `notes/anyOf[subschema #1]/` request property's maxLength was set to `10000`
+2026-12-23 R-1991 bounded request fields: POST /api/users the `server_ids/items/` request property's maxLength was set to `64`
+2026-12-23 R-1991 bounded request fields: POST /api/users the `server_ids` request property's maxItems was set to `10000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `content/anyOf[subschema #1]/` request property's maxLength was set to `1000000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `description/anyOf[subschema #1]/` request property's maxLength was set to `2000`
+2026-12-23 R-1991 bounded request fields: PUT /api/ansible/playbooks/{playbook_id} the `name/anyOf[subschema #1]/` request property's maxLength was set to `255`
+2026-12-23 R-1991 bounded request fields: PUT /api/users/{user_id} the `server_ids/anyOf[subschema #1]/items/` request property's maxLength was set to `64`
+2026-12-23 R-1991 bounded request fields: PUT /api/users/{user_id} the `server_ids/anyOf[subschema #1]/` request property's maxItems was set to `10000`
 EXPECTED_EXCEPTIONS
 )
   # diff against the file itself, not a $(…) copy of it: that would drop
   # trailing blank lines, and the comparison must see every byte. Its exit code
   # decides, not an empty output: a diff that could not run prints nothing too.
   DRIFT_RC=0; DRIFT=$(diff <(printf '%s\n' "$EXPECTED_IGNORE") "$IGNORE" 2>&1) || DRIFT_RC=$?
-  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the seventy expected lines, reasons included" \
+  [ "$DRIFT_RC" = 0 ] && ok "the file is exactly the one hundred and twelve expected lines, reasons included" \
     || bad "the exception file drifted from the expected lines (diff rc=$DRIFT_RC): $DRIFT"
   # oasdiff checks no path for a component or a security change: a line with the
   # word "components" or "security" could match one of those by its text alone.

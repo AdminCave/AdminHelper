@@ -8,11 +8,14 @@ import { flushSync, tick } from 'svelte';
 import { SvelteMap } from 'svelte/reactivity';
 
 vi.mock('$lib/api/users', () => ({ mintEnrollToken: vi.fn() }));
+// The guard's question is the shared ConfirmDialog; here only whether it is asked and with what.
+vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: vi.fn() }));
 
 import EnrollTokenModal from './EnrollTokenModal.svelte';
 import { mintEnrollToken } from '$lib/api/users';
 import { ApiError, type EnrollmentGrant } from '$lib/api/types';
 import { language } from '$lib/i18n';
+import { confirmDialog } from '$lib/components/ui/ConfirmDialog.svelte';
 
 // The server sends Python's isoformat with microseconds, not the three digits of
 // the ECMAScript date format; the expiry must still render as a time, not '–'.
@@ -178,5 +181,28 @@ describe('EnrollTokenModal', () => {
 
     expect(queryByText('enr_secret_once')).toBeNull();
     expect((getByRole('button', { name: 'Ausstellen' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('asks before Escape drops a shown token, closes at once before (R-2090)', async () => {
+    vi.mocked(mintEnrollToken).mockResolvedValue(GRANT);
+    vi.mocked(confirmDialog).mockReset().mockResolvedValue(false);
+    const onClose = vi.fn();
+    const { getByRole, container } = render(EnrollTokenModal, {
+      props: { open: true, username: 'alice', onClose },
+    });
+
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    expect(confirmDialog).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    await issue(getByRole);
+    await waitFor(() => expect(container.querySelector('.key-reveal')).not.toBeNull());
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    await tick();
+    expect(confirmDialog).toHaveBeenCalledWith(
+      'Dialog schließen? Der Wert wird danach nicht mehr angezeigt.',
+      expect.anything(),
+    );
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Synchronisiert gemeinsam genutzte Datei-Blaetter aus dem Web-Frontend
 # (apps/web/) in das Desktop-Projekt (apps/desktop/ui/).
 #
@@ -104,6 +109,8 @@ symbol_block() {
 # den Rest. Faellt eines dieser drei legitim weg, ist das eine bewusste Aenderung
 # dieser Zeile - kein stilles Schrumpfen. Server fiel mit R-0723 weg: das Web
 # kennt nur noch ServerSummary (id, name, hostname), der Desktop sein volles Server.
+# Dieselben drei Typen haelt types.contract.test.ts in Web und Desktop feldweise
+# gegen den Server-Snapshot; die Liste waechst bewusst nicht.
 CHECK_SHARED=(FrpConfig FrpStatus FrpStatusProxy)
 
 check_file() {

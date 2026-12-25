@@ -17,9 +17,10 @@
  * the second net: Svelte's dev diagnostics and any component-level logging land
  * there without throwing at all.
  *
- * Which ten: the shared primitives, the two layout pieces and three modals. The
- * seven pages are deliberately absent — each loads through its store on mount and
- * would need an API stub of its own, which is a different test with a different
+ * Which ten: the shared primitives (Button, EmptyState, Modal, Toast), the two layout pieces
+ * (Router, Sidebar), three modals (KeyRevealModal, WebhookTokenModal, HookRunResultModal) and the
+ * Placeholder page. The seven pages are deliberately absent — each loads through its store on
+ * mount and would need an API stub of its own, which is a different test with a different
  * failure mode. The primitives here are what every page composes.
  *
  * The list is explicit rather than a directory scan: each entry mounts with the

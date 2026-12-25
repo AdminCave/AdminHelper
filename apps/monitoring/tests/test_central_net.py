@@ -358,7 +358,8 @@ def test_spacing_ends_once_the_reserved_start_has_passed():
     lim.address_turn("192.0.2.1")
     fake.now += limits.ADDRESS_SPACING_S
     assert lim.address_turn("192.0.2.2") is True
-    # The entry of the first address held nothing back any more and is gone.
+    # The entry of the first address held nothing back any more and is gone. _next_start is
+    # private, but the pruning is observable nowhere else (no public view of the table).
     assert set(lim._next_start) == {"192.0.2.2"}
     assert lim.address_turn("192.0.2.1") is True
     assert fake.sleeps == []
@@ -387,7 +388,53 @@ def test_mail_entries_are_pruned_after_the_spacing():
     lim.mail_turn("192.0.2.1", 25)
     fake.now += limits.MAIL_SPACING_S
     lim.mail_turn("192.0.2.2", 143)
+    # _last_mail is private: it is the only place the memory bound of the table can be seen.
     assert set(lim._last_mail) == {("192.0.2.2", 143)}
+
+
+def test_two_checks_on_one_mail_port_take_turns():
+    # Same period, the second a minute behind: without a queue the first took every turn.
+    fake = FakeTime(sleep_moves_clock=False)
+    lim = _limits(fake)
+    measured = []
+    for cycle in range(6):
+        for check_id, delay in (("a", 0.0), ("b", 60.0)):
+            fake.now = 1000.0 + cycle * limits.MAIL_SPACING_S + delay
+            if lim.mail_turn("192.0.2.1", 25, check_id):
+                measured.append(check_id)
+    assert measured == ["a", "b", "a", "b"]
+
+
+def test_a_waiting_check_that_stops_asking_gives_up_its_place():
+    fake = FakeTime(sleep_moves_clock=False)
+    lim = _limits(fake)
+    assert lim.mail_turn("192.0.2.1", 25, "a") is True
+    fake.now += 60
+    assert lim.mail_turn("192.0.2.1", 25, "b") is False
+    # b is deleted and never asks again: a waits for it once, then no longer.
+    fake.now = 1000.0 + limits.MAIL_SPACING_S
+    assert lim.mail_turn("192.0.2.1", 25, "a") is False
+    fake.now = 1060.0 + 2 * limits.MAIL_SPACING_S
+    assert lim.mail_turn("192.0.2.1", 25, "a") is True
+    # _mail_queue is private: it is the only place the memory bound of the queue can be seen.
+    assert set(lim._mail_queue[("192.0.2.1", 25)]) == {"a"}
+
+
+def test_a_check_of_an_hour_and_one_of_15_minutes_both_measure():
+    # The hourly check, five minutes behind, took no turn before; holding every free turn
+    # for it would have cost the short one three of four and the long one still its own.
+    fake = FakeTime(sleep_moves_clock=False)
+    lim = _limits(fake)
+    hour = 4 * limits.MAIL_SPACING_S
+    asks = [(t * limits.MAIL_SPACING_S, "short", limits.MAIL_SPACING_S) for t in range(32)]
+    asks += [(t * hour + 300.0, "long", hour) for t in range(8)]
+    measured = {"short": 0, "long": 0}
+    for at, check_id, interval in sorted(asks):
+        fake.now = 1000.0 + at
+        if lim.mail_turn("192.0.2.1", 25, check_id, interval):
+            measured[check_id] += 1
+    assert measured["long"] >= 7
+    assert measured["short"] >= 16
 
 
 def test_slot_refuses_when_all_are_taken_and_frees_on_exit():

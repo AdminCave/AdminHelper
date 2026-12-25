@@ -9,7 +9,6 @@ import type { MonitorCheck, ServerHistory } from '$lib/api/types';
 const mocks = vi.hoisted(() => ({
   fetchServerHistory: vi.fn(),
   fetchMetrics: vi.fn(),
-  save: vi.fn(),
   writeExportCsv: vi.fn(),
 }));
 
@@ -24,7 +23,6 @@ vi.mock('$lib/stores/session', async () => {
   return { sessionStore: writable({ session: { token: 's' }, settings: {} }) };
 });
 vi.mock('$lib/bridge', () => ({ writeExportCsv: mocks.writeExportCsv }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: mocks.save }));
 
 import { setLanguage } from '$lib/i18n';
 import HistoryPanel from './HistoryPanel.svelte';
@@ -207,7 +205,6 @@ describe('HistoryPanel', () => {
 
   it('exports the tab as CSV to the chosen file', async () => {
     mocks.fetchServerHistory.mockResolvedValue(history());
-    mocks.save.mockResolvedValue('/home/u/cpu.csv');
     mocks.writeExportCsv.mockResolvedValue('/home/u/cpu.csv');
     const { container } = render(HistoryPanel, {
       serverId: 'srv1',
@@ -217,11 +214,8 @@ describe('HistoryPanel', () => {
     await waitFor(() => expect(lines(container)).toHaveLength(2));
     await fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await waitFor(() => expect(screen.getByText('Saved: /home/u/cpu.csv')).toBeTruthy());
-    expect(mocks.save).toHaveBeenCalledWith(
-      expect.objectContaining({ defaultPath: 'adminhelper-web-1-cpu-24h.csv' }),
-    );
-    const [path, csv] = mocks.writeExportCsv.mock.calls[0] as [string, string];
-    expect(path).toBe('/home/u/cpu.csv');
+    const [name, csv] = mocks.writeExportCsv.mock.calls[0] as [string, string];
+    expect(name).toBe('adminhelper-web-1-cpu-24h.csv');
     expect(csv.split('\n')[0]).toBe('time,CPU,RAM');
     expect(csv.split('\n')).toHaveLength(7);
   });
@@ -245,7 +239,7 @@ describe('HistoryPanel', () => {
 
   it('reports a failing save dialog as an export error', async () => {
     mocks.fetchServerHistory.mockResolvedValue(history());
-    mocks.save.mockRejectedValue(new Error('no portal'));
+    mocks.writeExportCsv.mockRejectedValueOnce(new Error('no portal'));
     const { container } = render(HistoryPanel, {
       serverId: 'srv1',
       serverName: 'web-1',
@@ -254,12 +248,11 @@ describe('HistoryPanel', () => {
     await waitFor(() => expect(lines(container)).toHaveLength(2));
     await fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('no portal'));
-    expect(mocks.writeExportCsv).not.toHaveBeenCalled();
   });
 
   it('writes nothing when the save dialog is cancelled', async () => {
     mocks.fetchServerHistory.mockResolvedValue(history());
-    mocks.save.mockResolvedValue(null);
+    mocks.writeExportCsv.mockResolvedValueOnce(null);
     const { container } = render(HistoryPanel, {
       serverId: 'srv1',
       serverName: 'web-1',
@@ -267,8 +260,8 @@ describe('HistoryPanel', () => {
     });
     await waitFor(() => expect(lines(container)).toHaveLength(2));
     await fireEvent.click(screen.getByRole('button', { name: 'Export CSV' }));
-    await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-    expect(mocks.writeExportCsv).not.toHaveBeenCalled();
+    await waitFor(() => expect(mocks.writeExportCsv).toHaveBeenCalled());
+    expect(screen.queryByText(/Saved:/)).toBeNull();
   });
 
   it('offers the network tab only with network data', async () => {

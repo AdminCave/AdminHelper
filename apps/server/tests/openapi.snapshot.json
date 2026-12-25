@@ -161,6 +161,8 @@
       "ApiKeyCreate": {
         "properties": {
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "title": "Name",
             "type": "string"
           },
@@ -493,6 +495,7 @@
           "domain": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -505,6 +508,7 @@
           "host": {
             "anyOf": [
               {
+                "maxLength": 253,
                 "type": "string"
               },
               {
@@ -573,6 +577,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 10000,
                 "type": "string"
               },
               {
@@ -620,8 +625,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 50,
                   "type": "string"
                 },
+                "maxItems": 50,
                 "type": "array"
               },
               {
@@ -646,6 +653,7 @@
           "url": {
             "anyOf": [
               {
+                "maxLength": 2048,
                 "type": "string"
               },
               {
@@ -658,6 +666,7 @@
           "username": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -1977,26 +1986,12 @@
             "title": "Max Ports Per Client"
           },
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
+            "title": "Name",
+            "type": "string"
           },
           "server_addr": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Server Addr"
+            "title": "Server Addr",
+            "type": "string"
           },
           "subdomain_host": {
             "anyOf": [
@@ -2320,6 +2315,11 @@
             "title": "Name"
           },
           "protocol": {
+            "enum": [
+              "ssh",
+              "rdp",
+              "web"
+            ],
             "title": "Protocol",
             "type": "string"
           },
@@ -2634,15 +2634,8 @@
             "title": "Label"
           },
           "local_ip": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Local Ip"
+            "title": "Local Ip",
+            "type": "string"
           },
           "local_port": {
             "anyOf": [
@@ -2669,15 +2662,13 @@
             "title": "Name"
           },
           "protocol": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "ssh",
+              "rdp",
+              "web"
             ],
-            "title": "Protocol"
+            "title": "Protocol",
+            "type": "string"
           },
           "secret_key": {
             "anyOf": [
@@ -2705,19 +2696,12 @@
             "title": "Tags"
           },
           "tunnel_type": {
-            "anyOf": [
-              {
-                "enum": [
-                  "stcp",
-                  "https"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "stcp",
+              "https"
             ],
-            "title": "Tunnel Type"
+            "title": "Tunnel Type",
+            "type": "string"
           },
           "visitor_port": {
             "anyOf": [
@@ -2754,6 +2738,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -2786,6 +2771,7 @@
             "type": "string"
           },
           "name": {
+            "maxLength": 200,
             "title": "Name",
             "type": "string"
           },
@@ -2801,6 +2787,7 @@
             "title": "Schedule Interval"
           },
           "script": {
+            "maxLength": 262144,
             "title": "Script",
             "type": "string"
           }
@@ -3168,6 +3155,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -3204,6 +3192,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 200,
                 "type": "string"
               },
               {
@@ -3226,6 +3215,7 @@
           "script": {
             "anyOf": [
               {
+                "maxLength": 262144,
                 "type": "string"
               },
               {
@@ -3266,6 +3256,7 @@
               "additionalProperties": true,
               "type": "object"
             },
+            "maxItems": 5000,
             "title": "Connections",
             "type": "array"
           },
@@ -4416,6 +4407,7 @@
           "email": {
             "anyOf": [
               {
+                "maxLength": 254,
                 "type": "string"
               },
               {
@@ -4519,12 +4511,15 @@
             "items": {
               "$ref": "#/components/schemas/SubscriptionInput"
             },
+            "maxItems": 50,
             "title": "Subscriptions",
             "type": "array"
           },
           "telegram_chat_id": {
             "anyOf": [
               {
+                "maxLength": 33,
+                "pattern": "^(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})?$",
                 "type": "string"
               },
               {
@@ -5230,6 +5225,29 @@
         "title": "NotifyTemplateTestRequest",
         "type": "object"
       },
+      "PasswordChange": {
+        "description": "The signed-in user's own new password; the current one proves it is them (R-2112).",
+        "properties": {
+          "current_password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange",
+        "type": "object"
+      },
       "PlaybookContentOut": {
         "properties": {
           "content": {
@@ -5246,12 +5264,14 @@
       "PlaybookCreate": {
         "properties": {
           "content": {
+            "maxLength": 1000000,
             "title": "Content",
             "type": "string"
           },
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5266,6 +5286,7 @@
             "type": "string"
           },
           "name": {
+            "maxLength": 255,
             "title": "Name",
             "type": "string"
           },
@@ -5352,6 +5373,7 @@
           "content": {
             "anyOf": [
               {
+                "maxLength": 1000000,
                 "type": "string"
               },
               {
@@ -5363,6 +5385,7 @@
           "description": {
             "anyOf": [
               {
+                "maxLength": 2000,
                 "type": "string"
               },
               {
@@ -5385,6 +5408,7 @@
           "name": {
             "anyOf": [
               {
+                "maxLength": 255,
                 "type": "string"
               },
               {
@@ -6080,6 +6104,17 @@
             ],
             "title": "Audio"
           },
+          "clipboard": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clipboard"
+          },
           "customSize": {
             "anyOf": [
               {
@@ -6227,6 +6262,7 @@
           "notes": {
             "anyOf": [
               {
+                "maxLength": 10000,
                 "type": "string"
               },
               {
@@ -6600,8 +6636,11 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 64,
+                  "minLength": 1,
                   "type": "string"
                 },
+                "maxItems": 32,
                 "type": "array"
               },
               {
@@ -6810,8 +6849,10 @@
           "server_ids": {
             "default": [],
             "items": {
+              "maxLength": 64,
               "type": "string"
             },
+            "maxItems": 10000,
             "title": "Server Ids",
             "type": "array"
           },
@@ -6847,13 +6888,18 @@
           "username": {
             "title": "Username",
             "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "username",
           "is_admin",
-          "idle_timeout_minutes"
+          "idle_timeout_minutes",
+          "version"
         ],
         "title": "UserMe",
         "type": "object"
@@ -6931,8 +6977,10 @@
             "anyOf": [
               {
                 "items": {
+                  "maxLength": 64,
                   "type": "string"
                 },
+                "maxItems": 10000,
                 "type": "array"
               },
               {
@@ -7924,6 +7972,44 @@
               "title": "Offset",
               "type": "integer"
             }
+          },
+          {
+            "description": "Only entries at or after this time",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries at or after this time",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Only entries before this time",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only entries before this time",
+              "title": "Until"
+            }
           }
         ],
         "responses": {
@@ -8122,6 +8208,46 @@
           }
         ],
         "summary": "Me",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "description": "Changes the signed-in user's own password and ends every session of the account.",
+        "operationId": "change_password_api_auth_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Change Password",
         "tags": [
           "auth"
         ]
@@ -8795,7 +8921,7 @@
     },
     "/api/frp/generate/bulk-zip": {
       "get": {
-        "description": "Generates a ZIP with frps.toml, visitor.toml and one frpc.toml per server.",
+        "description": "Generates a ZIP with frps.toml, one frpc.toml per server and one visitor TOML per\nuser who may use a tunnel.",
         "operationId": "gen_bulk_zip_api_frp_generate_bulk_zip_get",
         "parameters": [
           {
@@ -11867,6 +11993,56 @@
           }
         ],
         "summary": "List Provision Tokens",
+        "tags": [
+          "provisioning"
+        ]
+      }
+    },
+    "/api/servers/{server_id}/provision/tokens/{token_id}": {
+      "delete": {
+        "description": "Revokes a provision token of the server; it can no longer be redeemed.",
+        "operationId": "revoke_provision_token_api_servers__server_id__provision_tokens__token_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "server_id",
+            "required": true,
+            "schema": {
+              "title": "Server Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "token_id",
+            "required": true,
+            "schema": {
+              "title": "Token Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Provision Token",
         "tags": [
           "provisioning"
         ]

@@ -14,7 +14,7 @@ vi.mock('$lib/api/client', () => ({
 }));
 vi.mock('$lib/api/auth', () => ({
   me: vi.fn(),
-  logout: vi.fn(async () => {}),
+  logout: vi.fn(async () => true),
   login: vi.fn(),
 }));
 
@@ -33,7 +33,7 @@ function renderPage(lang: Language) {
   language.set(lang);
   const { container } = render(Placeholder);
   return {
-    title: container.querySelector('.page-title')?.textContent?.trim(),
+    title: container.querySelector('h1')?.textContent?.trim(),
     text: container.textContent ?? '',
     links: [...container.querySelectorAll('a')].map((a) => ({
       href: a.getAttribute('href'),
@@ -61,6 +61,7 @@ describe('Placeholder for a non-admin', () => {
     const page = renderPage(lang);
 
     expect(page.title).toBe(title);
+    expect(document.title).toBe(`${title} · AdminHelper`);
     expect(page.text).toContain(hint);
     // The old page talked about a migration the user has nothing to do with.
     expect(page.text).not.toContain('portiert');
@@ -91,6 +92,7 @@ describe('Placeholder for an admin', () => {
       const page = renderPage(lang);
 
       expect(page.title).toBe(title);
+      expect(document.title).toBe(`${title} · AdminHelper`);
       expect(page.links).toEqual([{ href: '#/users', label: back }]);
       // An admin only lands here on an unknown path; the old migration notice is gone.
       expect(page.text).not.toContain('Nicht verfuegbar');

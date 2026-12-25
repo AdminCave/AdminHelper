@@ -22,6 +22,7 @@ import {
 } from '@tauri-apps/api/window';
 import { fromIpc } from '$lib/utils/errors';
 import type {
+  AnsibleRunSwitches,
   AnsibleTarget,
   AuthSession,
   ClientInfo,
@@ -150,6 +151,12 @@ export function logout(): Promise<void> {
   return invoke('logout');
 }
 
+// A wrong current password rejects as IpcError with status 400; the server ends every session
+// of the account on success.
+export function changePassword(currentPassword: string, newPassword: string): Promise<void> {
+  return invoke('change_password', { currentPassword, newPassword });
+}
+
 export function checkServerCert(serverUrl: string): Promise<boolean> {
   return invoke<boolean>('check_server_cert', { serverUrl });
 }
@@ -158,6 +165,12 @@ export function checkServerCert(serverUrl: string): Promise<boolean> {
 // re-pins on first use — for recovering from a legitimate certificate rotation.
 export function resetServerCertPin(serverUrl: string): Promise<void> {
   return invoke('reset_server_cert_pin', { serverUrl });
+}
+
+// Pin the certificate the user confirmed in the trust dialog (its fingerprint from
+// ERR_TLS_UNKNOWN_ISSUER): the retry accepts that certificate only (R-2041).
+export function pinServerCert(serverUrl: string, fingerprint: string): Promise<void> {
+  return invoke('pin_server_cert', { serverUrl, fingerprint });
 }
 
 // Whether this device holds an enrolled mTLS identity — gates the
@@ -203,17 +216,18 @@ export function enrollWithToken(
 }
 
 // Enroll a long-lived browser certificate at the signed-in server and write it as a
-// password-protected .p12 to `destPath` (chosen via the save dialog); resolves to the
-// absolute path the user imports into their browser's certificate store (needed once
-// mTLS is enforced).
-export function exportBrowserP12(password: string, destPath: string): Promise<string> {
-  return invoke<string>('export_browser_p12', { password, destPath });
+// password-protected .p12 where the user saves it in the save dialog the backend opens;
+// resolves to the absolute path the user imports into their browser's certificate store
+// (needed once mTLS is enforced), to null once the dialog is cancelled (nothing enrolled).
+export function exportBrowserP12(password: string): Promise<string | null> {
+  return invoke<string | null>('export_browser_p12', { password });
 }
 
-// Writes a CSV export to `destPath` (chosen via the save dialog; must end in .csv);
-// resolves to the written path.
-export function writeExportCsv(destPath: string, content: string): Promise<string> {
-  return invoke<string>('write_export_csv', { destPath, content });
+// Writes a CSV export where the user saves it in the save dialog the backend opens, which
+// suggests `name` (the file must end in .csv); resolves to the written path, to null once
+// the dialog is cancelled.
+export function writeExportCsv(name: string, content: string): Promise<string | null> {
+  return invoke<string | null>('write_export_csv', { name, content });
 }
 
 // TCP connect time per target in ms, null when it did not answer within 1.5 s; at most 256
@@ -364,6 +378,12 @@ export function terminalWrite(id: number, data: Uint8Array): Promise<void> {
   return invoke('terminal_write', { id, data: Array.from(data) });
 }
 
+// Tells Rust the terminal has worked through `bytes` more of the output of session `id`: past
+// 1 MiB it has not, Rust holds the program.
+export function terminalAck(id: number, bytes: number): Promise<void> {
+  return invoke('terminal_ack', { id, bytes });
+}
+
 // Writes the bytes to every running SSH session and resolves to how many it reached; main
 // window only.
 export function terminalBroadcast(data: Uint8Array): Promise<number> {
@@ -439,6 +459,12 @@ export function sftpDownload(
 ): Promise<boolean> {
   const progress = new Channel<SftpTransfer>(onProgress);
   return invoke<boolean>('sftp_download', { session, path, progress });
+}
+
+// Stops the transfers running for `session`: the file in work stays as it was, and the call that
+// started the transfer fails.
+export function sftpCancel(session: number): Promise<void> {
+  return invoke('sftp_cancel', { session });
 }
 
 // Moves session `id` to this window and `onMessage`; the channel before hears nothing more.
@@ -577,14 +603,20 @@ export function fetchTunnels(): Promise<TunnelMapping[]> {
 // ─────────────────────────── Ansible ──────────────────────────────
 
 // The backend loads file name and content of the playbook from the signed-in server itself.
-// `check` runs it as a dry run (`--check`), in the terminal of the OS. A target's connection
-// (resolved, R-1202) is checked there as Verbinden checks it.
+// `switches` pick a dry run and the passwords Ansible asks for, in the terminal of the OS. A
+// target's connection (resolved, R-1202) is checked there as Verbinden checks it.
 export function ansibleRun(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
 ): Promise<void> {
-  return invoke('ansible_run', { playbookId, targets, check });
+  return invoke('ansible_run', {
+    playbookId,
+    targets,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
+  });
 }
 
 // The same run in a pseudo console of cols×rows, main window only; returns the id of the
@@ -592,7 +624,7 @@ export function ansibleRun(
 export function terminalOpenAnsible(
   playbookId: string,
   targets: AnsibleTarget[],
-  check: boolean,
+  switches: AnsibleRunSwitches,
   cols: number,
   rows: number,
   onMessage: (message: TerminalMessage) => void,
@@ -601,7 +633,9 @@ export function terminalOpenAnsible(
   return invoke<number>('terminal_open_ansible', {
     playbookId,
     targets,
-    check,
+    check: switches.check,
+    askBecomePass: switches.askBecomePass,
+    askVaultPass: switches.askVaultPass,
     cols,
     rows,
     output,

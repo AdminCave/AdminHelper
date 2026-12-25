@@ -42,6 +42,9 @@ async fn fetch(url: &str, allow_self_signed: bool) -> Result<Vec<Connection>, Ap
 /// (`ansible.rs`).
 const MAX_LIST_BYTES: usize = 16 * 1024 * 1024;
 
+/// The most of a refusal a fetch reads for its text.
+const MAX_ERROR_BYTES: usize = 64 * 1024;
+
 /// The JSON list in `response`, read within [`MAX_LIST_BYTES`] and the body deadline
 /// ([`crate::http_client::read_bounded`]); no error quotes the answer.
 async fn read_list(response: reqwest::Response) -> Result<Vec<serde_json::Value>, AppError> {
@@ -60,15 +63,33 @@ async fn read_list(response: reqwest::Response) -> Result<Vec<serde_json::Value>
 /// entry can't fail the whole fetch: keep the kinds we can launch and skip the
 /// rest. serverId rides along via the Connection struct.
 fn parse_launchable_connections(raw: Vec<serde_json::Value>) -> Vec<Connection> {
-    raw.into_iter()
+    let (connections, dropped) = launchable_connections(raw);
+    if dropped > 0 {
+        // The count only: a row may carry a host or a user name.
+        log::warn!("{dropped} connection rows could not be read and were skipped");
+    }
+    connections
+}
+
+/// The connections of the kinds the launcher opens, and how many rows of such a kind did not
+/// parse. Rows of another kind are no fault and not counted.
+fn launchable_connections(raw: Vec<serde_json::Value>) -> (Vec<Connection>, usize) {
+    let mut dropped = 0;
+    let connections = raw
+        .into_iter()
         .filter(|v| {
             matches!(
                 v.get("kind").and_then(|k| k.as_str()),
                 Some("ssh") | Some("rdp") | Some("web")
             )
         })
-        .filter_map(|v| serde_json::from_value::<Connection>(v).ok())
-        .collect()
+        .filter_map(|v| {
+            let parsed = serde_json::from_value::<Connection>(v).ok();
+            dropped += usize::from(parsed.is_none());
+            parsed
+        })
+        .collect();
+    (connections, dropped)
 }
 
 pub async fn fetch_connections_jwt(
@@ -94,7 +115,19 @@ async fn fetch_server_connections(session: &SessionState) -> Result<Vec<Connecti
         // None of the last ones count any more. A session gone meanwhile has none left to drop.
         let _ = session.keep_connections(&user, Vec::new()).await;
     }
-    let raw = read_list(response.error_for_status()?).await?;
+    let status = response.status();
+    if !status.is_success() {
+        // The refusal of the server as its HTTP error (status, code, text), like every other
+        // answer of the API; not a network error.
+        let body = crate::http_client::read_bounded(response, MAX_ERROR_BYTES, "error answer")
+            .await
+            .unwrap_or_default();
+        return Err(AppError::http(
+            status.as_u16(),
+            &String::from_utf8_lossy(&body),
+        ));
+    }
+    let raw = read_list(response).await?;
     let connections = sanitize_synced_connections(parse_launchable_connections(raw));
     session.keep_connections(&user, connections.clone()).await?;
     Ok(connections)
@@ -136,6 +169,19 @@ mod tests {
         assert_eq!(parse_launchable_connections(raw).len(), 1);
     }
 
+    #[test]
+    fn malformed_rows_are_counted_and_other_kinds_are_not() {
+        let raw = vec![
+            json!({"id": "1", "name": "a", "kind": "ssh"}),
+            json!({"kind": "ssh"}),
+            json!({"kind": "rdp", "id": 7}),
+            json!({"id": "2", "name": "b", "kind": "vnc"}),
+        ];
+        let (kept, dropped) = launchable_connections(raw);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(dropped, 2);
+    }
+
     #[tokio::test]
     async fn sync_fetch_goes_without_the_device_identity() {
         // An enrolled identity that can't build an mTLS client: a fetch that wanted it would
@@ -149,7 +195,7 @@ mod tests {
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
             crate::keyring_store::set(key, "not a pem").unwrap();
         }
-        assert!(crate::enrollment::is_enrolled());
+        assert!(crate::enrollment::is_enrolled().unwrap());
         // Held, not freed: nobody answers at the sync source.
         let (_reserved, port) = crate::test_tls::refused_port();
         let url = format!("https://127.0.0.1:{port}/c.json");
@@ -415,6 +461,27 @@ mod tests {
         );
         assert!(!refused.to_string().contains("answer-text"), "{refused}");
         assert_eq!(held(&session).await, ["1"]);
+    }
+
+    #[tokio::test]
+    async fn a_server_answer_out_of_2xx_is_its_http_error() {
+        for (status_line, status) in [("403 Forbidden", 403), ("500 Internal Server Error", 500)] {
+            let (server, _log) = serve(vec![Some((
+                status_line,
+                r#"{"detail":"not allowed here"}"#.to_string(),
+            ))])
+            .await;
+            let session = signed_in(server).await;
+            let refused = fetch_server_connections(&session).await.unwrap_err();
+            assert!(
+                matches!(refused, AppError::Http { status: s, .. } if s == status),
+                "{status}: {refused:?}"
+            );
+            assert!(
+                refused.to_string().contains("not allowed here"),
+                "{refused}"
+            );
+        }
     }
 
     #[tokio::test]

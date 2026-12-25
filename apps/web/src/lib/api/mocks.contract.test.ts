@@ -99,6 +99,14 @@ describe('playwright mocks vs. the server OpenAPI snapshot', () => {
     expect(Object.keys(spec.paths).length).toBeGreaterThanOrEqual(20);
   });
 
+  it('answers each operation with a status the server declares', () => {
+    const undeclared = MOCK_FIXTURES.filter((f) => {
+      const op = spec.paths[`/api/${f.path}`]?.[f.method.toLowerCase()];
+      return !(String(f.status) in (op?.responses ?? {}));
+    }).map((f) => `${f.method} /api/${f.path} -> ${f.status}`);
+    expect(undeclared).toEqual([]);
+  });
+
   it('answers each operation in the shape the server declares', () => {
     const drift: Record<string, { missingRequired?: string[]; unknownKeys?: string[] }> = {};
     let checked = 0;
@@ -138,8 +146,8 @@ describe('playwright mocks vs. the server OpenAPI snapshot', () => {
     // route declares no response_model, or only an open dict. Without this
     // the checked set could drain to zero while the test stayed green, which is
     // exactly the kind of quiet green this whole stage exists to prevent.
-    // All 22 fixtures reach a key check today. Pinned at the real number, so a
+    // All 23 fixtures reach a key check today. Pinned at the real number, so a
     // fixture quietly dropping out is a failure rather than a smaller green.
-    expect(checked, 'too few fixtures actually reached a key check').toBe(22);
+    expect(checked, 'too few fixtures actually reached a key check').toBe(23);
   });
 });

@@ -345,7 +345,7 @@ def test_a_transition_whose_commit_fails_is_not_logged(monkeypatch, pooled_engin
 
     assert _transition_lines(caplog) == []
     assert any(
-        r.levelno == logging.ERROR and r.getMessage() == "execute_check(c1) fehlgeschlagen"
+        r.name == "monitor.engine" and r.levelno == logging.ERROR and "c1" in r.getMessage()
         for r in caplog.records
     )
 
@@ -360,3 +360,44 @@ def test_a_saved_transition_is_logged_once(monkeypatch, pooled_engine, caplog):
         ce.execute_check("c1")
 
     assert _transition_lines(caplog) == ["Check 'n': ok -> critical (msg)"]
+
+
+def test_a_result_that_cannot_be_written_rates_the_check_unknown(monkeypatch, db_engine, caplog):
+    # R-1958: an error after the run left the state on its last result.
+    factory = _factory(db_engine)
+    _seed(factory, initial_status="ok")
+    _wire(monkeypatch, factory, "critical")
+    monkeypatch.setattr(ce, "_alert_pool", SimpleNamespace(submit=lambda *a: None))
+    real_apply = ce.apply_result
+    calls = {"n": 0}
+
+    def failing_once(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("target data")
+        return real_apply(*args, **kwargs)
+
+    monkeypatch.setattr(ce, "apply_result", failing_once)
+    with caplog.at_level(logging.ERROR, logger="monitor.engine"):
+        ce.execute_check("c1")
+
+    with factory() as db:
+        st = db.query(MonitorState).one()
+        assert (st.status, st.message) == ("unknown", "Evaluation failed: RuntimeError")
+
+
+def test_a_failed_unknown_write_stays_in_the_log(monkeypatch, db_engine, caplog):
+    factory = _factory(db_engine)
+    _seed(factory, initial_status="ok")
+    _wire(monkeypatch, factory, "critical")
+
+    def failing(*args, **kwargs):
+        raise RuntimeError("target data")
+
+    monkeypatch.setattr(ce, "apply_result", failing)
+    with caplog.at_level(logging.ERROR, logger="monitor.engine"):
+        ce.execute_check("c1")
+
+    with factory() as db:
+        assert db.query(MonitorState).one().status == "ok"
+    assert any("unknown either" in r.getMessage() for r in caplog.records)

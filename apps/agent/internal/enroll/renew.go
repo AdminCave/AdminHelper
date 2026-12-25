@@ -15,6 +15,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -160,6 +161,17 @@ func (r Renewal) String() string {
 func MaybeRenew(ctx context.Context, dir, baseURL string, timeout time.Duration) (Renewal, error) {
 	if !Provisioned(dir) {
 		return NoRenewal, nil
+	}
+	// A commit broken off between its renames leaves a key that does not fit the cert:
+	// the trust request below cannot even open its mTLS connection, so the commit is
+	// finished first, under the lock (R-2149).
+	if fileExists(filepath.Join(dir, commitMarker)) {
+		unlock, err := LockIdentity(ctx, dir)
+		if err != nil {
+			return NoRenewal, err
+		}
+		RemoveStaleTemps(dir)
+		unlock()
 	}
 	reason, err := renewalReason(dir, "")
 	if err != nil {

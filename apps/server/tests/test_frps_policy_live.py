@@ -378,6 +378,7 @@ def _visitor(toml):
 
 
 def test_a_user_that_is_no_host_logs_in_without_a_key(docker, frps, tmp_path, pki, frpc_toml):
+    # Pins today's behaviour; it changes with R-1953.
     assert _login(docker, frps, tmp_path, pki, _visitor(frpc_toml)) == ADMITTED
 
 
@@ -444,6 +445,24 @@ def test_the_dashboard_shows_an_admitted_proxy_without_the_host_key(
     assert f"{SERVER_A}.t-ssh" in answers["stcp"] and f"{SERVER_A}.t-web" in answers["https"]
     for answer in answers.values():
         assert proxy_key(SERVER_A, 0) not in answer and PROXY_KEY_META not in answer
+    # The fields status_router reads (_collect_proxies) are the ones frps names: a renamed field
+    # would leave the status route at its defaults, which the mocked dashboard of test_frp_status.py
+    # cannot show.
+    for proxy_type, name in (("stcp", f"{SERVER_A}.t-ssh"), ("https", f"{SERVER_A}.t-web")):
+        (proxy,) = (p for p in json.loads(answers[proxy_type])["proxies"] if p["name"] == name)
+        assert set(_DASHBOARD_FIELDS) <= set(proxy), (proxy_type, sorted(proxy))
+
+
+# What apps/server/app/modules/frp/status_router.py reads from a proxy of the dashboard list.
+_DASHBOARD_FIELDS = (
+    "name",
+    "status",
+    "curConns",
+    "todayTrafficIn",
+    "todayTrafficOut",
+    "lastStartTime",
+    "lastCloseTime",
+)
 
 
 # frpc's word on a user connection frps handed it: nothing listens at the local port of the

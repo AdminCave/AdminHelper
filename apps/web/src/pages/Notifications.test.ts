@@ -13,7 +13,9 @@ vi.mock('$lib/components/ui/ConfirmDialog.svelte', () => ({ confirmDialog: confi
 import { render, cleanup, fireEvent, within } from '@testing-library/svelte';
 
 import Notifications from './Notifications.svelte';
+import { get } from 'svelte/store';
 import { language } from '$lib/i18n';
+import { toasts, dismissToast } from '$lib/stores/notifications';
 import type { NotifyChannels, NotifyTemplate, NotifyTemplatePreview } from '$lib/api/types';
 
 function json(body: unknown, status = 200): Response {
@@ -276,6 +278,7 @@ describe('Notifications page, mail design', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    for (const t of get(toasts)) dismissToast(t.id);
   });
 
   it('fills the stored design and lists the placeholders', async () => {
@@ -328,7 +331,9 @@ describe('Notifications page, mail design', () => {
     expect(frame.getAttribute('srcdoc')).toContain('<h1>Disk full</h1>');
     // The page itself never carries the admin's markup.
     expect(view.container.querySelector('script')).toBeNull();
-    expect(view.container.querySelector('h1')).toBeNull();
+    // The page has its own h1; the one of the preview must not reach the page.
+    const headings = [...view.container.querySelectorAll('h1')].map((h) => h.textContent);
+    expect(headings).not.toContain('Disk full');
     expect(view.getByText('[Ops] Disk full')).toBeTruthy();
     // The preview renders what is typed, not what is stored.
     expect(bodyOf('/api/admin/notify/template/preview', 'POST').html).toBe('<h1>{{title}}</h1>');
@@ -368,6 +373,12 @@ describe('Notifications page, mail design', () => {
     const input = (await view.findByLabelText('Logo hochladen')) as HTMLInputElement;
     const big = new File([new Uint8Array(200 * 1024 + 1)], 'big.png', { type: 'image/png' });
     await fireEvent.change(input, { target: { files: [big] } });
+    // The refusal is shown as a toast: wait for it, so "nothing was sent" is checked after the
+    // handler ran and not before it started.
+    await vi.waitFor(
+      () => expect(get(toasts).map((t) => t.message)).toContain('Das Logo ist größer als 200 KB.'),
+      { timeout: 30_000 },
+    );
     expect(fetchMock.mock.calls.some(([i]) => String(i).endsWith('/template/logo'))).toBe(false);
   });
 

@@ -6,8 +6,8 @@
 // commands themselves are the dialog's (ProvisioningDialog.test.ts).
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
-import { setLanguage } from '$lib/i18n';
+import { render, cleanup, fireEvent, waitFor, within } from '@testing-library/svelte';
+import { setLanguage, tNow } from '$lib/i18n';
 
 const SERVER_ID = '3f2b8c1e-5d4a-4b6f-9e2d-7a1c0b9e8f42';
 
@@ -15,11 +15,17 @@ const h = vi.hoisted(() => ({
   createToken: vi.fn(async () => ({ token: 'adminhelper_prov_tok-123', id: 't1' })),
   listTokens: vi.fn(async () => []),
   platforms: vi.fn(async () => ({ platforms: [] })),
+  revokeToken: vi.fn(async () => undefined),
 }));
 
 vi.mock('$lib/bridge', () => ({ pinnedCaFingerprint: vi.fn(async () => null) }));
 vi.mock('$lib/api/provisioning', () => ({
-  provisioningApi: { createToken: h.createToken, listTokens: h.listTokens, platforms: h.platforms },
+  provisioningApi: {
+    createToken: h.createToken,
+    listTokens: h.listTokens,
+    platforms: h.platforms,
+    revokeToken: h.revokeToken,
+  },
 }));
 vi.mock('$lib/stores/session', async () => {
   const { readable, writable } = await import('svelte/store');
@@ -105,5 +111,52 @@ describe('ProvisioningTab', () => {
       Array.from(p.classList).find((c) => c.startsWith('pill-')),
     );
     expect(tones).toEqual(['pill-accent', 'pill-ok', 'pill-crit']);
+  });
+
+  it('revokes an open token on the second click and reloads the list (R-1999)', async () => {
+    h.listTokens.mockResolvedValueOnce([
+      {
+        id: 'open',
+        createdAt: '2026-11-01T10:00:00Z',
+        expiresAt: '2099-11-02T10:00:00Z',
+        isValid: true,
+      },
+      {
+        id: 'used',
+        createdAt: '2026-11-01T10:00:00Z',
+        expiresAt: '2026-11-02T10:00:00Z',
+        usedAt: '2026-11-01T11:00:00Z',
+        isValid: false,
+      },
+    ] as never);
+    const view = render(ProvisioningTab, { server });
+    await waitFor(() =>
+      expect(view.container.querySelectorAll('.prov-table tbody tr')).toHaveLength(2),
+    );
+    const buttons = view.container.querySelectorAll('[data-action="prov-revoke"]');
+    expect(buttons).toHaveLength(1);
+
+    await fireEvent.click(buttons[0] as HTMLElement);
+    expect(h.revokeToken).not.toHaveBeenCalled();
+    expect(buttons[0].textContent).toContain('Wirklich widerrufen?');
+
+    await fireEvent.click(buttons[0] as HTMLElement);
+    await waitFor(() => expect(h.listTokens).toHaveBeenCalledTimes(2));
+    expect(h.revokeToken).toHaveBeenCalledWith(expect.anything(), SERVER_ID, 'open');
+  });
+});
+
+describe('ProvisioningTab load error (R-2071)', () => {
+  it('shows the error with a retry instead of the empty state, and the retry loads again', async () => {
+    h.listTokens.mockRejectedValueOnce(new Error('HTTP 502'));
+    const view = render(ProvisioningTab, { server });
+    const alert = await view.findByTestId('tab-load-error');
+    expect(alert.textContent).toContain('HTTP 502');
+    expect(view.queryByText(tNow('infra.prov.noTokens'))).toBeNull();
+
+    await fireEvent.click(within(alert).getByRole('button', { name: tNow('action.retry') }));
+    await waitFor(() => expect(view.getByText(tNow('infra.prov.noTokens'))).not.toBeNull());
+    expect(view.queryByTestId('tab-load-error')).toBeNull();
+    expect(h.listTokens).toHaveBeenCalledTimes(2);
   });
 });

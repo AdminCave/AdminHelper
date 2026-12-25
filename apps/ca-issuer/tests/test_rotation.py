@@ -20,7 +20,7 @@ from cryptography.x509.oid import NameOID
 
 from app import pki, rotation, storage
 
-PW = b"pw"
+PW = b"root-passphrase-of-the-tests"
 
 
 def _at(monkeypatch, days_ago: float, run):
@@ -371,7 +371,7 @@ def test_an_unknown_compromised_scope_changes_nothing(tmp_path):
 
 # --- During a root renewal (R-1021) -------------------------------------------
 
-NEXT_PW = b"next-pw"
+NEXT_PW = b"next-root-passphrase-of-tests"
 
 
 def _cert(pki_dir, name: str) -> x509.Certificate:

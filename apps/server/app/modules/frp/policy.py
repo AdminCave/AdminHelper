@@ -24,15 +24,18 @@ import asyncio
 import hashlib
 import json
 import logging
+import threading
 import tomllib
 from collections import defaultdict
+from typing import NamedTuple
 
-from sqlalchemy.orm import Session
+from sqlalchemy import Connection, text
+from sqlalchemy.orm import Session, undefer
 
 from app.core import database
-from app.modules.frp._helpers import allow_users_by_server, get_frp_config
+from app.modules.frp._helpers import allow_users_by_server, get_frp_config, lock_frp_writes
 from app.modules.frp.config_generator import _first_warning, generate_frpc_toml
-from app.modules.frp.docker_manager import write_frps_policy
+from app.modules.frp.docker_manager import sync_frps_config, write_frps_policy
 from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.proxy_key import proxy_key_hash
 from app.modules.servers.models import Server
@@ -46,6 +49,8 @@ POLICY_VERSION = 2
 _TYPES = ("stcp", "https")
 # Seconds between two syncs of keep_policy_current; read at each round.
 SYNC_INTERVAL = 60
+# Held by one worker for as long as its connection lives; the others skip the rounds.
+_ROUND_LOCK_SQL = "SELECT pg_try_advisory_lock(hashtext('adminhelper.frp.sync'))"
 
 
 def _flat(table: dict, prefix: str = "") -> dict:
@@ -149,7 +154,9 @@ def _servers(db: Session) -> tuple[dict, str]:
     if config is None:
         return servers, ""
     by_server: dict[str, list[FrpTunnel]] = defaultdict(list)
-    for tunnel in db.query(FrpTunnel).filter(FrpTunnel.frp_config_id == config.id):
+    # undefer: the secret is read for every tunnel, in this query rather than one per row.
+    tunnels = db.query(FrpTunnel).options(undefer(FrpTunnel.secret_key))
+    for tunnel in tunnels.filter(FrpTunnel.frp_config_id == config.id):
         by_server[tunnel.server_id].append(tunnel)
     generations = dict(
         db.query(Server.id, Server.frp_key_generation).filter(Server.id.in_(by_server.keys()))
@@ -197,43 +204,76 @@ def _covers(pattern: str, name: str) -> bool:
     )
 
 
+def _covering(name: str) -> set[str]:
+    """Every pattern _covers(pattern, name) holds for: the name, "*", and "*" before each
+    suffix of the name that starts with a dot."""
+    return {name, "*"} | {"*" + name[i:] for i, c in enumerate(name) if c == "."}
+
+
 def _conflicts(servers: dict, subdomain_host: str) -> dict[str, set[tuple[str, str]]]:
     """The hostnames frps would route to proxies of more than one server, with those
     proxies as (server ID, proxy name). Only the same exact name in one non-empty group
-    is no conflict: frps balances a group, and a wildcard is a router of its own."""
-    carriers = [
-        (name, server_id, proxy_name, proxy["group"])
-        for server_id, entry in servers.items()
-        for proxy_name, proxy in entry["proxies"].items()
-        # frps builds hostnames only for HTTP(S) proxies; a subdomain on an STCP proxy routes nothing.
-        if proxy["type"] == "https"
-        for name in _hostnames(proxy, subdomain_host)
-    ]
+    is no conflict: frps balances a group, and a wildcard is a router of its own.
+
+    Indexed by name (R-2129): a name meets only the carriers of the patterns that cover
+    it (_covering), not every other carrier."""
+    carriers: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+    for server_id, entry in servers.items():
+        for proxy_name, proxy in entry["proxies"].items():
+            # frps builds hostnames only for HTTP(S) proxies; a subdomain on an STCP proxy
+            # routes nothing.
+            if proxy["type"] != "https":
+                continue
+            for name in _hostnames(proxy, subdomain_host):
+                carriers[name].append((server_id, proxy_name, proxy["group"]))
     conflicts: dict[str, set[tuple[str, str]]] = defaultdict(set)
-    for i, (name, server_id, proxy_name, group) in enumerate(carriers):
-        for other, other_server, other_proxy, other_group in carriers[i + 1 :]:
-            if server_id == other_server:
-                continue
-            if not (_covers(name, other) or _covers(other, name)):
-                continue
-            if name == other and group and group == other_group:
-                continue
-            for conflict in (name, other):
-                conflicts[conflict] |= {(server_id, proxy_name), (other_server, other_proxy)}
+    for name, on_name in carriers.items():
+        for pattern in _covering(name) & carriers.keys():
+            same = pattern == name
+            for i, (server_id, proxy_name, group) in enumerate(on_name):
+                # The same name pairs each two carriers once, a pattern every pair.
+                for other_server, other_proxy, other_group in (
+                    on_name[i + 1 :] if same else carriers[pattern]
+                ):
+                    if server_id == other_server:
+                        continue
+                    if same and group and group == other_group:
+                        continue
+                    for conflict in (name, pattern):
+                        conflicts[conflict] |= {
+                            (server_id, proxy_name),
+                            (other_server, other_proxy),
+                        }
     return dict(conflicts)
+
+
+class PolicyInputs(NamedTuple):
+    """What the policy is built from, read once: a tunnel route checks the conflicts of
+    its flushed state and hands the same inputs to sync_policy after the commit (R-2129)."""
+
+    servers: dict
+    subdomain_host: str
+    conflicts: dict[str, set[tuple[str, str]]]
+
+
+def policy_inputs(db: Session) -> PolicyInputs:
+    servers, subdomain_host = _servers(db)
+    return PolicyInputs(servers, subdomain_host, _conflicts(servers, subdomain_host))
 
 
 def domain_conflicts(db: Session) -> dict[str, set[tuple[str, str]]]:
     """The hostnames the policy leaves out, with the proxies (server ID, proxy name) that
     carry them."""
-    return _conflicts(*_servers(db))
+    return policy_inputs(db).conflicts
 
 
-def build_policy(db: Session) -> dict:
-    """The policy for the DB's state: the hosts with at least one proxy, by server ID,
-    without the proxies that carry a conflicting domain (domain_conflicts)."""
-    servers, subdomain_host = _servers(db)
-    conflicts = _conflicts(servers, subdomain_host)
+def build_policy(db: Session, inputs: PolicyInputs | None = None) -> dict:
+    """The policy for the DB's state, or for inputs read from it before: the hosts with at
+    least one proxy, by server ID, without the proxies that carry a conflicting domain
+    (domain_conflicts)."""
+    servers, _, conflicts = inputs or policy_inputs(db)
+    # The proxies are taken out of copies: the inputs stay as they were read.
+    servers = {sid: {**entry, "proxies": dict(entry["proxies"])} for sid, entry in servers.items()}
     for name in sorted(conflicts):
         if _first_warning(repr(name), ("policy", "domain")):
             logger.warning(
@@ -250,18 +290,18 @@ def build_policy(db: Session) -> dict:
     return {"servers": servers, "version": POLICY_VERSION}
 
 
-def policy_text(db: Session) -> str:
+def policy_text(db: Session, inputs: PolicyInputs | None = None) -> str:
     """The file's text: sorted keys, so the same state gives the same bytes."""
-    return json.dumps(build_policy(db), sort_keys=True, indent=2) + "\n"
+    return json.dumps(build_policy(db, inputs), sort_keys=True, indent=2) + "\n"
 
 
-def sync_policy(db: Session) -> bool:
+def sync_policy(db: Session, inputs: PolicyInputs | None = None) -> bool:
     """Writes the policy for the DB's state, best effort: the DB stays the source of truth
     and the next sync writes what this one could not. A failure rolls db back and is logged
     with its type alone (a psycopg error quotes the connection string), so a request goes on
     with its own work. Returns whether the policy was written."""
     try:
-        write_frps_policy(policy_text(db))
+        write_frps_policy(policy_text(db, inputs))
     except Exception as exc:
         db.rollback()
         logger.error("frps policy not written (%s)", type(exc).__name__)
@@ -273,16 +313,86 @@ def _sync_in_own_session() -> None:
     db = database.SessionLocal()
     try:
         sync_policy(db)
+        # Under the FRP write lock until the session closes: a config update or delete
+        # writes or removes frps.toml after its commit, so without it a round could put back
+        # the config it read just before (R-2127).
+        lock_frp_writes(db)
+        config = get_frp_config(db)
+        if config is not None:
+            try:
+                sync_frps_config(config)
+            except Exception as exc:
+                logger.error("frps.toml not synced (%s)", type(exc).__name__)
     finally:
         db.close()
 
 
+class _RoundLock:
+    """The session-level lock that makes this worker the one doing the rounds, held on a
+    connection of its own. Released, the connection is invalidated, not handed back to the
+    pool, where its session would keep the lock. A thread takes it, the event loop releases
+    it; both under one mutex, as a connection is used by one thread at a time."""
+
+    def __init__(self) -> None:
+        self._mutex = threading.Lock()
+        self._conn: Connection | None = None
+        self._stopped = False
+
+    def take(self) -> bool:
+        """Whether this worker holds the lock, trying to take it if not. A held connection
+        is probed first: when it is gone, Postgres has dropped its lock too."""
+        with self._mutex:
+            if self._stopped:
+                return False
+            if self._conn is not None:
+                try:
+                    self._conn.execute(text("SELECT 1"))
+                    self._conn.commit()
+                    return True
+                except Exception:
+                    self._drop()
+            conn = database.engine.connect()
+            try:
+                held = conn.execute(text(_ROUND_LOCK_SQL)).scalar()
+                conn.commit()  # ends the transaction; the session-level lock stays
+            except BaseException:
+                conn.invalidate()
+                conn.close()
+                raise
+            if held:
+                self._conn = conn
+                return True
+            conn.close()
+            return False
+
+    def release(self) -> None:
+        with self._mutex:
+            self._stopped = True
+            self._drop()
+
+    def _drop(self) -> None:
+        if self._conn is not None:
+            self._conn.invalidate()
+            self._conn.close()
+            self._conn = None
+
+
+def _round(lock: _RoundLock) -> None:
+    if lock.take():
+        _sync_in_own_session()
+
+
 async def keep_policy_current() -> None:
-    """Syncs the policy every SYNC_INTERVAL seconds until cancelled: it puts back a file
-    that was removed or changed and takes over a change no hook saw (a restored DB)."""
-    while True:
-        await asyncio.sleep(SYNC_INTERVAL)
-        try:
-            await asyncio.to_thread(_sync_in_own_session)
-        except Exception as exc:
-            logger.error("frps policy sync failed (%s)", type(exc).__name__)
+    """Syncs the policy and frps.toml every SYNC_INTERVAL seconds until cancelled: it puts back
+    a file that was removed or changed, writes what a failed write after a commit left out and
+    takes over a change no hook saw (a restored DB). One worker does the rounds (_RoundLock)."""
+    lock = _RoundLock()
+    try:
+        while True:
+            await asyncio.sleep(SYNC_INTERVAL)
+            try:
+                await asyncio.to_thread(_round, lock)
+            except Exception as exc:
+                logger.error("frps policy sync failed (%s)", type(exc).__name__)
+    finally:
+        lock.release()

@@ -227,7 +227,7 @@ export AH_OUT_DIR="$SHIM/out"
 
 : > "$REC"; OUT=$(bash "$ITER" quick --strict 2>&1); rc=$?
 [ $rc -eq 0 ] && ok "a green box run is green here" || bad "layer run: rc=$rc out=$OUT"
-grep -q "^run 3001 --sync --timeout 3000 --out $AH_OUT_DIR --extend 8h --expect-name ah-desktop-main-0001 -- AH_ALLOW_REAL=1 AH_CAPTURE=1 .*bash scripts/tests/run.sh quick --strict$" "$REC"   && ok "the layer run syncs, extends the lease and pulls the artifacts"   || bad "run args: $(grep '^run' "$REC")"
+grep -q "^run 3001 --sync --timeout 3000 --out $AH_OUT_DIR --extend 8h --expect-name ah-desktop-main-0001 -- bash scripts/vm/box_space.sh; AH_ALLOW_REAL=1 AH_CAPTURE=1 .*bash scripts/tests/run.sh quick --strict$" "$REC"   && ok "the layer run syncs, extends the lease and pulls the artifacts"   || bad "run args: $(grep '^run' "$REC")"
 [ -f "$AH_OUT_DIR/last.out.log" ] && ok "the box output is kept as a file for heavy.sh"   || bad "no $AH_OUT_DIR/last.out.log"
 
 : > "$REC"; bash "$ITER" all --strict >/dev/null 2>&1
@@ -235,6 +235,21 @@ grep -q -- '--timeout 9000 ' "$REC" && ok "the 'all' layer gets its own headroom
 
 : > "$REC"; AH_NO_SYNC=1 bash "$ITER" quick >/dev/null 2>&1
 grep -q -- '--sync' "$REC" && bad "AH_NO_SYNC still synced: $(grep '^run' "$REC")"   || ok "AH_NO_SYNC drops the sync"
+# Without the sync the box runs the tree it last got, not this checkout: the green
+# line has to say so, or a retry after an edit reads as green for code that never ran
+# (R-2426). The synced run above must not carry the note.
+OUT=$(AH_NO_SYNC=1 bash "$ITER" quick 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && grep -qF 'AH_NO_SYNC' <<<"$LINE" && grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "AH_NO_SYNC: the green line names the unsynced box tree" || bad "no-sync green line: rc=$rc [$LINE]"
+OUT=$(AH_NO_SYNC=1 bash "$ITER" --cmd 'echo hi' 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "AH_NO_SYNC: the green line of --cmd names it too" || bad "no-sync --cmd green line: rc=$rc [$LINE]"
+OUT=$(bash "$ITER" quick 2>&1); rc=$?
+LINE=$(grep -F 'green' <<<"$OUT")
+{ [ $rc -eq 0 ] && [ -n "$LINE" ] && ! grep -qF 'not this checkout' <<<"$LINE"; } \
+  && ok "a synced run's green line carries no such note" || bad "synced green line: rc=$rc [$LINE]"
 
 : > "$REC"; OUT=$(bash "$ITER" --cmd 'echo hi' 2>&1); rc=$?
 [ $rc -eq 0 ] && grep -qE "^run 3001 --sync --timeout 3000 .* -- .*echo hi$" "$REC"   && ok "--cmd runs the command with the box venv bridged" || bad "--cmd: rc=$rc $(grep '^run' "$REC")"
@@ -253,12 +268,34 @@ grep -q -- '--sync' "$REC" && bad "AH_NO_SYNC still synced: $(grep '^run' "$REC"
 # separate arguments would drop an empty password and slide the monitor key into
 # its place — the box would authenticate with the wrong secret and the failure
 # would look like a broken login.
-printf 'desktop=3001\nserver=3002\nserver_ip=10.0.0.5\nserver_admin_pw=\nserver_monitor_key=k7\n' \
+printf 'desktop=3001\nserver=3002\nserver_ip=192.0.2.5\nserver_admin_pw=\nserver_monitor_key=k7\n' \
   > "$AH_VM_STATE_DIR/warm.env"
 : > "$REC"; bash "$ITER" --desktop >/dev/null 2>&1
-grep -qF "box_desktopbox.sh '10.0.0.5' '' 'k7'" "$REC" \
+grep -qF "box_desktopbox.sh '192.0.2.5' '' 'k7'" "$REC" \
   && ok "an empty password keeps its place in the argument list" \
   || bad "desktop args: $(grep '^run' "$REC")"
+
+# ── box_space.sh: the warm box makes room before the suite (R-2569) ──────────
+# df is a shim: the first call reports $1 GiB, every later one 12.
+BOXTREE="$SHIM/box"; TGT="$BOXTREE/apps/desktop/src-tauri/target"
+mkdir -p "$BOXTREE/scripts/vm" "$SHIM/bin"
+cp "$HERE/../vm/box_space.sh" "$BOXTREE/scripts/vm/"
+cat > "$SHIM/bin/df" <<'DF_EOF'
+#!/bin/sh
+echo Avail
+if [ -e "$DF_SEEN" ]; then echo " 12G"; else : > "$DF_SEEN"; echo " ${DF_FIRST}G"; fi
+DF_EOF
+chmod +x "$SHIM/bin/df"
+space() {  # space <GiB free>
+  rm -f "$SHIM/df.seen"; mkdir -p "$TGT/debug"; touch "$BOXTREE/apps/desktop/src-tauri/keep"
+  OUT=$(DF_FIRST="$1" DF_SEEN="$SHIM/df.seen" PATH="$SHIM/bin:$PATH" bash "$BOXTREE/scripts/vm/box_space.sh" 2>&1); rc=$?
+}
+space 4
+{ [ $rc -eq 0 ] && [ ! -e "$TGT" ] && [ -e "$BOXTREE/apps/desktop/src-tauri/keep" ] && grep -qF '4 GiB free' <<<"$OUT"; } \
+  && ok "box_space.sh: below 5 GiB the desktop target/ goes, and it says so" || bad "box_space 4: rc=$rc out=$OUT"
+space 5
+{ [ $rc -eq 0 ] && [ -d "$TGT/debug" ] && [ -z "$OUT" ]; } \
+  && ok "box_space.sh: with 5 GiB free nothing is touched" || bad "box_space 5: rc=$rc out=$OUT"
 
 echo ""
 echo "iter_flags_test: $PASS passed, $FAIL failed"

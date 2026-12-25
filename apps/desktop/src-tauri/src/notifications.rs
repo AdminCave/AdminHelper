@@ -104,6 +104,22 @@ fn next_step(end: &Result<StreamEnd, AppError>, signed_in: bool) -> Next {
     }
 }
 
+/// The backoff before the next connection, `backoff` being the one the last connection grew to.
+/// Only a connection that lived longer than `MIN_HEALTHY_UPTIME` was healthy enough to reset it,
+/// whether it closed or broke off with an error (R-2176); a proxy that closes SSE instantly would
+/// otherwise never let the backoff grow and trap the client in a 2 Hz reconnect loop (4.94).
+fn backoff_after(
+    end: &Result<StreamEnd, AppError>,
+    uptime: Duration,
+    backoff: Duration,
+) -> Duration {
+    let healthy = uptime > MIN_HEALTHY_UPTIME;
+    match end {
+        Ok(StreamEnd::Closed) | Err(_) if healthy => BASE_BACKOFF,
+        _ => backoff,
+    }
+}
+
 async fn run_loop(app: tauri::AppHandle, state: StreamState, my_epoch: u64, who: SignedIn) {
     let session = app.state::<SessionState>();
     let mut backoff = BASE_BACKOFF;
@@ -117,18 +133,10 @@ async fn run_loop(app: tauri::AppHandle, state: StreamState, my_epoch: u64, who:
             let _ = app.emit("notification", ());
         })
         .await;
-        match &end {
-            Ok(StreamEnd::Closed) => {
-                // Only a connection that lived a while is "healthy" enough to reset the backoff; a
-                // proxy that closes SSE instantly would otherwise never let the backoff grow and
-                // trap the client in a 2 Hz reconnect loop (4.94).
-                if connected_at.elapsed() > MIN_HEALTHY_UPTIME {
-                    backoff = BASE_BACKOFF;
-                }
-            }
-            Ok(StreamEnd::Superseded | StreamEnd::Refused | StreamEnd::SessionChanged) => {}
-            Err(e) => log::warn!("[notif-stream] disconnected: {e}"),
+        if let Err(e) = &end {
+            log::warn!("[notif-stream] disconnected: {e}");
         }
+        backoff = backoff_after(&end, connected_at.elapsed(), backoff);
         let signed_in = session.ensure_signed_in(&who).await.is_ok();
         if next_step(&end, signed_in) == Next::Stop
             || state.epoch.load(Ordering::SeqCst) != my_epoch
@@ -474,7 +482,7 @@ mod tests {
                 Some("Bearer renewed".to_string()),
             ]
         );
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 
@@ -517,7 +525,7 @@ mod tests {
         assert!(matches!(end, Ok(StreamEnd::Refused)), "{end:?}");
         assert_eq!(next_step(&end, true), Next::Stop);
         assert_eq!(request_lines(&log), [STREAM, REFRESH, STREAM]);
-        assert_eq!(session.current().await.unwrap().access, "renewed");
+        assert_eq!(session.current().await.unwrap().access.as_str(), "renewed");
         assert_eq!(expired.load(Ordering::Relaxed), 0);
     }
 
@@ -578,6 +586,28 @@ mod tests {
         // Each request went out once, for the session signed in then.
         assert_eq!(tokens(&log), [Some("Bearer theirs".to_string())]);
         assert_eq!(tokens(&elsewhere_log), [Some("Bearer theirs".to_string())]);
+    }
+
+    #[test]
+    fn a_healthy_connection_resets_the_backoff_however_it_ends() {
+        let grown = Duration::from_secs(8);
+        let long = MIN_HEALTHY_UPTIME + Duration::from_secs(1);
+        let short = Duration::from_secs(1);
+        let dropped = || Err(AppError::Validation("SSE idle timeout".into()));
+
+        // R-2176: an error after a long connection kept the grown backoff.
+        assert_eq!(backoff_after(&dropped(), long, grown), BASE_BACKOFF);
+        assert_eq!(
+            backoff_after(&Ok(StreamEnd::Closed), long, grown),
+            BASE_BACKOFF
+        );
+        // A connection that closed or broke at once keeps the backoff growing (4.94).
+        assert_eq!(backoff_after(&dropped(), short, grown), grown);
+        assert_eq!(backoff_after(&Ok(StreamEnd::Closed), short, grown), grown);
+        assert_eq!(
+            backoff_after(&Ok(StreamEnd::Closed), Duration::ZERO, grown),
+            grown
+        );
     }
 
     #[test]

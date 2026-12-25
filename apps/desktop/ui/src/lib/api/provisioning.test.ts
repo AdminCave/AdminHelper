@@ -29,6 +29,15 @@ describe('provisioningApi', () => {
     await provisioningApi.createToken(session, 's1');
     expect(proxy).toHaveBeenCalledWith('POST', '/api/servers/s1/provision/token', undefined);
   });
+  it('revokeToken → DELETE /api/servers/:id/provision/tokens/:token, both encoded', async () => {
+    await provisioningApi.revokeToken(session, 'a/b', 't 1');
+    expect(proxy).toHaveBeenCalledWith(
+      'DELETE',
+      '/api/servers/a%2Fb/provision/tokens/t%201',
+      undefined,
+    );
+  });
+
   it('platforms → GET /api/provisioning/platforms', async () => {
     await provisioningApi.platforms(session);
     expect(proxy).toHaveBeenCalledWith('GET', '/api/provisioning/platforms', undefined);

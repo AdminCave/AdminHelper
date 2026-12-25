@@ -558,6 +558,7 @@ def test_exceptions_take_over_the_maintenance_windows(monkeypatch):
     from datetime import datetime
 
     from alembic import command
+    from fastapi import Response
     from sqlalchemy import inspect, text
     from sqlalchemy.orm import sessionmaker
 
@@ -623,7 +624,9 @@ def test_exceptions_take_over_the_maintenance_windows(monkeypatch):
         db = sessionmaker(bind=engine)()
         new = {e.id: e for e in db.query(MonitorException).all()}
         # The facade answers as the old router did; enabled NULL is false now.
-        assert list_maintenance(db) == [dict(w, enabled=bool(w["enabled"])) for w in answered]
+        assert list_maintenance(Response(), limit=None, offset=0, db=db) == [
+            dict(w, enabled=bool(w["enabled"])) for w in answered
+        ]
         assert any(w["enabled"] is None for w in answered)
         db.close()
 
@@ -1107,3 +1110,172 @@ def test_the_exception_dry_run_migrates_in_a_transaction_it_rolls_back(monkeypat
         # Nothing of the dry run is left in the way of the real upgrade.
         command.upgrade(cfg, "head")
         assert dry_run(bind=engine)["migrated"] is False
+
+
+def test_template_unique_keeps_the_oldest_duplicate_then_refuses_a_new_one(monkeypatch):
+    # kern-monitoring-67 T1 (R-2003): a sync race left two rows for one template,
+    # server and definition. The migration keeps the oldest, leaves hand-made rows
+    # and other servers alone, then adds the constraint.
+    from alembic import command
+    from sqlalchemy import exc, inspect, text
+
+    check = text(
+        "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity,"
+        " server_id, template_id, template_def_id, created_at)"
+        " VALUES (:id, 'C', 'ping', '{}', '5m', 'critical', :srv, :tpl, :d, :at)"
+    )
+    rule = text(
+        "INSERT INTO monitor_alert_rules (id, name, channel, channel_config,"
+        " match_server_id, template_id, template_def_id, created_at)"
+        " VALUES (:id, 'R', 'email', '{}', :srv, :tpl, :d, :at)"
+    )
+    rows = [
+        ("old", "s1", "t1", "ping", "2026-01-01"),
+        ("new", "s1", "t1", "ping", "2026-02-01"),
+        ("other-srv", "s2", "t1", "ping", "2026-02-01"),
+        ("hand-1", "s1", None, None, "2026-01-01"),
+        ("hand-2", "s1", None, None, "2026-02-01"),
+    ]
+    with scratch_db(monkeypatch, "tplunique") as (cfg, engine):
+        command.upgrade(cfg, "a2c4e6f8b0d2")  # just before the constraint migration
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_templates (id, name, check_definitions, alert_definitions)"
+                    " VALUES ('t1', 'T', '[]', '[]')"
+                )
+            )
+            for rid, srv, tpl, d, at in rows:
+                conn.execute(check, {"id": rid, "srv": srv, "tpl": tpl, "d": d, "at": at})
+                conn.execute(rule, {"id": rid, "srv": srv, "tpl": tpl, "d": d, "at": at})
+        command.upgrade(cfg, "b3d5f7a9c1e4")
+        kept = {"old", "other-srv", "hand-1", "hand-2"}
+        with engine.connect() as conn:
+            for table in ("monitor_checks", "monitor_alert_rules"):
+                ids = {r[0] for r in conn.execute(text(f"SELECT id FROM {table}"))}
+                assert ids == kept, table
+        with pytest.raises(exc.IntegrityError), engine.begin() as conn:
+            conn.execute(
+                check, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )
+        with pytest.raises(exc.IntegrityError), engine.begin() as conn:
+            conn.execute(
+                rule, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )
+
+        command.downgrade(cfg, "a2c4e6f8b0d2")
+        insp = inspect(engine)
+        names = {u["name"] for u in insp.get_unique_constraints("monitor_checks")}
+        names |= {u["name"] for u in insp.get_unique_constraints("monitor_alert_rules")}
+        assert not names & {"uq_check_template_server_def", "uq_rule_template_server_def"}
+        with engine.begin() as conn:
+            conn.execute(
+                check, {"id": "again", "srv": "s1", "tpl": "t1", "d": "ping", "at": "2026-03-01"}
+            )
+
+
+def test_the_rule_overrides_and_raw_status_downgrade_and_come_back(monkeypatch):
+    # R-2007, R-2549: the downgrade drops the overridden fields, the rule tombstones and the
+    # raw status and nothing else; going up again starts them empty.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    with scratch_db(monkeypatch, "ruleoverrides") as (cfg, engine):
+        command.upgrade(cfg, "c4e6a8b0d2f5")
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_templates (id, name, check_definitions,"
+                    " alert_definitions) VALUES ('t1', 'T', '[]', '[]')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_alert_rules (id, name, channel, channel_config,"
+                    " overridden_fields) VALUES ('r1', 'R', 'webhook', '{}', '[\"channel\"]')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_alert_rule_tombstones (id, template_id, server_id,"
+                    " def_id) VALUES ('x1', 't1', 's1', 'down')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'ping', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_states (check_id, status, last_raw_status)"
+                    " VALUES ('c1', 'warning', 'critical')"
+                )
+            )
+
+        command.downgrade(cfg, "b3d5f7a9c1e4")
+        insp = inspect(engine)
+        assert not insp.has_table("monitor_alert_rule_tombstones")
+        assert "overridden_fields" not in {
+            c["name"] for c in insp.get_columns("monitor_alert_rules")
+        }
+        assert "last_raw_status" not in {c["name"] for c in insp.get_columns("monitor_states")}
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT id, name, channel FROM monitor_alert_rules")
+            ).all() == [("r1", "R", "webhook")]
+            assert conn.execute(text("SELECT id FROM monitor_templates")).all() == [("t1",)]
+            assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
+                ("c1", "warning")
+            ]
+
+        command.upgrade(cfg, "c4e6a8b0d2f5")
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT overridden_fields FROM monitor_alert_rules")
+            ).all() == [("[]",)]
+            assert conn.execute(text("SELECT last_raw_status FROM monitor_states")).all() == [
+                (None,)
+            ]
+            assert (
+                conn.execute(text("SELECT count(*) FROM monitor_alert_rule_tombstones")).scalar()
+                == 0
+            )
+
+
+def test_the_stage_count_upgrades_to_zero_and_downgrades(monkeypatch):
+    # R-2013: existing states start at 0 (their last_raw_status is NULL, so the first result
+    # goes through as before); the downgrade drops only the column.
+    from alembic import command
+    from sqlalchemy import inspect, text
+
+    with scratch_db(monkeypatch, "stagecount") as (cfg, engine):
+        command.upgrade(cfg, "c4e6a8b0d2f5")  # just before the stage count
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "INSERT INTO monitor_checks (id, name, check_type, config, interval, severity)"
+                    " VALUES ('c1', 'C', 'ping', '{}', '5m', 'critical')"
+                )
+            )
+            conn.execute(
+                text("INSERT INTO monitor_states (check_id, status) VALUES ('c1', 'warning')")
+            )
+
+        command.upgrade(cfg, "d5f7a9c1e3b6")
+        columns = {c["name"]: c for c in inspect(engine).get_columns("monitor_states")}
+        assert columns["stage_count"]["nullable"] is False
+        with engine.connect() as conn:
+            assert conn.execute(
+                text("SELECT stage_count, last_raw_status FROM monitor_states")
+            ).all() == [(0, None)]
+
+        command.downgrade(cfg, "c4e6a8b0d2f5")
+        assert "stage_count" not in {
+            c["name"] for c in inspect(engine).get_columns("monitor_states")
+        }
+        with engine.connect() as conn:
+            assert conn.execute(text("SELECT check_id, status FROM monitor_states")).all() == [
+                ("c1", "warning")
+            ]

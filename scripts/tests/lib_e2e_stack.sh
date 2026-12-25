@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # shellcheck shell=bash
 #
 # lib_e2e_stack.sh — shared boot/seed/teardown for the docker-compose-backed
@@ -179,6 +183,28 @@ e2e_dc() {
     docker compose -p "$E2E_PROJECT" "${_E2E_COMPOSE[@]}" --env-file "$E2E_WORK/.env" "$@"
 }
 
+# One marker per run, exported so wdio, tauri-driver and the app inherit it. An orphan (its parent
+# wdio was killed hard and init adopted it) is no descendant any more, but still carries it.
+export AH_E2E_RUN="${AH_E2E_RUN:-ah-e2e-run-$$-$RANDOM}"
+
+# _e2e_kill_own_app — a hard-killed wdio leaves tauri-driver and the app behind, and tauri-driver
+# holds :4444 against the next run. Only processes of this run (marker in their environment) are
+# ended: a `pkill -f` by name also took the tauri-driver of a desktop session or another run.
+_e2e_kill_own_app() {
+    local pid args prog
+    for pid in $(pgrep -f 'tauri-driver|target/debug/adminhelper' 2>/dev/null); do
+        [ "$pid" = "$$" ] || [ "$pid" = "$BASHPID" ] && continue
+        args=$(ps -o args= -p "$pid" 2>/dev/null) || continue
+        prog=${args%% *}
+        case "$prog" in
+            tauri-driver|*/tauri-driver|target/debug/adminhelper|*/target/debug/adminhelper) ;;
+            *) continue ;;
+        esac
+        tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -qxF "AH_E2E_RUN=$AH_E2E_RUN" || continue
+        kill -9 "$pid" 2>/dev/null || true
+    done
+}
+
 e2e_teardown() {
     local key works=()
     if [ "${#_E2E_STACKS[@]}" = 0 ]; then
@@ -190,8 +216,7 @@ e2e_teardown() {
         e2e_dc down -v --remove-orphans >/dev/null 2>&1 || true
         works+=("$E2E_WORK")
     done
-    pkill -9 -f tauri-driver >/dev/null 2>&1 || true
-    pkill -9 -f "target/debug/adminhelper" >/dev/null 2>&1 || true
+    _e2e_kill_own_app
     rm -rf "${works[@]}"
 }
 

@@ -74,7 +74,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<Modal {open} title={$t('modal.enrollToken.title', { username })} width="520px" {onClose}>
+<Modal
+  {open}
+  title={$t('modal.enrollToken.title', { username })}
+  width="520px"
+  {onClose}
+  guarded={grant !== null}
+  guardMessage={$t('modal.guard.secret')}
+>
   {#if grant}
     <p class="hint">{$t('modal.enrollToken.hint')}</p>
     <div class="reveal">

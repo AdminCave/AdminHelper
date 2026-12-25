@@ -6,6 +6,7 @@
 
 POST /api/servers/{server_id}/provision/token       — create token (admin)
 GET  /api/servers/{server_id}/provision/tokens      — list active tokens (admin)
+DELETE /api/servers/{server_id}/provision/tokens/{token_id} — revoke a token (admin)
 POST /api/servers/{server_id}/provision/activate    — redeem token (X-Provision-Token)
 GET  /api/servers/{server_id}/provision/progress    — provisioning progress (admin, progress.py)
 GET  /api/provisioning/platforms                    — platform catalog (admin, catalog.py)
@@ -38,7 +39,7 @@ import datetime
 import secrets
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core import config
@@ -80,6 +81,7 @@ def list_platforms(
         repo_port=config.REPO_PORT,
         enroll_port=config.ENROLL_PORT,
         frp_port=config.FRP_BIND_PORT,
+        app_version=config.APP_VERSION,
     )
 
 
@@ -110,6 +112,13 @@ def create_provision_token(
     if not server:
         raise HTTPException(status_code=404, detail="Server nicht gefunden")
 
+    # One open token per server: a new one replaces those not redeemed yet, so a token
+    # handed out earlier stops working once the admin mints another.
+    superseded = (
+        db.query(ProvisionToken)
+        .filter(ProvisionToken.server_id == server_id, ProvisionToken.used_at.is_(None))
+        .delete(synchronize_session=False)
+    )
     raw_token = f"adminhelper_prov_{secrets.token_urlsafe(32)}"
     hashed = hash_api_key(raw_token)
 
@@ -128,7 +137,7 @@ def create_provision_token(
         object_type="server",
         object_id=server_id,
         object_label=server.name,
-        detail="ttl=24h",
+        detail=f"ttl=24h, superseded={superseded}" if superseded else "ttl=24h",
         actor=actor_from_request(request),
     )
 
@@ -155,6 +164,37 @@ def list_provision_tokens(
         .all()
     )
     return [t.to_dict() for t in tokens]
+
+
+@router.delete("/{server_id}/provision/tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_provision_token(
+    server_id: str,
+    token_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    _admin=Depends(get_current_admin),
+    _scope=Depends(require_scope(SCOPE_ACCESS)),
+):
+    """Revokes a provision token of the server; it can no longer be redeemed."""
+    token = (
+        db.query(ProvisionToken)
+        .filter(ProvisionToken.id == token_id, ProvisionToken.server_id == server_id)
+        .first()
+    )
+    if not token:
+        raise HTTPException(status_code=404, detail="Provision-Token nicht gefunden")
+    label = token.server.name if token.server else None
+    db.delete(token)
+    db.commit()
+    audit.record(
+        db,
+        "provision.token.revoked",
+        object_type="server",
+        object_id=server_id,
+        object_label=label,
+        detail=f"token={token_id}",
+        actor=actor_from_request(request),
+    )
 
 
 @router.post("/{server_id}/provision/activate", response_model=ActivateOut)
@@ -222,25 +262,26 @@ def activate_provision(
     db.add(api_key)
     replaced_keys = [(old_key.id, old_key.name) for old_key in replaced]
 
-    # 2. Monitor agent key (resilient: None on error). The monitoring service keeps one
-    # key per server and replaces it here; it does not call back into this database.
-    monitor_key = fetch_or_skip_monitor_key(server_id)
-
-    # 3. FRP bundle (only if FRP is configured; the frpc.toml the sync serves). A new
+    # 2. FRP bundle (only if FRP is configured; the frpc.toml the sync serves). A new
     # provisioning gets a new proxy key along with the new API key (R-1316): the key the
     # host held before stops at frps once the policy below is written.
     server.frp_key_generation += 1
     frp_bundle = build_frp_bundle(server_id, db)
 
-    # 4. One-time enrollment token (tunnel scope = agent, ADR 0001 §3.1 / A3).
+    # 3. One-time enrollment token (tunnel scope = agent, ADR 0001 §3.1 / A3).
     # The agent enrolls its mTLS client cert at the ca-issuer right after this.
     # Minted via the shared service so the hashing (the SHA-256 the ca-issuer
     # consumes by) and TTL stay in lockstep with the HTTP enrollment path (2.51);
     # identity (CN) is the stable server_id, not the client's CSR.
-    raw_enroll_token = mint_enrollment_token(db, server_id, SCOPE_AGENT)
+    raw_enroll_token = mint_enrollment_token(db, server_id, SCOPE_AGENT, commit=False)
+
+    # 4. Monitor agent key (resilient: None on error). The monitoring service keeps one
+    # key per server and replaces the running agent's key here, so it comes after every DB
+    # step that may still fail (R-2126); it does not call back into this database.
+    monitor_key = fetch_or_skip_monitor_key(server_id)
     # The end of the activation: the spent provision token, the keys and the enrollment
-    # token at once (mint_enrollment_token commits as well), and the server row is free
-    # again. The audit entries commit on their own, so they come after it.
+    # token at once, and the server row is free again. The audit entries commit on their
+    # own, so they come after it.
     db.commit()
     sync_policy(db)
     for key_id, key_name in replaced_keys:

@@ -10,7 +10,7 @@ Uses APScheduler's BackgroundScheduler (its own thread pool).
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
@@ -154,15 +154,29 @@ def _execute_scheduled_hook(hook_id: str) -> None:
         db.close()
 
 
-def add_hook(hook_id: str, interval: str) -> None:
+# The least wait of an overdue interval hook after a (re)start, so a restart does not
+# fire every overdue hook in the same instant as the scheduler comes up.
+_OVERDUE_DELAY = timedelta(seconds=30)
+
+
+def add_hook(hook_id: str, interval: str, last_run: datetime | None = None) -> None:
     """Register a scheduled hook, or register it again if its trigger changed; a job
-    whose trigger is unchanged keeps its next run."""
+    whose trigger is unchanged keeps its next run. last_run (naive UTC, hooks.last_run)
+    places a new interval job one interval after it, not one after now."""
     trigger = _parse_trigger(interval)
     # A new IntervalTrigger starts at now + interval, and the reconcile calls this every
     # 30 s: replacing an unchanged job would push its next run out forever.
     job = scheduler.get_job(hook_id)
     if job is not None and str(job.trigger) == str(trigger):
         return
+    if last_run is not None and isinstance(trigger, IntervalTrigger):
+        # After a restart of the scheduler every job is new: without this, each restart
+        # would put off every interval hook by a whole interval.
+        due = last_run.replace(tzinfo=UTC) + trigger.interval
+        trigger = IntervalTrigger(
+            seconds=trigger.interval_length,
+            start_date=max(due, datetime.now(UTC) + _OVERDUE_DELAY),
+        )
     scheduler.add_job(
         _execute_scheduled_hook,
         trigger=trigger,
@@ -217,7 +231,8 @@ def reconcile_scheduled_hooks(db=None) -> None:
             if not hook.schedule_interval:
                 continue
             try:
-                add_hook(hook.id, hook.schedule_interval)  # unchanged job stays -> idempotent
+                # unchanged job stays -> idempotent
+                add_hook(hook.id, hook.schedule_interval, hook.last_run)
                 active_ids.add(hook.id)
             except ValueError:
                 key = (hook.id, hook.schedule_interval)

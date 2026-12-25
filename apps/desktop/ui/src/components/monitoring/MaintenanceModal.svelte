@@ -5,13 +5,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { parseServerTime } from '$lib/utils/timestamp';
   import { errMsg } from '$lib/utils/errors';
   import type { MaintenanceInput, MaintenanceWindow } from '$lib/api/types';
   import { monitoringApi } from '$lib/api/monitoring';
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
+  import { untrack } from 'svelte';
   import Modal from '../ui/Modal.svelte';
+  import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
@@ -50,7 +53,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // are datetime-local, so convert local wall clock <-> UTC here.
   function utcIsoToLocalInput(iso: string | null | undefined): string {
     if (!iso) return '';
-    const d = new Date(iso.endsWith('Z') ? iso : `${iso}Z`);
+    const d = parseServerTime(iso);
     if (Number.isNaN(d.getTime())) return '';
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -60,6 +63,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const d = new Date(v); // interpreted in the client's local zone
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
   }
+
+  // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (): string =>
+    JSON.stringify([
+      kind,
+      startsLocal,
+      endsLocal,
+      weekdays,
+      startTime,
+      durationMinutes,
+      tz,
+      note,
+      isGlobal,
+      enabled,
+    ]);
 
   $effect(() => {
     if (!open) return;
@@ -74,6 +94,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     note = editing?.note ?? '';
     isGlobal = editing ? editing.serverId == null : false;
     enabled = editing?.enabled ?? true;
+    pristine = untrack(snapshot);
   });
 
   function buildInput(): MaintenanceInput | null {
@@ -159,6 +180,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   title={isNew ? $t('monitoring.maint.new') : $t('monitoring.maint.edit')}
   width="560px"
   {onClose}
+  canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
     <label class="field">

@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import { tick } from 'svelte';
+import { get } from 'svelte/store';
 import type { MonitorCheck } from '$lib/api/types';
 
 const mocks = vi.hoisted(() => ({
@@ -32,7 +33,7 @@ vi.mock('$lib/stores/session', async () => {
 });
 vi.mock('$lib/stores/statusBar', () => ({ reportError: vi.fn(), showStatus: vi.fn() }));
 
-import { setLanguage } from '$lib/i18n';
+import { setLanguage, t } from '$lib/i18n';
 import MonitorCheckModal from './MonitorCheckModal.svelte';
 
 setLanguage('de');
@@ -294,6 +295,29 @@ describe('MonitorCheckModal central (R-1224)', () => {
     await tick();
     expect(mocks.rebaseline).not.toHaveBeenCalled();
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('asks about the SMART counters for a smart_health check, about the answer otherwise', async () => {
+    const smart: MonitorCheck = { ...stored({}), checkType: 'smart_health' };
+    const { getByText } = await mountStored(smart);
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    await fireEvent.click(getByText('Basislinie neu lernen'));
+    await waitFor(() => expect(mocks.confirmDialog).toHaveBeenCalledTimes(1));
+    await tick();
+
+    const askedSmart = mocks.confirmDialog.mock.calls[0][0];
+    expect(askedSmart).toBe(get(t)('monitoring.checkEdit.rebaselineConfirmSmart'));
+    // Declined: nothing goes out
+    expect(mocks.rebaseline).not.toHaveBeenCalled();
+    cleanup();
+
+    const dns = await mountStored(stored({ sensor: 'dns', host: 'example.org' }));
+    mocks.confirmDialog.mockResolvedValueOnce(false);
+    await fireEvent.click(dns.getByText('Basislinie neu lernen'));
+    await waitFor(() => expect(mocks.confirmDialog).toHaveBeenCalledTimes(2));
+    const askedOther = mocks.confirmDialog.mock.calls[1][0];
+    expect(askedOther).toBe(get(t)('monitoring.checkEdit.rebaselineConfirm'));
+    expect(askedOther).not.toBe(askedSmart);
   });
 
   it('offers no relearning where no baseline is learned', async () => {

@@ -20,10 +20,12 @@ test.describe('Authorization', () => {
       r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(member) }),
     );
     await page.goto('/#/users');
-    // Every route is adminOnly, so a non-admin sees no nav links at all.
-    await expect(page.locator('.sidebar nav a')).toHaveCount(0);
     // The routeGuard falls a deep-linked admin path back to the catch-all Placeholder,
     // so the full Users page (with its "+ create" button and 403-prone data) never mounts.
     await expect(page.locator('.page-title')).toHaveText('Web-Panel nur für Admins');
+    // Count only now: before the boot loader is gone there is no sidebar at all, so a
+    // zero count would hold trivially. Every route is adminOnly: no nav links.
+    await expect(page.locator('.sidebar')).toBeVisible();
+    await expect(page.locator('.sidebar nav a')).toHaveCount(0);
   });
 });

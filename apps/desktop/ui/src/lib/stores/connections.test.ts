@@ -37,9 +37,13 @@ import * as bridge from '$lib/bridge';
 import {
   searchTerm,
   connections,
+  connectionsStore,
+  loadForCurrentMode,
   saveAll,
   upsert,
+  upsertMany,
   remove,
+  removeMany,
   patchInMemory,
   clearInMemory,
   kindCounts,
@@ -104,6 +108,32 @@ describe('connections store', () => {
       const items = get(connections);
       expect(items.map((c) => c.id)).toEqual(['a', 'b']);
       expect(items[0].name).toBe('Alpha renamed');
+    });
+  });
+
+  describe('upsertMany / removeMany', () => {
+    it('replaces known ids in place, appends new ones and saves once', async () => {
+      await seed([conn({ id: 'a', name: 'A' }), conn({ id: 'b', name: 'B' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await upsertMany([conn({ id: 'b', name: 'B2' }), conn({ id: 'n', name: 'N' })]);
+      expect(get(connections).map((c) => `${c.id}:${c.name}`)).toEqual(['a:A', 'b:B2', 'n:N']);
+      expect(bridge.saveConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops all given ids with one save and ignores unknown ones', async () => {
+      await seed([conn({ id: 'a' }), conn({ id: 'b' }), conn({ id: 'c' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await removeMany(['a', 'c', 'zzz']);
+      expect(get(connections).map((c) => c.id)).toEqual(['b']);
+      expect(bridge.saveConnections).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing for an empty list', async () => {
+      await seed([conn({ id: 'a' })]);
+      vi.mocked(bridge.saveConnections).mockClear();
+      await upsertMany([]);
+      await removeMany([]);
+      expect(bridge.saveConnections).not.toHaveBeenCalled();
     });
   });
 
@@ -243,6 +273,70 @@ describe('sync-mode edits are volatile (4.40)', () => {
     expect(get(connections).find((c) => c.id === 'a')).toBeUndefined();
     expect(bridge.saveConnections).not.toHaveBeenCalled();
     expect(h.showStatus).toHaveBeenCalledWith('status.syncEditVolatile');
+  });
+
+  it('upsertMany and removeMany stay in-memory too, with one notice each', async () => {
+    await upsertMany([conn({ id: 'a', name: 'edited' }), conn({ id: 'n', name: 'new' })]);
+    expect(get(connections).map((c) => `${c.id}:${c.name}`)).toEqual(['a:edited', 'n:new']);
+    expect(h.showStatus).toHaveBeenCalledTimes(1);
+    await removeMany(['a', 'n']);
+    expect(get(connections)).toEqual([]);
+    expect(h.showStatus).toHaveBeenCalledTimes(2);
+    expect(bridge.saveConnections).not.toHaveBeenCalled();
+  });
+});
+
+describe('saving after an unreadable local store (R-1968)', () => {
+  beforeEach(() => {
+    h.sess = { settings: null, session: null };
+    h.showStatus.mockClear();
+  });
+
+  it('reports that the old store was set aside and clears the load error', async () => {
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await load();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'n', name: 'New' })]);
+    expect(h.showStatus).toHaveBeenCalledWith('status.unreadableStoreSetAside');
+    expect(get(connectionsStore).error).toBeNull();
+
+    h.showStatus.mockClear();
+    await upsert(conn({ id: 'm', name: 'More' }));
+    expect(h.showStatus).not.toHaveBeenCalled();
+  });
+
+  it('reports it after a failed load of the local workspace on the page mount path', async () => {
+    h.sess = { settings: { mode: 'local' }, session: null };
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await loadForCurrentMode();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(h.showStatus).toHaveBeenCalledWith('status.unreadableStoreSetAside');
+    expect(get(connectionsStore).error).toBeNull();
+  });
+
+  it('says nothing when the cache of a server workspace failed to load', async () => {
+    h.sess = { settings: { mode: 'server' }, session: null };
+    vi.mocked(bridge.loadConnections).mockRejectedValueOnce(new Error('invalid JSON'));
+    await loadForCurrentMode();
+    expect(get(connectionsStore).error).toBe('invalid JSON');
+
+    await upsert(conn({ id: 'n', name: 'New' }));
+
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'n', name: 'New' })]);
+    expect(h.showStatus).not.toHaveBeenCalled();
+  });
+
+  it('says nothing after a load that worked', async () => {
+    vi.mocked(bridge.loadConnections).mockResolvedValueOnce([]);
+    await load();
+    await upsert(conn({ id: 'n', name: 'New' }));
+    expect(h.showStatus).not.toHaveBeenCalled();
   });
 });
 
@@ -426,5 +520,45 @@ describe('reachability (R-1067)', () => {
       expect(get(reachability).v).toBe(10);
       stop();
     });
+  });
+});
+
+describe('overlapping local writers (R-2058)', () => {
+  beforeEach(async () => {
+    h.sess = { settings: null, session: null };
+    await saveAll([]);
+  });
+
+  const slowSave = (fail = false) =>
+    vi
+      .mocked(bridge.saveConnections)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve, reject) =>
+            setTimeout(() => (fail ? reject(new Error('disk full')) : resolve()), 5),
+          ),
+      );
+
+  it('keeps the connection of each upsert while the first save is still running', async () => {
+    slowSave();
+    await Promise.all([upsert(conn({ id: 'a' })), upsert(conn({ id: 'b' }))]);
+    expect(get(connections).map((c) => c.id)).toEqual(['a', 'b']);
+    expect(bridge.saveConnections).toHaveBeenLastCalledWith([conn({ id: 'a' }), conn({ id: 'b' })]);
+  });
+
+  it('removes from the list the write before it left, not from the one it started on', async () => {
+    await seed([conn({ id: 'a' }), conn({ id: 'b' })]);
+    slowSave();
+    await Promise.all([upsertMany([conn({ id: 'c' })]), remove('a'), removeMany(['b'])]);
+    expect(get(connections).map((c) => c.id)).toEqual(['c']);
+  });
+
+  it('goes on with the next write after a failed save', async () => {
+    slowSave(true);
+    const first = upsert(conn({ id: 'a' }));
+    const second = upsert(conn({ id: 'b' }));
+    await expect(first).rejects.toThrow('disk full');
+    await second;
+    expect(get(connections).map((c) => c.id)).toEqual(['b']);
   });
 });

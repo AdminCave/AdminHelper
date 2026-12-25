@@ -23,5 +23,5 @@ func serviceLogUnits(systemd *ServiceHealth) ([]string, map[string]string) {
 
 // newServiceLogReader opens one run's reader: two event queries for all services together.
 func newServiceLogReader() func(context.Context, string) ([]string, bool) {
-	return windowsLogReader(runWithTimeout)
+	return windowsLogReader(runWithTimeout, enumWindowsServices)
 }

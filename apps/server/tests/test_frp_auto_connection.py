@@ -14,14 +14,8 @@ from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.servers.models import Server
 
 
-def _login(client, username: str, password: str) -> dict:
-    r = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
 @pytest.fixture
-def h(test_client, db_session, admin_user):
+def h(db_session, admin_headers):
     db_session.add(
         FrpServerConfig(
             id="cfg-1",
@@ -33,7 +27,7 @@ def h(test_client, db_session, admin_user):
     )
     db_session.add(Server(id="srv-a", name="serverA", hostname="a.example.test"))
     db_session.commit()
-    return _login(test_client, "admin", "adminpass")
+    return admin_headers
 
 
 def _body(**over) -> dict:

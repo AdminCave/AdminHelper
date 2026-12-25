@@ -151,7 +151,7 @@ func TestWriteSyncConfigCreatesNoPkiDir(t *testing.T) {
 // bundleToml is a server-built frpc.toml as a provisioning bundle carries it, with its TLS keys
 // in the root. Its identity paths are rewritten to the agent's identity dir (setupSyncTest moves
 // it to a temp dir), so the file on disk differs from the server's text by more than the preamble.
-var bundleToml = []byte("serverAddr = \"1.2.3.4\"\nserverPort = 7000\n" +
+var bundleToml = []byte("serverAddr = \"192.0.2.4\"\nserverPort = 7000\n" +
 	"transport.tls.enable = true\n" +
 	"transport.tls.trustedCaFile = \"/etc/adminhelper/identity/ca.crt\"\n" +
 	"transport.tls.certFile = \"/etc/adminhelper/identity/agent.crt\"\n" +
@@ -375,7 +375,7 @@ func TestReprovisionWithoutBundleStopsFrpcAndRemovesItsFiles(t *testing.T) {
 // A frpc that does not stop at provisioning (no bundle, or a bundle without proxies) only warns
 // too. frpc.toml stays for the retry, the hash goes, and the next sync stops frpc.
 func TestReprovisionWarnsWhenStoppingFrpcFails(t *testing.T) {
-	empty := []byte("serverAddr = \"1.2.3.4\"\n")
+	empty := []byte("serverAddr = \"192.0.2.4\"\n")
 	cases := map[string]struct {
 		provision func() error
 		hashJSON  string
@@ -464,7 +464,7 @@ func TestApplyReportsTheTunnelCount(t *testing.T) {
 	}{
 		"one tunnel":      {bundleToml, 1},
 		"two tunnels":     {two, 2},
-		"without tunnels": {[]byte("serverAddr = \"1.2.3.4\"\n"), 0},
+		"without tunnels": {[]byte("serverAddr = \"192.0.2.4\"\n"), 0},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -11,6 +11,7 @@
     "allow-terminal-attach",
     "allow-terminal-broadcast-state",
     "allow-terminal-write",
+    "allow-terminal-ack",
     "allow-terminal-resize",
     "allow-terminal-close",
     "allow-terminal-dock"

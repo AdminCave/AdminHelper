@@ -86,6 +86,7 @@ class TestTokenCreation:
         token = create_access_token(claims_for("user1"), expires_delta=timedelta(minutes=1))
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         assert payload["sub"] == "user1"
+        assert payload["exp"] - payload["iat"] == 60
 
 
 class TestTokenValidation:

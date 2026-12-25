@@ -62,7 +62,7 @@ class TestValidateCheckConfig:
     def test_ping_requires_target(self):
         with pytest.raises(ValueError, match="target"):
             validate_check_config("ping", {})
-        validate_check_config("ping", {"target": "10.0.0.1"})
+        validate_check_config("ping", {"target": "192.0.2.1"})
 
     def test_tcp_requires_target_and_valid_port(self):
         with pytest.raises(ValueError, match="port"):
@@ -387,6 +387,26 @@ def _config_with(check_type: str, path: tuple[str, ...], value) -> dict:
     return config
 
 
+def _paired(check_type: str, path: tuple[str, ...], value) -> dict:
+    """_config_with, the other threshold of a warn/crit pair at the same value and
+    without hysteresis: the pair stays consistent (R-2012) whatever value a bound
+    test writes."""
+    config = _config_with(check_type, path, value)
+    node = config
+    for key in path[:-1]:
+        node = node[key]
+    key = path[-1]
+    partner = {"warn": "crit", "crit": "warn"}.get(key)
+    if partner is None and key.endswith(("_warn", "_crit")):
+        stem, level = key.rsplit("_", 1)
+        partner = f"{stem}_{'crit' if level == 'warn' else 'warn'}"
+    if partner is not None:
+        node[partner] = value
+    if check_type == "agent_resources" and key != "hysteresis_pp":
+        config["hysteresis_pp"] = 0
+    return config
+
+
 def _a_number(field: FieldInfo) -> float:
     # The default where there is one, else the lower bound (tcp port, temp overrides).
     if isinstance(field.default, (int, float)):
@@ -461,7 +481,7 @@ class TestStrictNumberFields:
         # An int stays valid for a float field.
         values = [n] if _is_int(field) else [int(n), float(n)]
         for value in values:
-            validate_check_config(check_type, _config_with(check_type, path, value))
+            validate_check_config(check_type, _paired(check_type, path, value))
 
     def test_post_number_string_is_422(self, client_db, monkeypatch):
         # Should the boundary let it through, keep the check's job out of the
@@ -691,7 +711,7 @@ class TestAgentResourcesV3Thresholds:
     @pytest.mark.parametrize("value", [0, 0.5, 99.5, 100])
     @pytest.mark.parametrize("key", _V3_THRESHOLDS)
     def test_bounds_are_accepted(self, key, value):
-        validate_check_config("agent_resources", {key: value})
+        validate_check_config("agent_resources", _paired("agent_resources", (key,), value))
 
     @pytest.mark.parametrize("value", [-0.1, 100.1])
     @pytest.mark.parametrize("key", _V3_THRESHOLDS)
@@ -739,7 +759,8 @@ class TestAgentResourcesDiskSettings:
     @pytest.mark.parametrize("value", [0, 50.5, 100])
     @pytest.mark.parametrize("key", ["warn", "crit"])
     def test_override_thresholds_within_the_bounds_are_accepted(self, key, value):
-        validate_check_config("agent_resources", _override(**{key: value}))
+        config = _paired("agent_resources", ("disk_overrides", "/data", key), value)
+        validate_check_config("agent_resources", config)
 
     @pytest.mark.parametrize("value", [-0.1, 100.1])
     @pytest.mark.parametrize("key", ["warn", "crit"])
@@ -863,7 +884,7 @@ class TestSchemaBoundary:
             CheckCreate(name="c", check_type="agent_resources", config={"cpu_wanr": 90})
 
     def test_check_create_accepts_valid_config(self):
-        CheckCreate(name="c", check_type="ping", config={"target": "10.0.0.1"})
+        CheckCreate(name="c", check_type="ping", config={"target": "192.0.2.1"})
 
     def test_check_create_with_unknown_type_defers_to_router(self):
         # The router rejects unknown types with 400; the schema must not choke first.
@@ -893,7 +914,7 @@ class TestRouterUpdateBoundary:
                 "check_type": "ping",
                 "interval": "5m",
                 "severity": "critical",
-                "config": {"target": "10.0.0.1"},
+                "config": {"target": "192.0.2.1"},
             },
         )
         assert r.status_code == 201
@@ -902,10 +923,11 @@ class TestRouterUpdateBoundary:
     def test_update_with_bad_config_is_422(self, client_db):
         client, _ = client_db
         cid = self._create(client)
-        r = client.put(f"/checks/{cid}", json={"config": {"target": "10.0.0.1", "bogus": 1}})
+        r = client.put(f"/checks/{cid}", json={"config": {"target": "192.0.2.1", "bogus": 1}})
         assert r.status_code == 422
         assert (
-            client.put(f"/checks/{cid}", json={"config": {"target": "10.0.0.2"}}).status_code == 200
+            client.put(f"/checks/{cid}", json={"config": {"target": "192.0.2.2"}}).status_code
+            == 200
         )
 
     def test_update_check_type_revalidates_kept_config(self, client_db):
@@ -1188,3 +1210,54 @@ class TestZfsScrubDays:
     def test_other_values_are_rejected(self, key, value):
         with pytest.raises(ValueError):
             validate_check_config("zfs_health", {key: value})
+
+
+# R-2012: a warning threshold past its critical one, or a hysteresis that takes a
+# warning threshold to zero, gives a check that never warns or never clears.
+_INVERTED = [
+    ("agent_resources", {"cpu_warn": 96}),
+    ("agent_resources", {"memory_warn": 96}),
+    ("agent_resources", {"disk_warn": 96}),
+    ("agent_resources", {"swap_warn": 96}),
+    ("agent_resources", {"inode_warn": 91}),
+    ("agent_resources", {"load_warn": 3.5}),
+    ("agent_resources", {"temp_warn": 96}),
+    ("agent_resources", {"disk_overrides": {"/data": {"warn": 97}}}),
+    ("agent_resources", {"disk_overrides": {"/data": {"crit": 80}}}),
+    ("agent_resources", {"temp_overrides": {"cpu": {"warn": 90, "crit": 85}}}),
+    ("agent_resources", {"hysteresis_pp": 10, "cpu_warn": 10}),
+    ("agent_resources", {"hysteresis_pp": 30, "disk_overrides": {"/data": {"warn": 20}}}),
+    ("agent_resources", {"hysteresis_pp": 30, "temp_overrides": {"cpu": {"warn": 25}}}),
+    ("smart_health", {"reallocated_warn": 11}),
+    ("smart_health", {"pending_warn": 6}),
+    ("smart_health", {"nvme_spare_warn": 5}),
+    ("smart_health", {"nvme_used_warn": 101}),
+    ("smart_health", {"temp_hdd_warn": 61}),
+    ("smart_health", {"temp_ssd_warn": 71}),
+    ("smart_health", {"temp_nvme_warn": 76}),
+]
+
+
+@pytest.mark.parametrize(("check_type", "config"), _INVERTED)
+def test_a_contradicting_threshold_pair_is_rejected(check_type, config):
+    with pytest.raises(ValueError):
+        validate_check_config(check_type, config)
+
+
+@pytest.mark.parametrize(
+    ("check_type", "config"),
+    [
+        # Equal thresholds skip the warning stage; that is a choice, not a contradiction.
+        ("agent_resources", {"cpu_warn": 95}),
+        ("agent_resources", {"disk_overrides": {"/data": {"warn": 96, "crit": 98}}}),
+        # A threshold of 0 warns always; the hysteresis changes nothing there.
+        ("agent_resources", {"cpu_warn": 0}),
+        # The load is no percentage: hysteresis_pp does not apply to it.
+        ("agent_resources", {"hysteresis_pp": 10}),
+        # Less spare is worse: the warning threshold lies above the critical one.
+        ("smart_health", {"nvme_spare_warn": 30, "nvme_spare_crit": 30}),
+        ("smart_health", {"nvme_spare_warn": 50, "nvme_spare_crit": 5}),
+    ],
+)
+def test_a_consistent_threshold_pair_is_taken(check_type, config):
+    validate_check_config(check_type, config)

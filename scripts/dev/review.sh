@@ -43,7 +43,9 @@
 #              Addresses, host names and VMIDs are cut out of every ledger line
 #              it copies: this text goes to a public repo.
 #   final      the closing check of a branch: no task of the ledger is still [ ]
-#              or [?], and <wt>/.ah-out/review/<slug>/branch.verdict.json, the
+#              or [?], every [x] carries the evidence line task-close.sh writes
+#              (run.sh[<tier>] ... @<sha> <time>, <sha> in the history of HEAD)
+#              or "manuell: <why>", and <wt>/.ah-out/review/<slug>/branch.verdict.json, the
 #              reviewer's verdict in mode branch, says approve overall, for the
 #              code and for the tests, with evidence for both, a coverage list,
 #              at most three probes (red | green | not-runnable) and no blocker,
@@ -542,6 +544,22 @@ def final():
 
     def git(*a):
         return subprocess.run(["git", "-C", wt] + list(a), capture_output=True, text=True)
+
+    # A box set by hand is a claim (R-2424): [x] counts with the line
+    # task-close.sh writes, on a commit of this history, or with "manuell: <why>".
+    run = re.compile(r"run\.sh\[[a-z-]+\] .* @([0-9a-f]{7,40}) \d{4}-\d\d-\d\dT\S+")
+    for t in tasks:
+        if t["box"] != "x":
+            continue
+        ev = t.get("Evidenz", "").strip()
+        if ev.startswith("manuell:") and ev[len("manuell:"):].strip():
+            continue
+        m = run.fullmatch(ev)
+        if not m:
+            why.append("task %s: the evidence is neither a run of task-close.sh"
+                       " (run.sh[<tier>] ... @<sha> <time>) nor \"manuell: <why>\"" % t["id"])
+        elif git("merge-base", "--is-ancestor", m.group(1), "HEAD").returncode != 0:
+            why.append("task %s: the evidence names %s, not in the history of HEAD" % (t["id"], m.group(1)[:12]))
 
     head = now = ""
     if v is not None:

@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives import serialization
 from app import main, pki, rotation, storage, trust
 from tests import renewal
 
-PW = b"pw"
+PW = b"root-passphrase-of-the-tests"
 
 
 def _der(certs) -> list[bytes]:

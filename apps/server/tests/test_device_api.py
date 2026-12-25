@@ -66,6 +66,42 @@ def test_a_revoked_device_is_told_so_on_self_revocation(test_client, db_session,
     _assert_revoked(test_client.post("/api/enrollment/self/revoke", headers=headers))
 
 
+@pytest.mark.parametrize(
+    "browser",
+    [
+        {"Sec-Fetch-Site": "cross-site"},
+        {"Sec-Fetch-Site": "same-site"},
+        {"Sec-Fetch-Site": "none"},
+        {"Origin": "https://elsewhere.example"},
+        {"Origin": "null"},
+    ],
+)
+def test_a_request_a_foreign_page_started_revokes_nothing(
+    test_client, db_session, admin_user, browser
+):
+    headers, cert = _leaf("admin")
+    line = _record(db_session, cert, "admin")
+
+    resp = test_client.post("/api/enrollment/self/revoke", headers={**headers, **browser})
+    assert resp.status_code == 403, resp.text
+    db_session.refresh(line)
+    assert line.revoked_reason is None
+    assert _audits(db_session) == []
+
+
+@pytest.mark.parametrize(
+    "own", [{"Sec-Fetch-Site": "same-origin"}, {"Origin": "http://testserver"}]
+)
+def test_a_request_from_the_own_origin_still_revokes(test_client, db_session, admin_user, own):
+    headers, cert = _leaf("admin")
+    line = _record(db_session, cert, "admin")
+
+    resp = test_client.post("/api/enrollment/self/revoke", headers={**headers, **own})
+    assert resp.status_code == 204, resp.text
+    db_session.refresh(line)
+    assert line.revoked_reason == "self"
+
+
 def test_without_a_certificate_there_is_nothing_to_revoke(test_client, monkeypatch):
     monkeypatch.setattr(config, "MTLS_ENFORCE", False)
     assert test_client.post("/api/enrollment/self/revoke").status_code == 409

@@ -11,6 +11,7 @@ import { render, cleanup, fireEvent } from '@testing-library/svelte';
 import { get } from 'svelte/store';
 
 import Sidebar from './Sidebar.svelte';
+import source from './Sidebar.svelte?raw';
 import { auth, isAuthenticated } from '$lib/stores/auth';
 import { theme } from '$lib/stores/theme';
 import { language } from '$lib/i18n';
@@ -29,7 +30,7 @@ function fetchStub(input: RequestInfo | URL): Promise<Response> {
   const path = String(input).split('?')[0];
   if (path === '/api/auth/refresh') return Promise.resolve(json({ access_token: 'a1' }));
   if (path === '/api/auth/me') {
-    return Promise.resolve(json({ id: 1, username: 'alice', is_admin: admin }));
+    return Promise.resolve(json({ id: 1, username: 'alice', is_admin: admin, version: '0.49.0' }));
   }
   if (path === '/api/auth/logout') return Promise.resolve(json({ detail: 'ok' }));
   return Promise.resolve(json([]));
@@ -113,6 +114,14 @@ describe('Sidebar', () => {
     ).toBe(true);
   });
 
+  it('opens the own password dialog from the tools row', async () => {
+    await signIn(false);
+    const { getByRole, findByText, findByRole } = render(Sidebar);
+    await findByText('alice');
+    await fireEvent.click(getByRole('button', { name: 'Passwort ändern' }));
+    expect(await findByRole('dialog', { name: 'Passwort ändern' })).toBeTruthy();
+  });
+
   it('flips the theme with its button', async () => {
     await signIn(true);
     const { getByRole, findByText } = render(Sidebar);
@@ -123,5 +132,33 @@ describe('Sidebar', () => {
     expect(document.documentElement.dataset.theme).toBe(get(theme));
     await fireEvent.click(getByRole('button', { name: 'Design umschalten' }));
     expect(get(theme)).toBe(before);
+  });
+  // Below 768 px the sidebar collapses to its icons (R-2093): the labels leave the layout but
+  // stay the links' names, and each link names its page as a tooltip.
+  it('collapses to icon width below 768 px and keeps the labels for screen readers', () => {
+    const start = source.indexOf('@media (max-width: 768px)');
+    expect(start).toBeGreaterThanOrEqual(0);
+    const rule = source.slice(start, source.indexOf('</style>', start));
+    expect(rule).toMatch(/\.sidebar\s*\{\s*width:\s*64px;/);
+    expect(rule).toMatch(/\.label\s*\{[^}]*position:\s*absolute;[^}]*clip:/);
+    expect(rule).not.toMatch(/\.label\s*\{[^}]*display:\s*none/);
+    // The avatar and the sign-out button side by side are wider than the narrow sidebar.
+    expect(rule).toMatch(/\.user,\s*\.tools\s*\{\s*flex-direction:\s*column;/);
+  });
+
+  it('names each page as the tooltip of its link', async () => {
+    await signIn(true);
+    const { container } = render(Sidebar);
+    const links = [...container.querySelectorAll<HTMLAnchorElement>('a.item')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link.title).toBe(link.querySelector('.label')?.textContent);
+    }
+  });
+
+  it('shows the server version from /me (R-2219)', async () => {
+    await signIn(false);
+    const { findByText } = render(Sidebar);
+    expect(await findByText('Version 0.49.0')).toBeTruthy();
   });
 });

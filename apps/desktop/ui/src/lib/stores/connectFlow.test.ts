@@ -131,13 +131,18 @@ beforeEach(() => {
 });
 
 describe('markRdpError race guard', () => {
+  // In afterEach, not at the end of a test body: a failed assertion would skip it and leave
+  // the fake timers on for every test after.
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('markRdpError(null) suppresses the delayed rdpStarting status', async () => {
     vi.useFakeTimers();
     await initiateConnect(rdpConn);
     markRdpError(null, 'auth failed'); // aborts every running attempt before the 800ms timer fires
     vi.advanceTimersByTime(800);
     expect(showStatus).not.toHaveBeenCalledWith('status.rdpStarting');
-    vi.useRealTimers();
   });
 
   it('without an abort, the rdpStarting status fires after the delay', async () => {
@@ -145,7 +150,6 @@ describe('markRdpError race guard', () => {
     await initiateConnect(rdpConn);
     vi.advanceTimersByTime(800);
     expect(showStatus).toHaveBeenCalledWith('status.rdpStarting');
-    vi.useRealTimers();
   });
 });
 
@@ -179,6 +183,23 @@ describe('markConnectionUsed mode branches', () => {
     await initiateConnect(conn);
 
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ id: 'c3' }));
+  });
+
+  // "Connect" in the editor of a new connection: the draft stays unsaved (UIL-04, R-2059).
+  it('local mode writes nothing for a draft that is not in the list', async () => {
+    state.setSession({ settings: { mode: 'local' }, session: null });
+    const draft = { id: 'draft', name: 'd', kind: 'ssh', host: 'h' } as never;
+
+    await initiateConnect(draft);
+
+    expect(openTerminal).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'draft' }),
+      expect.anything(),
+      expect.any(Function),
+      undefined,
+    );
+    expect(upsert).not.toHaveBeenCalled();
+    expect(startSession).not.toHaveBeenCalled();
   });
 });
 
@@ -667,6 +688,13 @@ describe('RDP start hands the screen to Rust', () => {
 });
 
 describe('session history (R-1068)', () => {
+  // Saved connections: only those get a session (R-2059).
+  beforeEach(() =>
+    state.setConnections(
+      ['s7', 's8', 's9'].map((id) => ({ id, name: 's', kind: 'ssh', host: 'h' })).concat([rdpConn]),
+    ),
+  );
+
   // The correlationId the last RDP start handed to Rust.
   const lastCid = (): string =>
     (openConnection as ReturnType<typeof vi.fn>).mock.calls.at(-1)![3] as string;
@@ -807,6 +835,7 @@ describe('SSH console (R-1069)', () => {
     tags: [],
     trustCert: false,
   };
+  beforeEach(() => state.setConnections([sshConn]));
 
   const withConsole = (sshConsole: 'embedded' | 'external') =>
     state.setSession({
@@ -975,6 +1004,7 @@ describe('SSH console (R-1069)', () => {
 // asked for at the start. A tab takes the stored password or asks for one, since no OS client is
 // there to ask; one only the OS client can open starts there with the same password.
 describe('RDP in a tab (R-1098)', () => {
+  beforeEach(() => state.setConnections([rdpConn]));
   afterEach(() => vi.useRealTimers());
 
   const typed: Connection = { ...(rdpConn as Connection), username: 'alice', domain: 'CORP' };

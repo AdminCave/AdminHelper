@@ -34,6 +34,7 @@ import (
 	"adminhelper-agent/internal/config"
 	"adminhelper-agent/internal/enroll"
 	"adminhelper-agent/internal/frpc"
+	"adminhelper-agent/internal/testpki"
 )
 
 // TOFU (GHSA-wv93): a --insecure provisioning call must capture the certificate
@@ -416,9 +417,7 @@ func TestRunEnrollmentNamesTheLeafItReplaces(t *testing.T) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		bodies = append(bodies, body)
-		_ = json.NewEncoder(w).Encode(map[string]string{
-			"cert": "c", "fullchain": "fullchain", "chain": "chain",
-		})
+		_ = json.NewEncoder(w).Encode(issuerAnswerFor(t, body))
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
@@ -428,12 +427,8 @@ func TestRunEnrollmentNamesTheLeafItReplaces(t *testing.T) {
 	if err := runEnrollment(srv.URL, info, "", true); err != nil {
 		t.Fatalf("erste Provisionierung: %v", err)
 	}
-	// The earlier provisioning left this leaf on disk (the key Store wrote stays).
-	oldLeaf := srv.Certificate().Raw
-	certPath := enroll.CertPath(config.AgentPkiDir())
-	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: oldLeaf}), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	// The earlier provisioning left its leaf on disk.
+	oldLeaf := storedLeafDER(t, config.AgentPkiDir())
 	if err := runEnrollment(srv.URL, info, "", true); err != nil {
 		t.Fatalf("Neu-Provisionierung: %v", err)
 	}
@@ -453,26 +448,51 @@ func TestRunEnrollmentNamesTheLeafItReplaces(t *testing.T) {
 // R-0293: the enrollment request lets the issuer revoke the earlier line at once, so a
 // re-provisioning asks only for an identity this host can store.
 
-// provisionedOnce provisions once against srv and leaves an old leaf on disk.
+// issuerAnswerFor answers an enrollment body as the issuer does: a real chain for the key
+// of its CSR, so a stored identity is one TLS can load.
+func issuerAnswerFor(t *testing.T, body map[string]any) map[string]string {
+	t.Helper()
+	csr, _ := body["csr"].(string)
+	r := testpki.New(t).IssueCSR(t, csr)
+	return map[string]string{"cert": r.Cert, "fullchain": r.Fullchain, "chain": r.Chain}
+}
+
+func issuerAnswer(t *testing.T, r *http.Request) map[string]string {
+	t.Helper()
+	var body map[string]any
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	return issuerAnswerFor(t, body)
+}
+
+// storedLeafDER is the DER of the leaf at the head of the stored fullchain.
+func storedLeafDER(t *testing.T, dir string) []byte {
+	t.Helper()
+	certPEM, err := os.ReadFile(enroll.CertPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, _ := pem.Decode(certPEM)
+	if block == nil {
+		t.Fatal("agent.crt holds no certificate")
+	}
+	return block.Bytes
+}
+
+// provisionedOnce provisions once against srv and leaves the issued leaf on disk.
 func provisionedOnce(t *testing.T, srv *httptest.Server, info *enrollmentInfo) string {
 	t.Helper()
 	if err := runEnrollment(srv.URL, info, "", true); err != nil {
 		t.Fatalf("erste Provisionierung: %v", err)
 	}
-	dir := config.AgentPkiDir()
-	leaf := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})
-	if err := os.WriteFile(enroll.CertPath(dir), leaf, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return dir
+	return config.AgentPkiDir()
 }
 
 func TestRunEnrollmentRequestsNothingWhenTheIdentityCannotBeStored(t *testing.T) {
 	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
 	requests := 0
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests++
-		_ = json.NewEncoder(w).Encode(map[string]string{"cert": "c", "fullchain": "fullchain", "chain": "chain"})
+		_ = json.NewEncoder(w).Encode(issuerAnswer(t, r))
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
@@ -499,8 +519,8 @@ func TestRunEnrollmentRequestsNothingWhenTheIdentityCannotBeStored(t *testing.T)
 
 func TestRunEnrollmentNamesTheWayOutWhenStoringFailsAfterTheRequest(t *testing.T) {
 	t.Setenv("ADMINHELPER_MONITOR_DIR", t.TempDir())
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"cert": "c", "fullchain": "fullchain", "chain": "chain"})
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(issuerAnswer(t, r))
 	}))
 	defer srv.Close()
 	u, _ := url.Parse(srv.URL)
@@ -608,7 +628,7 @@ func recordingIssuer(t *testing.T) (*httptest.Server, int, <-chan map[string]any
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		bodies <- body
-		_ = json.NewEncoder(w).Encode(map[string]string{"cert": "c", "fullchain": "fullchain", "chain": "chain"})
+		_ = json.NewEncoder(w).Encode(issuerAnswerFor(t, body))
 	}))
 	t.Cleanup(srv.Close)
 	u, _ := url.Parse(srv.URL)
@@ -704,7 +724,7 @@ func TestRunEnrollmentReplacesTheIdentityARenewalStoredFirst(t *testing.T) {
 	info := &enrollmentInfo{Token: "t", SubjectID: "srv-1", EnrollPort: port}
 	dir := provisionedOnce(t, srv, info)
 	<-bodies // the earlier provisioning's request
-	earlier := sha256.Sum256(srv.Certificate().Raw)
+	earlier := sha256.Sum256(storedLeafDER(t, dir))
 
 	res, unlock := runEnrollmentBehindLock(t, srv.URL, info, bodies)
 	// A renewal that holds the lock first stores its certificate while runEnrollment waits.
@@ -731,10 +751,13 @@ func TestRunEnrollmentHoldsTheIdentityLockUntilItStored(t *testing.T) {
 	storeIdentityOf(t, dir, "srv-1")
 	asked := make(chan struct{}, 1)
 	answer := make(chan struct{})
-	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	issued := make(chan string, 1) // the fullchain the issuer handed out
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := issuerAnswer(t, r)
+		issued <- resp["fullchain"]
 		asked <- struct{}{}
 		<-answer
-		_ = json.NewEncoder(w).Encode(map[string]string{"cert": "c", "fullchain": "fullchain", "chain": "chain"})
+		_ = json.NewEncoder(w).Encode(resp)
 	}))
 	t.Cleanup(srv.Close)
 	t.Cleanup(func() { close(answer) })
@@ -784,7 +807,7 @@ func TestRunEnrollmentHoldsTheIdentityLockUntilItStored(t *testing.T) {
 	}
 	select {
 	case cert := <-seen:
-		if string(cert) != "fullchain" {
+		if want := <-issued; string(cert) != want {
 			t.Fatalf("the lock was free before the new identity was stored, a renewal read %q", cert)
 		}
 	case <-time.After(10 * time.Second):

@@ -18,8 +18,10 @@ lines of several worker processes. The level is taken from ``LOG_LEVEL`` (defaul
 INFO); an unknown value stops the start with a ``ConfigError`` (``ah_common.env``).
 """
 
+import logging
 import logging.config
 import os
+from urllib.parse import parse_qsl
 
 from ah_common.env import ConfigError
 
@@ -36,6 +38,26 @@ def _resolve_level() -> str:
     return level
 
 
+class _QueryKeyFilter(logging.Filter):
+    """Drops the query of an access line that carries ``api_key``.
+
+    The server still takes a key from ``?api_key=`` (documented fallback for sync URLs);
+    uvicorn logs the path with its raw query, so the key would sit in the log in clear.
+    The whole query goes, not just the value: encoded and repeated spellings are covered
+    without re-encoding the rest. uvicorn's args: (client, method, path?query, version, status).
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and isinstance(args[2], str):
+            path, sep, query = args[2].partition("?")
+            if sep and any(
+                key.lower() == "api_key" for key, _ in parse_qsl(query, keep_blank_values=True)
+            ):
+                record.args = (*args[:2], f"{path}?***", *args[3:])
+        return True
+
+
 def configure_logging() -> None:
     """Install a single timestamped stderr handler for the app and uvicorn."""
     level = _resolve_level()
@@ -43,6 +65,7 @@ def configure_logging() -> None:
         {
             "version": 1,
             "disable_existing_loggers": False,
+            "filters": {"query_key": {"()": _QueryKeyFilter}},
             "formatters": {
                 "default": {"format": _LOG_FORMAT, "datefmt": _DATE_FORMAT},
             },
@@ -58,7 +81,12 @@ def configure_logging() -> None:
                 # uvicorn installs its own handlers; re-route them through ours so
                 # access/error lines share the app's timestamped format.
                 "uvicorn": {"handlers": ["console"], "level": level, "propagate": False},
-                "uvicorn.access": {"handlers": ["console"], "level": level, "propagate": False},
+                "uvicorn.access": {
+                    "handlers": ["console"],
+                    "level": level,
+                    "propagate": False,
+                    "filters": ["query_key"],
+                },
                 "uvicorn.error": {"handlers": ["console"], "level": level, "propagate": False},
                 # httpx logs every request with its full URL on INFO, httpcore traces it on
                 # DEBUG; a hook or webhook URL can carry a credential in its path or query.

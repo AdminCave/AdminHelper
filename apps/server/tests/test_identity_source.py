@@ -31,6 +31,7 @@ from app.core.database import get_db
 from app.core.identity import SCOPE_ACCESS, get_client_identity
 from tests.test_mtls_scope import _client_cert_pem, _gateway_headers
 from tests.token_claims import claims_for
+from tests.waiting import WAIT
 
 # Lifts _every_peer_is_the_gateway (conftest): here the real check runs.
 pytestmark = pytest.mark.identity_source
@@ -60,7 +61,7 @@ class _Dns:
         self.asked.append(host)
         answer, gate = self.answer, self.gate
         if gate is not None:
-            gate.wait(timeout=10)
+            gate.wait(timeout=WAIT)
         if isinstance(answer, OSError):
             raise answer
         return [
@@ -112,20 +113,19 @@ def test_headers_from_the_gateway_count(dns):
 
 
 @pytest.mark.parametrize(
-    ("not_before", "days"),
-    [
-        (datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=2), 1),
-        (datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=1), 1),
-    ],
+    "offset",
+    [datetime.timedelta(days=-2), datetime.timedelta(hours=1)],
     ids=["expired", "not-yet-valid"],
 )
-def test_a_certificate_outside_its_validity_does_not_count(dns, not_before, days):
+def test_a_certificate_outside_its_validity_does_not_count(dns, offset):
     # The gateway checks the validity at the handshake only; a resumed session can carry
     # a certificate that has expired since.
     identity._GATEWAY.refresh()
     headers = {
         "X-Client-Verify": "SUCCESS",
-        "X-Client-Cert": _client_cert_pem("user-01", SCOPE_ACCESS, not_before, days),
+        "X-Client-Cert": _client_cert_pem(
+            "user-01", SCOPE_ACCESS, datetime.datetime.now(datetime.UTC) + offset, 1
+        ),
     }
     assert get_client_identity(_req(GATEWAY, headers)).verified is False
 
@@ -222,7 +222,7 @@ def test_misses_during_a_running_lookup_wait_for_it(dns):
     threads = [threading.Thread(target=call) for _ in range(3)]
     try:
         threads[0].start()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while dns.calls < 2 and time.monotonic() < deadline:
             time.sleep(0.005)
         for t in threads[1:]:
@@ -231,7 +231,7 @@ def test_misses_during_a_running_lookup_wait_for_it(dns):
     finally:
         dns.gate.set()
         for t in threads:
-            t.join(timeout=5)
+            t.join(timeout=WAIT)
     assert results == [True, True, True]
     assert dns.calls == 2
 
@@ -249,7 +249,7 @@ def test_a_late_round_does_not_publish_over_a_newer_one(dns):
     request = threading.Thread(target=call)
     try:
         late.start()
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + WAIT
         while dns.calls < 1 and time.monotonic() < deadline:
             time.sleep(0.005)
         dns.answer, dns.gate = [NEW_GATEWAY], None
@@ -257,8 +257,8 @@ def test_a_late_round_does_not_publish_over_a_newer_one(dns):
         time.sleep(0.05)
     finally:
         gate.set()
-        late.join(timeout=5)
-        request.join(timeout=5)
+        late.join(timeout=WAIT)
+        request.join(timeout=WAIT)
     assert results == [True]
     assert identity._GATEWAY.networks() == [ipaddress.ip_network(NEW_GATEWAY)]
 
@@ -270,19 +270,29 @@ def test_a_failing_lookup_leaves_the_request_unverified(dns, caplog):
     assert [r for r in caplog.records if r.getMessage().startswith("mTLS identity: cannot resolve")]
 
 
-def test_a_slow_lookup_holds_the_request_at_most_a_second(dns):
+def test_a_slow_lookup_holds_the_request_for_one_bounded_wait(dns, monkeypatch):
     # The request reads its identity twice, as the scope guard and the binding to the
-    # user do; it waits for the lookup once, not once per read.
+    # user do; it waits for the lookup once, not once per read, and the wait is bounded
+    # to a second. Counted, not timed: a clock would make the test depend on the load.
+    assert identity._GATEWAY_WAIT <= 1.0
+    waits: list[float | None] = []
+    has_address = identity._GATEWAY.has_address
+
+    def counting(peer, wait=None):
+        waits.append(wait)
+        return has_address(peer, wait=0.05)
+
+    monkeypatch.setattr(identity._GATEWAY, "has_address", counting)
     dns.gate = threading.Event()
     request = _req(GATEWAY, _gateway_headers())
     try:
-        start = time.monotonic()
         for _ in range(2):
             assert get_client_identity(request).verified is False
-        waited = time.monotonic() - start
+        # Back while the lookup still runs: the bound held, the request did not outwait it.
+        assert identity._GATEWAY._urgent.is_alive()
     finally:
         dns.gate.set()
-    assert 0.9 <= waited < 1.5
+    assert waits == [identity._GATEWAY_WAIT]
 
 
 def test_one_request_keeps_its_first_answer(dns):

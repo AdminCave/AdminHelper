@@ -9,6 +9,7 @@ answer (424) too; the database container of the project, the runners and other i
 not taken."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -16,6 +17,10 @@ from app.catalog.loader import load_catalog
 from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
+
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
 
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["gitea"]
@@ -25,19 +30,6 @@ STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "docker.gitea.com/gitea:1.25"
 # 3000 and SSH published (EXPOSE 22 3000; the rootless images 2222 3000).
 PORTS = ((22, 2222), (3000, 3000))
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", ports=PORTS):
@@ -55,10 +47,6 @@ def _container(name, image=IMAGE, project="", service="", ports=PORTS):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 # Gitea with its database and a runner in one compose project.
 COMPOSE = [
     _container("git-server-1", project="git", service="server"),
@@ -71,13 +59,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "gitea"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _target(check_key, block, key):

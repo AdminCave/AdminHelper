@@ -123,8 +123,11 @@ def run_hook_script(
     hook_type: str,
     context: dict,
     timeout: int = SCRIPT_TIMEOUT_SECONDS,
+    public: bool = False,
 ) -> dict:
-    """Run the script in an isolated subprocess and return the result."""
+    """Run the script in an isolated subprocess and return the result. public: the result
+    goes to an unauthenticated caller (webhook trigger), so a crashed worker's stderr stays
+    in the server log."""
     payload = json.dumps(
         {
             "script": script,
@@ -326,6 +329,20 @@ def run_hook_script(
 
     if proc.returncode != 0:
         stderr = err.strip()
+        if public:
+            # stderr is a traceback with server paths, up to _MAX_HOOK_OUTPUT_BYTES; its end
+            # names the exception.
+            logger.warning(
+                "Webhook worker exited with %s: %s",
+                proc.returncode,
+                stderr[-_LOGGED_ERROR_MAX:] or "no stderr",
+            )
+            return {
+                "success": False,
+                "result": {},
+                "logs": [],
+                "error": "Script mit Fehler beendet",
+            }
         return {
             "success": False,
             "result": {},

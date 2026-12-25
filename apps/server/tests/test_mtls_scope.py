@@ -313,14 +313,20 @@ def test_enforced_dual_use_route_accepts_agent_scope(test_client, monkeypatch):
     assert resp.status_code == 401
 
 
-def test_bootstrap_route_stays_open_under_enforcement(test_client, monkeypatch):
+def test_bootstrap_route_has_no_scope_guard_but_asks_for_its_own_certificate(
+    test_client, monkeypatch
+):
     monkeypatch.setattr(config, "MTLS_ENFORCE", True)
-    # No scope guard on the bootstrap door even when enforced — never a 403 there.
+    # A body that passes validation, so the answer comes from the handler. The 403 is the
+    # handler's own certificate check, not the scope guard's: the route carries no guard
+    # (it must stay reachable for a first install), yet it still refuses a request with
+    # no certificate (test_cert_user_binding.py checks that no user is created).
     resp = test_client.post(
         "/api/auth/bootstrap",
-        json={"token": "bogus", "username": "x", "password": "y"},
+        json={"token": "bogus", "username": "firstadmin", "password": "a-long-password"},
     )
-    assert resp.status_code != 403
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"] == "No valid client certificate"
 
 
 # --- an agent certificate belongs to its own server (R-0283) -------------------------

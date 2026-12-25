@@ -19,26 +19,43 @@
 # separately (password manager). A restored stack runs WITHOUT it; the
 # passphrase is only needed to rotate intermediates later.
 #
+# --keep N: after a backup that succeeded, delete the oldest of this user's archives
+# (adminhelper-backup-<date>_<time>.tar.gz, as backup.sh names them) in the output dir
+# until N are left (1 <= N <= 999999); the archive just written always stays, other files
+# and other users' files are left alone. Without --keep nothing is deleted.
+#
 # Run from the repository root with the stack up:
-#   ./scripts/backup.sh [--with-victoria] [--output DIR]
+#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]
 
 set -euo pipefail
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Everything this script creates (a new output dir, the staging files, the archive)
 # holds the PKI, both DB dumps or the .env: owner-only from the start.
 umask 077
 
 OUT_DIR="./backups"
 WITH_VICTORIA=0
+KEEP=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --with-victoria) WITH_VICTORIA=1 ;;
         --output) OUT_DIR="${2:?--output needs a directory}"; shift ;;
+        --keep) KEEP="${2:?--keep needs a number}"; shift ;;
         -h|--help) awk 'NR > 1 { if (!/^#/) exit; print }' "$0"; exit 0 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
     shift
 done
+# Digits spelled out: a range like [0-9] also matches other digits in some locales.
+case "$KEEP" in
+    '') ;;
+    0*|*[!0123456789]*|???????*) echo "[backup] ERROR: --keep needs a whole number from 1 to 999999, not '$KEEP'; nothing written." >&2; exit 2 ;;
+esac
 
 if ! docker compose ps --status running --quiet postgres >/dev/null 2>&1 \
     || [ -z "$(docker compose ps --status running --quiet postgres)" ]; then
@@ -46,14 +63,61 @@ if ! docker compose ps --status running --quiet postgres >/dev/null 2>&1 \
     exit 1
 fi
 
+# One of update.sh, backup.sh and restore.sh at a time in an install dir (R-2098): a second
+# run stops here, before it changes anything. A run one of them starts (update.sh calls
+# backup.sh and re-execs itself) finds AH_OPS_LOCK set to this dir and the lock held, and
+# goes on under it; set while nobody holds the lock, it takes the lock itself. fd 7: backup.sh
+# uses 9 for its staging dir, and the scripts use 3 and 4; another exec on 7 would drop it.
+command -v flock >/dev/null 2>&1 \
+    || { echo "[backup] ERROR: flock (util-linux) is missing; nothing written." >&2; exit 1; }
+{ [ ! -L .adminhelper-ops.lock ] && ( umask 077; : >>.adminhelper-ops.lock ) 2>/dev/null; } \
+    || { echo "[backup] ERROR: cannot create .adminhelper-ops.lock (or it is a symlink); nothing written." >&2; exit 1; }
+if [ "${AH_OPS_LOCK:-}" != "$PWD" ] || flock -n .adminhelper-ops.lock true; then
+    exec 7>>.adminhelper-ops.lock \
+        || { echo "[backup] ERROR: cannot open .adminhelper-ops.lock; nothing written." >&2; exit 1; }
+    flock -n 7 || { echo "[backup] ERROR: update.sh, backup.sh or restore.sh is already running in this directory (.adminhelper-ops.lock); nothing written." >&2; exit 1; }
+    export AH_OPS_LOCK="$PWD"
+fi
+
 TS=$(date +%Y-%m-%d_%H-%M-%S)
-STAGE=$(mktemp -d)
+mkdir -p "$OUT_DIR"
+# The staging holds every dump at full size until the archive is written: in the output
+# dir, on the disk that takes the archive anyway, not in $TMPDIR, often a tmpfs that
+# holds a fraction of the RAM (R-2100). The output dir may be shared and others may
+# rename what is in it (no sticky bit), so the staging is reached through a descriptor
+# opened once, never again by its name: a name swapped for a link to a dir of someone
+# else takes no dump. The descriptor must be a dir of ours that only we can enter and
+# that is still empty, as mktemp made it, and the very dir under that name (lstat, no
+# link followed) on the output dir's own filesystem: a name swapped before the open
+# for a link, or for a mount, opens something else.
+STAGE_NAME=$(mktemp -d "${OUT_DIR%/}/.adminhelper-stage-$TS.XXXXXX")
+STAGE=""
+exec 9<"$STAGE_NAME"
+stage_ok=n
+case "$(LC_ALL=C stat -L -c '%F %u %a %d' /dev/fd/9)" in
+    "directory $(id -u) 700 $(stat -L -c '%d' -- "$OUT_DIR")" | "directory $(id -u) 2700 $(stat -L -c '%d' -- "$OUT_DIR")")
+        [ "$(stat -c '%d %i' -- "$STAGE_NAME")" = "$(stat -L -c '%d %i' /dev/fd/9)" ] \
+            && [ -z "$(find /dev/fd/9/ -mindepth 1 -maxdepth 1 -print -quit)" ] && stage_ok=y ;;
+esac
+[ "$stage_ok" = y ] || {
+    echo "[backup] ERROR: $STAGE_NAME is not a directory of its own that only you can enter (owner, mode 700) — backup aborted." >&2
+    echo "[backup] A target that does not keep Unix owner and mode (as a CIFS, vfat or NTFS mount often does not) cannot hold the backup safely: back up to a local directory and copy the archive from there." >&2
+    exec 9<&-
+    # Only an empty dir goes, and only by this name: a link or a dir with content stays.
+    rmdir -- "$STAGE_NAME" 2>/dev/null || true
+    exit 1
+}
+STAGE=/proc/$$/fd/9
+# Emptied through its descriptor; its name is removed only while it is still that dir
+# (a name swapped for anything else is left as it is).
+drop_stage() {
+    find "$STAGE/" -mindepth 1 -delete
+    [ "$(stat -c '%d %i' -- "$STAGE_NAME")" != "$(stat -L -c '%d %i' "$STAGE")" ] || rmdir -- "$STAGE_NAME"
+} 2>/dev/null
 # The archive's own dir (below) is empty once the archive is renamed out of it or
 # removed; rmdir only by name, so a name that is no longer our dir is left alone.
 PART_DIR=""
-trap 'rm -rf "$STAGE"; [ -z "$PART_DIR" ] || rmdir -- "$PART_DIR" 2>/dev/null || true' EXIT
-
-mkdir -p "$OUT_DIR"
+trap '[ -z "$STAGE" ] || drop_stage; [ -z "$PART_DIR" ] || rmdir -- "$PART_DIR" 2>/dev/null || true' EXIT
 
 # tar a service's mounted data dir to a staging file (uses the running container,
 # so no compose-project volume-name guessing is needed).
@@ -75,6 +139,10 @@ dump_dir() {
     # 0-byte crown-jewel archive that only surfaces at restore time. Require a non-empty
     # archive so a missing service fails the backup, not the disaster recovery.
     [ -s "$STAGE/$out" ] || { echo "[backup] FEHLER: $svc:$src ergab ein leeres Archiv (Service nicht laufend?)." >&2; return 1; }
+    # Non-empty is not readable: a write cut short (a full disk) or a broken stream
+    # passes the test above, and restore.sh would find it only at a disaster (R-2097).
+    { gzip -t "$STAGE/$out" && tar tzf "$STAGE/$out" >/dev/null; } 2>/dev/null \
+        || { echo "[backup] ERROR: $svc:$src gave an archive that cannot be read back — backup aborted." >&2; return 1; }
 }
 
 dump_db() {
@@ -325,10 +393,28 @@ if [ -f .env ]; then
 fi
 
 # --- Manifest ---------------------------------------------------------------
+# The versions the backup comes from: restore.sh refuses a backup newer than the
+# installation before it changes anything (R-2101). The app version as update.sh reads
+# it (the tag pinned on SERVER_IMAGE in .env), "unknown" for a floating tag; the
+# Alembic revisions and the PostgreSQL version as the running database tells them,
+# "unknown" where it does not.
+app_version=""
+[ ! -f .env ] || app_version=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env || true; } | head -1 | sed -e 's/@.*//' -e 's/.*://')
+LC_ALL=C grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$app_version" || app_version=unknown
+db_query() {
+    local v
+    v=$(docker compose exec -T postgres psql -X -U adminhelper -d "$1" -tAc "$2" </dev/null 2>/dev/null | tr '\n' ' ') || v=""
+    v=${v% }
+    LC_ALL=C grep -qxE '[0-9A-Za-z._ -]+' <<<"$v" && printf '%s' "$v" || printf 'unknown'
+}
 cat > "$STAGE/MANIFEST.txt" <<EOF
 AdminHelper backup
 created:        $TS
 victoria-data:  $([ "$WITH_VICTORIA" = 1 ] && echo "included" || echo "skipped (--with-victoria)")
+app_version:    $app_version
+alembic_server: $(db_query adminhelper 'SELECT version_num FROM alembic_version ORDER BY 1')
+alembic_monitor: $(db_query adminhelper_monitor 'SELECT version_num FROM alembic_version ORDER BY 1')
+pg_version:     $(db_query postgres 'SHOW server_version_num')
 
 Restore:  ./scripts/restore.sh adminhelper-backup-$TS.tar.gz
 
@@ -411,8 +497,33 @@ write_archive
 # Gone before the sync below, so the output dir reaches the disk as it stays.
 rmdir -- "$PART_DIR" 2>/dev/null || true
 PART_DIR=""
+drop_stage || true
+exec 9<&-
+STAGE=""
 sync -- "$OUT_DIR" \
     || { echo "[backup] ERROR: could not flush $OUT_DIR to disk — $ARCHIVE is written, but its name may not survive a power loss." >&2; exit 1; }
 
 echo "[backup] OK -> $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 echo "[backup] Erinnerung: CA_ROOT_PASSPHRASE separat sichern (nicht im Tarball)."
+
+# --keep N: this run's archive and the N-1 newest others stay. The names carry the
+# timestamp, so the glob's order is their age; $ARCHIVE stays even when a clock set back
+# left newer names behind. Only names in backup.sh's own form and files of this user
+# count: in a shared output dir another user's files with later names would otherwise
+# push this user's archives out, which they could not delete themselves. A failed delete
+# is reported, the backup still counts.
+if [ -n "$KEEP" ]; then
+    D='[0123456789]'
+    OTHERS=()
+    for old in "$OUT_DIR"/adminhelper-backup-*.tar.gz; do
+        # shellcheck disable=SC2254  # $D is meant as a pattern
+        case "${old##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz) ;; *) continue ;; esac
+        [ "$old" = "$ARCHIVE" ] || [ ! -f "$old" ] || [ -L "$old" ] || [ ! -O "$old" ] || OTHERS+=("$old")
+    done
+    if [ "${#OTHERS[@]}" -gt $((KEEP - 1)) ]; then
+        for old in "${OTHERS[@]:0:${#OTHERS[@]}-KEEP+1}"; do
+            if rm -f -- "$old"; then echo "[backup] --keep $KEEP: deleted $old"
+            else echo "[backup] WARNING: --keep $KEEP: could not delete $old" >&2; fi
+        done
+    fi
+fi

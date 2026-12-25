@@ -19,7 +19,23 @@ export const translations: Translations = {
     'login.password': 'Passwort',
     'login.submit': 'Anmelden',
     'login.failed': 'Anmeldung fehlgeschlagen',
+    'login.setup.open': 'Ersteinrichtung',
+    'login.setup.back': 'Zurück zur Anmeldung',
+    'login.setup.hint':
+      'Den ersten Administrator anlegen, mit dem Einrichtungs-Token aus data/.bootstrap_setup auf dem Server.',
+    'login.setup.token': 'Einrichtungs-Token',
+    'login.setup.repeat': 'Passwort wiederholen',
+    'login.setup.submit': 'Administrator anlegen',
+    'login.setup.mismatch': 'Die Passwörter stimmen nicht überein',
+    'login.setup.done': 'Der Server ist bereits eingerichtet. Bitte anmelden.',
+    'login.setup.badToken': 'Der Einrichtungs-Token ist ungültig',
+    'login.setup.failed': 'Einrichtung fehlgeschlagen',
     'toast.session.idle': 'Nach {minutes} Minuten ohne Bedienung abgemeldet.',
+    'toast.kind.success': 'Erfolg',
+    'toast.kind.error': 'Fehler',
+    'toast.kind.info': 'Hinweis',
+    'toast.logout.unconfirmed':
+      'Der Server hat die Abmeldung nicht bestätigt. Sie wird beim nächsten Laden der Seite nachgeholt.',
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.users': 'Benutzer',
@@ -30,6 +46,7 @@ export const translations: Translations = {
     'nav.certificates': 'Zertifikate',
     'nav.audit': 'Audit-Log',
     'nav.logout': 'Abmelden',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Design umschalten',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -44,12 +61,16 @@ export const translations: Translations = {
     'action.delete': 'Löschen',
     'action.edit': 'Bearbeiten',
     'action.close': 'Schließen',
+    'modal.guard.form': 'Dialog schließen? Die Eingaben gehen verloren.',
+    'modal.guard.confirm': 'Trotzdem schließen',
+    'modal.guard.secret': 'Dialog schließen? Der Wert wird danach nicht mehr angezeigt.',
     'ui.search': 'Suchen',
     'ui.clear': 'Leeren',
     'ui.select': 'Auswählen …',
     'action.copy': 'Kopieren',
     'action.create': 'Erstellen',
     'action.refresh': 'Aktualisieren',
+    'action.retry': 'Erneut versuchen',
     'action.run': 'Ausführen',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -98,6 +119,13 @@ export const translations: Translations = {
     'modal.user.adminRights': 'Admin-Rechte',
     'modal.user.assignServers': 'Server zuweisen (FRP-Zugriff)',
     'modal.user.passwordRequired': 'Passwort erforderlich',
+    'modal.password.title': 'Passwort ändern',
+    'modal.password.current': 'Aktuelles Passwort *',
+    'modal.password.new': 'Neues Passwort (mind. 8 Zeichen) *',
+    'modal.password.repeat': 'Neues Passwort wiederholen *',
+    'modal.password.tooShort': 'Das neue Passwort braucht mindestens 8 Zeichen.',
+    'modal.password.mismatch': 'Die beiden neuen Passwörter stimmen nicht überein.',
+    'modal.password.wrongCurrent': 'Das aktuelle Passwort stimmt nicht.',
 
     // ── User Toasts ───────────────────────────────────────────────────
     'toast.user.saved': 'Benutzer gespeichert',
@@ -105,7 +133,7 @@ export const translations: Translations = {
       'Eigenes Passwort geändert – bitte mit dem neuen Passwort anmelden.',
     'toast.user.created': 'Benutzer erstellt',
     'toast.user.deleted': 'Benutzer gelöscht',
-    'confirm.user.delete': 'Benutzer wirklich löschen?',
+    'confirm.user.delete': 'Benutzer \u201E{name}\u201C wirklich löschen?',
 
     // ── Audit ──────────────────────────────────────────────────────────
     'page.audit.title': 'Audit-Log',
@@ -126,7 +154,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Nur die neuesten {n} Einträge — Filter verfeinern für ältere.',
+    'page.audit.filter.from': 'Von',
+    'page.audit.filter.to': 'Bis',
+    'page.audit.range': 'Einträge {from}–{to}',
+    'page.audit.prev': 'Zurück',
+    'page.audit.next': 'Weiter',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Zertifikate',
@@ -235,7 +267,7 @@ export const translations: Translations = {
     'toast.copied': 'In Zwischenablage kopiert',
     'toast.copyFailed': 'Kopieren fehlgeschlagen',
     'toast.apikey.deleted': 'API-Key gelöscht',
-    'confirm.apikey.delete': 'API-Key wirklich löschen?',
+    'confirm.apikey.delete': 'API-Key \u201E{name}\u201C wirklich löschen?',
 
     // ── Hooks Page ────────────────────────────────────────────────────
     'page.hooks.title': 'Hooks',
@@ -311,7 +343,7 @@ export const translations: Translations = {
     'toast.hook.running': 'Hook wird ausgeführt…',
     'toast.hook.tokenCopied': 'Token kopiert',
     'toast.hook.tokenGenerated': 'Neuer Token generiert',
-    'confirm.hook.delete': 'Hook wirklich löschen?',
+    'confirm.hook.delete': 'Hook \u201E{name}\u201C wirklich löschen?',
     'confirm.hook.rotateToken':
       'Token fuer \u201E{name}\u201C wirklich neu generieren? Der alte Token wird ungueltig.',
     'hook.result.title': 'Ergebnis: {name}',
@@ -401,9 +433,11 @@ export const translations: Translations = {
     'frp.status.unreachable': 'frps nicht erreichbar: {error}',
     'frp.status.noProxies': 'Keine aktiven Proxies auf dem frps-Server.',
     'frp.status.connections': 'Verbindungen',
+    'frp.status.state': 'Zustand',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Wird geladen...',
+    'state.loadFailed': 'Laden fehlgeschlagen: {error}',
   },
 
   en: {
@@ -415,7 +449,23 @@ export const translations: Translations = {
     'login.password': 'Password',
     'login.submit': 'Sign in',
     'login.failed': 'Login failed',
+    'login.setup.open': 'First-time setup',
+    'login.setup.back': 'Back to sign in',
+    'login.setup.hint':
+      'Create the first administrator with the setup token from data/.bootstrap_setup on the server.',
+    'login.setup.token': 'Setup token',
+    'login.setup.repeat': 'Repeat password',
+    'login.setup.submit': 'Create administrator',
+    'login.setup.mismatch': 'The passwords do not match',
+    'login.setup.done': 'The server is already set up. Please sign in.',
+    'login.setup.badToken': 'The setup token is invalid',
+    'login.setup.failed': 'Setup failed',
     'toast.session.idle': 'Signed out after {minutes} minutes without activity.',
+    'toast.kind.success': 'Success',
+    'toast.kind.error': 'Error',
+    'toast.kind.info': 'Notice',
+    'toast.logout.unconfirmed':
+      'The server did not confirm the sign-out. It is retried the next time the page loads.',
 
     // ── Nav ────────────────────────────────────────────────────────────
     'nav.users': 'Users',
@@ -426,6 +476,7 @@ export const translations: Translations = {
     'nav.certificates': 'Certificates',
     'nav.audit': 'Audit log',
     'nav.logout': 'Sign out',
+    'nav.version': 'Version {version}',
     'theme.toggle': 'Toggle theme',
 
     // ── Roles ──────────────────────────────────────────────────────────
@@ -440,12 +491,16 @@ export const translations: Translations = {
     'action.delete': 'Delete',
     'action.edit': 'Edit',
     'action.close': 'Close',
+    'modal.guard.form': 'Close the dialog? Your input will be lost.',
+    'modal.guard.confirm': 'Close anyway',
+    'modal.guard.secret': 'Close the dialog? The value will not be shown again.',
     'ui.search': 'Search',
     'ui.clear': 'Clear',
     'ui.select': 'Choose …',
     'action.copy': 'Copy',
     'action.create': 'Create',
     'action.refresh': 'Refresh',
+    'action.retry': 'Try again',
     'action.run': 'Run',
 
     // ── Common Labels ──────────────────────────────────────────────────
@@ -494,13 +549,20 @@ export const translations: Translations = {
     'modal.user.adminRights': 'Admin rights',
     'modal.user.assignServers': 'Assign servers (FRP access)',
     'modal.user.passwordRequired': 'Password required',
+    'modal.password.title': 'Change password',
+    'modal.password.current': 'Current password *',
+    'modal.password.new': 'New password (at least 8 characters) *',
+    'modal.password.repeat': 'Repeat the new password *',
+    'modal.password.tooShort': 'The new password needs at least 8 characters.',
+    'modal.password.mismatch': 'The two new passwords do not match.',
+    'modal.password.wrongCurrent': 'The current password is wrong.',
 
     // ── User Toasts ───────────────────────────────────────────────────
     'toast.user.saved': 'User saved',
     'toast.user.ownPasswordChanged': 'Your password was changed – sign in with the new password.',
     'toast.user.created': 'User created',
     'toast.user.deleted': 'User deleted',
-    'confirm.user.delete': 'Really delete this user?',
+    'confirm.user.delete': 'Really delete user "{name}"?',
 
     // ── Audit ──────────────────────────────────────────────────────────
     'page.audit.title': 'Audit log',
@@ -520,7 +582,11 @@ export const translations: Translations = {
     'page.audit.col.detail': 'Detail',
     'page.audit.col.ip': 'IP',
     'page.audit.col.status': 'Status',
-    'page.audit.truncated': 'Showing the latest {n} entries — narrow the filters for older ones.',
+    'page.audit.filter.from': 'From',
+    'page.audit.filter.to': 'To',
+    'page.audit.range': 'Entries {from}–{to}',
+    'page.audit.prev': 'Previous',
+    'page.audit.next': 'Next',
 
     // ── Certificates ───────────────────────────────────────────────────
     'page.certificates.title': 'Certificates',
@@ -628,7 +694,7 @@ export const translations: Translations = {
     'toast.copied': 'Copied to clipboard',
     'toast.copyFailed': 'Copy failed',
     'toast.apikey.deleted': 'API key deleted',
-    'confirm.apikey.delete': 'Really delete this API key?',
+    'confirm.apikey.delete': 'Really delete API key "{name}"?',
 
     // ── Hooks Page ────────────────────────────────────────────────────
     'page.hooks.title': 'Hooks',
@@ -704,7 +770,7 @@ export const translations: Translations = {
     'toast.hook.running': 'Running hook…',
     'toast.hook.tokenCopied': 'Token copied',
     'toast.hook.tokenGenerated': 'New token generated',
-    'confirm.hook.delete': 'Really delete this hook?',
+    'confirm.hook.delete': 'Really delete hook "{name}"?',
     'confirm.hook.rotateToken':
       'Really regenerate token for "{name}"? The old token will be invalidated.',
     'hook.result.title': 'Result: {name}',
@@ -793,8 +859,10 @@ export const translations: Translations = {
     'frp.status.unreachable': 'frps not reachable: {error}',
     'frp.status.noProxies': 'No active proxies on the frps server.',
     'frp.status.connections': 'Connections',
+    'frp.status.state': 'State',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Loading...',
+    'state.loadFailed': 'Loading failed: {error}',
   },
 };

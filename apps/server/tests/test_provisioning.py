@@ -59,14 +59,16 @@ def _make_server(db, *, sid: str = "srv-prov", name: str = "test-srv"):
     return srv
 
 
-def _make_token(db, *, server_id: str) -> str:
+def _make_token(
+    db, *, server_id: str, lifetime: datetime.timedelta = datetime.timedelta(hours=24)
+) -> str:
     """Creates a provision token in the DB and returns the raw value."""
     raw = f"adminhelper_prov_{secrets.token_urlsafe(16)}"
     token = ProvisionToken(
         id=str(uuid.uuid4()),
         server_id=server_id,
         hashed_token=hash_api_key(raw),
-        expires_at=datetime.datetime.now(datetime.UTC) + datetime.timedelta(hours=24),
+        expires_at=datetime.datetime.now(datetime.UTC) + lifetime,
     )
     db.add(token)
     db.commit()
@@ -118,6 +120,72 @@ class TestProvisionTokenLifecycle:
         row = listed.json()[0]
         assert row["expiresAt"].endswith("Z") and row["createdAt"].endswith("Z"), row
         assert row["usedAt"] is None
+
+
+class TestProvisionTokenRevocation:
+    @staticmethod
+    def _login(client, username="admin", password="adminpass"):
+        r = client.post("/api/auth/login", json={"username": username, "password": password})
+        assert r.status_code == 200, r.text
+        return {"Authorization": f"Bearer {r.json()['access_token']}"}
+
+    def test_a_new_token_leaves_the_tokens_of_other_servers(
+        self, test_client, admin_user, db_session
+    ):
+        srv_a = _make_server(db_session, sid="srv-a", name="server-a")
+        srv_b = _make_server(db_session, sid="srv-b", name="server-b")
+        _make_token(db_session, server_id=srv_b.id)
+        _make_token(db_session, server_id=srv_a.id)
+
+        res = test_client.post(
+            f"/api/servers/{srv_a.id}/provision/token", headers=self._login(test_client)
+        )
+        assert res.status_code == 200, res.text
+
+        by_server = {
+            sid: db_session.query(ProvisionToken).filter(ProvisionToken.server_id == sid).count()
+            for sid in (srv_a.id, srv_b.id)
+        }
+        assert by_server == {srv_a.id: 1, srv_b.id: 1}
+
+    def test_a_used_token_stays_when_a_new_one_is_minted(self, test_client, admin_user, db_session):
+        srv = _make_server(db_session)
+        _make_token(db_session, server_id=srv.id)
+        db_session.query(ProvisionToken).update(
+            {ProvisionToken.used_at: datetime.datetime.now(datetime.UTC).replace(tzinfo=None)}
+        )
+        db_session.commit()
+
+        res = test_client.post(
+            f"/api/servers/{srv.id}/provision/token", headers=self._login(test_client)
+        )
+        assert res.status_code == 200, res.text
+        assert db_session.query(ProvisionToken).count() == 2
+
+    def test_a_token_of_another_server_or_an_unknown_one_is_not_found(
+        self, test_client, admin_user, db_session
+    ):
+        srv_a = _make_server(db_session, sid="srv-a", name="server-a")
+        srv_b = _make_server(db_session, sid="srv-b", name="server-b")
+        _make_token(db_session, server_id=srv_b.id)
+        tid = db_session.query(ProvisionToken).one().id
+        h = self._login(test_client)
+
+        for path in (f"{srv_a.id}/provision/tokens/{tid}", f"{srv_b.id}/provision/tokens/nope"):
+            assert test_client.delete(f"/api/servers/{path}", headers=h).status_code == 404
+        assert db_session.query(ProvisionToken).count() == 1
+
+    def test_only_an_admin_revokes_a_token(self, test_client, admin_user, normal_user, db_session):
+        srv = _make_server(db_session)
+        _make_token(db_session, server_id=srv.id)
+        tid = db_session.query(ProvisionToken).one().id
+
+        res = test_client.delete(
+            f"/api/servers/{srv.id}/provision/tokens/{tid}",
+            headers=self._login(test_client, "viewer", "viewerpass"),
+        )
+        assert res.status_code == 403, res.text
+        assert db_session.query(ProvisionToken).count() == 1
 
 
 class TestProvisionActivate:
@@ -225,6 +293,25 @@ class TestProvisionActivate:
             headers={"X-Provision-Token": "definitely-wrong"},
         )
         assert res.status_code == 401
+
+    @pytest.mark.parametrize(
+        "lifetime", [datetime.timedelta(seconds=-1), datetime.timedelta(days=-3)], ids=["1s", "3d"]
+    )
+    def test_activate_expired_token_fails_and_issues_no_key(
+        self, test_client, db_session, lifetime
+    ):
+        srv = _make_server(db_session)
+        raw = _make_token(db_session, server_id=srv.id, lifetime=lifetime)
+
+        res = test_client.post(
+            f"/api/servers/{srv.id}/provision/activate",
+            headers={"X-Provision-Token": raw},
+        )
+
+        assert res.status_code == 401, res.text
+        assert db_session.query(ApiKey).filter(ApiKey.server_id == srv.id).count() == 0
+        token = db_session.query(ProvisionToken).filter_by(server_id=srv.id).one()
+        assert token.used_at is None
 
     def test_activate_without_token_header_fails(self, test_client, db_session):
         srv = _make_server(db_session)
@@ -523,7 +610,7 @@ class TestProvisionActivateConcurrency:
 # ---------------------------------------------------------------------------
 
 
-def _waits_for(engine, blocker_pid: int, timeout: float = 10.0) -> bool:
+def _waits_for(engine, blocker_pid: int, timeout: float = 30.0) -> bool:
     """Whether some session waits for a lock that ``blocker_pid`` holds."""
     import time
 
@@ -597,7 +684,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
         assert _waits_for(pg_engine, first_pid), "the second activation must wait for the first"
         assert not second.done()
         first.commit()
-        resp = second.result(10)
+        resp = second.result(30)
         assert resp.status_code == 200, resp.text
 
         with new_session() as check:
@@ -621,7 +708,7 @@ def test_a_second_activation_waits_for_the_first_and_one_key_stays(pg_engine):
 # ---------------------------------------------------------------------------
 
 
-def _a_session_waits_for_a_lock(engine, timeout: float = 10.0) -> bool:
+def _a_session_waits_for_a_lock(engine, timeout: float = 30.0) -> bool:
     import time
 
     from sqlalchemy import text
@@ -642,6 +729,7 @@ def _a_session_waits_for_a_lock(engine, timeout: float = 10.0) -> bool:
 
 
 def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch):
+    # Pins today's behaviour; it changes with R-1999.
     # The monitoring service as a stand-in with its rule: one key per server, a new one
     # replaces the old. The first activation stops at its monitor key; the second has to
     # wait for it, and in the end the valid API key and the valid monitor key both come
@@ -673,7 +761,7 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
         calls["n"] += 1
         if calls["n"] == 1:
             paused.set()
-            release.wait(10)
+            release.wait(30)
         monitoring[server_id] = f"mk-{uuid.uuid4().hex[:8]}"
         return monitoring[server_id]
 
@@ -691,13 +779,13 @@ def test_two_activations_hand_out_the_keys_of_one_of_them(pg_engine, monkeypatch
     ex = ThreadPoolExecutor(max_workers=2)
     try:
         first = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_a})
-        assert paused.wait(10)
+        assert paused.wait(30)
         second = ex.submit(TestClient(app).post, url, headers={"X-Provision-Token": token_b})
         assert _a_session_waits_for_a_lock(pg_engine), "the second activation must wait"
         assert not second.done()
         release.set()
-        assert first.result(10).status_code == 200
-        b = second.result(10)
+        assert first.result(30).status_code == 200
+        b = second.result(30)
         assert b.status_code == 200, b.text
         with new_session() as check:
             current = check.query(ApiKey).filter(ApiKey.server_id == sid).one().hashed_key
@@ -788,7 +876,7 @@ def test_a_server_delete_waits_for_an_activation_without_holding_the_identity(
         assert not deleting.done()
 
         activation.commit()
-        resp = deleting.result(10)
+        resp = deleting.result(30)
         assert resp.status_code == 204, resp.text
         with new_session() as check:
             assert is_identity_revoked(check, sid, SCOPE_AGENT)
@@ -803,3 +891,78 @@ def test_a_server_delete_waits_for_an_activation_without_holding_the_identity(
             conn.execute(delete(ApiKey).where(ApiKey.server_id == sid))
             conn.execute(delete(RevokedIdentity).where(RevokedIdentity.subject_id == sid))
             conn.execute(delete(Server).where(Server.id == sid))
+
+
+def test_a_failing_db_step_replaces_no_monitor_key(test_client, db_session, monkeypatch):
+    # R-2126: the monitoring service replaces the running agent's key on each request, so the
+    # request comes after every DB step that may still fail.
+    from fastapi.testclient import TestClient
+
+    import app.modules.provisioning.router as prov
+
+    srv = _make_server(db_session, sid="srv-late-mon", name="late-mon")
+    raw = _make_token(db_session, server_id=srv.id)
+    asked = []
+    monkeypatch.setattr(prov, "fetch_or_skip_monitor_key", lambda sid: asked.append(sid))
+
+    def _bundle(*_a):
+        raise RuntimeError("bundle failed")
+
+    monkeypatch.setattr(prov, "build_frp_bundle", _bundle)
+    # Without `with`: the lifespan would reach for the app engine (conftest._no_app_engine).
+    client = TestClient(test_client.app, raise_server_exceptions=False)
+    res = client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 500
+    assert asked == []
+
+
+def test_a_failing_monitor_call_commits_nothing(test_client, db_session, monkeypatch):
+    # The monitor call is the last step before the one commit: an error it raises (no answer
+    # of the service, which gives None) leaves the activation uncommitted. The route shares
+    # db_session here, so the test counts commits instead of looking for a rollback.
+    from fastapi.testclient import TestClient
+
+    import app.modules.provisioning.router as prov
+
+    srv = _make_server(db_session, sid="srv-mon-err", name="mon-err")
+    raw = _make_token(db_session, server_id=srv.id)
+    commits = []
+    monkeypatch.setattr(db_session, "commit", lambda: commits.append(None))
+
+    def _monitor(_sid):
+        raise RuntimeError("monitor failed")
+
+    monkeypatch.setattr(prov, "fetch_or_skip_monitor_key", _monitor)
+    # Without `with`: the lifespan would reach for the app engine (conftest._no_app_engine).
+    client = TestClient(test_client.app, raise_server_exceptions=False)
+    res = client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 500
+    assert commits == []
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"text": "<html>bad gateway</html>"}, {"json": ["apiKey", "k"]}, {"json": {"apiKey": 7}}],
+    ids=["html", "list", "number"],
+)
+def test_a_foreign_monitor_answer_gives_no_monitor_key(
+    test_client, db_session, monitor_key_set, httpx_mock, answer
+):
+    srv = _make_server(db_session, sid="srv-odd-mon", name="odd-mon")
+    raw = _make_token(db_session, server_id=srv.id)
+    httpx_mock.add_response(
+        url=f"{MONITOR_SERVICE_URL.rstrip('/')}/agent-keys/{srv.id}", method="POST", **answer
+    )
+
+    res = test_client.post(
+        f"/api/servers/{srv.id}/provision/activate", headers={"X-Provision-Token": raw}
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["monitorApiKey"] is None

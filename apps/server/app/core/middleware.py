@@ -212,9 +212,15 @@ _TRUSTED_PROXIES = (
 _PROXY_NAMES = _NameResolver(_TRUSTED_PROXY_NAMES)
 
 
-def _ip_from_proxy_headers(request: Request) -> str | None:
-    """The client IP a proxy forwarded: the first hop of X-Forwarded-For, else
-    X-Real-IP, else None. The trust decision is the caller's.
+def _ip_from_proxy_headers(request: Request, trusted: list | None) -> str | None:
+    """The client IP a proxy forwarded: a hop of X-Forwarded-For, else X-Real-IP,
+    else None. The trust decision on the direct peer is the caller's.
+
+    Every proxy appends the address it saw, so only the right end of the list was
+    written by proxies; whatever stands left of it may come from the client. The hops
+    are read from the right: the first one outside `trusted` (the networks of
+    TRUSTED_PROXIES) wins, all trusted gives the leftmost; with `trusted` None
+    (TRUST_PROXY_HEADERS alone) the rightmost wins (R-1992).
 
     XFF is preferred because the bundled gateway pins X-Forwarded-For to
     $remote_addr but does NOT set X-Real-IP — a client-supplied X-Real-IP is
@@ -222,9 +228,14 @@ def _ip_from_proxy_headers(request: Request) -> str | None:
     could spoof its source IP and bypass the ALLOWED_IPS allowlist / per-IP rate
     limits and forge the audit-log source_ip (3.8). X-Real-IP stays only as a
     fallback for proxies that set it but no XFF."""
-    forwarded_for = request.headers.get("X-Forwarded-For", "")
-    if forwarded_for:
-        return forwarded_for.split(",")[0].strip()
+    # Every header line counts, in order: a proxy may add its own line (RFC 9110 5.3).
+    forwarded = ",".join(request.headers.getlist("X-Forwarded-For"))
+    hops = [hop.strip() for hop in forwarded.split(",")]
+    hops = [hop for hop in hops if hop]
+    if hops:
+        if trusted is None:
+            return hops[-1]
+        return next((hop for hop in reversed(hops) if not _in_networks(hop, trusted)), hops[0])
     real_ip = request.headers.get("X-Real-IP", "").strip()
     if real_ip:
         return real_ip
@@ -246,19 +257,34 @@ def resolve_client_ip(request: Request) -> str:
 
     if _TRUSTED_PROXIES or _PROXY_NAMES.names:
         # Secure path: accept headers only from known proxies
-        if _in_networks(direct_ip, _TRUSTED_PROXIES + _PROXY_NAMES.networks()):
-            header_ip = _ip_from_proxy_headers(request)
+        trusted = _TRUSTED_PROXIES + _PROXY_NAMES.networks()
+        if _in_networks(direct_ip, trusted):
+            header_ip = _ip_from_proxy_headers(request, trusted)
             if header_ip:
                 return header_ip
         return direct_ip
 
     if TRUST_PROXY_HEADERS:
         # Legacy: evaluate headers from any IP (backward compatible)
-        header_ip = _ip_from_proxy_headers(request)
+        header_ip = _ip_from_proxy_headers(request, None)
         if header_ip:
             return header_ip
 
     return direct_ip
+
+
+def _direct_service_call(request: Request) -> bool:
+    """A service-to-service call: an /api/internal path asked by a direct peer of the server,
+    not through a proxy. The monitoring reaches these routes at server:8080 inside the compose
+    network, and ALLOWED_IPS holds the client networks, not the Docker network (R-1949). The
+    route itself demands X-Internal-Key; the gateway answers /api/internal with 404."""
+    path = request.url.path
+    if path != "/api/internal" and not path.startswith("/api/internal/"):
+        return False
+    if request.headers.get("X-Forwarded-For") or request.headers.get("X-Real-IP"):
+        return False
+    direct_ip = request.client.host if request.client else ""
+    return not _in_networks(direct_ip, _TRUSTED_PROXIES + _PROXY_NAMES.networks())
 
 
 class IPFilterMiddleware(BaseHTTPMiddleware):
@@ -266,7 +292,7 @@ class IPFilterMiddleware(BaseHTTPMiddleware):
     If ALLOWED_IPS is empty, no filtering is applied at all."""
 
     async def dispatch(self, request: Request, call_next):
-        if not _ALLOWED_NETWORKS:
+        if not _ALLOWED_NETWORKS or _direct_service_call(request):
             return await call_next(request)
 
         ip = resolve_client_ip(request)

@@ -32,8 +32,10 @@ if [ ! -x "${PKG_TOOL_PREFIX:-/nonexistent}/sbin/pkg" ]; then
         set -e
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq --no-install-recommends \
-            $(bash scripts/release/build-pkg-tool.sh --deps) openssl >/dev/null
+        deps=$(bash scripts/release/build-pkg-tool.sh --deps)
+        # dpkg reports its errors on stdout, so keep that for a red run.
+        apt-get install -y --no-install-recommends $deps openssl >/tmp/apt.log 2>&1 \
+            || { rc=$?; grep -A1 "^dpkg: error" /tmp/apt.log | head -20; tail -20 /tmp/apt.log; exit "$rc"; }
         bash scripts/release/build-pkg-tool.sh /opt/pkg
         export PKG_TOOL_PREFIX=/opt/pkg
         exec bash scripts/tests/pkg_repo_build_test.sh
@@ -103,6 +105,18 @@ for abi in $ABIS; do
     bsdtar -xOf "$repo/All/os-adminhelper-${VERSION}.pkg" "$keyentry" | cmp -s - "$WORK/key.pub" \
         || fail "[$abi] AdminHelper.pub in the plugin is not the signing key's public part"
     ok "[$abi] plugin carries the signing key's public part"
+
+    # frpc is Apache-2.0 (R-1985): the agent package declares both licenses and carries the text.
+    agentpkg="$repo/All/adminhelper-agent-${VERSION}.pkg"
+    lic="$("$PKG" query -F "$agentpkg" '%L' | sort | tr '\n' ' ')"
+    [ "$lic" = "APACHE20 GPLv3+ " ] || fail "[$abi] agent package licenses '$lic', expected APACHE20 and GPLv3+"
+    logic="$("$PKG" query -F "$agentpkg" '%l')"
+    [ "$logic" = "and" ] || fail "[$abi] agent package licenselogic '$logic', expected and"
+    licentry="$(bsdtar -tf "$agentpkg" | grep 'share/doc/adminhelper-agent/frpc-LICENSE$' || true)"
+    [ -n "$licentry" ] || fail "[$abi] agent package carries no share/doc/adminhelper-agent/frpc-LICENSE"
+    bsdtar -xOf "$agentpkg" "$licentry" | cmp -s - "$REPO_ROOT/third_party/frp/LICENSE" \
+        || fail "[$abi] frpc-LICENSE in the agent package differs from third_party/frp/LICENSE"
+    ok "[$abi] agent package: licenses GPLv3+ and APACHE20, frpc-LICENSE included"
 
     c="$WORK/client-${abi//:/-}"
     out="$(pkg_update "$repo" "$abi" "$WORK/key.pub" "$c")"

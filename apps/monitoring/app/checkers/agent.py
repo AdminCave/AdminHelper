@@ -560,7 +560,8 @@ def _grade_temperatures(grader: _Grader, config: dict, resources: dict) -> list[
             sensor_name = entry_text(sensor, "sensor", "?")
             # Same as disks: the router writes monitor_agent_temp dimensionally (sensor
             # tag); the name-encoded copy here was the duplicate (1.18). Still graded below.
-            ov = temp_overrides.get(sensor_name, {})
+            # As for disks: null for an override key counts as unset.
+            ov = {k: v for k, v in temp_overrides.get(sensor_name, {}).items() if v is not None}
             s_crit = ov.get("crit", temp_crit)
             s_warn = ov.get("warn", temp_warn)
             grader.grade(

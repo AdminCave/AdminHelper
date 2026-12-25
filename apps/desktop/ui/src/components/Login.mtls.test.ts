@@ -15,6 +15,8 @@ import { IpcError } from '$lib/utils/errors';
 const UNKNOWN_ISSUER = new IpcError(
   'ERR_TLS_UNKNOWN_ISSUER: AdminHelper: Das Server-Zertifikat stammt nicht von einer öffentlich vertrauenswürdigen CA.',
   'ERR_TLS_UNKNOWN_ISSUER',
+  undefined,
+  'ab'.repeat(32),
 );
 const MTLS_REQUIRED = new IpcError(
   'ERR_MTLS_CERT_REQUIRED: The server requires a device certificate (mTLS is enforced). Enroll this device with a one-time enrollment token from your administrator.',
@@ -46,6 +48,7 @@ vi.mock('$lib/bridge', () => ({
   enrollWithToken: h.enrollWithToken,
   resetServerCertPin: h.resetServerCertPin,
   resetDeviceIdentity: h.resetDeviceIdentity,
+  pinServerCert: vi.fn(),
 }));
 vi.mock('./ui/ConfirmDialog.svelte', () => ({ confirmDialog: vi.fn(async () => true) }));
 

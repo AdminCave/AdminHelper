@@ -39,6 +39,7 @@ const h = vi.hoisted(() => ({
     },
   } satisfies Settings,
   saveSettings: vi.fn(async (_settings: Settings) => undefined),
+  setSession: (_value: unknown): void => undefined,
 }));
 
 // Everything but the calls under test fails loudly, as in SettingsModal.save.test.ts.
@@ -67,14 +68,17 @@ vi.mock('$lib/bridge', () => {
 });
 
 vi.mock('$lib/stores/session', async () => {
-  const { readable, writable, derived } = await import('svelte/store');
+  const { writable, derived } = await import('svelte/store');
   const settings = writable<Settings>(h.stored);
+  const session = writable<unknown>(null);
+  h.setSession = (value) => session.set(value);
   return {
     sessionStore: derived(settings, (s) => ({ settings: s, session: null, ready: true })),
     settings: { subscribe: settings.subscribe },
-    session: readable(null),
+    session: { subscribe: session.subscribe },
     currentSession: () => null,
     refreshSettings: vi.fn(async () => undefined),
+    queueSettingsWrite: <T>(write: () => Promise<T>) => write(),
   };
 });
 
@@ -98,6 +102,7 @@ afterEach(() => {
   settingsModalOpen.set(false);
   stopSyncTimer();
   vi.clearAllMocks();
+  h.setSession(null);
   setLanguage('de');
 });
 
@@ -136,6 +141,18 @@ describe('SettingsModal — sections (R-1063)', () => {
     ).toEqual(SECTIONS);
     expectShown(container, 'general');
     expect(pane(container, 'general').querySelector('select')).not.toBeNull();
+  });
+
+  it('adds the account section only with a server session (R-2112)', async () => {
+    h.setSession({ user: { username: 'admin' } });
+    const container = open();
+
+    expect(
+      [...container.querySelectorAll('[role="tab"]')].map((b) => b.getAttribute('data-section')),
+    ).toEqual([...SECTIONS, 'account']);
+    await fireEvent.click(tab(container, 'account'));
+    expect(pane(container, 'account').hidden).toBe(false);
+    expect(pane(container, 'account').querySelectorAll('input[type="password"]')).toHaveLength(3);
   });
 
   it('switches the section on a click', async () => {

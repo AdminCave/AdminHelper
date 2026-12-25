@@ -15,7 +15,8 @@ import {
   isReleaseChord,
   scancodeOf,
   toDesktop,
-  wheelOf,
+  wheelChunks,
+  wheelSteps,
   type KeyboardGrab,
 } from './input';
 
@@ -87,10 +88,33 @@ describe('toDesktop', () => {
 });
 
 describe('wheel and buttons', () => {
-  it('turns the DOM delta into one notch, up positive', () => {
-    expect(wheelOf(-3)).toBe(120);
-    expect(wheelOf(100)).toBe(-120);
-    expect(wheelOf(0)).toBe(0);
+  it('turns a notch of 100 pixels into 120 units, up positive', () => {
+    const wheel = wheelSteps();
+    expect(wheel(-100)).toBe(120);
+    expect(wheel(100)).toBe(-120);
+    expect(wheel(0)).toBe(0);
+  });
+
+  // R-2062: a touchpad sends many small deltas; each used to turn a whole notch.
+  it('follows small deltas in proportion and adds up the remainder', () => {
+    const wheel = wheelSteps();
+    const steps = Array.from({ length: 25 }, () => wheel(-4));
+    expect(Math.max(...steps)).toBeLessThan(120);
+    expect(steps.reduce((a, b) => a + b, 0)).toBe(120);
+  });
+
+  it('counts lines and pages in notches', () => {
+    const wheel = wheelSteps();
+    expect(wheel(-3, 1)).toBe(120);
+    expect(wheel(1, 2)).toBe(-960);
+  });
+
+  // The backend clamps each event to -256..255: a page must arrive as several events, not 2 notches.
+  it('splits a large amount into pieces one event carries, losing nothing', () => {
+    expect(wheelChunks(0)).toEqual([]);
+    expect(wheelChunks(120)).toEqual([120]);
+    expect(wheelChunks(960)).toEqual([255, 255, 255, 195]);
+    expect(wheelChunks(-960)).toEqual([-256, -256, -256, -192]);
   });
 
   it('keeps left, right and middle', () => {

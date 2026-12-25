@@ -54,6 +54,8 @@ export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
+  // A test green only on a retry is a flaky test: the run fails instead of hiding it.
+  failOnFlakyTests: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
   workers: process.env.CI ? 1 : undefined,
   reporter: [['html', { open: 'never' }], ['list'], ...junit],
@@ -65,6 +67,7 @@ export default defineConfig({
     timezoneId: 'Europe/Berlin',
   },
   expect: {
+    timeout: 30_000,
     toHaveScreenshot: {
       maxDiffPixelRatio: 0.005,
       animations: 'disabled',

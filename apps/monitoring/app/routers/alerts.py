@@ -26,6 +26,7 @@ from app.schemas import (
     AlertRuleOut,
     AlertRuleUpdate,
 )
+from app.template_sync import TEMPLATE_RULE_FIELDS, mark_rule_overrides, tombstone_rule
 
 router = APIRouter()
 
@@ -136,6 +137,10 @@ def update_alert_rule(rule_id: str, data: AlertRuleUpdate, db: Session = Depends
         except ValueError as exc:
             raise HTTPException(422, str(exc))
         rule.channel_config = json.dumps(new_cfg)
+    changed = {f: getattr(rule, f) for f in TEMPLATE_RULE_FIELDS if f in sent}
+    if "channel_config" in changed:
+        changed["channel_config"] = json.loads(rule.channel_config)
+    mark_rule_overrides(db, rule, changed)
 
     db.commit()
     db.refresh(rule)
@@ -152,6 +157,7 @@ def delete_alert_rule(rule_id: str, db: Session = Depends(get_db)):
     rule = db.query(MonitorAlertRule).filter(MonitorAlertRule.id == rule_id).first()
     if not rule:
         raise HTTPException(404, "Alert rule not found")
+    tombstone_rule(db, rule)
     db.delete(rule)
     db.commit()
 
@@ -167,6 +173,7 @@ def toggle_alert_rule(rule_id: str, db: Session = Depends(get_db)):
     if not rule:
         raise HTTPException(404, "Alert rule not found")
     rule.enabled = not rule.enabled
+    mark_rule_overrides(db, rule, {"enabled": rule.enabled})
     db.commit()
     db.refresh(rule)
     return rule.to_dict()

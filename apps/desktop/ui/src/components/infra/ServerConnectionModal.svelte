@@ -5,6 +5,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
+  import { backdropDismiss } from '$lib/utils/backdrop';
+  import { discardGuard } from '../ui/discard';
   import { errMsg } from '$lib/utils/errors';
   import type { Connection, ConnectionKind, Server } from '$lib/api/types';
   import {
@@ -21,6 +23,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
+  import { isValidPort } from '$lib/models/portInterval';
+  import FormField from '../ui/FormField.svelte';
+  import Input from '../ui/Input.svelte';
 
   interface Props {
     open: boolean;
@@ -38,6 +43,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let confirmDelete = $state(false);
   let saving = $state(false);
 
+  // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
+  // first (R-2066). Cancel and × stay a plain close.
+  let pristine = '';
+  const discard = discardGuard();
+  const snapshot = (f: ConnectionForm, tags: string): string => JSON.stringify([f, tags]);
+  async function dismiss(): Promise<void> {
+    if (discard.busy) return;
+    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
+  }
+
   let isNew = $derived(target === null);
   // A tunnel leads to it: the server marks its display name so (R-1210).
   let viaFrp = $derived(target?.name.endsWith(' (FRP)') ?? false);
@@ -52,15 +67,27 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const next = target
       ? connectionToForm(target)
       : emptyConnectionForm(server.id, server.hostname);
+    const tags = (next.tags ?? []).join(', ');
     form = next;
-    tagsInput = (next.tags ?? []).join(', ');
+    tagsInput = tags;
+    pristine = snapshot(next, tags);
     confirmDelete = false;
   });
+
+  const portError = $derived(
+    form.kind !== 'web' && form.port !== null && !isValidPort(form.port)
+      ? $t('infra.validation.portRange')
+      : undefined,
+  );
 
   async function onSave(): Promise<void> {
     const s = $session;
     if (!s) return;
     const next: ConnectionForm = { ...form, tags: parseTags(tagsInput) };
+    if (portError) {
+      reportError(portError);
+      return;
+    }
     const result = validateConnectionForm(next);
     if (!result.ok) {
       reportError(result.message ?? $t('infra.validation.failed'));
@@ -111,10 +138,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     class="editor-overlay"
     role="dialog"
     aria-modal="true"
-    onclick={(e) => {
-      if (e.target === e.currentTarget) onClose();
-    }}
-    onkeydown={(e) => e.key === 'Escape' && onClose()}
+    use:backdropDismiss={() => void dismiss()}
+    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
     tabindex="-1"
   >
     <div class="editor-panel">
@@ -171,18 +196,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
             <input type="text" bind:value={form.host} />
           </label>
 
-          <label class="field">
-            <span class="field-label">{$t('infra.conn.port')}</span>
-            <input
+          <FormField label={$t('infra.conn.port')} error={portError}>
+            <Input
               type="number"
-              value={form.port ?? ''}
+              value={String(form.port ?? '')}
               oninput={(e) => {
                 const v = (e.currentTarget as HTMLInputElement).value;
                 form = { ...form, port: v === '' ? null : Number(v) };
               }}
               placeholder={String(DEFAULT_PORTS[form.kind])}
             />
-          </label>
+          </FormField>
 
           <label class="field">
             <span class="field-label">{$t('infra.conn.username')}</span>
@@ -241,7 +265,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: flex;
     align-items: center;
     justify-content: center;
-    z-index: 50;
+    z-index: var(--z-dialog);
     padding: var(--sp-4);
   }
   .editor-panel {
@@ -286,6 +310,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .field-label {
     font-size: 12px;
     color: var(--text-muted);
+  }
+  /* The global .field rule sets capitals for the old pages; the preview shows the name as typed. */
+  .field-hint {
+    text-transform: none;
+    letter-spacing: normal;
   }
   .field input,
   .field select,

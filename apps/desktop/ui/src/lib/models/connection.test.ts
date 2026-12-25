@@ -8,6 +8,7 @@ import {
   parseTags,
   validateConnection,
   toCardMeta,
+  displayUrl,
   emptyConnection,
   DEFAULT_PORTS,
   ownTextOf,
@@ -94,22 +95,62 @@ describe('validateConnection', () => {
     expect(validateConnection(c).ok).toBe(true);
   });
 
+  it('web takes host:port without scheme as the backend does (R-1972)', () => {
+    const c = { ...emptyConnection('web'), name: 'Docs', url: 'nas.example:8080' };
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'localhost:5000/path';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = '192.0.2.4:8443';
+    expect(validateConnection(c).ok).toBe(true);
+    c.url = 'javascript:alert';
+    expect(validateConnection(c).ok).toBe(false);
+    c.url = 'mailto://x@y';
+    expect(validateConnection(c).ok).toBe(false);
+  });
+
   it('ssh/rdp need host', () => {
     const c = { ...emptyConnection('ssh'), name: 'srv' };
     expect(validateConnection(c).ok).toBe(false);
-    c.host = '1.2.3.4';
+    c.host = '192.0.2.4';
     expect(validateConnection(c).ok).toBe(true);
   });
 });
 
 describe('toCardMeta', () => {
   it('uses default port when missing', () => {
-    const c = { ...emptyConnection('ssh'), name: 'srv', host: '1.2.3.4', username: 'root' };
-    expect(toCardMeta(c)).toBe(`root@1.2.3.4:${DEFAULT_PORTS.ssh}`);
+    const c = { ...emptyConnection('ssh'), name: 'srv', host: '192.0.2.4', username: 'root' };
+    expect(toCardMeta(c)).toBe(`root@192.0.2.4:${DEFAULT_PORTS.ssh}`);
   });
   it('uses url for web', () => {
     const c = { ...emptyConnection('web'), url: 'https://x' };
     expect(toCardMeta(c)).toBe('https://x');
+  });
+});
+
+// A stored URL may carry user and password; no display shows them (R-2070).
+describe('displayUrl', () => {
+  it('drops user and password and keeps the rest', () => {
+    expect(displayUrl('https://admin:s3cret@portal.example:8443/ui/?a=1#x')).toBe(
+      'https://portal.example:8443/ui/?a=1#x',
+    );
+    expect(displayUrl('http://admin@portal.example/')).toBe('http://portal.example/');
+  });
+  it('keeps a URL without user unchanged', () => {
+    expect(displayUrl('https://portal.example')).toBe('https://portal.example');
+    expect(displayUrl('intranet.example')).toBe('intranet.example');
+  });
+  it('drops user and password from a URL without scheme', () => {
+    expect(displayUrl('admin:s3cret@intranet.example/x')).toBe('intranet.example/x');
+    expect(displayUrl('admin:p@ss@intranet.example/x@y')).toBe('intranet.example/x@y');
+    expect(displayUrl('//admin:pw@intranet.example/')).toBe('//intranet.example/');
+  });
+  it('is empty for no URL', () => {
+    expect(displayUrl(null)).toBe('');
+    expect(displayUrl(undefined)).toBe('');
+  });
+  it('is what the card shows for web', () => {
+    const c = { ...emptyConnection('web'), url: 'https://admin:s3cret@x.example/' };
+    expect(toCardMeta(c)).toBe('https://x.example/');
   });
 });
 

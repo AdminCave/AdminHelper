@@ -10,7 +10,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import PlainTextResponse, StreamingResponse
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy import or_
+from sqlalchemy.orm import Session, selectinload, undefer
 
 from app.core.auth import get_current_admin, get_current_user
 from app.core.bounds import IntPk
@@ -22,6 +23,7 @@ from app.modules.frp.config_generator import (
     generate_frps_toml,
     generate_visitor_toml,
     name_refused,
+    without_hostless_https,
     without_refused_extra_config,
     without_refused_fields,
     without_secretless_stcp,
@@ -76,10 +78,14 @@ def _visible_stcp_tunnels(db: Session, config: FrpServerConfig, user: User) -> l
     else only those on the user's own servers. Centralised because it is a security
     invariant — a non-admin must never see foreign tunnels, and duplicating it
     risks breaking that at one site (2.44)."""
-    q = db.query(FrpTunnel).filter(
-        FrpTunnel.frp_config_id == config.id,
-        FrpTunnel.tunnel_type == "stcp",
-        FrpTunnel.enabled.is_(True),
+    q = (
+        db.query(FrpTunnel)
+        .options(undefer(FrpTunnel.secret_key))
+        .filter(
+            FrpTunnel.frp_config_id == config.id,
+            FrpTunnel.tunnel_type == "stcp",
+            FrpTunnel.enabled.is_(True),
+        )
     )
     if user.is_admin:
         return q.all()
@@ -186,7 +192,8 @@ def gen_bulk_zip(
     db: Session = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
-    """Generates a ZIP with frps.toml, visitor.toml and one frpc.toml per server."""
+    """Generates a ZIP with frps.toml, one frpc.toml per server and one visitor TOML per
+    user who may use a tunnel."""
     config = _resolve_config(db, config_id)
 
     buf = io.BytesIO()
@@ -195,6 +202,7 @@ def gen_bulk_zip(
 
         all_tunnels = (
             db.query(FrpTunnel)
+            .options(undefer(FrpTunnel.secret_key))
             .filter(
                 FrpTunnel.frp_config_id == config.id,
                 FrpTunnel.enabled.is_(True),
@@ -209,11 +217,13 @@ def gen_bulk_zip(
 
         # Together with the line above this is active_tunnels, split so the visitor TOMLs
         # keep what they don't need: a new filter there belongs here as well.
-        # A tunnel without a usable local_port or with a stored extra_config the API would
-        # refuse is left out of the frpc.toml files only, once as well; the visitor TOMLs
+        # A tunnel without a usable local_port, an https tunnel without a hostname, or one
+        # with a stored extra_config the API would refuse is left out of the frpc.toml files only, once as well; the visitor TOMLs
         # below need neither and keep it, like the visitor routes.
         by_server = {}
-        for t in without_refused_extra_config(without_unreachable_local(all_tunnels)):
+        for t in without_hostless_https(
+            without_refused_extra_config(without_unreachable_local(all_tunnels))
+        ):
             by_server.setdefault(t.server_id, []).append(t)
 
         servers = db.query(Server).filter(Server.id.in_(by_server.keys())).all()
@@ -237,24 +247,30 @@ def gen_bulk_zip(
         stcp_tunnels = without_unbindable_visitor(
             [t for t in all_tunnels if t.tunnel_type == "stcp"]
         )
-        users_with_servers = (
-            db.query(User).options(selectinload(User.servers)).filter(User.servers.any()).all()
+        # One visitor TOML per user the frpc.toml files allow (allow_users_by_server): every
+        # admin with all tunnels, like the visitor routes, and every other user with the
+        # tunnels of their servers. A file under a name no allowUsers lists would be refused
+        # by frps.
+        users = (
+            db.query(User)
+            .options(selectinload(User.servers))
+            .filter(or_(User.is_admin.is_(True), User.servers.any()))
+            .all()
         )
-        if users_with_servers:
-            for user in users_with_servers:
-                # The generator cannot write a name the API refuses; filtered here, not
-                # above, so such a user does not turn the ZIP into the shared visitor.toml.
-                if name_refused(user.username) or _path_refused(user.username, _USERNAME_PATTERN):
-                    continue
+        for user in users:
+            # The generator cannot write a name the API refuses.
+            if name_refused(user.username) or _path_refused(user.username, _USERNAME_PATTERN):
+                continue
+            if user.is_admin:
+                u_tunnels = stcp_tunnels
+            else:
                 u_server_ids = {s.id for s in user.servers}
                 u_tunnels = [t for t in stcp_tunnels if t.server_id in u_server_ids]
-                if u_tunnels:
-                    zf.writestr(
-                        f"visitors/{user.username}.toml",
-                        generate_visitor_toml(config, u_tunnels, user.username),
-                    )
-        elif stcp_tunnels:
-            zf.writestr("visitor.toml", generate_visitor_toml(config, stcp_tunnels))
+            if u_tunnels:
+                zf.writestr(
+                    f"visitors/{user.username}.toml",
+                    generate_visitor_toml(config, u_tunnels, user.username),
+                )
 
     buf.seek(0)
     return StreamingResponse(

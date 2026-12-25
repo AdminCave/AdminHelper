@@ -120,6 +120,7 @@ function compactRdp(o: RdpConnectionOptions): RdpConnectionOptions | null {
     printers: o.printers ?? undefined,
     gateway: text(o.gateway),
     nla: o.nla ?? undefined,
+    clipboard: o.clipboard ?? undefined,
   });
 }
 
@@ -156,17 +157,14 @@ export function validateConnection(c: Connection): ValidationResult {
     if (!c.url) return { ok: false, message: tNow('validation.url.empty') };
     // Only http/https reach open_connection (the browser); reject javascript:/file:/…
     // at the form boundary instead of relying solely on the Rust validate_web_url (3.67).
-    // A scheme-less value (a bare domain) is accepted the same way the backend does it:
-    // it prepends https:// before validating, so mirror that here.
+    // A value without "://" gets https:// in front, as the backend does it: `new URL` alone
+    // would read the host of `host:8080` as a scheme and refuse it.
+    const raw = c.url.trim();
     let proto: string;
     try {
-      proto = new URL(c.url).protocol;
+      proto = new URL(raw.includes('://') ? raw : `https://${raw}`).protocol;
     } catch {
-      try {
-        proto = new URL(`https://${c.url}`).protocol;
-      } catch {
-        return { ok: false, message: tNow('validation.url.scheme') };
-      }
+      return { ok: false, message: tNow('validation.url.scheme') };
     }
     if (proto !== 'http:' && proto !== 'https:') {
       return { ok: false, message: tNow('validation.url.scheme') };
@@ -177,8 +175,28 @@ export function validateConnection(c: Connection): ValidationResult {
   return validateOptions(c);
 }
 
+// A stored URL may carry user and password: every display shows it without them, while search,
+// export and connecting keep the stored URL.
+export function displayUrl(url: string | null | undefined): string {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    if (u.host) {
+      if (!u.username && !u.password) return url;
+      u.username = '';
+      u.password = '';
+      return u.href;
+    }
+  } catch {
+    // no scheme: fall through to the text form
+  }
+  // Greedy up to the last @ before the path, as the URL parser reads the authority once
+  // webUrl() adds a scheme: a password with @ in it must not show its tail.
+  return url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)?[^/?#\s]*@/i, '$1');
+}
+
 export function toCardMeta(c: Connection): string {
-  if (c.kind === 'web') return c.url || '-';
+  if (c.kind === 'web') return displayUrl(c.url) || '-';
   const host = c.host || '-';
   const port = c.port ?? DEFAULT_PORTS[c.kind as 'ssh' | 'rdp'] ?? '-';
   const user = c.username ? `${c.username}@` : '';

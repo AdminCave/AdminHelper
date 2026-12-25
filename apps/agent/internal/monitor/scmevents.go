@@ -38,10 +38,11 @@ type scmEvent struct {
 // root, into the time of the latest crash per service, keyed by the event's param1 in lower case.
 // Which name param1 carries is not documented (scServiceHealth matches it against both); an event of
 // another ID, without param1 or with an unreadable time is skipped, and broken XML ends the read with
-// the events before it.
+// the events before it. Bytes that are no UTF-8 become U+FFFD first, as in parseWinLogEvents: an event
+// whose names carry them (a display name with a dash, in the console code page) would end the read.
 func parseScmCrashes(out []byte) map[string]time.Time {
 	crashes := map[string]time.Time{}
-	d := xml.NewDecoder(bytes.NewReader(out))
+	d := xml.NewDecoder(bytes.NewReader(bytes.ToValidUTF8(out, []byte("\uFFFD"))))
 	for {
 		var ev scmEvent
 		if d.Decode(&ev) != nil {
@@ -68,7 +69,7 @@ func parseScmCrashes(out []byte) map[string]time.Time {
 
 // addScmCrashes marks the services that carry an exit and have a crash event: result crashed, since
 // the time of the latest one. byName resolves a folded service or display name to the service name
-// (parseScQuery); a running service with a crash event was restarted and stays as it is.
+// (windowsServiceEntries); a running service with a crash event was restarted and stays as it is.
 func addScmCrashes(services []ServiceEntry, byName map[string]string, crashes map[string]time.Time) {
 	latest := map[string]time.Time{}
 	for name, at := range crashes {

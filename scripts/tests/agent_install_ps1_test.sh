@@ -33,8 +33,10 @@ line_of() { grep -n -F -- "$1" "$SCRIPT" | grep -v ':[[:space:]]*#' | head -1 | 
 
 echo "agent-install.ps1 invariants"
 
+# REUSE-IgnoreStart
 head -3 "$SCRIPT" | grep -q 'SPDX-License-Identifier: GPL-3.0-or-later' \
     && ok "SPDX header" || bad "SPDX header missing"
+# REUSE-IgnoreEnd
 
 n=$(printf '%s\n' "$CODE" | grep -ciE '(invoke-expression|\biex\b|scriptblock\]::create)' || true)
 [ "$n" = 0 ] && ok "no loaded content is executed as code" || bad "Invoke-Expression/iex/ScriptBlock::Create in code ($n)"

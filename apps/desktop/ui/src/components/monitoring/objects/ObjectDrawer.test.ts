@@ -587,7 +587,7 @@ describe('ObjectDrawer', () => {
     await ruleRowsShown();
     await waitFor(() =>
       expect(section('Ausnahme').querySelector('.mark')?.textContent?.trim()).toBe(
-        'Eine Ausnahme nimmt 1 Regel(n) dieses Checks aus der Bewertung (siehe Regeln).',
+        '1 Regel(n) dieses Checks sind per Ausnahme aus der Bewertung genommen (siehe Regeln).',
       ),
     );
     expect(section('Ausnahme').textContent).not.toContain('Keine Ausnahme.');

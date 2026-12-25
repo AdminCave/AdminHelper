@@ -12,14 +12,17 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"golang.org/x/crypto/blake2b"
 )
 
-// ReleasePublicKey is the fleet's minisign key, the same one install.sh and
-// update.sh pin as MINISIGN_PUBKEY (a test keeps them in lockstep).
-const ReleasePublicKey = "RWTU2kEztd3UWTF8HW26S8MWWiTUe6oz38I7rTBBSOvmQ3SHmszo6llJ"
+// ReleasePublicKeys are the fleet's pinned minisign keys: the current one, which
+// install.sh and update.sh pin as MINISIGN_PUBKEY (a test keeps them in lockstep), and,
+// before a rotation, the next one, so agents that update before the switch accept
+// releases signed with either (R-2154).
+var ReleasePublicKeys = []string{"RWTU2kEztd3UWTF8HW26S8MWWiTUe6oz38I7rTBBSOvmQ3SHmszo6llJ"}
 
 const trustedPrefix = "trusted comment: "
 
@@ -40,13 +43,21 @@ func parsePublicKey(s string) (publicKey, error) {
 	return pk, nil
 }
 
-// Verify checks a .minisig over data against the base64 public key and
-// returns the trusted comment. Only the prehashed "ED" form is accepted:
-// minisign signs that by default, and the legacy "Ed" form is not needed.
-func Verify(pubKey string, data, sig []byte) (string, error) {
-	pk, err := parsePublicKey(pubKey)
-	if err != nil {
-		return "", err
+// Verify checks a .minisig over data against the one of the base64 public keys
+// whose key ID the signature names and returns the trusted comment. Only the
+// prehashed "ED" form is accepted: minisign signs that by default, and the
+// legacy "Ed" form is not needed.
+func Verify(pubKeys []string, data, sig []byte) (string, error) {
+	if len(pubKeys) == 0 {
+		return "", errors.New("minisign: no public key")
+	}
+	keys := make([]publicKey, 0, len(pubKeys))
+	for _, s := range pubKeys {
+		pk, err := parsePublicKey(s)
+		if err != nil {
+			return "", err
+		}
+		keys = append(keys, pk)
 	}
 	lines := strings.Split(strings.TrimRight(string(sig), "\r\n"), "\n")
 	if len(lines) != 4 {
@@ -62,9 +73,11 @@ func Verify(pubKey string, data, sig []byte) (string, error) {
 	if string(sigRaw[:2]) != "ED" {
 		return "", errors.New("minisign: unsupported signature algorithm (need prehashed ED)")
 	}
-	if !bytes.Equal(sigRaw[2:10], pk.id[:]) {
+	i := slices.IndexFunc(keys, func(k publicKey) bool { return bytes.Equal(sigRaw[2:10], k.id[:]) })
+	if i < 0 {
 		return "", errors.New("minisign: signature made with a different key")
 	}
+	pk := keys[i]
 	digest := blake2b.Sum512(data)
 	signature := sigRaw[10:]
 	if !ed25519.Verify(pk.key, digest[:], signature) {

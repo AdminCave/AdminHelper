@@ -9,9 +9,11 @@ import { describe, it, expect } from 'vitest';
 import {
   IpcError,
   errCode,
+  errFingerprint,
   errMsg,
   errRaw,
   errStatus,
+  fromIpc,
   isSessionExpired,
   SESSION_EXPIRED,
 } from './errors';
@@ -86,5 +88,20 @@ describe('isSessionExpired', () => {
     expect(isSessionExpired(new IpcError(SESSION_EXPIRED))).toBe(false);
     expect(isSessionExpired(new Error(SESSION_EXPIRED))).toBe(false);
     expect(isSessionExpired(SESSION_EXPIRED)).toBe(false);
+  });
+});
+
+describe('errFingerprint', () => {
+  const fp = 'ab'.repeat(32);
+  it('keeps the SHA-256 a refusal carries', () => {
+    const err = fromIpc({ code: 'ERR_TLS_UNKNOWN_ISSUER', message: 'm', fingerprint: fp });
+    expect(errFingerprint(err)).toBe(fp);
+  });
+  it('drops a value that is no SHA-256', () => {
+    for (const bad of [fp.toUpperCase(), `${fp}0`, 'ab', 42, null]) {
+      const err = fromIpc({ code: 'ERR_TLS_UNKNOWN_ISSUER', message: 'm', fingerprint: bad });
+      expect(errFingerprint(err)).toBeUndefined();
+    }
+    expect(errFingerprint(fromIpc({ code: 'ERR_NETWORK', message: 'm' }))).toBeUndefined();
   });
 });

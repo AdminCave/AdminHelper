@@ -10,6 +10,7 @@ import (
 	"context"
 	"net"
 	"net/netip"
+	"os"
 	"strconv"
 	"testing"
 	"time"
@@ -22,6 +23,10 @@ func connectedPair(t *testing.T, network, address string) (server, client netip.
 	t.Helper()
 	ln, err := net.Listen(network, address)
 	if err != nil {
+		// The CI job runs on a host that has IPv4 and IPv6 loopback: a missing listener there is a fault.
+		if os.Getenv("CI") != "" {
+			t.Fatalf("no %s listener on %s: %v", network, address, err)
+		}
 		t.Skipf("no %s listener on %s here: %v", network, address, err)
 	}
 	t.Cleanup(func() { _ = ln.Close() })

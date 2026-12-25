@@ -5,10 +5,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { monitoringAlerts, monitoringServers, toggleAlert } from '$lib/stores/monitoring';
+  import {
+    loadAlerts,
+    loadTemplates,
+    monitoringAlerts,
+    monitoringLists,
+    monitoringServers,
+    monitoringTemplates,
+    toggleAlert,
+  } from '$lib/stores/monitoring';
+  import { onMount } from 'svelte';
+  import { SvelteSet } from 'svelte/reactivity';
   import type { AlertRule } from '$lib/api/types';
   import { Bell, BellRing, Pencil, Plus } from '@lucide/svelte';
   import Button from '../ui/Button.svelte';
+  import Callout from '../ui/Callout.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import Panel from '../ui/Panel.svelte';
   import Switch from '../ui/Switch.svelte';
@@ -18,6 +29,30 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let modalOpen = $state(false);
   let editing = $state<AlertRule | null>(null);
 
+  // Where a rule applies: one server, a template it came from, or every server (R-2076).
+  const shortId = (id: string): string => (id.length > 8 ? `${id.slice(0, 8)}…` : id);
+
+  onMount(() => {
+    if (!$monitoringLists.templates.loaded) void loadTemplates();
+  });
+
+  function scopeOf(rule: AlertRule): string {
+    const parts: string[] = [];
+    if (rule.templateId) {
+      const tpl = $monitoringTemplates.find((x) => x.id === rule.templateId);
+      parts.push(
+        `${$t('monitoring.alerts.scopeTemplate')}: ${tpl?.name || shortId(rule.templateId)}`,
+      );
+    }
+    if (rule.matchServerId) {
+      const srv = $monitoringServers.find((x) => x.id === rule.matchServerId);
+      parts.push(
+        `${$t('monitoring.alerts.matchServer')}: ${srv?.name || shortId(rule.matchServerId)}`,
+      );
+    }
+    return parts.length ? parts.join(' · ') : $t('monitoring.alerts.scopeAll');
+  }
+
   function openNew(): void {
     editing = null;
     modalOpen = true;
@@ -25,6 +60,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function openEdit(rule: AlertRule): void {
     editing = rule;
     modalOpen = true;
+  }
+
+  // A switch stays locked until /toggle answered (R-2078): a second click before that would
+  // send a second toggle and flip the rule straight back.
+  const toggling = new SvelteSet<string>();
+  async function onToggle(id: string): Promise<void> {
+    if (toggling.has(id)) return;
+    toggling.add(id);
+    try {
+      await toggleAlert(id);
+    } finally {
+      toggling.delete(id);
+    }
   }
 </script>
 
@@ -36,14 +84,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <Panel title={$t('monitoring.alerts.title')} icon={BellRing} pad={0} action={newAction}>
   <div class="mon-alert-list" id="monAlertList">
-    {#if $monitoringAlerts.length === 0}
-      <div class="mon-empty">{$t('monitoring.alerts.empty')}</div>
+    {#if $monitoringLists.alerts.error}
+      <div class="mon-list-error" role="alert">
+        <Callout tone="danger">
+          {$t('error.monitoring', { message: $monitoringLists.alerts.error })}
+          {#snippet action()}
+            <Button size="sm" variant="secondary" onclick={() => void loadAlerts()}
+              >{$t('action.retry')}</Button
+            >
+          {/snippet}
+        </Callout>
+      </div>
+    {/if}
+    {#if !$monitoringLists.alerts.loaded && !$monitoringLists.alerts.error}
+      <div class="mon-empty">{$t('monitoring.lists.loading')}</div>
+    {:else if $monitoringAlerts.length === 0}
+      {#if !$monitoringLists.alerts.error}<div class="mon-empty">
+          {$t('monitoring.alerts.empty')}
+        </div>{/if}
     {:else}
       {#each $monitoringAlerts as rule (rule.id)}
         <div class="mon-alert-row" class:inactive={!rule.enabled}>
           <span class="mon-alert-icon" aria-hidden="true"><Bell size={16} /></span>
           <div class="mon-alert-info">
             <div class="mon-alert-name">{rule.name}</div>
+            <div class="mon-alert-scope">{scopeOf(rule)}</div>
             <div class="mon-alert-meta">
               {$t('monitoring.alerts.channel')}: {rule.channel}
               {#if rule.matchSeverity}· {$t('monitoring.alerts.severity')}: {rule.matchSeverity}{/if}
@@ -54,7 +119,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
             size="sm"
             checked={!!rule.enabled}
             label={$t('monitoring.alerts.active')}
-            onChange={() => void toggleAlert(rule.id)}
+            disabled={toggling.has(rule.id)}
+            onChange={() => void onToggle(rule.id)}
           />
           <IconButton
             size="sm"
@@ -77,6 +143,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 />
 
 <style>
+  .mon-list-error {
+    margin-bottom: 14px;
+  }
   .mon-alert-row {
     display: flex;
     align-items: center;
@@ -106,6 +175,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-weight: 600;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .mon-alert-scope {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12px;
   }
   .mon-alert-meta {
     margin-top: 2px;

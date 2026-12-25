@@ -6,6 +6,7 @@
 deliberately no write/delete endpoints here; rows are written by
 app.modules.audit.service.record() and pruned only by the retention job."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -20,6 +21,10 @@ from app.modules.audit.models import AuditLog
 from app.modules.audit.schemas import AuditLogOut
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 @router.get("", response_model=list[AuditLogOut])
@@ -38,9 +43,18 @@ def list_audit(
     # thousands of rows. Callers paginate with offset for more (5.28).
     limit: int = Query(200, ge=1, le=1000),
     offset: Annotated[Offset, Query()] = 0,
+    since: Annotated[
+        datetime | None, Query(description="Only entries at or after this time")
+    ] = None,
+    until: Annotated[datetime | None, Query(description="Only entries before this time")] = None,
 ):
     """List audit entries, newest first, with optional filters."""
     query = db.query(AuditLog)
+    # A value without a zone means UTC, the zone the API writes its timestamps in.
+    if since:
+        query = query.filter(AuditLog.timestamp >= _aware(since))
+    if until:
+        query = query.filter(AuditLog.timestamp < _aware(until))
     if action:
         query = query.filter(AuditLog.action == action)
     if actor_type:

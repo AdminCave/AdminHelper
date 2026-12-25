@@ -46,6 +46,10 @@ import { setLanguage } from '$lib/i18n';
 import { loadServers, monitoring, toggleExpanded } from '$lib/stores/monitoring';
 import SecServices from './SecServices.svelte';
 
+// A wait gets a bound of 30 s (testing.md, Fristen); vitest ends a test after 5 s, which would cut it short and
+// hide the wait's message.
+vi.setConfig({ testTimeout: 60_000 });
+
 const ID = 'chk-services';
 
 function check(state: MonitorCheckState | null): MonitorCheck {

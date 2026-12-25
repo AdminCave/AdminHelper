@@ -202,7 +202,7 @@ e2e_api "$TOKEN" tunnel "$SERVER_ID" "$CONFIG_ID" upgrade-tunnel 22 >/dev/null |
 # that starts from scratch leaves empty, so a migration that only works on an
 # empty table would pass everywhere else. (No credentials live here — those are
 # in the desktop keyring; the model has no secret column.)
-CONN_ID=$(e2e_api "$TOKEN" connection upgrade-conn ssh 10.0.0.42 22 root "$SERVER_ID") \
+CONN_ID=$(e2e_api "$TOKEN" connection upgrade-conn ssh 192.0.2.42 22 root "$SERVER_ID") \
     || { bad "seed connection"; exit 1; }
 CONNS_BEFORE=$(e2e_api "$TOKEN" count-connections "$SERVER_ID" 2>/dev/null || echo 0)
 # Without this the read-back after the upgrade would compare 0 with 0 — an

@@ -61,6 +61,17 @@ def write_frps_config(config, *, warn_restart: bool = False) -> Path:
     return path
 
 
+def sync_frps_config(config) -> bool:
+    """Writes frps.toml unless it already holds this config, mode 0600 included: frps applies
+    each change of the file, so the periodic sync (policy.keep_policy_current) writes only a
+    file that is missing or drifted, such as after a failed write behind a committed change.
+    Returns whether it wrote."""
+    if _holds(FRP_CONFIG_DIR / "frps.toml", generate_frps_toml(config).encode("utf-8"), 0o600):
+        return False
+    write_frps_config(config, warn_restart=True)
+    return True
+
+
 # The policy of frps' plugin (policy.py); the plugin reads it as a user of its own, and it
 # holds no secret, only hashes: 0644.
 POLICY_FILE = "frps-policy.json"

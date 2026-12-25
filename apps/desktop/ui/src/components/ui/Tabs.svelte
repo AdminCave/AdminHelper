@@ -14,10 +14,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     // Active tab id; the first tab when unset.
     value?: string;
     label?: string;
+    // The element id of each tab's panel by tab id; sets aria-controls on that tab.
+    panels?: Record<string, string>;
     onChange?: (id: string) => void;
   }
 
-  let { tabs, value = $bindable(), label, onChange }: Props = $props();
+  let { tabs, value = $bindable(), label, panels, onChange }: Props = $props();
 
   const norm = $derived(tabs.map((t) => (typeof t === 'string' ? { id: t, label: t } : t)));
   // An unknown value still leaves one tab in the tab order.
@@ -48,6 +50,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       class="tab"
       data-tab={t.id}
       aria-selected={t.id === active}
+      aria-controls={panels?.[t.id]}
       tabindex={t.id === active ? 0 : -1}
       onclick={() => select(t.id)}
       onkeydown={(e) => onkeydown(e, i)}

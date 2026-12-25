@@ -11,7 +11,9 @@ from __future__ import annotations
 import json
 import logging
 import re
+import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import NamedTuple
@@ -41,11 +43,21 @@ logger = logging.getLogger("monitor.engine")
 # the one dispatch_alert_bg below, each scheduling it its own way (5.3).
 _alert_pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="alert")
 
+# How long a stop waits for the dispatches queued or running in _alert_pool: a claimed
+# alert not yet sent would be lost with the process. Below the 10 s a container stop
+# grants before SIGKILL, so the rest of the shutdown still runs (R-2143).
+ALERT_DRAIN_SECONDS = 5.0
+
+# The checks with a dispatch queued in _alert_pool that has not started yet (R-2010). A
+# dispatch reads the current state when it starts, so the queued one covers every later
+# run of its check; without this a muted problem check queued one per run, unbounded.
+_queued_dispatches: set[str] = set()
+_queued_lock = threading.Lock()
+
 # Longest message apply_result stores, the "…" included. The checkers cap what they copy
-# from a report (MAX_AGENT_TEXT, join_capped), but a message with two full lists or a
-# scheduler check's "Unexpected error: {exc}" can still be longer, and the message goes
-# from MonitorState.message into the transition log, webhook and mail. Four agent texts
-# of 500 (R-0517).
+# from a report (MAX_AGENT_TEXT, join_capped), but a message with two full lists can
+# still be longer, and the message goes from MonitorState.message into the transition
+# log, webhook and mail. Four agent texts of 500 (R-0517).
 MAX_MESSAGE = 2000
 
 # The note a skipped central run leaves behind the message; the next one replaces it.
@@ -75,6 +87,8 @@ def dispatch_alert_bg(check_id: str, old_status: str, new_status: str) -> None:
     silently opens a connection to the real DATABASE_URL and, because every
     exception here is swallowed, stays green while the alert path never ran.
     """
+    with _queued_lock:
+        _queued_dispatches.discard(check_id)
     db = database.SessionLocal()
     try:
         check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
@@ -271,7 +285,7 @@ def apply_result(
     message = storable(message)
     details = storable(details)
     old_status = state.status if state else "pending"
-    eff_status, message, new_fail_count, new_ok_count = _damp(
+    eff_status, message, new_fail_count, new_ok_count, new_stage_count = _damp(
         check, state, old_status, result_status, message, hold=not quiet, same_run=same_run or quiet
     )
     state = _write_state(
@@ -286,6 +300,8 @@ def apply_result(
         details,
         keep_previous_details_when_absent,
     )
+    state.last_raw_status = result_status
+    state.stage_count = new_stage_count
     if eff_status != old_status:
         db.add(
             MonitorStatusChange(
@@ -322,23 +338,41 @@ def _damp(
     *,
     hold: bool = True,
     same_run: bool = False,
-) -> tuple[str, str, int, int]:
-    """(effective status, message with its damping suffix, fail count, ok count); without
-    `hold` no recovery is held. `same_run`: the result rates a measurement already counted
-    (a probe's run sent again, R-1931), so neither count moves past one."""
+) -> tuple[str, str, int, int, int]:
+    """(effective status, message with its damping suffix, fail count, ok count, stage
+    count); without `hold` no recovery is held. `same_run`: the result rates a measurement
+    already counted (a probe's run sent again, R-1931), so no count moves past one."""
     notified_status = state.notified_status if state else None
     prev_fail_count = state.fail_count if state else 0
     prev_ok_count = state.ok_count if state else 0
+    prev_stage_count = (state.stage_count or 0) if state else 0
+    last_raw = state.last_raw_status if state else None
     new_fail_count = next_fail_count(result_status, prev_fail_count)
     new_ok_count = next_ok_count(result_status, prev_ok_count)
+    if result_status in _HEALTHY:
+        new_stage_count = 0
+    else:
+        new_stage_count = prev_stage_count + 1 if result_status == last_raw else 1
     if same_run:
         new_fail_count = min(new_fail_count, max(prev_fail_count, 1))
         new_ok_count = min(new_ok_count, max(prev_ok_count, 1))
+        new_stage_count = min(new_stage_count, max(prev_stage_count, 1))
 
     # Effective status, taking consecutive_fails into account.
     eff_status = effective_status(
         result_status, new_fail_count, check.consecutive_fails, old_status
     )
+    stage_held = _holds_stage(
+        check.consecutive_fails,
+        old_status,
+        result_status,
+        last_raw,
+        new_fail_count,
+        new_stage_count,
+        same_run,
+    )
+    if stage_held:
+        eff_status = old_status
     # ...and consecutive_oks: a held recovery stands at the reported problem, not
     # at a worse status reached while muted — the hold must not escalate.
     held = hold and holds_recovery(
@@ -352,9 +386,44 @@ def _damp(
         message = message[: MAX_MESSAGE - 1] + "…"
     if is_suppressed(result_status, new_fail_count, check.consecutive_fails):
         message = f"{message} (failure {new_fail_count}/{check.consecutive_fails})"
+    elif stage_held:
+        message = f"{message} (failure {new_stage_count}/{check.consecutive_fails})"
     elif held:
         message = f"{message} (recovery {new_ok_count}/{check.consecutive_oks})"
-    return eff_status, message, new_fail_count, new_ok_count
+    return eff_status, message, new_fail_count, new_ok_count, new_stage_count
+
+
+# Worse is higher: the bound of the stage damping lets only a worse stage through.
+_STAGE_RANK = {"unknown": 0, "warning": 1, "critical": 2}
+
+
+def _holds_stage(
+    consecutive_fails: int,
+    old_status: str,
+    result_status: str,
+    last_raw: str | None,
+    new_fail_count: int,
+    new_stage_count: int,
+    same_run: bool,
+) -> bool:
+    """True while a problem in effect keeps its stage against a result of another non-ok
+    stage (R-2013): the change needs consecutive_fails results of that stage in a row.
+    After twice consecutive_fails non-ok results in a row a worse stage goes through, so
+    flipping between two stages cannot hold a check below its worst one; an unknown in
+    effect never notifies. Out of ok/pending the failure count alone decides, as before;
+    a state from before the stage count (last_raw NULL) goes through too. A result already
+    counted (same_run) decides as it did the first time; only a quiet rerating that changed
+    the result goes through at once."""
+    if last_raw is None or (same_run and result_status != last_raw):
+        return False
+    if old_status not in _STAGE_RANK or result_status not in _STAGE_RANK:
+        return False
+    if result_status == old_status or new_fail_count < consecutive_fails:
+        return False
+    if new_stage_count >= consecutive_fails:
+        return False
+    worse = _STAGE_RANK[result_status] > _STAGE_RANK[old_status]
+    return not (worse and new_fail_count >= 2 * consecutive_fails)
 
 
 def _write_state(
@@ -448,7 +517,17 @@ def _load_context(db: Session, check: MonitorCheck, config: dict) -> CheckContex
         partner=partner,
         disk_rules=disk_rules,
         inside_sha256=web_proxy.inside_sha256(db, check),
+        check_id=check.id,
+        interval_s=_interval_s(check.interval),
     )
+
+
+def _interval_s(interval: str) -> float | None:
+    # Function-local: the scheduler imports this module for the job.
+    from app.scheduler import interval_timedelta
+
+    period = interval_timedelta(interval)
+    return period.total_seconds() if period else None
 
 
 def _number(value) -> float | None:
@@ -607,7 +686,10 @@ def _run_checker(run: _Run) -> tuple[str, str, dict | None, int]:
             raise
         except Exception as exc:
             result_status = "unknown"
-            message = f"Unexpected error: {exc}"
+            # The type only: the text may carry what the check was configured with (a
+            # URL with credentials), and the message goes on to the log, webhook and
+            # mail. logger.exception keeps the text (R-2141).
+            message = f"Unexpected error: {type(exc).__name__}"
             metrics = None
             logger.exception("Check %s fehlgeschlagen", run.name)
     duration_ms = int((time.monotonic() - start) * 1000)
@@ -669,6 +751,9 @@ def execute_check(check_id: str) -> None:
     """Called by the scheduler for each check interval: load, run, write the metrics,
     apply the result, notify."""
     db = database.SessionLocal()
+    # Between the run and the commit of its result: a failure there leaves the state on
+    # its last result. One after the commit (the dispatch) must not overwrite the new one.
+    unwritten = False
     try:
         run = _load_run(db, check_id)
         if run is None:
@@ -687,6 +772,7 @@ def execute_check(check_id: str) -> None:
         except RunSkipped as skip:
             _note_skip(db, check_id, str(skip))
             return
+        unwritten = True
 
         # Extract structured details and objects (not sent to VictoriaMetrics)
         details = metrics.pop("_details", None) if metrics else None
@@ -705,6 +791,7 @@ def execute_check(check_id: str) -> None:
         )
 
         applied = _apply_locked(db, check_id, result_status, message, details, now, objects)
+        unwritten = False
         if applied is None:
             return
         old_status, eff_status, decision = applied
@@ -717,10 +804,53 @@ def execute_check(check_id: str) -> None:
         # (alert_bundle.flush_agent_alerts), which reports agents that go silent
         # or come back together in one message.
         if decision == "notify" and run.check_type != "agent_ping":
-            _alert_pool.submit(dispatch_alert_bg, check_id, old_status, eff_status)
+            with _queued_lock:
+                queue = check_id not in _queued_dispatches
+                _queued_dispatches.add(check_id)
+            if queue:
+                _alert_pool.submit(dispatch_alert_bg, check_id, old_status, eff_status)
 
-    except Exception:
+    except Exception as exc:
         logger.exception("execute_check(%s) fehlgeschlagen", check_id)
         db.rollback()
+        if unwritten:
+            _record_failure(db, check_id, exc)
     finally:
         db.close()
+
+
+def drain_alerts(stop_jobs: Callable[[], None], timeout: float = ALERT_DRAIN_SECONDS) -> None:
+    """Run ``stop_jobs``, then shut _alert_pool down, and wait up to ``timeout`` for
+    both. ``stop_jobs`` must wait for the running checks: one that applies its result
+    after the pool is shut down cannot submit its dispatch, and the alert it claimed is
+    lost. ThreadPoolExecutor.shutdown has no timeout, so both run in a thread of their
+    own; a hung check or webhook holds the stop no longer than the timeout."""
+
+    def stop() -> None:
+        stop_jobs()
+        _alert_pool.shutdown(wait=True)
+
+    stopper = threading.Thread(target=stop, name="alert-drain", daemon=True)
+    stopper.start()
+    stopper.join(timeout)
+    if stopper.is_alive():
+        logger.warning("Stop: checks or alert dispatches still running after %.0f s", timeout)
+
+
+def _record_failure(db: Session, check_id: str, exc: Exception) -> None:
+    """Rate a check unknown whose result could not be written after its run: the state
+    would otherwise keep claiming the last result. One try in a fresh transaction; if it
+    fails too, the log is all there is. The message names only the type, the text may
+    carry the target's data."""
+    try:
+        _apply_locked(
+            db,
+            check_id,
+            "unknown",
+            f"Evaluation failed: {type(exc).__name__}",
+            None,
+            utcnow_naive(),
+        )
+    except Exception:
+        logger.exception("execute_check(%s): could not rate it unknown either", check_id)
+        db.rollback()

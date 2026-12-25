@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+
+# Erstinstallation, auch die Neuinstallation nach `dpkg -r` (Zustand rc): dpkg ruft dann
+# `preinst install <alte-version>` und spaeter `postinst configure <alte-version>` wie bei
+# einem Upgrade. Der Marker sagt postinst, dass es Timer und frpc einschalten soll.
+if [ "$1" = "install" ]; then
+    mkdir -p /etc/adminhelper
+    chmod 700 /etc/adminhelper
+    : > /etc/adminhelper/.fresh-install
+fi

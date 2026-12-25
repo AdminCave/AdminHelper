@@ -367,3 +367,38 @@ def test_an_unlistable_directory_is_logged_not_raised(frp_dir, monkeypatch, capl
     with caplog.at_level(logging.WARNING, logger=docker_manager.logger.name):
         assert docker_manager.remove_stale_temp_files() == 0
     assert any("FileNotFoundError" in r.getMessage() for r in caplog.records)
+
+
+def test_sync_writes_a_missing_frps_toml(frp_dir):
+    # R-2127: the periodic sync puts back what a failed write after a commit left out.
+    cfg = _cfg()
+    assert docker_manager.sync_frps_config(cfg) is True
+    path = frp_dir / "frps.toml"
+    assert path.read_text() == generate_frps_toml(cfg)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_sync_leaves_an_unchanged_frps_toml_alone(frp_dir):
+    # frps applies each change of the file: the same content must not be swapped in again.
+    cfg = _cfg()
+    docker_manager.write_frps_config(cfg)
+    path = _aged(frp_dir / "frps.toml", 3600)
+    before = path.stat().st_mtime_ns
+
+    assert docker_manager.sync_frps_config(cfg) is False
+    assert path.stat().st_mtime_ns == before
+
+
+@pytest.mark.parametrize("drift", ["content", "mode"])
+def test_sync_rewrites_a_drifted_frps_toml(frp_dir, drift):
+    cfg = _cfg()
+    docker_manager.write_frps_config(cfg)
+    path = frp_dir / "frps.toml"
+    if drift == "content":
+        path.write_text("bindPort = 1\n")
+    else:
+        path.chmod(0o644)
+
+    assert docker_manager.sync_frps_config(cfg) is True
+    assert path.read_text() == generate_frps_toml(cfg)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600

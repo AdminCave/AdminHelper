@@ -76,6 +76,61 @@ def _matching(pattern: re.Pattern, what: str):
     return AfterValidator(check)
 
 
+def _key_path(value: str) -> str:
+    # The desktop opens this path as the key file of an ssh session (R-2434). Not as Field
+    # constraints: they would change the published schema of a request field.
+    if len(value) > 4096 or re.search(r"[\x00-\x1f\x7f]", value):
+        raise ValueError("invalid key path")
+    return value
+
+
+KeyPath = Annotated[str, AfterValidator(_key_path)]
+
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _host(value: str) -> str:
+    # The clients hand it to ssh/mstsc as an argument: no option, no second word (R-1991).
+    if value.startswith("-") or re.search(r"[\s\x00-\x1f\x7f]", value):
+        raise ValueError("invalid host")
+    return value
+
+
+def _account(value: str) -> str:
+    if value.startswith("-") or _CONTROL.search(value):
+        raise ValueError("invalid username")
+    return value
+
+
+def _domain(value: str) -> str:
+    if _CONTROL.search(value):
+        raise ValueError("invalid domain")
+    return value
+
+
+def _url(value: str) -> str:
+    # The desktop's rule (validate_web_url): a value without "://" opens as https://<value>,
+    # so "nas.local:5001" is a URL; a scheme of its own must be http or https, also one
+    # written without "//" ("javascript:…"), told from a port by the digit after the colon.
+    if "://" in value:
+        bad = not re.match(r"(?i)https?://", value)
+    else:
+        bad = bool(re.match(r"[A-Za-z][A-Za-z0-9+.-]*:(?![0-9])", value))
+    if bad or _CONTROL.search(value):
+        raise ValueError("invalid url, use http:// or https://")
+    return value
+
+
+# The bounds of the fields a connection stores (R-1991). Create and import check them on
+# every value; an update only on the values it changes, so a row from before stays savable.
+Host = Annotated[str, Field(max_length=253), AfterValidator(_host)]
+Account = Annotated[str, Field(max_length=255), AfterValidator(_account)]
+Domain = Annotated[str, Field(max_length=255), AfterValidator(_domain)]
+Url = Annotated[str, Field(max_length=2048), AfterValidator(_url)]
+Notes = Annotated[str, Field(max_length=10_000)]
+Tags = Annotated[list[Annotated[str, Field(max_length=50)]], Field(max_length=50)]
+
+
 def _screen_size(value: str) -> str:
     m = _SIZE_RE.fullmatch(value)
     # The range the desktop's parse_custom_size accepts.
@@ -128,6 +183,7 @@ class RdpOptions(_Options):
         Annotated[str, Field(max_length=300), _matching(_GATEWAY_RE, "gateway host[:port]")] | None
     ) = None
     nla: bool | None = None
+    clipboard: bool | None = None
 
 
 class ConnectionOptions(_Options):
@@ -144,14 +200,14 @@ class ConnectionCreate(RequestModel):
     # The desktop/web clients only render ssh/rdp/web; reject anything else at
     # the boundary instead of persisting a kind no consumer can handle.
     kind: Literal["ssh", "rdp", "web"]
-    host: str | None = ""
+    host: Host | None = ""
     port: int | None = Field(None, ge=1, le=65535)
-    username: str | None = ""
-    domain: str | None = ""
-    keyPath: str | None = ""
-    url: str | None = ""
-    notes: str | None = ""
-    tags: list[str] | None = []
+    username: Account | None = ""
+    domain: Domain | None = ""
+    keyPath: KeyPath | None = ""
+    url: Url | None = ""
+    notes: Notes | None = ""
+    tags: Tags | None = []
     trustCert: bool | None = False
     lastUsed: str | None = None
     serverId: str | None = None
@@ -189,7 +245,7 @@ class ConnectionUpdate(RequestModel):
     port: int | None = Field(None, ge=1, le=65535)
     username: str | None = None
     domain: str | None = None
-    keyPath: str | None = None
+    keyPath: KeyPath | None = None
     url: str | None = None
     notes: str | None = None
     tags: list[str] | None = None
@@ -197,6 +253,14 @@ class ConnectionUpdate(RequestModel):
     lastUsed: str | None = None
     serverId: str | None = None
     options: ConnectionOptions | None = None
+
+    @field_validator("kind")
+    @classmethod
+    def _kind_not_null(cls, v: str | None) -> str:
+        # Only an explicit null reaches here (defaults are not validated): the column is NOT NULL.
+        if v is None:
+            raise ValueError("kind must not be null")
+        return v
 
     model_config = {"extra": "allow"}
 
@@ -213,6 +277,17 @@ class ConnectionUpdate(RequestModel):
         return v.strip() if v else v
 
 
+class ConnectionFieldLimits(BaseModel):
+    """The bounds of ConnectionCreate, for the values an update changes."""
+
+    host: Host | None = None
+    username: Account | None = None
+    domain: Domain | None = None
+    url: Url | None = None
+    notes: Notes | None = None
+    tags: Tags | None = None
+
+
 class TouchRequest(RequestModel):
     # The client's hostname, the device of the session. No control characters: it is shown
     # as text in the history.
@@ -220,7 +295,7 @@ class TouchRequest(RequestModel):
 
 
 class ImportRequest(RequestModel):
-    connections: list[dict[str, Any]]
+    connections: list[dict[str, Any]] = Field(max_length=5000)
     mode: Literal["merge", "replace"]
 
 

@@ -9,26 +9,124 @@ use std::time::Duration;
 use serde::Deserialize;
 use tauri::{Emitter, Manager};
 use tauri_plugin_shell::ShellExt;
+use zeroize::{Zeroize, Zeroizing};
 
-/// Writes data with restrictive permissions (0600 on Unix).
-/// On Windows the default user ACLs of the AppData folder apply.
+/// Writes data only the user of this process can read: 0600 on Unix, a protected DACL with
+/// the user alone on Windows; a file there from before gets the same. A symbolic link at
+/// `path` is an error, the file it points to stays as it is.
 fn write_secret(path: &Path, content: &[u8]) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
         let mut f = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
+            .custom_flags(libc::O_NOFOLLOW)
             .open(path)?;
+        // The mode of open applies to a new file only.
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
         f.write_all(content)
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        std::fs::write(path, content)
+        use std::io::Write;
+        if std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink()) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("{} is a symbolic link", path.display()),
+            ));
+        }
+        // Empty and the user's alone before the secret goes in.
+        std::fs::File::create(path)?;
+        only_for_current_user(path)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .write_all(content)
     }
+}
+
+/// The `TOKEN_USER` of this process, in a buffer aligned for it.
+#[cfg(windows)]
+fn current_user() -> std::io::Result<Vec<u64>> {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    // SAFETY: the token handle is closed before return; the buffer has the length the first
+    // call asked for.
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)?;
+        let mut len = 0u32;
+        // Fails with ERROR_INSUFFICIENT_BUFFER by design and reports the size.
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
+        let mut buffer = vec![0u64; (len as usize).div_ceil(8)];
+        let read = GetTokenInformation(
+            token,
+            TokenUser,
+            Some(buffer.as_mut_ptr().cast()),
+            len,
+            &mut len,
+        );
+        let _ = CloseHandle(token);
+        read?;
+        Ok(buffer)
+    }
+}
+
+/// Gives `path` a protected DACL (nothing inherited) with one entry: full access for the user
+/// of this process.
+#[cfg(windows)]
+fn only_for_current_user(path: &Path) -> std::io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Authorization::{
+        SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, SET_ACCESS, SE_FILE_OBJECT,
+        TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
+    };
+    use windows::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, NO_INHERITANCE, PROTECTED_DACL_SECURITY_INFORMATION,
+        TOKEN_USER,
+    };
+    use windows::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
+
+    let user = current_user()?;
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    // SAFETY: `user` holds a TOKEN_USER and outlives the SID pointer; the ACL from
+    // SetEntriesInAclW is freed with LocalFree, as its documentation asks.
+    unsafe {
+        let sid = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+        let entry = EXPLICIT_ACCESS_W {
+            grfAccessPermissions: FILE_ALL_ACCESS.0,
+            grfAccessMode: SET_ACCESS,
+            grfInheritance: NO_INHERITANCE,
+            Trustee: TRUSTEE_W {
+                TrusteeForm: TRUSTEE_IS_SID,
+                TrusteeType: TRUSTEE_IS_USER,
+                ptstrName: PWSTR(sid.0.cast()),
+                ..Default::default()
+            },
+        };
+        let mut acl: *mut ACL = std::ptr::null_mut();
+        SetEntriesInAclW(Some(&[entry]), None, &mut acl).ok()?;
+        let set = SetNamedSecurityInfoW(
+            PCWSTR(wide.as_ptr()),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            None,
+            None,
+            Some(acl),
+            None,
+        );
+        let _ = LocalFree(Some(HLOCAL(acl.cast())));
+        set.ok()?;
+    }
+    Ok(())
 }
 
 use crate::auth;
@@ -87,7 +185,7 @@ struct Remapped {
 #[derive(Clone)]
 struct LocalHead {
     port: u16,
-    password: String,
+    password: Zeroizing<String>,
 }
 
 impl LocalHead {
@@ -106,7 +204,8 @@ impl LocalHead {
             .map_err(|_| {
                 AppError::Connection("no randomness for the frpc admin API password".to_string())
             })?;
-        let password = secret.iter().map(|b| format!("{b:02x}")).collect();
+        let password = Zeroizing::new(secret.iter().map(|b| format!("{b:02x}")).collect());
+        secret.zeroize();
         Ok(Self { port, password })
     }
 }
@@ -754,18 +853,27 @@ fn common_part(config: &toml::Value) -> Option<toml::Table> {
 const VISITOR_CONFIG: &str = "visitor.toml";
 
 fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
-    app.path().app_data_dir().map_err(|e| {
-        AppError::Io(std::io::Error::new(
-            std::io::ErrorKind::NotFound,
-            e.to_string(),
-        ))
-    })
+    app.path().app_data_dir().map_err(path_error)
 }
 
-/// Where the runtime files of the tunnel lie in the app data dir `base`: `run/` of the workspace
-/// of this process. The launcher has none and starts no tunnel.
-fn runtime_dir(base: &Path) -> Result<PathBuf, AppError> {
-    Ok(crate::workspace::current()?.run_dir(base))
+/// The local app data dir: on Windows the one that does not roam with the profile, elsewhere the
+/// app data dir itself.
+fn app_local_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
+    app.path().app_local_data_dir().map_err(path_error)
+}
+
+fn path_error(e: tauri::Error) -> AppError {
+    AppError::Io(std::io::Error::new(
+        std::io::ErrorKind::NotFound,
+        e.to_string(),
+    ))
+}
+
+/// Where the runtime files of the tunnel lie in the local app data dir `local_base`: `run/` of
+/// the workspace of this process. Local, because a roaming profile would copy the frp token and
+/// the private key in them to the profile server. The launcher has none and starts no tunnel.
+fn runtime_dir(local_base: &Path) -> Result<PathBuf, AppError> {
+    Ok(crate::workspace::current()?.run_dir(local_base))
 }
 
 /// Makes `run_dir` and any parent it lacks, 0700 on Unix: what goes into it is the frp token,
@@ -1177,7 +1285,7 @@ fn admin_api_client(timeout: Duration) -> Result<reqwest::Client, AppError> {
 async fn request_reload(head: &LocalHead) -> Result<(), AppError> {
     let response = admin_api_client(RELOAD_TIMEOUT)?
         .get(format!("http://127.0.0.1:{}/api/reload", head.port))
-        .basic_auth(ADMIN_API_USER, Some(&head.password))
+        .basic_auth(ADMIN_API_USER, Some(head.password.as_str()))
         .send()
         .await?;
     if !response.status().is_success() {
@@ -1193,7 +1301,7 @@ async fn request_reload(head: &LocalHead) -> Result<(), AppError> {
 async fn request_stop(head: &LocalHead) -> Result<(), AppError> {
     let response = admin_api_client(STOP_TIMEOUT)?
         .post(format!("http://127.0.0.1:{}/api/stop", head.port))
-        .basic_auth(ADMIN_API_USER, Some(&head.password))
+        .basic_auth(ADMIN_API_USER, Some(head.password.as_str()))
         .send()
         .await?;
     if !response.status().is_success() {
@@ -1227,7 +1335,7 @@ fn local_head_in(config: &str) -> Result<LocalHead, AppError> {
         {
             Ok(LocalHead {
                 port,
-                password: password.to_string(),
+                password: Zeroizing::new(password.to_string()),
             })
         }
         _ => Err(AppError::Validation(
@@ -1343,31 +1451,9 @@ async fn reconcile(
     who: SignedIn,
     since: u64,
 ) -> Result<RefreshOutcome, AppError> {
-    // Before the first reconciliation of this process clears the run dir, the frpc of the one that
-    // wrote it goes, should it still run: frpc does not end with the process that started it, and
-    // it keeps the tunnels of its sign-in open and the visitors' ports taken. The head in its
-    // visitor.toml reaches exactly that frpc, the password is its own. No guard across the await.
-    let left_behind = {
-        let guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
-        if guard.run_dir.is_none() {
-            head_left_behind(sidecar.run_dir())
-        } else {
-            None
-        }
-    };
-    if let Some(head) = left_behind {
-        stop_left_behind(&head).await;
-    }
-    {
-        let mut guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
-        if guard.run_dir.is_none() {
-            // No frpc of this process ran yet, so what lies there is left from one that ended
-            // without a stop (a crash, a kill).
-            empty_run_dir(sidecar.run_dir())?;
-            remove_legacy_runtime_files(sidecar.data_dir());
-            guard.run_dir = Some(sidecar.run_dir().to_path_buf());
-        }
-    }
+    // The start of the process cleaned up already (`clean_at_start`); this is for one where that
+    // failed.
+    clean_left_behind(state, sidecar.run_dir(), sidecar.data_dir()).await?;
     let outcome = bring_in_line(state, sidecar, ports, server_toml, who, since).await;
     // A stop meanwhile, a failed write or spawn: the files of a frpc that does not run go. Not
     // while one runs: a reload has it read its config again.
@@ -1379,6 +1465,105 @@ async fn reconcile(
     let outcome = outcome?;
     emptied?;
     Ok(outcome)
+}
+
+/// Clean up, once per process, what an earlier process of this workspace that ended without a
+/// stop (a crash, a kill) left in `run_dir`, and the runtime files of versions before workspaces
+/// in the app data dir `data_dir`. Its frpc goes first, should it still run: frpc does not end with
+/// the process that started it, and it keeps the tunnels of its sign-in open and the visitors'
+/// ports taken. The head in its visitor.toml reaches exactly that frpc, the password is its own.
+/// The caller holds the [`RefreshLock`]: no reconciliation writes meanwhile.
+async fn clean_left_behind(
+    state: &FrpcState,
+    run_dir: &Path,
+    data_dir: &Path,
+) -> Result<(), AppError> {
+    // No guard across the await.
+    let left_behind = {
+        let guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
+        if guard.run_dir.is_none() {
+            head_left_behind(run_dir)
+        } else {
+            None
+        }
+    };
+    if let Some(head) = left_behind {
+        stop_left_behind(&head).await;
+    }
+    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
+    if guard.run_dir.is_none() {
+        // No frpc of this process ran yet, so what lies there is left from one that ended
+        // without a stop.
+        empty_run_dir(run_dir)?;
+        remove_legacy_runtime_files(data_dir);
+        guard.run_dir = Some(run_dir.to_path_buf());
+    }
+    Ok(())
+}
+
+/// Removes `run/` of the workspace in the roaming app data dir `roaming_base`, where versions
+/// before this one kept the runtime files on Windows; `run_dir` is the one in use now. Nothing to
+/// do where both are the same, as on Linux and macOS. A failure is logged only.
+async fn remove_roaming_run_dir(roaming_base: &Path, run_dir: &Path) {
+    let Ok(workspace) = crate::workspace::current() else {
+        return;
+    };
+    let old = workspace.run_dir(roaming_base);
+    if old != run_dir {
+        // Its frpc first: without the config in it nothing finds that frpc's admin port any more.
+        if let Some(head) = head_left_behind(&old) {
+            stop_left_behind(&head).await;
+        }
+        // A symlink here goes itself; remove_dir_all does not follow it.
+        log_unless_gone(&old, std::fs::remove_dir_all(&old));
+    }
+}
+
+/// Clean up at the start of a workspace process, before any sign-in: what an earlier process of
+/// the workspace left behind ([`clean_left_behind`]) would otherwise lie until the first
+/// reconciliation, and its frpc would keep the tunnels open until then.
+pub async fn clean_at_start(
+    app: &tauri::AppHandle,
+    state: &FrpcState,
+    lock: &RefreshLock,
+) -> Result<(), AppError> {
+    let _serial = lock.0.lock().await;
+    let data_dir = app_data_dir(app)?;
+    let run_dir = runtime_dir(&app_local_data_dir(app)?)?;
+    remove_roaming_run_dir(&data_dir, &run_dir).await;
+    clean_left_behind(state, &run_dir, &data_dir).await
+}
+
+/// Stop frpc and end the app in order on SIGTERM, SIGINT or SIGHUP, as on a close of its window:
+/// otherwise the signal ends the process and frpc runs on with the runtime files in place.
+#[cfg(unix)]
+pub async fn stop_on_signal(app: tauri::AppHandle, state: FrpcState) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let streams = [
+        SignalKind::terminate(),
+        SignalKind::interrupt(),
+        SignalKind::hangup(),
+    ]
+    .map(signal);
+    let [Ok(mut term), Ok(mut int), Ok(mut hup)] = streams else {
+        log::warn!("[frpc] no handler for SIGTERM, SIGINT and SIGHUP: frpc outlives such a signal");
+        return;
+    };
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+        _ = hup.recv() => {}
+    }
+    log::info!("[frpc] signal received: stopping frpc and ending the app");
+    let _ = stop_frpc(&state);
+    app.exit(0);
+    // The handlers stay installed: a second signal has to end a process whose exit hangs.
+    tokio::select! {
+        _ = term.recv() => {}
+        _ = int.recv() => {}
+        _ = hup.recv() => {}
+    }
+    std::process::exit(1);
 }
 
 /// [`reconcile`] without the runtime files.
@@ -1540,7 +1725,7 @@ pub async fn refresh_tunnel(
     let _serial = lock.0.lock().await;
     let since = state.lock().unwrap_or_else(|e| e.into_inner()).generation;
     let data_dir = app_data_dir(&app)?;
-    let run_dir = runtime_dir(&data_dir)?;
+    let run_dir = runtime_dir(&app_local_data_dir(&app)?)?;
     let (reply, who) = fetch_visitor_bundle(session).await?;
     let ports = PortRegistry::new(&data_dir);
     let sidecar = AppSidecar {
@@ -1567,12 +1752,12 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        bindings_for, bundle_from, carries_bundle, fetch_visitor_bundle, frpc_config, login_after,
-        named_server_toml, plan_refresh, reconcile, remap_visitors, request_reload,
-        rewrite_identity_paths, runtime_dir, stop_frpc, stop_left_behind, tunnel_status,
-        validate_visitor_toml, visitor_names, with_local_head, write_visitor_config, Applied,
-        FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding, VisitorBundle,
-        FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
+        bindings_for, bundle_from, carries_bundle, clean_left_behind, fetch_visitor_bundle,
+        frpc_config, login_after, named_server_toml, plan_refresh, reconcile, remap_visitors,
+        request_reload, rewrite_identity_paths, runtime_dir, stop_frpc, stop_left_behind,
+        tunnel_status, validate_visitor_toml, visitor_names, with_local_head, write_visitor_config,
+        Applied, FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding,
+        VisitorBundle, FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
     };
     use crate::error::AppError;
     use crate::keyring_store;
@@ -2001,6 +2186,98 @@ bindPort = 6000
             .map(|visitor| visitor["bindPort"].as_integer())
             .collect();
         assert_eq!(ports, [Some(23000), Some(23001)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_secret_written_over_an_open_file_is_the_owners_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch_dir("secret-mode");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("key.pem");
+        std::fs::write(&path, b"old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        super::write_secret(&path, b"new").unwrap();
+
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "{mode:o}");
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_secret_is_not_written_through_a_symbolic_link() {
+        let dir = scratch_dir("secret-link");
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("elsewhere");
+        std::fs::write(&target, b"untouched").unwrap();
+        let path = dir.join("key.pem");
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+
+        assert!(super::write_secret(&path, b"secret").is_err());
+
+        assert_eq!(std::fs::read(&target).unwrap(), b"untouched");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_secret_carries_one_entry_for_the_current_user_alone() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        use windows::Win32::Foundation::{LocalFree, HLOCAL};
+        use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+        use windows::Win32::Security::{
+            AclSizeInformation, EqualSid, GetAce, GetAclInformation, ACCESS_ALLOWED_ACE, ACL,
+            ACL_SIZE_INFORMATION, DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            TOKEN_USER,
+        };
+
+        let dir = scratch_dir("secret-dacl");
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("key.pem");
+        std::fs::write(&path, b"old").unwrap();
+
+        super::write_secret(&path, b"new").unwrap();
+
+        let user = super::current_user().unwrap();
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        unsafe {
+            let me = (*user.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            let mut dacl: *mut ACL = std::ptr::null_mut();
+            let mut descriptor = PSECURITY_DESCRIPTOR::default();
+            GetNamedSecurityInfoW(
+                PCWSTR(wide.as_ptr()),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION,
+                None,
+                None,
+                Some(&mut dacl),
+                None,
+                &mut descriptor,
+            )
+            .ok()
+            .unwrap();
+            let mut size = ACL_SIZE_INFORMATION::default();
+            GetAclInformation(
+                dacl,
+                (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
+                std::mem::size_of::<ACL_SIZE_INFORMATION>() as u32,
+                AclSizeInformation,
+            )
+            .unwrap();
+            assert_eq!(size.AceCount, 1);
+            let mut ace: *mut core::ffi::c_void = std::ptr::null_mut();
+            GetAce(dacl, 0, &mut ace).unwrap();
+            let ace = ace.cast::<ACCESS_ALLOWED_ACE>();
+            let sid = PSID(std::ptr::addr_of_mut!((*ace).SidStart).cast());
+            assert!(EqualSid(sid, me).is_ok());
+            let _ = LocalFree(Some(HLOCAL(descriptor.0)));
+        }
+        assert_eq!(std::fs::read(&path).unwrap(), b"new");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A fresh directory for one test case under the system temp dir.
@@ -2573,7 +2850,7 @@ method = "token"
     fn head(port: u16, password: &str) -> LocalHead {
         LocalHead {
             port,
-            password: password.to_string(),
+            password: zeroize::Zeroizing::new(password.to_string()),
         }
     }
 
@@ -3913,6 +4190,99 @@ method = "token"
     }
 
     #[tokio::test]
+    async fn the_cleanup_at_start_stops_the_frpc_left_behind_and_empties_the_run_dir_without_a_session(
+    ) {
+        let ports = TempPorts::new();
+        let _keyring = enrolled();
+        let state = idle();
+        let sidecar = DiskSidecar::new(&ports.dir);
+        let run = sidecar.run_dir();
+        let (port, request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::create_dir_all(run.join("identity")).unwrap();
+        std::fs::write(run.join("identity").join("key.pem"), "the old key").unwrap();
+
+        // No session and no fetch: the cleanup needs neither.
+        clean_left_behind(&state, run, sidecar.data_dir())
+            .await
+            .unwrap();
+
+        let request = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("no stop reached the frpc left behind")
+            .unwrap();
+        assert!(
+            request.starts_with("POST /api/stop HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert!(names_in(run).is_empty(), "{:?}", names_in(run));
+
+        // Once per process: the first reconciliation after it neither stops nor empties.
+        let (port, request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::write(run.join("kept"), "").unwrap();
+        clean_left_behind(&state, run, sidecar.data_dir())
+            .await
+            .unwrap();
+        let outcome = reconcile(
+            &state,
+            &sidecar,
+            &ports.registry,
+            Some(SERVER_TOML),
+            ops_admin(),
+            0,
+        )
+        .await
+        .unwrap();
+        assert_eq!(outcome, RefreshOutcome::Started);
+        assert!(
+            tokio::time::timeout(NO_STOP_WITHIN, request).await.is_err(),
+            "a later cleanup stopped a frpc"
+        );
+        assert_eq!(
+            *sidecar.found.borrow(),
+            [vec!["kept".to_string(), VISITOR_CONFIG.to_string()]]
+        );
+    }
+
+    #[tokio::test]
+    async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local() {
+        let ports = TempPorts::new();
+        let roaming = &ports.dir;
+        let sidecar = DiskSidecar::new(roaming);
+        let old = runtime_dir(roaming).unwrap();
+        assert_eq!(old, sidecar.run_dir());
+        let (port, mut request) = serve_one(reply("200 OK", "")).await;
+        left_behind(&sidecar, port, |_| {});
+        std::fs::create_dir_all(old.join("identity")).unwrap();
+
+        // Where both are the same (Linux, macOS) it stays: it is the one in use, and its frpc too.
+        super::remove_roaming_run_dir(roaming, &old).await;
+        assert!(old.join(VISITOR_CONFIG).exists());
+        assert!(
+            tokio::time::timeout(NO_STOP_WITHIN, &mut request)
+                .await
+                .is_err(),
+            "the frpc of the run dir in use was stopped"
+        );
+
+        let local = runtime_dir(&roaming.join("local")).unwrap();
+        super::remove_roaming_run_dir(roaming, &local).await;
+        // Its frpc is stopped before the config that leads to it goes.
+        let request = tokio::time::timeout(Duration::from_secs(30), request)
+            .await
+            .expect("no stop reached the frpc in the roaming run dir")
+            .unwrap();
+        assert!(
+            request.starts_with("POST /api/stop HTTP/1.1\r\n"),
+            "{request}"
+        );
+        assert!(!old.exists());
+        // Gone already is fine.
+        super::remove_roaming_run_dir(roaming, &local).await;
+    }
+
+    #[tokio::test]
     async fn the_first_reconciliation_removes_the_runtime_files_of_versions_before_workspaces() {
         for case in ["removable", "visitor.toml that cannot go"] {
             let ports = TempPorts::new();
@@ -4059,7 +4429,11 @@ method = "token"
                 assert_eq!(outcome, RefreshOutcome::Restarted, "{case}");
                 let writes = sidecar.writes.borrow();
                 assert_eq!(writes.len(), 1, "{case}: the restart's write, no reload's");
-                assert_ne!(writes[0].1.password, "c0ffee", "{case}: a new head");
+                assert_ne!(
+                    writes[0].1.password.as_str(),
+                    "c0ffee",
+                    "{case}: a new head"
+                );
                 assert_eq!(writes[0].0, written_at(&next, running.locals), "{case}");
                 assert_eq!(sidecar.spawns.get(), 1, "{case}");
                 assert_eq!(

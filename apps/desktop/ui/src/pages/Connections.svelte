@@ -17,13 +17,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading,
     probesReachability,
     reachability,
-    remove,
+    removeMany,
     searchTerm,
     startReachability,
     toggleFavorite,
-    upsert,
+    upsertMany,
   } from '$lib/stores/connections';
-  import { save } from '@tauri-apps/plugin-dialog';
   import { deletePassword, writeExportCsv } from '$lib/bridge';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { errMsg } from '$lib/utils/errors';
@@ -193,22 +192,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function retag(tagName: string, add: boolean): Promise<void> {
     return bulk(async () => {
       const changed = checkedConns.filter((c) => c.tags.includes(tagName) !== add);
-      for (const c of changed) {
-        const tags = add ? [...c.tags, tagName] : c.tags.filter((x) => x !== tagName);
-        await upsert({ ...c, tags });
-      }
+      await upsertMany(
+        changed.map((c) => ({
+          ...c,
+          tags: add ? [...c.tags, tagName] : c.tags.filter((x) => x !== tagName),
+        })),
+      );
       showStatus($t('connections.bulk.updated', { count: changed.length }));
     });
   }
 
   function exportChecked(): Promise<void> {
     return bulk(async () => {
-      const dest = await save({
-        defaultPath: 'adminhelper-connections.csv',
-        filters: [{ name: 'CSV', extensions: ['csv'] }],
-      });
-      if (!dest) return;
-      const path = await writeExportCsv(dest, connectionsCsv(checkedConns));
+      const path = await writeExportCsv(
+        'adminhelper-connections.csv',
+        connectionsCsv(checkedConns),
+      );
+      if (path === null) return;
       showStatus($t('connections.bulk.saved', { path }));
     });
   }
@@ -223,8 +223,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     );
     if (!ok) return;
     await bulk(async () => {
+      await removeMany(targets.map((c) => c.id));
       for (const c of targets) {
-        await remove(c.id);
         if (c.kind === 'rdp') {
           try {
             await deletePassword(c);

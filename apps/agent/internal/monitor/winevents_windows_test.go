@@ -24,6 +24,7 @@ func TestServiceLogQueriesRun(t *testing.T) {
 		}
 		trimmed := bytes.TrimSpace(out)
 		if len(trimmed) == 0 {
+			t.Logf("%s: no event in 24 hours: only the query is proven, not the parser", args[1])
 			continue
 		}
 		if !bytes.HasPrefix(trimmed, []byte("<Event")) {

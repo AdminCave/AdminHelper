@@ -6,7 +6,7 @@
 // confirmation; non-admins never see it.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
+import { render, cleanup, fireEvent, waitFor, within } from '@testing-library/svelte';
 import type { Server } from '$lib/api/types';
 
 const h = vi.hoisted(() => ({
@@ -36,9 +36,13 @@ vi.mock('$lib/stores/statusBar', () => ({
 }));
 vi.mock('../../ui/ConfirmDialog.svelte', () => ({ confirmDialog: h.confirm }));
 
-import { setLanguage } from '$lib/i18n';
+import { setLanguage, tNow } from '$lib/i18n';
 import { reportError, showNotice, showStatus } from '$lib/stores/statusBar';
 import TunnelsTab from './TunnelsTab.svelte';
+
+// A wait gets a bound of 30 s (testing.md, Fristen); vitest ends a test after 5 s, which would cut it short and
+// hide the wait's message.
+vi.setConfig({ testTimeout: 60_000 });
 
 setLanguage('de');
 afterEach(() => {
@@ -110,5 +114,34 @@ describe('TunnelsTab tunnel key renewal', () => {
       expect(reportError).toHaveBeenCalledWith(expect.stringContaining('forbidden')),
     );
     expect(showStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('TunnelsTab load error (R-2071)', () => {
+  it('shows the error with a retry instead of the empty state, and the retry shows the list', async () => {
+    h.listTunnels.mockRejectedValueOnce(new Error('HTTP 502'));
+    const view = render(TunnelsTab, { props: { server } });
+    const alert = await view.findByTestId('tab-load-error');
+    expect(alert.textContent).toContain('HTTP 502');
+    expect(view.queryByText(tNow('infra.tun.empty'))).toBeNull();
+    expect(view.queryByText(tNow('infra.tun.noConfig'))).toBeNull();
+    expect(reportError).not.toHaveBeenCalled();
+
+    h.listTunnels.mockResolvedValueOnce([
+      {
+        id: 't1',
+        name: 'web-tunnel',
+        serverId: 'srv-1',
+        tunnelType: 'stcp',
+        protocol: 'tcp',
+        localIp: '127.0.0.1',
+        localPort: 443,
+        enabled: true,
+      },
+    ]);
+    await fireEvent.click(within(alert).getByRole('button', { name: tNow('action.retry') }));
+    await waitFor(() => expect(view.getByText('web-tunnel')).not.toBeNull());
+    expect(view.queryByTestId('tab-load-error')).toBeNull();
+    expect(h.listTunnels).toHaveBeenCalledTimes(2);
   });
 });

@@ -87,6 +87,7 @@ export interface RdpConnectionOptions {
   printers?: boolean | null;
   gateway?: string | null;
   nla?: boolean | null;
+  clipboard?: boolean | null;
 }
 
 // Per-connection overrides (R-1066); a field left out means the global default.
@@ -250,6 +251,14 @@ export interface ResolvedConnection {
   viaVisitor?: boolean;
 }
 
+// The switches of a run (ansible.rs RunSwitches): a dry run (`--check`), and Ansible asking for
+// the become and the vault password in the terminal of the run (R-2178). Per run, never stored.
+export interface AnsibleRunSwitches {
+  check: boolean;
+  askBecomePass: boolean;
+  askVaultPass: boolean;
+}
+
 export interface AnsibleTarget {
   hostname: string;
   groups: string[];
@@ -333,10 +342,12 @@ export interface SftpEntry {
   size: number;
 }
 
-// A directory: its resolved path and its entries, folders first, `..` on top below `/`.
+// A directory: its resolved path and its entries, folders first, `..` on top below `/`; past the
+// bound in sftp.rs only the first ones, and how many were left out.
 export interface SftpListing {
   path: string;
   entries: SftpEntry[];
+  truncated: number;
 }
 
 // Files dropped on the main window (event `sftp-drop`): their number for sftpUploadDropped and
@@ -390,6 +401,7 @@ export type RdpEndCode =
   | 'logon'
   | 'watchdog'
   | 'redirect'
+  | 'desktop'
   | 'panic'
   | 'connect'
   | 'closed'

@@ -362,7 +362,10 @@ def test_update_stores_an_auth_token_with_spaces_at_its_ends_as_sent(
 # --- dashboard port: none frps is not started with ---
 
 # FRP_BIND_PORT is 7200 in these tests (_publish), the bind port 7100.
-DASHBOARD_RULE = "the dashboard port must be neither 443 nor the bind port nor FRP_BIND_PORT (7200)"
+DASHBOARD_RULE = (
+    "the dashboard port must be neither 443 nor the bind port nor the vhost HTTPS port nor "
+    "FRP_BIND_PORT (7200)"
+)
 REFUSED = [443, 7100, 7200]
 REFUSED_IDS = ["443", "bind", "published"]
 
@@ -399,12 +402,60 @@ def _stored_ports(db):
     return stored.name, stored.bind_port, stored.dashboard_port
 
 
-def test_dashboard_port_refused_is_443_the_bind_port_and_frp_bind_port():
+def test_dashboard_port_refused_is_443_the_bind_port_the_vhost_port_and_frp_bind_port():
     import app.modules.frp.schemas as frp_schemas
 
-    ports = (1, 442, 443, 444, 7099, 7100, 7101, 7200, 7500, 65535)
-    refused = [port for port in ports if frp_schemas.dashboard_port_refused(port, 7100, 7200)]
-    assert refused == REFUSED
+    ports = (1, 442, 443, 444, 7099, 7100, 7101, 7200, 7300, 7500, 65535)
+    refused = [port for port in ports if frp_schemas.dashboard_port_refused(port, 7100, 7300, 7200)]
+    assert refused == [*REFUSED, 7300]
+    # Without a vhost HTTPS port, nothing more is refused.
+    assert [p for p in ports if frp_schemas.dashboard_port_refused(p, 7100, None, 7200)] == REFUSED
+
+
+def test_create_with_the_dashboard_port_on_the_vhost_https_port_is_rejected(
+    test_client, db_session, admin_user, monkeypatch
+):
+    # frps cannot listen twice on one port; the supervisor refuses such a config (R-2131).
+    _publish(monkeypatch)
+    created = test_client.post(
+        "/api/frp/server-config",
+        json={
+            "name": "test-frps",
+            "server_addr": "frps.example.net",
+            "vhost_https_port": 7300,
+            "dashboard_port": 7300,
+        },
+        headers=_login(test_client),
+    )
+    assert created.status_code == 422, created.text
+    [error] = created.json()["detail"]
+    assert (error["loc"], error["msg"]) == (
+        ["body", "dashboard_port"],
+        f"Value error, {DASHBOARD_RULE}",
+    )
+    assert db_session.query(FrpServerConfig).count() == 0
+
+
+def test_update_of_the_vhost_https_port_onto_the_dashboard_port_is_rejected(
+    test_client, db_session, admin_user, monkeypatch
+):
+    _publish(monkeypatch)
+    _store_config(db_session)
+    updated = test_client.put(
+        "/api/frp/server-config/cfg-port",
+        json={"vhost_https_port": 7500},
+        headers=_login(test_client),
+    )
+    assert updated.status_code == 422, updated.text
+    assert updated.json()["detail"] == [
+        {
+            "type": "value_error",
+            "loc": ["body", "vhost_https_port"],
+            "msg": DASHBOARD_RULE,
+            "input": 7500,
+        }
+    ]
+    assert db_session.get(FrpServerConfig, "cfg-port").vhost_https_port is None
 
 
 @pytest.mark.parametrize("dashboard_port", REFUSED, ids=REFUSED_IDS)
@@ -712,3 +763,165 @@ class TestConfigResponseShape:
         db_session.expire_all()
         assert db_session.get(FrpServerConfig, cid) is None
         assert db_session.query(FrpTunnel).filter(FrpTunnel.frp_config_id == cid).count() == 0
+
+
+def test_a_second_config_create_waits_for_the_first_and_is_a_conflict(
+    pg_engine, monkeypatch, tmp_path
+):
+    # R-2132: two real connections. The first holds the FRP lock and has written a config;
+    # the second goes through the route, waits, and then finds it. Rows written here are
+    # removed at the end.
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core.auth import get_current_admin
+    from app.core.database import get_db
+    from app.main import app
+    from app.modules.frp import docker_manager
+    from app.modules.frp._helpers import lock_frp_writes
+    from tests.test_frp_tunnels import _waits_for_the_frp_lock
+
+    monkeypatch.setattr(docker_manager, "FRP_CONFIG_DIR", tmp_path)
+    cid = f"cfg-{uuid.uuid4().hex[:6]}"
+    new_session = sessionmaker(bind=pg_engine)
+    with new_session() as check:
+        assert check.query(FrpServerConfig).count() == 0
+
+    def _db():
+        session = new_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    first = new_session()
+    ex = ThreadPoolExecutor(max_workers=1)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_current_admin] = lambda: SimpleNamespace(
+        username="admin", is_admin=True
+    )
+    try:
+        lock_frp_writes(first)
+        first.add(
+            FrpServerConfig(
+                id=cid,
+                name=cid,
+                server_addr="frps.example.net",
+                bind_port=7000,
+                auth_token="t" * 32,
+            )
+        )
+        first.flush()
+
+        second = ex.submit(
+            TestClient(app).post,
+            "/api/frp/server-config",
+            json={"name": "second", "server_addr": "frps.example.net"},
+        )
+        assert _waits_for_the_frp_lock(pg_engine), "the second create must wait for the first"
+        assert not second.done()
+        first.commit()
+        resp = second.result(30)
+
+        assert resp.status_code == 409, resp.text
+        with new_session() as check:
+            assert [c.id for c in check.query(FrpServerConfig).all()] == [cid]
+    finally:
+        first.close()
+        ex.shutdown(wait=True)
+        app.dependency_overrides.clear()
+        with pg_engine.begin() as conn:
+            # Without the lock the second create also commits its config.
+            conn.execute(
+                delete(FrpServerConfig).where(
+                    (FrpServerConfig.id == cid) | (FrpServerConfig.name == "second")
+                )
+            )
+
+
+def test_a_round_that_read_a_config_does_not_put_it_back_after_its_delete(
+    pg_engine, monkeypatch, tmp_path
+):
+    # R-2127: the periodic sync rewrites frps.toml from the config it read. The delete removes
+    # the file after its commit; both under the FRP lock, so the round cannot write the deleted
+    # config back between them. Rows written here are removed at the end.
+    import threading
+    import uuid
+    from concurrent.futures import ThreadPoolExecutor
+    from types import SimpleNamespace
+
+    from fastapi.testclient import TestClient
+    from sqlalchemy import delete, func
+    from sqlalchemy.orm import sessionmaker
+
+    from app.core import database
+    from app.core.auth import get_current_admin
+    from app.core.database import get_db
+    from app.main import app
+    from app.modules.audit.models import AuditLog
+    from app.modules.frp import docker_manager, policy
+    from tests.test_frp_tunnels import _waits_for_the_frp_lock
+
+    monkeypatch.setattr(docker_manager, "FRP_CONFIG_DIR", tmp_path)
+    new_session = sessionmaker(bind=pg_engine)
+    monkeypatch.setattr(database, "SessionLocal", new_session)
+    cid = f"cfg-{uuid.uuid4().hex[:6]}"
+    with new_session() as setup:
+        audit_before = setup.query(func.coalesce(func.max(AuditLog.id), 0)).scalar()
+        setup.add(
+            FrpServerConfig(
+                id=cid,
+                name=cid,
+                server_addr="frps.example.net",
+                bind_port=7000,
+                auth_token="t" * 32,
+            )
+        )
+        setup.commit()
+
+    read, go = threading.Event(), threading.Event()
+    real = policy.sync_frps_config
+
+    def _sync(config):
+        read.set()
+        assert go.wait(30)
+        return real(config)
+
+    monkeypatch.setattr(policy, "sync_frps_config", _sync)
+
+    def _db():
+        session = new_session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    ex = ThreadPoolExecutor(max_workers=2)
+    app.dependency_overrides[get_db] = _db
+    app.dependency_overrides[get_current_admin] = lambda: SimpleNamespace(
+        username="admin", is_admin=True
+    )
+    try:
+        round_ = ex.submit(policy._sync_in_own_session)
+        assert read.wait(30)
+        deleted = ex.submit(TestClient(app).delete, f"/api/frp/server-config/{cid}")
+        assert _waits_for_the_frp_lock(pg_engine), "the delete must wait for the round"
+        assert not deleted.done()
+        go.set()
+        round_.result(30)
+        assert deleted.result(30).status_code == 204
+
+        assert not (tmp_path / "frps.toml").exists()
+    finally:
+        go.set()
+        ex.shutdown(wait=True)
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_admin, None)
+        with pg_engine.begin() as conn:
+            conn.execute(delete(AuditLog).where(AuditLog.id > audit_before))
+            conn.execute(delete(FrpServerConfig).where(FrpServerConfig.id == cid))

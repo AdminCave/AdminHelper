@@ -35,6 +35,7 @@ const h = vi.hoisted(() => ({
   terminalClose: vi.fn(async () => {}),
   terminalCloseAll: vi.fn(async () => {}),
   terminalWrite: vi.fn(async () => {}),
+  terminalAck: vi.fn(async (_id: number, _bytes: number) => {}),
   terminalBroadcast: vi.fn(async (_data: Uint8Array) => 2),
   terminalSetBroadcast: vi.fn(async (_on: boolean) => {}),
   terminalBroadcastState: vi.fn(async () => false),
@@ -62,6 +63,7 @@ vi.mock('$lib/bridge', () => ({
   terminalClose: h.terminalClose,
   terminalCloseAll: h.terminalCloseAll,
   terminalWrite: h.terminalWrite,
+  terminalAck: h.terminalAck,
   terminalBroadcast: h.terminalBroadcast,
   terminalSetBroadcast: h.terminalSetBroadcast,
   terminalBroadcastState: h.terminalBroadcastState,
@@ -167,7 +169,28 @@ function startLater(): (id: number) => void {
 const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const out = (text: string) => bytes(text).buffer as ArrayBuffer;
 const text = (data: Uint8Array) => String.fromCharCode(...data);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Waits until the mocks and the store stop moving: two macrotask turns in a row with the same
+// number of calls and sessions. Not a fixed pause, so a slow host only costs time, not a verdict.
+const activity = () =>
+  Object.values(h).reduce(
+    (n, v) => n + (vi.isMockFunction(v) ? v.mock.calls.length : 0),
+    get(terminals).sessions.length,
+  );
+const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+async function settle(): Promise<void> {
+  let last = -1;
+  let calm = 0;
+  await vi.waitFor(
+    async () => {
+      const now = activity();
+      calm = now === last ? calm + 1 : 0;
+      last = now;
+      await turn();
+      if (calm < 2) throw new Error('still moving');
+    },
+    { timeout: 30_000, interval: 1 },
+  );
+}
 
 function only(): TerminalSession {
   const { sessions } = get(terminals);
@@ -257,6 +280,57 @@ describe('output waits for the terminal (R-1069)', () => {
     expect(seen).toEqual(['a', 'b', 'c']);
     attachTerminal(key, (data) => seen.push(text(data)));
     expect(seen).toEqual(['a', 'b', 'c', 'd']);
+  });
+});
+
+describe('the terminal acknowledges its output (R-1971)', () => {
+  const chunk = (n: number) => new Uint8Array(n).buffer;
+
+  it('tells Rust once the terminal worked through it, in steps of 64 KiB', async () => {
+    await openTerminal(CONN, RESOLVED);
+    const { key, backendId } = only();
+    const parsed: (() => void)[] = [];
+    attachTerminal(key, (_data, done) => {
+      if (done) parsed.push(done);
+    });
+    programs[0].send(chunk(40 * 1024));
+    programs[0].send(chunk(40 * 1024));
+    programs[0].send(chunk(10));
+    expect(parsed).toHaveLength(3);
+    // Handed on is not worked through.
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    parsed[0]();
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    parsed[1]();
+    expect(h.terminalAck.mock.calls).toEqual([[backendId, 80 * 1024]]);
+    parsed[2]();
+    expect(h.terminalAck).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts what waited for the terminal once handed on, and drops what an earlier channel left', async () => {
+    await openTerminal(CONN, RESOLVED);
+    const { key, backendId } = only();
+    programs[0].send(chunk(70 * 1024));
+    expect(h.terminalAck).not.toHaveBeenCalled();
+    const parsed: (() => void)[] = [];
+    attachTerminal(key, (_data, done) => {
+      if (done) parsed.push(done);
+    });
+    expect(h.terminalAck.mock.calls).toEqual([[backendId, 70 * 1024]]);
+
+    programs[0].send(chunk(60 * 1024));
+    programs[0].send({ exitCode: 0 });
+    await reconnectTerminal(key);
+    await settle();
+    // The first program ended: what its terminal works through now counts for no one.
+    parsed[0]();
+    programs[1].send(chunk(64 * 1024));
+    parsed[1]();
+    expect(h.terminalAck.mock.calls).toEqual([
+      [backendId, 70 * 1024],
+      [only().backendId, 64 * 1024],
+    ]);
+    expect(only().backendId).not.toBe(backendId);
   });
 });
 
@@ -967,8 +1041,9 @@ describe('snippets (R-1071)', () => {
 describe('a playbook in a tab (R-1073)', () => {
   const TARGETS = [{ hostname: 'web.lan', groups: ['web'] }];
 
-  it('opens a tab named after the playbook and starts the run with its dry run', async () => {
-    expect(await openAnsible('pb1', 'Deploy', TARGETS, true)).toBe(true);
+  it('opens a tab named after the playbook and starts the run with its switches', async () => {
+    const switches = { check: true, askBecomePass: true, askVaultPass: false };
+    expect(await openAnsible('pb1', 'Deploy', TARGETS, switches)).toBe(true);
     const s = only();
     expect(s.connection.name).toBe('Deploy');
     expect(s.ansible).toEqual({ check: true });
@@ -977,7 +1052,7 @@ describe('a playbook in a tab (R-1073)', () => {
     expect(h.terminalOpenAnsible).toHaveBeenCalledExactlyOnceWith(
       'pb1',
       TARGETS,
-      true,
+      switches,
       80,
       24,
       expect.any(Function),
@@ -986,7 +1061,11 @@ describe('a playbook in a tab (R-1073)', () => {
   });
 
   it('is neither reconnected nor kept for the next run', async () => {
-    await openAnsible('pb1', 'Deploy', TARGETS, false);
+    await openAnsible('pb1', 'Deploy', TARGETS, {
+      check: false,
+      askBecomePass: false,
+      askVaultPass: false,
+    });
     const s = only();
     expect(await reconnectTerminal(s.key)).toBe(false);
     expect(h.terminalOpenAnsible).toHaveBeenCalledTimes(1);

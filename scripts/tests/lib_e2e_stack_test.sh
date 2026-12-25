@@ -10,8 +10,8 @@
 # The URLs only work if three things agree — the ports e2e_init writes into the
 # throwaway .env, the password it generates there, and the loopback bindings in
 # docker-compose.test.yml — and none of that is visible before a real stack is
-# up on a VM. Here docker, pkill and openssl are PATH stubs: nothing starts, and
-# e2e_teardown's `pkill -9 -f tauri-driver` can never reach a real process.
+# up on a VM. Here docker and openssl are PATH stubs: nothing starts. The one case with real
+# processes is the teardown's kill of tauri-driver: its own children die, a stranger's survives.
 # Only the keyring cases start real processes: a gnome-keyring-daemon,
 # each in a D-Bus session, runtime dir and home of the test's own (see there).
 #
@@ -34,10 +34,6 @@ SHIM="$WORK/bin"; mkdir -p "$SHIM"
 cat > "$SHIM/docker" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$STUB_LOG/docker.args"
-EOF
-cat > "$SHIM/pkill" <<'EOF'
-#!/usr/bin/env bash
-printf '%s\n' "$*" >> "$STUB_LOG/pkill.args"
 EOF
 # A different 32-hex value per call, so the test can tell which secret ended up
 # in the URL — a constant would let the wrong one pass.
@@ -104,6 +100,47 @@ for outside in "" other-ws; do
     || bad "outside ${outside:-unset}: the child sees AH_E2E_WORKSPACE '$WS'"
 done
 
+# ── the teardown ends its own tauri-driver, not a stranger's ─────────────────
+# The lib exports AH_E2E_RUN; tauri-driver and the app inherit it, also as orphans (the wdio that
+# started them was killed hard, init adopted them). The teardown ends exactly the processes named
+# tauri-driver / target/debug/adminhelper that carry this run's marker. `exec -a` sets the name,
+# `sleep` does the waiting; every long-lived child lets go of the captured stdout.
+STRANGER=$(AH_E2E_RUN=another-run setsid bash -c 'exec -a tauri-driver sleep 120 >/dev/null 2>&1 & echo $!')
+STRANGER2=$(env -u AH_E2E_RUN bash -c '(exec -a target/debug/adminhelper sleep 120 >/dev/null 2>&1) & echo $!')
+KILL_OUT=$(PATH="$SHIM:$PATH" TMPDIR="$WORK" bash -c '
+  . "$1/scripts/tests/lib_e2e_stack.sh"
+  e2e_init false 2>/dev/null
+  (exec -a tauri-driver sleep 120 >/dev/null 2>&1) & echo "OWN=$!"
+  bash -c "(exec -a target/debug/adminhelper sleep 120 >/dev/null 2>&1) & echo \$! > \"\$1\"; wait" _ "$2" >/dev/null 2>&1 &
+  # an orphan: its parent dies hard, the child stays with the marker, init adopts it
+  bash -c "(exec -a tauri-driver sleep 120 >/dev/null 2>&1) & echo \$! > \"\$1\"; kill -9 \$\$" _ "$3" >/dev/null 2>&1
+  for _ in $(seq 1 300); do [ -s "$2" ] && [ -s "$3" ] && break; sleep 0.1; done
+  e2e_teardown 2>/dev/null
+' _ "$REPO_ROOT" "$WORK/deep.pid" "$WORK/orphan.pid" 2>&1)
+OWN=$(sed -n 's/^OWN=//p' <<<"$KILL_OUT"); DEEP=$(cat "$WORK/deep.pid" 2>/dev/null); ORPHAN=$(cat "$WORK/orphan.pid" 2>/dev/null)
+# A killed process counts as dead once it is gone or only a zombie waiting for its reaper.
+alive() { local st; st=$(ps -o stat= -p "$1" 2>/dev/null) || return 1; [ -n "$st" ] && [ "${st#Z}" = "$st" ]; }
+for _ in $(seq 1 300); do
+  ! alive "${OWN:-0}" && ! alive "${DEEP:-0}" && ! alive "${ORPHAN:-0}" && break
+  sleep 0.1
+done
+if [ -n "$OWN" ] && [ -n "$DEEP" ] && ! alive "$OWN" && ! alive "$DEEP"; then
+  ok "the teardown ends the tauri-driver and the app its own shell started, also one level down"
+else
+  bad "own processes survived the teardown (own '$OWN', below '$DEEP')"
+fi
+if [ -n "$ORPHAN" ] && ! alive "$ORPHAN"; then
+  ok "the teardown ends an orphaned tauri-driver of its run (parent killed hard)"
+else
+  bad "the orphaned tauri-driver survived the teardown (pid '$ORPHAN')"
+fi
+if alive "$STRANGER" && alive "$STRANGER2"; then
+  ok "a tauri-driver and an app of another run survive the teardown"
+else
+  bad "the teardown ended a process of another run (pids '$STRANGER' '$STRANGER2')"
+fi
+kill -9 "$STRANGER" "$STRANGER2" "$OWN" "$DEEP" "$ORPHAN" 2>/dev/null || true
+
 # ── the ports ────────────────────────────────────────────────────────────────
 # Disjoint ranges: the data plane is 21000-38999, so no PID can make one run's
 # Postgres port another run's gateway port. Both new ranges stay below Linux's
@@ -135,8 +172,6 @@ grep -qF -- "-f $REPO_ROOT/docker-compose.yml -f $REPO_ROOT/docker-compose.test.
   || bad "docker args: $(cat "$STUB_LOG/docker.args" 2>/dev/null)"
 grep -q -- 'down -v --remove-orphans' "$STUB_LOG/docker.args" 2>/dev/null \
   && ok "the EXIT teardown takes the stack down" || bad "no teardown: $(cat "$STUB_LOG/docker.args" 2>/dev/null)"
-[ -s "$STUB_LOG/pkill.args" ] && ok "the teardown's pkill reached the stub, not a real process" \
-  || bad "pkill stub not called"
 [ -n "$WORKDIR" ] && [ ! -e "$WORKDIR" ] && ok "the teardown removes the run's work dir" \
   || bad "work dir '$WORKDIR' still there"
 
@@ -153,7 +188,7 @@ show() {
 }
 export -f show
 TWO="$WORK/two"; mkdir -p "$TWO"
-: > "$STUB_LOG/docker.args"; : > "$STUB_LOG/pkill.args"
+: > "$STUB_LOG/docker.args"
 OUT2=$(PATH="$SHIM:$PATH" TMPDIR="$TWO" bash -c '
   . "$1/scripts/tests/lib_e2e_stack.sh"
   echo "PID=$$"
@@ -275,9 +310,9 @@ grep -qxF -- "compose $DC_A down -v --remove-orphans" "$STUB_LOG/docker.args" 2>
   && grep -qxF -- "compose $DC_B down -v --remove-orphans" "$STUB_LOG/docker.args" 2>/dev/null \
   && ok "the EXIT teardown takes both stacks down" \
   || bad "two stacks, teardown: $(cat "$STUB_LOG/docker.args" 2>/dev/null)"
-[ -s "$STUB_LOG/pkill.args" ] && [ -d "$TWO" ] && [ -z "$(ls -A "$TWO")" ] \
+[ -d "$TWO" ] && [ -z "$(ls -A "$TWO")" ] \
   && ok "the teardown removes both work dirs; the rejected calls made none" \
-  || bad "two stacks: pkill $(wc -l < "$STUB_LOG/pkill.args") call(s), left in $TWO: $(ls -A "$TWO" 2>&1)"
+  || bad "two stacks: left in $TWO: $(ls -A "$TWO" 2>&1)"
 
 # ── a stack without a key stands alone ───────────────────────────────────────
 # Every suite but the two-installations one runs e2e_init once without a key. A keyed or a

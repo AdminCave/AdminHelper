@@ -17,6 +17,8 @@ const h = vi.hoisted(() => ({
   center: null as unknown,
   items: null as unknown,
   hasMore: null as unknown,
+  loading: null as unknown,
+  error: null as unknown,
   segments: null as unknown,
   loadCenter: vi.fn(),
   markRead: vi.fn(),
@@ -30,10 +32,14 @@ vi.mock('$lib/stores/notifications', async () => {
   h.center = writable<NotificationItem[]>([]);
   h.items = writable<NotificationItem[]>([]);
   h.hasMore = writable(false);
+  h.loading = writable(false);
+  h.error = writable<string | null>(null);
   return {
     centerItems: h.center,
     notificationItems: h.items,
     centerHasMore: h.hasMore,
+    centerLoading: h.loading,
+    centerError: h.error,
     loadCenter: h.loadCenter,
     markRead: h.markRead,
     hide: h.hide,
@@ -110,6 +116,8 @@ describe('Notifications page', () => {
     store<NotificationItem[]>(h.center).set(CENTER);
     store<NotificationItem[]>(h.items).set([]);
     store<boolean>(h.hasMore).set(false);
+    store<boolean>(h.loading).set(false);
+    store<string | null>(h.error).set(null);
     store<string[]>(h.segments).set(['notifications']);
   });
 
@@ -240,6 +248,27 @@ describe('Notifications page', () => {
     expect(container.querySelector('.nc-note')).toBeNull();
   });
 
+  it('keeps pick and count right with 500 rows of which the bell feed holds a newer half', async () => {
+    const all = Array.from({ length: 500 }, (_, i) =>
+      item({ id: i + 1, title: `n${i + 1}`, createdAt: at(3, 8), read: false }),
+    );
+    store<NotificationItem[]>(h.center).set(all);
+    // The feed's copy of the first 250 is the fresher one: read, so they stay out of the unread count.
+    store<NotificationItem[]>(h.items).set(all.slice(0, 250).map((n) => ({ ...n, read: true })));
+    const { container } = render(Notifications);
+    await fireEvent.click(rail(container, 'data-mailbox="all"'));
+    const boxes = container.querySelectorAll<HTMLInputElement>('.nc-row input[type="checkbox"]');
+    expect(boxes).toHaveLength(500);
+    for (const box of boxes) await fireEvent.click(box);
+    expect(container.querySelector('.nc-hide-picked')?.textContent).toContain('500');
+    expect(container.querySelector('.nc-mark-picked')?.textContent).toContain('250');
+    expect([...boxes].every((b) => b.checked)).toBe(true);
+    await fireEvent.click(container.querySelector<HTMLButtonElement>('.nc-mark-picked')!);
+    const sent = h.markRead.mock.calls[0][0] as number[];
+    expect(sent).toHaveLength(250);
+    expect(Math.min(...sent)).toBe(251);
+  }, 60_000);
+
   it('hides the picked entries, and clears the pick on demand', async () => {
     h.hide.mockResolvedValue(true);
     const { container } = render(Notifications);
@@ -319,5 +348,43 @@ describe('Notifications page', () => {
     expect(button.textContent).toContain('1');
     await fireEvent.click(button);
     expect(h.markRead).toHaveBeenCalledWith([2]);
+  });
+});
+
+describe('Notifications page load states (R-2061)', () => {
+  beforeEach(() => {
+    setLanguage('de');
+    store<NotificationItem[]>(h.center).set([]);
+    store<boolean>(h.loading).set(false);
+    store<string | null>(h.error).set(null);
+    store<string[]>(h.segments).set(['notifications']);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('shows the loading hint, not the empty list, while the list is on its way', () => {
+    store<boolean>(h.loading).set(true);
+    const { container } = render(Notifications);
+    expect(container.textContent).toContain('Lade…');
+    expect(container.textContent).not.toContain('Keine Benachrichtigungen');
+  });
+
+  it('names a failed load and loads again on retry', async () => {
+    store<string | null>(h.error).set('hub down');
+    const { container } = render(Notifications);
+    expect(container.textContent).toContain(
+      'Benachrichtigungen konnten nicht geladen werden: hub down',
+    );
+    expect(container.textContent).not.toContain('Keine Benachrichtigungen');
+    const retry = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === 'Erneut versuchen',
+    );
+    expect(retry).toBeTruthy();
+    h.loadCenter.mockClear();
+    await fireEvent.click(retry!);
+    expect(h.loadCenter).toHaveBeenCalledOnce();
   });
 });

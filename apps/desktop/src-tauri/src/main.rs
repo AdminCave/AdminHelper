@@ -25,6 +25,7 @@ mod notifications;
 mod password;
 mod port_registry;
 mod probe;
+mod process;
 mod proxy;
 mod pty;
 mod rdp_embedded;
@@ -42,15 +43,16 @@ mod validation;
 mod workspace;
 
 use commands::{
-    ansible_run, api_proxy, check_server_cert, delete_password, delete_workspace, device_identity,
-    device_name, end_session, enroll_with_token, export_browser_p12, fetch_connections_jwt,
-    fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions, list_workspaces,
-    load_connections, load_settings, login, logout, open_connection, open_connection_stored,
-    open_doc, open_launcher, open_workspace, password_state, pinned_ca_fingerprint, probe_targets,
-    refresh_tunnel, reset_device_identity, reset_server_cert_pin, resolve_connection,
-    save_connections, save_password, save_settings, save_workspace, sftp_download, sftp_list,
-    sftp_mkdir, sftp_upload, sftp_upload_dropped, start_notification_stream, start_session,
-    start_tunnel, stop_notification_stream, stop_tunnel, sync_connections, terminal_attach,
+    ansible_run, api_proxy, change_password, check_server_cert, delete_password, delete_workspace,
+    device_identity, device_name, end_session, enroll_with_token, export_browser_p12,
+    fetch_connections_jwt, fetch_tunnels, generate_diagnostics, is_device_enrolled, list_sessions,
+    list_workspaces, load_connections, load_settings, login, logout, open_connection,
+    open_connection_stored, open_doc, open_launcher, open_workspace, password_state,
+    pin_server_cert, pinned_ca_fingerprint, probe_targets, refresh_tunnel, reset_device_identity,
+    reset_server_cert_pin, resolve_connection, save_connections, save_password, save_settings,
+    save_workspace, sftp_cancel, sftp_download, sftp_list, sftp_mkdir, sftp_upload,
+    sftp_upload_dropped, start_notification_stream, start_session, start_tunnel,
+    stop_notification_stream, stop_tunnel, sync_connections, terminal_ack, terminal_attach,
     terminal_broadcast, terminal_broadcast_state, terminal_close, terminal_close_all,
     terminal_detach, terminal_dock, terminal_open_ansible, terminal_open_ssh,
     terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
@@ -92,6 +94,27 @@ fn log_plugin(file: Option<String>) -> TauriPlugin<Wry> {
 /// Called before the first thread: changing the environment races with threads that read it.
 fn remove_key_log_file_env() {
     std::env::remove_var("SSLKEYLOGFILE");
+}
+
+/// The dev server of `tauri dev`, the `devUrl` of `tauri.conf.json`.
+const DEV_URL: &str = "http://localhost:1420";
+
+/// Whether `url` is the app itself: `tauri://localhost` (Linux, macOS) or `tauri.localhost` over
+/// http(s) (Windows), and in a dev build also the dev server. Anything else would load a foreign
+/// page into a window that holds the app's IPC.
+pub(crate) fn app_origin(url: &tauri::Url, dev: bool) -> bool {
+    let host = url.host_str();
+    match url.scheme() {
+        // A port leaves the app's own scheme handler for whatever listens there.
+        "tauri" => host == Some("localhost") && url.port().is_none(),
+        "http" | "https" if host == Some("tauri.localhost") => url.port().is_none(),
+        _ => dev && url.origin() == tauri::Url::parse(DEV_URL).unwrap().origin(),
+    }
+}
+
+/// The navigation guard of every window.
+pub(crate) fn stay_on_app(url: &tauri::Url) -> bool {
+    app_origin(url, cfg!(dev))
 }
 
 fn main() {
@@ -156,6 +179,7 @@ fn main() {
         .manage(pty::PtyRegistry::default())
         .manage(rdp_embedded::RdpSessions::default())
         .manage(sftp::Picks::default())
+        .manage(sftp::Transfers::default())
         .on_window_event(|window, event| {
             commands::on_detached_window_event(window, event);
             rdp_embedded::window::on_window_event(window, event);
@@ -209,7 +233,7 @@ fn main() {
                     // After the migration, which hands the entries from before workspaces on.
                     if let Err(e) = launcher::drop_orphan_ports(&base) {
                         log::warn!(
-                            "the port map keeps the entries of removed workspaces: {}",
+                            "the registry or the port map keeps what removed workspaces left: {}",
                             workspace::failure(&e)
                         );
                     }
@@ -218,6 +242,23 @@ fn main() {
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
+                    // Off the setup: stopping a frpc left behind waits for its admin port.
+                    let handle = app.handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let state = handle.state::<frpc::FrpcState>();
+                        let lock = handle.state::<frpc::RefreshLock>();
+                        if let Err(e) = frpc::clean_at_start(&handle, &state, &lock).await {
+                            log::warn!("[frpc] the cleanup at start failed: {e}");
+                        }
+                    });
+                    tauri::async_runtime::spawn_blocking(|| {
+                        ansible::sweep_left_behind_run_dirs(&std::env::temp_dir())
+                    });
+                    #[cfg(unix)]
+                    tauri::async_runtime::spawn(frpc::stop_on_signal(
+                        app.handle().clone(),
+                        app.state::<frpc::FrpcState>().inner().clone(),
+                    ));
                     (title, WORKSPACE_WINDOW)
                 }
             };
@@ -240,6 +281,7 @@ fn main() {
             // The window last, so its title is right from the first frame and a process that
             // does not start never shows one.
             let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                .on_navigation(stay_on_app)
                 .title(title)
                 .inner_size(width, height)
                 .resizable(true);
@@ -267,6 +309,7 @@ fn main() {
             device_name,
             login,
             logout,
+            change_password,
             fetch_connections_jwt,
             start_tunnel,
             refresh_tunnel,
@@ -278,6 +321,7 @@ fn main() {
             api_proxy,
             check_server_cert,
             reset_server_cert_pin,
+            pin_server_cert,
             is_device_enrolled,
             device_identity,
             pinned_ca_fingerprint,
@@ -300,6 +344,7 @@ fn main() {
             terminal_open_ssh_credential,
             terminal_open_ssh_journal,
             terminal_write,
+            terminal_ack,
             terminal_broadcast,
             terminal_set_broadcast,
             terminal_broadcast_state,
@@ -315,6 +360,7 @@ fn main() {
             sftp_upload,
             sftp_upload_dropped,
             sftp_download,
+            sftp_cancel,
             rdp_embedded::tofu::rdp_trust_certificate,
             rdp_embedded::rdp_session_start,
             rdp_embedded::rdp_session_stop,
@@ -332,6 +378,7 @@ fn main() {
                 // No ssh of the embedded terminal outlives the app, and no run directory of a tab.
                 app.state::<pty::PtyRegistry>()
                     .shutdown(std::time::Duration::from_secs(2));
+                app.state::<rdp_embedded::RdpSessions>().stop_all();
                 let _ = frpc::stop_frpc(&frpc_state_exit);
                 notifications::stop(&stream_state_exit);
                 // A `TERMSRV/…` entry whose time has not come goes now, not with the logon
@@ -346,7 +393,120 @@ fn main() {
 mod tests {
     use std::process::Command;
 
+    use super::{app_origin, DEV_URL};
+
     const CHILD: &str = "AH_TEST_KEY_LOG_CHILD";
+
+    #[test]
+    fn the_webview_config_closes_objects_bases_forms_frames_and_shell_open() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let csp = config["app"]["security"]["csp"].as_str().unwrap();
+        let directives: Vec<&str> = csp.split(';').map(str::trim).collect();
+        for directive in [
+            "object-src 'none'",
+            "base-uri 'none'",
+            "form-action 'none'",
+            "frame-ancestors 'none'",
+        ] {
+            assert!(
+                directives.contains(&directive),
+                "{directive} missing: {csp}"
+            );
+        }
+        // Left out, the shell plugin enables `open` with its default pattern.
+        assert_eq!(config["plugins"]["shell"]["open"], serde_json::json!(false));
+        assert_eq!(config["build"]["devUrl"], serde_json::json!(DEV_URL));
+    }
+
+    #[test]
+    fn the_frpc_license_text_ships_with_frpc() {
+        // frpc is Apache-2.0 (R-1985): the bundle carries its text. The Windows release
+        // asset is checked by scripts/tests/agent_package_license_test.sh: release.yml is
+        // outside what rust-windows runs on (test_ci_changes.py).
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let resources = config["bundle"]["resources"].as_object().unwrap();
+        let source = "../../../third_party/frp/LICENSE";
+        assert_eq!(
+            resources[source],
+            serde_json::json!("licenses/frpc-LICENSE")
+        );
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(source);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("Apache License"), "{}", path.display());
+    }
+
+    #[test]
+    fn every_window_gets_the_navigation_guard() {
+        for (file, text) in [
+            ("main.rs", include_str!("main.rs")),
+            ("commands.rs", include_str!("commands.rs")),
+            (
+                "rdp_embedded/window.rs",
+                include_str!("rdp_embedded/window.rs"),
+            ),
+        ] {
+            let code = text.replace("\r\n", "\n");
+            let code = code.split("#[cfg(test)]\nmod tests").next().unwrap();
+            let builders = code.matches("WebviewWindowBuilder::new(").count();
+            let guards = code.matches("on_navigation(").count();
+            assert!(builders > 0, "{file}: no window builder");
+            assert_eq!(
+                builders, guards,
+                "{file}: a window without the navigation guard"
+            );
+        }
+    }
+
+    #[test]
+    fn the_navigation_guard_keeps_a_window_on_the_app() {
+        let url = |text: &str| tauri::Url::parse(text).unwrap();
+        for app in [
+            "tauri://localhost/",
+            "tauri://localhost/index.html#/detached/3",
+            "http://tauri.localhost/index.html",
+            "https://tauri.localhost/",
+        ] {
+            assert!(app_origin(&url(app), false), "{app}");
+        }
+        for foreign in [
+            "https://example.com/",
+            "http://localhost:1420/",
+            "http://tauri.localhost.example.com/",
+            "tauri://example.com/",
+            "tauri://localhost:1234/",
+            "http://tauri.localhost:8080/",
+            "https://tauri.localhost:8443/",
+            "file:///etc/passwd",
+            "about:blank",
+        ] {
+            assert!(!app_origin(&url(foreign), false), "{foreign}");
+        }
+        assert!(app_origin(&url("http://localhost:1420/index.html"), true));
+        assert!(!app_origin(&url("http://localhost:1421/"), true));
+    }
+
+    /// R-2182: neither a sign-out nor the end of the app relies on the UI to end the RDP sessions.
+    #[test]
+    fn sign_out_and_exit_end_the_rdp_sessions() {
+        let main = include_str!("main.rs").replace("\r\n", "\n");
+        let exit = main
+            .split("if let tauri::RunEvent::Exit = event {")
+            .nth(1)
+            .expect("the exit handler");
+        let exit = &exit[..exit.find("\n            }\n").expect("its end")];
+        assert!(exit.contains("app.state::<rdp_embedded::RdpSessions>().stop_all();"));
+
+        let commands = include_str!("commands.rs").replace("\r\n", "\n");
+        let logout = commands
+            .split("pub async fn logout(")
+            .nth(1)
+            .expect("logout");
+        let logout = &logout[..logout.find("\n}\n").expect("its end")];
+        assert!(logout.contains("crate::rdp_embedded::window::close_all_of("));
+        assert!(logout.contains("pty::MAIN,"));
+    }
 
     #[test]
     fn release_build_has_no_console() {

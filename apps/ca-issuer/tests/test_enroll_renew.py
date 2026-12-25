@@ -121,6 +121,54 @@ def test_enroll_rejects_csr_with_invalid_signature(client):
     assert ok.status_code == 200, ok.text
 
 
+def test_enroll_rejects_a_csr_key_other_than_p256_before_the_token(client):
+    client.app.state.token_store.mint("t3", EnrollmentGrant(subject_id="a", scope="access"))
+    key = ec.generate_private_key(ec.SECP384R1())
+    csr = (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "a")]))
+        .sign(key, hashes.SHA256())
+        .public_bytes(serialization.Encoding.PEM)
+        .decode()
+    )
+    r = client.post("/enroll", json={"token": "t3", "csr": csr})
+    assert 400 <= r.status_code < 500, r.text
+    assert "P-256" in r.text
+
+    # The key type is checked before the token is consumed, like the signature.
+    ok = client.post("/enroll", json={"token": "t3", "csr": _csr_pem("a")})
+    assert ok.status_code == 200, ok.text
+
+
+def _csr_with_an_unknown_key_type() -> str:
+    """A CSR that parses but whose key carries an algorithm OID cryptography does not know:
+    id-ecPublicKey swapped for 1.2.3.4.5.6.7.8 of the same encoded length."""
+    der = x509.load_pem_x509_csr(_csr_pem("a").encode()).public_bytes(serialization.Encoding.DER)
+    ec_public_key = bytes.fromhex("06072a8648ce3d0201")
+    assert der.count(ec_public_key) == 1
+    unknown = der.replace(ec_public_key, bytes.fromhex("06072a030405060708"))
+    return x509.load_der_x509_csr(unknown).public_bytes(serialization.Encoding.PEM).decode()
+
+
+def test_enroll_refuses_a_csr_of_an_unknown_key_type_with_403_with_or_without_token(client):
+    # R-2015: the signature check raised outside the mapping to IssuanceError, a 500.
+    csr = _csr_with_an_unknown_key_type()
+    assert client.post("/enroll", json={"token": "none", "csr": csr}).status_code == 403
+    client.app.state.token_store.mint("t4", EnrollmentGrant(subject_id="a", scope="access"))
+    r = client.post("/enroll", json={"token": "t4", "csr": csr})
+    assert r.status_code == 403, r.text
+    ok = client.post("/enroll", json={"token": "t4", "csr": _csr_pem("a")})
+    assert ok.status_code == 200, ok.text
+
+
+def test_renew_refuses_a_csr_of_an_unknown_key_type_with_403(client):
+    leaf_pem = _enroll(client, "agent-08", "tunnel")
+    # The proof covers the CSR, so a refusal is the CSR's and not a mismatched proof's.
+    body = _renew_body(leaf_pem, _csr_with_an_unknown_key_type())
+    r = client.post("/renew", json=body, headers=_renew_headers(leaf_pem))
+    assert r.status_code == 403, r.text
+
+
 def test_enroll_token_is_one_time(client):
     client.app.state.token_store.mint("once", EnrollmentGrant(subject_id="a", scope="access"))
     assert client.post("/enroll", json={"token": "once", "csr": _csr_pem("a")}).status_code == 200
@@ -299,7 +347,7 @@ def test_renew_rejects_forged_cert_not_signed_by_ca(client):
     # intermediates, so a container bypassing the gateway cannot forge an identity.
     forged = _self_signed_leaf("admin", "access")
     r = client.post("/renew", json=_renew_body(forged), headers=_renew_headers(forged))
-    assert 400 <= r.status_code < 500
+    assert r.status_code == 403, r.text
 
 
 def test_renew_rejects_non_ecdsa_cert_cleanly(client):
@@ -326,7 +374,7 @@ def test_renew_rejects_non_ecdsa_cert_cleanly(client):
     )
     pem = cert.public_bytes(serialization.Encoding.PEM).decode()
     r = client.post("/renew", json={"csr": _csr_pem("admin")}, headers=_renew_headers(pem))
-    assert 400 <= r.status_code < 500
+    assert r.status_code == 403, r.text
 
 
 def _csr_pem_bad_signature(common_name: str) -> str:
@@ -392,8 +440,12 @@ def test_inmemory_consume_is_thread_safe_single_winner():
     grant = EnrollmentGrant(subject_id="a", scope="access")
     store.mint("tok", grant)
     winners: list[EnrollmentGrant] = []
+    # Every thread is up before the first consumes, so the race is not won by the thread
+    # that started alone.
+    start = threading.Barrier(20)
 
     def worker():
+        start.wait(30)
         g = store.consume("tok")
         if g is not None:
             winners.append(g)
@@ -802,7 +854,7 @@ def test_renew_rejects_a_cert_with_an_unknown_signature_algorithm(client):
     odd = x509.load_der_x509_certificate(der.replace(_ECDSA_SHA256_OID, _UNKNOWN_SIGNATURE_OID))
     pem = odd.public_bytes(serialization.Encoding.PEM).decode()
     r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
-    assert 400 <= r.status_code < 500, r.text
+    assert r.status_code == 403, r.text
 
 
 # R-0306: a token minted before its identity was deprovisioned enrolls nothing; one
@@ -1149,7 +1201,7 @@ def test_only_a_valid_retired_intermediate_of_its_own_scope_vouches_for_a_leaf(
 # the other roots to trust, last root.crt (the root :8444 serves); a leaf from before the
 # switch renews under the new root unless its scope was switched as compromised.
 
-ROOT_PW, NEXT_PW = b"pw", b"next-pw"
+ROOT_PW, NEXT_PW = b"root-passphrase-of-the-tests", b"next-root-passphrase-of-tests"
 
 
 def _boot(client, pki_dir) -> dict[str, Intermediate]:
@@ -1239,3 +1291,50 @@ def test_renew_takes_the_presented_certificate_only_within_its_lifetime(
 
     r = client.post("/renew", json=_renew_body(pem), headers=_renew_headers(pem))
     assert r.status_code == status, r.text
+
+
+def test_the_memory_store_limits_renewals_of_a_line_like_the_db(monkeypatch):
+    # R-2018: the in-memory store keeps the same quota as DbTokenStore.
+    from app import tokens
+
+    def self_signed(cn: str) -> x509.Certificate:
+        key = pki.generate_key()
+        name = x509.Name(
+            [
+                x509.NameAttribute(NameOID.COMMON_NAME, cn),
+                x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, "tunnel"),
+            ]
+        )
+        now = pki._now()
+        return (
+            x509.CertificateBuilder()
+            .subject_name(name)
+            .issuer_name(name)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(now)
+            .not_valid_after(now + datetime.timedelta(days=90))
+            .sign(key, hashes.SHA256())
+        )
+
+    store = InMemoryTokenStore()
+    store.mint("qa", EnrollmentGrant(subject_id="agent-31", scope="tunnel"))
+    store.mint("qb", EnrollmentGrant(subject_id="agent-32", scope="tunnel"))
+    current, other = self_signed("agent-31"), self_signed("agent-32")
+    store.enroll("qa", lambda grant: (current, {}))
+    store.enroll("qb", lambda grant: (other, {}))
+
+    def renew(cert, cn):
+        successor = self_signed(cn)
+        store.renew(CertRecord.of(cert), cn, "tunnel", "agent", lambda _kind: (successor, {}))
+        return successor
+
+    for _ in range(tokens.RENEWALS_PER_LINE):
+        current = renew(current, "agent-31")
+    with pytest.raises(RenewalRefused, match="too many renewals"):
+        renew(current, "agent-31")
+    renew(other, "agent-32")
+
+    later = tokens._now_naive() + tokens.RENEWAL_WINDOW + datetime.timedelta(minutes=1)
+    monkeypatch.setattr(tokens, "_now_naive", lambda: later)
+    renew(current, "agent-31")

@@ -14,7 +14,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     SshConsole,
   } from '$lib/bridge/types';
   import { commandPreview, type Reach } from '$lib/models/connectionList';
-  import { DEFAULT_PORTS, toCardMeta } from '$lib/models/connection';
+  import { DEFAULT_PORTS, displayUrl, toCardMeta } from '$lib/models/connection';
   import { recentSessions, sessionsVersion } from '$lib/stores/connections';
   import { getMappings } from '$lib/stores/tunnel';
   import * as bridge from '$lib/bridge';
@@ -102,15 +102,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 
-  // A URL is shown without user and password (a stored URL may carry them).
   function target(c: Connection): string {
     if (c.kind !== 'web') return `${c.host ?? ''}:${c.port ?? DEFAULT_PORTS[c.kind]}`;
-    try {
-      const u = new URL(c.url ?? '');
-      return `${u.protocol}//${u.host}${u.pathname}${u.search}${u.hash}`;
-    } catch {
-      return c.url ?? '';
-    }
+    return displayUrl(c.url);
   }
 
   function duration(s: ConnectionSession): string {
@@ -133,7 +127,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <span class="insp-tile"><Icon size={22} /></span>
       <div class="insp-title">
         <h2>{conn.name || $t('list.noName')}</h2>
-        <div class="insp-target">{conn.kind === 'web' ? conn.url || '-' : toCardMeta(conn)}</div>
+        <div class="insp-target">{toCardMeta(conn)}</div>
       </div>
       <button
         type="button"
@@ -162,7 +156,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <dd>{$t(KIND_LABELS[conn.kind])}</dd>
       {#if conn.kind === 'web'}
         <dt>{$t('connections.insp.url')}</dt>
-        <dd class="mono">{conn.url || '-'}</dd>
+        <dd class="mono">{displayUrl(conn.url) || '-'}</dd>
       {:else}
         <dt>{$t('connections.insp.host')}</dt>
         <dd class="mono">{conn.host || '-'}</dd>
@@ -246,7 +240,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-empty {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--text-muted);
   }
   .insp-head {
@@ -270,7 +264,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   h2 {
     margin: 0;
-    font-size: 18px;
+    font-size: var(--text-lg);
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--text-strong);
@@ -279,7 +273,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .insp-target {
     margin-top: 3px;
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: var(--text-xs);
     color: var(--text-subtle);
     overflow-wrap: anywhere;
   }
@@ -304,7 +298,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .mono {
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: var(--text-xs);
   }
   .insp-tags {
     display: flex;
@@ -330,7 +324,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-muted {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     color: var(--text-muted);
   }
   .insp-sessions {
@@ -353,7 +347,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
   .insp-notes {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--text-sm);
     line-height: 1.55;
     color: var(--text-muted);
     white-space: pre-wrap;

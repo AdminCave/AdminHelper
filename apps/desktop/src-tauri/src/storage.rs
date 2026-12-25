@@ -131,6 +131,72 @@ pub(crate) fn write_json_atomic<T: Serialize + ?Sized>(
     replaced.map_err(AppError::from)
 }
 
+/// The schema of the object files `prefs.json` and `workspace.json` (R-2046), written as
+/// `schemaVersion`. A file a newer version wrote keeps its higher number.
+pub(crate) const SCHEMA_VERSION: u64 = 1;
+const SCHEMA_KEY: &str = "schemaVersion";
+
+/// [`write_json_atomic`] for a file a newer or older version may have written as well: what this
+/// version did not change in the file on disk stays as it is there (R-2046) — fields it does not
+/// know, at any depth, and values it read only leniently (an enum value it does not know). The
+/// file on disk, read into `T` and written again, is what this version saw; a field whose new
+/// value is still that keeps the value on disk. An object gets [`SCHEMA_VERSION`].
+pub(crate) fn write_json_keeping<T: Serialize + DeserializeOwned>(
+    path: &Path,
+    value: &T,
+) -> Result<(), AppError> {
+    let mut new = serde_json::to_value(value)?;
+    let old = match fs::read(path) {
+        Ok(bytes) => serde_json::from_slice::<serde_json::Value>(&bytes).ok(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Err(e) => return Err(e.into()),
+    };
+    if let Some(old) = old {
+        if let Ok(seen) = serde_json::from_value::<T>(old.clone()) {
+            new = keep_unchanged(&old, &serde_json::to_value(&seen)?, new);
+        }
+    }
+    if let serde_json::Value::Object(map) = &mut new {
+        let kept = map.get(SCHEMA_KEY).and_then(serde_json::Value::as_u64);
+        map.insert(
+            SCHEMA_KEY.to_string(),
+            SCHEMA_VERSION.max(kept.unwrap_or(0)).into(),
+        );
+    }
+    write_json_atomic(path, &new)
+}
+
+/// `new` written over `old` (on disk), where `seen` is `old` as this version read it: where
+/// `new` is still what was seen, `old` stays; a key this version dropped (in `seen`, not in
+/// `new`) stays dropped; a key only `old` has (unknown here) stays.
+pub(crate) fn keep_unchanged(
+    old: &serde_json::Value,
+    seen: &serde_json::Value,
+    new: serde_json::Value,
+) -> serde_json::Value {
+    use serde_json::Value;
+    match (old, seen, new) {
+        (Value::Object(old), Value::Object(seen), Value::Object(mut new)) => {
+            for (key, old_value) in old {
+                let kept = match (seen.get(key), new.remove(key)) {
+                    (None, None) => Some(old_value.clone()),
+                    (Some(_), None) => None,
+                    (None, Some(value)) => Some(value),
+                    (Some(seen_value), Some(value)) => {
+                        Some(keep_unchanged(old_value, seen_value, value))
+                    }
+                };
+                if let Some(kept) = kept {
+                    new.insert(key.clone(), kept);
+                }
+            }
+            Value::Object(new)
+        }
+        (old, seen, new) if new == *seen => old.clone(),
+        (_, _, new) => new,
+    }
+}
+
 /// How old the temp of an earlier [`write_json_atomic`] must be before the next write of the
 /// same file removes it. A write takes milliseconds to seconds; a temp this old was left by a
 /// process that ended between creating it and the rename.
@@ -213,8 +279,45 @@ pub fn load_connections(app: &tauri::AppHandle) -> Result<Vec<Connection>, AppEr
 }
 
 fn load_connections_in(base: &Path) -> Result<Vec<Connection>, AppError> {
-    read_json_or_default(&connections_path(base)?)
+    let entries = read_json_or_default::<Vec<serde_json::Value>>(&connections_path(base)?)?;
+    Ok(readable_connections(entries).0)
 }
+
+/// Splits the entries of a connections file into those this version reads, each with the
+/// entry as it stands in the file, and those it does not (an unknown kind, say, written by a
+/// newer version): one such entry no longer hides the others, and a save keeps it (R-2046).
+fn readable_connections(
+    entries: Vec<serde_json::Value>,
+) -> (
+    Vec<Connection>,
+    Vec<serde_json::Value>,
+    Vec<serde_json::Value>,
+) {
+    let mut read = Vec::new();
+    let mut as_stored = Vec::new();
+    let mut unreadable = Vec::new();
+    for (index, entry) in entries.into_iter().enumerate() {
+        match serde_json::from_value::<Connection>(entry.clone()) {
+            Ok(connection) => {
+                read.push(connection);
+                as_stored.push(entry);
+            }
+            Err(e) => {
+                // Only the class of the error: serde quotes the value it rejects (a host, a note).
+                log::warn!(
+                    "connections: entry {index} is kept as it is, this version does not read it ({:?} error)",
+                    e.classify()
+                );
+                unreadable.push(entry);
+            }
+        }
+    }
+    (read, as_stored, unreadable)
+}
+
+/// Held around every save of the connections: the command runs them on the blocking pool,
+/// where two saves could otherwise interleave (the set-aside, the temp file, the rename).
+static SAVING_CONNECTIONS: Mutex<()> = Mutex::new(());
 
 /// Persists connections to the file of the workspace of this process. In a server workspace
 /// the connections are owned by the server (written through the API), so this is hit only for
@@ -223,11 +326,57 @@ pub fn save_connections(
     app: &tauri::AppHandle,
     connections: &[Connection],
 ) -> Result<(), AppError> {
+    let _saving = SAVING_CONNECTIONS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
     save_connections_in(&app_data_dir(app)?, connections)
 }
 
 fn save_connections_in(base: &Path, connections: &[Connection]) -> Result<(), AppError> {
-    write_json_pretty(&connections_path(base)?, connections)
+    let dir = workspace_dir(base)?;
+    let mode = current_mode(base)?;
+    let path = dir.join(connections_file_name(&mode));
+    if matches!(mode, SyncMode::Local) {
+        set_aside_if_unreadable(&dir, &path)?;
+    }
+    let on_disk = match fs::read(&path) {
+        Ok(data) => serde_json::from_slice::<Vec<serde_json::Value>>(&data).unwrap_or_default(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let (seen, as_stored, unreadable) = readable_connections(on_disk);
+    let mut entries = Vec::with_capacity(connections.len() + unreadable.len());
+    for connection in connections {
+        let new = serde_json::to_value(connection)?;
+        let before = seen.iter().position(|old| old.id == connection.id);
+        entries.push(match before {
+            Some(i) => keep_unchanged(&as_stored[i], &serde_json::to_value(&seen[i])?, new),
+            None => new,
+        });
+    }
+    entries.extend(unreadable);
+    write_json_pretty(&path, &entries)
+}
+
+/// The local store is the only copy of its connections: one that is no JSON array (the list then
+/// shows the load error) is renamed, as it is, to `connections.local.json.unreadable-<now>` before
+/// a save replaces it. An entry this version does not read stays in the file instead (R-2046).
+/// The sync cache is refetched, so it is simply overwritten.
+fn set_aside_if_unreadable(dir: &Path, path: &Path) -> Result<(), AppError> {
+    let data = match fs::read(path) {
+        Ok(data) => data,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e.into()),
+    };
+    if serde_json::from_slice::<Vec<serde_json::Value>>(&data).is_ok() {
+        return Ok(());
+    }
+    let now = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
+    let prefix = format!("{}.unreadable-", connections_file_name(&SyncMode::Local));
+    let name = crate::migration::free_name(dir, &prefix, &now)?;
+    log::warn!("connections: the local store does not parse, set aside as {name}");
+    fs::rename(path, dir.join(name))?;
+    Ok(())
 }
 
 // Copies the legacy store to the local store ONLY when: mode is Local, the local target does not yet
@@ -262,10 +411,10 @@ pub fn load_settings(app: &tauri::AppHandle) -> Result<Settings, AppError> {
     load_settings_in(&app_data_dir(app)?, None)
 }
 
-/// [`load_settings`] for the webview: what it returns is the base against which
-/// [`save_settings`] tells what the webview changed.
-pub fn load_settings_for_webview(app: &tauri::AppHandle) -> Result<Settings, AppError> {
-    load_settings_in(&app_data_dir(app)?, Some(&SEEN_PREFS))
+/// [`load_settings`] for the webview of the window `label`: what the main window gets is the
+/// base against which [`save_settings`] tells what the webview changed.
+pub fn load_settings_for_window(app: &tauri::AppHandle, label: &str) -> Result<Settings, AppError> {
+    load_settings_in(&app_data_dir(app)?, base_for(label, &SEEN_PREFS))
 }
 
 /// `webview`: the base this read sets, if it is for the webview.
@@ -316,7 +465,7 @@ fn save_settings_in(base: &Path, seen: &SeenPrefs, settings: &Settings) -> Resul
         let on_disk: Prefs = read_json_or_default(&path)?;
         let merged = on_disk.clone().merged(seen.as_ref(), &mine);
         if merged != on_disk {
-            write_json_atomic(&path, &merged)?;
+            write_json_keeping(&path, &merged)?;
         }
     }
     *seen = Some(mine);
@@ -371,8 +520,10 @@ pub(crate) fn keep_enrolled_url(base: &Path, url: &str) -> Result<(), AppError> 
 fn settings_of(prefs: Prefs, meta: Option<&Meta>) -> Settings {
     let defaults = Settings::default();
     let url_of = |kind: SyncMode| {
+        // As the workspace list shows it: user, password, query values and fragment masked.
         meta.filter(|meta| meta.kind == kind)
-            .and_then(|meta| meta.url.clone())
+            .and_then(|meta| meta.url.as_deref())
+            .and_then(workspace::shown_url)
     };
     // Each field by name: a field added to either half does not compile until it is placed.
     let Prefs {
@@ -469,7 +620,12 @@ fn meta_with(
             }
             Some(first.to_string())
         }
-        (Some(kept), Some(url)) if same(kept, url) => Some(kept.clone()),
+        // The webview got the URL masked (`settings_of`) and sends it back so when left alone.
+        (Some(kept), Some(url))
+            if same(kept, url) || workspace::shown_url(kept).as_deref() == Some(url) =>
+        {
+            Some(kept.clone())
+        }
         (Some(_), Some(_)) => return Err(AppError::Validation(URL_KEPT.to_string())),
     };
     Ok(Meta {
@@ -485,7 +641,7 @@ fn meta_with(
     })
 }
 
-/// The prefs this process last handed the webview ([`load_settings_for_webview`]) or took from
+/// The prefs this process last handed the webview ([`load_settings_for_window`]) or took from
 /// it: the base against which [`save_settings`] tells which fields the webview changed. Another
 /// process of the device may have saved the others since; they stay as it left them. Without a
 /// base a save takes every pref.
@@ -501,6 +657,14 @@ impl SeenPrefs {
         // writes a field or two the webview did not change, as every save did before R-0431.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// The base a read of the settings for the window `label` sets: only the main window saves
+/// them (no other capability grants `save_settings`), and the base is one for the process, so
+/// a detached window that read the prefs later would make the main window take a change of
+/// another process for its own and undo it.
+fn base_for<'a>(label: &str, seen: &'a SeenPrefs) -> Option<&'a SeenPrefs> {
+    (label == crate::pty::MAIN).then_some(seen)
 }
 
 /// The [`SeenPrefs`] of this process.
@@ -558,19 +722,23 @@ pub(crate) const PREFS_FILE: &str = "prefs.json";
 pub(crate) struct Prefs {
     pub language: Option<String>,
     pub store_passwords: bool,
+    // The choices read leniently: a later version may know more values (R-2046).
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_scaling_mode: RdpScalingMode,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_window_mode: RdpWindowMode,
     pub rdp_custom_size: Option<String>,
+    #[serde(deserialize_with = "crate::models::lenient")]
     pub rdp_performance_profile: RdpPerformanceProfile,
     pub os_notifications: bool,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ssh_console: SshConsole,
     // Absent in a prefs.json of 0.48 and before: Ansible then runs where SSH opens.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub ansible_console: Option<SshConsole>,
     // Absent in a prefs.json of 0.46 and before.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::models::lenient")]
     pub rdp_client: RdpClient,
     // Absent in a prefs.json of 0.46 and before.
     #[serde(default = "crate::models::default_true")]
@@ -690,23 +858,30 @@ fn take_changed<T: PartialEq + Clone>(on_disk: &mut T, seen: &T, mine: &T) {
     }
 }
 
-/// Writes the exported browser PKCS12 (.p12) to the user-chosen destination
-/// (from the frontend's save dialog) and returns the absolute path. The blob
-/// holds a private key, so it is hardened to 0600 (Unix) even though it is also
-/// password-encrypted.
-pub fn write_browser_p12(dest_path: &str, der: &[u8]) -> Result<String, AppError> {
-    let path = PathBuf::from(dest_path);
-    ensure_parent(&path)?;
-    fs::write(&path, der)?;
-    harden_permissions(&path);
+/// Writes the exported browser PKCS12 (.p12) to `path`, where the user saved it in the save
+/// dialog, and returns that path. The blob holds a private key: on Unix the file is 0600 before
+/// the first byte goes in, a file it replaces included, though the blob is password-encrypted.
+pub fn write_browser_p12(path: &Path, der: &[u8]) -> Result<String, AppError> {
+    ensure_parent(path)?;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    // The mode above applies to a new file only; one the user replaces keeps its own.
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+    #[cfg(not(unix))]
+    harden_permissions(path);
+    file.write_all(der)?;
+    file.sync_all()?;
     Ok(path.to_string_lossy().to_string())
 }
 
-/// Writes a CSV export (the monitoring history) to the user-chosen destination from
-/// the frontend's save dialog and returns the path. The webview may name any path,
-/// so only a `.csv` file is written.
-pub fn write_export_csv(dest_path: &str, content: &str) -> Result<String, AppError> {
-    let path = PathBuf::from(dest_path);
+/// Writes a CSV export (the monitoring history, the connections) to `path`, where the user saved
+/// it in the save dialog, and returns that path. Only a `.csv` file is written: the dialog
+/// takes any name.
+pub fn write_export_csv(path: &Path, content: &str) -> Result<String, AppError> {
     let is_csv = path
         .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"));
@@ -715,13 +890,15 @@ pub fn write_export_csv(dest_path: &str, content: &str) -> Result<String, AppErr
             "export file must end in .csv".to_string(),
         ));
     }
-    ensure_parent(&path)?;
-    fs::write(&path, content)?;
+    ensure_parent(path)?;
+    fs::write(path, content)?;
     Ok(path.to_string_lossy().to_string())
 }
 
 #[cfg(test)]
 mod export_csv_tests {
+    #[cfg(unix)]
+    use super::write_browser_p12;
     use super::write_export_csv;
 
     fn scratch(name: &str) -> std::path::PathBuf {
@@ -732,9 +909,30 @@ mod export_csv_tests {
     fn writes_the_csv_and_creates_the_parent() {
         let dir = scratch("write");
         let dest = dir.join("sub").join("history.CSV");
-        let written = write_export_csv(dest.to_str().unwrap(), "time,cpu\n1,2\n").unwrap();
+        let written = write_export_csv(&dest, "time,cpu\n1,2\n").unwrap();
         assert_eq!(written, dest.to_string_lossy());
         assert_eq!(std::fs::read_to_string(&dest).unwrap(), "time,cpu\n1,2\n");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_p12_is_only_the_owners_also_where_it_replaces_a_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = scratch("p12");
+        let fresh = dir.join("new.p12");
+        let replaced = dir.join("old.p12");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&replaced, "an older export").unwrap();
+        std::fs::set_permissions(&replaced, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+        for dest in [&fresh, &replaced] {
+            let written = write_browser_p12(dest, b"pkcs12").unwrap();
+            assert_eq!(written, dest.to_string_lossy());
+            assert_eq!(std::fs::read(dest).unwrap(), b"pkcs12");
+            let mode = std::fs::metadata(dest).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{}", dest.display());
+        }
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -743,7 +941,7 @@ mod export_csv_tests {
         let dir = scratch("refuse");
         for name in ["history.txt", "history", "history.csv.sh", ".bashrc"] {
             let dest = dir.join(name);
-            let err = write_export_csv(dest.to_str().unwrap(), "x").unwrap_err();
+            let err = write_export_csv(&dest, "x").unwrap_err();
             assert!(
                 matches!(err, crate::error::AppError::Validation(_)),
                 "{name}: {err:?}"
@@ -963,15 +1161,15 @@ mod settings_tests {
     use serde_json::{json, Value};
 
     use super::{
-        keep_enrolled_url, load_connections_in, load_settings_in, save_connections_in,
-        save_settings_in, write_json_atomic, write_json_pretty, Prefs, PrefsLock, SeenPrefs,
-        IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
+        base_for, keep_enrolled_url, keep_unchanged, load_connections_in, load_settings_in,
+        save_connections_in, save_settings_in, write_json_atomic, write_json_pretty, Prefs,
+        PrefsLock, SeenPrefs, IDENTITY_WITHOUT_URL, PREFS_FILE, SEEN_PREFS, URL_KEPT, URL_TAKEN,
     };
     use crate::error::AppError;
     use crate::keyring_store;
     use crate::models::{
-        Connection, RdpClient, RdpScalingMode, Settings, Snippet, SshConsole, SyncMode,
-        TerminalCursor, TerminalPrefs, TerminalTheme,
+        Connection, RdpClient, RdpScalingMode, RdpWindowMode, Settings, Snippet, SshConsole,
+        SyncMode, TerminalCursor, TerminalPrefs, TerminalTheme,
     };
     use crate::workspace::{self, EnteredWorkspace, Meta, Workspace, WorkspaceId, PALETTE};
 
@@ -1135,6 +1333,7 @@ mod settings_tests {
                     "confirmMultilinePaste": true,
                 },
                 "restoreSessions": true,
+                "schemaVersion": super::SCHEMA_VERSION,
             })
         );
         assert_eq!(
@@ -1265,6 +1464,87 @@ mod settings_tests {
     }
 
     #[test]
+    fn keep_unchanged_keeps_what_this_version_did_not_change() {
+        let old = json!({
+            "changed": 1, "same": "x", "dropped": 2, "unknown": {"k": 1},
+            "nested": {"known": 1, "later": true}, "lenient": "tiled",
+        });
+        let seen = json!({
+            "changed": 1, "same": "x", "dropped": 2, "nested": {"known": 1}, "lenient": "fit",
+        });
+        let new = json!({"changed": 2, "same": "x", "nested": {"known": 1}, "lenient": "fit"});
+        assert_eq!(
+            keep_unchanged(&old, &seen, new),
+            json!({
+                "changed": 2, "same": "x", "unknown": {"k": 1},
+                "nested": {"known": 1, "later": true}, "lenient": "tiled",
+            })
+        );
+    }
+
+    #[test]
+    fn prefs_of_a_newer_version_load_and_keep_what_this_one_does_not_know() {
+        let scratch = Scratch::new("settings-newer-prefs");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let _a = enter("a");
+        let mut newer = serde_json::to_value(Prefs::default()).unwrap();
+        newer["rdpWindowMode"] = json!("tiled");
+        newer["sshConsole"] = json!("tmux");
+        newer["terminal"]["theme"] = json!("solarized");
+        newer["laterOption"] = json!({"on": true});
+        newer["schemaVersion"] = json!(7);
+        fs::write(base.join(PREFS_FILE), newer.to_string()).unwrap();
+
+        let process = SeenPrefs::new();
+        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        assert_eq!(
+            settings.rdp_window_mode,
+            RdpWindowMode::Fit,
+            "unknown: the default"
+        );
+        assert_eq!(settings.ssh_console, SshConsole::default());
+        assert_eq!(settings.terminal.theme, TerminalTheme::default());
+        settings.language = Some("en".to_string());
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["language"], "en");
+        assert_eq!(prefs["rdpWindowMode"], "tiled");
+        assert_eq!(prefs["sshConsole"], "tmux");
+        assert_eq!(prefs["terminal"]["theme"], "solarized");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+        assert_eq!(prefs["schemaVersion"], 7, "a newer schema keeps its number");
+
+        // A field changed here is written as changed.
+        settings.rdp_window_mode = RdpWindowMode::Fullscreen;
+        save_settings_in(base, &process, &settings).unwrap();
+        let prefs = json_of(&base.join(PREFS_FILE));
+        assert_eq!(prefs["rdpWindowMode"], "fullscreen");
+        assert_eq!(prefs["laterOption"], json!({"on": true}));
+    }
+
+    #[test]
+    fn a_workspace_json_has_a_schema_and_keeps_fields_of_a_newer_version() {
+        let scratch = Scratch::new("meta-newer");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let path = workspace("a").data_dir(base).join("workspace.json");
+        let mut newer = json_of(&path);
+        assert_eq!(newer["schemaVersion"], super::SCHEMA_VERSION);
+        newer["laterField"] = json!([1]);
+        fs::write(&path, newer.to_string()).unwrap();
+
+        let mut changed = meta_in(base, "a");
+        changed.name = "Kunde B".to_string();
+        changed.url = None;
+        changed.store(&workspace("a").data_dir(base)).unwrap();
+        let after = json_of(&path);
+        assert_eq!(after["name"], "Kunde B");
+        assert_eq!(after["laterField"], json!([1]));
+        assert_eq!(meta_in(base, "a"), changed);
+    }
+
+    #[test]
     fn h264_is_on_without_prefs_and_in_old_prefs_and_off_stays_off() {
         let scratch = Scratch::new("settings-h264");
         let base = &scratch.0;
@@ -1373,6 +1653,45 @@ mod settings_tests {
             !base.join(PREFS_FILE).exists(),
             "the language was not saved either"
         );
+    }
+
+    #[test]
+    fn only_the_main_window_sets_the_base_of_the_prefs() {
+        let scratch = Scratch::new("settings-window-base");
+        let base = &scratch.0;
+        make(base, "a", &meta(SyncMode::Local, None));
+        let _a = enter("a");
+        let process = SeenPrefs::new();
+
+        for label in ["terminal-3", "rdp-7", "launcher"] {
+            load_settings_in(base, base_for(label, &process)).unwrap();
+            assert!(process.lock().is_none(), "{label} set the base");
+        }
+        load_settings_in(base, base_for(crate::pty::MAIN, &process)).unwrap();
+        assert!(process.lock().is_some());
+    }
+
+    #[test]
+    fn the_webview_gets_the_url_masked_and_may_send_it_back() {
+        let scratch = Scratch::new("settings-masked-url");
+        let base = &scratch.0;
+        let kept = "https://ops:geheim@sync.example.com/c.json?token=t0ken";
+        make(base, "s", &meta(SyncMode::Sync, Some(kept)));
+        let _s = enter("s");
+        let process = SeenPrefs::new();
+
+        let mut settings = load_settings_in(base, Some(&process)).unwrap();
+        let shown = settings.sync_url.clone().unwrap();
+        assert!(
+            !shown.contains("geheim") && !shown.contains("t0ken"),
+            "{shown}"
+        );
+        assert_eq!(Some(shown), workspace::shown_url(kept));
+
+        settings.interval_minutes = 7;
+        save_settings_in(base, &process, &settings).unwrap();
+        assert_eq!(meta_in(base, "s").url.as_deref(), Some(kept));
+        assert_eq!(meta_in(base, "s").interval_minutes, 7);
     }
 
     #[test]
@@ -1612,10 +1931,9 @@ mod settings_tests {
         };
         save_settings_in(base, &SeenPrefs::new(), &mine).unwrap();
 
-        assert_eq!(
-            json_of(&base.join(PREFS_FILE)),
-            serde_json::to_value(Prefs::from(&mine)).unwrap()
-        );
+        let mut expected = serde_json::to_value(Prefs::from(&mine)).unwrap();
+        expected["schemaVersion"] = json!(super::SCHEMA_VERSION);
+        assert_eq!(json_of(&base.join(PREFS_FILE)), expected);
     }
 
     #[test]
@@ -1996,6 +2314,88 @@ mod settings_tests {
                 LEGACY_CONNECTIONS
             );
         }
+    }
+
+    #[test]
+    fn saving_over_an_unreadable_local_store_sets_it_aside_first() {
+        let scratch = Scratch::new("settings-unreadable-store");
+        let base = &scratch.0;
+        make(base, "l", &meta(SyncMode::Local, None));
+        let _ws = enter("l");
+        let dir = workspace("l").data_dir(base);
+        let broken = "[{\"id\": \"mine\", \"name\": ";
+        fs::write(dir.join("connections.local.json"), broken).unwrap();
+        assert!(load_connections_in(base).is_err());
+
+        save_connections_in(base, &connections(&["new"])).unwrap();
+
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["new"]);
+        let aside: Vec<String> = names_in(&dir)
+            .into_iter()
+            .filter(|n| n.starts_with("connections.local.json.unreadable-"))
+            .collect();
+        assert_eq!(aside.len(), 1, "{aside:?}");
+        assert_eq!(fs::read_to_string(dir.join(&aside[0])).unwrap(), broken);
+
+        // A readable store is replaced, with no copy beside it.
+        save_connections_in(base, &connections(&["newer"])).unwrap();
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["newer"]);
+        assert_eq!(names_in(&dir).len(), 3, "{:?}", names_in(&dir));
+    }
+
+    #[test]
+    fn the_sync_cache_is_overwritten_without_a_copy() {
+        let scratch = Scratch::new("settings-unreadable-cache");
+        let base = &scratch.0;
+        make(base, "s", &meta(SyncMode::Sync, Some(SYNC_URL)));
+        let _ws = enter("s");
+        let dir = workspace("s").data_dir(base);
+        fs::write(dir.join("connections.json"), "not json").unwrap();
+
+        save_connections_in(base, &connections(&["theirs"])).unwrap();
+
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["theirs"]);
+        assert_eq!(names_in(&dir), ["connections.json", "workspace.json"]);
+    }
+
+    #[test]
+    fn connections_of_a_newer_version_load_and_are_kept_on_a_save() {
+        let scratch = Scratch::new("connections-newer");
+        let base = &scratch.0;
+        make(base, "l", &meta(SyncMode::Local, None));
+        let _ws = enter("l");
+        let path = workspace("l").data_dir(base).join("connections.local.json");
+        let unknown_kind = json!({"id": "vnc", "name": "vnc", "kind": "vnc", "display": 1});
+        let stored = json!([
+            {"id": "a", "name": "a", "kind": "ssh", "laterField": {"x": 1}},
+            unknown_kind,
+            {"id": "b", "name": "b", "kind": "rdp"},
+            {"id": "c", "name": "c", "kind": "web"},
+        ]);
+        fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
+
+        // The entry this version does not read hides none of the others.
+        let mut loaded = load_connections_in(base).unwrap();
+        assert_eq!(ids(&loaded), ["a", "b", "c"]);
+
+        // a renamed, b deleted, c as it was, d new.
+        loaded[0].name = "renamed".to_string();
+        loaded.remove(1);
+        loaded.extend(connections(&["d"]));
+        save_connections_in(base, &loaded).unwrap();
+
+        let written: Vec<Value> = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let written_ids: Vec<&str> = written.iter().map(|e| e["id"].as_str().unwrap()).collect();
+        assert_eq!(written_ids, ["a", "c", "d", "vnc"]);
+        assert_eq!(written[0]["name"], "renamed");
+        assert_eq!(written[0]["laterField"], json!({"x": 1}));
+        assert_eq!(written[3], unknown_kind);
+        assert_eq!(ids(&load_connections_in(base).unwrap()), ["a", "c", "d"]);
+        assert_eq!(
+            names_in(&workspace("l").data_dir(base)),
+            ["connections.local.json", "workspace.json"],
+            "a readable array was set aside"
+        );
     }
 
     #[test]

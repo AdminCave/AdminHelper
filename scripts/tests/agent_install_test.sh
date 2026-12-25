@@ -65,6 +65,12 @@ cat > "$BIN/apt-get" <<EOF
 echo "\$@" >> "$WORK/apt-get.calls"
 # The repo TLS stance apt meets at index time (before any provisioning).
 [ "\$1" = update ] && cat "\$AH_APT_CONF_DIR/99adminhelper-ca" >> "$WORK/apt-conf-at-update" 2>/dev/null
+# AH_STUB_APT_EXPIRED=<url>: update fails as apt does on an expired Release file of <url>.
+if [ "\$1" = update ] && [ -n "\${AH_STUB_APT_EXPIRED:-}" ]; then
+  echo "update LC_ALL=\${LC_ALL:-}" >> "$WORK/apt-get.calls"
+  echo "E: Release file for \$AH_STUB_APT_EXPIRED/dists/stable/InRelease is expired (invalid since 3d 2h 1min 5s). Updates for this repository will not be applied."
+  exit 100
+fi
 # AH_STUB_SMART_FAIL=1: the smartmontools install fails (the warn-only path).
 [ -n "\${AH_STUB_SMART_FAIL:-}" ] && [[ " \$* " == *" smartmontools "* ]] && exit 100
 exit 0
@@ -81,6 +87,13 @@ echo "\$@" >> "$WORK/fuser.calls"
 exit 1                      # 1 = nobody holds it
 EOF
 # systemd-detect-virt: prints AH_STUB_VIRT and, like the real one, exits 1 on "none".
+# uname -m answers AH_STUB_ARCH (default x86_64); everything else goes to the real one.
+REAL_UNAME=$(command -v uname)
+cat > "$BIN/uname" <<EOF
+#!/usr/bin/env bash
+[ "\$*" = -m ] && { echo "\${AH_STUB_ARCH:-x86_64}"; exit 0; }
+exec "$REAL_UNAME" "\$@"
+EOF
 cat > "$BIN/systemd-detect-virt" <<EOF
 #!/usr/bin/env bash
 echo "\${AH_STUB_VIRT:-kvm}"
@@ -139,7 +152,8 @@ fresh_env() {
     export AH_IDENTITY_CA="$ROOT/identity/ca.crt"
     export AH_REPO_CA="$ROOT/apt/adminhelper-ca.crt"
     rm -f "$WORK/provision.args" "$WORK/provision.stdin" "$WORK/apt-get.calls" "$WORK/dnf.calls" "$WORK/apt-conf-at-update" "$WORK/dnf-repo-at-install"
-    unset AH_STUB_NO_CAFP AH_STUB_NO_TOKEN_STDIN AH_STUB_ENROLL AH_STUB_VIRT AH_STUB_SMART_FAIL AH_STUB_PROVISION_FAIL 2>/dev/null || true
+    unset AH_STUB_NO_CAFP AH_STUB_NO_TOKEN_STDIN AH_STUB_ENROLL AH_STUB_VIRT AH_STUB_SMART_FAIL AH_STUB_PROVISION_FAIL \
+        AH_STUB_ARCH AH_STUB_APT_EXPIRED 2>/dev/null || true
 }
 
 run_script() { bash "$SCRIPT" "$@" 2>&1; }
@@ -183,25 +197,18 @@ grep -qi "mismatch" <<<"$out" && ok "names the mismatch" || bad "no mismatch mes
 [ ! -e "$WORK/apt-get.calls" ] || ! grep -q "install -y adminhelper-agent" "$WORK/apt-get.calls" \
     && ok "no package installed" || bad "package installed despite mismatch"
 
-echo "── capability fallback: old agent without --ca-fp -> TOFU + warning ──"
+echo "── old agent without --ca-fp: a given fingerprint aborts, no TOFU ──"
 fresh_env; export AH_PKG_MGR=apt AH_STUB_NO_CAFP=1
 out=$(run_script --server https://srm.example.com --token t --server-id s \
     --ca-fp bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb --gpg-fp "$FP"); rc=$?
-[ $rc -eq 0 ] && ok "exits 0" || bad "exit=$rc"
-grep -q -- "--insecure" "$WORK/provision.args" && ! grep -q -- "--ca-fp" "$WORK/provision.args" \
-    && ok "fell back to --insecure" || bad "fallback args wrong: $(cat "$WORK/provision.args" 2>/dev/null)"
-grep -qi "predates --ca-fp" <<<"$out" && ok "warns about the version skew" || bad "no skew warning"
-# The desktop tab shows the CA fingerprint, never the pinned server certificate's.
-grep -iE 'fingerprint.*(tab|desktop)' <<<"$out" >/dev/null \
-    && bad "TOFU warning compares with the desktop tab" || ok "TOFU warning does not send the admin to the desktop tab"
-grep -qF "openssl x509 -noout -fingerprint -sha256" <<<"$out" \
-    && ok "TOFU warning names the command for the gateway certificate" || bad "TOFU warning names no command"
+[ $rc -ne 0 ] && ok "exits non-zero" || bad "old agent with --ca-fp exited 0"
+[ ! -e "$WORK/provision.args" ] && ok "provision never runs (no --insecure fallback)" \
+    || bad "provision ran: $(cat "$WORK/provision.args" 2>/dev/null)"
+grep -qi "predates --ca-fp" <<<"$out" && ok "names the version skew" || bad "no skew message"
 # The agent comes from the server's repo: rerunning the script would install the same old one.
 grep -qi "update the AdminHelper server" <<<"$out" && ! grep -qi "update the agent" <<<"$out" \
-    && ok "TOFU warning names the server update as the way out" || bad "TOFU warning sends the admin in a circle"
-# Without --ca-fp the new provisioning is trust-on-first-use again (R-1648).
-grep -qiE "provision again.*--ca-fp" <<<"$out" \
-    && ok "TOFU warning says to provision again with --ca-fp" || bad "TOFU warning leaves --ca-fp out of the way out"
+    && ok "names the server update as the way out" || bad "abort sends the admin in a circle"
+grep -qi "trust-on-first-use" <<<"$out" && bad "still mentions a TOFU fallback" || ok "no TOFU fallback offered"
 
 echo "── token over stdin: the agent reads it from stdin, never as an argument ──"
 fresh_env; export AH_PKG_MGR=apt
@@ -461,6 +468,39 @@ else
     [ ! -e "$AH_KEYRING_DIR/adminhelper-archive-keyring.gpg" ] && ok "no keyring installed" || bad "keyring installed for a subkey pin"
     [ ! -e "$AH_APT_SOURCES_DIR/adminhelper.sources" ] && ok "no source file written" || bad "source written for a subkey pin"
 fi
+
+echo "── not x86_64: stop before anything is written (R-2228) ──"
+for pm in apt dnf; do
+    fresh_env; export AH_PKG_MGR=$pm AH_STUB_ARCH=aarch64
+    out=$(run_script --server https://srm.example.com --token t --server-id s --gpg-fp "$FP"); rc=$?
+    [ $rc -ne 0 ] && grep -q "this host is aarch64" <<<"$out" && grep -q "x86_64 (amd64) only" <<<"$out" \
+        && ok "$pm: aarch64 stops and names both architectures" || bad "$pm: rc=$rc $(tail -2 <<<"$out")"
+    [ -z "$(ls -A "$ROOT")" ] && [ ! -e "$WORK/apt-get.calls" ] && [ ! -e "$WORK/dnf.calls" ] \
+        && ok "$pm: no file, no package manager call" || bad "$pm: wrote $(ls -A "$ROOT") or called the package manager"
+done
+fresh_env; export AH_PKG_MGR=apt AH_STUB_ARCH=aarch64
+out=$(run_script --server https://srm.example.com --from-github); rc=$?
+[ $rc -ne 0 ] && grep -q "this host is aarch64" <<<"$out" && [ ! -e "$WORK/apt-get.calls" ] \
+    && ok "--from-github: aarch64 stops before the download" || bad "--from-github: rc=$rc $(tail -2 <<<"$out")"
+
+echo "── expired repo: the abort names the expiry and the server update (R-1982) ──"
+fresh_env; export AH_PKG_MGR=apt AH_STUB_APT_EXPIRED="$AH_REPO_BASE/apt"
+out=$(run_script --server https://srm.example.com --gpg-fp "$FP"); rc=$?
+[ $rc -ne 0 ] && grep -q "repo on the server is expired (invalid since 3d 2h 1min 5s)" <<<"$out" \
+    && grep -q "Update the AdminHelper server" <<<"$out" \
+    && ok "names the expiry and the way out" || bad "rc=$rc $(tail -3 <<<"$out")"
+! grep -q "TLS/GPG" <<<"$out" && ok "no network/TLS/GPG guess" || bad "still blames TLS/GPG"
+[ "$(grep -c '^update LC_ALL' "$WORK/apt-get.calls")" = 1 ] && ! grep -q "install -y .*adminhelper-agent" "$WORK/apt-get.calls" \
+    && ok "no retry, no install" || bad "calls: $(cat "$WORK/apt-get.calls")"
+grep -q "^update LC_ALL=C$" "$WORK/apt-get.calls" && ok "apt runs untranslated (LC_ALL=C)" || bad "LC_ALL not C for apt-get update"
+# Another repo's expiry is not ours: the generic retry and message stay. sleep is
+# stubbed for this case only, the three attempts would wait 30 s.
+fresh_env; export AH_PKG_MGR=apt AH_STUB_APT_EXPIRED="http://deb.debian.org/debian"
+mkdir -p "$WORK/nosleep"; printf '#!/bin/sh\nexit 0\n' > "$WORK/nosleep/sleep"; chmod +x "$WORK/nosleep/sleep"
+out=$(PATH="$WORK/nosleep:$PATH" run_script --server https://srm.example.com --gpg-fp "$FP"); rc=$?
+[ $rc -ne 0 ] && grep -q "failed after 3 attempts" <<<"$out" && ! grep -q "repo on the server is expired" <<<"$out" \
+    && [ "$(grep -c '^update LC_ALL' "$WORK/apt-get.calls")" = 3 ] \
+    && ok "a foreign repo's expiry keeps the generic retry" || bad "rc=$rc $(tail -2 <<<"$out")"
 
 echo "── -h prints the header comment and no code"
 out=$(bash "$SCRIPT" -h 2>&1); rc=$?

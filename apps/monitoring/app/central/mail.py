@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from cryptography.x509.verification import Store
 
 from app.central import tls
-from app.central.limits import LIMITS, SKIPPED_SPACING_MESSAGE, Limits, RunSkipped
+from app.central.limits import LIMITS, MAIL_SPACING_S, SKIPPED_SPACING_MESSAGE, Limits, RunSkipped
 from app.central.tls import SensorResult
 
 GREETING_TIMEOUT_S = 30.0
@@ -326,9 +326,12 @@ def probe(
     store: Store | None = None,
     now: datetime | None = None,
     limits: Limits | None = None,
+    check_id: str | None = None,
+    interval_s: float = MAIL_SPACING_S,
 ) -> SensorResult:
     """Talks to the first of `addresses` that accepts a connection and judges its certificate
-    for `host`. Raises RunSkipped when an address or its mail port may not be contacted yet."""
+    for `host`. Raises RunSkipped when an address or its mail port may not be contacted yet;
+    `check_id`, run every `interval_s`, holds the check's place in the queue for the mail port."""
     protocol = PROTOCOLS.get(port)
     if protocol is None:
         return SensorResult("unknown", f"no mail protocol on port {port}", False)
@@ -336,7 +339,9 @@ def probe(
     now = now or datetime.now(UTC)
     failures: list[str] = []
     for address in addresses[: tls.MAX_ADDRESSES]:
-        if not limits.address_turn(address) or not limits.mail_turn(address, port):
+        if not limits.address_turn(address) or not limits.mail_turn(
+            address, port, check_id, interval_s
+        ):
             raise RunSkipped(SKIPPED_SPACING_MESSAGE)
         try:
             sock = socket.create_connection((address, port), timeout=tls.CONNECT_TIMEOUT_S)

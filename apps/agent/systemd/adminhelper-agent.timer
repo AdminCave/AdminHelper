@@ -5,7 +5,8 @@ Description=AdminHelper Agent Timer (FRPC Sync + Monitoring alle 5 Minuten)
 OnBootSec=60
 OnUnitActiveSec=300
 RandomizedDelaySec=30
-Persistent=true
+# No Persistent=: it only catches up OnCalendar= runs, and OnBootSec= starts the first run after
+# a downtime anyway.
 
 [Install]
 WantedBy=timers.target

@@ -1053,7 +1053,7 @@ Evidenz: run.sh[quick] scripts: 7 passed, 0 failed, 11 skipped @def5678 2026-10-
 Review: approve (opus)
 ### T6 — die sechste Aufgabe  [x] **verifiziert** (auf der Box)
 Evidenz: run.sh[quick] scripts: 9 passed, 0 failed, 0 skipped via fd12:3456:789a::10 and [fe80::1]:22, Template **3901**, pve.home.arpa, nas.fritz.box, net 192.168.1.x and 10.0.0.*, VM-ID 3013, Template 3904 und 3905, net 172.16.x.x.
-Review: approve (sonnet) — reads .claude/settings.local.json on 127.0.0.1, IP:10.250.0.12, dns:2001:db8::1, auf box.lan. VMs 3902 in pty::tests::closing_ and std::fs::read, IPv6:2001:db8::5, eth0:fd12:3456::7, Source:fd00::1, node:fd00::2, _fd00::3_, host_fd00::4, fd00::5er-Netz, host[fd00::6]:22
+Review: approve (sonnet) — reads .claude/settings.local.json on 127.0.0.1, IP:10.99.88.12, dns:2001:db8::1, auf box.lan. VMs 3902 in pty::tests::closing_ and std::fs::read, IPv6:2001:db8::5, eth0:fd12:3456::7, Source:fd00::1, node:fd00::2, _fd00::3_, host_fd00::4, fd00::5er-Netz, host[fd00::6]:22
 ### T7 — die siebte Aufgabe
 ### Ergebnis des Laufs
 Evidenz: run.sh[quick] scripts: 99 passed, 0 failed, 0 skipped
@@ -1073,7 +1073,7 @@ grep -q '^### Offene Fragen' <<<"$OUT" && grep -q 'T3 — die dritte Aufgabe.*so
   && ok "a [?] task stands in its own section, with the question" || bad "[?]: $OUT"
 grep -q '^### Übersprungen' <<<"$OUT" && grep -q 'T4 — die vierte Aufgabe.*schon erledigt' <<<"$OUT" \
   && ok "a [~] task stands in its own section, with the reason" || bad "[~]: $OUT"
-! grep -qE '192\.168|pve1\.lan|3012|fd12:|fe80|3901|10\.250|2001:db8|box\.lan|3902|home\.arpa|fritz\.box|10\.0\.0|3013|3904|3905|172\.16|fd00:' <<<"$OUT" \
+! grep -qE '192\.168|pve1\.lan|3012|fd12:|fe80|3901|10\.99\.88|2001:db8|box\.lan|3902|home\.arpa|fritz\.box|10\.0\.0|3013|3904|3905|172\.16|fd00:' <<<"$OUT" \
   && ok "no address (v4, v6 compressed or bracketed, behind a word:), host name (also at a sentence end) or VMID" \
   || bad "leak: $OUT"
 grep -qF '.claude/settings.local.json on 127.0.0.1' <<<"$OUT" \
@@ -1100,9 +1100,12 @@ cat > "$FIX/tasks/fin.md" <<'MD'
 Status: bereit · Branch: feature/fin · Review: pro Task
 Spec: docs/features/fin.md (Roadmap R-0998)
 ### T1 — eins  [x]
-Evidenz: run.sh[quick] scripts: 1 passed, 0 failed, 0 skipped
+Evidenz: run.sh[quick] scripts: 1 passed, 0 failed, 0 skipped, 0 test-skips @BASE 2026-12-23T10:00:00+01:00
 ### T2 — zwei  [~] (entfaellt)
+### T3 — drei  [x]
+Evidenz: manuell: auf der Windows-VM gefahren, Exit 0
 MD
+sed -i "s/@BASE /@$(git -C "$FIX" rev-parse --short HEAD) /" "$FIX/tasks/fin.md"
 fcommit() { git -C "$FIX" add -A -- "$@" && git -C "$FIX" commit --quiet --message "$CMSG"; }
 CMSG="plan fin" fcommit tasks/fin.md
 # fin_verdict [<python statements on v>] — the reviewer's branch verdict on HEAD.
@@ -1195,6 +1198,18 @@ sed -i 's/^### T1 — eins  \[x\]/### T1 — eins  [ ]/' "$FIX/tasks/fin.md"; fi
 sed -i 's/^### T1 — eins  \[ \]/### T1 — eins  [?] (welche Farbe?)/' "$FIX/tasks/fin.md"; fin
 [ $rc -eq 3 ] && grep -q 'task T1 is a question' <<<"$OUT" && ok "a [?] task -> 3" || bad "question: rc=$rc out=$OUT"
 git -C "$FIX" checkout -q -- tasks/fin.md
+# Every [x] needs the line task-close.sh writes, on a commit of this history, or "manuell:".
+# SIDE exists in the repository but is no ancestor of HEAD.
+SIDE="$(git -C "$FIX" commit-tree "HEAD^{tree}" -m side)"
+for c in 's/^Evidenz: run\.sh.*/Evidenz: alles gruen/|task T1: the evidence is neither' \
+         's/^Evidenz: manuell:.*/Evidenz: manuell:  /|task T3: the evidence is neither' \
+         "s/@[0-9a-f]* /@${SIDE:0:12} /|task T1: the evidence names ${SIDE:0:12}, not in the history of HEAD"; do
+  sed -i "${c%%|*}" "$FIX/tasks/fin.md"; fin
+  [ $rc -eq 3 ] && grep -q -- "${c#*|}" <<<"$OUT" && ok "evidence ${c%%|*} -> 3" || bad "evidence ${c%%|*}: rc=$rc out=$OUT"
+  git -C "$FIX" checkout -q -- tasks/fin.md
+done
+fin
+[ $rc -eq 0 ] && ok "task-close evidence and manuell: pass" || bad "evidence ok: rc=$rc out=$OUT"
 r final; [ $rc -eq 2 ] && grep -q 'final needs <ledger>' <<<"$OUT" && ok "no ledger -> 2" || bad "bare final: rc=$rc"
 r final "$WORK/nosuch.md"; [ $rc -eq 2 ] && ok "a missing ledger -> 2" || bad "missing: rc=$rc"
 

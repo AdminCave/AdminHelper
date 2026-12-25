@@ -30,6 +30,11 @@ async function openAuthTab(): Promise<{ client: ClientModule; auth: AuthModule }
   return { client, auth: await import('./auth') };
 }
 
+// A negative probe ("nothing else gets sent") has no condition to wait for. The code under test
+// has no timers: a wrongly sent request goes out within the same few microtask turns, so a short
+// macrotask pause is enough, and a longer one would only slow the suite down.
+const idle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -141,7 +146,7 @@ describe('refresh across tabs', () => {
 
     await vi.waitFor(() => expect(server.sent()).toBe(1));
     // Give tab B every chance to send its own refresh while the first one is open.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(server.sent()).toBe(1);
 
     server.answer('access-a');
@@ -209,14 +214,14 @@ describe('refresh across tabs', () => {
     });
 
     await vi.waitFor(() => expect(order).toEqual(['first start']));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(order).toEqual(['first start']);
 
     // A failing call frees the next one and still hands its error to its own caller.
     failFirst(new Error('refresh failed'));
     await expect(first).rejects.toThrow('refresh failed');
     await vi.waitFor(() => expect(order).toEqual(['first start', 'second start']));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(order).toEqual(['first start', 'second start']);
 
     endSecond();
@@ -242,7 +247,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([REFRESH]));
     const loggedOutB = tabB.auth.logout();
     // Give tab B every chance to send its logout while the refresh of tab A is open.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(server.sent()).toEqual([REFRESH]);
 
     server.answer(REFRESH, { access_token: 'access-a' });
@@ -250,7 +255,7 @@ describe('logout across tabs', () => {
     server.answer(LOGOUT, { detail: 'Abgemeldet' });
 
     await expect(restoredA).resolves.toBe(true);
-    await expect(loggedOutB).resolves.toBeUndefined();
+    await expect(loggedOutB).resolves.toBe(true);
     expect(locks.requested).toEqual([LOCK_NAME, LOCK_NAME]);
   });
 
@@ -265,7 +270,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT]));
     const restoredA = tabA.client.restoreSession();
     // Give tab A every chance to send its refresh while the logout of tab B is open.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(server.sent()).toEqual([LOGOUT]);
 
     server.answer(LOGOUT, { detail: 'Abgemeldet' });
@@ -273,7 +278,7 @@ describe('logout across tabs', () => {
     // The answer of the logout cleared the cookie, so the refresh has none to send.
     server.answer(REFRESH, { detail: 'Not authenticated' }, 401);
 
-    await expect(loggedOutB).resolves.toBeUndefined();
+    await expect(loggedOutB).resolves.toBe(true);
     await expect(restoredA).resolves.toBe(false);
     expect(tabB.client.getAccessToken()).toBeNull();
   });
@@ -288,7 +293,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT]));
     server.answer(LOGOUT, { detail: 'Abgemeldet' });
 
-    await expect(loggedOut).resolves.toBeUndefined();
+    await expect(loggedOut).resolves.toBe(true);
     expect(tab.client.getAccessToken()).toBeNull();
   });
 
@@ -304,7 +309,7 @@ describe('logout across tabs', () => {
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT]));
     server.answer(LOGOUT, { detail: 'boom' }, 500);
 
-    await expect(loggedOutA).resolves.toBeUndefined();
+    await expect(loggedOutA).resolves.toBe(false);
     expect(tabA.client.getAccessToken()).toBeNull();
     // The lock is free again: the refresh waiting behind the failed logout goes out.
     await vi.waitFor(() => expect(server.sent()).toEqual([LOGOUT, REFRESH]));
@@ -323,7 +328,7 @@ describe('logout across tabs', () => {
     // 401 would start a refresh for any other path, which waits for the lock the logout holds.
     server.answer(LOGOUT, { detail: 'Not authenticated' }, 401);
 
-    await expect(loggedOut).resolves.toBeUndefined();
+    await expect(loggedOut).resolves.toBe(false);
     expect(server.sent()).toEqual([LOGOUT]);
   });
 
@@ -339,7 +344,7 @@ describe('logout across tabs', () => {
 
     await failed;
     // Give a refresh every chance to start.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await idle();
     expect(server.sent()).toEqual(['/api/auth/me']);
   });
 });

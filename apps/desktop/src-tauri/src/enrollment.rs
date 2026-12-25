@@ -14,6 +14,7 @@
 //! login — can export a long-lived browser cert as a PKCS12.
 
 use std::sync::Arc;
+use zeroize::Zeroizing;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::client::WebPkiServerVerifier;
@@ -30,10 +31,10 @@ use crate::keyring_store;
 use crate::models::DeviceIdentity;
 use crate::session::{SessionState, SignedIn};
 
-// Three small entries (ECDSA fits the Windows 2560-byte limit, D10/V4) — the key
-// is the only secret; cert/ca are public but kept in the same secure store so
-// `build_client` can load the identity without an AppHandle. Each workspace has
-// its own identity: the entries lie behind its keyring prefix (`keyring_key`).
+// Three entries — the key is the only secret; cert/ca are public but kept in the same secure
+// store so `build_client` can load the identity without an AppHandle. The chains exceed one
+// Windows Credential Manager entry; `keyring_store` stores them in parts there (R-1948). Each
+// workspace has its own identity: the entries lie behind its keyring prefix (`keyring_key`).
 const KEYRING_KEY: &str = "enroll|key"; // the EC private key (PKCS#8 PEM)
 const KEYRING_CERT: &str = "enroll|cert"; // fullchain: leaf + access intermediate
 const KEYRING_CA: &str = "enroll|ca"; // chain: access intermediate + root
@@ -45,7 +46,7 @@ const KEYRING_REPLACES: &str = "enroll|replaces";
 /// The grant the server returns from `POST /api/enrollment/token`. The host is
 /// not carried — the desktop reuses the (already TLS-trusted) server URL it is
 /// logged into + `enroll_port`, mirroring the Go agent.
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 pub struct EnrollGrant {
     pub token: String,
     #[serde(rename = "subjectId")]
@@ -56,7 +57,7 @@ pub struct EnrollGrant {
 }
 
 /// Body for the ca-issuer `/enroll` (token + PEM CSR).
-#[derive(Debug, Serialize)]
+#[derive(Serialize)]
 pub struct EnrollRequest<'a> {
     pub token: &'a str,
     pub csr: &'a str,
@@ -65,6 +66,28 @@ pub struct EnrollRequest<'a> {
     /// of its own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replaces: Option<&'a str>,
+}
+
+// The token redeems a certificate once: no Debug output carries it.
+impl std::fmt::Debug for EnrollGrant {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrollGrant")
+            .field("token", &"<redacted>")
+            .field("subject_id", &self.subject_id)
+            .field("scope", &self.scope)
+            .field("enroll_port", &self.enroll_port)
+            .finish()
+    }
+}
+
+impl std::fmt::Debug for EnrollRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EnrollRequest")
+            .field("token", &"<redacted>")
+            .field("csr", &self.csr)
+            .field("replaces", &self.replaces)
+            .finish()
+    }
 }
 
 /// Body for `/ca/renew` (CSR only; the issuer derives the identity from the
@@ -102,7 +125,7 @@ pub struct IssuedIdentity {
 /// dictates the real identity (CN + scope) from the server-minted grant, so the
 /// CSR subject is only cosmetic — a client cannot widen its identity via the CSR.
 pub struct KeyAndCsr {
-    pub key_pem: String,
+    pub key_pem: Zeroizing<String>,
     pub csr_pem: String,
 }
 
@@ -134,7 +157,7 @@ pub fn generate_key_and_csr(common_name: &str) -> Result<KeyAndCsr, AppError> {
     let csr_pem = build_csr(&key_pair, common_name)?;
 
     Ok(KeyAndCsr {
-        key_pem: key_pair.serialize_pem(),
+        key_pem: Zeroizing::new(key_pair.serialize_pem()),
         csr_pem,
     })
 }
@@ -205,11 +228,11 @@ fn read(entry: &str) -> Option<String> {
 // process (per thread in test builds, like keyring_store::memory) and again only after
 // enrolling, renewing or resetting the identity, through `reload_identity`.
 
-/// Key, fullchain and CA chain of the workspace behind `prefix`, as read.
-#[derive(Clone)]
+/// Key, fullchain and CA chain of the workspace behind `prefix`, as read; shared, so the
+/// key is not copied for every request, and wiped when the last holder lets go.
 struct HeldIdentity {
     prefix: String,
-    key: Option<String>,
+    key: Option<Zeroizing<String>>,
     cert: Option<String>,
     ca: Option<String>,
 }
@@ -219,7 +242,7 @@ struct HeldIdentity {
 #[derive(Default)]
 struct IdentityCell {
     generation: u64,
-    held: Option<HeldIdentity>,
+    held: Option<Arc<HeldIdentity>>,
 }
 
 #[cfg(not(test))]
@@ -249,48 +272,53 @@ fn with_cell<T>(f: impl FnOnce(&mut IdentityCell) -> T) -> T {
     })
 }
 
-/// The identity of the workspace of this process, read once; none in the launcher and
-/// none for a call whose keyring read failed (warned once, not held, read again next time).
-fn held_identity() -> Option<HeldIdentity> {
-    held_identity_with(keyring_store::try_get)
+/// The identity of the workspace of this process, read once; none in the launcher. A keyring
+/// read that fails is an error (not held, read again next time): a caller that wants the
+/// identity must not go on as if the device had none (R-2163).
+fn held_identity() -> Result<Option<Arc<HeldIdentity>>, AppError> {
+    held_identity_with(|key| keyring_store::blocking(|| keyring_store::try_get(key)))
 }
 
 fn held_identity_with(
     read: impl Fn(&str) -> Result<Option<String>, AppError>,
-) -> Option<HeldIdentity> {
-    let prefix = keyring_prefix().ok()?;
+) -> Result<Option<Arc<HeldIdentity>>, AppError> {
+    let Ok(prefix) = keyring_prefix() else {
+        return Ok(None);
+    };
     let (generation, held) = with_cell(|cell| (cell.generation, cell.held.clone()));
     if let Some(held) = held.filter(|held| held.prefix == prefix) {
-        return Some(held);
+        return Ok(Some(held));
     }
     // No lock across the keyring: it may take its time, and the cell only guards itself.
     let entry = |name: &str| read(&format!("{prefix}{name}"));
-    let read_all = || -> Result<HeldIdentity, AppError> {
-        Ok(HeldIdentity {
+    let read_all = || -> Result<Arc<HeldIdentity>, AppError> {
+        Ok(Arc::new(HeldIdentity {
             prefix: prefix.clone(),
-            key: entry(KEYRING_KEY)?,
+            key: entry(KEYRING_KEY)?.map(Zeroizing::new),
             cert: entry(KEYRING_CERT)?,
             ca: entry(KEYRING_CA)?,
-        })
+        }))
     };
     match read_all() {
         Ok(held) => {
             with_cell(|cell| {
                 if cell.generation == generation {
-                    cell.held = Some(held.clone());
+                    cell.held = Some(Arc::clone(&held));
                 }
             });
-            Some(held)
+            Ok(Some(held))
         }
-        Err(e) => {
-            static WARNED: std::sync::atomic::AtomicBool =
-                std::sync::atomic::AtomicBool::new(false);
-            if !WARNED.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                log::warn!("reading the device identity from the keyring failed, requests go without it for now: {e}");
-            }
-            None
-        }
+        Err(e) => Err(AppError::Keyring(format!(
+            "the device certificate could not be read from the keyring ({e}); \
+             no request goes to the server without it"
+        ))),
     }
+}
+
+/// [`held_identity`] for the readers that only show or offer what it holds: a failed read
+/// there is no identity, the request that needs it reports the failure.
+fn shown_identity() -> Option<Arc<HeldIdentity>> {
+    held_identity().ok().flatten()
 }
 
 /// Drop the held identity and the cached http client (it bakes in the trust anchor), so the
@@ -356,15 +384,16 @@ fn replace_identity(
 /// fullchain_pem, ca_pem)`, if enrolled; none in the launcher. Used
 /// internally and by the frpc visitor (F2) to present the desktop's access cert
 /// on the frp plane (frps trusts the access intermediate).
-pub(crate) fn load_identity() -> Option<(String, String, String)> {
-    let held = held_identity()?;
-    Some((held.key?, held.cert?, held.ca?))
+pub(crate) fn load_identity() -> Option<(Zeroizing<String>, String, String)> {
+    let held = shown_identity()?;
+    Some((held.key.clone()?, held.cert.clone()?, held.ca.clone()?))
 }
 
 /// Whether the workspace of this process has an enrolled mTLS identity (key +
-/// cert present); the launcher never has one.
-pub fn is_enrolled() -> bool {
-    held_identity().is_some_and(|held| held.key.is_some() && held.cert.is_some())
+/// cert present); the launcher never has one. An error when the keyring read fails: then
+/// no one can tell, and a request must not go without the identity (R-2163).
+pub fn is_enrolled() -> Result<bool, AppError> {
+    Ok(held_identity()?.is_some_and(|held| held.key.is_some() && held.cert.is_some()))
 }
 
 /// Whether the keyring holds an entry of the identity behind `prefix`, the keyring
@@ -388,7 +417,7 @@ pub fn holds_identity(prefix: &str) -> Result<bool, AppError> {
 /// presents the root in its TLS chain (leaf + intermediate + root), and the
 /// root survives every intermediate rotation. `None` until enrolled.
 pub fn pinned_ca_fingerprint() -> Option<String> {
-    root_fingerprint_of_chain(&held_identity()?.ca?)
+    root_fingerprint_of_chain(shown_identity()?.ca.as_ref()?)
 }
 
 /// The fingerprint of the last PEM certificate in `chain_pem`.
@@ -410,7 +439,7 @@ fn ca_fingerprint_of_chain(chain_pem: &str) -> Option<String> {
 
 /// SHA-256 (lowercase hex) of the stored leaf: the fullchain begins with it.
 fn leaf_fingerprint() -> Option<String> {
-    ca_fingerprint_of_chain(&held_identity()?.cert?)
+    ca_fingerprint_of_chain(shown_identity()?.cert.as_ref()?)
 }
 
 /// What the settings and the renewal read from a leaf: its common name, if it
@@ -464,8 +493,8 @@ fn leaf_expired_at(cert_pem: &str, now: i64) -> bool {
 /// Whether this workspace holds an identity whose leaf has expired at `now`. A login with
 /// it would only meet the gateway's certificate error page (R-1689).
 pub(crate) fn held_leaf_expired_at(now: i64) -> bool {
-    held_identity()
-        .and_then(|held| held.key.and(held.cert))
+    shown_identity()
+        .and_then(|held| held.key.as_ref().and(held.cert.clone()))
         .is_some_and(|cert| leaf_expired_at(&cert, now))
 }
 
@@ -473,13 +502,13 @@ pub(crate) fn held_leaf_expired_at(now: i64) -> bool {
 /// `None` without key or cert (the rule of `is_enrolled`); an error when the
 /// stored cert does not parse or has no CN.
 pub fn device_identity() -> Result<Option<DeviceIdentity>, AppError> {
-    let Some(held) = held_identity() else {
+    let Some(held) = held_identity()? else {
         return Ok(None);
     };
-    let (Some(_), Some(cert_pem)) = (held.key, held.cert) else {
+    let (Some(_), Some(cert_pem)) = (&held.key, &held.cert) else {
         return Ok(None);
     };
-    identity_of(&cert_pem).map(Some)
+    identity_of(cert_pem).map(Some)
 }
 
 /// What an enrollment is for: this device's own identity, or a browser
@@ -576,7 +605,7 @@ where
         .await
         .map_err(|e| {
             AppError::Io(std::io::Error::other(format!(
-                "resetting the device identity did not finish: {e}"
+                "a keyring call of the device identity did not finish: {e}"
             )))
         })
 }
@@ -640,7 +669,7 @@ async fn revoke_on_server(server_url: &str) -> Result<bool, AppError> {
     );
     let resp = client.post(&url).send().await?;
     let status = resp.status().as_u16();
-    let body = resp.text().await.unwrap_or_default();
+    let body = crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await;
     Ok(revoked_by(status, &body))
 }
 
@@ -711,14 +740,27 @@ pub async fn enroll_with_token(
     token: &str,
     allow_self_signed: bool,
 ) -> Result<(), AppError> {
-    // Before the token reaches the server: the launcher has nowhere to keep an
-    // identity, and a redeemed one-time token is spent.
-    let prefix = keyring_prefix()?;
-    let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let endpoint = enroll_endpoint(server_url, DEFAULT_ENROLL_PORT)?;
+    enroll_at(&endpoint, server_url, token, allow_self_signed).await
+}
+
+/// [`enroll_with_token`] against `endpoint`, which a test points at its own listener.
+async fn enroll_at(
+    endpoint: &str,
+    server_url: &str,
+    token: &str,
+    allow_self_signed: bool,
+) -> Result<(), AppError> {
+    // Before the token reaches the server: the launcher has nowhere to keep an
+    // identity, a keyring that cannot hold one would lose it, and a redeemed
+    // one-time token is spent.
+    let prefix = keyring_prefix()?;
+    let probed = prefix.clone();
+    off_worker(move || probe_keyring(&probed)).await??;
+    let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let replaces = pending_replaces(EnrollmentKind::Device);
     let issued = redeem(
-        &endpoint,
+        endpoint,
         token,
         &key_and_csr.csr_pem,
         replaces.as_deref(),
@@ -726,17 +768,45 @@ pub async fn enroll_with_token(
         allow_self_signed,
     )
     .await?;
-    let stored = replace_identity(
-        &key_and_csr.key_pem,
-        &issued,
-        |entry| keyring_store::delete(&format!("{prefix}{entry}")),
-        |entry, value| keyring_store::set(&format!("{prefix}{entry}"), value),
-    );
+    let key_pem = key_and_csr.key_pem;
+    let stored = off_worker(move || {
+        replace_identity(
+            &key_pem,
+            &issued,
+            |entry| keyring_store::delete(&format!("{prefix}{entry}")),
+            |entry, value| keyring_store::set(&format!("{prefix}{entry}"), value),
+        )
+    })
+    .await
+    .and_then(|stored| stored);
     // Even a failed replace may have deleted the old entries: drop the held identity and the
     // cached client either way, so the next build_client sees what is there (5.1).
     reload_identity();
     settle_replaces(&stored);
     stored
+}
+
+/// The probe entry of [`probe_keyring`], beside the identity entries.
+const KEYRING_PROBE: &str = "enroll|probe";
+
+/// Longer than the longest chain the identity stores (`KEYRING_CERT`, three certificates
+/// with an RSA root), so a store that refuses the chains refuses the probe too.
+const PROBE_LEN: usize = 8 * 1024;
+
+/// Write an entry of chain length under `prefix`, read it back and delete it: a keyring
+/// that cannot hold the identity fails here, before a one-time token is spent (R-2039).
+fn probe_keyring(prefix: &str) -> Result<(), AppError> {
+    let key = format!("{prefix}{KEYRING_PROBE}");
+    let value = "p".repeat(PROBE_LEN);
+    keyring_store::set(&key, &value)?;
+    let read = keyring_store::try_get(&key);
+    let deleted = keyring_store::delete(&key);
+    if read?.as_deref() != Some(value.as_str()) {
+        return Err(AppError::Keyring(
+            "the keyring did not return the entry it was given".to_string(),
+        ));
+    }
+    deleted
 }
 
 /// Mint the long-lived browser grant (`?browser=true`, D5) with the session's token —
@@ -759,12 +829,20 @@ async fn mint_token(session: &SessionState) -> Result<(EnrollGrant, SignedIn), A
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Enrollment-Token anfordern fehlgeschlagen ({status}): {text}"
         )));
     }
-    Ok((resp.json().await?, minted_for))
+    let minted = crate::http_client::read_json(
+        resp,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "enrollment token",
+    )
+    .await?;
+    Ok((minted, minted_for))
 }
 
 async fn redeem(
@@ -789,12 +867,19 @@ async fn redeem(
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Enrollment am ca-issuer fehlgeschlagen ({status}): {text}"
         )));
     }
-    let issued: IssuedIdentity = resp.json().await?;
+    let issued: IssuedIdentity = crate::http_client::read_json(
+        resp,
+        crate::http_client::MAX_AUTH_ANSWER,
+        "enrollment answer",
+    )
+    .await?;
     if issued.fullchain.is_empty() || issued.chain.is_empty() {
         return Err(AppError::Validation(
             "Unvollständige Enrollment-Antwort (fullchain/chain fehlt)".to_string(),
@@ -852,19 +937,23 @@ async fn renew(server_url: &str) -> Result<(), AppError> {
         .await?;
     if !resp.status().is_success() {
         let status = resp.status();
-        let text = crate::diagnostics::redact_body(&resp.text().await.unwrap_or_default());
+        let text = crate::diagnostics::redact_body(
+            &crate::http_client::error_text(resp, crate::http_client::MAX_AUTH_ANSWER).await,
+        );
         return Err(AppError::Validation(format!(
             "Zertifikat-Renew fehlgeschlagen ({status}): {text}"
         )));
     }
-    let issued: IssuedIdentity = resp.json().await?;
+    let issued: IssuedIdentity =
+        crate::http_client::read_json(resp, crate::http_client::MAX_AUTH_ANSWER, "renewal answer")
+            .await?;
     if issued.fullchain.is_empty() || issued.chain.is_empty() {
         return Err(AppError::Validation(
             "Unvollständige Renew-Antwort".to_string(),
         ));
     }
     // Same key, new cert + chain — the pair stays consistent through the write.
-    store_identity(&key_pem, &issued)
+    off_worker(move || store_identity(&key_pem, &issued)).await?
 }
 
 /// Why [`maybe_renew`] renewed the identity.
@@ -1328,7 +1417,7 @@ mod tests {
         assert!(
             a.key_pem.contains("PRIVATE KEY"),
             "kein Key-PEM: {}",
-            a.key_pem
+            a.key_pem.as_str()
         );
         assert!(
             a.csr_pem.contains("CERTIFICATE REQUEST"),
@@ -1843,6 +1932,26 @@ mod tests {
     }
 
     #[test]
+    fn neither_grant_nor_request_shows_its_token_in_debug_output() {
+        let grant: EnrollGrant = serde_json::from_str(
+            r#"{"token":"grant-secret","subjectId":"admin","scope":"access","enrollPort":8444}"#,
+        )
+        .unwrap();
+        let shown = format!("{grant:?}");
+        assert!(!shown.contains("grant-secret"), "{shown}");
+        assert!(shown.contains("admin"), "{shown}");
+
+        let request = EnrollRequest {
+            token: "request-secret",
+            csr: "CSR",
+            replaces: None,
+        };
+        let shown = format!("{request:?}");
+        assert!(!shown.contains("request-secret"), "{shown}");
+        assert!(shown.contains("CSR"), "{shown}");
+    }
+
+    #[test]
     fn enroll_grant_deserializes_server_response() {
         let grant: EnrollGrant = serde_json::from_str(
             r#"{"token":"t","subjectId":"admin","scope":"access","enrollPort":8444}"#,
@@ -1915,6 +2024,165 @@ mod tests {
         // choice of that sign-in.
         assert_eq!(minted_for.server_url, server);
         assert!(minted_for.allow_self_signed);
+    }
+
+    fn json_response(status: &str, body: &str) -> String {
+        format!(
+            "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+            body.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn redeem_posts_json_to_the_endpoint_and_returns_the_issued_chains() {
+        let (url, request) = answer_once(json_response(
+            "200 OK",
+            r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,
+        ))
+        .await;
+        let issued = redeem(
+            &format!("{url}/enroll"),
+            "tok-1",
+            "CSR-PEM",
+            Some("ab:cd"),
+            &url,
+            false,
+        )
+        .await
+        .unwrap();
+        assert_eq!(issued.fullchain, "LEAF+ACCESS");
+        assert_eq!(issued.chain, "ACCESS+ROOT");
+        let head = request.await.unwrap();
+        assert!(head.starts_with("POST /enroll HTTP/1.1\r\n"), "{head}");
+        assert!(
+            head.lines()
+                .any(|l| l.eq_ignore_ascii_case("content-type: application/json")),
+            "{head}"
+        );
+    }
+
+    #[tokio::test]
+    async fn redeem_names_the_status_of_a_refusal_and_masks_secrets_in_its_body() {
+        let (url, _request) = answer_once(json_response(
+            "403 Forbidden",
+            r#"{"detail":"token expired","refresh":"Bearer abc.def.ghi"}"#,
+        ))
+        .await;
+        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AppError::Validation(_)), "{err:?}");
+        let message = err.to_string();
+        assert!(message.contains("403"), "{message}");
+        assert!(message.contains("token expired"), "{message}");
+        assert!(!message.contains("abc.def.ghi"), "{message}");
+    }
+
+    #[tokio::test]
+    async fn redeem_refuses_an_oversized_answer_by_its_size() {
+        let body = "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1);
+        let (url, _request) = answer_once(json_response("200 OK", &body)).await;
+
+        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+            .await
+            .unwrap_err();
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn an_oversized_grant_is_refused_by_its_size() {
+        let body = "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1);
+        let (server, _request) = answer_once(json_response("200 OK", &body)).await;
+        let session = SessionState::default();
+        session
+            .set(
+                server.clone(),
+                "access-1".to_string(),
+                "refresh-1".to_string(),
+                "ops-admin".to_string(),
+                true,
+            )
+            .await;
+
+        let Err(err) = mint_token(&session).await else {
+            panic!("an oversized grant was taken");
+        };
+
+        assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
+    }
+
+    #[tokio::test]
+    async fn redeem_refuses_an_answer_without_a_chain() {
+        for body in [
+            r#"{"fullchain":"","chain":"ACCESS+ROOT"}"#,
+            r#"{"fullchain":"LEAF","chain":""}"#,
+        ] {
+            let (url, _request) = answer_once(json_response("200 OK", body)).await;
+            let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(&err, AppError::Validation(m) if m.contains("Unvollständige")),
+                "{body}: {err:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_keyring_that_refuses_writes_spends_no_token() {
+        // No memory guard: the keyring of a test build refuses every write.
+        let _standard = workspace::enter(standard());
+        // Nobody accepts: a request that went out would sit in the backlog when enroll_at
+        // returns. The timeout only keeps such a run from waiting for an answer forever.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
+
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            enroll_at(&format!("{url}/enroll"), &url, "one-time", false),
+        )
+        .await;
+
+        let accepted = listener.accept();
+        assert!(
+            matches!(&accepted, Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
+            "the token reached the endpoint: {accepted:?}"
+        );
+        let err = outcome.expect("enroll_at returned").unwrap_err();
+        assert!(matches!(err, AppError::Keyring(_)), "{err:?}");
+    }
+
+    #[tokio::test]
+    async fn the_keyring_probe_leaves_no_entry_and_lets_the_token_through() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (url, request) = answer_once(json_response(
+            "200 OK",
+            r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,
+        ))
+        .await;
+
+        enroll_at(&format!("{url}/enroll"), &url, "one-time", false)
+            .await
+            .unwrap();
+
+        assert!(request
+            .await
+            .unwrap()
+            .starts_with("POST /enroll HTTP/1.1\r\n"));
+        assert_eq!(read(KEYRING_CERT).as_deref(), Some("LEAF+ACCESS"));
+        assert_eq!(read(KEYRING_PROBE), None);
+    }
+
+    #[test]
+    fn the_probe_overwrites_a_stale_entry_and_removes_it() {
+        let _keyring = keyring_store::memory();
+        // The value stored under the probe key before is overwritten, read back and gone.
+        keyring_store::set(KEYRING_PROBE, "stale").unwrap();
+        probe_keyring("").unwrap();
+        assert_eq!(keyring_store::get(KEYRING_PROBE), None);
     }
 
     #[tokio::test]
@@ -2830,18 +3098,31 @@ mod tests {
     // R-0644: the identity is read once, and again after enrolling, renewing and resetting.
 
     #[test]
+    fn two_calls_share_the_held_identity_instead_of_copying_the_key() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        enrolled_before_workspaces();
+        let first = held_identity().unwrap().unwrap();
+        let second = held_identity().unwrap().unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
     fn the_identity_is_read_once_not_on_every_call() {
         let _keyring = keyring_store::memory();
         let _standard = workspace::enter(standard());
         let (key, cert) = enrolled_before_workspaces();
-        assert!(is_enrolled());
+        assert!(is_enrolled().unwrap());
         let identity = device_identity().unwrap();
         // Gone from the keyring behind enrollment's back: the calls keep what they read.
         for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA] {
             keyring_store::delete(entry).unwrap();
         }
-        assert!(is_enrolled());
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert!(is_enrolled().unwrap());
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
         assert_eq!(
             device_identity().unwrap().map(|i| i.name),
             identity.map(|i| i.name)
@@ -2873,14 +3154,17 @@ mod tests {
         let _keyring = keyring_store::memory();
         let _standard = workspace::enter(standard());
         enrolled_before_workspaces();
-        assert!(is_enrolled());
+        assert!(is_enrolled().unwrap());
 
         clear_identity().unwrap();
-        assert!(!is_enrolled());
+        assert!(!is_enrolled().unwrap());
 
         let (cert, key, _) = leaf();
         store_identity(&key, &issued(&cert)).unwrap();
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
 
         purge_identity().unwrap();
         assert!(load_identity().is_none());
@@ -2892,16 +3176,20 @@ mod tests {
         let _standard = workspace::enter(standard());
         enrolled_before_workspaces();
         let failing = |_: &str| Err(AppError::Keyring("locked".to_string()));
-        assert!(held_identity_with(failing).is_none());
+        let Err(err) = held_identity_with(failing) else {
+            panic!("a failed keyring read is held as no identity");
+        };
+        let err = err.to_string();
+        assert!(err.contains("keyring") && err.contains("locked"), "{err}");
 
         let reads = std::cell::Cell::new(0);
         let counting = |key: &str| {
             reads.set(reads.get() + 1);
             keyring_store::try_get(key)
         };
-        assert!(held_identity_with(counting).is_some());
+        assert!(held_identity_with(counting).unwrap().is_some());
         assert_eq!(reads.get(), 3, "the failed read was held");
-        assert!(held_identity_with(counting).is_some());
+        assert!(held_identity_with(counting).unwrap().is_some());
         assert_eq!(reads.get(), 3, "the second call read the keyring again");
     }
 
@@ -2918,12 +3206,12 @@ mod tests {
             }
             keyring_store::try_get(key)
         };
-        assert!(held_identity_with(reloading).is_some());
+        assert!(held_identity_with(reloading).unwrap().is_some());
         let counting = |key: &str| {
             reads.set(reads.get() + 1);
             keyring_store::try_get(key)
         };
-        assert!(held_identity_with(counting).is_some());
+        assert!(held_identity_with(counting).unwrap().is_some());
         assert_eq!(reads.get(), 6, "the overlapped read was held");
     }
 
@@ -2933,8 +3221,11 @@ mod tests {
         let (key, cert) = enrolled_before_workspaces();
         let _standard = workspace::enter(standard());
 
-        assert!(is_enrolled());
-        assert_eq!(load_identity(), Some((key, cert.clone(), cert)));
+        assert!(is_enrolled().unwrap());
+        assert_eq!(
+            load_identity(),
+            Some((Zeroizing::new(key), cert.clone(), cert))
+        );
         assert!(pinned_ca_fingerprint().is_some());
     }
 
@@ -2948,7 +3239,7 @@ mod tests {
 
         store_identity(&key, &issued(&cert)).unwrap();
 
-        assert!(is_enrolled());
+        assert!(is_enrolled().unwrap());
         for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA] {
             assert!(
                 keyring_store::get(&format!("{prefix}{entry}")).is_some(),
@@ -2968,11 +3259,11 @@ mod tests {
             let _a = workspace::enter(a);
             store_identity(&key, &issued(&cert)).unwrap();
             keyring_store::set(&replaces, "remembered-a").unwrap();
-            assert!(is_enrolled());
+            assert!(is_enrolled().unwrap());
         }
 
         let _b = workspace::enter(created("b"));
-        assert!(!is_enrolled());
+        assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint(), None);
@@ -2980,7 +3271,7 @@ mod tests {
         assert!(enrolled_client().is_err());
         // Nor does the migrated workspace see it.
         let _standard = workspace::enter(standard());
-        assert!(!is_enrolled());
+        assert!(!is_enrolled().unwrap());
     }
 
     #[test]
@@ -2990,7 +3281,7 @@ mod tests {
         keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
         let _entered = workspace::enter(created("w-0a1b2c3d"));
 
-        assert!(!is_enrolled());
+        assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pending_replaces(EnrollmentKind::Device), None);
@@ -3082,7 +3373,7 @@ mod tests {
         keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
         let before: Vec<_> = ENTRIES.map(keyring_store::get).into();
 
-        assert!(!is_enrolled());
+        assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint(), None);

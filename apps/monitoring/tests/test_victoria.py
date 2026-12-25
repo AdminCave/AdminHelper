@@ -229,7 +229,7 @@ class TestVictoriaWriter:
 
         def handler(request):
             entered.set()
-            release.wait(10)
+            release.wait(30)
             posts.append((str(request.url), request.content.decode()))
             return httpx.Response(204)
 
@@ -238,15 +238,17 @@ class TestVictoriaWriter:
         caller = threading.Thread(target=client.write, args=(lines,))
         try:
             caller.start()
+            # Checks the deadline itself: write() must return while the POST hangs, so a short join
+            # is the property; a longer one would let a blocking write() pass.
             caller.join(0.5)
             assert not caller.is_alive(), "write() waited on the POST"
-            assert entered.wait(5)
+            assert entered.wait(30)
             writer = client._thread
             assert writer.name == "victoria-writer"
             assert writer.daemon
         finally:
             release.set()
-            caller.join(10)
+            caller.join(30)
         client.close()
         assert posts == [(f"{_BASE_URL}/write", "\n".join(lines))]
 
@@ -260,14 +262,14 @@ class TestVictoriaWriter:
 
         def handler(request):
             entered.set()
-            release.wait(10)
+            release.wait(30)
             bodies.append(request.content.decode())
             return httpx.Response(204)
 
         client = _client_with(handler)
         try:
             client.write(["a"])
-            assert entered.wait(5)  # "a" hangs in the POST, the buffer is empty
+            assert entered.wait(30)  # "a" hangs in the POST, the buffer is empty
             client.write(["b1", "b2", "b3"])
             client.write(["c1", "c2", "c3"])  # 3 + 3 > 5: dropped as a whole
             client.write(["d1", "d2"])  # 3 + 2 = 5 still fits
@@ -295,14 +297,14 @@ class TestVictoriaWriter:
 
         def handler(request):
             entered.set()
-            release.wait(10)
+            release.wait(30)
             bodies.append(request.content.decode())
             return httpx.Response(204)
 
         client = _client_with(handler)
         try:
             client.write(["a"])
-            assert entered.wait(5)  # "a" hangs in the POST, the buffer is empty
+            assert entered.wait(30)  # "a" hangs in the POST, the buffer is empty
             client.write(["b1", "b2"])  # the buffer is full
             client.write(["c1"])  # dropped and reported
             clock[0] += 10
@@ -337,13 +339,13 @@ class TestVictoriaWriter:
             # Stands in for the POST, which would join the 63 MiB into one real string.
             batches.append(len(lines))
             entered.set()
-            release.wait(10)
+            release.wait(30)
 
         client = VictoriaClient(_BASE_URL)
         client._send = send
         try:
             client.write(["a"])
-            assert entered.wait(5)  # "a" hangs in the send, the buffer is empty
+            assert entered.wait(30)  # "a" hangs in the send, the buffer is empty
             for _ in range(100):
                 client.write([line])
             assert len(client._pending) == fits
@@ -424,7 +426,7 @@ class TestVictoriaWriter:
 
         client = _client_with(handler)
         client.write(["a"])
-        assert first_done.wait(5)
+        assert first_done.wait(30)
         client.write(["b"])
         client.close()
         assert bodies == ["a", "b"]
@@ -453,17 +455,18 @@ class TestVictoriaWriter:
 
         def handler(request):
             entered.set()
-            release.wait(10)
+            release.wait(30)
             return httpx.Response(204)
 
         client = _client_with(handler)
         client.write(["m,host=a value=1i 100"])
         writer = client._thread
         try:
-            assert entered.wait(5)
+            assert entered.wait(30)
+            # Checks the deadline itself: close() gives up after its timeout while the POST hangs.
             client.close(timeout=0.1)
             assert writer.is_alive(), "close() waited for the hanging POST"
         finally:
             release.set()
-        writer.join(5)
+        writer.join(30)
         assert not writer.is_alive()

@@ -6,8 +6,10 @@ package probe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -36,6 +38,16 @@ type appCredential struct {
 // runToolEnv starts a read command with a credential in its environment (passwordEnv); tests stand in
 // their own.
 var runToolEnv = allowlist.RunEnv
+
+// runCappedEnv is runToolEnv with its output bounded (runCapped); tests stand in their own.
+var runCappedEnv = allowlist.RunCappedEnv
+
+// runAs and runCappedAs start a read command as another user (allowlist.RunAs, RunCappedAs), without
+// runuser and its PAM session (R-2035); tests stand in their own.
+var (
+	runAs       = allowlist.RunAs
+	runCappedAs = allowlist.RunCappedAs
+)
 
 // passwordEnv returns the environment entry name=secret for a credential of use password, nil
 // without a credential. The secret goes to the one command it is handed to and in no argument, where
@@ -171,4 +183,17 @@ func appSensor(ctx context.Context, p Probe, secret string) (map[string]any, err
 		return v.readCred(ctx, t, appCredential{use: use, secret: secret})
 	}
 	return v.read(ctx, t)
+}
+
+// configTestFailed says whether err is a configuration test that ran to its own verdict: a non-zero
+// exit. One a signal ended (R-1965: the OOM killer under MemoryMax) said nothing of the configuration,
+// and neither did a shell wrapper (apachectl) that reports such a child as 128+SIGKILL or 128+SIGTERM;
+// both are an error of the probe, not config_ok false.
+func configTestFailed(err error) bool {
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+	code := exitErr.ExitCode()
+	return code > 0 && code != 128+9 && code != 128+15
 }

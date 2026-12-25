@@ -16,6 +16,7 @@ from app.core.request_context import actor_from_request
 from app.core.time import iso_utc, utcnow_naive
 from app.modules.audit import service as audit
 from app.modules.enrollment.models import DeviceLine, devices_of, revoke_identity, revoke_line
+from app.modules.frp._helpers import rotate_tunnel_secrets, tunnel_servers_seen_by
 from app.modules.frp.policy import sync_policy
 from app.modules.notifications.models import NotificationSubscription
 from app.modules.notifications.service import default_admin_subscription
@@ -135,6 +136,11 @@ def update_user(
         user.servers = servers
     if user.is_admin and not was_admin:
         queue_event(db, "user.promoted", {"id": user.id, "username": user.username})
+    # R-1953: the tunnels the user could open and no longer can get new keys.
+    if was_admin and not user.is_admin:
+        rotate_tunnel_secrets(db, None)
+    elif not user.is_admin:
+        rotate_tunnel_secrets(db, old_server_ids - {s.id for s in user.servers})
     db.commit()
     db.refresh(user)
     sync_policy(db)
@@ -173,11 +179,24 @@ def delete_user(
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Benutzer nicht gefunden")
+    if user.is_admin:
+        # Lock the admin rows as a demotion does (4.142): A deleting B while B demotes or
+        # deletes A would otherwise both pass on their snapshot and leave zero admins. After
+        # the lock the caller must still be an admin; the target is someone else (above).
+        admin_ids = {
+            a.id for a in db.query(User).filter(User.is_admin.is_(True)).with_for_update().all()
+        }
+        if admin.id not in admin_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Der letzte Admin kann nicht geloescht werden",
+            )
     queue_event(db, "user.deleted", {"id": user.id, "username": user.username})
     username = user.username
     # Deprovision the mTLS identity: the ca-issuer stops renewing this user's cert
     # and the data plane rejects it on sight (ADR 0001 §3.4 / F1).
     revoke_identity(db, user.username, SCOPE_ACCESS)
+    rotate_tunnel_secrets(db, tunnel_servers_seen_by(user))  # R-1953
     db.delete(user)
     db.commit()
     sync_policy(db)
@@ -234,7 +253,10 @@ def revoke_device(
     # Idempotent: a line revoked before keeps its reason, and nothing new is audited.
     if not revoke_line(db, line.id, "admin"):
         return
+    # R-1953: the device may hold the keys of every tunnel its user could open.
+    rotate_tunnel_secrets(db, tunnel_servers_seen_by(user))
     db.commit()
+    sync_policy(db)
     audit.record(
         db,
         "device.revoked",

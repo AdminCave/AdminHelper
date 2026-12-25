@@ -7,6 +7,7 @@ health check asks /health; the package's matrix-synapse.service gets the unit ch
 /health on 8008; workers of the image in one project bind no container check."""
 
 from datetime import UTC, datetime
+from functools import partial
 
 import pytest
 
@@ -15,6 +16,10 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import bind
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 MODULE = CATALOG.modules["synapse"]
 CHECKS = {c.key: c for c in MODULE.checks}
@@ -22,19 +27,6 @@ T0 = int(datetime(2020, 1, 1, 12, 0, tzinfo=UTC).timestamp())
 STAMP = "2020-01-01T12:00:00Z"
 IMAGE = "matrixdotorg/synapse:v1.142.0"
 UNIT = "matrix-synapse.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image=IMAGE, project="", service="", health="healthy"):
@@ -52,10 +44,6 @@ def _container(name, image=IMAGE, project="", service="", health="healthy"):
     }
 
 
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
-
-
 COMPOSE = [
     _container("matrix-synapse-1", project="matrix", service="synapse"),
     _container("matrix-db-1", "postgres:17-alpine", "matrix", "db", "none"),
@@ -66,13 +54,7 @@ def _found(block):
     return {key: s for (mid, key), s in match_inventory(block, CATALOG).items() if mid == "synapse"}
 
 
-def _bind(block, key):
-    summary = _found(block)[key]
-    bound = {}
-    for check in MODULE.checks:
-        config, why = probe_config(MODULE, check, key, summary, block["containers"])
-        bound[check.key] = (config["target"]["name"], None) if config else (None, why)
-    return bound
+_bind = partial(bind, MODULE, _found)
 
 
 def _status(check_key, values):

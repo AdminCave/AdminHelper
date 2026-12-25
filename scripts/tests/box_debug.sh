@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_debug.sh — on-box failure collector. Dumps docker container logs, the
 # agent journal, tool versions and (if a display is up) a framebuffer screenshot

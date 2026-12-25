@@ -226,6 +226,12 @@ class TestSend:
         assert test_client.post(f"{URL}/test", headers=admin, json=body).status_code == 200
         assert sent == [("send_telegram", "4711", "env-relay.example")]
 
+    def test_telegram_takes_a_channel_name_like_the_prefs(self, test_client, sent, admin):
+        _put(test_client, admin, telegramToken=TOKEN)
+        body = {"channel": "telegram", "target": "@admin_alerts"}
+        assert test_client.post(f"{URL}/test", headers=admin, json=body).status_code == 200
+        assert sent == [("send_telegram", "@admin_alerts", "env-relay.example")]
+
     @pytest.mark.parametrize(
         "body",
         [

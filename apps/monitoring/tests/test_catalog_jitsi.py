@@ -17,6 +17,9 @@ from app.checkers.probe import ProbeChecker
 from app.discovery import match_inventory
 from app.module_sync import probe_config
 
+from ._catalog_helpers import block as _block
+from ._catalog_helpers import unit as _unit
+
 CATALOG = load_catalog()
 JVB = CATALOG.modules["jitsi-videobridge"]
 JICOFO = CATALOG.modules["jitsi-jicofo"]
@@ -25,19 +28,6 @@ STAMP = "2020-01-01T12:00:00Z"
 TAG = "stable-10314"
 JVB_UNIT = "jitsi-videobridge2.service"
 JICOFO_UNIT = "jicofo.service"
-
-
-def _block(containers=(), units=()):
-    return {
-        "ts": T0,
-        "duration_ms": 900,
-        "partial": False,
-        "units": list(units),
-        "sockets": [],
-        "containers": list(containers),
-        "markers": {},
-        "ports": [],
-    }
 
 
 def _container(name, image, project="", service="", ports=()):
@@ -53,10 +43,6 @@ def _container(name, image, project="", service="", ports=()):
         "ports": [{"private": p, "public": p, "proto": proto} for p, proto in ports],
         "mounts": [],
     }
-
-
-def _unit(name, state="active"):
-    return {"name": name, "state": state, "sub": "running" if state == "active" else "dead"}
 
 
 # docker-jitsi-meet's compose file: the bridge publishes 8080 and Jicofo 8888 on 127.0.0.1.

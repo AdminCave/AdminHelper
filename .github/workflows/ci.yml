@@ -160,24 +160,7 @@ jobs:
       # An xfail counts too: pytest writes it as <skipped type="pytest.xfail"> in the JUnit XML.
       - name: No test skipped
         if: matrix.python-version == '3.14'
-        run: |
-          python3 - "$RUNNER_TEMP/pytest-server.xml" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          try:
-              cases = list(ET.parse(sys.argv[1]).iter("testcase"))
-          except (OSError, ET.ParseError) as err:
-              print(f"::error::no readable JUnit XML from Run pytest: {err}")
-              sys.exit(1)
-          skips = [(case, skip) for case in cases for skip in case.findall("skipped")]
-          for case, skip in skips:
-              print(f"{case.get('classname')}::{case.get('name')}: {skip.get('message')}")
-          if skips:
-              print(f"::error::{len(skips)} of {len(cases)} tests skipped in the leg that has what they need")
-              sys.exit(1)
-          print(f"{len(cases)} tests, none skipped")
-          PY
+        run: python3 .github/scripts/junit_no_skips.py "$RUNNER_TEMP/pytest-server.xml"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
@@ -278,6 +261,12 @@ jobs:
         run: ruff check apps/server apps/monitoring apps/ca-issuer apps/pycommon scripts
       - name: ruff format --check
         run: ruff format --check apps/server apps/monitoring apps/ca-issuer apps/pycommon scripts
+      # Every tracked file states copyright and licence, in its own header or through
+      # REUSE.toml (R-2237). Pinned like ruff: a new reuse release can change what it reports.
+      - name: Install reuse
+        run: pip install reuse==6.2.0
+      - name: reuse lint
+        run: reuse lint
 
   monitoring:
     name: Monitoring (pytest)
@@ -323,7 +312,11 @@ jobs:
       - name: Run pytest
         working-directory: apps/monitoring
         # Coverage is report-only (no threshold) — visibility, not a gate.
-        run: python -m pytest -q -m "not schemathesis" --cov=app --cov=ah_common --cov-report=term
+        # -rs names each skip in the log; the next step reads the skips from the JUnit XML.
+        run: python -m pytest -q -rs -m "not schemathesis" --cov=app --cov=ah_common --cov-report=term --junitxml="$RUNNER_TEMP/pytest-monitoring.xml"
+      - name: No test skipped
+        # Every precondition of the suite is here (Postgres service); .github/scripts/junit_no_skips.py.
+        run: python3 .github/scripts/junit_no_skips.py "$RUNNER_TEMP/pytest-monitoring.xml"
 
   ca-issuer:
     name: CA-Issuer (pytest)
@@ -367,7 +360,10 @@ jobs:
         # The database tests, those of test_db_token_store.py (TOCTOU, concurrency) included,
         # run on the Postgres service through AH_TEST_DB in a database of their own
         # (_postgres_url in tests/conftest.py); the tests without one use the in-memory token store.
-        run: python -m pytest -q -m "not schemathesis"
+        run: python -m pytest -q -rs -m "not schemathesis" --junitxml="$RUNNER_TEMP/pytest-ca-issuer.xml"
+      - name: No test skipped
+        # Every precondition of the suite is here (Postgres service); .github/scripts/junit_no_skips.py.
+        run: python3 .github/scripts/junit_no_skips.py "$RUNNER_TEMP/pytest-ca-issuer.xml"
 
   # The images install the hashed lock on python:3.14-slim; the three jobs above
   # test the loose requirements.in, which runs ahead of it (fastapi 0.138 broke
@@ -543,7 +539,10 @@ jobs:
         run: python ../../scripts/dev/lock-pins.py requirements.txt
       - name: Run pytest
         working-directory: apps/monitoring
-        run: python -m pytest -q -m "not schemathesis"
+        run: python -m pytest -q -rs -m "not schemathesis" --junitxml="$RUNNER_TEMP/pytest-monitoring-lock.xml"
+      - name: No test skipped
+        # Every precondition of the suite is here (Postgres service); .github/scripts/junit_no_skips.py.
+        run: python3 .github/scripts/junit_no_skips.py "$RUNNER_TEMP/pytest-monitoring-lock.xml"
 
   python-lock-ca-issuer:
     name: CA-Issuer (pytest, image lock)
@@ -587,7 +586,10 @@ jobs:
         run: python ../../scripts/dev/lock-pins.py requirements.txt
       - name: Run pytest
         working-directory: apps/ca-issuer
-        run: python -m pytest -q -m "not schemathesis"
+        run: python -m pytest -q -rs -m "not schemathesis" --junitxml="$RUNNER_TEMP/pytest-ca-issuer-lock.xml"
+      - name: No test skipped
+        # Every precondition of the suite is here (Postgres service); .github/scripts/junit_no_skips.py.
+        run: python3 .github/scripts/junit_no_skips.py "$RUNNER_TEMP/pytest-ca-issuer-lock.xml"
 
   schemathesis:
     name: Schema fuzzing (server + monitoring + ca-issuer)
@@ -684,6 +686,23 @@ jobs:
         working-directory: apps/agent
         # Same for the //go:build freebsd files (FreeBSD/OPNsense agent, R-1303).
         run: GOOS=freebsd go vet ./...
+      - name: staticcheck
+        working-directory: apps/agent
+        # One run sees one GOOS, and the agent has linux-, windows- and freebsd-only files: a single
+        # run calls code unused (U1000) that another platform needs. Each GOOS writes its findings
+        # in binary form (exit 0 either way), and -merge combines them: U1000 and unused lint
+        # directives count only when every run reports them, most other checks on a finding from
+        # any one run. The check set is apps/agent/staticcheck.conf (R-2231).
+        env:
+          STATICCHECK_VERSION: v0.8.2
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install "honnef.co/go/tools/cmd/staticcheck@$STATICCHECK_VERSION"
+          sc="$RUNNER_TEMP/bin/staticcheck"
+          for os in linux windows freebsd; do
+            GOOS=$os "$sc" -f binary ./... > "$RUNNER_TEMP/staticcheck-$os.bin"
+          done
+          "$sc" -merge "$RUNNER_TEMP/staticcheck-linux.bin" "$RUNNER_TEMP/staticcheck-windows.bin" \
+            "$RUNNER_TEMP/staticcheck-freebsd.bin"
       - name: go test
         working-directory: apps/agent
         # Coverage is report-only (no threshold) — visibility, not a gate.
@@ -817,7 +836,9 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o "$RUNNER_TEMP/frpc.zip" \
             "https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/frp_${FRP_VERSION}_windows_amd64.zip"
           echo "${FRP_SHA256_WINDOWS_AMD64}  $RUNNER_TEMP/frpc.zip" | sha256sum -c -
-          unzip -p "$RUNNER_TEMP/frpc.zip" "frp_${FRP_VERSION}_windows_amd64/frpc.exe" > "$dl/frpc-windows-x86_64.exe"
+          # The Windows image ships no unzip (R-2446).
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath "$env:RUNNER_TEMP/frpc.zip" -DestinationPath "$env:RUNNER_TEMP/frpc" -Force'
+          cp "$RUNNER_TEMP/frpc/frp_${FRP_VERSION}_windows_amd64/frpc.exe" "$dl/frpc-windows-x86_64.exe"
           (cd "$dl" && sha256sum adminhelper-agent-windows-x86_64.exe frpc-windows-x86_64.exe > SHA256SUMS)
           cp "$dl/SHA256SUMS" "$RUNNER_TEMP/SHA256SUMS.good"
       - name: agent-install.ps1 (refuse, install, update)
@@ -1167,6 +1188,8 @@ jobs:
           chmod +x apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
         with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -1175,12 +1198,27 @@ jobs:
       - name: cargo fmt
         working-directory: apps/desktop/src-tauri
         run: cargo fmt --check
+      - name: cargo deny
+        working-directory: apps/desktop/src-tauri
+        # Advisories, bans, licenses and sources against deny.toml (R-2231). The release binary is
+        # checked against its pinned SHA-256 before it runs.
+        env:
+          CARGO_DENY_VERSION: 0.20.2
+          CARGO_DENY_SHA256: 9f12ed4c49936e09b48bf862b595cde2fe64fcbd9d74dfacac6131ca824c8d5f
+        run: |
+          f="cargo-deny-$CARGO_DENY_VERSION-x86_64-unknown-linux-musl"
+          curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 \
+            --speed-time 30 --speed-limit 1024 -o "$RUNNER_TEMP/$f.tar.gz" \
+            "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$f.tar.gz"
+          echo "$CARGO_DENY_SHA256  $RUNNER_TEMP/$f.tar.gz" | sha256sum -c -
+          tar xzf "$RUNNER_TEMP/$f.tar.gz" -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP/$f/cargo-deny" --locked check
       - name: cargo clippy
         working-directory: apps/desktop/src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: cargo test
         working-directory: apps/desktop/src-tauri
-        run: cargo test
+        run: cargo test --locked
 
   # Audit C1: the windows = "0.61" code paths were never compiled in CI —
   # "green but broken" releases were possible. cargo test now compiles AND runs
@@ -1197,6 +1235,10 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1207,10 +1249,16 @@ jobs:
           curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 30 --speed-time 30 --speed-limit 1024 -o frpc.zip \
             "https://github.com/fatedier/frp/releases/download/v${FRP_VERSION}/frp_${FRP_VERSION}_windows_amd64.zip"
           echo "${FRP_SHA256_WINDOWS_AMD64}  frpc.zip" | sha256sum -c -
-          unzip -o frpc.zip
+          # The Windows image ships no unzip (R-2446).
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Expand-Archive -LiteralPath frpc.zip -DestinationPath . -Force'
           mkdir -p apps/desktop/src-tauri/binaries
           cp "frp_${FRP_VERSION}_windows_amd64/frpc.exe" \
             apps/desktop/src-tauri/binaries/frpc-x86_64-pc-windows-msvc.exe
+      # The cfg(windows) code compiles only here; the Linux clippy of the job rust never
+      # sees it (R-2230).
+      - name: cargo clippy
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
       - name: cargo test
         working-directory: apps/desktop/src-tauri
         run: cargo test --locked
@@ -1261,6 +1309,9 @@ jobs:
           path: ~/apt-archives
           key: ${{ steps.apt-key.outputs.key }}${{ steps.apt-install.outcome != 'success' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1288,7 +1339,7 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: cargo tauri build (debug, deb only)
         working-directory: apps/desktop/src-tauri
-        run: cargo tauri build --debug --bundles deb
+        run: cargo tauri build --debug --bundles deb -- --locked
 
   # R-1142: the embedded RDP session against a real xrdp 0.10 with the graphics pipeline, per
   # pull request instead of only in the weekly run. Needs no display: the suite drives the
@@ -1345,6 +1396,9 @@ jobs:
             apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
           chmod +x apps/desktop/src-tauri/binaries/frpc-x86_64-unknown-linux-gnu
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
+        with:
+          # In lockstep with apps/desktop/src-tauri/rust-toolchain.toml (R-2107).
+          toolchain: "1.100.1"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: apps/desktop/src-tauri
@@ -1657,8 +1711,10 @@ jobs:
       # the point: this job must not go green on a suite that never ran.
       # Pinned for the reason ruff is: a new release changes collection or
       # deprecation behaviour and would red every open PR with no code change.
+      # Same version as scripts/vm/bootstrap_linux.sh, at or above every
+      # requirements-dev.txt floor (R-2235, test_ci_workflow.py).
       - name: Install pytest
-        run: pip install pytest==9.1.1
+        run: pip install pytest==9.2.0
       # openapi_breaking_test checks the ERR exception file against the real
       # oasdiff matcher; without the binary it exits 75, and --strict turns that
       # into a failure. The same step as openapi-compat (anchor above): one pin.

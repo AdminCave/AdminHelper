@@ -5624,7 +5624,7 @@
     },
     "/checks/{check_id}/rebaseline": {
       "post": {
-        "description": "Forgets the addresses a central dns check has learned; its next complete run learns them anew.",
+        "description": "Forgets the addresses a central dns check has learned, or takes the lifetime error counters a smart_health check last read as the baseline it rates the rise over.",
         "operationId": "rebaseline_check_checks__check_id__rebaseline_post",
         "parameters": [
           {
@@ -5992,7 +5992,7 @@
     },
     "/exceptions": {
       "get": {
-        "description": "Lists the exceptions, oldest first; ended ones only with include_ended.",
+        "description": "Lists the exceptions, oldest first; ended ones only with include_ended. limit and\noffset page the list, X-Total-Count carries the whole count.",
         "operationId": "list_exceptions_exceptions_get",
         "parameters": [
           {
@@ -6035,6 +6035,36 @@
                 }
               ],
               "title": "Check Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],
@@ -6482,8 +6512,40 @@
     },
     "/maintenance": {
       "get": {
-        "description": "Lists all maintenance windows.",
+        "description": "Lists all maintenance windows; limit and offset page the list, X-Total-Count\ncarries the whole count.",
         "operationId": "list_maintenance_maintenance_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -6498,6 +6560,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "List Maintenance"
@@ -6980,6 +7052,36 @@
             "schema": {
               "title": "Server Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 1000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "maximum": 2147483647,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
             }
           }
         ],

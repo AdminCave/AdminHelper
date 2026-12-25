@@ -218,7 +218,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <style>
   .sm-identity-row {
-    font-size: 12px;
+    font-size: var(--text-xs);
     color: var(--text-muted);
   }
   .sm-identity-row strong {
@@ -236,7 +236,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .sm-reset-pin .btn.danger:hover {
     color: var(--danger);
     border-color: var(--danger);
-    background: rgba(248, 113, 113, 0.12);
+    background: var(--danger-bg);
   }
   .sm-enroll {
     display: flex;
@@ -257,7 +257,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     border-radius: var(--radius-sm);
     color: var(--text);
     padding: var(--sp-2) var(--sp-3);
-    font-size: 13px;
+    font-size: var(--text-sm);
     font-family: inherit;
   }
   .sm-enroll-row input:focus {

@@ -31,16 +31,19 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, Notify};
 use tokio::task::{JoinError, JoinSet};
 use tokio::time::{interval_at, timeout, Instant, MissedTickBehavior};
+use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
+use tokio_tungstenite::tungstenite::http::{header::ORIGIN, StatusCode};
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{accept_async_with_config, WebSocketStream};
+use tokio_tungstenite::{accept_hdr_async_with_config, WebSocketStream};
 
 use super::session::{Display, Layout};
 
 const TOKEN_BYTES: usize = 32;
 const LOGIN_DEADLINE: Duration = Duration::from_secs(5);
-/// Logins that run side by side. Each ends at the deadline, so a local process that opens
-/// connections and stays silent holds back the webview's login by one deadline at most.
+/// Logins that run side by side; a connection beyond them is closed at once. Each ends at the
+/// deadline, so a local process that opens connections and stays silent can refuse the webview
+/// a login only while it keeps all of them taken, not queue it behind its own.
 const MAX_PENDING_LOGINS: usize = 8;
 const ACCEPT_BACKOFF: Duration = Duration::from_millis(50);
 /// The client sends the token and small JSON messages; anything larger is not ours.
@@ -190,6 +193,8 @@ fn fresh_token() -> io::Result<String> {
 pub(crate) struct FrameServer {
     listener: std::net::TcpListener,
     tokens: Tokens,
+    /// The `Origin` of the webviews, the only one a handshake is accepted from.
+    origin: Arc<str>,
     login_deadline: Duration,
     no_client_deadline: Duration,
     stats_every: Duration,
@@ -197,12 +202,14 @@ pub(crate) struct FrameServer {
 
 impl FrameServer {
     /// Binds before the session starts, so port and token can go to the webview right away.
-    pub(crate) fn bind() -> io::Result<Self> {
+    /// `origin` is the webviews' own ([`origin_of`] their URL).
+    pub(crate) fn bind(origin: &str) -> io::Result<Self> {
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,
             tokens: Tokens::new()?,
+            origin: origin.into(),
             login_deadline: LOGIN_DEADLINE,
             no_client_deadline: NO_CLIENT_DEADLINE,
             stats_every: STATS_EVERY,
@@ -241,7 +248,7 @@ impl FrameServer {
                 alone_until = None;
             }
             tokio::select! {
-                accepted = listener.accept(), if pending.len() < MAX_PENDING_LOGINS => {
+                accepted = listener.accept() => {
                     // The listener lives as long as the session: a connection reset before
                     // the accept or a full file table must not end it, so it keeps listening
                     // and backs off a moment, since a full table fails again at once.
@@ -253,8 +260,15 @@ impl FrameServer {
                             continue;
                         }
                     };
+                    if pending.len() >= MAX_PENDING_LOGINS {
+                        drop(tcp);
+                        continue;
+                    }
                     let (tokens, deadline) = (self.tokens.clone(), self.login_deadline);
-                    pending.spawn(async move { timeout(deadline, login(tcp, &tokens)).await });
+                    let origin = Arc::clone(&self.origin);
+                    pending.spawn(async move {
+                        timeout(deadline, login(tcp, &tokens, &origin)).await
+                    });
                 }
                 Some(done) = pending.join_next() => {
                     if let Ok(Ok(Some((ws, screen)))) = done {
@@ -301,12 +315,33 @@ enum Ended {
     Gone,
 }
 
-/// The client and the screen its token belongs to.
-async fn login(tcp: TcpStream, tokens: &Tokens) -> Option<(WebSocketStream<TcpStream>, usize)> {
+/// The client and the screen its token belongs to. A handshake without the webviews' `Origin`
+/// gets a 403: a page in a browser on this machine sends its own, and webviews always send one.
+async fn login(
+    tcp: TcpStream,
+    tokens: &Tokens,
+    origin: &str,
+) -> Option<(WebSocketStream<TcpStream>, usize)> {
     let limits = WebSocketConfig::default()
         .max_message_size(Some(MAX_CLIENT_MESSAGE))
         .max_frame_size(Some(MAX_CLIENT_MESSAGE));
-    let mut ws = accept_async_with_config(tcp, Some(limits)).await.ok()?;
+    // The error type is the one tungstenite's handshake callback takes.
+    #[allow(clippy::result_large_err)]
+    let check = |request: &Request, response: Response| {
+        let presented = request.headers().get(ORIGIN);
+        if presented.is_some_and(|presented| presented.as_bytes() == origin.as_bytes()) {
+            return Ok(response);
+        }
+        log::warn!(
+            "the RDP frame socket refused a connection from the origin {presented:?}, not {origin}"
+        );
+        let mut refused = ErrorResponse::new(None);
+        *refused.status_mut() = StatusCode::FORBIDDEN;
+        Err(refused)
+    };
+    let mut ws = accept_hdr_async_with_config(tcp, check, Some(limits))
+        .await
+        .ok()?;
     let screen = match ws.next().await {
         Some(Ok(Message::Text(text))) => tokens.redeem(text.as_bytes()),
         _ => None,
@@ -317,6 +352,16 @@ async fn login(tcp: TcpStream, tokens: &Tokens) -> Option<(WebSocketStream<TcpSt
             let _ = ws.close(None).await;
             None
         }
+    }
+}
+
+/// The `Origin` a webview at `url` sends: scheme, host and a port the URL names. Not
+/// `Url::origin`, which is opaque for the `tauri` scheme of Linux and macOS.
+pub(crate) fn origin_of(url: &url::Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    match url.port() {
+        Some(port) => format!("{}://{host}:{port}", url.scheme()),
+        None => format!("{}://{host}", url.scheme()),
     }
 }
 
@@ -561,6 +606,12 @@ impl Frames {
         self.0.counters.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// How many pixels the picture buffer holds.
+    #[cfg(test)]
+    pub(crate) fn pixels(&self) -> usize {
+        self.buffer().pixels.len()
+    }
+
     /// What the server last measured of the connection; `None` for a connection that has not
     /// measured yet, so a new connection does not show the values of the one before.
     pub(crate) fn network(&self, rtt_ms: Option<u32>, bandwidth_kbps: Option<u32>) {
@@ -739,8 +790,11 @@ mod tests {
     use std::num::NonZeroU16;
 
     use ironrdp_pdu::geometry::InclusiveRectangle;
+    use tokio::io::AsyncReadExt;
     use tokio::task::JoinHandle;
     use tokio_tungstenite::client_async;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    use tokio_tungstenite::tungstenite::http::HeaderValue;
 
     use super::*;
 
@@ -750,6 +804,8 @@ mod tests {
     const WAIT: Duration = Duration::from_secs(5);
     /// How long "nothing arrives" is watched.
     const QUIET: Duration = Duration::from_millis(300);
+    /// The webviews' origin on Linux and macOS.
+    const WEBVIEW: &str = "tauri://localhost";
 
     fn update(width: u16, height: u16, region: (u16, u16, u16, u16), pixel: u32) -> DesktopUpdate {
         let (left, top, right, bottom) = region;
@@ -778,13 +834,25 @@ mod tests {
     }
 
     async fn connect(port: u16) -> Client {
+        connect_from(port, Some(WEBVIEW)).await.unwrap()
+    }
+
+    /// The handshake with `origin` as the `Origin` header, or none.
+    async fn connect_from(
+        port: u16,
+        origin: Option<&str>,
+    ) -> Result<Client, tokio_tungstenite::tungstenite::Error> {
         let tcp = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
             .unwrap();
-        client_async(format!("ws://127.0.0.1:{port}/"), tcp)
-            .await
-            .unwrap()
-            .0
+        let mut request = format!("ws://127.0.0.1:{port}/")
+            .into_client_request()
+            .unwrap();
+        if let Some(origin) = origin {
+            let value = HeaderValue::from_str(origin).unwrap();
+            request.headers_mut().insert(ORIGIN, value);
+        }
+        Ok(client_async(request, tcp).await?.0)
     }
 
     struct Running {
@@ -810,7 +878,7 @@ mod tests {
         stats_every: Duration,
         no_client_deadline: Duration,
     ) -> Running {
-        let mut server = FrameServer::bind().unwrap();
+        let mut server = FrameServer::bind(WEBVIEW).unwrap();
         server.login_deadline = login_deadline;
         server.stats_every = stats_every;
         server.no_client_deadline = no_client_deadline;
@@ -871,7 +939,7 @@ mod tests {
 
     #[test]
     fn frame_ws_listens_on_loopback_only_with_a_fresh_token() {
-        let server = FrameServer::bind().unwrap();
+        let server = FrameServer::bind(WEBVIEW).unwrap();
         let address = server.listener.local_addr().unwrap();
         assert_eq!(address.ip(), Ipv4Addr::LOCALHOST);
         assert_ne!(address.port(), 0);
@@ -880,7 +948,7 @@ mod tests {
             .token()
             .bytes()
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
-        assert_ne!(server.token(), FrameServer::bind().unwrap().token());
+        assert_ne!(server.token(), FrameServer::bind(WEBVIEW).unwrap().token());
         assert_eq!(server.login_deadline, Duration::from_secs(5));
         assert_eq!(server.no_client_deadline, Duration::from_secs(60));
     }
@@ -935,6 +1003,74 @@ mod tests {
         let _silent = connect(running.port).await;
         let mut ws = logged_in(&running).await;
         assert_eq!(header(&next_frame(&mut ws).await), [1, 0, 0, 4, 3, 4, 3]);
+    }
+
+    #[tokio::test]
+    async fn frame_ws_refuses_a_handshake_from_another_origin_or_none() {
+        let running = start(LOGIN_DEADLINE);
+        running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
+
+        for origin in [Some("http://localhost:8080"), Some("null"), None] {
+            match connect_from(running.port, origin).await {
+                Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+                    assert_eq!(response.status(), StatusCode::FORBIDDEN, "{origin:?}");
+                }
+                other => panic!("the origin {origin:?} got {other:?}"),
+            }
+        }
+
+        let mut ws = logged_in(&running).await;
+        assert_eq!(header(&next_frame(&mut ws).await), [1, 0, 0, 4, 3, 4, 3]);
+    }
+
+    #[tokio::test]
+    async fn frame_ws_closes_a_connection_beyond_the_pending_logins_at_once() {
+        let running = start(Duration::from_secs(60));
+        running.frames.apply(update(4, 3, (0, 0, 3, 2), 0x00102030));
+        // The webview's handshake is through, its token still to come.
+        let mut webview = connect(running.port).await;
+        let mut silent = Vec::new();
+        for _ in 1..MAX_PENDING_LOGINS {
+            silent.push(
+                TcpStream::connect((Ipv4Addr::LOCALHOST, running.port))
+                    .await
+                    .unwrap(),
+            );
+        }
+
+        let mut beyond = TcpStream::connect((Ipv4Addr::LOCALHOST, running.port))
+            .await
+            .unwrap();
+        // Green comes back at once; the bound only ends a red run.
+        let read = timeout(Duration::from_secs(30), beyond.read(&mut [0u8; 1])).await;
+        assert!(
+            matches!(read, Ok(Ok(0) | Err(_))),
+            "a connection beyond the pending logins stayed open: {read:?}"
+        );
+
+        webview
+            .send(Message::text(running.token.clone()))
+            .await
+            .unwrap();
+        assert_eq!(
+            header(&next_frame(&mut webview).await),
+            [1, 0, 0, 4, 3, 4, 3]
+        );
+        drop(silent);
+    }
+
+    #[test]
+    fn origin_of_names_scheme_host_and_a_port_the_url_names() {
+        let origin = |url: &str| origin_of(&url::Url::parse(url).unwrap());
+        assert_eq!(origin("tauri://localhost/"), "tauri://localhost");
+        assert_eq!(
+            origin("http://tauri.localhost/index.html"),
+            "http://tauri.localhost"
+        );
+        assert_eq!(
+            origin("http://localhost:1420/?tab=rdp"),
+            "http://localhost:1420"
+        );
     }
 
     #[tokio::test]

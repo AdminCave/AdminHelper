@@ -61,7 +61,7 @@ for pid in set(filter(str.isdigit, os.listdir("/proc"))) - {str(os.getpid())}:
     if b" ".join(args).decode() in sys.argv[1:]:
         os.kill(int(pid), signal.SIGKILL)
 """
-_WAIT = 20
+_WAIT = 30
 
 # Every regular file with an x bit below the directories in sys.argv[1:], one JSON line each:
 # path, mode, owner and whether it is an ELF file.

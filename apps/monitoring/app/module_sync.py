@@ -25,6 +25,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+from app.bell_catch_up import AllClear, deleted_all_clear, send_all_clears
 from app.catalog.loader import Catalog, get_catalog
 from app.catalog.model import Alternative, Check, Module, Rule, rule_problems
 from app.check_configs import CENTRAL_SENSORS, CentralConfig, ProbeConfig
@@ -152,12 +153,17 @@ def _own_config(config: str | None) -> dict | None:
 
 
 def mark_module_overrides(
-    check: MonitorCheck, *, enabled: bool | None = None, old_config: str | None = None
+    check: MonitorCheck,
+    *,
+    enabled: bool | None = None,
+    old_config: str | None = None,
+    old_fails: int | None = None,
 ) -> None:
     """Record in overridden_fields what the admin made their own on a module check:
-    switched it off ("enabled"), so a returning instance leaves it off (R-1573), or
-    changed its rules ("config"), so a catalog update does not overwrite them (R-1567).
-    Switching it on again drops the mark; changed rules stay the admin's. A check with a
+    switched it off ("enabled"), so a returning instance leaves it off (R-1573), changed
+    its rules ("config"), so a catalog update does not overwrite them (R-1567), or its
+    damping ("consecutive_fails", R-1957), which the update leaves then too. Switching it on
+    again drops the mark; changed rules and damping stay the admin's. A check with a
     rule layer gets the mark from store_layer, which sets it while overrides stand.
     Template and manual checks are left to mark_overrides."""
     if check.module_id is None:
@@ -174,6 +180,8 @@ def mark_module_overrides(
         and _own_config(old_config) != _own_config(check.config)
     ):
         fields.add("config")
+    if old_fails is not None and old_fails != check.consecutive_fails:
+        fields.add("consecutive_fails")
     check.overridden_fields = json.dumps([f for f in TEMPLATE_CHECK_FIELDS if f in fields])
 
 
@@ -527,6 +535,7 @@ def _create(
         config=json.dumps(config),
         enabled=True,
         interval=_INTERVAL_TEXT[check.interval],
+        consecutive_fails=check.fails,
         module_id=module.id,
         module_instance=finding.instance_key,
         module_check_key=check.key,
@@ -585,6 +594,8 @@ def _update(
         return "the updated check does not hold"
     row.config = json.dumps(config)
     row.module_check_hash = definition_hash(check)
+    if "consecutive_fails" not in read_overrides(row):
+        row.consecutive_fails = check.fails
     if not check.central:
         at = iso_utc(now or utcnow_naive())
         store_layer(row, catalog, overrides, [{**c, "at": at} for c in conflicts])
@@ -600,9 +611,12 @@ def _update(
 
 def _adopt(
     db: Session, finding: MonitorFinding, catalog: Catalog, now: datetime
-) -> tuple[AdoptResult, list[SchedulerAction]]:
+) -> tuple[AdoptResult, list[SchedulerAction], list[AllClear]]:
+    """The result, the scheduler mutations and the all-clears of deleted checks, the
+    last two for the caller to hand on after its commit."""
     result = AdoptResult(finding)
     actions: list[SchedulerAction] = []
+    clears: list[AllClear] = []
     checks = instance_checks(db, finding, lock=True)
     if finding.kind == "gone":
         for row in checks:
@@ -641,6 +655,8 @@ def _adopt(
                 if check_runs(db, row):
                     result.disabled.append(row.id)
                     actions.append(("remove", row.id, None, None))
+                if (clear := deleted_all_clear(db, row)) is not None:
+                    clears.append(clear)
                 db.delete(row)
                 continue
             kept.append(row)
@@ -685,7 +701,7 @@ def _adopt(
             actions.append(("add", row.id, row.interval, row.check_type))
         finding.catalog_version = catalog.version
     finding.status, finding.decided_at = "adopted", now
-    return result, actions
+    return result, actions, clears
 
 
 def adopt(
@@ -697,9 +713,10 @@ def adopt(
     )
     if finding is None:
         return None
-    result, actions = _adopt(db, finding, catalog or get_catalog(), now or utcnow_naive())
+    result, actions, clears = _adopt(db, finding, catalog or get_catalog(), now or utcnow_naive())
     db.commit()
     apply_scheduler_actions(actions)
+    send_all_clears(clears)
     return result
 
 
@@ -720,16 +737,19 @@ def adopt_all(
     results: list[AdoptResult] = []
     failed: list[dict] = []
     actions: list[SchedulerAction] = []
+    clears: list[AllClear] = []
     for finding in findings:
         try:
-            result, more = _adopt(db, finding, catalog, now)
+            result, more, more_clears = _adopt(db, finding, catalog, now)
         except AdoptError as exc:
             failed.append({"findingId": finding.id, "reason": str(exc)})
             continue
         results.append(result)
         actions.extend(more)
+        clears.extend(more_clears)
     db.commit()
     apply_scheduler_actions(actions)
+    send_all_clears(clears)
     return results, failed
 
 

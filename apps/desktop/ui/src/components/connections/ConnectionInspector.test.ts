@@ -32,6 +32,10 @@ vi.mock('$lib/stores/connections', async () => {
 import { sessionsChanged } from '$lib/stores/connections';
 import ConnectionInspector from './ConnectionInspector.svelte';
 
+// A wait gets a bound of 30 s (testing.md, Fristen); vitest ends a test after 5 s, which would cut it short and
+// hide the wait's message.
+vi.setConfig({ testTimeout: 60_000 });
+
 const SSH: Connection = {
   id: 'a',
   name: 'web01',
@@ -234,6 +238,16 @@ describe('ConnectionInspector recent sessions', () => {
   it('loads nothing without a selection', () => {
     renderInsp({ conn: null });
     expect(h.recent).not.toHaveBeenCalled();
+  });
+});
+
+// A stored URL may carry user and password; the inspector shows neither (R-2070).
+describe('ConnectionInspector web URL with user and password', () => {
+  it('shows the URL without them in every place', () => {
+    renderInsp({ conn: { ...WEB, url: 'https://admin:s3cret@portal.example/ui/' } });
+    expect(document.body.textContent).not.toContain('s3cret');
+    expect(document.body.textContent).not.toContain('admin@');
+    expect(field(tNow('connections.insp.url'))).toBe('https://portal.example/ui/');
   });
 });
 

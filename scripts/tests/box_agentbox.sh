@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # box_agentbox.sh — runs ON an agent box. Installs + provisions the
 # agent against the remote server box over a real network hop (cross-host mTLS)
@@ -181,7 +186,7 @@ else
   sudo apt-get install -y -o DPkg::Lock::Timeout=300 "$DEB" 2>/dev/null || sudo dpkg -i "$DEB" || { echo "[agentbox] install failed"; exit 1; }
   # --insecure = TOFU-pin the presented chain on first contact; the agent then pins
   # the CA from the enroll response and verifies the IP-SAN leaf on every later call.
-  sudo adminhelper-agent provision --url "https://$SRV_IP" --token "$PTOK" --server-id "$SID" --insecure \
+  printf '%s\n' "$PTOK" | sudo adminhelper-agent provision --url "https://$SRV_IP" --token-stdin --server-id "$SID" --insecure \
     && echo "AGENT_PROVISION_OK" || { echo "AGENT_PROVISION_FAIL"; exit 1; }
 fi
 

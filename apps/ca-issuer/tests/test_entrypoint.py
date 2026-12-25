@@ -62,6 +62,10 @@ def _free_port() -> int:
         return sock.getsockname()[1]
 
 
+def _log(tmp_path: Path) -> str:
+    return (tmp_path / "uvicorn.log").read_text(encoding="utf-8", errors="replace")
+
+
 def test_the_entrypoint_starts_uvicorn_without_proxy_headers():
     options = _uvicorn_options()
     assert "--no-proxy-headers" in options
@@ -72,12 +76,13 @@ def test_uvicorn_as_started_ignores_forwarded_headers_even_from_loopback(tmp_pat
     (tmp_path / "echo_app.py").write_text(_ECHO_APP, encoding="utf-8")
     port = _free_port()
     env = {**os.environ, "FORWARDED_ALLOW_IPS": "*"}
+    log = (tmp_path / "uvicorn.log").open("wb")
     server = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "echo_app:app", "--app-dir", str(tmp_path)]
         + ["--host", "127.0.0.1", "--port", str(port), *_uvicorn_options()],
         env=env,
         stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stderr=log,
     )
     try:
         request = urllib.request.Request(
@@ -91,11 +96,20 @@ def test_uvicorn_as_started_ignores_forwarded_headers_even_from_loopback(tmp_pat
                     seen = json.loads(response.read())
                 break
             except OSError:
-                assert server.poll() is None, "uvicorn exited before it answered"
-                assert time.monotonic() < deadline, "uvicorn did not answer within 30 s"
+                assert server.poll() is None, (
+                    f"uvicorn exited before it answered:\n{_log(tmp_path)}"
+                )
+                assert time.monotonic() < deadline, (
+                    f"uvicorn did not answer within 30 s:\n{_log(tmp_path)}"
+                )
                 time.sleep(0.1)
     finally:
         server.terminate()
-        server.wait(timeout=10)
+        try:
+            server.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait(timeout=30)
+        log.close()
 
     assert seen == {"client": "127.0.0.1", "scheme": "http"}

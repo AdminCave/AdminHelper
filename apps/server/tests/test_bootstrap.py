@@ -19,34 +19,40 @@ import stat
 
 import pytest
 
+from app.core import config
 from app.core.auth import hash_api_key
-from app.core.config import BOOTSTRAP_TOKEN_FILE
 from app.modules.users.models import User
 
 
 @pytest.fixture()
-def fresh_token():
-    """Writes a fresh bootstrap token and cleans up after the test."""
+def fresh_token(bootstrap_dir):
+    """Writes a fresh bootstrap token (in tmp_path, see bootstrap_dir)."""
     raw = secrets.token_urlsafe(32)
-    BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key(raw))
-    yield raw
-    if BOOTSTRAP_TOKEN_FILE.exists():
-        BOOTSTRAP_TOKEN_FILE.unlink()
+    bootstrap_dir[0].write_text(hash_api_key(raw))
+    return raw
 
 
 @pytest.fixture()
-def no_token_file():
-    """Ensures no bootstrap file exists (cleanup before + after)."""
-    if BOOTSTRAP_TOKEN_FILE.exists():
-        BOOTSTRAP_TOKEN_FILE.unlink()
-    yield
-    if BOOTSTRAP_TOKEN_FILE.exists():
-        BOOTSTRAP_TOKEN_FILE.unlink()
+def no_token_file(bootstrap_dir):
+    """No bootstrap file exists: tmp_path starts empty."""
+    assert not bootstrap_dir[0].exists()
+
+
+def test_the_token_fixtures_leave_the_shared_data_dir_alone(bootstrap_dir, fresh_token):
+    token_file, setup_file = bootstrap_dir
+    from app.main import BOOTSTRAP_TOKEN_FILE as main_token_file
+    from app.modules.users.auth_router import BOOTSTRAP_TOKEN_FILE as route_token_file
+
+    # No look at the shared directory itself: another worktree may use it at the same time.
+    assert token_file.parent != config.DATA_DIR
+    assert main_token_file == route_token_file == token_file
+    assert token_file.read_text() == hash_api_key(fresh_token)
+    assert setup_file.parent == token_file.parent
 
 
 class TestBootstrapEndpoint:
     def test_valid_token_creates_admin_and_returns_tokens(
-        self, test_client, db_session, fresh_token
+        self, test_client, db_session, fresh_token, bootstrap_dir
     ):
         res = test_client.post(
             "/api/auth/bootstrap",
@@ -62,7 +68,7 @@ class TestBootstrapEndpoint:
         assert user.is_admin
 
         # Token consumed
-        assert not BOOTSTRAP_TOKEN_FILE.exists()
+        assert not bootstrap_dir[0].exists()
 
     def test_browser_bootstrap_gets_the_refresh_token_only_as_cookie(
         self, test_client, fresh_token
@@ -78,14 +84,16 @@ class TestBootstrapEndpoint:
         assert test_client.cookies.get("refresh_token")
         assert "httponly" in res.headers.get("set-cookie", "").lower()
 
-    def test_wrong_token_fails_and_does_not_consume_file(self, test_client, fresh_token):
+    def test_wrong_token_fails_and_does_not_consume_file(
+        self, test_client, fresh_token, bootstrap_dir
+    ):
         res = test_client.post(
             "/api/auth/bootstrap",
             json={"token": "definitely-wrong", "username": "anyone", "password": "abcdefgh"},
         )
         assert res.status_code == 401
         # The token file must be preserved
-        assert BOOTSTRAP_TOKEN_FILE.exists()
+        assert bootstrap_dir[0].exists()
 
     def test_no_token_file_fails(self, test_client, no_token_file):
         res = test_client.post(
@@ -102,7 +110,9 @@ class TestBootstrapEndpoint:
         assert res.status_code == 409
         # Token file remains — cleaned up by the next _ensure_admin
 
-    def test_idempotency_after_successful_bootstrap(self, test_client, db_session, fresh_token):
+    def test_idempotency_after_successful_bootstrap(
+        self, test_client, db_session, fresh_token, bootstrap_dir
+    ):
         # First bootstrap: successful
         res1 = test_client.post(
             "/api/auth/bootstrap",
@@ -112,16 +122,12 @@ class TestBootstrapEndpoint:
 
         # Even if someone tampers with and rewrites the token file,
         # the "user exists" check blocks it.
-        BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key("recreated"))
-        try:
-            res2 = test_client.post(
-                "/api/auth/bootstrap",
-                json={"token": "recreated", "username": "second", "password": "abcdefgh"},
-            )
-            assert res2.status_code == 409
-        finally:
-            if BOOTSTRAP_TOKEN_FILE.exists():
-                BOOTSTRAP_TOKEN_FILE.unlink()
+        bootstrap_dir[0].write_text(hash_api_key("recreated"))
+        res2 = test_client.post(
+            "/api/auth/bootstrap",
+            json={"token": "recreated", "username": "second", "password": "abcdefgh"},
+        )
+        assert res2.status_code == 409
 
     def test_short_password_rejected_by_pydantic(self, test_client, fresh_token):
         res = test_client.post(
@@ -132,36 +138,20 @@ class TestBootstrapEndpoint:
         assert res.status_code == 422
 
 
-def test_bootstrap_token_written_to_file_not_log(caplog):
+def test_bootstrap_token_written_to_file_not_log(bootstrap_dir, caplog):
     """3.91: the raw setup token lands in a 0600 file, never in the log."""
     import logging
 
-    from app.core.config import BOOTSTRAP_SETUP_FILE, BOOTSTRAP_TOKEN_FILE
     from app.main import _emit_bootstrap_token
 
-    try:
-        with caplog.at_level(logging.WARNING):
-            _emit_bootstrap_token()
-        assert BOOTSTRAP_SETUP_FILE.exists()
-        raw = BOOTSTRAP_SETUP_FILE.read_text().strip()
-        assert raw
-        assert raw not in caplog.text  # the raw token is never logged (3.91)
-        assert BOOTSTRAP_TOKEN_FILE.read_text().strip() != raw  # hash file holds the hash
-    finally:
-        BOOTSTRAP_SETUP_FILE.unlink(missing_ok=True)
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
-
-
-@pytest.fixture()
-def bootstrap_files(tmp_path, monkeypatch):
-    """The bootstrap files of app.main in tmp_path instead of the shared test DATA_DIR."""
-    import app.main as m
-
-    token_file = tmp_path / ".bootstrap_token"
-    setup_file = tmp_path / ".bootstrap_setup"
-    monkeypatch.setattr(m, "BOOTSTRAP_TOKEN_FILE", token_file)
-    monkeypatch.setattr(m, "BOOTSTRAP_SETUP_FILE", setup_file)
-    return token_file, setup_file
+    token_file, setup_file = bootstrap_dir
+    with caplog.at_level(logging.WARNING):
+        _emit_bootstrap_token()
+    assert setup_file.exists()
+    raw = setup_file.read_text().strip()
+    assert raw
+    assert raw not in caplog.text  # the raw token is never logged (3.91)
+    assert token_file.read_text().strip() != raw  # hash file holds the hash
 
 
 @pytest.fixture()
@@ -184,12 +174,12 @@ def no_chmod(monkeypatch):
     monkeypatch.setattr(os, "chmod", refuse)
 
 
-def test_bootstrap_files_are_0600_from_the_start(bootstrap_files, umask_zero, no_chmod, caplog):
+def test_bootstrap_files_are_0600_from_the_start(bootstrap_dir, umask_zero, no_chmod, caplog):
     """Both bootstrap files are private from their creation on, whatever the umask, with no
     chmod afterwards whose error could get lost: here every chmod fails."""
     from app.main import _emit_bootstrap_token
 
-    token_file, setup_file = bootstrap_files
+    token_file, setup_file = bootstrap_dir
     with caplog.at_level(logging.WARNING):
         _emit_bootstrap_token()
 
@@ -207,12 +197,12 @@ def test_bootstrap_files_are_0600_from_the_start(bootstrap_files, umask_zero, no
 
 
 @pytest.mark.parametrize("failing", [".bootstrap_setup", ".bootstrap_token"])
-def test_a_failed_bootstrap_file_removal_is_logged(bootstrap_files, monkeypatch, caplog, failing):
+def test_a_failed_bootstrap_file_removal_is_logged(bootstrap_dir, monkeypatch, caplog, failing):
     """A bootstrap file that cannot be removed is named in the log with the type of the error,
     and the other one is removed all the same."""
     import app.main as m
 
-    token_file, setup_file = bootstrap_files
+    token_file, setup_file = bootstrap_dir
     token_file.write_text("hash")
     setup_file.write_text("raw")
     stuck = token_file.parent / failing
@@ -240,42 +230,32 @@ def test_a_failed_bootstrap_file_removal_is_logged(bootstrap_files, monkeypatch,
     assert not [r for r in caplog.records if r.exc_info]
 
 
-def test_short_env_admin_password_falls_back_to_bootstrap(db_session, monkeypatch):
+def test_short_env_admin_password_falls_back_to_bootstrap(db_session, monkeypatch, bootstrap_dir):
     """3.90: an ADMIN_PASSWORD < 8 chars must not create an admin — fall back to the
     bootstrap-token path instead of silently making a weak-password prod admin."""
     import app.main as m
-    from app.core.config import BOOTSTRAP_SETUP_FILE, BOOTSTRAP_TOKEN_FILE
     from app.modules.users.models import User
 
     monkeypatch.setattr(m, "ADMIN_PASSWORD", "abc")  # < 8 chars
-    try:
-        m._ensure_admin(db_session)
-        assert db_session.query(User).filter(User.username == "admin").count() == 0
-        assert BOOTSTRAP_TOKEN_FILE.exists()  # bootstrap emitted instead
-    finally:
-        BOOTSTRAP_SETUP_FILE.unlink(missing_ok=True)
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    m._ensure_admin(db_session)
+    assert db_session.query(User).filter(User.username == "admin").count() == 0
+    assert bootstrap_dir[0].exists()  # bootstrap emitted instead
 
 
 @pytest.mark.parametrize(("length", "created"), [(128, True), (129, False)])
 def test_overlong_env_admin_password_falls_back_to_bootstrap(
-    db_session, monkeypatch, length, created
+    db_session, monkeypatch, bootstrap_dir, length, created
 ):
     """R-0957: sign-in takes at most PASSWORD_MAX_LEN characters, so a longer
     ADMIN_PASSWORD would create an admin who can never sign in."""
     import app.main as m
-    from app.core.config import BOOTSTRAP_SETUP_FILE, BOOTSTRAP_TOKEN_FILE
     from app.modules.users.models import User
 
     monkeypatch.setattr(m, "ADMIN_PASSWORD", "x" * length)
-    try:
-        m._ensure_admin(db_session)
-        admins = db_session.query(User).filter(User.username == "admin").count()
-        assert admins == (1 if created else 0)
-        assert BOOTSTRAP_TOKEN_FILE.exists() is not created
-    finally:
-        BOOTSTRAP_SETUP_FILE.unlink(missing_ok=True)
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    m._ensure_admin(db_session)
+    admins = db_session.query(User).filter(User.username == "admin").count()
+    assert admins == (1 if created else 0)
+    assert bootstrap_dir[0].exists() is not created
 
 
 def test_lifespan_survives_redis_outage_at_boot(monkeypatch):
@@ -350,7 +330,9 @@ def test_env_admin_gets_default_subscription(db_session, monkeypatch):
     assert (sub.scope_type, sub.min_severity) == ("all", "warning")
 
 
-def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, monkeypatch):
+def test_two_concurrent_bootstraps_with_the_token_create_one_admin(
+    pg_engine, monkeypatch, bootstrap_dir
+):
     # Two workers, each with its own session that really commits. The barrier inside
     # hash_password holds the first call until the second has checked "no user" too, so
     # without a lock both create an admin; with it the second waits before its check,
@@ -363,10 +345,10 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
 
     from app.core.database import get_db
     from app.main import app
-    from app.modules.users import auth_router
+    from app.modules.users import service as users_service
 
     raw = secrets.token_urlsafe(32)
-    BOOTSTRAP_TOKEN_FILE.write_text(hash_api_key(raw))
+    bootstrap_dir[0].write_text(hash_api_key(raw))
     new_session = sessionmaker(bind=pg_engine)
 
     def _own_session():
@@ -377,16 +359,20 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
             session.close()
 
     barrier = threading.Barrier(2)
-    real_hash = auth_router.hash_password
+    real_hash = users_service.hash_password
+
+    hashed: list[str] = []
 
     def _hash_after_both_checked(password):
+        hashed.append(password)
         try:
             barrier.wait(timeout=3)
         except threading.BrokenBarrierError:
             pass
         return real_hash(password)
 
-    monkeypatch.setattr(auth_router, "hash_password", _hash_after_both_checked)
+    # create_user, which the bootstrap route calls, hashes through this name since 2026-11-23.
+    monkeypatch.setattr(users_service, "hash_password", _hash_after_both_checked)
     app.dependency_overrides[get_db] = _own_session
     names = ("first-a", "first-b")
     statuses: dict[str, int] = {}
@@ -425,13 +411,15 @@ def test_two_concurrent_bootstraps_with_the_token_create_one_admin(pg_engine, mo
             conn.execute(
                 text("DELETE FROM users WHERE username = ANY(:names)").bindparams(names=list(names))
             )
-        BOOTSTRAP_TOKEN_FILE.unlink(missing_ok=True)
+    # The hook sits on the name the route hashes through: if that moves again the barrier
+    # never runs and the test would pass without forcing the overlap.
+    assert hashed, "the bootstrap did not hash through users_service.hash_password"
     assert len(admins) == 1, (admins, statuses)
     assert sorted(statuses.values()) == [201, 409], statuses
 
 
 def test_a_name_taken_between_check_and_insert_answers_409(
-    test_client, db_session, fresh_token, monkeypatch
+    test_client, db_session, fresh_token, bootstrap_dir, monkeypatch
 ):
     """R-1734: a CLI create-admin that inserts the same name after the bootstrap's checks
     makes the insert fail on the unique name; the route answers 409, not 500, and keeps
@@ -457,4 +445,4 @@ def test_a_name_taken_between_check_and_insert_answers_409(
 
     assert res.status_code == 409, res.text
     assert res.json()["detail"] == "Server ist bereits initialisiert"
-    assert BOOTSTRAP_TOKEN_FILE.exists()
+    assert bootstrap_dir[0].exists()

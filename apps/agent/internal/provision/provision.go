@@ -136,7 +136,7 @@ func Run(adminHelperURL, token, serverID, cacert string, insecure bool, caFP str
 
 	var effectiveCacert string
 	var effectiveInsecure bool
-	cleanupPin := func() {}
+	var cleanupPin func()
 	if fingerprint != nil {
 		effectiveCacert, cleanupPin, err = pinVerifiedAnchor(serverCertPEM, *fingerprint)
 	} else {

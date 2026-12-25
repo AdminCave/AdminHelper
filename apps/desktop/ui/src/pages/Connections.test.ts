@@ -19,11 +19,10 @@ const h = vi.hoisted(() => ({
   setFavorites: vi.fn(),
   stop: vi.fn(),
   visible: null as null | (() => { conns: readonly unknown[]; tunneled: ReadonlySet<string> }),
-  upsert: vi.fn(async (_c: unknown) => {}),
-  remove: vi.fn(async (_id: string) => {}),
+  upsertMany: vi.fn(async (_c: unknown[]) => {}),
+  removeMany: vi.fn(async (_ids: string[]) => {}),
   deletePassword: vi.fn(async (_c: unknown) => {}),
-  save: vi.fn(async (): Promise<string | null> => null),
-  writeCsv: vi.fn(async (path: string) => path),
+  writeCsv: vi.fn(async (): Promise<string | null> => null),
   confirm: vi.fn(async () => true),
   setProbe: (_on: boolean | undefined) => {},
 }));
@@ -37,7 +36,6 @@ vi.mock('$lib/bridge', () => ({
   deletePassword: h.deletePassword,
   writeExportCsv: h.writeCsv,
 }));
-vi.mock('@tauri-apps/plugin-dialog', () => ({ save: h.save }));
 vi.mock('../components/ui/ConfirmDialog.svelte', async (orig) => ({
   ...(await orig<typeof import('../components/ui/ConfirmDialog.svelte')>()),
   confirmDialog: h.confirm,
@@ -73,12 +71,13 @@ vi.mock('$lib/stores/connections', async (orig) => ({
     h.visible = visible;
     return h.stop;
   },
-  upsert: h.upsert,
-  remove: h.remove,
+  upsertMany: h.upsertMany,
+  removeMany: h.removeMany,
 }));
 
 import { setLanguage, tNow } from '$lib/i18n';
 import { clearInMemory, probeVisible, reachability, searchTerm } from '$lib/stores/connections';
+import { toasts } from '$lib/stores/statusBar';
 import Connections from './Connections.svelte';
 
 const HOUR = 60 * 60 * 1000;
@@ -336,7 +335,7 @@ describe('Connections page', () => {
   it('walks the rows with the arrow keys, connects with Enter and clears with Escape', async () => {
     await renderPage();
     await selectGrouping('none');
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     const selected = () =>
       screen
         .getAllByTestId('conn-row')
@@ -392,7 +391,7 @@ describe('Connections page', () => {
     await renderPage([X, Y, Z]);
     await selectGrouping('tag');
     expect(names()).toEqual(['xx', 'yy', 'xx', 'zz']);
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     const visited: string[] = [];
     for (let i = 0; i < 4; i++) {
       await fireEvent.keyDown(
@@ -410,7 +409,7 @@ describe('Connections page', () => {
     await renderPage();
     const heads = screen.getAllByRole('button', { expanded: true });
     await fireEvent.click(heads.find((b) => b.textContent?.includes('db01.example'))!);
-    const list = screen.getByRole('listbox');
+    const list = screen.getByRole('grid');
     for (let i = 0; i < 4; i++) await fireEvent.keyDown(list, { key: 'ArrowDown' });
     const sel = screen
       .getAllByTestId('conn-row')
@@ -456,17 +455,20 @@ describe('Connections page', () => {
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.addTag') }),
     );
-    await waitFor(() => expect(h.upsert).toHaveBeenCalledTimes(1));
-    expect(h.upsert).toHaveBeenCalledWith({ ...B, tags: ['prod'] });
+    await waitFor(() => expect(h.upsertMany).toHaveBeenCalledTimes(1));
+    expect(h.upsertMany).toHaveBeenCalledWith([{ ...B, tags: ['prod'] }]);
 
-    h.upsert.mockClear();
+    h.upsertMany.mockClear();
     await fireEvent.input(field, { target: { value: 'prod' } });
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.removeTag') }),
     );
-    await waitFor(() => expect(h.upsert).toHaveBeenCalledTimes(2));
-    expect(h.upsert).toHaveBeenCalledWith({ ...A, tags: [] });
-    expect(h.upsert).toHaveBeenCalledWith({ ...C, tags: [] });
+    // One call for both rows: the store reloads once after them.
+    await waitFor(() => expect(h.upsertMany).toHaveBeenCalledTimes(1));
+    expect(h.upsertMany).toHaveBeenCalledWith([
+      { ...A, tags: [] },
+      { ...C, tags: [] },
+    ]);
   });
 
   it('exports the checked connections as CSV to the chosen file', async () => {
@@ -478,18 +480,22 @@ describe('Connections page', () => {
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.export') }),
     );
-    await waitFor(() => expect(h.save).toHaveBeenCalledTimes(1));
-    expect(h.writeCsv).not.toHaveBeenCalled();
+    // Cancelled in the dialog: no message.
+    await waitFor(() => expect(h.writeCsv).toHaveBeenCalledTimes(1));
+    expect(h.writeCsv).toHaveBeenCalledWith(
+      'adminhelper-connections.csv',
+      'name,type,host,port,user,url,tags\ndb01,rdp,db01.example,,,,\n',
+    );
+    const saved = tNow('connections.bulk.saved', { path: '/home/me/conns.csv' });
+    const texts = (): string[] => get(toasts).map((m) => m.text);
+    const savedPrefix = tNow('connections.bulk.saved', { path: '' });
+    expect(texts().filter((text) => text.startsWith(savedPrefix))).toEqual([]);
 
-    h.save.mockResolvedValueOnce('/home/me/conns.csv');
+    h.writeCsv.mockResolvedValueOnce('/home/me/conns.csv');
     await fireEvent.click(
       within(bar).getByRole('button', { name: tNow('connections.bulk.export') }),
     );
-    await waitFor(() => expect(h.writeCsv).toHaveBeenCalledTimes(1));
-    expect(h.writeCsv).toHaveBeenCalledWith(
-      '/home/me/conns.csv',
-      'name,type,host,port,user,url,tags\ndb01,rdp,db01.example,,,,\n',
-    );
+    await waitFor(() => expect(texts()).toContain(saved));
   });
 
   it('deletes the checked connections after the confirmation, with the RDP password', async () => {
@@ -501,12 +507,13 @@ describe('Connections page', () => {
     expect(h.confirm).toHaveBeenCalledWith(tNow('connections.bulk.deleteConfirm', { count: 3 }), {
       confirmLabel: tNow('action.delete'),
     });
-    expect(h.remove).not.toHaveBeenCalled();
+    expect(h.removeMany).not.toHaveBeenCalled();
 
     h.deletePassword.mockRejectedValueOnce(new Error('no entry'));
     await fireEvent.click(within(bar).getByRole('button', { name: tNow('action.delete') }));
     await waitFor(() => expect(screen.queryByTestId('bulk-bar')).toBeNull());
-    expect(h.remove.mock.calls.map((c) => c[0]).sort()).toEqual(['a', 'b', 'c']);
+    expect(h.removeMany).toHaveBeenCalledTimes(1);
+    expect([...h.removeMany.mock.calls[0][0]].sort()).toEqual(['a', 'b', 'c']);
     expect(h.deletePassword).toHaveBeenCalledTimes(1);
     expect(h.deletePassword).toHaveBeenCalledWith(B);
   });

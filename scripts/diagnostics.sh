@@ -35,6 +35,10 @@
 
 set -euo pipefail
 
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 TAIL_LINES=300
 OUT_DIR="."
 MASK_HOSTS=0
@@ -60,7 +64,8 @@ done
 # cut the user. TELEGRAM_BOT_TOKEN sends as the bot of this installation (R-1080).
 SECRET_KEYS=(SECRET_KEY POSTGRES_PASSWORD SERVER_DB_PASSWORD SCHEDULER_DB_PASSWORD MONITOR_DB_PASSWORD CA_DB_PASSWORD
     BACKUP_DB_PASSWORD
-    MONITOR_API_KEY CA_ROOT_PASSPHRASE ADMIN_PASSWORD SMTP_PASSWORD SMTP_USER TELEGRAM_BOT_TOKEN)
+    MONITOR_API_KEY CA_ROOT_PASSPHRASE ADMIN_PASSWORD SMTP_PASSWORD SMTP_USER TELEGRAM_BOT_TOKEN
+    MONITOR_SPAMHAUS_DQS_KEY)
 
 # The .env keys whose values name this installation: host names, addresses, networks
 # and mail addresses. Masked only with --mask-hosts — a wrong domain or SAN is a
@@ -549,6 +554,43 @@ sanitize_env() {
         | LC_ALL=C sed -f <(printf '%s\n' "$rules")
 }
 
+# The installed version as update.sh reads it (installed_version): the tag of SERVER_IMAGE
+# in .env. A bundle installation has no VERSION file; a checkout has one (R-2222).
+report_version() {
+    local tag=""
+    [ ! -f .env ] || tag=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | head -1 | sed -e 's/@.*//' -e 's/.*://') || tag=""
+    case "$tag" in
+        [0-9]*.[0-9]*.[0-9]*) printf '%s\n' "$tag"; return 0 ;;
+    esac
+    if [ -f VERSION ]; then cat VERSION; return 0; fi
+    echo "(unknown: SERVER_IMAGE in .env carries no version tag, and there is no VERSION file)"
+}
+
+# Valid-Until of the agent repo the server hands out: apt refuses the repo after that
+# date on every agent host, and only a server update builds a new one (R-1982). Prints
+# the report lines; main repeats a warning (from 30 days before the date on) on stderr.
+REPO_RELEASE=repo/apt/dists/stable/Release
+REPO_WARN_DAYS=30
+agent_repo_validity() {
+    local until epoch days msg
+    if [ ! -f "$REPO_RELEASE" ]; then echo "(no agent repo: ${REPO_RELEASE} is missing)"; return 0; fi
+    until=$(LC_ALL=C sed -n 's/^Valid-Until: *//p' "$REPO_RELEASE" | head -1)
+    if [ -z "$until" ]; then echo "(${REPO_RELEASE} carries no Valid-Until)"; return 0; fi
+    echo "Valid-Until: ${until}"
+    if ! epoch=$(LC_ALL=C date -u -d "$until" +%s 2>/dev/null); then
+        echo "(Valid-Until is no date this host can read)"; return 0
+    fi
+    days=$(( (epoch - $(date -u +%s)) / 86400 ))
+    if [ "$epoch" -le "$(date -u +%s)" ]; then
+        msg="WARNING: the agent repo expired on ${until}: apt update fails on every agent host. Update the server (./scripts/update.sh) to get a new repo."
+    elif [ "$days" -lt "$REPO_WARN_DAYS" ]; then
+        msg="WARNING: the agent repo expires in ${days} days (${until}): after that apt update fails on every agent host. Update the server (./scripts/update.sh) before then."
+    else
+        echo "(${days} days left)"; return 0
+    fi
+    echo "$msg"
+}
+
 main() {
     # Stage, rule file and bundle belong to the running user alone. Here, not at the
     # top: the test sources the script for its functions.
@@ -575,7 +617,10 @@ main() {
         echo "======================================================================"
         echo
         echo "## Version"
-        if [ -f VERSION ]; then cat VERSION; else echo "(no VERSION file)"; fi
+        report_version
+        echo
+        echo "## Agent repo"
+        agent_repo_validity
         echo
         echo "## Host"
         uname -a 2>/dev/null || true
@@ -591,6 +636,7 @@ main() {
         echo "## Images"
         docker compose config --images 2>/dev/null || echo "(could not list images)"
     } 2>&1 | redact "$sedfile" > "$stage/report.txt"
+    grep '^WARNING: the agent repo' "$stage/report.txt" | sed 's/^/[diagnostics] /' >&2 || true
 
     # --- compose.yml (no secrets: uses ${VARS}) ---------------------------
     cp docker-compose.yml "$stage/compose.yml"

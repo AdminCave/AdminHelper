@@ -333,6 +333,20 @@ describe('ProvisioningDialog — the token', () => {
     },
   );
 
+  it('mints one token for a double click while the request runs (R-2201)', async () => {
+    let release: (v: { token: string; id: string }) => void = () => {};
+    h.createToken.mockImplementationOnce(() => new Promise((r) => (release = r)));
+    const { doc } = await open();
+    const btn = doc.querySelector('[data-action="prov-mint"]') as HTMLButtonElement;
+    await fireEvent.click(btn);
+    await fireEvent.click(btn);
+    expect(h.createToken).toHaveBeenCalledTimes(1);
+    expect(btn.getAttribute('aria-busy')).toBe('true');
+    release({ token: 'adminhelper_prov_tok-123', id: 't1' });
+    await waitFor(() => expect(byTestId(doc, 'prov-token')).not.toBeNull(), { timeout: 30_000 });
+    expect(btn.disabled).toBe(false);
+  });
+
   it('hides the token after a minute', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const { doc } = await open();

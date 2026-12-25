@@ -137,8 +137,9 @@ export function sensorTakesPartner(sensor: CentralSensorName): boolean {
 }
 
 /** A central dns check learns a baseline only without expected addresses; only then
- * can it learn it again. */
+ * can it learn it again. A smart_health check takes its counters as the baseline. */
 export function learnsBaseline(check: MonitorCheck | null): boolean {
+  if (check?.checkType === 'smart_health') return true;
   if (check?.checkType !== 'central' || centralSensorOf(check.config) !== 'dns') return false;
   const params: unknown = check.config?.params;
   return !(typeof params === 'object' && params !== null && 'expected' in params);

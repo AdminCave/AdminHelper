@@ -325,6 +325,38 @@ describe('http client token refresh', () => {
     expect(calls.map((c) => c.path)).toEqual(['/api/auth/login']); // no /api/auth/refresh
   });
 
+  it('refreshes a 401 from the own password change and retries it (R-2112)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        recordCall(calls, input, init);
+        const path = String(input);
+        if (path === '/api/auth/refresh') {
+          return Promise.resolve(jsonResponse({ access_token: 'new-token' }));
+        }
+        const isRetry = calls.filter((c) => c.path === path).length > 1;
+        return Promise.resolve(
+          isRetry ? new Response(null, { status: 204 }) : jsonResponse({ detail: 'expired' }, 401),
+        );
+      }),
+    );
+
+    const { http, setAccessToken } = await importClient();
+    setAccessToken('old-token');
+    const result = await http.post('/api/auth/password', {
+      current_password: 'a',
+      new_password: 'b-secret-1',
+    });
+
+    expect(result).toBeNull();
+    expect(calls.map((c) => c.path)).toEqual([
+      '/api/auth/password',
+      '/api/auth/refresh',
+      '/api/auth/password',
+    ]);
+    expect(calls[2].authorization).toBe('Bearer new-token');
+  });
+
   // R-1709 (Kevin 2026-11-27): a refresh without a verdict on the cookie keeps the session; the
   // request fails as unreachable, and the next 401 refreshes again. This replaces the 6.85 case,
   // where a network error ended the session.

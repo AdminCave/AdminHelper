@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # repo_build_test.sh — verifies apps/agent/build-repo.sh end to end with a
 # throwaway GPG key and dummy .deb/.rpm: the built APT + YUM trees must be
@@ -88,7 +93,7 @@ RPM_FILE="$(ls "${RPMTOP}"/RPMS/*/adminhelper-agent-${VERSION}-1.*.rpm | head -1
 
 # 3) Build + verify the repo for ONE gpg key type (fresh keyring + output tree).
 verify_for_keytype() {
-    local keyspec="$1" label="$2" fpr OUT APT RPM_REPO rpmpkg rpmdb pkgsha f
+    local keyspec="$1" label="$2" fpr OUT APT RPM_REPO rpmpkg rpmdb pkgsha f rel_date rel_until window_days
     echo "[repo-test] === Schluesseltyp ${label} (${keyspec}) ==="
     export GNUPGHOME="${WORK}/gnupg-${label}"
     mkdir -p "$GNUPGHOME"; chmod 700 "$GNUPGHOME"
@@ -125,6 +130,13 @@ verify_for_keytype() {
     # Valid-Until bounds a freeze/replay attack on the certless repo plane (3.10); assert
     # it exists AND is in apt's RFC 2822 English form (LC_ALL=C), not a localized date.
     grep -qE '^Valid-Until: (Mon|Tue|Wed|Thu|Fri|Sat|Sun), ' "${APT}/dists/stable/Release" || fail "[$label] Release Valid-Until fehlt/localized"
+    # The window is the freeze bound: a shortened or lengthened one (build-repo.sh: +180 days)
+    # must turn this red, not just a missing field. Slack of one day for a build across midnight.
+    rel_date=$(sed -n 's/^Date: //p' "${APT}/dists/stable/Release")
+    rel_until=$(sed -n 's/^Valid-Until: //p' "${APT}/dists/stable/Release")
+    window_days=$(( ( $(LC_ALL=C date -u -d "$rel_until" +%s) - $(LC_ALL=C date -u -d "$rel_date" +%s) ) / 86400 ))
+    { [ "$window_days" -ge 179 ] && [ "$window_days" -le 181 ]; } \
+        || fail "[$label] Release Valid-Until liegt ${window_days} Tage nach Date (erwartet 180)"
     gpg --verify "${APT}/dists/stable/InRelease" >/dev/null 2>&1 \
         || fail "[$label] InRelease-Signatur ungültig"
     gpg --verify "${APT}/dists/stable/Release.gpg" "${APT}/dists/stable/Release" >/dev/null 2>&1 \

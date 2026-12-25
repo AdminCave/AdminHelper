@@ -12,18 +12,42 @@ use crate::models::{
 };
 use url::{Host, Url};
 
+/// A host as ssh, FreeRDP and the Ansible inventory get it: a name or address in the form of
+/// `HOST`, judged without the brackets around it, since the inventory and `ssh -G` take them off
+/// (R-2047). A bare IPv6 address stays allowed.
 pub fn validate_host(host: &str) -> Result<(), AppError> {
     let trimmed = host.trim();
     if trimmed.is_empty() {
         return Err(AppError::Validation("Host fehlt".to_string()));
     }
-    if trimmed.starts_with('-') {
+    let inner = trimmed
+        .strip_prefix('[')
+        .and_then(|inner| inner.strip_suffix(']'))
+        .unwrap_or(trimmed);
+    if !NAMED_HOST_RE.is_match(inner) && !IPV6_RE.is_match(inner) {
         return Err(AppError::Validation("Ungueltiger Hostname".to_string()));
     }
-    if trimmed
-        .contains(|c: char| c.is_control() || c.is_whitespace() || ";|&$`'\"\\{}()!#".contains(c))
+    Ok(())
+}
+
+/// A key path the desktop hands to ssh: only a local file (R-1969). A path starting with two
+/// slashes of either kind is a network share under Windows, `-` would read as a switch, and a
+/// `?` names no local file but a Windows device path prefix; mapped drives (`Z:\...`) stay
+/// allowed (Kevin 2026-12-09).
+fn validate_key_path(path: &str) -> Result<(), AppError> {
+    let share = path
+        .chars()
+        .take(2)
+        .filter(|c| *c == '/' || *c == '\\')
+        .count()
+        == 2;
+    if share
+        || path.starts_with('-')
+        || path.contains("..")
+        || path.contains('?')
+        || path.contains(char::is_control)
     {
-        return Err(AppError::Validation("Ungueltiger Hostname".to_string()));
+        return Err(AppError::Validation("Ungueltiger SSH Key Pfad".to_string()));
     }
     Ok(())
 }
@@ -111,8 +135,8 @@ pub fn validate_connection_input(connection: &Connection) -> Result<(), AppError
     }
     if let Some(ref key_path) = connection.key_path {
         let trimmed = key_path.trim();
-        if !trimmed.is_empty() && trimmed.contains("..") {
-            return Err(AppError::Validation("Ungueltiger SSH Key Pfad".to_string()));
+        if !trimmed.is_empty() {
+            validate_key_path(trimmed)?;
         }
     }
     if let Some(ref url) = connection.url {
@@ -146,6 +170,11 @@ static JUMP_RE: LazyLock<Regex> = LazyLock::new(|| {
     let last = format!("(?:{USER}@)?{HOST}(?::{PORT})?");
     Regex::new(&format!("^(?:{earlier},){{0,7}}{last}$")).expect("jump host pattern")
 });
+static NAMED_HOST_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(&format!("^{NAMED_HOST}$")).expect("host pattern"));
+// The inside of the IPv6 literal in HOST; a colon tells it from a name.
+static IPV6_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*$").expect("ipv6 pattern"));
 static LISTEN_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(&format!(r"^(?:(?:\*|{HOST}):)?{PORT}$")).expect("listen pattern"));
 static TARGET_RE: LazyLock<Regex> =
@@ -311,6 +340,7 @@ pub fn validate_proxy_path(server_url: &str, path: &str, stored: &str) -> Result
 /// (xfreerdp `/title:`). Defense-in-depth: passing via argv already prevents
 /// argument splitting, but sanitization guards against control characters,
 /// X11 escapes, and future code paths that might shell-format the value.
+#[cfg_attr(not(unix), allow(dead_code))]
 pub fn sanitize_window_title(name: &str) -> String {
     let filtered: String = name
         .chars()
@@ -523,7 +553,7 @@ mod tests {
             let c = with_rdp_options(serde_json::json!({
                 "scalingMode": "hdpi", "windowMode": "custom", "customSize": "1920x1080",
                 "performanceProfile": "lan", "drives": true, "audio": "remote",
-                "printers": false, "gateway": gateway, "nla": true
+                "printers": false, "gateway": gateway, "nla": true, "clipboard": false
             }))
             .unwrap();
             assert!(validate_connection_input(&c).is_ok(), "{gateway}");
@@ -601,6 +631,34 @@ mod tests {
                 validate_host(&host).is_err(),
                 "Host mit '{c}' muss abgelehnt werden"
             );
+        }
+    }
+
+    #[test]
+    fn validate_host_rejects_every_character_outside_the_host_alphabet() {
+        // Not only the five shell metacharacters: whatever ssh, FreeRDP or the inventory could read
+        // as syntax. Each one sits in the middle of a name that is valid without it.
+        for c in [
+            ';', '|', '&', '$', '`', '<', '>', '(', ')', '{', '}', '\'', '"', '\\', '*', '?', '!',
+            '#', '%', '=', ',', '/', '@', '+', '~',
+        ] {
+            let host = format!("host{c}evil");
+            assert!(validate_host(&host).is_err(), "{host:?}");
+        }
+    }
+
+    #[test]
+    fn validate_host_judges_a_bracketed_name_like_an_unbracketed_one() {
+        // The brackets come off before the check (R-2047), so a switch inside them is still a switch.
+        assert!(validate_host("[::1]").is_ok());
+        for host in [
+            "[-oProxyCommand=evil]",
+            "[host;evil]",
+            "[]",
+            "[host",
+            "host]",
+        ] {
+            assert!(validate_host(host).is_err(), "{host:?}");
         }
     }
 
@@ -761,6 +819,19 @@ mod tests {
     }
 
     #[test]
+    fn validate_proxy_path_rejects_an_at_sign_anywhere_in_the_path() {
+        // The rule is blunt on purpose: not only a leading '@' but any one, in the path or the
+        // query, is refused, so no future route can smuggle userinfo past the origin check.
+        let stored = "https://adminhelper.example:8443";
+        for path in ["/api/users/a@b.example", "/api/x?mail=a@b", "/@evil.com"] {
+            assert!(
+                validate_proxy_path(stored, path, stored).is_err(),
+                "{path:?}"
+            );
+        }
+    }
+
+    #[test]
     fn same_server_destination_handles_ipv6_and_unparseable_fallback() {
         // IPv6 literal hosts compare by origin like any other host.
         assert!(same_server_destination(
@@ -818,5 +889,65 @@ mod tests {
         let out = sanitize_synced_connections(vec![valid.clone(), invalid]);
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].key_path, valid.key_path);
+    }
+
+    #[test]
+    fn a_key_path_is_a_local_file() {
+        // R-1969: no network share (either slash), no device path, no switch, no control character,
+        // no `..`.
+        for path in [
+            "\\\\server\\share\\id",
+            "//server/share/id",
+            "\\/server/id",
+            "/\\server\\id",
+            "\\??\\UNC\\server\\share\\id",
+            "/??/UNC/server/share/id",
+            "\\??\\GLOBALROOT\\Device\\Mup\\server\\share\\id",
+            "-oProxyCommand=evil",
+            "/home/u/../../etc/id",
+            "/home/u/.ssh/i\nd",
+            "/home/u/.ssh/\u{7}id",
+        ] {
+            let connection = ssh_connection_with_key_path(path);
+            assert!(validate_connection_input(&connection).is_err(), "{path:?}");
+            assert!(sanitize_synced_connections(vec![connection]).is_empty());
+        }
+        // A mapped drive stays a local path (Kevin 2026-12-09).
+        for path in [
+            "Z:\\keys\\id_ed25519",
+            "C:/Users/ops/.ssh/id",
+            "~/.ssh/id_ed25519",
+            "/home/u/.ssh/id_rsa",
+            " /home/u/.ssh/id_rsa ",
+        ] {
+            let connection = ssh_connection_with_key_path(path);
+            assert!(validate_connection_input(&connection).is_ok(), "{path:?}");
+        }
+    }
+
+    #[test]
+    fn a_host_is_judged_without_its_brackets() {
+        // R-2047: the inventory and ssh -G take the brackets off, so what is inside must pass.
+        for host in [
+            "[-oProxyCommand=evil]",
+            "[host name]",
+            "[a;b]",
+            "[]",
+            "[[web01]]",
+            "web01:22",
+            "b\u{fc}cher.example",
+        ] {
+            assert!(validate_host(host).is_err(), "{host:?}");
+        }
+        for host in [
+            "[2001:db8::1]",
+            "2001:db8::1",
+            "[web01]",
+            "web01.example.org",
+            "192.0.2.1",
+            "_srv",
+        ] {
+            assert!(validate_host(host).is_ok(), "{host:?}");
+        }
     }
 }

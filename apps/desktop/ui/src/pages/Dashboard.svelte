@@ -37,6 +37,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Dot from '../components/ui/Dot.svelte';
   import { timeAgo } from '$lib/utils/timeAgo';
   import type { Connection } from '$lib/bridge/types';
+  import { displayUrl } from '$lib/models/connection';
   import type { MonitorCheck } from '$lib/api/types';
   import { initiateConnect } from '$lib/stores/connectFlow';
   import { openEditor } from '$lib/stores/editor';
@@ -50,9 +51,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The hub answers monitoring with 403 to a non-admin, and /monitoring is not theirs either.
   let monitoringShown = $derived(serverMode && $sessionStore.session?.isAdmin === true);
 
+  // Monitoring changes while the page is open: reload it every 30 s, as the monitoring page does,
+  // but not for a hidden window; one reload when it shows again catches up (R-1973).
+  const MONITORING_REFRESH_MS = 30_000;
+
   onMount(() => {
     void loadConnections();
-    if (monitoringShown) void loadServers().then(() => loadMonitoring());
+    if (!monitoringShown) return;
+    void loadServers().then(() => loadMonitoring());
+    const timer = setInterval(() => {
+      if (!document.hidden) void loadMonitoring();
+    }, MONITORING_REFRESH_MS);
+    const onVisibility = () => {
+      if (!document.hidden) void loadMonitoring();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   });
 
   let enabledChecks = $derived($monitoringChecks.filter((c) => c.enabled !== false));
@@ -86,7 +103,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   function target(c: Connection): string {
-    return (c.kind === 'web' ? c.url : c.host) || '-';
+    return (c.kind === 'web' ? displayUrl(c.url) : c.host) || '-';
   }
 </script>
 

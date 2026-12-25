@@ -6,8 +6,8 @@ package monitor
 
 import (
 	"context"
-	"errors"
 	"testing"
+	"time"
 )
 
 // The golden files of these tests were written by hand, since only the Windows CI job runs them.
@@ -17,7 +17,7 @@ func TestReportGoldenSystemStateWindows(t *testing.T) {
 	block, _ := collectSystemState(context.Background(), reportState{})
 	checkGolden(t, "system_state_windows", wireValue(t, block))
 
-	stubW32tm(t, "", errors.New("exit status 1"))
+	stubW32tm(t, "", runHelperDocker(t, "fail", time.Minute))
 	block, _ = collectSystemState(context.Background(), reportState{})
 	checkGolden(t, "system_state_windows_failed", wireValue(t, block))
 }

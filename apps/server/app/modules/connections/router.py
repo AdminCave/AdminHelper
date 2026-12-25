@@ -30,6 +30,7 @@ from app.modules.connections.models import (
 )
 from app.modules.connections.schemas import (
     ConnectionCreate,
+    ConnectionFieldLimits,
     ConnectionImportResult,
     ConnectionOut,
     ConnectionSessionOut,
@@ -85,7 +86,8 @@ def _require_key_server(auth, server_id: str | None) -> None:
 # Options that change where and with what the desktop opens a session (R-1140). Only a user
 # login sets or changes them; an API key may send them back unchanged, so it can still read,
 # edit and write back a connection. Of nla only switching it off is guarded: NLA on, or back
-# to the global default, is always allowed.
+# to the global default, is always allowed. Of clipboard only switching it back on is guarded
+# (R-2184): a key may close that channel, not open it again.
 _LOGIN_ONLY_OPTIONS = (
     ("ssh", "agentForwarding"),
     ("ssh", "forwards"),
@@ -108,6 +110,10 @@ def _nla_off(options: dict[str, Any] | None) -> bool:
     return ((options or {}).get("rdp") or {}).get("nla") is False
 
 
+def _clipboard_off(options: dict[str, Any] | None) -> bool:
+    return ((options or {}).get("rdp") or {}).get("clipboard") is False
+
+
 def _require_login_for_options(auth, sent, stored: dict[str, Any] | None) -> None:
     """An API key gets 403 if `sent` (a ConnectionOptions or None) sets one of the guarded
     options other than `stored` holds it, compared in the stored (compact) form."""
@@ -119,6 +125,8 @@ def _require_login_for_options(auth, sent, stored: dict[str, Any] | None) -> Non
     changed = [name for name in new if new[name] != old[name]]
     if _nla_off(sent_options) and not _nla_off(stored):
         changed.append("rdp.nla")
+    if _clipboard_off(stored) and not _clipboard_off(sent_options):
+        changed.append("rdp.clipboard")
     changed.sort()
     if changed:
         raise HTTPException(
@@ -170,6 +178,17 @@ def _require_login_to_trust(auth, sent: bool | None, stored: bool) -> None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only a user login may turn on trustCert",
+        )
+
+
+def _require_login_for_key_path(auth, sent: str | None, stored: str) -> None:
+    """keyPath names the file the desktop offers as ssh key (R-2434): only a user login sets or
+    changes it; an API key may send it back unchanged or clear it."""
+    _user, api_key = auth
+    if api_key is not None and sent and sent != stored:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only a user login may set or change keyPath",
         )
 
 
@@ -244,6 +263,7 @@ def create_connection(
     _require_key_server(_auth, connection.serverId)
     _require_login_for_options(_auth, connection.options, None)
     _require_login_to_trust(_auth, connection.trustCert, False)
+    _require_login_for_key_path(_auth, connection.keyPath, "")
     _reject_unknown_server(db, connection.serverId)
     data = connection.model_dump()
     data["id"] = str(uuid.uuid4())
@@ -265,6 +285,27 @@ def create_connection(
         object_label=result.get("name"),
     )
     return result
+
+
+def _check_changed_bounds(conn: Connection, update: ConnectionUpdate) -> None:
+    """422 for a value the update changes past the bounds of a new connection (R-1991).
+
+    A value sent back as it is stored passes: a client saves the whole row, and a row from
+    before the bounds must stay savable."""
+    stored = conn.to_dict()
+    changed = {
+        field: getattr(update, field)
+        for field in ConnectionFieldLimits.model_fields
+        if field in update.model_fields_set
+        and getattr(update, field) is not None
+        and getattr(update, field) != stored.get(field)
+    }
+    try:
+        ConnectionFieldLimits.model_validate(changed)
+    except ValidationError as exc:
+        raise RequestValidationError(
+            [{**err, "loc": ("body", *err["loc"])} for err in exc.errors(include_url=False)]
+        ) from None
 
 
 @router.put("/{conn_id}", response_model=ConnectionOut, response_model_exclude_unset=True)
@@ -289,8 +330,11 @@ def update_connection(
         _require_login_for_options(_auth, connection.options, conn.to_dict().get("options"))
     if "trustCert" in connection.model_fields_set:
         _require_login_to_trust(_auth, connection.trustCert, bool(conn.trust_cert))
+    if "keyPath" in connection.model_fields_set:
+        _require_login_for_key_path(_auth, connection.keyPath, conn.key_path or "")
     _require_login_to_move(_auth, conn, connection)
     _reject_unknown_server(db, connection.serverId)
+    _check_changed_bounds(conn, connection)
     data = connection.model_dump(exclude_unset=True)
     server_id = data.get("serverId", conn.server_id)
     server = db.get(Server, server_id) if server_id else None
@@ -475,15 +519,35 @@ def delete_connection(
 
 @router.get("/export", response_class=Response)
 def export_connections(
-    db: Session = Depends(get_db), current_user: User = Depends(get_current_admin)
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_admin),
 ):
     connections = db.query(Connection).all()
     data = json.dumps([c.to_dict() for c in connections], ensure_ascii=False, indent=2)
+    audit.record(
+        db,
+        "connections.exported",
+        actor=actor_from_request(request),
+        object_type="connection",
+        detail=f"{len(connections)} connections",
+    )
     return Response(
         content=data,
         media_type="application/json",
         headers={"Content-Disposition": 'attachment; filename="connections.json"'},
     )
+
+
+def _canonical_uuid(value: object) -> str | None:
+    """The ID if it is a UUID in the canonical form an export writes, else None."""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = uuid.UUID(value)
+    except ValueError:
+        return None
+    return value if str(parsed) == value else None
 
 
 @router.post("/import", response_model=ConnectionImportResult)
@@ -527,6 +591,32 @@ def import_connections(
                 )
             )
 
+    # A replace keeps the ID an entry brings (R-1989): an export imported back must not cut
+    # the session history (FK CASCADE) and the tunnels (FK SET NULL) off their connections.
+    # A merge adds copies, so its entries always get new IDs.
+    kept: dict[int, str] = {}
+    if req.mode == "replace":
+        first_at: dict[str, int] = {}
+        for idx, payload in validated:
+            conn_id = _canonical_uuid(payload.get("id"))
+            if conn_id is None:
+                continue
+            if conn_id in first_at:
+                errors.append(
+                    (
+                        idx,
+                        {
+                            "type": "value_error",
+                            "loc": ("id",),
+                            "msg": f"duplicate id, also at entry {first_at[conn_id]}",
+                            "input": payload.get("id"),
+                        },
+                    )
+                )
+                continue
+            first_at[conn_id] = idx
+            kept[idx] = conn_id
+
     if errors:
         # The 422 the schema declares (HTTPValidationError), one item per error, each
         # located at its entry; sorted so the entries read in import order.
@@ -535,19 +625,35 @@ def import_connections(
             [{**err, "loc": ("body", "connections", idx, *err["loc"])} for idx, err in errors]
         )
 
+    existing: dict[str, Connection] = {}
     if req.mode == "replace":
-        db.query(Connection).delete()
+        keep_ids = set(kept.values())
+        for conn in db.query(Connection).all():
+            if conn.id in keep_ids:
+                existing[conn.id] = conn
+            else:
+                db.delete(conn)
+        db.flush()
 
     imported = []
-    for _, payload in validated:
-        payload["id"] = str(uuid.uuid4())
+    for idx, payload in validated:
+        payload["id"] = kept.get(idx) or str(uuid.uuid4())
         # An export carries the display name as `name` and the stored one as `label`.
         server = known.get(payload["serverId"]) if payload.get("serverId") else None
         payload["name"] = _stored_name(
             payload.pop("label"), payload.get("name"), server, payload["kind"]
         )
         conn = Connection.from_dict(payload)
-        db.add(conn)
+        current = existing.get(payload["id"])
+        if current is not None:
+            # Replaced in place, column by column as a new row would hold it: the row keeps
+            # its ID, its creation time and what hangs off it.
+            for column in Connection.__table__.columns:
+                if column.name not in ("id", "created_at"):
+                    setattr(current, column.name, getattr(conn, column.name))
+            conn = current
+        else:
+            db.add(conn)
         imported.append(conn)
 
     queue_event(db, "connections.imported", {"count": len(imported), "mode": req.mode})

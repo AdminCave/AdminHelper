@@ -145,6 +145,10 @@ describe('validateWindowSettings', () => {
     }
   });
 
+  it.each([0, 1441, 1.5, -1])('rejects the sync interval %s (R-2207)', (intervalMinutes) => {
+    expect(validateWindowSettings({ ...base, mode: 'sync', intervalMinutes }).ok).toBe(false);
+  });
+
   it('checks the interval of a sync workspace and the custom RDP size', () => {
     expect(validateWindowSettings({ ...base, mode: 'sync', intervalMinutes: Number.NaN }).ok).toBe(
       false,

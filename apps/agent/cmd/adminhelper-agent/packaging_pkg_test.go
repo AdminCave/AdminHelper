@@ -14,6 +14,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -459,6 +460,10 @@ func checkPkgCreate(t *testing.T, dir, abi string) {
 			t.Errorf("%s: manifest lacks %s", abi, key)
 		}
 	}
+	// The agent is GPL, the frpc it ships Apache-2.0: both apply to the package.
+	if got := fmt.Sprintf("%v %v", manifest["licenselogic"], manifest["licenses"]); got != "and [GPLv3+ APACHE20]" {
+		t.Errorf("%s: manifest licenselogic, licenses = %s, want and [GPLv3+ APACHE20]", abi, got)
+	}
 	scripts := map[string]string{"+POST_INSTALL": "post-install", "+PRE_DEINSTALL": "pre-deinstall"}
 	meta := tree(t, filepath.Join(dir, "meta"))
 	if len(meta) != 1+len(scripts) {
@@ -470,7 +475,7 @@ func checkPkgCreate(t *testing.T, dir, abi string) {
 		}
 	}
 	plist := "@owner root\n@group wheel\nbin/adminhelper-agent\nlibexec/adminhelper/frpc\netc/rc.d/adminhelper_frpc\n" +
-		"etc/newsyslog.conf.d/adminhelper.conf\n"
+		"etc/newsyslog.conf.d/adminhelper.conf\nshare/doc/adminhelper-agent/frpc-LICENSE\n"
 	if got := readRepoFile(t, filepath.Join(dir, "plist")); got != plist {
 		t.Errorf("%s: plist\n%s\nwant\n%s", abi, got, plist)
 	}
@@ -479,7 +484,8 @@ func checkPkgCreate(t *testing.T, dir, abi string) {
 		"usr/local/libexec/adminhelper/frpc":  "-rwxr-xr-x frpc binary\n",
 		"usr/local/etc/rc.d/adminhelper_frpc": "-rwxr-xr-x " + readRepoFile(t, "../../freebsd/adminhelper_frpc"),
 		// /etc/newsyslog.conf reads /usr/local/etc/newsyslog.conf.d/[!.]*.conf.
-		"usr/local/etc/newsyslog.conf.d/adminhelper.conf": "-rw-r--r-- " + readRepoFile(t, "../../freebsd/newsyslog.conf"),
+		"usr/local/etc/newsyslog.conf.d/adminhelper.conf":    "-rw-r--r-- " + readRepoFile(t, "../../freebsd/newsyslog.conf"),
+		"usr/local/share/doc/adminhelper-agent/frpc-LICENSE": "-rw-r--r-- " + readRepoFile(t, "../../../../third_party/frp/LICENSE"),
 	}
 	if got := tree(t, filepath.Join(dir, "stage")); !maps.Equal(got, want) {
 		t.Errorf("%s: stage tree\n%v\nwant\n%v", abi, slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(want)))

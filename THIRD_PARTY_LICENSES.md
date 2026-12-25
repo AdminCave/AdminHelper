@@ -39,17 +39,17 @@ Erzeugt mit `pip-licenses` aus je einer frischen venv mit **nur** der
 | opentelemetry-api | 1.45.2 | Apache-2.0 | x | x | x |
 | tzdata | 2026.6 | Apache-2.0 | x |  |  |
 | cryptography | 50.0.2 | Apache-2.0 OR BSD-3-Clause | x | x | x |
-| uvloop | 0.23.0 | Apache-2.0 OR MIT | x | x | x |
+| uvloop | 0.23.0 | Apache-2.0 OR MIT | x | x |  |
 | click | 8.5.0 | BSD-3-Clause | x | x | x |
 | httpcore | 1.0.9 | BSD-3-Clause | x | x |  |
 | httpx | 0.28.1 | BSD-3-Clause | x | x |  |
 | idna | 3.20 | BSD-3-Clause | x | x | x |
 | MarkupSafe | 3.0.4 | BSD-3-Clause | x | x |  |
 | pycparser | 3.12 | BSD-3-Clause | x | x | x |
-| python-dotenv | 1.2.4 | BSD-3-Clause | x | x | x |
+| python-dotenv | 1.2.4 | BSD-3-Clause | x | x |  |
 | starlette | 1.10.0 | BSD-3-Clause | x | x | x |
 | uvicorn | 0.54.0 | BSD-3-Clause | x | x | x |
-| websockets | 17.4 | BSD-3-Clause | x | x | x |
+| websockets | 17.4 | BSD-3-Clause | x | x |  |
 | dnspython | 2.9.2 | ISC |  | x |  |
 | psycopg | 3.3.7 | LGPL-3.0-only | x | x | x |
 | psycopg-binary | 3.3.7 | LGPL-3.0-only | x | x | x |
@@ -61,17 +61,17 @@ Erzeugt mit `pip-licenses` aus je einer frischen venv mit **nur** der
 | cffi | 2.1.1 | MIT | x | x | x |
 | fastapi | 0.162.0 | MIT | x | x | x |
 | h11 | 0.16.0 | MIT | x | x | x |
-| httptools | 0.9.0 | MIT | x | x | x |
+| httptools | 0.9.0 | MIT | x | x |  |
 | Mako | 1.4.3 | MIT | x | x |  |
 | pydantic | 2.14.2 | MIT | x | x | x |
 | pydantic_core | 2.50.2 | MIT | x | x | x |
 | PyJWT | 2.15.1 | MIT | x |  |  |
-| PyYAML | 6.0.3 | MIT | x | x | x |
+| PyYAML | 6.0.3 | MIT | x | x |  |
 | redis | 8.1.0 | MIT | x |  |  |
 | SQLAlchemy | 2.1.8 | MIT | x | x | x |
 | typing-inspection | 0.4.4 | MIT | x | x | x |
 | tzlocal | 5.4.5 | MIT | x | x |  |
-| watchfiles | 1.3.0 | MIT | x | x | x |
+| watchfiles | 1.3.0 | MIT | x | x |  |
 | certifi | 2026.10.23 | MPL-2.0 | x | x |  |
 | typing_extensions | 4.16.0 | PSF-2.0 | x | x | x |
 
@@ -237,6 +237,17 @@ Icons und Schriften: `@lucide/svelte` und die Geist-Schriften stehen als
 aber im ausgelieferten Bundle. `apps/desktop/e2e/` ist ein reines
 Test-Harness und wird nicht ausgeliefert.
 
+## 5. Mitgelieferte Binaries — frp (`frpc`)
+
+| Programm | Version | Lizenz | Ausgeliefert in |
+|---|---|---|---|
+| frp (`frpc`) | 0.72.0 | Apache-2.0 | Agent-deb und -rpm, FreeBSD-pkg, Release-Asset `frpc-windows-x86_64.exe`, Windows-Update-Satz, Desktop-Bundles (Sidecar) |
+
+`frpc` ist das unveränderte Client-Binary aus dem frp-Release (github.com/fatedier/frp,
+Version laut `FRP_VERSION` in `.github/workflows/release.yml`). Der Lizenztext liegt
+unverändert unter `third_party/frp/LICENSE` und geht mit den Artefakten mit (siehe
+„Auflagen & Hinweise“).
+
 ---
 
 ## Auflagen & Hinweise
@@ -257,6 +268,24 @@ unverändert in die Distribution. Bei allen **dual** MIT/Apache lizenzierten
 Paketen (`cryptography`↔BSD, `uvloop`↔MIT, die `@tauri-apps/*`, der Großteil
 des Rust-Graphen) wird der **permissive Zweig (MIT bzw. BSD)** geführt, um die
 NOTICE-Pflicht zu vermeiden.
+
+### Apache-2.0 — frp (`frpc`)
+
+§ 4(a) der Apache-2.0 verlangt, jedem Empfänger eine Kopie der Lizenz zu geben.
+frp liefert keine `NOTICE`-Datei mit, § 4(d) greift also nicht. Den Text aus
+`third_party/frp/LICENSE` tragen:
+
+- **Agent-deb:** `/usr/share/doc/adminhelper-agent/frpc-LICENSE`, dazu `copyright`
+  im Debian-Format mit `usr/bin/frpc` unter Apache-2.0.
+- **Agent-rpm:** `%license frpc-LICENSE`, `License: GPL-3.0-or-later AND Apache-2.0`.
+- **Agent-pkg (FreeBSD):** `/usr/local/share/doc/adminhelper-agent/frpc-LICENSE`, im Manifest
+  `licenses: [GPLv3+, APACHE20]` mit `licenselogic: and`.
+- **Windows-Release:** das Asset `frpc-windows-x86_64.LICENSE.txt` neben `frpc-windows-x86_64.exe`. Der signierte
+  Windows-Update-Satz bleibt bei genau drei Dateien (R-2541).
+- **Desktop-Bundle:** die Ressource `licenses/frpc-LICENSE` (`bundle.resources` in `tauri.conf.json`).
+
+Bei einem frp-Update wird der Text mit der Version abgeglichen
+(`scripts/tests/agent_package_license_test.sh` pinnt seine SHA-256).
 
 ### LGPL-3.0 — psycopg
 

@@ -1009,6 +1009,8 @@ func stubPvesh(t *testing.T, replies map[string]dockerReply) *[][]string {
 	var calls [][]string
 	// No corosync.conf: a node in no cluster, so no test reads the host's.
 	pveshCLI.corosyncConf = filepath.Join(t.TempDir(), "corosync.conf")
+	// A fixed FQDN, never the test machine's: the node name is its first label.
+	pveshCLI.hostname = func() (string, error) { return pveshTestHost, nil }
 	pveshCLI.lookPath = func(file string) (string, error) { return "/usr/bin/" + file, nil }
 	pveshCLI.run = func(_ context.Context, timeout time.Duration, _ []string, name string, args ...string) ([]byte, error) {
 		if name != "pvesh" || timeout != pluginTimeout {
@@ -1038,13 +1040,12 @@ func stubPvesh(t *testing.T, replies map[string]dockerReply) *[][]string {
 // its backup storages.
 func pveshNode(t *testing.T) string {
 	t.Helper()
-	host, err := os.Hostname()
-	if err != nil {
-		t.Fatalf("hostname: %v", err)
-	}
-	node, _, _ := strings.Cut(host, ".")
+	node, _, _ := strings.Cut(pveshTestHost, ".")
 	return "/nodes/" + node
 }
+
+// pveshTestHost is the hostname stubPvesh gives collectProxmox.
+const pveshTestHost = "pve-test1.example.org"
 
 // pveshNodeStatus is the API path collectProxmox asks for the local node's status.
 func pveshNodeStatus(t *testing.T) string {

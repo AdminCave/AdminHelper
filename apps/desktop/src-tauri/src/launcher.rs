@@ -15,7 +15,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{mpsc, Mutex, MutexGuard, PoisonError};
+use std::sync::{mpsc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -67,12 +67,39 @@ fn registry_guard() -> MutexGuard<'static, ()> {
         .unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Held for every [`delete`], so the deletes of one launcher run one after the other. The purge
-/// of a migrated workspace leaves the keys without a prefix to another migrated workspace while
-/// there is one; two such purges side by side would each see the other, and the keys, the
-/// device identity among them, would stay with no workspace and never be revoked. The file of
-/// the RDP keys handed over has one writer this way, too.
-static DELETE_GUARD: Mutex<()> = Mutex::new(());
+/// Whether a purge runs, held for every [`delete`] through a [`Deleting`], so the purges of one
+/// launcher run one after the other. The purge of a migrated workspace leaves the keys without a
+/// prefix to another migrated workspace while there is one; two such purges side by side would
+/// each see the other, and the keys, the device identity among them, would stay with no
+/// workspace and never be revoked. The file of the RDP keys handed over has one writer this way,
+/// too. Not a `MutexGuard`: a purge past its time goes on in a thread of its own, and the right
+/// to delete goes with it.
+static DELETING: Mutex<bool> = Mutex::new(false);
+static DELETING_ENDED: Condvar = Condvar::new();
+
+/// The right to delete ([`DELETING`]); dropping it gives it back.
+struct Deleting;
+
+impl Deleting {
+    /// Waits until no purge runs.
+    fn take() -> Self {
+        let mut busy = DELETING.lock().unwrap_or_else(PoisonError::into_inner);
+        while *busy {
+            busy = DELETING_ENDED
+                .wait(busy)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+        *busy = true;
+        Deleting
+    }
+}
+
+impl Drop for Deleting {
+    fn drop(&mut self) {
+        *DELETING.lock().unwrap_or_else(PoisonError::into_inner) = false;
+        DELETING_ENDED.notify_one();
+    }
+}
 
 /// The workspaces in the app data dir `base` with whether each is open, which one was used last,
 /// and the notes on the migration that are due (that it happened, and the name of an unreadable
@@ -154,20 +181,37 @@ pub fn save(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError
     edit(base, &registry, id, draft, name, url)
 }
 
-/// Drops the port map entries of every owner that is no workspace in the app data dir `base`:
-/// one whose delete did not reach the map, or what an older version wrote after a downgrade.
-/// For the start of the launcher, after the migration handed over the entries from before
-/// workspaces; without a registry it is an error and drops nothing.
+/// Drops from the registry of the app data dir `base` every workspace whose directory is gone,
+/// and from the port map the entries of every owner that is no workspace: one whose delete did
+/// not reach them (a purge that ended after its launcher, [`delete`]), or what an older version
+/// wrote after a downgrade. For the start of the launcher, after the migration handed over the
+/// entries from before workspaces; without a registry it is an error and drops nothing.
 pub fn drop_orphan_ports(base: &Path) -> Result<(), AppError> {
-    // Held throughout, so no workspace this launcher makes meanwhile loses its entries.
+    // Held throughout, so no workspace this launcher makes meanwhile loses its entries. A
+    // registry entry without its directory is no workspace in the making: `create` names it only
+    // once the directory is in place, and only the launcher, one at a time, writes the registry.
     let _guard = registry_guard();
-    let registry = load_registry(base)?;
+    let mut registry = load_registry(base)?;
     let mut owners = Vec::with_capacity(registry.workspaces.len());
     for entry in &registry.workspaces {
         if paths_of(&entry.id).data_dir(base).try_exists()? {
-            owners.push(entry.id.to_string());
+            owners.push(entry.id.clone());
         }
     }
+    if owners.len() < registry.workspaces.len() {
+        registry
+            .workspaces
+            .retain(|entry| owners.contains(&entry.id));
+        if registry
+            .last_used
+            .as_ref()
+            .is_some_and(|id| !owners.contains(id))
+        {
+            registry.last_used = None;
+        }
+        registry.store(base)?;
+    }
+    let owners: Vec<String> = owners.iter().map(ToString::to_string).collect();
     let owners: Vec<&str> = owners.iter().map(String::as_str).collect();
     PortRegistry::new(base).retain_owners(&owners)
 }
@@ -260,24 +304,30 @@ fn mark_opening(base: &Path, id: &WorkspaceId) -> Result<PathBuf, AppError> {
 /// not load is deleted all the same. An error, with nothing started, for a workspace that is
 /// open or that the registry does not name; an error, too, for a purge that ends with no
 /// outcome or not in time. The registry drops the workspace only after its purge: a purge that
-/// fails leaves it there to delete again.
-pub fn delete(
-    base: &Path,
-    id: &WorkspaceId,
-    spawner: &impl Spawner,
-) -> Result<ResetOutcome, AppError> {
+/// fails leaves it there to delete again. A purge past its time is not left alone: a thread
+/// waits for its end, drops the workspace from the registry when it succeeded, and only then
+/// lets the next delete start.
+pub fn delete<S>(base: &Path, id: &WorkspaceId, spawner: &S) -> Result<ResetOutcome, AppError>
+where
+    S: Spawner,
+    S::Child: Send + 'static,
+{
     delete_within(base, id, spawner, PURGE_TIMEOUT, OPEN_PROBE)
 }
 
 /// [`delete`], waiting up to `timeout` and looking every `probe`.
-fn delete_within(
+fn delete_within<S>(
     base: &Path,
     id: &WorkspaceId,
-    spawner: &impl Spawner,
+    spawner: &S,
     timeout: Duration,
     probe: Duration,
-) -> Result<ResetOutcome, AppError> {
-    let _deleting = DELETE_GUARD.lock().unwrap_or_else(PoisonError::into_inner);
+) -> Result<ResetOutcome, AppError>
+where
+    S: Spawner,
+    S::Child: Send + 'static,
+{
+    let deleting = Deleting::take();
     check_deletable(base, id)?;
     let mut child = spawner
         .spawn(&["--workspace", &id.to_string(), "--purge"])
@@ -294,9 +344,14 @@ fn delete_within(
         }
         let left = deadline.saturating_duration_since(Instant::now());
         if left.is_zero() {
+            let (base, id_late) = (base.to_path_buf(), id.clone());
+            thread::spawn(move || finish_late_purge(&base, &id_late, child, probe, deleting));
             return Err(AppError::Io(io::Error::new(
                 io::ErrorKind::TimedOut,
-                format!("the workspace {id} was not deleted within {timeout:?}"),
+                format!(
+                    "the workspace {id} was not deleted within {timeout:?}; its purge goes on \
+                     and drops it from the list when it succeeds"
+                ),
             )));
         }
         thread::sleep(probe.min(left));
@@ -308,6 +363,37 @@ fn delete_within(
     })?;
     unregister(base, id)?;
     Ok(outcome)
+}
+
+/// Waits, looking every `probe`, for the purge `child` of the workspace `id` that [`delete`]
+/// gave up on, and takes the workspace out of the registry in `base` when it succeeded. Holds
+/// `_deleting` until then. A purge that fails leaves the workspace there to delete again, as in
+/// [`delete`]; nobody waits for the outcome any more, so it goes to the log.
+fn finish_late_purge(
+    base: &Path,
+    id: &WorkspaceId,
+    mut child: impl Spawned,
+    probe: Duration,
+    _deleting: Deleting,
+) {
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) => thread::sleep(probe),
+            Err(e) => {
+                log::warn!("the purge of the workspace {id} is out of sight: {e}");
+                return;
+            }
+        }
+    };
+    if status.code().and_then(purge_outcome).is_none() {
+        log::warn!("the late purge of the workspace {id} failed ({status})");
+        return;
+    }
+    match unregister(base, id) {
+        Ok(()) => log::info!("the late purge of the workspace {id} ended; it is deleted"),
+        Err(e) => log::warn!("the workspace {id} was purged, but stays listed: {e}"),
+    }
 }
 
 /// Checks that the registry in `base` names the workspace `id` and that it is closed.
@@ -414,7 +500,7 @@ pub fn purge(
                 url: Some(url),
                 ..
             }) => revoke(url)?,
-            _ if enrollment::is_enrolled() => ResetOutcome::LocalOnly,
+            _ if enrollment::is_enrolled()? => ResetOutcome::LocalOnly,
             _ => ResetOutcome::NotEnrolled,
         };
         // After the revoke, which remembers a leaf it could not revoke for an enrollment
@@ -543,9 +629,28 @@ pub struct AppSpawner {
 impl AppSpawner {
     /// The spawner of this program ([`std::env::current_exe`]).
     pub fn new() -> io::Result<Self> {
-        Ok(Self {
-            program: std::env::current_exe()?,
-        })
+        let program = std::env::current_exe()?;
+        #[cfg(target_os = "linux")]
+        let program = program_after_update(program, |path| path.exists());
+        Ok(Self { program })
+    }
+}
+
+/// The program a package update put at the path of this one. Linux reads `current_exe` from
+/// `/proc/self/exe`, which names a replaced file with the suffix ` (deleted)`; that path does not
+/// exist, and every start would fail. The path without the suffix is taken when it exists, else
+/// the one given: the update may have moved the program, and the error then names the old path.
+#[cfg(any(target_os = "linux", test))]
+fn program_after_update(program: PathBuf, exists: impl Fn(&Path) -> bool) -> PathBuf {
+    const DELETED: &str = " (deleted)";
+    let Some(stripped) = program.to_str().and_then(|path| path.strip_suffix(DELETED)) else {
+        return program;
+    };
+    let stripped = PathBuf::from(stripped);
+    if exists(&stripped) {
+        stripped
+    } else {
+        program
     }
 }
 
@@ -812,18 +917,19 @@ fn make_private_dir(dir: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
     use std::fs;
     use std::io;
     use std::path::{Path, PathBuf};
     use std::process::ExitStatus;
-    use std::rc::Rc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::Arc;
     use std::time::{Duration, Instant};
 
     use super::{
         delete, delete_within, drop_orphan_ports, is_taken, list, new_id, open, open_launcher,
         open_within, purge, purge_exit_code, purge_outcome, save, server_origin, shares_identity,
-        Spawned, Spawner, WorkspaceDraft, WorkspaceId, WorkspaceList,
+        Spawned, Spawner, WorkspaceDraft, WorkspaceId, WorkspaceList, EXIT_LOCAL_ONLY,
     };
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
@@ -2038,6 +2144,41 @@ mod tests {
     }
 
     #[test]
+    fn the_start_drops_a_workspace_whose_purge_ended_after_its_launcher() {
+        let scratch = Scratch::new("gone");
+        let base = &scratch.0;
+        install(
+            base,
+            &[
+                ("standard", meta(SyncMode::Server, "Standard", None)),
+                ("w-0a1b2c3d", meta(SyncMode::Server, "Kunde A", None)),
+            ],
+            false,
+        );
+        // The purge deleted the directory after its launcher had ended: the registry still names
+        // it, as the last used one.
+        let mut registry = registry_of(base);
+        registry.workspaces.push(RegistryEntry {
+            id: id("w-deadbeef"),
+        });
+        registry.last_used = Some(id("w-deadbeef"));
+        registry.store(base).unwrap();
+
+        drop_orphan_ports(base).unwrap();
+
+        let registry = registry_of(base);
+        let ids: Vec<String> = registry
+            .workspaces
+            .iter()
+            .map(|entry| entry.id.to_string())
+            .collect();
+        assert_eq!(ids, ["standard", "w-0a1b2c3d"]);
+        assert_eq!(registry.last_used, None);
+        // Gone from the registry, the id is free and no listing has to step over it.
+        assert!(!is_taken(base, &registry, &id("w-deadbeef")).unwrap());
+    }
+
+    #[test]
     fn without_a_registry_nothing_is_listed_made_or_dropped() {
         let scratch = Scratch::new("no-registry");
         let base = &scratch.0;
@@ -2070,6 +2211,8 @@ mod tests {
         EndsAt(u32),
         /// Ends at the first look with this exit code, as a purge does.
         ExitsWith(i32),
+        /// Ends at this look with this exit code.
+        ExitsWithAt(u32, i32),
         /// Neither ends nor takes the lock.
         Hangs,
     }
@@ -2081,7 +2224,7 @@ mod tests {
         course: Option<Course>,
         starts: RefCell<Vec<Vec<String>>>,
         /// The looks the child of the last start got.
-        looks: Rc<Cell<u32>>,
+        looks: Arc<AtomicU32>,
     }
 
     impl FakeSpawner {
@@ -2090,12 +2233,16 @@ mod tests {
                 base: base.to_path_buf(),
                 course,
                 starts: RefCell::new(Vec::new()),
-                looks: Rc::new(Cell::new(0)),
+                looks: Arc::new(AtomicU32::new(0)),
             }
         }
 
         fn starts(&self) -> Vec<Vec<String>> {
             self.starts.borrow().clone()
+        }
+
+        fn looks(&self) -> u32 {
+            self.looks.load(Ordering::SeqCst)
         }
     }
 
@@ -2103,7 +2250,7 @@ mod tests {
         /// The lock of the workspace it was started for; the launcher has none.
         lock: Option<PathBuf>,
         course: Course,
-        looks: Rc<Cell<u32>>,
+        looks: Arc<AtomicU32>,
         held: Option<InstanceLock>,
     }
 
@@ -2122,11 +2269,11 @@ mod tests {
                 ["--workspace", ws] => Some(lock_of(&self.base, ws)),
                 _ => None,
             };
-            self.looks.set(0);
+            self.looks.store(0, Ordering::SeqCst);
             Ok(FakeChild {
                 lock,
                 course,
-                looks: Rc::clone(&self.looks),
+                looks: Arc::clone(&self.looks),
                 held: None,
             })
         }
@@ -2134,8 +2281,7 @@ mod tests {
 
     impl Spawned for FakeChild {
         fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
-            let look = self.looks.get() + 1;
-            self.looks.set(look);
+            let look = self.looks.fetch_add(1, Ordering::SeqCst) + 1;
             match self.course {
                 Course::TakesLockAt(at) if look >= at && self.held.is_none() => {
                     let lock = self.lock.as_ref().expect("started for a workspace");
@@ -2143,6 +2289,7 @@ mod tests {
                 }
                 Course::EndsAt(at) if look >= at => return Ok(Some(ExitStatus::default())),
                 Course::ExitsWith(code) => return Ok(Some(exit_status(code))),
+                Course::ExitsWithAt(at, code) if look >= at => return Ok(Some(exit_status(code))),
                 _ => {}
             }
             Ok(None)
@@ -2197,7 +2344,7 @@ mod tests {
 
         assert_eq!(spawner.starts(), [["--workspace", "w-0a1b2c3d"]]);
         // It looked until the lock was held, and no longer.
-        assert_eq!(spawner.looks.get(), 3);
+        assert_eq!(spawner.looks(), 3);
         assert_eq!(
             registry_of(base),
             Registry {
@@ -2285,7 +2432,7 @@ mod tests {
             other => panic!("expected the end as an error, got {other:?}"),
         }
         assert!(waited < timeout, "waited {waited:?} for the deadline");
-        assert_eq!(spawner.looks.get(), 1);
+        assert_eq!(spawner.looks(), 1);
         assert_eq!(spawner.starts(), [["--workspace", "w-0a1b2c3d"]]);
         assert!(!is_open(&lock_of(base, "w-0a1b2c3d")).unwrap());
     }
@@ -2319,7 +2466,7 @@ mod tests {
             "gave up after {waited:?}"
         );
         // It kept looking until the deadline.
-        assert!(spawner.looks.get() >= 2, "{} looks", spawner.looks.get());
+        assert!(spawner.looks() >= 2, "{} looks", spawner.looks());
     }
 
     #[test]
@@ -2330,7 +2477,7 @@ mod tests {
         open_launcher(&spawner).unwrap();
 
         assert_eq!(spawner.starts(), [Vec::<String>::new()]);
-        assert_eq!(spawner.looks.get(), 0, "it waited for the launcher");
+        assert_eq!(spawner.looks(), 0, "it waited for the launcher");
     }
 
     #[test]
@@ -2515,12 +2662,13 @@ mod tests {
     }
 
     #[test]
-    fn delete_gives_up_on_a_purge_that_does_not_end_in_time() {
-        let scratch = Scratch::new("delete-hangs");
+    fn delete_gives_up_on_a_purge_that_does_not_end_in_time_and_the_purge_still_counts() {
+        let scratch = Scratch::new("delete-late");
         let base = &scratch.0;
         install_two(base);
         let registry = registry_bytes(base);
-        let spawner = FakeSpawner::new(base, Some(Course::Hangs));
+        // 100 ms looking every 20 ms are at most six looks: the purge ends well after the time.
+        let spawner = FakeSpawner::new(base, Some(Course::ExitsWithAt(60, EXIT_LOCAL_ONLY)));
         let timeout = Duration::from_millis(100);
         let started = Instant::now();
 
@@ -2534,7 +2682,8 @@ mod tests {
 
         let waited = started.elapsed();
         assert!(
-            matches!(&result, Err(AppError::Io(e)) if e.kind() == io::ErrorKind::TimedOut),
+            matches!(&result, Err(AppError::Io(e))
+                if e.kind() == io::ErrorKind::TimedOut && e.to_string().contains("goes on")),
             "{result:?}"
         );
         assert!(waited >= timeout, "gave up after {waited:?}");
@@ -2542,8 +2691,29 @@ mod tests {
             waited < timeout + Duration::from_secs(5),
             "gave up after {waited:?}"
         );
-        assert!(spawner.looks.get() >= 2, "{} looks", spawner.looks.get());
+        assert!(spawner.looks() >= 2, "{} looks", spawner.looks());
         assert_eq!(registry_bytes(base), registry);
+
+        // The next delete waits for the purge, which dropped the workspace: nothing to start.
+        let again = FakeSpawner::new(base, Some(Course::ExitsWith(EXIT_LOCAL_ONLY)));
+        let result = delete_within(
+            base,
+            &id("w-0a1b2c3d"),
+            &again,
+            timeout,
+            Duration::from_millis(20),
+        );
+
+        assert!(
+            matches!(&result, Err(AppError::Validation(m)) if m.contains("no workspace")),
+            "{result:?}"
+        );
+        assert!(again.starts().is_empty(), "{:?}", again.starts());
+        assert_eq!(spawner.looks(), 60);
+        assert_eq!(
+            registry_of(base).workspaces,
+            [RegistryEntry { id: id("standard") }]
+        );
     }
 
     // ── Purge: what the child of a delete does, against the in-memory keyring ──
@@ -2718,7 +2888,7 @@ mod tests {
             // The certificate proves which device to revoke: it is still there, and no
             // process can open the workspace meanwhile.
             assert!(
-                enrollment::is_enrolled(),
+                enrollment::is_enrolled().unwrap(),
                 "the identity went before the revoke"
             );
             assert!(is_open(&lock_of(base, "w-0a1b2c3d")).unwrap());
@@ -3984,5 +4154,25 @@ exit 3"#;
         let mut child = spawner.spawn(&["/c", "exit", "3"]).unwrap();
 
         assert_eq!(ended(&mut child).code(), Some(3));
+    }
+
+    #[test]
+    fn after_an_update_the_program_at_the_old_path_starts() {
+        use super::program_after_update;
+
+        let replaced = PathBuf::from("/usr/bin/adminhelper-desktop (deleted)");
+        let installed = Path::new("/usr/bin/adminhelper-desktop");
+
+        assert_eq!(
+            program_after_update(replaced.clone(), |path| path == installed),
+            installed
+        );
+        // Gone without a successor: the path stays as it was, and the start names it.
+        assert_eq!(program_after_update(replaced.clone(), |_| false), replaced);
+        // A program that was not replaced is never asked about.
+        assert_eq!(
+            program_after_update(installed.to_path_buf(), |_| panic!("asked")),
+            installed
+        );
     }
 }

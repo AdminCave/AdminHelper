@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+
+# SPDX-FileCopyrightText: 2026 Kevin Stenzel
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 #
 # restore_guard_test.sh — hermetic tests for restore.sh, pg-restore.sh and backup.sh.
 #
@@ -45,6 +50,8 @@
 # 17: backup.sh, against the same stubs and a sync wrapper: the archive is synced
 # before the rename and the output dir after it; a failing sync fails the backup
 # and leaves the output dir empty.
+# 11b: backup.sh stages beside the archive, not in TMPDIR; an unreadable part archive
+# fails it; the manifest names app version, Alembic revisions and PostgreSQL version.
 # 18: backup.sh --help prints the comment header and stops at the usage line.
 # 19: under C.UTF-8, env.sanitized also drops CA_ROOT_PASSPHRASE commented out,
 # behind a BOM or Unicode whitespace, with NBSP before the separator, and the
@@ -77,6 +84,13 @@
 # 30: restore.sh refuses an archive another user owns or can write, or one in a folder
 # others can write to without the sticky bit, unless --allow-foreign; its arguments
 # come in any order.
+# 31: one run at a time (R-2098): backup.sh and restore.sh stop while another holds the
+# lock of the install dir and hold it themselves while they dump or restore, a run started
+# by the holder goes on, the lock is free after; the lock file is the owner's only.
+# 32: backup.sh --keep N (R-2229): after the backup, the oldest archives of the output dir
+# go until N are left, the new one always stays, other files stay and names not in
+# backup.sh's form neither count nor go; an N below 1, above 999999 or not a number stops
+# it before the backup; without --keep nothing goes.
 #
 # Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, the
 #      locale C.UTF-8: without it tests 12 and 19 cannot run, and the test ends with 75)
@@ -140,7 +154,9 @@ tar czf "$WORK/sym.tar.gz" -C "$WORK" link
 # YAML does (plain, a block for a line break, quoted with escapes for a control
 # character), and compose config --images server names the image of postgres too, as
 # compose names those of the dependencies (server depends on postgres; v5.6.1). docker
-# volume inspect finds a volume only with AH_TEST_PGVOL=1, and with AH_TEST_PGVOL=17 only
+# volume inspect finds a volume only with AH_TEST_PGVOL=1, pg_restore -f /dev/null of a
+# dump fails with AH_TEST_DUMP_BAD=1, compose up -d --wait fails with AH_TEST_WAIT_FAIL=1,
+# compose up --help knows no --wait with AH_TEST_OLD_COMPOSE=1, and with AH_TEST_PGVOL=17 only
 # the postgres-data volume of PostgreSQL 17.
 # With STUB_DIR it logs every call, keeps the .env as compose up -d postgres finds it and
 # the last --env-file as compose read it (envfile.seen).
@@ -160,6 +176,10 @@ case "$*" in
   "volume inspect "*)
     [ "${AH_TEST_PGVOL:-}" = 1 ] || { [ "${AH_TEST_PGVOL:-}" = 17 ] && [ "${3%_postgres-data}" != "$3" ]; } || exit 1 ;;
   "compose up -d postgres") [ -z "${STUB_DIR:-}" ] || [ ! -f .env ] || cp .env "$STUB_DIR/env.at-pg-start" ;;
+  "compose up -d --wait --wait-timeout "*) [ "${AH_TEST_WAIT_FAIL:-}" != 1 ] || exit 1 ;;
+  "compose up --help")
+    echo '  -d, --detach      Detached mode'
+    [ "${AH_TEST_OLD_COMPOSE:-}" = 1 ] || printf '      --wait            Wait for services\n      --wait-timeout int  Maximum duration\n' ;;
   "compose config")
     [ "${AH_TEST_CONFIG_FAIL:-}" != 1 ] || { echo 'service "server" refers to undefined volume zz-missing' >&2; exit 1; }
     [ "${AH_TEST_CONFIG_FAIL:-}" != 2 ] || { printf 'zz-cfg\033[2K\r hidden\n' >&2; exit 1; }
@@ -183,6 +203,7 @@ case "$*" in
     [ "${AH_TEST_SERVICES_FAIL:-}" != 1 ] || { echo 'zz-services-failed' >&2; exit 1; }
     echo postgres; echo server ;;
   "compose config --images server") echo "$PG_IMAGE"; server_image ;;
+  "run --rm --network none --entrypoint pg_restore "*) [ "${AH_TEST_DUMP_BAD:-}" != 1 ] || exit 1 ;;
   *pg_restore*|*ON_ERROR_STOP*) cat >/dev/null ;;
 esac
 exit 0
@@ -220,11 +241,13 @@ cat > "$WORK/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 tcp=$(cat "$STUB_DIR/tcp" 2>/dev/null || echo 0)
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *"pg_isready -h 127.0.0.1"*) tcp=$((tcp + 1)); echo "$tcp" > "$STUB_DIR/tcp"
                                rc=1; [ "$tcp" -ge 3 ] && rc=0 ;;
   *pg_isready*)                rc=0 ;;
   *psql*)                      rc=0; [ "$tcp" -ge 3 ] || rc=2 ;;
-  *pg_restore*)                cat >/dev/null; rc=0 ;;
+  *pg_restore*)                cat >/dev/null; rc=0
+    [ -z "${AH_TEST_LOCK_PROBE:-}" ] || { flock -n "$AH_TEST_LOCK_PROBE" true && echo free || echo held; } >> "$STUB_DIR/lock.log" ;;
   "compose config")                   echo 'name: drproj'; rc=0 ;;
   "compose config --images postgres") echo 'postgres:17-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'; rc=0 ;;
   *)                           rc=0 ;;
@@ -237,7 +260,7 @@ printf 'dump\n' > "$WORK/dr/adminhelper.dump"
 tar czf "$WORK/dr.tar.gz" -C "$WORK/dr" .
 out=$( cd "$WORK" && STUB_DIR="$WORK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 ready=$(grep -n '^rc=0 .*pg_isready -h 127.0.0.1' "$WORK/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
-first_psql=$(grep -nE 'psql|pg_restore|db-init' "$WORK/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
+first_psql=$(grep -nE 'psql|pg_restore|db-init' "$WORK/calls.log" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 [ $rc -eq 0 ] && ok "restore.sh finishes on a fresh host" || bad "fresh host: rc=$rc out=[$out]"
 { [ -n "$ready" ] && [ -n "$first_psql" ] && [ "$ready" -lt "$first_psql" ]; } \
   && ok "TCP is ready before the first database call" \
@@ -249,6 +272,7 @@ mkdir -p "$WORK/reg/bin" "$WORK/reg/full" "$WORK/reg/mon" "$WORK/reg/a" "$WORK/r
 cat > "$WORK/reg/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *ON_ERROR_STOP*)
     # The register reopen and the emptying before each pg_restore (R-1686) both send
     # their SQL on stdin; the log marks which one a call was.
@@ -274,7 +298,7 @@ tar czf "$WORK/reg/mon.tar.gz" -C "$WORK/reg/mon" .
 reg_restore() { ( cd "$WORK" && STUB_DIR="$1" PATH="$WORK/reg/bin:$PATH" bash "$RESTORE" "$2" --yes </dev/null 2>&1 ); }
 
 out=$(reg_restore "$WORK/reg/a" "$WORK/reg/full.tar.gz"); rc=$?
-restored=$(grep -n 'pg_restore' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
+restored=$(grep -n 'pg_restore' "$WORK/reg/a/calls.log" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 reopened=$(grep -n '^REOPEN ' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
 cleared=$(grep -n '^CLEAR .*-U ah_server -d adminhelper ' "$WORK/reg/a/calls.log" 2>/dev/null | head -n1 | cut -d: -f1)
 { [ $rc -eq 0 ] && grep -qF "$REOPEN" "$WORK/reg/a/register.sql" 2>/dev/null; } \
@@ -304,8 +328,9 @@ out=$(reg_restore "$WORK/reg/b" "$WORK/reg/mon.tar.gz"); rc=$?
 # Emptying that fails stops the restore before any pg_restore (R-1765).
 mkdir -p "$WORK/reg/c"
 out=$(AH_STUB_CLEAR_FAIL=1 reg_restore "$WORK/reg/c" "$WORK/reg/full.tar.gz"); rc=$?
+real_calls=$(grep -v -- '--entrypoint pg_restore ' "$WORK/reg/c/calls.log" 2>/dev/null)
 { [ $rc -ne 0 ] && grep -q 'konnte adminhelper nicht leeren' <<<"$out" \
-    && grep -q '^CLEAR ' "$WORK/reg/c/calls.log" && ! grep -q 'pg_restore' "$WORK/reg/c/calls.log"; } \
+    && grep -q '^CLEAR ' "$WORK/reg/c/calls.log" && ! grep -q 'pg_restore' <<<"$real_calls"; } \
   && ok "a failed emptying stops the restore before pg_restore" \
   || bad "failed emptying: rc=$rc calls=[$(cat "$WORK/reg/c/calls.log" 2>/dev/null)]"
 
@@ -349,9 +374,28 @@ printf 'services: {}\n' > "$WORK/bk/run/docker-compose.yml"
 cat > "$WORK/bk/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose exec -T postgres psql "*) [ "${AH_TEST_PSQL_FAIL:-}" != 1 ] || exit 1 ;;
+esac
+case "$*" in
   "compose ps --status running --quiet postgres") echo 0123456789ab ;;
-  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n' ;;
-  "compose exec -T "*" tar czf - -C "*" .")       printf 'tar-stub\n' ;;
+  "compose exec -T postgres sh -c "*)             printf 'PGDMP-stub\n'; readlink "/proc/$$/fd/1" >> "$STUB_DIR/dump.log"
+    [ -z "${AH_TEST_LOCK_PROBE:-}" ] || { flock -n "$AH_TEST_LOCK_PROBE" true && echo free || echo held; } >> "$STUB_DIR/lock.log" ;;
+  "compose exec -T postgres psql -X -U adminhelper -d adminhelper -tAc "*)         echo 0042_server ;;
+  "compose exec -T postgres psql -X -U adminhelper -d adminhelper_monitor -tAc "*) echo 0007_mon ;;
+  "compose exec -T postgres psql -X -U adminhelper -d postgres -tAc "*)            echo 160004 ;;
+  # A data dir tars to a real (empty) archive; AH_TEST_BAD_TAR=<service> gives that
+  # service a stream that is not one, as a write cut short would.
+  "compose exec -T "*" tar czf - -C "*" .")
+    # AH_TEST_SWAP_STAGE=1: on the first part, someone who may write to the output dir
+    # renames the staging and puts a link to a dir of their own under its name.
+    if [ "${AH_TEST_SWAP_STAGE:-}" = 1 ] && [ ! -e "$STUB_DIR/swapped" ]; then
+      : > "$STUB_DIR/swapped"
+      for d in "$STUB_DIR"/out/.adminhelper-stage-*; do
+        mv -- "$d" "$STUB_DIR/out/.moved" && ln -s "$STUB_DIR/evil" "$d"
+      done
+    fi
+    if [ "${AH_TEST_BAD_TAR:-}" = "$4" ]; then printf 'tar-stub\n'
+    else "$AH_TEST_REAL_TAR" czf - -T /dev/null; fi ;;
   *) echo "unexpected docker call: $*" >&2; exit 1 ;;
 esac
 STUB
@@ -404,6 +448,62 @@ entries=$(ls -A "$WORK/bk/b/out" 2>/dev/null)
 { [ $rc -ne 0 ] && [ -s "$WORK/bk/b/tar.log" ] && [ -d "$WORK/bk/b/out" ] && [ -z "$entries" ]; } \
   && ok "a failed archive write leaves the output dir empty" \
   || bad "failed write: rc=$rc entries=[$entries] logged=[$(cat "$WORK/bk/b/tar.log" 2>/dev/null)] out=[$out]"
+
+# --- 11b. backup.sh: staging beside the archive, parts read back, versions (R-2100/2097/2101)
+# The dumps go to the staging (pg_dump's stdout, logged by the stub): under the output
+# dir, nothing under TMPDIR, and the staging is gone after the run.
+mkdir -p "$WORK/bk/st1/tmp" "$WORK/bk/st2" "$WORK/bk/st3" "$WORK/bk/st4" "$WORK/bk/st5"
+out=$(bk_run "$WORK/bk/st1" "$WORK/bk/st1/out" TMPDIR="$WORK/bk/st1/tmp"); rc=$?
+dumps=$(cat "$WORK/bk/st1/dump.log" 2>/dev/null)
+out_real=$(cd "$WORK/bk/st1/out" 2>/dev/null && pwd -P)
+outside=$(grep -cv "^$out_real/\.adminhelper-stage-" <<<"$dumps")
+entries=$(ls -A "$WORK/bk/st1/out" 2>/dev/null)
+{ [ $rc -eq 0 ] && [ -n "$dumps" ] && [ "$outside" -eq 0 ] && [ -z "$(ls -A "$WORK/bk/st1/tmp")" ] \
+    && [ "$entries" = "$(cd "$WORK/bk/st1/out" && echo adminhelper-backup-*.tar.gz)" ]; } \
+  && ok "backup.sh stages in the output dir, not in TMPDIR, and leaves only the archive" \
+  || bad "staging: rc=$rc dumps=[$dumps] tmp=[$(ls -A "$WORK/bk/st1/tmp")] entries=[$entries] out=[$out]"
+
+# A part archive that is not one (a write cut short) fails the backup, no archive stays.
+out=$(bk_run "$WORK/bk/st2" "$WORK/bk/st2/out" AH_TEST_BAD_TAR=monitoring); rc=$?
+entries=$(ls -A "$WORK/bk/st2/out" 2>/dev/null)
+{ [ $rc -ne 0 ] && [ -z "$entries" ] && grep -q 'monitoring:/app/data.*cannot be read back' <<<"$out"; } \
+  && ok "an unreadable part archive aborts the backup and leaves the output dir empty" \
+  || bad "bad part: rc=$rc entries=[$entries] out=[$out]"
+
+# The staging renamed during the run and its name made a link to another dir: no dump
+# lands there, the archive still holds every part, the link is left alone.
+mkdir -p "$WORK/bk/st5/evil"
+out=$(bk_run "$WORK/bk/st5" "$WORK/bk/st5/out" AH_TEST_SWAP_STAGE=1); rc=$?
+parts=$(tar tzf "$WORK/bk/st5/out/"adminhelper-backup-*.tar.gz 2>/dev/null)
+{ [ $rc -eq 0 ] && [ -e "$WORK/bk/st5/swapped" ] && [ -z "$(ls -A "$WORK/bk/st5/evil")" ] \
+    && grep -qx './adminhelper.dump' <<<"$parts" && grep -qx './MANIFEST.txt' <<<"$parts" \
+    && [ -L "$(echo "$WORK/bk/st5/out/".adminhelper-stage-*)" ]; } \
+  && ok "a staging swapped for a link takes no dump, the archive keeps every part" \
+  || bad "stage swap: rc=$rc evil=[$(ls -A "$WORK/bk/st5/evil")] parts=[$parts] out=[$out]"
+
+# bk_manifest <stub dir> — MANIFEST.txt of the archive in <stub dir>/out.
+bk_manifest() { tar xzOf "$1/out/"adminhelper-backup-*.tar.gz ./MANIFEST.txt 2>/dev/null; }
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.48.3@sha256:abc\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st3" "$WORK/bk/st3/out"); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st3")
+{ [ $rc -eq 0 ] && grep -qx 'app_version: *0\.48\.3' <<<"$manifest" \
+    && grep -qx 'alembic_server: *0042_server' <<<"$manifest" \
+    && grep -qx 'alembic_monitor: *0007_mon' <<<"$manifest" && grep -qx 'pg_version: *160004' <<<"$manifest"; } \
+  && ok "the manifest names the app version, both Alembic revisions and the PostgreSQL version" \
+  || bad "manifest: rc=$rc manifest=[$manifest] out=[$out]"
+
+printf 'SERVER_IMAGE=ghcr.io/example/server:main\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st4" "$WORK/bk/st4/out" AH_TEST_PSQL_FAIL=1); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st4")
+{ [ $rc -eq 0 ] && [ "$(grep -cE '^(app_version|alembic_server|alembic_monitor|pg_version): *unknown$' <<<"$manifest")" -eq 4 ]; } \
+  && ok "a floating tag and an unanswered query give unknown, the backup still runs" \
+  || bad "manifest unknown: rc=$rc manifest=[$manifest] out=[$out]"
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.48.3-rc1\n' > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st4b" "$WORK/bk/st4b/out"); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st4b")
+{ [ $rc -eq 0 ] && grep -qx 'app_version: *unknown' <<<"$manifest"; } \
+  && ok "a tag that is no plain X.Y.Z gives app_version unknown" || bad "manifest rc tag: rc=$rc manifest=[$manifest]"
+rm -f "$WORK/bk/run/.env"
 
 # --- 12.-14. backup.sh: env.sanitized is .env without the passphrase lines ───
 # The filter was a grep once, and grep takes a file for binary once it holds a NUL
@@ -696,7 +796,7 @@ calls=$(cat "$WORK/bk/j/sync.log" 2>/dev/null)
 # --- 18. backup.sh --help: the comment header, no code ──────────────────────
 out=$(bash "$BACKUP" --help 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -qF '# backup.sh — full AdminHelper backup' <<<"$out" \
-    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR]' ] \
+    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]' ] \
     && ! grep -qv '^#' <<<"$out"; } \
   && ok "backup.sh --help prints the comment header up to the usage line" \
   || bad "--help: rc=$rc out=[$out]"
@@ -749,6 +849,17 @@ fi
 AH_TEST_REAL_MKTEMP=$(command -v mktemp); export AH_TEST_REAL_MKTEMP
 cat > "$WORK/bk/bin/mktemp" <<'STUB'
 #!/usr/bin/env bash
+# The staging (mktemp -d …/.adminhelper-stage-*): AH_TEST_MKTEMP_STAGESWAP moves it
+# there and leaves a link under its name; AH_TEST_MKTEMP_STAGEMODE gives it that mode,
+# as a mount without Unix mode shows its fixed one.
+if [ "$#" -eq 2 ] && [ "$1" = -d ] && [[ "$2" == */.adminhelper-stage-*.XXXXXX ]] \
+    && [ -n "${AH_TEST_MKTEMP_STAGESWAP:-}${AH_TEST_MKTEMP_STAGEMODE:-}" ]; then
+  name=$("$AH_TEST_REAL_MKTEMP" -d "$2") || exit
+  if [ -n "${AH_TEST_MKTEMP_STAGEMODE:-}" ]; then chmod "$AH_TEST_MKTEMP_STAGEMODE" "$name" || exit
+  else mv -- "$name" "$AH_TEST_MKTEMP_STAGESWAP" && ln -s -- "$AH_TEST_MKTEMP_STAGESWAP" "$name" || exit; fi
+  printf '%s\n' "$name"
+  exit 0
+fi
 if [ "$#" -eq 2 ] && [ "$1" = -d ] && [ -n "${AH_TEST_MKTEMP_DIRSWAP:-}" ] \
     && [[ "$2" == */.adminhelper-backup-*.XXXXXX ]]; then
   name=$("$AH_TEST_REAL_MKTEMP" -d "$2") || exit
@@ -911,6 +1022,22 @@ moved=$(ls -A "$WORK/bk/x/elsewhere/moved" 2>/dev/null)
   && ok "a link under the name of the archive's own dir fails the backup, nothing is written there" \
   || bad "link as the archive's dir: rc=$rc entries=[$entries] moved=[$moved] out=[$out]"
 
+# The staging swapped for a link to a dir of ours, 0700 and empty, before backup.sh
+# opens it: only the comparison with the name's own inode stops it, no dump is taken.
+# A staging that shows another mode (a mount without Unix mode) stops before any dump
+# too, and its empty dir does not stay.
+mkdir -p "$WORK/bk/sw/elsewhere" "$WORK/bk/sm"
+out=$(bk_tmp_run "$WORK/bk/sw" AH_TEST_MKTEMP_STAGESWAP="$WORK/bk/sw/elsewhere/moved"); rc=$?
+{ [ $rc -ne 0 ] && [ $rc -ne 124 ] && [ -z "$(ls -A "$WORK/bk/sw/elsewhere/moved" 2>/dev/null)" ] \
+    && [ ! -s "$WORK/bk/sw/dump.log" ] && grep -q '^\[backup\] ERROR: .*not a directory of its own' <<<"$out"; } \
+  && ok "a link put under the staging's name before the open fails the backup before any dump" \
+  || bad "stage link: rc=$rc moved=[$(ls -A "$WORK/bk/sw/elsewhere/moved" 2>/dev/null)] out=[$out]"
+out=$(bk_tmp_run "$WORK/bk/sm" AH_TEST_MKTEMP_STAGEMODE=755); rc=$?
+{ [ $rc -ne 0 ] && [ $rc -ne 124 ] && [ ! -s "$WORK/bk/sm/dump.log" ] && [ -z "$(ls -A "$WORK/bk/sm/out" 2>/dev/null)" ] \
+    && grep -q 'back up to a local directory' <<<"$out"; } \
+  && ok "a staging of another mode fails the backup before any dump and leaves no dir" \
+  || bad "stage mode: rc=$rc entries=[$(ls -A "$WORK/bk/sm/out" 2>/dev/null)] out=[$out]"
+
 # The archive's own dir renamed and its name taken by a link to another dir, right after
 # backup.sh entered it (a function named cd under BASH_ENV): from then on backup.sh works
 # in the dir itself, not through its name, so the archive still lands in the output dir
@@ -987,6 +1114,7 @@ mkdir -p "$WORK/roles/bin" "$WORK/roles/miss" "$WORK/roles/envonly" "$WORK/roles
 cat > "$WORK/roles/bin/docker" <<'STUB'
 #!/usr/bin/env bash
 case "$*" in
+  "compose up --help") printf '      --wait\n      --wait-timeout int\n' ;;  # Compose v2.17+
   *pg_restore*|*ON_ERROR_STOP*) cat >/dev/null ;;
   "compose config")                   echo 'name: drproj' ;;
   "compose config --images postgres") echo 'postgres:17-alpine@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' ;;
@@ -1019,7 +1147,7 @@ out=$( cd "$WORK/roles/run" && STUB_DIR="$WORK/roles/run" PATH="$WORK/roles/bin:
     bash "$RESTORE" "$WORK/roles/both.tar.gz" --yes </dev/null 2>&1 ); rc=$?
 calls="$WORK/roles/run/calls.log"
 init=$(grep -n 'run --rm -T db-init' "$calls" 2>/dev/null | head -n1 | cut -d: -f1)
-first_restore=$(grep -n 'pg_restore' "$calls" 2>/dev/null | head -n1 | cut -d: -f1)
+first_restore=$(grep -n 'pg_restore' "$calls" 2>/dev/null | grep -v -- '--entrypoint pg_restore ' | head -n1 | cut -d: -f1)
 { [ $rc -eq 0 ] && [ -n "$init" ] && [ -n "$first_restore" ] && [ "$init" -lt "$first_restore" ]; } \
   && ok "db-init runs before the first pg_restore" \
   || bad "order: db-init at ${init:-none}, pg_restore at ${first_restore:-none}, rc=$rc out=[$out]"
@@ -1056,7 +1184,8 @@ proj_run() {
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
 proj_run "$WORK/proj/a" AH_TEST_PROJECT=ah-prod
-runs=$(grep '^run ' <<<"$calls")
+# the read-only pg_restore -l of the pre-check aside (case 31)
+runs=$(grep '^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
 { [ $rc -eq 0 ] && grep -qF -- '-v ah-prod_ca-pki:/dst ' <<<"$runs" && grep -qF -- '-v ah-prod_monitoring-data:/dst ' <<<"$runs" \
     && grep -qF '[restore] Ziel-Compose-Projekt: ah-prod' <<<"$out"; } \
   && ok "the volumes carry the project name compose names" \
@@ -1095,8 +1224,9 @@ fresh_run() {
       bash "$RESTORE" "$archive" --yes </dev/null 2>&1 ); rc=$?
   calls=$(cat "$dir/calls.log" 2>/dev/null)
 }
-untouched() {  # untouched <label>: no compose down/up, no docker run
-  ! grep -qE '^compose (down|up)|^run ' <<<"$calls" && ok "$1: nothing changed" || bad "$1: calls=[$calls]"
+untouched() {  # untouched <label>: no compose down/up, no docker run but the read-only pg_restore (case 31) and up --help
+  local changed; changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -e '--entrypoint pg_restore ' -e '^compose up --help$')
+  [ -z "$changed" ] && ok "$1: nothing changed" || bad "$1: calls=[$calls]"
 }
 # (a) no .env, no volume: the .env of the backup is there before postgres starts
 mkdir -p "$WORK/fresh/a"
@@ -1150,6 +1280,18 @@ mkdir -p "$WORK/fresh/f"
 fresh_run "$WORK/fresh/f" "$WORK/fresh/without.tar.gz" $ROLE_ENV POSTGRES_PASSWORD=pw-pg
 { [ $rc -eq 0 ] && grep -q '^compose up -d postgres' <<<"$calls" && [ ! -e "$WORK/fresh/f/.env" ]; } \
   && ok "no volume, no .env, POSTGRES_PASSWORD in the environment restores" || bad "no volume with POSTGRES_PASSWORD: rc=$rc out=[$out]"
+# (f2) the .env of the backup cannot take its place (mv fails, as on a full disk): the
+# restore stops, and its working copy with every secret of the backup is gone (R-2225)
+mkdir -p "$WORK/fresh/f2" "$WORK/fresh/f2bin"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/fresh/f2bin/mv"; chmod +x "$WORK/fresh/f2bin/mv"
+out=$( cd "$WORK/fresh/f2" && STUB_DIR="$WORK/fresh/f2" PATH="$WORK/fresh/f2bin:$WORK/cfg/bin:$PATH" \
+    bash "$RESTORE" "$WORK/fresh/with.tar.gz" --yes </dev/null 2>&1 ); rc=$?
+calls=$(cat "$WORK/fresh/f2/calls.log" 2>/dev/null)
+left=0; for f in "$WORK/fresh/f2"/.env*; do [ -e "$f" ] && left=$((left + 1)); done
+{ [ $rc -ne 0 ] && [ "$left" = 0 ]; } \
+  && ok "the .env of the backup cannot be moved into place: the restore stops and leaves no .env file" \
+  || bad "failed .env move: rc=$rc files=[$(ls -A "$WORK/fresh/f2" | tr '\n' ' ')]"
+untouched "a failed .env move"
 # (g) the .env of the backup lacks a role password: the message names the backup, not a file
 mkdir -p "$WORK/fresh/g/arch"; grep -v '^CA_DB_PASSWORD=' "$WORK/fresh/arch/env.sanitized" > "$WORK/fresh/g/arch/env.sanitized"
 cp "$WORK/fresh/arch/ca-pki.tar.gz" "$WORK/fresh/arch/adminhelper.dump" "$WORK/fresh/g/arch/"
@@ -1419,6 +1561,230 @@ cp "$WORK/dr.tar.gz" "$WORK/prov/yes/dr.tar.gz"
 out=$( cd "$WORK" && STUB_DIR="$WORK/prov/yes" PATH="$WORK/bin:$PATH" bash "$RESTORE" --yes "$WORK/prov/yes/dr.tar.gz" </dev/null 2>&1 ); rc=$?
 { [ $rc -eq 0 ] && ! grep -q 'Fortfahren' <<<"$out"; } \
   && ok "provenance: --yes in front of the archive" || bad "--yes first: rc=$rc out=[$out]"
+
+# --- 31. restore.sh reads every part before the question, stages beside the install (R-2097/2100/2220)
+mkdir -p "$WORK/pre/arch" "$WORK/pre/cut" "$WORK/pre/plant" "$WORK/pre/data"
+printf '%s\n' "$ROLE_ENV" > "$WORK/pre/arch/env.sanitized"
+printf 'x\n' > "$WORK/pre/ca-pki"; tar czf "$WORK/pre/arch/ca-pki.tar.gz" -C "$WORK/pre" ca-pki
+printf 'dump\n' > "$WORK/pre/arch/adminhelper.dump"
+tar czf "$WORK/pre/ok.tar.gz" -C "$WORK/pre/arch" .
+# a part cut short: gzip finds the end missing
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/adminhelper.dump" "$WORK/pre/cut/"
+head -c 40 "$WORK/pre/arch/ca-pki.tar.gz" > "$WORK/pre/cut/ca-pki.tar.gz"
+tar czf "$WORK/pre/cut.tar.gz" -C "$WORK/pre/cut" .
+# server-data with a link member: refused before the question now, not after compose down
+ln -sf /etc/passwd "$WORK/pre/data/lnk"
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/adminhelper.dump" "$WORK/pre/plant/"
+tar czf "$WORK/pre/plant/server-data.tar.gz" -C "$WORK/pre/data" lnk
+tar czf "$WORK/pre/datalink.tar.gz" -C "$WORK/pre/plant" .
+rm "$WORK/pre/plant/server-data.tar.gz" "$WORK/pre/plant/env.sanitized"
+# a member env.new without env.sanitized: no .env may come of it
+printf 'ZZPLANTED=1\n' > "$WORK/pre/plant/env.new"
+tar czf "$WORK/pre/plant.tar.gz" -C "$WORK/pre/plant" .
+# pre_run <name> <archive> [VAR=value…] — restore.sh --yes in $WORK/pre/<name> with the .env of the host.
+pre_run() {
+  local d="$WORK/pre/$1"; mkdir -p "$d"; rm -f "$d/calls.log"; cp "$WORK/.env" "$d/.env"
+  fresh_run "$d" "$2" AH_TEST_PGVOL=1 "${@:3}"
+}
+pre_run c1 "$WORK/pre/cut.tar.gz"
+{ [ $rc -ne 0 ] && grep -q 'ca-pki.tar.gz in the backup is damaged' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+  && ok "pre-check: a part cut short stops before the question" || bad "cut part: rc=$rc out=[$out]"
+untouched "pre-check: cut part"
+pre_run c2 "$WORK/pre/ok.tar.gz" AH_TEST_DUMP_BAD=1
+{ [ $rc -ne 0 ] && grep -q 'adminhelper.dump in the backup is damaged' <<<"$out" \
+    && grep -q -- '^run --rm --network none --entrypoint pg_restore .*:/src:ro .* -f /dev/null /src/adminhelper.dump' <<<"$calls"; } \
+  && ok "pre-check: a dump pg_restore cannot read stops before the question" || bad "bad dump: rc=$rc out=[$out] calls=[$calls]"
+changed=$(grep -E '^compose (down|up)|^run ' <<<"$calls" | grep -v -- '--entrypoint pg_restore ')
+[ -z "$changed" ] && ok "pre-check: bad dump: nothing changed" || bad "bad dump: calls=[$calls]"
+pre_run c3 "$WORK/pre/datalink.tar.gz"
+{ [ $rc -ne 0 ] && grep -q 'server-data.tar.gz enthaelt' <<<"$out" && ! grep -q Fortfahren <<<"$out"; } \
+  && ok "pre-check: a link in server-data stops before the question" || bad "server-data link: rc=$rc out=[$out]"
+untouched "pre-check: server-data link"
+# on a host without a .env, where restore.sh would take the .env of the backup
+mkdir -p "$WORK/pre/c4"
+fresh_run "$WORK/pre/c4" "$WORK/pre/plant.tar.gz" $ROLE_ENV
+{ [ $rc -ne 0 ] && grep -q 'no env.sanitized in the backup' <<<"$out" \
+    && ! grep -rqs ZZPLANTED "$WORK/pre/c4/.env" "$WORK/pre/c4/.env.restored" "$WORK/pre/c4/envfile.seen"; } \
+  && ok "env.new: a member env.new without env.sanitized makes no .env" || bad "planted env.new: rc=$rc out=[$out] files=[$(ls -A "$WORK/pre/c4" | tr '\n' ' ')]"
+untouched "env.new: planted member"
+# the staging: in the installation dir, not in TMPDIR, gone after the run; AH_STAGE_DIR moves it
+mkdir -p "$WORK/pre/c5/tmp" "$WORK/pre/alt"
+pre_run c5 "$WORK/pre/ok.tar.gz" TMPDIR="$WORK/pre/c5/tmp"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c5" ] && [ -z "$(ls -A "$WORK/pre/c5/tmp")" ] \
+    && [ -z "$(find "$WORK/pre/c5" -maxdepth 1 -name '.adminhelper-restore-*')" ]; } \
+  && ok "staging: in the installation dir, not in TMPDIR, removed after the run" || bad "staging: rc=$rc src=[$src] out=[$out]"
+pre_run c6 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/alt" ] && [ -z "$(ls -A "$WORK/pre/alt")" ]; } \
+  && ok "staging: AH_STAGE_DIR moves it" || bad "AH_STAGE_DIR: rc=$rc src=[$src] out=[$out]"
+chmod 0777 "$WORK/pre/alt"
+pre_run c7 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+{ [ $rc -ne 0 ] && grep -q 'others may write to it (mode 777)' <<<"$out" && [ -z "$(ls -A "$WORK/pre/alt")" ]; } \
+  && ok "staging: a dir others may write to is refused" || bad "open AH_STAGE_DIR: rc=$rc out=[$out]"
+untouched "staging: open AH_STAGE_DIR"
+chmod 1777 "$WORK/pre/alt"
+pre_run c8 "$WORK/pre/ok.tar.gz" AH_STAGE_DIR="$WORK/pre/alt"
+[ $rc -eq 0 ] && ok "staging: a sticky dir is taken" || bad "sticky AH_STAGE_DIR: rc=$rc out=[$out]"
+chmod 0755 "$WORK/pre/alt"
+# an installation dir the group may write to (a clone under umask 002): back to TMPDIR, not refused
+mkdir -p "$WORK/pre/c9" "$WORK/pre/c9tmp"; chmod 0775 "$WORK/pre/c9"
+pre_run c9 "$WORK/pre/ok.tar.gz" TMPDIR="$WORK/pre/c9tmp"
+src=$(grep -oE -- '-v [^ ]+:/src:ro' <<<"$calls" | head -n 1 | sed 's/^-v //; s/:\/src:ro$//')
+{ [ $rc -eq 0 ] && [ "${src%/*}" = "$WORK/pre/c9tmp" ] && grep -q 'staging in .*c9tmp instead' <<<"$out" \
+    && [ -z "$(ls -A "$WORK/pre/c9tmp")" ]; } \
+  && ok "staging: a group-writable installation dir falls back to TMPDIR" || bad "0775 install dir: rc=$rc src=[$src] out=[$out]"
+
+# --- 32. restore.sh compares the versions before the question, waits for a healthy stack (R-2101)
+mkdir -p "$WORK/ver/arch"
+cp "$WORK/pre/arch/env.sanitized" "$WORK/pre/arch/ca-pki.tar.gz" "$WORK/pre/arch/adminhelper.dump" "$WORK/ver/arch/"
+# ver_arch <name> <app_version line or empty> — an archive whose MANIFEST names that version.
+ver_arch() {
+  if [ -n "$2" ]; then printf 'AdminHelper backup\napp_version:    %s\n' "$2" > "$WORK/ver/arch/MANIFEST.txt"
+  else printf 'AdminHelper backup\n' > "$WORK/ver/arch/MANIFEST.txt"; fi
+  tar czf "$WORK/ver/$1.tar.gz" -C "$WORK/ver/arch" .
+}
+# ver_run <name> <archive> <installed tag> [VAR=value…] — pre_run with SERVER_IMAGE pinned in the .env.
+ver_run() {
+  local d="$WORK/pre/$1"; mkdir -p "$d"; rm -f "$d/calls.log"
+  { cat "$WORK/.env"; printf 'SERVER_IMAGE=ghcr.io/example/server:%s@sha256:abc\n' "$3"; } > "$d/.env"
+  fresh_run "$d" "$2" AH_TEST_PGVOL=1 "${@:4}"
+}
+ver_arch newer 0.10.0
+ver_run v1 "$WORK/ver/newer.tar.gz" 0.9.4
+{ [ $rc -ne 0 ] && grep -q 'the backup comes from 0.10.0, the installation runs 0.9.4' <<<"$out" \
+    && grep -qF 'update.sh --ref v0.10.0' <<<"$out"; } \
+  && ok "version: a newer backup stops before anything changes, naming update.sh --ref" || bad "newer backup: rc=$rc out=[$out]"
+untouched "version: newer backup"
+ver_arch older 0.48.2
+ver_run v2 "$WORK/ver/older.tar.gz" 0.48.3
+{ [ $rc -eq 0 ] && ! grep -q 'version check' <<<"$out"; } \
+  && ok "version: an older backup restores without a warning" || bad "older backup: rc=$rc out=[$out]"
+ver_run v3 "$WORK/ver/older.tar.gz" 0.48.2
+[ $rc -eq 0 ] && ok "version: the same version restores" || bad "same version: rc=$rc out=[$out]"
+ver_arch nofield ""
+ver_run v4 "$WORK/ver/nofield.tar.gz" 0.48.3
+{ [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: 0.48.3)' <<<"$out"; } \
+  && ok "version: a manifest without the field warns and restores" || bad "no field: rc=$rc out=[$out]"
+ver_arch unknown unknown
+ver_run v5 "$WORK/ver/unknown.tar.gz" latest
+{ [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: unknown)' <<<"$out"; } \
+  && ok "version: unknown on both sides warns and restores" || bad "unknown: rc=$rc out=[$out]"
+# the stack starts with --wait; its failure is exit 1 after the data went back
+ver_run w1 "$WORK/ver/older.tar.gz" 0.48.3 AH_WAIT_TIMEOUT=42
+{ [ $rc -eq 0 ] && grep -qx 'compose up -d --wait --wait-timeout 42' <<<"$calls"; } \
+  && ok "start: up -d --wait with AH_WAIT_TIMEOUT" || bad "wait: rc=$rc calls=[$calls]"
+ver_run w2 "$WORK/ver/older.tar.gz" 0.48.3
+grep -qx 'compose up -d --wait --wait-timeout 600' <<<"$calls" \
+  && ok "start: --wait-timeout 600 by default" || bad "wait default: calls=[$calls]"
+ver_run w3 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_WAIT_FAIL=1
+{ [ $rc -eq 1 ] && grep -q 'data restored, but the stack is not healthy' <<<"$out" \
+    && ! grep -q '^\[restore\] Fertig' <<<"$out" && [ -f "$WORK/pre/w3/.env.restored" ]; } \
+  && ok "start: a stack that does not get healthy is exit 1, .env.restored is still written" || bad "wait fail: rc=$rc out=[$out]"
+ver_run w4 "$WORK/ver/older.tar.gz" 0.48.3 AH_TEST_OLD_COMPOSE=1
+{ [ $rc -eq 1 ] && grep -q "lacks 'up --wait' and '--wait-timeout' (Compose v2.17 or newer); nothing was changed" <<<"$out" \
+    && ! grep -q '^Fortfahren' <<<"$out"; } \
+  && ok "start: a compose without up --wait stops before the question" || bad "old compose: rc=$rc out=[$out]"
+untouched "start: old compose"
+
+# --- 31. one of update.sh, backup.sh and restore.sh at a time (R-2098) ──────
+# Another run holds the lock of the install dir (a descriptor of this test, opened
+# on its own): backup.sh and restore.sh stop before they write anything; a run
+# started by the holder (AH_OPS_LOCK set to the dir) goes on; the lock is free after.
+mkdir -p "$WORK/bk/lk1" "$WORK/bk/lk2" "$WORK/bk/lk3" "$WORK/lk4"
+BK_LOCK="$WORK/bk/run/.adminhelper-ops.lock"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk1" "$WORK/bk/lk1/out" ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" && [ ! -e "$WORK/bk/lk1/out" ]; } \
+  && ok "lock: backup.sh stops while another run holds it, nothing written" || bad "backup locked: rc=$rc out=[$out]"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk2" "$WORK/bk/lk2/out" AH_OPS_LOCK="$WORK/bk/run" ); rc=$?
+{ [ $rc -eq 0 ] && compgen -G "$WORK/bk/lk2/out/adminhelper-backup-*.tar.gz" >/dev/null; } \
+  && ok "lock: a backup.sh started by the holder runs" || bad "backup inherited: rc=$rc out=[$out]"
+rc=0; flock -n "$BK_LOCK" true || rc=$?
+[ $rc -eq 0 ] && ok "lock: free again after backup.sh" || bad "backup lock left held: rc=$rc"
+RS_LOCK="$WORK/.adminhelper-ops.lock"
+out=$( exec 8>>"$RS_LOCK"; flock -n 8 || exit 99; run_restore "$WORK/good.tar.gz" ); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'already running in this directory' <<<"$out" && ! grep -q 'Fortfahren' <<<"$out"; } \
+  && ok "lock: restore.sh stops before the question while another run holds it" || bad "restore locked: rc=$rc out=[$out]"
+out=$(run_restore "$WORK/good.tar.gz")
+rc=0; flock -n "$RS_LOCK" true || rc=$?
+{ grep -q 'Fortfahren' <<<"$out" && [ $rc -eq 0 ]; } \
+  && ok "lock: restore.sh runs and frees it without another holder" || bad "restore unlocked: rc=$rc out=[$out]"
+# On its own, each holds the lock while it works: the dump (backup.sh) and pg_restore
+# (restore.sh) find it taken. The lock file is created for the owner only.
+rm -f "$BK_LOCK"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out" AH_TEST_LOCK_PROBE="$BK_LOCK"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/bk/lk3/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: backup.sh holds it during the dump" || bad "backup dump unlocked: rc=$rc log=[$(cat "$WORK/bk/lk3/lock.log" 2>/dev/null)] out=[$out]"
+[ "$(stat -c %a "$BK_LOCK")" = 600 ] && ok "lock: the lock file is the owner's only" || bad "lock file mode: $(stat -c %a "$BK_LOCK")"
+out=$( exec 8>>"$BK_LOCK"; flock -n 8 || exit 99; bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out2" AH_OPS_LOCK="$WORK/bk/run" ); rc=$?
+[ $rc -eq 0 ] && ok "lock: AH_OPS_LOCK goes on under a lock that is held" || bad "inherit held: rc=$rc out=[$out]"
+: > "$WORK/bk/lk3/lock.log"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out3" AH_OPS_LOCK="$WORK/bk/run" AH_TEST_LOCK_PROBE="$BK_LOCK"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/bk/lk3/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: AH_OPS_LOCK with nobody holding it takes the lock" || bad "inherit unheld: rc=$rc log=[$(cat "$WORK/bk/lk3/lock.log" 2>/dev/null)] out=[$out]"
+rm -f "$BK_LOCK"; ln -s "$WORK/bk/lk3/elsewhere" "$BK_LOCK"
+out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out4"); rc=$?
+{ [ $rc -eq 1 ] && grep -q 'or it is a symlink' <<<"$out" && [ ! -e "$WORK/bk/lk3/elsewhere" ] && [ ! -e "$WORK/bk/lk3/out4" ]; } \
+  && ok "lock: a symlinked lock file stops backup.sh" || bad "symlinked lock: rc=$rc out=[$out]"
+rm -f "$BK_LOCK"
+echo 3 > "$WORK/lk4/tcp"
+out=$( cd "$WORK" && STUB_DIR="$WORK/lk4" AH_TEST_LOCK_PROBE="$RS_LOCK" PATH="$WORK/bin:$PATH" bash "$RESTORE" "$WORK/dr.tar.gz" --yes </dev/null 2>&1 ); rc=$?
+{ [ $rc -eq 0 ] && [ "$(sort -u "$WORK/lk4/lock.log" 2>/dev/null)" = held ]; } \
+  && ok "lock: restore.sh holds it during pg_restore" || bad "restore unlocked during pg_restore: rc=$rc log=[$(cat "$WORK/lk4/lock.log" 2>/dev/null)] out=[$out]"
+
+# --- 32. backup.sh --keep N (R-2229) ──────────────────────────────────────────
+# The date stub of 16 names the new archive $FIXED_NAME (2026-10-22_10-00-00). The output
+# dir holds four older archives, one newer (a clock set back), a file of another name, and
+# two later names not in backup.sh's form (a name by hand, one a user of a shared dir put
+# there to push the archives out): those two neither count nor go.
+# keep_dir <dir> — that output dir, fresh.
+keep_dir() {
+  rm -rf -- "$1"; mkdir -p "$1"
+  local d
+  for d in 2026-10-18 2026-10-19 2026-10-20 2026-10-21 2026-10-23; do
+    : > "$1/adminhelper-backup-${d}_10-00-00.tar.gz"
+  done
+  : > "$1/notes.txt"
+  : > "$1/adminhelper-backup-before-upgrade.tar.gz"
+  : > "$1/adminhelper-backup-9999-12-31_00-00-0x.tar.gz"
+}
+KEEP_FOREIGN="adminhelper-backup-9999-12-31_00-00-0x.tar.gz adminhelper-backup-before-upgrade.tar.gz"
+# bk_keep <out> <keep arg> — backup.sh --keep from the compose dir of bk_run.
+bk_keep() {
+  ( cd "$WORK/bk/run" && umask 022 \
+      && env STUB_DIR="$WORK/bk/kp" PATH="$WORK/bk/bin:$PATH" bash "$BACKUP" --output "$1" --keep "$2" </dev/null 2>&1 )
+}
+mkdir -p "$WORK/bk/kp"
+KO="$WORK/bk/kp/out"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 3); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "adminhelper-backup-2026-10-21_10-00-00.tar.gz $FIXED_NAME adminhelper-backup-2026-10-23_10-00-00.tar.gz $KEEP_FOREIGN notes.txt" ] \
+    && [ "$(grep -c '^\[backup\] --keep 3: deleted ' <<<"$out")" -eq 3 ] && grep -q "^\[backup\] OK -> $KO/$FIXED_NAME " <<<"$out"; } \
+  && ok "--keep 3 leaves the new archive and the two newest others, other files stay" \
+  || bad "--keep 3: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 1); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "$FIXED_NAME $KEEP_FOREIGN notes.txt" ]; } \
+  && ok "--keep 1 leaves the new archive alone, also against a newer name" \
+  || bad "--keep 1: rc=$rc left=[$left] out=[$out]"
+keep_dir "$KO"
+out=$(bk_keep "$KO" 10); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ] && ! grep -q 'deleted' <<<"$out"; } \
+  && ok "--keep above the count deletes nothing" || bad "--keep 10: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+for bad_n in 0 -1 x 2x '' 1000000 18446744073709551617; do
+  keep_dir "$KO"; rm -f "$WORK/bk/kp/dump.log"
+  out=$(bk_keep "$KO" "$bad_n"); rc=$?
+  { [ $rc -ne 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 8 ] && ! grep -q 'OK ->' <<<"$out" \
+      && [ ! -s "$WORK/bk/kp/dump.log" ]; } \
+    && ok "--keep '$bad_n' stops before the backup, nothing written or deleted" \
+    || bad "--keep '$bad_n': rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+done
+keep_dir "$KO"
+out=$(bk_run "$WORK/bk/kp" "$KO"); rc=$?
+{ [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ]; } \
+  && ok "without --keep nothing is deleted" || bad "no --keep: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
 
 echo
 echo "──────────────────────────────────────────"

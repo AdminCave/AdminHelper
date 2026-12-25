@@ -3,11 +3,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use crate::error::AppError;
-use crate::models::{ClientInfo, Connection, RdpErrorPayload, RdpOptions};
+use crate::models::{ClientInfo, Connection, RdpOptions};
 #[cfg(any(unix, target_os = "windows"))]
-use crate::models::{
-    RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpScalingMode, RdpWindowMode,
-};
+use crate::models::{RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpWindowMode};
+#[cfg(unix)]
+use crate::models::{RdpErrorPayload, RdpScalingMode};
 
 #[cfg(any(unix, target_os = "windows"))]
 use super::rdp_logic::parse_custom_size;
@@ -66,7 +66,9 @@ use tauri::Emitter;
 use zeroize::Zeroize;
 
 #[cfg(unix)]
-use crate::terminal::which;
+use crate::terminal::which_in;
+#[cfg(unix)]
+use std::path::{Path, PathBuf};
 
 // --- RDP connection-monitoring tuning ---
 // The login-failure heuristic hangs on these: a connect that exits sooner than
@@ -102,6 +104,9 @@ pub fn open_rdp(
         .host
         .as_ref()
         .ok_or_else(|| AppError::Validation("Host fehlt".to_string()))?;
+    // Every use below is an address with the port: xfreerdp's `/v:`, the probe, the `.rdp` file
+    // and its `TERMSRV/…` names (R-2051).
+    let host = &super::address_host(host);
     let port = connection.port.unwrap_or(3389);
     let username = connection
         .username
@@ -131,7 +136,7 @@ pub fn open_rdp(
 
     #[cfg(target_os = "windows")]
     {
-        return open_rdp_windows(
+        open_rdp_windows(
             app,
             connection,
             host,
@@ -142,7 +147,7 @@ pub fn open_rdp(
             password,
             correlation_id,
             deadline,
-        );
+        )
     }
 
     #[cfg(unix)]
@@ -160,8 +165,8 @@ pub fn open_rdp(
 
         let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language)?;
         if let Some(own) = own {
-            let freerdp3 = !via_gateway || freerdp_major(rdp_binary)? >= 3;
-            args.extend(connection_args(own, freerdp3));
+            let freerdp3 = !via_gateway || freerdp_major(&rdp_binary)? >= 3;
+            args = with_connection_args(args, connection_args(own, freerdp3));
         }
         let password = password.filter(|value| !value.is_empty());
 
@@ -171,7 +176,7 @@ pub fn open_rdp(
             }
             if direct_auth_check {
                 check_rdp_auth(
-                    rdp_binary,
+                    &rdp_binary,
                     host,
                     port,
                     username,
@@ -184,11 +189,11 @@ pub fn open_rdp(
             args.push("/from-stdin:force".to_string());
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_with_password(rdp_binary, args, secret, correlation_id, app)?;
+            spawn_rdp_with_password(&rdp_binary, args, secret, correlation_id, app)?;
         } else {
             args.push("/log-level:INFO".to_string());
             deadline.start()?;
-            spawn_rdp_interactive(rdp_binary, args, correlation_id, app)?;
+            spawn_rdp_interactive(&rdp_binary, args, correlation_id, app)?;
         }
         Ok(())
     }
@@ -241,7 +246,10 @@ fn open_rdp_windows(
         // A start past the deadline does not run, and run_termsrv_plan takes back the
         // entry and hold it made for it.
         deadline.start()?;
-        started = Some(Command::new("mstsc").arg(&rdp_path).spawn()?);
+        let mstsc = crate::terminal::which("mstsc").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "mstsc not found in PATH")
+        })?;
+        started = Some(Command::new(mstsc).arg(&rdp_path).spawn()?);
         Ok(())
     })?;
     if let Some(mut child) = started {
@@ -256,17 +264,18 @@ fn open_rdp_windows(
     Ok(())
 }
 
+/// The FreeRDP client as found in an absolute entry of PATH, started by that path: a relative
+/// entry, which `which` skips, cannot supply the program that runs.
 #[cfg(unix)]
-fn detect_rdp_binary() -> Result<&'static str, AppError> {
-    if which("xfreerdp3").is_some() {
-        Ok("xfreerdp3")
-    } else if which("xfreerdp").is_some() {
-        Ok("xfreerdp")
-    } else {
-        Err(AppError::Connection(
-            "xfreerdp ist nicht installiert".to_string(),
-        ))
-    }
+fn detect_rdp_binary() -> Result<PathBuf, AppError> {
+    detect_rdp_binary_in(&std::env::var_os("PATH").unwrap_or_default())
+}
+
+#[cfg(unix)]
+fn detect_rdp_binary_in(path_var: &std::ffi::OsStr) -> Result<PathBuf, AppError> {
+    which_in("xfreerdp3", path_var)
+        .or_else(|| which_in("xfreerdp", path_var))
+        .ok_or_else(|| AppError::Connection("xfreerdp ist nicht installiert".to_string()))
 }
 
 #[cfg(unix)]
@@ -310,8 +319,10 @@ fn build_rdp_args(
         }
     }
 
+    // "Trust certificate" pins the first certificate (FreeRDP's known hosts) and refuses a
+    // changed one, instead of skipping the check (R-2048); `/cert:tofu` in FreeRDP 2 and 3.
     if connection.trust_cert {
-        args.push("/cert:ignore".to_string());
+        args.push("/cert:tofu".to_string());
     }
     if !username.is_empty() {
         args.push(format!("/u:{username}"));
@@ -345,6 +356,17 @@ fn build_rdp_args(
     Ok(args)
 }
 
+/// The connection's own arguments after the general ones. Its `-clipboard` takes the place of
+/// the `+clipboard` every session starts with, so the command line holds no contradiction.
+#[cfg(unix)]
+fn with_connection_args(mut args: Vec<String>, own: Vec<String>) -> Vec<String> {
+    if own.iter().any(|arg| arg == "-clipboard") {
+        args.retain(|arg| arg != "+clipboard");
+    }
+    args.extend(own);
+    args
+}
+
 /// xfreerdp arguments for the connection's own redirections, security and gateway (R-1066).
 /// A field left out adds nothing, so FreeRDP's default holds. `freerdp3` picks the gateway
 /// syntax: FreeRDP 3 builds the old `/g:` only with WITH_FREERDP_DEPRECATED_COMMANDLINE.
@@ -362,6 +384,9 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
     }
     if own.printers == Some(true) {
         args.push("/printer".to_string());
+    }
+    if own.clipboard == Some(false) {
+        args.push("-clipboard".to_string());
     }
     // `/sec:nla:off` exists only in FreeRDP 3; forcing TLS means "no NLA" in 2 and 3.
     match own.nla {
@@ -382,8 +407,8 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
 /// The major version of `binary`; `xfreerdp3` is FreeRDP 3 by name, a plain `xfreerdp` may be
 /// either (distributions ship 3 under both names).
 #[cfg(unix)]
-fn freerdp_major(binary: &str) -> Result<u32, AppError> {
-    if binary == "xfreerdp3" {
+fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
+    if binary.file_name().is_some_and(|name| name == "xfreerdp3") {
         return Ok(3);
     }
     let output = Command::new(binary)
@@ -544,6 +569,11 @@ fn spawn_output_monitor(
                 watch.connected_at_ms.store(elapsed_ms, Ordering::SeqCst);
                 watch.connected.store(true, Ordering::SeqCst);
             }
+            // Once connected, the session's later output is no verdict on the attempt: its end
+            // decides (`monitor_rdp_exit`). The reader goes on draining the pipe.
+            if watch.connected.load(Ordering::SeqCst) {
+                continue;
+            }
             if let Some(message) = parse_freerdp_error(&buffer) {
                 watch.report_error_once(&message);
                 break;
@@ -626,8 +656,10 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
         payload.zeroize();
         if let Err(e) = write_result {
             // A BrokenPipe (child already exited / refused stdin) would otherwise
-            // leave the spawned process around — reap it before propagating.
+            // leave the spawned process around: kill it, then wait so it does not stay
+            // behind as a zombie (R-2175).
             let _ = child.kill();
+            let _ = child.wait();
             return Err(e.into());
         }
     }
@@ -636,7 +668,7 @@ fn feed_password_stdin(child: &mut std::process::Child, password: &str) -> Resul
 
 #[cfg(unix)]
 fn spawn_rdp_with_password(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     password: &str,
     correlation_id: &str,
@@ -686,7 +718,7 @@ fn spawn_rdp_with_password(
 
 #[cfg(unix)]
 fn spawn_rdp_interactive(
-    binary: &str,
+    binary: &Path,
     args: Vec<String>,
     correlation_id: &str,
     app: &tauri::AppHandle,
@@ -761,7 +793,7 @@ pub fn preflight_rdp(host: &str, port: u16) -> Result<(), AppError> {
 #[cfg(unix)]
 #[allow(clippy::too_many_arguments)]
 pub fn check_rdp_auth(
-    rdp_binary: &str,
+    rdp_binary: &Path,
     host: &str,
     port: u16,
     username: &str,
@@ -780,7 +812,7 @@ pub fn check_rdp_auth(
         "/log-level:ERROR".to_string(),
     ];
     if trust_cert {
-        args.push("/cert:ignore".to_string());
+        args.push("/cert:tofu".to_string());
     }
     if !username.is_empty() {
         args.push(format!("/u:{username}"));
@@ -928,6 +960,60 @@ fn sweep_stale_rdp_files(dir: &std::path::Path) {
     }
 }
 
+/// The bytes of an `.rdp` file: UTF-16LE with a byte order mark, the form mstsc writes itself.
+/// Without the mark mstsc reads the file in the ANSI code page, and an umlaut in the user or
+/// domain arrives garbled.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn rdp_file_bytes(contents: &str) -> Vec<u8> {
+    let mut bytes = vec![0xFF, 0xFE];
+    for unit in contents.encode_utf16() {
+        bytes.extend_from_slice(&unit.to_le_bytes());
+    }
+    bytes
+}
+
+/// Creates `adminhelper-<random>.rdp` in `dir` with `bytes`. The name is not foreseeable and the
+/// file is new (`create_new`): a file or link already under that name is never written through.
+/// The prefix and suffix stay those [`sweep_stale_rdp_files`] reaps.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+fn create_rdp_file(dir: &std::path::Path, bytes: &[u8]) -> Result<std::path::PathBuf, AppError> {
+    use std::io::Write as _;
+    for _ in 0..8 {
+        let mut random = [0u8; 16];
+        crate::tofu::ring_provider()
+            .secure_random
+            .fill(&mut random)
+            .map_err(|_| {
+                AppError::Connection("no randomness for the .rdp file name".to_string())
+            })?;
+        let suffix: String = random.iter().map(|b| format!("{b:02x}")).collect();
+        let path = dir.join(format!("adminhelper-{suffix}.rdp"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                file.write_all(bytes)?;
+                return Ok(path);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e.into()),
+        }
+    }
+    Err(AppError::Connection(
+        "no free name for the .rdp file".to_string(),
+    ))
+}
+
+/// The clipboard line of the `.rdp` file, written either way: on unless the connection turns it
+/// off (R-2184).
+#[cfg(any(target_os = "windows", test))]
+fn clipboard_rdp_line(own: Option<&RdpConnectionOptions>) -> String {
+    let on = own.is_none_or(|own| own.clipboard != Some(false));
+    format!("redirectclipboard:i:{}", u8::from(on))
+}
+
 /// `.rdp` lines for the connection's own redirections, security and gateway (R-1066), as
 /// "Supported RDP properties" and `IRemoteDesktopClientSettings::SetRdpProperty` (MS Learn)
 /// name them. A field left out adds nothing, so mstsc's default holds.
@@ -972,15 +1058,9 @@ pub fn write_rdp_file(
     rdp_performance_profile: RdpPerformanceProfile,
     own: Option<&RdpConnectionOptions>,
 ) -> Result<std::path::PathBuf, AppError> {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let mut path = std::env::temp_dir();
+    let dir = std::env::temp_dir();
     // Reap any .rdp a previously killed session leaked before its cleanup ran (4.93).
-    sweep_stale_rdp_files(&path);
-    let suffix = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|value| value.as_nanos())
-        .unwrap_or(0);
-    path.push(format!("adminhelper-{suffix}.rdp"));
+    sweep_stale_rdp_files(&dir);
 
     let mut lines = Vec::new();
     lines.push(format!("full address:s:{host}:{port}"));
@@ -1015,8 +1095,7 @@ pub fn write_rdp_file(
         }
     }
 
-    // Explicitly enable the clipboard (default, but documented)
-    lines.push("redirectclipboard:i:1".to_string());
+    lines.push(clipboard_rdp_line(own));
 
     // Performance
     lines.extend(performance_rdp_lines(rdp_performance_profile));
@@ -1025,7 +1104,7 @@ pub fn write_rdp_file(
     }
 
     let contents = lines.join("\r\n");
-    std::fs::write(&path, contents)?;
+    let path = create_rdp_file(&dir, &rdp_file_bytes(&contents))?;
 
     let cleanup_path = path.clone();
     std::thread::spawn(move || {
@@ -1040,6 +1119,45 @@ pub fn write_rdp_file(
 mod tests {
     use super::*;
 
+    // R-2049: the file was UTF-8 without a mark, which mstsc reads in the ANSI code page.
+    #[test]
+    fn the_rdp_file_is_utf16le_with_a_byte_order_mark() {
+        let bytes = rdp_file_bytes("username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen");
+        assert_eq!(&bytes[..2], &[0xFF, 0xFE]);
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            "username:s:J\u{fc}rgen\r\ndomain:s:M\u{fc}nchen"
+        );
+    }
+
+    // R-2049: the name came from the clock alone and `fs::write` wrote through whatever lay there.
+    #[test]
+    fn each_rdp_file_gets_a_new_random_name() {
+        let dir = std::env::temp_dir().join(format!("ah-rdp-create-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = create_rdp_file(&dir, b"one").unwrap();
+        let second = create_rdp_file(&dir, b"two").unwrap();
+        assert_ne!(first, second);
+        for path in [&first, &second] {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let suffix = name
+                .strip_prefix("adminhelper-")
+                .and_then(|rest| rest.strip_suffix(".rdp"))
+                .unwrap();
+            assert_eq!(suffix.len(), 32, "{name}");
+            assert!(suffix.chars().all(|c| c.is_ascii_hexdigit()), "{name}");
+        }
+        assert_eq!(std::fs::read(&first).unwrap(), b"one");
+        assert_eq!(std::fs::read(&second).unwrap(), b"two");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn feed_password_stdin_writes_and_returns_ok() {
         // `cat` echoes the piped stdin: the password and a newline arrive, and the helper
@@ -1053,6 +1171,33 @@ mod tests {
         // stdin was consumed by the helper, so cat sees EOF and exits.
         let output = child.wait_with_output().expect("cat exits");
         assert_eq!(output.stdout, b"s3cret-passphrase\n");
+    }
+
+    // R-2175: after a failed write the child was killed but never waited for, a zombie.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn feed_password_stdin_reaps_the_child_after_a_failed_write() {
+        use std::io::BufRead as _;
+        // The child closes its stdin and says so; the write after that hits a closed pipe.
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg("exec 0<&-; echo ready; exec sleep 30")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("sh available");
+        let mut ready = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut ready)
+            .unwrap();
+        assert_eq!(ready, "ready\n");
+        let proc_entry = format!("/proc/{}", child.id());
+        assert!(feed_password_stdin(&mut child, "s3cret-passphrase").is_err());
+        // A killed child that nobody waited for keeps its /proc entry as a zombie.
+        assert!(
+            !std::path::Path::new(&proc_entry).exists(),
+            "the child must be reaped, not left as a zombie"
+        );
     }
 
     /// Runs `script` as a stand-in for xfreerdp through `wait_interactive`; a
@@ -1192,6 +1337,35 @@ mod tests {
         );
     }
 
+    // R-1970: a failure line after the connect reported an error for a running session.
+    #[cfg(unix)]
+    #[test]
+    fn the_output_after_the_connect_reports_no_error() {
+        let reports = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let sink = reports.clone();
+        let watch = RdpWatch {
+            emitted: Arc::new(AtomicBool::new(false)),
+            connected: Arc::new(AtomicBool::new(false)),
+            connected_at_ms: Arc::new(AtomicU64::new(0)),
+            started_at: Instant::now(),
+            connect_timeout: NO_TIMEOUT,
+            report: Arc::new(move |r| sink.lock().unwrap().push(r)),
+        };
+        let output = b"[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389\n\
+            [ERROR][com.freerdp.core] - [freerdp_set_last_error_ex]: \
+            ERRCONNECT_CONNECT_FAILED [0x00020006]\n"
+            .to_vec();
+        spawn_output_monitor(std::io::Cursor::new(output), watch.clone())
+            .join()
+            .unwrap();
+        assert!(watch.connected.load(Ordering::SeqCst));
+        assert!(
+            reports.lock().unwrap().is_empty(),
+            "{:?}",
+            reports.lock().unwrap()
+        );
+    }
+
     #[test]
     fn an_end_soon_after_the_connect_is_one_refused_login() {
         let script = "echo '[INFO][com.freerdp.client.x11] - Connected to 192.0.2.10:3389'; exit 0";
@@ -1212,7 +1386,7 @@ mod tests {
     }
 
     /// A stub `rdp_binary` in a directory of its own: `body` is its shell script.
-    fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
+    pub(super) fn stub_rdp_binary(case: &str, body: &str) -> std::path::PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let dir = std::env::temp_dir().join(format!(
             "adminhelper-rdp-stub-{}-{case}",
@@ -1234,7 +1408,7 @@ mod tests {
         );
         let start = std::time::Instant::now();
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1260,7 +1434,7 @@ mod tests {
     fn check_rdp_auth_starts_no_xfreerdp_once_the_deadline_is_past() {
         let stub = stub_rdp_binary("past", "touch \"$(dirname \"$0\")/ran\"; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1282,7 +1456,7 @@ mod tests {
     fn check_rdp_auth_passes_an_xfreerdp_that_ends_in_time() {
         let stub = stub_rdp_binary("ends", "cat > /dev/null; exit 0");
         let result = check_rdp_auth(
-            stub.to_str().unwrap(),
+            &stub,
             "192.0.2.10",
             3389,
             "u",
@@ -1294,9 +1468,38 @@ mod tests {
         assert!(result.is_ok(), "{result:?}");
         let _ = std::fs::remove_dir_all(stub.parent().unwrap());
     }
+
+    #[test]
+    fn check_rdp_auth_pins_too_and_names_a_changed_certificate() {
+        // Writes its arguments, then fails as FreeRDP 2 and 3 do on a changed host key.
+        let stub = stub_rdp_binary(
+            "tofu",
+            "cat > /dev/null; printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/args\"; \
+             echo '[ERROR][com.freerdp.crypto] - The host key for 192.0.2.10:3389 has changed' >&2; \
+             echo '[ERROR][com.freerdp.core] - freerdp_set_last_error_ex \
+             ERRCONNECT_TLS_CONNECT_FAILED [0x00020008]' >&2; exit 1",
+        );
+        let result = check_rdp_auth(
+            &stub,
+            "192.0.2.10",
+            3389,
+            "u",
+            "",
+            true,
+            "pw",
+            std::time::Duration::from_secs(30),
+        );
+        let err = result.unwrap_err().to_string();
+        assert!(err.contains("different certificate"), "{err}");
+        let dir = stub.parent().unwrap();
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        assert!(args.lines().any(|a| a == "/cert:tofu"), "{args}");
+        assert!(!args.contains("/cert:ignore"), "{args}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
-// Security invariants of the xfreerdp arg builder: /cert:ignore only with trust_cert, the window
+// Security invariants of the xfreerdp arg builder: /cert:tofu only with trust_cert, the window
 // title is sanitized, and the password never reaches argv (fed via stdin instead) (6.31).
 #[cfg(all(test, unix))]
 mod args_tests {
@@ -1387,6 +1590,47 @@ mod args_tests {
     }
 
     #[test]
+    fn a_connection_turns_the_clipboard_off_in_freerdp() {
+        let off = connection_args(&own(serde_json::json!({"clipboard": false})), true);
+        assert_eq!(off, vec!["-clipboard"]);
+        // On is what every session starts with: nothing to pass.
+        assert!(connection_args(&own(serde_json::json!({"clipboard": true})), true).is_empty());
+
+        let general = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        assert!(general.iter().any(|a| a == "+clipboard"), "{general:?}");
+        let args = with_connection_args(general.clone(), off);
+        assert!(!args.iter().any(|a| a == "+clipboard"), "{args:?}");
+        assert_eq!(args.last().map(String::as_str), Some("-clipboard"));
+        let kept = with_connection_args(general.clone(), vec!["/sound".to_string()]);
+        assert!(kept.iter().any(|a| a == "+clipboard"), "{kept:?}");
+        assert_eq!(kept.len(), general.len() + 1);
+    }
+
+    #[test]
+    fn a_connection_turns_the_clipboard_off_for_mstsc() {
+        assert_eq!(clipboard_rdp_line(None), "redirectclipboard:i:1");
+        for (json, line) in [
+            (serde_json::json!({}), "redirectclipboard:i:1"),
+            (
+                serde_json::json!({"clipboard": true}),
+                "redirectclipboard:i:1",
+            ),
+            (
+                serde_json::json!({"clipboard": false}),
+                "redirectclipboard:i:0",
+            ),
+        ] {
+            assert_eq!(clipboard_rdp_line(Some(&own(json.clone()))), line, "{json}");
+        }
+        // The line of the connection's own options stays the only clipboard line.
+        assert!(
+            !connection_rdp_lines(&own(serde_json::json!({"clipboard": false})))
+                .iter()
+                .any(|l| l.starts_with("redirectclipboard"))
+        );
+    }
+
+    #[test]
     fn connection_args_map_audio_nla_off_and_leave_unset_fields_out() {
         assert!(connection_args(&own(serde_json::json!({})), true).is_empty());
         // "Off" for drives and printers is FreeRDP's default: nothing to pass.
@@ -1405,6 +1649,32 @@ mod args_tests {
         assert_eq!(
             connection_args(&own(serde_json::json!({"audio": "off"})), true),
             vec!["/audio-mode:2"]
+        );
+    }
+
+    #[test]
+    fn the_rdp_client_comes_from_an_absolute_path_entry_by_its_path() {
+        let case = format!("kd-rdp-path-{}", std::process::id());
+        let absolute = std::env::temp_dir().join(&case);
+        let relative = Path::new("target").join(&case);
+        for (dir, name) in [(&absolute, "xfreerdp"), (&relative, "xfreerdp3")] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(name), "").unwrap();
+        }
+        let path_var = std::env::join_paths([&relative, &absolute]).unwrap();
+
+        let found = detect_rdp_binary_in(&path_var);
+
+        std::fs::remove_dir_all(&absolute).unwrap();
+        std::fs::remove_dir_all(&relative).unwrap();
+        assert_eq!(found.unwrap(), absolute.join("xfreerdp"));
+    }
+
+    #[test]
+    fn freerdp_major_knows_version_3_by_the_name_of_a_path() {
+        assert_eq!(
+            freerdp_major(Path::new("/opt/freerdp/bin/xfreerdp3")).unwrap(),
+            3
         );
     }
 
@@ -1463,16 +1733,18 @@ mod args_tests {
     }
 
     #[test]
-    fn cert_ignore_only_with_trust_cert() {
+    fn trust_cert_pins_the_first_certificate_and_never_ignores_it() {
         let without = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
         assert!(
-            !without.iter().any(|a| a == "/cert:ignore"),
-            "no trust_cert must not disable the TLS check: {without:?}"
+            !without.iter().any(|a| a.starts_with("/cert")),
+            "no trust_cert keeps the full TLS check: {without:?}"
         );
         let with = build_rdp_args(&conn("n", true), "h", 3389, None, opts(), None).unwrap();
-        assert!(
-            with.iter().any(|a| a == "/cert:ignore"),
-            "trust_cert -> /cert:ignore"
+        let cert: Vec<_> = with.iter().filter(|a| a.starts_with("/cert")).collect();
+        assert_eq!(
+            cert,
+            ["/cert:tofu"],
+            "trust_cert -> /cert:tofu only: {with:?}"
         );
     }
 
@@ -1551,11 +1823,105 @@ mod args_tests {
     #[test]
     fn password_never_in_argv() {
         // build_rdp_args takes no password; the secret is fed via stdin (feed_password_stdin).
-        let args = build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None).unwrap();
+        // The whole list is pinned, so an argument that carried a secret (under any switch, not
+        // only `/p:`) would show as a difference here.
+        let fullscreen = RdpOptions {
+            window_mode: RdpWindowMode::Fullscreen,
+            ..opts()
+        };
+        let args =
+            build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, Some("de")).unwrap();
+        let mut expected = vec!["/v:h:3389", "/f", "/u:user", "/d:dom"];
+        #[cfg(target_os = "linux")]
+        expected.push("/kbd:layout:0x00000407,lang:0x0407");
+        expected.extend(["+clipboard", "/title:n", "/network:auto", "+compression"]);
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn trust_cert_adds_exactly_the_pin_and_nothing_else() {
+        let fullscreen = RdpOptions {
+            window_mode: RdpWindowMode::Fullscreen,
+            ..opts()
+        };
+        let plain = build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, None).unwrap();
+        let pinned = build_rdp_args(&conn("n", true), "h", 3389, None, fullscreen, None).unwrap();
+        let mut rest = pinned.clone();
+        rest.retain(|a| a != "/cert:tofu");
+        assert_eq!(rest, plain, "{pinned:?}");
+        assert_eq!(pinned.len(), plain.len() + 1);
+    }
+
+    #[test]
+    fn a_blank_username_and_domain_add_no_switch() {
+        let mut connection = conn("n", false);
+        connection.username = Some("  ".into());
+        connection.domain = None;
+        let args = build_rdp_args(&connection, "h", 3389, None, opts(), None).unwrap();
         assert!(
-            !args.iter().any(|a| a.starts_with("/p:")),
-            "password must never land in argv: {args:?}"
+            !args
+                .iter()
+                .any(|a| a.starts_with("/u:") || a.starts_with("/d:")),
+            "{args:?}"
         );
+    }
+
+    /// Runs `check_rdp_auth` against a stub that records its argv and stdin; returns both.
+    fn run_auth_probe(trust_cert: bool, username: &str, domain: &str) -> (String, String) {
+        let stub = super::tests::stub_rdp_binary(
+            &format!("probe-{trust_cert}-{}", username.len() + domain.len()),
+            "d=\"$(dirname \"$0\")\"; printf '%s\\n' \"$@\" > \"$d/args\"; cat > \"$d/stdin\"; exit 0",
+        );
+        check_rdp_auth(
+            &stub,
+            "192.0.2.10",
+            3390,
+            username,
+            domain,
+            trust_cert,
+            "s3cret pw",
+            Duration::from_secs(30),
+        )
+        .unwrap();
+        let dir = stub.parent().unwrap().to_path_buf();
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        let stdin = std::fs::read_to_string(dir.join("stdin")).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        (args, stdin)
+    }
+
+    #[test]
+    fn check_rdp_auth_hands_over_its_switches_and_the_password_only_on_stdin() {
+        let (args, stdin) = run_auth_probe(true, "user", "dom");
+        assert_eq!(
+            args.lines().collect::<Vec<_>>(),
+            [
+                "/v:192.0.2.10:3390",
+                "+auth-only",
+                "/from-stdin:force",
+                "/log-level:ERROR",
+                "/cert:tofu",
+                "/u:user",
+                "/d:dom"
+            ]
+        );
+        assert_eq!(stdin, "s3cret pw\n");
+        assert!(!args.contains("s3cret"), "{args}");
+    }
+
+    #[test]
+    fn check_rdp_auth_without_trust_username_or_domain_adds_none_of_their_switches() {
+        let (args, stdin) = run_auth_probe(false, "", "");
+        assert_eq!(
+            args.lines().collect::<Vec<_>>(),
+            [
+                "/v:192.0.2.10:3390",
+                "+auth-only",
+                "/from-stdin:force",
+                "/log-level:ERROR"
+            ]
+        );
+        assert_eq!(stdin, "s3cret pw\n");
     }
 }
 
@@ -1639,6 +2005,7 @@ mod rdp_file_tests {
             "write_rdp_file must reap prior stale leftovers"
         );
         assert!(written.exists(), "the freshly written .rdp must exist");
+        assert_eq!(&std::fs::read(&written).unwrap()[..2], &[0xFF, 0xFE]);
         let _ = std::fs::remove_file(&written);
     }
 }

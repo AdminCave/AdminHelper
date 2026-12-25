@@ -304,6 +304,12 @@ describe('central checks', () => {
     expect(learnsBaseline(null)).toBe(false);
   });
 
+  it('learns a baseline for smart_health, not for other agent checks', () => {
+    expect(learnsBaseline({ ...central({}), checkType: 'smart_health' as const })).toBe(true);
+    for (const checkType of ['zfs_health', 'disk_forecast', 'http'] as const)
+      expect(learnsBaseline({ ...central({}), checkType })).toBe(false);
+  });
+
   it('requires a host and sends it trimmed', () => {
     const form = { ...emptyCheckForm('srv-1'), name: 'web', checkType: 'central' as const };
     const noHost = validateCheckForm({ ...form, config: { sensor: 'tls', host: '  ' } });

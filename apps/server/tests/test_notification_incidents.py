@@ -786,3 +786,41 @@ class TestIncomingEventKeys:
             self._event(source_id="a", rules=[{"name": "r", "channel": "email", "ok": True}] * 51)
         with pytest.raises(ValidationError):
             self._event(source_id="a", rules=[{"name": "x" * 201, "channel": "email", "ok": True}])
+
+
+def test_the_assigned_servers_load_no_server(db_session):
+    """R-1996: user.servers loaded every assigned Server with its connections and
+    tunnels (selectin) to learn its id; the ids come from user_servers alone."""
+    from sqlalchemy import event as sa_event
+
+    from app.modules.notifications.incidents import _assigned
+    from app.modules.notifications.service import resolve_recipients
+    from app.modules.users.models import User
+
+    from .test_notifications import _server, _sub, _user
+
+    servers = [_server(db_session, f"srv-{i}", name=f"web0{i}") for i in range(1, 4)]
+    user = _user(db_session, "ops", servers=servers)
+    _sub(db_session, user)
+    db_session.expire_all()
+    statements: list[str] = []
+    connection = db_session.connection()
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(" ".join(statement.split()))
+
+    sa_event.listen(connection, "before_cursor_execute", record)
+    try:
+        recipients = resolve_recipients(db_session, _heartbeats(["srv-1", "srv-3"]))
+        assigned = _assigned(db_session, db_session.get(User, user.id))
+    finally:
+        sa_event.remove(connection, "before_cursor_execute", record)
+
+    assert [(u.username, len(c["bell"])) for u, c in recipients] == [("ops", 2)]
+    assert assigned == {"srv-1", "srv-2", "srv-3"}
+    joined = [
+        s
+        for s in statements
+        if "user_servers" in s and "servers." in s.replace("user_servers.", "")
+    ]
+    assert joined == [], joined

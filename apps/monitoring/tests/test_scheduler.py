@@ -14,7 +14,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app import scheduler as sched
 from app.alert_bundle import flush_agent_alerts
-from app.models import MonitorAlertLog, MonitorAlertRule, MonitorCheck, MonitorState
+from app.models import (
+    MonitorAlertLog,
+    MonitorAlertRule,
+    MonitorCheck,
+    MonitorException,
+    MonitorMaintenance,
+    MonitorState,
+)
 
 from ._helpers import standing_skip
 
@@ -196,14 +203,19 @@ def test_remove_check_is_idempotent(monkeypatch):
     # (double DELETE, or a template-unassign racing a check-delete).
     from apscheduler.jobstores.base import JobLookupError
 
-    def _raise_lookup(*_a, **_k):
+    removed = []
+
+    def _raise_lookup(job_id, *_a, **_k):
+        removed.append(job_id)
         raise JobLookupError("already gone")
 
     # get_job returns truthy so the OLD get-then-remove code would reach remove_job and raise;
     # the fix drops the pre-check and swallows JobLookupError instead — this pins that behavior.
     monkeypatch.setattr(sched.scheduler, "get_job", lambda *_a, **_k: object())
     monkeypatch.setattr(sched.scheduler, "remove_job", _raise_lookup)
-    sched.remove_check("some-check-id")  # must not raise
+    assert sched.remove_check("some-check-id") is None  # must not raise
+    # the call reached the scheduler: a remove_check that returned early would pass the line above
+    assert removed == ["mon_some-check-id"]
 
 
 def test_job_defaults_pinned_as_audit_decision():
@@ -287,31 +299,46 @@ def test_add_check_resumes_the_phase_of_the_last_run(paused_scheduler):
     assert abs(nxt - want) < timedelta(seconds=1)
 
 
-def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler):
+_NOW = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    """The scheduler module's clock stands at _NOW, so a start date compares exactly."""
+
+    class _Fixed(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return _NOW if tz is None else _NOW.astimezone(tz)
+
+    monkeypatch.setattr(sched, "datetime", _Fixed)
+
+
+def test_add_check_runs_an_overdue_check_now(monkeypatch, paused_scheduler, clock):
     # A host restarting more often than the period: the check must still run.
     monkeypatch.setattr(sched.random, "random", lambda: 0.0)
-    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=30)
+    last = _NOW.replace(tzinfo=None) - timedelta(hours=30)
 
     sched.add_check("t-due", "24h", "ping", last)
 
     job = paused_scheduler.get_job("mon_t-due")
-    assert job.next_run_time - datetime.now(UTC) < timedelta(seconds=5)
+    assert job.next_run_time == _NOW
     # The period after that first run is the full one.
     second = job.trigger.get_next_fire_time(job.next_run_time, job.next_run_time)
     assert second - job.next_run_time == timedelta(hours=24)
 
 
-def test_add_check_spreads_overdue_checks_over_a_minute(monkeypatch, paused_scheduler):
+def test_add_check_spreads_overdue_checks_over_a_minute(monkeypatch, paused_scheduler, clock):
     monkeypatch.setattr(sched.random, "random", lambda: 0.5)
-    last = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=2)
+    last = _NOW.replace(tzinfo=None) - timedelta(hours=2)
 
     # Every type: after a long stop they would all fire at once, and a run left in
     # the pool past misfire_grace_time is dropped for a full period.
     for check_id, check_type in (("t-central-due", "central"), ("t-ping-due", "ping")):
         sched.add_check(check_id, "1h", check_type, last)
 
-        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - datetime.now(UTC)
-        assert timedelta(seconds=25) < delay <= timedelta(seconds=30), check_type
+        delay = paused_scheduler.get_job(f"mon_{check_id}").next_run_time - _NOW
+        assert delay == timedelta(seconds=30), check_type
 
 
 def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):
@@ -339,3 +366,109 @@ def test_load_all_checks_passes_the_last_run(monkeypatch, db_engine):
     sched.load_all_checks()
 
     assert added == {"ran": last, "never": None}
+
+
+# --- system executor (R-2009) ---------------------------------------------------
+
+_SYSTEM_JOBS = (
+    sched.schedule_alert_log_cleanup,
+    sched.schedule_history_cleanup,
+    sched.schedule_tag_sync,
+    sched.schedule_agent_alert_bundle,
+    sched.schedule_bell_catch_up,
+)
+
+
+def test_every_system_job_runs_in_the_system_executor(paused_scheduler):
+    for schedule in _SYSTEM_JOBS:
+        schedule()
+    sched.add_check("t-ping", "5m", "ping")
+
+    executors = {job.id: job.executor for job in paused_scheduler.get_jobs()}
+    assert executors.pop("mon_t-ping") == "default"
+    assert len(executors) == len(_SYSTEM_JOBS)
+    assert set(executors.values()) == {"system"}
+
+
+def test_a_system_job_runs_while_every_check_worker_is_busy(monkeypatch):
+    import threading
+
+    live = BackgroundScheduler(timezone="UTC", executors=sched.executors())
+    monkeypatch.setattr(sched, "scheduler", live)
+    release, ran = threading.Event(), threading.Event()
+    monkeypatch.setattr(sched, "catch_up_bell", ran.set)
+    live.start()
+    try:
+        for n in range(sched.CHECK_WORKERS):
+            live.add_job(release.wait, id=f"mon_busy-{n}", args=[120])
+        sched.schedule_bell_catch_up(seconds=1)
+        assert ran.wait(30)
+    finally:
+        release.set()
+        live.shutdown(wait=False)
+
+
+def test_history_cleanup_ends_expired_once_exceptions_and_drops_old_windows(monkeypatch, db_engine):
+    """R-2005: a once exception past its end gets ended_at = ends_at, so the retention
+    reaches it; a once maintenance window goes 90 days after its end."""
+    factory = sessionmaker(bind=db_engine)
+    now = datetime.now(UTC).replace(tzinfo=None)
+    past, user_end = now - timedelta(hours=1), now - timedelta(hours=2)
+    with factory() as db:
+        for eid, kind, ends, ended in (
+            ("past", "once", past, None),
+            ("old", "once", now - timedelta(days=91), None),
+            ("running", "once", now + timedelta(hours=1), None),
+            ("by_user", "once", past, user_end),
+            ("forever", "permanent", None, None),
+        ):
+            db.add(
+                MonitorException(
+                    id=eid,
+                    scope_kind="all",
+                    effect="no_notify",
+                    duration_kind=kind,
+                    origin="api",
+                    starts_at=None if ends is None else ends - timedelta(hours=3),
+                    ends_at=ends,
+                    ended_at=ended,
+                    ended_by="alice" if ended else None,
+                )
+            )
+        for wid, kind, days in (("w_old", "once", 91), ("w_recent", "once", 89)):
+            ends = now - timedelta(days=days)
+            db.add(
+                MonitorMaintenance(
+                    id=wid, kind=kind, starts_at=ends - timedelta(hours=1), ends_at=ends
+                )
+            )
+        db.add(
+            MonitorMaintenance(
+                id="w_weekly",
+                kind="weekly",
+                weekdays="[0]",
+                start_time="02:00",
+                duration_minutes=60,
+            )
+        )
+        db.commit()
+
+    from app.core import database
+
+    monkeypatch.setattr(database, "SessionLocal", factory)
+
+    sched._run_history_cleanup()
+
+    with factory() as db:
+        rows = {e.id: e for e in db.query(MonitorException)}
+        assert sorted(rows) == ["by_user", "forever", "past", "running"]
+        assert (rows["past"].ended_at, rows["past"].ended_reason, rows["past"].ended_by) == (
+            past,
+            "expired",
+            "system",
+        )
+        assert (rows["by_user"].ended_at, rows["by_user"].ended_by) == (user_end, "alice")
+        assert rows["by_user"].ended_reason is None
+        assert rows["running"].ended_at is None and rows["forever"].ended_at is None
+        windows = sorted(w.id for w in db.query(MonitorMaintenance))
+        assert windows == ["w_recent", "w_weekly"]

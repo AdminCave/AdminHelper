@@ -193,6 +193,15 @@ def test_dashboard_password_requires_entropy_floor():
     assert empty.dashboard_password == ""
 
 
+@pytest.mark.parametrize("schema", [FrpServerConfigCreate, FrpServerConfigUpdate])
+def test_dashboard_user_with_a_colon_is_refused(schema):
+    # HTTP Basic auth ends the user at the first colon: the supervisor could not log in to
+    # the dashboard with it (R-2131).
+    with pytest.raises(ValidationError, match="colon"):
+        schema(name="n", server_addr="a.example", dashboard_user="ad:min")
+    assert schema(name="n", server_addr="a.example", dashboard_user="admin").dashboard_user
+
+
 def test_server_extra_config_rejects_breakers():
     with pytest.raises(ValidationError):
         FrpServerConfigCreate(
@@ -669,6 +678,117 @@ def test_tunnel_update_holds_the_local_port_range(test_client, db_session, admin
     assert _stored_local_ports(db_session) == {"t-a": 65535}
 
 
+# R-1997: an explicit null for a NOT NULL field broke the column (a 409 naming the visitor
+# port) or wrote localIP = "None"; a free protocol reached the row unchecked.
+def _stored_shape(db):
+    db.expire_all()
+    t = db.get(FrpTunnel, "t-a")
+    return (t.tunnel_type, t.protocol, t.local_ip)
+
+
+@pytest.mark.parametrize("field", ["tunnel_type", "protocol", "local_ip"])
+def test_tunnel_update_rejects_a_null_for_a_not_null_field(
+    test_client, db_session, admin_user, field
+):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    before = _stored_shape(db_session)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"name": "renamed", field: None}, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", field], r.text
+    assert _stored_shape(db_session) == before
+    assert db_session.get(FrpTunnel, "t-a").name == "a-ssh"
+
+
+@pytest.mark.parametrize("field", ["name", "server_addr"])
+def test_server_config_update_rejects_a_null_for_a_not_null_field(
+    test_client, db_session, admin_user, monkeypatch, field
+):
+    h, cid = _create_config_via_api(test_client, monkeypatch, bind_port=7100)
+    before = _stored(db_session, cid)
+    shape = (before.name, before.server_addr)
+    r = test_client.put(
+        f"/api/frp/server-config/{cid}", json={"bind_port": 7200, field: None}, headers=h
+    )
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", field], r.text
+    stored = _stored(db_session, cid)
+    assert (stored.name, stored.server_addr, stored.bind_port) == (*shape, 7100)
+
+
+@pytest.mark.parametrize("model", [FrpTunnelCreate, FrpTunnelUpdate])
+def test_tunnel_protocol_takes_only_the_three_kinds(model):
+    base = {"server_id": "s", "frp_config_id": "c", "tunnel_type": "stcp", "local_port": 22}
+    if model is FrpTunnelUpdate:
+        base = {}
+    for ok in ("ssh", "rdp", "web"):
+        assert model(**base, protocol=ok).protocol == ok
+    for bad in ("tcp", "SSH", "", "https"):
+        with pytest.raises(ValidationError):
+            model(**base, protocol=bad)
+
+
+def test_tunnel_routes_answer_422_for_a_foreign_protocol(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    body = {
+        "server_id": "srv-a",
+        "frp_config_id": "cfg-1",
+        "name": "b-tcp",
+        "tunnel_type": "stcp",
+        "protocol": "tcp",
+        "local_port": 22,
+    }
+    r = test_client.post("/api/frp/tunnels", json=body, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "protocol"], r.text
+    r = test_client.put("/api/frp/tunnels/t-a", json={"protocol": "tcp"}, headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "protocol"], r.text
+    assert _stored_tunnels(db_session) == {"t-a": 6000}
+    assert _stored_shape(db_session)[1] == "ssh"
+
+
+class _Diag:
+    def __init__(self, constraint_name):
+        self.constraint_name = constraint_name
+
+
+class _Orig(Exception):
+    def __init__(self, constraint_name):
+        super().__init__(constraint_name)
+        self.diag = _Diag(constraint_name)
+
+
+@pytest.mark.parametrize(
+    ("constraint", "detail"),
+    [
+        ("uq_frp_tunnel_visitor_port", "Visitor-Port ist bereits belegt"),
+        ("frp_tunnels_connection_id_fkey", "Tunnel verletzt eine Datenbank-Bedingung"),
+        (None, "Tunnel verletzt eine Datenbank-Bedingung"),
+    ],
+)
+def test_tunnel_update_names_the_port_only_for_the_port_constraint(
+    test_client, db_session, admin_user, monkeypatch, constraint, detail
+):
+    from sqlalchemy.exc import IntegrityError
+
+    from app.modules.frp import tunnel_router
+
+    def fail(*_a, **_k):
+        orig = _Orig(constraint) if constraint else Exception("no diag")
+        raise IntegrityError("UPDATE frp_tunnels", {}, orig)
+
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    monkeypatch.setattr(tunnel_router, "queue_event", fail)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"name": "renamed"}, headers=h)
+    assert r.status_code == 409, r.text
+    assert r.json()["detail"] == detail
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").name == "a-ssh"
+
+
 def test_tunnel_routes_answer_422_for_a_c1_control_character_in_the_name(
     test_client, db_session, admin_user
 ):
@@ -768,22 +888,34 @@ def test_tunnel_extra_config_takes_what_the_agent_takes(model, extra):
     assert _build(model, extra_config=extra).extra_config == extra
 
 
+def _best_of_three(extra):
+    best = float("inf")
+    for _ in range(3):
+        start = time.monotonic()
+        assert _tunnel(extra_config=extra).extra_config == extra
+        best = min(best, time.monotonic() - start)
+    return best
+
+
+def _assert_linear(build):
+    # A wall-clock limit measures the host; the ratio of four times the input measures the check:
+    # linear costs about 4x, quadratic about 16x. The floor keeps a few milliseconds of noise on
+    # the small input from turning the bound into one.
+    _best_of_three(build(100))  # warm-up: imports and caches are not the check
+    small, large = _best_of_three(build(2500)), _best_of_three(build(10000))
+    assert large < 8 * max(small, 0.02), (small, large)
+
+
 def test_tunnel_extra_config_check_stays_linear():
     # The body validation runs on the event loop; a check quadratic in the keys took about
     # 10 s for 8000 of them, and nginx lets 10 MB through.
-    extra = {f"k{i}.v": i for i in range(20000)}
-    start = time.monotonic()
-    assert _tunnel(extra_config=extra).extra_config == extra
-    assert time.monotonic() - start < 1.0
+    _assert_linear(lambda n: {f"k{i}.v": i for i in range(n)})
 
 
 def test_tunnel_extra_config_check_stays_linear_in_the_key_length():
-    # One key of 20000 segments: building every prefix as a string of its own was
+    # One key of many segments: building every prefix as a string of its own was
     # quadratic in time and memory.
-    extra = {".".join(["a"] * 20000): 1}
-    start = time.monotonic()
-    assert _tunnel(extra_config=extra).extra_config == extra
-    assert time.monotonic() - start < 1.0
+    _assert_linear(lambda n: {".".join(["a"] * n): 1})
 
 
 def test_a_clash_with_a_table_names_one_of_its_keys():
@@ -1176,7 +1308,7 @@ def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_is_left_out(
     # Once per tunnel, not per generator call.
     assert len([m for m in _generator_warnings(caplog) if "'t-a'" in m]) == 1, caplog.text
     # The visitor TOML carries no extra_config and keeps the visitor, like the visitor routes.
-    assert 'name = "t-a-visitor"' in zf.read("visitor.toml").decode()
+    assert 'name = "t-a-visitor"' in zf.read("visitors/admin.toml").decode()
 
 
 # Stored values only the generator catches: a local_port out of range (the visitor keeps
@@ -1214,9 +1346,9 @@ def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_has_a_refused
     # Once per tunnel, not per generator call.
     assert len([m for m in _generator_warnings(caplog) if "t-a" in m]) == 1, caplog.text
     if case == "local_port":
-        assert 'name = "t-a-visitor"' in zf.read("visitor.toml").decode()
+        assert 'name = "t-a-visitor"' in zf.read("visitors/admin.toml").decode()
     else:
-        assert "visitor.toml" not in zf.namelist(), zf.namelist()
+        assert "visitors/admin.toml" not in zf.namelist(), zf.namelist()
 
 
 @pytest.mark.parametrize("route", ["visitor-toml", "visitor-bundle"])
@@ -1328,4 +1460,137 @@ def test_bulk_zip_leaves_out_a_stored_user_name_refused_as_a_path(
     r = test_client.get("/api/frp/generate/bulk-zip", headers=_login(test_client))
     assert r.status_code == 200, r.text
     names = zipfile.ZipFile(io.BytesIO(r.content)).namelist()
-    assert [n for n in names if n.startswith("visitors/")] == ["visitors/viewer.toml"], names
+    visitors = sorted(n for n in names if n.startswith("visitors/"))
+    assert visitors == ["visitors/admin.toml", "visitors/viewer.toml"], names
+
+
+# R-1954: frpc refuses an http(s) proxy without customDomains and subdomain
+# (validateDomainConfigForClient), and with it the whole config of the host. The API holds
+# the end state of an https tunnel to a hostname; rows from before are left out.
+def _https_body(**over):
+    body = {
+        "server_id": "srv-a",
+        "frp_config_id": "cfg-1",
+        "tunnel_type": "https",
+        "protocol": "web",
+        "local_port": 443,
+    }
+    body.update(over)
+    return body
+
+
+@pytest.mark.parametrize(
+    "over",
+    [{}, {"custom_domains": ""}, {"custom_domains": " , "}, {"extra_config": {"subdomain": " "}}],
+    ids=["nothing", "empty", "blank-entries", "blank-subdomain"],
+)
+def test_https_create_without_a_hostname_is_422(test_client, db_session, admin_user, over):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    r = test_client.post("/api/frp/tunnels", json=_https_body(**over), headers=h)
+    assert r.status_code == 422, r.text
+    assert r.json()["detail"][0]["loc"] == ["body", "custom_domains"], r.text
+    assert _stored_local_ports(db_session) == {"t-a": 22}
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"custom_domains": "app.example.net"},
+        {"custom_domains": " , app.example.net"},
+        {"extra_config": {"subdomain": "app"}},
+        {"extra_config": {"subDomain": "app"}},
+    ],
+    ids=["domain", "domain-after-blank", "subdomain", "subdomain-any-case"],
+)
+def test_https_create_with_a_hostname_is_stored(test_client, db_session, admin_user, over):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    r = test_client.post("/api/frp/tunnels", json=_https_body(**over), headers=h)
+    assert r.status_code == 201, r.text
+
+
+def test_https_update_holds_the_end_state_to_a_hostname(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    h = _login(test_client)
+    # stcp -> https without a hostname: refused, the row stays stcp.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"tunnel_type": "https"}, headers=h)
+    assert r.status_code == 422, r.text
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").tunnel_type == "stcp"
+
+    r = test_client.put(
+        "/api/frp/tunnels/t-a",
+        json={"tunnel_type": "https", "custom_domains": "app.example.net"},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    # Emptying the only hostname is refused; a subdomain in its place is taken.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"custom_domains": ""}, headers=h)
+    assert r.status_code == 422, r.text
+    r = test_client.put(
+        "/api/frp/tunnels/t-a",
+        json={"custom_domains": "", "extra_config": {"subdomain": "app"}},
+        headers=h,
+    )
+    assert r.status_code == 200, r.text
+    # Taking the subdomain away again leaves no hostname.
+    r = test_client.put("/api/frp/tunnels/t-a", json={"extra_config": None}, headers=h)
+    assert r.status_code == 422, r.text
+    db_session.expire_all()
+    stored = db_session.get(FrpTunnel, "t-a")
+    assert (stored.custom_domains, json.loads(stored.extra_config)) == ("", {"subdomain": "app"})
+
+
+def test_an_old_hostless_https_row_keeps_its_other_edits(test_client, db_session, admin_user):
+    _seed_stcp_tunnel(db_session)
+    tunnel = db_session.get(FrpTunnel, "t-a")
+    tunnel.tunnel_type, tunnel.secret_key, tunnel.visitor_port = "https", None, None
+    db_session.commit()
+    h = _login(test_client)
+    r = test_client.put("/api/frp/tunnels/t-a", json={"local_port": 8443}, headers=h)
+    assert r.status_code == 200, r.text
+    db_session.expire_all()
+    assert db_session.get(FrpTunnel, "t-a").local_port == 8443
+
+
+def _store_hostless_https(db):
+    _seed_stcp_tunnel(db)
+    tunnel = db.get(FrpTunnel, "t-a")
+    tunnel.tunnel_type, tunnel.secret_key, tunnel.visitor_port = "https", None, None
+    tunnel.protocol, tunnel.custom_domains, tunnel.extra_config = "web", None, None
+    db.commit()
+
+
+def test_frpc_toml_route_answers_404_for_a_host_whose_only_tunnel_is_hostless_https(
+    test_client, db_session, admin_user
+):
+    _store_hostless_https(db_session)
+    r = test_client.get("/api/frp/generate/frpc-toml/srv-a", headers=_login(test_client))
+    assert r.status_code == 404, r.text
+
+
+def test_bulk_zip_writes_no_frpc_toml_for_a_host_whose_only_tunnel_is_hostless_https(
+    test_client, db_session, admin_user, caplog
+):
+    _store_hostless_https(db_session)
+    h = _login(test_client)
+    with caplog.at_level(logging.WARNING, logger=_GENERATOR_LOGGER):
+        r = test_client.get("/api/frp/generate/bulk-zip", headers=h)
+    assert r.status_code == 200, r.text
+    zf = zipfile.ZipFile(io.BytesIO(r.content))
+    assert "clients/serverA/frpc.toml" not in zf.namelist(), zf.namelist()
+    assert len([m for m in _generator_warnings(caplog) if "t-a" in m]) == 1, caplog.text
+
+
+def test_generator_leaves_out_an_old_hostless_https_row(caplog):
+    https = {"tunnel_type": "https", "protocol": "web", "secret_key": None, "visitor_port": None}
+    hostless = _stored_tunnel(id="t-bare", custom_domains=None, **https)
+    named = _stored_tunnel(id="t-named", custom_domains="a.example.net", **https)
+    sub = _stored_tunnel(id="t-sub", extra_config='{"subdomain": "app"}', **https)
+    with caplog.at_level(logging.WARNING):
+        kept = active_tunnels([hostless, named, sub])
+    assert [t.id for t in kept] == ["t-named", "t-sub"]
+    assert "t-bare" in caplog.text
+    text = generate_frpc_toml(_legacy_row(), [hostless, named, sub], "srv1", key_generation=0)
+    assert [p["name"] for p in tomllib.loads(text)["proxies"]] == ["t-named", "t-sub"]

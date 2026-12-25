@@ -13,9 +13,12 @@ import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
 import { setLanguage } from '$lib/i18n';
 import { IpcError } from '$lib/utils/errors';
 
+const FINGERPRINT = '0123456789abcdef'.repeat(4);
 const UNKNOWN_ISSUER = new IpcError(
   'ERR_TLS_UNKNOWN_ISSUER: AdminHelper: Das Server-Zertifikat stammt nicht von einer öffentlich vertrauenswürdigen CA.',
   'ERR_TLS_UNKNOWN_ISSUER',
+  undefined,
+  FINGERPRINT,
 );
 
 const h = vi.hoisted(() => ({
@@ -24,6 +27,7 @@ const h = vi.hoisted(() => ({
   enrollWithToken: vi.fn(),
   resetServerCertPin: vi.fn(),
   resetDeviceIdentity: vi.fn(),
+  pinServerCert: vi.fn(),
 }));
 
 vi.mock('$lib/stores/session', async () => {
@@ -49,6 +53,7 @@ vi.mock('$lib/bridge', () => ({
   enrollWithToken: h.enrollWithToken,
   resetServerCertPin: h.resetServerCertPin,
   resetDeviceIdentity: h.resetDeviceIdentity,
+  pinServerCert: h.pinServerCert,
 }));
 vi.mock('./ui/ConfirmDialog.svelte', () => ({ confirmDialog: vi.fn(async () => true) }));
 
@@ -83,6 +88,62 @@ describe('Login — trust dialog (ERR_TLS_UNKNOWN_ISSUER)', () => {
     expect(container.querySelector('.login-error')).toBeNull();
   });
 
+  it('shows the fingerprint of the presented certificate', async () => {
+    h.enrollWithToken.mockRejectedValueOnce(UNKNOWN_ISSUER);
+    const { container, queryByTestId } = render(Login);
+
+    await submitEnroll(container);
+    await waitFor(() => expect(queryByTestId('trust-dialog')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+
+    expect(queryByTestId('trust-fingerprint')?.textContent).toBe(
+      '01:23:45:67:89:AB:CD:EF:'.repeat(4).slice(0, -1),
+    );
+  });
+
+  it('pins nothing and retries nothing when the pin is refused', async () => {
+    h.enrollWithToken.mockRejectedValueOnce(UNKNOWN_ISSUER);
+    h.pinServerCert.mockRejectedValueOnce(
+      new IpcError('another certificate is pinned', 'ERR_VALIDATION'),
+    );
+    const { container, queryByTestId } = render(Login);
+
+    await submitEnroll(container);
+    await waitFor(() => expect(queryByTestId('trust-dialog')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    await fireEvent.click(container.querySelector('[data-action="trust-accept"]')!);
+
+    await waitFor(
+      () =>
+        expect(container.querySelector('.login-error')?.textContent).toContain(
+          'another certificate is pinned',
+        ),
+
+      { timeout: 30_000 },
+    );
+    expect(h.setAllowSelfSignedCerts).not.toHaveBeenCalled();
+    expect(h.enrollWithToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens no dialog for an unknown issuer without a fingerprint', async () => {
+    h.enrollWithToken.mockRejectedValueOnce(
+      new IpcError('ERR_TLS_UNKNOWN_ISSUER: nicht öffentlich', 'ERR_TLS_UNKNOWN_ISSUER'),
+    );
+    const { container, queryByTestId } = render(Login);
+
+    await submitEnroll(container);
+
+    await waitFor(
+      () =>
+        expect(container.querySelector('.login-error')?.textContent).toContain('nicht öffentlich'),
+
+      { timeout: 30_000 },
+    );
+    expect(queryByTestId('trust-dialog')).toBeNull();
+  });
+
   it('the trust dialog lies in the login screen layer', async () => {
     // `.login-screen` is fixed with z-index 300 and an opaque background; as a
     // sibling the dialog's z-index 60 sat below it. jsdom has no stacking, so
@@ -107,6 +168,11 @@ describe('Login — trust dialog (ERR_TLS_UNKNOWN_ISSUER)', () => {
 
     await waitFor(() => expect(h.enrollWithToken).toHaveBeenCalledTimes(2));
     expect(h.setAllowSelfSignedCerts).toHaveBeenCalledWith(true);
+    // The certificate the dialog showed is pinned before the retry, not the next one presented.
+    expect(h.pinServerCert).toHaveBeenCalledWith('https://srv.example', FINGERPRINT);
+    expect(h.pinServerCert.mock.invocationCallOrder[0]).toBeLessThan(
+      h.enrollWithToken.mock.invocationCallOrder[1],
+    );
     // The retry ran AFTER the persisted opt-in flipped the store.
     expect(h.enrollWithToken).toHaveBeenLastCalledWith('https://srv.example', 'tok-1', true);
     expect(queryByTestId('trust-dialog')).toBeNull();

@@ -23,7 +23,6 @@ from sqlalchemy.orm import Session
 
 from app.modules.notifications.channel_config import resolve
 from app.modules.notifications.incidents import (
-    _assigned,
     _incident_servers,
     _sight,
     finish_actions,
@@ -38,6 +37,8 @@ from app.modules.notifications.models import (
     NotificationSettings,
 )
 from app.modules.notifications.quiet import quiet_end
+from app.modules.notifications.service import _bundle_text, assigned_servers
+from app.modules.servers.models import Server
 from app.modules.users.models import User
 
 _SHORTEST = timedelta(minutes=5)  # the shortest deadline a person can pick
@@ -83,6 +84,13 @@ def escalate_due(db: Session, now: datetime) -> int:
         .order_by(NotificationIncidentMember.server_id)
     ):
         members.setdefault(incident_id, []).append(server_id)
+    bundled = {sid for ids in members.values() for sid in ids}
+    labels = {
+        sid: name
+        for sid, name in db.query(Server.id, Server.name).filter(Server.id.in_(bundled))
+        if name
+    }
+    assigned = assigned_servers(db, {user.id: user for *_, user in due}.values())
     escalated: set[int] = set()
     sent = 0
     telegram = bool(resolve(db).telegram_token)
@@ -90,7 +98,8 @@ def escalate_due(db: Session, now: datetime) -> int:
         if (row.user_id, row.source_id) in muted:
             continue
         servers = _incident_servers(incident, members.get(incident.id, []))
-        if _sight(user, _assigned(user), servers) is None:
+        sight = _sight(user, assigned[user.id], servers)
+        if sight is None:
             continue
         channel = settings.escalation_channel
         address = _address(channel, settings, user, telegram)
@@ -105,14 +114,22 @@ def escalate_due(db: Session, now: datetime) -> int:
         if not won:
             continue
         minutes = int((now - incident.critical_since).total_seconds() // 60)
+        # The incident's text, not the bell row's: the row shows the last ping, which may
+        # be the all-clear before a silent reopen. A bundle names what the person sees.
+        if incident.id in members:
+            title, body = _bundle_text(
+                incident, [labels.get(sid, sid) for sid in servers if sid in sight[0]]
+            )
+        else:
+            title, body = incident.title, incident.body
         db.add(
             NotificationOutbox(
                 notification_id=row.id,
                 user_id=row.user_id,
                 channel=channel,
                 address=address,
-                title=f"Unacknowledged for {minutes} min: {row.title}",
-                body=row.body,
+                title=f"Unacknowledged for {minutes} min: {title}",
+                body=body,
                 severity="critical",
                 next_attempt_at=None if settings.quiet_critical else quiet_end(settings, now),
                 created_at=now,

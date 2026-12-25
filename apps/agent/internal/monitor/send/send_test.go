@@ -120,3 +120,20 @@ func TestPushReportAbortsInFlightRequestOnContextCancel(t *testing.T) {
 		t.Errorf("attempts = %d, erwartet 1 (kein Retry)", got)
 	}
 }
+
+func TestReportEscapesTheServerIDInThePath(t *testing.T) {
+	shortenRetryDelay(t)
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.EscapedPath()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	if err := Report(context.Background(), Params{URL: srv.URL, APIKey: "key", ServerID: "a/b c?d", Report: &monitor.Report{}}); err != nil {
+		t.Fatalf("Report: %v", err)
+	}
+	if want := "/agent/a%2Fb%20c%3Fd/report"; gotPath != want {
+		t.Errorf("path = %q, want %q", gotPath, want)
+	}
+}
