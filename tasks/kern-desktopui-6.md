@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktopui-6 — Desktop-UI: Passwort merken nur für gespeicherte Verbindungen, Nachlese — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-6 · Review: am Ende
+Status: erledigt · Branch: feature/kern-desktopui-6 · Review: am Ende
 Spec: docs/features/kern-desktopui-6.md (Roadmap R-2540, R-2477, R-2495)
 Heavy: none — nur apps/desktop/ui (vitest, jsdom), kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
