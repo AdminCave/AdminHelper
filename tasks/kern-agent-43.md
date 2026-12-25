@@ -146,7 +146,21 @@ Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/ssh.rs,
 Änderung: T6 nahm die Klasse `winservice` aus der Allowlist; der Desktop-Test, der sie dort las, liest die Zeichenklasse jetzt in `services_windows.go`. Nur Test und Kommentar.
 Beweis: PR-CI, `the_journal_unit_class_is_the_agents` FAILED (Linux und Windows).
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- ssh
-Doku: keine (nur Test)
+Doku: → T17
+
+### T16 — CI-Scope kennt den neuen Leser  [ ]
+Komponente: server · Dateien: .github/scripts/ci_changes.py, apps/server/tests/test_ci_changes.py, tasks/kern-agent-43.md
+Änderung: `services_windows.go` gehört in den Scope `rust-windows`, weil der Desktop-Test sie ab T15 einbindet; sonst fällt `test_what_the_rust_sources_include_is_in_the_scope_of_rust_windows` (Fund der Prüfung zu T15). Wird vor T15 committet.
+Beweis: derselbe Test, rot mit T15 ohne diesen Eintrag.
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_changes.py
+Doku: keine (CI-Zuordnung)
+
+### T17 — Doku: Klasse der Windows-Dienstnamen  [ ]
+Komponente: scripts · Dateien: docs/developer/desktop.html, docs/en/developer/desktop.html, docs/developer/agent.html, docs/en/developer/agent.html, tasks/kern-agent-43.md
+Änderung: Beide Seiten nennen den Ort der Klasse seit T6; die Agent-Seite führt den Windows-Dienst nicht mehr als variablen Teil der Allowlist.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
 
 ## Entscheidungen
 - T5: Das deb behält den Marker beim Upgrade. Jedes durchgelaufene `postinst configure` entfernt ihn; liegt er bei
