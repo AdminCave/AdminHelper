@@ -29,9 +29,9 @@ Längengrenzen aus dem veröffentlichten Schema, der Server prüft sie in der Ro
 
 ## Trade-offs
 
-- **Fenster und Menge (R-2443):** Der Zähler nutzt das vorhandene Backend (`app/core/rate_limit.py`). Die Grenze liegt
-  weit über dem, was ein Benutzer mit mehreren Geräten braucht, und gilt je Route getrennt, damit ein verbrauchtes
-  Token-Kontingent den Widerruf eines verlorenen Geräts nicht sperrt. Ein Admin widerruft jederzeit ohne Grenze.
+- **Fenster und Menge (R-2443):** Der Zähler nutzt das vorhandene Backend (`app/core/rate_limit.py`). Jede Route hat
+  eine eigene Grenze, damit ein verbrauchtes Token-Kontingent den Widerruf des eigenen Geräts nicht sperrt; die für den
+  Widerruf ist enger. Ein Admin widerruft jederzeit ohne Grenze.
 - **Strenges Schema bei `keyPath`:** Die API lehnt einen Altwert mit solchen Zeichen auch unverändert ab. Einen Pfad mit
   Steuerzeichen öffnet der Desktop heute schon nicht; die Eingabe zu korrigieren ist der richtige Weg.
 

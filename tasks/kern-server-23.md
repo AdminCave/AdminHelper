@@ -10,16 +10,18 @@ Heavy: linux-full — Server-API (Enrollment-Routen, Hooks); der Stack-Test wide
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Enrollment: Ratelimit je Benutzer in der Selbstbedienung  [ ]
-Komponente: server · Dateien: apps/server/app/modules/enrollment/router.py, apps/server/tests/test_enrollment_mint.py, apps/server/tests/test_device_api.py, apps/server/tests/openapi.snapshot.json
+### T1 — Enrollment: Ratelimit je Benutzer in der Selbstbedienung  [x]
+Komponente: server · Dateien: apps/server/app/modules/enrollment/router.py, apps/server/tests/test_enrollment_mint.py, apps/server/tests/test_device_api.py, apps/server/tests/openapi.snapshot.json, docs/features/kern-server-23.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_enrollment_mint.py tests/test_device_api.py tests/test_openapi_snapshot.py) @e75625cdb 2026-12-25T13:15:53+01:00
+Review: approve (.ah-out/review/kern-server-23/T1.verdict.json)
 Änderung: R-2443. `POST /token` und `POST /self/revoke` zählen je Benutzer im Backend `rate_limit` und antworten über der Grenze mit 429; getrennte Zähler, gezählt nach den übrigen Ablehnungen. Tests: Grenze, zweiter Benutzer frei, `/token/for` und Admin-Widerruf frei.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_enrollment_mint.py tests/test_device_api.py tests/test_openapi_snapshot.py
 Doku: → T8
 
 ### T2 — Server: keyPath einheitlich prüfen  [ ]
-Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/storage.py, apps/server/tests/test_connections_options_authz.py, apps/server/tests/test_hooks.py
+Komponente: server · Dateien: apps/server/app/modules/connections/schemas.py, apps/server/app/modules/connections/storage.py, apps/server/tests/test_connections_options_authz.py, apps/server/tests/test_connections_storage.py
 Änderung: R-2456. `_key_path` lehnt auch C1-Zeichen und Zeichen zur Schreibrichtung ab; `save_connections` prüft einen neuen oder geänderten `keyPath` mit derselben Regel, sonst wird nichts geschrieben.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_hooks.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_options_authz.py tests/test_connections_storage.py tests/test_openapi_snapshot.py
 Doku: → T8
 
 ### T3 — Desktop: dieselbe Regel für keyPath  [ ]
@@ -29,9 +31,9 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
 Doku: → T8
 
 ### T4 — Log-Zeilen der Zertifikatsbindung  [ ]
-Komponente: server · Dateien: apps/server/app/core/identity.py, apps/server/tests/test_certificate_check.py
+Komponente: server · Dateien: apps/server/app/core/identity.py, apps/server/tests/test_log_request_path.py
 Änderung: R-2467. Werte aus der Anfrage stehen mit `%r` im Log; Test mit einem Zeilenumbruch.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_certificate_check.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_log_request_path.py
 Doku: keine (Log-Format)
 
 ### T5 — Hooks: Fehlertexte und next_run  [ ]
@@ -49,10 +51,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_notification_pr
 Doku: keine (Eingabeprüfung)
 
 ### T7 — Playbooks: Grenzen nur für geänderte Werte  [ ]
-Komponente: server · Dateien: apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/ansible/router.py, apps/server/tests/test_ansible.py, apps/server/tests/test_text_bounds.py, apps/server/tests/openapi.snapshot.json
+Komponente: server · Dateien: apps/server/app/modules/ansible/schemas.py, apps/server/app/modules/ansible/router.py, apps/server/tests/test_ansible.py, apps/server/tests/test_schema_limits.py, apps/server/tests/openapi.snapshot.json
 Änderung: R-2545. `PUT /api/ansible/playbooks/{id}` prüft `name`, `description` und `content` nur gegen die Grenzen, wenn sie vom gespeicherten Wert abweichen; 422 in derselben Form wie bisher.
 Beweis: ein Playbook über den Grenzen in der DB, Umbenennen per PUT, vor dem Fix 422.
-Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_text_bounds.py tests/test_openapi_snapshot.py
+Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ansible.py tests/test_schema_limits.py tests/test_openapi_snapshot.py
 Doku: → T8
 
 ### T8 — Doku und CHANGELOG  [ ]
@@ -66,3 +68,11 @@ Abhängt von: T1, T2, T3, T5, T7
 ## Entscheidungen
 
 - Kevin 2026-12-25: R-2443 als Ratelimit je Benutzer für beide Routen der Selbstbedienung, ohne Migration.
+- T1: Je Benutzer 20 Token je Stunde und 5 Widerrufe je 24 h, je Route ein eigener Zähler. Darüber löscht der Desktop
+  die Identität nur lokal, und ein Admin widerruft das Gerät. Gezählt wird beim Widerruf erst nach den Ablehnungen der
+  Route.
+- T2: Ein unverändert gespeicherter Altwert bleibt beim Schreiben aus einem Hook erlaubt: der Hook schreibt immer die
+  ganze Liste, eine alte Zeile soll ihn nicht anhalten.
+- T5: Der Webhook-Trigger nennt auch den Typ der Ausnahme nicht: der Aufrufer ist nicht angemeldet.
+- T7: `filename` behält seine Prüfung im Schema; die Grenzen von `name`, `description` und `content` stehen nicht mehr
+  im OpenAPI-Schema von `PlaybookUpdate`, wie bei `notes` der Server.

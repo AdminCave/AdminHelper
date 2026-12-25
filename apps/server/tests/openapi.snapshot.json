@@ -8815,6 +8815,9 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "429": {
+            "description": "Too many self-service requests of this user"
           }
         },
         "summary": "Revoke Own Device",
@@ -8859,6 +8862,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "description": "Too many self-service requests of this user"
           }
         },
         "security": [

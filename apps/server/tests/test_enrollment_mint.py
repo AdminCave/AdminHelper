@@ -13,6 +13,7 @@ import pytest
 
 from app.core.auth import hash_api_key
 from app.core.time import utcnow_naive
+from app.modules.enrollment import router as enrollment_router
 from app.modules.enrollment.models import EnrollmentToken
 
 
@@ -337,3 +338,22 @@ def test_self_mint_returns_expires_at(test_client, admin_user, db_session):
     ttl = datetime.timedelta(minutes=10)
     assert before + ttl <= expires <= after + ttl
     assert expires == _row(db_session, res.json()["token"]).expires_at
+
+
+def test_self_mint_is_limited_per_user(
+    test_client, admin_user, normal_user, db_session, monkeypatch
+):
+    monkeypatch.setattr(enrollment_router, "_TOKEN_LIMIT", (2, 3600))
+    viewer = {"Authorization": f"Bearer {_login(test_client, 'viewer', 'viewerpass')}"}
+    codes = [
+        test_client.post("/api/enrollment/token", headers=viewer).status_code for _ in range(3)
+    ]
+    assert codes == [200, 200, 429]
+    # Nothing is minted beyond the limit.
+    assert db_session.query(EnrollmentToken).filter_by(subject_id="viewer").count() == 2
+
+    # Another user has a count of their own, and an admin mints for the limited one.
+    admin = {"Authorization": f"Bearer {_login(test_client, 'admin', 'adminpass')}"}
+    assert test_client.post("/api/enrollment/token", headers=admin).status_code == 200
+    for _ in range(3):
+        assert _mint_for(test_client, {"username": "viewer"}).status_code == 200

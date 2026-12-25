@@ -15,6 +15,7 @@ import pytest
 from app.core import config
 from app.core.identity import SCOPE_AGENT
 from app.modules.audit.models import AuditLog
+from app.modules.enrollment import router as enrollment_router
 from app.modules.enrollment.models import DeviceLine
 from tests.test_certificate_check import _assert_revoked, _bearer, _fp, _leaf, _me, _record
 
@@ -105,6 +106,37 @@ def test_a_request_from_the_own_origin_still_revokes(test_client, db_session, ad
 def test_without_a_certificate_there_is_nothing_to_revoke(test_client, monkeypatch):
     monkeypatch.setattr(config, "MTLS_ENFORCE", False)
     assert test_client.post("/api/enrollment/self/revoke").status_code == 409
+
+
+def test_self_revocation_is_limited_per_user(
+    test_client, db_session, admin_user, normal_user, monkeypatch
+):
+    monkeypatch.setattr(enrollment_router, "_REVOKE_LIMIT", (2, 3600))
+
+    def revoke(username, **extra):
+        headers, cert = _leaf(username)
+        line = _record(db_session, cert, username)
+        resp = test_client.post("/api/enrollment/self/revoke", headers={**headers, **extra})
+        db_session.refresh(line)
+        return line, (resp.status_code, line.revoked_reason)
+
+    # A refused request does not count.
+    assert revoke("viewer", Origin="null")[1] == (403, None)
+    assert revoke("viewer")[1] == (204, "self")
+    assert revoke("viewer")[1] == (204, "self")
+    line, outcome = revoke("viewer")
+    assert outcome == (429, None)
+    # The mint counts apart, another user too, and an admin revokes the device left over.
+    viewer, cert = _leaf("viewer")
+    _record(db_session, cert, "viewer")
+    mint = test_client.post("/api/enrollment/token", headers={**_bearer("viewer"), **viewer})
+    assert mint.status_code == 200, mint.text
+    assert revoke("admin")[1] == (204, "self")
+    admin_headers, _ = _leaf("admin")
+    resp = test_client.delete(
+        f"/api/users/{normal_user.id}/devices/{line.id}", headers=_admin(admin_headers)
+    )
+    assert resp.status_code == 204, resp.text
 
 
 # --- the admin ----------------------------------------------------------------------
