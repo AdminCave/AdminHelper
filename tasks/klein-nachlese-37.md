@@ -1,5 +1,5 @@
 # klein-nachlese-37 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-37 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-37 · Review: am Ende
 Spec: docs/features/klein-nachlese-37.md (Roadmap R-2598)
 Heavy: none — Beispiele, Doku und Tests, kein Produktcode
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
