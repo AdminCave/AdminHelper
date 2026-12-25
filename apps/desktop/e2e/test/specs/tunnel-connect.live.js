@@ -167,8 +167,7 @@ describe('Open SSH/Web/RDP connections over FRP tunnels', () => {
       connection: { host: '127.0.0.1', port: binding.localPort, url: local },
     });
 
-    const nav = await $$('.sidebar-nav .sidebar-item');
-    await nav[1].click(); // connections
+    await $('.sidebar-nav [data-nav="connections"]').click();
     await waitForConnRows();
 
     // SSH over tunnel (no prompt) and Web over tunnel (xdg-open shim).

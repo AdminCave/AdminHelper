@@ -30,8 +30,7 @@ describe('AdminHelper desktop — create a tunnel against a live server', () => 
     // The lone seeded FRP config is preselected; fill name + local port. Select the
     // name field by its stable name= attr, not the placeholder example text (4.35).
     await $('.editor-panel input[name="name"]').setValue(TUNNEL_NAME);
-    const numbers = await $$('.editor-panel input[type="number"]');
-    await numbers[0].setValue('22'); // local port (stcp also has a visitor port)
+    await $('.editor-panel input[name="localPort"]').setValue('22');
 
     // Save → real POST /api/frp/tunnels. Click via JS: the fixed status bar overlaps
     // the modal's bottom action row, so a coordinate click is intercepted.

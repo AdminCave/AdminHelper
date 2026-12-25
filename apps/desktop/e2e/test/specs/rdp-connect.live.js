@@ -14,8 +14,7 @@ describe('Open an RDP connection through the GUI', () => {
   it('launches xfreerdp3 to the target after the password prompt', async () => {
     await login();
 
-    const nav = await $$('.sidebar-nav .sidebar-item'); // dashboard / connections / infrastructure
-    await nav[1].click();
+    await $('.sidebar-nav [data-nav="connections"]').click();
     await waitForConnRows();
 
     await connectByName('rdp-direct'); // -> RDP password prompt

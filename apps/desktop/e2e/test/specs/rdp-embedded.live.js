@@ -298,8 +298,7 @@ describe('RDP in a tab of AdminHelper (R-1098)', () => {
     await login();
     await chooseAdminHelperForRdp();
 
-    const nav = await $$('.sidebar-nav .sidebar-item'); // dashboard / connections / infrastructure
-    await nav[1].click();
+    await $('.sidebar-nav [data-nav="connections"]').click();
     await waitForConnRows();
 
     await connectByName('rdp-embedded');

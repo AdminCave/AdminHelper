@@ -30,8 +30,7 @@ describe('Tunnel CRUD via the GUI', () => {
     await $('[data-action="tun-new"]').click();
     await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
     await $('.editor-overlay input[name="name"]').setValue('crud-tun');
-    let nums = await $$('.editor-overlay input[type="number"]');
-    await nums[0].setValue('22'); // local port
+    await $('.editor-overlay input[name="localPort"]').setValue('22');
     await clickInModal('.btn.primary');
     await waitForRow('.tun-row .tun-name', shown('crud-tun'));
 

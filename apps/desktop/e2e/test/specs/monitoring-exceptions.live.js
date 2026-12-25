@@ -202,9 +202,7 @@ async function chooseDuration(index) {
 }
 
 async function setReason() {
-  const inputs = await $$(`${DIALOG} .form input[type="text"]`);
-  expect(inputs).toHaveLength(1);
-  await inputs[0].setValue(REASON);
+  await $(`${DIALOG} .form input[name="reason"]`).setValue(REASON);
 }
 
 // Next, the summary, then create; the dialog closes once the exception is saved.

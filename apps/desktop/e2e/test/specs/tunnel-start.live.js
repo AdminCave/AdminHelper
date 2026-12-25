@@ -144,8 +144,7 @@ describe('AdminHelper desktop — start a tunnel against live frps', () => {
     // STCP is the default type and the lone seeded FRP config is preselected; the
     // server picks secret and visitor port.
     await $('.editor-panel input[name="name"]').setValue(ADDED_TUNNEL);
-    const numbers = await $$('.editor-panel input[type="number"]');
-    await numbers[0].setValue('22'); // local port
+    await $('.editor-panel input[name="localPort"]').setValue('22');
     // Click via JS: the fixed status bar overlaps the modal's bottom action row.
     await jsClick(await $('.editor-panel .btn.primary'));
 

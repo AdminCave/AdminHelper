@@ -115,9 +115,8 @@ describe("Monitoring check via the GUI", () => {
 
     await $('[data-action="check-new"]').click();
     await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 30000 });
-    await (await $$(`${MODAL} input[type="text"]`))[0].setValue("cpu-check");
-    const selects = await $$(`${MODAL} select`); // checkType, interval, severity
-    await selects[0].selectByAttribute("value", "agent_resources");
+    await $(`${MODAL} input[data-field="check-name"]`).setValue("cpu-check");
+    await $(`${MODAL} select[data-field="check-type"]`).selectByAttribute("value", "agent_resources");
     await clickInModal(".btn.primary"); // save -> POST /api/monitoring/checks
 
     await waitForRow(".mon-row .mon-name", "cpu-check");

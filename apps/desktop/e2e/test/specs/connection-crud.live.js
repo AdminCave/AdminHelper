@@ -29,17 +29,16 @@ describe('Connection CRUD via the GUI', () => {
     // create (ssh kind by default: an own text, the host starts at the server's address)
     await $('[data-action="conn-new"]').click();
     await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    let inputs = await $$('.editor-overlay input[type="text"]'); // [0]=own text, [1]=host
-    await inputs[0].setValue('crud-conn');
-    await inputs[1].setValue('10.0.0.9');
+    const ownText = '.editor-overlay input[name="label"]';
+    await $(ownText).setValue('crud-conn');
+    await $('.editor-overlay input[data-field="host"]').setValue('10.0.0.9');
     await clickInModal('.btn.primary');
     await waitForRow('.conn-row .conn-name', shown('crud-conn'));
 
     // rename
     await openRowByName('.conn-row', '.conn-name', shown('crud-conn'));
     await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    inputs = await $$('.editor-overlay input[type="text"]');
-    await inputs[0].setValue('crud-conn-renamed');
+    await $(ownText).setValue('crud-conn-renamed');
     await clickInModal('.btn.primary');
     await waitForRow('.conn-row .conn-name', shown('crud-conn-renamed'));
     await waitForRow('.conn-row .conn-name', shown('crud-conn'), false);

@@ -26,7 +26,7 @@ describe("Monitoring alert rule via the GUI", () => {
 
     // channel defaults to webhook → name + webhookUrl are the required fields.
     await $(`${MODAL} ${MODAL_PANEL}`).waitForExist({ timeout: 30000 });
-    await (await $$(`${MODAL} input[type="text"]`))[0].setValue("e2e-cpu-alert");
+    await $(`${MODAL} input[data-field="alert-name"]`).setValue("e2e-cpu-alert");
     await $(`${MODAL} input[type="url"]`).setValue(
       "https://hooks.example.com/e2e",
     );

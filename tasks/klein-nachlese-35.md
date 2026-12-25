@@ -26,8 +26,10 @@ Review: approve (.ah-out/review/klein-nachlese-35/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: keine (Testcode)
 
-### T3 — E2E: stabile Selektoren statt Positionen (R-2074)  [ ]
-Komponente: desktop-ui, desktop-e2e · Dateien: apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/e2e/test/specs/*.js (nur die mit `nav[1]` oder `inputs[n]`/`numbers[n]`/`nums[n]`)
+### T3 — E2E: stabile Selektoren statt Positionen (R-2074)  [x]
+Komponente: desktop-ui, desktop-e2e · Dateien: apps/desktop/e2e/test/specs/connection-crud.live.js, apps/desktop/e2e/test/specs/monitoring-alerts.live.js, apps/desktop/e2e/test/specs/monitoring-check.live.js, apps/desktop/e2e/test/specs/monitoring-exceptions.live.js, apps/desktop/e2e/test/specs/rdp-connect.live.js, apps/desktop/e2e/test/specs/rdp-embedded.live.js, apps/desktop/e2e/test/specs/tunnel-connect.live.js, apps/desktop/e2e/test/specs/tunnel-create.live.js, apps/desktop/e2e/test/specs/tunnel-crud.live.js, apps/desktop/e2e/test/specs/tunnel-start.live.js, apps/desktop/e2e/test/specs/web-connect.live.js, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/monitoring/AlertRuleModal.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/MonitorCheckModal.svelte
+Evidenz: run.sh[quick] desktop-ui desktop-e2e: 2 passed, 0 failed, 16 skipped, 0 test-skips @1b79c5fc4 2026-12-25T10:12:06+01:00
+Review: approve (.ah-out/review/klein-nachlese-35/T3.verdict.json)
 Änderung: Die Seitenleiste wird über `[data-nav="…"]` gewählt, die Eingaben der Verbindungs- und Tunnel-Dialoge über `data-field`, die Felder der Monitoring-Dialoge über ein vorhandenes oder neues `data-field` (dann gehört die Komponente zur Task). Benannte Index-Konstanten einer festen Knopfleiste bleiben.
 Verify: bash scripts/dev/verify.sh desktop-ui desktop-e2e --strict
 Doku: keine (Test-Attribute)

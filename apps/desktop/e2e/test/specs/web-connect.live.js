@@ -15,8 +15,7 @@ describe('Open a Web connection through the GUI', () => {
   it('launches the browser for the seeded web target on connect', async () => {
     await login();
 
-    const nav = await $$('.sidebar-nav .sidebar-item'); // dashboard / connections / infrastructure
-    await nav[1].click();
+    await $('.sidebar-nav [data-nav="connections"]').click();
     await waitForConnRows();
 
     await connectByName('web-direct'); // -> open::that(url) -> xdg-open shim
