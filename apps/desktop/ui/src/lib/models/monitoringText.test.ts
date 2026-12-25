@@ -3,11 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // arch-monitoring-ui T4 (R-1225): the plain-text sentences of the monitoring cards.
-// Pins the certificate thresholds of concept §5 at their boundaries (90 days: 22.5/9 d,
-// 6 days: 36/14.4 h, a short-lived certificate: never under 12 h), the expiry sentences,
-// the UTC reading of zone-less timestamps, units by field name, the finding detail and a
-// card's closed line and muted note. T8: a finding's name and the lines of what adopting
-// left out, shared by the server page and the findings of all servers.
+// Pins the expiry sentences, the UTC reading of zone-less timestamps, units by field name, the
+// finding detail and a card's closed line and muted note. T8: a finding's name and the lines of
+// what adopting left out, shared by the server page and the findings of all servers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -29,7 +27,7 @@ import {
   bytesText,
   cardNote,
   cardSummary,
-  expiryLevel,
+  expiryDaysText,
   expiryText,
   findingDetail,
   findingLabel,
@@ -144,44 +142,6 @@ describe('cardSummary', () => {
   });
 });
 
-describe('expiryLevel (concept §5)', () => {
-  // A certificate issued at `notBefore`, `lifetime` long, seen with `left` to go.
-  const level = (lifetime: number, left: number) =>
-    expiryLevel(NOW + left, NOW + left - lifetime, NOW);
-
-  it('90 days: warning under 22.5 days, critical under 9 days', () => {
-    expect(level(90 * D, 22.5 * D)).toBe('ok');
-    expect(level(90 * D, 22.5 * D - 1)).toBe('warning');
-    expect(level(90 * D, 9 * D)).toBe('warning');
-    expect(level(90 * D, 9 * D - 1)).toBe('critical');
-  });
-
-  it('6 days: warning under 36 hours, critical under 14.4 hours', () => {
-    expect(level(6 * D, 36 * H)).toBe('ok');
-    expect(level(6 * D, 36 * H - 1)).toBe('warning');
-    expect(level(6 * D, 14.4 * H)).toBe('warning');
-    expect(level(6 * D, 14.4 * H - 1)).toBe('critical');
-  });
-
-  it('a short lifetime is critical under 12 hours, however small 10 % is', () => {
-    expect(level(2 * D, 13 * H)).toBe('ok');
-    expect(level(2 * D, 12 * H)).toBe('ok');
-    expect(level(2 * D, 11 * H)).toBe('critical');
-  });
-
-  it('is expired from the second it runs out, with or without notBefore', () => {
-    expect(level(90 * D, 0)).toBe('expired');
-    expect(expiryLevel(NOW - 10, null, NOW)).toBe('expired');
-  });
-
-  it('is null without a lifetime: the check status counts', () => {
-    expect(expiryLevel(NOW + D, null, NOW)).toBeNull();
-    expect(expiryLevel(NOW + D, undefined, NOW)).toBeNull();
-    expect(expiryLevel(NOW + D, NOW + D, NOW)).toBeNull();
-    expect(expiryLevel(NOW + D, NOW + 2 * D, NOW)).toBeNull();
-  });
-});
-
 describe('expiryText', () => {
   const text = (left: number) => expiryText(get(t), NOW + left, NOW);
 
@@ -205,6 +165,32 @@ describe('expiryText', () => {
     setLanguage('en');
     expect(text(9 * D)).toBe('Expires in 9 days');
     expect(text(-5 * H)).toBe('Expired 5 hours ago');
+  });
+});
+
+describe('expiryDaysText', () => {
+  /** What a report of `days` whole days left says `age` seconds later. */
+  const text = (days: number, age: number) =>
+    expiryDaysText(get(t), NOW + days * D, NOW, NOW + age);
+
+  it('says the days as reported until a whole one has passed', () => {
+    expect(text(12, 0)).toBe('Läuft in 12 Tagen ab');
+    expect(text(12, 30)).toBe('Läuft in 12 Tagen ab');
+    expect(text(12, D - 1)).toBe('Läuft in 12 Tagen ab');
+    expect(text(12, D)).toBe('Läuft in 11 Tagen ab');
+    expect(text(1, 30)).toBe('Läuft in einem Tag ab');
+  });
+
+  it('calls only a report below zero, or one older than its days, expired', () => {
+    expect(text(0, 30)).toBe('Läuft in weniger als einem Tag ab');
+    expect(text(0, 20 * H)).toBe('Läuft in weniger als einem Tag ab');
+    expect(text(0, D)).toBe('Seit etwa einem Tag abgelaufen');
+    expect(text(-1, 30)).toBe('Seit etwa einem Tag abgelaufen');
+    expect(text(-3, 30)).toBe('Seit 3 Tagen abgelaufen');
+  });
+
+  it('adds no day where the clock of the server runs ahead', () => {
+    expect(text(12, -90)).toBe('Läuft in 12 Tagen ab');
   });
 });
 

@@ -126,8 +126,10 @@ Doku: → T15
 Abhängt von: T3, T5
 Test-Löschung: apps/desktop/ui/src/components/monitoring/cross/BackupsView.test.ts::* — die Ansicht entfällt; ersetzt durch BackupsCross.test.ts und monitorCross.test.ts im selben Commit
 
-### T7 — Desktop: Querschnitte Zertifikate, Domains, Updates (R-1886)  [ ]
+### T7 — Desktop: Querschnitte Zertifikate, Domains, Updates (R-1886)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorCross.ts, apps/desktop/ui/src/lib/models/monitorCross.test.ts, apps/desktop/ui/src/components/monitoring/fleet/CrossView.svelte, apps/desktop/ui/src/components/monitoring/fleet/CrossView.test.ts, apps/desktop/ui/src/components/monitoring/cross/CertsView.svelte, apps/desktop/ui/src/components/monitoring/cross/CertsView.test.ts, apps/desktop/ui/src/components/monitoring/cross/UpdatesView.svelte, apps/desktop/ui/src/components/monitoring/cross/UpdatesView.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/pages/Monitoring.svelte, apps/desktop/ui/src/pages/Monitoring.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/lib/models/monitorExpiry.ts, apps/desktop/ui/src/lib/models/monitorExpiry.test.ts, apps/desktop/ui/src/lib/models/monitorUpdates.ts, apps/desktop/ui/src/lib/models/monitorUpdates.test.ts, apps/desktop/ui/src/lib/models/monitoringText.ts, apps/desktop/ui/src/lib/models/monitoringText.test.ts, apps/desktop/ui/src/lib/stores/monitoring.test.ts, apps/desktop/ui/src/components/monitoring/fleet/UpdatesCross.svelte, apps/desktop/ui/src/components/monitoring/fleet/UpdatesCross.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorCross.test.ts src/lib/models/monitorExpiry.test.ts src/lib/models/monitorUpdates.test.ts src/lib/models/monitoringText.test.ts src/components/monitoring/fleet src/components/monitoring/cross src/pages/Monitoring.test.ts src/lib/stores/monitoring.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @b1139e591 2026-12-25T12:01:18+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2c/T7.verdict.json)
 Änderung:
 - Zertifikate (HTTP, `tls`, Zertifikatsdateien der Module) und Domains (`rdap`): Zustand vom Objekt des Checks; Ablauf,
   Resttage, Aussteller und Name aus seinen Details.
@@ -243,3 +245,9 @@ Abhängt von: T14
 - T6: Backups bekommen ein eigenes Modell (`monitorBackups.ts`), weil eine Zeile mehrere Objekte zusammenfasst. Der
   Zustand kommt immer aus dem Objekt, Zeit, Ablage und Prüfung aus den Check-Details; ohne `lastBackupTs` bleibt die Zeit
   ein Strich und wird nicht aus der gerundeten Metrik `age` abgeleitet.
+- T7: Der Ablauf steht ohne Schwelle da, solange zentrale und Modul-Checks keine Kennzahl am Objekt tragen (P2e, R-1888):
+  die Oberfläche stuft ihn nicht selbst ein, der Zustand kommt vom Objekt. Sammelprüfungen der Module fahren mit ihren
+  Resttagen mit; `windows_rds.min_days_left` (Lizenzen) und `file_days_left` zählen nicht. Die Spalte „Quelle“ entfällt.
+- T7: Updates sind eine Zeile je Server, ihr Zustand ist das schlechteste Update- oder Neustart-Objekt.
+- T7: Meldet eine Prüfung nur ganze Resttage, zeigt die Oberfläche diese Tage, bis seit der Messung ein ganzer Tag
+  vergangen ist, nie Stunden: 0 Tage heißt noch gültig, erst darunter abgelaufen.

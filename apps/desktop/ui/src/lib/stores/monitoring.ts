@@ -42,8 +42,6 @@ export type MonitoringTab =
   | 'objects'
   | 'cross'
   | 'history'
-  | 'certs'
-  | 'updates'
   | 'findings'
   | 'alerts'
   | 'templates'

@@ -5,13 +5,13 @@
 // The monitoring page head (R-1064): the tabs come from the ui library and count alerts and
 // templates only once their lists hold something. The tab bodies are stubbed. Above the tabs
 // the dead man's switch says how long monitoring has been without a result (T6, R-1225).
-// The cross tabs for certificates and backups get the checks, the servers and the link to
-// a server page (T7, R-1225), so does the one for updates and reboots; the findings tab
-// gets the findings with their load error and counts a non-empty list (T8). The page itself
-// is for admins only (the shell hides it from everyone else, R-1333), so the tab asks no role.
+// The findings tab gets the findings with their load error and counts a non-empty list (T8).
+// The page itself is for admins only (the shell hides it from everyone else, R-1333), so the tab
+// asks no role.
 // The list of hidden things has its own tab after the templates (arch-monitoring-neu-p2b T9,
 // R-1885). The objects of every server have theirs after the overview, the cross views the next
-// one (arch-monitoring-neu-p2c T4 and T5, R-1886).
+// one (arch-monitoring-neu-p2c T4 and T5, R-1886): backups, certificates and updates are among
+// them and have no tab of their own (T6, T7).
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, cleanup, screen, fireEvent } from '@testing-library/svelte';
 import { tick } from 'svelte';
@@ -20,8 +20,6 @@ const h = vi.hoisted(() => ({
   setTab: vi.fn(),
   openServerPage: vi.fn(),
   stub: vi.fn(),
-  certs: vi.fn(),
-  updates: vi.fn(),
   findings: vi.fn(),
   hidden: vi.fn(),
   objects: vi.fn(),
@@ -56,8 +54,6 @@ vi.mock('../components/monitoring/MonitoringAlerts.svelte', () => ({ default: h.
 vi.mock('../components/monitoring/MonitoringTemplates.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringLog.svelte', () => ({ default: h.stub }));
 vi.mock('../components/monitoring/MonitoringHidden.svelte', () => ({ default: h.hidden }));
-vi.mock('../components/monitoring/cross/CertsView.svelte', () => ({ default: h.certs }));
-vi.mock('../components/monitoring/cross/UpdatesView.svelte', () => ({ default: h.updates }));
 vi.mock('../components/monitoring/cross/FindingsView.svelte', () => ({ default: h.findings }));
 
 import type { Writable } from 'svelte/store';
@@ -99,13 +95,10 @@ describe('Monitoring page', () => {
     expect(h.setTab).toHaveBeenCalledWith('history');
   });
 
-  it('switches to the certificate and update tabs through the store', async () => {
+  it('switches to the findings through the store, without a tab for a cross view', async () => {
     render(Monitoring);
     await tick();
-    await fireEvent.click(screen.getByRole('tab', { name: 'Zertifikate & Domains' }));
-    expect(h.setTab).toHaveBeenCalledWith('certs');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Updates & Neustarts' }));
-    expect(h.setTab).toHaveBeenCalledWith('updates');
+    expect(screen.queryByRole('tab', { name: /Zertifikate|Updates|Backups/ })).toBeNull();
     await fireEvent.click(screen.getByRole('tab', { name: /Funde/ }));
     expect(h.setTab).toHaveBeenCalledWith('findings');
   });
@@ -165,7 +158,6 @@ describe('Monitoring page', () => {
     state.set({ tab: 'findings' });
     render(Monitoring);
     await tick();
-    expect(h.updates).not.toHaveBeenCalled();
     expect(h.findings).toHaveBeenCalledTimes(1);
     const props = h.findings.mock.calls[0][1];
     expect(props.findings).toEqual([{ id: 'f1' }, { id: 'f2' }, { id: 'f3' }]);
@@ -173,24 +165,6 @@ describe('Monitoring page', () => {
     expect(props.servers).toEqual([{ id: 'srv-1' }]);
     expect(props.onOpen).toBe(h.openServerPage);
   });
-
-  it.each([
-    ['certs', 'certs', 'updates'],
-    ['updates', 'updates', 'findings'],
-  ] as const)(
-    'gives the %s tab the checks, the servers and the server link',
-    async (tab, shown, hidden) => {
-      state.set({ tab });
-      render(Monitoring);
-      await tick();
-      expect(h[hidden]).not.toHaveBeenCalled();
-      expect(h[shown]).toHaveBeenCalledTimes(1);
-      const props = h[shown].mock.calls[0][1];
-      expect(props.checks).toEqual([{ id: 'c1' }]);
-      expect(props.servers).toEqual([{ id: 'srv-1' }]);
-      expect(props.onOpen).toBe(h.openServerPage);
-    },
-  );
 
   it('warns above the tabs while monitoring is without a result, and drops it on recovery', async () => {
     render(Monitoring);

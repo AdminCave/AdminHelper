@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// arch-monitoring-neu-p2c T5 (R-1886, R-1537, R-1538): the tab "Querschnitte", over the real
+// arch-monitoring-neu-p2c T5 and T7 (R-1886, R-1537, R-1538): the tab "Querschnitte", over the real
 // fleet store, models and dictionaries and a stubbed API. Pins what a row says (the state with
 // its reason first, then the values with their threshold), that the choice of the view and the
 // order of each one hold over a change of the tab, the pages, the drawer, the exception from a
@@ -220,6 +220,68 @@ describe('a row', () => {
     await view('Mounts');
     expect(cells(rows()[0])[6]).toBe('noch ~3 Tage bis voll');
   });
+
+  it('shows of a certificate its date and the time left, and sorts by it', async () => {
+    const DAY = 86_400;
+    const at = NOW.getTime() / 1000;
+    const https = (id: string, cert: object | undefined) => ({
+      id,
+      serverId: 's1',
+      checkType: 'http',
+      enabled: true,
+      config: { url: `https://${id}.example/` },
+      state: { status: 'ok', details: { cert } },
+    });
+    const store4 = {
+      id: 'store',
+      serverId: 's1',
+      checkType: 'probe',
+      enabled: true,
+      config: { sensor: 'host', fields: ['certs', 'min_days_left'], params: {} },
+      state: {
+        details: { sensor: 'host', ts: at - 60, values: { certs: 4, min_days_left: 12 } },
+      },
+    };
+    // Whole days, reported 20 hours ago: 0 is a certificate that is still good.
+    const store0 = {
+      ...store4,
+      id: 'today',
+      state: {
+        details: { sensor: 'host', ts: at - 72_000, values: { certs: 1, min_days_left: 0 } },
+      },
+    };
+    store.update((s) => ({
+      ...s,
+      checks: [
+        https('late', { not_after: at + 40 * DAY, issuer: 'R11' }),
+        https('soon', { not_after: at + 5 * DAY, issuer: 'R11' }),
+        store4,
+        store0,
+      ] as unknown as MonitorCheck[],
+    }));
+    const row = (id: string) => obj({ kind: 'check', key: id, checkId: id, name: id });
+    h.fetchObjects.mockResolvedValue([
+      row('late'),
+      row('store'),
+      row('today'),
+      row('soon'),
+      row('ping'),
+      SDA,
+    ]);
+    await show();
+    await view('Zertifikate');
+    await fireEvent.click(screen.getByRole('button', { name: 'Ablauf' }));
+    expect(names()).toEqual(['today', 'soon', 'store', 'late']);
+    const said = (name: string) => cells(rows()[names().indexOf(name)]).slice(3, 6);
+    expect(said('late')).toEqual([
+      'https://late.example/',
+      'R11',
+      expect.stringMatching(/^03\.02\.2027 .*40 Tage/),
+    ]);
+    // A check over several certificates reports days, no date.
+    expect(said('store')).toEqual(['Zertifikate: 4', '–', expect.stringMatching(/^\D*12 Tage/)]);
+    expect(said('today')[2]).toBe('Läuft in weniger als einem Tag ab');
+  });
 });
 
 describe('the views', () => {
@@ -244,6 +306,27 @@ describe('the views', () => {
     expect(screen.getByRole('radio', { name: 'Pools' }).getAttribute('aria-checked')).toBe('true');
     await view('Platten');
     expect(screen.getAllByRole('columnheader')[1].getAttribute('aria-sort')).toBe('ascending');
+  });
+
+  it('give the updates a table of their own, one row per server', async () => {
+    const updates = (key: string, over: Partial<MonitorObject> = {}) =>
+      obj({ kind: 'updates', key, name: key, ...over });
+    h.fetchObjects.mockResolvedValue([
+      updates('u1'),
+      updates('u2', { serverId: 's2' }),
+      obj({ kind: 'reboot', key: 'r1', name: 'r1' }),
+    ]);
+    await show();
+    await view('Updates');
+    expect(heads().slice(3, 7)).toEqual([
+      'Sicherheitsupdates',
+      'Ausstehende Pakete',
+      'Neustart nötig',
+      'Paketliste geprüft',
+    ]);
+    expect(rows()).toHaveLength(2);
+    await fireEvent.click(rows()[0].querySelector('.fleet-open')!);
+    expect(props(h.drawer).object.serverId).toBe('s1');
   });
 
   it('draw 150 rows at a time', async () => {

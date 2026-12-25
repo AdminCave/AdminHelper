@@ -10,13 +10,23 @@
 import type { MonitorCheck, MonitorObject, MonitorObjectMetric } from '$lib/api/types';
 import type { TranslateFn } from '$lib/i18n';
 import { forecastDetails } from './checkDetails';
+import type { Expiry } from './monitorExpiry';
 import { statusRank } from './monitorObjects';
-import { spanText } from './monitoringText';
+import { spanText, valueText } from './monitoringText';
 
-export const TABLE_IDS = ['disks', 'pools', 'mounts', 'containers', 'services'] as const;
-/** The views with one row per object; "backups" merges the reports of a cluster. */
+export const TABLE_IDS = [
+  'disks',
+  'pools',
+  'mounts',
+  'containers',
+  'services',
+  'certificates',
+  'domains',
+] as const;
+/** The views with one row per object; "backups" merges the reports of a cluster, "updates" the
+ *  objects of a server. */
 export type TableId = (typeof TABLE_IDS)[number];
-export const CROSS_IDS = [...TABLE_IDS, 'backups'] as const;
+export const CROSS_IDS = [...TABLE_IDS, 'updates', 'backups'] as const;
 export type CrossId = (typeof CROSS_IDS)[number];
 
 export interface CrossCell {
@@ -26,6 +36,10 @@ export interface CrossCell {
   labels?: boolean;
   /** What a cell without metrics says. */
   text?: string;
+  /** Unix seconds: a line under the text counts the time to it, in whole days where countedAt
+   *  says when those were reported. */
+  expires?: number;
+  countedAt?: number;
   /** null sorts last in both directions. */
   sort: number | string | null;
 }
@@ -34,6 +48,8 @@ export interface CrossContext {
   t: TranslateFn;
   /** forecasts() of the checks. */
   forecasts: ReadonlyMap<string, MountForecast>;
+  /** expiries() of the checks. */
+  expiries: ReadonlyMap<string, Expiry>;
 }
 
 export interface CrossColumn {
@@ -50,7 +66,7 @@ export interface CrossSpec {
   kind: string;
   columns: CrossColumn[];
   /** Which objects of the kind the view lists; all without. */
-  shows?: (o: MonitorObject) => boolean;
+  shows?: (o: MonitorObject, c: Pick<CrossContext, 'expiries'>) => boolean;
   /** Whether an exception can name an object of this kind. */
   exceptions: boolean;
 }
@@ -130,6 +146,33 @@ function forecast(o: MonitorObject, { t, forecasts }: CrossContext): CrossCell {
   if (m.hours_left === null) return { text: t('monitoring.forecast.stable'), sort: null };
   const note = FORECAST_NOTE.get(m.note ?? '');
   return note ? { text: t(note), sort: null } : NONE;
+}
+
+const watches =
+  (kind: Expiry['kind']): CrossSpec['shows'] =>
+  (o, { expiries }) =>
+    expiries.get(o.checkId)?.kind === kind;
+
+/** What the check looks at; one that looks at several certificates says how many. */
+function target(o: MonitorObject, { t, expiries }: CrossContext): CrossCell {
+  const e = expiries.get(o.checkId);
+  const text = e?.count ? t('monitoring.cross.certificates.count', { count: e.count }) : e?.target;
+  return text ? { text, sort: text } : NONE;
+}
+
+function issuer(o: MonitorObject, { expiries }: CrossContext): CrossCell {
+  const name = expiries.get(o.checkId)?.issuer;
+  return name ? { text: name, sort: name } : NONE;
+}
+
+/** Without a status: the check rates the date, and that is the state of the row. */
+function expires(o: MonitorObject, { t, expiries }: CrossContext): CrossCell {
+  const e = expiries.get(o.checkId);
+  if (!e || e.notAfter === null) return NONE;
+  const when = { expires: e.notAfter, sort: e.notAfter };
+  return e.countedAt === undefined
+    ? { text: valueText(t, 'not_after', e.notAfter), ...when }
+    : { countedAt: e.countedAt, ...when };
 }
 
 export const CROSS: Record<TableId, CrossSpec> = {
@@ -224,10 +267,34 @@ export const CROSS: Record<TableId, CrossSpec> = {
     columns: [],
     shows: (o) => o.exception !== null || statusRank(o.status) < statusRank('ok'),
   },
+  // Both views list checks: a certificate and a domain have no object of their own.
+  certificates: {
+    kind: 'check',
+    exceptions: true,
+    shows: watches('certificate'),
+    columns: [
+      { key: 'target', label: 'monitoring.cross.col.certificate', cell: target },
+      { key: 'issuer', label: 'monitoring.cross.col.issuer', cell: issuer },
+      { key: 'expires', label: 'monitoring.cross.col.expires', cell: expires },
+    ],
+  },
+  domains: {
+    kind: 'check',
+    exceptions: true,
+    shows: watches('domain'),
+    columns: [
+      { key: 'target', label: 'monitoring.cross.col.domain', cell: target },
+      { key: 'expires', label: 'monitoring.cross.col.expires', cell: expires },
+    ],
+  },
 };
 
 /** The objects a view lists. */
-export function crossRows(id: TableId, objects: readonly MonitorObject[]): MonitorObject[] {
+export function crossRows(
+  id: TableId,
+  objects: readonly MonitorObject[],
+  context: Pick<CrossContext, 'expiries'>,
+): MonitorObject[] {
   const { kind, shows } = CROSS[id];
-  return objects.filter((o) => o.kind === kind && (!shows || shows(o)));
+  return objects.filter((o) => o.kind === kind && (!shows || shows(o, context)));
 }

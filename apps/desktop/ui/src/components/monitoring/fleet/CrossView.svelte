@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The tab "Querschnitte" (ADR 0004 §3.1, R-1886): one kind of object over all servers, worst
   // first. Each view starts with the state, its reason and since when; what else it shows is in
   // monitorCross. A row opens the drawer of the object, its exception is one click away (R-1538).
-  // Backups have a table of their own: one row per guest, not per object.
+  // Backups and updates have a table of their own: one row per guest or server, not per object.
   import Dot from '../../ui/Dot.svelte';
   import EmptyState from '../../ui/EmptyState.svelte';
   import Segmented from '../../ui/Segmented.svelte';
@@ -19,9 +19,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import BackupsCross from './BackupsCross.svelte';
   import FleetFrame from './FleetFrame.svelte';
   import FleetTable, { type FleetColumn } from './FleetTable.svelte';
+  import UpdatesCross from './UpdatesCross.svelte';
   import type { MonitorObject } from '$lib/api/types';
   import { t } from '$lib/i18n';
   import { CROSS, CROSS_IDS, crossRows, forecasts, type CrossId } from '$lib/models/monitorCross';
+  import { expiries } from '$lib/models/monitorExpiry';
+  import { expiryDaysText, expiryText } from '$lib/models/monitoringText';
   import {
     STATUS_ORDER,
     badSinceText,
@@ -51,10 +54,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const PAGE = 150;
 
   const id = $derived($crossView);
-  const table = $derived(id === 'backups' ? null : id);
+  const table = $derived(id === 'backups' || id === 'updates' ? null : id);
   const spec = $derived(table && CROSS[table]);
-  const rows = $derived(table ? crossRows(table, $monitorFleet.objects) : []);
-  const context = $derived({ t: $t, forecasts: forecasts($monitoringChecks) });
+  const context = $derived({
+    t: $t,
+    forecasts: forecasts($monitoringChecks),
+    expiries: expiries($monitoringChecks),
+  });
+  const rows = $derived(table ? crossRows(table, $monitorFleet.objects, context) : []);
   const cells = $derived(new Map(spec?.columns.map((c) => [c.key, c.cell])));
   const options = $derived(
     CROSS_IDS.map((value) => ({ value, label: $t(`monitoring.cross.view.${value}`) })),
@@ -65,25 +72,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 {#snippet name(o: MonitorObject)}{o.name}{/snippet}
 {#snippet server(o: MonitorObject)}
   <ServerLink name={$serverText(serverKey(o))} serverKey={serverKey(o)} onOpen={openServerPage} />
-{/snippet}
-{#snippet value(o: MonitorObject, key: string)}
-  {@const cell = cells.get(key)?.(o, context)}
-  {#each cell?.metrics ?? [] as m (m.key)}
-    {@const threshold = thresholdText($t, m)}
-    <div class="cross-metric">
-      <span class="cross-value">
-        {#if m.status && m.status !== 'ok'}<Dot
-            st={m.status}
-            size={6}
-            label={statusLabel($t, m.status)}
-          />{/if}
-        {#if cell?.labels}{metricLabel($t, m.key)}{/if}
-        {formatValue($t, m)}
-        <Meter metric={m} />
-      </span>
-      {#if threshold}<span class="cross-threshold">{threshold}</span>{/if}
-    </div>
-  {:else}{cell?.text}{/each}
 {/snippet}
 
 <FleetFrame {now}>
@@ -97,6 +85,35 @@ SPDX-License-Identifier: GPL-3.0-or-later
         {/if}
         {#if o.exception}<span class="cross-mark">{exceptionMark($t, o.exception)}</span>{/if}
       </span>
+    {/snippet}
+    {#snippet value(o: MonitorObject, key: string)}
+      {@const cell = cells.get(key)?.(o, context)}
+      {#each cell?.metrics ?? [] as m (m.key)}
+        {@const threshold = thresholdText($t, m)}
+        <div class="cross-metric">
+          <span class="cross-value">
+            {#if m.status && m.status !== 'ok'}<Dot
+                st={m.status}
+                size={6}
+                label={statusLabel($t, m.status)}
+              />{/if}
+            {#if cell?.labels}{metricLabel($t, m.key)}{/if}
+            {formatValue($t, m)}
+            <Meter metric={m} />
+          </span>
+          {#if threshold}<span class="cross-threshold">{threshold}</span>{/if}
+        </div>
+      {:else}
+        {cell?.text}
+        {#if cell?.expires !== undefined}
+          {@const now = clock.getTime() / 1000}
+          <span class="cross-threshold"
+            >{cell.countedAt === undefined
+              ? expiryText($t, cell.expires, now)
+              : expiryDaysText($t, cell.expires, cell.countedAt, now)}</span
+          >
+        {/if}
+      {/each}
     {/snippet}
     {#snippet actions(o: MonitorObject)}<ExceptionButton object={o} onAdd={except} />{/snippet}
     {@const columns = [
@@ -141,7 +158,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       />
     </div>
     <p class="cross-hint">{$t(`monitoring.cross.hint.${id}`)}</p>
-    {#if !table}
+    {#if id === 'updates'}
+      <UpdatesCross {clock} {selected} onOpen={open} onAdd={except} pageSize={PAGE} />
+    {:else if !table}
       <BackupsCross {clock} {selected} onOpen={open} onAdd={except} pageSize={PAGE} />
     {:else if rows.length === 0}
       <EmptyState description={$t(`monitoring.cross.empty.${id}`)} />

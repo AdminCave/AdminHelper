@@ -9,7 +9,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import {
     monitoring,
     monitoringAlerts,
-    monitoringChecks,
     monitoringFindings,
     monitoringFindingsError,
     monitoringServers,
@@ -30,8 +29,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonitoringTemplates from '../components/monitoring/MonitoringTemplates.svelte';
   import MonitoringLog from '../components/monitoring/MonitoringLog.svelte';
   import MonitoringHidden from '../components/monitoring/MonitoringHidden.svelte';
-  import CertsView from '../components/monitoring/cross/CertsView.svelte';
-  import UpdatesView from '../components/monitoring/cross/UpdatesView.svelte';
   import FindingsView from '../components/monitoring/cross/FindingsView.svelte';
   import Callout from '../components/ui/Callout.svelte';
   import Tabs from '../components/ui/Tabs.svelte';
@@ -56,8 +53,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { id: 'objects', label: $t('monitoring.tab.objects') },
     { id: 'cross', label: $t('monitoring.tab.cross') },
     { id: 'history', label: $t('monitoring.tab.history') },
-    { id: 'certs', label: $t('monitoring.tab.certs') },
-    { id: 'updates', label: $t('monitoring.tab.updates') },
     {
       id: 'findings',
       label: $t('monitoring.tab.findings'),
@@ -106,16 +101,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </div>
 <div class="mon-tab-content" data-tab="history">
   {#if tab === 'history'}<CompareView />{/if}
-</div>
-<div class="mon-tab-content" data-tab="certs">
-  {#if tab === 'certs'}
-    <CertsView checks={$monitoringChecks} servers={$monitoringServers} onOpen={openServerPage} />
-  {/if}
-</div>
-<div class="mon-tab-content" data-tab="updates">
-  {#if tab === 'updates'}
-    <UpdatesView checks={$monitoringChecks} servers={$monitoringServers} onOpen={openServerPage} />
-  {/if}
 </div>
 <div class="mon-tab-content" data-tab="findings">
   {#if tab === 'findings'}

@@ -82,33 +82,8 @@ export function cardSummary(t: TranslateFn, checks: MonitorCheck[]): string {
   return parts.length ? parts.join(' · ') : `${checks.length} ${t('monitoring.grid.checks')}`;
 }
 
-export type ExpiryLevel = 'expired' | 'critical' | 'warning' | 'ok';
-
 const HOUR_S = 3600;
 const DAY_S = 24 * HOUR_S;
-// Concept §5: the critical mark never drops below 12 h, however short the lifetime.
-const MIN_CRITICAL_S = 12 * HOUR_S;
-
-/**
- * Concept §5, relative to the lifetime L = notAfter − notBefore: warning under 25 % of L
- * left, critical under 10 % (at least 12 h). Without notBefore (sensor rows carry only
- * not_after) there is no L: null, the check's own status counts. Display only, no alert.
- * All times in Unix seconds.
- */
-export function expiryLevel(
-  notAfter: number,
-  notBefore: number | null | undefined,
-  now: number,
-): ExpiryLevel | null {
-  const left = notAfter - now;
-  if (left <= 0) return 'expired';
-  if (notBefore == null) return null;
-  const lifetime = notAfter - notBefore;
-  if (lifetime <= 0) return null;
-  if (left < Math.max(lifetime * 0.1, MIN_CRITICAL_S)) return 'critical';
-  if (left < lifetime * 0.25) return 'warning';
-  return 'ok';
-}
 
 /** "Expires in 9 days" / "Expired 3 days ago"; whole days from two days on, else hours. */
 export function expiryText(t: TranslateFn, notAfter: number, now: number): string {
@@ -125,6 +100,23 @@ export function expiryText(t: TranslateFn, notAfter: number, now: number): strin
   if (past >= 2 * HOUR_S)
     return t('monitoring.expiry.agoHours', { count: Math.floor(past / HOUR_S) });
   return t('monitoring.expiry.justNow');
+}
+
+/** The same for a date counted from whole days left (Expiry.countedAt). The days hold until a whole
+ *  one has passed since the report, so 0 is not expired yet. */
+export function expiryDaysText(
+  t: TranslateFn,
+  notAfter: number,
+  countedAt: number,
+  now: number,
+): string {
+  const left =
+    Math.round((notAfter - countedAt) / DAY_S) - Math.floor(Math.max(0, now - countedAt) / DAY_S);
+  if (left >= 2) return t('monitoring.expiry.inDays', { count: left });
+  if (left === 1) return t('monitoring.expiry.inOneDay');
+  if (left === 0) return t('monitoring.expiry.inUnderDay');
+  if (left === -1) return t('monitoring.expiry.agoOneDay');
+  return t('monitoring.expiry.agoDays', { count: -left });
 }
 
 /**

@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// arch-monitoring-neu-p2c T5 (R-1886, R-1537, R-1538): what each cross view lists and shows of
-// an object. Pins that a cell takes the values and thresholds the server sent and rates nothing,
-// that a value nobody measured is a dash without a sort value, which of two forecasts of a mount
-// counts and how it reads, and which services the view of the services lists.
+// arch-monitoring-neu-p2c T5 and T7 (R-1886, R-1537, R-1538): what each cross view lists and
+// shows of an object. Pins that a cell takes the values and thresholds the server sent and rates
+// nothing, that a value nobody measured is a dash without a sort value, which of two forecasts of
+// a mount counts and how it reads, which services the view of the services lists, and that the
+// views of the certificates and domains list the checks that look at one.
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { get } from 'svelte/store';
@@ -20,6 +21,7 @@ import {
   type CrossContext,
   type TableId,
 } from './monitorCross';
+import type { Expiry } from './monitorExpiry';
 
 const metric = (
   key: string,
@@ -53,10 +55,13 @@ function check(mounts: unknown[], over: Partial<MonitorCheck> = {}): MonitorChec
   } as unknown as MonitorCheck;
 }
 
-const context = (checks: MonitorCheck[] = []): CrossContext => ({
-  t: get(t),
-  forecasts: forecasts(checks),
-});
+const context = (
+  checks: MonitorCheck[] = [],
+  expiries: CrossContext['expiries'] = new Map(),
+): CrossContext => ({ t: get(t), forecasts: forecasts(checks), expiries });
+
+const keys = (id: TableId, objects: MonitorObject[], c = context()) =>
+  crossRows(id, objects, c).map((o) => o.key);
 
 function cell(id: TableId, key: string, o: MonitorObject, c = context()): CrossCell {
   const column = CROSS[id].columns.find((col) => col.key === key);
@@ -83,8 +88,8 @@ describe('every view', () => {
       obj({ key: 'b', serverId: 's2' }),
       obj({ key: 'c', kind: 'pool' }),
     ];
-    expect(crossRows('disks', objects).map((o) => o.key)).toEqual(['a', 'b']);
-    expect(crossRows('pools', objects).map((o) => o.key)).toEqual(['c']);
+    expect(keys('disks', objects)).toEqual(['a', 'b']);
+    expect(keys('pools', objects)).toEqual(['c']);
   });
 
   it('offers an exception where one can name the object: not for a pool', () => {
@@ -197,11 +202,76 @@ describe('services', () => {
       service('unread', { status: 'not_collected' }),
       service('excluded', { exception: except }),
     ];
-    expect(crossRows('services', objects).map((o) => o.key)).toEqual([
-      'failed',
-      'info',
-      'unread',
-      'excluded',
+    expect(keys('services', objects)).toEqual(['failed', 'info', 'unread', 'excluded']);
+  });
+});
+
+describe('certificates and domains', () => {
+  const NOT_AFTER = new Date(2027, 1, 3, 12).getTime() / 1000;
+  const certificate = (over: Partial<Expiry> = {}): Expiry => ({
+    kind: 'certificate',
+    target: 'web.example',
+    issuer: 'R11',
+    notAfter: NOT_AFTER,
+    ...over,
+  });
+  const row = (checkId: string, over: Partial<MonitorObject> = {}) =>
+    obj({ kind: 'check', key: checkId, checkId, ...over });
+  /** The cells of a check with this expiry. */
+  const said = (id: TableId, e: Expiry) => {
+    const c = context([], new Map([['c1', e]]));
+    return CROSS[id].columns.map((col) => col.cell(row('c1'), c));
+  };
+
+  it('list the checks that look at one, whatever their state', () => {
+    const c = context(
+      [],
+      new Map([
+        ['tls', certificate()],
+        ['blind', certificate({ notAfter: null })],
+        ['rdap', certificate({ kind: 'domain' })],
+      ]),
+    );
+    const objects = [
+      row('tls'),
+      row('blind', { status: 'unknown' }),
+      row('rdap'),
+      row('ping'),
+      // Another object of the check of a certificate is not that check.
+      obj({ kind: 'service', key: 'service', checkId: 'tls' }),
+    ];
+    expect(keys('certificates', objects, c)).toEqual(['tls', 'blind']);
+    expect(keys('domains', objects, c)).toEqual(['rdap']);
+  });
+
+  it('show the target, the issuer and the date, and count the time to it', () => {
+    expect(said('certificates', certificate())).toEqual([
+      { text: 'web.example', sort: 'web.example' },
+      { text: 'R11', sort: 'R11' },
+      { text: '03.02.2027', expires: NOT_AFTER, sort: NOT_AFTER },
     ]);
+    expect(said('domains', certificate({ kind: 'domain', target: 'example.org' }))).toEqual([
+      { text: 'example.org', sort: 'example.org' },
+      { text: '03.02.2027', expires: NOT_AFTER, sort: NOT_AFTER },
+    ]);
+  });
+
+  it('say how many certificates a check looks at, and no date where it reports only days', () => {
+    expect(
+      said('certificates', certificate({ target: null, issuer: null, count: 4, countedAt: 7 })),
+    ).toEqual([
+      { text: 'Zertifikate: 4', sort: 'Zertifikate: 4' },
+      NONE,
+      { countedAt: 7, expires: NOT_AFTER, sort: NOT_AFTER },
+    ]);
+  });
+
+  it('rate nothing: no cell has a metric or a threshold', () => {
+    for (const c of said('certificates', certificate({ notAfter: 0 })))
+      expect(c.metrics).toBeUndefined();
+  });
+
+  it('leave the date open where the check saw none', () => {
+    expect(said('certificates', certificate({ notAfter: null }))[2]).toEqual(NONE);
   });
 });
