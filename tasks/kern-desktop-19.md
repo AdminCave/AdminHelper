@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-19 — Web-Adressen, Geräte-Identität und RDP-Start im Desktop — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-19 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-19 · Review: pro Task
 Spec: docs/features/kern-desktop-19.md (Roadmap R-2607, R-2610, R-2612, R-2613, R-2614)
 Heavy: linux-full — Desktop-Journeys (Verbinden, Tunnel, Registrierung)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
