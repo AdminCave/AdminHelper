@@ -222,7 +222,8 @@ def test_an_off_of_the_system_stays_and_gets_no_skip(db, source):
 def test_each_own_list_entry_becomes_a_no_rating_exception_without_an_actor(
     db, check_type, key, entries, kind, patterns, unstable
 ):
-    check = _check(db, check_type, config={key: entries, "other": 1})
+    # The mode in which a service check reads its ignore; the other types have none.
+    check = _check(db, check_type, config={key: entries, "mode": "auto"})
 
     changes = plan(db)
     rows = report(changes)
@@ -235,7 +236,19 @@ def test_each_own_list_entry_becomes_a_no_rating_exception_without_an_actor(
     assert [x["unstable"] for x in rows[0]["exceptions"]] == [unstable] * len(patterns)
     # A VMID as a string takes no exception, as through the API: it stays in the list.
     kept = ["102"] if kind == "guest-backup" else []
-    assert _state(db, check)[0] == {key: kept, "other": 1}
+    assert _state(db, check)[0] == {key: kept, "mode": "auto"}
+
+
+@pytest.mark.parametrize("mode", [{}, {"mode": "list"}])
+def test_the_ignore_of_a_service_check_in_list_mode_stays_in_the_config(db, mode):
+    # The list mode does not read it; as an exception it would silence a listed service.
+    config = {**mode, "services": ["cron"], "ignore": ["cron"]}
+    check = _check(db, "service_process", config=config)
+
+    migrate_exceptions(db)
+
+    assert _exceptions(db, check.id) == []
+    assert _state(db, check)[0] == config
 
 
 def test_a_template_entry_stays_in_the_config_and_takes_no_exception(db):

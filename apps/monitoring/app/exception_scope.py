@@ -981,17 +981,37 @@ def composed_config(
     return {**config, key: sorted(entries, key=_entry_order)}
 
 
+def reads_list(kind: str, config: object) -> bool:
+    """Whether a check with ``config`` reads its list of ``kind``: a service check reads
+    ignore in the auto mode only (its list mode names the services), the others always."""
+    return kind != "service" or (isinstance(config, dict) and config.get("mode") == "auto")
+
+
+def from_unread_list(exc: MonitorException, config: object) -> bool:
+    """Whether the migration of R-1637 made ``exc`` from a list the check does not read:
+    it holds once someone has reviewed or changed it, as the entry had no effect."""
+    return (
+        exc.origin == "migration"
+        and exc.reviewed_at is None
+        and exc.updated_at is None
+        and exc.object_kind is not None
+        and not reads_list(exc.object_kind, config)
+    )
+
+
 def split_list(
     kind: str, config: dict, template: dict | None, standing: list[MonitorException]
 ) -> tuple[dict, list[str], list[MonitorException]]:
     """Split the list of ``kind`` in ``config`` (R-1637): an entry the template gives
     stays in the config, an entry a ``standing`` exception reads as is that exception's,
     any other becomes the pattern of a new no_rating exception; an entry no exception
-    takes stays in the config (list_pattern). The config keeps the template's list as
+    takes stays in the config (list_pattern), and so does each new one of a list the
+    check does not read (reads_list). The config keeps the template's list as
     the template has it, so an own entry does not make it an override, and loses the
     key when the template has none and nothing stays. Returns the config to store, the
     patterns for new exceptions and the standing exceptions the list leaves out."""
     key = OBJECT_KINDS[kind].list_key
+    read = reads_list(kind, config)
     given = list_entries(kind, template.get(key, [])) if template is not None else []
     seen: set[str] = set()
     kept: list = []
@@ -1007,7 +1027,7 @@ def split_list(
             matching = []
         seen.update(x.id for x in matching)
         pattern = list_pattern(kind, entry)
-        if entry in given or (not matching and pattern is None):
+        if entry in given or (not matching and (pattern is None or not read)):
             kept.append(entry)
         elif not matching:
             patterns.append(pattern)

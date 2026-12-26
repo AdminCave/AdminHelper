@@ -1426,6 +1426,37 @@ def test_a_no_rating_ends_the_problem_at_once_and_quietly(client_db, monkeypatch
     assert sent == []
 
 
+@pytest.mark.parametrize("act", ["review", "change"])
+def test_settling_a_migrated_no_rating_in_list_mode_ends_the_problem_at_once_and_quietly(
+    client_db, monkeypatch, act
+):
+    # In the list mode a migrated one holds only from there on (from_unread_list).
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _service_check(factory)
+    body = _no_rating("svc", "service", "nginx.service")
+    eid = client.post("/exceptions", json=body).json()["id"]
+    with factory() as db:
+        check = db.get(MonitorCheck, "svc")
+        check.config = json.dumps({"mode": "list", "services": ["nginx.service", "ssh.service"]})
+        db.get(MonitorException, eid).origin = "migration"
+        db.commit()
+    assert client.post("/agent/srv-1/report", json=_failed_services()).status_code == 200
+    with factory() as db:
+        db.get(MonitorState, "svc").notified_status = "critical"
+        db.commit()
+    assert _service_states(factory)[0] == "critical"
+
+    if act == "review":
+        r = client.post(f"/exceptions/{eid}/review")
+    else:
+        r = client.put(f"/exceptions/{eid}", json=body)
+
+    assert r.status_code == 200, r.text
+    assert _service_states(factory)[:2] == ("ok", "ok")
+    assert sent == []
+
+
 def test_ending_the_no_rating_brings_the_problem_back_at_once(client_db, monkeypatch):
     client, factory = client_db
     sent = _alerts(monkeypatch)

@@ -10,10 +10,12 @@ Heavy: linux-full — Auswertung der Agent-Pushes im Monitoring-Dienst
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Ausnahmen eines Dienstes im Modus `list` anwenden (R-1538)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exception_migration.py, apps/monitoring/tests/test_template_sync.py
-Änderung: `_evaluate_list` wendet die `no_rating`-Ausnahmen an wie der Modus `auto`; `ignore` bleibt im Modus `list` ein Listeneintrag; der Wechsel der Modi und die übernommenen Ausnahmen wie in der Spec. Neun Dateien, weil Auswertung, API und Template-Abgleich dieselbe Regel brauchen.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_openapi_snapshot.py
+### T1 — Ausnahmen eines Dienstes im Modus `list` anwenden (R-1538)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exception_migration.py, apps/monitoring/tests/test_template_sync.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/tests/test_exceptions_api.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_openapi_snapshot.py tests/test_exceptions_api.py) @cccf4fdc5 2026-12-26T07:26:14+01:00
+Review: approve (.ah-out/review/kern-monitoring-70/T1.verdict.json)
+Änderung: `_evaluate_list` wendet die `no_rating`-Ausnahmen an wie der Modus `auto`; `ignore` bleibt im Modus `list` ein Listeneintrag; der Wechsel der Modi und die übernommenen Ausnahmen wie in der Spec. Elf Dateien, weil Auswertung, API und Template-Abgleich dieselbe Regel brauchen.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_openapi_snapshot.py tests/test_exceptions_api.py
 Doku: → T2
 
 ### T2 — Doku und Changelog  [ ]
@@ -28,3 +30,9 @@ Abhängt von: T1
 - Kevin 2026-12-26: Restrisiko der über `ignore` entstandenen Ausnahmen hingenommen, eine dritte Prüfrunde erlaubt.
 - Der Code stammt aus dem Zug arch-monitoring-neu-p2c (dort T17, zwei Prüfrunden). Der Fund der zweiten Runde (Wechsel
   von `auto` nach `list` über das Template) ist darin behoben, aber noch nicht geprüft.
+- Eine übernommene, noch nicht bestätigte Ausnahme meldet die API im Modus `list` weiter als `active`, obwohl sie erst
+  mit dem Bestätigen oder Ändern gilt: Ein eigener Ruhegrund bräuchte einen neuen Wert in API und Desktop. Der Desktop zeigt sie in
+  der Gruppe „Zur Prüfung“.
+- Task-Prüfung T1, Runde 1: Das Bestätigen bewertet den Check einer übernommenen Ausnahme sofort neu, still wie Anlegen
+  und Ändern. Auch das Ändern einer übernommenen Ausnahme setzt sie im Modus `list` in Kraft.
+- Nit aus der Prüfung: eigene Roadmap-Zeile (R-2630).

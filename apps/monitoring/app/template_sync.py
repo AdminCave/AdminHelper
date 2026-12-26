@@ -29,7 +29,14 @@ from sqlalchemy.orm import Session
 
 from app.bell_catch_up import AllClear, deleted_all_clear, send_all_clears
 from app.check_configs import validate_check_config
-from app.exception_scope import check_runs, load_skips
+from app.core.time import utcnow_naive
+from app.exception_scope import (
+    KIND_OF_TYPE,
+    check_runs,
+    load_no_rating,
+    load_skips,
+    reads_list,
+)
 from app.models import (
     MonitorAlertRule,
     MonitorAlertRuleTombstone,
@@ -581,6 +588,24 @@ def sync_assignment(
     send_clears(clears)
 
 
+def _end_left_list(db: Session, check: MonitorCheck, before: str | None) -> None:
+    """End the plain exceptions of a check whose template moved it off its list (reads_list:
+    a service check from auto to list), as an edit of the check does: what was ignored there
+    must not silence a service the template names now. The entries do not go back into the
+    config, which stays the template's."""
+    kind = KIND_OF_TYPE.get(check.check_type)
+    if kind is None or reads_list(kind, json.loads(check.config)):
+        return
+    try:
+        was = json.loads(before) if before else {}
+    except (TypeError, ValueError):
+        return
+    if reads_list(kind, was):
+        for exc in load_no_rating(db, check.id):
+            if exc.object_kind == kind:
+                exc.ended_at, exc.ended_by = utcnow_naive(), "system"
+
+
 def _sync_checks_for_server(
     db: Session,
     template_id: str,
@@ -647,9 +672,12 @@ def _sync_checks_for_server(
             # validated, so a changed config keeps its type too.
             if "config" in overridden:
                 overridden.add("check_type")
+            stored = check.config
             for field, value in template_values.items():
                 if field not in overridden:
                     setattr(check, field, value)
+            if "config" not in overridden:
+                _end_left_list(db, check, stored)
 
             if running(check):
                 actions.append(("add", check.id, check.interval, check.check_type))

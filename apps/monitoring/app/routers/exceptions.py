@@ -405,6 +405,7 @@ def update_exception(
 )
 def review_exception(
     exception_id: str,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     actor: Actor = Depends(request_actor),
 ):
@@ -416,6 +417,9 @@ def review_exception(
     row.reviewed_by_id = actor.id
     db.commit()
     db.refresh(row)
+    if row.origin == "migration":
+        # The review can be what puts it into effect (from_unread_list).
+        _rerate(db, row, background_tasks)
     return _described(db, [row])[0]
 
 

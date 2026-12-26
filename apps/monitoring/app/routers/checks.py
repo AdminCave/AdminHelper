@@ -46,6 +46,7 @@ from app.exception_scope import (
     load_list_exceptions,
     load_no_rating,
     load_skips,
+    reads_list,
     runs,
     split_list,
 )
@@ -139,17 +140,27 @@ def _end(rows: list[MonitorException], actor: Actor) -> None:
         row.ended_at, row.ended_by, row.ended_by_id = now, actor.name, actor.id
 
 
-def _store_list(db: Session, check: MonitorCheck, config, actor: Actor):
+def _store_list(db: Session, check: MonitorCheck, config, actor: Actor, before=None):
     """The config to store for one sent with the list of the check's type (R-1637),
     split by split_list: a new pattern becomes a no_rating exception with the actor,
     and one in force that the list leaves out ends. Without the list the config is
-    stored as sent and the exceptions stay."""
+    stored as sent and the exceptions stay. A service check whose config ``before`` read
+    the list and the new one does not has left the auto mode: its exceptions in force go
+    back into the list, so what was ignored there silences no service the list mode names."""
     kind = KIND_OF_TYPE.get(check.check_type)
-    if kind is None or not isinstance(config, dict) or OBJECT_KINDS[kind].list_key not in config:
+    if kind is None or not isinstance(config, dict):
         return config
+    left_auto = reads_list(kind, before) and not reads_list(kind, config)
+    if not left_auto and OBJECT_KINDS[kind].list_key not in config:
+        return config
+    standing = [x for x in load_no_rating(db, check.id) if x.object_kind == kind]
+    if left_auto:
+        if OBJECT_KINDS[kind].list_key not in config:
+            config = composed_config(check.check_type, config, standing)
+        _end(standing, actor)
+        standing = []
     values = resolve_template_check(db, check)
     template = values["config"] if values and isinstance(values.get("config"), dict) else None
-    standing = [x for x in load_no_rating(db, check.id) if x.object_kind == kind]
     stored, patterns, left = split_list(kind, config, template, standing)
     for pattern in patterns:
         db.add(
@@ -618,7 +629,11 @@ def update_check(
     config = data.config
     if "config" in sent:
         # Sent back as read, the stored config stays: its lists hold the exceptions too.
-        config = stored_config if unchanged else _store_list(db, check, data.config, actor)
+        config = (
+            stored_config
+            if unchanged
+            else _store_list(db, check, data.config, actor, stored_config)
+        )
         check.config = json.dumps(config)
     if layer is not None:
         store_layer(check, layer["catalog"], overrides, layer["conflicts"])

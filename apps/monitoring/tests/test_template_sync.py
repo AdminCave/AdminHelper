@@ -842,6 +842,77 @@ def test_reset_ends_the_own_entries_with_the_actor(db):
     assert _no_rating(db, cid) == [("/srv/data", True, "alice")]
 
 
+# A service check reads ignore in the auto mode only (T17 of arch-monitoring-neu-p2c).
+SERVICE_DEF = {
+    "def_id": "svc",
+    "name": "Services {{server_name}}",
+    "check_type": "service_process",
+    "config": {"mode": "auto"},
+    "interval": "5m",
+    "severity": "critical",
+}
+
+
+def _sync_service(db, tpl, config):
+    tpl.check_definitions = json.dumps([{**SERVICE_DEF, "config": config}])
+    db.commit()
+    sync_template(db, tpl)
+
+
+def test_a_template_that_moves_a_service_check_to_list_ends_what_was_ignored(db):
+    """Else what an admin ignored in the auto mode would silence a service the template
+    names now, with the check fine while the service is down."""
+    tpl, cid = _list_check(db, SERVICE_DEF)
+    _put_config(db, cid, {"mode": "auto", "ignore": ["cron"]})
+    assert _no_rating(db, cid) == [("cron", False, None)]
+
+    _sync_service(db, tpl, {"mode": "list", "services": ["cron"]})
+
+    assert _no_rating(db, cid) == [("cron", True, "system")]
+    check = db.get(MonitorCheck, cid)
+    assert (json.loads(check.config), json.loads(check.overridden_fields)) == (
+        {"mode": "list", "services": ["cron"]},
+        [],
+    )
+
+
+@pytest.mark.parametrize("before", [{"mode": "list", "services": ["cron"]}, None])
+def test_a_sync_that_does_not_leave_the_auto_mode_ends_no_exception(db, before):
+    """An exception made in the list mode holds through every sync; a stored config nobody
+    can read is healed by the template as before."""
+    tpl, cid = _list_check(db, {**SERVICE_DEF, "config": {"mode": "list", "services": ["cron"]}})
+    db.add(
+        MonitorException(
+            id="x-1",
+            scope_kind="object",
+            check_id=cid,
+            object_kind="service",
+            object_pattern="cron",
+            effect="no_rating",
+            duration_kind="permanent",
+            origin="api",
+        )
+    )
+    if before is None:
+        db.get(MonitorCheck, cid).config = "{"
+    db.commit()
+
+    _sync_service(db, tpl, {"mode": "list", "services": ["cron", "ssh"]})
+
+    assert _no_rating(db, cid) == [("cron", False, None)]
+    assert json.loads(db.get(MonitorCheck, cid).config)["services"] == ["cron", "ssh"]
+
+
+def test_a_sync_within_the_auto_mode_keeps_what_was_ignored(db):
+    tpl, cid = _list_check(db, SERVICE_DEF)
+    _put_config(db, cid, {"mode": "auto", "ignore": ["cron"]})
+
+    _sync_service(db, tpl, {"mode": "auto", "ignore": ["ssh"]})
+
+    assert _no_rating(db, cid) == [("cron", False, None)]
+    assert checks_router.get_check(cid, db)["config"]["ignore"] == ["cron", "ssh"]
+
+
 def test_sync_reads_the_skips_once_per_server_not_once_per_check(db):
     # R-2138: whether a check runs came from one query per check; a template of
     # many checks over many servers ran one per check and server.
