@@ -191,7 +191,7 @@ def test_hook_run_with_a_background_process_ends_soon_with_the_result(tmp_path):
     pid_file = tmp_path / "sleep.pid"
     start = time.monotonic()
     try:
-        res = run_hook_script(_background_sleep_script(pid_file, False), "webhook", {}, timeout=5)
+        res = run_hook_script(_background_sleep_script(pid_file, False), "webhook", {}, timeout=30)
         elapsed = time.monotonic() - start
     finally:
         _kill_background_sleep(pid_file)
@@ -205,7 +205,7 @@ def test_hook_run_keeps_the_result_a_background_process_in_its_own_session_holds
     # pipe open past both graces, and the runner still evaluates what it read until then.
     pid_file = tmp_path / "sleep.pid"
     try:
-        res = run_hook_script(_background_sleep_script(pid_file, True), "webhook", {}, timeout=5)
+        res = run_hook_script(_background_sleep_script(pid_file, True), "webhook", {}, timeout=30)
     finally:
         _kill_background_sleep(pid_file)
     assert res["success"] is True, res

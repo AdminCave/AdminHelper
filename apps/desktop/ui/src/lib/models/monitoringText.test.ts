@@ -26,7 +26,6 @@ import {
   ageText,
   bytesText,
   cardNote,
-  cardSummary,
   expiryDaysText,
   expiryText,
   findingDetail,
@@ -126,19 +125,6 @@ describe('cardNote', () => {
     );
     expect(cardNote(tr, [check('ok', 'silent check'), check('ok')])).toBeNull();
     expect(cardNote(tr, [])).toBeNull();
-  });
-});
-
-describe('cardSummary', () => {
-  it('counts the problems by status, worst first', () => {
-    const tr = get(t);
-    expect(
-      cardSummary(tr, [check('unknown'), check('warning'), check('critical'), check('warning')]),
-    ).toBe('1 Kritisch · 2 Warnung · 1 Unknown');
-  });
-
-  it('counts the checks when nothing is wrong', () => {
-    expect(cardSummary(get(t), [check('ok'), check('pending')])).toBe('2 Checks');
   });
 });
 

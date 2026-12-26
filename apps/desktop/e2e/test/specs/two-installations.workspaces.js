@@ -134,8 +134,8 @@ async function signIn(w) {
   await s.$('.login-card input[type="password"]').waitForExist({ timeout: 30000 });
   await s.$('.login-card input[type="text"]').setValue(w.user);
   await s.$('.login-card input[type="password"]').setValue(w.pass);
-  // A JS click, not Enter: the keys of one window must not depend on which of the two has the
-  // focus under Xvfb.
+  // A JS click, as jsClick does: what the spec tests is the two sessions, not the login button. Not
+  // Enter: the keys of one window must not depend on which of the two has the focus under Xvfb.
   await s.execute((node) => node.click(), await s.$('.login-card button[type="submit"]'));
   try {
     await s.$('.sidebar-nav').waitForExist({ timeout: 30000 });

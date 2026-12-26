@@ -42,15 +42,6 @@ export function worstStatus(checks: StatusCheck[]): MonStatus {
   return worst;
 }
 
-/** The status of a card: the worst of its checks, but info when that is ok and a check
- *  carries a hint, so the card shows the blue info tone while the host light stays green. */
-export function cardStatus(checks: StatusCheck[]): MonStatus {
-  const worst = worstStatus(checks);
-  return worst === 'ok' && checks.some((c) => c.enabled !== false && c.state?.status === 'info')
-    ? 'info'
-    : worst;
-}
-
 export interface ServerGroup {
   serverId: string | null;
   serverName: string;
@@ -134,10 +125,6 @@ export function filterChecks(checks: MonitorCheck[], filters: MonitoringFilters)
     }
     return true;
   });
-}
-
-export function statusClass(status: MonStatus | string | undefined | null): string {
-  return `mon-${status || 'pending'}`;
 }
 
 export function formatCheckTime(isoStr: string | null | undefined): string {

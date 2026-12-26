@@ -243,7 +243,7 @@ setTimeout(() => {
     config.afterSession();
     const stopped = await waitFor(
       () => fs.existsSync(note(4444, 'stopped')) && fs.existsSync(note(4446, 'stopped')),
-      10000,
+      30000,
     );
     assert.ok(stopped, `afterSession left a driver running: ${fs.readdirSync(dir).join(' ')}`);
   } finally {

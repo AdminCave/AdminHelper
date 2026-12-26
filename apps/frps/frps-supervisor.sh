@@ -988,9 +988,11 @@ on_signal() {
 }
 
 # health — the container's health check; reads the status file and nothing else. Every poll
-# rewrites it, but a round may first wait FRPS_READ_SECONDS for an answer, FRPS_STOP_SECONDS for
-# frps to stop and FRPS_KILL_SECONDS for its processes to go. A heartbeat older than three polls
-# and those three means a supervisor that hangs or is gone.
+# rewrites it, but a round may first wait FRPS_READ_SECONDS three times (fetch_proxies,
+# plugin_answers and start_plugin), FRPS_STOP_SECONDS for frps to stop and FRPS_KILL_SECONDS for
+# its processes to go. A heartbeat older than three polls and those waits means a supervisor
+# that hangs or is gone. A round that also starts frps may check a plugin that hangs once more
+# (start_frps); two of the three polls are there for that.
 health() {
     state=$(sed -n 's/.*"state": *"\([a-z]*\)".*/\1/p' "$STATUS" 2>/dev/null)
     echo "${state:-no status}"
@@ -1004,7 +1006,7 @@ health() {
         0* | *[!0-9]* | '') exit 1 ;;
         esac
     done
-    limit=$((3 * FRPS_POLL_SECONDS + FRPS_READ_SECONDS + FRPS_STOP_SECONDS + FRPS_KILL_SECONDS))
+    limit=$((3 * FRPS_POLL_SECONDS + 3 * FRPS_READ_SECONDS + FRPS_STOP_SECONDS + FRPS_KILL_SECONDS))
     if [ -z "$beat" ] || [ $(($(epoch) - $(printf '%s\n' "$beat" | to_epoch))) -gt "$limit" ]; then
         echo "heartbeat older than $limit seconds"
         exit 1

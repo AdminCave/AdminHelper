@@ -13,8 +13,8 @@
  * How a loop surfaces (measured, not assumed): Svelte raises
  * `effect_update_depth_exceeded` as a THROWN error out of `render()`, after
  * roughly twenty seconds of retrying. `expect(mount).not.toThrow()` is therefore
- * the guard, and MOUNT_TIMEOUT_MS is generous enough that the failure arrives as
- * that error rather than as a five-second test timeout. The console.error spy is
+ * the guard, and `testTimeout` in vitest.config.ts is generous enough that the failure
+ * arrives as that error rather than as a test timeout. The console.error spy is
  * the second net: Svelte's dev diagnostics and any component-level logging land
  * there without throwing at all.
  *
@@ -78,10 +78,6 @@ import MonitoringTemplates from './components/monitoring/MonitoringTemplates.sve
 
 setLanguage('de');
 
-// Svelte gives up on a runaway effect after ~20s; without this the failure would
-// arrive as a bare 5s test timeout instead of the error that names the cause.
-const MOUNT_TIMEOUT_MS = 30_000;
-
 const CASES: Array<{ name: string; mount: () => void }> = [
   {
     name: 'StatusBar',
@@ -131,18 +127,14 @@ describe('component mount smoke', () => {
   });
 
   for (const { name, mount } of CASES) {
-    it(
-      `mounts ${name} without errors`,
-      () => {
-        const errors: string[] = [];
-        vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
-          errors.push(args.map(String).join(' '));
-        });
+    it(`mounts ${name} without errors`, () => {
+      const errors: string[] = [];
+      vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+        errors.push(args.map(String).join(' '));
+      });
 
-        expect(mount, `${name} threw on mount`).not.toThrow();
-        expect(errors, `${name} logged to console.error on mount`).toEqual([]);
-      },
-      MOUNT_TIMEOUT_MS,
-    );
+      expect(mount, `${name} threw on mount`).not.toThrow();
+      expect(errors, `${name} logged to console.error on mount`).toEqual([]);
+    });
   }
 });

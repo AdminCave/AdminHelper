@@ -267,7 +267,7 @@ describe('Notifications page', () => {
     const sent = h.markRead.mock.calls[0][0] as number[];
     expect(sent).toHaveLength(250);
     expect(Math.min(...sent)).toBe(251);
-  }, 60_000);
+  });
 
   it('hides the picked entries, and clears the pick on demand', async () => {
     h.hide.mockResolvedValue(true);

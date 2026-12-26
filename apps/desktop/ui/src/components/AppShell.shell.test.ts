@@ -217,9 +217,9 @@ describe('AppShell: sidebar', () => {
     const view = render(AppShell);
     const c = view.container;
     expect(c.querySelectorAll('.sidebar-nav .sidebar-item').length).toBeGreaterThan(0);
-    // The first item at the bottom opens the settings, the one with an aria-label is the theme.
-    const bottom = [...c.querySelectorAll<HTMLElement>('.sidebar-bottom .sidebar-item')];
-    expect(bottom[0].textContent?.trim()).toBe(tNow('settings.label'));
+    // The settings are found by data-nav, the theme toggle is the one item with an aria-label.
+    const settings = c.querySelector('.sidebar-bottom [data-nav="settings"]');
+    expect(settings?.textContent?.trim()).toBe(tNow('settings.label'));
     const labelled = c.querySelectorAll('.sidebar-bottom .sidebar-item[aria-label]');
     expect(labelled.length).toBe(1);
     expect(labelled[0].getAttribute('aria-label')).toBe(tNow('theme.toggle'));

@@ -317,8 +317,7 @@ describe('server view', () => {
   });
 });
 
-// Drawing the large fleet takes jsdom up to about 3.5 s here; 5 s leaves a slower runner too little.
-describe('frame', { timeout: 20_000 }, () => {
+describe('frame', () => {
   const TABS = ['Server', 'Objekte', 'Querschnitte', 'Objektarten', 'Ausgeblendet', 'Abdeckung'];
 
   function app() {
@@ -410,42 +409,38 @@ describe('frame', { timeout: 20_000 }, () => {
     );
   });
 
-  it(
-    'on a phone the server list is a drawer: the button, Escape and a pick close it',
-    { timeout: 40_000 },
-    async () => {
-      phone.on = true;
-      const { container, heading, nav } = app();
-      const slot = container.querySelector('#server-nav') as HTMLElement;
-      const toggle = container.querySelector('button.m-pick') as HTMLElement;
-      expect(toggle.getAttribute('aria-controls')).toBe('server-nav');
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(slot.inert).toBe(true);
+  it('on a phone the server list is a drawer: the button, Escape and a pick close it', async () => {
+    phone.on = true;
+    const { container, heading, nav } = app();
+    const slot = container.querySelector('#server-nav') as HTMLElement;
+    const toggle = container.querySelector('button.m-pick') as HTMLElement;
+    expect(toggle.getAttribute('aria-controls')).toBe('server-nav');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(slot.inert).toBe(true);
 
-      await fireEvent.click(toggle);
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(slot.inert).toBe(false);
-      expect(slot.classList.contains('open')).toBe(true);
-      await fireEvent.keyDown(window, { key: 'Escape' });
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(slot.inert).toBe(true);
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(slot.inert).toBe(false);
+    expect(slot.classList.contains('open')).toBe(true);
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(slot.inert).toBe(true);
 
-      await fireEvent.click(toggle);
-      await fireEvent.click(
-        container.querySelector('button[aria-label="Serverliste schließen"]') as HTMLElement,
-      );
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      await waitFor(() => expect(container.querySelector('.scrim')).toBeNull(), {
-        timeout: 30_000,
-      });
+    await fireEvent.click(toggle);
+    await fireEvent.click(
+      container.querySelector('button[aria-label="Serverliste schließen"]') as HTMLElement,
+    );
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    await waitFor(() => expect(container.querySelector('.scrim')).toBeNull(), {
+      timeout: 30_000,
+    });
 
-      await fireEvent.click(toggle);
-      await fireEvent.click(nav('nas-01'));
-      expect(heading()).toBe('nas-01');
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      expect(slot.inert).toBe(true);
-    },
-  );
+    await fireEvent.click(toggle);
+    await fireEvent.click(nav('nas-01'));
+    expect(heading()).toBe('nas-01');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(slot.inert).toBe(true);
+  });
 
   it('on a wide screen the server list stays open and reachable', () => {
     const { container } = app();

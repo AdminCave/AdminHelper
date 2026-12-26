@@ -377,10 +377,10 @@ fn anonymize(s: &str, home: Option<&Path>, hosts: &KnownHosts) -> String {
     if let Some(home) = home.map(|h| h.display().to_string()) {
         // A root or empty home would turn every separator into `~`.
         if home.trim_matches(['/', '\\']).len() > 1 {
-            // Only at a path boundary: home /home/al must not turn /home/alice into ~ice. A dot
-            // is one at the end of a sentence only.
+            // Only where no name goes on: home /home/al must not turn /home/alice into ~ice. A dot
+            // belongs to a longer name only if a letter, digit, `_` or `.` follows it.
             let at_boundary = Regex::new(&format!(
-                r#"(?m){}([/\\\s"':;,)\]]|\.(?:\s|$)|$)"#,
+                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|$)",
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -637,6 +637,25 @@ mod tests {
             ),
             "left ~. Kept /home/al.old, wrote ~."
         );
+        // The dot may be followed by more punctuation.
+        assert_eq!(
+            anonymize(
+                "(in /home/al.) said \"/home/al.\" then /home/al... kept /home/al..old",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "(in ~.) said \"~.\" then ~... kept /home/al..old"
+        );
+        // Whatever does not continue a name ends the path.
+        assert_eq!(
+            anonymize(
+                "<file:///home/al> ${/home/al} `/home/al` /home/al! /home/al? /home/al.- \
+                 kept /home/al-2 /home/al_b /home/al2",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "<file://~> ${~} `~` ~! ~? ~.- kept /home/al-2 /home/al_b /home/al2"
+        );
     }
 
     #[test]
@@ -703,13 +722,15 @@ mod tests {
         assert!(!out.contains("customer") && !out.contains("web"), "{out}");
     }
 
+    // The number comes first: names that differ only at the end fold into one prefix, and the
+    // pattern would stay small enough with far more of them than NAMES_PER_PATTERN.
     #[test]
     fn many_long_names_are_all_replaced() {
         let mut hosts = KnownHosts::default();
         for i in 0..250 {
-            hosts.add(&format!("{}{i}", "k".repeat(500)));
+            hosts.add(&format!("{i}{}", "k".repeat(500)));
         }
-        let text = format!("{0}0 {0}249", "k".repeat(500));
+        let text = format!("0{0} 249{0}", "k".repeat(500));
         assert_eq!(anonymize(&text, None, &hosts), "<host> <host>");
         assert!(!hosts.incomplete);
 

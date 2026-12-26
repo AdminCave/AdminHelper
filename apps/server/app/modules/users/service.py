@@ -35,7 +35,8 @@ def create_user(
     servers: Iterable[Server] = (),
     audit_action: str = "user.created",
 ) -> User:
-    """Creates and commits the user; raises UsernameTaken when the name is taken.
+    """Creates and commits the user; raises UsernameTaken when the name is taken. Returns it as
+    created, detached from ``db``.
 
     ``actor`` may be a function of the new user: the bootstrap admin is its own actor,
     and its id exists only after the insert. Callers validate their input first."""
@@ -54,8 +55,10 @@ def create_user(
             {"id": user.id, "username": user.username, "is_admin": user.is_admin},
         )
         # Before the commit: a parallel request may change or delete the row right after it.
-        user_id = user.id
+        # The expunged user keeps its values; the commit would expire them.
+        db.refresh(user)
         who = actor(user) if callable(actor) else actor
+        db.expunge(user)
         db.commit()
     except IntegrityError:
         # A pre-check by name leaves a window; the unique constraint closes it.
@@ -69,7 +72,7 @@ def create_user(
         audit_action,
         actor=who,
         object_type="user",
-        object_id=user_id,
-        object_label=username,
+        object_id=user.id,
+        object_label=user.username,
     )
     return user

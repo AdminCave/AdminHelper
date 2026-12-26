@@ -558,7 +558,7 @@ sanitize_env() {
 # in .env. A bundle installation has no VERSION file; a checkout has one (R-2222).
 report_version() {
     local tag=""
-    [ ! -f .env ] || tag=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | head -1 | sed -e 's/@.*//' -e 's/.*://') || tag=""
+    [ ! -f .env ] || tag=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | tail -n 1 | sed -e 's/@.*//' -e 's/.*://') || tag=""
     case "$tag" in
         [0-9]*.[0-9]*.[0-9]*) printf '%s\n' "$tag"; return 0 ;;
     esac

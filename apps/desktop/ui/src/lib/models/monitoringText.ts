@@ -17,7 +17,6 @@ import type {
 } from '$lib/api/types';
 import { currentLocale, type TranslateFn } from '$lib/i18n';
 import type { BackupGuestDetails, BackupJob } from '$lib/models/checkDetails';
-import { computeSummary } from '$lib/models/monitoring';
 import { timeAgo } from '$lib/utils/timeAgo';
 import { withZone } from '$lib/utils/timestamp';
 
@@ -70,16 +69,6 @@ export function cardNote(t: TranslateFn, checks: MonitorCheck[]): string | null 
     return mutedReasonText(t, 'silent check');
   }
   return null;
-}
-
-/** A closed card's line: its problems by status, else how many checks it has. */
-export function cardSummary(t: TranslateFn, checks: MonitorCheck[]): string {
-  const s = computeSummary(checks);
-  const parts: string[] = [];
-  if (s.critical) parts.push(`${s.critical} ${t('monitoring.status.critical')}`);
-  if (s.warning) parts.push(`${s.warning} ${t('monitoring.status.warning')}`);
-  if (s.unknown) parts.push(`${s.unknown} ${t('monitoring.status.unknown')}`);
-  return parts.length ? parts.join(' · ') : `${checks.length} ${t('monitoring.grid.checks')}`;
 }
 
 const HOUR_S = 3600;

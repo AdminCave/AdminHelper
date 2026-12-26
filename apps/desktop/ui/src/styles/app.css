@@ -1158,11 +1158,6 @@ body {
 .mon-timeline-seg {
   min-width: 1px;
 }
-.mon-period-selector {
-  display: flex;
-  gap: 6px;
-  margin-bottom: var(--sp-3);
-}
 .mon-chart-container {
   width: 100%;
   height: 250px;
@@ -1215,32 +1210,6 @@ body {
 .mon-pill.pill-muted {
   background: var(--hover);
   color: var(--text-muted);
-}
-
-.mon-spark {
-  display: block;
-}
-.mon-spark svg {
-  display: block;
-}
-.mon-spark-empty {
-  display: block;
-  width: 100%;
-  height: 1px;
-  background: var(--hover);
-  align-self: center;
-}
-
-/* Chips (Services, Container, VMs) */
-.mon-chip-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.mon-hero-badge-row {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 
 /* Segmented Control (Period) */

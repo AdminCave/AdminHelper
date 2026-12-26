@@ -186,6 +186,19 @@ func TestCallActivateCutsTheErrorTextAndDropsTheInput(t *testing.T) {
 	}
 }
 
+func TestRunNamesTheFlagsOfAMissingValue(t *testing.T) {
+	const want = "--url, --token-stdin and --server-id are required"
+	for _, c := range []struct{ url, token, serverID string }{
+		{"", "tok", "srv-1"},
+		{"https://192.0.2.1", "", "srv-1"},
+		{"https://192.0.2.1", "tok", ""},
+	} {
+		if err := Run(c.url, c.token, c.serverID, "", false, ""); err == nil || err.Error() != want {
+			t.Errorf("Run(%q, %q, %q): err %v, want %q", c.url, c.token, c.serverID, err, want)
+		}
+	}
+}
+
 func TestRunRejectsCAFPCombinedWithOtherTrust(t *testing.T) {
 	stubEnableTimer(t, nil)
 	// One trust source per call: --ca-fp must not be silently weakened by

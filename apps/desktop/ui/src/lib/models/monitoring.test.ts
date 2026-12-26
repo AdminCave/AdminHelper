@@ -5,11 +5,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   worstStatus,
-  cardStatus,
   STATUS_PRIORITY,
   groupChecksByServer,
   filterChecks,
-  statusClass,
   computeSummary,
   groupChecksByServerWithSummary,
   checkTypeUnit,
@@ -61,16 +59,6 @@ describe('worstStatus', () => {
       'warning',
     );
     expect(STATUS_PRIORITY.info).toBe(STATUS_PRIORITY.ok);
-  });
-  it('a card with a hint shows info, a problem still wins (R-1280)', () => {
-    expect(cardStatus([{ state: { status: 'ok' } }, { state: { status: 'info' } }])).toBe('info');
-    expect(cardStatus([{ state: { status: 'ok' } }])).toBe('ok');
-    expect(cardStatus([{ state: { status: 'info' } }, { state: { status: 'warning' } }])).toBe(
-      'warning',
-    );
-    expect(cardStatus([{ state: { status: 'info' } }, { state: { status: 'pending' } }])).toBe(
-      'pending',
-    );
   });
 });
 
@@ -161,11 +149,7 @@ describe('filterChecks', () => {
   });
 });
 
-describe('statusClass + units', () => {
-  it('maps status to css class', () => {
-    expect(statusClass('ok')).toBe('mon-ok');
-    expect(statusClass(undefined)).toBe('mon-pending');
-  });
+describe('units', () => {
   it('checkTypeUnit for common types', () => {
     expect(checkTypeUnit('ping')).toBe('ms');
     expect(checkTypeUnit('agent_resources')).toBe('%');
@@ -251,7 +235,6 @@ describe('disabled checks (R-1640)', () => {
   });
   it('worstStatus and cardStatus skip them', () => {
     expect(worstStatus(checks)).toBe('ok');
-    expect(cardStatus(checks)).toBe('ok');
   });
   it('a card with only disabled checks is not red', () => {
     expect(worstStatus([checks[0]])).toBe('ok');

@@ -29,12 +29,12 @@ const DISCONNECT = `${RDP} .rdp-head button:is([aria-label="Trennen"], [aria-lab
 const COMMAND = ['Enter', 'KeyT', 'KeyO', 'KeyU', 'KeyC', 'KeyH', 'Space', 'KeyA', 'KeyH', 'KeyK', 'KeyE', 'KeyY', 'Enter'];
 
 async function chooseAdminHelperForRdp() {
-  await $('.sidebar-bottom .sidebar-item:first-child').click();
+  await $('.sidebar-bottom [data-nav="settings"]').click();
   await $('.sm-panel').waitForExist({ timeout: 30000 });
   await $('.sm-panel [data-section="rdp"]').click();
   const select = await $('.sm-panel [data-field="rdp-client"]');
   await select.waitForDisplayed({ timeout: 30000 });
-  // Set in the page like click: Svelte's bind:value listens to change.
+  // Set in the page, as jsClick clicks: Svelte's bind:value listens to change.
   await browser.execute((el) => {
     el.value = 'embedded';
     el.dispatchEvent(new Event('change', { bubbles: true }));
