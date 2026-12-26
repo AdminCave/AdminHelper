@@ -1,5 +1,5 @@
 # klein-nachlese-38 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-38 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-38 · Review: am Ende
 Spec: docs/features/klein-nachlese-38.md (Roadmap R-2590, R-2604, R-2608)
 Heavy: linux-full — geänderte Desktop-Journeys (drei Live-Specs des Monitorings)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
