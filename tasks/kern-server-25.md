@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-server-25 — Anlegen eines Benutzers und ein gleichzeitig gelöschter Server — Task-Ledger
-Status: geplant · Branch: feature/kern-server-25 · Review: am Ende
+Status: aktiv · Branch: feature/kern-server-25 · Review: am Ende
 Spec: docs/features/kern-server-25.md (Roadmap R-2618)
 Heavy: linux-full — Server-API, Anlegen von Benutzern
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
