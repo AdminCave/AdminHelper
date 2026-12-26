@@ -16,8 +16,10 @@ Test-Löschung: apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts::
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (toter Code und Vorauswahl ohne dokumentiertes Verhalten)
 
-### T2 — `_free_ports` bei niedrigem ephemeren Bereich (R-2604)  [ ]
+### T2 — `_free_ports` bei niedrigem ephemeren Bereich (R-2604)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frps_supervisor_policy.py, tasks/klein-tests-server-15.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frps_supervisor_policy.py) @c18a31f8c 2026-12-26T01:24:48+01:00
+Review: am Ende (Branch-Review)
 Änderung: untere Grenze nie unter 1024, mit Test bei gestubter Grenze (zuerst rot); die Zahl im alten Ledger an den Code angleichen.
 Beweis: `apps/server/tests/test_frps_supervisor_policy.py:96` `randrange(below - 12000, below - count)` bei `below` < 12000.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor_policy.py

@@ -27,6 +27,7 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import time
 import uuid
 
@@ -93,7 +94,7 @@ def _free_ports(count: int) -> int:
     another test or of curl may not get one of them in between."""
     below = _ephemeral_from()
     for _ in range(50):
-        first = random.SystemRandom().randrange(below - 12000, below - count)
+        first = random.SystemRandom().randrange(max(1024, below - 12000), below - count)
         with contextlib.ExitStack() as stack:
             try:
                 for port in range(first, first + count):
@@ -102,6 +103,15 @@ def _free_ports(count: int) -> int:
                 continue
             return first
     pytest.fail(f"no {count} free ports in a row")
+
+
+@pytest.mark.parametrize("floor", [2000, 4000, 11000])
+def test_free_ports_stay_unprivileged_below_a_low_ephemeral_range(monkeypatch, floor):
+    monkeypatch.setattr(sys.modules[__name__], "_ephemeral_from", lambda: floor)
+
+    for _ in range(20):
+        first = _free_ports(2)
+        assert 1024 <= first < floor - 1
 
 
 def test_the_plugin_serves_before_frps_starts_and_the_copy_points_frps_at_it(box):
