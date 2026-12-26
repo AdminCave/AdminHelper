@@ -1251,12 +1251,14 @@ class ServiceProcessChecker:
         parts = [result, cap_agent_text(entry.get("exit"))]
         return ", ".join(p for p in parts if p) or None
 
-    def _list_objects(self, watched: list[dict], error, host_os: object) -> dict:
+    def _list_objects(
+        self, watched: list[dict], excluded: dict[str, str], error, host_os: object
+    ) -> dict:
         """The object result of list mode (R-1559): a service object per configured name,
         complete. Keyed by the name as configured, an alias not resolved: only the full
         inventory knows its target, and a key that changed with the throttled pushes would
         mark the object gone. A name without data was not collected (Kevin 2026-10-16: it is
-        not down)."""
+        not down). A name of `excluded` is named excluded, with its source (R-1538)."""
         items = []
         for w in watched:
             if w["state"] == "running":
@@ -1268,7 +1270,9 @@ class ServiceProcessChecker:
                 status = NOT_COLLECTED
                 reason = self._not_queryable(error) if error else "No data from the agent"
             unit = self._unit_name(w["name"])
-            items.append(self._service_object(unit, w["name"], host_os, status, reason))
+            item = self._service_object(unit, w["name"], host_os, status, reason)
+            source = excluded.get(w["name"])
+            items.append(item if source is None else excluded_object(item, source))
         return {"complete": True, "items": items}
 
     def _evaluate_list(
@@ -1289,6 +1293,10 @@ class ServiceProcessChecker:
         A down name carries the reason of the same source (_inventory_reason, on a throttled
         push the stored one) in its watched entry and behind its name in the message, so the
         Windows exit code reaches the message too, without a new alarm (spec, Nicht-Ziele).
+
+        A name a no_rating exception matches is not rated (R-1538); its watched entry keeps the
+        state, so a throttled push after the exception ends rates it at once. The setting
+        ignore belongs to auto mode: here a name is taken off the list.
         """
         expected = config.get("services", [])
         if not expected:
@@ -1351,17 +1359,22 @@ class ServiceProcessChecker:
             if state == "down" and reason:
                 entry["reason"] = reason
             watched.append(entry)
+
+        patterns = exclusions(config, "ignore", ())
+        sources = {n: self._excluded_by(self._unit_name(n), patterns) for n in expected}
+        excluded = {n: source for n, source in sources.items() if source is not None}
+        rated = [w for w in watched if w["name"] not in excluded]
         down = [
             f"{w['name']} ({w['reason']})" if "reason" in w else w["name"]
-            for w in watched
+            for w in rated
             if w["state"] == "down"
         ]
-        up = [w["name"] for w in watched if w["state"] == "running"]
-        nodata = [w["name"] for w in watched if w["state"] == "nodata"]
+        up = [w["name"] for w in rated if w["state"] == "running"]
+        nodata = [w["name"] for w in rated if w["state"] == "nodata"]
 
         metrics = {"services_down": len(down), "services_up": len(up)}
         metrics["_details"] = {"mode": "list", "watched": watched}
-        metrics["_objects"] = self._list_objects(watched, error, _host_os(report))
+        metrics["_objects"] = self._list_objects(watched, excluded, error, _host_os(report))
         no_data = f"; no data: {join_capped(nodata)}" if nodata else ""
 
         if down:
@@ -1370,6 +1383,9 @@ class ServiceProcessChecker:
                 f"Services not active: {join_capped(down)}{no_data}",
                 metrics,
             )
+
+        if not rated:
+            return "ok", "All services excluded", metrics
 
         if not up:
             message = f"Services without data: {join_capped(nodata)}"
