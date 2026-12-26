@@ -492,6 +492,18 @@ fn unless_damaged(read: Result<Option<String>, AppError>) -> Result<Option<Strin
     }
 }
 
+/// Whether there is a leaf entry without a certificate to read from it: damaged, or no longer
+/// PEM. For a device [`leaf_fingerprint`] found no leaf of.
+fn leaf_unreadable() -> Result<bool, AppError> {
+    let Ok(key) = keyring_key(KEYRING_CERT) else {
+        return Ok(false);
+    };
+    match keyring_read(&key) {
+        Err(AppError::KeyringDamaged(_)) => Ok(true),
+        read => Ok(read?.is_some()),
+    }
+}
+
 /// What the settings and the renewal read from a leaf: its common name, if it
 /// carries a readable one, and its validity in seconds since the epoch.
 struct Leaf {
@@ -612,6 +624,9 @@ pub enum ResetOutcome {
     /// Deleted here only: the server could not be asked. The next enrollment of
     /// this device names the old certificate as replaced.
     LocalOnly,
+    /// Deleted here only, and no later enrollment replaces it: the stored certificate could
+    /// not be read, so neither the server nor the next enrollment learns which one it was.
+    Unreadable,
     /// There was no identity to revoke.
     NotEnrolled,
 }
@@ -620,20 +635,22 @@ pub enum ResetOutcome {
 /// then delete it here. The revocation goes first, because without the key the
 /// device can no longer prove which certificate it means.
 pub async fn reset_identity(server_url: &str) -> Result<ResetOutcome, AppError> {
-    reset_with(
-        off_worker(leaf_fingerprint).await??,
+    let fingerprint = off_worker(leaf_fingerprint).await??;
+    let unreadable = fingerprint.is_none() && off_worker(leaf_unreadable).await??;
+    let outcome = reset_with(
+        fingerprint,
         || revoke_on_server(server_url),
         || async { off_worker(clear_identity).await? },
         |fingerprint| async move {
-            let _ = off_worker(move || {
-                if let Ok(key) = keyring_key(KEYRING_REPLACES) {
-                    let _ = keyring_store::set(&key, &fingerprint);
-                }
-            })
-            .await;
+            off_worker(move || keyring_store::set(&keyring_key(KEYRING_REPLACES)?, &fingerprint))
+                .await?
         },
     )
-    .await
+    .await?;
+    Ok(match outcome {
+        ResetOutcome::NotEnrolled if unreadable => ResetOutcome::Unreadable,
+        outcome => outcome,
+    })
 }
 
 /// Runs the keyring step `work` on a blocking thread: a keyring that waits (a locked Secret
@@ -667,8 +684,10 @@ where
 }
 
 /// The order of `reset_identity`, with the keyring and the server call as
-/// parameters, so a test can see the order and choose the server's answer. A
-/// delete that fails here is an error that says whether the server revoked it.
+/// parameters, so a test can see the order and choose the server's answer. A leaf the server
+/// did not revoke is remembered before the delete, the last moment that knows it: if that
+/// fails, nothing is deleted. A delete that fails here is an error that says whether the
+/// server revoked it.
 async fn reset_with<F, Fut, C, CFut, M, MFut>(
     fingerprint: Option<String>,
     revoke: F,
@@ -681,7 +700,7 @@ where
     C: FnOnce() -> CFut,
     CFut: std::future::Future<Output = Result<(), AppError>>,
     M: FnOnce(String) -> MFut,
-    MFut: std::future::Future<Output = ()>,
+    MFut: std::future::Future<Output = Result<(), AppError>>,
 {
     let Some(fingerprint) = fingerprint else {
         clear()
@@ -689,15 +708,18 @@ where
             .map_err(|err| not_deleted(ResetOutcome::NotEnrolled, err))?;
         return Ok(ResetOutcome::NotEnrolled);
     };
-    let revoked = matches!(revoke().await, Ok(true));
-    let cleared = clear().await;
-    let outcome = if revoked {
+    let outcome = if matches!(revoke().await, Ok(true)) {
         ResetOutcome::Revoked
     } else {
-        remember(fingerprint).await;
+        remember(fingerprint).await.map_err(|err| {
+            AppError::Keyring(format!(
+                "resetting the device identity: the server did not revoke it, and noting it for \
+                 the next registration failed, so it was not deleted; {err}"
+            ))
+        })?;
         ResetOutcome::LocalOnly
     };
-    cleared.map_err(|err| not_deleted(outcome, err))?;
+    clear().await.map_err(|err| not_deleted(outcome, err))?;
     Ok(outcome)
 }
 
@@ -1833,7 +1855,10 @@ mod tests {
                 calls.borrow_mut().push("clear");
                 Ok(())
             },
-            |_| async { calls.borrow_mut().push("remember") },
+            |_| async {
+                calls.borrow_mut().push("remember");
+                Ok(())
+            },
         )
         .await
         .unwrap();
@@ -1856,14 +1881,41 @@ mod tests {
                     calls.borrow_mut().push("clear");
                     Ok(())
                 },
-                |fp: String| async { *remembered.borrow_mut() = Some(fp) },
+                |fp: String| async {
+                    calls.borrow_mut().push("remember");
+                    *remembered.borrow_mut() = Some(fp);
+                    Ok(())
+                },
             )
             .await
             .unwrap();
             assert_eq!(outcome, ResetOutcome::LocalOnly);
-            assert_eq!(*calls.borrow(), vec!["clear"]);
+            assert_eq!(*calls.borrow(), vec!["remember", "clear"]);
             assert_eq!(remembered.borrow().as_deref(), Some("fp"));
         }
+    }
+
+    #[tokio::test]
+    async fn a_reset_that_cannot_remember_the_leaf_deletes_nothing() {
+        let cleared = std::cell::Cell::new(false);
+        let err = reset_with(
+            Some("fp".to_string()),
+            || async { Ok(false) },
+            || async {
+                cleared.set(true);
+                Ok(())
+            },
+            |_| async { Err(AppError::Keyring("full".to_string())) },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(err.code(), "ERR_KEYRING");
+        let said = err.to_string();
+        assert!(
+            said.contains("not deleted") && said.contains("full"),
+            "{said}"
+        );
+        assert!(!cleared.get(), "the identity went without a trace");
     }
 
     #[tokio::test]
@@ -1879,7 +1931,10 @@ mod tests {
                 calls.borrow_mut().push("clear");
                 Ok(())
             },
-            |_| async { calls.borrow_mut().push("remember") },
+            |_| async {
+                calls.borrow_mut().push("remember");
+                Ok(())
+            },
         )
         .await
         .unwrap();
@@ -1898,7 +1953,7 @@ mod tests {
                 Some("fp".to_string()),
                 || async { answer },
                 || async { Err(AppError::Keyring("locked".to_string())) },
-                |_| async {},
+                |_| async { Ok(()) },
             )
             .await;
             let err = result
@@ -1910,7 +1965,7 @@ mod tests {
             None,
             || async { Ok(true) },
             || async { Err(AppError::Keyring("locked".to_string())) },
-            |_| async {},
+            |_| async { Ok(()) },
         )
         .await;
         assert!(result.is_err());
@@ -1925,6 +1980,10 @@ mod tests {
         assert_eq!(
             serde_json::to_value(ResetOutcome::NotEnrolled).unwrap(),
             "notEnrolled"
+        );
+        assert_eq!(
+            serde_json::to_value(ResetOutcome::Unreadable).unwrap(),
+            "unreadable"
         );
         assert_eq!(
             serde_json::to_value(ResetOutcome::Revoked).unwrap(),
@@ -3068,13 +3127,19 @@ mod tests {
         assert_eq!(keyring_store::get(KEYRING_REPLACES), Some(fingerprint));
         assert_eq!(keyring_store::get(KEYRING_KEY), None);
 
-        // It cannot: there is nothing left to name.
-        keyring_store::set(KEYRING_KEY, &key).unwrap();
-        keyring_store::set(KEYRING_CERT, keyring_store::DAMAGED).unwrap();
-        reload_identity();
-        let outcome = reset_identity(&server).await.unwrap();
-        assert_eq!(outcome, ResetOutcome::NotEnrolled);
-        assert_eq!(keyring_store::get(KEYRING_CERT), None);
+        // It cannot: there is nothing left to name, and the outcome says so.
+        for unreadable in [keyring_store::DAMAGED, "no PEM"] {
+            keyring_store::set(KEYRING_KEY, &key).unwrap();
+            keyring_store::set(KEYRING_CERT, unreadable).unwrap();
+            reload_identity();
+            let outcome = reset_identity(&server).await.unwrap();
+            assert_eq!(outcome, ResetOutcome::Unreadable, "{unreadable:?}");
+            assert_eq!(keyring_store::get(KEYRING_CERT), None);
+        }
+        assert_eq!(
+            reset_identity(&server).await.unwrap(),
+            ResetOutcome::NotEnrolled
+        );
     }
 
     #[tokio::test]

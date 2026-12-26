@@ -270,8 +270,9 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 // How resetting the device identity went (enrollment.rs ResetOutcome, R-0224): revoked
 // at the server, deleted only here because the server did not revoke it (not reachable,
-// or it declined), or there was no identity at all.
-export type ResetOutcome = 'revoked' | 'localOnly' | 'notEnrolled';
+// or it declined), deleted only here with a stored certificate nobody could read (no later
+// enrollment replaces it), or there was no identity at all.
+export type ResetOutcome = 'revoked' | 'localOnly' | 'unreadable' | 'notEnrolled';
 
 // ─────────────────────────── Workspaces (R-0431) ───────────────────────────
 

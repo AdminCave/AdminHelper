@@ -125,7 +125,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     deleted = null;
     try {
       const outcome = await remove(ws.id);
-      deleted = { name: ws.name, localOnly: outcome === 'localOnly' };
+      // Without its workspace no registration replaces a certificate, readable or not.
+      deleted = { name: ws.name, localOnly: outcome === 'localOnly' || outcome === 'unreadable' };
     } catch (err) {
       actionError = errMsg(err);
       // A focus meanwhile listed nothing anew; remove lists only after a delete that went through.

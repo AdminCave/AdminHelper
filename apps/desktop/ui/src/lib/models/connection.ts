@@ -149,6 +149,21 @@ function validateOptions(c: Connection): ValidationResult {
   return { ok: true };
 }
 
+/**
+ * Whether `raw` starts with an incomplete scheme (`https:/host`, `https//host`): behind an
+ * `https://` of our own its name would read as a host or a user. `host:8080` is no scheme.
+ * validation.rs `validate_web_url` follows the same rule.
+ */
+export function hasPartialScheme(raw: string): boolean {
+  if (/^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]))(?!\/\/)/i.test(raw)) return true;
+  if (raw.includes('://')) return false;
+  try {
+    return /^https?$/.test(new URL(`https://${raw}`).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function validateConnection(c: Connection): ValidationResult {
   if (!c.name) {
     return { ok: false, message: tNow('validation.name.empty') };
@@ -160,6 +175,9 @@ export function validateConnection(c: Connection): ValidationResult {
     // A value without "://" gets https:// in front, as the backend does it: `new URL` alone
     // would read the host of `host:8080` as a scheme and refuse it.
     const raw = c.url.trim();
+    if (hasPartialScheme(raw)) {
+      return { ok: false, message: tNow('validation.url.partialScheme') };
+    }
     let proto: string;
     try {
       proto = new URL(raw.includes('://') ? raw : `https://${raw}`).protocol;
@@ -199,7 +217,14 @@ export function displayUrl(url: string | null | undefined): string {
   )!;
   let user = /^[^/?#]*@/;
   try {
-    new URL(`https://${rest}`);
+    // What is left of a mistyped scheme (`https//user@host`) reads as the host: the user follows.
+    // Another scheme (`htps:/user:pw@host`) counts only with a password, `nas:/x@y` is a path.
+    if (
+      /^https?$/.test(new URL(`https://${rest}`).hostname) ||
+      (hasPartialScheme(rest) && /^[^:]*:[^:]*:[\s\S]*@/.test(rest))
+    ) {
+      user = /^[\s\S]*@/;
+    }
   } catch {
     user = /^[\s\S]*@/;
   }

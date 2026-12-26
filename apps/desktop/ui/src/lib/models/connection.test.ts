@@ -108,6 +108,30 @@ describe('validateConnection', () => {
     expect(validateConnection(c).ok).toBe(false);
   });
 
+  it.each([
+    'https:/example.com',
+    ' HTTPS:/example.com',
+    'https:example.com',
+    'http:\\\\example.com',
+    'https:/example.com/?next=https://example.org',
+    'ftp:/example.com',
+    'https//example.com',
+    '//https:/example.com',
+    '\u200bhttps:/example.com',
+    'ht\ttps:/example.com',
+    'https:8080',
+    'https:user:pw@example.com',
+  ])('web rejects an incomplete scheme as the backend does: %j', (url) => {
+    expect(validateConnection({ ...emptyConnection('web'), name: 'Docs', url }).ok).toBe(false);
+  });
+
+  it.each(['HTTP://example.com', 'https.example/x:/y', 'https://https/x'])(
+    'web takes %s',
+    (url) => {
+      expect(validateConnection({ ...emptyConnection('web'), name: 'Docs', url }).ok).toBe(true);
+    },
+  );
+
   it('ssh/rdp need host', () => {
     const c = { ...emptyConnection('ssh'), name: 'srv' };
     expect(validateConnection(c).ok).toBe(false);

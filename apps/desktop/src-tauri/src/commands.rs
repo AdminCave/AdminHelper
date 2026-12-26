@@ -197,7 +197,7 @@ where
     let outcome = enrollment::reset_identity(&server_url).await?;
     forget(server_url).await.map_err(|err| {
         AppError::Keyring(match outcome {
-            enrollment::ResetOutcome::LocalOnly => format!(
+            enrollment::ResetOutcome::LocalOnly | enrollment::ResetOutcome::Unreadable => format!(
                 "resetting the device identity: it was deleted on this device only, the server \
                  could not be asked to revoke it; {err}"
             ),

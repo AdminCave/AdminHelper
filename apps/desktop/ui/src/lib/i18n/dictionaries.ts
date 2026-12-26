@@ -505,6 +505,8 @@ export const translations: Translations = {
       'Achtung: Dies löscht das mTLS-Geräte-Zertifikat dieses Geräts und den gepinnten Zertifikat-Fingerprint. Nur fortfahren, wenn der Zertifikatswechsel erwartet ist (z. B. nach einer Server-Neuinstallation) — ein unerwarteter Wechsel kann auf einen MITM-Angriff hindeuten. Danach registrierst du das Gerät mit einem neuen Einmal-Token vom Admin, hier in den Einstellungen. Fortfahren?',
     'settings.resetDeviceId.done':
       'Geräte-Identität zurückgesetzt. Jetzt mit einem Einmal-Token vom Admin neu registrieren.',
+    'settings.resetDeviceId.unreadable':
+      'Nur auf diesem Gerät: Das gespeicherte Zertifikat war nicht lesbar, der Server hat es nicht widerrufen. Es bleibt am Server gültig, bis ein Admin das alte Gerät widerruft; eine neue Registrierung löst es nicht ab.',
     'settings.resetDeviceId.localOnly':
       'Nur auf diesem Gerät: Der Server hat das alte Zertifikat nicht widerrufen. Registrierst du das Gerät wieder für denselben Benutzer, löst das es ab.',
     'settings.enroll.hint':
@@ -707,6 +709,8 @@ export const translations: Translations = {
       'Geräte-Identität zurückgesetzt. Registriere das Gerät jetzt mit einem Einmal-Token neu.',
     'login.deviceCertInvalid':
       'Das Zertifikat dieses Geräts ist abgelaufen oder wird nicht mehr angenommen. Setze die Geräte-Identität zurück und registriere das Gerät mit einem Einmal-Token vom Admin neu.',
+    'login.resetDeviceId.unreadable':
+      'Nur auf diesem Gerät: Das gespeicherte Zertifikat war nicht lesbar, der Server hat es nicht widerrufen. Es bleibt am Server gültig, bis ein Admin das alte Gerät widerruft; eine neue Registrierung löst es nicht ab.',
     'login.resetDeviceId.localOnly':
       'Nur auf diesem Gerät: Der Server hat das alte Zertifikat nicht widerrufen. Registrierst du das Gerät wieder für denselben Benutzer, löst das es ab.',
     'login.enroll.token': 'Enrollment-Token',
@@ -1831,6 +1835,7 @@ export const translations: Translations = {
     'validation.workspaceName.control': 'Name darf keine Steuerzeichen enthalten',
     'validation.url.empty': 'URL darf nicht leer sein',
     'validation.url.scheme': 'Nur http/https-URLs erlaubt',
+    'validation.url.partialScheme': 'Das Schema der URL ist unvollständig, richtig ist https://…',
     'validation.host.empty': 'Host darf nicht leer sein',
     'validation.keepalive': 'Keepalive muss zwischen 1 und 3600 Sekunden liegen',
     'validation.forward.target': 'Lokale und Remote-Weiterleitungen brauchen ein Ziel host:port',
@@ -2562,6 +2567,8 @@ export const translations: Translations = {
       'Warning: this removes this device’s mTLS certificate and the pinned certificate fingerprint. Only continue if the certificate change is expected (e.g. after a server reinstall) — an unexpected change may indicate a MITM attack. Afterwards you enroll the device with a new one-time token from your administrator, here in the settings. Continue?',
     'settings.resetDeviceId.done':
       'Device identity reset. Enroll the device again with a one-time token from your administrator.',
+    'settings.resetDeviceId.unreadable':
+      'On this device only: the stored certificate could not be read, and the server did not revoke it. It stays valid at the server until an administrator revokes the old device; registering again does not replace it.',
     'settings.resetDeviceId.localOnly':
       'On this device only: the server did not revoke the old certificate. Registering the device again for the same user replaces it.',
     'settings.enroll.hint':
@@ -2762,6 +2769,8 @@ export const translations: Translations = {
       'Device identity reset. Now register the device again with a one-time token.',
     'login.deviceCertInvalid':
       'The certificate of this device has expired or is no longer accepted. Reset the device identity and register the device again with a one-time token from your administrator.',
+    'login.resetDeviceId.unreadable':
+      'On this device only: the stored certificate could not be read, and the server did not revoke it. It stays valid at the server until an administrator revokes the old device; registering again does not replace it.',
     'login.resetDeviceId.localOnly':
       'On this device only: the server did not revoke the old certificate. Registering the device again for the same user replaces it.',
     'login.enroll.token': 'Enrollment token',
@@ -3875,6 +3884,7 @@ export const translations: Translations = {
     'validation.workspaceName.control': 'Name must not contain control characters',
     'validation.url.empty': 'URL must not be empty',
     'validation.url.scheme': 'Only http/https URLs are allowed',
+    'validation.url.partialScheme': 'The scheme of the URL is incomplete; write https://…',
     'validation.host.empty': 'Host must not be empty',
     'validation.keepalive': 'Keepalive must be between 1 and 3600 seconds',
     'validation.forward.target': 'Local and remote forwards need a target host:port',

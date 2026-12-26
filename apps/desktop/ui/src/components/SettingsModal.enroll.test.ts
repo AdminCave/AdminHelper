@@ -241,9 +241,12 @@ describe('SettingsModal — enroll from the settings (R-0212)', () => {
     );
   });
 
-  it('says when the reset reached this device only', async () => {
+  it.each([
+    ['localOnly', 'löst das es ab'],
+    ['unreadable', 'bis ein Admin das alte Gerät widerruft'],
+  ] as const)('says when the reset reached this device only: %s', async (outcome, said) => {
     h.isDeviceEnrolled.mockImplementation(async () => true);
-    h.resetDeviceIdentity.mockResolvedValueOnce('localOnly');
+    h.resetDeviceIdentity.mockResolvedValueOnce(outcome);
     const container = open();
     const reset = await waitFor(() => {
       const found = el(container, '[data-action="device-reset"]');
@@ -257,6 +260,7 @@ describe('SettingsModal — enroll from the settings (R-0212)', () => {
         'Nur auf diesem Gerät',
       ),
     );
+    expect(el(container, '[data-msg="device-reset-local"]')?.textContent).toContain(said);
   });
 
   it('shows no such hint after a reset the server took', async () => {
