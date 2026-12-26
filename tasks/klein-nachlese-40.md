@@ -1,5 +1,5 @@
 # klein-nachlese-40 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-40 · Review: pro Task
+Status: erledigt · Branch: feature/klein-nachlese-40 · Review: pro Task
 Spec: docs/features/klein-nachlese-40.md (Roadmap R-2627, R-2621, R-2623, R-2625)
 Heavy: none — CI-Dateien, Tests und das Lesen eines Zustands in einer Route, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
