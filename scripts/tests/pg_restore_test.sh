@@ -6,7 +6,7 @@
 
 # pg_restore_test.sh - scripts/pg-restore.sh against a real Postgres in a throwaway container
 # without network (R-2378): the dump comes back over changed data, the certificate register
-# reopens its transition, a broken dump fails, and its two refusals.
+# reopens its transition, a broken or cut dump changes nothing, and its two refusals.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -59,6 +59,18 @@ sql adminhelper "UPDATE probe SET v = 'kept'"
 rc=0; out="$(restore adminhelper /tmp/broken.dump)" || rc=$?
 [ "$rc" -ne 0 ] && ! grep -qF 'Restore OK' <<<"$out" && [ "$(sql adminhelper 'SELECT v FROM probe')" = kept ] \
     && ok "a dump with a truncated header fails and changes nothing" || bad "broken dump: rc=$rc $out"
+
+# Cut inside the data: the table of contents is whole, so the restore starts to drop and create
+# before it meets the end (R-2619).
+sql adminhelper "CREATE TABLE bulk AS SELECT md5(random()::text) AS v FROM generate_series(1, 50000)"
+pg pg_dump -h 127.0.0.1 -U postgres -Fc -f /tmp/bulk.dump adminhelper || bad "no dump with bulk data"
+pg sh -c 'head -c 300000 /tmp/bulk.dump > /tmp/cut.dump && [ "$(wc -c < /tmp/bulk.dump)" -gt 600000 ] && pg_restore -l /tmp/cut.dump >/dev/null' \
+    || bad "the dump is not cut inside its data"
+sql adminhelper "UPDATE probe SET v = 'still here'"
+rc=0; out="$(restore adminhelper /tmp/cut.dump)" || rc=$?
+[ "$rc" -ne 0 ] && ! grep -qF 'Restore OK' <<<"$out" && [ "$(sql adminhelper 'SELECT v FROM probe')" = 'still here' ] \
+    && [ "$(sql adminhelper 'SELECT count(*) FROM bulk')" = 50000 ] \
+    && ok "a dump cut inside its data fails and changes nothing" || bad "cut dump: rc=$rc $out"
 
 rc=0; out="$(restore postgres /tmp/adminhelper.dump)" || rc=$?
 [ "$rc" -eq 1 ] && grep -qF 'DB-Name muss' <<<"$out" && ! grep -qF 'Restoring' <<<"$out" \
