@@ -1,5 +1,5 @@
 # klein-nachlese-40 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-40 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-40 · Review: pro Task
 Spec: docs/features/klein-nachlese-40.md (Roadmap R-2627, R-2621, R-2623, R-2625)
 Heavy: none — CI-Dateien, Tests und das Lesen eines Zustands in einer Route, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -33,8 +33,10 @@ sonst eine Schranke klar unter dem 40-s-Schlaf.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hook_isolation.py
 Doku: keine (Test)
 
-### T4 — Monitoring: PUT meldet running aus der eigenen Änderung (R-2625)  [ ]
+### T4 — Monitoring: PUT meldet running aus der eigenen Änderung (R-2625)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/routers/checks.py, apps/monitoring/tests/test_checks_crud.py, changelog.d/klein-nachlese-40.md
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_checks_crud.py) @2e86122e2 2026-12-26T06:44:46+01:00
+Review: approve (.ah-out/review/klein-nachlese-40/T4.verdict.json)
 Änderung: `update_check` bestimmt `running` vor dem Commit, wie `toggle_check`; erst der rote Test.
 Beweis: apps/monitoring/app/routers/checks.py:653 liest `check_runs` nach `db.commit()`.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_checks_crud.py
