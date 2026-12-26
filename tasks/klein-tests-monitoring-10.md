@@ -1,5 +1,5 @@
 # klein-tests-monitoring-10 — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-monitoring-10 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-monitoring-10 · Review: am Ende
 Spec: docs/features/klein-tests-monitoring-10.md (Roadmap R-2553)
 Heavy: none — eine Route im Monitoring, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
