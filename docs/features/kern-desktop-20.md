@@ -14,7 +14,7 @@ Roadmap R-2634, R-2635.
 
 ## Ziel
 Ein nicht lesbarer Eintrag hält das Löschen eines Workspace nicht auf. Nach einer Registrierung steht derselbe Hinweis wie
-nach dem Zurücksetzen, wenn der alte Eintrag nicht lesbar war. „Lesbar“ heißt überall: ein Zertifikat, das sich lesen
+nach dem Zurücksetzen, wenn der alte Eintrag nicht lesbar war. „Lesbar“ heißt dabei: ein Zertifikat, das sich lesen
 lässt, nicht nur ein PEM-Rahmen. Nicht-Ziel: neue Routen, Änderungen am Server.
 
 ## Komponenten
@@ -25,7 +25,8 @@ lässt, nicht nur ein PEM-Rahmen. Nicht-Ziel: neue Routen, Änderungen am Server
 Das Tauri-Kommando `enroll_with_token` liefert einen Wahrheitswert: ob ein nicht lesbarer Eintrag ersetzt wurde.
 
 ## Risiken und Rollback
-Ein gesperrter Schlüsselspeicher bleibt ein Fehler und löscht nichts. Rollback: Revert der Commits.
+Ein gesperrter Schlüsselspeicher bleibt ein Fehler und löscht nichts. Die Registrierung prüft den Server weiter gegen die
+gepinnte CA. Rollback: Revert der Commits.
 
 ## Doku-Impact
 `docs/admin/troubleshooting.html`, `docs/developer/desktop.html`, je DE und EN; CHANGELOG-Fragment.
