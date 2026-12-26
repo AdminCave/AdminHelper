@@ -233,7 +233,7 @@ describe('disabled checks (R-1640)', () => {
     const s = computeSummary(checks);
     expect([s.total, s.ok, s.critical, s.info]).toEqual([1, 1, 0, 0]);
   });
-  it('worstStatus and cardStatus skip them', () => {
+  it('worstStatus skips them', () => {
     expect(worstStatus(checks)).toBe('ok');
   });
   it('a card with only disabled checks is not red', () => {

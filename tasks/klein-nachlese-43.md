@@ -15,8 +15,10 @@ Beweis: R-2629 neuer Testfall erst rot; R-2633 verify.sh desktop-rs 2026-12-26: 
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: changelog.d/klein-nachlese-43.md
 
-### T2 — Desktop-UI: Testtitel ohne `cardStatus` (R-2624)  [ ]
+### T2 — Desktop-UI: Testtitel ohne `cardStatus` (R-2624)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitoring.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitoring.test.ts) @bd2b5520a 2026-12-26T09:41:47+01:00
+Review: am Ende (Branch-Review)
 Änderung: der Titel nennt nur noch `worstStatus`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitoring.test.ts
 Doku: keine (Testtitel)
