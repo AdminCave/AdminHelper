@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-monitoring-70 — Eine Ausnahme an einem Dienst gilt auch im Modus `list` — Task-Ledger
-Status: bereit · Branch: feature/kern-monitoring-70 · Review: pro Task
+Status: erledigt · Branch: feature/kern-monitoring-70 · Review: pro Task
 Spec: docs/features/kern-monitoring-70.md (Roadmap R-1538)
 Heavy: linux-full — Auswertung der Agent-Pushes im Monitoring-Dienst
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
