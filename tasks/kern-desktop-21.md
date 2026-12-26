@@ -18,8 +18,10 @@ Beweis: origin/main@bf51b818e, error.rs:281 gibt beiden Fehlern denselben Code �
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T3
 
-### T2 — Zurücksetzen in beiden Formularen des Login-Bildschirms (R-2636)  [ ]
+### T2 — Zurücksetzen in beiden Formularen des Login-Bildschirms (R-2636)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/Login.revoked.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @e5d6d3182 2026-12-26T13:18:20+01:00
+Review: am Ende (Branch-Review)
 Änderung: Bei `ERR_KEYRING_DAMAGED` nennen Anmeldung und Token-Registrierung die Ursache und bieten das Zurücksetzen an, bei `ERR_KEYRING` nicht.
 Beweis: origin/main@bf51b818e, der neue Test in Login.revoked.test.ts fällt dort · Dedup-Key: bug:desktop-ui:Login.svelte:reset-bei-err-keyring
 Verify: bash scripts/dev/verify.sh desktop-ui --strict

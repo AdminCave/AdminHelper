@@ -707,6 +707,8 @@ export const translations: Translations = {
       'Die Geräte-Identität dieses Geräts wird gelöscht. Danach registrierst du das Gerät mit einem Einmal-Token vom Admin neu. Fortfahren?',
     'login.certRevoked.done':
       'Geräte-Identität zurückgesetzt. Registriere das Gerät jetzt mit einem Einmal-Token neu.',
+    'login.identityDamaged':
+      'Die gespeicherte Geräte-Identität ist beschädigt. Setze sie zurück und registriere das Gerät mit einem Einmal-Token vom Admin neu.',
     'login.deviceCertInvalid':
       'Das Zertifikat dieses Geräts ist abgelaufen oder wird nicht mehr angenommen. Setze die Geräte-Identität zurück und registriere das Gerät mit einem Einmal-Token vom Admin neu.',
     'login.resetDeviceId.unreadable':
@@ -2769,6 +2771,8 @@ export const translations: Translations = {
       'The identity of this device will be deleted. Afterwards you register the device again with a one-time token from your administrator. Continue?',
     'login.certRevoked.done':
       'Device identity reset. Now register the device again with a one-time token.',
+    'login.identityDamaged':
+      'The stored device identity is damaged. Reset it and register the device again with a one-time token from your administrator.',
     'login.deviceCertInvalid':
       'The certificate of this device has expired or is no longer accepted. Reset the device identity and register the device again with a one-time token from your administrator.',
     'login.resetDeviceId.unreadable':

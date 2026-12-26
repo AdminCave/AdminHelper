@@ -98,6 +98,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // An expired device certificate (checked before the login is sent) or one the gateway
   // refuses (R-1689): the same way out as a revoked one.
   let certInvalid = $derived(errorCode === 'ERR_DEVICE_CERT_INVALID');
+  // A damaged keyring entry stays damaged until it is deleted: the same way out. Not for
+  // ERR_KEYRING: a locked keyring gives the identity back once it is unlocked (R-2636).
+  let identityDamaged = $derived(errorCode === 'ERR_KEYRING_DAMAGED');
   // Never show the machine-readable code to the user; keep only the human text.
   let displayError = $derived(withoutErrorCodes(error));
 
@@ -275,6 +278,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
+{#snippet damagedIdentity()}
+  <div class="login-error" data-msg="identity-damaged">{$t('login.identityDamaged')}</div>
+  <button
+    type="button"
+    class="btn ghost login-secondary"
+    data-action="identity-damaged-reset"
+    onclick={() => resetIdentity('login.certRevoked.confirm', 'login.certRevoked.done')}
+    disabled={busy}
+  >
+    {$t('login.resetDeviceId')}
+  </button>
+{/snippet}
+
 {#snippet serverUrlField()}
   {#if fixedUrl === null}
     <label class="field">
@@ -380,6 +396,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           >
             {$t('login.resetDeviceId')}
           </button>
+        {:else if identityDamaged}
+          {@render damagedIdentity()}
         {:else if error}
           <div class="login-error">{displayError}</div>
           {#if pinError}
@@ -433,7 +451,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           />
         </label>
 
-        {#if error}
+        {#if identityDamaged}
+          {@render damagedIdentity()}
+        {:else if error}
           <div class="login-error">{displayError}</div>
           {#if pinError}
             <button
