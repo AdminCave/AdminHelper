@@ -46,8 +46,10 @@ Review: approve (.ah-out/review/kern-desktop-19/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts src/lib/models/serverConnection.test.ts
 Doku: → T7
 
-### T5 — Zurücksetzen der Geräte-Identität: erst merken, dann löschen; eigenes Ergebnis (R-2610, R-2612), Backend  [ ]
+### T5 — Zurücksetzen der Geräte-Identität: erst merken, dann löschen; eigenes Ergebnis (R-2610, R-2612), Backend  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/commands.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @ad3d8c747 2026-12-26T08:17:51+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T5.verdict.json)
 Änderung: `reset_with` merkt vor dem Löschen und bricht bei einem Fehler ab; ein unlesbares Zertifikat ergibt `Unreadable`, mit eigenem Exit-Code des Purge.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T7
