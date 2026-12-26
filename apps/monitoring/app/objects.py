@@ -104,6 +104,11 @@ def _cut(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def cut_value(text: str) -> str:
+    """``text`` as an attribute of an object shows it."""
+    return _cut(text, _VALUE_TEXT_MAX)
+
+
 def _rank(status: str) -> int:
     return SEVERITY.index(status) if status in SEVERITY else 0
 

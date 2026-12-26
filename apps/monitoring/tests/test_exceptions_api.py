@@ -1634,6 +1634,26 @@ def test_a_cluster_exception_takes_the_guest_out_on_every_node_at_once(client_db
     assert _guest_marks(factory, "b4") == ("critical", {101: None})
 
 
+def test_a_long_cluster_name_matches_the_exception_made_from_its_object(client_db, monkeypatch):
+    client, factory = client_db
+    _alerts(monkeypatch)
+    _backup_check(factory, "b1", "n1")
+    _report_guests(client, "n1", "c" * 300, 101)
+    with factory() as db:
+        values = json.loads(db.get(MonitorState, "b1").object_values)
+    ((shown,),) = [
+        [a["value"] for a in v["attributes"] if a["key"] == "cluster"] for v in values.values()
+    ]
+
+    r = client.post("/exceptions", json=_cluster(shown))
+
+    assert r.status_code == 201, r.text
+    # The key of so long a name ends in no VMID, so _guest_marks cannot read it.
+    with factory() as db:
+        (guest,) = db.query(MonitorObjectState).filter(MonitorObjectState.check_id == "b1")
+        assert (db.get(MonitorState, "b1").status, guest.excluded) == ("ok", r.json()["id"])
+
+
 def test_a_cluster_exception_takes_in_a_node_that_reports_later(client_db, monkeypatch):
     client, factory = client_db
     _alerts(monkeypatch)
