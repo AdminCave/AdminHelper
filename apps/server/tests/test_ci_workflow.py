@@ -256,6 +256,45 @@ def test_the_guard_fails_closed_on_a_push_without_before(tmp_path, guard_repo):
     assert not (tmp_path / "guard.log").exists()
 
 
+# A registry that answers with a 502 now and then (R-2627): pull and build are tried twice.
+
+
+def test_a_failed_image_build_runs_once_more_and_that_run_decides():
+    steps = _workflow()["jobs"]["docker-build"]["steps"]
+    builds = [s for s in steps if s.get("uses", "").startswith("docker/build-push-action@")]
+    assert len(builds) == 2, builds
+    first, second = builds
+    assert first["continue-on-error"] is True and "if" not in first
+    failed = f"steps.{first['id']}.outcome == 'failure'"
+    assert second["if"] == failed
+    assert "continue-on-error" not in second
+    assert (second["uses"], second["with"]) == (first["uses"], first["with"])
+    (pause,) = [s for s in steps if s.get("run", "").startswith("sleep")]
+    assert pause["if"] == failed
+
+
+@pytest.mark.parametrize("failures,rc", [(1, 0), (2, 1)])
+def test_an_image_pull_is_tried_twice(tmp_path, failures, rc):
+    (step,) = [
+        s
+        for s in _workflow()["jobs"]["server"]["steps"]
+        if s.get("name") == "Pull the base images of the image tests"
+    ]
+    # The first pull fails that many times; sleep returns at once.
+    stubs = f"""n={failures}
+docker() {{ if [ "$n" -gt 0 ]; then n=$((n - 1)); return 1; fi; }}
+sleep() {{ :; }}
+"""
+    run = subprocess.run(
+        ["bash", "-e", "-c", stubs + step["run"]],
+        cwd=_CI.parents[2],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert run.returncode == rc, (run.stdout, run.stderr)
+
+
 # nightly.yml (R-1343): the deep checks the pull request CI leaves out.
 _NIGHTLY = _CI.with_name("nightly.yml")
 

@@ -5,8 +5,10 @@ Heavy: none — CI-Dateien, Tests und das Lesen eines Zustands in einer Route, k
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — CI: Image-Pull und -Build einmal wiederholen, nightly-Gruppe und Wortlaut (R-2627, R-2621)  [ ]
-Komponente: server · Dateien: .github/workflows/ci.yml, .github/workflows/nightly.yml, docs/developer/cicd.html, docs/en/developer/cicd.html
+### T1 — CI: Image-Pull und -Build einmal wiederholen, nightly-Gruppe und Wortlaut (R-2627, R-2621)  [x]
+Komponente: server · Dateien: .github/workflows/ci.yml, .github/workflows/nightly.yml, docs/developer/cicd.html, docs/en/developer/cicd.html, apps/server/tests/test_ci_workflow.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_ci_workflow.py tests/test_release_images.py tests/test_ci_changes.py) @967ae78f4 2026-12-26T04:44:51+01:00
+Review: approve (.ah-out/review/klein-nachlese-40/T1.verdict.json)
 Änderung: ein gescheiterter Image-Pull und Image-Build läuft nach einer Pause ein zweites Mal; `nightly.yml` bekommt eine
 `concurrency`-Gruppe wie `ci.yml`; Auslöser und Doku nennen `pg-backup.sh`; der ops-scripts-Kommentar stimmt wieder.
 Beweis: ci.yml Lauf 51886062742, Job `ca-issuer image (build only)`, HEAD auf das Basis-Image mit 502.
