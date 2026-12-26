@@ -68,7 +68,7 @@ const DYNAMIC_PREFIXES = [
   'infra.prov.stageState.',
 ];
 
-// Literal keys handed to t, $t or tNow (R-2063); a template literal with ${…} does not match.
+// Literal keys handed to t, $t, tNow or tr (R-2063), the names the code gives the translator; a template literal with ${…} does not match.
 function collectCalledKeys(dir: string, acc: Map<string, string>): void {
   for (const entry of readdirSync(dir)) {
     const full = join(dir, entry);
@@ -79,7 +79,9 @@ function collectCalledKeys(dir: string, acc: Map<string, string>): void {
       entry !== 'dictionaries.ts'
     ) {
       const text = readFileSync(full, 'utf8');
-      for (const m of text.matchAll(/(?<![\w$.])(?:\$t|tNow|t)\(\s*['"`]([a-zA-Z][\w.-]*)['"`]/g)) {
+      for (const m of text.matchAll(
+        /(?<![\w$.])(?:\$t|tNow|tr|t)\(\s*['"`]([a-zA-Z][\w.-]*)['"`]/g,
+      )) {
         acc.set(m[1], full.slice(SRC_DIR.length + 1));
       }
     }
@@ -231,6 +233,7 @@ describe('dictionary parity', () => {
     collectCalledKeys(SRC_DIR, called);
     // The scan must see the code, or an empty result would pass.
     expect(called.size).toBeGreaterThan(500);
+    expect(called.get('notifications.state.resolved')).toBe('lib/models/notifications.ts');
     const missing = [...called]
       .filter(([k]) => !(k in translations.de) || !(k in translations.en))
       .map(([k, file]) => `${file}: ${k}`);

@@ -115,6 +115,33 @@ describe('ExpandChart on a polling page (R-1977)', () => {
     answer(metrics('b'));
     await waitFor(() => expect(shown()).toBe('b'), WAIT);
   });
+
+  it('keeps the chart when a grid reload fails, and says so where it has no data', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    h.fetch.mockResolvedValueOnce(metrics('a')).mockRejectedValue(new Error('proxy down'));
+    const { container } = renderPolled();
+    await waitFor(() => expect(shown()).toBe('a'), WAIT);
+    vi.advanceTimersByTime(60_000);
+    vi.useRealTimers();
+    await waitFor(() => expect(h.fetch).toHaveBeenCalledTimes(2), WAIT);
+    await tick();
+    await tick();
+    expect(container.textContent).not.toContain('Fehler beim Laden');
+    expect(shown()).toBe('a');
+
+    // The data of another period is none of the one asked for.
+    await fireEvent.click(screen.getByRole('button', { name: '6h' }));
+    await waitFor(() => expect(container.textContent).toContain('Fehler beim Laden'), WAIT);
+  });
+
+  it('says so when the data of another check does not load', async () => {
+    h.fetch.mockResolvedValueOnce(metrics('a')).mockRejectedValue(new Error('proxy down'));
+    const { container, page } = renderPolled();
+    await waitFor(() => expect(shown()).toBe('a'), WAIT);
+    page.set({ ...check(0), id: 'chk-2' });
+    await waitFor(() => expect(container.textContent).toContain('Fehler beim Laden'), WAIT);
+  });
+
   it('skips the grid reload while the window is hidden', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     h.fetch.mockResolvedValue(metrics('a'));

@@ -14,6 +14,7 @@ import {
   isPercentCheck,
   buildAlignedData,
   metricSeriesLabel,
+  metricUnit,
   isPushOnlyCheck,
   canRunManually,
   formatCheckTime,
@@ -177,6 +178,21 @@ describe('metricSeriesLabel (1.18)', () => {
   });
   it('is empty for a missing metric so callers can fall back', () => {
     expect(metricSeriesLabel(undefined)).toBe('');
+  });
+});
+
+describe('metricUnit', () => {
+  it.each([
+    ['monitor_agent_cpu_percent_value', '%'],
+    ['monitor_agent_mem_pct', '%'],
+    ['monitor_zfs_capacity_tank_value', '%'],
+    ['monitor_smart_temp_sda_value', '°C'],
+    ['monitor_ping_ms_value', 'ms'],
+    ['monitor_backup_age_seconds', 's'],
+    ['monitor_smart_reallocated_sda_value', ''],
+    ['monitor_items_value', ''],
+  ])('%s is in "%s"', (name, unit) => {
+    expect(metricUnit(name)).toBe(unit);
   });
 });
 

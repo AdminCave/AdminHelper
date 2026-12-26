@@ -554,6 +554,21 @@ describe('the lists of the tabs through a failed load (R-2075)', () => {
     expect(get(monitoringLists).templates).toEqual({ loaded: true, error: 'timeout' });
   });
 
+  // The log tab shows the error with a retry (R-2075); a toast on top said it twice. The rules
+  // and the templates keep theirs: the log and the overview load them too, with no place for it.
+  it('leaves the error of the log to its list', async () => {
+    h.reportError.mockClear();
+    h.fetchAlertLog.mockRejectedValueOnce(new Error('timeout'));
+    await loadAlertLog();
+    expect(get(monitoringLists).log.error).toBe('timeout');
+    expect(h.reportError).not.toHaveBeenCalled();
+    h.fetchAlerts.mockRejectedValueOnce(new Error('timeout'));
+    await loadAlerts();
+    h.fetchTemplates.mockRejectedValueOnce(new Error('timeout'));
+    await loadTemplates();
+    expect(h.reportError).toHaveBeenCalledTimes(2);
+  });
+
   it('an expired session takes the list along and leaves no error', async () => {
     h.fetchAlerts.mockResolvedValueOnce([{ id: 'r1' }]);
     await loadAlerts();

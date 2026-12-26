@@ -55,7 +55,7 @@ describe('MonitoringTemplates before and after a failed load (R-2075)', () => {
   it('says there are none once the answer came empty', async () => {
     const { container } = render(MonitoringTemplates);
     await tick();
-    expect(container.querySelector('.mon-empty')?.textContent).not.toBe('Lädt …');
+    expect(container.querySelector('.mon-empty')?.textContent?.trim()).toBe('Keine Templates');
     expect(screen.queryByRole('alert')).toBeNull();
   });
 

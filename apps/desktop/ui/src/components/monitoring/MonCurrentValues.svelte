@@ -10,7 +10,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   interface Props {
     metrics: MonitoringMetricsResponse | null;
-    checkType: string;
   }
   let { metrics }: Props = $props();
 

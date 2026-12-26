@@ -27,7 +27,7 @@ function metrics(): MonitoringMetricsResponse {
 describe('MonCurrentValues', () => {
   it('takes the unit of each value from its series', () => {
     const { container } = render(MonCurrentValues, {
-      props: { metrics: metrics(), checkType: 'agent_resources' },
+      props: { metrics: metrics() },
     });
     const items = Array.from(container.querySelectorAll('.mon-current-item')).map((e) =>
       e.textContent?.replace(/\s+/g, ' ').trim(),
@@ -46,7 +46,7 @@ describe('MonCurrentValues', () => {
       ],
     } as MonitoringMetricsResponse;
     const { container } = render(MonCurrentValues, {
-      props: { metrics: data, checkType: 'smart_health' },
+      props: { metrics: data },
     });
     const items = Array.from(container.querySelectorAll('.mon-current-item')).map((e) =>
       e.textContent?.replace(/\s+/g, ' ').trim(),
