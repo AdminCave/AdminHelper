@@ -429,7 +429,8 @@ def test_the_indexed_conflicts_agree_with_the_pairwise_ones():
 
 
 def test_the_conflicts_of_2000_hostnames_take_no_quadratic_time():
-    # Pairwise, 2 000 names took about 0.8 s on the dev box; indexed about 0.01 s.
+    # Against the pairwise reference on the same data, in CPU time: the indexed check takes about a
+    # hundredth of it on any machine, where a wall-clock limit failed on a slow runner (R-2526).
     rng = random.Random(2000)
     servers: dict = {}
     for n in range(2000):
@@ -438,12 +439,18 @@ def test_the_conflicts_of_2000_hostnames_take_no_quadratic_time():
         entry["proxies"][f"p-{n}"] = _https([name])
     servers["srv-wild"] = {"proxies": {"w": _https(["*.d7.example.net"])}}
 
-    start = time.perf_counter()
-    conflicts = policy._conflicts(servers, "")
-    elapsed = time.perf_counter() - start
+    start = time.process_time()
+    reference = _reference_conflicts(servers, "")
+    pairwise = time.process_time() - start
+    elapsed = []
+    for _ in range(3):
+        start = time.process_time()
+        conflicts = policy._conflicts(servers, "")
+        elapsed.append(time.process_time() - start)
 
     assert "*.d7.example.net" in conflicts
-    assert elapsed < 0.25, elapsed
+    assert conflicts == reference
+    assert min(elapsed) < pairwise / 10, (min(elapsed), pairwise)
 
 
 def test_a_tunnel_route_reads_the_policy_inputs_again_after_its_commit(
