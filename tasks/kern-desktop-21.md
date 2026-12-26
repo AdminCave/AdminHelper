@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-21 — Desktop: Zurücksetzen am Login-Bildschirm bei beschädigter Geräte-Identität — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-21 · Review: am Ende
+Status: erledigt · Branch: feature/kern-desktop-21 · Review: am Ende
 Spec: docs/features/kern-desktop-21.md (Roadmap R-2636)
 Heavy: linux-full — Login-Bildschirm des Desktops
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
