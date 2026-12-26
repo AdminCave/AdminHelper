@@ -10,8 +10,10 @@ Heavy: linux-full — Desktop-Journeys (Verbinden, Tunnel, Registrierung)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Abfragen an xfreerdp mit Frist (R-2613)  [ ]
+### T1 — Abfragen an xfreerdp mit Frist (R-2613)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- connection::rdp) @5dac9c48f 2026-12-26T07:46:17+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T1.verdict.json)
 Änderung: `--version` und `/buildconfig` laufen über einen Helfer mit Frist (höchstens 5 s, nie über die Frist des Starts hinaus); danach wird das Programm beendet und die Antwort gilt als unlesbar.
 Beweis: ein `xfreerdp`, das auf `--version` nicht antwortet, hält den Start heute auf (`Command::output` ohne Frist)
 Dedup-Key: bug:desktop:rdp.rs:freerdp-abfrage-frist
@@ -33,9 +35,9 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
 Doku: → T7
 
 ### T4 — Web-Adresse mit unvollständigem Schema, Oberfläche (R-2607)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connectionList.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/models/connectionList.test.ts
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connectionList.ts, apps/desktop/ui/src/lib/models/serverConnection.ts, apps/desktop/ui/src/lib/models/serverConnection.test.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/models/connectionList.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
 Änderung: `validateConnection` lehnt dieselben Werte ab wie das Backend; die Vorschau zeigt sie, wie sie gespeichert sind.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts src/lib/models/serverConnection.test.ts
 Doku: → T7
 
 ### T5 — Zurücksetzen der Geräte-Identität: erst merken, dann löschen; eigenes Ergebnis (R-2610, R-2612), Backend  [ ]

@@ -168,12 +168,17 @@ pub fn open_rdp(
             preflight_rdp(host, port)?;
         }
 
-        let freerdp3 = freerdp3_syntax(freerdp_major(&rdp_binary), via_gateway)?;
+        let freerdp3 = freerdp3_syntax(
+            freerdp_major(&rdp_binary, query_time(deadline)),
+            via_gateway,
+        )?;
         let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language, freerdp3)?;
         if let Some(own) = own {
             args = with_connection_args(args, connection_args(own, freerdp3));
         }
-        let mut args = fit_gfx(args, || freerdp_build_config(&rdp_binary));
+        let mut args = fit_gfx(args, || {
+            freerdp_build_config(&rdp_binary, query_time(deadline))
+        });
         let password = password.filter(|value| !value.is_empty());
 
         if let Some(secret) = password {
@@ -414,30 +419,65 @@ fn connection_args(own: &RdpConnectionOptions, freerdp3: bool) -> Vec<String> {
 /// The major version of `binary`; `xfreerdp3` is FreeRDP 3 by name, a plain `xfreerdp` may be
 /// either (distributions ship 3 under both names).
 #[cfg(unix)]
-fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
+fn freerdp_major(binary: &Path, timeout: Duration) -> Result<u32, AppError> {
     if binary.file_name().is_some_and(|name| name == "xfreerdp3") {
         return Ok(3);
     }
-    let output = Command::new(binary)
-        .arg("--version")
-        .stdin(Stdio::null())
-        .output()?;
-    parse_freerdp_major(&String::from_utf8_lossy(&output.stdout)).ok_or_else(|| {
+    parse_freerdp_major(&freerdp_says(binary, "--version", timeout)?).ok_or_else(|| {
         AppError::Connection(
             "Could not read the FreeRDP version, which the RD gateway option needs".to_string(),
         )
     })
 }
 
-/// What `/buildconfig` of `binary` prints; empty if it does not run.
+/// What `/buildconfig` of `binary` prints; empty if it does not run or answer in time.
 #[cfg(unix)]
-fn freerdp_build_config(binary: &Path) -> String {
-    Command::new(binary)
-        .arg("/buildconfig")
+fn freerdp_build_config(binary: &Path, timeout: Duration) -> String {
+    freerdp_says(binary, "/buildconfig", timeout).unwrap_or_default()
+}
+
+/// How long a question to the client may take: it prints a few lines without a connection, so
+/// a client that takes longer hangs. Never past the deadline of the start.
+#[cfg(unix)]
+const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
+
+#[cfg(unix)]
+fn query_time(deadline: &super::Deadline) -> Duration {
+    deadline.remaining().min(QUERY_TIMEOUT)
+}
+
+/// What `binary` prints to stdout for `arg`; past `timeout` it is ended and the call fails.
+#[cfg(unix)]
+fn freerdp_says(binary: &Path, arg: &str, timeout: Duration) -> Result<String, AppError> {
+    let until = std::time::Instant::now() + timeout;
+    let mut child = Command::new(binary)
+        .arg(arg)
         .stdin(Stdio::null())
-        .output()
-        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
-        .unwrap_or_default()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()?;
+    // Read on a thread, waited for with a time of its own: a process the client left behind can
+    // hold the pipe open past its end.
+    let (sent, output) = std::sync::mpsc::channel();
+    if let Some(mut stdout) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stdout, &mut buf);
+            let _ = sent.send(buf);
+        });
+    }
+    let left = || until.saturating_duration_since(std::time::Instant::now());
+    let output = output.recv_timeout(left());
+    while output.is_ok() && !left().is_zero() && child.try_wait()?.is_none() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // One that already ended is only reaped.
+    let _ = child.kill();
+    let _ = child.wait();
+    let output = output.map_err(|_| {
+        AppError::Connection(format!("The RDP client did not answer {arg} in time."))
+    })?;
+    Ok(String::from_utf8_lossy(&output).into_owned())
 }
 
 /// `args` with RemoteFX in place of the AVC modes, if the client is built without H.264 (the
@@ -1532,6 +1572,55 @@ mod tests {
     }
 
     #[test]
+    fn a_client_that_does_not_answer_is_ended_and_counts_as_unreadable() {
+        // The second holds stdout open in a process of its own while the client has ended.
+        for (case, hang) in [
+            ("query-hangs", "exec sleep 60"),
+            ("query-left-behind", "sleep 60 & exit 0"),
+        ] {
+            let body = format!("echo $$ > \"$(dirname \"$0\")/pid\"; {hang}");
+            let stub = stub_rdp_binary(case, &body);
+            let start = std::time::Instant::now();
+            let major = freerdp_major(&stub, Duration::from_millis(500));
+            let config = freerdp_build_config(&stub, Duration::from_millis(500));
+            assert!(start.elapsed() < Duration::from_secs(30), "{case}");
+            assert_eq!(config, "", "{case}");
+            assert!(major.is_err(), "{case}: {major:?}");
+            assert!(freerdp3_syntax(major, false).unwrap(), "{case}");
+
+            let dir = stub.parent().unwrap();
+            let pid = std::fs::read_to_string(dir.join("pid")).unwrap();
+            let alive = std::process::Command::new("kill")
+                .args(["-0", pid.trim()])
+                .status()
+                .unwrap()
+                .success();
+            assert!(!alive, "{case}: {pid} still runs");
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_client_that_answers_is_read_to_the_end() {
+        let stub = stub_rdp_binary(
+            "query-answers",
+            "case \"$1\" in --version) echo 'This is FreeRDP version 2.11.7 (2.11.7)';; \
+             /buildconfig) echo 'Build configuration: WITH_GFX_H264=OFF';; esac; exit 1",
+        );
+        assert_eq!(freerdp_major(&stub, NO_TIMEOUT).unwrap(), 2);
+        assert!(freerdp_build_config(&stub, NO_TIMEOUT).contains("WITH_GFX_H264=OFF"));
+        std::fs::remove_dir_all(stub.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_question_to_the_client_never_outlasts_the_start() {
+        let short = super::super::Deadline::new(Duration::from_secs(2));
+        assert!(query_time(&short) <= Duration::from_secs(2));
+        let long = super::super::Deadline::new(Duration::from_secs(600));
+        assert_eq!(query_time(&long), QUERY_TIMEOUT);
+    }
+
+    #[test]
     fn check_rdp_auth_gives_up_at_its_deadline_and_reaps_the_child() {
         let stub = stub_rdp_binary(
             "hangs",
@@ -1826,7 +1915,7 @@ mod args_tests {
     #[test]
     fn freerdp_major_knows_version_3_by_the_name_of_a_path() {
         assert_eq!(
-            freerdp_major(Path::new("/opt/freerdp/bin/xfreerdp3")).unwrap(),
+            freerdp_major(Path::new("/opt/freerdp/bin/xfreerdp3"), Duration::ZERO).unwrap(),
             3
         );
     }
