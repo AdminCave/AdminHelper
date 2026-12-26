@@ -47,7 +47,13 @@ from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
 from app.core.victoria import format_line, victoria
 from app.discovery import apply_credentials, apply_discovery
-from app.exception_scope import OBJECT_KINDS, broken_binding, load_rating_exceptions, runs
+from app.exception_scope import (
+    OBJECT_KINDS,
+    broken_binding,
+    from_unread_list,
+    load_rating_exceptions,
+    runs,
+)
 from app.models import (
     MonitorAgentLiveness,
     MonitorCheck,
@@ -658,6 +664,7 @@ def _evaluate_push_check(
                     e.rule_key: e.id for e in excepted if e.scope_kind == "rule"
                 }
             if check.check_type in _OBJECT_CHECK_TYPES:
+                excepted = [e for e in excepted if not from_unread_list(e, config)]
                 config[NO_RATING] = _no_rating(excepted)
 
             if quiet and prevs is not None and check.id in prevs:

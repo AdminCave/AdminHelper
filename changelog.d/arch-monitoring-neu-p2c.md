@@ -10,7 +10,7 @@
 - **Monitoring: Ausnahme fuer den ganzen Cluster:** Eine Ausnahme fuer das Backup eines Gastes gilt auf jedem Knoten
   des Proxmox-Clusters, auch nach einem Umzug des Gastes. Die API kennt dafuer `scope_kind` `cluster`.
 - **Monitoring: Ausnahme direkt in der Zeile:** Der Reiter Objekte und alle Querschnitte ausser Pools haben je Zeile
-  einen Knopf zum Anlegen und Aufheben einer Ausnahme. Fuer einen Dienst wirkt sie bisher nur im Modus `auto`.
+  einen Knopf zum Anlegen und Aufheben einer Ausnahme.
 - **Monitoring: SMART je Platte:** Die Schublade zeigt das Urteil des Laufwerks, die Sektoren, Temperatur und
   Abnutzung mit ihren Schwellen, dazu die Rohdaten.
 - **Monitoring: Verbinden:** Der Kopf der Server-Seite startet eine Verbindung zum Server, bei mehreren mit Auswahl.
