@@ -24,8 +24,10 @@ Konsole; der pip-Abbruch gilt auch beim Werkzeug-Install, und `go.log` wird gepr
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (Tests)
 
-### T3 — Server: Hook-Zeitschranke ohne Worker-Start (R-2623)  [ ]
+### T3 — Server: Hook-Zeitschranke ohne Worker-Start (R-2623)  [x]
 Komponente: server · Dateien: apps/server/tests/test_hook_isolation.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_hook_isolation.py) @8bd08464e 2026-12-26T06:40:20+01:00
+Review: approve (.ah-out/review/klein-nachlese-40/T3.verdict.json)
 Änderung: die Schranke misst nicht mehr den Worker-Start mit: Vergleich gegen einen Lauf ohne Hintergrundprozess,
 sonst eine Schranke klar unter dem 40-s-Schlaf.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_hook_isolation.py
