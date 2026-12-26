@@ -18,8 +18,10 @@ Beweis: feature/kern-desktop-19@31de9c85e, die neuen Tests in launcher.rs und en
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T3
 
-### T2 — Oberfläche: Hinweis nach der Registrierung (R-2635)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/settings/DeviceSection.svelte, apps/desktop/ui/src/components/SettingsModal.enroll.test.ts
+### T2 — Oberfläche: Hinweis nach der Registrierung (R-2635)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/settings/DeviceSection.svelte, apps/desktop/ui/src/components/SettingsModal.enroll.test.ts, apps/desktop/ui/src/components/Login.mtls.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @8ccc86493 2026-12-26T10:22:59+01:00
+Review: approve (.ah-out/review/kern-desktop-20/T2.verdict.json)
 Änderung: Anmeldung und Einstellungen zeigen nach der Registrierung einen Hinweis, wenn der alte Eintrag nicht lesbar war (DE, EN).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T3
