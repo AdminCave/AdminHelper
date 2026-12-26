@@ -1,5 +1,5 @@
 # klein-nachlese-41 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-41 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-41 · Review: am Ende
 Spec: docs/features/klein-nachlese-41.md (Roadmap R-2626)
 Heavy: none — eine Zeichengrenze im Diagnosebericht, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
