@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 )
 
 // needRoot skips a test of getcred, which only root may call; the FreeBSD box runs these as root.
@@ -96,7 +97,13 @@ func TestGuardConnectsWhenFreeBSDListsTheTaker(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	_ = conn.Close()
-	closeAccepted(t, accepted)
+	// Not closeAccepted: that one lets a connection that never arrived pass on FreeBSD.
+	select {
+	case c := <-accepted:
+		_ = c.Close()
+	case <-time.After(30 * time.Second):
+		t.Fatal("the listener never accepted the kept connection")
+	}
 }
 
 // TestGuardRefusesAPfRedirectOnFreeBSD: a pf rdr rule hands a connection to the dialed port over to

@@ -30,7 +30,6 @@ import { setLanguage } from '$lib/i18n';
 import ExpandChart from './ExpandChart.svelte';
 
 const WAIT = { timeout: 30_000 };
-vi.setConfig({ testTimeout: 60_000 });
 
 function metrics(tag: string): MonitoringMetricsResponse {
   return { data: [], statusHistory: [], tag } as unknown as MonitoringMetricsResponse;

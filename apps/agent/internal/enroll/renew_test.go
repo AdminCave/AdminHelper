@@ -5,7 +5,6 @@
 package enroll
 
 import (
-	"adminhelper-agent/internal/testpki"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -28,6 +27,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/testpki"
 )
 
 // selfSigned builds a self-signed leaf + PKCS#8 key PEM with the given validity. Not testpki: the
