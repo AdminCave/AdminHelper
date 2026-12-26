@@ -9,12 +9,15 @@ import secrets
 from concurrent.futures import Future
 
 import pytest
+from sqlalchemy import delete
+from sqlalchemy.exc import IntegrityError
 
 from app.cli import create_admin
 from app.core import events
 from app.core.auth import hash_api_key
 from app.core.request_context import Actor
 from app.modules.audit.models import AuditLog
+from app.modules.servers.models import Server
 from app.modules.users import service as users_service
 from app.modules.users.models import User
 
@@ -131,3 +134,24 @@ def test_lost_race_raises_username_taken_without_event(db_session, fired, synced
     assert len(_audit(db_session, "twin")) == 1
     assert synced == [["twin"]]
     assert db_session.query(User).filter_by(username="twin").count() == 1
+
+
+def test_another_violated_constraint_is_not_a_taken_name(db_session, fired, synced):
+    """R-2618: a server deleted after the caller read it breaks the foreign key of the
+    assignment; that says nothing about the name."""
+    server = Server(id="srv-gone", name="gone", hostname="192.0.2.7")
+    db_session.add(server)
+    db_session.flush()
+    db_session.execute(delete(Server.__table__).where(Server.__table__.c.id == "srv-gone"))
+    with pytest.raises(IntegrityError):
+        users_service.create_user(
+            db_session,
+            username="free-name",
+            password="freepass1",
+            is_admin=False,
+            servers=[server],
+            actor=Actor("system", None, "cli", None),
+        )
+    assert _created(fired, "free-name") == []
+    assert synced == []
+    assert db_session.query(User).filter_by(username="free-name").count() == 0

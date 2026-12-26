@@ -62,8 +62,16 @@ def create_user(
     )
     if db.query(User).filter(User.username == data.username).first():
         raise taken
+    # The key-share lock keeps the servers until the commit; one being deleted counts as unknown,
+    # instead of breaking the insert on its foreign key (R-2618).
     servers = (
-        db.query(Server).filter(Server.id.in_(data.server_ids)).all() if data.server_ids else []
+        db.query(Server)
+        .filter(Server.id.in_(data.server_ids))
+        .order_by(Server.id)
+        .with_for_update(read=True, key_share=True)
+        .all()
+        if data.server_ids
+        else []
     )
     # Read before the commit: a server may be deleted right after it.
     server_ids = [s.id for s in servers]

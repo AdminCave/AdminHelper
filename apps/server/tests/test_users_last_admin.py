@@ -12,6 +12,7 @@ from sqlalchemy import delete, text
 from sqlalchemy.orm import sessionmaker
 
 from app.core.auth import hash_password
+from app.modules.servers.models import Server
 from app.modules.users.models import User
 from tests.test_identity_revocation import _a_session_waits_for
 
@@ -73,6 +74,52 @@ def test_a_name_taken_after_the_route_check_answers_409(
 
     assert r.status_code == 409, r.text
     assert r.json()["detail"] == "Benutzername bereits vergeben"
+
+
+@pytest.fixture()
+def committed_server(pg_engine):
+    # Committed through its own connection, so a second session can delete it; listed before
+    # test_client/db_session, so this teardown runs after their rollback.
+    server_id = f"srv-create-race-{uuid.uuid4().hex[:8]}"
+    with sessionmaker(bind=pg_engine)() as setup:
+        setup.add(Server(id=server_id, name=server_id, hostname="192.0.2.8"))
+        setup.commit()
+    yield server_id
+    with pg_engine.begin() as conn:
+        conn.execute(delete(Server).where(Server.id == server_id))
+
+
+def test_a_server_deleted_during_the_create_is_left_out(
+    committed_server, pg_engine, test_client, db_session, admin_user, admin_headers
+):
+    """R-2618: the route holds the servers it assigns, so one that is being deleted counts as
+    unknown. Without the lock the insert breaks the foreign key instead."""
+    other = sessionmaker(bind=pg_engine)()
+    ex = ThreadPoolExecutor(max_workers=1)
+    try:
+        other.execute(delete(Server).where(Server.id == committed_server))
+        other_pid = other.execute(text("SELECT pg_backend_pid()")).scalar()
+        posting = ex.submit(
+            test_client.post,
+            "/api/users",
+            headers=admin_headers,
+            json={
+                "username": "carol",
+                "password": "carolpass99",
+                "is_admin": False,
+                "server_ids": [committed_server],
+            },
+        )
+        assert _a_session_waits_for(pg_engine, other_pid, timeout=30), (
+            "the create must wait for the server row"
+        )
+        other.commit()
+        res = posting.result(30)
+        assert res.status_code == 201, res.text
+        assert res.json()["server_ids"] == []
+    finally:
+        other.close()
+        ex.shutdown(wait=True)
 
 
 def test_an_admin_cannot_delete_their_own_account(
