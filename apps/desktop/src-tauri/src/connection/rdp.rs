@@ -1580,10 +1580,11 @@ mod tests {
         ] {
             let body = format!("echo $$ > \"$(dirname \"$0\")/pid\"; {hang}");
             let stub = stub_rdp_binary(case, &body);
-            // The short time is the limit under test: it has to run out, however slow the machine.
+            // The limit under test: it has to run out, but not before the shell wrote its pid.
+            let limit = Duration::from_secs(2);
             let start = std::time::Instant::now();
-            let major = freerdp_major(&stub, Duration::from_millis(500));
-            let config = freerdp_build_config(&stub, Duration::from_millis(500));
+            let major = freerdp_major(&stub, limit);
+            let config = freerdp_build_config(&stub, limit);
             assert!(start.elapsed() < Duration::from_secs(30), "{case}");
             assert_eq!(config, "", "{case}");
             assert!(major.is_err(), "{case}: {major:?}");
