@@ -205,7 +205,7 @@ def client_db(monkeypatch, db_engine):
     from app.core.database import get_db
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()
