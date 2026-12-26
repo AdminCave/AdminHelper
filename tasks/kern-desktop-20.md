@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-20 — Desktop: nicht lesbarer Eintrag der Geräte-Identität — Task-Ledger
-Status: bereit · Branch: feature/kern-desktop-20 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktop-20 · Review: pro Task
 Spec: docs/features/kern-desktop-20.md (Roadmap R-2634, R-2635)
 Heavy: linux-full — Registrierung und Löschen eines Workspace im Desktop
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
