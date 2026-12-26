@@ -28,3 +28,4 @@ Doku: changelog.d/kern-desktopui-7.md
 
 ## Entscheidungen
 - Der Branch steht auf feature/arch-monitoring-neu-p2c: Er ändert dieselben Dateien. Der PR folgt nach dessen Merge.
+- Merge 2026-12-26: `main` hat `MonSparkline` samt Test entfernt (klein-Zug); die Einrückung in T1 entfällt damit.

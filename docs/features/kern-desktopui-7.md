@@ -12,7 +12,7 @@ Zug `tasks/kern-desktopui-7.md`: R-2488 und R-2567, beide unter `apps/desktop/ui
 
 **R-2488** sammelt die Nits aus der Prüfung von kern-desktopui-1:
 - Scheitert das Nachladen der Detailgrafik, ersetzt „Fehler beim Laden“ die Grafik, obwohl ihre Daten noch gelten.
-  Sparkline und Heartbeat behalten ihre Punkte.
+  Der Heartbeat behält seine Punkte.
 - Alarmregeln und Log melden einen Ladefehler doppelt: als Toast und im Hinweis mit „Erneut versuchen“.
 - `MonCurrentValues` nimmt `checkType` entgegen und liest es nicht.
 - Tests lassen Lücken: leere Vorlagenliste, Einheiten je Messreihe, Vorlagen nicht erneut laden, ein unbekannter
