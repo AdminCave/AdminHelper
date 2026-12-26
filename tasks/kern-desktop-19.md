@@ -20,8 +20,10 @@ Dedup-Key: bug:desktop:rdp.rs:freerdp-abfrage-frist
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
 Doku: → T7
 
-### T2 — HTTPS-Tunnel behält den Pfad der Verbindung (R-2614)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tunnel.rs
+### T2 — HTTPS-Tunnel behält den Pfad der Verbindung (R-2614)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/connection/mod.rs, apps/desktop/src-tauri/src/connection/rdp.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- tunnel) @c1ed687dc 2026-12-26T07:50:35+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T2.verdict.json)
 Änderung: `resolve_connection` ersetzt bei einem HTTPS-Tunnel nur Schema und Host der gespeicherten Adresse.
 Beweis: Verbindung `https://app.example.com/admin/?tab=1` über einen HTTPS-Tunnel ergibt heute `https://app.example.com`
 Dedup-Key: bug:desktop:tunnel.rs:https-pfad
