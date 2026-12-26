@@ -26,8 +26,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     status: MonStatus | null;
     /** One line under the title, read while the card is closed. */
     summary?: string | null;
-    /** Why the card's notifications are held back (`mutedReasonText`); shown open or closed. */
-    note?: string | null;
     /** Buttons beside the toggle, e.g. "Store credentials". */
     actions?: Snippet;
     /** Open or closed before the admin chooses, in place of the status rule. */
@@ -35,15 +33,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     children: Snippet;
   }
 
-  let {
-    title,
-    status,
-    summary = null,
-    note = null,
-    actions,
-    defaultOpen,
-    children,
-  }: Props = $props();
+  let { title, status, summary = null, actions, defaultOpen, children }: Props = $props();
 
   const uid = $props.id();
   const bodyId = `${uid}-body`;
@@ -99,9 +89,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <div class="mon-card-actions">{@render actions()}</div>
     {/if}
   </div>
-  {#if note}
-    <p class="mon-card-note">{note}</p>
-  {/if}
   {#if open}
     <div class="mon-card-body" id={bodyId}>{@render children()}</div>
   {/if}
@@ -185,12 +172,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: inline-flex;
     flex-shrink: 0;
     gap: var(--space-2);
-  }
-  .mon-card-note {
-    margin: 0;
-    padding: 0 var(--space-4) var(--space-3);
-    color: var(--text-muted);
-    font-size: var(--text-xs);
   }
   .mon-card-body {
     min-width: 0;

@@ -11,8 +11,10 @@ import (
 	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/http"
@@ -25,8 +27,6 @@ import (
 	"time"
 
 	"adminhelper-agent/internal/testpki"
-	"crypto/x509"
-	"encoding/pem"
 )
 
 // issuedFor is a real answer of the issuer for key: the leaf, its fullchain and the chain

@@ -107,9 +107,10 @@ static JOURNAL_UNIT_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!("^(?:{JOURNAL_UNIT_CLASS})$")).expect("journal unit pattern")
 });
 
-/// The Windows service names "Mehr Log" takes: those the agent collects (`reWinServiceName`), but
-/// none that begins with `-`, and at most the SCM's 256 characters. No character of it ends a PowerShell string in single quotes or
-/// starts a wildcard of `Get-Service -Name`.
+/// The Windows service names "Mehr Log" takes: the agent's class for a watched service
+/// (`reWinServiceName`), but none that begins with `-`, and at most the SCM's 256 characters. No
+/// character of it ends a PowerShell string in single quotes or starts a wildcard of
+/// `Get-Service -Name`.
 const WINDOWS_SERVICE_CLASS: &str = r"[A-Za-z0-9._$][A-Za-z0-9._$-]*";
 const WINDOWS_SERVICE_MAX: usize = 256;
 
@@ -918,7 +919,7 @@ mod tests {
     }
 
     /// The same classes as the agent, whose inventory hands the names over: the allowlist's, and
-    /// for a Windows service the characters its collector lets through.
+    /// for a Windows service that of a watched service (`reWinServiceName`).
     #[test]
     fn the_journal_unit_class_is_the_agents() {
         let allowlist = include_str!("../../../../agent/internal/allowlist/allowlist.go");

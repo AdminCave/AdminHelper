@@ -17,7 +17,6 @@ import type {
 } from '$lib/api/types';
 import { currentLocale, type TranslateFn } from '$lib/i18n';
 import type { BackupGuestDetails, BackupJob } from '$lib/models/checkDetails';
-import { computeSummary } from '$lib/models/monitoring';
 import { timeAgo } from '$lib/utils/timeAgo';
 import { withZone } from '$lib/utils/timestamp';
 
@@ -58,9 +57,9 @@ export function mutedReasonText(
 }
 
 /**
- * Why a card's notifications are held back. Host down outranks a maintenance window as
- * soon as one check has it; "silent" only when every check is silent, otherwise the
- * card marks its silent checks one by one. Null when the card alerts as usual.
+ * Why the notifications of a server are held back. Host down outranks a maintenance window
+ * as soon as one check has it; "silent" only when every check is silent, otherwise the
+ * drawer of an object says it of its check. Null when the server alerts as usual.
  */
 export function cardNote(t: TranslateFn, checks: MonitorCheck[]): string | null {
   for (const reason of ['host down', 'maintenance window'] as const) {
@@ -72,43 +71,8 @@ export function cardNote(t: TranslateFn, checks: MonitorCheck[]): string | null 
   return null;
 }
 
-/** A closed card's line: its problems by status, else how many checks it has. */
-export function cardSummary(t: TranslateFn, checks: MonitorCheck[]): string {
-  const s = computeSummary(checks);
-  const parts: string[] = [];
-  if (s.critical) parts.push(`${s.critical} ${t('monitoring.status.critical')}`);
-  if (s.warning) parts.push(`${s.warning} ${t('monitoring.status.warning')}`);
-  if (s.unknown) parts.push(`${s.unknown} ${t('monitoring.status.unknown')}`);
-  return parts.length ? parts.join(' · ') : `${checks.length} ${t('monitoring.grid.checks')}`;
-}
-
-export type ExpiryLevel = 'expired' | 'critical' | 'warning' | 'ok';
-
 const HOUR_S = 3600;
 const DAY_S = 24 * HOUR_S;
-// Concept §5: the critical mark never drops below 12 h, however short the lifetime.
-const MIN_CRITICAL_S = 12 * HOUR_S;
-
-/**
- * Concept §5, relative to the lifetime L = notAfter − notBefore: warning under 25 % of L
- * left, critical under 10 % (at least 12 h). Without notBefore (sensor rows carry only
- * not_after) there is no L: null, the check's own status counts. Display only, no alert.
- * All times in Unix seconds.
- */
-export function expiryLevel(
-  notAfter: number,
-  notBefore: number | null | undefined,
-  now: number,
-): ExpiryLevel | null {
-  const left = notAfter - now;
-  if (left <= 0) return 'expired';
-  if (notBefore == null) return null;
-  const lifetime = notAfter - notBefore;
-  if (lifetime <= 0) return null;
-  if (left < Math.max(lifetime * 0.1, MIN_CRITICAL_S)) return 'critical';
-  if (left < lifetime * 0.25) return 'warning';
-  return 'ok';
-}
 
 /** "Expires in 9 days" / "Expired 3 days ago"; whole days from two days on, else hours. */
 export function expiryText(t: TranslateFn, notAfter: number, now: number): string {
@@ -125,6 +89,23 @@ export function expiryText(t: TranslateFn, notAfter: number, now: number): strin
   if (past >= 2 * HOUR_S)
     return t('monitoring.expiry.agoHours', { count: Math.floor(past / HOUR_S) });
   return t('monitoring.expiry.justNow');
+}
+
+/** The same for a date counted from whole days left (Expiry.countedAt). The days hold until a whole
+ *  one has passed since the report, so 0 is not expired yet. */
+export function expiryDaysText(
+  t: TranslateFn,
+  notAfter: number,
+  countedAt: number,
+  now: number,
+): string {
+  const left =
+    Math.round((notAfter - countedAt) / DAY_S) - Math.floor(Math.max(0, now - countedAt) / DAY_S);
+  if (left >= 2) return t('monitoring.expiry.inDays', { count: left });
+  if (left === 1) return t('monitoring.expiry.inOneDay');
+  if (left === 0) return t('monitoring.expiry.inUnderDay');
+  if (left === -1) return t('monitoring.expiry.agoOneDay');
+  return t('monitoring.expiry.agoDays', { count: -left });
 }
 
 /**

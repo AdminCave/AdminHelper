@@ -111,10 +111,10 @@ def _point_metric(key: str, value: bool | int, status: str | None) -> dict:
 
 def _system_objects(config: dict, reboot, synced, updates, problems: list[str]) -> dict:
     """The object result of system_state (R-1559): reboot, updates and clock, each only when
-    the agent read it, bad as the rating's problems say; the OOM count is an event, no object.
-    Complete only with all three: the agent leaves a field out when it cannot read it, which
-    must not mark the object gone. Each shows the value it was rated by (R-1560); the agent
-    reports no clock offset and no count of all updates."""
+    the agent read it, bad as the rating's problems say; the OOM count is an event, no object
+    (the result's `rest`). Complete only with all three: the agent leaves a field out when it
+    cannot read it, which must not mark the object gone. Each shows the value it was rated by
+    (R-1560); the agent reports no clock offset and no count of all updates."""
     points = (
         (
             "reboot",
@@ -237,9 +237,11 @@ class SystemStateChecker:
         ):
             problems.append("security_updates")
             messages.append(f"{updates} security updates pending")
+        objects = _system_objects(config, reboot, synced, updates, problems)
         if _on(config, "check_oom") and ooms is not None and ooms > 0:
             problems.append("oom")
             messages.append(f"{ooms} OOM kills since last report")
+            objects["rest"] = messages[-1]
 
         details = {
             "reboot_required": reboot,
@@ -251,7 +253,7 @@ class SystemStateChecker:
         }
         metrics = {
             "_details": details,
-            "_objects": _system_objects(config, reboot, synced, updates, problems),
+            "_objects": objects,
         }
         if problems:
             return "warning", join_capped(messages, "; "), metrics

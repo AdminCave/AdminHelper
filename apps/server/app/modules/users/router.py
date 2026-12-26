@@ -34,12 +34,12 @@ from app.modules.users.schemas import (
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 
-def _user_response(user: User) -> dict:
+def _user_response(user: User, server_ids: list[str] | None = None) -> dict:
     return {
         "id": user.id,
         "username": user.username,
         "is_admin": user.is_admin,
-        "server_ids": [s.id for s in user.servers],
+        "server_ids": [s.id for s in user.servers] if server_ids is None else server_ids,
         "created_at": iso_utc(user.created_at),
     }
 
@@ -65,6 +65,8 @@ def create_user(
     servers = (
         db.query(Server).filter(Server.id.in_(data.server_ids)).all() if data.server_ids else []
     )
+    # Read before the commit: a server may be deleted right after it.
+    server_ids = [s.id for s in servers]
     # A revocation of a former namesake stays: it is a point in time, so it keeps
     # the old certificates out and lets the new user's later ones through (R-0224).
     try:
@@ -78,7 +80,7 @@ def create_user(
         )
     except users_service.UsernameTaken:
         raise taken from None
-    return _user_response(user)
+    return _user_response(user, server_ids)
 
 
 @router.put("/{user_id}", response_model=UserResponse)

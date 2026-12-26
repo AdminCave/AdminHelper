@@ -31,7 +31,6 @@ const h = vi.hoisted(() => ({
   adoptFinding: vi.fn(),
   adoptAllFindings: vi.fn(),
   dismissFinding: vi.fn(),
-  updateCheckConfig: vi.fn(),
   reportError: vi.fn(),
   showStatus: vi.fn(),
 }));
@@ -56,7 +55,6 @@ vi.mock('$lib/api/monitoring', () => ({
     adoptFinding: h.adoptFinding,
     adoptAllFindings: h.adoptAllFindings,
     dismissFinding: h.dismissFinding,
-    updateCheckConfig: h.updateCheckConfig,
   },
 }));
 vi.mock('./statusBar', () => ({ reportError: h.reportError, showStatus: h.showStatus }));
@@ -98,7 +96,6 @@ import {
   openServerPage,
   setOverviewView,
   setTab,
-  ignoreService,
 } from './monitoring';
 import { IpcError, SESSION_EXPIRED } from '$lib/utils/errors';
 
@@ -460,7 +457,7 @@ describe('module data of the server page (arch-monitoring-ui T3)', () => {
 
 describe('server link of the cross views (arch-monitoring-ui T7)', () => {
   it('opens the server page in the list view of the overview tab', () => {
-    setTab('certs');
+    setTab('cross');
     setOverviewView('grid');
     setSelectedServer('srv-a');
 
@@ -492,49 +489,6 @@ describe('monitoring store: the server list signal (R-1675)', () => {
     await loadServers();
     expect(get(monitoringServersLoaded)).toBe(false);
     expect(get(monitoringServers)).toEqual([]);
-  });
-});
-
-describe('ignoring one service of the services card (R-1520, R-1521)', () => {
-  const units = {
-    id: 'units',
-    serverId: 'srv-1',
-    config: { mode: 'auto', ignore: ['cron*'] },
-    state: { status: 'ok' },
-  } as unknown as MonitorCheck;
-
-  beforeEach(async () => {
-    for (const fn of [h.updateCheckConfig, h.reportError, h.fetchStatus]) fn.mockReset();
-    h.fetchStatus.mockResolvedValue([units]);
-    await loadMonitoring();
-  });
-
-  it('masks [, * and ? so the entry matches the name and nothing else', async () => {
-    h.updateCheckConfig.mockResolvedValueOnce(units);
-    await ignoreService(units, 'app[1]*?.service');
-    // The checker and the exceptions read each entry as an fnmatch pattern.
-    expect(h.updateCheckConfig).toHaveBeenCalledWith(h.session, 'units', {
-      mode: 'auto',
-      ignore: ['cron*', 'app[[]1][*][?].service'],
-    });
-  });
-
-  it('keeps the check as it was and reports a failed PUT', async () => {
-    h.updateCheckConfig.mockRejectedValueOnce(new Error('boom'));
-    await ignoreService(units, 'a.service');
-    expect(get(monitoringChecks)).toEqual([units]);
-    expect(h.reportError).toHaveBeenCalledWith('boom');
-  });
-
-  it('puts the answer of the PUT in place of the check', async () => {
-    const updated = {
-      ...units,
-      config: { mode: 'auto', ignore: ['a.service', 'cron*'] },
-    } as unknown as MonitorCheck;
-    h.updateCheckConfig.mockResolvedValueOnce(updated);
-    await ignoreService(units, 'a.service');
-    expect(get(monitoringChecks)).toEqual([updated]);
-    expect(h.reportError).not.toHaveBeenCalled();
   });
 });
 
@@ -598,6 +552,21 @@ describe('the lists of the tabs through a failed load (R-2075)', () => {
     await loadTemplates();
     expect(get(monitoringTemplates)).toHaveLength(1);
     expect(get(monitoringLists).templates).toEqual({ loaded: true, error: 'timeout' });
+  });
+
+  // The log tab shows the error with a retry (R-2075); a toast on top said it twice. The rules
+  // and the templates keep theirs: the log and the overview load them too, with no place for it.
+  it('leaves the error of the log to its list', async () => {
+    h.reportError.mockClear();
+    h.fetchAlertLog.mockRejectedValueOnce(new Error('timeout'));
+    await loadAlertLog();
+    expect(get(monitoringLists).log.error).toBe('timeout');
+    expect(h.reportError).not.toHaveBeenCalled();
+    h.fetchAlerts.mockRejectedValueOnce(new Error('timeout'));
+    await loadAlerts();
+    h.fetchTemplates.mockRejectedValueOnce(new Error('timeout'));
+    await loadTemplates();
+    expect(h.reportError).toHaveBeenCalledTimes(2);
   });
 
   it('an expired session takes the list along and leaves no error', async () => {

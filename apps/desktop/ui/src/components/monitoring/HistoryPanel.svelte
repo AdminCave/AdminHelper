@@ -355,9 +355,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 </script>
 
-<section class="mon-section history-panel" aria-label={$t('monitoring.history.title')}>
+<section class="history-panel" aria-label={$t('monitoring.history.title')}>
   <header class="history-head">
-    <h3 class="history-title">{$t('monitoring.history.title')}</h3>
     <div class="mon-segmented" role="tablist" aria-label={$t('monitoring.history.title')}>
       {#each tabs as name (name)}
         <button
@@ -493,12 +492,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
-  }
-  .history-title {
-    margin: 0;
-    margin-right: auto;
-    font-size: var(--text-base);
-    color: var(--text-strong);
   }
   .history-legend {
     display: flex;

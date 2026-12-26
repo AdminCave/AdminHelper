@@ -446,16 +446,16 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 
 /// Deletes the workspace of this process, the purge child ([`delete`]); `base` is the app data
 /// dir, `local_base` the local one (on Windows another directory, which holds the runtime files
-/// of the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load or the directory is gone. A
-/// server workspace with a URL revokes its device first: `revoke` gets the URL and gives how
-/// that went (`enrollment::reset_identity` at a real purge); without a server to ask, an
-/// identity goes here only (`LocalOnly`). A `revoke` that fails stops the purge before anything
-/// else goes, so it runs again. Then its identity, its RDP keys, the index, its port
-/// map entries and its directory go. The index goes on its own, once its keys
+/// of the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load
+/// or the directory is gone. A server workspace with a URL revokes its device first: `revoke`
+/// gets the URL and gives how that went (`enrollment::reset_identity` at a real purge); without
+/// a server to ask, an identity goes here only (`LocalOnly`). A `revoke` that fails stops the
+/// purge before anything else goes, so it runs again. Then its identity, its RDP keys, the
+/// index, its port map entries and its directory go. The index goes on its own, once its keys
 /// are deleted or handed over, and the directory last, after the one in `local_base`: a purge
-/// that stopped on the way runs again. What names keys to delete or hand over is read before anything changes: a name that is
-/// no RDP key of this workspace, or a file of names that does not load, stops the purge before it
-/// revokes or deletes a thing.
+/// that stopped on the way runs again. What names keys to delete or hand over is read before
+/// anything changes: a name that is no RDP key of this workspace, or a file of names that does
+/// not load, stops the purge before it revokes or deletes a thing.
 ///
 /// A migrated workspace keeps its keys without a prefix, as every migrated one does. Its
 /// identity is that of a server: another migrated workspace of the same installation shares
@@ -3717,6 +3717,22 @@ mod tests {
         assert_eq!(again.unwrap(), ResetOutcome::NotEnrolled);
         assert_eq!(port_owners(base), Vec::<String>::new());
         assert_eq!(workspace_dirs(base), Vec::<String>::new());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_dir_takes_a_link_and_leaves_what_it_points_to() {
+        let scratch = Scratch::new("purge-link");
+        let target = scratch.0.join("elsewhere");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("keep"), "x").unwrap();
+        let link = scratch.0.join("workspace");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        super::remove_dir(&link).unwrap();
+
+        assert!(fs::symlink_metadata(&link).is_err());
+        assert!(target.join("keep").exists());
     }
 
     #[test]

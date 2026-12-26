@@ -109,6 +109,18 @@ describe('ObjectRow', () => {
     expect(button.textContent).not.toContain('Inodes');
   });
 
+  it('shows the metric that made the object bad before the first one', () => {
+    const { button } = row(
+      obj({
+        metrics: [used({ status: 'ok' }), used({ key: 'inodes', value: 97, status: 'critical' })],
+      }),
+    );
+    const metrics = button.querySelectorAll<HTMLElement>('.metric');
+    expect(metrics).toHaveLength(1);
+    expect(metrics[0].dataset.metric).toBe('inodes');
+    expect(metrics[0].querySelector('.m-value')?.textContent?.trim()).toBe('97 %');
+  });
+
   it('shows a lower bound as such, and a word without bar or brackets', () => {
     const below = row(
       obj({

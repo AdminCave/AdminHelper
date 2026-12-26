@@ -27,9 +27,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import MonSummaryCards from './MonSummaryCards.svelte';
   import MonServerList from './MonServerList.svelte';
   import MonServerGrid from './MonServerGrid.svelte';
-  import MonServerDashboard from './MonServerDashboard.svelte';
   import ServerObjectsPage from './objects/ServerObjectsPage.svelte';
-  import { objectsChoice, setObjectsChoice } from '$lib/stores/monitorObjects';
   import { groupChecksByServerWithSummary, STATUS_PRIORITY } from '$lib/models/monitoring';
   import Button from '../ui/Button.svelte';
   import Callout from '../ui/Callout.svelte';
@@ -37,7 +35,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import SearchField from '../ui/SearchField.svelte';
   import Segmented from '../ui/Segmented.svelte';
   import Modal from '../ui/Modal.svelte';
-  import Switch from '../ui/Switch.svelte';
   import { t } from '$lib/i18n';
 
   // Skeleton from the very first paint until the FIRST load resolved —
@@ -61,11 +58,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     { value: 'grid', label: $t('monitoring.view.grid'), icon: LayoutGrid },
   ]);
   let missingNames = $derived($serversWithoutChecks.map((s) => s.name).join(', '));
-
-  // The new server page (R-1560) needs a server: the checks without one keep the previous
-  // page, and so does the switch until P2c shows parity.
-  let realServer = $derived(!!$selectedServerId && $selectedServerId !== '__none');
-  let showNew = $derived(realServer && $objectsChoice.page === 'new');
 
   // Up to 760px (CSS) the server list is a drawer behind the bar's button.
   let navOpen = $state(false);
@@ -251,20 +243,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           ></button>
         {/if}
         <section class="mon-split-main">
-          {#if realServer}
-            <div class="mon-main-head">
-              <Switch
-                checked={$objectsChoice.page === 'old'}
-                label={$t('monitoring.objects.previous')}
-                onChange={(on) => setObjectsChoice({ page: on ? 'old' : 'new' })}
-              />
-            </div>
-          {/if}
-          {#if showNew}
-            <ServerObjectsPage />
-          {:else}
-            <MonServerDashboard />
-          {/if}
+          <ServerObjectsPage />
         </section>
       </div>
     {/if}
@@ -372,11 +351,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       position: static;
       max-height: none;
     }
-  }
-  .mon-main-head {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: var(--sp-3);
   }
   .mon-pick,
   .mon-scrim {

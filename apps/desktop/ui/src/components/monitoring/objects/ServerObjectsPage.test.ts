@@ -12,6 +12,10 @@
 // scans now and checks everything now.
 // kern-monitoring-59 T7 (R-1923): the head offers maintenance and a new check as the old page
 // does, shows the agent's heartbeat, and the page shows what the checks of the server cost.
+// arch-monitoring-neu-p2c T11 (R-1886): the history of the server loads only once its card is
+// open and not again with a poll; the list of all services opens in a dialog that closes before
+// the jump to the journal; a check that stands beside its objects counts like one of them.
+// arch-monitoring-neu-p2c T12 (R-1544): the head leads to the connections of an inventory server.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -52,10 +56,14 @@ const mocks = vi.hoisted(() => ({
   dismiss: vi.fn(() => Promise.resolve(true)),
   openEditor: vi.fn(),
   toggle: vi.fn(() => Promise.resolve()),
+  run: vi.fn(() => Promise.resolve(true)),
   costs: vi.fn(),
   heartbeat: vi.fn(),
   maintenance: vi.fn(),
   checkModal: vi.fn(),
+  services: vi.fn(),
+  connect: vi.fn(),
+  serverHistory: vi.fn((..._args: unknown[]) => new Promise(() => {})),
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -78,7 +86,7 @@ vi.mock('$lib/stores/monitorObjects', async () => {
     truncated: false,
     error: null,
   });
-  const choice = writable<ObjectsChoice>({ page: 'new', servers: 'state', groups: 'state' });
+  const choice = writable<ObjectsChoice>({ servers: 'state', groups: 'state' });
   return {
     monitorObjects: state,
     objectsChoice: choice,
@@ -106,16 +114,23 @@ vi.mock('$lib/stores/monitoring', async () => {
     checkEditor: writable({ open: false, target: null, serverId: '' }),
     openCheckEditor: mocks.openEditor,
     toggleCheck: mocks.toggle,
+    runCheck: mocks.run,
     closeCheckEditor: vi.fn(),
     loadMonitoring: vi.fn(),
     loadMaintenanceWindows: vi.fn(),
   };
 });
+// The drawer's chart -> uPlot, whose module init needs matchMedia.
+vi.mock('../section/ExpandChart.svelte', () => ({ default: vi.fn() }));
 // The old page's parts, each with its own loads: seen here only by the props they get.
 vi.mock('../card/MonCosts.svelte', () => ({ default: mocks.costs }));
 vi.mock('../MonHeartbeatBar.svelte', () => ({ default: mocks.heartbeat }));
 vi.mock('../MaintenanceModal.svelte', () => ({ default: mocks.maintenance }));
 vi.mock('../MonitorCheckModal.svelte', () => ({ default: mocks.checkModal }));
+vi.mock('../section/ServiceList.svelte', () => ({ default: mocks.services }));
+vi.mock('./ServerConnect.svelte', () => ({ default: mocks.connect }));
+// The history's chart -> uPlot; the panel itself is real, so its loads can be counted.
+vi.mock('../charts/TimeChart.svelte', () => ({ default: vi.fn() }));
 
 /** The props of the last mount of a mocked part. */
 function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
@@ -124,15 +139,17 @@ function propsOf(part: ReturnType<typeof vi.fn>): Record<string, unknown> {
 }
 
 vi.mock('$lib/api/monitoring', () => ({
-  monitoringApi: { fetchObjectHistory: mocks.history, fetchCheckRules: mocks.rules },
+  monitoringApi: {
+    fetchObjectHistory: mocks.history,
+    fetchCheckRules: mocks.rules,
+    fetchServerHistory: mocks.serverHistory,
+  },
 }));
-vi.mock('$lib/stores/session', () => ({
-  currentSession: () => ({
-    serverUrl: 'https://monitor.example.org',
-    username: 'a',
-    isAdmin: true,
-  }),
-}));
+vi.mock('$lib/stores/session', async () => {
+  const { writable } = await import('svelte/store');
+  const session = { serverUrl: 'https://monitor.example.org', username: 'a', isAdmin: true };
+  return { currentSession: () => session, sessionStore: writable({ session, settings: {} }) };
+});
 
 // The mocks above are writables; the page only reads them.
 const state = monitorObjects as unknown as Writable<MonitorObjectsState>;
@@ -258,10 +275,14 @@ beforeEach(() => {
     mocks.dismiss,
     mocks.openEditor,
     mocks.toggle,
+    mocks.run,
     mocks.costs,
     mocks.heartbeat,
     mocks.maintenance,
     mocks.checkModal,
+    mocks.services,
+    mocks.connect,
+    mocks.serverHistory,
   ]) {
     m.mockClear();
   }
@@ -277,7 +298,7 @@ beforeEach(() => {
       osType: 'linux',
     } as Server,
   ]);
-  choice.set({ page: 'new', servers: 'state', groups: 'state' });
+  choice.set({ servers: 'state', groups: 'state' });
   state.set({
     serverId: 's1',
     objects: [],
@@ -333,12 +354,51 @@ describe('ServerObjectsPage', () => {
     );
   });
 
+  it('says why the server does not alert', async () => {
+    const held = () => document.querySelector('.head .held')?.textContent;
+    const pair = (a: MonitorCheck['mutedReason'], b: MonitorCheck['mutedReason']) =>
+      checks.set({
+        checks: [
+          { id: 'c1', serverId: 's1', name: 'Agent', checkType: 'agent_resources', mutedReason: a },
+          { id: 'c2', serverId: 's1', name: 'Port 443', checkType: 'tcp', mutedReason: b },
+          { id: 'c3', serverId: 's2', name: 'DNS', checkType: 'tcp', mutedReason: 'host down' },
+        ] as MonitorCheck[],
+      });
+    pair(null, null);
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(held()).toBeUndefined();
+    pair('host down', null);
+    await waitFor(() => expect(held()).toBe('Host down — Meldungen unterdrückt'));
+    pair('maintenance window', 'maintenance window');
+    await waitFor(() => expect(held()).toBe('Wartungsfenster — Meldungen unterdrückt'));
+    // One silent check among others is said by the drawer of its objects.
+    pair('silent check', null);
+    await waitFor(() => expect(held()).toBeUndefined());
+  });
+
   it('names the server by its host name without a name, and leaves the host out then', () => {
     servers.set([{ id: 's1', name: '', hostname: 'db.example.org', osType: null } as Server]);
     loaded(OBJECTS);
     const { container } = render(ServerObjectsPage, { now: NOW });
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('db.example.org');
     expect(container.querySelector('.identity')).toBeNull();
+  });
+
+  it('shows in a tile the metric that made the object bad', () => {
+    const metric = { unit: '%', warn: 80, crit: 95, below: false };
+    loaded([
+      obj('cpu', 'cpu', {
+        status: 'warning',
+        metrics: [
+          { ...metric, key: 'usage', value: 16, status: 'ok' },
+          { ...metric, key: 'load', value: 6.2, unit: null, warn: 5, crit: 8, status: 'warning' },
+        ],
+      }),
+    ]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    expect(container.querySelector('.vital .v-label')?.textContent).toBe('Last');
+    expect(container.querySelector('.vital .v-value')?.textContent).toBe('6,2');
   });
 
   it('shows the vital objects as tiles in a fixed order, without hidden ones', () => {
@@ -819,6 +879,62 @@ describe('ServerObjectsPage', () => {
     await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
   });
 
+  it('opens the editor of a switched-off check', async () => {
+    checks.set({
+      checks: [{ id: 'off', serverId: 's1', name: 'Nextcloud', enabled: false }] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Ausgeschaltet (1)' });
+    await fireEvent.click(within(block).getByRole('button', { name: 'Bearbeiten' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(expect.objectContaining({ id: 'off' }), 's1');
+  });
+
+  it('lists the checks without an object yet, to edit and to run (R-1886)', async () => {
+    checks.set({
+      checks: [
+        { id: 'c1', serverId: 's1', name: 'Agent', checkType: 'agent_resources', enabled: true },
+        { id: 'new', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+        {
+          id: 'push',
+          serverId: 's1',
+          name: 'Dienste',
+          checkType: 'service_process',
+          enabled: true,
+        },
+        { id: 'off', serverId: 's1', name: 'Mail', checkType: 'tcp', enabled: false },
+        { id: 'other', serverId: 's2', name: 'DNS', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    const block = screen.getByRole('region', { name: 'Noch nicht geprüft (2)' });
+    const [fresh, push] = within(block).getAllByRole('listitem');
+    expect(fresh.textContent).toContain('Port 443');
+    expect(push.textContent).toContain('Dienste');
+    // Only the agent brings the values of a push check.
+    expect(within(push).queryByRole('button', { name: 'Jetzt prüfen' })).toBeNull();
+    await fireEvent.click(within(fresh).getByRole('button', { name: 'Jetzt prüfen' }));
+    expect(mocks.run).toHaveBeenCalledWith('new');
+    await fireEvent.click(within(fresh).getByRole('button', { name: 'Bearbeiten' }));
+    expect(mocks.openEditor).toHaveBeenCalledWith(expect.objectContaining({ id: 'new' }), 's1');
+  });
+
+  it.each([
+    ['before the first load', { loaded: false }],
+    ['after a failed load', { error: 'HTTP 502' }],
+    ['when the load ran into the page cap', { truncated: true }],
+  ])('calls no check unchecked %s', (_, over) => {
+    checks.set({
+      checks: [
+        { id: 'new', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    loaded([], over);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('region', { name: /Noch nicht geprüft/ })).toBeNull();
+  });
+
   it('shows no switched-off block when every check of the server is on', () => {
     checks.set({
       checks: [{ id: 'on', serverId: 's1', name: 'Disk', enabled: true }] as MonitorCheck[],
@@ -826,5 +942,137 @@ describe('ServerObjectsPage', () => {
     loaded(OBJECTS);
     render(ServerObjectsPage, { now: NOW });
     expect(screen.queryByRole('region', { name: /Ausgeschaltet/ })).toBeNull();
+  });
+
+  const AGENT = { id: 'c-agent', serverId: 's1', checkType: 'agent_resources', name: 'Agent' };
+  const historyCard = () => screen.getByRole('button', { name: 'Verlauf' });
+
+  it('loads the history of the server once its card is open, and not again with a poll', async () => {
+    checks.set({
+      checks: [
+        AGENT,
+        { id: 'c-ping', serverId: 's1', checkType: 'ping', name: 'Ping' },
+        { id: 'c-ssh', serverId: 's2', checkType: 'tcp', name: 'SSH' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(historyCard().getAttribute('aria-expanded')).toBe('false');
+    expect(mocks.serverHistory).not.toHaveBeenCalled();
+
+    await fireEvent.click(historyCard());
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+    expect(mocks.serverHistory.mock.calls[0]).toContain('s1');
+    // The latency tab is there with a network check of this server.
+    expect(screen.getByRole('tab', { name: 'Latenz' })).toBeTruthy();
+
+    loaded([...OBJECTS]);
+    await tick();
+    expect(historyCard().getAttribute('aria-expanded')).toBe('true');
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+
+    // Another server starts closed again.
+    checks.set({ checks: [{ ...AGENT, serverId: 's2' }] as MonitorCheck[] });
+    loaded(OBJECTS, { serverId: 's2' });
+    await tick();
+    expect(historyCard().getAttribute('aria-expanded')).toBe('false');
+    expect(mocks.serverHistory).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no history and no service list for a server without the checks that feed them', () => {
+    checks.set({
+      checks: [
+        { id: 'c-ping', serverId: 's1', checkType: 'ping', name: 'Ping' },
+        { ...AGENT, serverId: 's2' },
+        { id: 'c-svc', serverId: 's2', checkType: 'service_process', name: 'Dienste' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.queryByRole('button', { name: 'Verlauf' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Alle Dienste' })).toBeNull();
+  });
+
+  it('opens the list of all services, which closes before the jump to the journal', async () => {
+    checks.set({
+      checks: [
+        { id: 'c-svc', serverId: 's1', checkType: 'service_process', name: 'Dienste' },
+      ] as MonitorCheck[],
+    });
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.services).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole('button', { name: 'Alle Dienste' }));
+    expect(screen.getByRole('dialog', { name: 'Alle Dienste' })).toBeTruthy();
+    const props = propsOf(mocks.services) as {
+      serverId: string;
+      platform: string;
+      onJournal: () => void;
+    };
+    expect(props.serverId).toBe('s1');
+    expect(props.platform).toBe('linux');
+    props.onJournal();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Alle Dienste' })).toBeNull());
+  });
+
+  it('leads to the connections of the server only while the inventory has it (R-1544)', () => {
+    loaded(OBJECTS);
+    render(ServerObjectsPage, { now: NOW });
+    expect(propsOf(mocks.connect).server).toMatchObject({ id: 's1', name: 'web-01' });
+    cleanup();
+    mocks.connect.mockClear();
+    servers.set([]);
+    render(ServerObjectsPage, { now: NOW });
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it('counts a check that stands beside its objects like one of them (R-1886)', () => {
+    loaded([
+      obj('reboot', 'reboot'),
+      obj('s1/check/c1', 'check', {
+        name: 'Systemzustand',
+        status: 'critical',
+        reason: '3 OOM kills since last report',
+      }),
+    ]);
+    const { container } = render(ServerObjectsPage, { now: NOW });
+    expect(container.querySelector('.head')?.getAttribute('data-worst')).toBe('critical');
+    const open = screen.getByRole('region', { name: /^Probleme/ });
+    expect(open.textContent).toContain('Systemzustand');
+    expect(open.textContent).toContain('3 OOM kills since last report');
+  });
+
+  it('shows the checks without a server on the same page, less what needs a machine (R-1886)', async () => {
+    checks.set({
+      checks: [
+        { id: 'c1', serverId: '', name: 'Website', checkType: 'http', enabled: true },
+        { id: 'svc', serverId: null, checkType: 'service_process', name: 'Dienste', enabled: true },
+        { id: 'c-s1', serverId: 's1', name: 'Port 443', checkType: 'tcp', enabled: true },
+      ] as MonitorCheck[],
+    });
+    findings.set([finding('f1', 's1')]);
+    findingsError.set('HTTP 502');
+    loaded([obj('http:example.org', 'http', { serverId: '', status: 'critical' })], {
+      serverId: '__none',
+    });
+    render(ServerObjectsPage, { now: NOW });
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Ohne Server');
+    expect(screen.getByRole('region', { name: /^Probleme/ }).textContent).toContain('example.org');
+    expect(screen.getByRole('region', { name: 'Noch nicht geprüft (1)' }).textContent).toContain(
+      'Dienste',
+    );
+    const actions = document.querySelector('.actions') as HTMLElement;
+    expect(
+      within(actions)
+        .getAllByRole('button')
+        .map((b) => b.dataset.action),
+    ).toEqual(['check-new']);
+    await fireEvent.click(within(actions).getByRole('button'));
+    expect(mocks.openEditor).toHaveBeenCalledWith(null, '');
+    expect(screen.queryByRole('button', { name: 'Verlauf' })).toBeNull();
+    expect(screen.queryByText(/HTTP 502/)).toBeNull();
+    for (const part of [mocks.connect, mocks.costs, mocks.services, mocks.maintenance]) {
+      expect(part).not.toHaveBeenCalled();
+    }
   });
 });

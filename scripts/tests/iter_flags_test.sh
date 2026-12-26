@@ -293,6 +293,14 @@ space() {  # space <GiB free>
 space 4
 { [ $rc -eq 0 ] && [ ! -e "$TGT" ] && [ -e "$BOXTREE/apps/desktop/src-tauri/keep" ] && grep -qF '4 GiB free' <<<"$OUT"; } \
   && ok "box_space.sh: below 5 GiB the desktop target/ goes, and it says so" || bad "box_space 4: rc=$rc out=$OUT"
+# What rm cannot take, as files of root in target/, must not end it before the hint (R-2599).
+printf '#!/bin/sh\necho "rm: cannot remove" >&2; exit 1\n' > "$SHIM/bin/rm"; chmod +x "$SHIM/bin/rm"
+printf '#!/bin/sh\necho Avail; echo " 4G"\n' > "$SHIM/bin/df.full"; chmod +x "$SHIM/bin/df.full"
+cp "$SHIM/bin/df" "$SHIM/df.keep"; cp "$SHIM/bin/df.full" "$SHIM/bin/df"
+space 4
+cp "$SHIM/df.keep" "$SHIM/bin/df"; command rm -f "$SHIM/bin/rm"
+{ [ $rc -eq 0 ] && grep -qF 'replace the box: bash scripts/vm/reap.sh' <<<"$OUT"; } \
+  && ok "box_space.sh: a failed removal still names the way out" || bad "box_space rm: rc=$rc out=$OUT"
 space 5
 { [ $rc -eq 0 ] && [ -d "$TGT/debug" ] && [ -z "$OUT" ]; } \
   && ok "box_space.sh: with 5 GiB free nothing is touched" || bad "box_space 5: rc=$rc out=$OUT"

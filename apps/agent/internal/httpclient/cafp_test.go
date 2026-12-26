@@ -5,7 +5,6 @@
 package httpclient
 
 import (
-	"adminhelper-agent/internal/testpki"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -23,6 +22,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"adminhelper-agent/internal/testpki"
 )
 
 // chainPair is an internal-PKI-like two-tier chain: a CA and a ServerAuth leaf

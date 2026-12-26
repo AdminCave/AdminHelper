@@ -4,7 +4,7 @@
 
 // Live (arch-monitoring-neu-p2b T11, R-1885, R-1826): exceptions made in the drawer of an object
 // and listed in the tab "Ausgeblendet", with a screenshot of every step in both themes.
-// desktop_e2e_monitoring.sh runs it last and passes the containers of both agents and the port
+// desktop_e2e_monitoring.sh passes the containers of both agents and the port
 // finding the second spec adopted.
 //
 // - A nearly full volume of the fixture server is kept out of the rating until tomorrow: the
@@ -19,9 +19,35 @@
 // The box may be reused: what an earlier run left (exceptions with the reason's prefix, the
 // tag) goes before and after.
 
-import { spawnSync } from "node:child_process";
-import { login, clickItemByName, click } from "../lib/live.js";
-import { makeShot, apiProxy, pushFixtureReport } from "../lib/monitoring-live.js";
+import { login, click } from "../lib/live.js";
+import {
+  DIALOG,
+  DRAWER,
+  HIDDEN,
+  adoptedFrom,
+  agentReport,
+  apiProxy,
+  choose,
+  chosen,
+  closeDrawer,
+  createException,
+  endExceptions,
+  endInHiddenTab,
+  findRow,
+  hiddenGroupOf,
+  makeShot,
+  objectOf,
+  objectsOf,
+  openDialog,
+  openDrawer,
+  openListView,
+  openServer,
+  ownException,
+  pushFixtureReport,
+  rowState,
+  serverId,
+  waitForObjectRow,
+} from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
 const FIXTURE_AGENT = process.env.AH_E2E_FIXTURE_AGENT;
@@ -31,10 +57,6 @@ const FIXTURE_SERVER = "e2e-fixture";
 // The volume the fixture report fills to 96 % and one it leaves calm.
 const FULL_VOLUME = "/rpool/data/subvol-231-disk-0";
 const CALM_VOLUME = "/rpool/data/subvol-200-disk-0";
-const PAGE = ".page-objects";
-const DRAWER = '.drawer[role="dialog"]';
-const DIALOG = '.modal-panel[role="dialog"]';
-const HIDDEN = '.mon-tab-content[data-tab="hidden"]';
 const TAG = "e2e-exceptions";
 // Every reason this spec writes starts with it, so cleaning up finds its leftovers.
 const PREFIX = "e2e T11";
@@ -44,152 +66,8 @@ const WAIT = 30000;
 
 const shot = makeShot("exceptions", WAIT);
 
-// One run of the real agent in its container: it fetches its plan, runs the due probes and
-// reports.
-function agentReport() {
-  const run = spawnSync("docker", ["exec", AGENT, "/agent", "run", "--once"], {
-    encoding: "utf8",
-    timeout: 120000,
-  });
-  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
-  if (run.status !== 0 || !out.includes("Report gesendet")) {
-    throw new Error(`the agent did not report (exit ${run.status}):\n${out}`);
-  }
-}
-
-async function openTab(id) {
-  await $(`.mon-tabs [data-tab="${id}"]`).click();
-}
-
-async function openListView() {
-  await $('.sidebar-nav [data-nav="monitoring"]').click();
-  await openTab("overview");
-  // The list view, which holds the server page: the first option of the view switch.
-  await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
-}
-
-// Waits for the new page of the server with its objects loaded.
-async function waitForPage(name) {
-  await browser.waitUntil(
-    () =>
-      browser.execute(
-        (sel, want) => {
-          const page = document.querySelector(sel);
-          return (
-            page !== null &&
-            page.querySelector("h2")?.textContent.trim() === want &&
-            page.querySelector(".groups") !== null
-          );
-        },
-        PAGE,
-        name,
-      ),
-    { timeout: WAIT, timeoutMsg: `the server page of ${name} did not load its objects` },
-  );
-}
-
-async function openServer(name) {
-  await clickItemByName(".mon-srv-item", ".mon-srv-name", name);
-  await waitForPage(name);
-}
-
 async function servers() {
   return apiProxy("GET", "/api/servers");
-}
-
-async function serverId(name) {
-  const server = (await servers()).find((s) => s.name === name);
-  if (!server) throw new Error(`the hub has no server ${name}`);
-  return server.id;
-}
-
-async function objectsOf(id) {
-  return apiProxy("GET", `/api/monitoring/objects?server_id=${encodeURIComponent(id)}&limit=1000`);
-}
-
-async function mountOf(id, mount) {
-  const object = (await objectsOf(id)).find((o) => o.kind === "mount" && o.name === mount);
-  if (!object) throw new Error(`the fixture server has no object of the mount ${mount}`);
-  return object;
-}
-
-const rowOf = (key) => `button.row[data-key="${key}"]`;
-
-// The row of an object. A group draws rows once it is open, 60 at a time, and a hidden object
-// sorts last. Searched within the group: an object with a problem has a second row under
-// Probleme, and a page-wide selector would match both (strictSelectors).
-async function findRow(object) {
-  const group = await $(`${PAGE} details.group[data-kind="${object.kind}"]`);
-  await group.waitForExist({ timeout: WAIT, timeoutMsg: `the page has no group ${object.kind}` });
-  if (!(await group.getProperty("open"))) await click(await group.$("summary"));
-  await browser.waitUntil(
-    async () => {
-      if (await group.$(rowOf(object.key)).isExisting()) return true;
-      for (const more of await group.$$(".page-btn")) await click(more);
-      return false;
-    },
-    { timeout: WAIT, timeoutMsg: `the row of ${object.name} is not on the page` },
-  );
-  return group.$(rowOf(object.key));
-}
-
-async function rowState(object) {
-  const row = await findRow(object);
-  return {
-    status: await row.getAttribute("data-status"),
-    mark: await row.$("span.exception").isExisting(),
-  };
-}
-
-// The page loads its objects when it mounts: leaving the tab and coming back shows what the
-// last report made of them, until `want` holds for the row of `object`.
-async function waitForRow(name, object, want, what) {
-  let state = null;
-  await browser.waitUntil(
-    async () => {
-      await openTab("hidden");
-      await openTab("overview");
-      await waitForPage(name);
-      state = await rowState(object);
-      return want(state);
-    },
-    { timeout: WAIT, interval: 2000, timeoutMsg: `${what}: the row stayed ${JSON.stringify(state)}` },
-  );
-  return state;
-}
-
-async function openDrawer(object) {
-  await click(await findRow(object));
-  await $(DRAWER).waitForExist({ timeout: WAIT, timeoutMsg: `the drawer of ${object.name} did not open` });
-}
-
-async function closeDrawer() {
-  await browser.keys("Escape");
-  await browser.waitUntil(async () => !(await $(DRAWER).isExisting()), {
-    timeout: WAIT,
-    timeoutMsg: "Escape did not close the drawer",
-  });
-}
-
-// The exception dialog from the drawer's button (the object has no exception of its own yet).
-async function openDialog() {
-  await click(await $(`${DRAWER} section.exception button`));
-  await $(DIALOG).waitForExist({ timeout: WAIT, timeoutMsg: "the exception dialog did not open" });
-}
-
-async function choose(name, value) {
-  const input = await $(`${DIALOG} input[type="radio"][name="${name}"][value="${value}"]`);
-  await input.waitForExist({ timeout: WAIT, timeoutMsg: `the dialog offers no ${name} ${value}` });
-  // The input is 1px and transparent; its label is what a user clicks.
-  await click(await input.parentElement());
-  await browser.waitUntil(() => input.isSelected(), {
-    timeout: WAIT,
-    timeoutMsg: `the ${name} ${value} was not chosen`,
-  });
-}
-
-async function chosen(name, value) {
-  return $(`${DIALOG} input[type="radio"][name="${name}"][value="${value}"]`).isSelected();
 }
 
 // The duration switch: permanent, once, weekly.
@@ -202,55 +80,9 @@ async function chooseDuration(index) {
   });
 }
 
-async function setReason() {
-  await $(`${DIALOG} .form input[name="reason"]`).setValue(REASON);
-}
-
-// Next, the summary, then create; the dialog closes once the exception is saved.
-async function confirmAndCreate(name) {
-  const primary = `${DIALOG} .modal-footer .ui-btn-primary`;
-  expect(await $(`${DIALOG} p.problem`).isExisting()).toBe(false);
-  await shot(`${name}-dialog`);
-  await click(await $(primary));
-  await $(`${DIALOG} dl.summary`).waitForExist({
-    timeout: WAIT,
-    timeoutMsg: "the dialog did not ask to confirm",
-  });
-  await shot(`${name}-confirm`);
-  await click(await $(primary));
-  await browser.waitUntil(async () => !(await $(DIALOG).isExisting()), {
-    timeout: WAIT,
-    timeoutMsg: "the dialog did not close after saving",
-  });
-}
-
-// The exception of this run with `scopeKind`, as the service lists it now.
-async function ownException(scopeKind) {
-  const found = (await apiProxy("GET", "/api/monitoring/exceptions")).filter(
-    (e) => e.reason === REASON && e.scopeKind === scopeKind,
-  );
-  if (found.length !== 1) {
-    throw new Error(`expected one ${scopeKind} exception of this run, the service lists ${found.length}`);
-  }
-  return found[0];
-}
-
-// The tab "Ausgeblendet" loads when it opens: the group whose list holds the exception.
-async function hiddenGroupOf(id) {
-  const line = `${HIDDEN} li[data-id="${id}"]`;
-  await openTab("overview");
-  await openTab("hidden");
-  await $(line).waitForExist({ timeout: WAIT, timeoutMsg: `the tab lists no exception ${id}` });
-  return browser.execute((sel) => document.querySelector(sel).closest("section").dataset.group, line);
-}
-
 // Ends what a run of this spec made and takes the tag off the fixture server.
 async function cleanUp() {
-  for (const e of await apiProxy("GET", "/api/monitoring/exceptions")) {
-    if (e.endedAt === null && (e.reason ?? "").startsWith(PREFIX)) {
-      await apiProxy("DELETE", `/api/monitoring/exceptions/${encodeURIComponent(e.id)}`);
-    }
-  }
+  await endExceptions(PREFIX);
   const fixture = (await servers()).find((s) => s.name === FIXTURE_SERVER);
   const tags = fixture?.tags ?? [];
   if (tags.includes(TAG)) {
@@ -273,7 +105,7 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
         );
       }
     }
-    agentReport();
+    agentReport(AGENT);
     await login();
     await cleanUp();
     await pushFixtureReport(FIXTURE_AGENT);
@@ -284,7 +116,7 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
   });
 
   it("keeps a volume out of the rating until tomorrow, lists it and rates it again once ended", async () => {
-    const volume = await mountOf(await serverId(FIXTURE_SERVER), FULL_VOLUME);
+    const volume = await objectOf(await serverId(FIXTURE_SERVER), "mount", FULL_VOLUME);
     await openListView();
     await openServer(FIXTURE_SERVER);
     const before = await rowState(volume);
@@ -305,16 +137,15 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
       input.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }, `${DIALOG} input[type="datetime-local"]`);
-    await setReason();
-    await confirmAndCreate("object");
+    await createException(REASON, shot, "object");
     await closeDrawer();
 
-    const exception = await ownException("object");
+    const exception = await ownException(REASON, "object");
     expect(exception).toMatchObject({ effect: "no_rating", durationKind: "once", state: "active" });
     expect(exception.objectPattern).toContain("subvol-231");
 
     await pushFixtureReport(FIXTURE_AGENT);
-    const hidden = await waitForRow(
+    const hidden = await waitForObjectRow(
       FIXTURE_SERVER,
       volume,
       (s) => s.status === "hidden",
@@ -329,19 +160,10 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     expect(await $(line).getText()).toContain(REASON);
     await shot("tab-active");
 
-    // End is the last action of the line, and it asks first.
-    const actions = await $$(`${line} .actions button`);
-    await click(actions[actions.length - 1]);
-    const yes = await $(".confirm-layer .modal-panel .btn.danger");
-    await yes.waitForExist({ timeout: WAIT, timeoutMsg: "ending did not ask first" });
-    await click(yes);
-    await browser.waitUntil(async () => !(await $(line).isExisting()), {
-      timeout: WAIT,
-      timeoutMsg: "the ended exception stayed in the tab",
-    });
+    await endInHiddenTab(exception.id);
 
     await pushFixtureReport(FIXTURE_AGENT);
-    const rated = await waitForRow(
+    const rated = await waitForObjectRow(
       FIXTURE_SERVER,
       volume,
       (s) => s.status === before.status,
@@ -355,7 +177,7 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     const probes = (await apiProxy("GET", "/api/monitoring/status")).filter(
       (c) => c.serverId === e2eId && c.moduleId && c.checkType === "probe",
     );
-    const check = probes.find((c) => c.name.endsWith(` · ${FINDING}`)) ?? probes[0];
+    const check = probes.find((c) => adoptedFrom(c.name, FINDING)) ?? probes[0];
     if (!check) throw new Error(`${SERVER_NAME} has no catalog probe: the second spec adopts one`);
     const object = (await objectsOf(e2eId)).find((o) => o.checkId === check.id);
     if (!object) throw new Error(`the check ${check.name} has no object yet`);
@@ -371,10 +193,9 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     await openDialog();
     await choose("scope", "rule");
     expect(await chosen("effect", "no_rating")).toBe(true);
-    await setReason();
-    await confirmAndCreate("rule");
+    await createException(REASON, shot, "rule");
 
-    const exception = await ownException("rule");
+    const exception = await ownException(REASON, "rule");
     expect(exception).toMatchObject({ scopeValue: check.id, effect: "no_rating", state: "active" });
     expect(exception.ruleKey).toBeTruthy();
     // The drawer stays open and asks for the exceptions again once the dialog closes.
@@ -398,7 +219,7 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     await $('.sidebar-nav [data-nav="dashboard"]').click();
     await openListView();
     await openServer(FIXTURE_SERVER);
-    await openDrawer(await mountOf(fixture.id, CALM_VOLUME));
+    await openDrawer(await objectOf(fixture.id, "mount", CALM_VOLUME));
     await openDialog();
     await choose("scope", "tag");
     expect(await $(`${DIALOG} select`).getValue()).toBe(TAG);
@@ -411,18 +232,17 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
         if (box.checked !== (i === day)) box.click();
       });
     }, `${DIALOG} .days label.check input`);
-    await setReason();
-    await confirmAndCreate("tag");
+    await createException(REASON, shot, "tag");
     await closeDrawer();
 
-    const created = await ownException("tag");
+    const created = await ownException(REASON, "tag");
     expect(created).toMatchObject({ scopeValue: TAG, effect: "no_notify", durationKind: "weekly" });
     // The hub tells the service of the new tag on its own: until then the exception takes in no
     // object.
     let exception = created;
     await browser.waitUntil(
       async () => {
-        exception = await ownException("tag");
+        exception = await ownException(REASON, "tag");
         return exception.affected > 0;
       },
       { timeout: WAIT, timeoutMsg: "the tag exception never took in the fixture server's objects" },

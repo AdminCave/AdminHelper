@@ -17,6 +17,6 @@ free_gib() { df --output=avail -BG . | tail -1 | tr -dc '0-9'; }
 FREE="$(free_gib)"
 [ "$FREE" -lt "$MIN_GIB" ] || exit 0
 echo "== box space: ${FREE} GiB free, less than ${MIN_GIB} — removing $TARGET (the next desktop build is cold) =="
-rm -rf -- "$TARGET"
+rm -rf -- "$TARGET" || true  # files of root may stay; the check below says so
 FREE="$(free_gib)"
 [ "$FREE" -ge "$MIN_GIB" ] || echo "WARN: still only ${FREE} GiB free — replace the box: bash scripts/vm/reap.sh"

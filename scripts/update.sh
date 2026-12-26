@@ -489,10 +489,11 @@ upsert_env() {
 }
 
 # Currently installed version = the tag pinned on SERVER_IMAGE in .env (X.Y.Z, also
-# in front of a digest: :X.Y.Z@sha256:…), or "unknown" for a floating tag (:latest/:main) where a semver compare is moot.
+# in front of a digest: :X.Y.Z@sha256:…), or "unknown" for a floating tag (:latest/:main) where a
+# semver compare is moot. Of two lines the last one, as compose takes it.
 installed_version() {
     local tag=""
-    [ -f .env ] && tag=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | head -1 | sed -e 's/@.*//' -e 's/.*://')
+    [ -f .env ] && tag=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | tail -n 1 | sed -e 's/@.*//' -e 's/.*://')
     case "$tag" in
         [0-9]*.[0-9]*.[0-9]*) printf '%s' "$tag" ;;
         *) printf 'unknown' ;;
@@ -506,7 +507,7 @@ installed_label() {
     local ver ref="" tag
     ver=$(installed_version)
     if [ "$ver" != unknown ]; then printf '%s' "$ver"; return 0; fi
-    [ -f .env ] && ref=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | head -1)
+    [ -f .env ] && ref=$(LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env | tail -n 1)
     ref="${ref#SERVER_IMAGE=}"; ref="${ref##*/}"
     tag="${ref#"${ref%%[:@]*}"}"
     printf '%s' "${tag:-:latest}"

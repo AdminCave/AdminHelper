@@ -1358,6 +1358,8 @@ u="$tmp/u"; mkdir -p "$u"
 u_ver() { ( cd "$u" && report_version ); }
 printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:0.48.3@sha256:%s\n' "$(printf 'a%.0s' {1..64})" > "$u/.env"
 same "(u) version from the tag of SERVER_IMAGE" "0.48.3" "$(u_ver)" || fail=1
+printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:%s\n' 0.49.0 0.48.3 > "$u/.env"
+same "(u) the last of two lines, as compose takes it" "0.48.3" "$(u_ver)" || fail=1
 printf '0.1.0-dev\n' > "$u/VERSION"
 same "(u) the tag wins over a VERSION file" "0.48.3" "$(u_ver)" || fail=1
 printf 'SERVER_IMAGE=ghcr.io/admincave/adminhelper-server:main\n' > "$u/.env"

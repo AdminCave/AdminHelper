@@ -501,6 +501,12 @@ manifest=$(bk_manifest "$WORK/bk/st4")
 { [ $rc -eq 0 ] && [ "$(grep -cE '^(app_version|alembic_server|alembic_monitor|pg_version): *unknown$' <<<"$manifest")" -eq 4 ]; } \
   && ok "a floating tag and an unanswered query give unknown, the backup still runs" \
   || bad "manifest unknown: rc=$rc manifest=[$manifest] out=[$out]"
+# compose takes the last of two lines, restore.sh compares with it (R-2594)
+printf 'SERVER_IMAGE=ghcr.io/example/server:%s\n' 0.49.0 0.48.3 > "$WORK/bk/run/.env"
+out=$(bk_run "$WORK/bk/st4c" "$WORK/bk/st4c/out"); rc=$?
+manifest=$(bk_manifest "$WORK/bk/st4c")
+{ [ $rc -eq 0 ] && grep -qx 'app_version: *0\.48\.3' <<<"$manifest"; } \
+  && ok "the manifest names the last SERVER_IMAGE line of the .env" || bad "manifest two lines: rc=$rc manifest=[$manifest]"
 printf 'SERVER_IMAGE=ghcr.io/example/server:0.48.3-rc1\n' > "$WORK/bk/run/.env"
 out=$(bk_run "$WORK/bk/st4b" "$WORK/bk/st4b/out"); rc=$?
 manifest=$(bk_manifest "$WORK/bk/st4b")
@@ -1725,6 +1731,13 @@ ver_run v3 "$WORK/ver/older.tar.gz" 0.48.2
 ver_run v3b "$WORK/ver/older.tar.gz" 0.9.4 SERVER_IMAGE=
 { [ $rc -eq 0 ] && grep -q 'version check skipped (backup: 0.48.2, installation: unknown)' <<<"$out"; } \
   && ok "version: an empty SERVER_IMAGE in the environment counts before the .env" || bad "empty SERVER_IMAGE: rc=$rc out=[$out]"
+# compose takes the last of two lines (R-2594)
+printf 'SERVER_IMAGE=ghcr.io/example/server:0.9.4\n' > "$WORK/ver/first"
+cp "$WORK/.env" "$WORK/ver/env.keep"; cat "$WORK/ver/first" >> "$WORK/.env"
+ver_run v3c "$WORK/ver/older.tar.gz" 0.48.3
+cp "$WORK/ver/env.keep" "$WORK/.env"
+{ [ $rc -eq 0 ] && ! grep -q 'version check' <<<"$out"; } \
+  && ok "version: the last SERVER_IMAGE line of the .env counts" || bad "two SERVER_IMAGE lines: rc=$rc out=[$out]"
 ver_arch nofield ""
 ver_run v4 "$WORK/ver/nofield.tar.gz" 0.48.3
 { [ $rc -eq 0 ] && grep -q 'WARNING: version check skipped (backup: unknown, installation: 0.48.3)' <<<"$out"; } \
@@ -1813,6 +1826,11 @@ out=$(bk_run "$WORK/bk/lk3" "$WORK/bk/lk3/out5" AH_TEST_STAT_LOCKSWAP="$WORK/bk/
 { [ $rc -eq 1 ] && grep -q 'or it is a symlink' <<<"$out" && [ ! -e "$WORK/bk/lk3/out5" ]; } \
   && ok "lock: a lock file swapped after the open stops backup.sh" || bad "swapped lock: rc=$rc out=[$out]"
 rm -f "$BK_LOCK"
+# The scripts ship as files of their own, so each holds the function; it must not drift (R-2594).
+lock_of() { sed -n '/^ops_lock_open() {$/,/^}$/p' "$REPO_ROOT/scripts/$1.sh"; }
+lock_b=$(lock_of backup)
+{ grep -q 'stat -L' <<<"$lock_b" && [ "$lock_b" = "$(lock_of restore)" ] && [ "$lock_b" = "$(lock_of update)" ]; } \
+  && ok "lock: backup.sh, restore.sh and update.sh open the lock file alike" || bad "ops_lock_open differs between backup.sh, restore.sh and update.sh"
 # Outside an install dir the lock would hold off nobody: restore.sh stops and leaves none.
 mkdir -p "$WORK/lk5"
 out=$( cd "$WORK/lk5" && env -u COMPOSE_FILE PATH="$WORK/cfg/bin:$PATH" bash "$RESTORE" "$WORK/good.tar.gz" </dev/null 2>&1 ); rc=$?

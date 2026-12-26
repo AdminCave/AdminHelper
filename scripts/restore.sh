@@ -589,10 +589,11 @@ semver() {
 BACKUP_VERSION=unknown
 [ ! -f "$STAGE/MANIFEST.txt" ] \
     || BACKUP_VERSION=$(semver "$(sed -n 's/^app_version:[[:space:]]*//p' "$STAGE/MANIFEST.txt" | head -n 1)")
-# Set but empty in the environment counts for compose too, so .env is not asked then.
+# Set but empty in the environment counts for compose too, so .env is not asked then. Of two
+# lines in the .env compose takes the last.
 INSTALLED_IMAGE="${SERVER_IMAGE:-}"
 if [ -z "${SERVER_IMAGE+set}" ] && [ -f "$ENV_FILE" ]; then
-    INSTALLED_IMAGE=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' "$ENV_FILE" || true; } | head -n 1)
+    INSTALLED_IMAGE=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' "$ENV_FILE" || true; } | tail -n 1)
 fi
 INSTALLED_VERSION=$(semver "$(sed -e 's/@.*//' -e 's/.*://' <<<"$INSTALLED_IMAGE")")
 if [ "$BACKUP_VERSION" = unknown ] || [ "$INSTALLED_VERSION" = unknown ]; then

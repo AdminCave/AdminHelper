@@ -39,10 +39,9 @@ import type { AuthSession } from '$lib/bridge/types';
 
 export type MonitoringTab =
   | 'overview'
+  | 'objects'
+  | 'cross'
   | 'history'
-  | 'certs'
-  | 'backups'
-  | 'updates'
   | 'findings'
   | 'alerts'
   | 'templates'
@@ -100,7 +99,6 @@ interface MonitoringState {
   // can never flicker the empty/error states away.
   hasLoaded: boolean;
   error: string | null;
-  expandedCheckId: string | null;
   selectedServerId: string | null;
   serverSearch: string;
   overviewView: OverviewView;
@@ -136,7 +134,6 @@ const initial: MonitoringState = {
   loading: false,
   hasLoaded: false,
   error: null,
-  expandedCheckId: null,
   selectedServerId: null,
   serverSearch: '',
   overviewView: initialOverviewView(),
@@ -193,7 +190,7 @@ export const monitoringFindingsError = derived(_state, ($s) => $s.findingsError)
 export const monitoringDiscovery = derived(_state, ($s) => $s.discovery);
 
 export function setSelectedServer(id: string | null): void {
-  _state.update((s) => ({ ...s, selectedServerId: id, expandedCheckId: null }));
+  _state.update((s) => ({ ...s, selectedServerId: id }));
   // Only while the page is active; activateMonitoring loads it for the first selection.
   if (refreshTimer && id) void loadDiscovery(id);
 }
@@ -214,7 +211,7 @@ export function setOverviewView(view: OverviewView): void {
 export const filteredChecks = derived(_state, ($s) => filterChecks($s.checks, $s.filters));
 
 export function setTab(tab: MonitoringTab): void {
-  _state.update((s) => ({ ...s, tab, expandedCheckId: null }));
+  _state.update((s) => ({ ...s, tab }));
   if (tab === 'alerts') void loadAlerts();
   else if (tab === 'templates') void loadTemplates();
   else if (tab === 'log') void loadAlertLog();
@@ -232,17 +229,6 @@ export function setFilter<K extends keyof MonitoringFilters>(
   value: MonitoringFilters[K],
 ): void {
   _state.update((s) => ({ ...s, filters: { ...s.filters, [key]: value } }));
-}
-
-export function setExpanded(id: string | null): void {
-  _state.update((s) => ({ ...s, expandedCheckId: id }));
-}
-
-export function toggleExpanded(id: string): void {
-  _state.update((s) => ({
-    ...s,
-    expandedCheckId: s.expandedCheckId === id ? null : id,
-  }));
 }
 
 export async function loadServers(): Promise<void> {
@@ -495,13 +481,11 @@ export async function loadAlertLog(): Promise<void> {
     const log = asList<AlertLogEntry>(await monitoringApi.fetchAlertLog(session, 50));
     _state.update((s) => ({ ...s, log, lists: listLoaded(s.lists, 'log') }));
   } catch (err) {
-    const msg = errMsg(err);
     _state.update((s) => ({
       ...s,
       log: isSessionExpired(err) ? [] : s.log,
       lists: listFailed(s.lists, 'log', err),
     }));
-    if (!isSessionExpired(err)) reportError(tNow('error.monitoring', { message: msg }));
   }
 }
 
@@ -537,47 +521,6 @@ export async function resetCheck(checkId: string): Promise<void> {
   if (!session) return;
   try {
     const updated = await monitoringApi.resetCheck(session, checkId);
-    _state.update((s) => ({
-      ...s,
-      checks: s.checks.map((c) => (c.id === updated.id ? updated : c)),
-    }));
-  } catch (err) {
-    reportError(errMsg(err));
-  }
-}
-
-// The names of an ignore list as the checker reads them (_parse_ignore in
-// checkers/agent.py): a list, or one comma-separated string from older configs.
-function ignoreNames(raw: unknown): string[] {
-  const items = typeof raw === 'string' ? [raw] : Array.isArray(raw) ? raw : [];
-  return items
-    .filter((x): x is string => typeof x === 'string')
-    .flatMap((x) => x.split(','))
-    .map((x) => x.trim())
-    .filter((x) => x !== '');
-}
-
-// The pattern that matches the name and nothing else: the checker and the server's
-// exceptions read an ignore entry as an fnmatch pattern (mask in exception_scope.py), so
-// [, * and ? go in brackets (R-1521).
-function maskName(name: string): string {
-  return name.replace(/[[*?]/g, (c) => `[${c}]`);
-}
-
-// Takes one service out of a service_process check instead of turning off the whole
-// check (R-1520): auto mode ignores the name, list mode stops watching it. The mode
-// is the config's, read as the checker reads it (list without one). Only the config
-// goes out; the answer is the check as it is now.
-export async function ignoreService(check: MonitorCheck, name: string): Promise<void> {
-  const session = currentSession();
-  if (!session) return;
-  const config = check.config ?? {};
-  const next =
-    (config.mode ?? 'list') === 'auto'
-      ? { ...config, ignore: [...new Set([...ignoreNames(config.ignore), maskName(name)])] }
-      : { ...config, services: (config.services ?? []).filter((s) => s !== name) };
-  try {
-    const updated = await monitoringApi.updateCheckConfig(session, check.id, next);
     _state.update((s) => ({
       ...s,
       checks: s.checks.map((c) => (c.id === updated.id ? updated : c)),
@@ -629,7 +572,7 @@ export async function deleteAlert(id: string): Promise<boolean> {
 }
 
 // ── Check editor modal (T18) ─────────────────────────────────────────────────
-// Store-driven so MonCheckLine (nested in the type sections) can open the
+// Store-driven so the actions of a check (nested in the drawer) can open the
 // editor without threading callbacks through every section component.
 interface CheckEditorState {
   open: boolean;
@@ -810,5 +753,4 @@ export function deactivateMonitoring(): void {
     clearTimeout(runReloadTimer);
     runReloadTimer = null;
   }
-  _state.update((s) => ({ ...s, expandedCheckId: null }));
 }

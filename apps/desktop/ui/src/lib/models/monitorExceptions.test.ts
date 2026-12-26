@@ -18,9 +18,11 @@ import type { MonitorObject } from '$lib/api/types';
 import { setLanguage, t } from '$lib/i18n';
 import {
   BINDABLE_KINDS,
+  CLUSTER_KIND,
   CONDITION_SCOPES,
   SCOPES,
   SCOPE_EFFECTS,
+  clusterOf,
   coveredKeys,
   covers,
   draftProblem,
@@ -36,6 +38,7 @@ import {
   reasonText,
   reportedValue,
   reviewText,
+  scopeText,
   toInput,
   unmask,
   utcIsoToLocalInput,
@@ -167,6 +170,11 @@ describe('the matrix of the monitoring service', () => {
     expect(SCOPES.filter((s) => SCOPE_EFFECTS[s].includes('mute_me'))).toEqual(['server']);
   });
 
+  it('knows the one kind a cluster exception takes', () => {
+    const refused = /scope_kind == "cluster" and self\.object_kind != "([^"]+)"/.exec(schemas);
+    expect(refused?.[1]).toBe(CLUSTER_KIND);
+  });
+
   it('hangs a condition only on the scopes CONDITION_SCOPES names', () => {
     expect([...CONDITION_SCOPES].sort()).toEqual(pyTuple(schemas, 'CONDITION_SCOPES').sort());
   });
@@ -258,6 +266,45 @@ describe('which objects a scope takes in', () => {
     expect(keys(target({ scopeKind: 'all' }))).toEqual(['http', 'nginx', 'sda', 'var', 'varlog']);
   });
 
+  it('a cluster: its guest on every node, whatever check or server reports it', () => {
+    const cluster = { key: 'cluster', value: 'pve-main' };
+    const guest = (over: Partial<MonitorObject>) =>
+      obj({
+        checkId: 'c-pve-1',
+        key: 'vm-101',
+        kind: 'guest-backup',
+        name: 'VM 101 (web)',
+        pattern: '101',
+        attributes: [cluster],
+        ...over,
+      });
+    const here = guest({});
+    const there = guest({ checkId: 'c-pve-2', serverId: 's2', key: 'vm-101-b' });
+    const gone = guest({ checkId: 'c-pve-3', key: 'vm-101-c', goneAt: '2026-11-29T00:00:00Z' });
+    const others = [
+      guest({ key: 'vm-102', pattern: '102' }),
+      guest({ checkId: 'c-pve-4', key: 'other', attributes: [{ ...cluster, value: 'pve-lab' }] }),
+      guest({ checkId: 'c-pve-5', key: 'lone', attributes: [] }),
+      // The exception takes guests alone, even where another kind names the cluster.
+      guest({ key: 'storage', kind: 'pool' }),
+    ];
+    const one = target({
+      scopeKind: 'cluster',
+      scopeValue: 'pve-main',
+      objectKind: 'guest-backup',
+      objectPattern: '101',
+    });
+    expect([...coveredKeys(one, [here, there, gone, ...others], CTX)].sort()).toEqual(
+      [objectRef(here), objectRef(there)].sort(),
+    );
+    // Without a name it takes in nothing, not every guest of a lone node.
+    expect(covers({ ...one, scopeValue: null }, guest({ attributes: [] }), CTX)).toBe(false);
+    expect(clusterOf(here)).toBe('pve-main');
+    expect(clusterOf(guest({ attributes: [] }))).toBeNull();
+    expect(clusterOf(guest({ attributes: [{ ...cluster, value: '' }] }))).toBeNull();
+    expect(clusterOf(guest({ kind: 'pool' }))).toBeNull();
+  });
+
   it('names an object by its check and key', () => {
     expect(objectRef(VAR)).toBe('c-mount\u0000var');
   });
@@ -329,6 +376,27 @@ describe('the body a save sends', () => {
       tag: null,
       bound_metric: 'used_pct',
       bound_value: 91,
+      condition: null,
+    });
+  });
+
+  it('a cluster exception names the cluster and the guest', () => {
+    const body = toInput(
+      draft({
+        scopeKind: 'cluster',
+        scopeValue: 'pve-main',
+        objectKind: 'guest-backup',
+        objectPattern: '101',
+        effect: 'no_rating',
+      }),
+    );
+    expect(body).toMatchObject({
+      scope_kind: 'cluster',
+      scope_value: 'pve-main',
+      object_kind: 'guest-backup',
+      object_pattern: '101',
+      effect: 'no_rating',
+      bound_metric: null,
       condition: null,
     });
   });
@@ -502,6 +570,11 @@ describe('the state a draft would have', () => {
 });
 
 describe('texts', () => {
+  it('names every scope, and shows one a newer service brings as it came', () => {
+    for (const scope of SCOPES) expect(scopeText(get(t), scope)).not.toBe(scope);
+    expect(scopeText(get(t), 'galaxy' as never)).toBe('galaxy');
+  });
+
   it('counts objects, names the reasons of a state and the hub mute', () => {
     setLanguage('de');
     const tr = get(t);

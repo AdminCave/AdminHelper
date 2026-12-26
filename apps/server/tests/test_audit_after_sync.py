@@ -9,10 +9,12 @@ import pytest
 from sqlalchemy import event, text
 
 from app.core import config
+from app.core.auth import hash_api_key
 from app.modules.audit.models import AuditLog
 from app.modules.enrollment.models import DeviceLine
 from app.modules.frp import policy
 from app.modules.servers.models import Server
+from app.modules.users import auth_router
 from app.modules.users.models import User
 from tests.test_certificate_check import _bearer, _leaf, _record
 from tests.test_frp_tunnels import _body, _seed
@@ -116,6 +118,45 @@ def test_a_created_user_renamed_meanwhile_keeps_its_first_name(
 
     assert res.status_code == 201, res.text
     assert _entry(db_session, "user.created")[1] == "fresh"
+
+
+def test_a_created_user_deleted_meanwhile_with_its_server_is_answered(
+    test_client, db_session, admin_headers, meanwhile
+):
+    db_session.add(Server(id="srv-1", name="srv-1"))
+    db_session.commit()
+    meanwhile(*_drop_user("fresh"), "DELETE FROM servers WHERE id = 'srv-1'")
+
+    res = test_client.post(
+        "/api/users",
+        json={"username": "fresh", "password": "fresh-pw-7b2e", "server_ids": ["srv-1"]},
+        headers=admin_headers,
+    )
+
+    assert res.status_code == 201, res.text
+    body = res.json()
+    assert (body["username"], body["is_admin"]) == ("fresh", False)
+    assert body["server_ids"] == ["srv-1"]
+    assert body["created_at"]
+    assert _entry(db_session, "user.created")[:2] == (str(body["id"]), "fresh")
+
+
+def test_a_bootstrap_admin_deleted_meanwhile_is_answered(
+    test_client, db_session, meanwhile, tmp_path, monkeypatch
+):
+    token_file = tmp_path / ".bootstrap_token"
+    token_file.write_text(hash_api_key("setup-token"))
+    monkeypatch.setattr(auth_router, "BOOTSTRAP_TOKEN_FILE", token_file)
+    monkeypatch.setattr(auth_router, "BOOTSTRAP_SETUP_FILE", tmp_path / "setup")
+    meanwhile(*_drop_user("first"))
+
+    res = test_client.post(
+        "/api/auth/bootstrap",
+        json={"token": "setup-token", "username": "first", "password": "first-pw-7b2e"},
+    )
+
+    assert res.status_code == 201, res.text
+    assert _entry(db_session, "auth.bootstrap")[1] == "first"
 
 
 def test_a_revoked_device_of_a_user_deleted_meanwhile_is_audited(
@@ -223,3 +264,21 @@ def test_a_key_rotation_of_a_server_deleted_meanwhile_is_audited(
     assert res.status_code == 200, res.text
     entry = _entry(db_session, "server.frp_key.rotated")
     assert entry == ("srv-a", "serverA", f"generation={res.json()['generation']}")
+
+
+def test_an_activation_of_a_server_deleted_meanwhile_still_names_it(
+    test_client, db_session, admin_user, admin_headers, meanwhile
+):
+    db_session.add(Server(id="srv-a", name="serverA", hostname="a.example.test"))
+    db_session.commit()
+    minted = test_client.post("/api/servers/srv-a/provision/token", headers=admin_headers)
+    assert minted.status_code == 200, minted.text
+    meanwhile("DELETE FROM servers WHERE id = 'srv-a'")
+
+    res = test_client.post(
+        "/api/servers/srv-a/provision/activate",
+        headers={"X-Provision-Token": minted.json()["token"]},
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["serverName"] == "serverA"

@@ -68,7 +68,7 @@ describe('MonServerGrid (T21)', () => {
     const fresh = Array.from(container.querySelectorAll('.mon-tile')).find((tile) =>
       tile.textContent?.includes('fresh'),
     ) as HTMLElement;
-    // Global .mon-pending would set opacity:.5 on the whole tile — must not leak here.
+    // The state stays scoped to the tile (worst-*), not a global mon-* class on its root.
     expect(fresh.classList.contains('mon-pending')).toBe(false);
     expect(fresh.classList.contains('worst-pending')).toBe(true);
     // Pending counts into the muted pill (parity with the list item), ok pill hidden at 0.

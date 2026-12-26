@@ -4,22 +4,21 @@
 
 // The objects of the selected server for the new server page (R-1560). While the page is active
 // they reload with every status load of the overview (its 30 s refresh included) and with every
-// change of the selected server. The choices of the page (new or previous view, the order of
-// the server list and of the groups) hold for the session: memory only, never stored.
+// change of the selected server. The choices of the page (the order of the server list and of
+// the groups) hold for the session: memory only, never stored.
 
 import { get, writable } from 'svelte/store';
 import { monitoringApi } from '$lib/api/monitoring';
 import type { MonitorObject } from '$lib/api/types';
 import { objectsCapped, uniqueObjects, type ObjectOrder } from '$lib/models/monitorObjects';
 import { errMsg, isSessionExpired } from '$lib/utils/errors';
+import { NO_SERVER, reloadFleet } from './monitorFleet';
 import { monitoring, selectedServerId } from './monitoring';
 import { currentSession } from './session';
 
-// The group of checks without a server (stores/monitoring.ts): it has no objects to ask for.
-const NO_SERVER = '__none';
-
 export interface MonitorObjectsState {
-  /** The server the objects belong to: objects of another server never show. */
+  /** The server the objects belong to, or NO_SERVER for the checks without one: objects of
+   *  another server never show. */
   serverId: string | null;
   objects: MonitorObject[];
   loading: boolean;
@@ -51,7 +50,7 @@ let unsubscribe: (() => void) | null = null;
 
 async function load(serverId: string | null): Promise<void> {
   const g = ++gen;
-  if (!serverId || serverId === NO_SERVER) {
+  if (!serverId) {
     _state.set({ ...initial, serverId });
     return;
   }
@@ -64,11 +63,15 @@ async function load(serverId: string | null): Promise<void> {
     s.serverId === serverId ? { ...s, loading: true } : { ...initial, serverId, loading: true },
   );
   try {
-    const objects = await monitoringApi.fetchObjects(session, serverId);
+    // The service filters by a server, not by its absence: the group is picked out of the fleet.
+    const objects = await (serverId === NO_SERVER
+      ? monitoringApi.fetchObjects(session)
+      : monitoringApi.fetchObjects(session, serverId));
     if (g !== gen) return;
+    const own = serverId === NO_SERVER ? objects.filter((o) => !o.serverId) : objects;
     _state.set({
       serverId,
-      objects: uniqueObjects(objects),
+      objects: uniqueObjects(own),
       loading: false,
       loaded: true,
       truncated: objectsCapped(objects),
@@ -109,19 +112,18 @@ export function deactivateObjects(): void {
   gen++;
 }
 
-/** The retry of the error state. */
-export function reloadObjects(): Promise<void> {
-  return load(get(selectedServerId));
+/** Reads the objects of the server page again, and those of the fleet while a tab shows them:
+ *  the retry of the error state, and after a change to an object. */
+export async function reloadObjects(): Promise<void> {
+  await Promise.all([load(get(selectedServerId)), reloadFleet()]);
 }
 
 export interface ObjectsChoice {
-  /** The new server page or the previous view (until P2c). */
-  page: 'new' | 'old';
   servers: ObjectOrder;
   groups: ObjectOrder;
 }
 
-const _choice = writable<ObjectsChoice>({ page: 'new', servers: 'state', groups: 'state' });
+const _choice = writable<ObjectsChoice>({ servers: 'state', groups: 'state' });
 export const objectsChoice = { subscribe: _choice.subscribe };
 
 export function setObjectsChoice(patch: Partial<ObjectsChoice>): void {

@@ -3,14 +3,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Live (arch-monitoring-ui T11, R-1225): the server page of the seeded server and the
-// cross tabs, against a real agent, with a screenshot of every step in both themes for the
+// fleet views, against a real agent, with a screenshot of every step in both themes for the
 // look before the merge. desktop_e2e_monitoring.sh runs it after monitoring-check.live.js,
 // whose agent_resources check stays on the server, and passes the container of the agent
 // and the port finding its first report made.
 //
 // The agent runs once per call here (no timer): the spec lets it report before the page
 // opens, so the dead man's warning (10 min without a result) does not count the app build
-// and the first spec, and again after the adoption, so the new card shows the agent's own
+// and the first spec, and again after the adoption, so the new check shows the agent's own
 // result for the port.
 //
 // The second part (arch-monitoring-ui-2 T11, R-1227) shows the detail views on a second
@@ -18,14 +18,29 @@
 // the real agent route with that agent's own key, so every view has data a test box does not
 // have (compose projects, Proxmox guests, ZFS pools, package and process names).
 
-import { spawnSync } from "node:child_process";
 import { login, clickItemByName, click, textContentOf } from "../lib/live.js";
 import {
-  makeShot,
-  fixtureAgentConf,
+  CROSS,
+  DRAWER,
+  PAGE,
+  adoptedFrom,
+  agentReport,
+  closeDrawer,
   createCheck,
+  fixtureAgentConf,
+  makeShot,
+  objectOf,
+  objectsOf,
+  openCrossView,
+  openDrawer,
+  openListView,
+  openServer,
+  openTab,
   postReport,
-  previousServerPage,
+  serverId,
+  waitForAny,
+  waitForObjectRow,
+  waitForPage,
 } from "../lib/monitoring-live.js";
 
 const AGENT = process.env.AH_E2E_AGENT;
@@ -50,57 +65,19 @@ const SECURITY_PACKAGES = [
   "libcurl4",
   "sudo",
 ];
-const CARD = ".mon-card";
 const SILENT = '.status-footer [data-field="silent"]';
-// The System card's title, the same in every language of the app.
-const SYSTEM_TITLE = "System";
-const CROSS_TABS = ["certs", "backups", "updates", "findings"];
+// The checks without a result: they have no object yet.
+const WAITING = `${PAGE} .off-row .off-name`;
+const WAIT = 30000;
 // The auto-refresh of the monitoring page is 30 s, the pulse of the status bar 60 s.
 const REFRESH_WAIT = 75000;
 
-const shot = makeShot("server-page", 30000);
+// The id of the fixture server, once its agent is known.
+let fixtureId;
 
-// One run of the agent in its container: it fetches its plan, runs the due probes and
-// reports.
-function agentReport() {
-  const run = spawnSync("docker", ["exec", AGENT, "/agent", "run", "--once"], {
-    encoding: "utf8",
-    timeout: 120000,
-  });
-  const out = `${run.stdout ?? ""}${run.stderr ?? ""}`;
-  if (run.status !== 0 || !out.includes("Report gesendet")) {
-    throw new Error(`the agent did not report (exit ${run.status}):\n${out}`);
-  }
-}
+const shot = makeShot("server-page", WAIT);
 
-// The card with exactly this title, or null; re-read on every call (the page re-renders).
-async function cardByTitle(match) {
-  for (const card of await $$(CARD)) {
-    const title = await textContentOf(await card.$(".mon-card-title"));
-    if (match(title)) return card;
-  }
-  return null;
-}
-
-async function waitForCard(match, what) {
-  let found = null;
-  await browser.waitUntil(
-    async () => {
-      try {
-        found = await cardByTitle(match);
-      } catch {
-        found = null; // a card re-rendered under the handle
-      }
-      return found !== null;
-    },
-    { timeout: REFRESH_WAIT, timeoutMsg: `no card ${what} on the server page` },
-  );
-  return found;
-}
-
-const moduleCardTitle = (title) => title.endsWith(` · ${FINDING}`);
-
-describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () => {
+describe("Monitoring server page against a real agent (arch-monitoring-ui T11)", () => {
   before(() => {
     for (const [name, value] of Object.entries({
       AH_E2E_AGENT: AGENT,
@@ -112,104 +89,105 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
         );
       }
     }
-    agentReport();
+    agentReport(AGENT);
   });
 
-  it("opens the server page: green cards closed, the agent's port finding open", async () => {
+  it("opens the server page with the agent's port finding", async () => {
     await login();
-    await $('.sidebar-nav [data-nav="monitoring"]').click();
-    await $('.mon-tabs [data-tab="overview"]').click();
-    // The list view, which holds the server page: the first option of the view switch.
-    await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
-    await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
-    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(30000);
-    expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(SERVER_NAME);
-
-    // Concept §3.14: what is green is one line, a problem opens its card.
-    const system = await waitForCard((t) => t === SYSTEM_TITLE, SYSTEM_TITLE);
-    const status = await system.getAttribute("data-status");
-    const open = await system.$(".mon-card-toggle").getAttribute("aria-expanded");
-    expect(open).toBe(String(status !== "ok" && status !== "pending"));
-
-    // The findings card opens while it holds findings, and lists the agent's port.
+    await openListView();
+    await openServer(SERVER_NAME);
+    // Findings stand above the problems and the groups of objects.
     await browser.waitUntil(
-      async () => (await domTexts(".inbox-item .inbox-instance")).includes(FINDING),
+      async () => (await domTexts(`${PAGE} .inbox-item .inbox-instance`)).includes(FINDING),
       { timeout: REFRESH_WAIT, timeoutMsg: `the finding ${FINDING} is not on the server page` },
     );
-    const findingsOpen = await browser.execute(
-      () =>
-        document
-          .querySelector(".inbox")
-          ?.closest(".mon-card")
-          ?.querySelector(".mon-card-toggle")
-          ?.getAttribute("aria-expanded"),
-    );
-    expect(findingsOpen).toBe("true");
     await shot("overview");
   });
 
-  it("adopts the port finding into a module card that shows the agent's result", async () => {
+  it("adopts the port finding into a check that shows the agent's result", async () => {
+    const adopted = (name) => adoptedFrom(name, FINDING);
     const item = await findingItem(FINDING);
     // The first action of a finding adopts it, the second dismisses it.
     await click(await item.$(".inbox-actions button:first-of-type"));
-    const card = await waitForCard(moduleCardTitle, `for ${FINDING}`);
-    expect(await domTexts(".inbox-item .inbox-instance")).not.toContain(FINDING);
-    // Adopted and not run yet: pending, so the card stays closed.
-    expect(await card.getAttribute("data-status")).toBe("pending");
-    expect(await card.$(".mon-card-toggle").getAttribute("aria-expanded")).toBe("false");
+    // Adopted and not run yet: no object, so the page names it among the checks that wait.
+    await browser.waitUntil(async () => (await domTexts(WAITING)).some(adopted), {
+      timeout: REFRESH_WAIT,
+      timeoutMsg: `the check of ${FINDING} is not on the server page`,
+    });
+    expect(await domTexts(`${PAGE} .inbox-item .inbox-instance`)).not.toContain(FINDING);
     await shot("adopted");
 
-    agentReport();
     // The port answers: the gateway the agent reports to listens on it.
+    agentReport(AGENT);
+    const id = await serverId(SERVER_NAME);
+    let object = null;
     await browser.waitUntil(
       async () => {
-        try {
-          return (await (await cardByTitle(moduleCardTitle))?.getAttribute("data-status")) === "ok";
-        } catch {
-          return false;
-        }
+        object = (await objectsOf(id)).find((o) => adopted(o.checkName)) ?? null;
+        return object !== null;
       },
-      { timeout: REFRESH_WAIT, timeoutMsg: `the card of ${FINDING} never showed the agent's ok` },
+      { timeout: WAIT, interval: 1000, timeoutMsg: `the check of ${FINDING} has no object` },
     );
-    const done = await cardByTitle(moduleCardTitle);
-    await click(await done.$(".mon-card-toggle"));
-    await (await done.$(".module-figures")).waitForExist({
-      timeout: 30000,
-      timeoutMsg: `the open card of ${FINDING} shows no figures`,
+    expect(object.status).toBe("ok");
+    await waitForObjectRow(SERVER_NAME, object, (row) => row.status === "ok", FINDING);
+    // The checks of the page come with its refresh, slower than its objects.
+    await browser.waitUntil(async () => !(await domTexts(WAITING)).some(adopted), {
+      timeout: REFRESH_WAIT,
+      timeoutMsg: `the check of ${FINDING} still waits for its first result`,
     });
+
+    await openDrawer(object);
+    expect(await textContentOf(await $(`${DRAWER} .title`))).toContain(FINDING);
+    // The values of the module's result: its chart, closed until asked for.
+    const chart = await $(`${DRAWER} section.chart > button`);
+    expect(await chart.getAttribute("aria-expanded")).toBe("false");
+    await click(chart);
+    expect(await $(`${DRAWER} section.chart > button`).getAttribute("aria-expanded")).toBe("true");
+    // A chart is drawn only for values: those of the result the agent just pushed.
+    await waitForAny(
+      `${DRAWER} section.chart .mon-chart-container .uplot`,
+      "the chart of the module has no values",
+      REFRESH_WAIT,
+    );
     await shot("module-result");
+    await closeDrawer();
   });
 
-  it("opens the System card on a click", async () => {
-    const system = await cardByTitle((t) => t === SYSTEM_TITLE);
-    const toggle = await system.$(".mon-card-toggle");
-    if ((await toggle.getAttribute("aria-expanded")) !== "true") await click(toggle);
-    await (await system.$(".mon-card-body")).waitForExist({ timeout: 30000 });
-    await shot("system-open");
+  it("opens the tile of the processor on a click", async () => {
+    const tile = await $(`${PAGE} .vital[data-vital="cpu"]`);
+    await tile.waitForExist({ timeout: WAIT, timeoutMsg: "the page has no tile of the processor" });
+    await click(tile);
+    await waitForAny(
+      `${DRAWER} section.metrics [data-metric]`,
+      "the drawer of the processor shows no values",
+    );
+    await shot("processor-open");
+    await closeDrawer();
   });
 
-  for (const tab of CROSS_TABS) {
-    it(`opens the cross tab ${tab}`, async () => {
-      await $(`.mon-tabs [data-tab="${tab}"]`).click();
-      const content = `.mon-tab-content[data-tab="${tab}"]`;
-      // A table or its empty state; nothing while the tab is not the active one.
-      await browser.waitUntil(
-        async () =>
-          (await browser.execute(
-            (sel) => document.querySelector(sel)?.childElementCount ?? 0,
-            content,
-          )) > 0,
-        { timeout: 30000, timeoutMsg: `the tab ${tab} shows nothing` },
-      );
-      if (tab === "findings") {
-        // The adopted finding left the inbox of every server.
-        const text = await browser.execute((sel) => document.querySelector(sel).textContent, content);
-        expect(text).not.toContain(FINDING);
-      }
-      await shot(`tab-${tab}`);
+  for (const view of ["certificates", "updates", "backups"]) {
+    it(`opens the view ${view} of the whole fleet`, async () => {
+      await openCrossView(view);
+      await shot(`cross-${view}`);
     });
   }
+
+  it("lists the findings of every server without the adopted one", async () => {
+    await openTab("findings");
+    const content = '.mon-tab-content[data-tab="findings"]';
+    // A table or its empty state; nothing while the tab is not the active one.
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          (sel) => (document.querySelector(sel)?.childElementCount ?? 0) > 0,
+          content,
+        ),
+      { timeout: WAIT, timeoutMsg: "the tab of the findings shows nothing" },
+    );
+    const text = await browser.execute((sel) => document.querySelector(sel).textContent, content);
+    expect(text).not.toContain(FINDING);
+    await shot("tab-findings");
+  });
 
   it("shows no dead man's warning while the agent reports", async () => {
     // The positive half: the status bar loaded the monitoring state, and the checks are
@@ -226,7 +204,7 @@ describe("Monitoring server page with its cards (arch-monitoring-ui T11)", () =>
     expect(Date.now() - Date.parse(summary.value.lastResultAt)).toBeLessThan(10 * 60000);
     expect(await $(SILENT).isExisting()).toBe(false);
     expect(await $(".mon-silent").isExisting()).toBe(false);
-    await $('.mon-tabs [data-tab="overview"]').click();
+    await openTab("overview");
     await shot("status-bar");
   });
 });
@@ -239,6 +217,7 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
       );
     }
     const conf = fixtureAgentConf(FIXTURE_AGENT);
+    fixtureId = conf.SERVER_ID;
     for (const [name, type] of Object.entries(FIXTURE_CHECKS)) {
       await createCheck(conf.SERVER_ID, name, type);
     }
@@ -249,8 +228,7 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
   });
 
   it("opens the fixture server's page with every check of the report", async () => {
-    await $('.mon-tabs [data-tab="overview"]').click();
-    await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
+    await openListView();
     // The checks were made past the app's store: the list names the server, and its page shows
     // them, only after the store's refresh, which is slower than clickItemByName waits.
     await browser.waitUntil(
@@ -265,64 +243,77 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
       { timeout: REFRESH_WAIT, timeoutMsg: `the server list does not name ${FIXTURE_SERVER}` },
     );
     await clickItemByName(".mon-srv-item", ".mon-srv-name", FIXTURE_SERVER);
-    await previousServerPage(30000);
-    expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(FIXTURE_SERVER);
-    await browser.waitUntil(
-      async () => {
-        const names = await openCardsAndListLines();
-        return Object.keys(FIXTURE_CHECKS).every((n) => names.includes(n));
-      },
-      { timeout: REFRESH_WAIT, timeoutMsg: "the fixture checks are not on the server page" },
-    );
+    await waitForPage(FIXTURE_SERVER);
+    const named = new Set((await objectsOf(fixtureId)).map((o) => o.checkName));
+    expect([...named].sort()).toEqual(Object.keys(FIXTURE_CHECKS).sort());
+    await shot("fixture-page");
   });
 
-  it("shows the top processes of a warning resource check", async () => {
-    await expandLine("fixture-live");
-    const top = await browser.execute(() =>
-      ["cpu", "memory"].map((key) =>
-        [...document.querySelectorAll(`table.top-table[data-top="${key}"] tbody tr`)].map(
-          (tr) => tr.querySelector("td").textContent.trim(),
-        ),
-      ),
-    );
-    expect(top[0]).toEqual(["php-fpm8.2", "mysqld", "clamd", "dovecot", "nginx"]);
-    expect(top[1]).toEqual(["mysqld", "clamd", "php-fpm8.2", "redis-server", "dovecot"]);
-    await shot("fixture-live");
+  it("shows the top processes behind a processor and a memory above their limit", async () => {
+    await openObject("cpu", "CPU");
+    await waitForDetail("table.tbl tbody tr");
+    expect(await detailTexts("table.tbl tbody tr td.mono")).toEqual([
+      "php-fpm8.2",
+      "mysqld",
+      "clamd",
+      "dovecot",
+      "nginx",
+    ]);
+    await shot("fixture-cpu");
+    await closeDrawer();
+
+    await openObject("memory", "Memory");
+    await waitForDetail("table.tbl tbody tr");
+    expect(await detailTexts("table.tbl tbody tr td.mono")).toEqual([
+      "mysqld",
+      "clamd",
+      "php-fpm8.2",
+      "redis-server",
+      "dovecot",
+    ]);
+    await shot("fixture-memory");
+    await closeDrawer();
   });
 
   it("names the packages and the killed process behind the system state", async () => {
-    await expandLine("fixture-system");
-    const points = await browser.execute(() =>
-      Object.fromEntries(
-        [...document.querySelectorAll(".mon-expand-names[data-point]")].map((el) => [
-          el.dataset.point,
-          [...el.querySelectorAll(".ui-tag")].map((t) => t.textContent.trim()),
-        ]),
-      ),
-    );
-    expect(points.reboot).toEqual(["linux-image-amd64"]);
-    expect(points.security_updates).toEqual(SECURITY_PACKAGES);
-    expect(points.oom).toEqual(["php-fpm8.2 (PID 48213)"]);
-    await shot("fixture-system");
+    await openOnly("updates");
+    await waitForDetail("ul.names li");
+    expect(await detailTexts("ul.names li")).toEqual(SECURITY_PACKAGES);
+    await shot("fixture-updates");
+    await closeDrawer();
+
+    await openOnly("reboot");
+    await waitForDetail("ul.names li");
+    expect(await detailTexts("ul.names li")).toEqual(["linux-image-amd64"]);
+    await shot("fixture-reboot");
+    await closeDrawer();
+
+    // No object stands for a killed process: the check itself does, beside its objects.
+    await openObject("check", "fixture-system");
+    await waitForAny(`${DRAWER} section.killed li`, "the drawer names no killed process");
+    expect(await domTexts(`${DRAWER} section.killed li`)).toEqual(["php-fpm8.2 (PID 48213)"]);
+    await shot("fixture-killed");
+    await closeDrawer();
   });
 
-  it("shows scrub, fragmentation and vdev errors under each ZFS pool", async () => {
-    await expandLine("fixture-zfs");
-    const pools = await browser.execute(() =>
-      Object.fromEntries(
-        [...document.querySelectorAll(".mon-expand-names.under-bar[data-pool]")].map((el) => [
-          el.dataset.pool,
-          [...el.querySelectorAll(".mon-chip")].map((c) => c.textContent.trim()),
-        ]),
-      ),
-    );
-    expect(Object.keys(pools).sort()).toEqual(["rpool", "tank"]);
-    expect(pools.rpool.length).toBe(2);
-    // Scrub, fragmentation and the one vdev with errors.
-    expect(pools.tank.length).toBe(3);
-    expect(pools.tank[2]).toContain("sdc");
-    expect(pools.tank[2]).toContain("14");
-    await shot("fixture-zfs");
+  it("shows scrub, fragmentation and vdev errors of each ZFS pool", async () => {
+    await openObject("pool", "rpool");
+    await waitForDetail("dl.meta dd");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toContain("12");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toMatch(/Scrub (abgeschlossen|finished)/);
+    expect(await $(`${DRAWER} section.detail table.tbl`).isExisting()).toBe(false);
+    await shot("fixture-pool-rpool");
+    await closeDrawer();
+
+    await openObject("pool", "tank");
+    await waitForDetail("table.tbl tbody tr");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toContain("37");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toMatch(/Scrub (läuft|running)/);
+    // The one vdev with errors: read, write, checksum.
+    expect(await detailTexts("table.tbl tbody th.mono")).toEqual(["sdc"]);
+    expect(await detailTexts("table.tbl tbody td")).toEqual(["0", "0", "14"]);
+    await shot("fixture-pool-tank");
+    await closeDrawer();
   });
 
   // R-1892: the server list is sticky in its grid, so it stays in view while the page
@@ -369,103 +360,129 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
     await shot("fixture-scrolled");
   });
 
-  it("groups the containers by compose project with uptime and ports", async () => {
-    await expandLine("fixture-docker");
-    const groups = await browser.execute(() =>
-      [...document.querySelectorAll("details.mon-expand-group")].map((g) => ({
-        project: g.dataset.project,
-        open: g.open,
-      })),
-    );
-    // A project with a problem first and open, a healthy one closed.
-    expect(groups[0]).toEqual({ project: "shop", open: true });
-    expect(groups.find((g) => g.project === "mailcow")).toEqual({ project: "mailcow", open: false });
-    expect(groups.map((g) => g.project)).toContain("");
-    const web = await browser.execute(() => {
-      const el = document.querySelector('.mon-expand-names[data-container="id:5b0e7d21c4a9"]');
-      return el && { uptime: el.querySelector("[data-uptime]") !== null, text: el.textContent };
-    });
-    expect(web).not.toBeNull();
-    expect(web.uptime).toBe(true);
-    expect(web.text).toContain("127.0.0.1:8080->80/tcp");
-    await scrollToLine("fixture-docker");
-    await shot("fixture-docker");
+  it("shows a container's compose service, uptime and ports", async () => {
+    // Running since a known time: the values before the ports are the uptime and the service.
+    await openObject("container", "shop-web-1");
+    await waitForDetail("dl.meta dd");
+    const web = await detailTexts("dl.meta dd");
+    expect(web).toHaveLength(3);
+    expect(web[0]).toMatch(/\d/);
+    expect(web[1]).toBe("web");
+    expect(web[2]).toContain("127.0.0.1:8080->80/tcp");
+    // The compose project is an attribute of the object.
+    expect(await textContentOf(await $(`${DRAWER} section.attributes`))).toContain("shop");
+    await shot("fixture-container");
+    await closeDrawer();
 
-    await browser.execute(() => {
-      document.querySelector('details.mon-expand-group[data-project="mailcow"]').open = true;
-    });
-    const mailcow = await browser.execute(
-      () =>
-        document.querySelector('.mon-expand-names[data-container="id:9c41f0a7be32"]')?.textContent ??
-        "",
-    );
-    expect(mailcow).toContain("0.0.0.0:443->443/tcp");
-    await scrollToLine("fixture-docker");
-    await shot("fixture-docker-mailcow");
+    // A stopped worker of the same project is a problem: it stands above the groups too.
+    const worker = await objectOf(fixtureId, "container", "shop-worker-1");
+    expect(["warning", "critical"]).toContain(worker.status);
+    expect(
+      await $(`${PAGE} section[aria-labelledby="objects-problems"] ${rowSelector(worker)}`).isExisting(),
+    ).toBe(true);
+
+    await openObject("container", "mailcowdockerized-nginx-mailcow-1");
+    await waitForDetail("dl.meta dd");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toContain("0.0.0.0:443->443/tcp");
+    await shot("fixture-container-mailcow");
+    await closeDrawer();
   });
 
   it("shows storage, jobs, verification and the last error of each guest", async () => {
-    await expandLine("fixture-backups");
-    const guests = await browser.execute(() =>
-      Object.fromEntries(
-        [...document.querySelectorAll(".mon-expand-names[data-vm]")].map((el) => [
-          el.dataset.vm,
-          {
-            text: el.textContent,
-            error: el.querySelector(".mon-expand-error")?.textContent ?? null,
-            muted: el.querySelectorAll(".mon-chip.chip-muted").length,
-          },
-        ]),
-      ),
+    await openGuest("101");
+    const mail = (await detailTexts("dl.meta dd")).join(" ");
+    expect(mail).toContain("pbs-main");
+    expect(mail).toContain("backup-nightly");
+    expect(await $(`${DRAWER} section.detail p.error`).isExisting()).toBe(false);
+    await shot("fixture-guest-ok");
+    await closeDrawer();
+
+    await openGuest("104");
+    expect(await textContentOf(await $(`${DRAWER} section.detail p.error`))).toContain(
+      "ERROR: Backup of VM 104 failed",
     );
-    expect(guests["101"].text).toContain("pbs-main");
-    expect(guests["101"].text).toContain("backup-nightly");
-    expect(guests["101"].error).toBeNull();
-    expect(guests["104"].error).toContain("ERROR: Backup of VM 104 failed");
-    // No job covers the container: its one chip says so.
-    expect(guests["110"].muted).toBe(1);
-    await shot("fixture-backups");
+    await shot("fixture-guest-failed");
+    await closeDrawer();
+
+    // Never backed up and in no job: these two lines, nothing about a backup there is not.
+    await openGuest("110");
+    expect(await detailTexts("dl.meta dd")).toHaveLength(2);
+    await shot("fixture-guest-none");
+    await closeDrawer();
   });
 
-  it("lists the guests and the last error in the backups tab", async () => {
-    await $('.mon-tabs [data-tab="backups"]').click();
-    const content = '.mon-tab-content[data-tab="backups"]';
-    await browser.waitUntil(
-      async () =>
-        (await browser.execute((sel) => document.querySelectorAll(`${sel} [data-state]`).length, content)) >= 3,
-      { timeout: 30000, timeoutMsg: "the backups tab does not list the fixture guests" },
-    );
-    const tab = await browser.execute(
-      (sel) => ({
-        states: [...document.querySelectorAll(`${sel} [data-state]`)].map((el) => el.dataset.state),
-        text: document.querySelector(sel).textContent,
-      }),
-      content,
-    );
-    expect([...tab.states].sort()).toEqual(["missing", "ok", "outdated"]);
-    expect(tab.text).toContain("No space left on device");
-    await shot("fixture-tab-backups");
-  });
-
-  it("names the first packages with updates in the updates tab", async () => {
-    await $('.mon-tabs [data-tab="updates"]').click();
-    const content = '.mon-tab-content[data-tab="updates"]';
-    await $(`${content} .packages`).waitForExist({
-      timeout: 30000,
-      timeoutMsg: "the updates tab names no packages",
+  it("lists the guests and the last error in the view of the backups", async () => {
+    await openCrossView("backups");
+    const rows = `${CROSS} .fleet-table tbody tr[data-status]`;
+    await browser.waitUntil(async () => (await $$(rows)).length === 3, {
+      timeout: WAIT,
+      timeoutMsg: "the view of the backups does not list the fixture guests",
     });
-    const cell = await browser.execute(
-      (sel) => ({
-        shown: document.querySelector(`${sel} .packages`).textContent.trim(),
-        more: document.querySelector(`${sel} .packages-more`)?.textContent.trim() ?? "",
-      }),
-      content,
+    // The worst first: never backed up, too old, up to date.
+    expect(
+      await browser.execute(
+        (sel) => [...document.querySelectorAll(sel)].map((tr) => tr.dataset.status),
+        rows,
+      ),
+    ).toEqual(["critical", "warning", "ok"]);
+    expect((await domTexts(`${CROSS} .backup-reason`)).join(" ")).toContain(
+      "No space left on device",
     );
-    expect(cell.shown).toBe(SECURITY_PACKAGES.slice(0, 5).join(", "));
-    expect(cell.more).toMatch(new RegExp(`^\\+${SECURITY_PACKAGES.length - 5} `));
-    await shot("fixture-tab-updates");
+    await shot("fixture-cross-backups");
+  });
+
+  it("counts the updates in their view and names the packages one click away", async () => {
+    await openCrossView("updates");
+    const rows = `${CROSS} .fleet-table tbody tr[data-status]`;
+    await waitForAny(`${rows} .updates-reason`, "the view of the updates lists no server");
+    const own = await browser.execute(
+      (sel, name) =>
+        [...document.querySelectorAll(sel)].findIndex((tr) => tr.textContent.includes(name)),
+      rows,
+      FIXTURE_SERVER,
+    );
+    expect(own).toBeGreaterThanOrEqual(0);
+    const row = (await $$(rows))[own];
+    expect(await textContentOf(await row.$(".updates-reason"))).toContain(
+      `${SECURITY_PACKAGES.length} security updates pending`,
+    );
+    await shot("fixture-cross-updates");
+    await click(await row.$("button.fleet-open"));
+    await waitForDetail("ul.names li");
+    expect(await detailTexts("ul.names li")).toEqual(SECURITY_PACKAGES);
+    await closeDrawer();
   });
 });
+
+const rowSelector = (object) => `button.row[data-key="${object.key}"]`;
+
+async function openObject(kind, name) {
+  await openDrawer(await objectOf(fixtureId, kind, name));
+}
+
+// The one object of this kind the fixture server has, whatever its name.
+async function openOnly(kind) {
+  const own = (await objectsOf(fixtureId)).filter((o) => o.kind === kind);
+  expect(own).toHaveLength(1);
+  await openDrawer(own[0]);
+}
+
+// A guest by its VMID: its name also says its type.
+async function openGuest(vmid) {
+  const guest = (await objectsOf(fixtureId)).find(
+    (o) => o.kind === "guest-backup" && o.attributes.some((a) => a.key === "vmid" && a.value === vmid),
+  );
+  if (!guest) throw new Error(`the fixture server has no guest ${vmid}`);
+  await openDrawer(guest);
+  await waitForDetail("dl.meta dd");
+}
+
+// The block of the open drawer that only this kind of object has.
+async function waitForDetail(selector) {
+  await waitForAny(`${DRAWER} section.detail ${selector}`, `the drawer shows no ${selector}`);
+}
+
+const detailTexts = (selector) => domTexts(`${DRAWER} section.detail ${selector}`);
 
 // The texts of every match in one call: the page re-renders on its refresh, and a handle per
 // element (texts() of live.js) can go stale between two of them.
@@ -624,8 +641,8 @@ function fixtureReport() {
     },
     resources: {
       cpu_percent: 93.4,
-      memory_percent: 71.2,
-      memory_used_mb: 11665,
+      memory_percent: 88.2,
+      memory_used_mb: 14451,
       memory_total_mb: 16384,
       swap_percent: 4.1,
       swap_total_mb: 2048,
@@ -653,44 +670,4 @@ function fixtureReport() {
       },
     },
   };
-}
-
-// Opens every closed card of the server page (a closed card renders no lines) and returns the
-// names of the check lines shown.
-async function openCardsAndListLines() {
-  return browser.execute(() => {
-    for (const toggle of document.querySelectorAll('.mon-card-toggle[aria-expanded="false"]')) {
-      toggle.click();
-    }
-    return [...document.querySelectorAll(".mon-line-name")].map((el) => el.textContent.trim());
-  });
-}
-
-// Expands the line of the named check (the page keeps one line open) and scrolls it to the
-// top, retried in one call per round: the page re-renders on its refresh.
-async function expandLine(name) {
-  await browser.waitUntil(
-    () =>
-      browser.execute((n) => {
-        const wrapper = [...document.querySelectorAll(".mon-line-wrapper")].find(
-          (w) => w.querySelector(".mon-line-name")?.textContent.trim() === n,
-        );
-        if (!wrapper) return false;
-        if (!wrapper.classList.contains("open")) {
-          wrapper.querySelector(".mon-line-toggle").click();
-          return false;
-        }
-        return wrapper.querySelector(".mon-line-expand") !== null;
-      }, name),
-    { timeout: 30000, interval: 500, timeoutMsg: `the line ${name} did not open` },
-  );
-  await scrollToLine(name);
-}
-
-async function scrollToLine(name) {
-  await browser.execute((n) => {
-    [...document.querySelectorAll(".mon-line-wrapper")]
-      .find((w) => w.querySelector(".mon-line-name")?.textContent.trim() === n)
-      ?.scrollIntoView({ block: "start" });
-  }, name);
 }

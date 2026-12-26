@@ -209,6 +209,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
         return $t('monitoring.exceptions.scope.server', { name: serverName(e.scopeValue) });
       case 'tag':
         return $t('monitoring.hidden.scope.tag', { tag: e.scopeValue ?? '' });
+      case 'cluster':
+        return $t('monitoring.hidden.scope.cluster', {
+          pattern: e.objectPattern ?? '',
+          cluster: e.scopeValue ?? '',
+        });
       case 'all':
         return $t('monitoring.exceptions.scope.all');
     }

@@ -7,25 +7,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <script lang="ts">
   // The drawer of one object on the server page (ADR 0004 §2 level 3, R-1560): what the
   // service knows of it, read only; an admin opens the exception dialog from here (R-1885) and
-  // runs, edits or deletes the object's check (R-1923); editing rules comes with P2d.
+  // acts on the object's check (CheckActions); editing rules comes with P2d.
   // History and rules come by their own requests, each section with its own loading and error
   // state. The page mounts one drawer per object, so a late answer only has to be dropped
   // once the drawer is gone.
-  import { onMount, untrack } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import X from '@lucide/svelte/icons/x';
-  import Badge from '../../ui/Badge.svelte';
   import Button from '../../ui/Button.svelte';
   import Callout from '../../ui/Callout.svelte';
   import Dot from '../../ui/Dot.svelte';
   import IconButton from '../../ui/IconButton.svelte';
   import MetaList from '../../ui/MetaList.svelte';
   import Skeleton from '../../ui/Skeleton.svelte';
+  import CheckActions from './CheckActions.svelte';
   import Meter from './Meter.svelte';
+  import StatusBadge from './StatusBadge.svelte';
+  import BackupDetail from './detail/BackupDetail.svelte';
+  import ContainerDetail from './detail/ContainerDetail.svelte';
+  import ForecastDetail from './detail/ForecastDetail.svelte';
+  import PackagesDetail from './detail/PackagesDetail.svelte';
+  import PoolDetail from './detail/PoolDetail.svelte';
+  import ProcessDetail from './detail/ProcessDetail.svelte';
+  import RulesDetail, { type RuleRow } from './detail/RulesDetail.svelte';
+  import SmartDetail from './detail/SmartDetail.svelte';
+  import ExpandChart from '../section/ExpandChart.svelte';
+  import CredentialDialog from '../card/CredentialDialog.svelte';
   import ExceptionDialog from '../ExceptionDialog.svelte';
-  import { confirmDialog } from '../../ui/ConfirmDialog.svelte';
   import { monitoringApi } from '$lib/api/monitoring';
   import type {
-    MonitorCheckRule,
     MonitorCheckRules,
     MonitorException,
     MonitorObject,
@@ -34,14 +43,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/api/types';
   import type { AuthSession } from '$lib/bridge/types';
   import { t } from '$lib/i18n';
-  import { canRunManually, formatCheckTime, isPushOnlyCheck } from '$lib/models/monitoring';
+  import { systemStateNames } from '$lib/models/checkDetails';
+  import { formatCheckTime } from '$lib/models/monitoring';
+  import { mutedReasonText } from '$lib/models/monitoringText';
   import {
     STATUS_ORDER,
     attributeLabel,
     badSinceText,
     exceptionMark,
     formatValue,
-    isHidden,
+    isSkipped,
     kindLabel,
     metricLabel,
     ruleKey,
@@ -51,47 +62,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
+  import { scopeText } from '$lib/models/monitorExceptions';
+  import { connections } from '$lib/stores/connections';
   import { reloadObjects } from '$lib/stores/monitorObjects';
-  import { loadMonitoring, monitoring, openCheckEditor, runCheck } from '$lib/stores/monitoring';
-  import { reportError, showStatus } from '$lib/stores/statusBar';
+  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
   import { currentSession } from '$lib/stores/session';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
-  type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info';
-  const TONE: Record<string, Tone> = {
-    critical: 'danger',
-    warning: 'warning',
-    info: 'info',
-    ok: 'success',
-  };
-
-  type Origin = 'catalog' | 'changed' | 'off' | 'own';
-  const ORIGIN_KEY: Record<Origin, string> = {
-    catalog: 'monitoring.objects.rule.origin.catalog',
-    changed: 'monitoring.objects.rule.origin.changed',
-    off: 'monitoring.objects.rule.origin.off',
-    own: 'monitoring.objects.rule.origin.own',
-  };
-
-  const SCOPE_KEY = new Map<string, string>([
-    ['object', 'monitoring.objects.drawer.scope.object'],
-    ['rule', 'monitoring.objects.drawer.scope.rule'],
-    ['check', 'monitoring.objects.drawer.scope.check'],
-    ['check_type', 'monitoring.objects.drawer.scope.checkType'],
-    ['server', 'monitoring.objects.drawer.scope.server'],
-    ['tag', 'monitoring.objects.drawer.scope.tag'],
-    ['all', 'monitoring.objects.drawer.scope.all'],
-  ]);
-
   interface Props {
     object: MonitorObject;
+    /** All objects of the page around the drawer, the hidden ones too. */
+    objects?: readonly MonitorObject[];
     now: Date;
     /** A module's probe check: its rules come from the catalog (GET /checks/{id}/rules). */
     catalogRules: boolean;
+    /** Names the server where the page around the drawer does not. */
+    serverName?: string;
     onClose: () => void;
   }
 
-  let { object, now, catalogRules, onClose }: Props = $props();
+  let { object, objects = [], now, catalogRules, serverName, onClose }: Props = $props();
 
   const uid = $props.id();
   let panel: HTMLElement | undefined = $state();
@@ -186,14 +176,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   const look = (s: string) => STATUS_ORDER[statusRank(s)];
-  const hidden = $derived(isHidden(object));
   const badSince = $derived(badSinceText($t, object, now));
   const thresholds = $derived(object.metrics.filter((m) => m.warn !== null || m.crit !== null));
 
   /** The catalog's rules in its order, each as the check rates with it and where that comes
    *  from; a frozen check has only its own rules. A rule whose level the admin changed keeps
    *  the key of its catalog rule in `effective` (rule_layer.effective). */
-  function ruleRows(d: MonitorCheckRules): { rule: MonitorCheckRule; origin: Origin }[] {
+  function ruleRows(d: MonitorCheckRules): RuleRow[] {
     if (d.frozen) return d.effective.map((rule) => ({ rule, origin: 'own' }));
     const effective = new Map(d.effective.map((r) => [ruleKey(r), r]));
     return d.catalog.map((c) => {
@@ -210,9 +199,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   ): { key: string; value: string; mono?: boolean }[] {
     if (e.source === 'setting')
       return e.setting ? [{ key: $t('monitoring.objects.drawer.setting'), value: e.setting }] : [];
-    const scope = e.scopeKind ? SCOPE_KEY.get(e.scopeKind) : undefined;
-    return scope
-      ? [{ key: $t('monitoring.objects.drawer.scope'), value: $t(scope), mono: false }]
+    return e.scopeKind
+      ? [
+          {
+            key: $t('monitoring.objects.drawer.scope'),
+            value: scopeText($t, e.scopeKind),
+            mono: false,
+          },
+        ]
       : [];
   }
 
@@ -257,35 +251,45 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   // The object's check, as the overview loaded it: without it there is nothing to act on.
   const check = $derived($monitoring.checks.find((c) => c.id === object.checkId));
-  const runnable = $derived(!!check && canRunManually(check));
-  const runBlocked = $derived(
-    check && isPushOnlyCheck(check.checkType)
-      ? $t('monitoring.check.runPushOnly')
-      : $t('monitoring.check.runDisabled'),
-  );
-  let deleting = $state(false);
-
-  async function deleteCheck(): Promise<void> {
-    const session = currentSession();
-    const id = check?.id;
-    if (!session || !id) return;
-    const ok = await confirmDialog($t('monitoring.checkEdit.deleteConfirm'), {
-      confirmLabel: $t('action.delete'),
-    });
-    if (!ok) return;
-    deleting = true;
-    try {
-      await monitoringApi.removeCheck(session, id);
-      showStatus($t('monitoring.checkEdit.deleted'));
-      void loadMonitoring();
-      void reloadObjects();
-      onClose();
-    } catch (err) {
-      reportError(errMsg(err));
-    } finally {
-      deleting = false;
-    }
+  const held = $derived(mutedReasonText($t, check?.mutedReason));
+  // What the check knows of an object of this kind beyond its metrics.
+  interface DetailProps {
+    object: MonitorObject;
+    objects: readonly MonitorObject[];
+    details: unknown;
   }
+  const PROCESSES = { title: 'monitoring.objects.drawer.processes', View: ProcessDetail };
+  const PACKAGES = { title: 'monitoring.objects.drawer.packages', View: PackagesDetail };
+  const DETAIL = new Map<string, { title: string; View: Component<DetailProps> }>([
+    ['cpu', PROCESSES],
+    ['memory', PROCESSES],
+    ['mount', { title: 'monitoring.cross.col.forecast', View: ForecastDetail }],
+    ['disk', { title: 'monitoring.objects.drawer.smart', View: SmartDetail }],
+    ['pool', { title: 'monitoring.objects.drawer.pool', View: PoolDetail }],
+    ['updates', PACKAGES],
+    ['reboot', PACKAGES],
+    ['container', { title: 'monitoring.objects.drawer.container', View: ContainerDetail }],
+    ['guest-backup', { title: 'monitoring.objects.drawer.backup', View: BackupDetail }],
+  ]);
+  const detail = $derived(DETAIL.get(object.kind));
+  // A check that is skipped keeps the details of its last run; the service sends the object
+  // without its values then, so nothing here may show them as current.
+  const current = $derived(isSkipped(object) ? null : check?.state?.details);
+  // The processes the kernel ended for lack of memory: no object of system_state stands for
+  // them, only the check itself.
+  const killed = $derived(
+    object.kind === 'check' ? (systemStateNames(current)?.oom_processes ?? []) : [],
+  );
+  // Only once open: the chart loads its values as soon as it is there.
+  let chartOpen = $state(false);
+  // The credential ref whose dialog is open.
+  let credential = $state<string | null>(null);
+  const host = $derived($monitoringServers.find((s) => s.id === object.serverId));
+  const sshConnections = $derived(
+    object.serverId
+      ? $connections.filter((c) => c.kind === 'ssh' && c.serverId === object.serverId)
+      : [],
+  );
 
   /** The rules an exception of this check keeps out of the rating now: the probe skips a rule
    *  only while its exception is active (load_rating_exceptions), so a resting one marks none. */
@@ -322,23 +326,20 @@ SPDX-License-Identifier: GPL-3.0-or-later
 >
   <header class="head">
     <div class="title">
-      {#if hidden}
-        <Badge>{$t('monitoring.objects.hidden')}</Badge>
-      {:else}
-        <Badge tone={TONE[look(object.status)] ?? 'neutral'} dot
-          >{statusLabel($t, object.status)}</Badge
-        >
-      {/if}
+      <StatusBadge {object} />
       <h2 id="{uid}-title">{object.name}</h2>
       <IconButton icon={X} size="sm" label={$t('action.close')} onclick={onClose} />
     </div>
-    <p class="identity">{kindLabel($t, object.kind)} · {object.checkName}</p>
+    <p class="identity">
+      {[kindLabel($t, object.kind), object.checkName, serverName].filter(Boolean).join(' · ')}
+    </p>
     <p class="reason">
       {object.reason}
       <span class="since"
         >{sinceText($t, object.since, now)}{#if badSince}{` · ${badSince}`}{/if}</span
       >
     </p>
+    {#if held}<p class="held">{held}</p>{/if}
   </header>
 
   <section class="metrics" aria-labelledby="{uid}-metrics">
@@ -380,6 +381,40 @@ SPDX-License-Identifier: GPL-3.0-or-later
           mono: false,
         }))}
       />
+    </section>
+  {/if}
+
+  {#if check && detail}
+    <section class="detail" aria-labelledby="{uid}-detail">
+      <h3 id="{uid}-detail">{$t(detail.title)}</h3>
+      <detail.View {object} {objects} details={current} />
+    </section>
+  {/if}
+
+  {#if killed.length > 0}
+    <section class="killed" aria-labelledby="{uid}-killed">
+      <h3 id="{uid}-killed">{$t('monitoring.objects.drawer.killed')}</h3>
+      <ul>
+        {#each killed as p, i (i)}
+          <li>{p.name} (PID {p.pid})</li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if check}
+    <section class="chart" aria-labelledby="{uid}-chart">
+      <h3 id="{uid}-chart">{$t('monitoring.objects.drawer.chart')}</h3>
+      <Button
+        size="sm"
+        variant="secondary"
+        aria-expanded={chartOpen}
+        onclick={() => (chartOpen = !chartOpen)}
+        >{$t(
+          chartOpen ? 'monitoring.objects.drawer.chartHide' : 'monitoring.objects.drawer.chartShow',
+        )}</Button
+      >
+      {#if chartOpen}<ExpandChart {check} />{/if}
     </section>
   {/if}
 
@@ -450,28 +485,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if rows.length === 0}
         <p class="muted">{$t('monitoring.objects.drawer.noRules')}</p>
       {:else}
-        <table class="tbl">
-          <tbody>
-            {#each rows as r, i (i)}
-              {@const out = exceptedRules.has(ruleKey(r.rule))}
-              <tr
-                class:off={r.origin === 'off'}
-                data-origin={r.origin}
-                data-excepted={out || undefined}
-              >
-                <td class="mono">{ruleText($t, r.rule)}</td>
-                <td class="level">
-                  <Dot st={look(r.rule.level)} size={6} />
-                  {statusLabel($t, r.rule.level)}
-                </td>
-                <td class="origin">
-                  {$t(ORIGIN_KEY[r.origin])}
-                  {#if out}<Badge>{$t('monitoring.objects.rule.excepted')}</Badge>{/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
+        <RulesDetail {object} {check} {rows} excepted={exceptedRules} details={current} />
       {/if}
       {#if exceptionsError}
         <p class="note">
@@ -521,24 +535,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {#if admin && check}
     <section class="check" aria-labelledby="{uid}-check">
       <h3 id="{uid}-check">{$t('monitoring.objects.drawer.checkActions')}</h3>
-      <div class="check-actions">
-        <Button
-          size="sm"
-          variant="secondary"
-          disabled={!runnable}
-          title={runnable ? undefined : runBlocked}
-          onclick={() => void runCheck(check.id)}>{$t('monitoring.check.runNow')}</Button
-        >
-        <Button
-          size="sm"
-          variant="secondary"
-          onclick={() => openCheckEditor(check, check.serverId ?? object.serverId ?? '')}
-          >{$t('action.edit')}</Button
-        >
-        <Button size="sm" variant="danger" loading={deleting} onclick={() => void deleteCheck()}
-          >{$t('action.delete')}</Button
-        >
-      </div>
+      <CheckActions
+        {check}
+        serverId={object.serverId ?? ''}
+        onCredential={(ref) => (credential = ref)}
+        onDeleted={onClose}
+      />
     </section>
   {/if}
 
@@ -568,6 +570,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
     existing={dialog.existing}
     {now}
     onClose={closeDialog}
+  />
+{/if}
+{#if credential && check}
+  <CredentialDialog
+    open
+    checkName={check.name}
+    credentialRef={credential}
+    connections={sshConnections}
+    windows={host?.osType === 'windows'}
+    onClose={() => (credential = null)}
   />
 {/if}
 
@@ -629,22 +641,29 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .identity {
     font-size: var(--text-sm);
   }
-  .check-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
+  .killed ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    overflow-wrap: anywhere;
   }
   .reason {
     color: var(--text);
   }
   .muted,
   .note,
+  .held,
   .mark {
     margin: 0;
     font-size: var(--text-sm);
   }
   .note {
     margin-bottom: var(--space-2);
+    color: var(--text-muted);
+  }
+  .held {
     color: var(--text-muted);
   }
   .mark {
@@ -671,20 +690,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
-  .threshold,
-  .origin {
+  .threshold {
     color: var(--text-subtle);
-  }
-  .level {
-    white-space: nowrap;
-  }
-  .tbl tr.off td {
-    color: var(--text-subtle);
-    text-decoration: line-through;
-  }
-  .mono {
-    font-family: var(--font-mono);
-    overflow-wrap: anywhere;
   }
   .history {
     list-style: none;

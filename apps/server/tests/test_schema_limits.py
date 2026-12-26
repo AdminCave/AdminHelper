@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """The bounds of server notes, API key names, playbooks and the servers of a user (R-1991):
-past a bound is a 422 at its field; a server note stored before the bound stays savable."""
+past a bound is a 422 at its field; a server note or a playbook stored before its bound stays
+savable when it comes back unchanged."""
 
 import pytest
 

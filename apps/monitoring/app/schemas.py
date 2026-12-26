@@ -384,22 +384,24 @@ class MaintenanceInput(RequestModel):
 
 
 # What an exception can be today (ADR 0004 §7, R-1636): any other scope or effect is a
-# 422, not a row that does nothing (Kevin 2026-11-25). A cluster is a tag (ADR 0004 §14).
-EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object", "rule", "tag")
+# 422, not a row that does nothing (Kevin 2026-11-25). A cluster takes in guest backups only
+# (R-1535); for anything else on its nodes a tag stands in for it.
+EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object", "rule", "tag", "cluster")
 EXCEPTION_EFFECTS = ("no_notify", "skip", "no_rating")
 EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
 # The scopes each effect takes (docs/features/arch-monitoring-neu-p2b.md, matrix; the rest
 # follows with R-1903): a skip keeps a check from running, a no_rating keeps objects or a
-# rule of a check from being rated, a no_notify mutes what its scope takes in.
+# rule of a check, or a guest of a cluster, from being rated, a no_notify mutes what its
+# scope takes in.
 EFFECT_SCOPES = {
     "skip": ("check",),
-    "no_rating": ("object", "rule"),
+    "no_rating": ("object", "rule", "cluster"),
     "no_notify": ("check", "check_type", "server", "tag", "all"),
 }
-# The effects that keep their check on a full update: their scope names one.
+# The effects that keep what their scope names on a full update: the check, or the cluster.
 CHECK_BOUND_EFFECTS = ("skip", "no_rating")
 # The scopes a condition may hang on: those with a server of their own, whose objects the
-# condition reads (ADR 0004 §15). A check type, a tag and all have none.
+# condition reads (ADR 0004 §15). A check type, a tag, a cluster and all have none.
 CONDITION_SCOPES = ("check", "object", "rule", "server")
 
 
@@ -424,10 +426,12 @@ BoundValue = (
 
 class ExceptionInput(RequestModel):
     """Create/full-update payload of an exception: where it applies (scope_kind with
-    scope_value: the check id, the check type, the server id or the tag; none for all;
-    the check id for object, whose objects of object_kind matching object_pattern it
-    names, fnmatch and case-sensitive, and for rule, whose rule rule_key it names; a
-    check type takes in only the servers carrying tag when one is given), what it does,
+    scope_value: the check id, the check type, the server id, the tag or the cluster;
+    none for all; the check id for object, whose objects of object_kind matching
+    object_pattern it names, fnmatch and case-sensitive, and for rule, whose rule rule_key
+    it names; for cluster the name the reports give it, whose guests of object_kind
+    guest-backup matching object_pattern it names on every node; a check type takes in only
+    the servers carrying tag when one is given), what it does,
     for how long. The time fields follow MaintenanceInput, except that a once without
     starts_at starts now; permanent takes none. bound_metric binds an object exception
     whose pattern names one object to the value that metric holds now (bound_value: the
@@ -435,7 +439,8 @@ class ExceptionInput(RequestModel):
     while a field of an object on its server has a value."""
 
     scope_kind: str
-    # A check id, a check type or a server id: the bound of ServerId fits all three (R-1792).
+    # A check id, a check type, a server id, a tag or a cluster: the bound of ServerId fits
+    # them all (R-1792); a tag has a narrower one below.
     scope_value: ServerId | None = None
     object_kind: str | None = None
     object_pattern: Annotated[str, Field(min_length=1, max_length=255)] | None = None
@@ -517,11 +522,13 @@ class ExceptionInput(RequestModel):
             raise ValueError("tag only with scope check_type")
         # Whether a check of that id exists and has objects of that kind is the router's
         # question (it needs the database).
-        if self.scope_kind == "object":
+        if self.scope_kind in ("object", "cluster"):
             if self.object_kind is None or self.object_pattern is None:
-                raise ValueError("scope object needs object_kind and object_pattern")
+                raise ValueError(f"scope {self.scope_kind} needs object_kind and object_pattern")
         elif self.object_kind is not None or self.object_pattern is not None:
-            raise ValueError("object_kind and object_pattern only with scope object")
+            raise ValueError("object_kind and object_pattern only with scope object or cluster")
+        if self.scope_kind == "cluster" and self.object_kind != "guest-backup":
+            raise ValueError("scope cluster only with object_kind guest-backup")
         scopes = EFFECT_SCOPES[self.effect]
         if self.scope_kind not in scopes:
             # The engine knows no other pair: it would be a row that does nothing.
@@ -576,9 +583,9 @@ class ObjectExceptionOut(BaseModel):
     """What keeps an object out: a skip in force on its check, which then does not run
     (R-1637); else what its check excluded it by at its last run, a setting (source
     setting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind
-    object, R-1637); else the narrowest exception in force over its check (source
-    exception, its id, scope kind, effect and reason). The fields of the other source are
-    null. unstable only for an object exception: its pattern names disks or containers by
+    object, R-1637, or cluster, R-1535); else the narrowest exception in force over its
+    check (source exception, its id, scope kind, effect and reason). The fields of the other
+    source are null. unstable only for an object exception: its pattern names disks or containers by
     a name another one can take (ADR 0004 §4)."""
 
     source: str

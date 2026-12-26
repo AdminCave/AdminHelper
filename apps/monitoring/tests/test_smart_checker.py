@@ -615,6 +615,74 @@ def test_a_disk_asleep_twice_keeps_the_first_read(monkeypatch):
     assert third["_details"]["disks"][0]["read_at"] == "2026-11-19T04:00:00Z"
 
 
+def test_a_sleeping_disk_is_named_as_one_whose_object_keeps_its_problem():
+    disk = _disk(wwn="0x5000c500a1b2c3d4", reallocated_sectors=3)
+    _, _, first = CHECKER.evaluate({}, _report(disk))
+    assert "kept" not in first["_objects"]  # read: its item stands for it
+    _, _, second = CHECKER.evaluate({}, _report(_asleep()), first["_details"])
+    kept = [{"kind": "disk", "id": "0x5000c500a1b2c3d4"}]
+    assert second["_objects"] == {"complete": False, "items": [], "kept": kept}
+    _, _, third = CHECKER.evaluate({}, _report(_asleep()), second["_details"])
+    assert third["_objects"] == second["_objects"]
+    # Never read, it has no object that could.
+    assert "kept" not in CHECKER.evaluate({}, _report(_asleep()))[2]["_objects"]
+
+
+@pytest.mark.parametrize(
+    ("bad", "status"),
+    [
+        ({"smart_passed": False}, "critical"),
+        ({"reallocated_sectors": 3}, "warning"),
+        ({"smart_passed": None}, "unknown"),
+    ],
+    ids=["critical", "warning", "unknown"],
+)
+def test_a_bad_disk_that_sleeps_stands_once(db_engine, bad, status):
+    """Asleep its object keeps the last read state, and the check goes on counting it: an
+    object of the check next to it would show the problem twice, and come and go with every
+    standby. A run that failed names no disk at all and stands."""
+    factory = sessionmaker(bind=db_engine)
+    with factory() as db:
+        db.add(
+            MonitorCheck(
+                id="c1",
+                server_id="srv-1",
+                name="disks",
+                check_type="smart_health",
+                config="{}",
+                enabled=True,
+                consecutive_fails=1,
+                consecutive_oks=1,
+            )
+        )
+        db.commit()
+    start = datetime(2026, 11, 19, 4, 0, 0)
+    sdb = _disk(device="/dev/sdb", model="Y")
+    awake = _report(_disk(wwn="0x5000c500a1b2c3d4", **bad), sdb)
+    asleep = _report(_asleep(), sdb)
+    details = None
+
+    def push(minute, result):
+        nonlocal details
+        got, message, metrics = result
+        details = metrics["_details"] if metrics else details
+        with factory() as db:
+            check = db.get(MonitorCheck, "c1")
+            state = db.query(MonitorState).filter_by(check_id="c1").first()
+            objects = metrics and metrics["_objects"]
+            at = start + timedelta(minutes=minute)
+            apply_result(db, check, state, got, message, None, at, objects=objects)
+            db.commit()
+            rows = {row.object_key: row.status for row in db.query(MonitorObjectState).all()}
+        assert got == status
+        return rows
+
+    disks = {"srv-1/disk/0x5000c500a1b2c3d4": status, "srv-1/disk//dev/sdb": "ok"}
+    for minute, report in enumerate((awake, asleep, asleep, awake, asleep)):
+        assert push(minute, CHECKER.evaluate({}, report, details)) == disks
+    assert push(5, (status, "No SMART data", None)) == {**disks, "srv-1/check/c1": status}
+
+
 @pytest.mark.parametrize(
     "prev",
     [

@@ -424,9 +424,10 @@ def test_proxmox_an_excluded_guest_is_an_object_marked_with_the_setting():
             _excluded(unrated, "exclude_vmids"),
         ],
     )
-    # Check, message and details stay as they are without the guest: it is not rated.
+    # Check, message and rated rows stay as they are without the guest: it is not rated.
     alone = checker.evaluate({}, _proxmox(web, cluster_name="pve"))
-    assert (status, msg, metrics["_details"]) == (alone[0], alone[1], alone[2]["_details"])
+    rated = metrics["_details"]["vms"]
+    assert (status, msg, rated) == (alone[0], alone[1], alone[2]["_details"]["vms"])
 
 
 def test_proxmox_each_guest_is_a_backup_object(monkeypatch):
@@ -455,7 +456,7 @@ def test_proxmox_a_guest_exclude_stopped_leaves_unrated_is_not_collected():
         {"vmid": 999, "status": "stopped", "last_backup_ts": None},
     )
     status, _, metrics = ProxmoxBackupChecker().evaluate({"exclude_vmids": [999]}, report)
-    # The check and its details stay as they were: the stopped guest is not rated.
+    # The check and its rated rows stay as they were: the stopped guest is not rated.
     assert status == "ok"
     assert metrics["_details"]["vms"] == []
     assert metrics["proxmox_backup_missing"] == 0
@@ -1271,7 +1272,9 @@ def test_error_message_that_is_no_string_is_left_out(kind, error_message):
 
 @pytest.mark.parametrize("kind", ["zfs", "docker", "proxmox"])
 @pytest.mark.parametrize("available", ["false", 0, None], ids=["str-false", "zero", "null"])
-def test_available_is_down_only_as_a_real_false(kind, available):
+def test_available_is_down_only_as_a_real_false(monkeypatch, kind, available):
+    # One clock for both reports: the details name the time of the last backup.
+    monkeypatch.setattr(time, "time", lambda: _NOW)
     checker, healthy, _, _ = _outage_case(kind, available=True)
     checker, report, _, _ = _outage_case(kind, available=available)
     assert checker.evaluate({}, report) == checker.evaluate({}, healthy)
@@ -1522,9 +1525,70 @@ def test_proxmox_detail_rows_of_a_regular_report(monkeypatch):
         "available": True,
         "error": None,
         "vms": [
-            {"vmid": 100, "name": "web", "type": "qemu", "backupStatus": "ok", "ageHours": None},
-            {"vmid": 101, "name": "ct", "type": "lxc", "backupStatus": "outdated", "ageHours": 30},
+            {
+                "vmid": 100,
+                "name": "web",
+                "type": "qemu",
+                "lastBackupTs": _VM["last_backup_ts"],
+                "backupStatus": "ok",
+                "ageHours": None,
+            },
+            {
+                "vmid": 101,
+                "name": "ct",
+                "type": "lxc",
+                "lastBackupTs": _NOW - 30 * 3600,
+                "backupStatus": "outdated",
+                "ageHours": 30,
+            },
         ],
+        "unrated": [],
+    }
+    assert_every_reader_reads(metrics["_details"])
+
+
+def test_proxmox_guests_left_out_are_unrated_rows_with_their_reason(monkeypatch):
+    # R-1534: a list of their own, because a desktop up to 0.48.x reads a row in vms with an
+    # unknown state as "ok". They count in metrics of their own and never alert.
+    monkeypatch.setattr("app.checkers.plugins.time.time", lambda: _NOW)
+    old = _NOW - 30 * 3600
+    excluded = {**_VM, **_GUEST_FIELDS, "vmid": 101, "name": "old", "last_backup_ts": old}
+    stopped = {"vmid": 102, "name": "off", "type": "lxc", "status": "stopped"}
+    # Excluded and stopped: the exclusion is the reason, as in its object.
+    both = {**excluded, "vmid": 103, "status": "stopped", "last_backup_ts": None}
+    config = {"exclude_vmids": [101, 103]}
+    status, msg, metrics = ProxmoxBackupChecker().evaluate(
+        config, _proxmox(_VM, excluded, stopped, both)
+    )
+    alone = ProxmoxBackupChecker().evaluate(config, _proxmox(_VM))
+    assert (status, msg) == (alone[0], alone[1]) == ("ok", "All 1 VMs/CTs have up-to-date backups")
+    assert metrics["_details"]["vms"] == alone[2]["_details"]["vms"]
+    assert metrics["_details"]["unrated"] == [
+        {
+            "vmid": 101,
+            "name": "old",
+            "type": "qemu",
+            "lastBackupTs": old,
+            **_GUEST_SHOWN,
+            "reason": "excluded",
+        },
+        {"vmid": 102, "name": "off", "type": "lxc", "lastBackupTs": None, "reason": "stopped"},
+        {
+            "vmid": 103,
+            "name": "old",
+            "type": "qemu",
+            "lastBackupTs": None,
+            **_GUEST_SHOWN,
+            "reason": "excluded",
+        },
+    ]
+    counts = {key: value for key, value in metrics.items() if key.startswith("proxmox_backup_")}
+    assert counts == {
+        "proxmox_backup_ok": 1,
+        "proxmox_backup_missing": 0,
+        "proxmox_backup_outdated": 0,
+        "proxmox_backup_excluded": 2,
+        "proxmox_backup_stopped": 1,
     }
     assert_every_reader_reads(metrics["_details"])
 

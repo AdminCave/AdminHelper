@@ -11,12 +11,12 @@
 import type {
   MonitorContainerDetails,
   MonitorForecastDetails,
+  MonitorObject,
   MonitorProbeDetails,
   MonitorProbeValue,
   MonitorResourceDetails,
   MonitorResourceDisk,
   MonitorResourceTemp,
-  MonitorServiceDetails,
   MonitorSmartDetails,
   MonitorZfsDetails,
 } from '$lib/api/types';
@@ -136,8 +136,8 @@ export const resourceDetails = details(
   }),
 );
 
-// The names behind the counts of a system_state check. The counts themselves are read
-// where they are shown (SecSystem, UpdatesView).
+// The names behind the counts of a system_state check. The counts themselves are metrics of
+// its objects.
 export interface SystemStateNames {
   security_packages?: string[];
   reboot_packages?: string[];
@@ -152,28 +152,12 @@ export const systemStateNames = details(
   }),
 );
 
-type Watched = NonNullable<MonitorServiceDetails['watched']>[number];
-
-export const serviceDetails = details(
-  shape<MonitorServiceDetails>({
-    mode: label<'auto' | 'list'>(),
-    failed: listOf(str),
-    enabled_inactive: listOf(str),
-    active_count: num,
-    total: num,
-    watched: listOf(
-      shape<Watched>({ name: str, state: label<NonNullable<Watched['state']>>(), running: bool }, [
-        'name',
-      ]),
-    ),
-  }),
-);
-
 type Container = NonNullable<MonitorContainerDetails['containers']>[number];
 
 // started_at: epoch seconds of the last start, also for a container that stopped since.
 export type DockerContainer = Container & {
   compose_project?: string;
+  compose_service?: string;
   ports?: string[];
   started_at?: number;
 };
@@ -197,6 +181,7 @@ export const containerDetails = details(
           exit_code: nullable(num),
           restart_count: nullable(num),
           compose_project: str,
+          compose_service: str,
           ports: listOf(str),
           started_at: num,
         },
@@ -223,16 +208,54 @@ export interface BackupGuestDetails {
   backupErrorTs?: number;
 }
 
-export const backupGuestDetails = details(
-  shape<BackupGuestDetails>({
-    backupStorage: str,
-    backupSize: num,
-    backupVerify: str,
-    backupJobs: listOf(shape<BackupJob>({ id: str, schedule: str, storage: str })),
-    backupError: str,
-    backupErrorTs: num,
+const BACKUP_GUEST: Shape<BackupGuestDetails> = {
+  backupStorage: str,
+  backupSize: num,
+  backupVerify: str,
+  backupJobs: listOf(shape<BackupJob>({ id: str, schedule: str, storage: str })),
+  backupError: str,
+  backupErrorTs: num,
+};
+
+export interface BackupGuest extends BackupGuestDetails {
+  /** A number from the agent; compared as text, the object key carries it as such. */
+  vmid: number | string;
+  /** Epoch seconds, null without a backup; missing from a server before 0.49. */
+  lastBackupTs?: number | null;
+}
+
+export interface BackupDetails {
+  /** Only false is an outage. */
+  available?: boolean;
+  error?: string | null;
+  /** The guests the check rates. */
+  vms?: BackupGuest[];
+  /** The excluded and the stopped ones. */
+  unrated?: BackupGuest[];
+}
+
+const backupGuest = shape<BackupGuest>(
+  { ...BACKUP_GUEST, vmid: (v) => num(v) ?? str(v), lastBackupTs: nullable(num) },
+  ['vmid'],
+);
+
+export const backupDetails = details(
+  shape<BackupDetails>({
+    available: bool,
+    error: nullable(str),
+    vms: listOf(backupGuest),
+    unrated: listOf(backupGuest),
   }),
 );
+
+const attribute = (o: MonitorObject, key: string) => o.attributes.find((a) => a.key === key)?.value;
+
+/** The guest a guest-backup object stands for, rated or not. */
+export function guestOf(o: MonitorObject, raw: unknown): BackupGuest | undefined {
+  const vmid = attribute(o, 'vmid');
+  const found = backupDetails(raw);
+  return [...(found?.vms ?? []), ...(found?.unrated ?? [])].find((g) => String(g.vmid) === vmid);
+}
 
 type Pool = NonNullable<MonitorZfsDetails['pools']>[number];
 
@@ -283,17 +306,37 @@ export const zfsDetails = details(
   }),
 );
 
+/** The pool a pool object stands for. */
+export function poolOf(o: MonitorObject, raw: unknown): ZfsPool | undefined {
+  return zfsDetails(raw)?.pools?.find((p) => p.name === o.name);
+}
+
 type Disk = NonNullable<MonitorSmartDetails['disks']>[number];
 
+/** What the checker keeps of a disk beside its rated values. */
+export type SmartDisk = Disk & {
+  /** What the disk's object is keyed by (smart.py _disk_ident). */
+  id?: string;
+  /** The verdict of the disk itself; null without one. */
+  smart_passed?: boolean | null;
+  reported_uncorrect?: number;
+  udma_crc_errors?: number;
+  media_errors?: number;
+};
+
 // Without a disk the checker writes {absent: <reason code>} instead of disks.
-export type SmartDetails = MonitorSmartDetails & { absent?: string };
+export type SmartDetails = Omit<MonitorSmartDetails, 'disks'> & {
+  disks?: SmartDisk[];
+  absent?: string;
+};
 
 export const smartDetails = details(
   shape<SmartDetails>({
     absent: str,
     disks: listOf(
-      shape<Disk>(
+      shape<SmartDisk>(
         {
+          id: str,
           device: str,
           kind: str,
           protocol: str,
@@ -307,6 +350,10 @@ export const smartDetails = details(
           percentage_used: num,
           reallocated_sectors: num,
           pending_sectors: num,
+          smart_passed: nullable(bool),
+          reported_uncorrect: num,
+          udma_crc_errors: num,
+          media_errors: num,
           critical_warning_bits: listOf(str),
           standby: bool,
           read_at: str,
@@ -316,6 +363,19 @@ export const smartDetails = details(
     ),
   }),
 );
+
+// The service cuts a longer object key and ends it in a hash (app/objects.py KEY_MAX).
+const KEY_MAX = 200;
+
+/** The disk a disk object stands for. A disk that has slept since the agent started has no
+ *  attributes yet; its device is its name. A disk put in its place may have taken the device
+ *  over while the object of the old one still stands: the details name theirs by its id. */
+export function diskOf(o: MonitorObject, raw: unknown): SmartDisk | undefined {
+  const device = attribute(o, 'device') ?? o.name;
+  const disk = smartDetails(raw)?.disks?.find((d) => d.device === device);
+  if (disk?.id === undefined || o.key.length >= KEY_MAX) return disk;
+  return o.key.endsWith(`/${disk.id}`) ? disk : undefined;
+}
 
 type Mount = NonNullable<MonitorForecastDetails['mounts']>[number];
 
@@ -342,7 +402,12 @@ const probeValue: Reader<MonitorProbeValue> = (v) =>
 
 // Partial: unlike the other forms, MonitorProbeDetails names every field as present,
 // and an empty or foreign object must not read as one that has them.
-export type ProbeDetails = Partial<MonitorProbeDetails>;
+export type ProbeDetails = Partial<MonitorProbeDetails> & {
+  /** The keys of the rules that held in the last rated run; a run without a rating keeps them. */
+  firing?: string[];
+  /** The rules whose condition kept them out of this run. */
+  resting?: { key: string }[];
+};
 
 export const probeDetails = details(
   shape<ProbeDetails>({
@@ -353,5 +418,7 @@ export const probeDetails = details(
     values: recordOf(probeValue),
     baseline: nullable(recordOf(probeValue)),
     problems: listOf(str),
+    firing: listOf(str),
+    resting: listOf(shape<{ key: string }>({ key: str }, ['key'])),
   }),
 );

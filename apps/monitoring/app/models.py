@@ -664,9 +664,10 @@ class MonitorException(Base):
     scope_kind check: check_id, and server_id holds the check's server for listing and
     cleanup; check_type: every check of that type on every server; server: server_id;
     all: every check; object (R-1637): the objects of check_id whose kind is object_kind
-    and whose name matches object_pattern (fnmatch, case-sensitive). effect no_notify;
-    skip (scope check, permanent): the check does not run; no_rating (scope object,
-    permanent): the object is collected, not rated. duration_kind permanent, or once
+    and whose name matches object_pattern (fnmatch, case-sensitive); cluster (R-1535): the
+    same of the guest backups of every check whose report names that cluster, on whichever
+    node the guest runs. effect no_notify; skip (scope check, permanent): the check does not
+    run; no_rating (scope object, rule or cluster): it is collected, not rated. duration_kind permanent, or once
     and weekly with the fields and rules of MonitorMaintenance. An ended row (ended_at
     set) no longer applies and is kept for EXCEPTION_ENDED_RETENTION_DAYS. origin: api,
     maintenance (the /maintenance facade) or migration (taken over from
@@ -736,11 +737,12 @@ class MonitorException(Base):
     reviewed_by = Column(String, nullable=True)
     reviewed_by_id = Column(String, nullable=True)
     ended_reason = Column(String(40), nullable=True)
+    cluster = Column(String(255), nullable=True)
 
     @property
     def scope_value(self) -> str | None:
         """The one value the scope names: the check (also of an object or a rule), the
-        check type, the server or the tag."""
+        check type, the server, the tag or the cluster."""
         return {
             "check": self.check_id,
             "object": self.check_id,
@@ -748,6 +750,7 @@ class MonitorException(Base):
             "check_type": self.check_type,
             "server": self.server_id,
             "tag": self.tag,
+            "cluster": self.cluster,
         }.get(self.scope_kind)
 
     def to_dict(self) -> dict:

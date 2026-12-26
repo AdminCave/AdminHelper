@@ -188,3 +188,41 @@ describe('custom property uses under src/', () => {
     expect(used).toEqual(['--made-up-use']);
   });
 });
+
+// WCAG 2.x relative luminance of a #rrggbb colour, and the contrast ratio of two of them.
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function hex(value: string | undefined): string {
+  expect(value, 'a #rrggbb token').toMatch(/^#[0-9a-f]{6}$/i);
+  return value as string;
+}
+
+// Body text needs 4.5:1 (WCAG 1.4.3): the subtle text and the light warning text read as
+// hints on every plain surface they are put on, and fell short (R-2567). The values are those
+// of the web frontend.
+describe('text contrast of the tokens (R-2567)', () => {
+  const surfaces = ['--bg', '--bg-subtle', '--surface', '--surface-raised', '--surface-inset'];
+  it.each([
+    ['dark', '--text-subtle'],
+    ['light', '--text-subtle'],
+    ['light', '--warning'],
+  ])('%s %s reaches 4.5:1 on every surface', (theme, token) => {
+    const set = theme === 'dark' ? dark : light;
+    const fg = hex(set.get(token) ?? dark.get(token));
+    for (const surface of surfaces) {
+      const bg = set.get(surface) === '#fff' ? '#ffffff' : hex(set.get(surface));
+      expect(contrast(fg, bg), `${token} on ${surface}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

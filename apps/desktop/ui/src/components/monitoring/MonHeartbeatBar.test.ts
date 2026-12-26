@@ -69,7 +69,6 @@ import MonHeartbeatBar from './MonHeartbeatBar.svelte';
 
 // Under load a lazy load can take longer than waitFor's 1 s default.
 const WAIT = { timeout: 30_000 };
-vi.setConfig({ testTimeout: 60_000 });
 
 afterEach(() => {
   cleanup();

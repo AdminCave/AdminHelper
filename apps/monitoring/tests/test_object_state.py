@@ -899,8 +899,8 @@ def test_objects_replace_the_fallback_and_an_empty_complete_result_brings_it_bac
     _apply(factory, _result(_item("sda")), T0 + MIN)
     assert list(_objects(factory)) == [SDA]
 
-    # A result without the block (a failed run) keeps the objects and brings no fallback.
-    _apply(factory, None, T0 + 2 * MIN, status="critical")
+    # A result without the block keeps the objects and brings no fallback while it is ok.
+    _apply(factory, None, T0 + 2 * MIN)
     objs = _objects(factory)
     assert list(objs) == [SDA]
     assert (objs[SDA].status, objs[SDA].gone_at) == ("ok", None)
@@ -909,6 +909,219 @@ def test_objects_replace_the_fallback_and_an_empty_complete_result_brings_it_bac
     objs = _objects(factory)
     assert sorted(objs) == [FALLBACK, SDA]
     assert objs[SDA].gone_at == T0 + 3 * MIN
+
+
+# --- the fallback object next to others ------------------------------------------
+
+
+def _fallback(factory) -> tuple | None:
+    """(status, reason, since, bad_since) of the object of the check, None without one."""
+    row = _objects(factory).get(FALLBACK)
+    return row and (row.status, row.reason, row.since, row.bad_since)
+
+
+@pytest.mark.parametrize("status", ["warning", "critical", "unknown"])
+@pytest.mark.parametrize(
+    "failed", [None, _result(), _result(complete=False)], ids=["no-block", "empty", "partial"]
+)
+def test_a_run_that_failed_stands_next_to_the_objects_it_does_not_name(factory, failed, status):
+    # The page of a server counts objects only: without this one the daemon that does not
+    # answer shows next to containers that are all ok.
+    _seed_check(factory)
+    _apply(factory, _result(_item("sda")), T0)
+    _apply(factory, failed, T0 + MIN, status=status, message="Daemon not reachable")
+
+    at = T0 + MIN
+    assert _fallback(factory) == (status, "Daemon not reachable", at, at)
+    assert _objects(factory)[SDA].status == "ok"
+
+    # The next good run needs it no more.
+    _apply(factory, _result(_item("sda")), T0 + 2 * MIN)
+    assert _fallback(factory) is None
+
+
+def test_a_failed_run_stands_next_to_an_object_that_was_bad_before(factory):
+    _seed_check(factory)
+    _apply(factory, _result(_item("sda", "critical", "SMART failed")), T0, status="critical")
+    assert _fallback(factory) is None  # sda carries it
+
+    # The check stays critical, for another reason since this run.
+    _apply(factory, None, T0 + MIN, status="critical", message="Daemon not reachable")
+    at = T0 + MIN
+    assert _state(factory).since == T0
+    assert _fallback(factory) == ("critical", "Daemon not reachable", at, at)
+
+    # Bad for another reason still, and since the same time while its status stays.
+    _apply(factory, None, T0 + 2 * MIN, status="critical", message="Timeout")
+    assert _fallback(factory) == ("critical", "Timeout", at, at)
+    _apply(factory, None, T0 + 3 * MIN, status="warning", message="Slow")
+    assert _fallback(factory) == ("warning", "Slow", T0 + 3 * MIN, at)
+
+
+@pytest.mark.parametrize(
+    ("check_status", "object_status", "stands"),
+    [
+        ("critical", "critical", False),
+        ("critical", "warning", True),
+        ("warning", "critical", False),
+        ("unknown", "warning", False),
+        ("warning", "unknown", True),
+        ("warning", "info", True),
+        ("warning", ce.NOT_COLLECTED, True),
+        ("ok", "warning", False),
+        ("info", "ok", False),
+    ],
+)
+def test_the_check_stands_next_to_objects_that_are_not_as_bad(
+    factory, check_status, object_status, stands
+):
+    _seed_check(factory)
+    result = _result(_item("sda"), _item("sdb", object_status, "r"))
+    _apply(factory, result, T0, status=check_status, message="m")
+    assert (_fallback(factory) is not None) is stands
+    if stands:
+        assert _fallback(factory)[:2] == (check_status, "m")
+
+
+def test_the_rest_of_a_problem_stands_next_to_an_object_as_bad(factory):
+    _seed_check(factory)
+    reboot = _item("sda", "warning", "Reboot required")
+    _apply(factory, _result(reboot), T0, status="warning", message="Reboot required")
+    assert _fallback(factory) is None
+
+    _apply(
+        factory,
+        {**_result(reboot), "rest": "2 OOM kills"},
+        T0 + MIN,
+        status="warning",
+        message="Reboot required; 2 OOM kills",
+    )
+    at = T0 + MIN
+    assert _fallback(factory) == ("warning", "2 OOM kills", at, at)
+
+    # Gone with the first result without it, while the object stays bad.
+    _apply(factory, _result(reboot), T0 + 2 * MIN, status="warning", message="Reboot required")
+    assert list(_objects(factory)) == [SDA]
+    assert _objects(factory)[SDA].status == "warning"
+
+
+def test_an_object_the_result_keeps_carries_its_problem(factory):
+    # A disk asleep: the check counts its last read state, the object keeps it.
+    _seed_check(factory, consecutive_fails=2)
+    for minute in range(2):
+        bad = _result(_item("sda", "warning"), _item("sdb"))
+        _apply(factory, bad, T0 + minute * MIN, status="warning")
+    kept = {**_result(_item("sdb"), complete=False), "kept": [{"kind": "disk", "id": "sda"}]}
+    _apply(factory, kept, T0 + 2 * MIN, status="warning", message="sda asleep")
+    assert set(_objects(factory)) == {SDA, SDB}
+    # Something worse than what it keeps is not its problem.
+    for minute in (3, 4):
+        _apply(factory, kept, T0 + minute * MIN, status="critical", message="sdc failed")
+    assert _fallback(factory)[:2] == ("critical", "sdc failed")
+
+
+@pytest.mark.parametrize(
+    "kept",
+    [
+        None,
+        "disk",
+        {"kind": "disk", "id": "sda"},
+        [None, 3, [], {}, {"kind": 1, "id": "sda"}, {"kind": "disk", "id": 7}],
+        [{"kind": "disk", "id": "sdz"}],
+        [{"kind": "disk", "id": "sdb"}],
+    ],
+    ids=["none", "text", "one", "shapes", "no-object", "an-ok-object"],
+)
+def test_a_kept_object_that_carries_nothing_leaves_the_check_standing(factory, kept):
+    _seed_check(factory)
+    both = _result(_item("sda", "critical"), _item("sdb"))
+    _apply(factory, both, T0, status="critical", message="sda failed")
+    result = {**_result(complete=False), "kept": kept}
+    _apply(factory, result, T0 + MIN, status="critical", message="Asleep")
+    assert _fallback(factory)[:2] == ("critical", "Asleep")
+
+
+@pytest.mark.parametrize("rest", ["", None, 3, ["x"]], ids=repr)
+def test_a_rest_that_says_nothing_brings_no_object(factory, rest):
+    _seed_check(factory)
+    result = {**_result(_item("sda", "warning", "r")), "rest": rest}
+    _apply(factory, result, T0, status="warning")
+    assert _fallback(factory) is None
+
+
+def test_a_rest_does_not_make_an_ok_check_stand(factory):
+    _seed_check(factory)
+    _apply(factory, {**_result(_item("sda")), "rest": "2 OOM kills"}, T0)
+    assert list(_objects(factory)) == [SDA]
+
+
+def test_a_failed_run_stands_only_past_the_damping_of_its_check(factory):
+    _seed_check(factory, consecutive_fails=2)
+    _apply(factory, _result(_item("sda")), T0)
+    _apply(factory, None, T0 + MIN, status="critical", message="down")
+    assert (_state(factory).status, _fallback(factory)) == ("ok", None)
+
+    _apply(factory, None, T0 + 2 * MIN, status="critical", message="down")
+    at = T0 + 2 * MIN
+    assert _fallback(factory) == ("critical", "down", at, at)
+
+
+def _notified(factory, status):
+    with factory() as db:
+        db.query(MonitorState).filter_by(check_id="c1").one().notified_status = status
+        db.commit()
+
+
+def test_a_recovery_hold_keeps_the_object_of_the_check_but_brings_none(factory):
+    _seed_check(factory, consecutive_oks=2)
+    _apply(factory, _result(_item("sda")), T0)
+    _apply(factory, None, T0 + MIN, status="critical", message="down")
+    _notified(factory, "critical")
+
+    # Held: the check still stands critical, its object with it.
+    _apply(factory, _result(_item("sda")), T0 + 2 * MIN, message="fine")
+    assert _state(factory).status == "critical"
+    assert _fallback(factory)[0::2] == ("critical", T0 + MIN)
+    _apply(factory, _result(_item("sda")), T0 + 3 * MIN, message="fine")
+    assert (_state(factory).status, _fallback(factory)) == ("ok", None)
+
+    # Paired: sda was the problem and is gone from the result; the hold alone brings none.
+    bad = _result(_item("sda", "critical", "SMART failed"))
+    _apply(factory, bad, T0 + 4 * MIN, status="critical")
+    _notified(factory, "critical")
+    _apply(factory, _result(_item("sdb")), T0 + 5 * MIN, message="fine")
+    assert (_state(factory).status, _fallback(factory)) == ("critical", None)
+
+
+def test_objects_that_come_after_a_bad_check_let_it_recover_first(factory):
+    _seed_check(factory)
+    _apply(factory, None, T0, status="critical", message="down")
+    assert _fallback(factory) == ("critical", "down", T0, T0)
+    _apply(factory, _result(_item("sda")), T0 + MIN, status="critical", message="half")
+    assert _fallback(factory) == ("critical", "half", T0, T0)
+    _apply(factory, _result(_item("sda")), T0 + 2 * MIN)
+    assert list(_objects(factory)) == [SDA]
+
+
+def test_a_standing_object_of_the_check_is_not_written_again(factory):
+    _seed_check(factory)
+    _apply(factory, _result(_item("sda")), T0)
+    _apply(factory, None, T0 + MIN, status="critical", message="down")
+
+    engine = factory.kw["bind"]
+    statements: list[str] = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        _apply(factory, None, T0 + 2 * MIN, status="critical", message="down")
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert [s.split()[0] for s in statements if "monitor_object_state" in s] == ["SELECT"]
+    # The log holds no row for it, its changes are the check's.
+    assert [key for key, *_ in _object_changes(factory)] == [SDA]
 
 
 def test_fallback_follows_its_check_to_another_server(factory):
@@ -1145,11 +1358,16 @@ def test_unmeasured_push_keeps_the_objects_as_they_were(factory, push_path):
         _evaluate_push_check(db, check, "srv-1", {}, T0 + MIN, "Not measured: load shedding")
         db.commit()
 
-    # The check is rated unknown; its objects were not measured, so they stay.
+    # The check is rated unknown; its objects were not measured, so they stay, and the
+    # check says so next to them.
     assert _state(factory).status == "unknown"
     objs = _objects(factory)
-    assert list(objs) == [SDA]
+    assert sorted(objs) == [FALLBACK, SDA]
     assert (objs[SDA].status, objs[SDA].gone_at) == ("ok", None)
+    assert (objs[FALLBACK].status, objs[FALLBACK].reason) == (
+        "unknown",
+        "Not measured: load shedding",
+    )
 
 
 # --- retention ------------------------------------------------------------------

@@ -1134,7 +1134,8 @@ def test_the_load_of_a_container_leaves_the_cpu_object_ok():
 
 
 def test_load_shedding_is_no_object():
-    # The gate leaves objects unmeasured; that is never a problem (ADR 0004 §2).
+    # The gate leaves objects unmeasured; that is never a problem (ADR 0004 §2). The check
+    # stands for it as a whole, without the minutes: they would write its row every push.
     gate = {"active": True, "over": ["load"], "since": "2026-11-19T10:00:00Z"}
     report = {
         "resources": {"cpu_percent": 10, "memory_percent": 10, "disks": []},
@@ -1142,11 +1143,22 @@ def test_load_shedding_is_no_object():
     }
     status, message, metrics = CHECKER.evaluate(T, report)
     assert status == "warning"
-    assert message.startswith("Load shedding since")
+    assert message.startswith("Load shedding since 2026-11-19 10:00 UTC (")
+    assert metrics["_objects"].pop("rest") == "Load shedding since 2026-11-19 10:00 UTC"
     assert _object_result(metrics) == (
         True,
         [_object("cpu", None, "CPU"), _object("memory", None, "Memory")],
     )
+    # Next to a critical measure it is no rest: the object of the check would call it critical.
+    report["resources"]["memory_percent"] = 99
+    status, _, metrics = CHECKER.evaluate(T, report)
+    assert (status, "rest" in metrics["_objects"]) == ("critical", False)
+    # Without the gate there is nothing to name.
+    report["resources"]["memory_percent"] = 92
+    assert "rest" in CHECKER.evaluate(T, report)[2]["_objects"]
+    del report["self"]
+    status, _, metrics = CHECKER.evaluate(T, report)
+    assert (status, "rest" in metrics["_objects"]) == ("warning", False)
 
 
 def test_an_ignored_mount_is_marked_with_the_setting_and_a_pseudo_mount_no_object():

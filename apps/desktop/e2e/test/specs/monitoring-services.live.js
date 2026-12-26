@@ -16,7 +16,6 @@
 
 import {
   login,
-  clickItemByName,
   click,
   terminalLines,
   textContentOf,
@@ -29,7 +28,8 @@ import {
   fixtureAgentConf,
   createCheck,
   postReport,
-  previousServerPage,
+  openListView,
+  openServer,
 } from "../lib/monitoring-live.js";
 
 const FIXTURE_AGENT = process.env.AH_E2E_FIXTURE_AGENT;
@@ -37,6 +37,8 @@ const SSH_CONNECTION = process.env.AH_E2E_SSH_CONNECTION;
 const FIXTURE_SERVER = "e2e-fixture";
 const CHECK_NAME = "fixture-services";
 const LIST = ".svc-list";
+// The button of the server page that opens the list.
+const ALL_SERVICES = '[data-action="services-all"]';
 const ROWS = `${LIST} table.cross-table tbody tr`;
 const SWITCH = `${LIST} .svc-options [role="switch"]`;
 // The options of the state filter, in the order of ServiceList.svelte.
@@ -115,7 +117,7 @@ async function clickInRow(unit, inner) {
 }
 
 async function openList() {
-  await click(await $(".mon-section-foot button"));
+  await click(await $(ALL_SERVICES));
   await $(SWITCH).waitForExist({ timeout: 30000, timeoutMsg: "the service list did not load" });
 }
 
@@ -161,31 +163,19 @@ describe("Monitoring service list of a server (arch-monitoring-ui-3 T11)", () =>
     }
     conf = fixtureAgentConf(FIXTURE_AGENT);
     await login();
-    // The services card of the server page shows a server's service checks.
+    // The server page offers the list for a server with a service check.
     await createCheck(conf.SERVER_ID, CHECK_NAME, "service_process", { mode: "auto" });
     await pushServices(conf);
   });
 
   it("lists every service of the server, an alias with its unit", async () => {
-    await $('.sidebar-nav [data-nav="monitoring"]').click();
-    await $('.mon-tabs [data-tab="overview"]').click();
-    await $('.mon-overview-toolbar [role="radio"]:first-of-type').click();
-    await clickItemByName(".mon-srv-item", ".mon-srv-name", FIXTURE_SERVER);
-    // This spec reads the server page of checks: since R-1560 the previous one, behind the switch.
-    await previousServerPage(WAIT);
-    expect(await textContentOf(await $(".mon-dashboard-name"))).toBe(FIXTURE_SERVER);
-    // The check was made past the app's store: its card comes with the page's refresh. A
-    // closed card renders no body, so every card is opened on the way.
-    await browser.waitUntil(
-      () =>
-        browser.execute(() => {
-          for (const toggle of document.querySelectorAll('.mon-card-toggle[aria-expanded="false"]')) {
-            toggle.click();
-          }
-          return document.querySelector(".mon-section-foot button") !== null;
-        }),
-      { timeout: REFRESH_WAIT, timeoutMsg: "the server page has no services card" },
-    );
+    await openListView();
+    await openServer(FIXTURE_SERVER);
+    // The check was made past the app's store: the button comes with the page's refresh.
+    await $(ALL_SERVICES).waitForExist({
+      timeout: REFRESH_WAIT,
+      timeoutMsg: "the server page does not offer the list of services",
+    });
     await openList();
     await waitForUnits(ALL_UNITS, "all services");
     const ssh = await browser.execute(

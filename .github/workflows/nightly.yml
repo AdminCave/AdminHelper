@@ -14,12 +14,25 @@ on:
     - cron: "23 2 * * *" # 02:23 UTC
   workflow_dispatch:
   # A pull request that changes this file runs it once: the probe of the jobs on the runners.
+  # One that changes what the backup-restore job proves runs it too (R-2379); schemathesis
+  # runs along. Of scripts/pg-*.sh the job drives pg-backup.sh; a change of another runs it too.
   pull_request:
     paths:
       - .github/workflows/nightly.yml
+      - scripts/backup.sh
+      - scripts/restore.sh
+      - scripts/pg-*.sh
+      - docker-compose*.yml
+      - scripts/tests/backup_restore_test.sh
+      - scripts/tests/lib_e2e_stack.sh
 
 permissions:
   contents: read
+
+# One run per ref, as in ci.yml: a push to a pull request cancels the older run.
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   schemathesis:

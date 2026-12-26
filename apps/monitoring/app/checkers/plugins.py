@@ -223,6 +223,9 @@ class ProxmoxBackupChecker:
         outdated = []
         ok_count = 0
         vm_details = []
+        # The guests an exclusion or exclude_stopped leaves out (R-1534), in a list of their own:
+        # a desktop up to 0.48.x reads a row in vms with an unknown state as "ok".
+        unrated_details = []
         guests: list[dict | None] = []
 
         # One pass classifies each VM and builds the UI detail row, so the
@@ -239,10 +242,18 @@ class ProxmoxBackupChecker:
             # A guest without a VMID has no name a pattern could match, "*" included.
             source = None if vmid is None else excluded_by(str(vmid), exclude_vmids)
             last_ts = agent_number(vm.get("last_backup_ts"))
+            detail = {
+                "vmid": vmid,
+                "name": name,
+                "type": vm_type,
+                "lastBackupTs": last_ts,
+                **_backup_details(vm),
+            }
             if source is not None:
                 age = _backup_age(last_ts, now)
                 unrated = _guest_object(vmid, label, NOT_COLLECTED, "", cluster, age)
                 guests.append(excluded_object(unrated, source))
+                unrated_details.append({**detail, "reason": "excluded"})
                 continue
             if exclude_stopped and vm.get("status") != "running":
                 # A rule, not an exception (ADR 0004 §10): the guest is there, its backup is
@@ -250,6 +261,7 @@ class ProxmoxBackupChecker:
                 reason = "Not running, backup not rated"
                 age = _backup_age(last_ts, now)
                 guests.append(_guest_object(vmid, label, NOT_COLLECTED, reason, cluster, age))
+                unrated_details.append({**detail, "reason": "stopped"})
                 continue
 
             vm_status = "ok"
@@ -272,22 +284,21 @@ class ProxmoxBackupChecker:
                 age = _backup_age(last_ts, now, max_age_hours, "ok")
                 guests.append(_guest_object(vmid, label, "ok", "Backup up to date", cluster, age))
 
-            vm_details.append(
-                {
-                    "vmid": vmid,
-                    "name": name,
-                    "type": vm_type,
-                    "backupStatus": vm_status,
-                    "ageHours": age_hours,
-                    **_backup_details(vm),
-                }
-            )
+            vm_details.append({**detail, "backupStatus": vm_status, "ageHours": age_hours})
 
+        reasons = [row["reason"] for row in unrated_details]
         metrics = {
             "proxmox_backup_ok": ok_count,
             "proxmox_backup_missing": len(no_backup),
             "proxmox_backup_outdated": len(outdated),
-            "_details": {"available": True, "error": None, "vms": vm_details},
+            "proxmox_backup_excluded": reasons.count("excluded"),
+            "proxmox_backup_stopped": reasons.count("stopped"),
+            "_details": {
+                "available": True,
+                "error": None,
+                "vms": vm_details,
+                "unrated": unrated_details,
+            },
             "_objects": {
                 "complete": whole_list(proxmox.get("vms")) and None not in guests,
                 "items": [guest for guest in guests if guest is not None],

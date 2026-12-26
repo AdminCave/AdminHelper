@@ -34,10 +34,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import {
     BINDABLE_KINDS,
     CONDITION_SCOPES,
+    PATTERN_SCOPES,
     SCOPES,
     SCOPE_EFFECTS,
     clientTimezone,
+    clusterOf,
     coveredKeys,
+    covers,
     draftProblem,
     draftState,
     effectHint,
@@ -62,7 +65,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     formatValue,
     kindLabel,
     metricLabel,
+    objectsCapped,
     statusLabel,
+    leadMetric,
   } from '$lib/models/monitorObjects';
   import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
   import { monitoring, monitoringServers } from '$lib/stores/monitoring';
@@ -88,15 +93,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // A Select shows '' as its placeholder, so "every server" needs a value no tag can have.
   const ANY_SERVER = '\u0000';
   // The scopes that reach past the server of the page.
-  const WIDE: readonly MonitorExceptionScope[] = ['check_type', 'tag', 'all'];
+  const WIDE: readonly MonitorExceptionScope[] = ['check_type', 'tag', 'cluster', 'all'];
 
   const clock = $derived(now ?? new Date());
   const pageObjects = $derived($monitorObjects.objects);
   const check = $derived($monitoring.checks.find((c) => c.id === anchor.checkId));
   const server = $derived($monitoringServers.find((s) => s.id === anchor.serverId));
-  const serverName = $derived(
-    server ? server.name || server.hostname || server.id : (anchor.serverId ?? ''),
-  );
+  function nameOf(id: string): string {
+    const s = $monitoringServers.find((x) => x.id === id);
+    return s ? s.name || s.hostname || s.id : id;
+  }
+  const serverName = $derived(anchor.serverId === null ? '' : nameOf(anchor.serverId));
   const serverTags = $derived(server?.tags ?? []);
   const checkType = $derived(
     check?.checkType ?? (existing?.scopeKind === 'check_type' ? existing.scopeValue : null),
@@ -138,12 +145,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
     tags: (id) => $monitoringServers.find((s) => s.id === id)?.tags ?? [],
   };
 
-  // The form starts from the exception being changed, else from the narrowest scope; it is read
-  // once, so a later change of the props does not reset what the user typed.
+  // The form starts from the exception being changed, else from the narrowest scope, and for a
+  // guest of a cluster from the cluster: every node reports it, so an exception on one of them
+  // would leave the others rating it (R-1535). It is read once, so a later change of the props
+  // does not reset what the user typed.
   function start() {
     const e = existing;
     const scope: MonitorExceptionScope =
-      e?.scopeKind ?? (anchor.pattern !== null ? 'object' : 'check');
+      e?.scopeKind ??
+      (anchor.pattern === null ? 'check' : clusterOf(anchor) === null ? 'object' : 'cluster');
     const weekly = e?.durationKind === 'weekly' ? e : null;
     const first = others[0];
     return {
@@ -162,7 +172,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           : '02:00',
       tz: weekly?.timezone ?? clientTimezone(),
       bind: !!e?.boundMetric,
-      metric: e?.boundMetric ?? anchor.metrics[0]?.key ?? '',
+      metric: e?.boundMetric ?? leadMetric(anchor)?.key ?? '',
       cond: !!e?.condition,
       condObject: e?.condition
         ? objectRef({ checkId: e.condition.checkId ?? '', key: e.condition.objectKey })
@@ -184,10 +194,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let busy = $state(false);
   let error = $state('');
 
-  // A wildcard object exception keeps its own pattern; a new one names the anchor alone.
-  const objectKind = $derived(existing?.scopeKind === 'object' ? existing.objectKind : anchor.kind);
-  const objectPattern = $derived(
-    existing?.scopeKind === 'object' ? existing.objectPattern : anchor.pattern,
+  // A wildcard exception keeps its own pattern; a new one names the anchor alone.
+  const patterned = $derived(
+    existing && PATTERN_SCOPES.includes(existing.scopeKind) ? existing : null,
+  );
+  const objectKind = $derived(patterned ? patterned.objectKind : anchor.kind);
+  const objectPattern = $derived(patterned ? patterned.objectPattern : anchor.pattern);
+  const cluster = $derived(
+    existing?.scopeKind === 'cluster' ? existing.scopeValue : clusterOf(anchor),
   );
 
   function targetOf(scope: MonitorExceptionScope): ScopeTarget {
@@ -201,6 +215,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           objectPattern,
           tag: null,
         };
+      case 'cluster':
+        return { scopeKind: scope, scopeValue: cluster, objectKind, objectPattern, tag: null };
       case 'rule':
       case 'check':
         return { ...none, scopeKind: scope, scopeValue: anchor.checkId };
@@ -224,9 +240,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function offered(scope: MonitorExceptionScope): boolean {
     if (existing && !SCOPE_EFFECTS[scope].includes(existing.effect)) return false;
     const was = existing?.scopeKind === scope;
+    // PUT moves no exception into a cluster or out of it.
+    if (existing && !was && (scope === 'cluster' || existing.scopeKind === 'cluster')) return false;
     switch (scope) {
       case 'object':
         return anchor.pattern !== null || was;
+      case 'cluster':
+        return (anchor.pattern !== null && cluster !== null) || was;
       case 'rule':
         return rules.length > 0 || was;
       case 'check':
@@ -242,9 +262,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
+  // The anchor can be of another server than the page's (the tabs across the fleet).
+  const anchorOnPage = $derived(pageObjects.some((o) => o.checkId === anchor.checkId));
+
   /** The objects a scope takes in, or null while the ones of other servers are not here. */
   function countOf(scope: MonitorExceptionScope): number | null {
-    if (WIDE.includes(scope) && allObjects === null) return null;
+    if (allObjects === null && (WIDE.includes(scope) || !anchorOnPage)) return null;
     return coveredKeys(targetOf(scope), allObjects ?? pageObjects, ctx).size;
   }
 
@@ -261,6 +284,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
         return objectPattern !== null && unmask(objectPattern) === null
           ? $t('monitoring.exceptions.scope.pattern', { pattern: objectPattern })
           : $t('monitoring.exceptions.scope.object');
+      case 'cluster':
+        return $t('monitoring.exceptions.scope.cluster', { cluster: cluster ?? '' });
       case 'rule':
         return $t('monitoring.exceptions.scope.rule');
       case 'check':
@@ -278,6 +303,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   const SCOPE_HINT: Record<MonitorExceptionScope, string> = {
     object: 'monitoring.exceptions.scopeHint.object',
+    cluster: 'monitoring.exceptions.scopeHint.cluster',
     rule: 'monitoring.exceptions.scopeHint.rule',
     check: 'monitoring.exceptions.scopeHint.check',
     check_type: 'monitoring.exceptions.scopeHint.checkType',
@@ -463,6 +489,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
     return label;
   }
 
+  // Two clusters can bear one name, and the service tells them apart by nothing else: the
+  // servers are what shows it before the save. A list that was cut short says so.
+  const clusterServers = $derived.by((): string | null => {
+    if (allObjects === null) return null;
+    const target = targetOf('cluster');
+    const ids = allObjects
+      .filter((o) => o.goneAt === null && covers(target, o, ctx))
+      .map((o) => o.serverId);
+    const servers = [...new Set(ids)]
+      .filter((id) => id !== null)
+      .map(nameOf)
+      .sort((a, b) => a.localeCompare(b))
+      .join(', ');
+    return objectsCapped(allObjects)
+      ? $t('monitoring.exceptions.summary.serversCapped', { servers })
+      : servers;
+  });
+  const serversPending = $derived(form.scope === 'cluster' && allObjects === null && !allFailed);
+
   function fieldLabel(field: string): string {
     return field === 'status'
       ? $t('monitoring.exceptions.condition.status')
@@ -475,6 +520,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       [$t('monitoring.exceptions.scope'), scopeSummary()],
       [$t('monitoring.exceptions.duration'), durationText(draft.duration)],
     ];
+    if (form.scope === 'cluster') {
+      rows.push([
+        $t('monitoring.exceptions.summary.servers'),
+        clusterServers ??
+          $t(
+            allFailed
+              ? 'monitoring.exceptions.summary.serversUnknown'
+              : 'monitoring.exceptions.summary.serversLoading',
+          ),
+      ]);
+    }
     if (draft.bound && boundMetric) {
       const value = formatValue($t, { value: draft.bound.value ?? '', unit: boundMetric.unit });
       rows.push([
@@ -668,6 +724,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
           </FormField>
         </div>
       {/if}
+      {#if !existing}
+        <p class="note">{$t('monitoring.exceptions.maintenanceHint')}</p>
+      {/if}
 
       {#if canBind}
         <Checkbox
@@ -769,7 +828,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <Button variant="ghost" disabled={busy} onclick={() => (step = 'edit')}>
         {$t('monitoring.exceptions.back')}
       </Button>
-      <Button variant="primary" disabled={busy} onclick={() => void save()}>
+      <Button variant="primary" disabled={busy || serversPending} onclick={() => void save()}>
         {$t(existing ? 'action.save' : 'monitoring.exceptions.create')}
       </Button>
     {/if}
@@ -796,6 +855,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     padding: var(--space-3);
     border-radius: var(--radius-md);
     background: var(--surface-inset);
+  }
+  .note {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: var(--text-sm);
   }
   .problem {
     margin: 0;
