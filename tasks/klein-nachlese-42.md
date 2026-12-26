@@ -1,5 +1,5 @@
 # klein-nachlese-42 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-42 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-42 · Review: am Ende
 Spec: docs/features/klein-nachlese-42.md (Roadmap R-2628)
 Heavy: none — Tests und zwei Doku-Sätze
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -14,8 +14,10 @@ die Seite nennt den zweiten Versuch für Image-Pull und -Build.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py tests/test_hook_isolation.py
 Doku: docs/developer/cicd.html DE+EN
 
-### T2 — Monitoring-Tests: Factory wie in der Anwendung, ohne autoflush (R-2628)  [ ]
+### T2 — Monitoring-Tests: Factory wie in der Anwendung, ohne autoflush (R-2628)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/conftest.py
+Evidenz: run.sh[quick] monitoring: 4 passed, 0 failed, 14 skipped, 37 test-skips @30bfe3516 2026-12-26T07:42:49+01:00
+Review: am Ende (Branch-Review)
 Änderung: `client_db` baut die Sessions mit `autoflush=False` wie `app/core/database.py`.
 Verify: bash scripts/dev/verify.sh monitoring --strict
 Doku: keine (Test-Fixture)
