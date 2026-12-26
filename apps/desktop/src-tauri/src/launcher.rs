@@ -445,17 +445,17 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 }
 
 /// Deletes the workspace of this process, the purge child ([`delete`]); `base` is the app data
-/// dir, `local_base` the local one (on Windows another directory, which holds the runtime files
-/// of the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load
-/// or the directory is gone. A server workspace with a URL revokes its device first: `revoke`
-/// gets the URL and gives how that went (`enrollment::reset_identity` at a real purge); without
-/// a server to ask, an identity goes here only (`LocalOnly`, or `Unreadable` with a damaged
-/// entry). A `revoke` that fails stops the purge before anything else goes, so it runs again.
-/// Then its identity, its RDP keys, the index, its port map entries and its directory go. The index goes on its own, once its keys
-/// are deleted or handed over, and the directory last, after the one in `local_base`: a purge
-/// that stopped on the way runs again. What names keys to delete or hand over is read before
-/// anything changes: a name that is no RDP key of this workspace, or a file of names that does
-/// not load, stops the purge before it revokes or deletes a thing.
+/// dir, `local_base` the local one (on Windows another directory, which holds the runtime files of
+/// the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load or the
+/// directory is gone. A server workspace with a URL revokes its device first: `revoke` gets the
+/// URL and gives how that went (`enrollment::reset_identity` at a real purge); without a server to
+/// ask, an identity goes here only (`LocalOnly`, or `Unreadable` with a damaged entry). A `revoke`
+/// that fails stops the purge before anything else goes, so it runs again. Then its identity, its
+/// RDP keys, the index, its port map entries and its directory go. The index goes on its own, once
+/// its keys are deleted or handed over, and the directory last, after the one in `local_base`: a
+/// purge that stopped on the way runs again. What names keys to delete or hand over is read before
+/// anything changes: a name that is no RDP key of this workspace, or a file of names that does not
+/// load, stops the purge before it revokes or deletes a thing.
 ///
 /// A migrated workspace keeps its keys without a prefix, as every migrated one does. Its
 /// identity is that of a server: another migrated workspace of the same installation shares
