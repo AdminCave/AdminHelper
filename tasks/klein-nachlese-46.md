@@ -8,6 +8,6 @@ Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht
 ### T1 — `scope_value` eines Clusters in der Doku (R-2639)  [ ]
 Komponente: scripts · Dateien: docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html
 Änderung: `scope_value` ist bei `cluster` der Wert des Objekt-Attributs `cluster` (über 200 Zeichen gekürzt).
-Verify: bash scripts/dev/verify.sh scripts --strict -- doc-smoke
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: die vier Seiten
 Task-Review: am Ende
