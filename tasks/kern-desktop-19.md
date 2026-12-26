@@ -38,8 +38,10 @@ Review: approve (.ah-out/review/kern-desktop-19/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T7
 
-### T4 — Web-Adresse mit unvollständigem Schema, Oberfläche (R-2607)  [ ]
+### T4 — Web-Adresse mit unvollständigem Schema, Oberfläche (R-2607)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connectionList.ts, apps/desktop/ui/src/lib/models/serverConnection.ts, apps/desktop/ui/src/lib/models/serverConnection.test.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/models/connectionList.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts src/lib/models/serverConnection.test.ts) @2e4a92357 2026-12-26T08:13:14+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T4.verdict.json)
 Änderung: `validateConnection` lehnt dieselben Werte ab wie das Backend; die Vorschau zeigt sie, wie sie gespeichert sind.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts src/lib/models/serverConnection.test.ts
 Doku: → T7

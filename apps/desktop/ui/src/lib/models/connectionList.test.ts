@@ -193,6 +193,19 @@ describe('commandPreview', () => {
       'https://intranet.example',
     );
   });
+
+  it.each([
+    ['https:/admin:s3cret@intranet.example/', 'https://intranet.example/'],
+    ['https//admin:s3cret@intranet.example/', 'intranet.example/'],
+    ['//https:/admin:s3cret@intranet.example/', '//intranet.example/'],
+    ['\u200bhttps:/admin:s3cret@intranet.example/', 'intranet.example/'],
+    ['\u200bhttps://admin:s3cret@intranet.example', 'intranet.example'],
+    ['https//admin:s3cret@intranet.example/?r=https://b', 'intranet.example/?r=https://b'],
+    ['htps:/admin:s3cret@intranet.example/', 'intranet.example/'],
+    ['https:/intranet.example/x', 'https:/intranet.example/x'],
+  ])('shows a web URL with an incomplete scheme as saved, without the user: %j', (url, shown) => {
+    expect(commandPreview(conn('a', { kind: 'web', url }))).toBe(shown);
+  });
 });
 
 describe('probeTarget', () => {
