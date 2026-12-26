@@ -82,6 +82,53 @@ async function button(container: HTMLElement, action: string): Promise<HTMLButto
   });
 }
 
+describe('Login — damaged keyring entry (ERR_KEYRING_DAMAGED)', () => {
+  const DAMAGED = new IpcError('damaged entry', 'ERR_KEYRING_DAMAGED');
+  const LOCKED = new IpcError('the keyring is locked', 'ERR_KEYRING');
+
+  // Both forms: with a damaged CA entry the enrollment fails, too.
+  async function submit(container: HTMLElement, form: string, refusal: IpcError): Promise<void> {
+    if (form === 'login') {
+      h.login.mockRejectedValueOnce(refusal);
+      await submitLogin(container);
+      return;
+    }
+    h.enrollWithToken.mockRejectedValueOnce(refusal);
+    await fireEvent.click(await button(container, 'enroll-switch'));
+    const url = container.querySelector<HTMLInputElement>('input[type="url"]')!;
+    const token = container.querySelector<HTMLInputElement>('input[type="text"]')!;
+    await fireEvent.input(url, { target: { value: 'https://srv.example' } });
+    await fireEvent.input(token, { target: { value: 'tok-1' } });
+    await fireEvent.submit(container.querySelector('form')!);
+  }
+
+  it.each(['login', 'enroll'])('the %s form names the cause and offers the reset', async (form) => {
+    h.resetDeviceIdentity.mockResolvedValueOnce('unreadable');
+    const { container } = render(Login);
+    await submit(container, form, DAMAGED);
+
+    const reset = await button(container, 'identity-damaged-reset');
+    expect(container.querySelector('[data-msg="identity-damaged"]')?.textContent).toContain(
+      'beschädigt',
+    );
+    await fireEvent.click(reset);
+    await waitFor(() => expect(h.resetDeviceIdentity).toHaveBeenCalledWith('https://srv.example'));
+    expect(h.confirmDialog).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(container.textContent).toContain('war nicht lesbar'));
+    expect(container.querySelector('[data-action="identity-damaged-reset"]')).toBeNull();
+  });
+
+  it.each(['login', 'enroll'])('the %s form offers no reset for a locked keyring', async (form) => {
+    const { container } = render(Login);
+    await submit(container, form, LOCKED);
+
+    await waitFor(() =>
+      expect(container.querySelector('.login-error')?.textContent).toContain('locked'),
+    );
+    expect(container.querySelector('[data-action="identity-damaged-reset"]')).toBeNull();
+  });
+});
+
 describe('Login — device certificate no longer valid (ERR_CERT_REVOKED)', () => {
   it('names the cause and offers the reset, without the code', async () => {
     h.login.mockRejectedValueOnce(REVOKED);
