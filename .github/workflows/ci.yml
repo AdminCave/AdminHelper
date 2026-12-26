@@ -735,17 +735,20 @@ jobs:
   pkg-repo:
     name: FreeBSD pkg repo (build + signature)
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install the build dependencies of pkg
         # Error-Mode=any: a mirror that does not answer fails the update, which is then retried; by
-        # default it is a warning, and the install finds no package (R-2461).
+        # default it is a warning, and the install finds no package (R-2461). apt_cache.sh retries
+        # a download that hangs, which held this job until its limit (run 51906698563). Its
+        # archives stay out of the cache: they are few.
+        timeout-minutes: 20
         run: |
           bash .github/scripts/retry.sh 3 180 sudo apt-get -o APT::Update::Error-Mode=any update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
+          bash .github/scripts/apt_cache.sh install "$RUNNER_TEMP/apt-archives" \
             $(bash scripts/release/build-pkg-tool.sh --deps) openssl
       - id: image
         name: Runner image

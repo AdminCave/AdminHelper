@@ -11,7 +11,8 @@
 #   pg-restore.sh adminhelper_monitor /backups/adminhelper_monitor-2026-05-02_10-30.dump
 # (/backups im Container von pg-backup ist ./backups/pg/ auf dem Host.)
 #
-# WARNUNG: --clean --if-exists droppt bestehende Tabellen vor dem Restore.
+# WARNUNG: --clean --if-exists droppt bestehende Tabellen vor dem Restore. Er laeuft in
+# einer Transaktion: Bricht er ab, bleibt die Datenbank, wie sie war.
 # Vor Production-Restore IMMER eine Sicherung der aktuellen DB ziehen!
 #
 # Erwartet im Container-Kontext: PGHOST, PGUSER, PGPASSWORD via env.
@@ -36,7 +37,9 @@ case "$DB" in
 esac
 
 echo "[pg-restore] Restoring $DUMP -> $DB"
-pg_restore -d "$DB" --clean --if-exists --no-owner --no-privileges "$DUMP"
+# One transaction: --clean drops the tables first, so a dump that ends too early would
+# otherwise leave neither the old data nor the new (R-2619).
+pg_restore -d "$DB" --single-transaction --clean --if-exists --no-owner --no-privileges "$DUMP"
 
 # As in restore.sh: the restored certificate register (R-0224) lacks what was issued
 # or renewed since the dump, so its transition starts again as of now (90 days).

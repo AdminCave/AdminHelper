@@ -903,6 +903,22 @@ def test_a_sync_that_does_not_leave_the_auto_mode_ends_no_exception(db, before):
     assert json.loads(db.get(MonitorCheck, cid).config)["services"] == ["cron", "ssh"]
 
 
+def test_a_template_that_changes_the_check_type_ends_what_was_ignored(db):
+    tpl, cid = _list_check(db, SERVICE_DEF)
+    _put_config(db, cid, {"mode": "auto", "ignore": ["cron"]})
+    # The template's own config again, so the sync may change it.
+    db.get(MonitorCheck, cid).overridden_fields = "[]"
+    tpl.check_definitions = json.dumps(
+        [{**SERVICE_DEF, "check_type": "smart_health", "config": {}}]
+    )
+    db.commit()
+
+    sync_template(db, tpl)
+
+    assert db.get(MonitorCheck, cid).check_type == "smart_health"
+    assert _no_rating(db, cid) == [("cron", True, "system")]
+
+
 def test_a_sync_within_the_auto_mode_keeps_what_was_ignored(db):
     tpl, cid = _list_check(db, SERVICE_DEF)
     _put_config(db, cid, {"mode": "auto", "ignore": ["cron"]})

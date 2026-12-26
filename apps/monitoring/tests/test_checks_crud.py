@@ -1115,6 +1115,33 @@ def test_switching_to_list_mode_turns_the_exceptions_of_ignore_back_into_entries
         assert sorted(row.object_pattern for row in standing) == ["cron", "nginx*"]
 
 
+def test_a_change_of_the_check_type_ends_the_exceptions_of_the_list_left_behind(
+    client_db, monkeypatch
+):
+    # Else they wait for the way back: the list mode would name cron and not watch it (R-2630).
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    cid = _post_service_check(client, {"mode": "auto", "ignore": ["cron", "nginx*"]})["id"]
+    with factory() as db:
+        # Of another kind, not of the list the check leaves.
+        db.add(no_rating(cid, "/srv", kind="mount", id="exc-mount"))
+        db.commit()
+
+    away = {"check_type": "smart_health", "interval": "15m", "config": {}}
+    r = client.put(f"/checks/{cid}", json=away, headers=_ALICE)
+
+    assert r.status_code == 200, r.text
+    assert [(row[0], row[1], row[4]) for row in _list_rows(factory, cid)] == [
+        ("mount", "/srv", None),
+        ("service", "cron", "alice"),
+        ("service", "nginx*", "alice"),
+    ]
+    back = {"check_type": "service_process", "config": {"mode": "list", "services": ["cron"]}}
+    r = client.put(f"/checks/{cid}", json=back)
+    assert r.status_code == 200, r.text
+    assert _pushed_state(client, factory, cid) == _CRON_CRITICAL
+
+
 def test_an_exception_made_in_list_mode_holds_and_stays_when_the_config_comes_back(
     client_db, monkeypatch
 ):
