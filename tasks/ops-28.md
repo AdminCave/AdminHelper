@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # ops-28 — Datenbank-Restore in einer Transaktion, Paket-Download in der CI mit Frist — Task-Ledger
-Status: bereit · Branch: feature/ops-28 · Review: pro Task
+Status: erledigt · Branch: feature/ops-28 · Review: pro Task
 Spec: docs/features/ops-28.md (Roadmap R-2619, R-2631)
 Heavy: none — pg-restore.sh läuft nur von Hand, pg_restore_test fährt es gegen ein echtes Postgres; der CI-Job prüft sich im PR selbst
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
