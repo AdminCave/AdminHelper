@@ -1,5 +1,5 @@
 # klein-nachlese-38 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-38 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-38 · Review: am Ende
 Spec: docs/features/klein-nachlese-38.md (Roadmap R-2590, R-2604, R-2608)
 Heavy: linux-full — geänderte Desktop-Journeys (drei Live-Specs des Monitorings)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -25,10 +25,16 @@ Beweis: `apps/server/tests/test_frps_supervisor_policy.py:96` `randrange(below -
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor_policy.py
 Doku: keine (nur Test)
 
-### T3 — Kommentar zum Load-Gate bei `consecutive_fails` > 1 (R-2608)  [ ]
+### T3 — Kommentar zum Load-Gate bei `consecutive_fails` > 1 (R-2608)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_agent_report.py) @19bec0e2d 2026-12-26T01:25:36+01:00
+Review: am Ende (Branch-Review)
 Änderung: Kommentar an `objects["rest"] = shedding`, was bei `consecutive_fails` > 1 gilt; kein Verhalten.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py
 Doku: keine (Kommentar)
 
 ## Entscheidungen
+- T3: Den Query-Test zu `proxmox_backup_excluded`/`_stopped` aus R-2608 gibt es schon
+  (`test_backup_metrics_read_the_guests_left_out_and_stopped_too`); keine Änderung.
+- T1: Zum Nit „Agent-Timer im Teillauf ohne Docker“ (monitoring-check.live.js) reicht ein Kommentar: der
+  Orchestrator lässt den Agent genau einmal melden.

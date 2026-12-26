@@ -901,6 +901,8 @@ class AgentResourcesChecker:
         )
         # No object stands for the gate, so the check does, with the check's own status: next
         # to a critical measure that would call the gate critical, which it never is.
+        # With consecutive_fails > 1 it shows only once the check itself turns: while the
+        # damping holds the check at ok, it gets no object (objects._uncarried).
         if shedding and grader.status == "warning":
             objects["rest"] = shedding
         return grader.status, message, {"_details": details, "_objects": objects}
