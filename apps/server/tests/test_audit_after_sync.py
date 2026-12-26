@@ -264,3 +264,21 @@ def test_a_key_rotation_of_a_server_deleted_meanwhile_is_audited(
     assert res.status_code == 200, res.text
     entry = _entry(db_session, "server.frp_key.rotated")
     assert entry == ("srv-a", "serverA", f"generation={res.json()['generation']}")
+
+
+def test_an_activation_of_a_server_deleted_meanwhile_still_names_it(
+    test_client, db_session, admin_user, admin_headers, meanwhile
+):
+    db_session.add(Server(id="srv-a", name="serverA", hostname="a.example.test"))
+    db_session.commit()
+    minted = test_client.post("/api/servers/srv-a/provision/token", headers=admin_headers)
+    assert minted.status_code == 200, minted.text
+    meanwhile("DELETE FROM servers WHERE id = 'srv-a'")
+
+    res = test_client.post(
+        "/api/servers/srv-a/provision/activate",
+        headers={"X-Provision-Token": minted.json()["token"]},
+    )
+
+    assert res.status_code == 200, res.text
+    assert res.json()["serverName"] == "serverA"

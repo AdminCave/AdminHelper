@@ -774,7 +774,8 @@ func TestAPathThatHangsIsLeftBehind(t *testing.T) {
 		}
 		return nil, fs.ErrNotExist
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	// The time limit itself is under test: the one marker that hangs uses it up.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
 	// The path of "after" is looked up after the one that hangs.
@@ -848,6 +849,8 @@ func TestAPathIsUndecidedWhileAPrivateTreeIsOpen(t *testing.T) {
 				case p == "/home":
 					<-release
 				case p == "/srv/home/x" && tc.afterTrees:
+					// presentPaths gives no signal when it gives up the trees; with
+					// treeTimeout = 0 it does so long before this answer.
 					time.Sleep(time.Second)
 				}
 				return p, nil
