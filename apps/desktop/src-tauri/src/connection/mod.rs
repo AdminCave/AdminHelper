@@ -67,7 +67,7 @@ impl Deadline {
             || self.state.load(Ordering::Acquire) == EXPIRED
     }
 
-    /// The time left, zero once past. Only the xfreerdp credential check (Unix) reads it.
+    /// The time left, zero once past. Only the calls of xfreerdp (Unix) read it.
     #[cfg_attr(not(unix), allow(dead_code))]
     pub fn remaining(&self) -> Duration {
         self.at.saturating_duration_since(Instant::now())

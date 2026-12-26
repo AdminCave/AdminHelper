@@ -97,6 +97,7 @@ describe('validateConnectionForm', () => {
     const f = { ...emptyConnectionForm(), name: 'w', kind: 'web' as const };
     expect(validateConnectionForm(f).ok).toBe(false);
     expect(validateConnectionForm({ ...f, url: 'https://x' }).ok).toBe(true);
+    expect(validateConnectionForm({ ...f, url: 'https:/x' }).ok).toBe(false);
   });
 
   it('requires a host for non-web connections', () => {

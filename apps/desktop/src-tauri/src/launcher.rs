@@ -53,6 +53,7 @@ const PURGE_TIMEOUT: Duration = Duration::from_secs(120);
 const EXIT_REVOKED: i32 = 10;
 const EXIT_LOCAL_ONLY: i32 = 11;
 const EXIT_NOT_ENROLLED: i32 = 12;
+const EXIT_UNREADABLE: i32 = 13;
 
 /// Held for every read, change and write of `workspaces.json`. One launcher runs per device (the
 /// single-instance plugin), but its commands run side by side: without the guard, a listing that
@@ -428,6 +429,7 @@ pub fn purge_exit_code(outcome: ResetOutcome) -> i32 {
         ResetOutcome::Revoked => EXIT_REVOKED,
         ResetOutcome::LocalOnly => EXIT_LOCAL_ONLY,
         ResetOutcome::NotEnrolled => EXIT_NOT_ENROLLED,
+        ResetOutcome::Unreadable => EXIT_UNREADABLE,
     }
 }
 
@@ -437,6 +439,7 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
         EXIT_REVOKED => Some(ResetOutcome::Revoked),
         EXIT_LOCAL_ONLY => Some(ResetOutcome::LocalOnly),
         EXIT_NOT_ENROLLED => Some(ResetOutcome::NotEnrolled),
+        EXIT_UNREADABLE => Some(ResetOutcome::Unreadable),
         _ => None,
     }
 }
@@ -2512,9 +2515,10 @@ mod tests {
 
     // ── Delete: the launcher starts the purge and waits for its exit code ──
 
-    const OUTCOMES: [ResetOutcome; 3] = [
+    const OUTCOMES: [ResetOutcome; 4] = [
         ResetOutcome::Revoked,
         ResetOutcome::LocalOnly,
+        ResetOutcome::Unreadable,
         ResetOutcome::NotEnrolled,
     ];
 

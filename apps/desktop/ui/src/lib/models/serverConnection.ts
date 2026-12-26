@@ -9,6 +9,7 @@
 
 import type { Connection, ConnectionKind } from '$lib/api/types';
 import { tNow } from '$lib/i18n';
+import { hasPartialScheme } from './connection';
 import { parseTags, type ValidationResult } from './shared';
 export { parseTags };
 
@@ -104,7 +105,11 @@ export function validateConnectionForm(form: ConnectionForm): ValidationResult {
     return { ok: false, message: tNow('infra.conn.validation.nameRequired') };
   }
   if (form.kind === 'web') {
-    if (!form.url.trim()) return { ok: false, message: tNow('infra.conn.validation.urlRequired') };
+    const url = form.url.trim();
+    if (!url) return { ok: false, message: tNow('infra.conn.validation.urlRequired') };
+    if (hasPartialScheme(url)) {
+      return { ok: false, message: tNow('validation.url.partialScheme') };
+    }
     return { ok: true };
   }
   if (!form.host.trim()) return { ok: false, message: tNow('infra.conn.validation.hostRequired') };

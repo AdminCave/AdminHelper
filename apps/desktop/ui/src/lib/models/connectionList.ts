@@ -7,7 +7,7 @@
 
 import type { Connection, ConnectionKind } from '$lib/bridge/types';
 import { csvCell } from '$lib/charts';
-import { DEFAULT_PORTS, connectionGroupingHost, displayUrl } from './connection';
+import { DEFAULT_PORTS, connectionGroupingHost, displayUrl, hasPartialScheme } from './connection';
 
 export type Library = 'all' | 'favorites' | 'recent' | 'tunnel';
 export type SortKey = 'name' | 'ping' | 'lastUsed';
@@ -190,9 +190,12 @@ function quote(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
-/** The URL as the backend opens it: a scheme-less value gets https:// in front. */
+/**
+ * The URL as the backend opens it: a scheme-less value gets https:// in front. One with an
+ * incomplete scheme stays as it is, the backend refuses it.
+ */
 function webUrl(raw: string): string {
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return raw.includes('://') || hasPartialScheme(raw) ? raw : `https://${raw}`;
 }
 
 /**

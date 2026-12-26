@@ -106,7 +106,12 @@ pub fn resolve_connection(
                     // The first entry that is not empty, as the server takes it.
                     if let Some(domain) = domains.split(',').map(str::trim).find(|d| !d.is_empty())
                     {
-                        resolved.url = Some(format!("https://{domain}"));
+                        let kept = connection
+                            .url
+                            .as_deref()
+                            .map(after_host)
+                            .unwrap_or_default();
+                        resolved.url = Some(format!("https://{domain}{kept}"));
                     }
                 }
                 _ => {}
@@ -231,6 +236,23 @@ fn to_visitor(connection: &mut Connection, local_port: u16, web: bool) {
             });
         connection.url = Some(kept.unwrap_or_else(|| format!("http://127.0.0.1:{local_port}")));
     }
+}
+
+/// Path, query and fragment of a web URL, as an HTTPS tunnel keeps them: only scheme and host
+/// are the tunnel's. A URL saved without a path stays without one; nothing for a URL the browser
+/// cannot read.
+fn after_host(raw: &str) -> String {
+    let Some(url) = validate_web_url(raw)
+        .ok()
+        .and_then(|url| Url::parse(&url).ok())
+    else {
+        return String::new();
+    };
+    let kept = url[url::Position::BeforePath..].to_string();
+    if kept == "/" && !raw.trim().ends_with('/') {
+        return String::new();
+    }
+    kept
 }
 
 /// Rejects `connection` if it goes to this machine at a port of another workspace's tunnel:
@@ -633,6 +655,35 @@ mod tests {
         // Host/port are not rewritten on the https path.
         assert_eq!(resolved.connection.host.as_deref(), Some("server.internal"));
         assert_eq!(resolved.connection.port, Some(3389));
+    }
+
+    #[test]
+    fn https_keeps_path_query_and_fragment_of_the_connection() {
+        let mut mapping = tunnel("c1", "https", "web");
+        mapping.custom_domains = Some("a.example.com".to_string());
+        for (saved, resolved) in [
+            // As the server saves its automatic connection, then as a user may edit it.
+            (
+                Some("https://a.example.com/admin"),
+                "https://a.example.com/admin",
+            ),
+            (
+                Some("http://u:pw@192.0.2.7:8080/x/?tab=1#top"),
+                "https://a.example.com/x/?tab=1#top",
+            ),
+            (Some("nas.example:8443/ui"), "https://a.example.com/ui"),
+            (Some("https://a.example.com/"), "https://a.example.com/"),
+            (Some("https://a.example.com"), "https://a.example.com"),
+            (Some("ftp://a.example.com/x"), "https://a.example.com"),
+            (Some("https:/a.example.com/x"), "https://a.example.com"),
+            (Some("https:\\\\a.example.com/x"), "https://a.example.com"),
+            (None, "https://a.example.com"),
+        ] {
+            let mut connection = connection("c1");
+            connection.url = saved.map(str::to_string);
+            let got = resolve_connection(&connection, &[mapping.clone()], &[]);
+            assert_eq!(got.connection.url.as_deref(), Some(resolved), "{saved:?}");
+        }
     }
 
     #[test]
