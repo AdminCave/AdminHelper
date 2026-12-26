@@ -5,8 +5,10 @@ Heavy: none — ein Muster im Desktop-Backend, sonst Tests und Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Desktop-Backend: `-.` am Satzende anonymisieren; flaky Port-Test (R-2629, R-2633)  [ ]
+### T1 — Desktop-Backend: `-.` am Satzende anonymisieren; flaky Port-Test (R-2629, R-2633)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/port_registry.rs, changelog.d/klein-nachlese-43.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @0bf4af756 2026-12-26T09:38:38+01:00
+Review: am Ende (Branch-Review)
 Änderung: das Muster nimmt auch Bindestriche, denen Punkte ohne Namen folgen; der Port-Test nimmt bis zu zehn frische
 Ports, weil ein paralleler Test einen freigegebenen belegen kann.
 Beweis: R-2629 neuer Testfall erst rot; R-2633 verify.sh desktop-rs 2026-12-26: 1183 passed, 1 failed (port_registry.rs:382)

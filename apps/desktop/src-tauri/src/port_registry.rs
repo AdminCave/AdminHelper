@@ -373,14 +373,19 @@ mod tests {
     #[test]
     fn port_registry_takes_the_server_port_when_it_is_free() {
         let dir = scratch_dir("free");
-        let port = free_port();
 
-        let assigned = PortRegistry::new(&dir)
-            .assign(DEFAULT_OWNER, &[visitor("ssh", port)], false)
-            .unwrap();
+        // A test running in parallel may bind the released port before `assign` probes it, so a
+        // few fresh ports are tried (R-2633).
+        let taken = (0..10).any(|_| {
+            let port = free_port();
+            let assigned = PortRegistry::new(&dir)
+                .assign(DEFAULT_OWNER, &[visitor("ssh", port)], false)
+                .unwrap();
+            fs::remove_dir_all(&dir).ok();
+            assigned == [visitor("ssh", port)]
+        });
 
-        assert_eq!(assigned, [visitor("ssh", port)]);
-        fs::remove_dir_all(&dir).ok();
+        assert!(taken, "a free server port was never taken");
     }
 
     #[test]

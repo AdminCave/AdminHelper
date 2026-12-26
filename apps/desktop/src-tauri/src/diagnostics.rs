@@ -379,9 +379,9 @@ fn anonymize(s: &str, home: Option<&Path>, hosts: &KnownHosts) -> String {
         if home.trim_matches(['/', '\\']).len() > 1 {
             // Only where no name goes on: home /home/al must not turn /home/alice into ~ice. A dot
             // belongs to a longer name only if a letter, digit, `_` or `.` follows it, hyphens only if
-            // a letter, digit, `_`, `.` or `-` does.
+            // a letter, digit, `_`, `.` or `-` does, and dots behind hyphens count like a lone dot.
             let at_boundary = Regex::new(&format!(
-                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|-+(?:[^\w.-]|$)|$)",
+                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|-+(?:[^\w.-]|\.+(?:[^\w.]|$)|$)|$)",
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -665,6 +665,15 @@ mod tests {
                 &KnownHosts::default()
             ),
             "~->x ~- ~--) kept /home/al-2 /home/al--x /home/al-.d ~-"
+        );
+        // So do hyphens before the period that ends a sentence.
+        assert_eq!(
+            anonymize(
+                "gone /home/al-. and /home/al--... (/home/al-.) kept /home/al-..d /home/al-.d /home/al-.",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "gone ~-. and ~--... (~-.) kept /home/al-..d /home/al-.d ~-."
         );
     }
 
