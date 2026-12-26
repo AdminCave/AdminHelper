@@ -9,8 +9,10 @@ Heavy: linux-full — Login-Bildschirm des Desktops
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Eigener Fehlercode für einen beschädigten Eintrag (R-2636)  [ ]
+### T1 — Eigener Fehlercode für einen beschädigten Eintrag (R-2636)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/error.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @6a8e19f77 2026-12-26T13:10:42+01:00
+Review: am Ende (Branch-Review)
 Änderung: `KeyringDamaged` meldet `ERR_KEYRING_DAMAGED`, `Keyring` weiter `ERR_KEYRING`; ein Server kann den Code nicht vergeben.
 Beweis: origin/main@bf51b818e, error.rs:281 gibt beiden Fehlern denselben Code · Dedup-Key: bug:desktop-ui:Login.svelte:reset-bei-err-keyring
 Verify: bash scripts/dev/verify.sh desktop-rs --strict

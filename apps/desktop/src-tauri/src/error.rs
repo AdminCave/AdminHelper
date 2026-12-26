@@ -201,14 +201,15 @@ fn detail_text(body: &serde_json::Value) -> Option<String> {
     }
 }
 
-/// Codes only the client gives (a TLS failure, the gateway's no-certificate page): a
-/// server that sends one must not open the trust dialog or offer the pin reset.
-const CLIENT_CODES: [&str; 5] = [
+/// Codes only the client gives (a TLS failure, the gateway's no-certificate page, a damaged
+/// keyring entry): a server that sends one must not open the trust dialog or offer a reset.
+const CLIENT_CODES: [&str; 6] = [
     "ERR_TLS_UNKNOWN_ISSUER",
     "ERR_TOFU_PIN_MISMATCH",
     "ERR_CA_PIN_MISMATCH",
     "ERR_MTLS_CERT_REQUIRED",
     "ERR_DEVICE_CERT_INVALID",
+    "ERR_KEYRING_DAMAGED",
 ];
 
 /// The certificate codes a server before R-0664 writes only as prefix of `detail`
@@ -278,7 +279,8 @@ impl AppError {
                 pin_mismatch_code(std::error::Error::source(err)).unwrap_or("ERR_NETWORK")
             }
             AppError::Connection(_) => "ERR_CONNECTION",
-            AppError::Keyring(_) | AppError::KeyringDamaged(_) => "ERR_KEYRING",
+            AppError::Keyring(_) => "ERR_KEYRING",
+            AppError::KeyringDamaged(_) => "ERR_KEYRING_DAMAGED",
             AppError::Json(_) => "ERR_JSON",
             AppError::SessionExpired => "ERR_SESSION_EXPIRED",
             AppError::MtlsCertRequired => "ERR_MTLS_CERT_REQUIRED",
@@ -453,7 +455,10 @@ mod tests {
             (AppError::Io(std::io::Error::other("disk")), "ERR_IO"),
             (AppError::Connection("down".into()), "ERR_CONNECTION"),
             (AppError::Keyring("locked".into()), "ERR_KEYRING"),
-            (AppError::KeyringDamaged("part".into()), "ERR_KEYRING"),
+            (
+                AppError::KeyringDamaged("part".into()),
+                "ERR_KEYRING_DAMAGED",
+            ),
             (AppError::Json(json), "ERR_JSON"),
             (AppError::SessionExpired, "ERR_SESSION_EXPIRED"),
             (AppError::MtlsCertRequired, "ERR_MTLS_CERT_REQUIRED"),
@@ -561,6 +566,7 @@ mod tests {
             "ERR_CA_PIN_MISMATCH",
             "ERR_MTLS_CERT_REQUIRED",
             "ERR_DEVICE_CERT_INVALID",
+            "ERR_KEYRING_DAMAGED",
         ] {
             let body = serde_json::json!({ "detail": "x", "code": code }).to_string();
             assert_eq!(
