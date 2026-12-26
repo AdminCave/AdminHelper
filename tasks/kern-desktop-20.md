@@ -9,8 +9,10 @@ Heavy: linux-full — Registrierung und Löschen eines Workspace im Desktop
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Backend: Löschen und Registrieren mit nicht lesbarem Eintrag (R-2634, R-2635)  [ ]
+### T1 — Backend: Löschen und Registrieren mit nicht lesbarem Eintrag (R-2634, R-2635)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/commands.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @975e598b3 2026-12-26T10:01:32+01:00
+Review: approve (.ah-out/review/kern-desktop-20/T1.verdict.json)
 Änderung: Der Purge ohne Server wertet einen beschädigten Eintrag als `Unreadable` und löscht weiter. `enroll_with_token` sagt, ob ein nicht lesbarer Eintrag ersetzt wurde. Lesbar ist ein Eintrag nur mit einem lesbaren Zertifikat.
 Beweis: feature/kern-desktop-19@31de9c85e, die neuen Tests in launcher.rs und enrollment.rs fallen dort · Dedup-Key: bug:desktop:launcher.rs:purge-beschaedigter-eintrag
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
@@ -34,3 +36,8 @@ Abhängt von: T1, T2
 ## Entscheidungen
 - Kevin 2026-12-26: angenommen.
 - Der Branch setzt auf feature/kern-desktop-19 auf (dieselben Dateien); der PR öffnet nach dessen Merge.
+- T1: Die Registrierung scheiterte an einem beschädigten Eintrag schon beim Bau ihres Clients, das Token blieb unverbraucht.
+  Der Client geht in diesem Fall ohne Geräte-Zertifikat und prüft den Server weiter gegen die gepinnte CA. Ist der
+  CA-Eintrag selbst beschädigt, scheitert die Registrierung wie bisher (Zurücksetzen am Login-Bildschirm: eigene Roadmap-Zeile).
+- T1: Beim Purge ohne Server heißt nur ein beschädigter Eintrag `Unreadable`; ein Eintrag, der kein Zertifikat ist, bleibt
+  `LocalOnly`. Der Picker zeigt für beide denselben Text.

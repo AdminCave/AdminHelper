@@ -449,9 +449,9 @@ fn purge_outcome(code: i32) -> Option<ResetOutcome> {
 /// of the tunnel; elsewhere the same), `meta` its `workspace.json`, none if that does not load
 /// or the directory is gone. A server workspace with a URL revokes its device first: `revoke`
 /// gets the URL and gives how that went (`enrollment::reset_identity` at a real purge); without
-/// a server to ask, an identity goes here only (`LocalOnly`). A `revoke` that fails stops the
-/// purge before anything else goes, so it runs again. Then its identity, its RDP keys, the
-/// index, its port map entries and its directory go. The index goes on its own, once its keys
+/// a server to ask, an identity goes here only (`LocalOnly`, or `Unreadable` with a damaged
+/// entry). A `revoke` that fails stops the purge before anything else goes, so it runs again.
+/// Then its identity, its RDP keys, the index, its port map entries and its directory go. The index goes on its own, once its keys
 /// are deleted or handed over, and the directory last, after the one in `local_base`: a purge
 /// that stopped on the way runs again. What names keys to delete or hand over is read before
 /// anything changes: a name that is no RDP key of this workspace, or a file of names that does
@@ -505,8 +505,13 @@ pub fn purge(
                 url: Some(url),
                 ..
             }) => revoke(url)?,
-            _ if enrollment::is_enrolled()? => ResetOutcome::LocalOnly,
-            _ => ResetOutcome::NotEnrolled,
+            _ => match enrollment::is_enrolled() {
+                Ok(true) => ResetOutcome::LocalOnly,
+                Ok(false) => ResetOutcome::NotEnrolled,
+                // It stays damaged: an error would keep the workspace for good (R-2634).
+                Err(AppError::KeyringDamaged(_)) => ResetOutcome::Unreadable,
+                Err(error) => return Err(error),
+            },
         };
         // After the revoke, which remembers a leaf it could not revoke for an enrollment
         // that does not come now.
@@ -3075,6 +3080,30 @@ mod tests {
             assert_eq!(port_owners(base), ["standard"], "{case}");
             assert_eq!(workspace_dirs(base), ["standard"], "{case}");
         }
+    }
+
+    #[test]
+    fn purge_without_a_server_to_ask_deletes_a_damaged_identity_too() {
+        let scratch = Scratch::new("purge-damaged");
+        let base = &scratch.0;
+        let _keyring = keyring_store::memory();
+        let made = created(SyncMode::Server, "Kunde A", None);
+        install(base, &[("w-0a1b2c3d", made)], false);
+        let own = behind(&prefix_of("w-0a1b2c3d"), &IDENTITY);
+        store(&own);
+        keyring_store::set(&own[0], keyring_store::REFUSED).unwrap();
+        // One that cannot be read now may be read later: nothing goes.
+        purge_child(base, "w-0a1b2c3d", no_revoke).unwrap_err();
+        assert_eq!(held_keys(&own), own);
+
+        keyring_store::set(&own[0], keyring_store::DAMAGED).unwrap();
+
+        assert_eq!(
+            purge_child(base, "w-0a1b2c3d", no_revoke).unwrap(),
+            ResetOutcome::Unreadable
+        );
+        assert_eq!(held_keys(&own), Vec::<String>::new());
+        assert_eq!(workspace_dirs(base), Vec::<String>::new());
     }
 
     #[test]

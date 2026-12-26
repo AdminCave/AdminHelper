@@ -232,14 +232,15 @@ fn sign_in_target(base: &Path, sent: &str, username: Option<&str>) -> Result<Str
 /// Decoupled enrollment (ADR 0003): enroll using a one-time token an admin minted
 /// out-of-band and handed over, WITHOUT a prior login. Lets a brand-new client
 /// obtain its cert under enforced mTLS, where it cannot reach the login on :443.
-/// Only at the server of this workspace ([`sign_in_target`]).
+/// Only at the server of this workspace ([`sign_in_target`]). True if the old certificate of
+/// this device could not be read, so nothing replaced it at the server.
 #[tauri::command]
 pub async fn enroll_with_token(
     app: tauri::AppHandle,
     server_url: String,
     token: String,
     allow_self_signed: Option<bool>,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let base = storage::app_data_dir(&app)?;
     let self_signed = self_signed_setting(&app, allow_self_signed).await;
     enroll_with_token_in(
@@ -263,27 +264,32 @@ async fn enroll_with_token_in<E, EnrollFut, R, ResetFut>(
     sent: &str,
     enroll: E,
     reset: R,
-) -> Result<(), AppError>
+) -> Result<bool, AppError>
 where
     E: FnOnce(String) -> EnrollFut,
-    EnrollFut: Future<Output = Result<(), AppError>>,
+    EnrollFut: Future<Output = Result<bool, AppError>>,
     R: FnOnce(String) -> ResetFut,
     ResetFut: Future<Output = Result<enrollment::ResetOutcome, AppError>>,
 {
     let server_url = sign_in_target(base, sent, None)?;
-    enroll(server_url.clone()).await?;
+    let unreadable = enroll(server_url.clone()).await?;
     if let Err(e) = storage::keep_enrolled_url(base, &server_url) {
         // The registration fails with `e` either way; the message says whether the identity
-        // went or stays for the user's own reset.
-        return Err(AppError::Validation(match reset(server_url).await {
+        // went or stays for the user's own reset, and what the caller does not learn otherwise.
+        let failed = match reset(server_url).await {
             Ok(_) => format!("{e}; the new device identity is reset, register again"),
             Err(not_reset) => format!(
                 "{e}; resetting it failed, the device identity stays, reset it in the \
                  settings: {not_reset}"
             ),
+        };
+        return Err(AppError::Validation(if unreadable {
+            format!("{failed}; {}", enrollment::OLD_LEAF_UNREADABLE)
+        } else {
+            failed
         }));
     }
-    Ok(())
+    Ok(unreadable)
 }
 
 /// Enroll a long-lived browser cert (A5c) at the signed-in server, write it as a
@@ -2608,7 +2614,7 @@ mod tests {
         let asked = RefCell::new(Vec::new());
         let succeeds = |url: String| {
             asked.borrow_mut().push(url);
-            async { Ok::<(), AppError>(()) }
+            async { Ok::<bool, AppError>(true) }
         };
 
         // The launcher registers nowhere.
@@ -2620,9 +2626,11 @@ mod tests {
         {
             // Without a URL: registered at the one sent, which the workspace keeps from then on.
             let _c = entered("w-0000000c");
-            enroll_with_token_in(base, " https://other.example.com/ ", succeeds, no_reset)
-                .await
-                .unwrap();
+            let unreadable =
+                enroll_with_token_in(base, " https://other.example.com/ ", succeeds, no_reset)
+                    .await
+                    .unwrap();
+            assert!(unreadable, "what the enrollment says is passed on");
             assert_eq!(
                 url_of(base, "w-0000000c").as_deref(),
                 Some("https://other.example.com/")
@@ -2697,7 +2705,7 @@ mod tests {
                 };
                 storage::save_settings_at(base, &settings)?;
                 enrolled(&prefix);
-                Ok(())
+                Ok(false)
             },
             |url| {
                 reset_at.borrow_mut().push(url.clone());
@@ -2738,7 +2746,7 @@ mod tests {
                     ..Settings::default()
                 };
                 storage::save_settings_at(base, &settings)?;
-                Ok(())
+                Ok(true)
             },
             |_| async { Err(AppError::Keyring("the keyring is locked".to_string())) },
         )
@@ -2751,6 +2759,7 @@ mod tests {
             "this workspace took the URL of another server while this device registered",
             "the device identity stays, reset it in the settings",
             "the keyring is locked",
+            enrollment::OLD_LEAF_UNREADABLE,
         ] {
             assert!(msg.contains(says), "{says:?} missing in {msg:?}");
         }
