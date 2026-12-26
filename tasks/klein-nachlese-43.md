@@ -1,5 +1,5 @@
 # klein-nachlese-43 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-43 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-43 · Review: am Ende
 Spec: docs/features/klein-nachlese-43.md (Roadmap R-2629, R-2633, R-2624, R-2632)
 Heavy: none — ein Muster im Desktop-Backend, sonst Tests und Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -24,8 +24,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: keine (Testtitel)
 Test-Löschung: apps/desktop/ui/src/lib/models/monitoring.test.ts::worstStatus and cardStatus skip them — Umbenennung in „worstStatus skips them“, cardStatus gibt es nicht mehr
 
-### T3 — Monitoring-Tests ohne autoflush; Klammern in der CI/CD-Seite (R-2632)  [ ]
+### T3 — Monitoring-Tests ohne autoflush; Klammern in der CI/CD-Seite (R-2632)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_admin_router.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alert_secrets.py, apps/monitoring/tests/test_internal_key_routes.py, apps/monitoring/tests/test_object_state.py, apps/monitoring/tests/test_pagination.py, apps/monitoring/tests/test_schemathesis.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/tests/test_status_log.py, apps/monitoring/tests/test_template_overrides.py, apps/monitoring/tests/test_templates_router.py, apps/monitoring/tests/test_template_unique.py, docs/developer/cicd.html, docs/en/developer/cicd.html
+Evidenz: run.sh[quick] monitoring: 4 passed, 0 failed, 14 skipped, 37 test-skips @fae11745f 2026-12-26T10:02:26+01:00
+Review: am Ende (Branch-Review)
 Änderung: die Factories in den Testdateien, die `get_db` ersetzen, laufen mit `autoflush=False`; der Halbsatz zum
 zweiten Versuch steht in Klammern.
 Verify: bash scripts/dev/verify.sh monitoring --strict

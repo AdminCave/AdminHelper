@@ -161,7 +161,7 @@ def auth_headers(monkeypatch) -> dict[str, dict[str, str]]:
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False)
 
     def _override_db():
         db = factory()

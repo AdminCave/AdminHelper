@@ -46,7 +46,7 @@ def test_to_dict_leaves_config_without_password_untouched():
 def client_db(db_engine):
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()

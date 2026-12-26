@@ -51,7 +51,7 @@ def client(monkeypatch, db_engine):
         # one connection create_all opened, so the pragma set on it holds.
         with db_engine.connect() as conn:
             conn.exec_driver_sql("PRAGMA foreign_keys=ON")
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()

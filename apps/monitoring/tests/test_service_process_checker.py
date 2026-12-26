@@ -1065,7 +1065,7 @@ def client_db(monkeypatch, db_engine):
     from app.core import victoria as victoria_mod
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()

@@ -19,7 +19,7 @@ from app.models import MonitorAgentKey
 def client(monkeypatch, db_engine):
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()

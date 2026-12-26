@@ -36,7 +36,7 @@ from ._helpers import maintenance_window
 
 
 def _factory(engine):
-    return sessionmaker(bind=engine)
+    return sessionmaker(bind=engine, autoflush=False)
 
 
 def _seed_check(factory, *, status=None, consecutive_fails=1, check_type="ping", config="{}"):
