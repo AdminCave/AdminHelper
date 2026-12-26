@@ -136,7 +136,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // The message after a reset, with the hint when the server did not revoke it.
   function resetInfo(doneKey: string, outcome: ResetOutcome | undefined): string {
     const done = $t(doneKey);
-    return outcome === 'localOnly' ? `${done} ${$t('login.resetDeviceId.localOnly')}` : done;
+    if (outcome === 'localOnly') return `${done} ${$t('login.resetDeviceId.localOnly')}`;
+    if (outcome === 'unreadable') return `${done} ${$t('login.resetDeviceId.unreadable')}`;
+    return done;
   }
 
   // Drops this device's identity so it can be registered anew: for the user who signs

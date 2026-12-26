@@ -175,6 +175,20 @@ describe('Login — a reset the server could not take', () => {
   });
 });
 
+describe('Login — a reset with a stored certificate nobody could read', () => {
+  it('says that an administrator has to revoke the old one', async () => {
+    h.login.mockRejectedValueOnce(MISMATCH);
+    h.resetDeviceIdentity.mockResolvedValueOnce('unreadable');
+    const { container } = render(Login);
+    await submitLogin(container);
+    await fireEvent.click(await button(container, 'cert-user-reset'));
+
+    await waitFor(() => expect(container.textContent).toContain('Geräte-Identität zurückgesetzt'));
+    expect(container.textContent).toContain('bis ein Admin das alte Gerät widerruft');
+    expect(container.textContent).not.toContain('löst das es ab');
+  });
+});
+
 describe('Login — a reset after a pinned-CA mismatch', () => {
   it('adds the hint when the server did not revoke the device', async () => {
     h.login.mockRejectedValueOnce(

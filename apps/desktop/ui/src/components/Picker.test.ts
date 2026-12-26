@@ -377,6 +377,19 @@ describe('Picker: delete', () => {
     expect(asked).not.toBe(tNow('workspace.picker.delete.confirm.sync', { name: 'Lokal' }));
   });
 
+  it('after unreadable the same hint, as nothing replaces that certificate either', async () => {
+    h.deleteWorkspace.mockResolvedValue('unreadable');
+    const p = await mount(listing([kundeA, sync], 'w-0a1b2c3d'));
+
+    await fireEvent.click(p.deleteButton());
+
+    await waitFor(() =>
+      expect(p.msg('deleted-local-only')?.textContent).toBe(
+        tNow('workspace.picker.deleted.localOnly'),
+      ),
+    );
+  });
+
   it('after localOnly the hint "on this device only", also when the listing after it fails', async () => {
     h.deleteWorkspace.mockResolvedValue('localOnly');
     const p = await mount(listing([kundeA, sync], 'w-0a1b2c3d'));

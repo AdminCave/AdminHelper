@@ -54,8 +54,10 @@ Review: approve (.ah-out/review/kern-desktop-19/T5.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T7
 
-### T6 — Hinweis der Oberfläche (R-2612)  [ ]
+### T6 — Hinweis der Oberfläche (R-2612)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/Picker.svelte, apps/desktop/ui/src/components/settings/DeviceSection.svelte, apps/desktop/ui/src/components/Login.revoked.test.ts, apps/desktop/ui/src/components/Picker.test.ts, apps/desktop/ui/src/components/SettingsModal.enroll.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/Login.revoked.test.ts src/components/Picker.test.ts src/components/SettingsModal.enroll.test.ts src/lib/bridge/types.parity.test.ts src/lib/i18n) @2f24f6503 2026-12-26T08:31:15+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T6.verdict.json)
 Änderung: Anmeldung, Einstellungen und Picker zeigen für `unreadable` einen eigenen Hinweis (DE, EN).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Login.revoked.test.ts src/components/Picker.test.ts src/components/SettingsModal.enroll.test.ts src/lib/bridge/types.parity.test.ts src/lib/i18n
 Doku: → T7
@@ -70,3 +72,7 @@ Task-Review: am Ende
 Abhängt von: T1, T2, T3, T4, T5, T6
 
 ## Entscheidungen
+- T3, T4: Auch ein Wert, der hinter dem vorangestellten `https://` als Host `http` oder `https` gelesen würde
+  (`https//host`), gilt als unvollständiges Schema. Ein Rechner dieses Namens braucht das ausgeschriebene Schema.
+- T6: Der Picker zeigt für `unreadable` den vorhandenen Hinweis zu `localOnly`: Nach dem Löschen eines Workspace löst
+  keine Registrierung ein Zertifikat ab, ob lesbar oder nicht. Einen eigenen Text haben Anmeldung und Einstellungen.

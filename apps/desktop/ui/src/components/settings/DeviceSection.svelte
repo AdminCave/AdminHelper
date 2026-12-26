@@ -35,8 +35,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // null: no identity, so no line. 'unreadable': the stored certificate does not parse.
   let deviceIdentityState = $state<DeviceIdentity | 'unreadable' | null>(null);
   let deviceResetMsgKey = $state('');
-  // The last reset deleted the identity here only: the server did not revoke it.
-  let deviceResetLocal = $state(false);
+  // The note of a last reset that deleted the identity here only; empty: the server revoked it.
+  let deviceResetHintKey = $state('');
   let enrollToken = $state('');
   let enrollMsg = $state('');
   let enrollBusy = $state(false);
@@ -104,7 +104,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       deviceEnrolled = false;
       void refreshDeviceIdentity();
       enrollMsg = '';
-      deviceResetLocal = outcome === 'localOnly';
+      deviceResetHintKey = '';
+      if (outcome === 'localOnly') deviceResetHintKey = 'settings.resetDeviceId.localOnly';
+      if (outcome === 'unreadable') deviceResetHintKey = 'settings.resetDeviceId.unreadable';
       deviceResetMsgKey = 'settings.resetDeviceId.done';
     } catch (err) {
       deviceResetMsgKey = '';
@@ -208,9 +210,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#if deviceResetMsgKey}<span class="sm-reset-msg" data-msg="device-reset"
         >{$t(
           deviceResetMsgKey,
-        )}{#if deviceResetLocal && deviceResetMsgKey === 'settings.resetDeviceId.done'}
-          <span data-msg="device-reset-local">{$t('settings.resetDeviceId.localOnly')}</span
-          >{/if}</span
+        )}{#if deviceResetHintKey && deviceResetMsgKey === 'settings.resetDeviceId.done'}
+          <span data-msg="device-reset-local">{$t(deviceResetHintKey)}</span>{/if}</span
       >{/if}
     {#if enrollMsg}<span class="sm-reset-msg" data-msg="enroll">{enrollMsg}</span>{/if}
   </div>
