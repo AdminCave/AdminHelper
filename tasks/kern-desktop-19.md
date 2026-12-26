@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-desktop-19 — Web-Adressen, Geräte-Identität und RDP-Start im Desktop — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-19 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-19 · Review: pro Task
 Spec: docs/features/kern-desktop-19.md (Roadmap R-2607, R-2610, R-2612, R-2613, R-2614)
 Heavy: linux-full — Desktop-Journeys (Verbinden, Tunnel, Registrierung)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -63,8 +63,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Login.r
 Doku: → T7
 Abhängt von: T5
 
-### T7 — Doku und Changelog  [ ]
+### T7 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-19.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @f92038842 2026-12-26T08:36:13+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Hinweise nach dem Zurücksetzen, Ergebnisse, Pfad über den HTTPS-Tunnel, Frist der Abfragen, abgelehnte Adressen.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
