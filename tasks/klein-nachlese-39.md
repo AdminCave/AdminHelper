@@ -1,5 +1,5 @@
 # klein-nachlese-39 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-39 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-39 · Review: am Ende
 Spec: docs/features/klein-nachlese-39.md (Roadmap R-2615)
 Heavy: none — Tests und eine Zeichengrenze im Diagnosebericht, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -30,8 +30,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/mockups/monitoring-neu/views src/pages/Notifications.test.ts
 Doku: keine (Tests)
 
-### T4 — Funde der Abschlussprüfung: übrige Test-Fristen unter 90 s (R-2615)  [ ]
+### T4 — Funde der Abschlussprüfung: übrige Test-Fristen unter 90 s (R-2615)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/ConnectionEditor.tabs.test.ts, apps/desktop/ui/src/components/connections/ConnectionInspector.test.ts, apps/desktop/ui/src/components/monitoring/MonHeartbeatBar.test.ts, apps/desktop/ui/src/components/monitoring/MonSparkline.test.ts, apps/desktop/ui/src/components/monitoring/section/ServiceList.test.ts, apps/desktop/ui/src/components/monitoring/section/ExpandChart.test.ts, apps/desktop/ui/src/mount.smoke.test.ts, apps/desktop/ui/src/mockups/monitoring-neu/views/limits.test.ts, apps/desktop/ui/src/mockups/monitoring-neu/views/views.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/infra/tabs/TunnelsTab.test.ts src/components/ConnectionEditor.tabs.test.ts src/components/connections/ConnectionInspector.test.ts src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonSparkline.test.ts src/components/monitoring/section/ServiceList.test.ts src/components/monitoring/section/ExpandChart.test.ts src/mount.smoke.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/views.test.ts) @05577e915 2026-12-26T02:54:15+01:00
+Review: am Ende (Branch-Review)
 Änderung: `vi.setConfig({ testTimeout: 60_000 })` und `MOUNT_TIMEOUT_MS` fallen weg, die Kommentare zu den alten
 5 s ebenso.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/infra/tabs/TunnelsTab.test.ts src/components/ConnectionEditor.tabs.test.ts src/components/connections/ConnectionInspector.test.ts src/components/monitoring/MonHeartbeatBar.test.ts src/components/monitoring/MonSparkline.test.ts src/components/monitoring/section/ServiceList.test.ts src/components/monitoring/section/ExpandChart.test.ts src/mount.smoke.test.ts src/mockups/monitoring-neu/views/limits.test.ts src/mockups/monitoring-neu/views/views.test.ts

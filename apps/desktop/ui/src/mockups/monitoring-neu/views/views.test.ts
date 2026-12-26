@@ -317,7 +317,6 @@ describe('server view', () => {
   });
 });
 
-// Drawing the large fleet takes jsdom up to about 3.5 s here; 5 s leaves a slower runner too little.
 describe('frame', () => {
   const TABS = ['Server', 'Objekte', 'Querschnitte', 'Objektarten', 'Ausgeblendet', 'Abdeckung'];
 
