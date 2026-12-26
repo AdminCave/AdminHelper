@@ -1,5 +1,5 @@
 # Nachlese 45 — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-45 · Review: am Ende
+Status: aktiv · Branch: feature/klein-nachlese-45 · Review: am Ende
 Spec: docs/features/klein-nachlese-45.md (Roadmap R-2609)
 Heavy: none — eine Funktion im Monitoring, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
