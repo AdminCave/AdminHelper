@@ -1,5 +1,5 @@
 # klein-nachlese-39 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-39 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-39 · Review: am Ende
 Spec: docs/features/klein-nachlese-39.md (Roadmap R-2615)
 Heavy: none — Tests und eine Zeichengrenze im Diagnosebericht, kein Stack-, Gateway-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -22,8 +22,10 @@ einem eigenen Block.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (Tests)
 
-### T3 — Desktop-UI-Tests: keine Frist unter 90 s (R-2615)  [ ]
+### T3 — Desktop-UI-Tests: keine Frist unter 90 s (R-2615)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/mockups/monitoring-neu/views/limits.test.ts, apps/desktop/ui/src/mockups/monitoring-neu/views/sorting.test.ts, apps/desktop/ui/src/mockups/monitoring-neu/views/views.test.ts, apps/desktop/ui/src/pages/Notifications.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/mockups/monitoring-neu/views src/pages/Notifications.test.ts) @6a98dd9d0 2026-12-26T02:38:44+01:00
+Review: am Ende (Branch-Review)
 Änderung: die eigenen Test- und `describe`-Fristen von 20, 40 und 60 s fallen weg, es gilt `testTimeout`.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/mockups/monitoring-neu/views src/pages/Notifications.test.ts
 Doku: keine (Tests)

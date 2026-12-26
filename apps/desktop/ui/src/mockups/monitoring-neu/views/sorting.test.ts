@@ -349,7 +349,7 @@ function option(c: HTMLElement, group: string, label: string): HTMLButtonElement
   return [...g.querySelectorAll<HTMLButtonElement>('button.opt')].find((b) => text(b) === label)!;
 }
 
-describe('object table', { timeout: 20_000 }, () => {
+describe('object table', () => {
   const show = (objects: MonObject[] = ALL_OBJECTS) =>
     render(ObjectsView, { objects, now: NOW, onOpen: () => {} });
 
@@ -397,7 +397,7 @@ describe('object table', { timeout: 20_000 }, () => {
   });
 });
 
-describe('cross views', { timeout: 20_000 }, () => {
+describe('cross views', () => {
   const show = (objects: MonObject[] = ALL_OBJECTS, view = 'disks') =>
     render(CrossView, { objects, now: NOW, view, onOpen: () => {} });
 
@@ -441,7 +441,7 @@ function host(server: string, status: Status, since = NOW): MonObject {
   };
 }
 
-describe('server list', { timeout: 20_000 }, () => {
+describe('server list', () => {
   const show = (objects: MonObject[] = ALL_OBJECTS) =>
     render(ServerNav, { summaries: serverSummaries(objects), server: '', onSelect: () => {} });
   const listed = (c: HTMLElement) =>
@@ -472,7 +472,7 @@ describe('server list', { timeout: 20_000 }, () => {
   });
 });
 
-describe('Alle Server board', { timeout: 20_000 }, () => {
+describe('Alle Server board', () => {
   const show = (objects: MonObject[] = ALL_OBJECTS) =>
     render(AllServers, { objects, now: NOW, onOpen: () => {}, onServer: () => {} });
   const cards = (c: HTMLElement) =>
