@@ -719,6 +719,8 @@ export const translations: Translations = {
     'login.enroll.working': 'Registriere…',
     'login.enroll.back': 'Zurück zur Anmeldung',
     'login.enroll.done': 'Gerät registriert — jetzt anmelden.',
+    'enroll.oldUnreadable':
+      'Das alte Zertifikat dieses Geräts war nicht lesbar, die Registrierung hat es nicht abgelöst. Es bleibt am Server gültig, bis ein Admin das alte Gerät widerruft.',
     'login.sessionExpired': 'Sitzung abgelaufen — bitte neu anmelden.',
     'login.notSaved':
       'Angemeldet, aber dieser Workspace konnte Server und Benutzer nicht speichern ({message}). Hält er eine Geräte-Identität ohne Server-URL, setze sie in den Einstellungen zurück und melde dich neu an.',
@@ -2779,6 +2781,8 @@ export const translations: Translations = {
     'login.enroll.working': 'Enrolling…',
     'login.enroll.back': 'Back to sign in',
     'login.enroll.done': 'Device enrolled — sign in now.',
+    'enroll.oldUnreadable':
+      'The old certificate of this device could not be read, and the enrollment did not replace it. It stays valid at the server until an administrator revokes the old device.',
     'login.sessionExpired': 'Session expired — please sign in again.',
     'login.notSaved':
       'Signed in, but this workspace could not keep its server and user ({message}). If it holds a device identity without a server URL, reset it in the settings and sign in again.',

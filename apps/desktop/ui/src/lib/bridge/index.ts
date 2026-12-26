@@ -206,13 +206,14 @@ export function deviceIdentity(): Promise<DeviceIdentity | null> {
 
 // Decoupled enrollment (ADR 0003): enroll this device with a one-time token an
 // admin minted out-of-band — without a prior login. Lets a brand-new client get
-// its mTLS cert under enforced mTLS, where it can't reach the login on :443.
+// its mTLS cert under enforced mTLS, where it can't reach the login on :443. True if
+// the old certificate of this device could not be read, so nothing replaced it at the server.
 export function enrollWithToken(
   serverUrl: string,
   token: string,
   allowSelfSigned?: boolean,
-): Promise<void> {
-  return invoke('enroll_with_token', { serverUrl, token, allowSelfSigned });
+): Promise<boolean> {
+  return invoke<boolean>('enroll_with_token', { serverUrl, token, allowSelfSigned });
 }
 
 // Enroll a long-lived browser certificate at the signed-in server and write it as a

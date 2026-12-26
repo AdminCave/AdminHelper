@@ -188,7 +188,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // devices) can fail the TLS handshake against a self-signed server even
   // though the user opted in (4.101).
   async function doEnroll(): Promise<void> {
-    await enrollWithToken(
+    const oldUnreadable = await enrollWithToken(
       targetUrl(),
       enrollToken.trim(),
       get(settings)?.allowSelfSignedCerts ?? false,
@@ -197,6 +197,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     await reloadContextForUrl();
     enrollToken = '';
     info = $t('login.enroll.done');
+    if (oldUnreadable) info += ` ${$t('enroll.oldUnreadable')}`;
     mode = 'login';
   }
 

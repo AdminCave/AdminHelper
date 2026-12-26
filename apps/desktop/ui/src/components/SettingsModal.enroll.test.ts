@@ -18,7 +18,7 @@ import type { ResetOutcome } from '$lib/bridge';
 const h = vi.hoisted(() => ({
   isDeviceEnrolled: vi.fn(async () => false),
   deviceIdentity: vi.fn(async () => null),
-  enrollWithToken: vi.fn(async () => undefined),
+  enrollWithToken: vi.fn(async () => false),
   resetDeviceIdentity: vi.fn(async (_serverUrl: string): Promise<ResetOutcome> => 'revoked'),
   startIfServerMode: vi.fn(async () => undefined),
   stop: vi.fn(async () => undefined),
@@ -136,6 +136,16 @@ describe('SettingsModal — enroll from the settings (R-0212)', () => {
     expect(h.stop.mock.invocationCallOrder[0]).toBeLessThan(
       h.startIfServerMode.mock.invocationCallOrder[0],
     );
+  });
+
+  it.each([true, false])('says whether the old certificate was unreadable: %s', async (old) => {
+    h.enrollWithToken.mockResolvedValueOnce(old);
+    const container = open();
+    await enroll(container, 'tok-1');
+
+    const msg = () => el(container, '[data-msg="enroll"]')?.textContent ?? '';
+    await waitFor(() => expect(msg()).toContain('Gerät registriert'));
+    expect(msg().includes('bis ein Admin das alte Gerät widerruft')).toBe(old);
   });
 
   it('starts the tunnel only once the old one has stopped', async () => {

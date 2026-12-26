@@ -125,11 +125,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     enrollMsg = '';
     deviceResetMsgKey = '';
     try {
-      await enrollWithToken(sess.serverUrl, token, allowSelfSignedCerts);
+      const oldUnreadable = await enrollWithToken(sess.serverUrl, token, allowSelfSignedCerts);
       deviceEnrolled = true;
       void refreshDeviceIdentity();
       enrollToken = '';
       enrollMsg = $t('settings.enroll.done');
+      if (oldUnreadable) enrollMsg += ` ${$t('enroll.oldUnreadable')}`;
     } catch (err) {
       enrollMsg = errMsg(err);
       return;

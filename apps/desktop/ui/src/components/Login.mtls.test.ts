@@ -98,6 +98,31 @@ describe('Login — device certificate required (ERR_MTLS_CERT_REQUIRED)', () =>
     expect(container.querySelector('[data-msg="mtls-required"]')).toBeNull();
   });
 
+  it.each([true, false])(
+    'says after the enrollment what an administrator has to do: %s',
+    async (old) => {
+      h.login.mockRejectedValueOnce(MTLS_REQUIRED);
+      h.enrollWithToken.mockResolvedValueOnce(old);
+      const { container } = render(Login);
+      await submitLogin(container);
+      await waitFor(() =>
+        expect(container.querySelector('[data-action="mtls-enroll"]')).not.toBeNull(),
+      );
+      await fireEvent.click(container.querySelector('[data-action="mtls-enroll"]')!);
+      const token = await waitFor(() => {
+        const input = container.querySelector('input[placeholder="Token vom Administrator"]');
+        expect(input).not.toBeNull();
+        return input!;
+      });
+      await fireEvent.input(token, { target: { value: 'tok-1' } });
+      await fireEvent.submit(container.querySelector('form')!);
+
+      const info = () => container.querySelector('.login-info')?.textContent ?? '';
+      await waitFor(() => expect(info()).toContain('jetzt anmelden'));
+      expect(info().includes('bis ein Admin das alte Gerät widerruft')).toBe(old);
+    },
+  );
+
   it('shows the hint when the retry after the trust dialog meets the enforced gateway', async () => {
     // A standard install: the first contact asks to trust the own-PKI leaf, and
     // the retry then reaches the gateway, which turns the certless device away.

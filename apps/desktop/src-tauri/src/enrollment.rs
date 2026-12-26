@@ -480,7 +480,9 @@ fn leaf_fingerprint() -> Result<Option<String>, AppError> {
         }
         Err(error) => return Err(error),
     };
-    Ok(cert.and_then(|cert| ca_fingerprint_of_chain(&cert)))
+    Ok(cert
+        .filter(|cert| parse_leaf(cert).is_ok())
+        .and_then(|cert| ca_fingerprint_of_chain(&cert)))
 }
 
 /// `read`, with a damaged entry as none: it must not keep a device from being reset or
@@ -492,8 +494,8 @@ fn unless_damaged(read: Result<Option<String>, AppError>) -> Result<Option<Strin
     }
 }
 
-/// Whether there is a leaf entry without a certificate to read from it: damaged, or no longer
-/// PEM. For a device [`leaf_fingerprint`] found no leaf of.
+/// Whether there is a leaf entry without a certificate to read from it: damaged, or no
+/// certificate. For a device [`leaf_fingerprint`] found no leaf of.
 fn leaf_unreadable() -> Result<bool, AppError> {
     let Ok(key) = keyring_key(KEYRING_CERT) else {
         return Ok(false);
@@ -502,6 +504,48 @@ fn leaf_unreadable() -> Result<bool, AppError> {
         Err(AppError::KeyringDamaged(_)) => Ok(true),
         read => Ok(read?.is_some()),
     }
+}
+
+/// What an enrollment that failed after it took the place of an unreadable leaf adds to its error.
+pub const OLD_LEAF_UNREADABLE: &str = "the old certificate of this device could not be read and \
+     stays valid at the server until an administrator revokes it";
+
+/// Whether the held identity has a damaged entry or a leaf that is no certificate. A keyring
+/// that fails to answer stays an error.
+fn identity_unusable() -> Result<bool, AppError> {
+    match held_identity() {
+        Err(AppError::KeyringDamaged(_)) => Ok(true),
+        held => Ok(held?
+            .and_then(|held| held.cert.as_deref().map(|cert| parse_leaf(cert).is_err()))
+            .unwrap_or(false)),
+    }
+}
+
+/// The client an enrollment goes through: [`crate::http_client::build_client`]. A damaged key
+/// or leaf ([`identity_unusable`]) must not keep the device from enrolling anew: then without a
+/// client certificate, and the server still has to match the CA this device pinned. A CA entry
+/// that is damaged itself is an error; only one that is missing leaves nothing to pin.
+fn enroll_client(server_url: &str, allow_self_signed: bool) -> Result<reqwest::Client, AppError> {
+    if !identity_unusable()? {
+        return crate::http_client::build_client(server_url, allow_self_signed);
+    }
+    match keyring_read(&keyring_key(KEYRING_CA)?)? {
+        Some(ca) => {
+            crate::validation::validate_server_url_secure(server_url)?;
+            ca_pinned_client(&ca, None)
+        }
+        None => crate::http_client::build_client_without_identity(server_url, allow_self_signed),
+    }
+}
+
+/// Whether an enrollment that names no old leaf (`replaces`) takes the place of one nobody could
+/// read: it stays valid at the server, and only an administrator can revoke it.
+fn replaces_unreadable(replaces: Option<&str>) -> Result<bool, AppError> {
+    if replaces.is_some() {
+        return Ok(false);
+    }
+    let remembered = keyring_read(&keyring_key(KEYRING_REPLACES)?);
+    Ok(matches!(remembered, Err(AppError::KeyringDamaged(_))) || leaf_unreadable()?)
 }
 
 /// What the settings and the renewal read from a leaf: its common name, if it
@@ -821,11 +865,12 @@ pub fn purge_identity() -> Result<(), AppError> {
 /// (error.rs), which the login screen answers with its trust dialog (retry with
 /// the setting on). Assumes the default enroll port; a non-default port must be
 /// reachable under that name.
+/// True if it took the place of an old leaf nobody could read ([`replaces_unreadable`]).
 pub async fn enroll_with_token(
     server_url: &str,
     token: &str,
     allow_self_signed: bool,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let endpoint = enroll_endpoint(server_url, DEFAULT_ENROLL_PORT)?;
     enroll_at(&endpoint, server_url, token, allow_self_signed).await
 }
@@ -836,7 +881,7 @@ async fn enroll_at(
     server_url: &str,
     token: &str,
     allow_self_signed: bool,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     // Before the token reaches the server: the launcher has nowhere to keep an
     // identity, a keyring that cannot hold one would lose it, and a redeemed
     // one-time token is spent.
@@ -845,6 +890,7 @@ async fn enroll_at(
     off_worker(move || probe_keyring(&probed)).await??;
     let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
     let replaces = pending_replaces(EnrollmentKind::Device)?;
+    let unreadable = replaces_unreadable(replaces.as_deref())?;
     let issued = redeem(
         endpoint,
         token,
@@ -869,7 +915,14 @@ async fn enroll_at(
     // cached client either way, so the next build_client sees what is there (5.1).
     reload_identity();
     settle_replaces(&stored);
-    stored
+    match stored {
+        // The damaged entry may be gone with the failed replace: the next enrollment would not
+        // know of it.
+        Err(error) if unreadable => {
+            Err(AppError::Keyring(format!("{error}; {OLD_LEAF_UNREADABLE}")))
+        }
+        stored => stored.map(|()| unreadable),
+    }
 }
 
 /// The probe entry of [`probe_keyring`], beside the identity entries.
@@ -941,8 +994,7 @@ async fn redeem(
 ) -> Result<IssuedIdentity, AppError> {
     // build_client pins by the login host; the gateway presents the same leaf on
     // the enroll plane, so that pin applies to this call too.
-    let client = crate::http_client::build_client(server_url, allow_self_signed)?;
-    let resp = client
+    let resp = enroll_client(server_url, allow_self_signed)?
         .post(endpoint)
         .json(&EnrollRequest {
             token,
@@ -1375,6 +1427,21 @@ fn build_mtls_client(
     cert_pem: &str,
     ca_pem: &str,
 ) -> Result<reqwest::Client, AppError> {
+    let client_certs: Vec<CertificateDer<'static>> =
+        CertificateDer::pem_slice_iter(cert_pem.as_bytes())
+            .collect::<Result<_, _>>()
+            .map_err(|e| AppError::Validation(format!("Client-Zertifikat nicht lesbar: {e}")))?;
+    let client_key: PrivateKeyDer<'static> = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
+        .map_err(|e| AppError::Validation(format!("Client-Schlüssel nicht lesbar: {e}")))?;
+    ca_pinned_client(ca_pem, Some((client_certs, client_key)))
+}
+
+/// A client that verifies the server against the pinned CA in `ca_pem` and presents
+/// `client_auth`, if there is one.
+fn ca_pinned_client(
+    ca_pem: &str,
+    client_auth: Option<(Vec<CertificateDer<'static>>, PrivateKeyDer<'static>)>,
+) -> Result<reqwest::Client, AppError> {
     let mut roots = RootCertStore::empty();
     for cert in CertificateDer::pem_slice_iter(ca_pem.as_bytes()) {
         let cert = cert.map_err(|e| AppError::Validation(format!("CA-Kette nicht lesbar: {e}")))?;
@@ -1387,20 +1454,17 @@ fn build_mtls_client(
             .build()
             .map_err(|e| AppError::Validation(format!("CA-Verifier: {e}")))?;
 
-    let client_certs: Vec<CertificateDer<'static>> =
-        CertificateDer::pem_slice_iter(cert_pem.as_bytes())
-            .collect::<Result<_, _>>()
-            .map_err(|e| AppError::Validation(format!("Client-Zertifikat nicht lesbar: {e}")))?;
-    let client_key: PrivateKeyDer<'static> = PrivateKeyDer::from_pem_slice(key_pem.as_bytes())
-        .map_err(|e| AppError::Validation(format!("Client-Schlüssel nicht lesbar: {e}")))?;
-
     let tls = rustls::ClientConfig::builder_with_provider(crate::tofu::ring_provider())
         .with_safe_default_protocol_versions()
         .map_err(|e| AppError::Connection(format!("TLS-Konfiguration: {e}")))?
         .dangerous()
-        .with_custom_certificate_verifier(Arc::new(CaPinVerifier { inner: verifier }))
-        .with_client_auth_cert(client_certs, client_key)
-        .map_err(|e| AppError::Validation(format!("Client-Auth: {e}")))?;
+        .with_custom_certificate_verifier(Arc::new(CaPinVerifier { inner: verifier }));
+    let tls = match client_auth {
+        Some((certs, key)) => tls
+            .with_client_auth_cert(certs, key)
+            .map_err(|e| AppError::Validation(format!("Client-Auth: {e}")))?,
+        None => tls.with_no_client_auth(),
+    };
 
     crate::http_client::with_timeouts(reqwest::Client::builder())
         .tls_backend_preconfigured(tls)
@@ -2526,6 +2590,73 @@ mod tests {
             assert_eq!(get(&client, port).await, Err(()));
         }
 
+        #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+        async fn an_enrollment_beside_a_damaged_entry_keeps_the_pinned_ca() {
+            let (ca, foreign) = (make_ca(), make_ca());
+            let (cert, key) =
+                make_leaf(&ca, "user-01", vec![], ExtendedKeyUsagePurpose::ClientAuth);
+            for (entry, value) in [
+                (KEYRING_KEY, keyring_store::DAMAGED),
+                (KEYRING_CERT, keyring_store::DAMAGED),
+                (KEYRING_CERT, "no PEM"),
+            ] {
+                for (issuer, trusted) in [(&ca, true), (&foreign, false)] {
+                    let _keyring = keyring_store::memory();
+                    let _standard = workspace::enter(standard());
+                    keyring_store::set(KEYRING_KEY, &key).unwrap();
+                    keyring_store::set(KEYRING_CERT, &cert).unwrap();
+                    keyring_store::set(KEYRING_CA, &ca.cert.pem()).unwrap();
+                    keyring_store::set(entry, value).unwrap();
+                    reload_identity();
+                    let (srv_cert, srv_key) = make_leaf(
+                        issuer,
+                        "server",
+                        vec!["localhost".to_string()],
+                        ExtendedKeyUsagePurpose::ServerAuth,
+                    );
+                    let config = ServerConfig::builder_with_provider(crate::tofu::ring_provider())
+                        .with_safe_default_protocol_versions()
+                        .unwrap()
+                        .with_no_client_auth()
+                        .with_single_cert(
+                            CertificateDer::pem_slice_iter(srv_cert.as_bytes())
+                                .collect::<Result<_, _>>()
+                                .unwrap(),
+                            PrivateKeyDer::from_pem_slice(srv_key.as_bytes()).unwrap(),
+                        )
+                        .unwrap();
+                    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+                    let port = listener.local_addr().unwrap().port();
+                    let url = format!("https://127.0.0.1:{port}");
+                    tokio::spawn(serve_once(listener, Arc::new(config)));
+
+                    if trusted {
+                        let client = enroll_client(&url, true).unwrap();
+                        assert_eq!(get(&client, port).await, Ok(reqwest::StatusCode::OK));
+                    } else {
+                        let err = enroll_at(&format!("{url}/enroll"), &url, "one-time", true)
+                            .await
+                            .unwrap_err();
+                        assert_eq!(err.code(), "ERR_CA_PIN_MISMATCH", "{entry}: {err}");
+                        assert_eq!(keyring_store::get(KEYRING_CA), Some(ca.cert.pem()));
+                    }
+                }
+            }
+        }
+
+        #[test]
+        fn an_enrollment_beside_a_damaged_ca_entry_is_refused() {
+            let _keyring = keyring_store::memory();
+            let _standard = workspace::enter(standard());
+            let (cert, key, _) = leaf();
+            keyring_store::set(KEYRING_KEY, &key).unwrap();
+            keyring_store::set(KEYRING_CERT, &cert).unwrap();
+            keyring_store::set(KEYRING_CA, keyring_store::DAMAGED).unwrap();
+            reload_identity();
+            let err = enroll_client("https://127.0.0.1", true).unwrap_err();
+            assert!(matches!(err, AppError::KeyringDamaged(_)), "{err:?}");
+        }
+
         // A cert that does NOT chain to the pinned CA (server reinstall / MITM)
         // must surface our explicit, danger-aware message — not the raw rustls
         // error — carrying the stable ERR_CA_PIN_MISMATCH code the login screen
@@ -3128,7 +3259,8 @@ mod tests {
         assert_eq!(keyring_store::get(KEYRING_KEY), None);
 
         // It cannot: there is nothing left to name, and the outcome says so.
-        for unreadable in [keyring_store::DAMAGED, "no PEM"] {
+        let no_cert = "-----BEGIN CERTIFICATE-----\nZ2FyYmFnZQ==\n-----END CERTIFICATE-----\n";
+        for unreadable in [keyring_store::DAMAGED, "no PEM", no_cert] {
             keyring_store::set(KEYRING_KEY, &key).unwrap();
             keyring_store::set(KEYRING_CERT, unreadable).unwrap();
             reload_identity();
@@ -3173,6 +3305,56 @@ mod tests {
         assert_eq!(device().as_deref(), Some("remembered"));
         keyring_store::set(KEYRING_REPLACES, keyring_store::DAMAGED).unwrap();
         assert_eq!(device(), None);
+    }
+
+    #[tokio::test]
+    async fn an_enrollment_says_whether_it_took_the_place_of_an_unreadable_leaf() {
+        const NO_CERT: &str =
+            "-----BEGIN CERTIFICATE-----\nZ2FyYmFnZQ==\n-----END CERTIFICATE-----\n";
+        const DAMAGED: &str = keyring_store::DAMAGED;
+        let (readable, key, _) = leaf();
+        for (cert, key, remembered, expected) in [
+            (None, None, None, false),
+            (Some(readable.as_str()), Some(key.as_str()), None, false),
+            (Some(DAMAGED), Some(&key), None, true),
+            (Some("no PEM"), Some(&key), None, true),
+            (Some(NO_CERT), Some(&key), None, true),
+            // The leaf is read, and named, beside a damaged key.
+            (Some(&readable), Some(DAMAGED), None, false),
+            // A leaf a reset remembered is named, whatever is left of the entry.
+            (Some(DAMAGED), Some(&key), Some("remembered"), false),
+            (None, None, Some(DAMAGED), true),
+        ] {
+            let _keyring = keyring_store::memory();
+            let _standard = workspace::enter(standard());
+            for (entry, value) in [
+                (KEYRING_CERT, cert),
+                (KEYRING_KEY, key),
+                (KEYRING_CA, key.map(|_| readable.as_str())),
+                (KEYRING_REPLACES, remembered),
+            ] {
+                if let Some(value) = value {
+                    keyring_store::set(entry, value).unwrap();
+                }
+            }
+            reload_identity();
+            let (url, _request) = answer_once(json_response(
+                "200 OK",
+                r#"{"fullchain":"LEAF+ACCESS","chain":"ACCESS+ROOT"}"#,
+            ))
+            .await;
+
+            let unreadable = enroll_at(&format!("{url}/enroll"), &url, "one-time", false)
+                .await
+                .unwrap();
+
+            assert_eq!(
+                unreadable,
+                expected,
+                "{cert:?}, key damaged {}, {remembered:?}",
+                key == Some(DAMAGED)
+            );
+        }
     }
 
     #[test]
@@ -3716,7 +3898,7 @@ mod tests {
         let no_workspace = crate::workspace::current().unwrap_err().to_string();
         match enroll_with_token(&url, "one-time", false).await {
             Err(e) => assert_eq!(e.to_string(), no_workspace),
-            Ok(()) => panic!("the launcher enrolled"),
+            Ok(_) => panic!("the launcher enrolled"),
         }
 
         // Nothing fell back to the entries without a prefix.
