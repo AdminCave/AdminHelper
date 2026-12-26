@@ -110,14 +110,39 @@ pub fn validate_snippets(snippets: &[Snippet]) -> Result<(), AppError> {
     Ok(())
 }
 
+/// Whether `raw` starts with a scheme whose `//` is missing or incomplete (`https:/host`):
+/// behind an `https://` of our own its name would read as a host or a user. `host:8080` is no
+/// scheme.
+fn has_partial_scheme(raw: &str) -> bool {
+    raw.split_once(':').is_some_and(|(name, rest)| {
+        let web = name.eq_ignore_ascii_case("http") || name.eq_ignore_ascii_case("https");
+        name.starts_with(|c: char| c.is_ascii_alphabetic())
+            && name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+            && !rest.starts_with("//")
+            && (web || rest.starts_with(['/', '\\']))
+    })
+}
+
+/// The URL the browser gets: a value without a scheme gets `https://` in front. An incomplete
+/// scheme is refused, not completed; connection.ts `hasPartialScheme` follows the same rule.
 pub fn validate_web_url(raw: &str) -> Result<String, AppError> {
     let trimmed = raw.trim();
-    let with_scheme = if !trimmed.contains("://") {
-        format!("https://{trimmed}")
+    let bare = !trimmed.contains("://");
+    let parsed = if bare {
+        Url::parse(&format!("https://{trimmed}"))?
     } else {
-        trimmed.to_string()
+        Url::parse(trimmed)?
     };
-    let parsed = Url::parse(&with_scheme)?;
+    // Read after the parser, which drops characters nobody sees: a host of that name behind our
+    // own `https://` is what is left of a scheme (`https//host`).
+    let left_of_scheme = bare && matches!(parsed.host_str(), Some("http" | "https"));
+    if left_of_scheme || has_partial_scheme(trimmed) {
+        return Err(AppError::Validation(
+            "The scheme of the URL is incomplete, expected https:// or http://".to_string(),
+        ));
+    }
     match parsed.scheme() {
         "https" | "http" => Ok(parsed.to_string()),
         other => Err(AppError::Validation(format!(
@@ -700,6 +725,36 @@ mod tests {
         assert!(validate_web_url("ftp://example.com").is_err());
         assert!(validate_web_url("file:///etc/passwd").is_err());
         assert!(validate_web_url("javascript:alert(1)").is_err());
+    }
+
+    #[test]
+    fn validate_web_url_rejects_a_scheme_without_its_slashes() {
+        for raw in [
+            "https:/example.com",
+            " HTTPS:/example.com",
+            "https:example.com",
+            "http:\\\\example.com",
+            "https:/example.com/?next=https://example.org",
+            "ftp:/example.com",
+            "https//example.com",
+            "//https:/example.com",
+            "\u{200b}https:/example.com",
+            "ht\ttps:/example.com",
+            "https:8080",
+            "https:user:pw@example.com",
+        ] {
+            assert!(validate_web_url(raw).is_err(), "{raw}");
+        }
+        for (raw, url) in [
+            ("nas.example:8080", "https://nas.example:8080/"),
+            ("localhost:5000/path", "https://localhost:5000/path"),
+            ("192.0.2.4:8443", "https://192.0.2.4:8443/"),
+            ("https.example/x:/y", "https://https.example/x:/y"),
+            ("HTTP://example.com", "http://example.com/"),
+            ("https://https/x", "https://https/x"),
+        ] {
+            assert_eq!(validate_web_url(raw).unwrap(), url, "{raw}");
+        }
     }
 
     #[test]

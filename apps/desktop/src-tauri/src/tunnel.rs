@@ -675,6 +675,8 @@ mod tests {
             (Some("https://a.example.com/"), "https://a.example.com/"),
             (Some("https://a.example.com"), "https://a.example.com"),
             (Some("ftp://a.example.com/x"), "https://a.example.com"),
+            (Some("https:/a.example.com/x"), "https://a.example.com"),
+            (Some("https:\\\\a.example.com/x"), "https://a.example.com"),
             (None, "https://a.example.com"),
         ] {
             let mut connection = connection("c1");

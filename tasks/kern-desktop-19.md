@@ -30,10 +30,12 @@ Dedup-Key: bug:desktop:tunnel.rs:https-pfad
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tunnel
 Doku: → T7
 
-### T3 — Web-Adresse mit unvollständigem Schema, Backend (R-2607)  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs
+### T3 — Web-Adresse mit unvollständigem Schema, Backend (R-2607)  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs, apps/desktop/src-tauri/src/tunnel.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @7e99ccfc1 2026-12-26T07:56:58+01:00
+Review: approve (.ah-out/review/kern-desktop-19/T3.verdict.json)
 Änderung: `validate_web_url` lehnt ein Schema ohne `//` ab, statt `https://` davor zu setzen.
-Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T7
 
 ### T4 — Web-Adresse mit unvollständigem Schema, Oberfläche (R-2607)  [ ]
