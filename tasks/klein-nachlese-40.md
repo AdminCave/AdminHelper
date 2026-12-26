@@ -15,8 +15,10 @@ Beweis: ci.yml Lauf 51886062742, Job `ca-issuer image (build only)`, HEAD auf da
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_ci_workflow.py tests/test_release_images.py tests/test_ci_changes.py
 Doku: docs/developer/cicd.html, docs/en/developer/cicd.html
 
-### T2 — Skript-Tests: zwei Lücken aus den Prüfer-Nits (R-2621)  [ ]
+### T2 — Skript-Tests: zwei Lücken aus den Prüfer-Nits (R-2621)  [x]
 Komponente: scripts · Dateien: scripts/tests/release_sign_test.sh, scripts/tests/third_party_inventory_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @9f6cb2802 2026-12-26T05:17:55+01:00
+Review: approve (.ah-out/review/klein-nachlese-40/T2.verdict.json)
 Änderung: nach dem abgelehnten base64-Secret prüft der Test auch den Rest im TMPDIR, gpg schreibt nichts auf die
 Konsole; der pip-Abbruch gilt auch beim Werkzeug-Install, und `go.log` wird geprüft.
 Verify: bash scripts/dev/verify.sh scripts --strict

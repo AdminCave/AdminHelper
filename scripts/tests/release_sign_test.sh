@@ -78,6 +78,7 @@ cmp -s "$D/key.seen" "$T/pin.key" && ok "the build script gets the decoded key" 
 no_key_left "$D" "happy path"
 rc=0; run "$D" sign-windows-update-set.sh GITHUB_REF_NAME=v1.2.3 MINISIGN_SECRET_KEY='not base64 !' || rc=$?
 refused "$D" "$rc" "must be the base64 of the key file" "a secret that is not base64 is refused"
+no_key_left "$D" "malformed secret"
 echo 'exit 7' > "$D/apps/agent/build-windows-update.sh"
 rc=0; run "$D" sign-windows-update-set.sh GITHUB_REF_NAME=v1.2.3 MINISIGN_SECRET_KEY="$(b64 "$T/pin.key")" || rc=$?
 [ "$rc" -eq 7 ] && ok "a failing build fails the step" || bad "failing build: rc=$rc"
@@ -86,8 +87,8 @@ no_key_left "$D" "failing build"
 echo "sign-agent-repo.sh"
 export GNUPGHOME="$T/gpg"; mkdir -m 700 "$GNUPGHOME"
 gpg --batch --passphrase '' --quick-generate-key "throwaway <release-sign@test.invalid>" rsa2048 sign never >/dev/null 2>&1
-FPR="$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr:/{print $10; exit}')"
-SECRET="$(gpg --export-secret-keys --armor "$FPR" | base64 -w0)"
+FPR="$(gpg --list-secret-keys --with-colons 2>/dev/null | awk -F: '/^fpr:/{print $10; exit}')"
+SECRET="$(gpg --export-secret-keys --armor "$FPR" 2>/dev/null | base64 -w0)"
 unset GNUPGHOME
 agent_tree() {
     tree "$1"
@@ -109,6 +110,7 @@ refused "$D" "$rc" "!= pinned" "a key with another fingerprint than the pinned o
 no_key_left "$D" "foreign key"
 rc=0; run "$D" sign-agent-repo.sh GITHUB_REF_NAME=v1.2.3 REPO_GPG_PRIVATE_KEY='not base64 !' || rc=$?
 refused "$D" "$rc" "must be base64 of an exported secret key" "a secret that is not base64 is refused"
+no_key_left "$D" "malformed secret"
 
 # The good case pins the throwaway fingerprint in this copy only: the script has no override.
 D="$T/repo"; agent_tree "$D"

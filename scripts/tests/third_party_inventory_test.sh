@@ -35,7 +35,7 @@ stub() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "$1"; chmod +x "$1"; }
 # python3 -m venv <dir>: a venv whose pip logs its arguments and whose pip-licenses prints two
 # packages.
 stub "$BIN/python3" 'dir="$3"; mkdir -p "$dir/bin"
-printf "#!/usr/bin/env bash\necho \"\$@\" >> \"\$STUB_LOG/pip.log\"\nexit \${STUB_PIP_RC:-0}\n" > "$dir/bin/pip"
+printf "#!/usr/bin/env bash\necho \"\$@\" >> \"\$STUB_LOG/pip.log\"\ncase \"\$*\" in *\"\${STUB_PIP_FAIL:-no-such-call}\"*) exit 1 ;; esac\n" > "$dir/bin/pip"
 printf "#!/usr/bin/env bash\nprintf \"Name,License\\\\na,MIT\\\\nb,MIT\\\\n\"\n" > "$dir/bin/pip-licenses"
 chmod +x "$dir/bin/pip" "$dir/bin/pip-licenses"'
 stub "$BIN/go" '[ "$1" = env ] && echo "$STUB_GOPATH"; echo "go $*" >> "$STUB_LOG/go.log"'
@@ -62,6 +62,8 @@ grep -qF 'python/server -> 2 packages' "$T/out.log" && ok "counts the packages w
     || bad "count: $(cat "$T/out.log")"
 grep -qF 'pkg-linux' "$T/inv/go-linux.csv" && grep -qF 'pkg-windows' "$T/inv/go-windows.csv" \
     && ok "one Go report per target OS" || bad "Go reports: $(cat "$T"/inv/go-*.csv)"
+[ "$(cat "$T/go.log")" = "$(printf 'go install github.com/google/go-licenses@v1.6.0\ngo env GOPATH')" ] \
+    && ok "installs the pinned go-licenses" || bad "go calls: $(cat "$T/go.log")"
 grep -qF 'skip js/desktop/e2e (run npm ci first)' "$T/out.log" && [ ! -e "$T/inv/js-desktop-e2e.json" ] \
     && ok "an app without node_modules is named and skipped" || bad "e2e: $(cat "$T/out.log")"
 # The whole log: the pinned tool and that app's requirements.txt per venv, and nothing else.
@@ -79,9 +81,13 @@ rc=0; run "$T/inv2" "$BIN:$SYS" || rc=$?
     && ok "a missing toolchain is named and skipped" || bad "rc=$rc $(cat "$T/out.log")"
 
 echo "failing pip"
-rc=0; run "$T/inv3" "$BIN:$SYS" STUB_PIP_RC=1 || rc=$?
-[ "$rc" -ne 0 ] && [ ! -e "$T/inv3/python-server.csv" ] && ok "a failing pip stops the run" \
-    || bad "rc=$rc $(cat "$T/out.log")"
+# Either of the two installs of a venv: the pinned tool, then the shipped requirements.
+for call in pip-licenses==6.0.2 -r; do
+    out="$T/inv3$call"
+    rc=0; run "$out" "$BIN:$SYS" STUB_PIP_FAIL="$call" || rc=$?
+    [ "$rc" -ne 0 ] && [ ! -e "$out/python-server.csv" ] && ok "a pip that fails on $call stops the run" \
+        || bad "rc=$rc $(cat "$T/out.log")"
+done
 
 echo ""
 echo "third_party_inventory_test: $pass passed, $fail failed"
