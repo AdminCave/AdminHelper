@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: changelog.d/klein-nachlese-39.md
 
-### T2 — Agent-Tests: erfolgreiche Verbindung muss ankommen, Import-Blöcke (R-2615)  [ ]
+### T2 — Agent-Tests: erfolgreiche Verbindung muss ankommen, Import-Blöcke (R-2615)  [x]
 Komponente: agent · Dateien: apps/agent/internal/probe/peer_freebsd_test.go, apps/agent/internal/enroll/renew_test.go, apps/agent/internal/enroll/enroll_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @8e3073e29 2026-12-26T02:34:45+01:00
+Review: am Ende (Branch-Review)
 Änderung: der Erfolgsfall unter FreeBSD scheitert, wenn der Listener nichts annimmt; die eigenen Importe stehen in
 einem eigenen Block.
 Verify: bash scripts/dev/verify.sh agent --strict
