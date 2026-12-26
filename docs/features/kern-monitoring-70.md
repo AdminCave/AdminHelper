@@ -22,12 +22,12 @@ Schublade und Querschnitt „Dienste“ bieten den Knopf zum Ausnehmen auch für
   aus `ignore` keine Ausnahmen mehr. Der Wechsel von `auto` nach `list` legt die geltenden in die Liste zurück; stellt
   ein Template den Check um, enden sie.
 - Ausnahmen, die die Übernahme (R-1637) aus einem wirkungslosen `ignore` gemacht hat, gelten im Modus `list` erst, wenn
-  jemand sie bestätigt hat (Gruppe „Zur Prüfung“).
+  jemand sie bestätigt oder geändert hat (Gruppe „Zur Prüfung“), dann sofort und ohne „wieder gut“.
 - Keine Migration der Bestandsdaten.
 
 ## Betroffene Komponenten & Dateien
 
-`apps/monitoring/app/`: `checkers/agent.py`, `exception_scope.py`, `routers/agent.py`, `routers/checks.py`,
+`apps/monitoring/app/`: `checkers/agent.py`, `exception_scope.py`, `routers/agent.py`, `routers/checks.py`, `routers/exceptions.py`,
 `template_sync.py`, dazu ihre Tests. Doku: `docs/admin/monitoring.html`, `docs/developer/monitoring.html`,
 `docs/developer/api-reference.html`, je DE und EN.
 

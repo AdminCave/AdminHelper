@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-monitoring-70 — Eine Ausnahme an einem Dienst gilt auch im Modus `list` — Task-Ledger
-Status: aktiv · Branch: feature/kern-monitoring-70 · Review: pro Task
+Status: bereit · Branch: feature/kern-monitoring-70 · Review: pro Task
 Spec: docs/features/kern-monitoring-70.md (Roadmap R-1538)
 Heavy: linux-full — Auswertung der Agent-Pushes im Monitoring-Dienst
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -18,8 +18,10 @@ Review: approve (.ah-out/review/kern-monitoring-70/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_openapi_snapshot.py tests/test_exceptions_api.py
 Doku: → T2
 
-### T2 — Doku und Changelog  [ ]
-Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-monitoring-70.md
+### T2 — Doku und Changelog  [x]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-monitoring-70.md, changelog.d/arch-monitoring-neu-p2c.md, docs/features/kern-monitoring-70.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @a5b279441 2026-12-26T07:29:14+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Die Sätze zum Modus `list` und zur Liste `ignore`; der Changelog nennt die Ausnahmen aus 0.48.0 bis 0.48.3.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
