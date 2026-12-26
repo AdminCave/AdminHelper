@@ -377,10 +377,10 @@ fn anonymize(s: &str, home: Option<&Path>, hosts: &KnownHosts) -> String {
     if let Some(home) = home.map(|h| h.display().to_string()) {
         // A root or empty home would turn every separator into `~`.
         if home.trim_matches(['/', '\\']).len() > 1 {
-            // Only at a path boundary: home /home/al must not turn /home/alice into ~ice. A dot
-            // belongs to a longer name only if a character of a name follows it.
+            // Only where no name goes on: home /home/al must not turn /home/alice into ~ice. A dot
+            // belongs to a longer name only if a letter, digit, `_` or `.` follows it.
             let at_boundary = Regex::new(&format!(
-                r#"(?m){}([/\\\s"':;,)\]]|\.+(?:[^\w.-]|$)|$)"#,
+                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|$)",
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -645,6 +645,16 @@ mod tests {
                 &KnownHosts::default()
             ),
             "(in ~.) said \"~.\" then ~... kept /home/al..old"
+        );
+        // Whatever does not continue a name ends the path.
+        assert_eq!(
+            anonymize(
+                "<file:///home/al> ${/home/al} `/home/al` /home/al! /home/al? /home/al.- \
+                 kept /home/al-2 /home/al_b /home/al2",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "<file://~> ${~} `~` ~! ~? ~.- kept /home/al-2 /home/al_b /home/al2"
         );
     }
 

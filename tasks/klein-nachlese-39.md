@@ -5,8 +5,10 @@ Heavy: none — Tests und eine Zeichengrenze im Diagnosebericht, kein Stack-, Ga
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Diagnosebericht: Home-Grenze negativ fassen (R-2615)  [ ]
+### T1 — Diagnosebericht: Home-Grenze negativ fassen (R-2615)  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/klein-nachlese-39.md
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- diagnostics) @2a4e2517b 2026-12-26T02:30:55+01:00
+Review: am Ende (Branch-Review)
 Änderung: hinter dem Home-Pfad gilt jedes Zeichen als Grenze, das keinen Namen fortsetzt; erst der rote Test.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: changelog.d/klein-nachlese-39.md
