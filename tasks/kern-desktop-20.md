@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktop-20 — Desktop: nicht lesbarer Eintrag der Geräte-Identität — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktop-20 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktop-20 · Review: pro Task
 Spec: docs/features/kern-desktop-20.md (Roadmap R-2634, R-2635)
 Heavy: linux-full — Registrierung und Löschen eines Workspace im Desktop
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,8 +27,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: → T3
 Abhängt von: T1
 
-### T3 — Doku und Changelog  [ ]
+### T3 — Doku und Changelog  [x]
 Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-20.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @d86ecaff0 2026-12-26T10:25:36+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Hinweis nach der Registrierung, Ergebnis des Löschens ohne Server.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: diese Task
