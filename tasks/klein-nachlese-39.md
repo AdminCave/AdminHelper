@@ -6,9 +6,9 @@ DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku i
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
 ### T1 — Diagnosebericht: Home-Grenze negativ fassen (R-2615)  [ ]
-Komponente: desktop-rust · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/klein-nachlese-39.md
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/diagnostics.rs, changelog.d/klein-nachlese-39.md
 Änderung: hinter dem Home-Pfad gilt jedes Zeichen als Grenze, das keinen Namen fortsetzt; erst der rote Test.
-Verify: bash scripts/dev/verify.sh desktop-rust --strict -- diagnostics
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- diagnostics
 Doku: changelog.d/klein-nachlese-39.md
 
 ### T2 — Agent-Tests: erfolgreiche Verbindung muss ankommen, Import-Blöcke (R-2615)  [ ]
