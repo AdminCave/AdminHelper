@@ -280,9 +280,9 @@ def test_an_image_pull_is_tried_twice(tmp_path, failures, rc):
         for s in _workflow()["jobs"]["server"]["steps"]
         if s.get("name") == "Pull the base images of the image tests"
     ]
-    # The first pull fails that many times; sleep returns at once.
-    stubs = f"""n={failures}
-docker() {{ if [ "$n" -gt 0 ]; then n=$((n - 1)); return 1; fi; }}
+    # The first pulls of every image fail that many times; sleep returns at once.
+    stubs = f"""declare -A tried
+docker() {{ tried[$2]=$((${{tried[$2]:-0}} + 1)); [ "${{tried[$2]}}" -gt {failures} ]; }}
 sleep() {{ :; }}
 """
     run = subprocess.run(

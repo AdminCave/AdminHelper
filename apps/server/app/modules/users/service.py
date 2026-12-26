@@ -25,6 +25,11 @@ class UsernameTaken(Exception):
     """users.username is unique: a concurrent create of the same name won."""
 
 
+def _is_username_clash(exc: IntegrityError) -> bool:
+    diag = getattr(exc.orig, "diag", None)
+    return getattr(diag, "constraint_name", None) == "ix_users_username"
+
+
 def create_user(
     db: Session,
     *,
@@ -60,11 +65,13 @@ def create_user(
         who = actor(user) if callable(actor) else actor
         db.expunge(user)
         db.commit()
-    except IntegrityError:
+    except IntegrityError as exc:
         # A pre-check by name leaves a window; the unique constraint closes it.
         # The rollback drops the queued event with the row.
         db.rollback()
-        raise UsernameTaken(username) from None
+        if _is_username_clash(exc):
+            raise UsernameTaken(username) from None
+        raise
     # A user's access is part of every STCP proxy's allowUsers, which frps' plugin checks.
     sync_policy(db)
     audit.record(

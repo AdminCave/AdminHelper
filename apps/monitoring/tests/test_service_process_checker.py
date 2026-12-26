@@ -1410,6 +1410,73 @@ def test_list_mode_without_services_is_complete_and_names_no_object():
     assert result == ("ok", "No services configured", {"_objects": {"complete": True, "items": []}})
 
 
+def test_list_mode_an_exception_takes_a_service_out_of_the_rating():
+    # R-1538: the exception button at a service holds in list mode as it does in auto mode.
+    config = {
+        "mode": "list",
+        "services": ["nginx", "cron", "sshd"],
+        NO_RATING: [(mask("cron"), "exc-1")],
+    }
+    status, message, metrics = ServiceProcessChecker().evaluate(config, _inventory_report())
+    assert (status, message) == ("ok", "All 2 services active")
+    assert (metrics["services_down"], metrics["services_up"]) == (0, 2)
+    assert metrics["_objects"]["items"] == [
+        _service("nginx.service", "ok", "Running", name="nginx"),
+        {
+            **_service("cron.service", NOT_COLLECTED, "Excluded by exception", name="cron"),
+            "excluded": "exc-1",
+        },
+        _service("sshd.service", "ok", "Running", name="sshd"),
+    ]
+
+    # The other services are rated as before.
+    config[NO_RATING] = [(mask("nginx"), "exc-1")]
+    status, message, _ = ServiceProcessChecker().evaluate(config, _inventory_report())
+    assert (status, message) == ("critical", "Services not active: cron")
+
+
+def test_list_mode_with_every_service_excluded_is_ok():
+    config = {
+        "mode": "list",
+        "services": ["cron", "nginxx"],
+        NO_RATING: [("cron*", "exc-1"), (mask("nginxx"), "exc-2")],
+    }
+    status, message, metrics = ServiceProcessChecker().evaluate(config, _inventory_report())
+    assert (status, message) == ("ok", "All services excluded")
+    assert [i["excluded"] for i in metrics["_objects"]["items"]] == ["exc-1", "exc-2"]
+
+
+def test_list_mode_an_excluded_service_does_not_stand_in_for_missing_data():
+    # nginx runs but is excluded: of the rated names none has data.
+    config = {
+        "mode": "list",
+        "services": ["nginx", "nginxx"],
+        NO_RATING: [(mask("nginx"), "exc-1")],
+    }
+    status, message, _ = ServiceProcessChecker().evaluate(config, _inventory_report())
+    assert (status, message) == ("unknown", "Services without data: nginxx")
+
+
+def test_list_mode_a_service_is_rated_at_once_when_its_exception_ends():
+    # The push after the end may be a throttled one: the state was kept meanwhile.
+    config = {"mode": "list", "services": ["nginx", "cron"]}
+    excluded = {**config, NO_RATING: [(mask("nginx"), "exc-1"), (mask("cron"), "exc-2")]}
+    first = ServiceProcessChecker().evaluate(excluded, _reason_report())
+    assert first[0] == "ok"
+    ended = ServiceProcessChecker().evaluate(
+        config, _throttled_inventory_report(), first[2]["_details"]
+    )
+    assert ended[:2] == ("critical", "Services not active: nginx (exit-code, status=1), cron")
+
+
+def test_list_mode_the_ignore_setting_does_not_apply():
+    # ignore belongs to auto mode; in list mode the name is taken off the list.
+    config = {"mode": "list", "services": ["cron"], "ignore": ["cron"]}
+    status, _, metrics = ServiceProcessChecker().evaluate(config, _inventory_report())
+    assert status == "critical"
+    assert "excluded" not in metrics["_objects"]["items"][0]
+
+
 def test_push_turns_a_recovered_unit_ok_while_the_check_holds_its_recovery(client_db):
     client, factory = client_db
     with factory() as db:

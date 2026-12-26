@@ -1040,6 +1040,129 @@ def test_a_service_list_stored_as_csv_reads_as_a_list_without_an_exception(clien
     }
 
 
+_CRON_DOWN = {
+    "systemd": {
+        "failed": [],
+        "enabled_inactive": ["cron.service"],
+        "all_services": [
+            {"unit": "cron.service", "active_state": "inactive", "enabled_state": "enabled"}
+        ],
+    }
+}
+
+
+def _post_service_check(client, config):
+    body = _payload(server_id="srv-1", check_type="service_process", config=config)
+    r = client.post("/checks", json={**body, "consecutive_fails": 1})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def _pushed_state(client, factory, cid):
+    """The state of the check once srv-1 reports cron as down."""
+    assert client.post("/agent/srv-1/report", json=_CRON_DOWN).status_code == 200
+    with factory() as db:
+        row = db.query(MonitorState).filter_by(check_id=cid).one()
+        return row.status, row.message
+
+
+_CRON_CRITICAL = ("critical", "Services not active: cron")
+
+
+def test_ignore_sent_in_list_mode_stays_in_the_config_without_effect(client_db, monkeypatch):
+    # The list mode names its services and reads no ignore: as an exception the entry
+    # would take a service out that the same config asks to watch.
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    config = {"mode": "list", "services": ["cron"], "ignore": ["cron", "nginx*"]}
+
+    out = _post_service_check(client, config)
+
+    assert out["config"] == config
+    assert _stored_config(factory, out["id"]) == config
+    assert _list_rows(factory, out["id"]) == []
+    assert _pushed_state(client, factory, out["id"]) == _CRON_CRITICAL
+
+
+@pytest.mark.parametrize("sends_ignore", [True, False])
+def test_switching_to_list_mode_turns_the_exceptions_of_ignore_back_into_entries(
+    client_db, monkeypatch, sends_ignore
+):
+    # The desktop hides ignore in the list mode and sends it back as read; a client may
+    # leave it out. Either way no exclusion of the auto mode silences a listed service.
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    out = _post_service_check(client, {"mode": "auto", "ignore": ["cron", "nginx*"]})
+    cid = out["id"]
+    sent = {**out["config"], "mode": "list", "services": ["cron"]}
+    if not sends_ignore:
+        del sent["ignore"]
+
+    r = client.put(f"/checks/{cid}", json={"config": sent}, headers=_ALICE)
+
+    listed = {"mode": "list", "services": ["cron"], "ignore": ["cron", "nginx*"]}
+    assert r.status_code == 200, r.text
+    assert r.json()["config"] == _stored_config(factory, cid) == listed
+    assert [row[4] for row in _list_rows(factory, cid)] == ["alice", "alice"]
+    assert _pushed_state(client, factory, cid) == _CRON_CRITICAL
+
+    # Back in the auto mode the entries count again, as exceptions.
+    r = client.put(f"/checks/{cid}", json={"config": {**listed, "mode": "auto"}})
+
+    assert r.json()["config"] == {**listed, "mode": "auto"}
+    with factory() as db:
+        standing = db.query(MonitorException).filter_by(check_id=cid, ended_at=None)
+        assert sorted(row.object_pattern for row in standing) == ["cron", "nginx*"]
+
+
+def test_an_exception_made_in_list_mode_holds_and_stays_when_the_config_comes_back(
+    client_db, monkeypatch
+):
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    config = {"mode": "list", "services": ["cron"], "ignore": ["nginx*"]}
+    cid = _post_service_check(client, config)["id"]
+    with factory() as db:
+        db.add(no_rating(cid, "cron", kind="service", id="exc-cron"))
+        db.commit()
+    shown = client.get(f"/checks/{cid}").json()["config"]
+    assert shown == {**config, "ignore": ["cron", "nginx*"]}
+
+    r = client.put(f"/checks/{cid}", json={"config": {**shown, "services": ["cron", "ssh"]}})
+
+    assert r.status_code == 200, r.text
+    assert _stored_config(factory, cid) == {**config, "services": ["cron", "ssh"]}
+    assert _list_rows(factory, cid) == [("service", "cron", "api", None, None)]
+    assert client.put(f"/checks/{cid}", json={"config": shown}).status_code == 200
+    assert _pushed_state(client, factory, cid) == ("ok", "All services excluded")
+
+
+@pytest.mark.parametrize(
+    ("mode", "reviewed", "expected"),
+    [
+        ("list", False, _CRON_CRITICAL),
+        ("list", True, ("ok", "All services excluded")),
+        ("auto", False, ("ok", "All services OK")),
+    ],
+)
+def test_an_ignore_taken_over_as_an_exception_holds_in_list_mode_once_reviewed(
+    client_db, monkeypatch, mode, reviewed, expected
+):
+    # The migration of 0.48.0 made exceptions of ignore in the list mode too, where the
+    # entry had no effect: a listed service must not fall silent with the update.
+    _scheduler_calls(monkeypatch)
+    client, factory = client_db
+    cid = _post_service_check(client, {"mode": mode, "services": ["cron"]})["id"]
+    with factory() as db:
+        exc = no_rating(cid, "cron", kind="service", id="exc-cron")
+        exc.origin = "migration"
+        exc.reviewed_at = datetime(2026, 12, 1) if reviewed else None
+        db.add(exc)
+        db.commit()
+
+    assert _pushed_state(client, factory, cid) == expected
+
+
 def test_vmids_read_back_as_numbers_and_one_given_as_a_string_stays_in_the_config(
     client_db, monkeypatch
 ):

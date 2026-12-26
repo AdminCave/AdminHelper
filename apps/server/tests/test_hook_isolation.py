@@ -201,13 +201,14 @@ def test_hook_run_with_a_background_process_ends_soon_with_the_result(tmp_path):
     try:
         res = run_hook_script(_background_sleep_script(pid_file, False), "webhook", {}, timeout=30)
         elapsed = time.monotonic() - start
-        ran_on = _is_background_sleep(int(pid_file.read_text()))
+        # A worker that failed early wrote no PID: the asserts below then report its result.
+        ran_on = pid_file.exists() and _is_background_sleep(int(pid_file.read_text()))
     finally:
         _kill_background_sleep(pid_file)
-    assert elapsed < 30, f"run waited for a background process: {elapsed:.1f}s"
-    assert not ran_on, "the background process outlived the run"
     assert res["success"] is True, res
     assert res["result"] == {"ok": True}, res
+    assert elapsed < 30, f"run waited for a background process: {elapsed:.1f}s"
+    assert not ran_on, "the background process outlived the run"
 
 
 def test_hook_run_keeps_the_result_a_background_process_in_its_own_session_holds_open(tmp_path):
