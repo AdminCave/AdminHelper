@@ -1,5 +1,5 @@
 # Nachlese 46 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-46 · Review: am Ende
+Status: erledigt · Branch: feature/klein-nachlese-46 · Review: am Ende
 Spec: docs/features/klein-nachlese-46.md (Roadmap R-2639)
 Heavy: none — nur Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
