@@ -48,7 +48,7 @@ def test_metrics_hold_no_pooled_connection_during_the_queries(monkeypatch, poole
     from app.main import app
 
     engine = pooled_engine
-    factory = sessionmaker(bind=engine)
+    factory = sessionmaker(bind=engine, autoflush=False)
     with factory() as db:
         db.add(
             MonitorCheck(

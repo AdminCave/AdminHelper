@@ -38,7 +38,7 @@ FALLBACK = "srv-1/check/c1"
 
 @pytest.fixture()
 def factory(db_engine):
-    return sessionmaker(bind=db_engine)
+    return sessionmaker(bind=db_engine, autoflush=False)
 
 
 def _seed_check(factory, *, consecutive_fails=1, check_type="ping", consecutive_oks=1):

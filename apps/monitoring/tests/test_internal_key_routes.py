@@ -53,7 +53,7 @@ def client(db_engine):
     from app.core.database import get_db
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
     with factory() as setup:
         setup.add(
             MonitorAgentKey(

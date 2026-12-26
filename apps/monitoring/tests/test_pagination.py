@@ -34,7 +34,7 @@ def client_db(db_engine):
     """TestClient against the real app on `db_engine`, internal auth bypassed."""
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
 
     def override_get_db():
         db = factory()

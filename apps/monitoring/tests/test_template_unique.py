@@ -34,7 +34,7 @@ MAIL_DEF = {
 
 @pytest.fixture()
 def factory(monkeypatch, db_engine):
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
     with factory() as setup:
         setup.add(MonitorSeedState(slug=template_sync.OVERRIDE_BASELINE_KEY))
         setup.commit()

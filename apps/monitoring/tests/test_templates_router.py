@@ -34,7 +34,7 @@ from app.template_sync import OVERRIDE_BASELINE_KEY
 def client(monkeypatch, db_engine):
     from app.main import app
 
-    factory = sessionmaker(bind=db_engine)
+    factory = sessionmaker(bind=db_engine, autoflush=False)
     # After the first start: it marked the changes from before the update. Without
     # the key a restore would mark first, against the template a test just changed
     # (test_template_overrides covers that path).
