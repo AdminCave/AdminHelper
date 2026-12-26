@@ -9,8 +9,10 @@ Heavy: none — pg-restore.sh läuft nur von Hand, pg_restore_test fährt es geg
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — pg-restore.sh: ganz oder gar nicht (R-2619)  [ ]
+### T1 — pg-restore.sh: ganz oder gar nicht (R-2619)  [x]
 Komponente: scripts · Dateien: scripts/pg-restore.sh, scripts/tests/pg_restore_test.sh, docs/admin/betrieb.html, docs/en/admin/operations.html, changelog.d/ops-28.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- pg_restore_test restore_guard_test doc_smoke_test) @9ae27401f 2026-12-26T09:15:22+01:00
+Review: approve (.ah-out/review/ops-28/T1.verdict.json)
 Änderung: `pg_restore` läuft mit `--single-transaction`. Der Test kürzt einen Dump mitten im Datenteil und verlangt, dass die vorherigen Daten bleiben.
 Beweis: feature/klein-ci-restore-1@0c7054f56, Dump von 959544 auf 300000 Byte gekürzt: rc=1, Tabelle probe weg · Dedup-Key: BUG:scripts:scripts/pg-restore.sh:truncated-dump-not-atomic
 Verify: bash scripts/dev/verify.sh scripts --strict -- pg_restore_test restore_guard_test doc_smoke_test
