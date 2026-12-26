@@ -378,9 +378,10 @@ fn anonymize(s: &str, home: Option<&Path>, hosts: &KnownHosts) -> String {
         // A root or empty home would turn every separator into `~`.
         if home.trim_matches(['/', '\\']).len() > 1 {
             // Only where no name goes on: home /home/al must not turn /home/alice into ~ice. A dot
-            // belongs to a longer name only if a letter, digit, `_` or `.` follows it.
+            // belongs to a longer name only if a letter, digit, `_` or `.` follows it, hyphens only if
+            // a letter, digit, `_`, `.` or `-` does.
             let at_boundary = Regex::new(&format!(
-                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|$)",
+                r"(?m){}([^\w.-]|\.+(?:[^\w.]|$)|-+(?:[^\w.-]|$)|$)",
                 regex::escape(&home)
             ))
             .expect("escaped home is a valid pattern");
@@ -655,6 +656,15 @@ mod tests {
                 &KnownHosts::default()
             ),
             "<file://~> ${~} `~` ~! ~? ~.- kept /home/al-2 /home/al_b /home/al2"
+        );
+        // Hyphens that no name follows end the path too.
+        assert_eq!(
+            anonymize(
+                "/home/al->x /home/al- /home/al--) kept /home/al-2 /home/al--x /home/al-.d /home/al-",
+                Some(Path::new("/home/al")),
+                &KnownHosts::default()
+            ),
+            "~->x ~- ~--) kept /home/al-2 /home/al--x /home/al-.d ~-"
         );
     }
 
