@@ -143,6 +143,8 @@ describe("Monitoring server page against a real agent (arch-monitoring-ui T11)",
     expect(await chart.getAttribute("aria-expanded")).toBe("false");
     await click(chart);
     expect(await $(`${DRAWER} section.chart > button`).getAttribute("aria-expanded")).toBe("true");
+    // A chart is drawn only for values: those of the result the agent just pushed.
+    await waitForAny(`${DRAWER} section.chart .time-chart`, "the chart of the module has no values");
     await shot("module-result");
     await closeDrawer();
   });
@@ -294,6 +296,7 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
     await openObject("pool", "rpool");
     await waitForDetail("dl.meta dd");
     expect((await detailTexts("dl.meta dd")).join(" ")).toContain("12");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toMatch(/Scrub (abgeschlossen|finished)/);
     expect(await $(`${DRAWER} section.detail table.tbl`).isExisting()).toBe(false);
     await shot("fixture-pool-rpool");
     await closeDrawer();
@@ -301,6 +304,7 @@ describe("Monitoring detail views with a fixture report (arch-monitoring-ui-2 T1
     await openObject("pool", "tank");
     await waitForDetail("table.tbl tbody tr");
     expect((await detailTexts("dl.meta dd")).join(" ")).toContain("37");
+    expect((await detailTexts("dl.meta dd")).join(" ")).toMatch(/Scrub (läuft|running)/);
     // The one vdev with errors: read, write, checksum.
     expect(await detailTexts("table.tbl tbody th.mono")).toEqual(["sdc"]);
     expect(await detailTexts("table.tbl tbody td")).toEqual(["0", "0", "14"]);

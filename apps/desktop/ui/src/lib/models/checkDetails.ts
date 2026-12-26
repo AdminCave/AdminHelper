@@ -17,7 +17,6 @@ import type {
   MonitorResourceDetails,
   MonitorResourceDisk,
   MonitorResourceTemp,
-  MonitorServiceDetails,
   MonitorSmartDetails,
   MonitorZfsDetails,
 } from '$lib/api/types';
@@ -153,23 +152,6 @@ export const systemStateNames = details(
   }),
 );
 
-type Watched = NonNullable<MonitorServiceDetails['watched']>[number];
-
-export const serviceDetails = details(
-  shape<MonitorServiceDetails>({
-    mode: label<'auto' | 'list'>(),
-    failed: listOf(str),
-    enabled_inactive: listOf(str),
-    active_count: num,
-    total: num,
-    watched: listOf(
-      shape<Watched>({ name: str, state: label<NonNullable<Watched['state']>>(), running: bool }, [
-        'name',
-      ]),
-    ),
-  }),
-);
-
 type Container = NonNullable<MonitorContainerDetails['containers']>[number];
 
 // started_at: epoch seconds of the last start, also for a container that stopped since.
@@ -234,8 +216,6 @@ const BACKUP_GUEST: Shape<BackupGuestDetails> = {
   backupError: str,
   backupErrorTs: num,
 };
-
-export const backupGuestDetails = details(shape<BackupGuestDetails>(BACKUP_GUEST));
 
 export interface BackupGuest extends BackupGuestDetails {
   /** A number from the agent; compared as text, the object key carries it as such. */

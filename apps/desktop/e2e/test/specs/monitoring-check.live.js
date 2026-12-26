@@ -153,7 +153,8 @@ describe("Monitoring check via the GUI", () => {
     await openListView();
     await clickItemByName(".mon-srv-item", ".mon-srv-name", SERVER_NAME);
     // The check the first step made is push-only: without a report since, it has no object yet,
-    // and the page names it among the checks that wait for their first result.
+    // and the page names it among the checks that wait for their first result. That holds because
+    // the orchestrator's agent reports once: an agent on a timer would give the check an object.
     await waitForRow(`${PAGE} .off-row .off-name`, "cpu-check");
     const toggle = await $(HISTORY_TOGGLE);
     await toggle.waitForExist({ timeout: WAIT, timeoutMsg: "no history card on the server page" });

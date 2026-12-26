@@ -6,7 +6,6 @@ import { describe, it, expect } from 'vitest';
 import type { MonitorObject } from '$lib/api/types';
 import {
   backupDetails,
-  backupGuestDetails,
   containerDetails,
   diskOf,
   forecastDetails,
@@ -14,7 +13,6 @@ import {
   poolOf,
   probeDetails,
   resourceDetails,
-  serviceDetails,
   smartDetails,
   systemStateNames,
   zfsDetails,
@@ -22,9 +20,7 @@ import {
 
 const ALL = {
   backupDetails,
-  backupGuestDetails,
   resourceDetails,
-  serviceDetails,
   containerDetails,
   zfsDetails,
   smartDetails,
@@ -140,36 +136,6 @@ describe('resourceDetails', () => {
 
   it('leaves out top processes that are no object', () => {
     expect(resourceDetails({ ...valid, top_processes: [top.cpu[0]] })).toEqual(valid);
-  });
-});
-
-describe('serviceDetails', () => {
-  const valid = {
-    mode: 'list',
-    failed: [],
-    enabled_inactive: ['b.service'],
-    active_count: 7,
-    total: 9,
-    watched: [
-      { name: 'a.service', state: 'down' },
-      { name: 'old.service', running: true },
-    ],
-  };
-
-  it('returns valid details unchanged', () => {
-    expect(serviceDetails(valid)).toEqual(valid);
-  });
-
-  it('drops a field of the wrong type', () => {
-    const d = serviceDetails({
-      ...valid,
-      total: '9',
-      failed: ['x', 2],
-      watched: [{ state: 'down' }],
-    });
-    expect(d).not.toHaveProperty('total');
-    expect(d?.failed).toEqual(['x']);
-    expect(d?.watched).toEqual([]);
   });
 });
 
@@ -301,42 +267,6 @@ describe('zfsDetails', () => {
 });
 
 // arch-monitoring-ui-2 T10 (R-1227): the backup details of one guest.
-describe('backupGuestDetails', () => {
-  const valid = {
-    backupStorage: 'pbs',
-    backupSize: 12_884_901_888,
-    backupVerify: 'ok',
-    backupJobs: [{ id: 'backup-nightly', schedule: '02:00', storage: 'pbs' }],
-    backupError: 'ERROR: Backup of VM 104 failed - job failed',
-    backupErrorTs: 1_762_900_000,
-  };
-
-  it('returns valid details unchanged and ignores the fields of the guest beside them', () => {
-    expect(
-      backupGuestDetails({ ...valid, vmid: 104, name: 'web', backupStatus: 'ok', ageHours: 3 }),
-    ).toEqual(valid);
-  });
-
-  it('keeps an empty job list: no job covers the guest', () => {
-    expect(backupGuestDetails({ backupJobs: [] })).toEqual({ backupJobs: [] });
-  });
-
-  it('drops a field of the wrong type and a job that is no object', () => {
-    const d = backupGuestDetails({
-      ...valid,
-      backupSize: '12 GiB',
-      backupVerify: null,
-      backupJobs: ['backup-nightly', { id: 7, schedule: 'daily' }, ...valid.backupJobs],
-      backupErrorTs: '1762900000',
-    });
-    expect(d).toEqual({
-      backupStorage: 'pbs',
-      backupJobs: [{ schedule: 'daily' }, ...valid.backupJobs],
-      backupError: valid.backupError,
-    });
-  });
-});
-
 // arch-monitoring-neu-p2c T6 (R-1534, R-1536): the backup details of a whole check.
 describe('backupDetails', () => {
   it('reads the rated and the unrated guests with the time of their last backup', () => {
