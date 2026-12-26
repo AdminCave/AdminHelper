@@ -62,7 +62,7 @@ from app.models import (
     MonitorState,
 )
 from app.module_plan import build_plan
-from app.objects import read_objects
+from app.objects import cut_value, read_objects
 from app.schemas import AgentPlanOut, AgentStateOut
 from app.service_inventory import store_service_report
 from app.template_suggestions import store_host_facts
@@ -720,7 +720,8 @@ def _cluster(check: MonitorCheck, report: dict) -> str | None:
     if check.check_type != OBJECT_KINDS["guest-backup"].check_type:
         return None
     proxmox = report.get("proxmox")
-    return cap_agent_text(proxmox.get("cluster_name")) if isinstance(proxmox, dict) else None
+    name = cap_agent_text(proxmox.get("cluster_name")) if isinstance(proxmox, dict) else None
+    return cut_value(name) if name else None
 
 
 def _no_rating(excepted) -> list[tuple[str, str]]:
