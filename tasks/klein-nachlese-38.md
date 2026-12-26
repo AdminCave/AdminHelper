@@ -1,5 +1,5 @@
 # klein-nachlese-38 — Task-Ledger
-Status: bereit · Branch: feature/klein-nachlese-38 · Review: am Ende
+Status: aktiv · Branch: feature/klein-nachlese-38 · Review: am Ende
 Spec: docs/features/klein-nachlese-38.md (Roadmap R-2590, R-2604, R-2608)
 Heavy: linux-full — geänderte Desktop-Journeys (drei Live-Specs des Monitorings)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -32,6 +32,12 @@ Review: am Ende (Branch-Review)
 Änderung: Kommentar an `objects["rest"] = shedding`, was bei `consecutive_fails` > 1 gilt; kein Verhalten.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py
 Doku: keine (Kommentar)
+
+### T4 — Funde der Abschlussprüfung: Chart-Warten in der Live-Spec (R-2608)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/ui/src/lib/models/checkDetails.test.ts, changelog.d/klein-nachlese-38.md
+Änderung: die Spec wartet in der Schublade auf den uPlot-Chart (`.mon-chart-container .uplot`) mit `REFRESH_WAIT`, nicht auf `.time-chart`, das es dort nicht gibt; verwaister Kommentar im Test weg; Changelog-Fragment zur Vorauswahl im Ausnahme-Dialog.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/checkDetails.test.ts
+Doku: changelog.d/klein-nachlese-38.md
 
 ## Entscheidungen
 - T3: Den Query-Test zu `proxmox_backup_excluded`/`_stopped` aus R-2608 gibt es schon
