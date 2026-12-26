@@ -251,7 +251,7 @@ def test_manual_run_holds_no_pooled_connection(monkeypatch, pooled_engine):
     from app.core.database import get_db
     from app.main import app
 
-    factory = sessionmaker(bind=pooled_engine)
+    factory = sessionmaker(bind=pooled_engine, autoflush=False)
     _seed(factory)
     held = []
     _wire_counting(monkeypatch, factory, pooled_engine, held)
@@ -282,7 +282,7 @@ def test_manual_run_of_a_check_deleted_during_its_run_is_404(monkeypatch, pooled
     from app.core.database import get_db
     from app.main import app
 
-    factory = sessionmaker(bind=pooled_engine)
+    factory = sessionmaker(bind=pooled_engine, autoflush=False)
     _seed(factory)
     ran = []
 

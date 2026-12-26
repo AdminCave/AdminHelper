@@ -1,5 +1,5 @@
 # klein-nachlese-43 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-43 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-43 · Review: am Ende
 Spec: docs/features/klein-nachlese-43.md (Roadmap R-2629, R-2633, R-2624, R-2632)
 Heavy: none — ein Muster im Desktop-Backend, sonst Tests und Doku
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -33,8 +33,10 @@ zweiten Versuch steht in Klammern.
 Verify: bash scripts/dev/verify.sh monitoring --strict
 Doku: docs/developer/cicd.html DE+EN
 
-### T4 — Monitoring: die übrigen Factories hinter `get_db` ohne autoflush; Dauerlauf des Port-Tests (R-2632, R-2633)  [ ]
+### T4 — Monitoring: die übrigen Factories hinter `get_db` ohne autoflush; Dauerlauf des Port-Tests (R-2632, R-2633)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_execute_check.py, apps/monitoring/tests/test_checks_metrics.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_execute_check.py tests/test_checks_metrics.py) @3519987c7 2026-12-26T10:26:06+01:00
+Review: am Ende (Branch-Review)
 Änderung: die drei Factories, die `get_db` per `monkeypatch.setitem` ersetzen, laufen mit `autoflush=False`; der
 Commit-Body trägt den Dauerlauf des Port-Tests.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_execute_check.py tests/test_checks_metrics.py
