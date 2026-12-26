@@ -144,7 +144,11 @@ describe("Monitoring server page against a real agent (arch-monitoring-ui T11)",
     await click(chart);
     expect(await $(`${DRAWER} section.chart > button`).getAttribute("aria-expanded")).toBe("true");
     // A chart is drawn only for values: those of the result the agent just pushed.
-    await waitForAny(`${DRAWER} section.chart .time-chart`, "the chart of the module has no values");
+    await waitForAny(
+      `${DRAWER} section.chart .mon-chart-container .uplot`,
+      "the chart of the module has no values",
+      REFRESH_WAIT,
+    );
     await shot("module-result");
     await closeDrawer();
   });

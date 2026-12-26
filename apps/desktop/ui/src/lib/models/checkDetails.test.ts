@@ -266,7 +266,6 @@ describe('zfsDetails', () => {
   });
 });
 
-// arch-monitoring-ui-2 T10 (R-1227): the backup details of one guest.
 // arch-monitoring-neu-p2c T6 (R-1534, R-1536): the backup details of a whole check.
 describe('backupDetails', () => {
   it('reads the rated and the unrated guests with the time of their last backup', () => {

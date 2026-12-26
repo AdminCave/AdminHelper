@@ -1,5 +1,5 @@
 # klein-nachlese-38 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-38 · Review: am Ende
+Status: bereit · Branch: feature/klein-nachlese-38 · Review: am Ende
 Spec: docs/features/klein-nachlese-38.md (Roadmap R-2590, R-2604, R-2608)
 Heavy: linux-full — geänderte Desktop-Journeys (drei Live-Specs des Monitorings)
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -33,8 +33,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py
 Doku: keine (Kommentar)
 
-### T4 — Funde der Abschlussprüfung: Chart-Warten in der Live-Spec (R-2608)  [ ]
+### T4 — Funde der Abschlussprüfung: Chart-Warten in der Live-Spec (R-2608)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/e2e/test/specs/monitoring-server-page.live.js, apps/desktop/ui/src/lib/models/checkDetails.test.ts, changelog.d/klein-nachlese-38.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/checkDetails.test.ts) @6d2755ba4 2026-12-26T01:35:30+01:00
+Review: am Ende (Branch-Review)
 Änderung: die Spec wartet in der Schublade auf den uPlot-Chart (`.mon-chart-container .uplot`) mit `REFRESH_WAIT`, nicht auf `.time-chart`, das es dort nicht gibt; verwaister Kommentar im Test weg; Changelog-Fragment zur Vorauswahl im Ausnahme-Dialog.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/checkDetails.test.ts
 Doku: changelog.d/klein-nachlese-38.md
