@@ -15,6 +15,9 @@
 #     "tags": ["prod", "web"]
 #   }
 # }
+#
+# A `raise` ends the run: the webhook caller gets only a generic error, the message is in
+# the server log. What the caller should read goes through log() or result before it.
 
 connections = load_connections()
 incoming = payload.get("connection")

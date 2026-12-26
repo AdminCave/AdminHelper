@@ -1752,6 +1752,27 @@ def test_two_skips_at_once_leave_one_in_force(racing_client, monkeypatch):
     assert _skips(factory) == 1
 
 
+def test_a_toggle_answers_with_what_it_did_not_with_a_later_one(client_db, monkeypatch):
+    from app.core.actor import Actor
+    from app.routers import checks as checks_router
+
+    c, factory = client_db
+    _check(factory)
+
+    def switched_on_again(db, check):
+        # Another toggle that lands between the commit of this one and its answer.
+        with factory() as other:
+            checks_router.start_check(other, other.get(MonitorCheck, check.id), Actor("b", None))
+            other.commit()
+
+    monkeypatch.setattr(checks_router, "_schedule", switched_on_again)
+
+    answer = c.post("/checks/c1/toggle")
+
+    assert answer.status_code == 200
+    assert answer.json()["enabled"] is False
+
+
 def test_two_toggles_at_once_never_leave_two_skips(racing_client, monkeypatch):
     from app.routers import checks as checks_router
 

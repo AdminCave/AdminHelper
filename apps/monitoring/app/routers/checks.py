@@ -788,6 +788,9 @@ def toggle_check(
         clear = stop_check(db, check, actor)
     else:
         start_check(db, check, actor)
+    # What this toggle did, read under the row lock: after the commit a later one may be in.
+    db.flush()
+    running = check_runs(db, check)
     db.commit()
 
     _schedule(db, check)
@@ -795,7 +798,7 @@ def toggle_check(
     if clear is not None:
         background_tasks.add_task(send_all_clear, clear)
     state = db.query(MonitorState).filter(MonitorState.check_id == check_id).first()
-    return _check_out(db, check, state, running=check_runs(db, check))
+    return _check_out(db, check, state, running=running)
 
 
 @router.post(

@@ -5,8 +5,8 @@
 // arch-monitoring-ui T4 (R-1225): the module card of the server page (concept §3.14).
 // A green card is one line, a problem opens it; the admin's choice holds only for the
 // status it was made at, so a card closed on a warning opens again when it turns
-// critical. The note (why notifications are muted) shows open or closed. A card without
-// a status of its own (the findings inbox) has no dot and opens as its caller says.
+// critical. A card without a status of its own (the findings inbox) has no dot and opens
+// as its caller says.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/svelte';
@@ -85,12 +85,8 @@ describe('MonCard', () => {
     expect(queryByText('BODY')).toBeTruthy();
   });
 
-  it('shows the note while closed and renders the actions beside the toggle', () => {
-    const { getByText, getByRole, queryByText } = render(
-      MonCard,
-      props('ok', { note: 'Wartungsfenster — Meldungen unterdrückt', actions }),
-    );
-    expect(getByText('Wartungsfenster — Meldungen unterdrückt')).toBeTruthy();
+  it('renders the actions beside the toggle while closed', () => {
+    const { getByRole, queryByText } = render(MonCard, props('ok', { actions }));
     expect(queryByText('BODY')).toBeNull();
     expect(getByRole('button', { name: 'Zugangsdaten hinterlegen' })).toBeTruthy();
   });

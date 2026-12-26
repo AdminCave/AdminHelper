@@ -389,6 +389,15 @@ describe('ExceptionDialog', () => {
     expect(screen.queryByLabelText(CONDITION)).toBeNull();
   });
 
+  it('binds to the worst rated metric at first, as a row shows it, not to the first one', async () => {
+    const inodes = { ...VAR.metrics[0]!, key: 'inodes_pct', value: 12, status: 'ok' as const };
+    open({ ...VAR, metrics: [inodes, ...VAR.metrics] });
+    await fireEvent.click(screen.getByLabelText(BIND));
+    await type('Grund', 'x');
+    await fireEvent.click(button('Weiter'));
+    expect(summary()['Gebunden an']).toContain('91');
+  });
+
   it('binds an object exception to the value of now and creates it after the confirm step', async () => {
     const { onClose } = open();
     await fireEvent.click(screen.getByLabelText(BIND));
