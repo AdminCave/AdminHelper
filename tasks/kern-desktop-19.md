@@ -1,0 +1,62 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-desktop-19 — Web-Adressen, Geräte-Identität und RDP-Start im Desktop — Task-Ledger
+Status: geplant · Branch: feature/kern-desktop-19 · Review: pro Task
+Spec: docs/features/kern-desktop-19.md (Roadmap R-2607, R-2610, R-2612, R-2613, R-2614)
+Heavy: linux-full — Desktop-Journeys (Verbinden, Tunnel, Registrierung)
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Abfragen an xfreerdp mit Frist (R-2613)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/connection/rdp.rs
+Änderung: `--version` und `/buildconfig` laufen über einen Helfer mit Frist (höchstens 5 s, nie über die Frist des Starts hinaus); danach wird das Programm beendet und die Antwort gilt als unlesbar.
+Beweis: ein `xfreerdp`, das auf `--version` nicht antwortet, hält den Start heute auf (`Command::output` ohne Frist)
+Dedup-Key: bug:desktop:rdp.rs:freerdp-abfrage-frist
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- connection::rdp
+Doku: → T7
+
+### T2 — HTTPS-Tunnel behält den Pfad der Verbindung (R-2614)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/tunnel.rs
+Änderung: `resolve_connection` ersetzt bei einem HTTPS-Tunnel nur Schema und Host der gespeicherten Adresse.
+Beweis: Verbindung `https://app.example.com/admin/?tab=1` über einen HTTPS-Tunnel ergibt heute `https://app.example.com`
+Dedup-Key: bug:desktop:tunnel.rs:https-pfad
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- tunnel
+Doku: → T7
+
+### T3 — Web-Adresse mit unvollständigem Schema, Backend (R-2607)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/validation.rs
+Änderung: `validate_web_url` lehnt ein Schema ohne `//` ab, statt `https://` davor zu setzen.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict -- validation
+Doku: → T7
+
+### T4 — Web-Adresse mit unvollständigem Schema, Oberfläche (R-2607)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connection.ts, apps/desktop/ui/src/lib/models/connectionList.ts, apps/desktop/ui/src/lib/models/connection.test.ts, apps/desktop/ui/src/lib/models/connectionList.test.ts
+Änderung: `validateConnection` lehnt dieselben Werte ab wie das Backend; die Vorschau zeigt sie, wie sie gespeichert sind.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connection.test.ts src/lib/models/connectionList.test.ts
+Doku: → T7
+
+### T5 — Zurücksetzen der Geräte-Identität: erst merken, dann löschen; eigenes Ergebnis (R-2610, R-2612), Backend  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/commands.rs
+Änderung: `reset_with` merkt vor dem Löschen und bricht bei einem Fehler ab; ein unlesbares Zertifikat ergibt `Unreadable`, mit eigenem Exit-Code des Purge.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: → T7
+
+### T6 — Hinweis der Oberfläche (R-2612)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/bridge/types.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/Picker.svelte, apps/desktop/ui/src/components/settings/DeviceSection.svelte, apps/desktop/ui/src/components/Login.revoked.test.ts, apps/desktop/ui/src/components/Picker.test.ts, apps/desktop/ui/src/components/SettingsModal.enroll.test.ts
+Änderung: Anmeldung, Einstellungen und Picker zeigen für `unreadable` einen eigenen Hinweis (DE, EN).
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/Login.revoked.test.ts src/components/Picker.test.ts src/components/SettingsModal.enroll.test.ts src/lib/bridge/types.parity.test.ts src/lib/i18n
+Doku: → T7
+Abhängt von: T5
+
+### T7 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-19.md
+Änderung: Hinweise nach dem Zurücksetzen, Ergebnisse, Pfad über den HTTPS-Tunnel, Frist der Abfragen, abgelehnte Adressen.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T1, T2, T3, T4, T5, T6
+
+## Entscheidungen
