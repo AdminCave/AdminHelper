@@ -1,0 +1,30 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# kern-monitoring-70 — Eine Ausnahme an einem Dienst gilt auch im Modus `list` — Task-Ledger
+Status: geplant · Branch: feature/kern-monitoring-70 · Review: pro Task
+Spec: docs/features/kern-monitoring-70.md (Roadmap R-1538)
+Heavy: linux-full — Auswertung der Agent-Pushes im Monitoring-Dienst
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Ausnahmen eines Dienstes im Modus `list` anwenden (R-1538)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/checkers/agent.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/template_sync.py, apps/monitoring/tests/test_service_process_checker.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exception_migration.py, apps/monitoring/tests/test_template_sync.py
+Änderung: `_evaluate_list` wendet die `no_rating`-Ausnahmen an wie der Modus `auto`; `ignore` bleibt im Modus `list` ein Listeneintrag; der Wechsel der Modi und die übernommenen Ausnahmen wie in der Spec. Neun Dateien, weil Auswertung, API und Template-Abgleich dieselbe Regel brauchen.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_service_process_checker.py tests/test_checks_crud.py tests/test_exception_migration.py tests/test_exception_scope.py tests/test_object_state.py tests/test_check_engine.py tests/test_module_boundaries.py tests/test_template_sync.py tests/test_template_overrides.py tests/test_openapi_snapshot.py
+Doku: → T2
+
+### T2 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, changelog.d/kern-monitoring-70.md
+Änderung: Die Sätze zum Modus `list` und zur Liste `ignore`; der Changelog nennt die Ausnahmen aus 0.48.0 bis 0.48.3.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T1
+
+## Entscheidungen
+- Kevin 2026-12-26: Restrisiko der über `ignore` entstandenen Ausnahmen hingenommen, eine dritte Prüfrunde erlaubt.
+- Der Code stammt aus dem Zug arch-monitoring-neu-p2c (dort T17, zwei Prüfrunden). Der Fund der zweiten Runde (Wechsel
+  von `auto` nach `list` über das Template) ist darin behoben, aber noch nicht geprüft.
