@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-monitoring-71 — Ausnahmen beim Wechsel der Prüfart — Task-Ledger
-Status: geplant · Branch: feature/kern-monitoring-71 · Review: am Ende
+Status: aktiv · Branch: feature/kern-monitoring-71 · Review: am Ende
 Spec: docs/features/kern-monitoring-71.md (Roadmap R-2630)
 Heavy: none — reine Logik in Route und Vorlagen-Sync, kein Stack-, Gateway- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
