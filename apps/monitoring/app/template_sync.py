@@ -588,22 +588,26 @@ def sync_assignment(
     send_clears(clears)
 
 
-def _end_left_list(db: Session, check: MonitorCheck, before: str | None) -> None:
-    """End the plain exceptions of a check whose template moved it off its list (reads_list:
-    a service check from auto to list), as an edit of the check does: what was ignored there
-    must not silence a service the template names now. The entries do not go back into the
-    config, which stays the template's."""
-    kind = KIND_OF_TYPE.get(check.check_type)
-    if kind is None or reads_list(kind, json.loads(check.config)):
+def _end_left_list(db: Session, check: MonitorCheck, type_before: str, before: str | None) -> None:
+    """End the plain exceptions of a check whose template moved it off its list (another
+    check type, or by reads_list a service check from auto to list), as an edit of the check
+    does: what was ignored there must not silence a service the template names now or later.
+    The entries do not go back into the config, which stays the template's."""
+    kind = KIND_OF_TYPE.get(type_before)
+    if kind is None:
         return
-    try:
-        was = json.loads(before) if before else {}
-    except (TypeError, ValueError):
-        return
-    if reads_list(kind, was):
-        for exc in load_no_rating(db, check.id):
-            if exc.object_kind == kind:
-                exc.ended_at, exc.ended_by = utcnow_naive(), "system"
+    if KIND_OF_TYPE.get(check.check_type) == kind:
+        if reads_list(kind, json.loads(check.config)):
+            return
+        try:
+            was = json.loads(before) if before else {}
+        except (TypeError, ValueError):
+            return
+        if not reads_list(kind, was):
+            return
+    for exc in load_no_rating(db, check.id):
+        if exc.object_kind == kind:
+            exc.ended_at, exc.ended_by = utcnow_naive(), "system"
 
 
 def _sync_checks_for_server(
@@ -672,12 +676,12 @@ def _sync_checks_for_server(
             # validated, so a changed config keeps its type too.
             if "config" in overridden:
                 overridden.add("check_type")
-            stored = check.config
+            stored, stored_type = check.config, check.check_type
             for field, value in template_values.items():
                 if field not in overridden:
                     setattr(check, field, value)
             if "config" not in overridden:
-                _end_left_list(db, check, stored)
+                _end_left_list(db, check, stored_type, stored)
 
             if running(check):
                 actions.append(("add", check.id, check.interval, check.check_type))

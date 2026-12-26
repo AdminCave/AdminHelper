@@ -608,6 +608,7 @@ def update_check(
                 )
 
     old_config, old_server, old_fails = check.config, check.server_id, check.consecutive_fails
+    left_kind = KIND_OF_TYPE.get(check.check_type)
     for field in [
         "server_id",
         "name",
@@ -626,6 +627,10 @@ def update_check(
         db.query(MonitorException).filter(MonitorException.check_id == check.id).update(
             {"server_id": check.server_id}, synchronize_session=False
         )
+    if left_kind is not None and KIND_OF_TYPE.get(check.check_type) != left_kind:
+        # Its list went with the type: kept, the exceptions would hold again once the check
+        # comes back, on services its list mode names (R-2630).
+        _end([x for x in load_no_rating(db, check.id) if x.object_kind == left_kind], actor)
     config = data.config
     if "config" in sent:
         # Sent back as read, the stored config stays: its lists hold the exceptions too.
