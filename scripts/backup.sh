@@ -414,7 +414,7 @@ fi
 # Alembic revisions and the PostgreSQL version as the running database tells them,
 # "unknown" where it does not.
 app_version=""
-[ ! -f .env ] || app_version=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env || true; } | head -1 | sed -e 's/@.*//' -e 's/.*://')
+[ ! -f .env ] || app_version=$({ LC_ALL=C grep -a -E '^SERVER_IMAGE=' .env || true; } | tail -n 1 | sed -e 's/@.*//' -e 's/.*://')
 LC_ALL=C grep -qxE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$app_version" || app_version=unknown
 db_query() {
     local v
