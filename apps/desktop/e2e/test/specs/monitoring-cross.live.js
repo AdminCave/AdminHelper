@@ -61,7 +61,8 @@ const MOUNTS = FIXTURE_VOLUMES + 2;
 const OLD_GUEST = "LXC 231 (nextcloud)";
 const STOPPED_GUEST = "LXC 240 (archive)";
 const WORN_DISK = "/dev/sdb";
-// What every view must show of the fixture server; "domains" has nothing to show there.
+// What every view must show of the fixture server; "certificates" and "domains" have nothing to
+// show there.
 const EXPECTED = {
   disks: WORN_DISK,
   pools: "rpool",

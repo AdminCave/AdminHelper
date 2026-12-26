@@ -67,6 +67,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     metricLabel,
     objectsCapped,
     statusLabel,
+    leadMetric,
   } from '$lib/models/monitorObjects';
   import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
   import { monitoring, monitoringServers } from '$lib/stores/monitoring';
@@ -171,7 +172,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           : '02:00',
       tz: weekly?.timezone ?? clientTimezone(),
       bind: !!e?.boundMetric,
-      metric: e?.boundMetric ?? anchor.metrics[0]?.key ?? '',
+      metric: e?.boundMetric ?? leadMetric(anchor)?.key ?? '',
       cond: !!e?.condition,
       condObject: e?.condition
         ? objectRef({ checkId: e.condition.checkId ?? '', key: e.condition.objectKey })
