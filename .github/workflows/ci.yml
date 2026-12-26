@@ -140,13 +140,15 @@ jobs:
       - name: Pull the base images of the image tests
         if: matrix.python-version == '3.14'
         run: |
+          # Docker Hub answers with a 502 now and then: one more try after a pause (R-2627).
+          pull() { docker pull "$1" || { sleep 30; docker pull "$1"; }; }
           for dockerfile in apps/frps/Dockerfile apps/gateway/Dockerfile apps/ca-issuer/Dockerfile; do
             for base in $(sed -n 's/^FROM \([^ ]*\).*/\1/p' "$dockerfile"); do
-              docker pull "$base"
+              pull "$base"
             done
           done
           frpc=$(sed -n 's/^FRPC_IMAGE = "\(.*\)"$/\1/p' apps/server/tests/test_frps_policy_live.py)
-          docker pull "$frpc"
+          pull "$frpc"
       - name: Run pytest
         working-directory: apps/server
         # Coverage is report-only (no threshold) — visibility, not a gate.
@@ -1448,6 +1450,22 @@ jobs:
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build (no push)
+        id: build
+        continue-on-error: true
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      # A registry that answers with a 502 fails the first build (R-2627). The second one
+      # decides: an error of the Dockerfile fails it too.
+      - name: Pause before the second build
+        if: steps.build.outcome == 'failure'
+        run: sleep 30
+      - name: Build again
+        if: steps.build.outcome == 'failure'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
@@ -1658,7 +1676,7 @@ jobs:
           guard scripts/dev/review.sh
 
   # Lint the host ops scripts and run the whole hermetic shell-test block through
-  # the aggregator (fake releases over file://, stubbed docker — no real stack).
+  # the aggregator (fake releases over file://, docker stubbed or throwaway containers, no real stack).
   # --severity=warning so pre-existing info-level notes don't gate; the new
   # scripts are clean at default.
   ops-scripts:

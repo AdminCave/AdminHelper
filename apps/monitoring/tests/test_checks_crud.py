@@ -258,6 +258,18 @@ def _scheduler_calls(monkeypatch):
     return calls
 
 
+def test_an_update_answers_with_its_own_switch_not_with_a_later_one(client_db, monkeypatch):
+    # R-2625: a switch committed after this update's commit is not part of its answer.
+    from app.routers import checks as checks_router
+
+    client, factory = client_db
+    cid = _make_check(client)
+    monkeypatch.setattr(checks_router, "_schedule", lambda db, check: _skip(factory, check.id))
+    r = client.put(f"/checks/{cid}", json={"interval": "15m"})
+    assert r.status_code == 200, r.text
+    assert r.json()["enabled"] is True
+
+
 def test_toggle_switches_off_with_a_skip_and_on_by_ending_it(client_db, monkeypatch):
     client, factory = client_db
     cid = _make_check(client)

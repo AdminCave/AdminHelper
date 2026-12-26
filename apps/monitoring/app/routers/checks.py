@@ -642,6 +642,9 @@ def update_check(
         else:
             clear = stop_check(db, check, actor)
 
+    # What this update left, read under the row lock as toggle_check does.
+    db.flush()
+    running = check_runs(db, check)
     db.commit()
     db.refresh(check)
 
@@ -650,7 +653,7 @@ def update_check(
     if clear is not None:
         background_tasks.add_task(send_all_clear, clear)
     state = db.query(MonitorState).filter(MonitorState.check_id == check_id).first()
-    return _check_out(db, check, state, running=check_runs(db, check))
+    return _check_out(db, check, state, running=running)
 
 
 def _stored_rules(check: MonitorCheck) -> list:
