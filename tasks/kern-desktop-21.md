@@ -1,0 +1,36 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# kern-desktop-21 — Desktop: Zurücksetzen am Login-Bildschirm bei beschädigter Geräte-Identität — Task-Ledger
+Status: geplant · Branch: feature/kern-desktop-21 · Review: am Ende
+Spec: docs/features/kern-desktop-21.md (Roadmap R-2636)
+Heavy: linux-full — Login-Bildschirm des Desktops
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Eigener Fehlercode für einen beschädigten Eintrag (R-2636)  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/error.rs
+Änderung: `KeyringDamaged` meldet `ERR_KEYRING_DAMAGED`, `Keyring` weiter `ERR_KEYRING`; ein Server kann den Code nicht vergeben.
+Beweis: origin/main@bf51b818e, error.rs:281 gibt beiden Fehlern denselben Code · Dedup-Key: bug:desktop-ui:Login.svelte:reset-bei-err-keyring
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: → T3
+
+### T2 — Zurücksetzen in beiden Formularen des Login-Bildschirms (R-2636)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/Login.svelte, apps/desktop/ui/src/components/Login.revoked.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung: Bei `ERR_KEYRING_DAMAGED` nennen Anmeldung und Token-Registrierung die Ursache und bieten das Zurücksetzen an, bei `ERR_KEYRING` nicht.
+Beweis: origin/main@bf51b818e, der neue Test in Login.revoked.test.ts fällt dort · Dedup-Key: bug:desktop-ui:Login.svelte:reset-bei-err-keyring
+Verify: bash scripts/dev/verify.sh desktop-ui --strict
+Doku: → T3
+Abhängt von: T1
+
+### T3 — Doku und Changelog  [ ]
+Komponente: scripts · Dateien: docs/admin/troubleshooting.html, docs/en/admin/troubleshooting.html, docs/developer/desktop.html, docs/en/developer/desktop.html, changelog.d/kern-desktop-21.md
+Änderung: Ausweg bei beschädigtem Eintrag in der Fehlerhilfe, neuer Code in der Entwicklerdoku.
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: diese Task
+Task-Review: am Ende
+Abhängt von: T1, T2
+
+## Entscheidungen
+- Kevin 2026-12-26: angenommen; bei gesperrtem Schlüsselspeicher kein Zurücksetzen.
