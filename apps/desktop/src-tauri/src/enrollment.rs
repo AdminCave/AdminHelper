@@ -215,11 +215,6 @@ fn keyring_key(entry: &str) -> Result<String, AppError> {
     Ok(format!("{}{entry}", keyring_prefix()?))
 }
 
-/// The identity entry `entry` of the workspace of this process; none in the launcher.
-fn read(entry: &str) -> Option<String> {
-    keyring_store::get(&keyring_key(entry).ok()?)
-}
-
 // ── The identity as read once (R-0644) ────────────────────────────────────
 //
 // Every request built a client and read key, cert and CA chain from the system keyring
@@ -312,10 +307,16 @@ fn held_identity_with(
             });
             Ok(Some(held))
         }
-        Err(e) => Err(AppError::Keyring(format!(
-            "the device certificate could not be read from the keyring ({e}); \
-             no request goes to the server without it"
-        ))),
+        Err(e) => {
+            let message = format!(
+                "the device certificate could not be read from the keyring ({e}); \
+                 no request goes to the server without it"
+            );
+            Err(match e {
+                AppError::KeyringDamaged(_) => AppError::KeyringDamaged(message),
+                _ => AppError::Keyring(message),
+            })
+        }
     }
 }
 
@@ -468,9 +469,27 @@ fn ca_fingerprint_of_chain(chain_pem: &str) -> Option<String> {
     Some(crate::tofu::fingerprint(cert.as_ref()))
 }
 
-/// SHA-256 (lowercase hex) of the stored leaf: the fullchain begins with it.
-fn leaf_fingerprint() -> Option<String> {
-    ca_fingerprint_of_chain(shown_identity()?.cert.as_ref()?)
+/// SHA-256 (lowercase hex) of the stored leaf: the fullchain begins with it. An error when
+/// the keyring read fails, so no caller takes it for "no leaf"; an entry that is damaged for
+/// good is lost, and a leaf beside it still counts.
+fn leaf_fingerprint() -> Result<Option<String>, AppError> {
+    let cert = match held_identity() {
+        Ok(held) => held.and_then(|held| held.cert.clone()),
+        Err(AppError::KeyringDamaged(_)) => {
+            unless_damaged(keyring_read(&keyring_key(KEYRING_CERT)?))?
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(cert.and_then(|cert| ca_fingerprint_of_chain(&cert)))
+}
+
+/// `read`, with a damaged entry as none: it must not keep a device from being reset or
+/// enrolled anew, the only ways to be rid of it.
+fn unless_damaged(read: Result<Option<String>, AppError>) -> Result<Option<String>, AppError> {
+    match read {
+        Err(AppError::KeyringDamaged(_)) => Ok(None),
+        read => read,
+    }
 }
 
 /// What the settings and the renewal read from a leaf: its common name, if it
@@ -565,9 +584,15 @@ fn replaces_for(
     }
 }
 
-/// What an enrollment of `kind` names as replaced, read from the keyring.
-fn pending_replaces(kind: EnrollmentKind) -> Option<String> {
-    replaces_for(kind, leaf_fingerprint(), read(KEYRING_REPLACES))
+/// What an enrollment of `kind` names as replaced, read from the keyring; an error when the
+/// read fails (see [`leaf_fingerprint`]). Nothing in the launcher, which holds no entries.
+fn pending_replaces(kind: EnrollmentKind) -> Result<Option<String>, AppError> {
+    let Ok(key) = keyring_key(KEYRING_REPLACES) else {
+        return Ok(None);
+    };
+    let leaf = leaf_fingerprint()?;
+    let remembered = unless_damaged(keyring_read(&key))?;
+    Ok(replaces_for(kind, leaf, remembered))
 }
 
 /// Once the new identity is stored, the remembered leaf has been named and is done
@@ -596,7 +621,7 @@ pub enum ResetOutcome {
 /// device can no longer prove which certificate it means.
 pub async fn reset_identity(server_url: &str) -> Result<ResetOutcome, AppError> {
     reset_with(
-        off_worker(leaf_fingerprint).await?,
+        off_worker(leaf_fingerprint).await??,
         || revoke_on_server(server_url),
         || async { off_worker(clear_identity).await? },
         |fingerprint| async move {
@@ -797,7 +822,7 @@ async fn enroll_at(
     let probed = prefix.clone();
     off_worker(move || probe_keyring(&probed)).await??;
     let key_and_csr = generate_key_and_csr("adminhelper-enrollment")?;
-    let replaces = pending_replaces(EnrollmentKind::Device);
+    let replaces = pending_replaces(EnrollmentKind::Device)?;
     let issued = redeem(
         endpoint,
         token,
@@ -1423,6 +1448,8 @@ pub async fn export_browser_p12(
 ) -> Result<Vec<u8>, AppError> {
     // Fail fast before minting + enrolling a throwaway long-lived cert (3.58).
     check_export_password(password)?;
+    // Before minting as well: a keyring that cannot be read would leave the token unused.
+    let replaces = pending_replaces(EnrollmentKind::Browser)?;
     let (grant, minted_for) = mint_token(session).await?;
     if grant.scope != "access" {
         return Err(AppError::Validation(format!(
@@ -1432,7 +1459,6 @@ pub async fn export_browser_p12(
     }
     let key_and_csr = generate_key_and_csr(&grant.subject_id)?;
     let endpoint = enroll_endpoint(&minted_for.server_url, grant.enroll_port)?;
-    let replaces = pending_replaces(EnrollmentKind::Browser);
     let issued = redeem(
         &endpoint,
         &grant.token,
@@ -2217,8 +2243,11 @@ mod tests {
             .await
             .unwrap()
             .starts_with("POST /enroll HTTP/1.1\r\n"));
-        assert_eq!(read(KEYRING_CERT).as_deref(), Some("LEAF+ACCESS"));
-        assert_eq!(read(KEYRING_PROBE), None);
+        assert_eq!(
+            keyring_store::get(KEYRING_CERT).as_deref(),
+            Some("LEAF+ACCESS")
+        );
+        assert_eq!(keyring_store::get(KEYRING_PROBE), None);
     }
 
     #[test]
@@ -2940,7 +2969,10 @@ mod tests {
         let (cert, _, fingerprint) = leaf();
         keyring_store::set(KEYRING_CERT, &cert).unwrap();
         keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
-        assert_eq!(pending_replaces(EnrollmentKind::Device), Some(fingerprint));
+        assert_eq!(
+            pending_replaces(EnrollmentKind::Device).unwrap(),
+            Some(fingerprint)
+        );
     }
 
     #[test]
@@ -2949,7 +2981,7 @@ mod tests {
         let _standard = workspace::enter(standard());
         keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
         assert_eq!(
-            pending_replaces(EnrollmentKind::Device).as_deref(),
+            pending_replaces(EnrollmentKind::Device).unwrap().as_deref(),
             Some("remembered")
         );
     }
@@ -2961,7 +2993,7 @@ mod tests {
         let (cert, _, _) = leaf();
         keyring_store::set(KEYRING_CERT, &cert).unwrap();
         keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
-        assert_eq!(pending_replaces(EnrollmentKind::Browser), None);
+        assert_eq!(pending_replaces(EnrollmentKind::Browser).unwrap(), None);
     }
 
     #[test]
@@ -3001,6 +3033,90 @@ mod tests {
         for entry in [KEYRING_KEY, KEYRING_CERT, KEYRING_CA] {
             assert_eq!(keyring_store::get(entry), None, "{entry}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_reset_while_the_keyring_cannot_be_read_keeps_the_identity() {
+        let keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (cert, key, _) = leaf();
+        for (entry, value) in [(KEYRING_KEY, &key), (KEYRING_CERT, &cert)] {
+            keyring_store::set(entry, value).unwrap();
+        }
+        keyring.lock();
+
+        let err = reset_identity("https://192.0.2.1").await.unwrap_err();
+
+        assert_eq!(err.code(), "ERR_KEYRING");
+        assert_eq!(keyring_store::get(KEYRING_KEY), Some(key));
+        assert_eq!(keyring_store::get(KEYRING_CERT), Some(cert));
+    }
+
+    #[tokio::test]
+    async fn a_damaged_entry_does_not_keep_an_identity_from_being_reset() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (cert, key, fingerprint) = leaf();
+        let (_reserved, port) = crate::test_tls::refused_port();
+        let server = format!("https://127.0.0.1:{port}");
+
+        // The leaf can still be read: the next enrollment names it.
+        keyring_store::set(KEYRING_KEY, keyring_store::DAMAGED).unwrap();
+        keyring_store::set(KEYRING_CERT, &cert).unwrap();
+        let outcome = reset_identity(&server).await.unwrap();
+        assert_eq!(outcome, ResetOutcome::LocalOnly);
+        assert_eq!(keyring_store::get(KEYRING_REPLACES), Some(fingerprint));
+        assert_eq!(keyring_store::get(KEYRING_KEY), None);
+
+        // It cannot: there is nothing left to name.
+        keyring_store::set(KEYRING_KEY, &key).unwrap();
+        keyring_store::set(KEYRING_CERT, keyring_store::DAMAGED).unwrap();
+        reload_identity();
+        let outcome = reset_identity(&server).await.unwrap();
+        assert_eq!(outcome, ResetOutcome::NotEnrolled);
+        assert_eq!(keyring_store::get(KEYRING_CERT), None);
+    }
+
+    #[tokio::test]
+    async fn one_entry_that_cannot_be_read_stops_a_reset_and_an_enrollment() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        let (cert, key, _) = leaf();
+        for (key, cert) in [
+            (key.as_str(), keyring_store::REFUSED),
+            (keyring_store::REFUSED, cert.as_str()),
+            (keyring_store::DAMAGED, keyring_store::REFUSED),
+        ] {
+            keyring_store::set(KEYRING_KEY, key).unwrap();
+            keyring_store::set(KEYRING_CERT, cert).unwrap();
+            reload_identity();
+            let err = reset_identity("https://192.0.2.1").await.unwrap_err();
+            assert_eq!(err.code(), "ERR_KEYRING");
+            assert_eq!(keyring_store::get(KEYRING_KEY).as_deref(), Some(key));
+            assert_eq!(keyring_store::get(KEYRING_CERT).as_deref(), Some(cert));
+            assert!(pending_replaces(EnrollmentKind::Device).is_err());
+        }
+    }
+
+    #[test]
+    fn a_damaged_entry_does_not_keep_a_device_from_enrolling() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        keyring_store::set(KEYRING_CERT, keyring_store::DAMAGED).unwrap();
+        keyring_store::set(KEYRING_REPLACES, "remembered").unwrap();
+        let device = || pending_replaces(EnrollmentKind::Device).unwrap();
+        assert_eq!(device().as_deref(), Some("remembered"));
+        keyring_store::set(KEYRING_REPLACES, keyring_store::DAMAGED).unwrap();
+        assert_eq!(device(), None);
+    }
+
+    #[test]
+    fn a_device_enrollment_does_not_call_an_unreadable_remembered_leaf_none() {
+        let _keyring = keyring_store::memory();
+        let _standard = workspace::enter(standard());
+        keyring_store::set(KEYRING_REPLACES, keyring_store::REFUSED).unwrap();
+        let err = pending_replaces(EnrollmentKind::Device).unwrap_err();
+        assert_eq!(err.code(), "ERR_KEYRING");
     }
 
     // The identity line of the settings (R-0240), against the in-memory keyring.
@@ -3202,7 +3318,7 @@ mod tests {
             enrolled_before_workspaces();
             keyring_store::set(KEYRING_PROBE, "p").unwrap();
             forget().unwrap();
-            assert_eq!(read(KEYRING_PROBE), None);
+            assert_eq!(keyring_store::get(KEYRING_PROBE), None);
         }
     }
 
@@ -3410,7 +3526,7 @@ mod tests {
         assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint().unwrap(), None);
-        assert_eq!(pending_replaces(EnrollmentKind::Device), None);
+        assert_eq!(pending_replaces(EnrollmentKind::Device).unwrap(), None);
         assert!(enrolled_client().is_err());
         // Nor does the migrated workspace see it.
         let _standard = workspace::enter(standard());
@@ -3427,7 +3543,7 @@ mod tests {
         assert!(!is_enrolled().unwrap());
         assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
-        assert_eq!(pending_replaces(EnrollmentKind::Device), None);
+        assert_eq!(pending_replaces(EnrollmentKind::Device).unwrap(), None);
     }
 
     #[test]
@@ -3520,7 +3636,7 @@ mod tests {
         assert_eq!(load_identity().unwrap(), None);
         assert!(matches!(device_identity(), Ok(None)));
         assert_eq!(pinned_ca_fingerprint().unwrap(), None);
-        assert_eq!(pending_replaces(EnrollmentKind::Device), None);
+        assert_eq!(pending_replaces(EnrollmentKind::Device).unwrap(), None);
         assert!(enrolled_client().is_err());
         assert!(store_identity(&key, &issued(&cert)).is_err());
         settle_replaces(&Ok(()));

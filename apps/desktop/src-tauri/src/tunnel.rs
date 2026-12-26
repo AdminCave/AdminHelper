@@ -102,11 +102,11 @@ pub fn resolve_connection(
                     }
                 }
                 "https" => {
-                    if let Some(ref domains) = t.custom_domains {
-                        let domain = domains.split(',').next().unwrap_or("").trim();
-                        if !domain.is_empty() {
-                            resolved.url = Some(format!("https://{domain}"));
-                        }
+                    let domains = t.custom_domains.as_deref().unwrap_or("");
+                    // The first entry that is not empty, as the server takes it.
+                    if let Some(domain) = domains.split(',').map(str::trim).find(|d| !d.is_empty())
+                    {
+                        resolved.url = Some(format!("https://{domain}"));
                     }
                 }
                 _ => {}
@@ -654,6 +654,24 @@ mod tests {
                 ..conn.clone()
             })
         );
+    }
+
+    #[test]
+    fn https_skips_empty_entries_before_the_first_domain() {
+        let conn = Connection {
+            url: Some("https://stored.example.com".to_string()),
+            ..connection("c1")
+        };
+        for domains in [",a.example.com", " , a.example.com ,b.example.com"] {
+            let mut mapping = tunnel("c1", "https", "web");
+            mapping.custom_domains = Some(domains.to_string());
+            let resolved = resolve_connection(&conn, &[mapping], &same_ports());
+            assert_eq!(
+                resolved.connection.url.as_deref(),
+                Some("https://a.example.com"),
+                "{domains}"
+            );
+        }
     }
 
     #[test]

@@ -81,6 +81,9 @@ pub enum AppError {
     Network(reqwest::Error),
     Connection(String),
     Keyring(String),
+    /// A stored entry the keyring returned is damaged for good: reading it again does not help,
+    /// deleting it does. Every other failed read is a [`AppError::Keyring`].
+    KeyringDamaged(String),
     Json(serde_json::Error),
     /// The session could not be renewed and is gone (`session::authed_send`).
     SessionExpired,
@@ -141,7 +144,7 @@ impl std::fmt::Display for AppError {
                 Ok(())
             }
             AppError::Connection(msg) => write!(f, "{msg}"),
-            AppError::Keyring(msg) => write!(f, "{msg}"),
+            AppError::Keyring(msg) | AppError::KeyringDamaged(msg) => write!(f, "{msg}"),
             AppError::Json(err) => write!(f, "{err}"),
             AppError::SessionExpired => write!(f, "Session expired, please sign in again"),
             AppError::MtlsCertRequired => write!(
@@ -275,7 +278,7 @@ impl AppError {
                 pin_mismatch_code(std::error::Error::source(err)).unwrap_or("ERR_NETWORK")
             }
             AppError::Connection(_) => "ERR_CONNECTION",
-            AppError::Keyring(_) => "ERR_KEYRING",
+            AppError::Keyring(_) | AppError::KeyringDamaged(_) => "ERR_KEYRING",
             AppError::Json(_) => "ERR_JSON",
             AppError::SessionExpired => "ERR_SESSION_EXPIRED",
             AppError::MtlsCertRequired => "ERR_MTLS_CERT_REQUIRED",
@@ -450,6 +453,7 @@ mod tests {
             (AppError::Io(std::io::Error::other("disk")), "ERR_IO"),
             (AppError::Connection("down".into()), "ERR_CONNECTION"),
             (AppError::Keyring("locked".into()), "ERR_KEYRING"),
+            (AppError::KeyringDamaged("part".into()), "ERR_KEYRING"),
             (AppError::Json(json), "ERR_JSON"),
             (AppError::SessionExpired, "ERR_SESSION_EXPIRED"),
             (AppError::MtlsCertRequired, "ERR_MTLS_CERT_REQUIRED"),

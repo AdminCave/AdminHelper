@@ -173,6 +173,7 @@ pub fn open_rdp(
         if let Some(own) = own {
             args = with_connection_args(args, connection_args(own, freerdp3));
         }
+        let mut args = fit_gfx(args, || freerdp_build_config(&rdp_binary));
         let password = password.filter(|value| !value.is_empty());
 
         if let Some(secret) = password {
@@ -426,6 +427,34 @@ fn freerdp_major(binary: &Path) -> Result<u32, AppError> {
             "Could not read the FreeRDP version, which the RD gateway option needs".to_string(),
         )
     })
+}
+
+/// What `/buildconfig` of `binary` prints; empty if it does not run.
+#[cfg(unix)]
+fn freerdp_build_config(binary: &Path) -> String {
+    Command::new(binary)
+        .arg("/buildconfig")
+        .stdin(Stdio::null())
+        .output()
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+        .unwrap_or_default()
+}
+
+/// `args` with RemoteFX in place of the AVC modes, if the client is built without H.264 (the
+/// packages of Ubuntu 24.04): it refuses those while it reads its options and never connects.
+/// `build_config` is only asked when the profile brought an AVC mode.
+#[cfg(unix)]
+fn fit_gfx(mut args: Vec<String>, build_config: impl FnOnce() -> String) -> Vec<String> {
+    let Some(gfx) = args.iter_mut().find(|arg| arg.starts_with("/gfx:avc")) else {
+        return args;
+    };
+    if build_config()
+        .split_whitespace()
+        .any(|flag| flag == "WITH_GFX_H264=OFF")
+    {
+        *gfx = "/gfx:rfx".to_string();
+    }
+    args
 }
 
 /// Whether the client takes FreeRDP 3's option syntax. A version that cannot be read counts as
@@ -1993,6 +2022,33 @@ mod args_tests {
         assert_eq!(kbd(true), ["/kbd:layout:0x00000407,lang:0x0407"]);
         // FreeRDP 2 reads /kbd as one number or name and ends at the form of version 3.
         assert_eq!(kbd(false), ["/kbd:0x00000407", "/kbd-lang:0x0407"]);
+    }
+
+    #[test]
+    fn lan_and_broadband_take_remotefx_from_a_client_built_without_h264() {
+        // From `xfreerdp /buildconfig` of Ubuntu 24.04 (2.11.5) and Debian 12 (2.11.7).
+        let off = || "WITH_FFMPEG=OFF WITH_GFX_H264=OFF WITH_GSM=OFF".to_string();
+        let on = || "WITH_FFMPEG=TRUE WITH_GFX_H264=ON WITH_GSM=OFF".to_string();
+        for (profile, avc) in [
+            (RdpPerformanceProfile::Lan, "/gfx:avc444"),
+            (RdpPerformanceProfile::Broadband, "/gfx:avc420"),
+        ] {
+            let gfx = |args: Vec<String>| -> Vec<String> {
+                args.into_iter().filter(|a| a.starts_with("/gfx")).collect()
+            };
+            assert_eq!(gfx(fit_gfx(performance_args(profile), off)), ["/gfx:rfx"]);
+            assert_eq!(gfx(fit_gfx(performance_args(profile), on)), [avc]);
+            // A client that says nothing about it keeps AVC.
+            assert_eq!(gfx(fit_gfx(performance_args(profile), String::new)), [avc]);
+        }
+    }
+
+    #[test]
+    fn a_profile_without_h264_does_not_ask_the_client_for_its_build() {
+        for profile in [RdpPerformanceProfile::Auto, RdpPerformanceProfile::Low] {
+            let args = performance_args(profile);
+            assert_eq!(fit_gfx(args.clone(), || panic!("asked")), args);
+        }
     }
 
     #[test]
