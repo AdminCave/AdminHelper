@@ -3711,7 +3711,7 @@ method = "token"
     }
 
     /// The in-memory keyring on this thread with an identity enrolled for the workspace on it.
-    fn enrolled() -> keyring_store::MemoryKeyring {
+    fn enrolled() -> keyring_store::ThreadKeyring {
         let keyring = keyring_store::memory();
         let prefix = crate::workspace::current().unwrap().keyring_prefix();
         for (key, value) in [

@@ -15,8 +15,10 @@ Produktionscode, 4 Funktionsgruppen mit eigenem Testpfad (`workspace::current`, 
 geänderten Signaturen durch alle Module gehen; mehr als acht Dateien je Task aus demselben Grund (der Compiler hält
 Aufrufer und Funktion zusammen).
 
-### T1 — AppContext und SecretStore einführen, storage und die Workspace-Commands darüber  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs
+### T1 — AppContext und SecretStore einführen, storage und die Workspace-Commands darüber  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/frpc.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @33b24a79c 2026-12-27T10:19:37+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T1.verdict.json)
 Änderung: `context.rs` (neu, SPDX-Header) mit `AppContext` (Workspace, base, local_base, secrets), Trait `SecretStore` mit `OsKeyring` und dem Test-Speicher; `main.rs` registriert den Kontext in `setup`. `storage`, `workspace::context`, `diagnostics` und die Commands lesen Workspace und Pfade aus `&AppContext` statt aus `AppHandle` und `workspace::current`; die nur für Tests vorhandenen `*_in(base)`-Fassungen entfallen. Test: ein Command-Pfad über `spawn_blocking` in einem `multi_thread`-Test sieht Workspace und Keyring.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T5

@@ -14,18 +14,17 @@
 //! start of `mstsc.exe` does `password` write a `TERMSRV/` entry of its own,
 //! which mstsc reads, and removes it after the start (`password::termsrv_plan`).
 //!
-//! In tests, [`memory`] switches this thread's keyring to an empty map for as long
-//! as its guard lives (R-0294). Without the guard a test build answers like a
-//! platform without a store (`set` fails, `get` and `try_get` find nothing, `delete`
-//! succeeds), so no test reaches the OS store (R-0327).
+//! Code reaches a store as a [`SecretStore`]: the one of its
+//! [`AppContext`](crate::context::AppContext) (R-0710), or through the free functions here,
+//! which modules without a context still call. A test hands in a [`MemoryKeyring`]; for the free
+//! functions [`memory`] switches this thread's keyring to an empty map for as long as its guard
+//! lives (R-0294). Without the guard a test build answers like a platform without a store
+//! ([`NoKeyring`]), so no test reaches the OS store (R-0327).
 
 use crate::error::AppError;
 
 /// Credential-store service/collection every app secret lives under.
 pub const SERVICE: &str = "com.admincave.adminhelper";
-
-/// Why `set` fails in a test that took no [`memory`] guard.
-const NO_KEYRING_IN_TESTS: &str = "no keyring in tests: take keyring_store::memory()";
 
 /// Run the keyring call `f` from synchronous code that may sit on a worker of the async
 /// runtime (the TLS handshake, the first read of the identity): a keyring call blocks its
@@ -40,62 +39,66 @@ pub fn blocking<T>(f: impl FnOnce() -> T) -> T {
     }
 }
 
+/// Where the secrets of the app lie: the keyring of the OS ([`OsKeyring`]); in a test a map in
+/// memory ([`MemoryKeyring`]) or nothing at all ([`NoKeyring`]). An
+/// [`AppContext`](crate::context::AppContext) carries it.
+pub trait SecretStore: Send + Sync {
+    /// Store `value` under `key`.
+    fn set(&self, key: &str, value: &str) -> Result<(), AppError>;
+    /// Read a stored secret: `Ok(None)` is "no entry", a real read failure an `Err`. A security
+    /// check that fails open on `None` (the TOFU pin capture, 3.60) must not take one for the
+    /// other.
+    fn try_get(&self, key: &str) -> Result<Option<String>, AppError>;
+    /// Delete a stored secret; a missing entry is success, a real store error is not.
+    fn delete(&self, key: &str) -> Result<(), AppError>;
+}
+
+/// The keyring of the OS. `main` makes the one of the context, the free functions here use it
+/// outside of tests: no test reaches the store of the user who runs it (R-0327).
+pub struct OsKeyring;
+
+impl SecretStore for OsKeyring {
+    fn set(&self, key: &str, value: &str) -> Result<(), AppError> {
+        os_set(key, value)
+    }
+
+    fn try_get(&self, key: &str) -> Result<Option<String>, AppError> {
+        os_try_get(key)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), AppError> {
+        os_delete(key)
+    }
+}
+
 /// Store a secret under `key`.
 pub fn set(key: &str, value: &str) -> Result<(), AppError> {
     #[cfg(test)]
-    if memory_backend::with(|m| {
-        m.insert(key.to_string(), value.to_string());
-    })
-    .is_some()
-    {
-        return Ok(());
-    }
-    if cfg!(test) {
-        return Err(AppError::Keyring(NO_KEYRING_IN_TESTS.to_string()));
-    }
-    os_set(key, value)
+    return thread_keyring::current().set(key, value);
+    #[cfg(not(test))]
+    OsKeyring.set(key, value)
 }
 
 /// What the in-memory keyring of a test holds, also while it is locked.
 #[cfg(test)]
 pub fn get(key: &str) -> Option<String> {
-    memory_backend::with(|m| m.get(key).cloned()).flatten()
+    thread_keyring::memory()?.get(key)
 }
 
 /// Read a stored secret; a real read failure is an `Err`, not `None` (see [`os_try_get`]).
 pub fn try_get(key: &str) -> Result<Option<String>, AppError> {
     #[cfg(test)]
-    if memory_backend::locked() {
-        return Err(AppError::Keyring("locked".to_string()));
-    }
-    #[cfg(test)]
-    if let Some(value) = memory_backend::with(|m| m.get(key).cloned()) {
-        return match value.as_deref() {
-            Some(DAMAGED) => Err(AppError::KeyringDamaged("damaged entry".to_string())),
-            Some(REFUSED) => Err(AppError::Keyring("refused entry".to_string())),
-            _ => Ok(value),
-        };
-    }
-    if cfg!(test) {
-        return Ok(None);
-    }
-    os_try_get(key)
+    return thread_keyring::current().try_get(key);
+    #[cfg(not(test))]
+    OsKeyring.try_get(key)
 }
 
 /// Delete a stored secret; a missing entry is success (see [`os_delete`]).
 pub fn delete(key: &str) -> Result<(), AppError> {
     #[cfg(test)]
-    if memory_backend::with(|m| {
-        m.remove(key);
-    })
-    .is_some()
-    {
-        return Ok(());
-    }
-    if cfg!(test) {
-        return Ok(());
-    }
-    os_delete(key)
+    return thread_keyring::current().delete(key);
+    #[cfg(not(test))]
+    OsKeyring.delete(key)
 }
 
 /// While the guard lives, this thread's keyring is a map in memory, empty at the
@@ -103,13 +106,14 @@ pub fn delete(key: &str) -> Result<(), AppError> {
 /// thread, one map: each `#[test]` and each current-thread `#[tokio::test]` has its
 /// own, so tests share nothing.
 #[cfg(test)]
-pub fn memory() -> MemoryKeyring {
-    memory_backend::switch(true);
-    MemoryKeyring(())
+pub fn memory() -> ThreadKeyring {
+    let keyring = MemoryKeyring::default();
+    thread_keyring::switch(Some(keyring.clone()));
+    ThreadKeyring(keyring)
 }
 
 /// Stored in the in-memory keyring, an entry that is there but cannot be read, as one of the
-/// Credential Manager with a missing part: [`try_get`] fails, setting and deleting it work.
+/// Credential Manager with a missing part: a read fails, setting and deleting it work.
 #[cfg(test)]
 pub const DAMAGED: &str = "\0damaged";
 
@@ -117,57 +121,130 @@ pub const DAMAGED: &str = "\0damaged";
 #[cfg(test)]
 pub const REFUSED: &str = "\0refused";
 
-/// The guard of [`memory`].
+/// A platform without a store: `set` fails, `try_get` finds nothing, `delete` succeeds.
 #[cfg(test)]
-#[must_use = "the in-memory keyring lasts as long as its guard"]
-pub struct MemoryKeyring(());
+pub struct NoKeyring;
+
+#[cfg(test)]
+impl SecretStore for NoKeyring {
+    fn set(&self, _key: &str, _value: &str) -> Result<(), AppError> {
+        Err(AppError::Keyring(
+            "no keyring in this test: take a MemoryKeyring".to_string(),
+        ))
+    }
+
+    fn try_get(&self, _key: &str) -> Result<Option<String>, AppError> {
+        Ok(None)
+    }
+
+    fn delete(&self, _key: &str) -> Result<(), AppError> {
+        Ok(())
+    }
+}
+
+/// A keyring in memory for one test, empty at the start. Its clones share the entries: the test
+/// keeps one and hands the other to the code under test, on whatever thread that runs.
+#[cfg(test)]
+#[derive(Clone, Default)]
+pub struct MemoryKeyring(std::sync::Arc<MemoryEntries>);
+
+#[cfg(test)]
+#[derive(Default)]
+struct MemoryEntries {
+    entries: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    locked: std::sync::atomic::AtomicBool,
+}
 
 #[cfg(test)]
 impl MemoryKeyring {
-    /// From now on every [`try_get`] of this thread fails, as with a locked keyring.
+    /// From now on every read fails, as with a locked keyring.
     pub fn lock(&self) {
-        memory_backend::lock();
+        self.0
+            .locked
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// What the keyring holds under `key`, also while it is locked.
+    pub fn get(&self, key: &str) -> Option<String> {
+        self.entries().get(key).cloned()
+    }
+
+    fn entries(&self) -> std::sync::MutexGuard<'_, std::collections::HashMap<String, String>> {
+        self.0.entries.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
 #[cfg(test)]
-impl Drop for MemoryKeyring {
+impl SecretStore for MemoryKeyring {
+    fn set(&self, key: &str, value: &str) -> Result<(), AppError> {
+        self.entries().insert(key.to_string(), value.to_string());
+        Ok(())
+    }
+
+    fn try_get(&self, key: &str) -> Result<Option<String>, AppError> {
+        if self.0.locked.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(AppError::Keyring("locked".to_string()));
+        }
+        match self.get(key).as_deref() {
+            Some(DAMAGED) => Err(AppError::KeyringDamaged("damaged entry".to_string())),
+            Some(REFUSED) => Err(AppError::Keyring("refused entry".to_string())),
+            value => Ok(value.map(String::from)),
+        }
+    }
+
+    fn delete(&self, key: &str) -> Result<(), AppError> {
+        self.entries().remove(key);
+        Ok(())
+    }
+}
+
+/// The guard of [`memory`].
+#[cfg(test)]
+#[must_use = "the in-memory keyring lasts as long as its guard"]
+pub struct ThreadKeyring(MemoryKeyring);
+
+#[cfg(test)]
+impl std::ops::Deref for ThreadKeyring {
+    type Target = MemoryKeyring;
+
+    fn deref(&self) -> &MemoryKeyring {
+        &self.0
+    }
+}
+
+#[cfg(test)]
+impl Drop for ThreadKeyring {
     fn drop(&mut self) {
-        memory_backend::switch(false);
+        thread_keyring::switch(None);
     }
 }
 
 #[cfg(test)]
-mod memory_backend {
-    use std::cell::RefCell;
-    use std::collections::HashMap;
+mod thread_keyring {
+    use std::cell::{Cell, RefCell};
+
+    use super::{MemoryKeyring, NoKeyring, SecretStore};
 
     thread_local! {
-        static STORE: RefCell<Option<HashMap<String, String>>> = const { RefCell::new(None) };
+        static KEYRING: RefCell<Option<MemoryKeyring>> = const { RefCell::new(None) };
+        static EPOCH: Cell<u64> = const { Cell::new(0) };
     }
 
-    /// Run `f` on this thread's map, or `None` when no guard is alive.
-    pub(super) fn with<R>(f: impl FnOnce(&mut HashMap<String, String>) -> R) -> Option<R> {
-        STORE.with(|store| store.borrow_mut().as_mut().map(f))
+    pub(super) fn memory() -> Option<MemoryKeyring> {
+        KEYRING.with(|keyring| keyring.borrow().clone())
     }
 
-    pub(super) fn switch(on: bool) {
-        STORE.with(|store| *store.borrow_mut() = on.then(HashMap::new));
-        LOCKED.with(|locked| locked.set(false));
+    /// The keyring of this thread: the one of its guard, else none.
+    pub(super) fn current() -> Box<dyn SecretStore> {
+        match memory() {
+            Some(keyring) => Box::new(keyring),
+            None => Box::new(NoKeyring),
+        }
+    }
+
+    pub(super) fn switch(keyring: Option<MemoryKeyring>) {
+        KEYRING.with(|current| *current.borrow_mut() = keyring);
         EPOCH.with(|epoch| epoch.set(epoch.get() + 1));
-    }
-
-    thread_local! {
-        static EPOCH: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
-        static LOCKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-
-    pub(super) fn lock() {
-        LOCKED.with(|locked| locked.set(true));
-    }
-
-    pub(super) fn locked() -> bool {
-        LOCKED.with(|locked| locked.get())
     }
 
     pub(super) fn epoch() -> u64 {
@@ -180,7 +257,7 @@ mod memory_backend {
 /// one of an earlier test on the same thread.
 #[cfg(test)]
 pub fn memory_epoch() -> u64 {
-    memory_backend::epoch()
+    thread_keyring::epoch()
 }
 
 /// The keyring entry for `key`, in a store built for this call: a store holds one Secret
@@ -676,7 +753,7 @@ mod tests {
             set("b", "2").unwrap();
         }
         // Dropping the guard switched back to no store.
-        assert!(memory_backend::with(|_| ()).is_none());
+        assert!(thread_keyring::memory().is_none());
         let _keyring = memory();
         assert_eq!(get("b"), None);
     }
@@ -699,7 +776,9 @@ mod tests {
     fn without_a_guard_a_test_reaches_no_store() {
         assert!(set("d", "1").is_err());
         // The test build refuses, not a store that happens to be unreachable.
-        assert!(matches!(set("d", "1"), Err(AppError::Keyring(m)) if m == NO_KEYRING_IN_TESTS));
+        assert!(
+            matches!(set("d", "1"), Err(AppError::Keyring(m)) if m.starts_with("no keyring in this test"))
+        );
         assert_eq!(get("d"), None);
         assert!(matches!(try_get("d"), Ok(None)));
         assert!(delete("d").is_ok());

@@ -13,6 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::ansible;
 use crate::auth;
 use crate::connection;
+use crate::context::AppContext;
 use crate::enrollment;
 use crate::error::AppError;
 use crate::frpc;
@@ -41,12 +42,12 @@ use crate::workspace::{self, Meta, Side, WorkspaceId};
 /// single source so the default semantics can't drift across the commands. Only for
 /// the calls without a session (login, enrollment with a one-time token, sync from a
 /// URL); every call through the session takes the choice its sign-in made.
-async fn self_signed_setting(app: &tauri::AppHandle, explicit: Option<bool>) -> bool {
+async fn self_signed_setting(ctx: &AppContext, explicit: Option<bool>) -> bool {
     if let Some(explicit) = explicit {
         return explicit;
     }
-    let app = app.clone();
-    blocking(move || storage::load_settings(&app).map(|s| s.allow_self_signed_certs))
+    let ctx = ctx.clone();
+    blocking(move || storage::load_settings(&ctx).map(|s| s.allow_self_signed_certs))
         .await
         .unwrap_or(false)
 }
@@ -68,22 +69,26 @@ fn rdp_options(settings: &Settings) -> RdpOptions<'_> {
 /// Only the server of this workspace ([`sign_in_target`]).
 #[tauri::command]
 pub async fn check_server_cert(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     server_url: String,
 ) -> Result<bool, AppError> {
-    check_server_cert_in(&storage::app_data_dir(&app)?, &server_url).await
+    check_server_cert_in(ctx.inner(), &server_url).await
 }
 
-/// [`check_server_cert`] in the app data dir `base`.
-async fn check_server_cert_in(base: &Path, sent: &str) -> Result<bool, AppError> {
-    proxy::check_server_cert(&sign_in_target(base, sent, None)?).await
+/// [`check_server_cert`] in `ctx`.
+async fn check_server_cert_in(ctx: &AppContext, sent: &str) -> Result<bool, AppError> {
+    proxy::check_server_cert(&sign_in_target(ctx, sent, None)?).await
 }
 
 /// Build a redacted diagnostics report (version, OS, recent log tail) for a bug
 /// report and return the path of the written file.
 #[tauri::command]
-pub async fn generate_diagnostics(app: tauri::AppHandle) -> Result<String, AppError> {
-    blocking(move || crate::diagnostics::generate(&app)).await
+pub async fn generate_diagnostics(
+    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
+) -> Result<String, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || crate::diagnostics::generate(&app, &ctx)).await
 }
 
 /// Forget the pinned (TOFU) certificate for a server, so the next connection
@@ -93,16 +98,16 @@ pub async fn generate_diagnostics(app: tauri::AppHandle) -> Result<String, AppEr
 /// ([`workspace::own_url`]), never that of another one.
 #[tauri::command]
 pub async fn reset_server_cert_pin(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     server_url: String,
 ) -> Result<(), AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || reset_server_cert_pin_in(&base, &server_url)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || reset_server_cert_pin_in(&ctx, &server_url)).await
 }
 
-/// [`reset_server_cert_pin`] in the app data dir `base`.
-fn reset_server_cert_pin_in(base: &Path, sent: &str) -> Result<(), AppError> {
-    let (_, meta) = own_meta(base)?;
+/// [`reset_server_cert_pin`] in `ctx`.
+fn reset_server_cert_pin_in(ctx: &AppContext, sent: &str) -> Result<(), AppError> {
+    let (_, meta) = own_meta(ctx)?;
     tofu::forget_pin(&workspace::own_url(&meta, sent)?)?;
     Ok(())
 }
@@ -112,17 +117,17 @@ fn reset_server_cert_pin_in(base: &Path, sent: &str) -> Result<(), AppError> {
 /// ([`workspace::own_url`]): the retry on the self-signed path accepts that certificate only.
 #[tauri::command]
 pub async fn pin_server_cert(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     server_url: String,
     fingerprint: String,
 ) -> Result<(), AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || pin_server_cert_in(&base, &server_url, &fingerprint)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || pin_server_cert_in(&ctx, &server_url, &fingerprint)).await
 }
 
-/// [`pin_server_cert`] in the app data dir `base`.
-fn pin_server_cert_in(base: &Path, sent: &str, fingerprint: &str) -> Result<(), AppError> {
-    let (_, meta) = own_meta(base)?;
+/// [`pin_server_cert`] in `ctx`.
+fn pin_server_cert_in(ctx: &AppContext, sent: &str, fingerprint: &str) -> Result<(), AppError> {
+    let (_, meta) = own_meta(ctx)?;
     tofu::confirm_pin(&workspace::own_url(&meta, sent)?, fingerprint)
 }
 
@@ -172,20 +177,20 @@ pub async fn is_device_enrolled() -> Result<bool, AppError> {
 /// repeated (without an identity it ends as `NotEnrolled` and forgets the pin again).
 #[tauri::command]
 pub async fn reset_device_identity(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     server_url: String,
 ) -> Result<enrollment::ResetOutcome, AppError> {
-    let base = storage::app_data_dir(&app)?;
-    reset_device_identity_in(&base, &server_url, |url| {
+    let ctx = ctx.inner().clone();
+    reset_device_identity_in(&ctx, &server_url, |url| {
         blocking(move || tofu::forget_pin(&url))
     })
     .await
 }
 
-/// [`reset_device_identity`] in the app data dir `base`, `forget` forgetting the pin of the
+/// [`reset_device_identity`] in `ctx`, `forget` forgetting the pin of the
 /// server it is given.
 async fn reset_device_identity_in<F, Fut>(
-    base: &Path,
+    ctx: &AppContext,
     sent: &str,
     forget: F,
 ) -> Result<enrollment::ResetOutcome, AppError>
@@ -193,7 +198,7 @@ where
     F: FnOnce(String) -> Fut,
     Fut: Future<Output = Result<(), AppError>>,
 {
-    let server_url = sign_in_target(base, sent, None)?;
+    let server_url = sign_in_target(ctx, sent, None)?;
     let outcome = enrollment::reset_identity(&server_url).await?;
     forget(server_url).await.map_err(|err| {
         AppError::Keyring(match outcome {
@@ -207,24 +212,26 @@ where
     Ok(outcome)
 }
 
-/// The workspace of this process and its `workspace.json`, in the app data dir `base`. The
-/// launcher has none.
-fn own_meta(base: &Path) -> Result<(WorkspaceId, Meta), AppError> {
-    let ws = workspace::current()?;
-    let meta = workspace::load_meta(&ws.id, &ws.data_dir(base))?;
-    Ok((ws.id, meta))
+/// The workspace of this process and its `workspace.json`. The launcher has none.
+fn own_meta(ctx: &AppContext) -> Result<(WorkspaceId, Meta), AppError> {
+    let ws = ctx.workspace()?;
+    let meta = workspace::load_meta(&ws.id, &ws.data_dir(ctx.base()))?;
+    Ok((ws.id.clone(), meta))
 }
 
 /// The URL a sign-in, an enrollment or a reset of the device identity of the workspace of this
-/// process goes to, in the app data dir `base`, `sent` being the one the webview names
-/// ([`workspace::sign_in_url`]); for a sign-in as `username`, only while no other workspace
-/// signs in to that server as that user ([`workspace::check_sign_in_once`]). The launcher signs
-/// in nowhere.
-fn sign_in_target(base: &Path, sent: &str, username: Option<&str>) -> Result<String, AppError> {
-    let (id, meta) = own_meta(base)?;
+/// process goes to, `sent` being the one the webview names ([`workspace::sign_in_url`]); for a
+/// sign-in as `username`, only while no other workspace signs in to that server as that user
+/// ([`workspace::check_sign_in_once`]). The launcher signs in nowhere.
+fn sign_in_target(
+    ctx: &AppContext,
+    sent: &str,
+    username: Option<&str>,
+) -> Result<String, AppError> {
+    let (id, meta) = own_meta(ctx)?;
     let url = workspace::sign_in_url(&meta, sent)?;
     if let Some(username) = username {
-        workspace::check_sign_in_once(&id, &url, username, &workspace::metas(base)?)?;
+        workspace::check_sign_in_once(&id, &url, username, &workspace::metas(ctx.base())?)?;
     }
     Ok(url)
 }
@@ -236,15 +243,15 @@ fn sign_in_target(base: &Path, sent: &str, username: Option<&str>) -> Result<Str
 /// this device could not be read, so nothing replaced it at the server.
 #[tauri::command]
 pub async fn enroll_with_token(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     server_url: String,
     token: String,
     allow_self_signed: Option<bool>,
 ) -> Result<bool, AppError> {
-    let base = storage::app_data_dir(&app)?;
-    let self_signed = self_signed_setting(&app, allow_self_signed).await;
+    let ctx = ctx.inner().clone();
+    let self_signed = self_signed_setting(&ctx, allow_self_signed).await;
     enroll_with_token_in(
-        &base,
+        &ctx,
         &server_url,
         |url| async move { enrollment::enroll_with_token(&url, &token, self_signed).await },
         |url| async move { enrollment::reset_identity(&url).await },
@@ -252,7 +259,7 @@ pub async fn enroll_with_token(
     .await
 }
 
-/// [`enroll_with_token`] in the app data dir `base`, `enroll` registering this device at the URL
+/// [`enroll_with_token`] in `ctx`, `enroll` registering this device at the URL
 /// it gets: the server of this workspace ([`sign_in_target`]). A workspace without a URL takes
 /// the one of a registration that succeeded at once ([`storage::keep_enrolled_url`]): the
 /// identity is that server's, and the purge revokes it there. A workspace that does not keep it
@@ -260,7 +267,7 @@ pub async fn enroll_with_token(
 /// hold an identity its purge cannot revoke where it was issued: `reset` revokes it there at
 /// once (`enrollment::reset_identity`), and the registration fails.
 async fn enroll_with_token_in<E, EnrollFut, R, ResetFut>(
-    base: &Path,
+    ctx: &AppContext,
     sent: &str,
     enroll: E,
     reset: R,
@@ -271,9 +278,9 @@ where
     R: FnOnce(String) -> ResetFut,
     ResetFut: Future<Output = Result<enrollment::ResetOutcome, AppError>>,
 {
-    let server_url = sign_in_target(base, sent, None)?;
+    let server_url = sign_in_target(ctx, sent, None)?;
     let unreadable = enroll(server_url.clone()).await?;
-    if let Err(e) = storage::keep_enrolled_url(base, &server_url) {
+    if let Err(e) = storage::keep_enrolled_url(ctx, &server_url) {
         // The registration fails with `e` either way; the message says whether the identity
         // went or stays for the user's own reset, and what the caller does not learn otherwise.
         let failed = match reset(server_url).await {
@@ -380,51 +387,54 @@ pub async fn api_proxy(
 }
 
 #[tauri::command]
-pub async fn load_connections(app: tauri::AppHandle) -> Result<Vec<Connection>, AppError> {
-    blocking(move || storage::load_connections(&app)).await
+pub async fn load_connections(ctx: State<'_, AppContext>) -> Result<Vec<Connection>, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || storage::load_connections(&ctx)).await
 }
 
 /// What the main window reads is the base against which `save_settings` tells what it changed.
 #[tauri::command]
 pub async fn load_settings(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     window: tauri::Window,
 ) -> Result<Settings, AppError> {
+    let ctx = ctx.inner().clone();
     let label = window.label().to_string();
-    blocking(move || storage::load_settings_for_window(&app, &label)).await
+    blocking(move || storage::load_settings_for_window(&ctx, &label)).await
 }
 
 #[tauri::command]
-pub async fn save_settings(app: tauri::AppHandle, settings: Settings) -> Result<(), AppError> {
-    blocking(move || storage::save_settings(&app, &settings)).await
+pub async fn save_settings(ctx: State<'_, AppContext>, settings: Settings) -> Result<(), AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || storage::save_settings(&ctx, &settings)).await
 }
 
 /// Loads the connections of the sync workspace of this process from the source it keeps
 /// ([`sync_source`]), never with the device identity, and keeps them as its own.
 #[tauri::command]
 pub async fn sync_connections(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     url: String,
 ) -> Result<Vec<Connection>, AppError> {
-    let source = sync_source(&storage::app_data_dir(&app)?, &url)?;
-    let allow_self_signed = self_signed_setting(&app, None).await;
-    sync::sync_connections(app, source, allow_self_signed).await
+    let source = sync_source(&ctx, &url)?;
+    let allow_self_signed = self_signed_setting(&ctx, None).await;
+    sync::sync_connections(&ctx, source, allow_self_signed).await
 }
 
-/// The source a sync of the workspace of this process loads, in the app data dir `base`,
-/// `sent` being the one the webview names ([`workspace::sync_url`]). The launcher syncs
-/// nothing.
-fn sync_source(base: &Path, sent: &str) -> Result<String, AppError> {
-    let (_, meta) = own_meta(base)?;
+/// The source a sync of the workspace of this process loads, `sent` being the one the webview
+/// names ([`workspace::sync_url`]). The launcher syncs nothing.
+fn sync_source(ctx: &AppContext, sent: &str) -> Result<String, AppError> {
+    let (_, meta) = own_meta(ctx)?;
     workspace::sync_url(&meta, sent)
 }
 
 #[tauri::command]
 pub async fn save_connections(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     connections: Vec<Connection>,
 ) -> Result<(), AppError> {
-    blocking(move || storage::save_connections(&app, &connections)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || storage::save_connections(&ctx, &connections)).await
 }
 
 /// Deadline around the blocking connect work. open_connection runs the RDP auth check
@@ -459,24 +469,26 @@ where
 }
 
 /// Rejects `connection` if it goes to a loopback port of another workspace's tunnel
-/// ([`tunnel::reject_foreign_port`]), by the port map in the app data dir `base` and the
-/// workspace of this process; the launcher has none and opens nothing. The map's file lock may
-/// wait: on a blocking thread only.
+/// ([`tunnel::reject_foreign_port`]), by the port map of the device and the workspace of this
+/// process; the launcher has none and opens nothing. The map's file lock may wait: on a blocking
+/// thread only.
 pub(crate) fn reject_foreign_port(
-    base: &Path,
+    ctx: &AppContext,
     connection: &Connection,
     bindings: &[VisitorBinding],
 ) -> Result<(), AppError> {
-    let owner = crate::workspace::current()?.id.to_string();
-    let others = PortRegistry::new(base).local_ports_of_others(&owner)?;
+    let owner = ctx.workspace()?.id.to_string();
+    let others = PortRegistry::new(ctx.base()).local_ports_of_others(&owner)?;
     tunnel::reject_foreign_port(connection, &others, bindings)
 }
 
 /// Opens nothing at a loopback port of another workspace's tunnel; one a visitor of the frpc that
 /// runs for the current sign-in listens on is this workspace's own.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn open_connection(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -488,9 +500,10 @@ pub async fn open_connection(
         Some(now) => frpc::bindings_for(state.inner(), &now.signed_in()),
         None => Vec::new(),
     };
+    let ctx = ctx.inner().clone();
     run_with_deadline(OPEN_CONNECTION_TIMEOUT, move |deadline| {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;
-        let settings = storage::load_settings(&app)?;
+        reject_foreign_port(&ctx, &connection, &bindings)?;
+        let settings = storage::load_settings(&ctx)?;
         let cid = correlation_id.unwrap_or_default();
         let rdp = rdp_options(&settings);
         connection::open_connection(
@@ -516,20 +529,21 @@ fn session_connection_id(connection_id: &str) -> Result<&str, AppError> {
     Ok(connection_id)
 }
 
-fn sessions_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, AppError> {
-    storage::workspace_file(app, "sessions.json")
+fn sessions_path(ctx: &AppContext) -> Result<std::path::PathBuf, AppError> {
+    Ok(ctx.workspace_dir()?.join("sessions.json"))
 }
 
 /// Begins a session of the connection in the local history, with this computer as its device.
 #[tauri::command]
 pub async fn start_session(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     connection_id: String,
 ) -> Result<connection::sessions::SessionEntry, AppError> {
+    let ctx = ctx.inner().clone();
     blocking(move || {
         let id = session_connection_id(&connection_id)?;
         connection::sessions::start_at(
-            &sessions_path(&app)?,
+            &sessions_path(&ctx)?,
             id,
             connection::sessions::device_name(),
             chrono::Utc::now(),
@@ -539,9 +553,10 @@ pub async fn start_session(
 }
 
 #[tauri::command]
-pub async fn end_session(app: tauri::AppHandle, session_id: String) -> Result<(), AppError> {
+pub async fn end_session(ctx: State<'_, AppContext>, session_id: String) -> Result<(), AppError> {
+    let ctx = ctx.inner().clone();
     blocking(move || {
-        connection::sessions::end_at(&sessions_path(&app)?, &session_id, chrono::Utc::now())
+        connection::sessions::end_at(&sessions_path(&ctx)?, &session_id, chrono::Utc::now())
     })
     .await
 }
@@ -549,14 +564,15 @@ pub async fn end_session(app: tauri::AppHandle, session_id: String) -> Result<()
 /// The newest `limit` (1–50) sessions of the connection in the local history.
 #[tauri::command]
 pub async fn list_sessions(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     connection_id: String,
     limit: usize,
 ) -> Result<Vec<connection::sessions::SessionEntry>, AppError> {
+    let ctx = ctx.inner().clone();
     blocking(move || {
         let id = session_connection_id(&connection_id)?;
         connection::sessions::list_at(
-            &sessions_path(&app)?,
+            &sessions_path(&ctx)?,
             id,
             limit.clamp(1, 50),
             chrono::Utc::now(),
@@ -576,9 +592,11 @@ pub fn device_name() -> Option<String> {
 /// (not ones the webview sends) and the bindings of the frpc that runs for that sign-in, all read
 /// at one moment as the connection opens. Without a session there are none of them. A target at
 /// a loopback port of another workspace's tunnel is refused before the password loads.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn open_connection_stored(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -593,9 +611,10 @@ pub async fn open_connection_stored(
         }
         None => Default::default(),
     };
+    let ctx = ctx.inner().clone();
     run_with_deadline(OPEN_CONNECTION_TIMEOUT, move |deadline| {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;
-        let settings = storage::load_settings(&app)?;
+        reject_foreign_port(&ctx, &connection, &bindings)?;
+        let settings = storage::load_settings(&ctx)?;
         let cid = correlation_id.unwrap_or_default();
         let rdp = rdp_options(&settings);
         let credential = connection::CredentialConnection {
@@ -625,21 +644,21 @@ pub async fn password_state(connection: Connection) -> Result<PasswordState, App
 
 #[tauri::command]
 pub async fn save_password(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     connection: Connection,
     password: String,
 ) -> Result<(), AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || password::save_password(&base, &connection, &password)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || password::save_password(ctx.base(), &connection, &password)).await
 }
 
 #[tauri::command]
 pub async fn delete_password(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     connection: Connection,
 ) -> Result<(), AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || password::delete_password(&base, &connection)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || password::delete_password(ctx.base(), &connection)).await
 }
 
 /// Signs in at the server of this workspace, as a user no other workspace signs in to it as
@@ -647,14 +666,15 @@ pub async fn delete_password(
 #[tauri::command]
 pub async fn login(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
     server_url: String,
     username: String,
     password: String,
     allow_self_signed: Option<bool>,
 ) -> Result<AuthSession, AppError> {
-    let server_url = sign_in_target(&storage::app_data_dir(&app)?, &server_url, Some(&username))?;
-    let self_signed = self_signed_setting(&app, allow_self_signed).await;
+    let server_url = sign_in_target(&ctx, &server_url, Some(&username))?;
+    let self_signed = self_signed_setting(&ctx, allow_self_signed).await;
     let user = auth::login(
         session.inner(),
         &server_url,
@@ -705,10 +725,10 @@ pub async fn logout(
 
 #[tauri::command]
 pub async fn fetch_connections_jwt(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
 ) -> Result<Vec<Connection>, AppError> {
-    sync::fetch_connections_jwt(app, session.inner()).await
+    sync::fetch_connections_jwt(&ctx, session.inner()).await
 }
 
 /// The reconciliation of `refresh_tunnel`, reporting only the status.
@@ -771,7 +791,7 @@ pub async fn fetch_tunnels(
 /// ends at a loopback port of another workspace's tunnel is an error.
 #[tauri::command]
 pub async fn resolve_connection(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -783,9 +803,10 @@ pub async fn resolve_connection(
     };
     let resolved = tunnel::resolve_connection(&connection, &tunnels, &bindings);
     let target = resolved.connection.clone();
+    let ctx = ctx.inner().clone();
     // Nothing opens here, so nothing claims the deadline's start.
     run_with_deadline(OPEN_CONNECTION_TIMEOUT, move |_| {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &target, &bindings)
+        reject_foreign_port(&ctx, &target, &bindings)
     })
     .await?;
     Ok(resolved)
@@ -897,9 +918,11 @@ fn control_dir() -> Result<Option<PathBuf>, AppError> {
 /// pseudo console of `cols`×`rows`, whose session id it returns. `output` gets the output as
 /// `Raw` blocks, then one `TerminalExit` as `Json`. Like `open_connection` it opens nothing at
 /// a loopback port of another workspace's tunnel, and the launcher opens nothing.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn terminal_open_ssh(
     window: tauri::Window,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -919,8 +942,9 @@ pub async fn terminal_open_ssh(
         app.path().home_dir().ok(),
     )?;
     let owner = window.label().to_string();
+    let ctx = ctx.inner().clone();
     blocking(move || {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;
+        reject_foreign_port(&ctx, &connection, &bindings)?;
         let spawn = match control_dir()? {
             Some(dir) => with_control_master(spawn, dir),
             None => spawn,
@@ -949,6 +973,7 @@ pub async fn terminal_open_ssh(
 #[tauri::command]
 pub async fn terminal_open_ssh_credential(
     window: tauri::Window,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -974,8 +999,9 @@ pub async fn terminal_open_ssh_credential(
         app.path().home_dir().ok(),
     )?;
     let owner = window.label().to_string();
+    let ctx = ctx.inner().clone();
     blocking(move || {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;
+        reject_foreign_port(&ctx, &connection, &bindings)?;
         app.state::<PtyRegistry>()
             .open(spawn, cols, rows, &owner, channel_sink(output))
     })
@@ -992,6 +1018,7 @@ pub async fn terminal_open_ssh_credential(
 #[tauri::command]
 pub async fn terminal_open_ssh_journal(
     window: tauri::Window,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     connection: Connection,
@@ -1019,8 +1046,9 @@ pub async fn terminal_open_ssh_journal(
         app.path().home_dir().ok(),
     )?;
     let owner = window.label().to_string();
+    let ctx = ctx.inner().clone();
     blocking(move || {
-        reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;
+        reject_foreign_port(&ctx, &connection, &bindings)?;
         app.state::<PtyRegistry>()
             .open(spawn, cols, rows, &owner, channel_sink(output))
     })
@@ -1519,8 +1547,8 @@ pub fn terminal_close_all(
 // ── Workspaces (R-0431): the launcher manages them, a workspace brings the launcher up ──
 
 /// Fails unless this process is the one `side` names ([`workspace::check_side`]).
-fn only(side: Side) -> Result<(), AppError> {
-    workspace::check_side(side, workspace::current().ok().as_ref())
+fn only(ctx: &AppContext, side: Side) -> Result<(), AppError> {
+    workspace::check_side(side, ctx.workspace().ok())
 }
 
 /// Runs `work`, which may wait (for the lock of a workspace, the registry, a process it
@@ -1542,40 +1570,41 @@ where
 
 /// Which process the webview talks to: the launcher, or the workspace this process serves.
 #[tauri::command]
-pub async fn workspace_context(app: tauri::AppHandle) -> Result<WorkspaceContext, AppError> {
-    blocking(move || workspace::context(&storage::app_data_dir(&app)?)).await
+pub async fn workspace_context(ctx: State<'_, AppContext>) -> Result<WorkspaceContext, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || workspace::context(&ctx)).await
 }
 
-fn list_workspaces_in(base: &Path) -> Result<WorkspaceList, AppError> {
-    only(Side::Launcher)?;
-    launcher::list(base)
+fn list_workspaces_in(ctx: &AppContext) -> Result<WorkspaceList, AppError> {
+    only(ctx, Side::Launcher)?;
+    launcher::list(ctx.base())
 }
 
 /// Launcher only: the workspaces the picker lists ([`launcher::list`]).
 #[tauri::command]
-pub async fn list_workspaces(app: tauri::AppHandle) -> Result<WorkspaceList, AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || list_workspaces_in(&base)).await
+pub async fn list_workspaces(ctx: State<'_, AppContext>) -> Result<WorkspaceList, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || list_workspaces_in(&ctx)).await
 }
 
-fn save_workspace_in(base: &Path, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError> {
-    only(Side::Launcher)?;
-    launcher::save(base, draft)
+fn save_workspace_in(ctx: &AppContext, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError> {
+    only(ctx, Side::Launcher)?;
+    launcher::save(ctx.base(), draft)
 }
 
 /// Launcher only: makes the workspace `draft` describes, or edits the closed one it names, and
 /// gives its id ([`launcher::save`]; an edit waits up to 2 s for the lock of the workspace).
 #[tauri::command]
 pub async fn save_workspace(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     draft: WorkspaceDraft,
 ) -> Result<WorkspaceId, AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || save_workspace_in(&base, &draft)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || save_workspace_in(&ctx, &draft)).await
 }
 
 fn delete_workspace_in<S>(
-    base: &Path,
+    ctx: &AppContext,
     id: &str,
     spawner: &S,
 ) -> Result<enrollment::ResetOutcome, AppError>
@@ -1583,46 +1612,51 @@ where
     S: Spawner,
     S::Child: Send + 'static,
 {
-    only(Side::Launcher)?;
-    launcher::delete(base, &WorkspaceId::parse(id)?, spawner)
+    only(ctx, Side::Launcher)?;
+    launcher::delete(ctx.base(), &WorkspaceId::parse(id)?, spawner)
 }
 
 /// Launcher only: deletes the closed workspace `id` through its purge and gives how its device
 /// identity went ([`launcher::delete`]; waits up to 120 s for the purge).
 #[tauri::command]
 pub async fn delete_workspace(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     id: String,
 ) -> Result<enrollment::ResetOutcome, AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || delete_workspace_in(&base, &id, &launcher::AppSpawner::new()?)).await
+    let ctx = ctx.inner().clone();
+    blocking(move || delete_workspace_in(&ctx, &id, &launcher::AppSpawner::new()?)).await
 }
 
-fn open_workspace_in(base: &Path, id: &str, spawner: &impl Spawner) -> Result<(), AppError> {
-    only(Side::Launcher)?;
-    launcher::open(base, &WorkspaceId::parse(id)?, spawner)
+fn open_workspace_in(ctx: &AppContext, id: &str, spawner: &impl Spawner) -> Result<(), AppError> {
+    only(ctx, Side::Launcher)?;
+    launcher::open(ctx.base(), &WorkspaceId::parse(id)?, spawner)
 }
 
 /// Launcher only: opens the workspace `id` in a process of its own and waits up to 10 s until
 /// that process holds it ([`launcher::open`]); then the launcher ends.
 #[tauri::command]
-pub async fn open_workspace(app: tauri::AppHandle, id: String) -> Result<(), AppError> {
-    let base = storage::app_data_dir(&app)?;
-    blocking(move || open_workspace_in(&base, &id, &launcher::AppSpawner::new()?)).await?;
+pub async fn open_workspace(
+    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
+    id: String,
+) -> Result<(), AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || open_workspace_in(&ctx, &id, &launcher::AppSpawner::new()?)).await?;
     app.exit(0);
     Ok(())
 }
 
-fn open_launcher_with(spawner: &impl Spawner) -> Result<(), AppError> {
-    only(Side::Workspace)?;
+fn open_launcher_with(ctx: &AppContext, spawner: &impl Spawner) -> Result<(), AppError> {
+    only(ctx, Side::Workspace)?;
     launcher::open_launcher(spawner)
 }
 
 /// Workspace only: "Workspaces…" starts the launcher, or brings up the one that runs
 /// ([`launcher::open_launcher`]).
 #[tauri::command]
-pub async fn open_launcher() -> Result<(), AppError> {
-    blocking(|| open_launcher_with(&launcher::AppSpawner::new()?)).await
+pub async fn open_launcher(ctx: State<'_, AppContext>) -> Result<(), AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || open_launcher_with(&ctx, &launcher::AppSpawner::new()?)).await
 }
 
 /// Workspace only: runs the playbook `playbook_id` of the signed-in server on `targets` in a
@@ -1632,7 +1666,7 @@ pub async fn open_launcher() -> Result<(), AppError> {
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn ansible_run(
-    app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     playbook_id: String,
@@ -1648,9 +1682,10 @@ pub async fn ansible_run(
         ask_vault_pass,
     };
     let agent = ansible::run_agent(&targets);
-    let guard = foreign_port_guard(&app, state.inner(), session.inner()).await;
+    let guard = foreign_port_guard(&ctx, state.inner(), session.inner()).await;
     let session = session.inner();
     ansible_run_with(
+        &ctx,
         &playbook_id,
         targets,
         guard,
@@ -1667,6 +1702,7 @@ pub async fn ansible_run(
 #[tauri::command]
 pub async fn terminal_open_ansible(
     window: tauri::Window,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     session: State<'_, SessionState>,
     playbook_id: String,
@@ -1691,9 +1727,10 @@ pub async fn terminal_open_ansible(
     };
     let agent = ansible::run_agent(&targets);
     let app = window.app_handle().clone();
-    let guard = foreign_port_guard(&app, state.inner(), session.inner()).await;
+    let guard = foreign_port_guard(&ctx, state.inner(), session.inner()).await;
     let session = session.inner();
     ansible_run_with(
+        &ctx,
         &playbook_id,
         targets,
         guard,
@@ -1712,7 +1749,7 @@ pub async fn terminal_open_ansible(
 /// another workspace's tunnel ([`reject_foreign_port`]), as `open_connection` checks it for
 /// Verbinden: by the visitors of the frpc of the current sign-in.
 async fn foreign_port_guard(
-    app: &tauri::AppHandle,
+    ctx: &AppContext,
     state: &frpc::FrpcState,
     session: &SessionState,
 ) -> impl FnOnce(&[ansible::AnsibleTarget]) -> Result<(), AppError> + Send + 'static {
@@ -1720,21 +1757,21 @@ async fn foreign_port_guard(
         Some(now) => frpc::bindings_for(state, &now.signed_in()),
         None => Vec::new(),
     };
-    let base = storage::app_data_dir(app);
-    move |targets| reject_foreign_targets(&base?, targets, &bindings)
+    let ctx = ctx.clone();
+    move |targets| reject_foreign_targets(&ctx, targets, &bindings)
 }
 
 /// Fails if the connection of one of `targets` goes to a loopback port of another workspace's
 /// tunnel ([`reject_foreign_port`]); on a blocking thread only.
 fn reject_foreign_targets(
-    base: &Path,
+    ctx: &AppContext,
     targets: &[ansible::AnsibleTarget],
     bindings: &[VisitorBinding],
 ) -> Result<(), AppError> {
     targets
         .iter()
         .filter_map(|target| target.connection.as_ref())
-        .try_for_each(|connection| reject_foreign_port(base, connection, bindings))
+        .try_for_each(|connection| reject_foreign_port(ctx, connection, bindings))
 }
 
 /// [`ansible_run`] with the check of the targets' ports (`guard`, [`foreign_port_guard`]), the
@@ -1743,6 +1780,7 @@ fn reject_foreign_targets(
 /// on a blocking thread); the files are written and launched on a blocking thread, and a step
 /// that fails takes the files written so far with it ([`ansible::run`]).
 async fn ansible_run_with<T, G, F, Fut, L>(
+    ctx: &AppContext,
     playbook_id: &str,
     targets: Vec<ansible::AnsibleTarget>,
     guard: G,
@@ -1756,7 +1794,7 @@ where
     Fut: Future<Output = Result<ansible::Playbook, AppError>>,
     L: FnOnce(&str, &str) -> Result<T, AppError> + Send + 'static,
 {
-    only(Side::Workspace)?;
+    only(ctx, Side::Workspace)?;
     ansible::check_playbook_id(playbook_id)?;
     ansible::check_targets(&targets)?;
     let targets = blocking(move || guard(&targets).map(|()| targets)).await?;
@@ -1778,6 +1816,7 @@ mod tests {
     const LINUX: crate::connection::ssh::JournalPlatform =
         crate::connection::ssh::JournalPlatform::Linux;
     use crate::ansible::{AnsibleTarget, Playbook};
+    use crate::context::AppContext;
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
     use crate::keyring_store;
@@ -1879,11 +1918,17 @@ mod tests {
 
     /// The workspace `id` on this thread while the guard lives.
     fn entered(id: &str) -> workspace::EnteredWorkspace {
-        workspace::enter(workspace::Workspace {
-            id: workspace::WorkspaceId::parse(id).unwrap(),
-            name: id.to_string(),
-            legacy_keys: false,
-        })
+        workspace::enter(workspace::Workspace::for_test(id))
+    }
+
+    /// The launcher in `base`.
+    fn launcher(base: &Path) -> AppContext {
+        AppContext::for_test(base, None)
+    }
+
+    /// The process of a workspace, for commands that touch none of its files.
+    fn standard() -> AppContext {
+        AppContext::of(Path::new(""), "standard")
     }
 
     #[test]
@@ -1894,23 +1939,23 @@ mod tests {
         PortRegistry::new(&dir).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
 
         // The launcher has no workspace and so opens nothing.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = reject_foreign_port(&dir, &loopback(23005), &[]);
+        let no_workspace = launcher(&dir).workspace().unwrap_err().to_string();
+        let refused = reject_foreign_port(&launcher(&dir), &loopback(23005), &[]);
         assert_eq!(refused.unwrap_err().to_string(), no_workspace);
         {
-            let _other = entered("w-0000000a");
-            let refused = reject_foreign_port(&dir, &loopback(23005), &[]).unwrap_err();
+            let ctx = &AppContext::of(&dir, "w-0000000a");
+            let refused = reject_foreign_port(ctx, &loopback(23005), &[]).unwrap_err();
             assert!(
                 refused
                     .to_string()
                     .starts_with("port 23005 on this machine"),
                 "{refused}"
             );
-            assert!(reject_foreign_port(&dir, &loopback(23006), &[]).is_ok());
+            assert!(reject_foreign_port(ctx, &loopback(23006), &[]).is_ok());
         }
         {
-            let _owner = entered("w-0000000b");
-            assert!(reject_foreign_port(&dir, &loopback(23005), &[]).is_ok());
+            let ctx = &AppContext::of(&dir, "w-0000000b");
+            assert!(reject_foreign_port(ctx, &loopback(23005), &[]).is_ok());
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1927,9 +1972,9 @@ mod tests {
             connection,
         };
         {
-            let _other = entered("w-0000000a");
+            let ctx = &AppContext::of(&dir, "w-0000000a");
             let refused = reject_foreign_targets(
-                &dir,
+                ctx,
                 &[target(Some(loopback(23006))), target(Some(loopback(23005)))],
                 &[],
             )
@@ -1940,8 +1985,8 @@ mod tests {
                     .starts_with("port 23005 on this machine"),
                 "{refused}"
             );
-            assert!(reject_foreign_targets(&dir, &[target(Some(loopback(23006)))], &[]).is_ok());
-            assert!(reject_foreign_targets(&dir, &[target(None)], &[]).is_ok());
+            assert!(reject_foreign_targets(ctx, &[target(Some(loopback(23006)))], &[]).is_ok());
+            assert!(reject_foreign_targets(ctx, &[target(None)], &[]).is_ok());
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2056,16 +2101,16 @@ mod tests {
         let registry = fs::read(base.join("workspaces.json")).unwrap();
         let starts = Starts::default();
         {
-            let _in_a_workspace = entered("standard");
+            let ctx = &AppContext::of(base, "standard");
             let only = "only the launcher";
-            assert_refused(list_workspaces_in(base), only, "list");
-            assert_refused(save_workspace_in(base, &new_draft()), only, "save");
+            assert_refused(list_workspaces_in(ctx), only, "list");
+            assert_refused(save_workspace_in(ctx, &new_draft()), only, "save");
             assert_refused(
-                delete_workspace_in(base, "w-0a1b2c3d", &starts),
+                delete_workspace_in(ctx, "w-0a1b2c3d", &starts),
                 only,
                 "delete",
             );
-            assert_refused(open_workspace_in(base, "w-0a1b2c3d", &starts), only, "open");
+            assert_refused(open_workspace_in(ctx, "w-0a1b2c3d", &starts), only, "open");
         }
         assert_eq!(
             starts.0.borrow().len(),
@@ -2076,10 +2121,12 @@ mod tests {
         assert_eq!(workspace_dirs(base), ["w-0a1b2c3d"]);
 
         // The same commands in the launcher.
-        let list = list_workspaces_in(base).unwrap();
+        let list = list_workspaces_in(&launcher(base)).unwrap();
         assert_eq!(list.workspaces.len(), 1);
         assert_eq!(list.workspaces[0].id.to_string(), "w-0a1b2c3d");
-        let made = save_workspace_in(base, &new_draft()).unwrap().to_string();
+        let made = save_workspace_in(&launcher(base), &new_draft())
+            .unwrap()
+            .to_string();
         let mut dirs = vec![made, "w-0a1b2c3d".to_string()];
         dirs.sort();
         assert_eq!(workspace_dirs(base), dirs);
@@ -2089,7 +2136,7 @@ mod tests {
     fn open_launcher_refuses_to_run_in_the_launcher() {
         let starts = Starts::default();
         assert_refused(
-            open_launcher_with(&starts),
+            open_launcher_with(&launcher(Path::new("")), &starts),
             "only the process of a workspace",
             "open_launcher",
         );
@@ -2098,9 +2145,7 @@ mod tests {
             0,
             "the launcher started a launcher"
         );
-
-        let _in_a_workspace = entered("standard");
-        open_launcher_with(&starts).unwrap();
+        open_launcher_with(&standard(), &starts).unwrap();
         assert_eq!(*starts.0.borrow(), [Vec::<String>::new()]);
     }
 
@@ -2182,11 +2227,12 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_launches_the_fetched_playbook_on_the_targets() {
         let marker = format!("run-fetched-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let (launches, launch) = noting_launch(Ok(()));
         let asked = RefCell::new(Vec::new());
 
         let result = ansible_run_with(
+            ctx,
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| Ok(()),
@@ -2225,10 +2271,11 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_writes_no_file_when_the_fetch_fails() {
         let marker = format!("run-fetch-fails-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let (launches, launch) = noting_launch(Ok(()));
 
         let result = ansible_run_with(
+            ctx,
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| Ok(()),
@@ -2258,11 +2305,12 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_asks_the_server_nothing_when_a_target_port_is_refused() {
         let marker = format!("run-port-refused-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let (launches, launch) = noting_launch(Ok(()));
         let asked = RefCell::new(Vec::new());
 
         let result = ansible_run_with(
+            ctx,
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| {
@@ -2292,11 +2340,12 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_removes_both_files_when_the_launch_fails() {
         let marker = format!("run-launch-fails-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let (launches, launch) =
             noting_launch(Err(AppError::Connection("no terminal found".to_string())));
 
         let result = ansible_run_with(
+            ctx,
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| Ok(()),
@@ -2322,11 +2371,12 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_removes_the_inventory_when_the_playbook_cannot_be_written() {
         let marker = format!("run-write-fails-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let (launches, launch) = noting_launch(Ok(()));
 
         // No file system takes a name of 300 bytes (ENAMETOOLONG).
         let result = ansible_run_with(
+            ctx,
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| Ok(()),
@@ -2353,7 +2403,7 @@ mod tests {
     #[tokio::test]
     async fn ansible_run_never_fetches_for_an_id_that_is_no_uuid() {
         let marker = format!("run-bad-id-{}", std::process::id());
-        let _in_a_workspace = entered("standard");
+        let ctx = &standard();
         let fetches = Cell::new(0);
         let path_behind = format!("{PLAYBOOK_ID}/content");
         let traversal = format!("../{PLAYBOOK_ID}");
@@ -2368,6 +2418,7 @@ mod tests {
         ] {
             let (launches, launch) = noting_launch(Ok(()));
             let result = ansible_run_with(
+                ctx,
                 id,
                 marked_targets(&marker),
                 |_| Ok(()),
@@ -2394,6 +2445,7 @@ mod tests {
 
         // The launcher has no workspace.
         let result = ansible_run_with(
+            &launcher(Path::new("")),
             PLAYBOOK_ID,
             marked_targets(&marker),
             |_| Ok(()),
@@ -2421,12 +2473,12 @@ mod tests {
         let starts = Starts::default();
         for id in ["", "../w-0a1b2c3d", "W-0A1B2C3D", "w-0a1b2c3d/..", "äöü"] {
             assert_refused(
-                delete_workspace_in(base, id, &starts),
+                delete_workspace_in(&launcher(base), id, &starts),
                 "invalid workspace id",
                 id,
             );
             assert_refused(
-                open_workspace_in(base, id, &starts),
+                open_workspace_in(&launcher(base), id, &starts),
                 "invalid workspace id",
                 id,
             );
@@ -2533,51 +2585,52 @@ mod tests {
         );
 
         // The launcher signs in nowhere.
-        let no_workspace = workspace::current().unwrap_err().to_string();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
         for username in [Some("ops"), None] {
-            let refused = sign_in_target(base, "https://ah.example.com", username).unwrap_err();
+            let refused =
+                sign_in_target(&launcher(base), "https://ah.example.com", username).unwrap_err();
             assert_eq!(refused.to_string(), no_workspace);
         }
         {
-            let _b = entered("w-0000000b");
+            let ctx = &AppContext::of(base, "w-0000000b");
             // Its own server, at the URL it keeps.
             for username in [Some("ops"), None] {
                 assert_eq!(
-                    sign_in_target(base, "https://AH.example.com:443", username).unwrap(),
+                    sign_in_target(ctx, "https://AH.example.com:443", username).unwrap(),
                     "https://ah.example.com/"
                 );
             }
             // Another server, for a sign-in and an enrollment alike.
             for username in [Some("ops"), None] {
                 assert_refused(
-                    sign_in_target(base, "https://other.example.com", username),
+                    sign_in_target(ctx, "https://other.example.com", username),
                     "this workspace belongs to the server https://ah.example.com;",
                     &format!("{username:?}"),
                 );
             }
             // The user another workspace signs in to that server as: refused for a sign-in.
             assert_refused(
-                sign_in_target(base, "https://ah.example.com", Some("Admin")),
+                sign_in_target(ctx, "https://ah.example.com", Some("Admin")),
                 "the workspace \"Kunde A\" signs in to this server as this user",
                 "same user",
             );
         }
         {
-            let _a = entered("w-0000000a");
+            let ctx = &AppContext::of(base, "w-0000000a");
             assert_eq!(
-                sign_in_target(base, "https://ah.example.com", Some("admin")).unwrap(),
+                sign_in_target(ctx, "https://ah.example.com", Some("admin")).unwrap(),
                 "https://ah.example.com"
             );
         }
         {
             // Without a URL of its own, the one sent; but not as that user at that server.
-            let _c = entered("w-0000000c");
+            let ctx = &AppContext::of(base, "w-0000000c");
             assert_eq!(
-                sign_in_target(base, " https://other.example.com ", Some("admin")).unwrap(),
+                sign_in_target(ctx, " https://other.example.com ", Some("admin")).unwrap(),
                 "https://other.example.com"
             );
             assert_refused(
-                sign_in_target(base, "https://ah.example.com:443/", Some("admin")),
+                sign_in_target(ctx, "https://ah.example.com:443/", Some("admin")),
                 "\"Kunde A\"",
                 "first URL",
             );
@@ -2618,16 +2671,21 @@ mod tests {
         };
 
         // The launcher registers nowhere.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = enroll_with_token_in(base, "https://ah.example.com", succeeds, no_reset)
-            .await
-            .unwrap_err();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused = enroll_with_token_in(
+            &launcher(base),
+            "https://ah.example.com",
+            succeeds,
+            no_reset,
+        )
+        .await
+        .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         {
             // Without a URL: registered at the one sent, which the workspace keeps from then on.
-            let _c = entered("w-0000000c");
+            let ctx = &AppContext::of(base, "w-0000000c");
             let unreadable =
-                enroll_with_token_in(base, " https://other.example.com/ ", succeeds, no_reset)
+                enroll_with_token_in(ctx, " https://other.example.com/ ", succeeds, no_reset)
                     .await
                     .unwrap();
             assert!(unreadable, "what the enrollment says is passed on");
@@ -2638,9 +2696,9 @@ mod tests {
         }
         {
             // A registration that fails gives no URL.
-            let _d = entered("w-0000000d");
+            let ctx = &AppContext::of(base, "w-0000000d");
             let failed = enroll_with_token_in(
-                base,
+                ctx,
                 "https://other.example.com",
                 |url| {
                     asked.borrow_mut().push(url);
@@ -2655,12 +2713,12 @@ mod tests {
         {
             // With a URL: registered there, and the URL stays as it is; another server is refused
             // before the token leaves.
-            let _a = entered("w-0000000a");
-            enroll_with_token_in(base, "https://AH.example.com:443/", succeeds, no_reset)
+            let ctx = &AppContext::of(base, "w-0000000a");
+            enroll_with_token_in(ctx, "https://AH.example.com:443/", succeeds, no_reset)
                 .await
                 .unwrap();
             assert_refused(
-                enroll_with_token_in(base, "https://other.example.com", succeeds, no_reset).await,
+                enroll_with_token_in(ctx, "https://other.example.com", succeeds, no_reset).await,
                 "this workspace belongs to the server https://ah.example.com;",
                 "other server",
             );
@@ -2690,11 +2748,12 @@ mod tests {
         let registered_at = format!("https://127.0.0.1:{port}");
         let other = "https://other.example.com";
         let _c = entered("w-0000000c");
-        let prefix = workspace::current().unwrap().keyring_prefix();
+        let ctx = &AppContext::of(base, "w-0000000c");
+        let prefix = ctx.workspace().unwrap().keyring_prefix();
         let reset_at = RefCell::new(Vec::new());
 
         let result = enroll_with_token_in(
-            base,
+            ctx,
             &registered_at,
             |_| async {
                 // While the registration waits for its server, a save of the settings gives the
@@ -2703,7 +2762,7 @@ mod tests {
                     server_url: Some(other.to_string()),
                     ..Settings::default()
                 };
-                storage::save_settings_at(base, &settings)?;
+                storage::save_settings_unseen(ctx, &settings)?;
                 enrolled(&prefix);
                 Ok(false)
             },
@@ -2735,17 +2794,17 @@ mod tests {
         let scratch = Scratch::new("enroll-taken-reset-fails");
         let base = &scratch.0;
         server_workspaces(base, &[("w-0000000d", "Neu", None, None)]);
-        let _c = entered("w-0000000d");
+        let ctx = &AppContext::of(base, "w-0000000d");
 
         let result = enroll_with_token_in(
-            base,
+            ctx,
             "https://ah.example.com",
             |_| async {
                 let settings = Settings {
                     server_url: Some("https://other.example.com".to_string()),
                     ..Settings::default()
                 };
-                storage::save_settings_at(base, &settings)?;
+                storage::save_settings_unseen(ctx, &settings)?;
                 Ok(true)
             },
             |_| async { Err(AppError::Keyring("the keyring is locked".to_string())) },
@@ -2810,21 +2869,22 @@ mod tests {
         }
 
         // The launcher has no identity to reset.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = reset_device_identity_in(base, &kept, forget_here)
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused = reset_device_identity_in(&launcher(base), &kept, forget_here)
             .await
             .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
 
         let _a = entered("w-0000000a");
-        enrolled(&workspace::current().unwrap().keyring_prefix());
+        let ctx = &AppContext::of(base, "w-0000000a");
+        enrolled(&ctx.workspace().unwrap().keyring_prefix());
         // Another server: refused before a thing is revoked, deleted or forgotten.
         for other in [
             "https://other.example.com".to_string(),
             format!("http://127.0.0.1:{port}"),
         ] {
             assert_refused(
-                reset_device_identity_in(base, &other, forget_here).await,
+                reset_device_identity_in(ctx, &other, forget_here).await,
                 &format!("this workspace belongs to the server {kept};"),
                 &other,
             );
@@ -2835,7 +2895,7 @@ mod tests {
         }
         // Its own server, however the webview spells it.
         let outcome =
-            reset_device_identity_in(base, &format!("https://127.0.0.1:{port}/x"), forget_here)
+            reset_device_identity_in(ctx, &format!("https://127.0.0.1:{port}/x"), forget_here)
                 .await
                 .unwrap();
         assert_eq!(outcome, ResetOutcome::LocalOnly);
@@ -2862,9 +2922,10 @@ mod tests {
             &[("w-0000000a", "Kunde A", Some(kept.as_str()), None)],
         );
         let _a = entered("w-0000000a");
-        enrolled(&workspace::current().unwrap().keyring_prefix());
+        let ctx = &AppContext::of(base, "w-0000000a");
+        enrolled(&ctx.workspace().unwrap().keyring_prefix());
 
-        let failed = reset_device_identity_in(base, &kept, |_| async {
+        let failed = reset_device_identity_in(ctx, &kept, |_| async {
             Err(AppError::Keyring("the pin stayed".to_string()))
         })
         .await
@@ -2920,46 +2981,50 @@ mod tests {
         let pinned = || [&own, &sync, &other].map(|key| keyring_store::get(key).is_some());
 
         // The launcher forgets no pin and checks no server.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = reset_server_cert_pin_in(base, "https://ah.example.com").unwrap_err();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused =
+            reset_server_cert_pin_in(&launcher(base), "https://ah.example.com").unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
-        let refused = check_server_cert_in(base, "https://ah.example.com")
+        let refused = check_server_cert_in(&launcher(base), "https://ah.example.com")
             .await
             .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         assert_eq!(pinned(), [true, true, true]);
         {
             let _a = entered("w-0000000a");
+            let ctx = &AppContext::of(base, "w-0000000a");
             let says = "this workspace belongs to the server https://ah.example.com;";
             assert_refused(
-                reset_server_cert_pin_in(base, "https://other.example.com"),
+                reset_server_cert_pin_in(ctx, "https://other.example.com"),
                 says,
                 "pin",
             );
             assert_refused(
-                check_server_cert_in(base, "https://other.example.com").await,
+                check_server_cert_in(ctx, "https://other.example.com").await,
                 says,
                 "cert check",
             );
             assert_eq!(pinned(), [true, true, true]);
-            reset_server_cert_pin_in(base, "https://AH.example.com/").unwrap();
+            reset_server_cert_pin_in(ctx, "https://AH.example.com/").unwrap();
             assert_eq!(pinned(), [false, true, true]);
         }
         {
             // A sync workspace: the server of its source.
             let _d = entered("w-0000000d");
+            let ctx = &AppContext::of(base, "w-0000000d");
             assert_refused(
-                reset_server_cert_pin_in(base, "https://other.example.com"),
+                reset_server_cert_pin_in(ctx, "https://other.example.com"),
                 "this workspace belongs to the server https://sync.example.com;",
                 "sync",
             );
-            reset_server_cert_pin_in(base, "https://sync.example.com").unwrap();
+            reset_server_cert_pin_in(ctx, "https://sync.example.com").unwrap();
             assert_eq!(pinned(), [false, false, true]);
         }
         {
             // Without a URL of its own, the one sent: the login screen before the first sign-in.
             let _c = entered("w-0000000c");
-            reset_server_cert_pin_in(base, "https://other.example.com").unwrap();
+            let ctx = &AppContext::of(base, "w-0000000c");
+            reset_server_cert_pin_in(ctx, "https://other.example.com").unwrap();
             assert_eq!(pinned(), [false, false, false]);
         }
     }
@@ -2988,25 +3053,28 @@ mod tests {
         };
 
         // The launcher pins nothing.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = pin_server_cert_in(base, "https://ah.example.com", &fingerprint).unwrap_err();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused = pin_server_cert_in(&launcher(base), "https://ah.example.com", &fingerprint)
+            .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         assert_eq!(pinned(), [None, None]);
         {
             let _a = entered("w-0000000a");
+            let ctx = &AppContext::of(base, "w-0000000a");
             assert_refused(
-                pin_server_cert_in(base, "https://other.example.com", &fingerprint),
+                pin_server_cert_in(ctx, "https://other.example.com", &fingerprint),
                 "this workspace belongs to the server https://ah.example.com;",
                 "foreign server",
             );
             assert_eq!(pinned(), [None, None]);
-            pin_server_cert_in(base, "https://AH.example.com/", &fingerprint).unwrap();
+            pin_server_cert_in(ctx, "https://AH.example.com/", &fingerprint).unwrap();
             assert_eq!(pinned(), [Some(fingerprint.clone()), None]);
         }
         {
             // Without a URL of its own, the one sent: the login screen before the first sign-in.
             let _c = entered("w-0000000c");
-            pin_server_cert_in(base, "https://other.example.com", &fingerprint).unwrap();
+            let ctx = &AppContext::of(base, "w-0000000c");
+            pin_server_cert_in(ctx, "https://other.example.com", &fingerprint).unwrap();
             assert_eq!(
                 pinned(),
                 [Some(fingerprint.clone()), Some(fingerprint.clone())]
@@ -3053,9 +3121,9 @@ mod tests {
         let scratch = Scratch::new("sync-source");
         let base = &scratch.0;
         sync_workspaces(base);
-        let _b = entered("w-0000000b");
+        let ctx = &AppContext::of(base, "w-0000000b");
         for sent in [SYNC_SOURCE, "  https://sync.example/c.json?api_key=k1 \n"] {
-            assert_eq!(sync_source(base, sent).unwrap(), SYNC_SOURCE, "{sent:?}");
+            assert_eq!(sync_source(ctx, sent).unwrap(), SYNC_SOURCE, "{sent:?}");
         }
     }
 
@@ -3064,14 +3132,14 @@ mod tests {
         let scratch = Scratch::new("sync-other-source");
         let base = &scratch.0;
         sync_workspaces(base);
-        let _b = entered("w-0000000b");
+        let ctx = &AppContext::of(base, "w-0000000b");
         for other in [
             "https://sync.example/d.json?api_key=k1",
             "https://sync.example/c.json?api_key=k2",
             "https://sync.example/c.json",
             "https://sync.example/c.json?api_key=k1&page=2",
         ] {
-            let refused = sync_source(base, other).unwrap_err();
+            let refused = sync_source(ctx, other).unwrap_err();
             assert!(
                 matches!(&refused, AppError::Validation(_)),
                 "{other}: {refused:?}"
@@ -3094,28 +3162,28 @@ mod tests {
         sync_workspaces(base);
 
         // The launcher syncs nothing.
-        let no_workspace = workspace::current().unwrap_err().to_string();
-        let refused = sync_source(base, SYNC_SOURCE).unwrap_err();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
+        let refused = sync_source(&launcher(base), SYNC_SOURCE).unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         {
             // A server workspace, not even from the URL of its own server.
-            let _a = entered("w-0000000a");
+            let ctx = &AppContext::of(base, "w-0000000a");
             for sent in ["https://ah.example", SYNC_SOURCE] {
-                assert_refused(sync_source(base, sent), "only a sync workspace syncs", sent);
+                assert_refused(sync_source(ctx, sent), "only a sync workspace syncs", sent);
             }
         }
         {
-            let _e = entered("w-0000000e");
+            let ctx = &AppContext::of(base, "w-0000000e");
             assert_refused(
-                sync_source(base, SYNC_SOURCE),
+                sync_source(ctx, SYNC_SOURCE),
                 "only a sync workspace syncs",
                 "local",
             );
         }
         {
-            let _c = entered("w-0000000c");
+            let ctx = &AppContext::of(base, "w-0000000c");
             assert_refused(
-                sync_source(base, SYNC_SOURCE),
+                sync_source(ctx, SYNC_SOURCE),
                 "this sync workspace has no sync URL yet",
                 "no source",
             );
@@ -3541,9 +3609,7 @@ mod tests {
             let body = &source[start..];
             let body = &body[..body.find("\n}\n").expect("end of the command")];
             assert!(
-                body.contains(
-                    "reject_foreign_port(&storage::app_data_dir(&app)?, &connection, &bindings)?;"
-                ),
+                body.contains("reject_foreign_port(&ctx, &connection, &bindings)?;"),
                 "{name} does not check the port"
             );
         }

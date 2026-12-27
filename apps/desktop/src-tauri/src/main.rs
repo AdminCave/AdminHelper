@@ -11,6 +11,7 @@ mod auth;
 mod capabilities;
 mod commands;
 mod connection;
+mod context;
 mod diagnostics;
 mod doc_link;
 mod enrollment;
@@ -60,6 +61,9 @@ use commands::{
     terminal_open_ssh_credential, terminal_open_ssh_journal, terminal_resize,
     terminal_set_broadcast, terminal_write, tunnel_status, workspace_context, write_export_csv,
 };
+use context::AppContext;
+use keyring_store::OsKeyring;
+use std::sync::Arc;
 use tauri::plugin::TauriPlugin;
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tauri_plugin_log::{Target, TargetKind};
@@ -194,6 +198,7 @@ fn main() {
         })
         .setup(move |app| {
             let base = storage::app_data_dir(app.handle()).map_err(|e| e.to_string())?;
+            let local_base = app.path().app_local_data_dir()?;
             // The migration, the workspace's lock, then the workspace: nothing before this
             // touches a workspace (`workspace::current` fails until `set_current`).
             let plan = workspace::startup(mode, &base, workspace::acquire);
@@ -202,6 +207,15 @@ fn main() {
                 // log of that workspace may be another process's.
                 app.handle().plugin(log_plugin(plan.log_name()))?;
             }
+            // What this process serves, for the commands and everything `setup` starts.
+            let context = |workspace| {
+                AppContext::new(
+                    workspace,
+                    base.clone(),
+                    local_base.clone(),
+                    Arc::new(OsKeyring),
+                )
+            };
             let (title, (width, height)) = match plan {
                 Plan::Exit { code, line } => {
                     log::error!("{line}");
@@ -214,7 +228,6 @@ fn main() {
                     // the device identity went.
                     let id = held.workspace.id.clone();
                     workspace::set_current(held).map_err(|e| e.to_string())?;
-                    let local_base = app.path().app_local_data_dir()?;
                     let code = match launcher::purge(&base, &local_base, meta.as_ref(), |url| {
                         tauri::async_runtime::block_on(enrollment::reset_identity(url))
                     }) {
@@ -245,10 +258,12 @@ fn main() {
                             workspace::failure(&e)
                         );
                     }
+                    app.manage(context(None));
                     (workspace::LAUNCHER_TITLE.to_string(), LAUNCHER_WINDOW)
                 }
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
+                    app.manage(context(Some(held.workspace.clone())));
                     workspace::set_current(held).map_err(|e| e.to_string())?;
                     // Off the setup: stopping a frpc left behind waits for its admin port.
                     let handle = app.handle().clone();
@@ -272,7 +287,8 @@ fn main() {
             };
             // The session lives in the process now; drop what earlier versions left in the
             // keyring. Off the main thread: a keyring that hangs must not hold the window.
-            tauri::async_runtime::spawn_blocking(auth::forget_keyring_session);
+            let ctx = app.state::<AppContext>().inner().clone();
+            tauri::async_runtime::spawn_blocking(move || auth::forget_keyring_session(&ctx));
             // A renewal that fails ends the session; the webview hears of it through this event.
             let handle = app.handle().clone();
             app.state::<session::SessionState>().on_expiry(move || {

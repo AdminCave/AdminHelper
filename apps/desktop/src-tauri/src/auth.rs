@@ -4,8 +4,8 @@
 
 use serde::Deserialize;
 
+use crate::context::AppContext;
 use crate::error::AppError;
-use crate::keyring_store;
 use crate::models::AuthSession;
 use crate::session::{RenewalFailure, Renewed, SessionState, SignedIn};
 
@@ -313,9 +313,9 @@ async fn notify_server_logout(
 
 /// Removes the session entries earlier versions kept in the keyring; nothing reads them
 /// any more. Best effort, once per start.
-pub fn forget_keyring_session() {
+pub fn forget_keyring_session(ctx: &AppContext) {
     for key in [KEYRING_JWT_KEY, KEYRING_REFRESH_KEY, KEYRING_SERVER_URL_KEY] {
-        if let Err(e) = keyring_store::delete(key) {
+        if let Err(e) = ctx.secrets().delete(key) {
             log::warn!("Old session entry {key} not removed from the keyring: {e}");
         }
     }
@@ -324,6 +324,7 @@ pub fn forget_keyring_session() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keyring_store::{self, MemoryKeyring, SecretStore};
     use reqwest::StatusCode;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -781,22 +782,23 @@ mod tests {
 
     #[test]
     fn the_start_removes_the_old_keyring_session() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         for key in [KEYRING_JWT_KEY, KEYRING_REFRESH_KEY, KEYRING_SERVER_URL_KEY] {
-            keyring_store::set(key, "from-an-earlier-version").unwrap();
+            keyring.set(key, "from-an-earlier-version").unwrap();
         }
         // The device identity is no session entry.
-        keyring_store::set("enroll|cert", "the-identity").unwrap();
+        keyring.set("enroll|cert", "the-identity").unwrap();
 
-        forget_keyring_session();
+        forget_keyring_session(&AppContext::with_secrets(
+            std::path::Path::new(""),
+            None,
+            keyring.clone(),
+        ));
 
         for key in [KEYRING_JWT_KEY, KEYRING_REFRESH_KEY, KEYRING_SERVER_URL_KEY] {
-            assert_eq!(keyring_store::get(key), None, "{key}");
+            assert_eq!(keyring.get(key), None, "{key}");
         }
-        assert_eq!(
-            keyring_store::get("enroll|cert").as_deref(),
-            Some("the-identity")
-        );
+        assert_eq!(keyring.get("enroll|cert").as_deref(), Some("the-identity"));
     }
 
     #[tokio::test]

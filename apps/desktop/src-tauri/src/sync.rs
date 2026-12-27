@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::Connection;
 use crate::session::SessionState;
@@ -9,12 +10,12 @@ use crate::storage::write_connections;
 use crate::validation::{sanitize_synced_connections, validate_https_url};
 
 pub async fn sync_connections(
-    app: tauri::AppHandle,
+    ctx: &AppContext,
     url: String,
     allow_self_signed: bool,
 ) -> Result<Vec<Connection>, AppError> {
     let connections = fetch(&url, allow_self_signed).await?;
-    write_connections(&app, &connections)?;
+    write_connections(ctx, &connections)?;
     Ok(connections)
 }
 
@@ -93,11 +94,11 @@ fn launchable_connections(raw: Vec<serde_json::Value>) -> (Vec<Connection>, usiz
 }
 
 pub async fn fetch_connections_jwt(
-    app: tauri::AppHandle,
+    ctx: &AppContext,
     session: &SessionState,
 ) -> Result<Vec<Connection>, AppError> {
     let connections = fetch_server_connections(session).await?;
-    write_connections(&app, &connections)?;
+    write_connections(ctx, &connections)?;
     Ok(connections)
 }
 

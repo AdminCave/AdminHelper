@@ -24,6 +24,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use url::{Origin, Url};
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{Snippet, SyncMode, WorkspaceContext, WorkspaceInfo};
 use crate::storage::{write_json_atomic, write_json_keeping};
@@ -674,19 +675,19 @@ pub fn current() -> Result<Workspace, AppError> {
         .ok_or_else(|| AppError::Validation("no workspace in this process (launcher)".to_string()))
 }
 
-/// What the webview learns of its process, `base` being the app data dir: the launcher, or the
-/// workspace this process serves, open as this process holds it.
-pub fn context(base: &Path) -> Result<WorkspaceContext, AppError> {
-    let Ok(ws) = current() else {
+/// What the webview learns of its process: the launcher, or the workspace this process serves,
+/// open as this process holds it.
+pub fn context(ctx: &AppContext) -> Result<WorkspaceContext, AppError> {
+    let Ok(ws) = ctx.workspace() else {
         return Ok(WorkspaceContext {
             launcher: true,
             workspace: None,
         });
     };
-    let meta = load_meta(&ws.id, &ws.data_dir(base))?;
+    let meta = load_meta(&ws.id, &ws.data_dir(ctx.base()))?;
     Ok(WorkspaceContext {
         launcher: false,
-        workspace: Some(meta.info(ws.id, true)),
+        workspace: Some(meta.info(ws.id.clone(), true)),
     })
 }
 
@@ -849,6 +850,18 @@ pub fn metas(base: &Path) -> Result<Vec<(WorkspaceId, Meta)>, AppError> {
     Ok(metas)
 }
 
+#[cfg(test)]
+impl Workspace {
+    /// The workspace `id` as one made after the migration, named like its id.
+    pub fn for_test(id: &str) -> Self {
+        Self {
+            id: WorkspaceId::parse(id).unwrap(),
+            name: id.to_string(),
+            legacy_keys: false,
+        }
+    }
+}
+
 /// While the guard lives, [`current`] on this thread answers `workspace`; dropping the guard
 /// brings back what this thread had before.
 #[cfg(test)]
@@ -904,9 +917,9 @@ mod tests {
     use super::{
         acquire, acquire_within, check_side, check_sign_in_once, context, current, enter, is_open,
         metas, own_url, same_server, set_current, shown_url, sign_in_url, startup, sync_url,
-        AppError, Held, InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side, Workspace,
-        WorkspaceId, ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, LAUNCHER_TITLE,
-        META_FILE, PALETTE, REGISTRY_FILE, USAGE,
+        AppContext, AppError, Held, InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side,
+        Workspace, WorkspaceId, ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN,
+        LAUNCHER_TITLE, META_FILE, PALETTE, REGISTRY_FILE, USAGE,
     };
     use crate::models::SyncMode;
 
@@ -1390,14 +1403,14 @@ mod tests {
         let ws = workspace("w-0a1b2c3d", "Kunde A", false);
         meta().store(&ws.data_dir(&scratch.0)).unwrap();
 
-        let launcher = context(&scratch.0).unwrap();
+        let launcher = context(&AppContext::for_test(&scratch.0, None)).unwrap();
         assert_eq!(
             serde_json::to_value(launcher).unwrap(),
             serde_json::json!({ "launcher": true, "workspace": null })
         );
 
-        let _entered = enter(ws.clone());
-        let own = context(&scratch.0).unwrap();
+        let ctx = AppContext::for_test(&scratch.0, Some(ws.clone()));
+        let own = context(&ctx).unwrap();
         assert_eq!(
             serde_json::to_value(own).unwrap(),
             serde_json::json!({
@@ -1421,7 +1434,7 @@ mod tests {
             ..meta()
         };
         local.store(&ws.data_dir(&scratch.0)).unwrap();
-        let own = context(&scratch.0).unwrap().workspace.expect("a workspace");
+        let own = context(&ctx).unwrap().workspace.expect("a workspace");
         assert_eq!(own.url, None);
         assert_eq!(own.host, None);
         assert_eq!(own.kind, SyncMode::Local);
@@ -1590,8 +1603,7 @@ mod tests {
         let dir = ws.data_dir(&scratch.0);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(META_FILE), "{not json").unwrap();
-        let _entered = enter(ws);
-        assert!(context(&scratch.0).is_err());
+        assert!(context(&AppContext::for_test(&scratch.0, Some(ws))).is_err());
     }
 
     #[test]
@@ -1977,9 +1989,9 @@ mod tests {
         let dir = ws.data_dir(&scratch.0);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(META_FILE), r#"{"kind": "geheim"}"#).unwrap();
-        let _entered = enter(ws);
+        let ctx = AppContext::for_test(&scratch.0, Some(ws));
 
-        let refused = context(&scratch.0).unwrap_err().to_string();
+        let refused = context(&ctx).unwrap_err().to_string();
         assert!(
             refused.starts_with("the workspace.json of the workspace w-0a1b2c3d does not load")
                 && refused.contains("line 1"),
