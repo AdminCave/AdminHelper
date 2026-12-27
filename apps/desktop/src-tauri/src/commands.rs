@@ -507,6 +507,7 @@ pub async fn open_connection(
         let cid = correlation_id.unwrap_or_default();
         let rdp = rdp_options(&settings);
         connection::open_connection(
+            &ctx,
             &connection,
             password.as_deref(),
             client.as_ref(),
@@ -624,6 +625,7 @@ pub async fn open_connection_stored(
             bindings: &bindings,
         };
         connection::open_connection_stored(
+            &ctx,
             &app,
             &connection,
             credential,
@@ -638,8 +640,12 @@ pub async fn open_connection_stored(
 }
 
 #[tauri::command]
-pub async fn password_state(connection: Connection) -> Result<PasswordState, AppError> {
-    blocking(move || password::password_state(&connection)).await
+pub async fn password_state(
+    ctx: State<'_, AppContext>,
+    connection: Connection,
+) -> Result<PasswordState, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || password::password_state(&ctx, &connection)).await
 }
 
 #[tauri::command]
@@ -649,7 +655,7 @@ pub async fn save_password(
     password: String,
 ) -> Result<(), AppError> {
     let ctx = ctx.inner().clone();
-    blocking(move || password::save_password(ctx.base(), &connection, &password)).await
+    blocking(move || password::save_password(&ctx, &connection, &password)).await
 }
 
 #[tauri::command]
@@ -658,7 +664,7 @@ pub async fn delete_password(
     connection: Connection,
 ) -> Result<(), AppError> {
     let ctx = ctx.inner().clone();
-    blocking(move || password::delete_password(ctx.base(), &connection)).await
+    blocking(move || password::delete_password(&ctx, &connection)).await
 }
 
 /// Signs in at the server of this workspace, as a user no other workspace signs in to it as

@@ -24,7 +24,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use ironrdp_client::config::Destination;
+use tauri::State;
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::Connection;
 use crate::tofu::{decide, fingerprint, KeyringPinStore, PinDecision, PinStore};
@@ -244,17 +246,22 @@ pub(crate) fn validation_callback(
 /// the same namespace, and the pins of another workspace are not this one's to set.
 #[tauri::command]
 pub(crate) async fn rdp_trust_certificate(
+    ctx: State<'_, AppContext>,
     identity: String,
     fingerprint: String,
 ) -> Result<(), AppError> {
-    let workspace = crate::workspace::current()?;
+    trust_in(ctx.inner().clone(), identity, fingerprint).await
+}
+
+/// [`rdp_trust_certificate`] in `ctx`.
+async fn trust_in(ctx: AppContext, identity: String, fingerprint: String) -> Result<(), AppError> {
     // The keyring may wait (a locked Secret Service); neither the main thread nor an async
     // worker waits with it.
     tauri::async_runtime::spawn_blocking(move || {
         trust_with(
             &KeyringPinStore::production(),
             &REPORTED,
-            &workspace.id,
+            &ctx.workspace()?.id,
             &identity,
             &fingerprint,
         )
@@ -317,10 +324,10 @@ fn is_fingerprint(fingerprint: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
+    use std::path::Path;
 
     use super::*;
     use crate::models::ConnectionKind;
-    use crate::workspace::Workspace;
 
     const CERT_A: &[u8] = include_bytes!("../../test-fixtures/certA.der");
     const KEY_A: &[u8] = include_bytes!("../../test-fixtures/keyA.der");
@@ -756,20 +763,21 @@ mod tests {
 
     #[tokio::test]
     async fn tofu_trust_command_refuses_in_the_launcher() {
-        let err = rdp_trust_certificate("rdp/standard/h:3389".to_string(), FP_A.to_string())
-            .await
-            .unwrap_err();
+        let launcher = AppContext::for_test(Path::new(""), None);
+        let err = trust_in(
+            launcher,
+            "rdp/standard/h:3389".to_string(),
+            FP_A.to_string(),
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.code(), "ERR_VALIDATION");
     }
 
     #[tokio::test]
     async fn tofu_trust_command_takes_only_its_own_workspace() {
-        let _ws = crate::workspace::enter(Workspace {
-            id: ws("kunde-a"),
-            name: "Kunde A".to_string(),
-            legacy_keys: false,
-        });
-        let err = rdp_trust_certificate("rdp/kunde-b/h:3389".to_string(), FP_A.to_string())
+        let ctx = AppContext::of(Path::new(""), "kunde-a");
+        let err = trust_in(ctx, "rdp/kunde-b/h:3389".to_string(), FP_A.to_string())
             .await
             .unwrap_err();
         assert_eq!(err.code(), "ERR_VALIDATION");

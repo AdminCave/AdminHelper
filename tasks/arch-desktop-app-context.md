@@ -23,8 +23,10 @@ Review: approve (.ah-out/review/arch-desktop-app-context/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: → T5
 
-### T2 — RDP-Passwörter und RDP-Start über den Kontext  [ ]
+### T2 — RDP-Passwörter und RDP-Start über den Kontext  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/connection/mod.rs, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/launcher.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @7008459d7 2026-12-27T10:51:00+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T2.verdict.json)
 Änderung: `password.rs` nimmt `&AppContext` statt `base` und liest Workspace und Speicher daraus, auch im Windows-Code (`start_mstsc`, `load_password_for_mstsc`); ebenso der Fenstertitel von xfreerdp, `rdp_embedded::prepare` und `rdp_trust_certificate`.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)

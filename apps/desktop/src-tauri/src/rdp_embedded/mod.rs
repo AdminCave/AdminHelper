@@ -21,7 +21,7 @@ pub(crate) mod watchdog;
 pub(crate) mod window;
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
@@ -344,7 +344,7 @@ fn prepare(
     // An empty one is none, as on the OS client's way (`connection::rdp`).
     let password = match typed.filter(|typed| !typed.is_empty()) {
         Some(typed) => typed,
-        None => Zeroizing::new(load_password_keyring(ctx.base(), source)?.ok_or_else(|| {
+        None => Zeroizing::new(load_password_keyring(ctx, source)?.ok_or_else(|| {
             AppError::Validation("no password is stored for this RDP connection".to_string())
         })?),
     };
@@ -573,7 +573,7 @@ async fn h264_library(ctx: &AppContext) -> Option<PathBuf> {
 
 /// Off loads nothing and touches nothing (Cisco's condition 2: off means the library stays away).
 #[cfg(target_os = "linux")]
-async fn h264_for(on: bool, base: &Path, mark: u64) -> Option<PathBuf> {
+async fn h264_for(on: bool, base: &std::path::Path, mark: u64) -> Option<PathBuf> {
     if !on {
         return None;
     }
@@ -676,15 +676,16 @@ pub(crate) fn rdp_session_info(
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::mpsc;
 
     use super::tofu::{CertPolicy, CertProblem};
     use super::*;
+    use crate::keyring_store::MemoryKeyring;
     use crate::models::{ConnectionOptions, RdpAudio, RdpConnectionOptions};
     use crate::password::save_password_keyring;
     use crate::port_registry::PortRegistry;
-    use crate::workspace::{self, EnteredWorkspace, Workspace};
+    use crate::workspace::Workspace;
 
     /// A directory of its own for one test case under the system temp dir, gone with the guard.
     struct Scratch(PathBuf);
@@ -705,9 +706,13 @@ mod tests {
         }
     }
 
-    /// The workspace `id` on this thread while the guard lives: `password` still reads it there.
-    fn entered(id: &str) -> EnteredWorkspace {
-        workspace::enter(Workspace::for_test(id))
+    /// The process of the workspace `id` in `base` with a keyring.
+    fn with_keyring(base: &Path, id: &str) -> AppContext {
+        AppContext::with_secrets(
+            base,
+            Some(Workspace::for_test(id)),
+            MemoryKeyring::default(),
+        )
     }
 
     fn rdp(host: &str, port: Option<u16>) -> Connection {
@@ -774,7 +779,6 @@ mod tests {
     #[test]
     fn start_refuses_another_kind_of_connection() {
         let scratch = Scratch::new("kind");
-        let _ws = entered("w-0000000a");
         let ctx = &AppContext::of(&scratch.0, "w-0000000a");
         let mut ssh = rdp("192.0.2.10", None);
         ssh.kind = ConnectionKind::Ssh;
@@ -786,7 +790,6 @@ mod tests {
     fn start_refuses_the_port_of_another_workspace() {
         let scratch = Scratch::new("foreign-port");
         PortRegistry::new(&scratch.0).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
-        let _ws = entered("w-0000000a");
         let ctx = &AppContext::of(&scratch.0, "w-0000000a");
         let listed = rdp("127.0.0.1", Some(23005));
         let refused = refusal(prepare(ctx, &listed, &[], &[], &[], &no_pins(), None));
@@ -799,7 +802,6 @@ mod tests {
     #[test]
     fn start_refuses_a_tunnelled_connection_the_server_does_not_list() {
         let scratch = Scratch::new("source");
-        let _ws = entered("w-0000000a");
         let ctx = &AppContext::of(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
         let mut moved = listed.clone();
@@ -821,7 +823,6 @@ mod tests {
     #[test]
     fn start_refuses_when_the_pin_cannot_be_read() {
         let scratch = Scratch::new("pin");
-        let _ws = entered("w-0000000a");
         let ctx = &AppContext::of(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
         let refused = refusal(prepare(ctx, &listed, &[], &[], &[], &Pins(None), None));
@@ -831,9 +832,7 @@ mod tests {
     #[test]
     fn start_refuses_without_a_stored_password() {
         let scratch = Scratch::new("no-password");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
         let refused = refusal(prepare(ctx, &listed, &[], &[], &[], &no_pins(), None));
         assert!(refused.contains("no password is stored"), "{refused}");
@@ -842,11 +841,9 @@ mod tests {
     #[test]
     fn start_takes_the_stored_password_and_the_pin() {
         let scratch = Scratch::new("target");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", Some(3390));
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         let identity = "rdp/w-0000000a/192.0.2.10:3390".to_string();
         let pins = Pins(Some(HashMap::from([(identity.clone(), "ab".repeat(32))])));
         let target = prepare(ctx, &listed, &[], &[], &[], &pins, None).unwrap().0;
@@ -867,27 +864,23 @@ mod tests {
     #[test]
     fn start_takes_a_typed_password_before_the_stored_one_and_stores_none() {
         let scratch = Scratch::new("typed");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
         let typed = Some(Zeroizing::new("typed".to_string()));
         let target = prepare(ctx, &listed, &[], &[], &[], &no_pins(), typed)
             .unwrap()
             .0;
         assert_eq!(target.password.as_str(), "typed");
-        assert_eq!(load_password_keyring(&scratch.0, &listed).unwrap(), None);
+        assert_eq!(load_password_keyring(ctx, &listed).unwrap(), None);
 
-        save_password_keyring(&scratch.0, &listed, "stored").unwrap();
+        save_password_keyring(ctx, &listed, "stored").unwrap();
         let typed = Some(Zeroizing::new("typed".to_string()));
         let target = prepare(ctx, &listed, &[], &[], &[], &no_pins(), typed)
             .unwrap()
             .0;
         assert_eq!(target.password.as_str(), "typed");
         assert_eq!(
-            load_password_keyring(&scratch.0, &listed)
-                .unwrap()
-                .as_deref(),
+            load_password_keyring(ctx, &listed).unwrap().as_deref(),
             Some("stored")
         );
     }
@@ -895,9 +888,7 @@ mod tests {
     #[test]
     fn an_empty_typed_password_is_none() {
         let scratch = Scratch::new("typed-empty");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
         let empty = Some(Zeroizing::new(String::new()));
         let refused = refusal(prepare(ctx, &listed, &[], &[], &[], &no_pins(), empty));
@@ -908,9 +899,7 @@ mod tests {
     fn a_typed_password_passes_no_check_the_stored_one_must() {
         let scratch = Scratch::new("typed-checks");
         PortRegistry::new(&scratch.0).seed("w-0000000b", &[("db-visitor", 6000, 23005)]);
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let typed = || Some(Zeroizing::new("typed".to_string()));
         let foreign = rdp("127.0.0.1", Some(23005));
         let refused = refusal(prepare(ctx, &foreign, &[], &[], &[], &no_pins(), typed()));
@@ -940,13 +929,11 @@ mod tests {
     #[test]
     fn a_host_with_a_port_is_refused_and_ipv6_stays() {
         let scratch = Scratch::new("host-port");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         // `cafe:3390` passes the host check as an IPv6 address and failed late, when resolved.
         for host in ["rdp-host:3390", "cafe:3390"] {
             let listed = rdp(host, None);
-            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            save_password_keyring(ctx, &listed, "secret").unwrap();
             let refused = refusal(prepare(ctx, &listed, &[], &[], &[], &no_pins(), None));
             assert!(refused.contains("port field"), "{host}: {refused}");
         }
@@ -956,7 +943,7 @@ mod tests {
             ("[2001:db8::10]", "[2001:db8::10]:3389"),
         ] {
             let listed = rdp(host, None);
-            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            save_password_keyring(ctx, &listed, "secret").unwrap();
             let (target, resolved) = prepare(ctx, &listed, &[], &[], &[], &no_pins(), None)
                 .unwrap_or_else(|e| panic!("{host}: {e}"));
             assert_eq!(session_info(&listed, &resolved, &target).target, shown);
@@ -974,11 +961,9 @@ mod tests {
     #[test]
     fn start_refuses_a_tunnel_no_running_visitor_serves() {
         let scratch = Scratch::new("visitor");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         // No frpc runs, or its visitors serve other tunnels: either way nothing carries this one.
         for bindings in [Vec::new(), vec![visitor(6001, 23002)]] {
             let refused = refusal(prepare(
@@ -1000,11 +985,9 @@ mod tests {
     #[test]
     fn session_info_shows_the_tunnel_prepare_resolved() {
         let scratch = Scratch::new("resolved");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", None);
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         let (target, resolved) = prepare(
             ctx,
             &listed,
@@ -1029,11 +1012,9 @@ mod tests {
     #[test]
     fn session_info_names_the_stored_target_the_tunnel_and_the_pin() {
         let scratch = Scratch::new("info");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let listed = rdp("192.0.2.10", Some(3390));
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         let identity = "rdp/w-0000000a/192.0.2.10:3390".to_string();
         let pins = Pins(Some(HashMap::from([(identity, "ab".repeat(32))])));
         let target = prepare(ctx, &listed, &[], &[], &[], &pins, None).unwrap().0;
@@ -1190,11 +1171,9 @@ mod tests {
     #[test]
     fn start_takes_the_audio_of_the_connection_options() {
         let scratch = Scratch::new("audio");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let mut listed = rdp("192.0.2.10", None);
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         let target = prepare(ctx, &listed, &[], &[], &[], &no_pins(), None)
             .unwrap()
             .0;
@@ -1224,9 +1203,7 @@ mod tests {
     #[test]
     fn start_leaves_a_gateway_or_printers_to_the_os_client() {
         let scratch = Scratch::new("os-client");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         let cases = [
             (
                 RdpConnectionOptions {
@@ -1245,7 +1222,7 @@ mod tests {
         ];
         for (options, reason) in cases {
             let listed = with_rdp(options);
-            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            save_password_keyring(ctx, &listed, "secret").unwrap();
             match prepare(ctx, &listed, &[], &[], &[], &no_pins(), None) {
                 Err(error) => {
                     assert_eq!(error.code(), "ERR_RDP_OS_CLIENT", "{error}");
@@ -1258,29 +1235,27 @@ mod tests {
             printers: Some(false),
             ..Default::default()
         });
-        save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+        save_password_keyring(ctx, &listed, "secret").unwrap();
         assert!(prepare(ctx, &listed, &[], &[], &[], &no_pins(), None).is_ok());
     }
 
     #[test]
     fn start_goes_without_credssp_only_when_nla_is_off() {
         let scratch = Scratch::new("nla");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         for (nla, credssp) in [(None, true), (Some(true), true), (Some(false), false)] {
             let listed = with_rdp(RdpConnectionOptions {
                 nla,
                 ..Default::default()
             });
-            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            save_password_keyring(ctx, &listed, "secret").unwrap();
             let target = prepare(ctx, &listed, &[], &[], &[], &no_pins(), None)
                 .unwrap()
                 .0;
             assert_eq!(target.credssp, credssp, "nla {nla:?}");
         }
         let plain = rdp("192.0.2.10", None);
-        save_password_keyring(&scratch.0, &plain, "secret").unwrap();
+        save_password_keyring(ctx, &plain, "secret").unwrap();
         assert!(
             prepare(ctx, &plain, &[], &[], &[], &no_pins(), None)
                 .unwrap()
@@ -1292,22 +1267,20 @@ mod tests {
     #[test]
     fn start_turns_the_clipboard_off_only_when_the_connection_does() {
         let scratch = Scratch::new("clipboard");
-        let _keyring = crate::keyring_store::memory();
-        let _ws = entered("w-0000000a");
-        let ctx = &AppContext::of(&scratch.0, "w-0000000a");
+        let ctx = &with_keyring(&scratch.0, "w-0000000a");
         for (clipboard, on) in [(None, true), (Some(true), true), (Some(false), false)] {
             let listed = with_rdp(RdpConnectionOptions {
                 clipboard,
                 ..Default::default()
             });
-            save_password_keyring(&scratch.0, &listed, "secret").unwrap();
+            save_password_keyring(ctx, &listed, "secret").unwrap();
             let target = prepare(ctx, &listed, &[], &[], &[], &no_pins(), None)
                 .unwrap()
                 .0;
             assert_eq!(target.clipboard, on, "clipboard {clipboard:?}");
         }
         let plain = rdp("192.0.2.10", None);
-        save_password_keyring(&scratch.0, &plain, "secret").unwrap();
+        save_password_keyring(ctx, &plain, "secret").unwrap();
         assert!(
             prepare(ctx, &plain, &[], &[], &[], &no_pins(), None)
                 .unwrap()

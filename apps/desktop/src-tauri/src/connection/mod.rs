@@ -12,6 +12,7 @@ pub mod sessions;
 pub mod ssh;
 pub mod web;
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{ClientInfo, Connection, ConnectionKind, RdpOptions, VisitorBinding};
 use crate::tunnel::{mapping_of, resolve_connection, TunnelMapping};
@@ -76,6 +77,7 @@ impl Deadline {
 
 #[allow(clippy::too_many_arguments)]
 pub fn open_connection(
+    ctx: &AppContext,
     connection: &Connection,
     password: Option<&str>,
     client: Option<&ClientInfo>,
@@ -99,6 +101,7 @@ pub fn open_connection(
             ssh::open_ssh(connection)
         }
         ConnectionKind::Rdp => rdp::open_rdp(
+            ctx,
             connection,
             password,
             client,
@@ -128,6 +131,7 @@ pub struct CredentialConnection<'a> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn open_connection_stored(
+    ctx: &AppContext,
     app: &tauri::AppHandle,
     connection: &Connection,
     credential: CredentialConnection<'_>,
@@ -141,6 +145,7 @@ pub fn open_connection_stored(
     let source = checked_password_source(connection, &credential)?;
     match connection.kind {
         ConnectionKind::Rdp => open_rdp_with_stored_password(
+            ctx,
             app,
             connection,
             source,
@@ -154,6 +159,7 @@ pub fn open_connection_stored(
             deadline,
         ),
         _ => open_connection(
+            ctx,
             connection,
             None,
             client,
@@ -249,6 +255,7 @@ fn check_credential_connection(
 /// through a tunnel of `source`.
 #[allow(clippy::too_many_arguments)]
 fn open_rdp_with_stored_password(
+    ctx: &AppContext,
     app: &tauri::AppHandle,
     connection: &Connection,
     source: &Connection,
@@ -264,17 +271,14 @@ fn open_rdp_with_stored_password(
     // `TERMSRV/…` entry that holds it only for the start (R-0431), after a migrated workspace
     // took over the entry of a version before for a connection without a tunnel (T40).
     #[cfg(target_os = "windows")]
-    let password = crate::password::load_password_for_mstsc(
-        &crate::storage::app_data_dir(app)?,
-        source,
-        via_tunnel,
-    )?;
+    let password = crate::password::load_password_for_mstsc(ctx, source, via_tunnel)?;
     #[cfg(not(target_os = "windows"))]
     let password = {
         let _ = via_tunnel;
-        crate::password::load_password_keyring(&crate::storage::app_data_dir(app)?, source)?
+        crate::password::load_password_keyring(ctx, source)?
     };
     rdp::open_rdp(
+        ctx,
         connection,
         password.as_deref(),
         client,

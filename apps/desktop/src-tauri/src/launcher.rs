@@ -951,6 +951,7 @@ mod tests {
         open_within, purge, purge_exit_code, purge_outcome, save, server_origin, shares_identity,
         Spawned, Spawner, WorkspaceDraft, WorkspaceId, WorkspaceList, EXIT_LOCAL_ONLY,
     };
+    use crate::context::AppContext;
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
     use crate::keyring_store;
@@ -3848,7 +3849,7 @@ mod tests {
     fn workspace_keys_a_key_a_migrated_workspace_takes_over_goes_with_the_last_one() {
         let scratch = Scratch::new("purge-taken-over");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = keyring_store::memory();
         install(
             base,
             &[
@@ -3868,8 +3869,8 @@ mod tests {
         store(std::slice::from_ref(&legacy));
         store(&of_created);
         {
-            let _standard = workspace::enter(migrated("standard"));
-            let loaded = load_password_keyring(base, &rdp_connection("c1", "192.0.2.10", 3390));
+            let ctx = AppContext::with_secrets(base, Some(migrated("standard")), keyring.clone());
+            let loaded = load_password_keyring(&ctx, &rdp_connection("c1", "192.0.2.10", 3390));
             assert_eq!(loaded.unwrap().as_deref(), Some("secret"));
         }
         assert_eq!(
@@ -3972,7 +3973,7 @@ mod tests {
     {
         let scratch = Scratch::new("purge-unindexed-shared");
         let base = &scratch.0;
-        let _keyring = keyring_store::memory();
+        let keyring = keyring_store::memory();
         install(
             base,
             &[
@@ -4016,15 +4017,13 @@ mod tests {
         assert_eq!(handed_over(base), keys);
         {
             // They may be `lokal`'s: a connection there with the same id loads them.
-            let _lokal = workspace::enter(migrated("lokal"));
+            let ctx = &AppContext::with_secrets(base, Some(migrated("lokal")), keyring.clone());
             assert_eq!(
-                load_password_keyring(base, &of_standard)
-                    .unwrap()
-                    .as_deref(),
+                load_password_keyring(ctx, &of_standard).unwrap().as_deref(),
                 Some("secret")
             );
             assert_eq!(
-                load_password_keyring(base, &of_lokal).unwrap().as_deref(),
+                load_password_keyring(ctx, &of_lokal).unwrap().as_deref(),
                 Some("secret")
             );
         }

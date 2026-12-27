@@ -2,12 +2,15 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{ClientInfo, Connection, RdpOptions};
 #[cfg(any(unix, target_os = "windows"))]
 use crate::models::{RdpAudio, RdpConnectionOptions, RdpPerformanceProfile, RdpWindowMode};
 #[cfg(unix)]
 use crate::models::{RdpErrorPayload, RdpScalingMode};
+#[cfg(unix)]
+use crate::workspace::Workspace;
 
 #[cfg(any(unix, target_os = "windows"))]
 use super::rdp_logic::parse_custom_size;
@@ -102,6 +105,7 @@ fn rdp_address(connection: &Connection) -> Result<(String, u16), AppError> {
 
 #[allow(clippy::too_many_arguments)]
 pub fn open_rdp(
+    ctx: &AppContext,
     connection: &Connection,
     password: Option<&str>,
     client: Option<&ClientInfo>,
@@ -129,7 +133,7 @@ pub fn open_rdp(
     #[cfg(not(any(unix, target_os = "windows")))]
     let _ = password;
     #[cfg(not(any(unix, target_os = "windows")))]
-    let _ = app;
+    let _ = (ctx, app);
     #[cfg(not(unix))]
     let _ = client;
     #[cfg(not(unix))]
@@ -142,6 +146,7 @@ pub fn open_rdp(
     #[cfg(target_os = "windows")]
     {
         open_rdp_windows(
+            ctx,
             app,
             connection,
             host,
@@ -172,7 +177,16 @@ pub fn open_rdp(
             freerdp_major(&rdp_binary, query_time(deadline)),
             via_gateway,
         )?;
-        let mut args = build_rdp_args(connection, host, port, client, rdp, ui_language, freerdp3)?;
+        let mut args = build_rdp_args(
+            ctx.workspace().ok(),
+            connection,
+            host,
+            port,
+            client,
+            rdp,
+            ui_language,
+            freerdp3,
+        )?;
         if let Some(own) = own {
             args = with_connection_args(args, connection_args(own, freerdp3));
         }
@@ -220,10 +234,11 @@ pub fn open_rdp(
 
 /// Starts mstsc with a `.rdp` file for `host:port`; a stored `password` holds a `TERMSRV/…`
 /// entry for that address only for the start (`password::start_mstsc`, R-0431). The app data dir
-/// of `app` keeps the holds of all workspaces on such entries.
+/// keeps the holds of all workspaces on such entries.
 #[cfg(target_os = "windows")]
 #[allow(clippy::too_many_arguments)]
 fn open_rdp_windows(
+    ctx: &AppContext,
     app: &tauri::AppHandle,
     connection: &Connection,
     host: &str,
@@ -240,7 +255,6 @@ fn open_rdp_windows(
     // The `TERMSRV/…` names of the start are those of the address in the file, so both take
     // the same host, without spaces around it.
     let host = host.trim();
-    let base = crate::storage::app_data_dir(app)?;
     let rdp_path = write_rdp_file(
         host,
         port,
@@ -253,7 +267,7 @@ fn open_rdp_windows(
         connection.options.as_ref().and_then(|o| o.rdp.as_ref()),
     )?;
     let mut started = None;
-    crate::password::start_mstsc(&base, host, port, connection, password, || {
+    crate::password::start_mstsc(ctx, host, port, connection, password, || {
         // A start past the deadline does not run, and run_termsrv_plan takes back the
         // entry and hold it made for it.
         deadline.start()?;
@@ -290,7 +304,9 @@ fn detect_rdp_binary_in(path_var: &std::ffi::OsStr) -> Result<PathBuf, AppError>
 }
 
 #[cfg(unix)]
+#[allow(clippy::too_many_arguments)]
 fn build_rdp_args(
+    workspace: Option<&Workspace>,
     connection: &Connection,
     host: &str,
     port: u16,
@@ -358,7 +374,7 @@ fn build_rdp_args(
     args.extend(linux_keyboard_layout_args(ui_language, freerdp3));
 
     args.push("+clipboard".to_string());
-    let title = window_title(&connection.name);
+    let title = window_title(workspace, &connection.name);
     if !title.is_empty() {
         args.push(format!("/title:{title}"));
     }
@@ -523,16 +539,16 @@ fn parse_freerdp_major(version_output: &str) -> Option<u32> {
     rest.split('.').next()?.parse().ok()
 }
 
-/// The connection's name, in a workspace process after `[<workspace name>] `, so the windows of
-/// one host in two workspaces tell apart. Each name is sanitized on its own and the brackets come
-/// after: the sanitizer drops `[` and `]`, so neither name can forge another workspace's prefix.
-/// A workspace name of which the sanitizer leaves nothing (only emoji or symbols) gives way to
-/// the workspace id, which is safe as it is. Without a workspace (the launcher, or before the
-/// start sets one) the name stands alone.
+/// The connection's name, in the process of `workspace` after `[<workspace name>] `, so the
+/// windows of one host in two workspaces tell apart. Each name is sanitized on its own and the
+/// brackets come after: the sanitizer drops `[` and `]`, so neither name can forge another
+/// workspace's prefix. A workspace name of which the sanitizer leaves nothing (only emoji or
+/// symbols) gives way to the workspace id, which is safe as it is. Without a workspace (the
+/// launcher) the name stands alone.
 #[cfg(unix)]
-fn window_title(connection_name: &str) -> String {
+fn window_title(workspace: Option<&Workspace>, connection_name: &str) -> String {
     let name = crate::validation::sanitize_window_title(connection_name);
-    let workspace = crate::workspace::current()
+    let workspace = workspace
         .map(|workspace| {
             let name = crate::validation::sanitize_window_title(&workspace.name);
             if name.is_empty() {
@@ -1792,7 +1808,8 @@ mod args_tests {
         assert_eq!(merged.scaling_mode, RdpScalingMode::Normal);
         assert_eq!(merged.performance_profile, RdpPerformanceProfile::Auto);
 
-        let args = build_rdp_args(&conn("n", false), "h", 3389, None, merged, None, true).unwrap();
+        let args =
+            build_rdp_args(None, &conn("n", false), "h", 3389, None, merged, None, true).unwrap();
         assert!(args.iter().any(|a| a == "/size:1280x720"), "{args:?}");
 
         let all = own_all();
@@ -1840,7 +1857,7 @@ mod args_tests {
         assert!(connection_args(&own(serde_json::json!({"clipboard": true})), true).is_empty());
 
         let general =
-            build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
+            build_rdp_args(None, &conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
         assert!(general.iter().any(|a| a == "+clipboard"), "{general:?}");
         let args = with_connection_args(general.clone(), off);
         assert!(!args.iter().any(|a| a == "+clipboard"), "{args:?}");
@@ -1979,12 +1996,13 @@ mod args_tests {
     #[test]
     fn trust_cert_pins_the_first_certificate_and_never_ignores_it() {
         let without =
-            build_rdp_args(&conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
+            build_rdp_args(None, &conn("n", false), "h", 3389, None, opts(), None, true).unwrap();
         assert!(
             !without.iter().any(|a| a.starts_with("/cert")),
             "no trust_cert keeps the full TLS check: {without:?}"
         );
-        let with = build_rdp_args(&conn("n", true), "h", 3389, None, opts(), None, true).unwrap();
+        let with =
+            build_rdp_args(None, &conn("n", true), "h", 3389, None, opts(), None, true).unwrap();
         let cert: Vec<_> = with.iter().filter(|a| a.starts_with("/cert")).collect();
         assert_eq!(
             cert,
@@ -1996,6 +2014,7 @@ mod args_tests {
     #[test]
     fn window_title_is_sanitized() {
         let args = build_rdp_args(
+            None,
             &conn("evil; rm -rf $HOME", false),
             "h",
             3389,
@@ -2015,33 +2034,46 @@ mod args_tests {
         );
     }
 
-    fn title_of(name: &str) -> Option<String> {
-        build_rdp_args(&conn(name, false), "h", 3389, None, opts(), None, true)
-            .unwrap()
-            .into_iter()
-            .find_map(|a| a.strip_prefix("/title:").map(str::to_string))
+    /// The title of the window of the connection `name` in the process of `workspace`.
+    fn title_in(workspace: Option<&Workspace>, name: &str) -> Option<String> {
+        build_rdp_args(
+            workspace,
+            &conn(name, false),
+            "h",
+            3389,
+            None,
+            opts(),
+            None,
+            true,
+        )
+        .unwrap()
+        .into_iter()
+        .find_map(|a| a.strip_prefix("/title:").map(str::to_string))
     }
 
-    fn enter_workspace(name: &str) -> crate::workspace::EnteredWorkspace {
-        crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("kunde-a").unwrap(),
+    fn workspace(name: &str) -> Workspace {
+        Workspace {
             name: name.to_string(),
-            legacy_keys: false,
-        })
+            ..Workspace::for_test("kunde-a")
+        }
     }
 
     #[test]
     fn per_process_rdp_title_without_a_workspace_is_the_connection_name() {
-        assert_eq!(title_of("Web 01").as_deref(), Some("Web 01"));
-        assert_eq!(title_of(";$").as_deref(), None, "nothing left, no title");
+        assert_eq!(title_in(None, "Web 01").as_deref(), Some("Web 01"));
+        assert_eq!(
+            title_in(None, ";$").as_deref(),
+            None,
+            "nothing left, no title"
+        );
     }
 
     #[test]
     fn per_process_rdp_title_starts_with_the_workspace_name() {
-        let _workspace = enter_workspace("Kunde A");
-        assert_eq!(title_of("Web 01").as_deref(), Some("[Kunde A] Web 01"));
+        let ws = Some(&workspace("Kunde A"));
+        assert_eq!(title_in(ws, "Web 01").as_deref(), Some("[Kunde A] Web 01"));
         assert_eq!(
-            title_of(";$").as_deref(),
+            title_in(ws, ";$").as_deref(),
             Some("[Kunde A]"),
             "the workspace alone still names the window"
         );
@@ -2050,9 +2082,9 @@ mod args_tests {
     #[test]
     fn per_process_rdp_title_sanitizes_the_workspace_name_before_the_brackets() {
         // A bracket in either name would let it forge the prefix of another workspace.
-        let _workspace = enter_workspace("Kunde] [B; $x");
+        let ws = Some(&workspace("Kunde] [B; $x"));
         assert_eq!(
-            title_of("[Kunde C] Web").as_deref(),
+            title_in(ws, "[Kunde C] Web").as_deref(),
             Some("[Kunde B x] Kunde C Web")
         );
     }
@@ -2061,9 +2093,9 @@ mod args_tests {
     // workspaces still tell apart by the id.
     #[test]
     fn per_process_rdp_title_without_a_sanitized_workspace_name_takes_the_workspace_id() {
-        let _workspace = enter_workspace("🚀 ;$");
-        assert_eq!(title_of("Web 01").as_deref(), Some("[kunde-a] Web 01"));
-        assert_eq!(title_of(";$").as_deref(), Some("[kunde-a]"));
+        let ws = Some(&workspace("🚀 ;$"));
+        assert_eq!(title_in(ws, "Web 01").as_deref(), Some("[kunde-a] Web 01"));
+        assert_eq!(title_in(ws, ";$").as_deref(), Some("[kunde-a]"));
     }
 
     #[test]
@@ -2076,6 +2108,7 @@ mod args_tests {
             ..opts()
         };
         let args = build_rdp_args(
+            None,
             &conn("n", false),
             "h",
             3389,
@@ -2097,6 +2130,7 @@ mod args_tests {
     fn the_keyboard_layout_takes_the_form_of_the_major_version() {
         let kbd = |freerdp3| -> Vec<String> {
             build_rdp_args(
+                None,
                 &conn("n", false),
                 "h",
                 3389,
@@ -2158,10 +2192,28 @@ mod args_tests {
             window_mode: RdpWindowMode::Fullscreen,
             ..opts()
         };
-        let plain =
-            build_rdp_args(&conn("n", false), "h", 3389, None, fullscreen, None, true).unwrap();
-        let pinned =
-            build_rdp_args(&conn("n", true), "h", 3389, None, fullscreen, None, true).unwrap();
+        let plain = build_rdp_args(
+            None,
+            &conn("n", false),
+            "h",
+            3389,
+            None,
+            fullscreen,
+            None,
+            true,
+        )
+        .unwrap();
+        let pinned = build_rdp_args(
+            None,
+            &conn("n", true),
+            "h",
+            3389,
+            None,
+            fullscreen,
+            None,
+            true,
+        )
+        .unwrap();
         let mut rest = pinned.clone();
         rest.retain(|a| a != "/cert:tofu");
         assert_eq!(rest, plain, "{pinned:?}");
@@ -2173,7 +2225,7 @@ mod args_tests {
         let mut connection = conn("n", false);
         connection.username = Some("  ".into());
         connection.domain = None;
-        let args = build_rdp_args(&connection, "h", 3389, None, opts(), None, true).unwrap();
+        let args = build_rdp_args(None, &connection, "h", 3389, None, opts(), None, true).unwrap();
         assert!(
             !args
                 .iter()
