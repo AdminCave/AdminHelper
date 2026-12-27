@@ -1,0 +1,54 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+# arch-desktop-app-context — Desktop: Workspace und Keyring als expliziter AppContext — Task-Ledger
+Status: geplant · Branch: feature/arch-desktop-app-context · Review: pro Task
+Spec: docs/features/arch-desktop-app-context.md (Roadmap R-0710)
+Heavy: linux-full — Anmeldung, Enrollment, Tunnel und RDP der Desktop-Journeys laufen über den neuen Kontext
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Metrik (Beweis-Konvention B, Refactor), gemessen auf main@91e4c38b3: 24 Aufrufe von `workspace::current()` im
+Produktionscode, 4 Funktionsgruppen mit eigenem Testpfad (`workspace::current`, `keyring_store::{set,try_get,delete}`,
+`enrollment::with_cell`, `enrollment::off_worker`). Ziel: beide 0. Jede Task fährt die ganze Rust-Suite, weil die
+geänderten Signaturen durch alle Module gehen; mehr als acht Dateien je Task aus demselben Grund (der Compiler hält
+Aufrufer und Funktion zusammen).
+
+### T1 — AppContext und SecretStore einführen, storage und die Workspace-Commands darüber  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/diagnostics.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs
+Änderung: `context.rs` (neu, SPDX-Header) mit `AppContext` (Workspace, base, local_base, secrets), Trait `SecretStore` mit `OsKeyring` und dem Test-Speicher; `main.rs` registriert den Kontext in `setup`. `storage`, `workspace::context`, `diagnostics` und die Commands lesen Workspace und Pfade aus `&AppContext` statt aus `AppHandle` und `workspace::current`; die nur für Tests vorhandenen `*_in(base)`-Fassungen entfallen. Test: ein Command-Pfad über `spawn_blocking` in einem `multi_thread`-Test sieht Workspace und Keyring.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: → T5
+
+### T2 — RDP-Passwörter und RDP-Start über den Kontext  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/password.rs, apps/desktop/src-tauri/src/connection/mod.rs, apps/desktop/src-tauri/src/connection/rdp.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/launcher.rs
+Änderung: `password.rs` nimmt `&AppContext` statt `base` und liest Workspace und Speicher daraus, auch im Windows-Code (`start_mstsc`, `load_password_for_mstsc`); ebenso der Fenstertitel von xfreerdp, `rdp_embedded::prepare` und `rdp_trust_certificate`.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (interner Umbau ohne geändertes Verhalten)
+Abhängt von: T1
+
+### T3 — HTTP-Schicht und TOFU-Pins über den Kontext  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/proxy.rs, apps/desktop/src-tauri/src/notifications.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
+Änderung: `build_client` und alle Aufrufer nehmen `&AppContext`; Pin-Cache und Identitäts-Sperren wandern in den Kontext, der TOFU-Verifier hält Speicher und Pins als `Arc`. `seed_cached_pin` entfällt. Test: ein Handshake auf einem fremden Thread pinnt in den Speicher seines Kontexts, zwei Kontexte teilen keinen Pin.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (interner Umbau ohne geändertes Verhalten)
+Abhängt von: T1
+
+### T4 — Geräte-Identität, HTTP-Client-Cache, frpc und Purge über den Kontext  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
+Änderung: `IdentityCell` und `ClientCache` wandern in den Kontext, die Testpfade von `with_cell` und `off_worker` entfallen (Tests laufen über den Blocking-Pool wie die App). `frpc` nimmt Laufzeitordner und Port-Besitzer aus dem Kontext, `launcher::purge` ihren Workspace. Test: zwei Kontexte teilen weder Identität noch Client.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: keine (interner Umbau ohne geändertes Verhalten)
+Abhängt von: T2, T3
+
+### T5 — Ambiente Zugänge entfernen, Wächter-Test, Entwicklerdoku  [ ]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/auth.rs, docs/developer/desktop.html, docs/en/developer/desktop.html
+Änderung: `workspace::{set_current,current,enter}`, die freien Keyring-Funktionen und beide thread-lokalen Nähte entfallen; der Kontext hält `Held` samt Sperre. Quelltext-Test: kein Modul außer `main.rs` nennt `OsKeyring`, keines führt einen thread-lokalen Ersatz ein. Doku DE+EN: `context.rs` im Architektur-Baum und ein Absatz zum Zugriff.
+Verify: bash scripts/dev/verify.sh desktop-rs --strict
+Doku: docs/developer/desktop.html DE+EN
+Abhängt von: T4
+
+## Entscheidungen
+- 2026-12-27 Plan: expliziter Parameter `&AppContext` statt Kontext im `SessionState` — die Abhängigkeit steht in der Signatur, und Identität und TOFU brauchen den Kontext auch ohne Sitzung.
+- 2026-12-27 Plan: Identität, HTTP-Client und TOFU-Pins gehören in den Kontext — sie sind Abbilder des Keyrings; global antworteten sie einem Kontext mit dem Stand eines anderen.
