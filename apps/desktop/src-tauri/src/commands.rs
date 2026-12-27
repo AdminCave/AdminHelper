@@ -108,7 +108,7 @@ pub async fn reset_server_cert_pin(
 /// [`reset_server_cert_pin`] in `ctx`.
 fn reset_server_cert_pin_in(ctx: &AppContext, sent: &str) -> Result<(), AppError> {
     let (_, meta) = own_meta(ctx)?;
-    tofu::forget_pin(&workspace::own_url(&meta, sent)?)?;
+    tofu::forget_pin(ctx, &workspace::own_url(&meta, sent)?)?;
     Ok(())
 }
 
@@ -128,7 +128,7 @@ pub async fn pin_server_cert(
 /// [`pin_server_cert`] in `ctx`.
 fn pin_server_cert_in(ctx: &AppContext, sent: &str, fingerprint: &str) -> Result<(), AppError> {
     let (_, meta) = own_meta(ctx)?;
-    tofu::confirm_pin(&workspace::own_url(&meta, sent)?, fingerprint)
+    tofu::confirm_pin(ctx, &workspace::own_url(&meta, sent)?, fingerprint)
 }
 
 /// SHA-256 fingerprint of the CA pinned at enrollment (the root of the internal CA).
@@ -180,9 +180,10 @@ pub async fn reset_device_identity(
     ctx: State<'_, AppContext>,
     server_url: String,
 ) -> Result<enrollment::ResetOutcome, AppError> {
-    let ctx = ctx.inner().clone();
-    reset_device_identity_in(&ctx, &server_url, |url| {
-        blocking(move || tofu::forget_pin(&url))
+    let ctx = ctx.inner();
+    reset_device_identity_in(ctx, &server_url, |url| {
+        let ctx = ctx.clone();
+        blocking(move || tofu::forget_pin(&ctx, &url))
     })
     .await
 }
@@ -253,7 +254,10 @@ pub async fn enroll_with_token(
     enroll_with_token_in(
         &ctx,
         &server_url,
-        |url| async move { enrollment::enroll_with_token(&url, &token, self_signed).await },
+        |url| {
+            let (ctx, token) = (&ctx, &token);
+            async move { enrollment::enroll_with_token(ctx, &url, token, self_signed).await }
+        },
         |url| async move { enrollment::reset_identity(&url).await },
     )
     .await
@@ -306,6 +310,7 @@ where
 #[tauri::command]
 pub async fn export_browser_p12(
     window: tauri::Window,
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
     password: String,
 ) -> Result<Option<String>, AppError> {
@@ -320,7 +325,7 @@ pub async fn export_browser_p12(
     else {
         return Ok(None);
     };
-    let der = enrollment::export_browser_p12(session.inner(), &password).await?;
+    let der = enrollment::export_browser_p12(ctx.inner(), session.inner(), &password).await?;
     blocking(move || storage::write_browser_p12(&dest, &der))
         .await
         .map(Some)
@@ -378,12 +383,13 @@ pub async fn probe_targets(targets: Vec<ProbeTarget>) -> Result<Vec<Option<u64>>
 /// Works around WebView TLS restrictions for self-signed certs.
 #[tauri::command]
 pub async fn api_proxy(
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
     method: String,
     path: String,
     body: Option<String>,
 ) -> Result<serde_json::Value, AppError> {
-    proxy::forward(session.inner(), &method, &path, body).await
+    proxy::forward(ctx.inner(), session.inner(), &method, &path, body).await
 }
 
 #[tauri::command]
@@ -682,6 +688,7 @@ pub async fn login(
     let server_url = sign_in_target(&ctx, &server_url, Some(&username))?;
     let self_signed = self_signed_setting(&ctx, allow_self_signed).await;
     let user = auth::login(
+        ctx.inner(),
         session.inner(),
         &server_url,
         &username,
@@ -698,17 +705,25 @@ pub async fn login(
 /// every session of the account.
 #[tauri::command]
 pub async fn change_password(
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
     current_password: String,
     new_password: String,
 ) -> Result<(), AppError> {
-    auth::change_password(session.inner(), &current_password, &new_password).await
+    auth::change_password(
+        ctx.inner(),
+        session.inner(),
+        &current_password,
+        &new_password,
+    )
+    .await
 }
 
 /// Signs out; no terminal session and no detached window outlives the sign-in.
 #[tauri::command]
 pub async fn logout(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
 ) -> Result<(), AppError> {
     // destroy, not close: close raises CloseRequested, which main would take for the user
@@ -726,7 +741,7 @@ pub async fn logout(
         app.state::<crate::rdp_embedded::RdpSessions>().inner(),
     );
     crate::renewal::stop(app.state::<crate::renewal::RenewalState>().inner());
-    auth::logout(session.inner()).await
+    auth::logout(ctx.inner(), session.inner()).await
 }
 
 #[tauri::command]
@@ -741,23 +756,25 @@ pub async fn fetch_connections_jwt(
 #[tauri::command]
 pub async fn start_tunnel(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     lock: State<'_, frpc::RefreshLock>,
     session: State<'_, SessionState>,
 ) -> Result<TunnelStatus, AppError> {
-    let refresh = refresh_tunnel(app, state, lock, session).await?;
+    let refresh = refresh_tunnel(app, ctx, state, lock, session).await?;
     Ok(refresh.status)
 }
 
 #[tauri::command]
 pub async fn refresh_tunnel(
     app: tauri::AppHandle,
+    ctx: State<'_, AppContext>,
     state: State<'_, frpc::FrpcState>,
     lock: State<'_, frpc::RefreshLock>,
     session: State<'_, SessionState>,
 ) -> Result<TunnelRefresh, AppError> {
     let frpc_state = state.inner().clone();
-    frpc::refresh_tunnel(app, frpc_state, lock.inner(), session.inner()).await
+    frpc::refresh_tunnel(ctx.inner(), app, frpc_state, lock.inner(), session.inner()).await
 }
 
 #[tauri::command]
@@ -787,9 +804,10 @@ pub fn stop_notification_stream(state: State<'_, crate::notifications::StreamSta
 
 #[tauri::command]
 pub async fn fetch_tunnels(
+    ctx: State<'_, AppContext>,
     session: State<'_, SessionState>,
 ) -> Result<Vec<tunnel::TunnelMapping>, AppError> {
-    tunnel::fetch_tunnels(session.inner()).await
+    tunnel::fetch_tunnels(ctx.inner(), session.inner()).await
 }
 
 /// Resolves against where the visitors of the frpc that runs for the current sign-in listen;
@@ -1689,13 +1707,13 @@ pub async fn ansible_run(
     };
     let agent = ansible::run_agent(&targets);
     let guard = foreign_port_guard(&ctx, state.inner(), session.inner()).await;
-    let session = session.inner();
+    let (ctx, session) = (ctx.inner(), session.inner());
     ansible_run_with(
-        &ctx,
+        ctx,
         &playbook_id,
         targets,
         guard,
-        |id| async move { ansible::fetch_playbook(session, &id).await },
+        |id| async move { ansible::fetch_playbook(ctx, session, &id).await },
         move |inventory, playbook| ansible::launch_ansible(inventory, playbook, switches, agent),
     )
     .await
@@ -1734,13 +1752,13 @@ pub async fn terminal_open_ansible(
     let agent = ansible::run_agent(&targets);
     let app = window.app_handle().clone();
     let guard = foreign_port_guard(&ctx, state.inner(), session.inner()).await;
-    let session = session.inner();
+    let (ctx, session) = (ctx.inner(), session.inner());
     ansible_run_with(
-        &ctx,
+        ctx,
         &playbook_id,
         targets,
         guard,
-        |id| async move { ansible::fetch_playbook(session, &id).await },
+        |id| async move { ansible::fetch_playbook(ctx, session, &id).await },
         move |inventory, playbook| {
             ansible::launch_ansible_in_pty(inventory, playbook, switches, agent, |spawn| {
                 app.state::<PtyRegistry>()
@@ -1811,9 +1829,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        ansible_run_with, check_server_cert_in, control_dir, delete_workspace_in, detached_id,
-        detached_label, enroll_with_token_in, list_workspaces_in, may_open_terminal, may_reach,
-        open_launcher_with, open_workspace_in, pin_server_cert_in, reject_foreign_port,
+        ansible_run_with, blocking, check_server_cert_in, control_dir, delete_workspace_in,
+        detached_id, detached_label, enroll_with_token_in, list_workspaces_in, may_open_terminal,
+        may_reach, open_launcher_with, open_workspace_in, pin_server_cert_in, reject_foreign_port,
         reject_foreign_targets, reset_device_identity_in, reset_server_cert_pin_in,
         run_with_deadline, save_workspace_in, sign_in_target, ssh_credential_spawn,
         ssh_journal_spawn, ssh_spawn, sync_source, with_control_master, with_sftp,
@@ -1825,7 +1843,7 @@ mod tests {
     use crate::context::AppContext;
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
-    use crate::keyring_store;
+    use crate::keyring_store::{self, MemoryKeyring, SecretStore};
     use crate::launcher::{Spawned, Spawner};
     use crate::models::{Connection, ConnectionKind, Settings, SyncMode, WorkspaceDraft};
     use crate::port_registry::PortRegistry;
@@ -1930,6 +1948,12 @@ mod tests {
     /// The launcher in `base`.
     fn launcher(base: &Path) -> AppContext {
         AppContext::for_test(base, None)
+    }
+
+    /// The process of the workspace `id` in `base` with the keyring `keyring`.
+    fn opened(base: &Path, id: &str, keyring: &MemoryKeyring) -> AppContext {
+        let workspace = workspace::Workspace::for_test(id);
+        AppContext::with_secrets(base, Some(workspace), keyring.clone())
     }
 
     /// The process of a workspace, for commands that touch none of its files.
@@ -2858,7 +2882,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_binding_a_reset_of_the_identity_goes_to_the_server_of_the_workspace() {
-        let _keyring = keyring_store::memory();
+        let keyring = keyring_store::memory();
         let scratch = Scratch::new("reset-identity");
         let base = &scratch.0;
         // Held, not freed: nobody answers at the server of the workspace.
@@ -2874,15 +2898,22 @@ mod tests {
             keyring_store::set(key, "pinned").unwrap();
         }
 
+        // As the command forgets a pin.
+        let forget_in = |ctx: &AppContext| {
+            let ctx = ctx.clone();
+            move |url: String| blocking(move || crate::tofu::forget_pin(&ctx, &url))
+        };
+
         // The launcher has no identity to reset.
-        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
-        let refused = reset_device_identity_in(&launcher(base), &kept, forget_here)
+        let launcher = &AppContext::with_secrets(base, None, keyring.clone());
+        let no_workspace = launcher.workspace().unwrap_err().to_string();
+        let refused = reset_device_identity_in(launcher, &kept, forget_in(launcher))
             .await
             .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
 
         let _a = entered("w-0000000a");
-        let ctx = &AppContext::of(base, "w-0000000a");
+        let ctx = &opened(base, "w-0000000a", &keyring);
         enrolled(&ctx.workspace().unwrap().keyring_prefix());
         // Another server: refused before a thing is revoked, deleted or forgotten.
         for other in [
@@ -2890,7 +2921,7 @@ mod tests {
             format!("http://127.0.0.1:{port}"),
         ] {
             assert_refused(
-                reset_device_identity_in(ctx, &other, forget_here).await,
+                reset_device_identity_in(ctx, &other, forget_in(ctx)).await,
                 &format!("this workspace belongs to the server {kept};"),
                 &other,
             );
@@ -2901,19 +2932,13 @@ mod tests {
         }
         // Its own server, however the webview spells it.
         let outcome =
-            reset_device_identity_in(ctx, &format!("https://127.0.0.1:{port}/x"), forget_here)
+            reset_device_identity_in(ctx, &format!("https://127.0.0.1:{port}/x"), forget_in(ctx))
                 .await
                 .unwrap();
         assert_eq!(outcome, ResetOutcome::LocalOnly);
         assert!(!enrollment::is_enrolled().unwrap());
         assert_eq!(keyring_store::get(&own_pin), None);
         assert!(keyring_store::get(&other_pin).is_some());
-    }
-
-    /// Forgets the pin on the test's own thread, where its in-memory keyring lives; the
-    /// command does it through `blocking`.
-    async fn forget_here(server_url: String) -> Result<(), AppError> {
-        crate::tofu::forget_pin(&server_url)
     }
 
     #[tokio::test]
@@ -2944,7 +2969,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_binding_the_pin_reset_and_the_cert_check_name_the_server_of_the_workspace() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("reset-pin");
         let base = &scratch.0;
         server_workspaces(
@@ -2982,23 +3007,22 @@ mod tests {
         ]
         .map(pin);
         for key in [&own, &sync, &other] {
-            keyring_store::set(key, "pinned").unwrap();
+            keyring.set(key, "pinned").unwrap();
         }
-        let pinned = || [&own, &sync, &other].map(|key| keyring_store::get(key).is_some());
+        let pinned = || [&own, &sync, &other].map(|key| keyring.get(key).is_some());
 
         // The launcher forgets no pin and checks no server.
-        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
-        let refused =
-            reset_server_cert_pin_in(&launcher(base), "https://ah.example.com").unwrap_err();
+        let launcher = &AppContext::with_secrets(base, None, keyring.clone());
+        let no_workspace = launcher.workspace().unwrap_err().to_string();
+        let refused = reset_server_cert_pin_in(launcher, "https://ah.example.com").unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
-        let refused = check_server_cert_in(&launcher(base), "https://ah.example.com")
+        let refused = check_server_cert_in(launcher, "https://ah.example.com")
             .await
             .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         assert_eq!(pinned(), [true, true, true]);
         {
-            let _a = entered("w-0000000a");
-            let ctx = &AppContext::of(base, "w-0000000a");
+            let ctx = &opened(base, "w-0000000a", &keyring);
             let says = "this workspace belongs to the server https://ah.example.com;";
             assert_refused(
                 reset_server_cert_pin_in(ctx, "https://other.example.com"),
@@ -3016,8 +3040,7 @@ mod tests {
         }
         {
             // A sync workspace: the server of its source.
-            let _d = entered("w-0000000d");
-            let ctx = &AppContext::of(base, "w-0000000d");
+            let ctx = &opened(base, "w-0000000d", &keyring);
             assert_refused(
                 reset_server_cert_pin_in(ctx, "https://other.example.com"),
                 "this workspace belongs to the server https://sync.example.com;",
@@ -3028,16 +3051,39 @@ mod tests {
         }
         {
             // Without a URL of its own, the one sent: the login screen before the first sign-in.
-            let _c = entered("w-0000000c");
-            let ctx = &AppContext::of(base, "w-0000000c");
+            let ctx = &opened(base, "w-0000000c", &keyring);
             reset_server_cert_pin_in(ctx, "https://other.example.com").unwrap();
             assert_eq!(pinned(), [false, false, false]);
         }
     }
 
+    // R-0710: workspace and keyring as a command finds them, on the blocking pool of a runtime
+    // with several workers. While both hung on the thread of the test, this ran as the launcher.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_pin_commands_reach_workspace_and_keyring_on_the_blocking_pool() {
+        let keyring = MemoryKeyring::default();
+        let scratch = Scratch::new("pin-blocking");
+        let url = "https://ah.example.com";
+        server_workspaces(&scratch.0, &[("w-0000000a", "Kunde A", Some(url), None)]);
+        let ctx = opened(&scratch.0, "w-0000000a", &keyring);
+        let pinned = pin("ah.example.com:443");
+        let fingerprint = "ab".repeat(32);
+
+        let (pinning, sent) = (ctx.clone(), fingerprint.clone());
+        blocking(move || pin_server_cert_in(&pinning, url, &sent))
+            .await
+            .unwrap();
+        assert_eq!(keyring.get(&pinned), Some(fingerprint));
+
+        blocking(move || reset_server_cert_pin_in(&ctx, url))
+            .await
+            .unwrap();
+        assert_eq!(keyring.get(&pinned), None);
+    }
+
     #[tokio::test]
     async fn login_binding_a_pin_goes_to_the_server_of_the_workspace() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("pin-cert");
         let base = &scratch.0;
         server_workspaces(
@@ -3055,18 +3101,18 @@ mod tests {
         let fingerprint = "ab".repeat(32);
         let pinned = || {
             ["ah.example.com:443", "other.example.com:443"]
-                .map(|host_port| keyring_store::get(&pin(host_port)))
+                .map(|host_port| keyring.get(&pin(host_port)))
         };
 
         // The launcher pins nothing.
-        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
-        let refused = pin_server_cert_in(&launcher(base), "https://ah.example.com", &fingerprint)
-            .unwrap_err();
+        let launcher = &AppContext::with_secrets(base, None, keyring.clone());
+        let no_workspace = launcher.workspace().unwrap_err().to_string();
+        let refused =
+            pin_server_cert_in(launcher, "https://ah.example.com", &fingerprint).unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         assert_eq!(pinned(), [None, None]);
         {
-            let _a = entered("w-0000000a");
-            let ctx = &AppContext::of(base, "w-0000000a");
+            let ctx = &opened(base, "w-0000000a", &keyring);
             assert_refused(
                 pin_server_cert_in(ctx, "https://other.example.com", &fingerprint),
                 "this workspace belongs to the server https://ah.example.com;",
@@ -3078,8 +3124,7 @@ mod tests {
         }
         {
             // Without a URL of its own, the one sent: the login screen before the first sign-in.
-            let _c = entered("w-0000000c");
-            let ctx = &AppContext::of(base, "w-0000000c");
+            let ctx = &opened(base, "w-0000000c", &keyring);
             pin_server_cert_in(ctx, "https://other.example.com", &fingerprint).unwrap();
             assert_eq!(
                 pinned(),

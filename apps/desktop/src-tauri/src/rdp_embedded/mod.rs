@@ -500,7 +500,7 @@ pub(crate) async fn rdp_session_start(
     let h264 = h264_library(&ctx).await;
     let ctx = ctx.inner().clone();
     let started = run_with_deadline(OPEN_CONNECTION_TIMEOUT, move |deadline| {
-        let pins = KeyringPinStore::production();
+        let pins = KeyringPinStore::of(&ctx);
         let (mut target, resolved) = prepare(
             &ctx,
             &connection,

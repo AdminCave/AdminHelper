@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use crate::error::AppError;
 use crate::keyring_store::SecretStore;
+use crate::tofu::Pins;
 use crate::workspace::Workspace;
 
 /// Cheap to clone (one `Arc`): a command hands a clone to the blocking pool.
@@ -25,6 +26,7 @@ struct Inner {
     base: PathBuf,
     local_base: PathBuf,
     secrets: Arc<dyn SecretStore>,
+    pins: Arc<Pins>,
 }
 
 impl AppContext {
@@ -42,6 +44,7 @@ impl AppContext {
             base,
             local_base,
             secrets,
+            pins: Arc::default(),
         }))
     }
 
@@ -73,6 +76,11 @@ impl AppContext {
     pub fn secrets(&self) -> &Arc<dyn SecretStore> {
         &self.0.secrets
     }
+
+    /// The certificate pins this process knows.
+    pub fn pins(&self) -> &Arc<Pins> {
+        &self.0.pins
+    }
 }
 
 #[cfg(test)]
@@ -85,6 +93,12 @@ impl AppContext {
     /// The process of a workspace `id` made after the migration, on `base`, without a keyring.
     pub fn of(base: &Path, id: &str) -> Self {
         Self::for_test(base, Some(Workspace::for_test(id)))
+    }
+
+    /// A workspace without a keyring, for requests that keep nothing: a file written to its
+    /// data dir fails.
+    pub fn blank() -> Self {
+        Self::of(Path::new("/nonexistent"), "w-0a1b2c3d")
     }
 
     /// [`AppContext::for_test`] with the keyring `secrets`.

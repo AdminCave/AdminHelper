@@ -19,6 +19,7 @@ use futures_util::StreamExt;
 use tauri::{Emitter, Manager};
 use tokio::time::{sleep, timeout, Duration, Instant};
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::session::{no_session, SessionState, SignedIn};
 
@@ -121,6 +122,7 @@ fn backoff_after(
 }
 
 async fn run_loop(app: tauri::AppHandle, state: StreamState, my_epoch: u64, who: SignedIn) {
+    let ctx = app.state::<AppContext>();
     let session = app.state::<SessionState>();
     let mut backoff = BASE_BACKOFF;
     // Checked again right before each connection: a sign-in of someone else during the
@@ -129,7 +131,7 @@ async fn run_loop(app: tauri::AppHandle, state: StreamState, my_epoch: u64, who:
         && session.ensure_signed_in(&who).await.is_ok()
     {
         let connected_at = Instant::now();
-        let end = connect_and_read(session.inner(), &state, my_epoch, &who, || {
+        let end = connect_and_read(ctx.inner(), session.inner(), &state, my_epoch, &who, || {
             let _ = app.emit("notification", ());
         })
         .await;
@@ -152,10 +154,11 @@ async fn run_loop(app: tauri::AppHandle, state: StreamState, my_epoch: u64, who:
 /// The stream request on `server_url`, with the session's certificate choice and without a
 /// token: `authed_send` sets the session's when the request goes out.
 fn stream_request(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
 ) -> Result<reqwest::RequestBuilder, AppError> {
-    let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
     let url = format!(
         "{}/api/notifications/stream",
         server_url.trim_end_matches('/')
@@ -169,13 +172,18 @@ fn stream_request(
 /// asks the feed to reload. An answer sent for another session than `who`, the one the
 /// stream was started for, is not read.
 async fn connect_and_read(
+    ctx: &AppContext,
     session: &SessionState,
     state: &StreamState,
     my_epoch: u64,
     who: &SignedIn,
     notify: impl Fn(),
 ) -> Result<StreamEnd, AppError> {
-    let (resp, answered_for) = crate::session::authed_send(session, stream_request).await?;
+    let (resp, answered_for) =
+        crate::session::authed_send(ctx, session, |server_url, allow_self_signed| {
+            stream_request(ctx, server_url, allow_self_signed)
+        })
+        .await?;
     // Someone else signed in, or on another server, between the check in `run_loop` and the
     // request: the stream belongs to the session it was started for, not to this one.
     if answered_for.server_url != who.server_url || answered_for.username != who.username {
@@ -424,7 +432,7 @@ mod tests {
         frames: &AtomicUsize,
     ) -> Result<StreamEnd, AppError> {
         let stream = new_stream_state();
-        connect_and_read(session, &stream, 0, who, || {
+        connect_and_read(&AppContext::blank(), session, &stream, 0, who, || {
             frames.fetch_add(1, Ordering::Relaxed);
         })
         .await
@@ -432,10 +440,14 @@ mod tests {
 
     #[test]
     fn the_stream_request_asks_for_events_and_carries_no_token_of_its_own() {
-        let request = stream_request("https://adminhelper.example:8443/", false)
-            .unwrap()
-            .build()
-            .unwrap();
+        let request = stream_request(
+            &AppContext::blank(),
+            "https://adminhelper.example:8443/",
+            false,
+        )
+        .unwrap()
+        .build()
+        .unwrap();
 
         assert_eq!(request.method(), reqwest::Method::GET);
         assert_eq!(

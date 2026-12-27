@@ -14,13 +14,17 @@ pub async fn sync_connections(
     url: String,
     allow_self_signed: bool,
 ) -> Result<Vec<Connection>, AppError> {
-    let connections = fetch(&url, allow_self_signed).await?;
+    let connections = fetch(ctx, &url, allow_self_signed).await?;
     write_connections(ctx, &connections)?;
     Ok(connections)
 }
 
 /// The launchable connections at the sync source `url`.
-async fn fetch(url: &str, allow_self_signed: bool) -> Result<Vec<Connection>, AppError> {
+async fn fetch(
+    ctx: &AppContext,
+    url: &str,
+    allow_self_signed: bool,
+) -> Result<Vec<Connection>, AppError> {
     validate_https_url(url)?;
     // https-only is enforced above. A sync runs only in a sync workspace, from the
     // source it keeps (`workspace::sync_url`); such a workspace has no server, and
@@ -28,7 +32,7 @@ async fn fetch(url: &str, allow_self_signed: bool) -> Result<Vec<Connection>, Ap
     // presents it: it goes like a device that isn't enrolled, pinning on first use
     // (TOFU) when self-signed certificates are allowed and checking the public CA
     // otherwise.
-    let client = crate::http_client::build_client_without_identity(url, allow_self_signed)?;
+    let client = crate::http_client::build_client_without_identity(ctx, url, allow_self_signed)?;
     let response = client.get(url).send().await?.error_for_status()?;
     // Parse leniently like fetch_connections_jwt: the server list may hold kinds
     // the launcher can't open (or malformed rows) — skip those instead of failing
@@ -97,7 +101,7 @@ pub async fn fetch_connections_jwt(
     ctx: &AppContext,
     session: &SessionState,
 ) -> Result<Vec<Connection>, AppError> {
-    let connections = fetch_server_connections(session).await?;
+    let connections = fetch_server_connections(ctx, session).await?;
     write_connections(ctx, &connections)?;
     Ok(connections)
 }
@@ -107,8 +111,11 @@ pub async fn fetch_connections_jwt(
 /// connections of the session that is there now. The session keeps the list for the check of
 /// a stored password ([`SessionState::keep_connections`]); a refusal (401, 403) drops the last
 /// one, a fetch that fails otherwise (network, server error) leaves it.
-async fn fetch_server_connections(session: &SessionState) -> Result<Vec<Connection>, AppError> {
-    let (response, user) = crate::auth::authenticated_get(session, "/api/connections").await?;
+async fn fetch_server_connections(
+    ctx: &AppContext,
+    session: &SessionState,
+) -> Result<Vec<Connection>, AppError> {
+    let (response, user) = crate::auth::authenticated_get(ctx, session, "/api/connections").await?;
     if matches!(
         response.status(),
         reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
@@ -202,7 +209,7 @@ mod tests {
         let url = format!("https://127.0.0.1:{port}/c.json");
 
         for allow_self_signed in [false, true] {
-            let fetched = fetch(&url, allow_self_signed).await;
+            let fetched = fetch(&AppContext::blank(), &url, allow_self_signed).await;
             assert!(
                 matches!(fetched, Err(AppError::Network(_))),
                 "allow_self_signed={allow_self_signed}: {fetched:?}"
@@ -262,7 +269,8 @@ mod tests {
                 tcp.write_all(reply.as_bytes()).await.unwrap();
                 let _ = tcp.shutdown().await;
             };
-            let (fetched, ()) = tokio::join!(fetch_server_connections(&session), serve);
+            let ctx = AppContext::blank();
+            let (fetched, ()) = tokio::join!(fetch_server_connections(&ctx, &session), serve);
 
             match next {
                 // The same user signed in again: the connections are still theirs.
@@ -363,7 +371,7 @@ mod tests {
             let (server, log) = serve(vec![Some(("200 OK", LISTED.to_string())), failure]).await;
             let session = signed_in(server).await;
 
-            let fetched: Vec<String> = fetch_server_connections(&session)
+            let fetched: Vec<String> = fetch_server_connections(&AppContext::blank(), &session)
                 .await
                 .unwrap()
                 .into_iter()
@@ -373,7 +381,12 @@ mod tests {
             // The session holds what the webview got.
             assert_eq!(held(&session).await, ["1"], "{case}");
 
-            assert!(fetch_server_connections(&session).await.is_err(), "{case}");
+            assert!(
+                fetch_server_connections(&AppContext::blank(), &session)
+                    .await
+                    .is_err(),
+                "{case}"
+            );
             assert_eq!(held(&session).await, ["1"], "{case}");
             assert_eq!(*log.lock().unwrap(), [FETCH, FETCH], "{case}");
         }
@@ -394,8 +407,12 @@ mod tests {
         ])
         .await;
         let session = signed_in(server).await;
-        fetch_server_connections(&session).await.unwrap();
-        let refused = fetch_server_connections(&session).await.unwrap_err();
+        fetch_server_connections(&AppContext::blank(), &session)
+            .await
+            .unwrap();
+        let refused = fetch_server_connections(&AppContext::blank(), &session)
+            .await
+            .unwrap_err();
         assert!(
             refused.to_string().contains("larger than 16 MiB"),
             "{refused}"
@@ -433,8 +450,10 @@ mod tests {
             }
         };
         let fetch_twice = async {
-            fetch_server_connections(&session).await.unwrap();
-            fetch_server_connections(&session).await
+            fetch_server_connections(&AppContext::blank(), &session)
+                .await
+                .unwrap();
+            fetch_server_connections(&AppContext::blank(), &session).await
         };
         let (fetched, ()) = tokio::join!(fetch_twice, serve_list_then_unsized);
         let refused = fetched.unwrap_err();
@@ -453,9 +472,13 @@ mod tests {
         ])
         .await;
         let session = signed_in(server).await;
-        fetch_server_connections(&session).await.unwrap();
+        fetch_server_connections(&AppContext::blank(), &session)
+            .await
+            .unwrap();
 
-        let refused = fetch_server_connections(&session).await.unwrap_err();
+        let refused = fetch_server_connections(&AppContext::blank(), &session)
+            .await
+            .unwrap_err();
         assert!(
             refused.to_string().contains("unexpected answer"),
             "{refused}"
@@ -473,7 +496,9 @@ mod tests {
             ))])
             .await;
             let session = signed_in(server).await;
-            let refused = fetch_server_connections(&session).await.unwrap_err();
+            let refused = fetch_server_connections(&AppContext::blank(), &session)
+                .await
+                .unwrap_err();
             assert!(
                 matches!(refused, AppError::Http { status: s, .. } if s == status),
                 "{status}: {refused:?}"
@@ -509,10 +534,17 @@ mod tests {
             let (server, log) = serve(replies).await;
             let session = signed_in(server).await;
 
-            fetch_server_connections(&session).await.unwrap();
+            fetch_server_connections(&AppContext::blank(), &session)
+                .await
+                .unwrap();
             assert_eq!(held(&session).await, ["1"], "{case}");
 
-            assert!(fetch_server_connections(&session).await.is_err(), "{case}");
+            assert!(
+                fetch_server_connections(&AppContext::blank(), &session)
+                    .await
+                    .is_err(),
+                "{case}"
+            );
             assert_eq!(held(&session).await, Vec::<String>::new(), "{case}");
             assert_eq!(*log.lock().unwrap(), requests, "{case}");
             // The refusal drops the connections, not the session.

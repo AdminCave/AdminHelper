@@ -32,8 +32,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)
 Abhängt von: T1
 
-### T3 — HTTP-Schicht und TOFU-Pins über den Kontext  [ ]
+### T3 — HTTP-Schicht und TOFU-Pins über den Kontext  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/rdp_embedded/mod.rs, apps/desktop/src-tauri/src/rdp_embedded/tofu.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/session.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/proxy.rs, apps/desktop/src-tauri/src/notifications.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tunnel.rs, apps/desktop/src-tauri/src/ansible.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @b1825e009 2026-12-27T11:03:20+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T3.verdict.json)
 Änderung: `build_client` und alle Aufrufer nehmen `&AppContext`; Pin-Cache und Identitäts-Sperren wandern in den Kontext, der TOFU-Verifier hält Speicher und Pins als `Arc`. `seed_cached_pin` entfällt. Test: ein Handshake auf einem fremden Thread pinnt in den Speicher seines Kontexts, zwei Kontexte teilen keinen Pin.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)

@@ -26,6 +26,7 @@ use rustls::{
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::keyring_store;
 use crate::models::DeviceIdentity;
@@ -525,16 +526,22 @@ fn identity_unusable() -> Result<bool, AppError> {
 /// or leaf ([`identity_unusable`]) must not keep the device from enrolling anew: then without a
 /// client certificate, and the server still has to match the CA this device pinned. A CA entry
 /// that is damaged itself is an error; only one that is missing leaves nothing to pin.
-fn enroll_client(server_url: &str, allow_self_signed: bool) -> Result<reqwest::Client, AppError> {
+fn enroll_client(
+    ctx: &AppContext,
+    server_url: &str,
+    allow_self_signed: bool,
+) -> Result<reqwest::Client, AppError> {
     if !identity_unusable()? {
-        return crate::http_client::build_client(server_url, allow_self_signed);
+        return crate::http_client::build_client(ctx, server_url, allow_self_signed);
     }
     match keyring_read(&keyring_key(KEYRING_CA)?)? {
         Some(ca) => {
             crate::validation::validate_server_url_secure(server_url)?;
             ca_pinned_client(&ca, None)
         }
-        None => crate::http_client::build_client_without_identity(server_url, allow_self_signed),
+        None => {
+            crate::http_client::build_client_without_identity(ctx, server_url, allow_self_signed)
+        }
     }
 }
 
@@ -867,16 +874,18 @@ pub fn purge_identity() -> Result<(), AppError> {
 /// reachable under that name.
 /// True if it took the place of an old leaf nobody could read ([`replaces_unreadable`]).
 pub async fn enroll_with_token(
+    ctx: &AppContext,
     server_url: &str,
     token: &str,
     allow_self_signed: bool,
 ) -> Result<bool, AppError> {
     let endpoint = enroll_endpoint(server_url, DEFAULT_ENROLL_PORT)?;
-    enroll_at(&endpoint, server_url, token, allow_self_signed).await
+    enroll_at(ctx, &endpoint, server_url, token, allow_self_signed).await
 }
 
 /// [`enroll_with_token`] against `endpoint`, which a test points at its own listener.
 async fn enroll_at(
+    ctx: &AppContext,
     endpoint: &str,
     server_url: &str,
     token: &str,
@@ -892,6 +901,7 @@ async fn enroll_at(
     let replaces = pending_replaces(EnrollmentKind::Device)?;
     let unreadable = replaces_unreadable(replaces.as_deref())?;
     let issued = redeem(
+        ctx,
         endpoint,
         token,
         &key_and_csr.csr_pem,
@@ -953,15 +963,18 @@ fn probe_keyring(prefix: &str) -> Result<(), AppError> {
 /// one-time token an admin handed over (`enroll_with_token`, ADR 0003). The grant
 /// comes with the session it was minted for: its server, where the certificate is
 /// enrolled, and the certificate choice of that sign-in.
-async fn mint_token(session: &SessionState) -> Result<(EnrollGrant, SignedIn), AppError> {
+async fn mint_token(
+    ctx: &AppContext,
+    session: &SessionState,
+) -> Result<(EnrollGrant, SignedIn), AppError> {
     // Through authed_send: the session's server, token and certificate choice, never a
     // URL or a trust setting from the webview, so no frontend can carry the bearer token
     // to a foreign host (3.18) — nor have build_client pin a foreign cert on first use
     // (TOFU) before the first enrollment. A 401 renews the session once, like every other
     // request.
     let (resp, minted_for) =
-        crate::session::authed_send(session, |server_url, allow_self_signed| {
-            let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+        crate::session::authed_send(ctx, session, |server_url, allow_self_signed| {
+            let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
             let base = server_url.trim_end_matches('/');
             Ok(client.post(format!("{base}/api/enrollment/token?browser=true")))
         })
@@ -985,6 +998,7 @@ async fn mint_token(session: &SessionState) -> Result<(EnrollGrant, SignedIn), A
 }
 
 async fn redeem(
+    ctx: &AppContext,
     endpoint: &str,
     token: &str,
     csr_pem: &str,
@@ -994,7 +1008,7 @@ async fn redeem(
 ) -> Result<IssuedIdentity, AppError> {
     // build_client pins by the login host; the gateway presents the same leaf on
     // the enroll plane, so that pin applies to this call too.
-    let resp = enroll_client(server_url, allow_self_signed)?
+    let resp = enroll_client(ctx, server_url, allow_self_signed)?
         .post(endpoint)
         .json(&EnrollRequest {
             token,
@@ -1529,6 +1543,7 @@ fn package_pkcs12(
 /// NOT touch the desktop's own keyring identity — this is a cert FOR the browser.
 /// The enrollment reaches the server with the certificate choice of the sign-in.
 pub async fn export_browser_p12(
+    ctx: &AppContext,
     session: &SessionState,
     password: &str,
 ) -> Result<Vec<u8>, AppError> {
@@ -1536,7 +1551,7 @@ pub async fn export_browser_p12(
     check_export_password(password)?;
     // Before minting as well: a keyring that cannot be read would leave the token unused.
     let replaces = pending_replaces(EnrollmentKind::Browser)?;
-    let (grant, minted_for) = mint_token(session).await?;
+    let (grant, minted_for) = mint_token(ctx, session).await?;
     if grant.scope != "access" {
         return Err(AppError::Validation(format!(
             "Unerwarteter Enrollment-Scope '{}' (erwartet 'access')",
@@ -1546,6 +1561,7 @@ pub async fn export_browser_p12(
     let key_and_csr = generate_key_and_csr(&grant.subject_id)?;
     let endpoint = enroll_endpoint(&minted_for.server_url, grant.enroll_port)?;
     let issued = redeem(
+        ctx,
         &endpoint,
         &grant.token,
         &key_and_csr.csr_pem,
@@ -2200,7 +2216,7 @@ mod tests {
             )
             .await;
 
-        let (minted, minted_for) = mint_token(&session).await.unwrap();
+        let (minted, minted_for) = mint_token(&AppContext::blank(), &session).await.unwrap();
 
         let request = request.await.unwrap();
         assert!(
@@ -2235,6 +2251,7 @@ mod tests {
         ))
         .await;
         let issued = redeem(
+            &AppContext::blank(),
             &format!("{url}/enroll"),
             "tok-1",
             "CSR-PEM",
@@ -2262,9 +2279,17 @@ mod tests {
             r#"{"detail":"token expired","refresh":"Bearer abc.def.ghi"}"#,
         ))
         .await;
-        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
-            .await
-            .unwrap_err();
+        let err = redeem(
+            &AppContext::blank(),
+            &format!("{url}/enroll"),
+            "tok",
+            "CSR",
+            None,
+            &url,
+            false,
+        )
+        .await
+        .unwrap_err();
         assert!(matches!(err, AppError::Validation(_)), "{err:?}");
         let message = err.to_string();
         assert!(message.contains("403"), "{message}");
@@ -2277,9 +2302,17 @@ mod tests {
         let body = "x".repeat(crate::http_client::MAX_AUTH_ANSWER + 1);
         let (url, _request) = answer_once(json_response("200 OK", &body)).await;
 
-        let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
-            .await
-            .unwrap_err();
+        let err = redeem(
+            &AppContext::blank(),
+            &format!("{url}/enroll"),
+            "tok",
+            "CSR",
+            None,
+            &url,
+            false,
+        )
+        .await
+        .unwrap_err();
 
         assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
     }
@@ -2299,7 +2332,7 @@ mod tests {
             )
             .await;
 
-        let Err(err) = mint_token(&session).await else {
+        let Err(err) = mint_token(&AppContext::blank(), &session).await else {
             panic!("an oversized grant was taken");
         };
 
@@ -2313,9 +2346,17 @@ mod tests {
             r#"{"fullchain":"LEAF","chain":""}"#,
         ] {
             let (url, _request) = answer_once(json_response("200 OK", body)).await;
-            let err = redeem(&format!("{url}/enroll"), "tok", "CSR", None, &url, false)
-                .await
-                .unwrap_err();
+            let err = redeem(
+                &AppContext::blank(),
+                &format!("{url}/enroll"),
+                "tok",
+                "CSR",
+                None,
+                &url,
+                false,
+            )
+            .await
+            .unwrap_err();
             assert!(
                 matches!(&err, AppError::Validation(m) if m.contains("Unvollständige")),
                 "{body}: {err:?}"
@@ -2335,7 +2376,13 @@ mod tests {
 
         let outcome = tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            enroll_at(&format!("{url}/enroll"), &url, "one-time", false),
+            enroll_at(
+                &AppContext::blank(),
+                &format!("{url}/enroll"),
+                &url,
+                "one-time",
+                false,
+            ),
         )
         .await;
 
@@ -2358,9 +2405,15 @@ mod tests {
         ))
         .await;
 
-        enroll_at(&format!("{url}/enroll"), &url, "one-time", false)
-            .await
-            .unwrap();
+        enroll_at(
+            &AppContext::blank(),
+            &format!("{url}/enroll"),
+            &url,
+            "one-time",
+            false,
+        )
+        .await
+        .unwrap();
 
         assert!(request
             .await
@@ -2384,7 +2437,7 @@ mod tests {
 
     #[tokio::test]
     async fn minting_without_a_session_is_refused_with_the_known_error() {
-        let result = mint_token(&SessionState::default()).await;
+        let result = mint_token(&AppContext::blank(), &SessionState::default()).await;
 
         let message = result.err().map(|e| e.to_string());
         assert_eq!(
@@ -2631,12 +2684,18 @@ mod tests {
                     tokio::spawn(serve_once(listener, Arc::new(config)));
 
                     if trusted {
-                        let client = enroll_client(&url, true).unwrap();
+                        let client = enroll_client(&AppContext::blank(), &url, true).unwrap();
                         assert_eq!(get(&client, port).await, Ok(reqwest::StatusCode::OK));
                     } else {
-                        let err = enroll_at(&format!("{url}/enroll"), &url, "one-time", true)
-                            .await
-                            .unwrap_err();
+                        let err = enroll_at(
+                            &AppContext::blank(),
+                            &format!("{url}/enroll"),
+                            &url,
+                            "one-time",
+                            true,
+                        )
+                        .await
+                        .unwrap_err();
                         assert_eq!(err.code(), "ERR_CA_PIN_MISMATCH", "{entry}: {err}");
                         assert_eq!(keyring_store::get(KEYRING_CA), Some(ca.cert.pem()));
                     }
@@ -2653,7 +2712,7 @@ mod tests {
             keyring_store::set(KEYRING_CERT, &cert).unwrap();
             keyring_store::set(KEYRING_CA, keyring_store::DAMAGED).unwrap();
             reload_identity();
-            let err = enroll_client("https://127.0.0.1", true).unwrap_err();
+            let err = enroll_client(&AppContext::blank(), "https://127.0.0.1", true).unwrap_err();
             assert!(matches!(err, AppError::KeyringDamaged(_)), "{err:?}");
         }
 
@@ -3344,9 +3403,15 @@ mod tests {
             ))
             .await;
 
-            let unreadable = enroll_at(&format!("{url}/enroll"), &url, "one-time", false)
-                .await
-                .unwrap();
+            let unreadable = enroll_at(
+                &AppContext::blank(),
+                &format!("{url}/enroll"),
+                &url,
+                "one-time",
+                false,
+            )
+            .await
+            .unwrap();
 
             assert_eq!(
                 unreadable,
@@ -3896,7 +3961,7 @@ mod tests {
         );
         // Refused before the token reaches a server: a one-time token stays unspent.
         let no_workspace = crate::workspace::current().unwrap_err().to_string();
-        match enroll_with_token(&url, "one-time", false).await {
+        match enroll_with_token(&AppContext::blank(), &url, "one-time", false).await {
             Err(e) => assert_eq!(e.to_string(), no_workspace),
             Ok(_) => panic!("the launcher enrolled"),
         }

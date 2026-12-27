@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value};
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{Connection, ConnectionKind, SshAuthMethod};
 use crate::pty::Spawn;
@@ -105,10 +106,14 @@ pub fn check_playbook_id(id: &str) -> Result<(), AppError> {
 /// The playbook `id` (checked by [`check_playbook_id`]) from the signed-in server: its file name
 /// (`GET /api/ansible/playbooks/{id}`) and its content (`…/{id}/content`), both through the
 /// session ([`crate::auth::authenticated_get`]).
-pub async fn fetch_playbook(session: &SessionState, id: &str) -> Result<Playbook, AppError> {
+pub async fn fetch_playbook(
+    ctx: &AppContext,
+    session: &SessionState,
+    id: &str,
+) -> Result<Playbook, AppError> {
     let path = format!("/api/ansible/playbooks/{id}");
-    let meta: PlaybookMeta = fetch_json(session, &path).await?;
-    let text: PlaybookText = fetch_json(session, &format!("{path}/content")).await?;
+    let meta: PlaybookMeta = fetch_json(ctx, session, &path).await?;
+    let text: PlaybookText = fetch_json(ctx, session, &format!("{path}/content")).await?;
     Ok(Playbook {
         filename: meta.filename,
         content: text.content,
@@ -123,10 +128,11 @@ const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 /// [`MAX_RESPONSE_BYTES`] or past the body deadline ([`crate::http_client::read_bounded`]) and
 /// one that is no `T` are errors that never quote the answer.
 async fn fetch_json<T: serde::de::DeserializeOwned>(
+    ctx: &AppContext,
     session: &SessionState,
     path: &str,
 ) -> Result<T, AppError> {
-    let (response, _) = crate::auth::authenticated_get(session, path).await?;
+    let (response, _) = crate::auth::authenticated_get(ctx, session, path).await?;
     let status = response.status();
     if !status.is_success() {
         return Err(AppError::Validation(format!(
@@ -1065,6 +1071,7 @@ mod tests {
     };
     #[cfg(unix)]
     use super::{jump_chain, normalize_hop, pty_spawn, ssh_config_jump};
+    use crate::context::AppContext;
     use crate::error::AppError;
     use crate::models::{Connection, ConnectionKind};
     use crate::session::SessionState;
@@ -1337,7 +1344,9 @@ mod tests {
         .await;
         let session = signed_in(server).await;
 
-        let playbook = fetch_playbook(&session, PLAYBOOK_ID).await.unwrap();
+        let playbook = fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID)
+            .await
+            .unwrap();
 
         assert_eq!(playbook.filename, "deploy.yml");
         assert_eq!(playbook.content, "- hosts: all\n  tasks: []\n");
@@ -1367,7 +1376,7 @@ mod tests {
             let (server, log) = serve(replies).await;
             let session = signed_in(server).await;
 
-            let message = fetch_playbook(&session, PLAYBOOK_ID)
+            let message = fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID)
                 .await
                 .err()
                 .map(|e| e.to_string())
@@ -1395,7 +1404,7 @@ mod tests {
                 let (server, log) = serve(replies).await;
                 let session = signed_in(server).await;
 
-                let message = fetch_playbook(&session, PLAYBOOK_ID)
+                let message = fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID)
                     .await
                     .err()
                     .map(|e| e.to_string())
@@ -1431,7 +1440,9 @@ mod tests {
         ])
         .await;
         let session = signed_in(server).await;
-        let playbook = fetch_playbook(&session, PLAYBOOK_ID).await.unwrap();
+        let playbook = fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID)
+            .await
+            .unwrap();
         assert_eq!(playbook.content.len(), LIMIT - r#"{"content":""}"#.len());
 
         // One byte more, without a length: refused.
@@ -1441,7 +1452,7 @@ mod tests {
         ])
         .await;
         let session = signed_in(server).await;
-        let message = fetch_playbook(&session, PLAYBOOK_ID)
+        let message = fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID)
             .await
             .err()
             .map(|e| e.to_string())
@@ -1458,7 +1469,7 @@ mod tests {
         let session = signed_in(server).await;
         let fetched = tokio::time::timeout(
             std::time::Duration::from_secs(10),
-            fetch_playbook(&session, PLAYBOOK_ID),
+            fetch_playbook(&AppContext::blank(), &session, PLAYBOOK_ID),
         )
         .await
         .expect("the client waited for a body over the limit");

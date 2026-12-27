@@ -130,6 +130,7 @@ fn only_for_current_user(path: &Path) -> std::io::Result<()> {
 }
 
 use crate::auth;
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::models::{RefreshOutcome, TunnelLogin, TunnelRefresh, TunnelStatus, VisitorBinding};
 use crate::port_registry::PortRegistry;
@@ -413,9 +414,12 @@ struct BundleReply {
 /// ships PKI (D6); the identity comes from enrollment. Comes with the sign-in it was fetched
 /// for; a bundle that arrives after that user signed out, or after someone else signed in, is
 /// refused, so frpc never takes over the tunnels of a session that is gone.
-async fn fetch_visitor_bundle(session: &SessionState) -> Result<(BundleReply, SignedIn), AppError> {
+async fn fetch_visitor_bundle(
+    ctx: &AppContext,
+    session: &SessionState,
+) -> Result<(BundleReply, SignedIn), AppError> {
     let path = "/api/frp/generate/visitor-bundle";
-    let (response, who) = auth::authenticated_get(session, path).await?;
+    let (response, who) = auth::authenticated_get(ctx, session, path).await?;
     let bundle = bundle_from(response).await?;
     session.ensure_signed_in(&who).await?;
     Ok((bundle, who))
@@ -1723,6 +1727,7 @@ fn start_fresh(
 /// changed meanwhile) leaves the running frpc alone. The fetch goes to the signed-in server
 /// with the session's current access token (see [`auth::authenticated_get`]).
 pub async fn refresh_tunnel(
+    ctx: &AppContext,
     app: tauri::AppHandle,
     state: FrpcState,
     lock: &RefreshLock,
@@ -1732,7 +1737,7 @@ pub async fn refresh_tunnel(
     let since = state.lock().unwrap_or_else(|e| e.into_inner()).generation;
     let data_dir = app_data_dir(&app)?;
     let run_dir = runtime_dir(&app_local_data_dir(&app)?)?;
-    let (reply, who) = fetch_visitor_bundle(session).await?;
+    let (reply, who) = fetch_visitor_bundle(ctx, session).await?;
     let ports = PortRegistry::new(&data_dir);
     let sidecar = AppSidecar {
         app: &app,
@@ -1765,6 +1770,7 @@ mod tests {
         Applied, FrpcProcess, FrpcState, LocalHead, RefreshPlan, Sidecar, VisitorBinding,
         VisitorBundle, FRPS_TLS_NAME, NO_IDENTITY_HINT, VISITOR_CONFIG,
     };
+    use crate::context::AppContext;
     use crate::error::AppError;
     use crate::keyring_store;
     use crate::models::{RefreshOutcome, TunnelLogin};
@@ -4869,7 +4875,8 @@ method = "token"
                     .unwrap();
                 let _ = tcp.shutdown().await;
             };
-            let (fetched, ()) = tokio::join!(fetch_visitor_bundle(&session), serve);
+            let ctx = AppContext::blank();
+            let (fetched, ()) = tokio::join!(fetch_visitor_bundle(&ctx, &session), serve);
 
             match next {
                 // The same user signed in again: the tunnels are still theirs.

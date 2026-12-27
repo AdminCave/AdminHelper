@@ -8,6 +8,7 @@
 //! `auth` just to build a client. Hosting the factory on its own leaves `auth`
 //! with only session concerns and lets every caller depend on this leaf instead.
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use std::sync::{LazyLock, Mutex};
 use std::time::Duration;
@@ -211,10 +212,11 @@ async fn read_within(
 /// Build the reqwest client for talking to `server_url`, choosing the strongest
 /// available trust anchor.
 pub fn build_client(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
 ) -> Result<reqwest::Client, AppError> {
-    client_for(server_url, allow_self_signed, true)
+    client_for(ctx, server_url, allow_self_signed, true)
 }
 
 /// Like [`build_client`], but never with the device identity: no mTLS client
@@ -223,13 +225,15 @@ pub fn build_client(
 /// source of a sync workspace: every sync loads without the identity, which is
 /// for the server of a workspace only.
 pub fn build_client_without_identity(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
 ) -> Result<reqwest::Client, AppError> {
-    client_for(server_url, allow_self_signed, false)
+    client_for(ctx, server_url, allow_self_signed, false)
 }
 
 fn client_for(
+    ctx: &AppContext,
     server_url: &str,
     allow_self_signed: bool,
     with_identity: bool,
@@ -262,7 +266,7 @@ fn client_for(
         // NOT danger_accept_invalid_certs(true) — that would disable chain AND
         // hostname checks with no pinning, leaving every credential open to an
         // on-path MITM. Pin the server's certificate on first use instead.
-        crate::tofu::pinning_client(server_url)?
+        crate::tofu::pinning_client(ctx, server_url)?
     } else {
         // Public-CA path: full validation against the webpki roots from with_timeouts.
         with_timeouts(reqwest::Client::builder())
@@ -287,7 +291,10 @@ mod tests {
         build_client, build_client_without_identity, follows, read_within, with_timeouts,
         ClientCache,
     };
+    use crate::context::AppContext;
     use crate::keyring_store;
+    use crate::workspace::Workspace;
+    use std::path::Path;
     use std::time::Duration;
 
     /// Serve one HTTP answer without a length on a fresh loopback port: `parts` one after the
@@ -499,16 +506,20 @@ mod tests {
         assert!(cache.cached(key).is_none());
     }
 
+    fn standard() -> Workspace {
+        Workspace {
+            legacy_keys: true,
+            ..Workspace::for_test("standard")
+        }
+    }
+
     #[test]
     fn sync_identity_choice_is_part_of_the_client_cache_key() {
         // An enrolled identity that can't build an mTLS client: the identity path fails and the
         // path without it doesn't, so each result shows which client came back, cached or not.
-        let _keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
+        let keyring = keyring_store::memory();
+        let _standard = crate::workspace::enter(standard());
+        let ctx = &AppContext::with_secrets(Path::new(""), Some(standard()), keyring.clone());
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
             keyring_store::set(key, "not a pem").unwrap();
         }
@@ -516,10 +527,10 @@ mod tests {
         // A URL no other test uses, so no other test's cached client can match these keys.
         let url = "https://cache-choice.example/connections.json";
 
-        assert!(build_client(url, false).is_err());
-        assert!(build_client_without_identity(url, false).is_ok());
+        assert!(build_client(ctx, url, false).is_err());
+        assert!(build_client_without_identity(ctx, url, false).is_ok());
         assert!(
-            build_client(url, false).is_err(),
+            build_client(ctx, url, false).is_err(),
             "the cached client without identity must not answer a call that wants the identity"
         );
     }
@@ -527,16 +538,13 @@ mod tests {
     #[test]
     fn without_a_readable_keyring_no_client_goes_without_the_identity() {
         let keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
+        let _standard = crate::workspace::enter(standard());
+        let ctx = &AppContext::with_secrets(Path::new(""), Some(standard()), keyring.clone());
         keyring.lock();
         let url = "https://locked-keyring.example/";
 
-        let error = build_client(url, false).map(|_| ()).unwrap_err();
+        let error = build_client(ctx, url, false).map(|_| ()).unwrap_err();
         assert_eq!(error.code(), "ERR_KEYRING", "{error}");
-        assert!(build_client_without_identity(url, false).is_ok());
+        assert!(build_client_without_identity(ctx, url, false).is_ok());
     }
 }

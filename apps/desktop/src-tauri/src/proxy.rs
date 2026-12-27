@@ -9,6 +9,7 @@
 //! command. Keeping it here puts the token-destination pin, method dispatch and
 //! status/body mapping beside the rest of the network code.
 
+use crate::context::AppContext;
 use crate::error::AppError;
 use crate::session::SessionState;
 
@@ -37,29 +38,31 @@ fn build_request(
 /// most one renewal on a 401. Works around WebView TLS restrictions for self-signed certs
 /// by going through the shared reqwest client factory.
 pub async fn forward(
+    ctx: &AppContext,
     session: &SessionState,
     method: &str,
     path: &str,
     body: Option<String>,
 ) -> Result<serde_json::Value, AppError> {
-    let (response, _) = crate::session::authed_send(session, |server_url, allow_self_signed| {
-        // Token-destination pin: `path` comes from the webview, and one that
-        // rewrites the URL authority (leading `@`, `\`, `://`) would carry the
-        // session JWT to a foreign host; TOFU would happily pin the attacker's
-        // cert on first use for it. Refused here before anything is built;
-        // `authed_send` pins the request as built as well.
-        crate::validation::validate_proxy_path(server_url, path, server_url)?;
-        let client = crate::http_client::build_client(server_url, allow_self_signed)?;
-        let url = format!("{}{}", server_url.trim_end_matches('/'), path);
-        let req = build_request(&client, method, &url)?;
-        Ok(match &body {
-            Some(b) => req
-                .header("Content-Type", "application/json")
-                .body(b.clone()),
-            None => req,
+    let (response, _) =
+        crate::session::authed_send(ctx, session, |server_url, allow_self_signed| {
+            // Token-destination pin: `path` comes from the webview, and one that
+            // rewrites the URL authority (leading `@`, `\`, `://`) would carry the
+            // session JWT to a foreign host; TOFU would happily pin the attacker's
+            // cert on first use for it. Refused here before anything is built;
+            // `authed_send` pins the request as built as well.
+            crate::validation::validate_proxy_path(server_url, path, server_url)?;
+            let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
+            let url = format!("{}{}", server_url.trim_end_matches('/'), path);
+            let req = build_request(&client, method, &url)?;
+            Ok(match &body {
+                Some(b) => req
+                    .header("Content-Type", "application/json")
+                    .body(b.clone()),
+                None => req,
+            })
         })
-    })
-    .await?;
+        .await?;
     let status = response.status();
 
     if status == reqwest::StatusCode::NO_CONTENT {
@@ -227,7 +230,7 @@ mod tests {
         .await;
         let session = signed_in(&server).await;
 
-        let err = forward(&session, "GET", "/api/servers", None)
+        let err = forward(&AppContext::blank(), &session, "GET", "/api/servers", None)
             .await
             .unwrap_err();
 
@@ -250,6 +253,7 @@ mod tests {
         let expired = expiries(&session);
 
         let answer = forward(
+            &AppContext::blank(),
             &session,
             "POST",
             "/api/servers",
@@ -287,7 +291,7 @@ mod tests {
     async fn refusal_of(status: &'static str, body: &'static str) -> serde_json::Value {
         let (server, _log) = serve(move |_| reply(status, body)).await;
         let session = signed_in(&server).await;
-        let err = forward(&session, "POST", "/api/servers", None)
+        let err = forward(&AppContext::blank(), &session, "POST", "/api/servers", None)
             .await
             .expect_err("a non-2xx answer must be an error");
         serde_json::to_value(err).unwrap()
@@ -327,7 +331,7 @@ mod tests {
         let session = signed_in(&server).await;
         let expired = expiries(&session);
 
-        let result = forward(&session, "GET", "/api/servers", None).await;
+        let result = forward(&AppContext::blank(), &session, "GET", "/api/servers", None).await;
 
         assert!(
             matches!(result, Err(AppError::SessionExpired)),
@@ -359,7 +363,7 @@ mod tests {
             format!("/x://{foreign_host}/api/servers"),
             "api/servers".to_string(),
         ] {
-            let result = forward(&session, "GET", &path, None).await;
+            let result = forward(&AppContext::blank(), &session, "GET", &path, None).await;
 
             assert!(
                 matches!(result, Err(AppError::Validation(_))),
@@ -377,7 +381,7 @@ mod tests {
         let session = SessionState::default();
         let expired = expiries(&session);
 
-        let result = forward(&session, "GET", "/api/servers", None).await;
+        let result = forward(&AppContext::blank(), &session, "GET", "/api/servers", None).await;
 
         let message = result.err().map(|e| e.to_string()).unwrap_or_default();
         assert_eq!(message, "Keine aktive Sitzung — Anfrage abgelehnt");

@@ -65,6 +65,7 @@ fn login_failure(status: reqwest::StatusCode, body: &str) -> AppError {
 /// the setting takes effect at the next sign-in. The answer names who signed in where; the
 /// tokens stay in the session.
 pub async fn login(
+    ctx: &AppContext,
     session: &SessionState,
     server_url: &str,
     username: &str,
@@ -77,7 +78,7 @@ pub async fn login(
         return Err(AppError::DeviceCertInvalid);
     }
     let url = format!("{}/api/auth/login", server_url.trim_end_matches('/'));
-    let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
     let body = serde_json::json!({
         "username": username,
         "password": password,
@@ -99,11 +100,12 @@ pub async fn login(
     )
     .await?;
 
-    let me = match fetch_me(server_url, &login_resp.access_token, allow_self_signed).await {
+    let me = match fetch_me(ctx, server_url, &login_resp.access_token, allow_self_signed).await {
         Ok(me) => me,
         Err(err) => {
             // No session keeps these tokens: the server blacklists them, best effort.
             let _ = notify_server_logout(
+                ctx,
                 server_url,
                 &login_resp.access_token,
                 &login_resp.refresh_token,
@@ -139,12 +141,13 @@ pub async fn login(
 }
 
 async fn fetch_me(
+    ctx: &AppContext,
     server_url: &str,
     token: &str,
     allow_self_signed: bool,
 ) -> Result<MeResponse, AppError> {
     let url = format!("{}/api/auth/me", server_url.trim_end_matches('/'));
-    let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
     let response = client
         .get(&url)
         .header("Authorization", format!("Bearer {token}"))
@@ -175,12 +178,13 @@ fn transport_unanswered(connect: bool, timeout: bool, tls: bool) -> bool {
 /// No verdict on the token ([`RenewalFailure::Unanswered`]): the request did not get through
 /// ([`transport_unanswered`]), or the gateway answered 502, 503 or 504.
 pub async fn try_refresh(
+    ctx: &AppContext,
     server_url: &str,
     refresh_token: &str,
     allow_self_signed: bool,
 ) -> Result<Renewed, RenewalFailure> {
     let url = format!("{}/api/auth/refresh", server_url.trim_end_matches('/'));
-    let client = crate::http_client::build_client(server_url, allow_self_signed)
+    let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)
         .map_err(RenewalFailure::Refused)?;
     let body = serde_json::json!({ "refresh_token": refresh_token });
 
@@ -234,11 +238,12 @@ pub async fn try_refresh(
 /// most one renewal on a 401. The answer comes with the user it was sent for; a caller that
 /// takes it over checks [`SessionState::ensure_signed_in`] first.
 pub async fn authenticated_get(
+    ctx: &AppContext,
     session: &SessionState,
     path: &str,
 ) -> Result<(reqwest::Response, SignedIn), AppError> {
-    crate::session::authed_send(session, |server_url, allow_self_signed| {
-        let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    crate::session::authed_send(ctx, session, |server_url, allow_self_signed| {
+        let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
         Ok(client.get(format!("{}{}", server_url.trim_end_matches('/'), path)))
     })
     .await
@@ -249,6 +254,7 @@ pub async fn authenticated_get(
 /// so the caller signs out afterwards. A wrong current password is the server's 400
 /// (`AppError::http`, status 400), not a 401: a 401 would renew the session.
 pub async fn change_password(
+    ctx: &AppContext,
     session: &SessionState,
     current_password: &str,
     new_password: &str,
@@ -257,8 +263,8 @@ pub async fn change_password(
         "current_password": current_password,
         "new_password": new_password,
     });
-    let (resp, _) = crate::session::authed_send(session, |server_url, allow_self_signed| {
-        let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    let (resp, _) = crate::session::authed_send(ctx, session, |server_url, allow_self_signed| {
+        let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
         let base = server_url.trim_end_matches('/');
         Ok(client.post(format!("{base}/api/auth/password")).json(&body))
     })
@@ -275,9 +281,10 @@ pub async fn change_password(
 /// any more; then the server blacklists them, reached with the session's certificate
 /// choice. That call is best effort (offline, server down, …): the session is gone either
 /// way.
-pub async fn logout(session: &SessionState) -> Result<(), AppError> {
+pub async fn logout(ctx: &AppContext, session: &SessionState) -> Result<(), AppError> {
     if let Some(ended) = session.take().await {
         let _ = notify_server_logout(
+            ctx,
             &ended.server_url,
             &ended.access,
             &ended.refresh,
@@ -294,13 +301,14 @@ pub async fn logout(session: &SessionState) -> Result<(), AppError> {
 }
 
 async fn notify_server_logout(
+    ctx: &AppContext,
     server_url: &str,
     token: &str,
     refresh_token: &str,
     allow_self_signed: bool,
 ) -> Result<(), AppError> {
     let url = format!("{}/api/auth/logout", server_url.trim_end_matches('/'));
-    let client = crate::http_client::build_client(server_url, allow_self_signed)?;
+    let client = crate::http_client::build_client(ctx, server_url, allow_self_signed)?;
     let body = serde_json::json!({ "refresh_token": refresh_token });
     let _ = client
         .post(&url)
@@ -539,9 +547,16 @@ mod tests {
         .await;
         let session = SessionState::default();
 
-        let user = login(&session, &format!("{server}/"), "ops-admin", "pw", false)
-            .await
-            .unwrap();
+        let user = login(
+            &AppContext::blank(),
+            &session,
+            &format!("{server}/"),
+            "ops-admin",
+            "pw",
+            false,
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             (
@@ -587,9 +602,16 @@ mod tests {
         .await;
         let session = SessionState::default();
 
-        let user = login(&session, &server, "ops-admin", "pw", false)
-            .await
-            .unwrap();
+        let user = login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "pw",
+            false,
+        )
+        .await
+        .unwrap();
 
         // The answer as it crosses IPC: who signed in where, and nothing more.
         assert_eq!(
@@ -619,9 +641,16 @@ mod tests {
             .await;
             let session = SessionState::default();
 
-            login(&session, &server, "ops-admin", "pw", choice)
-                .await
-                .unwrap();
+            login(
+                &AppContext::blank(),
+                &session,
+                &server,
+                "ops-admin",
+                "pw",
+                choice,
+            )
+            .await
+            .unwrap();
 
             let now = session.current().await.expect("a session");
             assert_eq!(now.allow_self_signed, choice);
@@ -638,9 +667,16 @@ mod tests {
         let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
         let session = SessionState::default();
 
-        let err = login(&session, &server, "ops-admin", "pw", false)
-            .await
-            .unwrap_err();
+        let err = login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "pw",
+            false,
+        )
+        .await
+        .unwrap_err();
 
         assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
         assert!(session.current().await.is_none());
@@ -652,9 +688,16 @@ mod tests {
         let (server, _log) = serve(move |_| reply("401 Unauthorized", &body)).await;
         let session = SessionState::default();
 
-        let err = login(&session, &server, "ops-admin", "pw", false)
-            .await
-            .unwrap_err();
+        let err = login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "pw",
+            false,
+        )
+        .await
+        .unwrap_err();
 
         assert!(
             !err.to_string().contains("xxxx"),
@@ -680,9 +723,16 @@ mod tests {
         .await;
         let session = SessionState::default();
 
-        assert!(login(&session, &server, "ops-admin", "pw", false)
-            .await
-            .is_err());
+        assert!(login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "pw",
+            false
+        )
+        .await
+        .is_err());
 
         assert_eq!(
             request_lines(&log),
@@ -717,9 +767,16 @@ mod tests {
         .await;
         let session = SessionState::default();
 
-        let err = login(&session, &server, "ops-admin", "pw", false)
-            .await
-            .unwrap_err();
+        let err = login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "pw",
+            false,
+        )
+        .await
+        .unwrap_err();
 
         assert!(err.to_string().contains("larger than 64 KiB"), "{err}");
     }
@@ -728,7 +785,7 @@ mod tests {
     async fn an_oversized_refresh_answer_is_refused_by_its_size() {
         let (server, _log) = serve(|_| reply("200 OK", &oversized())).await;
 
-        let result = try_refresh(&server, "refresh", false).await;
+        let result = try_refresh(&AppContext::blank(), &server, "refresh", false).await;
 
         assert!(
             matches!(
@@ -745,9 +802,16 @@ mod tests {
         let (server, _log) = serve(|_| reply("401 Unauthorized", "")).await;
         let session = SessionState::default();
 
-        assert!(login(&session, &server, "ops-admin", "wrong", false)
-            .await
-            .is_err());
+        assert!(login(
+            &AppContext::blank(),
+            &session,
+            &server,
+            "ops-admin",
+            "wrong",
+            false
+        )
+        .await
+        .is_err());
         assert!(session.current().await.is_none());
     }
 
@@ -756,7 +820,7 @@ mod tests {
         let (server, log) = serve(|_| reply("200 OK", "")).await;
         let session = signed_in(&server, "access").await;
 
-        logout(&session).await.unwrap();
+        logout(&AppContext::blank(), &session).await.unwrap();
 
         assert!(session.current().await.is_none());
         let requests = log.lock().unwrap().clone();
@@ -775,7 +839,7 @@ mod tests {
         let (_reserved, port) = crate::test_tls::refused_port();
         let session = signed_in(&format!("http://127.0.0.1:{port}"), "access").await;
 
-        logout(&session).await.unwrap();
+        logout(&AppContext::blank(), &session).await.unwrap();
 
         assert!(session.current().await.is_none());
     }
@@ -805,7 +869,7 @@ mod tests {
     async fn authenticated_get_sends_nothing_without_a_session() {
         let session = SessionState::default();
 
-        let result = authenticated_get(&session, "/api/frp/tunnels").await;
+        let result = authenticated_get(&AppContext::blank(), &session, "/api/frp/tunnels").await;
 
         let message = result.err().map(|e| e.to_string()).unwrap_or_default();
         assert!(message.starts_with("Keine aktive Sitzung"), "{message}");
@@ -816,9 +880,10 @@ mod tests {
         let (server, log) = serve(|_| reply("200 OK", "")).await;
         let session = signed_in(&server, "current").await;
 
-        let (response, user) = authenticated_get(&session, "/api/frp/tunnels")
-            .await
-            .unwrap();
+        let (response, user) =
+            authenticated_get(&AppContext::blank(), &session, "/api/frp/tunnels")
+                .await
+                .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(request_lines(&log), ["GET /api/frp/tunnels HTTP/1.1"]);
@@ -838,7 +903,7 @@ mod tests {
 
         // Behind the session's URL, a path that starts with `@` names another authority.
         let path = format!("@{}/api/frp/tunnels", foreign.trim_start_matches("http://"));
-        let result = authenticated_get(&session, &path).await;
+        let result = authenticated_get(&AppContext::blank(), &session, &path).await;
 
         let message = result.err().map(|e| e.to_string()).unwrap_or_default();
         assert!(message.contains("not the signed-in server"), "{message}");
@@ -858,7 +923,7 @@ mod tests {
         .await;
         let session = signed_in(&server, "access-1").await;
 
-        change_password(&session, "old-secret", "new-secret-1")
+        change_password(&AppContext::blank(), &session, "old-secret", "new-secret-1")
             .await
             .unwrap();
 
@@ -883,7 +948,7 @@ mod tests {
         .await;
         let session = signed_in(&server, "access-1").await;
 
-        let err = change_password(&session, "wrong", "new-secret-1")
+        let err = change_password(&AppContext::blank(), &session, "wrong", "new-secret-1")
             .await
             .unwrap_err();
 
@@ -913,7 +978,7 @@ mod tests {
         .await;
         let session = signed_in(&server, "expired").await;
 
-        change_password(&session, "old-secret", "new-secret-1")
+        change_password(&AppContext::blank(), &session, "old-secret", "new-secret-1")
             .await
             .unwrap();
 
@@ -941,9 +1006,10 @@ mod tests {
         .await;
         let session = signed_in(&server, "expired").await;
 
-        let (response, user) = authenticated_get(&session, "/api/frp/tunnels")
-            .await
-            .unwrap();
+        let (response, user) =
+            authenticated_get(&AppContext::blank(), &session, "/api/frp/tunnels")
+                .await
+                .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         // Only the token pair is renewed: no `/me` after the rotation, whose failure could
@@ -1010,9 +1076,10 @@ mod tests {
             sign_in.await;
             retry
         };
+        let ctx = AppContext::blank();
         let ((response, user), retry) = tokio::time::timeout(Duration::from_secs(10), async {
             let (fetched, retry) =
-                tokio::join!(authenticated_get(&session, "/api/frp/tunnels"), serve);
+                tokio::join!(authenticated_get(&ctx, &session, "/api/frp/tunnels"), serve);
             (fetched.unwrap(), retry)
         })
         .await
@@ -1062,7 +1129,7 @@ mod tests {
         ] {
             let (server, _log) = serve(move |_| reply(status, "")).await;
 
-            let result = try_refresh(&server, "refresh", false).await;
+            let result = try_refresh(&AppContext::blank(), &server, "refresh", false).await;
 
             match result {
                 Err(RenewalFailure::Unanswered(_)) => assert!(unanswered, "{status}"),
@@ -1075,7 +1142,7 @@ mod tests {
         let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let server = format!("http://127.0.0.1:{}", closed.local_addr().unwrap().port());
         drop(closed);
-        let result = try_refresh(&server, "refresh", false).await;
+        let result = try_refresh(&AppContext::blank(), &server, "refresh", false).await;
         assert!(
             matches!(
                 result,
@@ -1099,7 +1166,7 @@ mod tests {
             let answer = body.clone();
             let (server, _log) = serve(move |_| reply(status, &answer)).await;
 
-            let result = try_refresh(&server, "refresh", false).await;
+            let result = try_refresh(&AppContext::blank(), &server, "refresh", false).await;
 
             let message = result.err().map(|e| e.to_string());
             let message = message.unwrap_or_else(|| panic!("{status} {body}: no error"));
