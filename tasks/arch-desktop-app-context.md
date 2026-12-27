@@ -42,15 +42,15 @@ Doku: keine (interner Umbau ohne geändertes Verhalten)
 Abhängt von: T1
 
 ### T4 — Geräte-Identität, HTTP-Client-Cache, frpc und Purge über den Kontext  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs
-Änderung: `IdentityCell` und `ClientCache` wandern in den Kontext, die Testpfade von `with_cell` und `off_worker` entfallen (Tests laufen über den Blocking-Pool wie die App). `frpc` nimmt Laufzeitordner und Port-Besitzer aus dem Kontext, `launcher::purge` ihren Workspace. Test: zwei Kontexte teilen weder Identität noch Client.
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/workspace.rs
+Änderung: `IdentityCell` und `ClientCache` wandern in den Kontext, die Testpfade von `with_cell` und `off_worker` entfallen (Tests laufen über den Blocking-Pool wie die App). `frpc` nimmt Laufzeitordner und Port-Besitzer aus dem Kontext, `launcher::purge` ihren Workspace. Damit verlieren `workspace::{current,enter}`, die freien Keyring-Funktionen und beide thread-lokalen Nähte ihren letzten Aufrufer und entfallen. Test: zwei Kontexte teilen weder Identität noch Client.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)
 Abhängt von: T2, T3
 
 ### T5 — Ambiente Zugänge entfernen, Wächter-Test, Entwicklerdoku  [ ]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/auth.rs, docs/developer/desktop.html, docs/en/developer/desktop.html
-Änderung: `workspace::{set_current,current,enter}`, die freien Keyring-Funktionen und beide thread-lokalen Nähte entfallen; der Kontext hält `Held` samt Sperre. Quelltext-Test: kein Modul außer `main.rs` nennt `OsKeyring`, keines führt einen thread-lokalen Ersatz ein. Doku DE+EN: `context.rs` im Architektur-Baum und ein Absatz zum Zugriff.
+Änderung: `workspace::set_current` entfällt, der Kontext hält `Held` samt Sperre. Quelltext-Test: kein Modul außer `main.rs` nennt `OsKeyring`, keines führt einen thread-lokalen Ersatz ein. Doku DE+EN: `context.rs` im Architektur-Baum und ein Absatz zum Zugriff.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html DE+EN
 Abhängt von: T4
@@ -58,3 +58,4 @@ Abhängt von: T4
 ## Entscheidungen
 - 2026-12-27 Plan: expliziter Parameter `&AppContext` statt Kontext im `SessionState` — die Abhängigkeit steht in der Signatur, und Identität und TOFU brauchen den Kontext auch ohne Sitzung.
 - 2026-12-27 Plan: Identität, HTTP-Client und TOFU-Pins gehören in den Kontext — sie sind Abbilder des Keyrings; global antworteten sie einem Kontext mit dem Stand eines anderen.
+- 2026-12-27 T4: der Abbau von `workspace::{current,enter}`, der freien Keyring-Funktionen und der thread-lokalen Nähte wandert aus T5 hierher — mit dem letzten Aufrufer sind sie toter Code, und `clippy -D warnings` ist rot. In T5 bleiben `Held` im Kontext, der Quelltext-Test und die Doku.
