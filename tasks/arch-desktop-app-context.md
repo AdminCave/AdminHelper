@@ -41,8 +41,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)
 Abhängt von: T1
 
-### T4 — Geräte-Identität, HTTP-Client-Cache, frpc und Purge über den Kontext  [ ]
+### T4 — Geräte-Identität, HTTP-Client-Cache, frpc und Purge über den Kontext  [x]
 Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/enrollment.rs, apps/desktop/src-tauri/src/http_client.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/frpc.rs, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/storage.rs, apps/desktop/src-tauri/src/auth.rs, apps/desktop/src-tauri/src/renewal.rs, apps/desktop/src-tauri/src/tofu.rs, apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/sync.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/workspace.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @5dcb97503 2026-12-27T11:25:55+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T4.verdict.json)
 Änderung: `IdentityCell` und `ClientCache` wandern in den Kontext, die Testpfade von `with_cell` und `off_worker` entfallen (Tests laufen über den Blocking-Pool wie die App). `frpc` nimmt Laufzeitordner und Port-Besitzer aus dem Kontext, `launcher::purge` ihren Workspace. Damit verlieren `workspace::{current,enter}`, die freien Keyring-Funktionen und beide thread-lokalen Nähte ihren letzten Aufrufer und entfallen. Test: zwei Kontexte teilen weder Identität noch Client.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)

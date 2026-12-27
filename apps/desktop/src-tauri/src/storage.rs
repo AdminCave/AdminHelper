@@ -446,7 +446,7 @@ fn save_settings_in(
         let dir = ws.data_dir(base);
         let meta = Meta::load(&dir)?;
         let updated = meta_with(&meta, settings, || {
-            enrollment::holds_identity(&ws.keyring_prefix())
+            enrollment::holds_identity(ctx.secrets().as_ref(), &ws.keyring_prefix())
         })?;
         if updated != meta {
             updated.store(&dir)?;
@@ -1163,7 +1163,7 @@ mod settings_tests {
     };
     use crate::context::AppContext;
     use crate::error::AppError;
-    use crate::keyring_store;
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
     use crate::models::{
         Connection, RdpClient, RdpScalingMode, RdpWindowMode, Settings, Snippet, SshConsole,
         SyncMode, TerminalCursor, TerminalPrefs, TerminalTheme,
@@ -2130,28 +2130,33 @@ mod settings_tests {
         assert_eq!(meta_in(base, "s").url.as_deref(), Some(SYNC_URL));
     }
 
+    /// The process of the workspace `id` in `base` with the keyring `keyring`.
+    fn opened(base: &Path, keyring: &MemoryKeyring, id: &str) -> AppContext {
+        AppContext::with_secrets(base, Some(workspace(id)), keyring.clone())
+    }
+
     /// A device identity behind the keyring prefix of the workspace `id`, as far as
     /// `enrollment::holds_identity` looks: one entry of it is one.
-    fn hold_identity(id: &str) {
+    fn hold_identity(keyring: &MemoryKeyring, id: &str) {
         let key = format!("{}enroll|cert", workspace(id).keyring_prefix());
-        keyring_store::set(&key, "pem").unwrap();
+        keyring.set(&key, "pem").unwrap();
     }
 
     #[test]
     fn login_binding_a_server_workspace_with_a_device_identity_takes_no_first_url() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("settings-identity");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
         make(base, "b", &meta(SyncMode::Server, Some(SERVER_URL)));
         make(base, "s", &meta(SyncMode::Sync, None));
         for id in ["a", "b", "s"] {
-            hold_identity(id);
+            hold_identity(&keyring, id);
         }
         let process = SeenPrefs::new();
         {
             // No first URL beside an identity: the purge would revoke it there.
-            let ctx = &AppContext::of(base, "a");
+            let ctx = &opened(base, &keyring, "a");
             let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.server_url = Some(SERVER_URL.to_string());
             settings.last_username = Some("admin".to_string());
@@ -2164,7 +2169,7 @@ mod settings_tests {
         }
         {
             // Nor another server for one that has a URL; its own, however spelled, goes.
-            let ctx = &AppContext::of(base, "b");
+            let ctx = &opened(base, &keyring, "b");
             let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
             settings.server_url = Some("https://other.example.com".to_string());
             let refused = save_settings_in(ctx, &process, &settings).unwrap_err();
@@ -2181,7 +2186,7 @@ mod settings_tests {
         }
         // A sync workspace has no identity of its own (a migrated one sees the one of the
         // server workspace): its first source goes.
-        let ctx = &AppContext::of(base, "s");
+        let ctx = &opened(base, &keyring, "s");
         let mut settings = load_settings_in(ctx, Some(&process)).unwrap();
         settings.sync_url = Some(SYNC_URL.to_string());
         save_settings_in(ctx, &process, &settings).unwrap();
@@ -2190,21 +2195,21 @@ mod settings_tests {
 
     #[test]
     fn login_binding_a_registration_keeps_its_url_for_the_sign_in_that_follows() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("settings-enrolled-url");
         let base = &scratch.0;
         make(base, "a", &meta(SyncMode::Server, None));
         make(base, "b", &meta(SyncMode::Server, Some(SERVER_URL)));
 
         // The launcher keeps no URL.
-        let no_workspace = workspace::current().unwrap_err().to_string();
+        let no_workspace = launcher(base).workspace().unwrap_err().to_string();
         let refused = keep_enrolled_url(&launcher(base), SERVER_URL).unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
         {
             // The registration of a workspace without a URL makes its URL the workspace's.
-            let ctx = &AppContext::of(base, "a");
+            let ctx = &opened(base, &keyring, "a");
             keep_enrolled_url(ctx, SERVER_URL).unwrap();
-            hold_identity("a");
+            hold_identity(&keyring, "a");
             assert_eq!(
                 meta_in(base, "a"),
                 Meta {
@@ -2223,7 +2228,7 @@ mod settings_tests {
         }
         // A workspace with a URL keeps it: as it is for a registration at that server, as an
         // error for one at another (the caller resets that identity).
-        let ctx = &AppContext::of(base, "b");
+        let ctx = &opened(base, &keyring, "b");
         keep_enrolled_url(ctx, "https://AH.example.com:443/").unwrap();
         let refused = keep_enrolled_url(ctx, "https://other.example.com").unwrap_err();
         assert!(
@@ -2248,7 +2253,7 @@ mod settings_tests {
         .unwrap();
         fs::write(base.join("connections.local.json"), LEGACY_CONNECTIONS).unwrap();
 
-        // No workspace on this thread: the launcher.
+        // No workspace in this process: the launcher.
         let settings = load_settings_in(&launcher(base), None).unwrap();
         assert_eq!(
             wire(&settings),

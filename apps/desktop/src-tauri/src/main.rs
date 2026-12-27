@@ -200,7 +200,7 @@ fn main() {
             let base = storage::app_data_dir(app.handle()).map_err(|e| e.to_string())?;
             let local_base = app.path().app_local_data_dir()?;
             // The migration, the workspace's lock, then the workspace: nothing before this
-            // touches a workspace (`workspace::current` fails until `set_current`).
+            // touches a workspace, whose context is made below.
             let plan = workspace::startup(mode, &base, workspace::acquire);
             if !launcher {
                 // A workspace process that did not get its workspace writes stderr alone: the
@@ -227,9 +227,9 @@ fn main() {
                     // the one the purge deletes behind. Its exit code tells the launcher how
                     // the device identity went.
                     let id = held.workspace.id.clone();
-                    workspace::set_current(held).map_err(|e| e.to_string())?;
-                    let code = match launcher::purge(&base, &local_base, meta.as_ref(), |url| {
-                        tauri::async_runtime::block_on(enrollment::reset_identity(url))
+                    let ctx = context(Some(held.workspace.clone()));
+                    let code = match launcher::purge(&ctx, meta.as_ref(), |url| {
+                        tauri::async_runtime::block_on(enrollment::reset_identity(&ctx, url))
                     }) {
                         Ok(outcome) => {
                             log::info!("the workspace {id} is deleted ({outcome:?})");
@@ -268,9 +268,10 @@ fn main() {
                     // Off the setup: stopping a frpc left behind waits for its admin port.
                     let handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {
+                        let ctx = handle.state::<AppContext>();
                         let state = handle.state::<frpc::FrpcState>();
                         let lock = handle.state::<frpc::RefreshLock>();
-                        if let Err(e) = frpc::clean_at_start(&handle, &state, &lock).await {
+                        if let Err(e) = frpc::clean_at_start(&ctx, &state, &lock).await {
                             log::warn!("[frpc] the cleanup at start failed: {e}");
                         }
                     });

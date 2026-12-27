@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde::Deserialize;
-use tauri::{Emitter, Manager};
+use tauri::Emitter;
 use tauri_plugin_shell::ShellExt;
 use zeroize::{Zeroize, Zeroizing};
 
@@ -504,8 +504,8 @@ fn rewrite_identity_paths(config: &mut toml::Value, abs_identity_dir: &str) {
 /// Export the enrolled identity (key 0600 + cert + CA) into `identity_dir` so the
 /// frpc sidecar can read it as files. The visitor presents the desktop's own
 /// access cert (F2); the server no longer mints one.
-fn export_identity(identity_dir: &Path) -> Result<(), AppError> {
-    let (key_pem, cert_pem, ca_pem) = crate::enrollment::load_identity()?
+fn export_identity(ctx: &AppContext, identity_dir: &Path) -> Result<(), AppError> {
+    let (key_pem, cert_pem, ca_pem) = crate::enrollment::load_identity(ctx)?
         .ok_or_else(|| AppError::Validation(NO_IDENTITY_HINT.to_string()))?;
     std::fs::create_dir_all(identity_dir)?;
     write_secret(&identity_dir.join("key.pem"), key_pem.as_bytes())?;
@@ -862,28 +862,11 @@ fn common_part(config: &toml::Value) -> Option<toml::Table> {
 /// The file frpc reads its config from, in the run dir of the workspace.
 pub(crate) const VISITOR_CONFIG: &str = "visitor.toml";
 
-fn app_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
-    app.path().app_data_dir().map_err(path_error)
-}
-
-/// The local app data dir: on Windows the one that does not roam with the profile, elsewhere the
-/// app data dir itself.
-fn app_local_data_dir(app: &tauri::AppHandle) -> Result<PathBuf, AppError> {
-    app.path().app_local_data_dir().map_err(path_error)
-}
-
-fn path_error(e: tauri::Error) -> AppError {
-    AppError::Io(std::io::Error::new(
-        std::io::ErrorKind::NotFound,
-        e.to_string(),
-    ))
-}
-
-/// Where the runtime files of the tunnel lie in the local app data dir `local_base`: `run/` of
-/// the workspace of this process. Local, because a roaming profile would copy the frp token and
-/// the private key in them to the profile server. The launcher has none and starts no tunnel.
-fn runtime_dir(local_base: &Path) -> Result<PathBuf, AppError> {
-    Ok(crate::workspace::current()?.run_dir(local_base))
+/// Where the runtime files of the tunnel lie in the local app data dir: `run/` of the workspace
+/// of this process. Local, because a roaming profile would copy the frp token and the private key
+/// in them to the profile server. The launcher has none and starts no tunnel.
+fn runtime_dir(ctx: &AppContext) -> Result<PathBuf, AppError> {
+    Ok(ctx.workspace()?.run_dir(ctx.local_base()))
 }
 
 /// Makes `run_dir` and any parent it lacks, 0700 on Unix: what goes into it is the frp token,
@@ -962,6 +945,7 @@ fn log_unless_gone(path: &Path, removed: std::io::Result<()>) {
 /// references (F2). The server ships only the TOML; the desktop supplies its own
 /// mTLS identity for the visitor.
 fn write_visitor_config(
+    ctx: &AppContext,
     run_dir: &Path,
     server_toml: &str,
     head: &LocalHead,
@@ -981,7 +965,7 @@ fn write_visitor_config(
         .and_then(|transport| transport.get("tls"))
         .is_some()
     {
-        export_identity(&identity_dir)?;
+        export_identity(ctx, &identity_dir)?;
     }
 
     // visitor.toml contains the frp auth token and the admin API password -> 0600 on Unix.
@@ -1013,9 +997,9 @@ trait Sidecar {
 
 /// The real one: `visitor.toml` in `run/` of the workspace, frpc through the shell plugin.
 struct AppSidecar<'a> {
+    ctx: &'a AppContext,
     app: &'a tauri::AppHandle,
     run_dir: PathBuf,
-    data_dir: PathBuf,
 }
 
 impl Sidecar for AppSidecar<'_> {
@@ -1024,11 +1008,11 @@ impl Sidecar for AppSidecar<'_> {
     }
 
     fn data_dir(&self) -> &Path {
-        &self.data_dir
+        self.ctx.base()
     }
 
     fn write(&self, server_toml: &str, head: &LocalHead) -> Result<(), AppError> {
-        write_visitor_config(&self.run_dir, server_toml, head)
+        write_visitor_config(self.ctx, &self.run_dir, server_toml, head)
     }
 
     fn spawn(
@@ -1417,19 +1401,18 @@ async fn stop_left_behind(head: &LocalHead) {
     }
 }
 
-/// Give every visitor of `config` its local port from `ports` and rewrite it to listen there (see
-/// [`remap_visitors`]). The port map's file lock and bind tests run on a blocking thread;
+/// Give every visitor of `config` its local port from the port map and rewrite it to listen there
+/// (see [`remap_visitors`]). The port map's file lock and bind tests run on a blocking thread;
 /// `recheck` as [`PortRegistry::assign`] takes it.
 async fn assign_ports(
-    ports: &PortRegistry,
+    ctx: &AppContext,
     config: &mut toml::Value,
     recheck: bool,
 ) -> Result<Vec<VisitorBinding>, AppError> {
     let wanted = visitor_ports(config);
     // The ports belong to the workspace of this process; the launcher has none and gets none.
-    // Read here, not on the blocking thread: the workspace of a test lives on its own thread.
-    let workspace_id = crate::workspace::current()?.id.to_string();
-    let registry = ports.clone();
+    let workspace_id = ctx.workspace()?.id.to_string();
+    let registry = PortRegistry::new(ctx.base());
     let assigned = tauri::async_runtime::spawn_blocking(move || {
         registry.assign(&workspace_id, &wanted, recheck)
     })
@@ -1449,14 +1432,14 @@ async fn assign_ports(
 /// ([`named_server_toml`]); `None` means no
 /// tunnels and stops frpc. `since` is the generation before the fetch: a stop since then wins and
 /// nothing starts. A TOML the allow-list rejects leaves the running frpc alone. frpc gets the
-/// visitors at their local ports from `ports`, and the comparison with the running frpc is on
+/// visitors at their local ports from the port map, and the comparison with the running frpc is on
 /// that rewritten TOML. `who` is the sign-in the TOML was fetched for: a frpc that runs for
 /// another one restarts, whatever the TOML. The runtime files in the sidecar's run dir lie only
 /// while a frpc runs (see [`Sidecar::run_dir`]).
 async fn reconcile(
+    ctx: &AppContext,
     state: &FrpcState,
     sidecar: &impl Sidecar,
-    ports: &PortRegistry,
     server_toml: Option<&str>,
     who: SignedIn,
     since: u64,
@@ -1464,7 +1447,7 @@ async fn reconcile(
     // The start of the process cleaned up already (`clean_at_start`); this is for one where that
     // failed.
     clean_left_behind(state, sidecar.run_dir(), sidecar.data_dir()).await?;
-    let outcome = bring_in_line(state, sidecar, ports, server_toml, who, since).await;
+    let outcome = bring_in_line(ctx, state, sidecar, server_toml, who, since).await;
     // A stop meanwhile, a failed write or spawn: the files of a frpc that does not run go. Not
     // while one runs: a reload has it read its config again.
     let guard = state.lock().unwrap_or_else(|e| e.into_inner()); // recover poison (2.84)
@@ -1511,14 +1494,14 @@ async fn clean_left_behind(
     Ok(())
 }
 
-/// Removes `run/` of the workspace in the roaming app data dir `roaming_base`, where versions
-/// before this one kept the runtime files on Windows; `run_dir` is the one in use now. Nothing to
-/// do where both are the same, as on Linux and macOS. A failure is logged only.
-async fn remove_roaming_run_dir(roaming_base: &Path, run_dir: &Path) {
-    let Ok(workspace) = crate::workspace::current() else {
+/// Removes `run/` of the workspace in the roaming app data dir, where versions before this one
+/// kept the runtime files on Windows; `run_dir` is the one in use now. Nothing to do where both
+/// are the same, as on Linux and macOS. A failure is logged only.
+async fn remove_roaming_run_dir(ctx: &AppContext, run_dir: &Path) {
+    let Ok(workspace) = ctx.workspace() else {
         return;
     };
-    let old = workspace.run_dir(roaming_base);
+    let old = workspace.run_dir(ctx.base());
     if old != run_dir {
         // Its frpc first: without the config in it nothing finds that frpc's admin port any more.
         if let Some(head) = head_left_behind(&old) {
@@ -1533,15 +1516,14 @@ async fn remove_roaming_run_dir(roaming_base: &Path, run_dir: &Path) {
 /// the workspace left behind ([`clean_left_behind`]) would otherwise lie until the first
 /// reconciliation, and its frpc would keep the tunnels open until then.
 pub async fn clean_at_start(
-    app: &tauri::AppHandle,
+    ctx: &AppContext,
     state: &FrpcState,
     lock: &RefreshLock,
 ) -> Result<(), AppError> {
     let _serial = lock.0.lock().await;
-    let data_dir = app_data_dir(app)?;
-    let run_dir = runtime_dir(&app_local_data_dir(app)?)?;
-    remove_roaming_run_dir(&data_dir, &run_dir).await;
-    clean_left_behind(state, &run_dir, &data_dir).await
+    let run_dir = runtime_dir(ctx)?;
+    remove_roaming_run_dir(ctx, &run_dir).await;
+    clean_left_behind(state, &run_dir, ctx.base()).await
 }
 
 /// Stop frpc and end the app in order on SIGTERM, SIGINT or SIGHUP, as on a close of its window:
@@ -1578,9 +1560,9 @@ pub async fn stop_on_signal(app: tauri::AppHandle, state: FrpcState) {
 
 /// [`reconcile`] without the runtime files.
 async fn bring_in_line(
+    ctx: &AppContext,
     state: &FrpcState,
     sidecar: &impl Sidecar,
-    ports: &PortRegistry,
     server_toml: Option<&str>,
     who: SignedIn,
     since: u64,
@@ -1600,7 +1582,7 @@ async fn bring_in_line(
     };
     // While no frpc of ours runs, nothing of ours holds the visitors' ports: one that does not
     // bind now went to someone else and moves.
-    let bindings = assign_ports(ports, &mut server, !frpc_runs).await?;
+    let bindings = assign_ports(ctx, &mut server, !frpc_runs).await?;
     let config = toml::to_string(&server)
         .map_err(|e| AppError::Validation(format!("visitor.toml does not serialize: {e}")))?;
     let next = Remapped { server, bindings };
@@ -1735,17 +1717,15 @@ pub async fn refresh_tunnel(
 ) -> Result<TunnelRefresh, AppError> {
     let _serial = lock.0.lock().await;
     let since = state.lock().unwrap_or_else(|e| e.into_inner()).generation;
-    let data_dir = app_data_dir(&app)?;
-    let run_dir = runtime_dir(&app_local_data_dir(&app)?)?;
+    let run_dir = runtime_dir(ctx)?;
     let (reply, who) = fetch_visitor_bundle(ctx, session).await?;
-    let ports = PortRegistry::new(&data_dir);
     let sidecar = AppSidecar {
+        ctx,
         app: &app,
         run_dir,
-        data_dir,
     };
     let server_toml = reply.bundle.as_ref().map(named_server_toml).transpose()?;
-    let outcome = reconcile(&state, &sidecar, &ports, server_toml.as_deref(), who, since).await?;
+    let outcome = reconcile(ctx, &state, &sidecar, server_toml.as_deref(), who, since).await?;
     Ok(TunnelRefresh {
         status: tunnel_status(&state),
         outcome,
@@ -1772,7 +1752,7 @@ mod tests {
     };
     use crate::context::AppContext;
     use crate::error::AppError;
-    use crate::keyring_store;
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
     use crate::models::{RefreshOutcome, TunnelLogin};
     use crate::port_registry::{PortRegistry, FALLBACK_PORTS};
     use crate::session::{SessionState, SignedIn};
@@ -2329,19 +2309,7 @@ bindPort = 6000
             "the dotted keys are the same table"
         );
 
-        let keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
-        for (key, value) in [
-            ("enroll|key", "the key"),
-            ("enroll|cert", "the cert"),
-            ("enroll|ca", "the ca"),
-        ] {
-            keyring_store::set(key, value).unwrap();
-        }
+        let (ctx, keyring) = enrolled(Path::new(""), migrated());
         for (case, server, exports) in [
             ("header", SERVER_TOML, true),
             ("dotted", dotted.as_str(), true),
@@ -2351,7 +2319,7 @@ bindPort = 6000
         ] {
             let dir = scratch_dir(&format!("identity-{case}"));
 
-            write_visitor_config(&dir, server, &head(7400, "c0ffee"))
+            write_visitor_config(&ctx, &dir, server, &head(7400, "c0ffee"))
                 .unwrap_or_else(|e| panic!("{case}: {e}"));
 
             assert!(dir.join(VISITOR_CONFIG).is_file(), "{case}");
@@ -2361,11 +2329,11 @@ bindPort = 6000
         }
 
         // Without an enrolled identity a TLS table in dotted keys stops the start with the hint.
-        keyring_store::delete("enroll|key").unwrap();
+        keyring.delete("enroll|key").unwrap();
         // Deleted past enrollment, which holds what it read: read the keyring again.
-        crate::enrollment::reload_identity();
+        crate::enrollment::reload_identity(&ctx);
         let dir = scratch_dir("identity-missing");
-        let error = write_visitor_config(&dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
+        let error = write_visitor_config(&ctx, &dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
         assert!(
             matches!(&error, AppError::Validation(hint) if hint == NO_IDENTITY_HINT),
             "{error}"
@@ -2374,8 +2342,8 @@ bindPort = 6000
 
         // A locked keyring is no missing certificate: enrolling again would not help.
         keyring.lock();
-        crate::enrollment::reload_identity();
-        let error = write_visitor_config(&dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
+        crate::enrollment::reload_identity(&ctx);
+        let error = write_visitor_config(&ctx, &dir, &dotted, &head(7400, "c0ffee")).unwrap_err();
         assert_eq!(error.code(), "ERR_KEYRING", "{error}");
         assert!(!dir.join(VISITOR_CONFIG).exists());
         let _ = std::fs::remove_dir_all(&dir);
@@ -2930,12 +2898,12 @@ method = "token"
     /// The workspace of the tests' reconciliations, so the owner of their visitors' ports.
     const OWNER: &str = "test";
 
-    /// A port map in a fresh directory of its own, removed again on drop, and the workspace
-    /// [`OWNER`] on this thread for as long: a reconciliation needs one.
+    /// The process of the enrolled workspace [`OWNER`] on a fresh app data dir with the port map
+    /// in it, removed again on drop.
     struct TempPorts {
         dir: std::path::PathBuf,
         registry: PortRegistry,
-        _workspace: crate::workspace::EnteredWorkspace,
+        ctx: AppContext,
     }
 
     impl TempPorts {
@@ -2943,11 +2911,8 @@ method = "token"
             static NEXT: AtomicU32 = AtomicU32::new(0);
             let dir = scratch_dir(&format!("ports-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
             let registry = PortRegistry::new(&dir);
-            Self {
-                dir,
-                registry,
-                _workspace: entered(OWNER),
-            }
+            let ctx = enrolled(&dir, crate::workspace::Workspace::for_test(OWNER)).0;
+            Self { dir, registry, ctx }
         }
     }
 
@@ -2955,15 +2920,6 @@ method = "token"
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.dir);
         }
-    }
-
-    /// The workspace `id` on this thread while the guard lives.
-    fn entered(id: &str) -> crate::workspace::EnteredWorkspace {
-        crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse(id).unwrap(),
-            name: id.to_string(),
-            legacy_keys: false,
-        })
     }
 
     /// A port someone else listens on while the listener lives.
@@ -3117,9 +3073,9 @@ method = "token"
         let next = changed_visitor();
 
         let outcome = reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&next),
             ops_admin(),
             1,
@@ -3156,9 +3112,9 @@ method = "token"
         let next = changed_visitor();
 
         let outcome = reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&next),
             ops_admin(),
             1,
@@ -3201,9 +3157,9 @@ method = "token"
         let sidecar = FakeSidecar::default();
 
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             0,
@@ -3216,9 +3172,9 @@ method = "token"
             SERVER_TOML.replacen("auth.token = \"sekret\"", "auth.token = \"rotated\"", 1);
         let since = lock(&state).generation;
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(&rotated),
             ops_admin(),
             since,
@@ -3247,9 +3203,9 @@ method = "token"
         let sidecar = FakeSidecar::default();
 
         let outcome = reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             1,
@@ -3274,16 +3230,9 @@ method = "token"
         let (web_holder, web) = taken_port();
         let server = at_ports(SERVER_TOML, [db, web]);
 
-        let outcome = reconcile(
-            &state,
-            &sidecar,
-            &ports.registry,
-            Some(&server),
-            ops_admin(),
-            0,
-        )
-        .await
-        .unwrap();
+        let outcome = reconcile(&ports.ctx, &state, &sidecar, Some(&server), ops_admin(), 0)
+            .await
+            .unwrap();
 
         assert_eq!(outcome, RefreshOutcome::Started);
         let bindings = tunnel_status(&state).bindings;
@@ -3310,9 +3259,9 @@ method = "token"
         drop((db_holder, web_holder));
         let since = lock(&state).generation;
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(&server),
             ops_admin(),
             since,
@@ -3340,16 +3289,9 @@ method = "token"
         let state = idle();
         let sidecar = FakeSidecar::default();
 
-        let outcome = reconcile(
-            &state,
-            &sidecar,
-            &ports.registry,
-            Some(&server),
-            ops_admin(),
-            0,
-        )
-        .await
-        .unwrap();
+        let outcome = reconcile(&ports.ctx, &state, &sidecar, Some(&server), ops_admin(), 0)
+            .await
+            .unwrap();
 
         assert_eq!(outcome, RefreshOutcome::Started);
         let bindings = tunnel_status(&state).bindings;
@@ -3375,20 +3317,13 @@ method = "token"
         let server = at_ports(SERVER_TOML, server_ports);
         let mut locals = Vec::new();
         for id in ["w-0000000a", "w-0000000b"] {
-            let _workspace = entered(id);
+            let ctx = AppContext::of(&ports.dir, id);
             let state = idle();
             let sidecar = FakeSidecar::default();
 
-            let outcome = reconcile(
-                &state,
-                &sidecar,
-                &ports.registry,
-                Some(&server),
-                ops_admin(),
-                0,
-            )
-            .await
-            .unwrap();
+            let outcome = reconcile(&ctx, &state, &sidecar, Some(&server), ops_admin(), 0)
+                .await
+                .unwrap();
 
             assert_eq!(outcome, RefreshOutcome::Started, "{id}");
             let bindings = tunnel_status(&state).bindings;
@@ -3414,17 +3349,18 @@ method = "token"
         let state = idle();
         let sidecar = FakeSidecar::default();
 
+        let launcher = AppContext::for_test(&dir, None);
         let result = reconcile(
+            &launcher,
             &state,
             &sidecar,
-            &registry,
             Some(SERVER_TOML),
             ops_admin(),
             0,
         )
         .await;
 
-        let no_workspace = crate::workspace::current().unwrap_err().to_string();
+        let no_workspace = launcher.workspace().unwrap_err().to_string();
         assert_eq!(result.unwrap_err().to_string(), no_workspace);
         assert!(sidecar.writes.borrow().is_empty());
         assert_eq!(sidecar.spawns.get(), 0);
@@ -3442,9 +3378,9 @@ method = "token"
         let moved = server_toml_with("bindPort = 6000", "bindPort = 6100");
 
         let outcome = reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&moved),
             ops_admin(),
             1,
@@ -3479,9 +3415,9 @@ method = "token"
         let state = &running.state;
         let sidecar = FakeSidecar::default();
         assert!(reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&twins),
             ops_admin(),
             1
@@ -3509,9 +3445,9 @@ method = "token"
         let state = &running.state;
         let sidecar = FakeSidecar::default();
         assert!(reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&twins),
             ops_admin(),
             1
@@ -3534,21 +3470,10 @@ method = "token"
         // part of a name: the identity path holds them either way.
         let root = scratch_dir("windows-path");
         let data_dir = root.join(r"x\Users\O'Brien Test\AppData\Roaming\com.admincave.adminhelper");
-        let _keyring = keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
-        for (key, value) in [
-            ("enroll|key", "the key"),
-            ("enroll|cert", "the cert"),
-            ("enroll|ca", "the ca"),
-        ] {
-            keyring_store::set(key, value).unwrap();
-        }
+        let (ctx, _) = enrolled(&root, migrated());
 
         write_visitor_config(
+            &ctx,
             &data_dir,
             &written_at(SERVER_TOML, [23000, 23001]),
             &head(7400, "c0ffee"),
@@ -3578,16 +3503,9 @@ method = "token"
         let state = &running.state;
         let sidecar = FakeSidecar::default();
 
-        let outcome = reconcile(
-            state,
-            &sidecar,
-            &running.ports.registry,
-            None,
-            ops_admin(),
-            1,
-        )
-        .await
-        .unwrap();
+        let outcome = reconcile(&running.ports.ctx, state, &sidecar, None, ops_admin(), 1)
+            .await
+            .unwrap();
 
         assert_eq!(outcome, RefreshOutcome::Stopped);
         assert!(sidecar.writes.borrow().is_empty());
@@ -3608,9 +3526,9 @@ method = "token"
         let rejected = format!("{SERVER_TOML}\n[[proxies]]\nname = \"x\"\ntype = \"tcp\"\n");
 
         assert!(reconcile(
+            &running.ports.ctx,
             state,
             &sidecar,
-            &running.ports.registry,
             Some(&rejected),
             ops_admin(),
             1
@@ -3638,9 +3556,9 @@ method = "token"
         let sidecar = FakeSidecar::default();
 
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             since,
@@ -3700,9 +3618,9 @@ method = "token"
             };
 
             let outcome = reconcile(
+                &running.ports.ctx,
                 state,
                 &sidecar,
-                &running.ports.registry,
                 Some(&changed_visitor()),
                 ops_admin(),
                 1,
@@ -3716,18 +3634,31 @@ method = "token"
         }
     }
 
-    /// The in-memory keyring on this thread with an identity enrolled for the workspace on it.
-    fn enrolled() -> keyring_store::ThreadKeyring {
-        let keyring = keyring_store::memory();
-        let prefix = crate::workspace::current().unwrap().keyring_prefix();
+    /// A migrated workspace: its keys carry no prefix.
+    fn migrated() -> crate::workspace::Workspace {
+        crate::workspace::Workspace {
+            legacy_keys: true,
+            ..crate::workspace::Workspace::for_test("standard")
+        }
+    }
+
+    /// The process of `workspace` on the app data dir `base` with a device identity, and its
+    /// keyring.
+    fn enrolled(
+        base: &Path,
+        workspace: crate::workspace::Workspace,
+    ) -> (AppContext, MemoryKeyring) {
+        let keyring = MemoryKeyring::default();
+        let prefix = workspace.keyring_prefix();
         for (key, value) in [
             ("enroll|key", "the key"),
             ("enroll|cert", "the cert"),
             ("enroll|ca", "the ca"),
         ] {
-            keyring_store::set(&format!("{prefix}{key}"), value).unwrap();
+            keyring.set(&format!("{prefix}{key}"), value).unwrap();
         }
-        keyring
+        let ctx = AppContext::with_secrets(base, Some(workspace), keyring.clone());
+        (ctx, keyring)
     }
 
     /// The names in `dir`, sorted; none in a dir that is not there.
@@ -3744,10 +3675,11 @@ method = "token"
         names
     }
 
-    /// Writes what frpc reads into `run/` of the workspace on this thread as the real sidecar
+    /// Writes what frpc reads into `run/` of the workspace of `ctx` as the real sidecar
     /// does ([`write_visitor_config`]) and spawns as [`FakeSidecar`] does. With `stop` it stops
     /// the tunnel as its first write begins, with `fail_spawn` no frpc starts.
     struct DiskSidecar {
+        ctx: AppContext,
         inner: FakeSidecar,
         stop: Option<FrpcState>,
         fail_spawn: bool,
@@ -3756,12 +3688,12 @@ method = "token"
     }
 
     impl DiskSidecar {
-        /// Writes into `run/` of the workspace on this thread in the app data dir `base`.
-        fn new(base: &Path) -> Self {
+        fn new(ctx: &AppContext) -> Self {
             Self {
+                ctx: ctx.clone(),
                 inner: FakeSidecar {
-                    run_dir: runtime_dir(base).unwrap(),
-                    data_dir: base.to_path_buf(),
+                    run_dir: runtime_dir(ctx).unwrap(),
+                    data_dir: ctx.base().to_path_buf(),
                     ..FakeSidecar::default()
                 },
                 stop: None,
@@ -3786,7 +3718,7 @@ method = "token"
                 lock(state).retire();
             }
             self.found.borrow_mut().push(names_in(self.run_dir()));
-            write_visitor_config(self.run_dir(), server_toml, head)?;
+            write_visitor_config(&self.ctx, self.run_dir(), server_toml, head)?;
             self.inner.write(server_toml, head)
         }
 
@@ -3807,15 +3739,19 @@ method = "token"
     fn runtime_files_lie_in_the_run_dir_of_the_workspace() {
         let base = scratch_dir("run-of-the-workspace");
         // The launcher has no workspace, so no run dir and no tunnel.
-        let no_workspace = crate::workspace::current().unwrap_err().to_string();
-        assert_eq!(runtime_dir(&base).unwrap_err().to_string(), no_workspace);
+        let launcher = AppContext::for_test(&base, None);
+        let no_workspace = launcher.workspace().unwrap_err().to_string();
+        assert_eq!(
+            runtime_dir(&launcher).unwrap_err().to_string(),
+            no_workspace
+        );
 
-        let _workspace = entered("w-0000000c");
-        let _keyring = enrolled();
-        let run = runtime_dir(&base).unwrap();
+        let (ctx, _) = enrolled(&base, crate::workspace::Workspace::for_test("w-0000000c"));
+        let run = runtime_dir(&ctx).unwrap();
         assert_eq!(run, base.join("workspaces").join("w-0000000c").join("run"));
 
         write_visitor_config(
+            &ctx,
             &run,
             &written_at(SERVER_TOML, [23000, 23001]),
             &head(7400, "c0ffee"),
@@ -3850,13 +3786,12 @@ method = "token"
         // bundle without tunnels stops through the reconciliation.
         for case in ["stop", "no tunnels"] {
             let ports = TempPorts::new();
-            let _keyring = enrolled();
             let state = idle();
-            let sidecar = DiskSidecar::new(&ports.dir);
+            let sidecar = DiskSidecar::new(&ports.ctx);
             let started = reconcile(
+                &ports.ctx,
                 &state,
                 &sidecar,
-                &ports.registry,
                 Some(SERVER_TOML),
                 ops_admin(),
                 0,
@@ -3871,10 +3806,9 @@ method = "token"
                 stop_frpc(&state).unwrap();
             } else {
                 let since = lock(&state).generation;
-                let outcome =
-                    reconcile(&state, &sidecar, &ports.registry, None, ops_admin(), since)
-                        .await
-                        .unwrap();
+                let outcome = reconcile(&ports.ctx, &state, &sidecar, None, ops_admin(), since)
+                    .await
+                    .unwrap();
                 assert_eq!(outcome, RefreshOutcome::Stopped, "{case}");
             }
 
@@ -3888,9 +3822,8 @@ method = "token"
     async fn a_reconciliation_that_leaves_no_frpc_running_leaves_no_runtime_files() {
         for case in ["a stop during the start", "a failed spawn"] {
             let ports = TempPorts::new();
-            let _keyring = enrolled();
             let state = idle();
-            let mut sidecar = DiskSidecar::new(&ports.dir);
+            let mut sidecar = DiskSidecar::new(&ports.ctx);
             if case == "a stop during the start" {
                 sidecar.stop = Some(state.clone());
             } else {
@@ -3898,9 +3831,9 @@ method = "token"
             }
 
             let outcome = reconcile(
+                &ports.ctx,
                 &state,
                 &sidecar,
-                &ports.registry,
                 Some(SERVER_TOML),
                 ops_admin(),
                 0,
@@ -3922,9 +3855,8 @@ method = "token"
     #[tokio::test]
     async fn leftovers_of_a_run_that_ended_without_a_stop_are_gone_before_the_first_write() {
         let ports = TempPorts::new();
-        let _keyring = enrolled();
         let state = idle();
-        let sidecar = DiskSidecar::new(&ports.dir);
+        let sidecar = DiskSidecar::new(&ports.ctx);
         let run = sidecar.run_dir();
         // What a process that crashed while its frpc ran leaves behind.
         std::fs::create_dir_all(run.join("identity")).unwrap();
@@ -3933,9 +3865,9 @@ method = "token"
         std::fs::write(run.join("visitor.toml.old"), "an old copy").unwrap();
 
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             0,
@@ -3954,9 +3886,9 @@ method = "token"
         std::fs::write(run.join("kept"), "").unwrap();
         let since = lock(&state).generation;
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             since,
@@ -4003,16 +3935,15 @@ method = "token"
     #[tokio::test]
     async fn the_first_reconciliation_stops_the_frpc_an_aborted_run_left_behind() {
         let ports = TempPorts::new();
-        let _keyring = enrolled();
         let state = idle();
-        let sidecar = DiskSidecar::new(&ports.dir);
+        let sidecar = DiskSidecar::new(&ports.ctx);
         let (port, request) = serve_one(reply("200 OK", "")).await;
         left_behind(&sidecar, port, |_| {});
 
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             0,
@@ -4051,9 +3982,9 @@ method = "token"
         left_behind(&sidecar, port, |_| {});
         let since = lock(&state).generation;
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             since,
@@ -4084,15 +4015,14 @@ method = "token"
         ];
         for (case, edit) in cases {
             let ports = TempPorts::new();
-            let _keyring = enrolled();
-            let sidecar = DiskSidecar::new(&ports.dir);
+            let sidecar = DiskSidecar::new(&ports.ctx);
             let (port, request) = serve_one(reply("200 OK", "")).await;
             left_behind(&sidecar, port, edit);
 
             let outcome = reconcile(
+                &ports.ctx,
                 &idle(),
                 &sidecar,
-                &ports.registry,
                 Some(SERVER_TOML),
                 ops_admin(),
                 0,
@@ -4113,7 +4043,7 @@ method = "token"
     #[test]
     fn no_head_is_read_from_a_run_dir_that_is_a_symlink() {
         let ports = TempPorts::new();
-        let sidecar = DiskSidecar::new(&ports.dir);
+        let sidecar = DiskSidecar::new(&ports.ctx);
         left_behind(&sidecar, 4000, |_| {});
         assert!(super::head_left_behind(sidecar.run_dir()).is_some());
 
@@ -4126,8 +4056,7 @@ method = "token"
     async fn the_first_reconciliation_starts_when_the_frpc_left_behind_is_gone_or_refuses() {
         for case in ["no listener", "401"] {
             let ports = TempPorts::new();
-            let _keyring = enrolled();
-            let sidecar = DiskSidecar::new(&ports.dir);
+            let sidecar = DiskSidecar::new(&ports.ctx);
             let (_reserved, port, served) = if case == "no listener" {
                 let (reserved, port) = crate::test_tls::refused_port();
                 (Some(reserved), port, None)
@@ -4138,9 +4067,9 @@ method = "token"
             left_behind(&sidecar, port, |_| {});
 
             let outcome = reconcile(
+                &ports.ctx,
                 &idle(),
                 &sidecar,
-                &ports.registry,
                 Some(SERVER_TOML),
                 ops_admin(),
                 0,
@@ -4212,9 +4141,8 @@ method = "token"
     async fn the_cleanup_at_start_stops_the_frpc_left_behind_and_empties_the_run_dir_without_a_session(
     ) {
         let ports = TempPorts::new();
-        let _keyring = enrolled();
         let state = idle();
-        let sidecar = DiskSidecar::new(&ports.dir);
+        let sidecar = DiskSidecar::new(&ports.ctx);
         let run = sidecar.run_dir();
         let (port, request) = serve_one(reply("200 OK", "")).await;
         left_behind(&sidecar, port, |_| {});
@@ -4244,9 +4172,9 @@ method = "token"
             .await
             .unwrap();
         let outcome = reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             0,
@@ -4268,15 +4196,15 @@ method = "token"
     async fn the_run_dir_in_the_roaming_app_data_dir_goes_once_the_run_dir_is_local() {
         let ports = TempPorts::new();
         let roaming = &ports.dir;
-        let sidecar = DiskSidecar::new(roaming);
-        let old = runtime_dir(roaming).unwrap();
+        let sidecar = DiskSidecar::new(&ports.ctx);
+        let old = runtime_dir(&ports.ctx).unwrap();
         assert_eq!(old, sidecar.run_dir());
         let (port, mut request) = serve_one(reply("200 OK", "")).await;
         left_behind(&sidecar, port, |_| {});
         std::fs::create_dir_all(old.join("identity")).unwrap();
 
         // Where both are the same (Linux, macOS) it stays: it is the one in use, and its frpc too.
-        super::remove_roaming_run_dir(roaming, &old).await;
+        super::remove_roaming_run_dir(&ports.ctx, &old).await;
         assert!(old.join(VISITOR_CONFIG).exists());
         assert!(
             tokio::time::timeout(NO_STOP_WITHIN, &mut request)
@@ -4285,8 +4213,15 @@ method = "token"
             "the frpc of the run dir in use was stopped"
         );
 
-        let local = runtime_dir(&roaming.join("local")).unwrap();
-        super::remove_roaming_run_dir(roaming, &local).await;
+        // As on Windows: the local app data dir is another one.
+        let ctx = AppContext::new(
+            Some(crate::workspace::Workspace::for_test(OWNER)),
+            roaming.clone(),
+            roaming.join("local"),
+            Arc::new(MemoryKeyring::default()),
+        );
+        let local = runtime_dir(&ctx).unwrap();
+        super::remove_roaming_run_dir(&ctx, &local).await;
         // Its frpc is stopped before the config that leads to it goes.
         let request = tokio::time::timeout(Duration::from_secs(30), request)
             .await
@@ -4298,16 +4233,15 @@ method = "token"
         );
         assert!(!old.exists());
         // Gone already is fine.
-        super::remove_roaming_run_dir(roaming, &local).await;
+        super::remove_roaming_run_dir(&ctx, &local).await;
     }
 
     #[tokio::test]
     async fn the_first_reconciliation_removes_the_runtime_files_of_versions_before_workspaces() {
         for case in ["removable", "visitor.toml that cannot go"] {
             let ports = TempPorts::new();
-            let _keyring = enrolled();
             let base = &ports.dir;
-            let sidecar = DiskSidecar::new(base);
+            let sidecar = DiskSidecar::new(&ports.ctx);
             // What a version before workspaces left in the app data dir.
             let identity = base.join("identity");
             std::fs::create_dir_all(&identity).unwrap();
@@ -4322,9 +4256,9 @@ method = "token"
             }
 
             let outcome = reconcile(
+                &ports.ctx,
                 &idle(),
                 &sidecar,
-                &ports.registry,
                 Some(SERVER_TOML),
                 ops_admin(),
                 0,
@@ -4357,8 +4291,7 @@ method = "token"
     #[tokio::test]
     async fn a_run_dir_that_is_a_symlink_is_never_emptied() {
         let ports = TempPorts::new();
-        let _keyring = enrolled();
-        let sidecar = DiskSidecar::new(&ports.dir);
+        let sidecar = DiskSidecar::new(&ports.ctx);
         let run = sidecar.run_dir();
         let elsewhere = ports.dir.join("elsewhere");
         std::fs::create_dir_all(&elsewhere).unwrap();
@@ -4371,9 +4304,9 @@ method = "token"
         // The first reconciliation does not start on it, and a stop leaves it be.
         let state = idle();
         assert!(reconcile(
+            &ports.ctx,
             &state,
             &sidecar,
-            &ports.registry,
             Some(SERVER_TOML),
             ops_admin(),
             0
@@ -4435,9 +4368,9 @@ method = "token"
                 let sidecar = FakeSidecar::default();
 
                 let outcome = reconcile(
+                    &running.ports.ctx,
                     state,
                     &sidecar,
-                    &running.ports.registry,
                     Some(&next),
                     signed_in(server_url, username),
                     1,

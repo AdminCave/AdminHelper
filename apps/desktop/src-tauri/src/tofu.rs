@@ -491,7 +491,7 @@ pub fn confirm_pin(ctx: &AppContext, server_url: &str, fingerprint: &str) -> Res
         fingerprint,
     )?;
     // A cached client may hold a pool from before the pin.
-    crate::http_client::invalidate_client_cache();
+    ctx.clients().invalidate();
     Ok(())
 }
 
@@ -543,7 +543,7 @@ pub fn forget_pin(ctx: &AppContext, server_url: &str) -> Result<(), AppError> {
     // user asked to forget, and the next contact reads the keyring again.
     let deleted = KeyringPinStore::of(ctx).forget(&pin_identity(server_url));
     // Drop the cached http client — it may hold a pool pinned to the old cert (5.1).
-    crate::http_client::invalidate_client_cache();
+    ctx.clients().invalidate();
     deleted.map_err(|err| {
         AppError::Keyring(format!(
             "the pinned certificate could not be removed from the keyring: {err}"

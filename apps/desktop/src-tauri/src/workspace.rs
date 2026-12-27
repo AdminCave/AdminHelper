@@ -661,20 +661,6 @@ pub fn set_current(held: Held) -> Result<(), AppError> {
     })
 }
 
-/// The workspace of this process. The launcher has none, and whatever hangs on a workspace (data
-/// paths, keyring prefixes) fails closed on this error.
-///
-/// A test build reads only the guard of [`enter`] on its own thread, never the process-wide
-/// workspace: without a guard a test is the launcher, and tests share nothing.
-pub fn current() -> Result<Workspace, AppError> {
-    #[cfg(test)]
-    let workspace = test_context::get();
-    #[cfg(not(test))]
-    let workspace = CURRENT.get().map(|held| held.workspace.clone());
-    workspace
-        .ok_or_else(|| AppError::Validation("no workspace in this process (launcher)".to_string()))
-}
-
 /// What the webview learns of its process: the launcher, or the workspace this process serves,
 /// open as this process holds it.
 pub fn context(ctx: &AppContext) -> Result<WorkspaceContext, AppError> {
@@ -862,48 +848,6 @@ impl Workspace {
     }
 }
 
-/// While the guard lives, [`current`] on this thread answers `workspace`; dropping the guard
-/// brings back what this thread had before.
-#[cfg(test)]
-pub fn enter(workspace: Workspace) -> EnteredWorkspace {
-    EnteredWorkspace {
-        previous: test_context::replace(Some(workspace)),
-    }
-}
-
-/// The guard of [`enter`].
-#[cfg(test)]
-#[must_use = "the workspace lasts as long as its guard"]
-pub struct EnteredWorkspace {
-    previous: Option<Workspace>,
-}
-
-#[cfg(test)]
-impl Drop for EnteredWorkspace {
-    fn drop(&mut self) {
-        test_context::replace(self.previous.take());
-    }
-}
-
-#[cfg(test)]
-mod test_context {
-    use std::cell::RefCell;
-
-    use super::Workspace;
-
-    thread_local! {
-        static CURRENT: RefCell<Option<Workspace>> = const { RefCell::new(None) };
-    }
-
-    pub(super) fn get() -> Option<Workspace> {
-        CURRENT.with(|current| current.borrow().clone())
-    }
-
-    pub(super) fn replace(workspace: Option<Workspace>) -> Option<Workspace> {
-        CURRENT.with(|current| current.replace(workspace))
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
@@ -915,11 +859,11 @@ mod tests {
     use url::Url;
 
     use super::{
-        acquire, acquire_within, check_side, check_sign_in_once, context, current, enter, is_open,
-        metas, own_url, same_server, set_current, shown_url, sign_in_url, startup, sync_url,
-        AppContext, AppError, Held, InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side,
-        Workspace, WorkspaceId, ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN,
-        LAUNCHER_TITLE, META_FILE, PALETTE, REGISTRY_FILE, USAGE,
+        acquire, acquire_within, check_side, check_sign_in_once, context, is_open, metas, own_url,
+        same_server, set_current, shown_url, sign_in_url, startup, sync_url, AppContext, AppError,
+        Held, InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side, Workspace,
+        WorkspaceId, ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, LAUNCHER_TITLE,
+        META_FILE, PALETTE, REGISTRY_FILE, USAGE,
     };
     use crate::models::SyncMode;
 
@@ -1138,40 +1082,10 @@ mod tests {
     }
 
     #[test]
-    fn current_without_a_workspace_is_an_error() {
-        assert!(matches!(current(), Err(AppError::Validation(_))));
-    }
-
-    #[test]
-    fn current_answers_the_entered_workspace_while_its_guard_lives() {
-        let a = workspace("a", "A", false);
-        let b = workspace("b", "B", true);
-        {
-            let _a = enter(a.clone());
-            assert_eq!(current().unwrap(), a);
-            {
-                let _b = enter(b.clone());
-                assert_eq!(current().unwrap(), b);
-            }
-            assert_eq!(current().unwrap(), a);
-            // One thread, one workspace: another thread has none.
-            std::thread::spawn(|| assert!(current().is_err()))
-                .join()
-                .unwrap();
-        }
-        assert!(current().is_err());
-    }
-
-    #[test]
     fn a_process_takes_its_workspace_once() {
-        // The only test that touches the process-wide workspace; the others read their guard.
         let scratch = Scratch::new("set-current");
         set_current(held(&scratch.0, workspace("a", "A", false))).unwrap();
         assert!(set_current(held(&scratch.0, workspace("b", "B", false))).is_err());
-        assert!(
-            current().is_err(),
-            "a test build never reads the process-wide workspace"
-        );
     }
 
     #[test]

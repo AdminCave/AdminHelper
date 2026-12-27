@@ -11,7 +11,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::enrollment::IdentityCell;
 use crate::error::AppError;
+use crate::http_client::ClientCache;
 use crate::keyring_store::SecretStore;
 use crate::tofu::Pins;
 use crate::workspace::Workspace;
@@ -27,6 +29,8 @@ struct Inner {
     local_base: PathBuf,
     secrets: Arc<dyn SecretStore>,
     pins: Arc<Pins>,
+    identity: IdentityCell,
+    clients: ClientCache,
 }
 
 impl AppContext {
@@ -45,6 +49,8 @@ impl AppContext {
             local_base,
             secrets,
             pins: Arc::default(),
+            identity: IdentityCell::default(),
+            clients: ClientCache::default(),
         }))
     }
 
@@ -80,6 +86,16 @@ impl AppContext {
     /// The certificate pins this process knows.
     pub fn pins(&self) -> &Arc<Pins> {
         &self.0.pins
+    }
+
+    /// The device identity as read from the keyring.
+    pub fn identity(&self) -> &IdentityCell {
+        &self.0.identity
+    }
+
+    /// The HTTP client this process keeps between requests.
+    pub fn clients(&self) -> &ClientCache {
+        &self.0.clients
     }
 }
 

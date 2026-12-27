@@ -144,7 +144,10 @@ async fn fetch_server_connections(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
+    use crate::workspace::Workspace;
     use serde_json::json;
+    use std::path::Path;
 
     #[test]
     fn keeps_launchable_kinds_and_skips_vnc_custom() {
@@ -194,22 +197,25 @@ mod tests {
     async fn sync_fetch_goes_without_the_device_identity() {
         // An enrolled identity that can't build an mTLS client: a fetch that wanted it would
         // fail on loading it before any connection; one without it reaches the network.
-        let _keyring = crate::keyring_store::memory();
-        let _standard = crate::workspace::enter(crate::workspace::Workspace {
-            id: crate::workspace::WorkspaceId::parse("standard").unwrap(),
-            name: "Standard".to_string(),
-            legacy_keys: true,
-        });
+        let keyring = MemoryKeyring::default();
+        let ctx = AppContext::with_secrets(
+            Path::new(""),
+            Some(Workspace {
+                legacy_keys: true,
+                ..Workspace::for_test("standard")
+            }),
+            keyring.clone(),
+        );
         for key in ["enroll|key", "enroll|cert", "enroll|ca"] {
-            crate::keyring_store::set(key, "not a pem").unwrap();
+            keyring.set(key, "not a pem").unwrap();
         }
-        assert!(crate::enrollment::is_enrolled().unwrap());
+        assert!(crate::enrollment::is_enrolled(&ctx).unwrap());
         // Held, not freed: nobody answers at the sync source.
         let (_reserved, port) = crate::test_tls::refused_port();
         let url = format!("https://127.0.0.1:{port}/c.json");
 
         for allow_self_signed in [false, true] {
-            let fetched = fetch(&AppContext::blank(), &url, allow_self_signed).await;
+            let fetched = fetch(&ctx, &url, allow_self_signed).await;
             assert!(
                 matches!(fetched, Err(AppError::Network(_))),
                 "allow_self_signed={allow_self_signed}: {fetched:?}"

@@ -135,8 +135,9 @@ fn pin_server_cert_in(ctx: &AppContext, sent: &str, fingerprint: &str) -> Result
 /// The provisioning tab embeds it as the agent's `--ca-fp`, so the agent's first
 /// contact is verified instead of TOFU. None until enrolled, an error when it cannot be read.
 #[tauri::command]
-pub async fn pinned_ca_fingerprint() -> Result<Option<String>, AppError> {
-    blocking(enrollment::pinned_ca_fingerprint).await
+pub async fn pinned_ca_fingerprint(ctx: State<'_, AppContext>) -> Result<Option<String>, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || enrollment::pinned_ca_fingerprint(&ctx)).await
 }
 
 /// Opens a page of the AdminHelper docs in the default browser; `path` names the page
@@ -151,15 +152,19 @@ pub async fn open_doc(path: String) -> Result<(), AppError> {
 /// line in the settings. None until enrolled; an error when the stored
 /// certificate is unreadable — the UI then shows a fixed text, never the error.
 #[tauri::command]
-pub async fn device_identity() -> Result<Option<DeviceIdentity>, AppError> {
-    blocking(enrollment::device_identity).await
+pub async fn device_identity(
+    ctx: State<'_, AppContext>,
+) -> Result<Option<DeviceIdentity>, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || enrollment::device_identity(&ctx)).await
 }
 
 /// Whether this device currently holds an enrolled mTLS identity. Drives the
 /// visibility of the "reset device identity" action in the settings UI.
 #[tauri::command]
-pub async fn is_device_enrolled() -> Result<bool, AppError> {
-    blocking(enrollment::is_enrolled).await
+pub async fn is_device_enrolled(ctx: State<'_, AppContext>) -> Result<bool, AppError> {
+    let ctx = ctx.inner().clone();
+    blocking(move || enrollment::is_enrolled(&ctx)).await
 }
 
 /// Reset this device's enrolled mTLS identity AND forget the TOFU pin for the
@@ -200,7 +205,7 @@ where
     Fut: Future<Output = Result<(), AppError>>,
 {
     let server_url = sign_in_target(ctx, sent, None)?;
-    let outcome = enrollment::reset_identity(&server_url).await?;
+    let outcome = enrollment::reset_identity(ctx, &server_url).await?;
     forget(server_url).await.map_err(|err| {
         AppError::Keyring(match outcome {
             enrollment::ResetOutcome::LocalOnly | enrollment::ResetOutcome::Unreadable => format!(
@@ -258,7 +263,10 @@ pub async fn enroll_with_token(
             let (ctx, token) = (&ctx, &token);
             async move { enrollment::enroll_with_token(ctx, &url, token, self_signed).await }
         },
-        |url| async move { enrollment::reset_identity(&url).await },
+        |url| {
+            let ctx = &ctx;
+            async move { enrollment::reset_identity(ctx, &url).await }
+        },
     )
     .await
 }
@@ -1613,7 +1621,7 @@ pub async fn list_workspaces(ctx: State<'_, AppContext>) -> Result<WorkspaceList
 
 fn save_workspace_in(ctx: &AppContext, draft: &WorkspaceDraft) -> Result<WorkspaceId, AppError> {
     only(ctx, Side::Launcher)?;
-    launcher::save(ctx.base(), draft)
+    launcher::save(ctx, draft)
 }
 
 /// Launcher only: makes the workspace `draft` describes, or edits the closed one it names, and
@@ -1843,7 +1851,7 @@ mod tests {
     use crate::context::AppContext;
     use crate::enrollment::{self, ResetOutcome};
     use crate::error::AppError;
-    use crate::keyring_store::{self, MemoryKeyring, SecretStore};
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
     use crate::launcher::{Spawned, Spawner};
     use crate::models::{Connection, ConnectionKind, Settings, SyncMode, WorkspaceDraft};
     use crate::port_registry::PortRegistry;
@@ -1938,11 +1946,6 @@ mod tests {
             server_id: None,
             options: None,
         }
-    }
-
-    /// The workspace `id` on this thread while the guard lives.
-    fn entered(id: &str) -> workspace::EnteredWorkspace {
-        workspace::enter(workspace::Workspace::for_test(id))
     }
 
     /// The launcher in `base`.
@@ -2769,7 +2772,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_binding_a_registration_the_workspace_does_not_keep_is_revoked_at_once() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("enroll-taken");
         let base = &scratch.0;
         server_workspaces(base, &[("w-0000000c", "Neu", None, None)]);
@@ -2777,8 +2780,7 @@ mod tests {
         let (_reserved, port) = crate::test_tls::refused_port();
         let registered_at = format!("https://127.0.0.1:{port}");
         let other = "https://other.example.com";
-        let _c = entered("w-0000000c");
-        let ctx = &AppContext::of(base, "w-0000000c");
+        let ctx = &opened(base, "w-0000000c", &keyring);
         let prefix = ctx.workspace().unwrap().keyring_prefix();
         let reset_at = RefCell::new(Vec::new());
 
@@ -2793,12 +2795,12 @@ mod tests {
                     ..Settings::default()
                 };
                 storage::save_settings_unseen(ctx, &settings)?;
-                enrolled(&prefix);
+                enrolled(&keyring, &prefix);
                 Ok(false)
             },
             |url| {
                 reset_at.borrow_mut().push(url.clone());
-                async move { enrollment::reset_identity(&url).await }
+                async move { enrollment::reset_identity(ctx, &url).await }
             },
         )
         .await;
@@ -2814,8 +2816,8 @@ mod tests {
         }
         // Revoked where it was issued, and gone here; the workspace keeps the URL it took.
         assert_eq!(*reset_at.borrow(), [registered_at]);
-        assert!(!enrollment::is_enrolled().unwrap());
-        assert!(!enrollment::holds_identity(&prefix).unwrap());
+        assert!(!enrollment::is_enrolled(ctx).unwrap());
+        assert!(!enrollment::holds_identity(&keyring, &prefix).unwrap());
         assert_eq!(url_of(base, "w-0000000c").as_deref(), Some(other));
     }
 
@@ -2857,8 +2859,8 @@ mod tests {
 
     // ── Reset, pins and the cert check at the server of the workspace ──
 
-    /// An identity behind the keyring prefix `prefix`, as an enrollment leaves it.
-    fn enrolled(prefix: &str) {
+    /// An identity in `keyring` behind the prefix `prefix`, as an enrollment leaves it.
+    fn enrolled(keyring: &MemoryKeyring, prefix: &str) {
         use rcgen::{CertificateParams, KeyPair, PKCS_ECDSA_P256_SHA256};
         let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
         let cert = CertificateParams::new(vec![])
@@ -2871,7 +2873,7 @@ mod tests {
             ("enroll|cert", cert.clone()),
             ("enroll|ca", cert),
         ] {
-            keyring_store::set(&format!("{prefix}{entry}"), &pem).unwrap();
+            keyring.set(&format!("{prefix}{entry}"), &pem).unwrap();
         }
     }
 
@@ -2882,7 +2884,7 @@ mod tests {
 
     #[tokio::test]
     async fn login_binding_a_reset_of_the_identity_goes_to_the_server_of_the_workspace() {
-        let keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("reset-identity");
         let base = &scratch.0;
         // Held, not freed: nobody answers at the server of the workspace.
@@ -2895,7 +2897,7 @@ mod tests {
         let own_pin = pin(&format!("127.0.0.1:{port}"));
         let other_pin = pin("other.example.com:443");
         for key in [&own_pin, &other_pin] {
-            keyring_store::set(key, "pinned").unwrap();
+            keyring.set(key, "pinned").unwrap();
         }
 
         // As the command forgets a pin.
@@ -2912,9 +2914,8 @@ mod tests {
             .unwrap_err();
         assert_eq!(refused.to_string(), no_workspace);
 
-        let _a = entered("w-0000000a");
         let ctx = &opened(base, "w-0000000a", &keyring);
-        enrolled(&ctx.workspace().unwrap().keyring_prefix());
+        enrolled(&keyring, &ctx.workspace().unwrap().keyring_prefix());
         // Another server: refused before a thing is revoked, deleted or forgotten.
         for other in [
             "https://other.example.com".to_string(),
@@ -2925,9 +2926,9 @@ mod tests {
                 &format!("this workspace belongs to the server {kept};"),
                 &other,
             );
-            assert!(enrollment::is_enrolled().unwrap(), "{other}");
+            assert!(enrollment::is_enrolled(ctx).unwrap(), "{other}");
             for key in [&own_pin, &other_pin] {
-                assert!(keyring_store::get(key).is_some(), "{other}: {key}");
+                assert!(keyring.get(key).is_some(), "{other}: {key}");
             }
         }
         // Its own server, however the webview spells it.
@@ -2936,14 +2937,14 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(outcome, ResetOutcome::LocalOnly);
-        assert!(!enrollment::is_enrolled().unwrap());
-        assert_eq!(keyring_store::get(&own_pin), None);
-        assert!(keyring_store::get(&other_pin).is_some());
+        assert!(!enrollment::is_enrolled(ctx).unwrap());
+        assert_eq!(keyring.get(&own_pin), None);
+        assert!(keyring.get(&other_pin).is_some());
     }
 
     #[tokio::test]
     async fn a_reset_revoked_here_only_whose_pin_stays_names_both() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
         let scratch = Scratch::new("reset-identity-both");
         let base = &scratch.0;
         let (_reserved, port) = crate::test_tls::refused_port();
@@ -2952,9 +2953,8 @@ mod tests {
             base,
             &[("w-0000000a", "Kunde A", Some(kept.as_str()), None)],
         );
-        let _a = entered("w-0000000a");
-        let ctx = &AppContext::of(base, "w-0000000a");
-        enrolled(&ctx.workspace().unwrap().keyring_prefix());
+        let ctx = &opened(base, "w-0000000a", &keyring);
+        enrolled(&keyring, &ctx.workspace().unwrap().keyring_prefix());
 
         let failed = reset_device_identity_in(ctx, &kept, |_| async {
             Err(AppError::Keyring("the pin stayed".to_string()))
@@ -2964,7 +2964,7 @@ mod tests {
         .to_string();
         assert!(failed.contains("deleted on this device only"), "{failed}");
         assert!(failed.contains("the pin stayed"), "{failed}");
-        assert!(!enrollment::is_enrolled().unwrap());
+        assert!(!enrollment::is_enrolled(ctx).unwrap());
     }
 
     #[tokio::test]

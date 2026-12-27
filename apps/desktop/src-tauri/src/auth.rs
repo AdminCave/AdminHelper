@@ -74,7 +74,7 @@ pub async fn login(
 ) -> Result<AuthSession, AppError> {
     // An expired leaf would only meet the gateway's 495 page: nothing is sent, and the login
     // screen offers the way out (R-1689).
-    if crate::enrollment::held_leaf_expired_at(chrono::Utc::now().timestamp()) {
+    if crate::enrollment::held_leaf_expired_at(ctx, chrono::Utc::now().timestamp()) {
         return Err(AppError::DeviceCertInvalid);
     }
     let url = format!("{}/api/auth/login", server_url.trim_end_matches('/'));
@@ -135,7 +135,7 @@ pub async fn login(
     // once when the issuer has a new trust generation (R-1054). Best-effort: a transient
     // failure must not break a successful login; the hourly check (`renewal.rs`, started by
     // `commands::login`) tries again while the session lasts.
-    crate::renewal::renew_if_due(&user.server_url).await;
+    crate::renewal::renew_if_due(ctx, &user.server_url).await;
 
     Ok(user)
 }
@@ -332,7 +332,7 @@ pub fn forget_keyring_session(ctx: &AppContext) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keyring_store::{self, MemoryKeyring, SecretStore};
+    use crate::keyring_store::{MemoryKeyring, SecretStore};
     use reqwest::StatusCode;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
@@ -531,7 +531,12 @@ mod tests {
 
     #[tokio::test]
     async fn login_fills_the_session() {
-        let _keyring = keyring_store::memory();
+        let keyring = MemoryKeyring::default();
+        let ctx = AppContext::with_secrets(
+            std::path::Path::new("/nonexistent"),
+            Some(crate::workspace::Workspace::for_test("w-0a1b2c3d")),
+            keyring.clone(),
+        );
         let (server, log) = serve(|request| {
             if request.starts_with("POST /api/auth/login ") {
                 reply(
@@ -548,7 +553,7 @@ mod tests {
         let session = SessionState::default();
 
         let user = login(
-            &AppContext::blank(),
+            &ctx,
             &session,
             &format!("{server}/"),
             "ops-admin",
@@ -582,13 +587,12 @@ mod tests {
         );
         // Nothing of it in the keyring.
         for key in [KEYRING_JWT_KEY, KEYRING_REFRESH_KEY, KEYRING_SERVER_URL_KEY] {
-            assert_eq!(keyring_store::get(key), None, "{key}");
+            assert_eq!(keyring.get(key), None, "{key}");
         }
     }
 
     #[tokio::test]
     async fn login_hands_the_webview_no_token() {
-        let _keyring = keyring_store::memory();
         let (server, _log) = serve(|request| {
             if request.starts_with("POST /api/auth/login ") {
                 reply(
@@ -626,7 +630,6 @@ mod tests {
 
     #[tokio::test]
     async fn login_keeps_the_certificate_choice_in_the_session() {
-        let _keyring = keyring_store::memory();
         for choice in [false, true] {
             let (server, _log) = serve(|request| {
                 if request.starts_with("POST /api/auth/login ") {
@@ -707,7 +710,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_login_whose_account_answer_fails_signs_its_tokens_out() {
-        let _keyring = keyring_store::memory();
         let (server, log) = serve(|request| {
             if request.starts_with("POST /api/auth/login ") {
                 reply(
@@ -753,7 +755,6 @@ mod tests {
 
     #[tokio::test]
     async fn an_oversized_account_answer_is_refused_by_its_size() {
-        let _keyring = keyring_store::memory();
         let (server, _log) = serve(|request| {
             if request.starts_with("POST /api/auth/login ") {
                 reply(
