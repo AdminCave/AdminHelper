@@ -208,14 +208,8 @@ fn main() {
                 app.handle().plugin(log_plugin(plan.log_name()))?;
             }
             // What this process serves, for the commands and everything `setup` starts.
-            let context = |workspace| {
-                AppContext::new(
-                    workspace,
-                    base.clone(),
-                    local_base.clone(),
-                    Arc::new(OsKeyring),
-                )
-            };
+            let context =
+                |held| AppContext::new(held, base.clone(), local_base.clone(), Arc::new(OsKeyring));
             let (title, (width, height)) = match plan {
                 Plan::Exit { code, line } => {
                     log::error!("{line}");
@@ -227,7 +221,7 @@ fn main() {
                     // the one the purge deletes behind. Its exit code tells the launcher how
                     // the device identity went.
                     let id = held.workspace.id.clone();
-                    let ctx = context(Some(held.workspace.clone()));
+                    let ctx = context(Some(held));
                     let code = match launcher::purge(&ctx, meta.as_ref(), |url| {
                         tauri::async_runtime::block_on(enrollment::reset_identity(&ctx, url))
                     }) {
@@ -263,8 +257,7 @@ fn main() {
                 }
                 Plan::Workspace(held) => {
                     let title = held.workspace.window_title();
-                    app.manage(context(Some(held.workspace.clone())));
-                    workspace::set_current(held).map_err(|e| e.to_string())?;
+                    app.manage(context(Some(held)));
                     // Off the setup: stopping a frpc left behind waits for its admin port.
                     let handle = app.handle().clone();
                     tauri::async_runtime::spawn(async move {

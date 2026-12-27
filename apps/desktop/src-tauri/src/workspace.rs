@@ -16,7 +16,6 @@ use std::fmt;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -486,14 +485,25 @@ pub(crate) fn load_meta(id: &WorkspaceId, dir: &Path) -> Result<Meta, AppError> 
 }
 
 /// A workspace whose lock this process holds, for as long as this lives. Only [`startup`] makes
-/// one, after the lock: no process takes a workspace ([`set_current`]) it does not hold. The one
-/// exception has no lock to take: the purge of a workspace whose directory is gone.
+/// one, after the lock: no process serves a workspace ([`AppContext::new`]) it does not hold.
+/// The one exception has no lock to take: the purge of a workspace whose directory is gone.
 #[derive(Debug)]
 pub struct Held {
     pub workspace: Workspace,
     /// None only for that purge: no process starts a workspace without its directory, and there
     /// is no data dir to keep to oneself.
     lock: Option<InstanceLock>,
+}
+
+#[cfg(test)]
+impl Held {
+    /// `workspace` for a test in which no other process opens it.
+    pub fn without_lock(workspace: Workspace) -> Self {
+        Self {
+            workspace,
+            lock: None,
+        }
+    }
 }
 
 /// What the start of a process comes to ([`startup`]).
@@ -645,20 +655,6 @@ pub fn startup(
     } else {
         Plan::Workspace(held)
     }
-}
-
-/// The workspace of this process with its lock, set once at start; the launcher never sets it.
-static CURRENT: OnceLock<Held> = OnceLock::new();
-
-/// Make the workspace `held` the one of this process; its lock stays held as long as the process
-/// runs. Only once: a process never changes its workspace, so nothing it keyed by one prefix or
-/// path reaches another workspace. Only a workspace held gets here: what this process does in
-/// its data dir assumes it is the only one there (the first reconciliation of the tunnel empties
-/// `run/`, `frpc::reconcile`).
-pub fn set_current(held: Held) -> Result<(), AppError> {
-    CURRENT.set(held).map_err(|_| {
-        AppError::Validation("the workspace of this process is already set".to_string())
-    })
 }
 
 /// What the webview learns of its process: the launcher, or the workspace this process serves,
@@ -853,6 +849,7 @@ mod tests {
     use std::ffi::OsString;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::sync::Arc;
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -860,11 +857,12 @@ mod tests {
 
     use super::{
         acquire, acquire_within, check_side, check_sign_in_once, context, is_open, metas, own_url,
-        same_server, set_current, shown_url, sign_in_url, startup, sync_url, AppContext, AppError,
-        Held, InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side, Workspace,
-        WorkspaceId, ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, LAUNCHER_TITLE,
-        META_FILE, PALETTE, REGISTRY_FILE, USAGE,
+        same_server, shown_url, sign_in_url, startup, sync_url, AppContext, AppError, Held,
+        InstanceLock, Meta, Mode, Plan, Registry, RegistryEntry, Side, Workspace, WorkspaceId,
+        ACQUIRE_TIMEOUT, EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, LAUNCHER_TITLE, META_FILE, PALETTE,
+        REGISTRY_FILE, USAGE,
     };
+    use crate::keyring_store::NoKeyring;
     use crate::models::SyncMode;
 
     /// A directory of its own for one test case under the system temp dir, gone with the guard.
@@ -1082,10 +1080,21 @@ mod tests {
     }
 
     #[test]
-    fn a_process_takes_its_workspace_once() {
-        let scratch = Scratch::new("set-current");
-        set_current(held(&scratch.0, workspace("a", "A", false))).unwrap();
-        assert!(set_current(held(&scratch.0, workspace("b", "B", false))).is_err());
+    fn the_lock_is_held_as_long_as_any_clone_of_the_context_lives() {
+        let scratch = Scratch::new("context-lock");
+        let ws = workspace("a", "A", false);
+        let lock = ws.lock_path(&scratch.0);
+        let ctx = AppContext::new(
+            Some(held(&scratch.0, ws)),
+            scratch.0.clone(),
+            scratch.0.clone(),
+            Arc::new(NoKeyring),
+        );
+        let clone = ctx.clone();
+        drop(ctx);
+        assert!(is_open(&lock).unwrap());
+        drop(clone);
+        assert!(!is_open(&lock).unwrap());
     }
 
     #[test]
@@ -2113,7 +2122,7 @@ mod tests {
             // Not the holder's log, which the log plugin would open and may rotate: the line of
             // a process that does not start goes to stderr alone.
             assert_eq!(second.log_name(), None, "{case}");
-            // No workspace held, so none to set (`set_current` takes a `Held`): what this
+            // No workspace held, so no context of it (`AppContext::new` takes a `Held`): what this
             // process would do in the data dir, emptying `run/` first of all, stays with the
             // holder.
             let (code, line) = exit_of(second);

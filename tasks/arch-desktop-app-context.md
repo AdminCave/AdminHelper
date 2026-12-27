@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # arch-desktop-app-context — Desktop: Workspace und Keyring als expliziter AppContext — Task-Ledger
-Status: aktiv · Branch: feature/arch-desktop-app-context · Review: pro Task
+Status: bereit · Branch: feature/arch-desktop-app-context · Review: pro Task
 Spec: docs/features/arch-desktop-app-context.md (Roadmap R-0710)
 Heavy: linux-full — Anmeldung, Enrollment, Tunnel und RDP der Desktop-Journeys laufen über den neuen Kontext
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -50,8 +50,10 @@ Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: keine (interner Umbau ohne geändertes Verhalten)
 Abhängt von: T2, T3
 
-### T5 — Ambiente Zugänge entfernen, Wächter-Test, Entwicklerdoku  [ ]
-Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/auth.rs, docs/developer/desktop.html, docs/en/developer/desktop.html
+### T5 — Ambiente Zugänge entfernen, Wächter-Test, Entwicklerdoku  [x]
+Komponente: desktop-rs · Dateien: apps/desktop/src-tauri/src/workspace.rs, apps/desktop/src-tauri/src/keyring_store.rs, apps/desktop/src-tauri/src/context.rs, apps/desktop/src-tauri/src/main.rs, apps/desktop/src-tauri/src/auth.rs, docs/developer/desktop.html, docs/en/developer/desktop.html, apps/desktop/src-tauri/src/launcher.rs, apps/desktop/src-tauri/src/frpc.rs
+Evidenz: run.sh[quick] desktop-rs: 1 passed, 0 failed, 17 skipped, 0 test-skips @d0c170a59 2026-12-27T11:30:58+01:00
+Review: approve (.ah-out/review/arch-desktop-app-context/T5.verdict.json)
 Änderung: `workspace::set_current` entfällt, der Kontext hält `Held` samt Sperre. Quelltext-Test: kein Modul außer `main.rs` nennt `OsKeyring`, keines führt einen thread-lokalen Ersatz ein. Doku DE+EN: `context.rs` im Architektur-Baum und ein Absatz zum Zugriff.
 Verify: bash scripts/dev/verify.sh desktop-rs --strict
 Doku: docs/developer/desktop.html DE+EN

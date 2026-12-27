@@ -958,8 +958,8 @@ mod tests {
     use crate::models::{Connection, ConnectionKind, Settings, SyncMode};
     use crate::password::load_password_keyring;
     use crate::workspace::{
-        self, acquire, is_open, startup, Held, InstanceLock, Meta, Registry, RegistryEntry,
-        EXIT_FAILED, EXIT_TAKEN, EXIT_UNKNOWN, PALETTE, REGISTRY_FILE,
+        self, acquire, is_open, startup, InstanceLock, Meta, Registry, RegistryEntry, EXIT_FAILED,
+        EXIT_TAKEN, EXIT_UNKNOWN, PALETTE, REGISTRY_FILE,
     };
 
     /// A directory of its own for one test case under the system temp dir, gone with the guard.
@@ -2879,25 +2879,25 @@ mod tests {
         }
     }
 
-    /// The start of the purge child of a delete (`main.rs`) with the keyring `keyring`: the lock
-    /// it holds, its process and its `workspace.json`.
+    /// The start of the purge child of a delete (`main.rs`) with the keyring `keyring`: its
+    /// process, which holds the lock, and its `workspace.json`.
     fn purge_start(
         base: &Path,
         local_base: &Path,
         keyring: &MemoryKeyring,
         ws: &str,
-    ) -> (Held, AppContext, Option<Meta>) {
+    ) -> (AppContext, Option<Meta>) {
         let (held, meta) = match startup(workspace::Mode::Purge(id(ws)), base, acquire) {
             workspace::Plan::Purge(held, meta) => (held, meta),
             other => panic!("expected the purge of {ws}, got {other:?}"),
         };
         let ctx = AppContext::new(
-            Some(held.workspace.clone()),
+            Some(held),
             base.to_path_buf(),
             local_base.to_path_buf(),
             Arc::new(keyring.clone()),
         );
-        (held, ctx, meta)
+        (ctx, meta)
     }
 
     /// What the purge child does: its start, then the purge in its workspace, with the lock held
@@ -2908,7 +2908,7 @@ mod tests {
         ws: &str,
         revoke: impl FnOnce(&str) -> ResetOutcome,
     ) -> Result<ResetOutcome, AppError> {
-        let (_held, ctx, meta) = purge_start(base, base, keyring, ws);
+        let (ctx, meta) = purge_start(base, base, keyring, ws);
         purge(&ctx, meta.as_ref(), |url| Ok(revoke(url)))
     }
 
@@ -2923,7 +2923,7 @@ mod tests {
             fs::create_dir_all(&run).unwrap();
             fs::write(run.join("visitor.toml"), "token").unwrap();
         }
-        let (_held, ctx, meta) = purge_start(base, &local.0, &keyring, "w-0a1b2c3d");
+        let (ctx, meta) = purge_start(base, &local.0, &keyring, "w-0a1b2c3d");
 
         purge(&ctx, meta.as_ref(), |_| Ok(ResetOutcome::NotEnrolled)).unwrap();
 
@@ -3031,7 +3031,7 @@ mod tests {
         index(base, "w-0a1b2c3d", &behind(&prefix, &RDP));
         store(&keyring, &own);
         write_port_map(base, &[("w-0a1b2c3d", "ssh", 23000)]);
-        let (_held, ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
+        let (ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
 
         let error = purge(&ctx, meta.as_ref(), |_| {
             Err(AppError::Keyring(
@@ -4194,7 +4194,7 @@ mod tests {
         let replaces = format!("{prefix}enroll|replaces");
 
         // The real reset, as `main.rs` hands it to the purge.
-        let (_held, ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
+        let (ctx, meta) = purge_start(base, base, &keyring, "w-0a1b2c3d");
         let outcome = purge(&ctx, meta.as_ref(), |url| {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()

@@ -4215,7 +4215,9 @@ method = "token"
 
         // As on Windows: the local app data dir is another one.
         let ctx = AppContext::new(
-            Some(crate::workspace::Workspace::for_test(OWNER)),
+            Some(crate::workspace::Held::without_lock(
+                crate::workspace::Workspace::for_test(OWNER),
+            )),
             roaming.clone(),
             roaming.join("local"),
             Arc::new(MemoryKeyring::default()),

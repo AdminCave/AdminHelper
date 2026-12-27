@@ -16,15 +16,17 @@ use crate::error::AppError;
 use crate::http_client::ClientCache;
 use crate::keyring_store::SecretStore;
 use crate::tofu::Pins;
-use crate::workspace::Workspace;
+use crate::workspace::{Held, Workspace};
 
-/// Cheap to clone (one `Arc`): a command hands a clone to the blocking pool.
+/// Cheap to clone (one `Arc`): a command hands a clone to the blocking pool. Kept as managed
+/// state it lives as long as the process, and with it the lock of its workspace.
 #[derive(Clone)]
 pub struct AppContext(Arc<Inner>);
 
 struct Inner {
-    /// None in the launcher.
-    workspace: Option<Workspace>,
+    /// The workspace with its lock, none in the launcher. Nothing exchanges it: a process never
+    /// changes its workspace, so nothing it keyed by one prefix or path reaches another one.
+    held: Option<Held>,
     base: PathBuf,
     local_base: PathBuf,
     secrets: Arc<dyn SecretStore>,
@@ -34,17 +36,19 @@ struct Inner {
 }
 
 impl AppContext {
-    /// `workspace` is the one this process holds, none in the launcher; `base` the app data
-    /// dir, `local_base` the local one (on Windows the one that does not roam with the profile,
-    /// elsewhere the same).
+    /// `held` is the workspace this process holds, none in the launcher: only a workspace held
+    /// gets here, as what this process does in its data dir assumes it is the only one there
+    /// (the first reconciliation of the tunnel empties `run/`, `frpc::reconcile`). `base` is the
+    /// app data dir, `local_base` the local one (on Windows the one that does not roam with the
+    /// profile, elsewhere the same).
     pub fn new(
-        workspace: Option<Workspace>,
+        held: Option<Held>,
         base: PathBuf,
         local_base: PathBuf,
         secrets: Arc<dyn SecretStore>,
     ) -> Self {
         Self(Arc::new(Inner {
-            workspace,
+            held,
             base,
             local_base,
             secrets,
@@ -57,9 +61,12 @@ impl AppContext {
     /// The workspace of this process. The launcher has none, and whatever hangs on a workspace
     /// (data paths, keyring prefixes) fails closed on this error.
     pub fn workspace(&self) -> Result<&Workspace, AppError> {
-        self.0.workspace.as_ref().ok_or_else(|| {
-            AppError::Validation("no workspace in this process (launcher)".to_string())
-        })
+        match &self.0.held {
+            Some(held) => Ok(&held.workspace),
+            None => Err(AppError::Validation(
+                "no workspace in this process (launcher)".to_string(),
+            )),
+        }
     }
 
     /// The data dir of the workspace of this process. The launcher has none: an error, so
@@ -124,7 +131,7 @@ impl AppContext {
         secrets: impl SecretStore + 'static,
     ) -> Self {
         Self::new(
-            workspace,
+            workspace.map(Held::without_lock),
             base.to_path_buf(),
             base.to_path_buf(),
             Arc::new(secrets),
@@ -140,6 +147,54 @@ mod tests {
     use crate::error::AppError;
     use crate::keyring_store::MemoryKeyring;
     use crate::workspace::Workspace;
+
+    /// Every source file of the crate, its path from `src/` and its text without comments.
+    fn sources() -> Vec<(String, String)> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let (mut dirs, mut sources) = (vec![root.clone()], Vec::new());
+        while let Some(dir) = dirs.pop() {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    dirs.push(path);
+                } else if path.extension().is_some_and(|ext| ext == "rs") {
+                    let name = path.strip_prefix(&root).unwrap().to_str().unwrap();
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    let code: Vec<_> = text
+                        .lines()
+                        .filter(|line| !line.trim_start().starts_with("//"))
+                        .collect();
+                    sources.push((name.replace('\\', "/"), code.join("\n")));
+                }
+            }
+        }
+        sources
+    }
+
+    /// The files whose code names `word`, sorted.
+    fn naming(word: &str) -> Vec<String> {
+        let mut files: Vec<_> = sources()
+            .into_iter()
+            .filter(|(_, code)| code.contains(word))
+            .map(|(name, _)| name)
+            .collect();
+        files.sort();
+        files
+    }
+
+    // R-0710: whatever needs the keyring or the workspace takes the context. The words are put
+    // together here, so this file does not name them itself.
+    #[test]
+    fn only_main_reaches_the_os_keyring_and_no_module_keeps_state_per_thread() {
+        assert_eq!(
+            naming(concat!("Os", "Keyring")),
+            ["keyring_store.rs", "main.rs"]
+        );
+        assert_eq!(naming(concat!("keyring_", "core")), ["keyring_store.rs"]);
+        // The one seam per thread left stands in for a call of the Windows API, not for the
+        // context (`password::fail_cred_read`, tests only).
+        assert_eq!(naming(concat!("thread_", "local!")), ["password.rs"]);
+    }
 
     #[test]
     fn the_launcher_has_no_workspace_and_no_workspace_dir() {
