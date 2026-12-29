@@ -44,7 +44,7 @@ from app.core.config import (
     SMTP_USER,
 )
 from app.core.time import utcnow_naive
-from app.exception_scope import Muting, is_maintenance_shaped, load_muting, runs
+from app.exception_scope import Muting, is_maintenance_shaped, load_muting, running_now, runs
 from app.models import (
     MonitorAlertLog,
     MonitorAlertRule,
@@ -278,7 +278,7 @@ def _claim_transition(
     # Re-read the CURRENT status under the lock: the caller's new_status may be
     # stale when dispatches run out of submission order — dispatching the
     # snapshot would report a phantom transition and move notified backwards.
-    current = alert_status(state.status if state is not None else new_status)
+    current = alert_status(state.to_report()[0] if state is not None else new_status)
     notified = state.notified_status if state is not None else old_status
     decision = resolve_notification(notified, current)
     if decision == "skip":
@@ -297,9 +297,14 @@ def _claim_transition(
     # (muted_reason): the state transition has already been persisted by the caller —
     # only notifications are muted, and notified_status stays untouched for the
     # catch-up. No alert-log entry either: the log records SENT notifications.
-    reason = muted_reason(db, check, utcnow_naive())
+    now = utcnow_naive()
+    reason = muted_reason(db, check, now)
     if reason is not None:
         logger.debug("Alert for check %s suppressed (%s)", check.id, reason)
+        return None
+    # Stopped since its result was written: what the bell shows of it is cleared by the stop.
+    if not running_now(db, [check], now):
+        logger.debug("Alert for check %s dropped, it no longer runs", check.id)
         return None
 
     rules = enabled_rules(db)
@@ -402,9 +407,11 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
     Ping included.
     "exception" — the narrowest one is any other no_notify exception: of the
     check, of its check type, of a tag of its server, or a server or all exception
-    without a window (exception_scope.narrowest, ADR 0004 §7). Active means in its
-    window and, with a condition, while the condition holds (exception_state): one
-    that rests or ended mutes nothing, so the next evaluation reports.
+    without a window (exception_scope.narrowest, ADR 0004 §7); or a no_rating one of
+    the check, its check type, its server or a tag, which goes first (R-1903). Active
+    means in its window and, with a condition, while the condition holds
+    (exception_state): one that rests or ended mutes nothing, so the next evaluation
+    reports.
     "host down" — the server's heartbeat or Host Ping stands critical
     (_host_is_down): one incident, one notification.
     "silent check" — a module check a catalog update added and the admin has not
@@ -420,7 +427,7 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
 
 
 def _exception_reason(muting: Muting, check: MonitorCheck, now: datetime) -> str | None:
-    """The muted reason of the narrowest no_notify exception over the check, or None."""
+    """The muted reason of the exception over the check (Muting.over), or None."""
     hit = muting.over(check.id, check.check_type, check.server_id, now)
     if hit is None:
         return None
@@ -783,8 +790,9 @@ def build_message(db: Session, check: MonitorCheck, old_status: str, new_status:
     # Append check-state message (e.g. "Port 22: Connection refused")
     try:
         state = db.query(MonitorState).filter(MonitorState.check_id == check.id).first()
-        if state and state.message:
-            text += f"\nDetails: {state.message}"
+        message = state.to_report()[1] if state else None
+        if message:
+            text += f"\nDetails: {message}"
     except Exception:
         logger.warning(
             "State-Message fuer Check '%s' konnte nicht geladen werden", check.name, exc_info=True

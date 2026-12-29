@@ -30,7 +30,7 @@ from sqlalchemy.orm import Session
 from app import alerter, check_engine
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import Muting, load_mutings, runs
+from app.exception_scope import Muting, load_mutings, running_now, runs
 from app.models import (
     MonitorCheck,
     MonitorState,
@@ -188,14 +188,16 @@ def _candidates(db: Session, now: datetime) -> dict[str, list[_Open]]:
 def _reportable_ids(
     db: Session, rows: list[tuple[MonitorCheck, MonitorState]], now: datetime
 ) -> set[str]:
-    """The check ids of the heartbeats whose open status may be reported at now: not
-    muted (muted_reasons, as muted_reason in process_alert) and not one that awaits
-    its next evaluation after a muting (_awaits_check). The mutings and the Host Ping
-    changes load once for all rows, not once per heartbeat (R-2138): a mass outage
+    """The check ids of the heartbeats whose open status may be reported at now: running
+    still (running_now), not muted (muted_reasons), both as in process_alert, and not one
+    that awaits its next evaluation after a muting (_awaits_check). The exceptions and
+    the Host Ping changes load once for all rows, not once per heartbeat (R-2138): a mass outage
     or a window over many servers made a run cost five queries per agent."""
     if not rows:
         return set()
-    muted = alerter.muted_reasons(db, [check for check, _ in rows], now)
+    checks = [check for check, _ in rows]
+    muted = alerter.muted_reasons(db, checks, now)
+    running = running_now(db, checks, now)
     # last_check is empty only on a row no evaluation wrote. since is never later
     # than it, so counting from since holds back at least as much.
     checked = {check.id: state.last_check or state.since for check, state in rows}
@@ -204,7 +206,8 @@ def _reportable_ids(
     return {
         check.id
         for check, _ in rows
-        if muted[check.id] is None
+        if check.id in running
+        and muted[check.id] is None
         and not _awaits_check(check, checked[check.id], mutings[checked[check.id]], changed)
     }
 

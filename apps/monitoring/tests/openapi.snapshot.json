@@ -3217,7 +3217,7 @@
         "type": "object"
       },
       "ObjectExceptionOut": {
-        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind\nobject, R-1637, or cluster, R-1535); else the narrowest exception in force over its\ncheck (source exception, its id, scope kind, effect and reason). The fields of the other\nsource are null. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
+        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636), a no_rating exception (scope kind\nobject, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the exception\nin force over it or its check, a no_rating before the narrowest no_notify (source\nexception, its id, scope kind, effect and reason). The fields of the other source are\nnull. unstable only for an object exception: its pattern names disks or containers by a\nname another one can take (ADR 0004 §4).",
         "properties": {
           "effect": {
             "title": "Effect",
@@ -6167,7 +6167,7 @@
         "summary": "End Exception"
       },
       "put": {
-        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check or cluster (422).",
+        "description": "Full update of an exception (same payload as create); an ended one is 409. Its\neffect stays, and a skip or no_rating keeps its check, check type, server, tag or\ncluster (422).",
         "operationId": "update_exception_exceptions__exception_id__put",
         "parameters": [
           {
@@ -6695,7 +6695,7 @@
     },
     "/objects": {
       "get": {
-        "description": "The objects of the checks, worst first, then by name, the ones a setting or an\nexception excludes last; gone ones only on request. The objects of a check a skip keeps\nfrom running show not collected and come last. Each names the setting or exception\nthat keeps it out, and the metrics and attributes the last result of its check named\nfor it (R-1560).",
+        "description": "The objects of the checks, worst first, then by name, the ones a setting or an\nexception excludes last; gone ones only on request. The objects of a check a skip keeps\nfrom running or a no_rating from being rated show not collected and come last. Each\nnames the setting or exception that keeps it out, and the metrics and attributes the\nlast result of its check named for it (R-1560).",
         "operationId": "list_objects_objects_get",
         "parameters": [
           {

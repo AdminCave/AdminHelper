@@ -389,16 +389,16 @@ class MaintenanceInput(RequestModel):
 EXCEPTION_SCOPES = ("check", "check_type", "server", "all", "object", "rule", "tag", "cluster")
 EXCEPTION_EFFECTS = ("no_notify", "skip", "no_rating")
 EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
-# The scopes each effect takes (docs/features/arch-monitoring-neu-p2b.md, matrix; the rest
-# follows with R-1903): a skip keeps a check from running, a no_rating keeps objects or a
-# rule of a check, or a guest of a cluster, from being rated, a no_notify mutes what its
-# scope takes in.
+# The scopes each effect takes (docs/features/arch-monitoring-neu-p2b-matrix.md, matrix): a
+# skip keeps the checks its scope takes in from running, or objects of a check out of it, a
+# no_rating keeps what its scope takes in from being rated, a no_notify from being reported.
 EFFECT_SCOPES = {
-    "skip": ("check",),
-    "no_rating": ("object", "rule", "cluster"),
-    "no_notify": ("check", "check_type", "server", "tag", "all"),
+    "skip": ("object", "check", "check_type", "server", "tag"),
+    "no_rating": ("object", "rule", "check", "check_type", "server", "tag", "cluster"),
+    "no_notify": ("object", "rule", "check", "check_type", "server", "tag", "all"),
 }
-# The effects that keep what their scope names on a full update: the check, or the cluster.
+# The effects that keep what their scope names on a full update: the check, the check type,
+# the server, the tag or the cluster.
 CHECK_BOUND_EFFECTS = ("skip", "no_rating")
 # The scopes a condition may hang on: those with a server of their own, whose objects the
 # condition reads (ADR 0004 §15). A check type, a tag, a cluster and all have none.
@@ -533,16 +533,16 @@ class ExceptionInput(RequestModel):
         if self.scope_kind not in scopes:
             # The engine knows no other pair: it would be a row that does nothing.
             raise ValueError(f"effect {self.effect} only with scope {', '.join(scopes)}")
-        if self.effect == "skip" and (
-            self.duration_kind != "permanent" or self.condition is not None
-        ):
-            raise ValueError("effect skip only permanent and without a condition")
+        if self.effect == "skip" and self.condition is not None:
+            raise ValueError("effect skip only without a condition")
         if self.bound_value is not None and self.bound_metric is None:
             raise ValueError("bound_value only with bound_metric")
         if self.bound_metric is not None and (
             self.scope_kind != "object" or unmask(self.object_pattern or "") is None
         ):
             raise ValueError("bound_metric only with scope object and a pattern without wildcard")
+        if self.bound_metric is not None and self.effect != "no_rating":
+            raise ValueError("bound_metric only with effect no_rating")
         if self.bound_metric is not None and self.object_kind not in BINDABLE_KINDS:
             raise ValueError(f"bound_metric only on objects of kind {', '.join(BINDABLE_KINDS)}")
         if self.condition is not None and self.scope_kind not in CONDITION_SCOPES:
@@ -582,11 +582,12 @@ class MonitorStateOut(BaseModel):
 class ObjectExceptionOut(BaseModel):
     """What keeps an object out: a skip in force on its check, which then does not run
     (R-1637); else what its check excluded it by at its last run, a setting (source
-    setting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind
-    object, R-1637, or cluster, R-1535); else the narrowest exception in force over its
-    check (source exception, its id, scope kind, effect and reason). The fields of the other
-    source are null. unstable only for an object exception: its pattern names disks or containers by
-    a name another one can take (ADR 0004 §4)."""
+    setting, effect skip, the setting's name, R-1636), a no_rating exception (scope kind
+    object, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the exception
+    in force over it or its check, a no_rating before the narrowest no_notify (source
+    exception, its id, scope kind, effect and reason). The fields of the other source are
+    null. unstable only for an object exception: its pattern names disks or containers by a
+    name another one can take (ADR 0004 §4)."""
 
     source: str
     effect: str

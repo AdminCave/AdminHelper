@@ -41,6 +41,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     clusterOf,
     coveredKeys,
     covers,
+    defaultEffect,
     draftProblem,
     draftState,
     effectHint,
@@ -70,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     leadMetric,
   } from '$lib/models/monitorObjects';
   import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
-  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+  import { loadMonitoring, monitoring, monitoringServers } from '$lib/stores/monitoring';
   import { muteServer } from '$lib/stores/notifications';
   import { currentSession } from '$lib/stores/session';
   import { showStatus } from '$lib/stores/statusBar';
@@ -92,6 +93,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const DAYS = [0, 1, 2, 3, 4, 5, 6];
   // A Select shows '' as its placeholder, so "every server" needs a value no tag can have.
   const ANY_SERVER = '\u0000';
+  // The scopes within one check.
+  const IN_CHECK: readonly MonitorExceptionScope[] = ['object', 'rule', 'check'];
   // The scopes that reach past the server of the page.
   const WIDE: readonly MonitorExceptionScope[] = ['check_type', 'tag', 'cluster', 'all'];
 
@@ -161,7 +164,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       rule: e?.ruleKey ?? rules[0]?.key ?? '',
       tag: e?.scopeKind === 'tag' ? (e.scopeValue ?? '') : (serverTags[0] ?? ''),
       typeTag: e?.scopeKind === 'check_type' && e.tag ? e.tag : ANY_SERVER,
-      effect: (e?.effect ?? SCOPE_EFFECTS[scope][0]) as DialogEffect,
+      effect: (e?.effect ?? defaultEffect(scope)) as DialogEffect,
       duration: e?.durationKind ?? ('permanent' as MonitorExceptionDuration),
       until: e?.durationKind === 'once' ? utcIsoToLocalInput(e.endsAt) : '',
       days: DAYS.map((d) => weekly?.weekdays.includes(d) ?? false),
@@ -237,11 +240,15 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   // A change keeps its effect (PUT refuses another), so only the scopes that take it are offered.
+  // A skip or no_rating keeps what it names too: its check, as a whole or a part of it, or its
+  // check type, server, tag or cluster (exceptions._anchor).
+  const anchored = $derived(existing !== null && existing.effect !== 'no_notify');
   function offered(scope: MonitorExceptionScope): boolean {
     if (existing && !SCOPE_EFFECTS[scope].includes(existing.effect)) return false;
     const was = existing?.scopeKind === scope;
-    // PUT moves no exception into a cluster or out of it.
-    if (existing && !was && (scope === 'cluster' || existing.scopeKind === 'cluster')) return false;
+    if (existing && anchored && !was) {
+      if (!IN_CHECK.includes(scope) || !IN_CHECK.includes(existing.scopeKind)) return false;
+    }
     switch (scope) {
       case 'object':
         return anchor.pattern !== null || was;
@@ -335,13 +342,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     once: 'monitoring.exceptions.duration.once',
     weekly: 'monitoring.exceptions.duration.weekly',
   };
-  // A skip stays until it is ended, as the check setting did; a mute runs to a point in time.
+  // A mute runs to a point in time.
   const durations = $derived<MonitorExceptionDuration[]>(
-    form.effect === 'skip'
-      ? ['permanent']
-      : form.effect === 'mute_me'
-        ? ['once']
-        : ['permanent', 'once', 'weekly'],
+    form.effect === 'mute_me' ? ['once'] : ['permanent', 'once', 'weekly'],
   );
 
   const canBind = $derived(
@@ -361,14 +364,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
       (others.length > 0 || !!existing?.condition),
   );
 
+  // An effect the user picked goes along to a scope that takes it; without a pick a wider
+  // scope starts with its own, the gentler one.
+  let picked = untrack(() => existing !== null);
   function onScope(v: string): void {
     form.scope = v as MonitorExceptionScope;
-    if (!effects.includes(form.effect)) form.effect = effects[0];
-    onEffect(form.effect);
+    if (!picked || !effects.includes(form.effect)) setEffect(defaultEffect(form.scope));
   }
 
   function onEffect(v: string): void {
-    form.effect = v as DialogEffect;
+    picked = true;
+    setEffect(v as DialogEffect);
+  }
+
+  function setEffect(effect: DialogEffect): void {
+    form.effect = effect;
     if (!durations.includes(form.duration)) form.duration = durations[0];
   }
 
@@ -578,7 +588,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   ]);
   const tagOptions = $derived([
     ...new Set([
-      ...serverTags,
+      ...(anchored ? [] : serverTags),
       ...(existing?.scopeKind === 'tag' && existing.scopeValue ? [existing.scopeValue] : []),
     ]),
   ]);
@@ -620,7 +630,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               : 'monitoring.exceptions.saved.created',
           ),
         );
-        void reloadObjects();
+        reloadAll();
       }
       onClose();
     } catch (err) {
@@ -629,6 +639,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       busy = false;
     }
+  }
+
+  /** The checks too: an exception can stop or start them, and their switch flips what the
+   *  service has, so with an old state it would do the opposite of what it says. */
+  function reloadAll(): void {
+    void reloadObjects();
+    void loadMonitoring();
   }
 
   async function end(): Promise<void> {
@@ -643,7 +660,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       await monitoringApi.endException(session, existing.id);
       showStatus($t('monitoring.exceptions.saved.ended'));
-      void reloadObjects();
+      reloadAll();
       onClose();
     } catch (err) {
       if (isSessionExpired(err)) onClose();

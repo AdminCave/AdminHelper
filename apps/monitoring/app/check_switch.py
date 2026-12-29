@@ -114,7 +114,7 @@ def started(db: Session, check: MonitorCheck) -> None:
     state = db.get(MonitorState, check.id)
     if state is not None:
         state.status, state.fail_count, state.ok_count = "unknown", 0, 0
-        state.since = now
+        state.since, state.reporting = now, None
 
 
 def send_all_clear(clear: AllClear) -> None:

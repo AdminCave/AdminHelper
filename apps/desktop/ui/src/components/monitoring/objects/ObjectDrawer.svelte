@@ -53,6 +53,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     exceptionMark,
     formatValue,
     isSkipped,
+    isUnchecked,
     kindLabel,
     metricLabel,
     ruleKey,
@@ -62,7 +63,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     statusRank,
     thresholdText,
   } from '$lib/models/monitorObjects';
-  import { scopeText } from '$lib/models/monitorExceptions';
+  import { holderOf, holderText, scopeText } from '$lib/models/monitorExceptions';
   import { connections } from '$lib/stores/connections';
   import { reloadObjects } from '$lib/stores/monitorObjects';
   import { monitoring, monitoringServers } from '$lib/stores/monitoring';
@@ -94,7 +95,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const loading = <T,>(): Section<T> => ({ loading: true, error: null, data: null });
   let history = $state<Section<MonitorObjectHistoryEvent[]>>(loading());
   let rules = $state<Section<MonitorCheckRules>>(loading());
-  // The exceptions, for the rules one keeps out of the rating (R-1826). Not a Section: a reload
+  // The exceptions, for the rules one keeps out of the rating or mutes (R-1826, R-1903) and for
+  // the one that keeps the check from running. Not a Section: a reload
   // after the dialog keeps the marks until the answer, rather than blinking.
   let exceptions = $state<MonitorException[]>([]);
   let exceptionsError = $state<string | null>(null);
@@ -158,15 +160,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     };
   });
 
+  const admin = currentSession()?.isAdmin ?? false;
+
   // The checks of the overview may come in after the drawer opened.
   let rulesAsked = false;
   $effect(() => {
     if (!catalogRules || rulesAsked) return;
     rulesAsked = true;
-    untrack(() => {
-      void loadRules();
-      void loadExceptions();
-    });
+    untrack(() => void loadRules());
+  });
+  // Without rules only a check that an exception stopped needs them, for its switch.
+  const needsExceptions = $derived(catalogRules || (admin && isSkipped(object)));
+  $effect(() => {
+    if (needsExceptions) untrack(() => void loadExceptions());
   });
 
   function onKeydown(e: KeyboardEvent): void {
@@ -210,7 +216,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
       : [];
   }
 
-  const admin = currentSession()?.isAdmin ?? false;
   const ownException = $derived(
     object.exception?.source === 'exception' ? object.exception.id : null,
   );
@@ -272,9 +277,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ['guest-backup', { title: 'monitoring.objects.drawer.backup', View: BackupDetail }],
   ]);
   const detail = $derived(DETAIL.get(object.kind));
-  // A check that is skipped keeps the details of its last run; the service sends the object
-  // without its values then, so nothing here may show them as current.
-  const current = $derived(isSkipped(object) ? null : check?.state?.details);
+  // An object that is not checked comes without its values, but the check keeps the details of
+  // its last run: nothing here may show them as current.
+  const current = $derived(isUnchecked(object) ? null : check?.state?.details);
   // The processes the kernel ended for lack of memory: no object of system_state stands for
   // them, only the check itself.
   const killed = $derived(
@@ -291,22 +296,39 @@ SPDX-License-Identifier: GPL-3.0-or-later
       : [],
   );
 
-  /** The rules an exception of this check keeps out of the rating now: the probe skips a rule
-   *  only while its exception is active (load_rating_exceptions), so a resting one marks none. */
-  const exceptedRules = $derived(
-    new Set(
-      exceptions
-        .filter(
-          (e) => e.scopeKind === 'rule' && e.scopeValue === object.checkId && e.state === 'active',
-        )
-        .map((e) => e.ruleKey),
-    ),
+  /** The rules an exception of this check with one of the effects takes now: only an active one
+   *  counts (load_part_exceptions), so a resting one marks none. */
+  const rulesUnder = (effect: MonitorException['effect']) =>
+    exceptions
+      .filter(
+        (e) =>
+          e.scopeKind === 'rule' &&
+          e.scopeValue === object.checkId &&
+          e.state === 'active' &&
+          e.effect === effect,
+      )
+      .map((e) => e.ruleKey);
+  const exceptedRules = $derived(new Set(rulesUnder('no_rating')));
+  // One that is not rated has nothing to report either.
+  const mutedRules = $derived(
+    new Set(rulesUnder('no_notify').filter((key) => !exceptedRules.has(key))),
   );
+
+  /** What to say in place of the check's switch while an exception it does not end holds it. */
+  const stoppedBy = $derived.by((): string | null => {
+    const holder =
+      check &&
+      holderOf(check, object, exceptions, {
+        checkType: () => check.checkType,
+        tags: (id) => $monitoringServers.find((s) => s.id === id)?.tags ?? [],
+      });
+    return holder ? holderText($t, holder) : null;
+  });
 
   function closeDialog(): void {
     dialog = null;
-    // A saved or ended rule exception changes the marks.
-    if (catalogRules) void loadExceptions();
+    // A saved or ended exception changes the marks.
+    if (needsExceptions) void loadExceptions();
   }
 
   const dialogRules = $derived(
@@ -485,7 +507,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if rows.length === 0}
         <p class="muted">{$t('monitoring.objects.drawer.noRules')}</p>
       {:else}
-        <RulesDetail {object} {check} {rows} excepted={exceptedRules} details={current} />
+        <RulesDetail
+          {object}
+          {check}
+          {rows}
+          excepted={exceptedRules}
+          muted={mutedRules}
+          details={current}
+        />
       {/if}
       {#if exceptionsError}
         <p class="note">
@@ -503,11 +532,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
       {#if object.exception.unstable}
         <p class="note">{$t('monitoring.objects.drawer.unstable')}</p>
       {/if}
-    {:else if exceptedRules.size > 0}
+    {:else if exceptedRules.size + mutedRules.size > 0}
       <!-- R-1909: the object itself is not excepted, but the rules section marks rules. -->
-      <p class="mark">
-        {$t('monitoring.objects.drawer.ruleExceptions', { count: exceptedRules.size })}
-      </p>
+      {#if exceptedRules.size > 0}
+        <p class="mark">
+          {$t('monitoring.objects.drawer.ruleExceptions', { count: exceptedRules.size })}
+        </p>
+      {/if}
+      {#if mutedRules.size > 0}
+        <p class="mark">
+          {$t('monitoring.objects.drawer.ruleMutes', { count: mutedRules.size })}
+        </p>
+      {/if}
     {:else}
       <p class="muted">{$t('monitoring.objects.drawer.noException')}</p>
     {/if}
@@ -538,6 +574,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       <CheckActions
         {check}
         serverId={object.serverId ?? ''}
+        {stoppedBy}
         onCredential={(ref) => (credential = ref)}
         onDeleted={onClose}
       />

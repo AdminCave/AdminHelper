@@ -206,6 +206,30 @@ describe('switching the check off and on', () => {
   });
 });
 
+describe('a check an exception stopped', () => {
+  it('offers no switch and says what holds it, also where it cannot run', () => {
+    const stoppedBy = 'Eine Ausnahme für den ganzen Server hält den Check an.';
+    render(CheckActions, {
+      props: {
+        check: check({ enabled: false }),
+        serverId: 'srv-1',
+        stoppedBy,
+        onCredential: vi.fn(),
+        onDeleted: vi.fn(),
+      },
+    });
+    expect(screen.queryByRole('button', { name: /ktivieren$/ })).toBeNull();
+    expect(screen.getByText(stoppedBy)).toBeTruthy();
+    expect(button('Jetzt prüfen').disabled).toBe(true);
+    expect(button('Jetzt prüfen').title).toBe(stoppedBy);
+  });
+
+  it('keeps the switch of one that was switched off', () => {
+    show(check({ enabled: false }));
+    expect(button('Aktivieren').disabled).toBe(false);
+  });
+});
+
 describe('what differs from the template', () => {
   it.each([
     [['interval', 'check_type'], 'Weicht vom Template ab: Intervall, Typ'],

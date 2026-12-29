@@ -158,6 +158,11 @@ class MonitorCheck(Base):
     rule_layer = Column(Text, nullable=True)
     # Evaluated and shown, never alerted: a module check the admin took over quietly.
     silent = Column(Boolean, nullable=False, default=False, server_default=false())
+    # The timed or wide skip that keeps the check from running now (R-1903): SQL cannot
+    # weigh a weekly window or a tag, so the readers of many checks read this instead
+    # (app.exception_scope.runs). No foreign key: a deleted exception must not clear it
+    # behind the scheduler's back.
+    skipped_by = Column(String, nullable=True)
     created_at = Column(DateTime, server_default=utc_now_sql())
     updated_at = Column(DateTime, server_default=utc_now_sql(), onupdate=utc_now_sql())
 
@@ -224,6 +229,17 @@ class MonitorState(Base):
     # object rows stay written on change only (ADR 0004 §5); /objects reads it, /status
     # does not.
     object_values = Column(Text, nullable=True)
+    # What the check reports while an exception mutes some of its objects or rules (R-1903),
+    # JSON; NULL: what the state says.
+    reporting = Column(Text, nullable=True)
+
+    def to_report(self) -> tuple[str, str | None]:
+        """The status and the message the alerter and the bell report: the check's own, or,
+        while an exception mutes some of its objects or rules, those of the rest."""
+        if self.reporting is None:
+            return self.status, self.message
+        rest = json.loads(self.reporting)
+        return rest["status"], rest["message"]
 
     def to_dict(self) -> dict:
         # Unreadable details must not take the whole answer down; the stored text stays.
@@ -666,13 +682,13 @@ class MonitorException(Base):
     all: every check; object (R-1637): the objects of check_id whose kind is object_kind
     and whose name matches object_pattern (fnmatch, case-sensitive); cluster (R-1535): the
     same of the guest backups of every check whose report names that cluster, on whichever
-    node the guest runs. effect no_notify; skip (scope check, permanent): the check does not
-    run; no_rating (scope object, rule or cluster): it is collected, not rated. duration_kind permanent, or once
-    and weekly with the fields and rules of MonitorMaintenance. An ended row (ended_at
-    set) no longer applies and is kept for EXCEPTION_ENDED_RETENTION_DAYS. origin: api,
-    maintenance (the /maintenance facade) or migration (taken over from
-    monitor_maintenance). The API checks which columns belong to which scope; the
-    database does not.
+    node the guest runs. effect no_notify: it is not reported; skip: it does not run;
+    no_rating: it is collected, not rated (schemas.EFFECT_SCOPES: which scopes each takes).
+    duration_kind permanent, or once and weekly with the fields and rules of
+    MonitorMaintenance. An ended row (ended_at set) no longer applies and is kept for
+    EXCEPTION_ENDED_RETENTION_DAYS. origin: api, maintenance (the /maintenance facade) or
+    migration (taken over from monitor_maintenance). The API checks which columns belong to
+    which scope; the database does not.
 
     P2b (R-1885, R-1826): scope_kind rule takes one rule (rule_key) of the probe check
     check_id out of its rating; tag (and check_type with tag set) takes in the servers

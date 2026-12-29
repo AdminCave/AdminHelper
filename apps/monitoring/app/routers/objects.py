@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
-from sqlalchemy import and_, case, func
+from sqlalchemy import ColumnElement, and_, case, func, or_
 from sqlalchemy.orm import Session
 
 from ah_common.pagination import paginate
@@ -20,10 +20,12 @@ from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import iso_utc, utcnow_naive
 from app.exception_scope import (
+    NOT_RATED,
     OBJECT_KINDS,
     Muting,
     load_muting,
     load_skips,
+    match_name,
     object_pattern,
     skipped,
 )
@@ -42,26 +44,28 @@ from app.schemas import MonitorObjectOut, ObjectHistoryOut
 
 router = APIRouter()
 
-# The settings that exclude objects (R-1636). Any other mark is the id of the no_rating
-# exception that excluded the object (R-1637).
+# The settings that exclude objects (R-1636). Any other mark is the id of the exception that
+# excluded the object, a no_rating (R-1637) or a skip (R-1903).
 _SETTINGS = frozenset(kind.list_key for kind in OBJECT_KINDS.values())
 _NOT_CHECKED = "Not checked by exception"
 # The status changes of one object the history answers with, newest first.
 HISTORY_MAX = 500
 
-# A status outside SEVERITY counts as the worst, as in app.objects._rank. An object of a
-# check a skip keeps from running counts as what it shows: not collected (R-1637).
-_WORST_FIRST = case(
-    (skipped, SEVERITY.index(NOT_COLLECTED)),
-    else_=case(
+
+def _worst_first(muting: Muting) -> tuple[ColumnElement, ColumnElement]:
+    """What sorts the objects: one a setting or an exception excludes last, whatever its
+    status (R-1636, R-1637), and so the objects of a check a skip keeps from running or a
+    no_rating from being rated (R-1903); then by status, worst first. Those objects count as
+    what they show, not collected; a status outside SEVERITY as the worst, as in
+    app.objects._rank."""
+    out = or_(skipped, muting.unrated())
+    excluded_last = case((and_(MonitorObjectState.excluded.is_(None), ~out), 0), else_=1)
+    status = case(
         {status: rank for rank, status in enumerate(SEVERITY)},
         value=MonitorObjectState.status,
         else_=0,
-    ),
-)
-# An object a setting or an exception excludes comes last, whatever its status (R-1636,
-# R-1637), and so do the objects of a check a skip keeps from running.
-_EXCLUDED_LAST = case((and_(MonitorObjectState.excluded.is_(None), ~skipped), 0), else_=1)
+    )
+    return excluded_last, case((out, SEVERITY.index(NOT_COLLECTED)), else_=status)
 
 
 def _mark(exc: MonitorException) -> dict:
@@ -111,18 +115,15 @@ def _object_values(values: dict, key: str) -> tuple[list[dict], list[dict]]:
 
 def _exception(
     obj: MonitorObjectState,
-    check_type: str,
-    server_id: str | None,
     skip: MonitorException | None,
     marked: dict[str, MonitorException],
-    muting: Muting,
-    now: datetime,
+    over: MonitorException | None,
 ) -> dict | None:
     """What keeps the object out: the skip in force on its check (R-1637), else what its
-    check excluded it by at its last run (the mark), else the narrowest active no_notify
-    exception over its check (load_muting). A setting counts as an object scope
-    (R-1636); a no_rating exception names the object until the check runs again, ended
-    or not. An exception over the check does not change the object's status or place."""
+    check excluded it by at its last run (the mark), else the active exception over it or
+    its check (Muting.over): a no_rating, else the narrowest no_notify. A setting counts as an
+    object scope (R-1636); an exception that excluded the object names it until the check
+    runs again, ended or not. A no_notify does not change the object's status or place."""
     if skip is not None:
         return _mark(skip)
     if obj.excluded in _SETTINGS:
@@ -149,8 +150,7 @@ def _exception(
             "reason": None,
             "unstable": obj.kind in UNSTABLE_OBJECT_KINDS,
         }
-    exc = muting.over(obj.check_id, check_type, server_id, now)
-    return None if exc is None else _mark(exc)
+    return None if over is None else _mark(over)
 
 
 @router.get(
@@ -170,9 +170,9 @@ def list_objects(
 ):
     """The objects of the checks, worst first, then by name, the ones a setting or an
     exception excludes last; gone ones only on request. The objects of a check a skip keeps
-    from running show not collected and come last. Each names the setting or exception
-    that keeps it out, and the metrics and attributes the last result of its check named
-    for it (R-1560)."""
+    from running or a no_rating from being rated show not collected and come last. Each
+    names the setting or exception that keeps it out, and the metrics and attributes the
+    last result of its check named for it (R-1560)."""
     q = (
         db.query(
             MonitorObjectState,
@@ -192,17 +192,16 @@ def list_objects(
         q = q.filter(MonitorObjectState.kind == kind)
     if not include_gone:
         q = q.filter(MonitorObjectState.gone_at.is_(None))
+    now = utcnow_naive()
+    muting, skips = load_muting(db, now), load_skips(db)
     order = (
-        _EXCLUDED_LAST,
-        _WORST_FIRST,
+        *_worst_first(muting),
         MonitorObjectState.name,
         MonitorObjectState.check_id,
         MonitorObjectState.object_key,
     )
     rows = paginate(q.order_by(*order), response, limit, offset).all()
     # One query each for the whole page, matched to its objects after paging.
-    now = utcnow_naive()
-    muting, skips = load_muting(db, now), load_skips(db)
     ids = {obj.excluded for obj, *_ in rows if obj.excluded not in _SETTINGS} - {None}
     marked = {}
     if ids:
@@ -222,6 +221,8 @@ def list_objects(
     for obj, check_name, check_server, check_type, last_check in rows:
         skip = skips.get(obj.check_id)
         metrics, attributes = _object_values(stored[obj.check_id], obj.object_key)
+        name = match_name(obj.kind, obj.name, {a["key"]: a["value"] for a in attributes})
+        over = muting.over(obj.check_id, check_type, check_server, now, name and (obj.kind, name))
         entry = {
             "checkId": obj.check_id,
             "checkName": check_name,
@@ -237,7 +238,7 @@ def list_objects(
             "stable": obj.stable,
             "goneAt": iso_utc(obj.gone_at),
             "lastCheck": iso_utc(last_check),
-            "exception": _exception(obj, check_type, check_server, skip, marked, muting, now),
+            "exception": _exception(obj, skip, marked, over),
             "metrics": metrics,
             "attributes": attributes,
         }
@@ -252,6 +253,19 @@ def list_objects(
                 badSince=None,
                 metrics=[],
                 attributes=[],
+            )
+        elif obj.excluded in marked and marked[obj.excluded].effect == "skip":
+            entry.update(reason=_NOT_CHECKED, metrics=[], attributes=[])
+        elif obj.excluded is None and over is not None and over.effect == "no_rating":
+            # Its state goes on being rated; shown are its values, without a rating.
+            since = max(obj.since, over.created_at) if over.created_at else obj.since
+            rating = dict.fromkeys(("warn", "crit", "below", "status"))
+            entry.update(
+                status=NOT_COLLECTED,
+                reason=NOT_RATED,
+                since=iso_utc(since),
+                badSince=None,
+                metrics=[{**metric, **rating} for metric in metrics],
             )
         entries.append(entry)
     return entries

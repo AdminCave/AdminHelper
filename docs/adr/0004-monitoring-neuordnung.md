@@ -301,6 +301,11 @@ den Daten darf sie nicht unbemerkt verlängern.
 - **Ende:** das Ende einer Ausnahme meldet den aktuellen Zustand nach (Frage 9).
 - Eine Ausnahme mit Geltung „Regel“ nimmt nur diese Regel aus der Bewertung; „nicht prüfen“ gibt es dafür nicht,
   weil ein Check ganz oder gar nicht läuft.
+- **Nachtrag R-1903 (2026-12-29), Vorrang:** „Die engste gewinnt“ gilt innerhalb einer Wirkung. Treffen Ausnahmen mit
+  verschiedener Wirkung auf ein Objekt, geht die stärkere vor: nicht prüfen vor nicht bewerten vor nicht melden. Sonst
+  liefe ein dauerhaft stummer Check weiter, während sein Server „nicht prüfen“ trägt. Der Admin liest am Objekt
+  weiter genau einen Grund. „Nicht prüfen“ nimmt keine Bedingung: Der Skip eines Servers hielte auch den Check an,
+  dessen Objekt sie liest. Cluster bleibt bei „nicht bewerten“.
 
 ## 8. Problem und Benachrichtigung
 

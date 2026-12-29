@@ -35,7 +35,7 @@ from app.discovery import (
 from app.models import MonitorCheck, MonitorDiscovery, MonitorFinding
 
 from ._catalog_helpers import unit as _unit
-from ._helpers import standing_skip
+from ._helpers import server_skip, standing_skip
 
 
 def test_a_compose_project_of_many_containers_is_matched_in_linear_time(monkeypatch):
@@ -1178,6 +1178,20 @@ def test_vanished_instance_nothing_watches_drops_its_finding(db, status, off):
     assert _finding(db) is not None
     _scan(db, T0 + 2 * DAY)
     assert _finding(db) is None
+
+
+def test_an_instance_whose_check_an_exception_holds_is_still_watched(db):
+    # R-1903: a server in its window is not a server nothing watches.
+    _scan(db, T0, **_paperless("web"))
+    _decide(db, "adopted")
+    _watch(db)
+    db.add(server_skip("srv-1"))
+    db.query(MonitorCheck).update({MonitorCheck.skipped_by: "window"})
+    db.commit()
+
+    _scan(db, T0 + DAY)
+    _scan(db, T0 + 2 * DAY)
+    assert (_finding(db).kind, _finding(db).status) == ("gone", "open")
 
 
 def test_gone_finding_of_a_returning_instance_falls_back_to_what_it_was(db):

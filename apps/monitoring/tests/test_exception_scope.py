@@ -37,6 +37,7 @@ from app.exception_scope import (
     load_no_notify,
     load_no_rating,
     load_observed,
+    load_own_skips,
     load_rating_exceptions,
     load_skips,
     load_tags,
@@ -45,6 +46,7 @@ from app.exception_scope import (
     narrowest,
     object_pattern,
     review_reason,
+    running_now,
     runs,
     split_list,
     unmask,
@@ -277,6 +279,16 @@ class TestNarrowest:
             assert narrowest(rows, "c1", "ping", "srv-1", NOW, obj, tags).id == expected
             rows = [r for r in rows if r.id != expected]
         assert narrowest(rows, "c1", "ping", "srv-1", NOW, obj, tags) is None
+
+    def test_a_no_rating_goes_before_a_narrower_no_notify(self):
+        # R-1903: of what is not rated nothing is left to report.
+        rows = [
+            exc("c", "check", check_id="c1", effect="no_notify"),
+            exc("a", "server", server_id="srv-1", effect="no_rating"),
+            exc("t", "check_type", check_type="ping", effect="no_rating"),
+        ]
+        assert narrowest(rows, "c1", "ping", "srv-1", NOW).id == "t"
+        assert narrowest(rows[:2], "c1", "ping", "srv-1", NOW).id == "a"
 
     def test_rank_check_type_server_all(self):
         rows = [
@@ -649,6 +661,9 @@ def test_runs(db_engine):
             ("ended", True),
             ("switched-off-skip", True),
             ("timed", True),
+            ("held", True),
+            ("held-and-skipped", True),
+            ("held-by-a-deleted-one", True),
             ("column-off", False),
             ("column-null", None),
             ("plain", True),
@@ -670,7 +685,7 @@ def test_runs(db_engine):
                 exc("s1", "check", check_id="skipped", effect="skip"),
                 exc("s2", "check", check_id="ended", effect="skip", ended_at=NOW),
                 exc("s3", "check", check_id="switched-off-skip", effect="skip", enabled=False),
-                # Permanent only: a timed skip, even one whose window runs, applies never.
+                # A timed or wide skip holds a check through its mark, not by itself.
                 once(
                     datetime(2020, 1, 1),
                     datetime(2099, 1, 1),
@@ -680,13 +695,110 @@ def test_runs(db_engine):
                     effect="skip",
                 ),
                 exc("n1", "check", check_id="plain"),  # no_notify does not stop a check
+                exc("s5", "server", server_id="srv-1", effect="skip"),
+                exc("s6", "check", check_id="held-and-skipped", effect="skip"),
             ]
         )
+        db.get(MonitorCheck, "held").skipped_by = "s5"
+        db.get(MonitorCheck, "held-and-skipped").skipped_by = "s5"
+        db.get(MonitorCheck, "held-by-a-deleted-one").skipped_by = "s0"
         db.commit()
         running = {c.id for c in db.query(MonitorCheck).filter(runs)}
         assert running == {"ended", "switched-off-skip", "timed", "plain"}
         assert {c.id for c in db.query(MonitorCheck) if check_runs(db, c)} == running
-        assert {k: v.id for k, v in load_skips(db).items()} == {"skipped": "s1"}
+        # What names the skip prefers the one the check is switched off with.
+        own = {"skipped": "s1", "held-and-skipped": "s6"}
+        assert {k: v.id for k, v in load_own_skips(db).items()} == own
+        assert {k: v.id for k, v in load_skips(db).items()} == own | {"held": "s5"}
+    finally:
+        db.close()
+
+
+def test_running_now_weighs_the_skips_themselves(db_engine):
+    # R-1903: no check carries a mark here, as in the minute before the sync.
+    week = {"weekdays": json.dumps([NOW.weekday()]), "start_time": "13:00", "timezone": "UTC"}
+    db = sessionmaker(bind=db_engine)()
+    try:
+        for id, server_id, check_type in (
+            ("plain", "srv-1", "ping"),
+            ("switched-off", "srv-1", "ping"),
+            ("column-off", "srv-1", "ping"),
+            ("timed", "srv-1", "ping"),
+            ("timed-over", "srv-1", "ping"),
+            ("weekly", "srv-1", "ping"),
+            ("typed", "srv-1", "http"),
+            ("typed-tagged", "srv-tag", "tcp"),
+            ("typed-untagged", "srv-1", "tcp"),
+            ("on-server", "srv-2", "ping"),
+            ("on-resting-server", "srv-3", "ping"),
+            ("on-tag", "srv-lab", "ping"),
+            ("without-server", None, "ping"),
+        ):
+            _check(db, id, server_id=server_id, check_type=check_type)
+        db.flush()
+        db.get(MonitorCheck, "column-off").enabled = False
+        db.add_all(
+            [
+                MonitorServerTag(server_id="srv-tag", tag="web"),
+                MonitorServerTag(server_id="srv-lab", tag="lab"),
+                exc("s1", "check", check_id="switched-off", effect="skip"),
+                once(
+                    NOW,
+                    NOW + timedelta(hours=1),
+                    id="s2",
+                    scope_kind="check",
+                    check_id="timed",
+                    effect="skip",
+                ),
+                once(
+                    NOW - timedelta(hours=1),
+                    NOW,
+                    id="s3",
+                    scope_kind="check",
+                    check_id="timed-over",
+                    effect="skip",
+                ),
+                exc(
+                    "s4",
+                    "check",
+                    check_id="weekly",
+                    effect="skip",
+                    duration_kind="weekly",
+                    duration_minutes=60,
+                    **week,
+                ),
+                exc("s5", "check_type", check_type="http", effect="skip"),
+                exc("s6", "check_type", check_type="tcp", tag="web", effect="skip"),
+                exc("s7", "server", server_id="srv-2", effect="skip"),
+                exc("s8", "server", server_id="srv-3", effect="skip", enabled=False),
+                exc("s9", "tag", tag="lab", effect="skip"),
+                # Neither stops a check: one skips an object, the other only mutes.
+                exc(
+                    "s10",
+                    "object",
+                    check_id="plain",
+                    object_kind="mount",
+                    object_pattern="*",
+                    effect="skip",
+                ),
+                exc("n1", "server", server_id="srv-1"),
+            ]
+        )
+        db.commit()
+        checks = db.query(MonitorCheck).all()
+        assert running_now(db, checks, NOW) == {
+            "plain",
+            "timed-over",
+            "typed-untagged",
+            "on-resting-server",
+            "without-server",
+        }
+        assert running_now(db, [], NOW) == set()
+        # The switch counts as it stands in the database, not as the session loaded it.
+        db.query(MonitorCheck).filter(MonitorCheck.id == "plain").update(
+            {MonitorCheck.enabled: False}, synchronize_session=False
+        )
+        assert running_now(db, [c for c in checks if c.id == "plain"], NOW) == set()
     finally:
         db.close()
 
@@ -991,6 +1103,61 @@ def test_load_muting_keeps_the_active_ones_and_reads_the_tags(db_engine):
         assert muting.over("c4", "ping", None, NOW) is None
     finally:
         db.close()
+
+
+@pytest.fixture()
+def db(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    yield db
+    db.close()
+
+
+def test_unrated_names_in_sql_the_checks_a_no_rating_covers(db):
+    # R-1903: the counts and the order of a page read it, Muting.over each entry of the page.
+    _check(db, "a1")
+    _check(db, "a2", check_type="dns")
+    _check(db, "b1", server_id="srv-2")
+    _check(db, "b2", server_id="srv-2", check_type="dns")
+    _check(db, "z", server_id=None, check_type="dns")
+    db.add(MonitorServerTag(server_id="srv-2", tag="lab"))
+    db.commit()
+
+    def rows(*exceptions):
+        for e in exceptions:
+            db.add(e)
+        db.commit()
+        muting = load_muting(db, NOW)
+        named = {i for (i,) in db.query(MonitorCheck.id).filter(muting.unrated())}
+        # The rest is the rest, the check without a server included.
+        rest = {i for (i,) in db.query(MonitorCheck.id).filter(~muting.unrated())}
+        assert (named | rest, named & rest) == ({"a1", "a2", "b1", "b2", "z"}, set())
+        covered = set()
+        for c in db.query(MonitorCheck):
+            over = muting.over(c.id, c.check_type, c.server_id, NOW)
+            if over is not None and over.effect == "no_rating":
+                covered.add(c.id)
+        assert named == covered
+        for e in exceptions:
+            db.delete(e)
+        db.commit()
+        return named
+
+    def calm(scope_kind, id="e", **kw):
+        return exc(id, scope_kind, effect="no_rating", **kw)
+
+    assert rows() == set()
+    assert rows(calm("check", check_id="a1", server_id="srv-1")) == {"a1"}
+    assert rows(calm("check_type", check_type="dns")) == {"a2", "b2", "z"}
+    assert rows(calm("check_type", check_type="dns", tag="lab")) == {"b2"}
+    assert rows(calm("server", server_id="srv-1")) == {"a1", "a2"}
+    assert rows(calm("tag", tag="lab")) == {"b1", "b2"}
+    assert rows(calm("check", check_id="a1"), calm("tag", "f", tag="lab")) == {"a1", "b1", "b2"}
+    # Neither a no_notify nor a no_rating that takes part in the rating itself.
+    assert rows(exc("n", "server", server_id="srv-1", effect="no_notify")) == set()
+    assert rows(calm("rule", check_id="a1", rule_key="cpu")) == set()
+    # One that rests.
+    once_over = {"duration_kind": "once", "starts_at": NOW - timedelta(days=2)}
+    assert rows(calm("server", server_id="srv-1", **once_over, ends_at=NOW - timedelta(1))) == set()
 
 
 def test_load_rating_exceptions_takes_the_active_ones_of_objects_and_rules(db_engine):
