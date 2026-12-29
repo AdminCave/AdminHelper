@@ -2044,6 +2044,16 @@ msg=$(grep 'FEHLER: ' <<<"$out")
 { grep -q -- '--skip-backup' <<<"$msg" && ! grep -q 'adminhelper-backup-test' <<<"$msg" \
     && grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
   && ok "--skip-backup: no archive of this run, names the last backup before it" || bad "--skip-backup migrated: $msg"
+# An encrypted archive counts by its age like a plain one, its checksum file does not.
+INST="$WORK/inst45e2"; make_install 0.33.0 "$SRC_OLD" "$INST"
+: > "$INST/backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz.gpg"
+: > "$INST/backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age"
+: > "$INST/backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age.sha256"
+: > "$INST/backups/adminhelper-backup-2026-01-02_00-00-00.tar.gz"
+failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 -- --skip-backup
+msg=$(grep 'FEHLER: ' <<<"$out")
+grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age (' <<<"$msg" \
+  && ok "--skip-backup: names a newer encrypted archive before an older plain one" || bad "--skip-backup, encrypted: $msg"
 # Migrated, and a part of the rollback fails: the message says incomplete and
 # still names both ways, back with restore.sh and forward with --ref.
 INST="$WORK/inst45i"; make_install 0.33.0 "$SRC_OLD" "$INST"

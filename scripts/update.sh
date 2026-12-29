@@ -1300,7 +1300,10 @@ rollback_after_deploy() {
         local restore="${rs} ${BACKUP_ARCHIVE:-./backups/<neuestes>.tar.gz}"
         if [ "$SKIP_BACKUP" = 1 ]; then
             local last=""; local f
-            for f in backups/adminhelper-backup-*.tar.gz; do [ -e "$f" ] && last="$f"; done
+            # The newest by its name, encrypted or not.
+            for f in backups/adminhelper-backup-*.tar.gz{,.age,.gpg}; do
+                if [ -e "$f" ] && [[ $f > $last ]]; then last="$f"; fi
+            done
             restore="${rs} ${last:-<backup>} (this run made no backup, --skip-backup; that is the last backup before it)"
         fi
         [ "$incomplete" = 0 ] || die "$1 — Rollback auf ${INSTALLED_LABEL} UNVOLLSTAENDIG (siehe WARN), bitte manuell pruefen. The database may already be migrated by ${TARGET_VER}. Back: ${restore}; forward again: ./scripts/update.sh --ref ${TARGET}"

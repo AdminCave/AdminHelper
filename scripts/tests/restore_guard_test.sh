@@ -96,7 +96,7 @@
 # or both switches stop it before the dumps; a failing tar or encryption leaves nothing;
 # restore.sh names the command that decrypts. gpg is the real one, age a stub.
 #
-# Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, the
+# Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, gpg, the
 #      locale C.UTF-8: without it tests 12 and 19 cannot run, and the test ends with 75)
 
 # shellcheck disable=SC2015
