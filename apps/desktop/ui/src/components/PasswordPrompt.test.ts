@@ -12,6 +12,7 @@ import { setLanguage } from '$lib/i18n';
 import { emptyConnection } from '$lib/models/connection';
 import { requestPassword, resolvePrompt, type PromptOutcome } from '$lib/stores/passwordPrompt';
 import PasswordPrompt from './PasswordPrompt.svelte';
+import ConfirmDialog, { confirmDialog } from './ui/ConfirmDialog.svelte';
 
 const RDP = {
   ...emptyConnection('rdp'),
@@ -61,5 +62,48 @@ describe('PasswordPrompt', () => {
     expect(await outcome).toEqual({ cancelled: true });
     await tick();
     expect(password(container).value).toBe('');
+  });
+
+  it('gives the focus back to where it was, also after a second request replaced the first', async () => {
+    const button = document.body.appendChild(document.createElement('button'));
+    // A dialog elsewhere, as in a hidden tab, is not one this prompt lies over.
+    const other = document.body.appendChild(document.createElement('div'));
+    other.className = 'modal-panel';
+    try {
+      button.focus();
+      const { container } = await ask();
+      await waitFor(() => expect(document.activeElement).toBe(password(container)));
+      void requestPassword({ ...RDP, id: 'c2' }, false, true);
+      await tick();
+      await waitFor(() => expect(document.activeElement).toBe(password(container)));
+      await fireEvent.keyDown(document.body, { key: 'Escape' });
+      await waitFor(() => expect(document.activeElement).toBe(button));
+    } finally {
+      other.remove();
+      button.remove();
+    }
+  });
+
+  it('keeps the focus off the page while the dialog below is still open', async () => {
+    const button = document.body.appendChild(document.createElement('button'));
+    try {
+      button.focus();
+      const { container } = await ask();
+      render(ConfirmDialog);
+      // A control of the lower dialog asks, and is gone when the answer comes.
+      const trigger = container
+        .querySelector('.modal-panel')!
+        .appendChild(document.createElement('button'));
+      trigger.focus();
+      const answer = confirmDialog('sure?');
+      await tick();
+      trigger.remove();
+      await fireEvent.keyDown(document.body, { key: 'Escape' });
+      expect(await answer).toBe(false);
+      await tick();
+      expect(document.activeElement).not.toBe(button);
+    } finally {
+      button.remove();
+    }
   });
 });

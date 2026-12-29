@@ -30,9 +30,11 @@ Review: approve (.ah-out/review/klein-nachlese-50/T3.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: docs/features/kern-desktopui-8.md
 
-### T4 — Desktop-UI: Fokus nach ersetzter Passwort-Abfrage (R-2660)  [ ]
+### T4 — Desktop-UI: Fokus nach ersetzter Passwort-Abfrage (R-2660)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/PasswordPrompt.test.ts
-Änderung: Ein Dialog, der einen Dialog ersetzt, gibt den Fokus an dessen Herkunft zurueck. Erst der rote Test.
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @15cafee0c 2026-12-30T00:03:05+01:00
+Review: approve (.ah-out/review/klein-nachlese-50/T4.verdict.json)
+Änderung: Eine Passwort-Abfrage, die eine andere ersetzt, gibt den Fokus an deren Herkunft zurueck. Erst der rote Test.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Fehler aus kern-desktopui-8, noch in keinem Release)
 
