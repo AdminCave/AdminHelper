@@ -2044,6 +2044,16 @@ msg=$(grep 'FEHLER: ' <<<"$out")
 { grep -q -- '--skip-backup' <<<"$msg" && ! grep -q 'adminhelper-backup-test' <<<"$msg" \
     && grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz' <<<"$msg"; } \
   && ok "--skip-backup: no archive of this run, names the last backup before it" || bad "--skip-backup migrated: $msg"
+# An encrypted archive counts by its age like a plain one, its checksum file does not.
+INST="$WORK/inst45e2"; make_install 0.33.0 "$SRC_OLD" "$INST"
+: > "$INST/backups/adminhelper-backup-2026-01-01_00-00-00.tar.gz.gpg"
+: > "$INST/backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age"
+: > "$INST/backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age.sha256"
+: > "$INST/backups/adminhelper-backup-2026-01-02_00-00-00.tar.gz"
+failed_update "$INST" AH_TEST_REV_SERVER_AFTER=r2 -- --skip-backup
+msg=$(grep 'FEHLER: ' <<<"$out")
+grep -qF './scripts/restore-0.34.0.sh backups/adminhelper-backup-2026-01-03_00-00-00.tar.gz.age (' <<<"$msg" \
+  && ok "--skip-backup: names a newer encrypted archive before an older plain one" || bad "--skip-backup, encrypted: $msg"
 # Migrated, and a part of the rollback fails: the message says incomplete and
 # still names both ways, back with restore.sh and forward with --ref.
 INST="$WORK/inst45i"; make_install 0.33.0 "$SRC_OLD" "$INST"
@@ -2506,17 +2516,18 @@ out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
 sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 mkdir -p "$INST/backups"
-for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
+# One of them encrypted (backup.sh --age, R-0630): it counts, a checksum beside it does not.
+for d in 01_10-00-00.tar.gz 02_10-00-00.tar.gz.age 03_10-00-00.tar.gz 03_10-00-00.tar.gz.sha256; do : > "$INST/backups/adminhelper-backup-2026-12-$d"; done
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" \
     && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
-    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz* | wc -l)" -eq 5 ]; } \
   && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
 # The update brought the release's own backup.sh stub back.
 sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 out=$(run_update "$INST" --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
-    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz* | wc -l)" -eq 5 ]; } \
   && ok "backups: --redeploy names them too" || bad "redeploy count: rc=$rc $out"
 
 echo

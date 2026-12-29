@@ -19,13 +19,19 @@
 # separately (password manager). A restored stack runs WITHOUT it; the
 # passphrase is only needed to rotate intermediates later.
 #
+# --age RECIPIENT / --gpg FINGERPRINT: encrypt the archive for that public key; it is then
+# named adminhelper-backup-<date>_<time>.tar.gz.age or .gpg. RECIPIENT is what `age -r`
+# takes (age1..., ssh-ed25519 ...), FINGERPRINT the full one (40 or 64 hex digits) of a key
+# in the keyring of the user running this. The private key does not belong on this host;
+# without it nobody can restore the backup. Tool and key are tried before the backup.
+#
 # --keep N: after a backup that succeeded, delete the oldest of this user's archives
-# (adminhelper-backup-<date>_<time>.tar.gz, as backup.sh names them) in the output dir
+# (adminhelper-backup-<date>_<time>.tar.gz, also .age and .gpg) in the output dir
 # until N are left (1 <= N <= 999999); the archive just written always stays, other files
 # and other users' files are left alone. Without --keep nothing is deleted.
 #
 # Run from the repository root with the stack up:
-#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]
+#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N] [--age RECIPIENT | --gpg FINGERPRINT]
 
 set -euo pipefail
 
@@ -40,12 +46,16 @@ umask 077
 OUT_DIR="./backups"
 WITH_VICTORIA=0
 KEEP=""
+AGE_TO=""
+GPG_TO=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --with-victoria) WITH_VICTORIA=1 ;;
         --output) OUT_DIR="${2:?--output needs a directory}"; shift ;;
         --keep) KEEP="${2:?--keep needs a number}"; shift ;;
+        --age) AGE_TO="${2:?--age needs a recipient}"; shift ;;
+        --gpg) GPG_TO="${2:?--gpg needs a key fingerprint}"; shift ;;
         -h|--help) awk 'NR > 1 { if (!/^#/) exit; print }' "$0"; exit 0 ;;
         *) echo "Unbekannte Option: $1" >&2; exit 2 ;;
     esac
@@ -56,6 +66,31 @@ case "$KEEP" in
     '') ;;
     0*|*[!0123456789]*|???????*) echo "[backup] ERROR: --keep needs a whole number from 1 to 999999, not '$KEEP'; nothing written." >&2; exit 2 ;;
 esac
+
+# encrypt: stdin to stdout, for the chosen recipient. gpg takes a full fingerprint only:
+# with --trust-model always (a key is rarely signed on a server) a name or a short id could
+# also match a key somebody else put into the keyring.
+ENC_EXT=""
+if [ -n "$AGE_TO" ] && [ -n "$GPG_TO" ]; then
+    echo "[backup] ERROR: --age and --gpg exclude each other; nothing written." >&2; exit 2
+elif [ -n "$AGE_TO" ]; then
+    ENC_EXT=.age
+    encrypt() { age --encrypt --recipient "$AGE_TO"; }
+elif [ -n "$GPG_TO" ]; then
+    case "$GPG_TO" in *[!0123456789abcdefABCDEF]*) GPG_LEN=0 ;; *) GPG_LEN=${#GPG_TO} ;; esac
+    [ "$GPG_LEN" = 40 ] || [ "$GPG_LEN" = 64 ] || {
+        echo "[backup] ERROR: --gpg needs the full fingerprint of the key (40 or 64 hex digits, no spaces); nothing written." >&2; exit 2
+    }
+    ENC_EXT=.gpg
+    encrypt() { gpg --batch --no-tty --quiet --trust-model always --compress-algo none --recipient "$GPG_TO" --encrypt; }
+fi
+# Tried before the dumps: a missing tool or a key it cannot use stops the backup here.
+if [ -n "$ENC_EXT" ]; then
+    command -v "${ENC_EXT#.}" >/dev/null 2>&1 \
+        || { echo "[backup] ERROR: ${ENC_EXT#.} is not installed; nothing written." >&2; exit 1; }
+    echo probe | encrypt >/dev/null \
+        || { echo "[backup] ERROR: ${ENC_EXT#.} cannot encrypt for this recipient; nothing written." >&2; exit 1; }
+fi
 
 if ! docker compose ps --status running --quiet postgres >/dev/null 2>&1 \
     || [ -z "$(docker compose ps --status running --quiet postgres)" ]; then
@@ -431,14 +466,14 @@ alembic_server: $(db_query adminhelper 'SELECT version_num FROM alembic_version 
 alembic_monitor: $(db_query adminhelper_monitor 'SELECT version_num FROM alembic_version ORDER BY 1')
 pg_version:     $(db_query postgres 'SHOW server_version_num')
 
-Restore:  ./scripts/restore.sh adminhelper-backup-$TS.tar.gz
+Restore:  ./scripts/restore.sh adminhelper-backup-$TS.tar.gz (an .age or .gpg archive decrypted first)
 
 CA_ROOT_PASSPHRASE is NOT in this archive (it encrypts the Root key, which is).
 Keep it separately. A restored stack runs without it; it is only needed to
 rotate intermediates.
 EOF
 
-ARCHIVE="$OUT_DIR/adminhelper-backup-$TS.tar.gz"
+ARCHIVE="$OUT_DIR/adminhelper-backup-$TS.tar.gz$ENC_EXT"
 # The archive is written in a directory of this run's own inside the output dir
 # (mktemp -d, 0700): nobody else can put a name into it, so every name opened there is
 # one this run made. The subshell checks it once, from inside: the directory it entered
@@ -500,7 +535,12 @@ write_archive() (
         echo "[backup] $local_hint" >&2
         exit 1
     }
-    tar czf - -C "$STAGE" . >&3
+    if [ -n "$ENC_EXT" ]; then
+        # pipefail: a tar that fails fails the backup, though the encryption went through.
+        tar czf - -C "$STAGE" . | encrypt >&3
+    else
+        tar czf - -C "$STAGE" . >&3
+    fi
     exec 3>&- 4<&-
     sync -- "$PARTIAL" \
         || { echo "[backup] ERROR: could not flush the archive to disk — backup aborted." >&2; exit 1; }
@@ -520,6 +560,7 @@ sync -- "$OUT_DIR" \
 
 echo "[backup] OK -> $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 echo "[backup] Erinnerung: CA_ROOT_PASSPHRASE separat sichern (nicht im Tarball)."
+[ -z "$ENC_EXT" ] || echo "[backup] Encrypted: only the private key opens this archive; keep it off this host, and not only in one place."
 
 # --keep N: this run's archive and the N-1 newest others stay. The names carry the
 # timestamp, so the glob's order is their age; $ARCHIVE stays even when a clock set back
@@ -536,9 +577,9 @@ if [ -n "$KEEP" ]; then
         echo "[backup] WARNING: --keep $KEEP: $OUT_DIR is not the directory it was at the start; nothing deleted." >&2
         exit 0
     fi
-    for old in /dev/fd/5/adminhelper-backup-*.tar.gz; do
+    for old in /dev/fd/5/adminhelper-backup-*.tar.gz*; do
         # shellcheck disable=SC2254  # $D is meant as a pattern
-        case "${old##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz) ;; *) continue ;; esac
+        case "${old##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.age | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.gpg) ;; *) continue ;; esac
         [ "${old##*/}" = "${ARCHIVE##*/}" ] || [ ! -f "$old" ] || [ -L "$old" ] || [ ! -O "$old" ] || OTHERS+=("$old")
     done
     if [ "${#OTHERS[@]}" -gt $((KEEP - 1)) ]; then
