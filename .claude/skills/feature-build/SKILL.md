@@ -138,7 +138,8 @@ sobald CLAUDE.md §4 den Dauerauftrag nennt (vorher `neu`); Prüfer-Nits ordnet 
    Auto-Merge nicht auf ihn. Rote PR-CI reiht so nie ein. Dann `bash
    WT/scripts/dev/queue-wait.sh <n>` aus `WT` als Hintergrund-Wächter; die Session baut solange ein anderes Vorhaben
    (CLAUDE.md §2). Exit 0 → die Zeile `merged <sha>` gibt den Merge-Commit für 8, den
-   Remote-Branch danach mit `git push origin --delete feature/<slug>` löschen. Exit 1 (aus der Queue gefallen) → den
+   Remote-Branch danach mit `git push origin --delete feature/<slug>` löschen; steht dabei, dass GitHub den PR noch als
+   `OPEN` zeigt, erst wenn `gh pr view <n> --json state` `MERGED` sagt (sonst schließt das Löschen ihn). Exit 1 (aus der Queue gefallen) → den
    roten `merge_group`-Lauf lesen (`gh run list --workflow ci.yml --event merge_group -L 5`): Konflikt → 6, dann
    erneut 7; flaky → einmal neu einreihen plus Roadmap-Zeile; echt rot → Task ins Ledger wie 4.4 oder Übergabe.
    Exit 1 mit `checks red` (Auto-Merge wartet auf rote Checks) → `gh pr merge <n> --disable-auto`, dann wie rote CI.

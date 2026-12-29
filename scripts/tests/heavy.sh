@@ -182,7 +182,7 @@ for i in range(0, len(slots), 3):
     # The test warm.sh applies before it reuses a slot (slot_state): a box it
     # would not take over is one it clones.
     if (not v or v.get("lane") != lane or (v.get("role") or "") != slot or v.get("scenario")
-            or (name and (v.get("name") or "") != name)):
+            or v.get("ttl") == "EXPIRED" or (name and (v.get("name") or "") != name)):
         need.append(slot)
 print(",".join(need))
 ' "$(vm_lane)" desktop "$(warm_get desktop)" "$(warm_get desktop_name)"

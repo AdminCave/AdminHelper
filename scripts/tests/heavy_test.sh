@@ -1501,6 +1501,14 @@ bash "$HEAVY" all >/dev/null 2>&1
 grep -qx 'doctor --roles desktop' "$SHIM_STATE/vmpy.args" \
   && ok "a desktop slot pointing at a box of another role counts as a clone" || bad "roles: $(grep '^doctor' "$SHIM_STATE/vmpy.args")"
 mk_case
+artifact "ruff check:pass:3"
+export SHIM_LIST_JSON='{"vms": [{"vmid": 3001, "name": "ah-desktop-main-0001", "role": "desktop", "lane": "main", "scenario": "", "status": "running", "ttl": "EXPIRED"}],
+ "untagged": 0, "leaked": []}'
+printf 'desktop=3001\ndesktop_name=ah-desktop-main-0001\n' > "$AH_VM_STATE_DIR/warm.env"
+bash "$HEAVY" all >/dev/null 2>&1
+grep -qx 'doctor --roles desktop' "$SHIM_STATE/vmpy.args" \
+  && ok "a slot whose lease ran out counts as a clone" || bad "roles: $(grep '^doctor' "$SHIM_STATE/vmpy.args")"
+mk_case
 bash "$HEAVY" capstone >/dev/null 2>&1
 grep -qx 'doctor --roles server,agent,moncheck,rpm,tunnel,visitor,desktop' "$SHIM_STATE/vmpy.args" \
   && ok "the capstone asks doctor for all seven roles" || bad "roles: $(grep '^doctor' "$SHIM_STATE/vmpy.args")"

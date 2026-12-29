@@ -34,8 +34,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test
 Beweis: scripts/dev/roadmap.py:166, scripts/dev/roadmap.py:870 @91e4c38b3 (Code-Lesung) · Dedup-Key: harness:roadmap:blockiert-freigegeben
 Doku: DEVELOPMENT.md, Skilltexte
 
-### T4 — Merge-Wächter und abgelaufene Boxen (R-1856, R-1860)  [ ]
+### T4 — Merge-Wächter und abgelaufene Boxen (R-1856, R-1860)  [x]
 Komponente: scripts · Dateien: scripts/dev/queue-wait.sh, scripts/tests/queue_wait_test.sh, scripts/vm/warm.sh, scripts/tests/heavy.sh, scripts/tests/vm_wrappers_test.sh, scripts/tests/heavy_test.sh, scripts/vm/vm.py, scripts/vm/tests/test_vm.py, .claude/skills/feature-build/SKILL.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- queue_wait_test vm_wrappers_test heavy_test) @b2afcb4ea 2026-12-29T13:59:47+01:00
+Review: approve (.ah-out/review/kern-harness-24/T4.verdict.json)
 Änderung: `queue-wait.sh` liest das letzte `RemovedFromMergeQueueEvent`; `reason=merged` endet mit Exit 0, bei Status `OPEN` mit Warnung vor dem Löschen des Branches. `slot_state` und die Kapazitätsrechnung in `heavy.sh` nehmen eine Box mit `ttl` `EXPIRED` nicht. `fresh_entry` meldet einen Rechtefehler auf eine VMID, die nicht im Pool steht, als „gone“.
 Verify: bash scripts/dev/verify.sh scripts --strict -- queue_wait_test vm_wrappers_test heavy_test
 Beweis: PR #707, Merge-Commit ce3c42bee; scripts/vm/warm.sh:47, scripts/vm/vm.py:783 @91e4c38b3 (Code-Lesung) · Dedup-Key: bug:harness:warm.sh:slot_reusable-expired
