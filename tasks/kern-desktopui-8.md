@@ -9,8 +9,10 @@ Heavy: linux-full — Dialoge des Desktops samt ihrer Live-Specs, zwei Commands 
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Passwort, Einstellungen und Verbindungs-Editor auf Modal (R-0714, R-0715)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/PasswordPrompt.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte
+### T1 — Passwort, Einstellungen und Verbindungs-Editor auf Modal (R-0714, R-0715)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/ui/Modal.svelte, apps/desktop/ui/src/components/PasswordPrompt.svelte, apps/desktop/ui/src/components/ConnectionEditor.svelte, apps/desktop/ui/src/components/settings/SettingsDialog.svelte, apps/desktop/e2e/test/specs/connection-editor.live.js, apps/desktop/e2e/test/specs/settings-enroll.live.js, apps/desktop/ui/src/components/ConnectionEditor.delete.test.ts, apps/desktop/ui/src/components/ConnectionEditorForm.svelte, apps/desktop/ui/src/components/ConnectionEditor.tabs.test.ts, apps/desktop/ui/src/components/PasswordPromptForm.svelte, apps/desktop/ui/src/components/PasswordPrompt.test.ts, apps/desktop/ui/src/components/SettingsModal.dialog.test.ts, apps/desktop/ui/src/components/SettingsModal.save.test.ts, changelog.d/kern-desktopui-8.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @27135615f 2026-12-29T12:29:41+01:00
+Review: approve (.ah-out/review/kern-desktopui-8/T1.verdict.json)
 Änderung: Die drei Dialoge nutzen `Modal` mit Titel, Fokusfalle und Rückgabe des Fokus; die Formulare entstehen je Öffnen neu. Die Live-Specs ziehen mit.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/ConnectionEditor.svelte:237 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:dialogs:custom-overlays
