@@ -5,8 +5,10 @@ Heavy: none — nur Server-Tests.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Kein Audit bei gescheitertem Proxy-GET und Webhook-Trigger (R-0807)  [ ]
+### T1 — Kein Audit bei gescheitertem Proxy-GET und Webhook-Trigger (R-0807)  [x]
 Komponente: server · Dateien: apps/server/tests/test_monitoring_proxy_audit.py, apps/server/tests/test_hooks_audit.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_monitoring_proxy_audit.py tests/test_hooks_audit.py) @1de4ae0dc 2026-12-29T12:46:07+01:00
+Review: approve (.ah-out/review/klein-tests-server-18/T1.verdict.json)
 Änderung: Test, dass ein GET durch den Monitoring-Proxy bei ReadTimeout/ReadError/RemoteProtocolError keine Audit-Zeile schreibt; Test, dass beide Trigger-Routen mit gültigem Token keine schreiben.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_monitoring_proxy_audit.py tests/test_hooks_audit.py
 Doku: keine (nur Tests)
