@@ -28,3 +28,11 @@ Review: am Ende (Branch-Review)
 Änderung: Jeder `ps -aq`, `network ls -q` und `volume ls -q` im Stub-Log traegt das Label des Projekts, und alle drei kommen vor (R-2371).
 Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
 Doku: keine (nur Test)
+
+### T4 — Sweep ganz ohne Filter zaehlen (Abschlussprüfung)  [x]
+Komponente: scripts · Dateien: scripts/tests/uninstall_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- uninstall_test) @2d467b04e 2026-12-29T14:48:40+01:00
+Review: am Ende (Branch-Review)
+Änderung: Ein `docker ps -aq` ohne jedes Argument zaehlt mit; der Test aus T3 sah ihn nicht (R-2371).
+Verify: bash scripts/dev/verify.sh scripts --strict -- uninstall_test
+Doku: keine (nur Test)

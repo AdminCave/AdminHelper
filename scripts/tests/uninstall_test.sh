@@ -125,7 +125,7 @@ grep -qx 'image rm ahtest-server:1 postgres:18-alpine@sha256:[a]*' "$WORK/docker
 # ── 4. the label sweep is scoped to THIS project only ────────────────────────
 # Every listing that feeds a removal, not just one of them (R-2371).
 for sweep in 'ps -aq' 'network ls -q' 'volume ls -q'; do
-  calls=$(grep -c "^$sweep " "$WORK/docker.log" || true)
+  calls=$(grep -cE "^$sweep( |$)" "$WORK/docker.log" || true)
   own=$(grep -c "^$sweep --filter label=com.docker.compose.project=testproj$" "$WORK/docker.log" || true)
   [ "$calls" -gt 0 ] && [ "$calls" = "$own" ] \
     && ok "docker $sweep scoped to the project" || bad "docker $sweep: $own of $calls calls project-scoped"
