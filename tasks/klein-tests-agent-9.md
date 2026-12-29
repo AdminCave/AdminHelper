@@ -21,8 +21,10 @@ Review: approve (.ah-out/review/klein-tests-agent-9/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine Test-Naht)
 
-### T3 — Diagnosebericht: Aufräumen nach Schreibfehler (R-0789)  [ ]
+### T3 — Diagnosebericht: Aufräumen nach Schreibfehler (R-0789)  [x]
 Komponente: agent · Dateien: apps/agent/internal/diagnostics/diagnostics.go, apps/agent/internal/diagnostics/diagnostics_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @5c85d4fde 2026-12-29T12:03:10+01:00
+Review: approve (.ah-out/review/klein-tests-agent-9/T3.verdict.json)
 Änderung: Naht um das Schreiben des Berichts; Test, dass ein Schreibfehler als Fehler herauskommt und keine Datei liegen bleibt.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine Test-Naht)
