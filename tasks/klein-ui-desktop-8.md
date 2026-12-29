@@ -1,5 +1,5 @@
 # Desktop-UI: Aufraeumen, Zug 8 — Task-Ledger
-Status: erledigt · Branch: feature/klein-ui-desktop-8 · Review: am Ende
+Status: bereit · Branch: feature/klein-ui-desktop-8 · Review: am Ende
 Spec: docs/features/klein-ui-desktop-8.md (Roadmap R-2203, R-0734)
 Heavy: none — kein Stack-, Gateway-, PKI- oder Journey-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,3 +21,12 @@ Review: am Ende (Branch-Review)
 Änderung: Protokoll, Host und Port der Dev-WebSocket stehen unter `server.ws`, gegen die Typen des gepinnten Vite und seine Doku geprueft (R-0734).
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (nur Entwickler-Konfiguration)
+
+### T3 — Agent-Doku: Windows-Status ohne verwaisten Namen  [x]
+Komponente: scripts · Dateien: docs/developer/agent.html, docs/en/developer/agent.html
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @759697fa3 2026-12-29T17:41:45+01:00
+Review: am Ende (Branch-Review)
+Änderung: STOPPED stand im Code nur in den geloeschten Mockups; die Doku nennt die Windows-Zustaende als Woerter statt als Code-Namen (PR-CI #925, doc-smoke --env).
+Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
+Doku: docs/developer/agent.html, docs/en/developer/agent.html
+Task-Review: am Ende
