@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-harness-24 — Lücken in den Prüf- und Laufskripten — Task-Ledger
-Status: aktiv · Branch: feature/kern-harness-24 · Review: pro Task
+Status: bereit · Branch: feature/kern-harness-24 · Review: pro Task
 Spec: docs/features/kern-harness-24.md (Roadmap R-1805, R-1806, R-1807, R-1808, R-1809, R-1810, R-1814, R-1856, R-1860, R-1934, R-2420, R-2517, R-2518, R-2530)
 Heavy: none — hermetische Tests decken die Skripte; der nächste Sammellauf fährt sie ohnehin
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -43,8 +43,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- queue_wait_test vm_wrappe
 Beweis: PR #707, Merge-Commit ce3c42bee; scripts/vm/warm.sh:47, scripts/vm/vm.py:783 @91e4c38b3 (Code-Lesung) · Dedup-Key: bug:harness:warm.sh:slot_reusable-expired
 Doku: .claude/skills/feature-build/SKILL.md
 
-### T5 — run.sh wie die CI, sec --range festgehalten (R-1806, R-2420, R-2530)  [ ]
-Komponente: scripts · Dateien: scripts/tests/run.sh, scripts/tests/run_flags_test.sh, scripts/dev/review.sh, scripts/tests/review_scripts_test.sh, DEVELOPMENT.md
+### T5 — run.sh wie die CI, sec --range festgehalten (R-1806, R-2420, R-2530)  [x]
+Komponente: scripts · Dateien: scripts/tests/run.sh, scripts/tests/run_flags_test.sh, scripts/dev/review.sh, scripts/tests/review_scripts_test.sh, DEVELOPMENT.md, docs/features/kern-harness-24.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- run_flags_test review_scripts_test) @ea4bb6ae8 2026-12-29T14:24:35+01:00
+Review: approve (.ah-out/review/kern-harness-24/T5.verdict.json)
 Änderung: `cargo clippy` und `cargo test` mit `--locked`; `gofmt` und `desktop-e2e-lint` im Pflichtsatz; ein scheiterndes `gofmt` ist rot. Ein Test belegt, dass `sec --range A..B` nur die Commits des Branches liest, wenn `main` weiterging.
 Verify: bash scripts/dev/verify.sh scripts --strict -- run_flags_test review_scripts_test
 Beweis: scripts/tests/run.sh:115, scripts/tests/run.sh:750, scripts/tests/run.sh:953 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:scripts-tests:run.sh:testaudit-2026-12-09-tsh-20

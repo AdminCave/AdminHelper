@@ -36,9 +36,8 @@ Funde aus Reviews und Läufen, von Kevin am 2026-12-29 angenommen, Harness-Pfade
   Dedup-Key wie bisher.
 - Eine Test-Löschung unter einem Risikopfad schließt nur mit Kevins committeter Entscheidung, die genau diese Datei
   nennt. `[?]` lässt nur den Plan durch, nicht den Haken.
-- `freigegeben` und der Start (`aktiv`) aus `geplant` oder `blockiert` verlangen, was `approve` verlangt.
-- Als Annahme zählt ein Abschnitt der Notiz, der mit `Kevin JJJJ-MM-TT:` beginnt und `angenommen` oder `diktiert`
-  sagt, oder der Dauerauftrag `Dauerauftrag Kevin JJJJ-MM-TT`.
+- Nicht: die Freigabe (R-1807, R-1814). Sie braucht eine Entscheidung zu Zeilen ohne Ledger und liegt in
+  `kern-harness-25`.
 - Nicht: `sec --range` umbauen. Zweipunktig als Historie gelesen, sind es genau die Commits des Branches, auch wenn
   `main` weiterging; `risk` brauchte die Merge-Base, weil es einen Diff liest. Ein Test hält das fest.
 - Nicht: die `.devenv.sh` der Dev-Box; sie ist gitignored und setzt ihren Pflichtsatz selbst.

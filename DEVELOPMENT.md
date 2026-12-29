@@ -527,7 +527,7 @@ Dev-Box: `vm.py sync` schliesst sie aus, damit auf einer Box `AH_REQUIRED` unges
 und die Box-Regel aus `run.sh` greift (alle Schritte eines schweren Layers Pflicht).
 
 ```bash
-export AH_REQUIRED="ruff ruff-vm shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest web-vitest scripts vm-pytest dev-pytest"
+export AH_REQUIRED="ruff ruff-vm gofmt shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest desktop-e2e-lint web-vitest scripts vm-pytest dev-pytest"
 ```
 
 Auf dieser Box deckt sich die Menge mit dem Default; ohne die Zeile gilt er. Die wirksame Menge druckt `run.sh` unter
@@ -1503,8 +1503,8 @@ SKIP und fehlen im Artefakt, die Summary nennt sie, eine unbekannte Id ist Exit 
   VMID und den Namen aus `clone` (`.vm/warm.env`); `gui` ist eine zweite volle Box derselben
   Lane mit eigenem Slot fuer den GUI-Teil des Sammellaufs. Wieder genommen wird der Slot
   nur, solange `vm.py list` auf der VMID eine laufende Box der eigenen Lane mit seiner
-  Rolle, ohne Szenario und unter diesem Namen zeigt; einen Slot ohne Namen uebernimmt
-  `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
+  Rolle, ohne Szenario, unter diesem Namen und mit laufender Frist zeigt; einen Slot ohne
+  Namen uebernimmt `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
   `node_modules/` bleiben vom Sync ausgenommen) und dauert Minuten statt ~40:
   `bash scripts/vm/iter.sh <layer>` bzw. `iter.sh --desktop`; `iter.sh
   --cmd '<befehl>'` faehrt einen beliebigen Einzel-Befehl (z. B. ein Task-`Verify:`)
