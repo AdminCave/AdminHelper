@@ -5,8 +5,10 @@ Heavy: none — nur vitest-Dateien
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Sprache, Quelle `file` und andere Sync-URL (R-0784)  [ ]
+### T1 — Sprache, Quelle `file` und andere Sync-URL (R-0784)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/i18n/i18n.test.ts, apps/desktop/ui/src/lib/stores/connections.reload.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/i18n/i18n.test.ts src/lib/stores/connections.reload.test.ts) @2e1b4607f 2026-12-29T13:46:42+01:00
+Review: am Ende (Branch-Review)
 Änderung: `resolveLanguage('fr')` unter `de-DE` gibt `de`; lokaler Fehler nach lokalem Erfolg behält die Liste, nach Server-Erfolg leert er sie; eine fehlschlagende andere Sync-URL leert die Liste.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n/i18n.test.ts src/lib/stores/connections.reload.test.ts
 Doku: keine (nur Tests)
