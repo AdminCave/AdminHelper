@@ -160,8 +160,8 @@ Der Alerter meldet je Check, nicht je Objekt. Der Push-Pfad bewertet deshalb bei
 zweites Mal, mit den stummen Objekten (`NO_RATING`) und Regeln (`EXCEPTED_RULES`) ausgenommen, aus demselben Bericht und
 gegen dieselben Details; das ist reine Rechenarbeit. Objekte und Details der zweiten Runde verfallen. Ihr Ergebnis läuft
 durch dieselbe Dämpfung mit eigenen Zählern in `reporting`: `{status, message, fail_count, ok_count, stage_count,
-last_raw_status, exceptions}`. Die Zähler starten mit denen des Checks, sonst gälte eine zweite, längst kritische Platte
-zuerst als gebessert.
+last_raw_status, muted}`; `muted` nennt die stummen Objekte und Regeln. Die Zähler starten mit denen des Checks, sonst
+gälte eine zweite, längst kritische Platte zuerst als gebessert.
 
 Den **Meldestand** (`reporting`, wenn gesetzt, sonst der Zustand des Checks) lesen `apply_result` für seine
 Entscheidung, `_claim_transition`, `build_message` und `lag_target`. Farbe, Verlauf, Host-down und Sammelmeldung

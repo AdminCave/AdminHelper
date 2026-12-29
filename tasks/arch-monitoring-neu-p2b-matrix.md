@@ -116,8 +116,8 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T9
 Abhängt von: T4
 
-### T6 — „Nicht melden“ auf Objekt und Regel: eigener Meldestand (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/app/alerter.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_reporting_state.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+### T6 — „Nicht melden“ auf Objekt und Regel: eigener Meldestand (R-1903)  [?] (Dritte Pruefrunde erlaubt? Runde 2 fand einen Fehler in der Korrektur aus Runde 1; behoben, Verify und ganze Suite gruen, Empfehlung: ja)
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_reporting_state.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/app/models.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_alerter_hub.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/app/objects.py
 Änderung:
 - Der Push-Pfad bewertet bei aktiver Ausnahme ein zweites Mal ohne die stummen Objekte und Regeln, nach
   `_end_broken_bindings`, und dämpft das Ergebnis mit eigenen Zählern in `reporting` (Start: die des Checks). Auch ein
@@ -129,7 +129,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/
   weder Entwarnung noch neue Meldung; Beginn über einem gemeldeten Alarm → keine Entwarnung, die Glocke schließt; Ende →
   Nachmeldung; Wechsel der Menge; Regel einer Probe; Bedingung ruht.
 - Mehr als acht Dateien, weil Schreiber und alle Leser des Meldestands zusammen wechseln müssen.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_reporting_state.py tests/test_alerter_sent_state.py tests/test_alerter.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_check_engine_context.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_reporting_state.py tests/test_alerter_sent_state.py tests/test_alerter.py tests/test_alerter_hub.py tests/test_alert_bundle.py tests/test_exception_scope.py tests/test_bell_catch_up.py tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_check_engine_context.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T5
 
@@ -189,5 +189,22 @@ Abhängt von: T8
   beschreibt die Grenze.
 - 2026-12-29 (T5): „Nicht bewerten“ auf ganzen Checks ändert nur, was gezeigt und gemeldet wird. Ein ausgeschalteter
   oder angehaltener Check zeigt weiter den Stand, mit dem er anhielt. Host-down und Bedingungen lesen den echten Stand.
+- 2026-12-29 (T5, Fund beider Prüfer): `Muting.unrated()` ist nie NULL. Ein Check ohne Server fiel sonst aus Zählung und
+  Reihenfolge, sobald irgendein Server „nicht bewertet“ war. Die Quittung prüft unter der Sperre noch einmal, ob die
+  Ausnahme gilt.
+- 2026-12-29 (T6): Der Meldestand zählt mit eigenen Zählern weiter, wenn etwas stumm wird; ist ein Problem nicht mehr
+  stumm, startet er neu mit denen des Checks: Es ist womöglich so lange kritisch wie der Check. Er steht für sich, bis
+  die Ausnahmen enden, auch wenn alles Stumme wieder gut ist: Der Check hält dann womöglich noch dessen Status.
+- 2026-12-29 (T6, Fund beider Prüfer): `reporting` merkt sich die stummen Objekte und Regeln (`muted`), nicht die Ids der
+  Ausnahmen. Ein `PUT` ändert, was eine Ausnahme trifft, und behält ihre Id; der stille Beginn ging so verloren. Worüber
+  ein Ergebnis nichts sagt, das bleibt stumm, solange der Check eine Objektzeile dafür hat (so wächst `muted` nicht über
+  `MAX_ROWS`); nennt es die übrigen ok (`others_ok`), sind sie es nicht mehr. Eine Regel, die in einem Lauf ohne
+  Bewertung dazukommt, wartet auf den nächsten.
+  Verlässt eine Ausnahme per `PUT` ihren Check, wird auch der alte sofort neu bewertet.
+- 2026-12-29 (T6, Nit): Fiel der Hub bei einer echten Entwarnung aus und ist daneben ein stummes Objekt noch kritisch,
+  sagt die nachgeholte Meldung „closed by an exception“. Selten, und die Glocke stimmt; T9 nennt die Grenze.
+- 2026-12-29 (T6): Die Alerter-Tests nutzen `MonitorState` statt eines Stellvertreters, weil der Alerter jetzt
+  `to_report()` fragt; ihre Erwartungen sind dieselben. Die 422-Fälle „Regel/Objekt nicht melden“ sind mit der Matrix
+  erlaubt; an ihrer Stelle stehen die Regel ohne Schlüssel und die Bindung.
 - 2026-12-29 (T3, Fund beider Prüfer): Ein Template-Sync, der den Check noch als angehalten las, nimmt den Job nach dem
   Fensterende wieder weg. Der Job `system:exceptions` gibt deshalb jedem laufenden Check ohne Job einen zurück.
