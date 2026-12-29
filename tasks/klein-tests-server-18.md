@@ -1,5 +1,5 @@
 # Server-Tests: Restlücken — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-server-18 · Review: pro Task
+Status: aktiv · Branch: feature/klein-tests-server-18 · Review: pro Task
 Spec: docs/features/klein-tests-server-18.md (Roadmap R-0807, R-2247, R-2248, R-2289, R-2244)
 Heavy: none — nur Server-Tests.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
