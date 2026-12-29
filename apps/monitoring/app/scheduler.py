@@ -169,6 +169,11 @@ def remove_check(check_id: str) -> None:
         pass
 
 
+def scheduled_checks() -> set[str]:
+    """The ids of the checks that have a job."""
+    return {j.id.removeprefix("mon_") for j in scheduler.get_jobs() if j.id.startswith("mon_")}
+
+
 # When load_all_checks scheduled the checks (naive UTC). A check without a recorded run
 # fires one full period after it is added: until then GET /health/detail counts this
 # moment as its run.
@@ -440,6 +445,33 @@ def schedule_agent_alert_bundle(seconds: int = FLUSH_SECONDS) -> None:
         replace_existing=True,
         max_instances=1,
     )
+
+
+_EXCEPTION_SYNC_JOB_ID = "system:exceptions"
+
+
+def schedule_exception_sync(seconds: int = 60) -> None:
+    """Register the exception sync (idempotent): the checks follow the skips that come and
+    go by themselves (R-1903). max_instances=1: a second run would only wait for the first."""
+    from app.exception_sync import sync_exceptions
+
+    scheduler.add_job(
+        sync_exceptions,
+        executor=SYSTEM_EXECUTOR,
+        trigger=IntervalTrigger(seconds=seconds),
+        id=_EXCEPTION_SYNC_JOB_ID,
+        replace_existing=True,
+        max_instances=1,
+    )
+
+
+def hurry_exception_sync() -> None:
+    """Runs the exception sync now instead of within its minute; without the job (not yet
+    scheduled) its first run is on its way anyway."""
+    try:
+        scheduler.modify_job(_EXCEPTION_SYNC_JOB_ID, next_run_time=datetime.now(UTC))
+    except JobLookupError:
+        pass
 
 
 _BELL_CATCH_UP_JOB_ID = "system:bell-catch-up"

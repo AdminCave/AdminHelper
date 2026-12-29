@@ -23,8 +23,8 @@ import (
 	"adminhelper-agent/internal/service"
 )
 
-// The service the agent registers (service_windows.go serviceName).
-const chainServiceName = "AdminHelper-Agent"
+// The service the agent registers.
+const chainServiceName = service.ServiceName
 
 // R-2026: the self-update chain end to end against the real service control manager: the
 // installed service, the update helper started from the stage, the swap, the health marker of

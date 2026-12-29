@@ -49,24 +49,22 @@ const CASES: Case[] = [
     name: 'MonitorCheckModal',
     render: (onClose) =>
       render(MonitorCheckModal, {
-        props: { open: true, target: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
+        props: { target: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
       }),
   },
   {
     name: 'AlertRuleModal',
-    render: (onClose) =>
-      render(AlertRuleModal, { props: { open: true, editing: null, servers: [], onClose } }),
+    render: (onClose) => render(AlertRuleModal, { props: { editing: null, servers: [], onClose } }),
   },
   {
     name: 'MonitoringTemplateModal',
-    render: (onClose) =>
-      render(MonitoringTemplateModal, { props: { open: true, editing: null, onClose } }),
+    render: (onClose) => render(MonitoringTemplateModal, { props: { editing: null, onClose } }),
   },
   {
     name: 'MaintenanceModal',
     render: (onClose) =>
       render(MaintenanceModal, {
-        props: { open: true, editing: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
+        props: { editing: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
       }),
   },
 ];

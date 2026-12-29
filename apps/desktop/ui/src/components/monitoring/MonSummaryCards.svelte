@@ -5,12 +5,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { filteredChecks } from '$lib/stores/monitoring';
+  import { monitoringChecks } from '$lib/stores/monitoring';
   import { computeSummary } from '$lib/models/monitoring';
   import { t } from '$lib/i18n';
   import Dot from '../ui/Dot.svelte';
 
-  let summary = $derived(computeSummary($filteredChecks));
+  let summary = $derived(computeSummary($monitoringChecks));
 </script>
 
 <div class="mon-summary-cards" id="monSummaryCards">

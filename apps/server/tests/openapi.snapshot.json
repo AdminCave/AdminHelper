@@ -12003,7 +12003,7 @@
     },
     "/api/servers/{server_id}/provision/tokens/{token_id}": {
       "delete": {
-        "description": "Revokes a provision token of the server; it can no longer be redeemed.",
+        "description": "Revokes an open provision token of the server; it can no longer be redeemed.\nA redeemed one is refused with 409.",
         "operationId": "revoke_provision_token_api_servers__server_id__provision_tokens__token_id__delete",
         "parameters": [
           {

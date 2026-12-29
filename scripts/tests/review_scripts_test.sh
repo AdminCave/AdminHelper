@@ -417,6 +417,10 @@ printf 'Dedup-%s: sec:%s\n' Key "old:main.md:line" > "$RFIX/docs/main.md"; rg ad
 rg checkout -q feature; rg merge -q --no-edit main
 rr sec --range "main...feature"
 [ $rc -eq 0 ] && ok "a merge of main into the branch brings no finding of its own" || bad "merge of main: rc=$rc out=$OUT"
+# Two-dot is history too: main's commits after the branch point are none of the span (R-1806).
+rg checkout -q -b behind "$RCLEAN"; printf 'behind\n' > "$RFIX/docs/b.md"; rg add -A; rg commit -qm "behind"
+rr sec --range "main..behind"
+[ $rc -eq 0 ] && grep -qx "sec: clean" <<<"$OUT" && ok "a two-dot span leaves out what main gained since" || bad "two-dot: rc=$rc out=$OUT"
 rg checkout -q -b feature2 "$RCLEAN"
 printf 'feature two\n' > "$RFIX/docs/f2.md"; rg add -A; rg commit -qm "feature two"
 rg merge -q --no-commit --no-ff main >/dev/null

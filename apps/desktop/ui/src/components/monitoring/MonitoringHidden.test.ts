@@ -29,6 +29,7 @@ const h = vi.hoisted(() => ({
   fetchServerMutes: vi.fn(),
   fetchFeed: vi.fn(),
   unmuteServer: vi.fn(),
+  loadMonitoring: vi.fn(),
   unmuteIncident: vi.fn(),
   showStatus: vi.fn(),
   reportError: vi.fn(),
@@ -57,7 +58,11 @@ vi.mock('$lib/stores/monitoring', async () => {
     servers: [],
   });
   h.stores.monitoring = monitoring;
-  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+  return {
+    monitoring,
+    monitoringServers: derived(monitoring, (s) => s.servers),
+    loadMonitoring: h.loadMonitoring,
+  };
 });
 vi.mock('$lib/stores/notifications', () => ({
   CENTER_PAGE: 500,
@@ -438,6 +443,8 @@ describe('the actions', () => {
     await waitFor(() => expect(h.endException).toHaveBeenCalledWith(h.session, 'e-active'));
     await waitFor(() => expect(h.fetchExceptions).toHaveBeenCalledTimes(2));
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme aufgehoben.');
+    // The checks it held run again: the page a reader goes back to must know.
+    expect(h.loadMonitoring).toHaveBeenCalledTimes(1);
   });
 
   it('reports a refusal and reloads the stale list', async () => {

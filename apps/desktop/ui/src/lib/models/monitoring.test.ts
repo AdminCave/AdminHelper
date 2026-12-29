@@ -7,7 +7,6 @@ import {
   worstStatus,
   STATUS_PRIORITY,
   groupChecksByServer,
-  filterChecks,
   computeSummary,
   groupChecksByServerWithSummary,
   checkTypeUnit,
@@ -122,30 +121,6 @@ describe('groupChecksByServerWithSummary order (R-1560)', () => {
       'charlie',
     ]);
     expect(names(groupChecksByServerWithSummary(checks, servers, 'br', 'name'))).toEqual(['bravo']);
-  });
-});
-
-describe('filterChecks', () => {
-  const data = [
-    chk('c1', 's1', 'ping', { status: 'ok' }),
-    chk('c2', 's1', 'tcp', { status: 'warning' }),
-    chk('c3', 's2', 'ping', { status: 'critical' }),
-  ];
-  it('filters by server', () => {
-    const out = filterChecks(data, { server: 's1', type: '', status: '', search: '' });
-    expect(out.map((c) => c.id)).toEqual(['c1', 'c2']);
-  });
-  it('filters by type', () => {
-    const out = filterChecks(data, { server: '', type: 'ping', status: '', search: '' });
-    expect(out.map((c) => c.id)).toEqual(['c1', 'c3']);
-  });
-  it('filters by status', () => {
-    const out = filterChecks(data, { server: '', type: '', status: 'critical', search: '' });
-    expect(out.map((c) => c.id)).toEqual(['c3']);
-  });
-  it('free-text search is case insensitive and matches name', () => {
-    const out = filterChecks(data, { server: '', type: '', status: '', search: 'C2' });
-    expect(out.map((c) => c.id)).toEqual(['c2']);
   });
 });
 

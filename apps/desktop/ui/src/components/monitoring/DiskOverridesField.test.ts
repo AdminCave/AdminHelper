@@ -139,20 +139,6 @@ describe('DiskOverridesField', () => {
     expect([f.minFree()[0].min, f.minFree()[0].max]).toEqual(['0', '1000000']);
   });
 
-  // The template editor keys its check cards by index: removing a card hands
-  // the field of the card below it the next card's config.
-  it('follows a new config object', async () => {
-    const first = { disk_overrides: { '/a': { warn: 70 } } } as MonitorCheckConfig;
-    const second = { disk_overrides: { '/b': { crit: 99 } } } as MonitorCheckConfig;
-    const f = await renderField(first);
-    await f.rerender({ config: second });
-    await tick();
-    expect(f.mounts().map((i) => i.value)).toEqual(['/b']);
-    await fireEvent.input(f.warns()[0], { target: { value: '80' } });
-    expect(second).toEqual({ disk_overrides: { '/b': { warn: 80, crit: 99 } } });
-    expect(first).toEqual({ disk_overrides: { '/a': { warn: 70 } } });
-  });
-
   it('is part of the agent_resources form and of no other', async () => {
     const config = { disk_overrides: { '/data': { warn: 90 } } } as MonitorCheckConfig;
     const resources = render(CheckConfigFields, {

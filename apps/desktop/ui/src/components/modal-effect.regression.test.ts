@@ -24,7 +24,7 @@ describe('monitoring/ansible modals open without an effect loop (6.39)', () => {
   it('MonitorCheckModal: mounts and Cancel fires onClose', async () => {
     const onClose = vi.fn();
     const { getByText, getByRole } = render(MonitorCheckModal, {
-      props: { open: true, target: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
+      props: { target: null, serverId: 'srv-1', onClose, onSaved: vi.fn() },
     });
     await tick();
     expect(getByRole('dialog')).toBeTruthy();
@@ -35,7 +35,7 @@ describe('monitoring/ansible modals open without an effect loop (6.39)', () => {
   it('AlertRuleModal: mounts and Cancel fires onClose', async () => {
     const onClose = vi.fn();
     const { getByText, getByRole } = render(AlertRuleModal, {
-      props: { open: true, editing: null, servers: [], onClose },
+      props: { editing: null, servers: [], onClose },
     });
     await tick();
     expect(getByRole('dialog')).toBeTruthy();
@@ -46,7 +46,7 @@ describe('monitoring/ansible modals open without an effect loop (6.39)', () => {
   it('MonitoringTemplateModal: mounts and Cancel fires onClose', async () => {
     const onClose = vi.fn();
     const { getByText, getByRole } = render(MonitoringTemplateModal, {
-      props: { open: true, editing: null, onClose },
+      props: { editing: null, onClose },
     });
     await tick();
     expect(getByRole('dialog')).toBeTruthy();
@@ -57,7 +57,7 @@ describe('monitoring/ansible modals open without an effect loop (6.39)', () => {
   it('PlaybookModal: mounts and Cancel fires onClose', async () => {
     const onClose = vi.fn();
     const { getByText, getByRole } = render(PlaybookModal, {
-      props: { open: true, target: null, onClose, onSaved: vi.fn() },
+      props: { target: null, onClose, onSaved: vi.fn() },
     });
     await tick();
     expect(getByRole('dialog')).toBeTruthy();

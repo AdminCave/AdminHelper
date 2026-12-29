@@ -5,8 +5,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { backdropDismiss } from '$lib/utils/backdrop';
+  import { confirmDialog } from '../ui/ConfirmDialog.svelte';
   import { discardGuard } from '../ui/discard';
+  import Modal from '../ui/Modal.svelte';
   import type { MonitoringTemplateFull, ServerInput, ServerPlatform } from '$lib/api/types';
   import {
     emptyServerInput,
@@ -22,26 +23,21 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
 
-  let form = $state<ServerInput>(emptyServerInput());
-  let tagsInput = $state('');
-  let editingId = $state<string | null>(null);
-  let isNew = $state(true);
-  let confirmDelete = $state(false);
+  // Read once: the page mounts this dialog on each opening (R-0715).
+  const target = $serverEditor.target;
+  const editingId = target?.id ?? null;
+  const isNew = target === null;
+  let form = $state<ServerInput>(target ? serverToInput(target) : emptyServerInput());
+  let tagsInput = $state((target?.tags ?? []).join(', '));
   let saving = $state(false);
   let monitoringTemplateId = $state('');
   let templates = $state<MonitoringTemplateFull[]>([]);
 
   // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
   // first (R-2066). Cancel and × stay a plain close.
-  let pristine = '';
+  const fields = (): string => JSON.stringify([form, tagsInput, monitoringTemplateId]);
+  const pristine = fields();
   const discard = discardGuard();
-  const snapshot = (f: ServerInput, tags: string, tpl: string): string =>
-    JSON.stringify([f, tags, tpl]);
-  async function dismiss(): Promise<void> {
-    if (discard.busy) return;
-    if (await discard.confirm(snapshot(form, tagsInput, monitoringTemplateId) !== pristine))
-      closeServerEditor();
-  }
 
   // Built-ins first, then alphabetically — the standard templates are the
   // expected choice for a fresh server.
@@ -66,29 +62,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  $effect(() => {
-    const st = $serverEditor;
-    if (!st.open) return;
-    if (st.target) {
-      const next = serverToInput(st.target);
-      const tags = (st.target.tags ?? []).join(', ');
-      form = next;
-      tagsInput = tags;
-      pristine = snapshot(next, tags, '');
-      editingId = st.target.id;
-      isNew = false;
-    } else {
-      const next = emptyServerInput();
-      form = next;
-      tagsInput = '';
-      pristine = snapshot(next, '', '');
-      editingId = null;
-      isNew = true;
-      void loadTemplateOptions();
-    }
-    confirmDelete = false;
-    monitoringTemplateId = '';
-  });
+  if (isNew) void loadTemplateOptions();
 
   async function onSave(): Promise<void> {
     const input = normalizeServerInput({ ...form, tags: parseTags(tagsInput) });
@@ -104,11 +78,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function onDelete(): Promise<void> {
-    if (isNew || !editingId) return;
-    if (!confirmDelete) {
-      confirmDelete = true;
-      return;
-    }
+    if (!target || !editingId) return;
+    const confirmed = await confirmDialog($t('infra.server.deleteConfirm', { name: target.name }), {
+      confirmLabel: $t('action.delete'),
+    });
+    if (!confirmed) return;
     saving = true;
     const ok = await deleteServer(editingId);
     saving = false;
@@ -116,145 +90,95 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-{#if $serverEditor.open}
-  <div
-    class="editor-overlay"
-    role="dialog"
-    aria-modal="true"
-    use:backdropDismiss={() => void dismiss()}
-    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
-    tabindex="-1"
-  >
-    <div class="editor-panel">
-      <div class="panel-header">
-        <h2 class="panel-title">
-          {isNew ? $t('infra.server.new') : form.name || $t('infra.server.edit')}
-        </h2>
-        <button class="btn ghost small" onclick={closeServerEditor} aria-label={$t('editor.close')}
-          >×</button
-        >
-      </div>
+<Modal
+  open
+  title={isNew ? $t('infra.server.new') : form.name || $t('infra.server.edit')}
+  width="720px"
+  onClose={closeServerEditor}
+  canDismiss={() => discard.confirm(fields() !== pristine)}
+>
+  <div class="form-grid">
+    <label class="field">
+      <span class="field-label">{$t('infra.field.serverName')}</span>
+      <input
+        type="text"
+        name="name"
+        bind:value={form.name}
+        placeholder={$t('infra.field.name.placeholder')}
+        required
+      />
+    </label>
 
-      <div class="form-grid">
-        <label class="field">
-          <span class="field-label">{$t('infra.field.serverName')}</span>
-          <input
-            type="text"
-            name="name"
-            bind:value={form.name}
-            placeholder={$t('infra.field.name.placeholder')}
-            required
-          />
-        </label>
+    <!-- Empty: the address follows the name (R-1210), the placeholder shows which. -->
+    <label class="field">
+      <span class="field-label">{$t('infra.field.address')}</span>
+      <input
+        type="text"
+        name="hostname"
+        bind:value={form.hostname}
+        placeholder={form.name.trim() || $t('infra.field.address.placeholder')}
+      />
+    </label>
 
-        <!-- Empty: the address follows the name (R-1210), the placeholder shows which. -->
-        <label class="field">
-          <span class="field-label">{$t('infra.field.address')}</span>
-          <input
-            type="text"
-            name="hostname"
-            bind:value={form.hostname}
-            placeholder={form.name.trim() || $t('infra.field.address.placeholder')}
-          />
-        </label>
+    <label class="field">
+      <span class="field-label">{$t('infra.field.osType')}</span>
+      <select
+        name="osType"
+        value={form.os_type ?? ''}
+        onchange={(e) => {
+          const v = (e.currentTarget as HTMLSelectElement).value;
+          form = { ...form, os_type: v === '' ? null : (v as ServerPlatform) };
+        }}
+      >
+        <option value="">{$t('infra.field.osType.none')}</option>
+        {#each SERVER_PLATFORMS as p (p)}
+          <option value={p}>{$t(`infra.prov.platform.${p}`)}</option>
+        {/each}
+      </select>
+    </label>
 
-        <label class="field">
-          <span class="field-label">{$t('infra.field.osType')}</span>
-          <select
-            name="osType"
-            value={form.os_type ?? ''}
-            onchange={(e) => {
-              const v = (e.currentTarget as HTMLSelectElement).value;
-              form = { ...form, os_type: v === '' ? null : (v as ServerPlatform) };
-            }}
-          >
-            <option value="">{$t('infra.field.osType.none')}</option>
-            {#each SERVER_PLATFORMS as p (p)}
-              <option value={p}>{$t(`infra.prov.platform.${p}`)}</option>
-            {/each}
-          </select>
-        </label>
+    <label class="field">
+      <span class="field-label">{$t('infra.field.tags')}</span>
+      <input
+        type="text"
+        name="tags"
+        bind:value={tagsInput}
+        placeholder={$t('infra.field.tags.placeholder')}
+      />
+    </label>
 
-        <label class="field">
-          <span class="field-label">{$t('infra.field.tags')}</span>
-          <input
-            type="text"
-            name="tags"
-            bind:value={tagsInput}
-            placeholder={$t('infra.field.tags.placeholder')}
-          />
-        </label>
+    {#if isNew}
+      <label class="field">
+        <span class="field-label">{$t('infra.field.monitoringTemplate')}</span>
+        <select name="monitoringTemplate" bind:value={monitoringTemplateId}>
+          <option value="">{$t('infra.field.monitoringTemplate.none')}</option>
+          {#each templateOptions as tpl (tpl.id)}
+            <option value={tpl.id}>{tpl.name}</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
 
-        {#if isNew}
-          <label class="field">
-            <span class="field-label">{$t('infra.field.monitoringTemplate')}</span>
-            <select name="monitoringTemplate" bind:value={monitoringTemplateId}>
-              <option value="">{$t('infra.field.monitoringTemplate.none')}</option>
-              {#each templateOptions as tpl (tpl.id)}
-                <option value={tpl.id}>{tpl.name}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-
-        <label class="field" style="grid-column: span 2;">
-          <span class="field-label">{$t('infra.field.notes')}</span>
-          <textarea rows="3" bind:value={form.notes}></textarea>
-        </label>
-      </div>
-
-      <div class="panel-actions">
-        {#if !isNew}
-          <button class="btn danger" onclick={onDelete} disabled={saving}>
-            {confirmDelete ? $t('infra.server.confirmDelete') : $t('action.delete')}
-          </button>
-        {/if}
-        <div style="flex: 1;"></div>
-        <button class="btn" onclick={closeServerEditor} disabled={saving}
-          >{$t('action.cancel')}</button
-        >
-        <button class="btn primary" onclick={onSave} disabled={saving}>{$t('action.save')}</button>
-      </div>
-    </div>
+    <label class="field" style="grid-column: span 2;">
+      <span class="field-label">{$t('infra.field.notes')}</span>
+      <textarea rows="3" bind:value={form.notes}></textarea>
+    </label>
   </div>
-{/if}
+
+  {#snippet footer()}
+    {#if !isNew}
+      <button class="btn danger" onclick={onDelete} disabled={saving}>
+        {$t('action.delete')}
+      </button>
+    {/if}
+    <div style="flex: 1;"></div>
+    <button class="btn" onclick={closeServerEditor} disabled={saving}>{$t('action.cancel')}</button>
+    <button class="btn primary" onclick={onSave} disabled={saving}>{$t('action.save')}</button>
+  {/snippet}
+</Modal>
 
 <style>
-  .editor-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-dialog);
-    padding: var(--sp-4);
-  }
-  .editor-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    width: 100%;
-    max-width: 640px;
-    max-height: 90vh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-  }
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--sp-4) var(--sp-5);
-    border-bottom: 1px solid var(--border);
-  }
-  .panel-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
   .form-grid {
-    padding: var(--sp-5);
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-4);
@@ -283,12 +207,5 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .field select:focus,
   .field textarea:focus {
     outline: 1px solid var(--accent);
-  }
-  .panel-actions {
-    display: flex;
-    gap: var(--sp-2);
-    padding: var(--sp-4) var(--sp-5);
-    border-top: 1px solid var(--border);
-    align-items: center;
   }
 </style>

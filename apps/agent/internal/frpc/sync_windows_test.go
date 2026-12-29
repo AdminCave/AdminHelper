@@ -52,10 +52,10 @@ func TestSyncFailsWhenTheDataRootCannotBeSecured(t *testing.T) {
 	}
 }
 
-// The log file, held open the way the logger keeps it (lumberjack opens it with
-// O_CREATE|O_WRONLY|O_APPEND, without FILE_SHARE_DELETE), does not stop a sync with a
-// new config: securing the data root keeps the file and only resets its ACL, and the
-// logger goes on writing to it.
+// The log file, held open the way the logger keeps it (lumberjack opens an existing file with
+// O_APPEND|O_WRONLY and a new one with O_CREATE|O_WRONLY|O_TRUNC, both without
+// FILE_SHARE_DELETE), does not stop a sync with a new config: securing the data root keeps the
+// file and only resets its ACL, and the logger goes on writing to it.
 func TestSyncIsNotStoppedByTheOpenLogFile(t *testing.T) {
 	srv, _ := hashServer(t, `{"hash":"`+hashConfig(tunnelToml)+`"}`, tunnelToml)
 	calls := setupSyncTest(t, srv.URL)

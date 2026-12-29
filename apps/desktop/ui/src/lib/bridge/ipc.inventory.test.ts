@@ -12,7 +12,8 @@
  * `generate_handler!`, and the names `bridge/index.ts` passes to `invoke()`.
  * A command that is defined but not registered is dead Rust; one the UI calls
  * without registration fails at runtime with "command not found" — in the
- * packaged app, in front of a user.
+ * packaged app, in front of a user. A bridge function nobody imports is no
+ * caller: its command would look used while no user can reach it.
  *
  * The developer page (`docs/…/developer/desktop.html`, DE + EN) lists the
  * registered commands as well; a command missing there is a doc bug nobody
@@ -90,7 +91,7 @@ function uiSources(dir: string, acc: string[] = []): string[] {
 /**
  * One page cut to its command table: from the heading to the first `</table>`,
  * without running into the next section. The prose names several commands too
- * (`login`, `api_proxy`, `start_tunnel` …), so a whole-page match would miss a
+ * (`login`, `api_proxy`, `refresh_tunnel` …), so a whole-page match would miss a
  * dropped table row.
  */
 function commandTable(page: string): string {
@@ -105,6 +106,32 @@ function invokedCommands(): Set<string> {
   const src = read('ui', 'src', 'lib', 'bridge', 'index.ts');
   const re = /invoke\s*(?:<[^>]*>)?\(\s*'([a-z0-9_]+)'/g;
   return new Set([...src.matchAll(re)].map((m) => m[1]));
+}
+
+/** The exported functions of `bridge/index.ts`: name → the commands its body invokes. */
+export function bridgeFunctions(src: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const part of src.split(/^export (?=(?:async )?function )/m).slice(1)) {
+    const name = /^(?:async )?function (\w+)/.exec(part)?.[1] ?? '';
+    const re = /invoke\s*(?:<[^>]*>)?\(\s*'([a-z0-9_]+)'/g;
+    out.set(
+      name,
+      [...part.matchAll(re)].map((m) => m[1]),
+    );
+  }
+  return out;
+}
+
+/** The names other modules take from the bridge: `import { x } from '$lib/bridge'` or `bridge.x`. */
+export function bridgeUses(sources: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const src of sources) {
+    for (const m of src.matchAll(/import \{([^}]*)\} from '\$lib\/bridge'/g))
+      for (const name of m[1].split(',')) out.add(name.trim().split(/\s+as\s+/)[0]);
+    if (/import \* as bridge from '\$lib\/bridge'/.test(src))
+      for (const m of src.matchAll(/\bbridge\s*\.(\w+)/g)) out.add(m[1]);
+  }
+  return out;
 }
 
 describe('tauri IPC inventory', () => {
@@ -140,7 +167,16 @@ describe('tauri IPC inventory', () => {
   });
 
   it('has no registered command without a caller beyond the allowlist', () => {
-    const invoked = invokedCommands();
+    const bridgeDir = join(DESKTOP, 'ui', 'src', 'lib', 'bridge');
+    const outside = uiSources(join(DESKTOP, 'ui', 'src'))
+      .filter((f) => !f.startsWith(bridgeDir) && !f.endsWith('.test.ts'))
+      .map((f) => readFileSync(f, 'utf-8'));
+    const used = bridgeUses(outside);
+    const functions = bridgeFunctions(read('ui', 'src', 'lib', 'bridge', 'index.ts'));
+    expect(functions.size).toBeGreaterThanOrEqual(30);
+    const invoked = new Set(
+      [...functions].filter(([name]) => used.has(name)).flatMap(([, commands]) => commands),
+    );
     const uncalled = [...registeredCommands()].filter((c) => !invoked.has(c)).sort();
     expect(uncalled).toEqual(Object.keys(UNCALLED_ALLOWLIST).sort());
   });
@@ -372,6 +408,24 @@ describe('tauri IPC inventory: events, frame messages, arguments', () => {
       }
     }
     expect(wrong).toEqual([]);
+  });
+
+  it('reads the bridge functions and who uses them (scanner self-test)', () => {
+    const bridge =
+      "export function a(): P {\n  return invoke<T>('cmd_a', { x });\n}\nexport async function b() {\n  await a();\n}\n";
+    expect([...bridgeFunctions(bridge)]).toEqual([
+      ['a', ['cmd_a']],
+      ['b', []],
+    ]);
+    expect(
+      [
+        ...bridgeUses([
+          "import { a, c as d } from '$lib/bridge';",
+          "import * as bridge from '$lib/bridge';\nbridge\n  .e();",
+          '// a comment on f\nfunction g() {}\nbridge.h();',
+        ]),
+      ].sort(),
+    ).toEqual(['a', 'c', 'e']);
   });
 
   it('reports a name that exists on one side only (scanner self-test)', () => {

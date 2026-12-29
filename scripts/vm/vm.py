@@ -786,6 +786,13 @@ def fresh_entry(cfg: Config, api: Api, vmid: int) -> dict | None:
         # of a teardown: `purge_vm` reads the same wording the same way.
         if "qemu-server/%d.conf" % vmid in str(exc):
             return None
+        # PVE checks the permission before the existence: a VMID without a VM has
+        # no pool to inherit one from, and a deleted box reads as a missing
+        # privilege (R-1860). Ours only while the pool lists it.
+        if str(exc).startswith("privilege: ") and all(
+            v["vmid"] != vmid for v in pool_vms(cfg, api)
+        ):
+            return None
         raise
     current = current or {}
     return {

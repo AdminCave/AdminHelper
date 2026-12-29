@@ -98,6 +98,33 @@ describe('connections store — reloadForMode after a failed fetch', () => {
     expect(get(connectionsStore).loading).toBe(false);
   });
 
+  it('keeps the list of the local file when reading it fails', async () => {
+    h.loadConnections.mockResolvedValueOnce([A]);
+    await reloadForMode(settings({ mode: 'local' }), null);
+    h.loadConnections.mockRejectedValueOnce(new Error('unreadable'));
+    await reloadForMode(settings({ mode: 'local' }), null);
+    expect(ids()).toEqual(['a']);
+    expect(get(connectionsStore).error).toBe('unreadable');
+  });
+
+  it('empties a server list when reading the local file fails', async () => {
+    h.fetchJwt.mockResolvedValueOnce([A]);
+    await reloadForMode(settings({ mode: 'server' }), sess('alice'));
+    h.loadConnections.mockRejectedValueOnce(new Error('unreadable'));
+    await reloadForMode(settings({ mode: 'local' }), null);
+    expect(ids()).toEqual([]);
+    expect(get(connectionsStore).error).toBe('unreadable');
+  });
+
+  it('empties the list when the sync of another URL fails', async () => {
+    h.sync.mockResolvedValueOnce([A]);
+    await reloadForMode(settings({ mode: 'sync', url: 'https://sync.example/a.json' }), null);
+    h.sync.mockRejectedValueOnce(new Error('offline'));
+    await reloadForMode(settings({ mode: 'sync', url: 'https://sync.example/b.json' }), null);
+    expect(ids()).toEqual([]);
+    expect(get(connectionsStore).error).toBe('offline');
+  });
+
   it('empties the list when the failed fetch is for another user on the same server', async () => {
     h.fetchJwt.mockResolvedValueOnce([A]);
     await reloadForMode(settings({ mode: 'server' }), sess('alice'));

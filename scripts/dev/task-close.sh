@@ -22,13 +22,14 @@
 #    4. test files        a deleted (or renamed) file under tests/ or test/, or
 #                         named *_test.*, test_*, *.test.*, *.spec.*, *.e2e.*,
 #                         *.live.*, needs a committed `Test-Löschung:` line of
-#                         this task naming it (exit 3)
+#                         this task naming it (exit 3); a declared one under a
+#                         risk path also a committed Kevin item naming the file
 #    5. review.sh sec     what this public repo must never hold (exit 4)
 #    6. Verify:           the task's line, --strict; red exit 3, not runnable 74;
 #                         its summary line is the evidence
 #    7. verdict           .ah-out/review/<slug>/<id>.verdict.json of the reviewer,
 #                         newer than every staged file, `"verdict": "approve"`,
-#                         its `"tree"` the review-snap.sh tree of the staged paths
+#                         its `"tree"` the tree of the index without the ledger
 #                         (exit 3); not with `Review: am Ende` in the ledger head,
 #                         nor for a task marked `Task-Review: am Ende` whose
 #                         staged files are all documentation (else as above)
@@ -101,6 +102,7 @@ case "$(git rev-parse --abbrev-ref HEAD 2>/dev/null)" in
 esac
 TASK="$(awk -v id="$ID" '
   $0 ~ "^###[ \t]+" id "([ \t]|$)" { insec = 1 }
+  insec && /^## / { exit }
   insec && NR > 1 && $0 ~ /^###[ \t]/ && $0 !~ "^###[ \t]+" id "([ \t]|$)" { exit }
   insec { print }' "$LEDGER")"
 [ -n "$TASK" ] || die "no task $ID in $LEDGER"
@@ -175,10 +177,11 @@ INDEX_TREE="$(git write-tree)" || infra "git write-tree failed"
 
 # ── 4. deleted test files ────────────────────────────────────────────────────
 # The declaration as committed (HEAD), never the worktree: whoever builds must not be
-# able to grant itself the exception in the same run.
+# able to grant itself the exception in the same run. A ## section ends the task, as in
+# ledger.sh risk-undecided: a line there declares nothing.
 COMMITTED_TASK="$(git show "HEAD:$LEDGER" 2>/dev/null | awk -v id="$ID" '
   $0 ~ "^###[ \t]+" id "([ \t]|$)" { insec = 1; next }
-  insec && /^###[ \t]/ { exit }
+  insec && (/^###[ \t]/ || /^## /) { exit }
   insec { print }')"
 DECLARED="$(sed -n 's/^Test-Löschung:[[:space:]]*//p' <<<"$COMMITTED_TASK" | tr ';' '\n' \
   | sed -n 's/^[[:space:]]*\([^[:space:]]*\)::.*/\1/p')"
@@ -194,6 +197,18 @@ while IFS= read -r -d '' f; do
   }
 # --no-renames: a test moved to a name no runner collects is a deletion too.
 done < <(git diff --staged --name-only --no-renames --diff-filter=D -z)
+# Under a risk path the declaration is not enough (R-0578, R-1809): Kevin's item
+# must stand in the committed ledger, [?] on the task or not.
+HEAD_LEDGER="$(mktemp)" || infra "mktemp failed"
+trap 'rm -f "$HEAD_LEDGER"' EXIT
+git show "HEAD:$LEDGER" > "$HEAD_LEDGER" 2>/dev/null || true  # not committed yet: declares nothing
+UNDECIDED="$(bash scripts/dev/ledger.sh risk-undecided "$HEAD_LEDGER" "$ID")" \
+  || infra "ledger.sh risk-undecided failed"
+if [ -n "$UNDECIDED" ]; then
+  echo "task-close: $ID deletes a test under a risk path, and no committed 'Kevin JJJJ-MM-TT:' item" >&2
+  echo "  under ## Entscheidungen names it: ${UNDECIDED//$'\n'/ }" >&2
+  exit 3
+fi
 
 # ── 5. sec ───────────────────────────────────────────────────────────────────
 bash scripts/dev/review.sh sec --staged || { rc=$?; [ "$rc" = 2 ] && die "review.sh sec could not run"; exit 4; }
@@ -369,20 +384,18 @@ else
   V="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("verdict", ""))' "$VERDICT" 2>/dev/null)"
   [ "$V" = approve ] || { echo "task-close: the verdict in $VERDICT is '${V:-unreadable}', not approve" >&2; exit 3; }
   # The mtime alone says nothing about content: the verdict names the tree the
-  # reviewer snapped (review-snap.sh: HEAD plus the task's paths), and the same
-  # snap over the staged paths must give it back. The ledger is left out on
-  # both sides — the session marks it between review and close.
+  # reviewer snapped (review-snap.sh: HEAD plus the task's paths), and the index,
+  # which is what the commit takes, must give it back. The ledger is left out on
+  # both sides — the session marks it between review and close — so it goes back
+  # to HEAD here, in a copy of the index.
   VTREE="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get("tree", ""))' "$VERDICT" 2>/dev/null)"
   [ -n "$VTREE" ] || { echo "task-close: $VERDICT carries no tree — the reviewer text predates it; fast-forward the main checkout and let the reviewer write the verdict again" >&2; exit 3; }
-  SNAP_PATHS=()
-  while IFS= read -r -d '' f; do
-    [ "$f" = "$LEDGER" ] || SNAP_PATHS+=("$f")
-  done < <(git diff --staged --name-only --no-renames -z)
-  if [ "${#SNAP_PATHS[@]}" -gt 0 ]; then
-    NOW_TREE="$(bash scripts/dev/review-snap.sh . "${SNAP_PATHS[@]}")" || infra "review-snap.sh failed"
-  else
-    NOW_TREE="$(git rev-parse 'HEAD^{tree}')"
-  fi
+  NOW_TREE="$(
+    tmp="$(mktemp -d -p "$(git rev-parse --absolute-git-dir)" task-close.XXXXXX)" || exit 1
+    trap 'rm -f "$tmp/index" "$tmp/index.lock"; rmdir "$tmp"' EXIT
+    export GIT_INDEX_FILE="$tmp/index"
+    git read-tree "$INDEX_TREE" && git --literal-pathspecs reset -q -- "$LEDGER" && git write-tree
+  )" || infra "could not read the tree of the index"
   [ "$NOW_TREE" = "$VTREE" ] || { echo "task-close: the staged state ($NOW_TREE) is not the one the reviewer judged ($VTREE) — let the reviewer read the delta and write the verdict again" >&2; exit 3; }
   REVIEW_TEXT="approve ($VERDICT)"
 fi

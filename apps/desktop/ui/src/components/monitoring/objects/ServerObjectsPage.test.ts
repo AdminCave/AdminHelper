@@ -24,6 +24,7 @@ import { setLanguage } from '$lib/i18n';
 import type {
   MonitorCheck,
   MonitorDiscovery,
+  MonitorException,
   MonitorFinding,
   MonitorObject,
   Server,
@@ -36,6 +37,7 @@ import {
   type ObjectsChoice,
 } from '$lib/stores/monitorObjects';
 import {
+  checkEditor,
   monitoring,
   monitoringDiscovery,
   monitoringFindings,
@@ -64,6 +66,8 @@ const mocks = vi.hoisted(() => ({
   services: vi.fn(),
   connect: vi.fn(),
   serverHistory: vi.fn((..._args: unknown[]) => new Promise(() => {})),
+  exceptions: vi.fn((): Promise<MonitorException[]> => Promise.resolve([])),
+  session: { serverUrl: 'https://monitor.example.org', username: 'a', isAdmin: true },
   rules: vi.fn(() =>
     Promise.resolve({
       checkId: 'c1',
@@ -143,11 +147,12 @@ vi.mock('$lib/api/monitoring', () => ({
     fetchObjectHistory: mocks.history,
     fetchCheckRules: mocks.rules,
     fetchServerHistory: mocks.serverHistory,
+    fetchExceptions: mocks.exceptions,
   },
 }));
 vi.mock('$lib/stores/session', async () => {
   const { writable } = await import('svelte/store');
-  const session = { serverUrl: 'https://monitor.example.org', username: 'a', isAdmin: true };
+  const session = mocks.session;
   return { currentSession: () => session, sessionStore: writable({ session, settings: {} }) };
 });
 
@@ -286,6 +291,8 @@ beforeEach(() => {
   ]) {
     m.mockClear();
   }
+  mocks.exceptions.mockReset().mockResolvedValue([]);
+  mocks.session.isAdmin = true;
   findings.set([]);
   findingsError.set(null);
   discovery.set({});
@@ -813,13 +820,17 @@ describe('ServerObjectsPage', () => {
   it('offers maintenance and a new check for the server, as the old page does (R-1923)', async () => {
     loaded(OBJECTS);
     render(ServerObjectsPage, { now: NOW });
-    expect(propsOf(mocks.maintenance).open).toBe(false);
-    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
+    expect(mocks.maintenance).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Wartungsfenster' }));
-    await waitFor(() => expect(propsOf(mocks.maintenance).open).toBe(true));
+    await waitFor(() => expect(mocks.maintenance).toHaveBeenCalledTimes(1));
+    expect(propsOf(mocks.maintenance).serverId).toBe('s1');
     await fireEvent.click(screen.getByRole('button', { name: 'Check' }));
     expect(mocks.openEditor).toHaveBeenCalledWith(null, 's1');
-    expect(mocks.checkModal).toHaveBeenCalledTimes(1);
+    expect(mocks.checkModal).not.toHaveBeenCalled();
+    (checkEditor as Writable<unknown>).set({ open: true, target: null, serverId: 's1' });
+    await waitFor(() => expect(mocks.checkModal).toHaveBeenCalledTimes(1));
+    expect(propsOf(mocks.checkModal).serverId).toBe('s1');
+    (checkEditor as Writable<unknown>).set({ open: false, target: null, serverId: '' });
   });
 
   it('shows the heartbeat of the agent and what the checks of the server cost', () => {
@@ -877,6 +888,114 @@ describe('ServerObjectsPage', () => {
     expect(mocks.toggle).toHaveBeenCalledTimes(1);
     done();
     await waitFor(() => expect(mocks.reload).toHaveBeenCalled());
+  });
+
+  describe('a check that an exception holds (R-1903)', () => {
+    const OFF = { id: 'off', serverId: 's1', name: 'Nextcloud', checkType: 'probe' };
+    const skip = (over: Partial<MonitorException>): MonitorException =>
+      ({
+        id: 'e7',
+        effect: 'skip',
+        state: 'active',
+        scopeKind: 'server',
+        scopeValue: 's1',
+        durationKind: 'permanent',
+        tag: null,
+        reason: 'Umbau',
+        ...over,
+      }) as MonitorException;
+    const block = () => screen.queryByRole('region', { name: /Ausgeschaltet/ });
+
+    beforeEach(() => {
+      checks.set({ checks: [{ ...OFF, enabled: false }] as MonitorCheck[] });
+      servers.set([{ id: 's1', name: 'web-01', hostname: 'web-01', tags: ['prod'] } as Server]);
+    });
+
+    it.each([
+      ['its server', skip({}), 'den ganzen Server'],
+      [
+        'its type',
+        skip({ scopeKind: 'check_type', scopeValue: 'probe' }),
+        'alle Checks dieser Art',
+      ],
+      [
+        'a tag of its server',
+        skip({ scopeKind: 'tag', scopeValue: 'prod' }),
+        'alle Server mit einem Tag',
+      ],
+      [
+        'a window of its own',
+        skip({ scopeKind: 'check', scopeValue: 'off', durationKind: 'once' }),
+        'den ganzen Check',
+      ],
+    ])('says so in place of the switch for %s', async (_, exception, scope) => {
+      mocks.exceptions.mockResolvedValue([exception]);
+      loaded(OBJECTS);
+      render(ServerObjectsPage, { now: NOW });
+      await waitFor(() =>
+        expect(block()!.textContent).toContain(
+          `Eine Ausnahme für ${scope} hält den Check an. Grund: Umbau`,
+        ),
+      );
+      expect(within(block()!).queryByRole('button', { name: 'Einschalten' })).toBeNull();
+      expect(within(block()!).getByRole('button', { name: 'Bearbeiten' })).toBeTruthy();
+    });
+
+    it.each([
+      ['its own permanent one', skip({ scopeKind: 'check', scopeValue: 'off' })],
+      ['one for another server', skip({ scopeValue: 's2' })],
+      ['one for a single object', skip({ scopeKind: 'object', scopeValue: 'off' })],
+      ['one that rests', skip({ state: 'resting' })],
+      ['one that only hides', skip({ effect: 'no_rating' })],
+    ])('keeps the switch under %s', async (_, exception) => {
+      mocks.exceptions.mockResolvedValue([exception]);
+      loaded(OBJECTS);
+      render(ServerObjectsPage, { now: NOW });
+      await waitFor(() => expect(mocks.exceptions).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(within(block()!).getByRole('button', { name: 'Einschalten' })).toBeTruthy();
+    });
+
+    it('lists it with its objects only, also while the exceptions are not known', async () => {
+      const held = { ...NO_RATING, effect: 'skip' as const, scopeKind: 'server' as const };
+      mocks.exceptions.mockRejectedValue(new Error('HTTP 502'));
+      loaded([...OBJECTS, obj('nextcloud', 'module', { checkId: 'off', exception: held })]);
+      render(ServerObjectsPage, { now: NOW });
+      expect(block()).toBeNull();
+      await waitFor(() => expect(mocks.exceptions).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(block()).toBeNull();
+    });
+
+    it('asks once per set of stopped checks, not with every poll', async () => {
+      loaded(OBJECTS);
+      render(ServerObjectsPage, { now: NOW });
+      await waitFor(() => expect(mocks.exceptions).toHaveBeenCalledTimes(1));
+      checks.set({ checks: [{ ...OFF, enabled: false }] as MonitorCheck[] });
+      loaded([...OBJECTS]);
+      await tick();
+      expect(mocks.exceptions).toHaveBeenCalledTimes(1);
+      checks.set({
+        checks: [
+          { ...OFF, enabled: false },
+          { ...OFF, id: 'off2', enabled: false },
+        ] as MonitorCheck[],
+      });
+      await waitFor(() => expect(mocks.exceptions).toHaveBeenCalledTimes(2));
+    });
+
+    it('does not ask without a stopped check, nor for someone who is no admin', async () => {
+      checks.set({ checks: [{ ...OFF, enabled: true }] as MonitorCheck[] });
+      loaded(OBJECTS);
+      render(ServerObjectsPage, { now: NOW });
+      await tick();
+      cleanup();
+      mocks.session.isAdmin = false;
+      checks.set({ checks: [{ ...OFF, enabled: false }] as MonitorCheck[] });
+      render(ServerObjectsPage, { now: NOW });
+      await tick();
+      expect(mocks.exceptions).not.toHaveBeenCalled();
+    });
   });
 
   it('opens the editor of a switched-off check', async () => {

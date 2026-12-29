@@ -209,6 +209,15 @@ describe('SessionTabs', () => {
       expect(onDetach).toHaveBeenCalledExactlyOnceWith(RUN);
     });
 
+    it('detaches once for the clicks and the dblclick of a real double click', async () => {
+      const { onDetach } = setup(PAGE_TAB, [RUN]);
+      const tab = screen.getByRole('tab', { name: /run/ });
+      await fireEvent.click(tab, { detail: 1 });
+      await fireEvent.click(tab, { detail: 2 });
+      await fireEvent.dblClick(tab, { detail: 2 });
+      expect(onDetach).toHaveBeenCalledExactlyOnceWith(RUN);
+    });
+
     it('detaches when pulled 46 px down, and the click that ends the pull selects nothing', async () => {
       const { onSelect, onDetach } = setup(PAGE_TAB, [RUN]);
       const tab = screen.getByRole('tab', { name: /run/ });

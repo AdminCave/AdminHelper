@@ -559,6 +559,7 @@ describe('RulesDetail', () => {
     {
       origin = 'catalog' as Origin,
       excepted = [] as string[],
+      muted = [] as string[],
       status = 'warning',
       checkStatus = 'warning',
     } = {},
@@ -568,6 +569,7 @@ describe('RulesDetail', () => {
       check: { state: { status: checkStatus } } as unknown as MonitorCheck,
       rows: rules.map((r) => ({ rule: r, origin })),
       excepted: new Set(excepted),
+      muted: new Set(muted),
       details,
     });
     return container;
@@ -592,6 +594,15 @@ describe('RulesDetail', () => {
     ]);
     cleanup();
     expect(states(show([WARN], probe({ values: { temp: 52 } })))).toEqual(['firing']);
+  });
+
+  it('names a rule that is not reported, with the state it is rated as', () => {
+    const root = show([WARN, CRIT], probe(), { muted: ['temp.warning'] });
+    expect(states(root)).toEqual(['firing', 'ok']);
+    expect([...root.querySelectorAll<HTMLElement>('tr')].map((tr) => tr.dataset.muted)).toEqual([
+      'true',
+      undefined,
+    ]);
   });
 
   it('marks a rule that is switched off or excepted as not rated, whatever it said', () => {

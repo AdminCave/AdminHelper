@@ -14,13 +14,10 @@ import (
 
 	"adminhelper-agent/internal/frpc"
 	"adminhelper-agent/internal/selfupdate"
+	"adminhelper-agent/internal/service"
 )
 
 var applySelfUpdate = selfupdate.ApplyStaged
-
-// windowsServiceName must match the name `sc create` registers in
-// internal/service/service_windows.go.
-const windowsServiceName = "AdminHelper-Agent"
 
 // agentService implements svc.Handler: it reports SERVICE_RUNNING to the SCM and
 // drives the same serve() loop as runLoop(), but stops on SCM Stop/Shutdown
@@ -94,5 +91,5 @@ func runService() (handled bool, err error) {
 	if !isSvc {
 		return false, nil
 	}
-	return true, svc.Run(windowsServiceName, &agentService{})
+	return true, svc.Run(service.ServiceName, &agentService{})
 }

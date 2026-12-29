@@ -100,6 +100,17 @@ describe('validateConnectionForm', () => {
     expect(validateConnectionForm({ ...f, url: 'https:/x' }).ok).toBe(false);
   });
 
+  it('takes the rules of the other editor for a URL and a port (R-0716)', () => {
+    const web = { ...emptyConnectionForm(), name: 'w', kind: 'web' as const };
+    expect(validateConnectionForm({ ...web, url: 'javascript:alert(1)' }).ok).toBe(false);
+    expect(validateConnectionForm({ ...web, url: 'x.example:8080' }).ok).toBe(true);
+    const ssh = { ...emptyConnectionForm(), name: 's', host: 'h' };
+    for (const port of [0, 65536, 22.5])
+      expect(validateConnectionForm({ ...ssh, port }).ok, String(port)).toBe(false);
+    for (const port of [null, 1, 65535])
+      expect(validateConnectionForm({ ...ssh, port }).ok, String(port)).toBe(true);
+  });
+
   it('requires a host for non-web connections', () => {
     const f = { ...emptyConnectionForm(), name: 'w', kind: 'rdp' as const };
     expect(validateConnectionForm(f).ok).toBe(false);

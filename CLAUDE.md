@@ -132,14 +132,14 @@ Vor dem ersten Lauf eines Vorhabens `.claude/rules/testing.md` lesen (Ebenen, SK
   vorher weg), dann prüft die Session selbst: Ersatzprüfung im Commit-Body, kein `approve`.
 
 ## 7. Commit
-Eine Task committet nur `bash <wt>/scripts/dev/task-close.sh <ledger> <id> --stage -m "<msg>"`: es fährt das
-`Verify:`, prüft Reviewer-Urteil (vorhanden, jünger als jede gestagte Datei, `approve`) und Token-Scan, stagt genau die
-`Dateien:`, setzt den Haken mit der Summary-Zeile, ein Commit für Code und Ledger (Exit-Codes im Skriptkopf, Reaktion
-in `/feature-build` §3). `chore(plan)`- und `chore(ledger)`-Commits macht die Session selbst. Conventional Commits
-englisch, einer je Task; die Git-Hooks fahren den Token-Scan, `--no-verify` gibt es nicht. Nie einen roten Stand
-committen: ein Fix, der in zwei Versuchen nicht grün wird, wird zurückgenommen (`git -C <wt> restore --source=HEAD
---staged --worktree -- <datei>`), die Task `[~] verworfen: <Grund>`. `git checkout --`, `git restore` und `git stash`
-löschen ungestagte Arbeit: nur nach `git add` oder wenn Verwerfen der Zweck ist.
+Eine Task committet nur `bash <wt>/scripts/dev/task-close.sh <ledger> <id> --stage -m "<msg>"`: es fährt das `Verify:`,
+prüft Reviewer-Urteil (vorhanden, jünger als jede gestagte Datei, `approve`, Feld `tree` gleich dem gestagten Stand) und
+Token-Scan, stagt genau die `Dateien:`, setzt den Haken mit der Summary-Zeile, ein Commit für Code und Ledger
+(Exit-Codes im Skriptkopf, Reaktion in `/feature-build` §3). `chore(plan)`- und `chore(ledger)`-Commits macht die
+Session selbst. Conventional Commits englisch, einer je Task; die Git-Hooks fahren den Token-Scan, `--no-verify` gibt es
+nicht. Nie einen roten Stand committen: ein Fix, der in zwei Versuchen nicht grün wird, wird zurückgenommen (`git -C
+<wt> restore --source=HEAD --staged --worktree -- <datei>`), die Task `[~] verworfen: <Grund>`. `git checkout --`, `git
+restore` und `git stash` löschen ungestagte Arbeit: nur nach `git add` oder wenn Verwerfen der Zweck ist.
 
 ## 8. Roadmap, Ledger, Worktrees
 `tasks/private/` ist ein eigenes privates Repo (Sicherheitsfunde, Homelab-Namen), nie im öffentlichen Baum. Die Roadmap

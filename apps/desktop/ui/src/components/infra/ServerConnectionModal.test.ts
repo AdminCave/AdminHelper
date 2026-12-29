@@ -52,7 +52,7 @@ function openModal(props: Record<string, unknown> = {}) {
   const onClose = vi.fn();
   const onSaved = vi.fn();
   const utils = render(ServerConnectionModal, {
-    props: { open: true, target: null, server: SERVER, onClose, onSaved, ...props },
+    props: { target: null, server: SERVER, onClose, onSaved, ...props },
   });
   return { ...utils, onClose, onSaved };
 }

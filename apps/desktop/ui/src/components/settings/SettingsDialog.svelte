@@ -5,7 +5,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { backdropDismiss } from '$lib/utils/backdrop';
   import { discardGuard } from '../ui/discard';
   import { get } from 'svelte/store';
   import { settings, session } from '$lib/stores/session';
@@ -17,6 +16,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { context } from '$lib/stores/workspace';
   import { t, resolveLanguage, type Language } from '$lib/i18n';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
+  import Modal from '../ui/Modal.svelte';
   import {
     getSettingsDefaults,
     getIntervalMinutes,
@@ -95,16 +95,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ]);
   const pristine = fields();
   const discard = discardGuard();
-  async function dismiss(): Promise<void> {
-    if (asking || discard.busy) return;
-    if (await discard.confirm(fields() !== pristine)) closeSettings();
-  }
-
-  // A reset question sits in App's layer, outside this overlay, but the focus stays on the
-  // reset button in here: its Escape reaches the overlay's handler before the dialog's own and
-  // would close the settings under the question. A count, not a flag: a second click replaces
-  // the open question, and the first one's end must not lift the guard the second one holds.
-  let asking = 0;
 
   const ALL_SECTIONS = [
     'general',
@@ -142,12 +132,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function ask(message: string, confirmLabel: string): Promise<boolean> {
-    asking += 1;
-    try {
-      return await confirmDialog(message, { confirmLabel });
-    } finally {
-      asking -= 1;
-    }
+    return confirmDialog(message, { confirmLabel });
   }
 
   async function onSave(): Promise<void> {
@@ -185,194 +170,147 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-<div
-  class="sm-overlay"
-  role="dialog"
-  aria-modal="true"
-  use:backdropDismiss={() => void dismiss()}
-  onkeydown={(e) => {
-    if (e.key === 'Escape') void dismiss();
-  }}
-  tabindex="-1"
+<Modal
+  open
+  top
+  title={$t('settings.title')}
+  width="860px"
+  panelClass="sm-panel"
+  onClose={closeSettings}
+  canDismiss={() => discard.confirm(fields() !== pristine)}
 >
-  <div class="sm-panel">
-    <div class="panel-header">
-      <h2 class="panel-title">{$t('settings.title')}</h2>
-      <button class="btn ghost small" onclick={closeSettings}>{$t('editor.close')}</button>
+  <div class="sm-body">
+    <div
+      class="sm-nav"
+      role="tablist"
+      aria-orientation="vertical"
+      aria-label={$t('settings.title')}
+    >
+      {#each sections as id, i (id)}
+        <button
+          bind:this={navButtons[i]}
+          type="button"
+          role="tab"
+          class="sm-nav-item"
+          id="sm-tab-{id}"
+          data-section={id}
+          aria-selected={active === id}
+          aria-controls="sm-pane-{id}"
+          tabindex={active === id ? 0 : -1}
+          onclick={() => (active = id)}
+          onkeydown={(e) => onNavKey(e, i)}>{$t(NAV_LABEL[id])}</button
+        >
+      {/each}
     </div>
 
-    <div class="sm-body">
+    <div class="sm-content">
       <div
-        class="sm-nav"
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label={$t('settings.title')}
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-general"
+        aria-labelledby="sm-tab-general"
+        data-pane="general"
+        hidden={active !== 'general'}
       >
-        {#each sections as id, i (id)}
-          <button
-            bind:this={navButtons[i]}
-            type="button"
-            role="tab"
-            class="sm-nav-item"
-            id="sm-tab-{id}"
-            data-section={id}
-            aria-selected={active === id}
-            aria-controls="sm-pane-{id}"
-            tabindex={active === id ? 0 : -1}
-            onclick={() => (active = id)}
-            onkeydown={(e) => onNavKey(e, i)}>{$t(NAV_LABEL[id])}</button
-          >
-        {/each}
+        <GeneralSection {mode} bind:language bind:storePasswords bind:allowSelfSignedCerts />
       </div>
-
-      <div class="sm-content">
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-general"
-          aria-labelledby="sm-tab-general"
-          data-pane="general"
-          hidden={active !== 'general'}
-        >
-          <GeneralSection {mode} bind:language bind:storePasswords bind:allowSelfSignedCerts />
+      <div
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-workspace"
+        aria-labelledby="sm-tab-workspace"
+        data-pane="workspace"
+        hidden={active !== 'workspace'}
+      >
+        <WorkspaceSection {mode} {workspace} bind:intervalMinutes bind:probeReachability />
+      </div>
+      <div
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-rdp"
+        aria-labelledby="sm-tab-rdp"
+        data-pane="rdp"
+        hidden={active !== 'rdp'}
+      >
+        <div data-scope="device">
+          <RdpSection
+            bind:rdpClient
+            bind:rdpScalingMode
+            bind:rdpWindowMode
+            bind:rdpCustomSize
+            bind:rdpPerformanceProfile
+            bind:rdpH264
+          />
         </div>
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-workspace"
-          aria-labelledby="sm-tab-workspace"
-          data-pane="workspace"
-          hidden={active !== 'workspace'}
-        >
-          <WorkspaceSection {mode} {workspace} bind:intervalMinutes bind:probeReachability />
+      </div>
+      <div
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-terminal"
+        aria-labelledby="sm-tab-terminal"
+        data-pane="terminal"
+        hidden={active !== 'terminal'}
+      >
+        <div data-scope="device">
+          <TerminalSection bind:sshConsole bind:ansibleConsole bind:terminal bind:restoreSessions />
         </div>
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-rdp"
-          aria-labelledby="sm-tab-rdp"
-          data-pane="rdp"
-          hidden={active !== 'rdp'}
-        >
-          <div data-scope="device">
-            <RdpSection
-              bind:rdpClient
-              bind:rdpScalingMode
-              bind:rdpWindowMode
-              bind:rdpCustomSize
-              bind:rdpPerformanceProfile
-              bind:rdpH264
-            />
-          </div>
-        </div>
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-terminal"
-          aria-labelledby="sm-tab-terminal"
-          data-pane="terminal"
-          hidden={active !== 'terminal'}
-        >
-          <div data-scope="device">
-            <TerminalSection
-              bind:sshConsole
-              bind:ansibleConsole
-              bind:terminal
-              bind:restoreSessions
-            />
-          </div>
-        </div>
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-notifications"
-          aria-labelledby="sm-tab-notifications"
-          data-pane="notifications"
-          hidden={active !== 'notifications'}
-        >
-          <div data-scope="device"><NotificationsSection bind:osNotifications /></div>
-          {#if $session}
-            <div class="sm-section" data-scope="workspace">
-              <div class="sm-section-title">
-                {$t('settings.section.notificationRules')}
-                <ScopePill />
-              </div>
-              <NotificationPrefs />
-            </div>
-          {/if}
-        </div>
-        <div
-          class="sm-pane"
-          role="tabpanel"
-          id="sm-pane-device"
-          aria-labelledby="sm-tab-device"
-          data-pane="device"
-          hidden={active !== 'device'}
-        >
-          <DeviceSection {mode} {resetTarget} {allowSelfSignedCerts} {ask} />
-          <CertificateSection {mode} {resetTarget} {ask} />
-          <div data-scope="device"><DiagnosticsSection /></div>
-        </div>
+      </div>
+      <div
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-notifications"
+        aria-labelledby="sm-tab-notifications"
+        data-pane="notifications"
+        hidden={active !== 'notifications'}
+      >
+        <div data-scope="device"><NotificationsSection bind:osNotifications /></div>
         {#if $session}
-          <div
-            class="sm-pane"
-            role="tabpanel"
-            id="sm-pane-account"
-            aria-labelledby="sm-tab-account"
-            data-pane="account"
-            hidden={active !== 'account'}
-          >
-            <AccountSection />
+          <div class="sm-section" data-scope="workspace">
+            <div class="sm-section-title">
+              {$t('settings.section.notificationRules')}
+              <ScopePill />
+            </div>
+            <NotificationPrefs />
           </div>
         {/if}
       </div>
-    </div>
-
-    <div class="panel-actions">
-      <div style="flex: 1;"></div>
-      <button class="btn" onclick={closeSettings}>{$t('action.cancel')}</button>
-      <button class="btn primary" data-action="settings-save" onclick={onSave}
-        >{$t('action.save')}</button
+      <div
+        class="sm-pane"
+        role="tabpanel"
+        id="sm-pane-device"
+        aria-labelledby="sm-tab-device"
+        data-pane="device"
+        hidden={active !== 'device'}
       >
+        <DeviceSection {mode} {resetTarget} {allowSelfSignedCerts} {ask} />
+        <CertificateSection {mode} {resetTarget} {ask} />
+        <div data-scope="device"><DiagnosticsSection /></div>
+      </div>
+      {#if $session}
+        <div
+          class="sm-pane"
+          role="tabpanel"
+          id="sm-pane-account"
+          aria-labelledby="sm-tab-account"
+          data-pane="account"
+          hidden={active !== 'account'}
+        >
+          <AccountSection />
+        </div>
+      {/if}
     </div>
   </div>
-</div>
+
+  {#snippet footer()}
+    <div style="flex: 1;"></div>
+    <button class="btn" onclick={closeSettings}>{$t('action.cancel')}</button>
+    <button class="btn primary" data-action="settings-save" onclick={onSave}
+      >{$t('action.save')}</button
+    >
+  {/snippet}
+</Modal>
 
 <style>
-  .sm-overlay {
-    position: fixed;
-    inset: 0;
-    background: var(--scrim);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-dialog-top);
-    padding: var(--sp-4);
-  }
-  .sm-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    width: 100%;
-    max-width: 860px;
-    max-height: 90vh;
-    overflow-y: auto;
-    padding: var(--sp-5);
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: var(--sp-2);
-  }
-  .panel-title {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 600;
-  }
   .sm-body {
     display: grid;
     grid-template-columns: 180px 1fr;
@@ -418,32 +356,32 @@ SPDX-License-Identifier: GPL-3.0-or-later
     display: none;
   }
   /* The building blocks every section shares; the sections keep their own rules. */
-  .sm-panel :global(.sm-section) {
+  .sm-body :global(.sm-section) {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
   }
-  .sm-panel :global(.sm-section-title) {
+  .sm-body :global(.sm-section-title) {
     font-size: var(--text-xs);
     color: var(--text-muted);
     text-transform: uppercase;
     letter-spacing: 0.5px;
   }
-  .sm-panel :global(.field) {
+  .sm-body :global(.field) {
     display: flex;
     flex-direction: column;
     gap: var(--sp-2);
   }
-  .sm-panel :global(.field.checkbox) {
+  .sm-body :global(.field.checkbox) {
     flex-direction: row;
     align-items: center;
   }
-  .sm-panel :global(.field-label) {
+  .sm-body :global(.field-label) {
     font-size: var(--text-xs);
     color: var(--text-muted);
   }
-  .sm-panel :global(.field input),
-  .sm-panel :global(.field select) {
+  .sm-body :global(.field input),
+  .sm-body :global(.field select) {
     background: var(--bg-input, var(--bg-panel));
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
@@ -452,26 +390,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: var(--text-sm);
     font-family: inherit;
   }
-  .sm-panel :global(.field input:focus),
-  .sm-panel :global(.field select:focus) {
+  .sm-body :global(.field input:focus),
+  .sm-body :global(.field select:focus) {
     outline: 1px solid var(--accent);
   }
-  .sm-panel :global(.sm-reset-pin) {
+  .sm-body :global(.sm-reset-pin) {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--sp-2) var(--sp-3);
   }
-  .sm-panel :global(.sm-reset-msg) {
+  .sm-body :global(.sm-reset-msg) {
     font-size: var(--text-xs);
     color: var(--accent);
-  }
-  .panel-actions {
-    display: flex;
-    gap: var(--sp-2);
-    padding-top: var(--sp-3);
-    margin-top: var(--sp-2);
-    border-top: 1px solid var(--border);
-    align-items: center;
   }
 </style>

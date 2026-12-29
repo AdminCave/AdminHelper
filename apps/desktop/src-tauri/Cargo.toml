@@ -7,6 +7,11 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 rust-version = "1.101"
 
+# Size and complexity as a ratchet (R-0726), the limits are in clippy.toml.
+[lints.clippy]
+too_many_lines = "warn"
+cognitive_complexity = "warn"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

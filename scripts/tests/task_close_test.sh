@@ -157,6 +157,11 @@ Verify: bash scripts/tests/run.sh --exclude lint --strict --only scripts
 ### T27 — Anführungszeichen in den Argumenten  [ ]
 Komponente: scripts · Dateien: scripts/dev/tool.sh
 Verify: bash scripts/dev/verify.sh scripts --strict -- -run 'TestA|TestB'
+
+### T28 — löscht einen Test unter einem Risikopfad  [?] (darf er gehen?)
+Komponente: scripts · Dateien: scripts/tests/gate_test.sh
+Test-Löschung: scripts/tests/gate_test.sh::* — ersetzt
+Verify: bash scripts/dev/verify.sh scripts --strict
 MD
 sed 's/^Status: aktiv · Branch: feature\/fixture · Review: pro Task$/Status: aktiv · Review: am Ende/' "$FIX/tasks/fix.md" \
   | sed -n '1,7p' > "$FIX/tasks/late.md"
@@ -165,6 +170,7 @@ printf '.ah-out/\n' > "$FIX/.gitignore"
 printf 'echo hello\n' > "$FIX/scripts/dev/tool.sh"
 printf 'echo old\n' > "$FIX/scripts/tests/old_test.sh"
 printf 'echo keep\n' > "$FIX/scripts/tests/keep_test.sh"
+printf 'echo gate\n' > "$FIX/scripts/tests/gate_test.sh"; printf 'scripts/tests/gate_*\n' > "$FIX/scripts/dev/review-risk.txt"
 mkdir -p "$FIX/apps/desktop/e2e/test/specs"; printf 'it("x")\n' > "$FIX/apps/desktop/e2e/test/specs/login.live.js"
 printf 'echo other\n' > "$FIX/scripts/dev/other.sh"
 mkdir -p "$FIX/docs" "$FIX/.claude/rules"; printf '<p>a</p>\n' > "$FIX/docs/guide.html"
@@ -261,7 +267,8 @@ staged="$(git -C "$FIX" diff --staged --name-only)"
 [ $rc -eq 2 ] && grep -q 'nothing staged' <<<"$OUT" && [ -z "$staged" ] && [ "$(heads)" = 1 ] \
   && ok "a glob in Dateien: stages nothing -> 2" || bad "T19: rc=$rc staged=[$staged] $OUT"
 # Counter-check: a file that is named like the glob is staged, and only it.
-reset_repo; printf 'echo star\n' > "$FIX/scripts/dev/*.sh"; edit scripts/dev/tool.sh; verdict fix T19 approve
+reset_repo; printf 'echo star\n' > "$FIX/scripts/dev/*.sh"; edit scripts/dev/tool.sh
+VERDICT_PATHS='scripts/dev/*.sh' verdict fix T19 approve
 c fix T19 --stage -m "test: x"
 files="$(git -C "$FIX" show --name-only --format= HEAD | sort | tr '\n' ' ')"
 [ $rc -eq 0 ] && [ "$files" = "scripts/dev/*.sh tasks/fix.md " ] \
@@ -280,6 +287,25 @@ printf 'Test-Löschung: scripts/tests/keep_test.sh::* — selbst erteilt\n' >> "
 [ $rc -eq 4 ] && grep -q 'differ from the committed ones' <<<"$OUT" && ok "a declaration that is not committed -> 4" || bad "uncommitted decl: rc=$rc $OUT"
 reset_repo; rm "$FIX/scripts/tests/old_test.sh"; verdict fix T3 approve; c fix T3 --stage -m "chore: drop old"
 [ $rc -eq 0 ] && ! git -C "$FIX" cat-file -e HEAD:scripts/tests/old_test.sh 2>/dev/null && ok "a declared deletion commits" || bad "T3: rc=$rc $OUT"
+# R-1809: under a risk path the declaration is not enough, and [?] is no answer.
+reset_repo; rm "$FIX/scripts/tests/gate_test.sh"; verdict fix T28 approve; c fix T28 --stage -m "chore: drop gate"
+[ $rc -eq 3 ] && grep -q "names it: scripts/tests/gate_test.sh" <<<"$OUT" && [ "$(heads)" = 1 ] && [ ! -e "$FIX/.ah-out/verify-called.txt" ] \
+  && ok "a deletion under a risk path without Kevin's item -> 3, before the Verify" || bad "T28: rc=$rc $OUT"
+printf '\n## Entscheidungen\n- Kevin 2026-12-01: scripts/tests/gate_test.sh geht\n' >> "$FIX/tasks/fix.md"
+c fix T28 --stage -m "chore: drop gate"
+[ $rc -eq 3 ] && [ "$(heads)" = 1 ] && ok "an item that is not committed does not count -> 3" || bad "T28 uncommitted: rc=$rc $OUT"
+git -C "$FIX" reset -q; git -C "$FIX" commit -qm "decision" -- tasks/fix.md
+verdict fix T28 approve; c fix T28 --stage -m "chore: drop gate"
+[ $rc -eq 0 ] && grep -q '^### T28 — .*  \[x\]$' "$FIX/tasks/fix.md" \
+  && ok "with the committed item it closes" || bad "T28 decided: rc=$rc $OUT"
+
+# A declaration under a ## section behind the last task belongs to no task, here T28's.
+reset_repo; sed -i 's/^Test-Löschung: scripts\/tests\/gate_test/## Notizen\n&/' "$FIX/tasks/fix.md"
+git -C "$FIX" commit -qm "moved" -- tasks/fix.md
+rm "$FIX/scripts/tests/gate_test.sh"; sed -i '/^## Notizen/i Verify: bash scripts/dev/verify.sh scripts --strict' "$FIX/tasks/fix.md"
+git -C "$FIX" commit -qm "verify" -- tasks/fix.md; verdict fix T28 approve; c fix T28 --stage -m "chore: drop gate"
+[ $rc -eq 3 ] && grep -q "gate_test.sh is a test file and the commit deletes it" <<<"$OUT" \
+  && ok "a declaration under a ## section declares nothing -> 3" || bad "T28 section: rc=$rc $OUT"
 
 echo "── sec and verify ──"
 reset_repo; printf 'tok=ghp_%s\n' "$(printf 'A1b2C3d4%.0s' 1 2 3 4 5)" >> "$FIX/scripts/dev/tool.sh"; verdict fix T1 approve
@@ -398,7 +424,8 @@ reset_repo; git -C "$FIX" mv CLAUDE.md docs/moved.md; t14 "a CLAUDE.md moved und
 reset_repo; ln -s ../scripts/dev/tool.sh "$FIX/docs/link.md"; git -C "$FIX" add docs/link.md; t14 "a symlink named .md" docs/link.md
 
 echo "── the commit ──"
-reset_repo; edit scripts/dev/tool.sh; edit scripts/dev/other.sh; verdict fix T1 approve
+reset_repo; edit scripts/dev/tool.sh; edit scripts/dev/other.sh
+VERDICT_PATHS=scripts/dev/tool.sh verdict fix T1 approve
 FIXTURE_STAGE=scripts/dev/other.sh c fix T1 --stage -m "test: x"
 [ $rc -eq 2 ] && grep -q 'index changed under the run' <<<"$OUT" && ! grep -q '\[x\]' "$FIX/tasks/fix.md" \
   && ok "the index changed during the run -> 2, no box ticked" || bad "index: rc=$rc $OUT"

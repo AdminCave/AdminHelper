@@ -28,7 +28,8 @@ import (
 	"adminhelper-agent/internal/securefs"
 )
 
-const serviceName = "AdminHelper-Agent"
+// ServiceName is the name the agent registers with the service control manager.
+const ServiceName = "AdminHelper-Agent"
 const serviceDisplayName = "AdminHelper Agent — FRPC Sync + Monitoring"
 
 // prepareInstallDir creates the program directory, or takes over an existing one, with the
@@ -96,7 +97,7 @@ func Install() error {
 		return err
 	}
 	return install(installTarget{
-		name: serviceName, displayName: serviceDisplayName, eventSource: logging.EventSource,
+		name: ServiceName, displayName: serviceDisplayName, eventSource: logging.EventSource,
 		dir: dir, self: self,
 	})
 }
@@ -342,7 +343,7 @@ func EnableTimer() error {
 // Uninstall stops the Windows service, waits for its process and deregisters it. A service that
 // is not registered is no error, so that a later uninstall --purge still removes the files.
 func Uninstall() error {
-	return uninstall(serviceName, logging.EventSource)
+	return uninstall(ServiceName, logging.EventSource)
 }
 
 func uninstall(name, eventSource string) error {

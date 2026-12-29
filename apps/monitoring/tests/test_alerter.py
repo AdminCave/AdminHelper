@@ -23,7 +23,6 @@ import logging
 import smtplib
 import socket
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -644,7 +643,7 @@ def test_build_message_recovery_escalation_and_details():
         "RECOVERY\nCheck: web (http)\nStatus: critical → OK\nThe check is OK again."
     )
 
-    state = SimpleNamespace(message="Port 22: refused")
+    state = MonitorState(message="Port 22: refused")
     esc = build_message(_Db(state), check, old_status="warning", new_status="critical")
     assert esc["is_recovery"] is False
     assert "CRITICAL" in esc["subject"]
@@ -834,7 +833,7 @@ class TestUnknownNeverNotifies:
         dispatched, emitted = self._spies(monkeypatch)
         # The bell showed the reported critical (hub_status, R-0424), so it gets the
         # recovery too.
-        state = SimpleNamespace(
+        state = MonitorState(
             status="ok",
             notified_status="critical",
             message=None,
@@ -853,7 +852,7 @@ class TestUnknownNeverNotifies:
         # second BG task re-reads the already-claimed notified_status and must
         # no-op even though ITS caller snapshot still says "transition".
         dispatched, emitted = self._spies(monkeypatch)
-        state = SimpleNamespace(status="critical", notified_status="critical", message=None)
+        state = MonitorState(status="critical", notified_status="critical", message=None)
         db = _CapturingDb([make_rule()], state=state)
         process_alert(db, make_check(), old_status="ok", new_status="critical")
         assert dispatched["n"] == 0
@@ -871,7 +870,7 @@ class TestUnknownNeverNotifies:
             "build_message",
             lambda db, check, old, new: captured.update(old=old, new=new) or make_msg(),
         )
-        state = SimpleNamespace(
+        state = MonitorState(
             status="critical",
             notified_status="ok",
             message=None,
@@ -901,7 +900,7 @@ class TestUnknownNeverNotifies:
         # the discrepancy would stay forever and (with the T4/T5 call sites)
         # re-dispatch on every cycle.
         dispatched, emitted = self._spies(monkeypatch)
-        state = SimpleNamespace(status="ok", notified_status=None, message=None)
+        state = MonitorState(status="ok", notified_status=None, message=None)
         db = _CapturingDb([make_rule()], state=state)
         process_alert(db, make_check(), old_status="pending", new_status="ok")
         assert dispatched["n"] == 0

@@ -143,7 +143,6 @@ function sources(dir: string): string[] {
 }
 
 const SRC = join(HERE, '..');
-const inMockups = (file: string) => /[\\/]mockups[\\/]/.test(file);
 
 /** What each file declares and uses: a custom property is declared as `--x:` or `style:--x`. */
 function scanTokens(text: string): { declared: string[]; used: string[] } {
@@ -154,29 +153,20 @@ function scanTokens(text: string): { declared: string[]; used: string[] } {
 }
 
 describe('custom property uses under src/', () => {
-  it('every var() names a property declared by the app, a mockup also by a mockup', () => {
-    // Mockups are throw-away pages: a property only a mockup declares must not make a
-    // product component pass, so the product set is built without them.
-    const product = new Set<string>();
-    const mockup = new Set<string>();
-    const used = new Map<string, { file: string; mockup: boolean }>();
+  it('every var() names a property declared by the app', () => {
+    const declaredAll = new Set<string>();
+    const used = new Map<string, string>();
     for (const file of sources(SRC)) {
       const { declared, used: uses } = scanTokens(readFileSync(file, 'utf-8'));
-      const m = inMockups(file);
-      for (const name of declared) (m ? mockup : product).add(name);
-      for (const name of uses) {
-        const prev = used.get(name);
-        // A name used by a product file is checked against the product set even if a mockup uses it too.
-        if (!prev || (prev.mockup && !m))
-          used.set(name, { file: file.slice(HERE.length - 'styles'.length), mockup: m });
-      }
+      for (const name of declared) declaredAll.add(name);
+      for (const name of uses) used.set(name, file.slice(HERE.length - 'styles'.length));
     }
     // A pattern that stops matching would leave the check empty and green.
     expect(used.size).toBeGreaterThan(80);
-    expect(product.size).toBeGreaterThan(80);
+    expect(declaredAll.size).toBeGreaterThan(80);
     const missing = [...used]
-      .filter(([name, u]) => !(product.has(name) || (u.mockup && mockup.has(name))))
-      .map(([n, u]) => `${n} (${u.file})`);
+      .filter(([name]) => !declaredAll.has(name))
+      .map(([name, file]) => `${name} (${file})`);
     expect(missing).toEqual([]);
   });
 

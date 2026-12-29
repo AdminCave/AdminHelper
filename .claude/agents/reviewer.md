@@ -28,8 +28,9 @@ Suiten; die Summary-Zeile gegen den Diff halten, einzelne Tests fahren ist erlau
 `WT/.ah-out/review/<slug>/<id>.verdict.json`:
 `{"mode":"task","verdict":"approve|request_changes","tree":"<id>","findings":[{"severity":"blocker|wichtig|nit","file":"…","line":0,"what":"…"}],"checked":["1","2","3","4","5","6","7"]}`.
 `tree` ist der Stand, den du beurteilst: `bash scripts/dev/review-snap.sh WT <pfade>`, unmittelbar vor dem Schreiben
-neu gezogen, mit genau den Pfaden der Task (ohne das Ledger). `task-close.sh` zieht denselben Baum über die gestagten
-Dateien und nimmt das Urteil nur bei Gleichheit an; ohne `tree` gilt es nicht.
+neu gezogen, mit genau den Pfaden der Task (ohne das Ledger). Weicht er von `<scratch>/<id>.snap` ab, hat sich der
+Stand während der Prüfung geändert: lies erst das Delta (Befehl unten), dann urteile. `task-close.sh` vergleicht `tree`
+mit dem Index (ohne das Ledger) und nimmt das Urteil nur bei Gleichheit an; ohne `tree` gilt es nicht.
 **Mehrere Tasks eines Zugs:** setzt die Session dich mit einer neuen Task-ID fort, prüfst du diese Task wie eine
 neue (eigener Stand `<scratch>/<neue-id>.snap`, ihr Diff, ihre Urteilsdatei); Regeln, Ledger-Kopf und Spec kennst du
 schon, nachlesen nur, was die Task neu berührt. Frühere Tasks sind committet und nicht mehr Gegenstand. Bist du

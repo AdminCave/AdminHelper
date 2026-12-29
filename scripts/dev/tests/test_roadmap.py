@@ -756,6 +756,15 @@ def with_probe(state: str) -> str:
     return doc(s)
 
 
+def ready_probe(text: str, state: str, note: str = " (Kevin 2026-09-24: angenommen)") -> str:
+    """R-0020 of with_probe with the ledger and the note `approve` asks for."""
+    [line] = [x for x in text.split("\n") if x.startswith("| R-0020 |")]
+    cells = roadmap.CELL_SPLIT.split(line)
+    cells[roadmap.STATUS + 1] = f" {state}{note} "
+    cells[roadmap.LEDGER + 1] = " tasks/x-1.md "
+    return text.replace(line, "|".join(cells))
+
+
 STATES = sorted(roadmap.TRANSITIONS)
 ALLOWED = [(a, b) for a in STATES for b in sorted(roadmap.TRANSITIONS[a])]
 FORBIDDEN = [(a, b) for a in STATES for b in STATES if b != a and b not in roadmap.TRANSITIONS[a]]
@@ -763,9 +772,12 @@ FORBIDDEN = [(a, b) for a in STATES for b in STATES if b != a and b not in roadm
 
 @pytest.mark.parametrize(("old", "new"), ALLOWED, ids=[f"{a}->{b}" for a, b in ALLOWED])
 def test_an_allowed_transition_moves_the_row_home(
-    tmp_path: pathlib.Path, old: str, new: str
+    tmp_path: pathlib.Path, plan_branch: pathlib.Path, old: str, new: str
 ) -> None:
-    p = aged(write(tmp_path, with_probe(old)))
+    text = with_probe(old)
+    if new in ("freigegeben", "aktiv"):  # released and started only when ready
+        text = ready_probe(text, old)
+    p = aged(write(tmp_path, text))
     wake = ["--until", "2026-10-01"] if new == "zurückgestellt" else []
     assert status(p, "R-0020", new, *wake) == 0
     section, r = placed(p, "R-0020")
@@ -1047,7 +1059,7 @@ def test_closed_rows_older_than_7_days_leave_the_file(tmp_path: pathlib.Path) ->
     ]
     s["Archiv"].append(row("R-0017", "abgeschlossen 2026-07-01"))
     p = aged(write(tmp_path, doc(s)))
-    assert status(p, "R-0003", "freigegeben") == 0  # any write prunes
+    assert status(p, "R-0003", "geplant", "--note", "x") == 0  # any write prunes
     text = p.read_text(encoding="utf-8")
     rows = roadmap.Roadmap(text).rows()
     assert [r.id for sec, r in rows if sec == "Abgeschlossen"] == ["R-0002", "R-0011", "R-0014"]
@@ -1066,7 +1078,7 @@ def test_an_old_closed_row_an_open_row_depends_on_moves_to_the_archive(
     s["Abgeschlossen (letzte 7 Tage)"].append(needed)
     s["Neu (untriagiert)"].append(row("R-0016", "neu", "BUG", depends="R-0015", ablauf="nie"))
     p = aged(write(tmp_path, doc(s)))
-    assert status(p, "R-0003", "freigegeben") == 0
+    assert status(p, "R-0003", "geplant", "--note", "x") == 0
     text = p.read_text(encoding="utf-8")
     rows = roadmap.Roadmap(text).rows()
     assert [r.id for sec, r in rows if sec == "Archiv"] == ["R-0015", "R-0001"]
@@ -1081,7 +1093,7 @@ def test_the_closed_heading_names_the_days_rows_are_kept(tmp_path: pathlib.Path)
     text = CLEAN.replace("## Abgeschlossen (letzte 7 Tage)", "## Abgeschlossen (letzte 30 Tage)")
     assert "letzte 30 Tage" in text
     p = aged(write(tmp_path, text))
-    assert status(p, "R-0003", "freigegeben") == 0
+    assert status(p, "R-0003", "geplant", "--note", "x") == 0
     out = p.read_text(encoding="utf-8")
     assert "## Abgeschlossen (letzte 7 Tage)" in out and "letzte 30 Tage" not in out
 
@@ -1099,7 +1111,7 @@ def test_approve_and_revoke_keep_the_note(
 ) -> None:
     """The note of a geplant row often carries Kevin's word for the plan:
     approve changes only the word, both ways."""
-    note = "(Kevin 2026-09-24: Semantik-Frage x)"
+    note = "(Kevin 2026-09-24: Semantik-Frage x, angenommen)"
     p = aged(write(tmp_path, READY.replace("(Kevin 2026-09-24: angenommen)", note)))
     assert approve(p, "R-0003") == 0
     section, r = placed(p, "R-0003")
@@ -1122,7 +1134,7 @@ def test_a_woken_row_drops_its_deferral_note(
     assert status(p, "R-0003", "geplant") == 0
     assert placed(p, "R-0003")[1].cells[roadmap.STATUS] == "geplant"
     assert approve(p, "R-0003") == 2
-    assert "no 'Kevin JJJJ-MM-TT'" in capsys.readouterr().err
+    assert "no 'Kevin JJJJ-MM-TT" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -1144,10 +1156,20 @@ def test_approve_only_from_geplant_and_revoke_only_from_freigegeben(
         (
             "(Kevin 2026-09-24: angenommen)",
             "(Session 2026-09-24: angenommen)",
-            "no 'Kevin JJJJ-MM-TT'",
+            "no 'Kevin JJJJ-MM-TT",
         ),
-        ("(Kevin 2026-09-24: angenommen)", "(kevin 2026-09-24)", "no 'Kevin JJJJ-MM-TT'"),
-        ("(Kevin 2026-09-24: angenommen)", "", "no 'Kevin JJJJ-MM-TT'"),
+        ("(Kevin 2026-09-24: angenommen)", "(Kevin 2026-09-24: Frage offen)", "no 'Kevin"),
+        ("(Kevin 2026-09-24: angenommen)", "(Kevin 2026-09-24: nicht angenommen)", "no 'Kevin"),
+        ("(Kevin 2026-09-24: angenommen)", "(Kevin 2026-09-24: Nicht angenommen)", "no 'Kevin"),
+        ("(Kevin 2026-09-24: angenommen)", "(Kevin 2026-09-24: angenommen? offen)", "no 'Kevin"),
+        ("(Kevin 2026-09-24: angenommen)", "(Kevin 2026-09-24: Frage; angenommen)", "no 'Kevin"),
+        (
+            "(Kevin 2026-09-24: angenommen)",
+            "(Session: erst wenn Kevin 2026-09-24: angenommen sagt)",
+            "no 'Kevin",
+        ),
+        ("(Kevin 2026-09-24: angenommen)", "(kevin 2026-09-24)", "no 'Kevin JJJJ-MM-TT"),
+        ("(Kevin 2026-09-24: angenommen)", "", "no 'Kevin JJJJ-MM-TT"),
     ],
 )
 def test_approve_refuses_a_row_not_ready(
@@ -1165,6 +1187,71 @@ def test_approve_refuses_a_row_not_ready(
     assert approve(p, "R-0003") == 2
     assert says in capsys.readouterr().err
     assert p.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize(
+    "note",
+    [
+        "Kevin 2026-09-24: diktiert",
+        "Kevin 2026-09-24: Zug x-1 angenommen (Harness-Pfad); zuvor: Frage",
+        "aus R-0001 geteilt; Kevin 2026-09-24: angenommen",
+        "Kevin 2026-09-24: angenommen, Regression bestätigt",
+    ],
+)
+def test_approve_reads_kevins_word(
+    tmp_path: pathlib.Path, plan_branch: pathlib.Path, note: str
+) -> None:
+    p = aged(write(tmp_path, READY.replace("Kevin 2026-09-24: angenommen", note)))
+    assert approve(p, "R-0003") == 0
+
+
+@pytest.mark.parametrize(
+    ("klass", "ledger", "rc"),
+    [("REF", "klein-1", 0), ("BUG", "klein-1", 0), ("SEC", "klein-1", 2), ("REF", "x-1", 2)],
+)
+def test_the_standing_order_covers_small_rows_alone(
+    tmp_path: pathlib.Path, plan_branch: pathlib.Path, klass: str, ledger: str, rc: int
+) -> None:
+    git(plan_branch, "branch", "feature/klein-1")
+    text = READY.replace(
+        "Kevin 2026-09-24: angenommen", "Dauerauftrag Kevin 2026-09-24; gesichtet 2026-09-25"
+    )
+    text = text.replace("| R-0003 | FEAT |", f"| R-0003 | {klass} |")
+    p = aged(write(tmp_path, text.replace("tasks/x-1.md", f"tasks/{ledger}.md")))
+    assert approve(p, "R-0003") == rc
+
+
+def test_work_by_hand_closes_from_blockiert_a_row_with_a_ledger_does_not(
+    tmp_path: pathlib.Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    p = aged(write(tmp_path, with_probe("blockiert")))
+    assert status(p, "R-0020", "abgeschlossen") == 0
+    assert placed(p, "R-0020")[1].state == "abgeschlossen"
+    text = ready_probe(with_probe("blockiert"), "blockiert")
+    p = aged(write(tmp_path, text))
+    assert status(p, "R-0020", "abgeschlossen") == 2
+    assert "closes from pr" in capsys.readouterr().err
+    assert p.read_text(encoding="utf-8") == text
+
+
+@pytest.mark.parametrize("old", ["geplant", "blockiert"])
+@pytest.mark.parametrize("new", ["freigegeben", "aktiv"])
+def test_status_releases_no_row_approve_would_refuse(
+    tmp_path: pathlib.Path,
+    plan_branch: pathlib.Path,
+    capsys: pytest.CaptureFixture[str],
+    old: str,
+    new: str,
+) -> None:
+    """R-1814: `status` led around approve, out of geplant and out of blockiert."""
+    for text, says in (
+        (with_probe(old), "names no ledger"),
+        (ready_probe(with_probe(old), old, " (wartet auf Kevin)"), "no 'Kevin JJJJ-MM-TT"),
+    ):
+        p = aged(write(tmp_path, text))
+        assert status(p, "R-0020", new) == 2
+        assert says in capsys.readouterr().err
+        assert p.read_text(encoding="utf-8") == text
 
 
 def test_approve_takes_the_plan_branch_from_origin(
@@ -1252,7 +1339,7 @@ def test_every_write_rewrites_als_naechstes_from_the_rows(tmp_path: pathlib.Path
     ]
     text = doc(s).replace("1. In Arbeit: R-0004 aktiv", "1. Kevin, von Hand: alt")
     p = aged(write(tmp_path, text))
-    assert status(p, "R-0003", "freigegeben") == 0
+    assert status(p, "R-0003", "geplant", "--note", "x") == 0
     assert roadmap.next_up(roadmap.Roadmap(p.read_text(encoding="utf-8"))) == [
         "## Als Nächstes",
         roadmap.NEXT_UP_NOTE,
@@ -1264,7 +1351,7 @@ def test_every_write_rewrites_als_naechstes_from_the_rows(tmp_path: pathlib.Path
     ]
     # Generated again from the same rows, it is the same section.
     before = p.read_text(encoding="utf-8")
-    assert status(p, "R-0003", "freigegeben", "--note", "nur die Notiz") == 0
+    assert status(p, "R-0003", "geplant", "--note", "nur die Notiz") == 0
     after = p.read_text(encoding="utf-8")
     assert roadmap.next_up(roadmap.Roadmap(after)) == roadmap.next_up(roadmap.Roadmap(before))
     assert findings(after) == []
@@ -1276,7 +1363,7 @@ def test_a_file_without_als_naechstes_gets_none(tmp_path: pathlib.Path) -> None:
     )
     assert "Als Nächstes" not in text
     p = aged(write(tmp_path, text))
-    assert status(p, "R-0003", "freigegeben") == 0
+    assert status(p, "R-0003", "geplant", "--note", "x") == 0
     assert "Als Nächstes" not in p.read_text(encoding="utf-8")
 
 
@@ -2091,7 +2178,7 @@ def test_status_keeps_a_merged_ledger_its_row_already_names(
     assert status(p, "R-0005", "geplant", "--ledger", "tasks/alt.md") == 0
     merged_ledger(repo)
     aged(p)
-    assert status(p, "R-0005", "freigegeben", "--ledger", "tasks/alt.md") == 0
+    assert status(p, "R-0005", "geplant", "--ledger", "tasks/alt.md") == 0
     assert placed(p, "R-0005")[1].cells[roadmap.LEDGER] == "tasks/alt.md"
 
 
@@ -2201,7 +2288,7 @@ def test_until_names_itself_in_the_commit(tmp_path: pathlib.Path) -> None:
 
 
 def test_a_closed_row_wakes_the_deferred_one_without_changing_it(tmp_path: pathlib.Path) -> None:
-    p = aged(write(tmp_path, deferred_doc("R-0031")))
+    p = aged(write(tmp_path, deferred_doc("R-0031", dep_status="freigegeben")))
     assert status(p, "R-0031", "aktiv") == 0
     assert not any("Wieder fällig" in line for line in points(p))
     for step in ("bereit", "pr", "abgeschlossen"):

@@ -26,6 +26,8 @@ import {
   groupObjects,
   isHidden,
   isProblem,
+  isSkipped,
+  isUnchecked,
   kindLabel,
   leadMetric,
   meterOf,
@@ -150,6 +152,23 @@ describe('rank and exceptions', () => {
     ['no_notify', false],
   ] as const)('an exception with effect %s hides: %s', (effect, hidden) => {
     expect(isHidden(obj('a', 'ok', 'mount', { exception: exc(effect) }))).toBe(hidden);
+  });
+
+  it.each([
+    ['skip', 'server', true, true],
+    ['skip', 'check', true, true],
+    ['skip', 'object', true, false],
+    ['no_rating', 'server', false, false],
+  ] as const)('%s on a %s: unchecked %s, its check stopped %s', (effect, scopeKind, un, stop) => {
+    const o = obj('a', 'not_collected', 'mount', { exception: { ...exc(effect), scopeKind } });
+    expect([isUnchecked(o), isSkipped(o)]).toEqual([un, stop]);
+  });
+
+  it('a check whose setting leaves the object out runs', () => {
+    const o = obj('a', 'not_collected', 'mount', {
+      exception: { ...exc('skip'), source: 'setting' },
+    });
+    expect([isUnchecked(o), isSkipped(o)]).toEqual([false, false]);
   });
 
   it('an object without exception is not hidden', () => {

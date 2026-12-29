@@ -131,6 +131,20 @@ def test_cleanup_server_drops_the_servers_rule_tombstones(env):
         assert db.query(MonitorAlertRuleTombstone).count() == 0
 
 
+def test_a_rule_the_template_dropped_is_deleted_by_the_sync(env):
+    client, factory, template_id, rule_id = env
+    # A rule the user changed goes too: the template no longer has it.
+    assert client.post(f"/alerts/{rule_id}/toggle").status_code == 200
+    with factory() as db:
+        db.get(MonitorTemplate, template_id).alert_definitions = "[]"
+        db.commit()
+    _sync(factory, template_id)
+    with factory() as db:
+        assert db.query(MonitorAlertRule).count() == 0
+        # Not the user's delete: a definition added again gets its rule back.
+        assert db.query(MonitorAlertRuleTombstone).count() == 0
+
+
 def test_a_deleted_template_rule_is_not_created_again(env):
     client, factory, template_id, rule_id = env
     assert client.delete(f"/alerts/{rule_id}").status_code == 204

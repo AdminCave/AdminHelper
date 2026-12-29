@@ -3,10 +3,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // "Delete" in the connection editor asks first (R-0661): it removes the connection, in server
-// mode on the server, and a stored RDP password. The question sits in App's layer, outside the
-// editor's overlay, while the focus stays on "Delete" in it: an Escape there must not close the
-// editor under the question. confirmDialog is mocked here; the dialog itself is tested in
-// ui/primitives.test.ts.
+// mode on the server, and a stored RDP password. confirmDialog is mocked here, but for the
+// Escape tests: those put the real question over the editor, as App's layer does, and an Escape
+// must not close the editor under it.
 
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, cleanup, fireEvent, waitFor } from '@testing-library/svelte';
@@ -26,11 +25,15 @@ const h = vi.hoisted(() => ({
 vi.mock('$lib/bridge', () => ({ deletePassword: h.deletePassword }));
 vi.mock('$lib/stores/connections', () => ({ upsert: vi.fn(), remove: h.remove }));
 vi.mock('$lib/stores/connectFlow', () => ({ initiateConnect: vi.fn() }));
-vi.mock('./ui/ConfirmDialog.svelte', () => ({ confirmDialog: h.confirmDialog }));
+vi.mock('./ui/ConfirmDialog.svelte', async (original) => ({
+  ...(await original<typeof import('./ui/ConfirmDialog.svelte')>()),
+  confirmDialog: h.confirmDialog,
+}));
 
 import { emptyConnection } from '$lib/models/connection';
 import { editorState, openEditor, closeEditor } from '$lib/stores/editor';
 import ConnectionEditor from './ConnectionEditor.svelte';
+import ConfirmDialog from './ui/ConfirmDialog.svelte';
 
 const RDP: Connection = {
   ...emptyConnection('rdp'),
@@ -65,7 +68,7 @@ function deleteButton(container: HTMLElement): HTMLButtonElement {
 }
 
 function editorOpen(container: HTMLElement): boolean {
-  return get(editorState).open && container.querySelector('.editor-overlay') !== null;
+  return get(editorState).open && container.querySelector('.modal-backdrop') !== null;
 }
 
 describe('ConnectionEditor delete (R-0661)', () => {
@@ -93,7 +96,7 @@ describe('ConnectionEditor delete (R-0661)', () => {
     expect(h.remove).toHaveBeenCalledWith(RDP.id);
     expect(h.deletePassword).toHaveBeenCalledTimes(1);
     expect(h.deletePassword).toHaveBeenCalledWith(RDP);
-    await waitFor(() => expect(container.querySelector('.editor-overlay')).toBeNull());
+    await waitFor(() => expect(container.querySelector('.modal-backdrop')).toBeNull());
   });
 
   it('names the connection in the question and labels its button "Delete"', async () => {
@@ -121,59 +124,46 @@ describe('ConnectionEditor delete (R-0661)', () => {
     );
   });
 
-  it('keeps the editor open on Escape while the question is open', async () => {
-    let answer: (ok: boolean) => void = () => {};
-    h.confirmDialog.mockImplementationOnce(
-      () =>
-        new Promise<boolean>((resolve) => {
-          answer = resolve;
-        }),
+  // The real question over the editor; returns the layer it renders in.
+  async function withRealQuestion(times: number): Promise<HTMLElement> {
+    const real = await vi.importActual<typeof import('./ui/ConfirmDialog.svelte')>(
+      './ui/ConfirmDialog.svelte',
     );
+    for (let i = 0; i < times; i++) h.confirmDialog.mockImplementationOnce(real.confirmDialog);
+    return render(ConfirmDialog).container;
+  }
+  const question = (layer: HTMLElement) => layer.querySelector('[role="dialog"]');
+
+  it('closes only the question on Escape, then the editor on the next one', async () => {
+    const layer = await withRealQuestion(1);
     const container = await openOn(RDP);
 
     await fireEvent.click(deleteButton(container));
-    await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(question(layer)).not.toBeNull());
 
-    // Where the focus stays after the click: "Delete" inside the overlay.
     await fireEvent.keyDown(deleteButton(container), { key: 'Escape' });
-    expect(editorOpen(container)).toBe(true);
-
-    answer(false);
-    await tick();
+    await waitFor(() => expect(question(layer)).toBeNull());
     expect(h.remove).not.toHaveBeenCalled();
     expect(h.deletePassword).not.toHaveBeenCalled();
     expect(editorOpen(container)).toBe(true);
 
-    // The question is settled: the next Escape is the editor's own again.
     await fireEvent.keyDown(deleteButton(container), { key: 'Escape' });
-    expect(get(editorState).open).toBe(false);
+    await waitFor(() => expect(get(editorState).open).toBe(false));
   });
 
   it('a second Delete replaces the question, and Escape still keeps the editor open', async () => {
-    // As the real dialog: a new question settles the open one as cancelled.
-    let answer: ((ok: boolean) => void) | null = null;
-    const ask = (): Promise<boolean> =>
-      new Promise<boolean>((resolve) => {
-        answer?.(false);
-        answer = resolve;
-      });
-    h.confirmDialog.mockImplementationOnce(ask).mockImplementationOnce(ask);
+    const layer = await withRealQuestion(2);
     const container = await openOn(RDP);
 
-    // The focus is still on "Delete": Enter clicks it again under the question.
     await fireEvent.click(deleteButton(container));
     await fireEvent.click(deleteButton(container));
     await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(2));
-    await tick();
+    await waitFor(() => expect(question(layer)).not.toBeNull());
 
     await fireEvent.keyDown(deleteButton(container), { key: 'Escape' });
+    await waitFor(() => expect(question(layer)).toBeNull());
     expect(editorOpen(container)).toBe(true);
-
-    answer!(false);
-    await tick();
     expect(h.remove).not.toHaveBeenCalled();
-    await fireEvent.keyDown(deleteButton(container), { key: 'Escape' });
-    expect(get(editorState).open).toBe(false);
   });
 });
 
@@ -190,7 +180,7 @@ describe('ConnectionEditor dismiss with changes (R-2066)', () => {
     const container = await openOn(RDP);
     await typeName(container);
 
-    const overlay = container.querySelector('.editor-overlay') as HTMLElement;
+    const overlay = container.querySelector('.modal-backdrop') as HTMLElement;
     await fireEvent.pointerDown(overlay);
     await fireEvent.click(overlay);
     await waitFor(() => expect(h.confirmDialog).toHaveBeenCalledTimes(1));
@@ -204,7 +194,7 @@ describe('ConnectionEditor dismiss with changes (R-2066)', () => {
     const container = await openOn(RDP);
     await typeName(container);
 
-    await fireEvent.keyDown(container.querySelector('.editor-overlay')!, { key: 'Escape' });
+    await fireEvent.keyDown(container.querySelector('.modal-backdrop')!, { key: 'Escape' });
     await waitFor(() => expect(get(editorState).open).toBe(false));
     expect(h.confirmDialog).toHaveBeenCalledTimes(1);
   });
@@ -212,8 +202,8 @@ describe('ConnectionEditor dismiss with changes (R-2066)', () => {
   it('unchanged closes on Escape without a question', async () => {
     const container = await openOn(RDP);
 
-    await fireEvent.keyDown(container.querySelector('.editor-overlay')!, { key: 'Escape' });
-    expect(get(editorState).open).toBe(false);
+    await fireEvent.keyDown(container.querySelector('.modal-backdrop')!, { key: 'Escape' });
+    await waitFor(() => expect(get(editorState).open).toBe(false));
     expect(h.confirmDialog).not.toHaveBeenCalled();
   });
 });

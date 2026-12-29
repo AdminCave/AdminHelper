@@ -80,6 +80,26 @@ q "OPEN - - auto PENDING" "OPEN - AWAITING_CHECKS - SUCCESS" "MERGED ddd - -"
 q "OPEN - QUEUED - FAILURE" "MERGED eee - -"
 [ $rc -eq 0 ] && [ "$OUT" = "merged eee" ] && ok "red checks while queued are the queue's business" || bad "queued red: rc=$rc [$OUT]"
 
+# R-1856: the merge shows in the timeline while the state is still OPEN.
+q "OPEN - QUEUED - SUCCESS -" "OPEN - - - SUCCESS fff" "MERGED never - - SUCCESS fff"
+[ $rc -eq 0 ] && [ "$READS" = 2 ] && grep -qx 'merged fff' <<<"$OUT" && grep -q 'still shows #42 as OPEN' <<<"$OUT" \
+  && ok "a merge the timeline shows first -> 0, with the warning about the branch" || bad "lagging state: rc=$rc reads=$READS [$OUT]"
+grep -q "REMOVED_FROM_MERGE_QUEUE_EVENT" "$WORK/args" && ok "it asks for the last removal from the queue" || bad "args: no removal event"
+q "MERGED ggg - - SUCCESS ggg"
+[ $rc -eq 0 ] && [ "$OUT" = "merged ggg" ] && ok "a merged state warns of nothing" || bad "merged state: rc=$rc [$OUT]"
+# The answer as GitHub gives it, through the script's own jq program: only the
+# reason "merged" names a commit.
+if command -v jq >/dev/null 2>&1; then
+  PROG=$(sed -n "s/^JQ='\(.*\)'\$/\1/p" "$QW")
+  answer() {
+    printf '{"data":{"repository":{"pullRequest":{"state":"OPEN","mergeCommit":null,"mergeQueueEntry":null,"autoMergeRequest":null,"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]},"timelineItems":{"nodes":%s}}}}}' "$1" | jq -r "$PROG"
+  }
+  [ "$(answer '[{"reason":"merged","beforeCommit":{"oid":"abc"}}]')" = "OPEN - - - SUCCESS abc" ] \
+    && ok "jq: a removal by merge names its commit" || bad "jq merged: $(answer '[{"reason":"merged","beforeCommit":{"oid":"abc"}}]')"
+  [ "$(answer '[{"reason":"failed_checks","beforeCommit":{"oid":"abc"}}]')" = "OPEN - - - SUCCESS -" ] \
+    && [ "$(answer '[]')" = "OPEN - - - SUCCESS -" ] && ok "jq: any other removal, or none, names nothing" || bad "jq other: $(answer '[]')"
+fi
+
 q "CLOSED - - -"; [ $rc -eq 1 ] && grep -q 'closed' <<<"$OUT" && ok "closed -> 1" || bad "closed: rc=$rc [$OUT]"
 q "WEIRD - - -"; [ $rc -eq 2 ] && grep -q 'unexpected' <<<"$OUT" && ok "an unknown state -> 2" || bad "weird: rc=$rc [$OUT]"
 

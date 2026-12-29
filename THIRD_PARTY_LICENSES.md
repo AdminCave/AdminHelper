@@ -212,7 +212,6 @@ Erzeugt mit `license-checker --production` (nur ausgelieferte Laufzeit-Deps).
 | @tauri-apps/api | 2.12.4 | Apache-2.0 OR MIT |
 | @tauri-apps/plugin-dialog | 2.8.4 | MIT OR Apache-2.0 |
 | @tauri-apps/plugin-notification | 2.8.0 | MIT OR Apache-2.0 |
-| @tauri-apps/plugin-shell | 2.6.0 | MIT OR Apache-2.0 |
 | uplot | 1.6.32 | MIT |
 | @xterm/addon-fit | 0.11.0 | MIT |
 | @xterm/addon-search | 0.16.0 | MIT |

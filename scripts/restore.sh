@@ -46,6 +46,18 @@ if [ ! -f "$ARCHIVE" ]; then
     exit 1
 fi
 
+# backup.sh --age/--gpg: the private key stays off this host, so the archive is decrypted
+# before it comes here. umask: the plain archive is the owner's only.
+case "$ARCHIVE" in
+    *.age) hint="age --decrypt -i <key file> -o ${ARCHIVE%.age} $ARCHIVE" ;;
+    *.gpg) hint="gpg -o ${ARCHIVE%.gpg} --decrypt $ARCHIVE" ;;
+    *) hint="" ;;
+esac
+if [ -n "$hint" ]; then
+    echo "[restore] ERROR: $ARCHIVE is encrypted; nothing changed. Decrypt it where the private key is, then restore the result: (umask 077; $hint)" >&2
+    exit 1
+fi
+
 # The lock below counts per directory: outside an install dir it would hold off nobody
 # and leave its file behind. COMPOSE_FILE names the compose files where they are not here.
 if [ -z "${COMPOSE_FILE:-}" ] && ! grep -qs '^COMPOSE_FILE=' .env \

@@ -67,6 +67,12 @@ delta=$(g diff --name-only "$T1" "$T2")
 full=$(g diff --name-only HEAD "$T2" | sort | tr '\n' ' ')
 [ "$full" = "src/a.txt src/b.txt src/new.txt " ] && ok "against HEAD the full change is there" || bad "full: $full"
 
+# A path is a path: a glob named by nobody brings in no other file (R-2518).
+printf 'star\n' > "$R/src/*.txt"
+T4=$(bash "$SNAP" "$R" 'src/*.txt')
+[ "$(g diff --name-only HEAD "$T4")" = 'src/*.txt' ] && ok "a path with a * is taken literally" || bad "glob: $(g diff --name-only HEAD "$T4")"
+rm "$R/src/*.txt"
+
 # Without paths: the whole working tree, .gitignore respected.
 T3=$(bash "$SNAP" "$R")
 [ "$(g show "$T3:other.txt")" = outside ] && ok "no paths: whole working tree" || bad "other.txt: $(g show "$T3:other.txt")"

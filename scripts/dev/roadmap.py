@@ -168,7 +168,14 @@ TRANSITIONS = {
     "bereit": {"pr", "aktiv", "zurückgestellt", "blockiert", "abgelehnt"},
     "pr": {"abgeschlossen", "aktiv", "zurückgestellt", "blockiert", "abgelehnt"},
     "zurückgestellt": {"neu", "geplant", "abgelehnt"},
-    "blockiert": {"geplant", "freigegeben", "aktiv", "zurückgestellt", "abgelehnt"},
+    "blockiert": {
+        "geplant",
+        "freigegeben",
+        "aktiv",
+        "zurückgestellt",
+        "abgelehnt",
+        "abgeschlossen",
+    },
     "abgeschlossen": {"abgelehnt"},
     "abgelehnt": set(),
 }
@@ -856,7 +863,16 @@ def cmd_status(args: argparse.Namespace) -> int:
     def change(roadmap: Roadmap) -> str:
         if args.ledger and args.ledger != roadmap.find(args.id)[1].cells[LEDGER]:
             refuse_merged_ledger(args.ledger)
+        was = roadmap.find(args.id)[1].state
         roadmap.set_status(args.id, args.value, note, args.today, args.ledger, args.pr, args.until)
+        # Work Kevin did by hand closes from blockiert; a row with a ledger closes by its PR.
+        ledger = roadmap.find(args.id)[1].cells[LEDGER]
+        if (was, args.value) == ("blockiert", "abgeschlossen") and ledger.startswith("tasks/"):
+            raise UsageError(f"{args.id} names {ledger}: it closes from pr, not from blockiert")
+        # The release by another name: out of geplant or blockiert, status asks
+        # what approve asks (R-1814).
+        if was in ("geplant", "blockiert") and args.value in ("freigegeben", "aktiv"):
+            refuse_unready(roadmap.find(args.id)[1])
         return args.id
 
     detail = f" {args.value}" + (f" --ledger {args.ledger}" if args.ledger is not None else "")
@@ -867,14 +883,21 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
-KEVIN_MARK = re.compile(r"\bKevin \d{4}-\d{2}-\d{2}\b")
+# Kevin's word for the row: a part of the note (parts are joined by "; ") that
+# begins with his mark and says angenommen or diktiert. Any other date of his — a
+# deferral, a question he answered — is no acceptance (R-1807). His standing order
+# (roadmap skill, "Dauerauftrag") covers BUG and REF rows of a klein- train alone.
+KEVIN_MARK = re.compile(
+    r"(?:^\s*\(|; )Kevin \d{4}-\d{2}-\d{2}: (?:(?![Nn]icht )[^;])*?\b(?:angenommen|diktiert)\b(?!\?)"
+)
+STANDING_ORDER = re.compile(r"(?:^\s*\(|; )Dauerauftrag Kevin \d{4}-\d{2}-\d{2}\b")
 
 
 def refuse_unready(row: Row) -> None:
     """Approve only what CLAUDE.md §4 lets the session approve: a row Kevin
     accepted or dictated, with its plan committed on feature/<slug> (R-0579,
-    R-0580). Kevin's word counts as `Kevin JJJJ-MM-TT` in the note; the source
-    does not, the session writes it as well (`add --source`)."""
+    R-0580). Kevin's word counts as KEVIN_MARK in the note; the source does not,
+    the session writes it as well (`add --source`)."""
     m = re.fullmatch(r"tasks/([a-z0-9][a-z0-9-]*)\.md", row.cells[LEDGER])
     if not m:
         raise UsageError(f"{row.id} names no ledger tasks/<slug>.md: plan it first (/feature-plan)")
@@ -884,9 +907,12 @@ def refuse_unready(row: Row) -> None:
         raise UsageError(
             f"{row.id}: no branch {branch}, local or on origin: the plan is not committed"
         )
-    if not KEVIN_MARK.search(row.cells[STATUS][len(row.status) :]):
+    note = row.cells[STATUS][len(row.status) :]
+    ordered = m[1].startswith("klein-") and row.cells[KLASSE] in ("BUG", "REF")
+    if not KEVIN_MARK.search(note) and not (ordered and STANDING_ORDER.search(note)):
         raise UsageError(
-            f"{row.id}: the note carries no 'Kevin JJJJ-MM-TT' — Kevin has not accepted or dictated it"
+            f"{row.id}: the note carries no 'Kevin JJJJ-MM-TT: angenommen' (or diktiert) — "
+            "Kevin has not accepted or dictated it"
         )
 
 

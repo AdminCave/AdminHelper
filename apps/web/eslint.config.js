@@ -51,6 +51,22 @@ export default [
       'svelte/no-at-html-tags': 'error',
     },
   },
+  // Size and complexity as a ratchet (R-0726): each limit is today's largest value. Whoever
+  // splits the largest one lowers the limit; raise one only with the reason beside it. Not for
+  // tests: a describe block is one function.
+  {
+    ignores: ['**/*.test.ts', 'tests/**'],
+    rules: {
+      'max-lines': ['error', { max: 625 }], // Notifications.svelte
+      'max-lines-per-function': ['error', { max: 61 }], // idle.ts
+      complexity: ['error', { max: 18 }], // FrpConfigModal.svelte
+    },
+  },
+  {
+    // Data, not logic: one line per string.
+    files: ['src/lib/i18n/dictionaries.ts'],
+    rules: { 'max-lines': 'off' },
+  },
   {
     files: ['tests/**/*.ts', 'playwright.config.ts'],
     languageOptions: {

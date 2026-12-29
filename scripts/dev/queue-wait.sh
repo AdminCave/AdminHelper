@@ -19,6 +19,11 @@
 # seconds (default 5400: the queue's check timeout is 60 min, plus a waiting
 # entry ahead of it).
 #
+# The state can lag: after the merge of #707 it stayed OPEN while the timeline
+# already said RemovedFromMergeQueue, reason merged (R-1856). That event ends the
+# wait as well, with a warning: deleting the branch of a pull request that is
+# still OPEN closes it.
+#
 # Exit: 0 merged (prints `merged <sha>`) · 1 closed, or open and neither queued
 # nor set to auto-merge on two reads in a row (left the queue), or waiting for
 # auto-merge while the checks of its last commit are red (prints the reason) ·
@@ -38,18 +43,25 @@ TIMEOUT=${AH_QUEUE_TIMEOUT:-5400}
 # shellcheck disable=SC2016  # $owner, $name, $pr are GraphQL variables, not shell
 QUERY='query($owner:String!,$name:String!,$pr:Int!){repository(owner:$owner,name:$name){pullRequest(number:$pr){
   state mergeCommit{oid} mergeQueueEntry{state} autoMergeRequest{enabledAt}
-  commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}'
-JQ='.data.repository.pullRequest | "\(.state) \(.mergeCommit.oid // "-") \(.mergeQueueEntry.state // "-") \(if .autoMergeRequest then "auto" else "-" end) \(.commits.nodes[0].commit.statusCheckRollup.state // "-")"'
+  commits(last:1){nodes{commit{statusCheckRollup{state}}}}
+  timelineItems(last:1,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason beforeCommit{oid}}}}}}}'
+JQ='.data.repository.pullRequest | "\(.state) \(.mergeCommit.oid // "-") \(.mergeQueueEntry.state // "-") \(if .autoMergeRequest then "auto" else "-" end) \(.commits.nodes[0].commit.statusCheckRollup.state // "-") \(.timelineItems.nodes[0] | if .reason == "merged" then (.beforeCommit.oid // "-") else "-" end)"'
 
 start=$SECONDS gh_fail=0 idle=0
 while :; do
   if line=$(gh api graphql -F owner='{owner}' -F name='{repo}' -F pr="$PR" -f query="$QUERY" --jq "$JQ" 2>&1); then
     gh_fail=0
-    read -r state sha entry auto checks <<<"$line"
+    read -r state sha entry auto checks queue_sha <<<"$line"
     case "$state" in
       MERGED) echo "merged $sha"; exit 0 ;;
       CLOSED) echo "closed: #$PR was closed without a merge"; exit 1 ;;
       OPEN)
+        if [ "${queue_sha:--}" != - ]; then
+          [ "$sha" != - ] || sha="$queue_sha"
+          echo "merged $sha"
+          echo "queue-wait: GitHub still shows #$PR as OPEN — delete its branch only once 'gh pr view $PR --json state' says MERGED" >&2
+          exit 0
+        fi
         # Enqueued before the pull request's CI ended (/feature-build §4.7), auto-merge
         # waits for green checks; red ones would hold it until the timeout.
         if [ "$entry" = - ] && [ "$auto" = auto ] && [[ "${checks:-}" =~ ^(FAILURE|ERROR)$ ]]; then

@@ -11,14 +11,14 @@ import type { Writable } from 'svelte/store';
 
 vi.mock('$lib/stores/monitoring', async () => {
   const { writable } = await import('svelte/store');
-  return { filteredChecks: writable([]) };
+  return { monitoringChecks: writable([]) };
 });
 
-import { filteredChecks } from '$lib/stores/monitoring';
+import { monitoringChecks } from '$lib/stores/monitoring';
 import { setLanguage } from '$lib/i18n';
 import MonSummaryCards from './MonSummaryCards.svelte';
 
-const checks = filteredChecks as unknown as Writable<unknown[]>;
+const checks = monitoringChecks as unknown as Writable<unknown[]>;
 const check = (status: string, enabled = true) => ({ enabled, state: { status } });
 
 const values = (c: HTMLElement) =>

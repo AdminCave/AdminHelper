@@ -13,6 +13,8 @@ export const translations: Translations = {
   de: {
     'error.generic': 'Fehler',
     'error.timeout': 'Zeitüberschreitung: Der Server hat nicht rechtzeitig geantwortet.',
+    'error.sessionExpired': 'Die Sitzung ist abgelaufen',
+    'error.invalidResponse': 'Die Antwort des Servers ist nicht lesbar',
     'error.unreachable': 'Der Server ist gerade nicht erreichbar. Die Anmeldung bleibt bestehen.',
     // ── Login ──────────────────────────────────────────────────────────
     'login.username': 'Benutzername',
@@ -434,6 +436,10 @@ export const translations: Translations = {
     'frp.status.noProxies': 'Keine aktiven Proxies auf dem frps-Server.',
     'frp.status.connections': 'Verbindungen',
     'frp.status.state': 'Zustand',
+    'frp.status.trafficIn': 'Eingehend',
+    'frp.status.trafficOut': 'Ausgehend',
+    'frp.status.online': 'Online',
+    'frp.status.offline': 'Offline',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Wird geladen...',
@@ -443,6 +449,8 @@ export const translations: Translations = {
   en: {
     'error.generic': 'Error',
     'error.timeout': 'Request timed out: the server did not answer in time.',
+    'error.sessionExpired': 'Session expired',
+    'error.invalidResponse': 'Invalid response body',
     'error.unreachable': 'The server cannot be reached right now. You stay signed in.',
     // ── Login ──────────────────────────────────────────────────────────
     'login.username': 'Username',
@@ -860,6 +868,10 @@ export const translations: Translations = {
     'frp.status.noProxies': 'No active proxies on the frps server.',
     'frp.status.connections': 'Connections',
     'frp.status.state': 'State',
+    'frp.status.trafficIn': 'Traffic In',
+    'frp.status.trafficOut': 'Traffic Out',
+    'frp.status.online': 'Online',
+    'frp.status.offline': 'Offline',
 
     // ── FRP Provisioning ──────────────────────────────────────────────
     'state.loading': 'Loading...',

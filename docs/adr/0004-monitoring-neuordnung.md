@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - **Betrifft:** `apps/monitoring` (Checker, Regeln, Zustand, Alerter), `apps/server` (Benachrichtigungs-Hub),
   `apps/desktop` (Monitoring-Ansicht), `apps/agent` (Datenlücken, §11), Doku.
 - **Basis:** Spec [`docs/features/arch-monitoring-neu-p0.md`](../features/arch-monitoring-neu-p0.md) (R-1558 mit
-  R-1515); Mockups unter `apps/desktop/ui/src/mockups/monitoring-neu/`; Regel-Prototyp
+  R-1515); Mockups bis 2026-12 unter `apps/desktop/ui/src/mockups/monitoring-neu/` (seither gelöscht, git-Historie); Regel-Prototyp
   `apps/monitoring/tests/rule_model_prototype.py` mit `test_rule_model_prototype.py` und
   `test_rule_model_differential.py`. Zeilenangaben gelten für `origin/main@3aa2499f1`; Monitoring und Hub sind bis
   `db7eeb363` unverändert.
@@ -66,7 +66,7 @@ Invarianten:
 
 ## 3. Darstellungs-Grammatik
 
-Jede Objektart folgt derselben Grammatik; die Mockups zeigen sie für jede Art:
+Jede Objektart folgt derselben Grammatik; die Mockups haben sie für jede Art gezeigt:
 
 - **Ebene 1, Hauptzustand:** ein Status-Badge, ein Satz Grund im Klartext, „seit“.
 - **Ebene 2, Kennzahlen:** höchstens vier Werte, jeder mit seiner Schwelle („41 °C (Warnung ab 55)“).
@@ -82,8 +82,9 @@ alt sind, der andere, dass sie gewollt nicht erhoben werden (Ausnahme „nicht p
 
 ### 3.1 Abgenommene Oberfläche
 
-Kevin hat den Entwurf am 2026-11-19 abgenommen, die Mengen-Grenzen „wie im Mockup“ (§14, Frage 12). Die Mockups unter
-`apps/desktop/ui/src/mockups/monitoring-neu/` zeigen ihn mit fiktiven Daten; P2 und P3 bauen ihn mit echten (§13).
+Kevin hat den Entwurf am 2026-11-19 abgenommen, die Mengen-Grenzen „wie im Mockup“ (§14, Frage 12). Die Mockups
+(`apps/desktop/ui/src/mockups/monitoring-neu/`, seit 2026-12 gelöscht) zeigten ihn mit fiktiven Daten; P2 und P3
+bauen ihn mit echten (§13).
 
 - **Serverliste links**, wie im heutigen Monitoring: „Mit Problemen“ und „Ohne Probleme“, schlechteste zuerst, Suche
   mit „/“, Pfeiltasten. Ab 25 ruhigen Servern klappen diese in eine Zeile ein.
@@ -107,7 +108,7 @@ Kevin hat den Entwurf am 2026-11-19 abgenommen, die Mengen-Grenzen „wie im Moc
   Überstehen, breite Tabellen scrollen in ihrem Kasten, ein Reiterwechsel beginnt oben.
 - **Kennzahl-Balken** tragen die Warn- und die Kritisch-Marke; Animationen schalten sich mit `prefers-reduced-motion`
   ab.
-- **Menge:** Der Datenumschalter „Groß“ des Mockups erzeugt 292 Server mit 10 510 Objekten; an ihnen sind die Grenzen
+- **Menge:** Der Datenumschalter „Groß“ des Mockups erzeugte 292 Server mit 10 510 Objekten; an ihnen sind die Grenzen
   oben geprüft.
 
 ## 4. Objekte und stabile Schlüssel
@@ -300,6 +301,11 @@ den Daten darf sie nicht unbemerkt verlängern.
 - **Ende:** das Ende einer Ausnahme meldet den aktuellen Zustand nach (Frage 9).
 - Eine Ausnahme mit Geltung „Regel“ nimmt nur diese Regel aus der Bewertung; „nicht prüfen“ gibt es dafür nicht,
   weil ein Check ganz oder gar nicht läuft.
+- **Nachtrag R-1903 (2026-12-29), Vorrang:** „Die engste gewinnt“ gilt innerhalb einer Wirkung. Treffen Ausnahmen mit
+  verschiedener Wirkung auf ein Objekt, geht die stärkere vor: nicht prüfen vor nicht bewerten vor nicht melden. Sonst
+  liefe ein dauerhaft stummer Check weiter, während sein Server „nicht prüfen“ trägt. Der Admin liest am Objekt
+  weiter genau einen Grund. „Nicht prüfen“ nimmt keine Bedingung: Der Skip eines Servers hielte auch den Check an,
+  dessen Objekt sie liest. Cluster bleibt bei „nicht bewerten“.
 
 ## 8. Problem und Benachrichtigung
 
@@ -538,7 +544,7 @@ Hosts.
 ## 14. Entscheidungen
 
 Die Fragen 1–11 sind entschieden: Kevin hat sie am 2026-11-18 per Rückfrage in der Session beantwortet, jede nach
-der Empfehlung. Je Frage stehen die Empfehlung und Kevins Antwort wörtlich (die gewählte Option); die Mockups zeigen
+der Empfehlung. Je Frage stehen die Empfehlung und Kevins Antwort wörtlich (die gewählte Option); die Mockups zeigten
 die gewählte Variante. Frage 12 hat Kevin nach fünf Runden am 2026-11-19 abgenommen.
 
 1. **Wo lebt das Problem?** Lebenszyklus im Monitoring; Bestätigen, Notiz und Routen im Hub; Schlüssel 1:1.

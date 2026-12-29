@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Monitoring store: holds checks, servers, filters, alert rules, alert log, and the
+// Monitoring store: holds checks, servers, alert rules, alert log, and the
 // module data of the server page (catalog, discovery, open findings).
 // Auto-refresh via activate()/deactivate() from the monitoring page.
 
@@ -12,12 +12,7 @@ import { currentSession } from './session';
 import { reportError, showStatus } from './statusBar';
 import { monitoringApi } from '$lib/api/monitoring';
 import { asList } from '$lib/api/request';
-import {
-  filterChecks,
-  worstStatus,
-  STATUS_PRIORITY,
-  type MonitoringFilters,
-} from '$lib/models/monitoring';
+import { worstStatus, STATUS_PRIORITY } from '$lib/models/monitoring';
 import { activeMaintenance } from '$lib/models/maintenance';
 import { tNow } from '$lib/i18n';
 import type {
@@ -92,7 +87,6 @@ interface MonitoringState {
   alerts: AlertRule[];
   templates: MonitoringTemplateFull[];
   log: AlertLogEntry[];
-  filters: MonitoringFilters;
   loading: boolean;
   // True once the FIRST status load resolved (success or failure) — the
   // overview's skeleton keys off this, not off `loading`, so the 30s refresh
@@ -130,7 +124,6 @@ const initial: MonitoringState = {
   alerts: [],
   templates: [],
   log: [],
-  filters: { server: '', type: '', status: '', search: '' },
   loading: false,
   hasLoaded: false,
   error: null,
@@ -159,7 +152,6 @@ let findingsGen = 0;
 // The sign-in the catalog was loaded for; a new one loads it again.
 let catalogSession: AuthSession | null = null;
 export const monitoringTab = derived(_state, ($s) => $s.tab);
-export const monitoringFilters = derived(_state, ($s) => $s.filters);
 export const monitoringChecks = derived(_state, ($s) => $s.checks);
 export const monitoringServers = derived(_state, ($s) => $s.servers);
 export const monitoringServersLoaded = derived(_state, ($s) => $s.serversLoaded);
@@ -208,8 +200,6 @@ export function setOverviewView(view: OverviewView): void {
   }
 }
 
-export const filteredChecks = derived(_state, ($s) => filterChecks($s.checks, $s.filters));
-
 export function setTab(tab: MonitoringTab): void {
   _state.update((s) => ({ ...s, tab }));
   if (tab === 'alerts') void loadAlerts();
@@ -222,13 +212,6 @@ export function openServerPage(serverKey: string): void {
   setSelectedServer(serverKey);
   setOverviewView('list');
   setTab('overview');
-}
-
-export function setFilter<K extends keyof MonitoringFilters>(
-  key: K,
-  value: MonitoringFilters[K],
-): void {
-  _state.update((s) => ({ ...s, filters: { ...s.filters, [key]: value } }));
 }
 
 export async function loadServers(): Promise<void> {

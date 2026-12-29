@@ -13,6 +13,7 @@ import pytest
 
 from app.modules.hooks.models import Hook
 from app.modules.hooks.scheduler import (
+    _unreadable_warned,
     reconcile_scheduled_hooks,
     schedule_audit_cleanup,
     scheduler,
@@ -39,11 +40,17 @@ def _clean_scheduler():
     # A non-started BackgroundScheduler keeps add_job() entries in a pending list,
     # not the jobstore — get_job() would not see them. Start paused so the
     # jobstore is live (add/get/remove work) but nothing actually fires.
-    if not scheduler.running:
+    started = not scheduler.running
+    if started:
         scheduler.start(paused=True)
     scheduler.remove_all_jobs()
+    # The warn-once memory is the process's: a second run of a test would find it filled.
+    _unreadable_warned.clear()
     yield
     scheduler.remove_all_jobs()
+    _unreadable_warned.clear()
+    if started:
+        scheduler.shutdown(wait=False)
 
 
 class TestReconcile:

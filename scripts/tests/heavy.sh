@@ -182,7 +182,7 @@ for i in range(0, len(slots), 3):
     # The test warm.sh applies before it reuses a slot (slot_state): a box it
     # would not take over is one it clones.
     if (not v or v.get("lane") != lane or (v.get("role") or "") != slot or v.get("scenario")
-            or (name and (v.get("name") or "") != name)):
+            or v.get("ttl") == "EXPIRED" or (name and (v.get("name") or "") != name)):
         need.append(slot)
 print(",".join(need))
 ' "$(vm_lane)" desktop "$(warm_get desktop)" "$(warm_get desktop_name)"
@@ -1056,7 +1056,9 @@ roadmap_append() {  # roadmap_append <klasse> <titel> <quelle> <ledger|""> <dedu
 
 # seen.md doubles as the dedup memory: a step that fails the same way every week
 # must not produce a new roadmap row every week. Same step + same marker inside
-# 30 days -> history.csv only.
+# 30 days -> history.csv only. A REG passes its base in front of the marker: a
+# marker like "FAIL monitoring pytest" names no cause, and a PASS since then (a
+# new base) makes the next red a new regression, not the reported one (R-1934).
 seen_recently() {  # seen_recently <kind> <key> <marker>
   local seen="$PRIVATE_DIR/seen.md" cutoff line d
   [ -f "$seen" ] || return 1
@@ -1084,6 +1086,8 @@ write_reg_ledger() {  # write_reg_ledger <name> <step> <marker> <base> <roadmap-
   # the rest of it word for word for whoever fixes the step.
   marker="$(mask_addr "$3")"
   mkdir -p "$ROOT/tasks" 2>/dev/null || return 1
+  # Someone may be working on it already: an existing ledger is never replaced.
+  [ ! -e "$f" ] || { note "reg ledger: tasks/$1.md exists — left as it is"; return 0; }
   # HEAD: is linted as a SHA; a run that could not read its commit leaves the
   # line out, newline and all.
   case "$COMMIT" in *[!0-9a-f]* | "") ;; *) head_line="HEAD: $COMMIT"$'\n' ;; esac
@@ -1117,16 +1121,22 @@ LEDGER
 }
 
 reg_finding() {  # reg_finding <step> <marker> <base>
-  local step="$1" marker="$2" base="$3" slug name id
-  if seen_recently reg "$step" "$marker"; then
-    note "reg '$step' already reported within 30 days — history.csv only"
+  local step="$1" marker="$2" base="$3" slug name id sum
+  if seen_recently reg "$step" "${base:0:12} · $marker"; then
+    note "reg '$step' already reported within 30 days against ${base:0:8} — history.csv only"
     return 0
   fi
   # The name is the slug of the REG worktree and its lane (worktree-setup.sh):
   # lowercase [a-z0-9-], at most 40 characters, no dash at either end (R-1123).
   slug="$(printf '%s' "$step" | tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' \
     | tr -c 'abcdefghijklmnopqrstuvwxyz0123456789' '-' | tr -s '-' | sed 's/^-//; s/-$//')"
-  name="$(printf 'reg-%s-%s' "$DATE" "$slug" | cut -c1-40 | sed 's/-*$//')"
+  name="reg-$DATE-$slug"
+  # A cut name ends on a checksum of the step: two steps with the same first
+  # characters would share a name, and with it a ledger and a branch (R-1805).
+  if [ "${#name}" -gt 40 ]; then
+    sum="$(printf '%s' "$step" | sha256sum | cut -c1-6)"
+    name="$(printf '%s' "$name" | cut -c1-33 | sed 's/-*$//')-$sum"
+  fi
   roadmap_append REG \
     "$step rot im Wochenlauf $DATE" \
     "weekly $DATE · ${COMMIT:0:8} · Zweit-VM rot · Basis ${base:0:8} grün" \
@@ -1134,7 +1144,7 @@ reg_finding() {  # reg_finding <step> <marker> <base>
   id="$ROADMAP_ID"
   note "roadmap: $id ($PRIVATE_DIR/ROADMAP.md)"
   write_reg_ledger "$name" "$step" "$marker" "$base" "$id" "$slug"
-  seen_record reg "$step" "$marker"
+  seen_record reg "$step" "${base:0:12} · $marker"
 }
 
 # ── audit.yml, read not run ───────────────────────────────────────────────────

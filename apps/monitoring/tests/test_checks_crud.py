@@ -16,7 +16,7 @@ from app.models import MonitorCheck, MonitorException, MonitorState
 from app.rule_layer import effective, read_layer, store_layer
 from app.template_sync import read_overrides
 
-from ._helpers import no_rating, standing_skip
+from ._helpers import no_rating, server_skip, standing_skip
 
 
 def _payload(**over):
@@ -324,6 +324,50 @@ def test_put_enabled_switches_as_the_toggle_and_answers_as_get(client_db):
     # An explicit null leaves the switch as it is, like a key left out.
     assert client.put(f"/checks/{cid}", json={"enabled": None}).json()["enabled"] is True
     assert len(_skips(factory, cid)) == 1
+
+
+@pytest.mark.parametrize(
+    "over,detail",
+    [
+        ({}, "An exception on its server keeps the check from running: disk swap"),
+        (
+            {"scope_kind": "tag", "server_id": None, "tag": "lab", "reason": None},
+            "An exception on tag lab keeps the check from running",
+        ),
+        (
+            {"scope_kind": "check_type", "server_id": None, "check_type": "http"},
+            "An exception on check type http keeps the check from running: disk swap",
+        ),
+        (None, "An exception keeps the check from running"),
+    ],
+    ids=["server", "tag", "check_type", "gone"],
+)
+def test_the_switch_does_not_end_a_foreign_exception(client_db, monkeypatch, over, detail):
+    # R-1903: on would do nothing, off again would add a skip nobody asked for.
+    client, factory = client_db
+    cid = _make_check(client)
+    with factory() as db:
+        if over is not None:
+            window = server_skip("srv-1", reason="disk swap")
+            for key, value in over.items():
+                setattr(window, key, value)
+            db.add(window)
+        db.get(MonitorCheck, cid).skipped_by = "window"
+        db.commit()
+    calls = _scheduler_calls(monkeypatch)
+
+    for answer in (
+        client.post(f"/checks/{cid}/toggle"),
+        client.put(f"/checks/{cid}", json={"enabled": True, "interval": "15m"}),
+    ):
+        assert (answer.status_code, answer.json()["detail"]) == (409, detail)
+    assert calls == []
+    assert client.get(f"/checks/{cid}").json()["interval"] != "15m"
+
+    # The editor sends every field back as it read it: the rest is stored, no skip added.
+    r = client.put(f"/checks/{cid}", json={"enabled": False, "interval": "15m"})
+    assert (r.status_code, r.json()["enabled"], r.json()["interval"]) == (200, False, "15m")
+    assert _skips(factory, cid) == []
 
 
 def test_a_check_the_system_switched_off_is_switched_on_by_its_column(client_db):
