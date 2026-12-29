@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/i18n/i18n.test.ts src/lib/stores/connections.reload.test.ts
 Doku: keine (nur Tests)
 
-### T2 — `probeTarget` mit `host:port` ohne Schema (R-2268)  [ ]
+### T2 — `probeTarget` mit `host:port` ohne Schema (R-2268)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/connectionList.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/connectionList.test.ts) @265b1b202 2026-12-29T13:56:54+01:00
+Review: am Ende (Branch-Review)
 Änderung: Fall `nas.example:8080` ergibt Host `nas.example`, Port 8080.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connectionList.test.ts
 Doku: keine (nur Tests)
