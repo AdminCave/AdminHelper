@@ -18,8 +18,10 @@ Verify: bash scripts/dev/verify.sh scripts --strict -- heavy_test
 Beweis: scripts/tests/heavy.sh:1060, scripts/tests/heavy.sh:1129 @91e4c38b3 (Code-Lesung) · Dedup-Key: REF:harness:scripts/tests/heavy.sh:reg_finding_collision
 Doku: DEVELOPMENT.md
 
-### T2 — Risiko-Löschung hart prüfen, Urteils-Baum aus dem Index (R-1808, R-1809, R-1810, R-2517, R-2518)  [ ]
-Komponente: scripts · Dateien: scripts/dev/ledger.sh, scripts/dev/task-close.sh, scripts/dev/review-snap.sh, scripts/tests/ledger_test.sh, scripts/tests/task_close_test.sh, scripts/tests/review_snap_test.sh, tasks/README.md, CLAUDE.md, .claude/agents/reviewer.md, .claude/skills/feature-build/SKILL.md, .claude/rules/testing.md, docs/developer/cicd.html, docs/en/developer/cicd.html
+### T2 — Risiko-Löschung hart prüfen, Urteils-Baum aus dem Index (R-1808, R-1809, R-1810, R-2517, R-2518)  [x]
+Komponente: scripts · Dateien: scripts/dev/ledger.sh, scripts/dev/task-close.sh, scripts/dev/review-snap.sh, scripts/tests/ledger_test.sh, scripts/tests/task_close_test.sh, scripts/tests/review_snap_test.sh, tasks/README.md, CLAUDE.md, .claude/agents/reviewer.md, .claude/skills/feature-build/SKILL.md, docs/developer/cicd.html, docs/en/developer/cicd.html, DEVELOPMENT.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- ledger_test task_close_test review_snap_test) @71716a9f7 2026-12-29T12:33:18+01:00
+Review: approve (.ah-out/review/kern-harness-24/T2.verdict.json)
 Änderung: Die Datei muss als ganzer Pfad in Kevins Punkt stehen; nur das letzte Kästchen im Titel zählt; die Risikoliste gilt aus Arbeitsbaum, HEAD und Merge-Base zusammen. `task-close.sh` (gegen das committete Ledger, Exit 3) und `mark-done` verlangen die Entscheidung auch bei `[?]`. Der Urteils-Baum ist der Index mit dem Ledger aus HEAD; `review-snap.sh` nimmt Pfade wörtlich. Der Prüfer vergleicht vor dem Urteil Snap und `tree`.
 Verify: bash scripts/dev/verify.sh scripts --strict -- ledger_test task_close_test review_snap_test
 Beweis: scripts/dev/ledger.sh:321, scripts/dev/task-close.sh:409 @91e4c38b3 (Code-Lesung) · Dedup-Key: REF:harness:scripts/dev/task-close.sh:risk_deletion_gate

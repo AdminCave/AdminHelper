@@ -360,6 +360,46 @@ l lint fixture
 with_deletion "apps/server/tests/test_x.py::test_dead — der Code hat keinen Nutzer mehr"
 l lint fixture
 [ $rc -eq 0 ] && ok "a deletion outside the risk paths needs no decision" || bad "plain deletion with list: rc=$rc out=$OUT"
+# The file as a whole path (R-1808): a word on a neighbour with a longer or a
+# prefixed name is none on this one; a full stop or backticks around it are fine.
+for near in enroll_test.go.orig enroll_test.gob enroll_test.go/x old/apps/agent/internal/enroll/enroll_test.go; do
+  case "$near" in old/*) word="$near" ;; *) word="apps/agent/internal/enroll/$near" ;; esac
+  with_deletion "$RISKY"; printf '\n## Entscheidungen\n- Kevin 2026-11-25: %s geht\n' "$word" >> "$FIX"
+  l lint fixture
+  [ $rc -eq 1 ] && grep -q "risk path" <<<"$OUT" && ok "a decision on $word is none on the file" || bad "near $word: rc=$rc out=$OUT"
+done
+for word in 'es geht apps/agent/internal/enroll/enroll_test.go.' 'weg: `apps/agent/internal/enroll/enroll_test.go`'; do
+  with_deletion "$RISKY"; printf '\n## Entscheidungen\n- Kevin 2026-11-25: %s\n' "$word" >> "$FIX"
+  l lint fixture
+  [ $rc -eq 0 ] && ok "the file named as '$word' counts" || bad "named '$word': rc=$rc out=$OUT"
+done
+# Only the last box of the heading is the state.
+with_deletion "$RISKY"; sed -i 's/^### T2 — .*/### T2 — das [?] im Titel lesen  [ ]/' "$FIX"
+l lint fixture
+[ $rc -eq 1 ] && grep -q "risk path" <<<"$OUT" && ok "a [?] quoted in the title does not excuse the deletion" || bad "title box: rc=$rc out=$OUT"
+# mark-done asks for the decision itself: [?] lets the plan pass, not the tick (R-1809).
+with_deletion "$RISKY"; l mark-question fixture T2 "darf TestRenew gehen?"
+l mark-done fixture T2 --evidence "run 1"
+[ $rc -eq 2 ] && grep -q "without Kevin's word on it: apps/agent/internal/enroll/enroll_test.go" <<<"$OUT" \
+  && [[ "$(head_of T2)" == *"[?]"* ]] && ok "mark-done refuses a [?] deletion under a risk path" || bad "mark-done [?]: rc=$rc out=$OUT"
+l risk-undecided "$FIX" T2
+[ $rc -eq 0 ] && [ "$OUT" = apps/agent/internal/enroll/enroll_test.go ] && ok "risk-undecided names the file" || bad "risk-undecided: rc=$rc out=$OUT"
+l mark-done fixture T1 --evidence "run 1"
+[ $rc -eq 0 ] && ok "another task of the ledger still closes" || bad "mark-done T1: rc=$rc out=$OUT"
+printf '\n## Entscheidungen\n- Kevin 2026-11-25: apps/agent/internal/enroll/enroll_test.go geht\n' >> "$FIX"
+l mark-done fixture T2 --evidence "run 1"
+[ $rc -eq 0 ] && [[ "$(head_of T2)" == *"[x]" ]] && ok "with Kevin's word it closes" || bad "mark-done decided: rc=$rc out=$OUT"
+# A branch that strikes a line from the list does not escape by it (R-1810).
+if command -v git >/dev/null 2>&1; then
+  tg() { git -C "$TREE" -c user.name=t -c user.email=t@example.invalid "$@"; }
+  tg init -q -b main && tg add scripts/dev/review-risk.txt && tg commit -qm base
+  tg checkout -q -b feature/x; printf 'apps/gateway/*\n' > "$TREE/scripts/dev/review-risk.txt"
+  with_deletion "$RISKY"; l lint fixture
+  [ $rc -eq 1 ] && grep -q "risk path" <<<"$OUT" && ok "the list counts as HEAD has it" || bad "list HEAD: rc=$rc out=$OUT"
+  tg commit -qam "shorter list"; l lint fixture
+  [ $rc -eq 1 ] && grep -q "risk path" <<<"$OUT" && ok "... and as the branch point has it" || bad "list base: rc=$rc out=$OUT"
+  rm -rf "$TREE/.git"
+fi
 rm -f "$TREE/scripts/dev/review-risk.txt"
 with_deletion "apps/server/tests/test_x.py::test_dead"
 l lint fixture

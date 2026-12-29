@@ -582,7 +582,10 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `ledger.sh set-files`). Der Index wird mit `git write-tree` festgehalten.
 4. **Geloeschte Testdatei** (unter `tests/` oder `test/`, oder `*_test.*`, `test_*`, `*.test.*`, `*.spec.*`,
    `*.e2e.*`, `*.live.*`; eine Umbenennung zaehlt als Loeschung): nur mit einer committeten
-   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`).
+   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`). Liegt sie unter einem
+   Risikopfad (`scripts/dev/review-risk.txt`), braucht es dazu einen committeten Punkt
+   `Kevin JJJJ-MM-TT:` unter `## Entscheidungen`, der genau diese Datei nennt; auch `ledger.sh mark-done`
+   setzt den Haken sonst nicht.
 5. **`review.sh sec --staged`:** was nie in dieses oeffentliche Repo darf (Exit 4).
 6. **Verify:** das erste Kommando der `Verify:`-Zeile (`verify.sh <komp> --strict [-- <args>]` oder
    `run.sh quick --strict --only <komp>`; eine andere Ebene als `quick` ist Exit 2, eine schwerere
@@ -592,9 +595,9 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `run.sh[quick] <komp>: N passed, M failed, K skipped, T test-skips (-- <args>)`, die Argumente nur
    bei einem eingegrenzten Lauf.
 7. **Urteil:** `.ah-out/review/<slug>/<id>.verdict.json` des `reviewer`, juenger als jede gestagte
-   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum, den `review-snap.sh` ueber
-   die gestagten Pfade ohne das Ledger zieht: das Urteil gilt nur fuer den Stand, den der Pruefer
-   gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
+   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum des Index mit dem Ledger
+   aus `HEAD` (so, wie `review-snap.sh` ihn aus dem Arbeitsbaum zieht): das Urteil gilt nur fuer den
+   Stand, den der Pruefer gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
 8. **Index unveraendert** seit Schritt 3 (sonst Exit 2).
 9. **Haken:** `ledger.sh mark-done` mit der Summary-Zeile als `Evidenz:`; war es die letzte offene Task,
    geht der Kopf von `aktiv` auf `bereit`.
@@ -602,8 +605,8 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
     `Test-Löschung:`-Zeile, nimmt `task-close.sh` ihn zurueck (`git reset --soft HEAD^`, Exit 4).
 
 Exit-Codes: `0` committet · `2` Eingabe, Staging oder Index · `3` Suite rot, Urteil fehlt, Testdatei
-ohne Ankuendigung · `4` private Datei oder Token im Diff, geaenderte Ankuendigung · `74` Suite nicht
-lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
+ohne Ankuendigung oder unter einem Risikopfad ohne Kevins Punkt · `4` private Datei oder Token im
+Diff, geaenderte Ankuendigung · `74` Suite nicht lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
 dieselbe Zeile neu.
 
 `ledger.sh` ist die einzige Stelle, die Task-Status, Haken und Kopf eines Ledgers schreibt (`start`,

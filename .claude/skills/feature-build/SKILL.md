@@ -90,8 +90,9 @@ WT/scripts/dev/ledger.sh mark-skip WT/tasks/<slug>.md <id> "verschoben in <näch
    - Turn-Limit oder Hänger → CLAUDE.md §6.
 5. **Schließen.** `bash WT/scripts/dev/task-close.sh WT/tasks/<slug>.md <id> --stage -m "<msg>"` (Conventional
    Commit, englisch, Body mit `Task: <slug> <id> (R-nnnn)`). Exit 0 → nächste Task; 2 → stagen bzw. Eingabe
-   reparieren, erneut; 3 → Suite rot: wie 3; Urteil fehlt oder ist älter als eine Datei: 4 erneut; dann erneut
-   schließen; 4 → STOPP, Kevin; 74 → STOPP, berichten. Wiederholbar.
+   reparieren, erneut; 3 → Suite rot: wie 3; Urteil fehlt, ist älter als eine Datei oder nennt einen
+   anderen Baum (`tree`): 4 erneut, dann erneut schließen; Test-Löschung unter einem Risikopfad ohne Kevins
+   committeten Punkt: `[?]` und Frage an ihn; 4 → STOPP, Kevin; 74 → STOPP, berichten. Wiederholbar.
 
 Neue Funde außerhalb der Task werden Roadmap-Zeilen, keine Tasks in diesem Ledger (CLAUDE.md §4). Deckt der
 Dauerauftrag (`/roadmap`, Abschnitt „Dauerauftrag“) einen Fund, plant die Session ihn gleich in einen `klein-`-Zug,
