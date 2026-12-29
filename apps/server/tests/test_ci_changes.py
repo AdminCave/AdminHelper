@@ -604,7 +604,7 @@ def test_the_scan_finds_the_paths_the_suites_read_outside_their_component():
             "apps/server/tests/test_config_generator.py",
             "apps/agent/internal/frpc/testdata/server_frpc.toml",
         ),
-        ("apps/server/tests/test_frps_supervisor.py", "apps/frps"),
+        ("apps/server/tests/frps_box.py", "apps/frps"),
     ]:
         assert pair in pairs, pair
 

@@ -13,9 +13,9 @@ carry as it does. Every poll asks /healthz again; a plugin that does not answer 
 started anew, with a log line. The plugin runs until the supervisor ends, through restarts of
 frps; it moves along when a new copy takes its port.
 
-The tests run the script as test_frps_supervisor.py does (Box, a stub frps, the stub plugin at a
+The tests run the script with the box of frps_box.py (Box, a stub frps, the stub plugin at a
 port of the test's own). Those on the frps image run the real plugin there; the real frps
-verify passing a copy with the block is in test_frps_supervisor.py
+verify passing a copy with the block is in test_frps_supervisor_image.py
 (test_in_the_frps_image_frps_starts_only_from_a_checked_copy)."""
 
 import contextlib
@@ -35,8 +35,8 @@ import pytest
 
 from app.modules.frp.config_generator import generate_frps_toml
 
-from . import test_frps_supervisor as _supervisor
-from .test_frps_supervisor import (
+from . import frps_box as _box
+from .frps_box import (
     ACTIVE_DIR,
     FRPS_DIR,
     SCRIPT,
@@ -60,8 +60,8 @@ from .test_frps_supervisor import (
 
 # pytest takes the fixtures of a module from its names; bound by assignment, the parameters of
 # the same name do not shadow an import.
-box = _supervisor.box
-pems = _supervisor.pems
+box = _box.box
+pems = _box.pems
 
 
 def _plugin_started(box: Box) -> int:

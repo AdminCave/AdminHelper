@@ -44,7 +44,7 @@ import yaml
 from app.modules.frp.config_generator import generate_frps_toml
 from app.modules.frp.supervisor_status import read_supervisor_status
 
-from .test_frps_supervisor import (
+from .frps_box import (
     PEMS,
     SCRIPT,
     STARTED_SUCCESSFULLY,

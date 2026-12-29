@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from .test_frps_supervisor import _built_frps_image, _fetch_user, _frps_user
+from .frps_box import _built_frps_image, _fetch_user, _frps_user
 
 _ROOT = Path(__file__).resolve().parents[3]
 _DOCKERFILE = _ROOT / "apps/frps/Dockerfile"

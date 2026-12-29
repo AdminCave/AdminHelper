@@ -50,7 +50,7 @@ from app.modules.frp.models import FrpServerConfig, FrpTunnel
 from app.modules.frp.proxy_key import PROXY_KEY_META, proxy_key
 from app.modules.servers.models import Server
 
-from .test_frps_supervisor import (
+from .frps_box import (
     STARTED_SUCCESSFULLY,
     TOKEN,
     WAIT,

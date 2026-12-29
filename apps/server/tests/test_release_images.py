@@ -45,8 +45,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from .frps_box import _bases
 from .test_frps_policy_live import FRPC_IMAGE
-from .test_frps_supervisor import _bases
 from .test_images_exec_only import _base
 
 _ROOT = Path(__file__).resolve().parents[3]
