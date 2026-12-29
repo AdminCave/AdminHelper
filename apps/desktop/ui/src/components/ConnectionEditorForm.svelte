@@ -31,7 +31,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import * as bridge from '$lib/bridge';
   import { t } from '$lib/i18n';
   import { confirmDialog } from './ui/ConfirmDialog.svelte';
+  import FormField from './ui/FormField.svelte';
+  import Input from './ui/Input.svelte';
   import Modal from './ui/Modal.svelte';
+  import { isValidPort } from '$lib/models/portInterval';
+  import type { ValidationResult } from '$lib/models/shared';
   import Segmented from './ui/Segmented.svelte';
   import Tabs from './ui/Tabs.svelte';
   import { get } from 'svelte/store';
@@ -143,9 +147,19 @@ SPDX-License-Identifier: GPL-3.0-or-later
     ssh.forwards = ssh.forwards.filter((_, j) => j !== i);
   }
 
+  const portError = $derived(
+    form.kind !== 'web' && form.port != null && !isValidPort(form.port)
+      ? $t('infra.validation.portRange')
+      : undefined,
+  );
+
+  // With the port as entered: normalizeConnection drops one out of range (4.104).
+  const check = (conn: Connection): ValidationResult =>
+    validateConnection({ ...conn, port: form.port });
+
   async function onSave(): Promise<void> {
     const conn = collect();
-    const result = validateConnection(conn);
+    const result = check(conn);
     if (!result.ok) {
       reportError(result.message ?? $t('editor.validation.failed'));
       return;
@@ -187,7 +201,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function onConnect(): Promise<void> {
     const conn = collect();
-    const result = validateConnection(conn);
+    const result = check(conn);
     if (!result.ok) {
       reportError(result.message ?? $t('editor.validation.failed'));
       return;
@@ -314,11 +328,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
           />
         </label>
 
-        <label class="field">
-          <span class="field-label">{$t('editor.field.port')}</span>
-          <input
+        <FormField label={$t('editor.field.port')} error={portError}>
+          <Input
             type="number"
-            value={form.port ?? ''}
+            value={String(form.port ?? '')}
             oninput={(e) => {
               const v = (e.currentTarget as HTMLInputElement).value;
               form = { ...form, port: v === '' ? null : Number(v) };
@@ -327,7 +340,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               ? String(DEFAULT_PORTS.ssh)
               : String(DEFAULT_PORTS.rdp)}
           />
-        </label>
+        </FormField>
 
         <label class="field">
           <span class="field-label">{$t('editor.field.username')}</span>

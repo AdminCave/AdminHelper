@@ -75,6 +75,26 @@ afterEach(() => {
 const ssh = (): Connection => ({ ...emptyConnection('ssh'), name: 'web01', host: 'web01.lan' });
 const rdp = (): Connection => ({ ...emptyConnection('rdp'), name: 'dc01', host: 'dc01.lan' });
 
+describe('ConnectionEditor port (R-2212)', () => {
+  it('names a port out of range at the field and does not save it', async () => {
+    const c = await open(ssh());
+    const port = c.querySelector<HTMLInputElement>('input[type="number"]')!;
+    await type(port, '70000');
+    expect(port.getAttribute('aria-invalid')).toBe('true');
+    expect(await save(c)).toBeUndefined();
+    expect(h.error).toHaveBeenCalledTimes(1);
+    await type(port, '2222');
+    expect(port.getAttribute('aria-invalid')).toBeNull();
+    expect((await save(c))?.port).toBe(2222);
+  });
+
+  it('saves a cleared port as the default', async () => {
+    const c = await open({ ...ssh(), port: 2222 });
+    await type(c.querySelector<HTMLInputElement>('input[type="number"]')!, '');
+    expect((await save(c))?.port ?? null).toBeNull();
+  });
+});
+
 describe('ConnectionEditor SSH options', () => {
   it('saves jump host, forwards, toggles, keepalive and sign-in method', async () => {
     const c = await open(ssh());

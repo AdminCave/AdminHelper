@@ -29,8 +29,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     serverChecks?: MonitorCheck[];
     // A central check's sensor changed; the parent moves the interval along.
     onSensorChange?: (sensor: CentralSensorName) => void;
+    // Shown at the host of a central check.
+    hostError?: string;
   }
-  let { checkType, config, serverChecks = [], onSensorChange }: Props = $props();
+  let { checkType, config, serverChecks = [], onSensorChange, hostError }: Props = $props();
+
+  const uid = $props.id();
+  const hintId = `${uid}-host-hint`;
 
   // ── Field helpers ──────────────────────────────────────────────────────────
   // Empty number ⇒ drop the key (server fills defaults). Empty csv ⇒ drop the key.
@@ -566,11 +571,14 @@ SPDX-License-Identifier: GPL-3.0-or-later
       type="text"
       value={strVal('host')}
       oninput={(e) => setStr('host', e.currentTarget.value)}
+      aria-invalid={hostError ? true : undefined}
+      aria-describedby={hintId}
     />
-    <span class="field-hint">
-      {sensorSpec?.needsName
-        ? $t('monitoring.checkCfg.hostNameOnly')
-        : $t('monitoring.checkCfg.hostPublic')}
+    <span class="field-hint" class:field-error={hostError} id={hintId}>
+      {hostError ??
+        (sensorSpec?.needsName
+          ? $t('monitoring.checkCfg.hostNameOnly')
+          : $t('monitoring.checkCfg.hostPublic'))}
     </span>
   </label>
   {#if sensorSpec?.ports}
@@ -707,5 +715,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .field input:focus,
   .field select:focus {
     outline: 1px solid var(--accent);
+  }
+  .field-error {
+    color: var(--danger);
   }
 </style>

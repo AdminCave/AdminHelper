@@ -208,6 +208,24 @@ describe('MonitoringTemplateModal consecutive_oks (monitoring-alert-quality T16)
     ]);
   });
 
+  it('names a missing name and an emptied number at the field and saves neither (R-2210)', async () => {
+    const { container, getByText } = await mountWith(withChecks([check({ consecutive_oks: 4 })]));
+    const { saveTemplate } = await import('$lib/stores/monitoring');
+    const name = container.querySelector('input[type="text"]') as HTMLInputElement;
+    await fireEvent.input(name, { target: { value: ' ' } });
+    expect(name.getAttribute('aria-invalid')).toBeNull();
+    await fireEvent.click(getByText('Speichern'));
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    expect(name.getAttribute('aria-describedby')).toBe(container.querySelector('.error')?.id);
+
+    await fireEvent.input(name, { target: { value: 'Eigenes' } });
+    expect(container.querySelector('.error')).toBeNull();
+    await fireEvent.input(oksInputs(container)[0], { target: { value: '' } });
+    expect(oksInputs(container)[0].getAttribute('aria-invalid')).toBe('true');
+    await fireEvent.click(getByText('Speichern'));
+    expect(saveTemplate).not.toHaveBeenCalled();
+  });
+
   it('starts a new definition at 2 and saves the entered value', async () => {
     const { container, getByText } = await mountWith(null);
     const name = container.querySelector('input[type="text"]') as HTMLInputElement;

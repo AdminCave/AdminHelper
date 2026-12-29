@@ -17,7 +17,7 @@ import type {
   MonitorSeverity,
 } from '$lib/api/types';
 import { tNow } from '$lib/i18n';
-import type { ValidationResult } from './shared';
+import { numberError, type ValidationResult } from './shared';
 
 export const CHECK_TYPES: MonitorCheckType[] = [
   'ping',
@@ -186,6 +186,16 @@ export function partnersFor(sensor: CentralSensorName, checks: MonitorCheck[]): 
   });
 }
 
+/** What a new check starts with; the server's defaults (CheckDefinition). */
+export const CHECK_DEFAULTS = {
+  interval: '5m' as MonitorInterval,
+  severity: 'critical' as MonitorSeverity,
+  fails: 3,
+  oks: 2,
+};
+export const FAILS_RANGE = { min: 1 };
+export const OKS_RANGE = { min: 1, max: 100 };
+
 export interface CheckForm {
   id: string | null;
   serverId: string;
@@ -193,8 +203,9 @@ export interface CheckForm {
   checkType: MonitorCheckType;
   interval: MonitorInterval;
   severity: MonitorSeverity;
-  consecutiveFails: number;
-  consecutiveOks: number;
+  /** null while the field is empty. */
+  consecutiveFails: number | null;
+  consecutiveOks: number | null;
   description: string;
   config: MonitorCheckConfig;
 }
@@ -205,10 +216,10 @@ export function emptyCheckForm(serverId: string): CheckForm {
     serverId,
     name: '',
     checkType: 'ping',
-    interval: '5m',
-    severity: 'critical',
-    consecutiveFails: 3,
-    consecutiveOks: 2,
+    interval: CHECK_DEFAULTS.interval,
+    severity: CHECK_DEFAULTS.severity,
+    consecutiveFails: CHECK_DEFAULTS.fails,
+    consecutiveOks: CHECK_DEFAULTS.oks,
     description: '',
     config: {},
   };
@@ -222,8 +233,8 @@ export function checkToForm(c: MonitorCheck): CheckForm {
     checkType: c.checkType,
     interval: c.interval,
     severity: c.severity,
-    consecutiveFails: c.consecutiveFails ?? 3,
-    consecutiveOks: c.consecutiveOks ?? 2,
+    consecutiveFails: c.consecutiveFails ?? CHECK_DEFAULTS.fails,
+    consecutiveOks: c.consecutiveOks ?? CHECK_DEFAULTS.oks,
     description: c.description ?? '',
     config: { ...(c.config ?? {}) },
   };
@@ -243,9 +254,9 @@ const SYSTEM_STATE_FAILS = 1;
 export function failsAfterTypeChange(
   from: MonitorCheckType,
   to: MonitorCheckType,
-  current: number,
-  before = 3,
-): number {
+  current: number | null,
+  before: number | null = CHECK_DEFAULTS.fails,
+): number | null {
   if (to === 'system_state') return SYSTEM_STATE_FAILS;
   if (from === 'system_state' && current === SYSTEM_STATE_FAILS) return before;
   return current;
@@ -262,18 +273,26 @@ export function formToInput(form: CheckForm): MonitorCheckInput {
     check_type: form.checkType,
     interval: form.interval,
     severity: form.severity,
-    consecutive_fails: form.consecutiveFails || 3,
-    consecutive_oks: form.consecutiveOks || 2,
+    consecutive_fails: form.consecutiveFails || CHECK_DEFAULTS.fails,
+    consecutive_oks: form.consecutiveOks || CHECK_DEFAULTS.oks,
     description: form.description.trim() || null,
     config,
   };
 }
 
+/** A central check asks a host; every other type knows its own. */
+export function lacksHost(form: CheckForm): boolean {
+  const host = form.config.host;
+  return form.checkType === 'central' && (typeof host !== 'string' || !host.trim());
+}
+
 export function validateCheckForm(form: CheckForm): ValidationResult {
   if (!form.name.trim()) return { ok: false, message: tNow('monitoring.checkEdit.nameRequired') };
-  const host = form.config.host;
-  if (form.checkType === 'central' && (typeof host !== 'string' || !host.trim())) {
+  if (lacksHost(form)) {
     return { ok: false, message: tNow('monitoring.checkEdit.hostRequired') };
   }
+  const number =
+    numberError(form.consecutiveFails, FAILS_RANGE) ?? numberError(form.consecutiveOks, OKS_RANGE);
+  if (number) return { ok: false, message: number };
   return { ok: true };
 }

@@ -147,6 +147,19 @@ describe('formToInput', () => {
 });
 
 describe('validateTemplateForm', () => {
+  it('refuses an emptied number, not a missing one (R-2212)', () => {
+    const form = { ...emptyTemplateForm(), name: 'ok' };
+    const check = emptyCheckDef();
+    const alert = emptyAlertDef();
+    const ok = (over: Partial<typeof form>) => validateTemplateForm({ ...form, ...over }).ok;
+    expect(ok({ checkDefs: [check], alertDefs: [alert] })).toBe(true);
+    expect(ok({ checkDefs: [{ ...check, consecutive_fails: undefined }] })).toBe(true);
+    expect(ok({ checkDefs: [{ ...check, consecutive_fails: null }] })).toBe(false);
+    expect(ok({ checkDefs: [{ ...check, consecutive_oks: 101 }] })).toBe(false);
+    expect(ok({ alertDefs: [{ ...alert, cooldown_minutes: null }] })).toBe(false);
+    expect(ok({ alertDefs: [{ ...alert, cooldown_minutes: 0 }] })).toBe(true);
+  });
+
   it('requires a name', () => {
     expect(validateTemplateForm(emptyTemplateForm()).ok).toBe(false);
     expect(validateTemplateForm({ ...emptyTemplateForm(), name: '  ' }).ok).toBe(false);

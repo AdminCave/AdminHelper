@@ -19,7 +19,6 @@ import type {
   MonitorObject,
 } from '$lib/api/types';
 import type { TranslateFn } from '$lib/i18n';
-import { parseServerTime } from '$lib/utils/timestamp';
 
 /** "Only for me" is no monitoring exception: the desktop saves it as a hub server mute. */
 export type DialogEffect = MonitorExceptionEffect | 'mute_me';
@@ -478,28 +477,4 @@ export function objectsText(t: TranslateFn, n: number): string {
   return t(n === 1 ? 'monitoring.exceptions.objects.one' : 'monitoring.exceptions.objects.many', {
     n,
   });
-}
-
-/** The zone of this computer, for a new weekly window. */
-export function clientTimezone(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
-}
-
-// The API speaks UTC ISO, a datetime-local input the wall clock of this computer.
-export function utcIsoToLocalInput(iso: string | null | undefined): string {
-  if (!iso) return '';
-  const d = parseServerTime(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-export function localInputToUtcIso(v: string): string {
-  if (!v) return '';
-  const d = new Date(v);
-  return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }

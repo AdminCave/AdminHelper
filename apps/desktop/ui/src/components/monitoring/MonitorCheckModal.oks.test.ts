@@ -111,6 +111,38 @@ describe('MonitorCheckModal consecutive_oks (monitoring-alert-quality T15)', () 
     expect(mocks.createCheck).not.toHaveBeenCalled();
   });
 
+  it('keeps an emptied field empty and does not save it (R-2212)', async () => {
+    const { container, getByText } = await mount(existing());
+    await fireEvent.input(field(container, OKS), { target: { value: '' } });
+    expect(field(container, OKS).value).toBe('');
+    expect(field(container, OKS).getAttribute('aria-invalid')).toBe('true');
+    getByText('Ganze Zahl von 1 bis 100');
+    await fireEvent.click(getByText('Speichern'));
+    expect(mocks.updateCheck).not.toHaveBeenCalled();
+
+    await fireEvent.input(field(container, OKS), { target: { value: '101' } });
+    await fireEvent.click(getByText('Speichern'));
+    expect(mocks.updateCheck).not.toHaveBeenCalled();
+
+    await fireEvent.input(field(container, OKS), { target: { value: '7' } });
+    expect(field(container, OKS).getAttribute('aria-invalid')).toBeNull();
+    await fireEvent.click(getByText('Speichern'));
+    await waitFor(() => expect(mocks.updateCheck).toHaveBeenCalledTimes(1));
+    expect(mocks.updateCheck.mock.calls[0][2]).toMatchObject({ consecutive_oks: 7 });
+  });
+
+  it('names a missing name at its field once saving was tried (R-2212)', async () => {
+    const { container, getByText } = await mount(null);
+    expect(container.querySelector('.error')).toBeNull();
+    await fireEvent.click(getByText('Speichern'));
+    const input = field(container, 'Name');
+    const error = container.querySelector('.error')!;
+    expect(input.getAttribute('aria-describedby')).toBe(error.id);
+    expect(mocks.createCheck).not.toHaveBeenCalled();
+    await fireEvent.input(input, { target: { value: 'Ping' } });
+    expect(container.querySelector('.error')).toBeNull();
+  });
+
   it('labels the field in English too', async () => {
     setLanguage('en');
     const { container } = await mount(existing());

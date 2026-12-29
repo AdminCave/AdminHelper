@@ -37,7 +37,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     PATTERN_SCOPES,
     SCOPES,
     SCOPE_EFFECTS,
-    clientTimezone,
     clusterOf,
     coveredKeys,
     covers,
@@ -45,14 +44,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
     draftState,
     effectHint,
     effectLabel,
-    localInputToUtcIso,
     objectRef,
     objectsText,
     reasonText,
     reportedValue,
     toInput,
     unmask,
-    utcIsoToLocalInput,
     windowEnd,
     type CoverContext,
     type DialogEffect,
@@ -74,6 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { muteServer } from '$lib/stores/notifications';
   import { currentSession } from '$lib/stores/session';
   import { showStatus } from '$lib/stores/statusBar';
+  import { clientTimezone, localInputToUtcIso, utcIsoToLocalInput } from '$lib/utils/localTime';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
 
   interface Props {

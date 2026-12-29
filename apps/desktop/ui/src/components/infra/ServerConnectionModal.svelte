@@ -64,10 +64,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const s = $session;
     if (!s) return;
     const next: ConnectionForm = { ...form, tags: parseTags(tagsInput) };
-    if (portError) {
-      reportError(portError);
-      return;
-    }
     const result = validateConnectionForm(next);
     if (!result.ok) {
       reportError(result.message ?? $t('infra.validation.failed'));

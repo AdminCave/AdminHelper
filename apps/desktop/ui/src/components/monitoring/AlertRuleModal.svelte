@@ -16,6 +16,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { saveAlert, deleteAlert } from '$lib/stores/monitoring';
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
+  import { COOLDOWN_RANGE, DEFAULT_COOLDOWN } from '$lib/models/monitorTemplate';
+  import { numberError } from '$lib/models/shared';
+  import DialogField from './DialogField.svelte';
+  import NumberField from './NumberField.svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
@@ -35,7 +39,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let channel = $state<AlertChannel>(rule?.channel ?? 'webhook');
   let matchSeverity = $state((rule?.matchSeverity ?? '') as '' | MonitorSeverity);
   let matchServerId = $state(rule?.matchServerId ?? '');
-  let cooldown = $state(rule?.cooldownMinutes ?? 30);
+  let cooldown = $state<number | null>(rule?.cooldownMinutes ?? DEFAULT_COOLDOWN);
   let webhookUrl = $state(cfg.url ?? '');
   let emailRecipients = $state(Array.isArray(cfg.recipients) ? cfg.recipients.join(', ') : '');
   let saving = $state(false);
@@ -56,6 +60,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   let isNew = $derived(editing === null);
 
+  // Saving was tried: an empty field that must not be shows its error from then on.
+  let tried = $state(false);
+  const nameError = $derived(tried && !name.trim() ? $t('validation.name.empty') : undefined);
+  const targetError = $derived.by(() => {
+    if (!tried) return undefined;
+    if (channel === 'webhook')
+      return webhookUrl.trim() ? undefined : $t('monitoring.alertEdit.urlRequired');
+    return emailRecipients.trim() ? undefined : $t('monitoring.alertEdit.recipientsRequired');
+  });
+
   function buildChannelConfig(): AlertChannelConfig {
     if (channel === 'webhook') return { url: webhookUrl.trim() };
     return {
@@ -67,16 +81,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 
   async function onSave(): Promise<void> {
-    if (!name.trim()) {
-      reportError($t('infra.validation.failed'));
-      return;
-    }
-    if (channel === 'webhook' && !webhookUrl.trim()) {
-      reportError($t('monitoring.alertEdit.urlRequired'));
-      return;
-    }
-    if (channel === 'email' && !emailRecipients.trim()) {
-      reportError($t('monitoring.alertEdit.recipientsRequired'));
+    tried = true;
+    const error = nameError ?? targetError ?? numberError(cooldown, COOLDOWN_RANGE);
+    if (error) {
+      reportError(error);
       return;
     }
     const input: AlertRuleInput = {
@@ -84,11 +92,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
       channel,
       match_severity: matchSeverity || null,
       match_server_id: matchServerId || null,
-      // Clamp: min="0" only guards the spinner (no form submit), and the
-      // Clamp negatives; an empty spinner (NaN) falls back to the default.
-      // An explicit 0 stays 0 — "no cooldown" is a valid choice (T44); the
-      // backend now also rejects negatives (ge=0).
-      cooldown_minutes: Math.max(0, Number.isFinite(cooldown) ? cooldown : 30),
+      // 0 stays 0: no cooldown is a valid choice (T44).
+      cooldown_minutes: cooldown ?? DEFAULT_COOLDOWN,
       channel_config: buildChannelConfig(),
     };
     saving = true;
@@ -118,10 +123,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
-    <label class="field span2">
-      <span class="field-label">{$t('infra.field.name')}</span>
-      <input type="text" data-field="alert-name" bind:value={name} required />
-    </label>
+    <DialogField label={$t('infra.field.name')} error={nameError} wide>
+      {#snippet children(aria)}
+        <input type="text" data-field="alert-name" bind:value={name} required {...aria} />
+      {/snippet}
+    </DialogField>
 
     <label class="field">
       <span class="field-label">{$t('monitoring.alerts.channel')}</span>
@@ -161,25 +167,34 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </select>
     </label>
 
-    <label class="field">
-      <span class="field-label">{$t('monitoring.alerts.cooldown')} (min)</span>
-      <input type="number" min="0" bind:value={cooldown} />
-    </label>
+    <NumberField
+      label={`${$t('monitoring.alerts.cooldown')} (min)`}
+      range={COOLDOWN_RANGE}
+      bind:value={cooldown}
+    />
 
     {#if channel === 'webhook'}
-      <label class="field span2">
-        <span class="field-label">{$t('monitoring.alerts.webhookUrl')}</span>
-        <input type="url" bind:value={webhookUrl} placeholder="https://hooks.example.com/alert" />
-      </label>
+      <DialogField label={$t('monitoring.alerts.webhookUrl')} error={targetError} wide>
+        {#snippet children(aria)}
+          <input
+            type="url"
+            bind:value={webhookUrl}
+            placeholder="https://hooks.example.com/alert"
+            {...aria}
+          />
+        {/snippet}
+      </DialogField>
     {:else}
-      <label class="field span2">
-        <span class="field-label">{$t('monitoring.alertEdit.recipients')}</span>
-        <input
-          type="text"
-          bind:value={emailRecipients}
-          placeholder="admin@example.com, ops@example.com"
-        />
-      </label>
+      <DialogField label={$t('monitoring.alertEdit.recipients')} error={targetError} wide>
+        {#snippet children(aria)}
+          <input
+            type="text"
+            bind:value={emailRecipients}
+            placeholder="admin@example.com, ops@example.com"
+            {...aria}
+          />
+        {/snippet}
+      </DialogField>
     {/if}
   </div>
 
@@ -211,7 +226,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 12px;
     color: var(--text-muted);
   }
-  .field input,
   .field select {
     background: var(--bg-input, var(--bg-panel));
     border: 1px solid var(--border);
@@ -221,7 +235,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 13px;
     font-family: inherit;
   }
-  .field input:focus,
   .field select:focus {
     outline: 1px solid var(--accent);
   }

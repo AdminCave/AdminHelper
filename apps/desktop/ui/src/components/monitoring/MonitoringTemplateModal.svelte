@@ -5,28 +5,18 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import type {
-    AlertChannel,
-    MonitorCheckType,
-    MonitorInterval,
-    MonitorSeverity,
-    MonitoringTemplateFull,
-    TemplateAlertDef,
-    TemplateCheckDef,
-  } from '$lib/api/types';
+  import type { AlertChannel, MonitorSeverity, MonitoringTemplateFull } from '$lib/api/types';
+  import { CHECK_DEFAULTS, CHECK_TYPES } from '$lib/models/monitorCheck';
   import {
-    CHECK_TYPES,
-    INTERVALS,
-    SEVERITIES,
-    failsAfterTypeChange,
-  } from '$lib/models/monitorCheck';
-  import {
+    COOLDOWN_RANGE,
     emptyTemplateForm,
     emptyCheckDef,
     emptyAlertDef,
     templateToForm,
     formToInput,
     validateTemplateForm,
+    type AlertDefForm,
+    type CheckDefForm,
   } from '$lib/models/monitorTemplate';
   import {
     saveTemplate,
@@ -40,7 +30,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   } from '$lib/stores/monitoring';
   import { reportError } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
-  import CheckConfigFields from './CheckConfigFields.svelte';
+  import CheckDefFields from './CheckDefFields.svelte';
+  import DialogField from './DialogField.svelte';
+  import NumberField from './NumberField.svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
@@ -58,12 +50,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let description = $state(start.description);
   // Nested defs are kept as $state arrays of reactive objects so CheckConfigFields
   // can mutate def.config in place (Svelte 5 fine-grained reactivity).
-  let checkDefs = $state<TemplateCheckDef[]>(start.checkDefs);
-  let alertDefs = $state<TemplateAlertDef[]>(start.alertDefs);
-  // Per check definition: fails in a row from before system_state was picked;
-  // leaving the type with its suggested 1 gives it back (failsAfterTypeChange).
-  // Keyed by the def, not its index, so removing a card above keeps it apart.
-  const failsBefore = new WeakMap<TemplateCheckDef, number>();
+  let checkDefs = $state<CheckDefForm[]>(start.checkDefs);
+  let alertDefs = $state<AlertDefForm[]>(start.alertDefs);
   let saving = $state(false);
   let selectedServerIds = $state<string[]>([]);
   let newTag = $state('');
@@ -73,6 +61,12 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const discard = discardGuard();
   const snapshot = (): string => JSON.stringify([name, description, checkDefs, alertDefs]);
   const pristine = snapshot();
+
+  // Saving was tried: an empty field that must not be shows its error from then on.
+  let tried = $state(false);
+  const nameError = $derived(
+    tried && !name.trim() ? $t('monitoring.tplEdit.nameRequired') : undefined,
+  );
 
   let isNew = $derived(editing === null);
   // Assignments come from the LIVE store copy, not the editing snapshot —
@@ -134,11 +128,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     alertDefs = alertDefs.filter((_, i) => i !== idx);
   }
 
-  function recipientsVal(def: TemplateAlertDef): string {
+  function recipientsVal(def: AlertDefForm): string {
     const r = def.channel_config.recipients;
     return Array.isArray(r) ? r.join(', ') : '';
   }
-  function setRecipients(def: TemplateAlertDef, raw: string): void {
+  function setRecipients(def: AlertDefForm, raw: string): void {
     def.channel_config = {
       recipients: raw
         .split(',')
@@ -146,16 +140,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
         .filter((s) => s.length > 0),
     };
   }
-  function setWebhookUrl(def: TemplateAlertDef, raw: string): void {
+  function setWebhookUrl(def: AlertDefForm, raw: string): void {
     def.channel_config = { url: raw };
   }
-  function onChannelChange(def: TemplateAlertDef, channel: AlertChannel): void {
+  function onChannelChange(def: AlertDefForm, channel: AlertChannel): void {
     def.channel = channel;
     def.channel_config = {};
   }
 
   async function onSave(): Promise<void> {
     const form = { name, description, checkDefs, alertDefs };
+    tried = true;
     const result = validateTemplateForm(form);
     if (!result.ok) {
       reportError(result.message ?? $t('monitoring.tplEdit.nameRequired'));
@@ -188,10 +183,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
   canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
-    <label class="field">
-      <span class="field-label">{$t('infra.field.name')}</span>
-      <input type="text" bind:value={name} required />
-    </label>
+    <DialogField label={$t('infra.field.name')} error={nameError}>
+      {#snippet children(aria)}
+        <input type="text" bind:value={name} required {...aria} />
+      {/snippet}
+    </DialogField>
     <label class="field">
       <span class="field-label">{$t('monitoring.tplEdit.description')}</span>
       <input type="text" bind:value={description} />
@@ -207,75 +203,23 @@ SPDX-License-Identifier: GPL-3.0-or-later
     {#each checkDefs as def, idx (def)}
       <div class="def-card">
         <div class="form-grid">
-          <label class="field">
-            <span class="field-label">{$t('infra.field.name')}</span>
-            <input type="text" bind:value={def.name} />
-          </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.checkEdit.type')}</span>
-            <select
-              value={def.check_type}
-              onchange={(e) => {
-                const next = e.currentTarget.value as MonitorCheckType;
-                const fails = def.consecutive_fails ?? 3;
-                if (next === 'system_state') failsBefore.set(def, fails);
-                def.consecutive_fails = failsAfterTypeChange(
-                  def.check_type,
-                  next,
-                  fails,
-                  failsBefore.get(def),
-                );
-                def.check_type = next;
-                def.config = {};
-              }}
-            >
-              {#each CHECK_TYPES as ct (ct)}
-                <option value={ct}>{ct}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.checkEdit.interval')}</span>
-            <select
-              value={def.interval}
-              onchange={(e) => (def.interval = e.currentTarget.value as MonitorInterval)}
-            >
-              {#each INTERVALS as iv (iv)}
-                <option value={iv}>{iv}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.checkEdit.severity')}</span>
-            <select
-              value={def.severity}
-              onchange={(e) => (def.severity = e.currentTarget.value as MonitorSeverity)}
-            >
-              {#each SEVERITIES as sv (sv)}
-                <option value={sv}>{sv}</option>
-              {/each}
-            </select>
-          </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.checkEdit.consecutiveFails')}</span>
-            <input
-              type="number"
-              min="1"
-              value={def.consecutive_fails ?? 3}
-              oninput={(e) => (def.consecutive_fails = Number(e.currentTarget.value) || 1)}
-            />
-          </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.checkEdit.consecutiveOks')}</span>
-            <input
-              type="number"
-              min="1"
-              max="100"
-              value={def.consecutive_oks ?? 2}
-              oninput={(e) => (def.consecutive_oks = Number(e.currentTarget.value) || 1)}
-            />
-          </label>
-          <CheckConfigFields checkType={def.check_type} config={def.config} />
+          <CheckDefFields
+            types={CHECK_TYPES}
+            bind:name={def.name}
+            bind:checkType={def.check_type}
+            bind:interval={def.interval}
+            bind:severity={def.severity}
+            bind:fails={
+              () =>
+                def.consecutive_fails === undefined ? CHECK_DEFAULTS.fails : def.consecutive_fails,
+              (v) => (def.consecutive_fails = v)
+            }
+            bind:oks={
+              () => (def.consecutive_oks === undefined ? CHECK_DEFAULTS.oks : def.consecutive_oks),
+              (v) => (def.consecutive_oks = v)
+            }
+            bind:config={def.config}
+          />
         </div>
         <div class="def-card-actions">
           <button class="btn small danger" onclick={() => removeCheck(idx)}
@@ -342,18 +286,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
               <option value="warning">warning</option>
             </select>
           </label>
-          <label class="field">
-            <span class="field-label">{$t('monitoring.alerts.cooldown')} (min)</span>
-            <input
-              type="number"
-              value={def.cooldown_minutes}
-              oninput={(e) =>
-                (def.cooldown_minutes =
-                  e.currentTarget.value.trim() === ''
-                    ? 30
-                    : Math.max(0, Number(e.currentTarget.value) || 0))}
-            />
-          </label>
+          <NumberField
+            label={`${$t('monitoring.alerts.cooldown')} (min)`}
+            range={COOLDOWN_RANGE}
+            bind:value={def.cooldown_minutes}
+          />
         </div>
         <div class="def-card-actions">
           <button class="btn small danger" onclick={() => removeAlert(idx)}
