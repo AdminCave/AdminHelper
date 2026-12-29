@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-deps-13 — Task-Ledger
-Status: geplant · Branch: feature/kern-deps-13 · Review: am Ende
+Status: aktiv · Branch: feature/kern-deps-13 · Review: am Ende
 Spec: docs/features/kern-deps-13.md (Roadmap R-2642)
 Heavy: linux-full — Desktop-Binary unter Linux (Schlüsselbund, Benachrichtigungen, Einzelinstanz über D-Bus); kein Stack-, PKI- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
