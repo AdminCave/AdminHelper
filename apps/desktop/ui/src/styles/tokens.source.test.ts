@@ -54,7 +54,7 @@ const APP_CSS = readFileSync(join(__dirname, 'app.css'), 'utf8');
 function allSources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
-    if (statSync(path).isDirectory()) return name === 'mockups' ? [] : allSources(path);
+    if (statSync(path).isDirectory()) return allSources(path);
     return /\.(svelte|css)$/.test(path) ? [path] : [];
   });
 }

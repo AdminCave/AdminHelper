@@ -5,8 +5,10 @@ Heavy: none — kein Stack-, Gateway-, PKI- oder Journey-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Mockup-Baum loeschen  [ ]
+### T1 — Mockup-Baum loeschen  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/mockups, apps/desktop/ui/mockup.html, apps/desktop/ui/src/styles/tokens.test.ts, apps/desktop/ui/src/styles/tokens.source.test.ts, DEVELOPMENT.md, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/adr/0004-monitoring-neuordnung.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @627cdcb07 2026-12-29T14:47:23+01:00
+Review: am Ende (Branch-Review)
 Änderung: Baum und Einstiegsseite entfernen; die beiden Token-Tests verlieren ihre Mockup-Ausnahme (R-2203). Mehr als acht Dateien, weil es eine reine Loeschung ist.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: DEVELOPMENT.md (Abschnitt zum Mockup entfaellt), docs/developer/monitoring.html DE+EN und ADR 0004 (Mockup geloescht, Stand in der git-Historie)
