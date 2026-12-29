@@ -63,6 +63,13 @@ afterEach(() => {
   cleanup();
 });
 
+// What a mouse sends for a double click: two clicks, then dblclick.
+async function doubleClick(el: Element): Promise<void> {
+  await fireEvent.click(el, { detail: 1 });
+  await fireEvent.click(el, { detail: 2 });
+  await fireEvent.dblClick(el, { detail: 2 });
+}
+
 describe.each(['table', 'cards'] as const)('ConnectionTable (%s)', (view) => {
   it('a double click on the star or the edit button starts no connection', async () => {
     const p = renderTable(view);
@@ -92,6 +99,22 @@ describe.each(['table', 'cards'] as const)('ConnectionTable (%s)', (view) => {
     await fireEvent.dblClick(screen.getByTestId('conn-row').querySelector('.conn-name')!);
     expect(p.onConnect).toHaveBeenCalledTimes(1);
     expect(p.onConnect).toHaveBeenCalledWith(A);
+  });
+
+  it('takes the two clicks of a real double click on the row as one connect', async () => {
+    const p = renderTable(view);
+    await doubleClick(screen.getByTestId('conn-row').querySelector('.conn-name')!);
+    expect(p.onConnect).toHaveBeenCalledExactlyOnceWith(A);
+  });
+
+  it('starts no connection on a real double click on the star or the edit button', async () => {
+    const p = renderTable(view);
+    const row = screen.getByTestId('conn-row');
+    await doubleClick(within(row).getByRole('button', { name: tNow('connections.favorite.add') }));
+    await doubleClick(within(row).getByRole('button', { name: tNow('action.edit') }));
+    expect(p.onFavorite).toHaveBeenCalled();
+    expect(p.onEdit).toHaveBeenCalled();
+    expect(p.onConnect).not.toHaveBeenCalled();
   });
 
   it('is a grid whose row keeps selection and reachable buttons', () => {

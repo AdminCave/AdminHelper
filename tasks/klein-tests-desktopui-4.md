@@ -1,5 +1,5 @@
 # Desktop-UI-Test-Luecken — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-desktopui-4 · Review: am Ende
+Status: bereit · Branch: feature/klein-tests-desktopui-4 · Review: am Ende
 Spec: docs/features/klein-tests-desktopui-4.md (Roadmap R-0784, R-2268, R-2359)
 Heavy: none — nur vitest-Dateien
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -21,8 +21,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/connectionList.test.ts
 Doku: keine (nur Tests)
 
-### T3 — Doppelklick als echte Ereignisfolge (R-2359)  [ ]
+### T3 — Doppelklick als echte Ereignisfolge (R-2359)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/connections/ConnectionTable.test.ts, apps/desktop/ui/src/components/terminal/SessionTabs.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/connections/ConnectionTable.test.ts src/components/terminal/SessionTabs.test.ts) @8b376632c 2026-12-29T14:05:50+01:00
+Review: am Ende (Branch-Review)
 Änderung: click, click, dblclick auf Zeile, Stern, Bearbeiten und Reiter: die Zeile startet genau eine Verbindung, Stern und Bearbeiten starten keine, der Reiter löst genau einmal ab.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/connections/ConnectionTable.test.ts src/components/terminal/SessionTabs.test.ts
 Doku: keine (nur Tests)
