@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   // how many objects it takes in. It offers only what the matrix allows (lib/models/
   // monitorExceptions.ts); what the service still refuses (409, 422) stays in the dialog.
   // "Only for me" is a hub server mute, not an exception.
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Button from '../ui/Button.svelte';
   import Callout from '../ui/Callout.svelte';
   import Checkbox from '../ui/Checkbox.svelte';
@@ -108,33 +108,57 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const checkType = $derived(
     check?.checkType ?? (existing?.scopeKind === 'check_type' ? existing.scopeValue : null),
   );
-  // The objects of every server, for the scopes that reach past this one; until they are here
-  // those scopes count nothing.
+  // The anchor can be of another server than the page's (the tabs across the fleet).
+  const anchorOnPage = $derived(pageObjects.some((o) => o.checkId === anchor.checkId));
+
+  // The dialog reads only what the chosen scope needs (R-2083): the objects of the anchor's server,
+  // those of every server once a scope is chosen that reaches past it. Until the former are here
+  // those of the page stand in, which are old once its tab is closed; without any, a scope counts
+  // nothing.
   let allObjects = $state<MonitorObject[] | null>(null);
+  let ownObjects = $state<MonitorObject[] | null>(null);
   let allFailed = $state(false);
-  onMount(() => {
-    let gone = false;
+  let ownFailed = $state(false);
+  const nearObjects = $derived(allObjects ?? ownObjects ?? (anchorOnPage ? pageObjects : null));
+
+  let gone = false;
+  onDestroy(() => (gone = true));
+  let allAsked = false;
+  function loadAll(): void {
     const session = currentSession();
-    if (session) {
-      monitoringApi.fetchObjects(session).then(
-        (objects) => {
-          if (!gone) allObjects = objects;
-        },
-        () => {
-          if (!gone) allFailed = true;
-        },
-      );
-    }
-    return () => {
-      gone = true;
-    };
+    if (allAsked || !session) return;
+    allAsked = true;
+    allFailed = false;
+    monitoringApi.fetchObjects(session).then(
+      (objects) => {
+        if (!gone) allObjects = objects;
+      },
+      () => {
+        // Choosing such a scope again asks again.
+        allAsked = false;
+        if (!gone) allFailed = true;
+      },
+    );
+  }
+  onMount(() => {
+    // The service filters by a server, not by its absence.
+    if (anchor.serverId === null) return loadAll();
+    const session = currentSession();
+    if (!session) return;
+    monitoringApi.fetchObjects(session, anchor.serverId).then(
+      (objects) => {
+        if (!gone) ownObjects = objects;
+      },
+      () => {
+        if (!gone) ownFailed = true;
+      },
+    );
   });
 
   // The objects a condition can read: present ones of the same server (condition_met). The page
-  // may show another server than the anchor's (the list of hidden things), so once all objects
-  // are here they decide.
+  // may show another server than the anchor's (the list of hidden things).
   const others = $derived(
-    (allObjects ?? pageObjects).filter(
+    (nearObjects ?? []).filter(
       (o) =>
         o.goneAt === null && o.serverId === anchor.serverId && objectRef(o) !== objectRef(anchor),
     ),
@@ -262,19 +286,24 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
   }
 
-  // The anchor can be of another server than the page's (the tabs across the fleet).
-  const anchorOnPage = $derived(pageObjects.some((o) => o.checkId === anchor.checkId));
+  // An effect, not only onScope: the form can start with such a scope (a guest of a cluster).
+  $effect(() => {
+    if (WIDE.includes(form.scope)) untrack(loadAll);
+  });
 
-  /** The objects a scope takes in, or null while the ones of other servers are not here. */
+  /** The objects a scope takes in, or null while they are not here. */
   function countOf(scope: MonitorExceptionScope): number | null {
-    if (allObjects === null && (WIDE.includes(scope) || !anchorOnPage)) return null;
-    return coveredKeys(targetOf(scope), allObjects ?? pageObjects, ctx).size;
+    const objects = WIDE.includes(scope) ? allObjects : nearObjects;
+    return objects && coveredKeys(targetOf(scope), objects, ctx).size;
   }
 
-  function countText(n: number | null): string {
+  function countText(scope: MonitorExceptionScope): string {
+    const n = countOf(scope);
     if (n !== null) return objectsText($t, n);
     return $t(
-      allFailed ? 'monitoring.exceptions.objects.unknown' : 'monitoring.exceptions.objects.loading',
+      (WIDE.includes(scope) || anchor.serverId === null ? allFailed : ownFailed)
+        ? 'monitoring.exceptions.objects.unknown'
+        : 'monitoring.exceptions.objects.loading',
     );
   }
 
@@ -316,9 +345,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     SCOPES.filter(offered).map((scope) => ({
       value: scope,
       label: scopeLabel(scope),
-      description: `${$t(SCOPE_HINT[scope])} · ${$t('monitoring.exceptions.affects', {
-        objects: countText(countOf(scope)),
-      })}`,
+      // A scope across servers counts once it is chosen: only then are their objects read.
+      description:
+        WIDE.includes(scope) && scope !== form.scope && allObjects === null
+          ? $t(SCOPE_HINT[scope])
+          : `${$t(SCOPE_HINT[scope])} · ${$t('monitoring.exceptions.affects', {
+              objects: countText(scope),
+            })}`,
     })),
   );
 
@@ -435,8 +468,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   });
 
   const problem = $derived(draftProblem(draft, clock));
-  const pool = $derived(allObjects ?? pageObjects);
-  const covered = $derived(countOf(form.scope));
+  const pool = $derived(nearObjects ?? []);
   const outlook = $derived(draftState(draft, pool, clock));
   const outlookText = $derived(
     outlook.state === 'active'
@@ -558,7 +590,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ]);
       rows.push([
         $t('monitoring.exceptions.summary.affected'),
-        `${countText(covered)}, ${outlookText}`,
+        `${countText(form.scope)}, ${outlookText}`,
       ]);
       if (lost > 0) {
         rows.push([
@@ -792,7 +824,8 @@ SPDX-License-Identifier: GPL-3.0-or-later
           />
         </FormField>
         <p class="preview" aria-live="polite">
-          <strong>{$t('monitoring.exceptions.affects', { objects: countText(covered) })}</strong>,
+          <strong>{$t('monitoring.exceptions.affects', { objects: countText(form.scope) })}</strong
+          >,
           {outlookText}
         </p>
       {/if}

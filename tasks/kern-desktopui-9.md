@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-9 — Der Desktop lädt nur, was die Ansicht zeigt — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-9 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-9 · Review: pro Task
 Spec: docs/features/kern-desktopui-9.md (Roadmap R-2206, R-2083)
 Heavy: linux-full — Server-Tabs und Ausnahme-Dialog haben Live-Specs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -27,8 +27,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte:41 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:connectiontable.svelte:audit-2026-12-09-uic-21
 Doku: changelog.d/kern-desktopui-9.md
 
-### T3 — Ausnahme-Dialog lädt nur die gewählte Geltung (R-2083)  [ ]
+### T3 — Ausnahme-Dialog lädt nur die gewählte Geltung (R-2083)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, changelog.d/kern-desktopui-9.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @a1d12a9a6 2026-12-29T13:56:57+01:00
+Review: approve (.ah-out/review/kern-desktopui-9/T3.verdict.json)
 Änderung: Enge Geltungen kommen mit den Objekten des Servers aus; alle Objekte lädt der Dialog erst, wenn eine weite Geltung gewählt ist.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte:105 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:exceptiondialog.svelte:audit-2026-12-09-uim-13

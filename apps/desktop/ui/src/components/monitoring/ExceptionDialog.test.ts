@@ -9,7 +9,8 @@
 // hub mute and no exception, and that ending asks first.
 // arch-monitoring-neu-p2c T3 (R-1535): a guest of a cluster starts from the whole cluster, the
 // confirm step names its servers and waits for them, and a change keeps the cluster.
-// T4 (R-1886): an object of another server than the page's counts once all objects are here.
+// T4 (R-1886): an object of another server than the page's counts once its objects are here.
+// R-2083: the dialog reads the objects of every server only for a chosen scope that needs them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
@@ -296,8 +297,8 @@ describe('ExceptionDialog', () => {
     h.fetchObjects.mockReturnValue(load.promise);
     open(VAR, { rules: RULES });
     expect(screen.getByRole('dialog', { name: 'Ausnahme anlegen' })).toBeTruthy();
-    // The objects of every server, not of this one alone.
-    expect(h.fetchObjects).toHaveBeenCalledWith(h.session);
+    // Only the objects of this server are read; those of the page stand in for them (R-2083).
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session, 's1']]);
     expect(choices('Geltung')).toEqual([
       {
         label: 'Dieses Objekt',
@@ -316,7 +317,7 @@ describe('ExceptionDialog', () => {
       },
       {
         label: 'Alle Checks disk',
-        desc: 'Auf allen Servern oder nur auf Servern mit einem Tag · betrifft … Objekte',
+        desc: 'Auf allen Servern oder nur auf Servern mit einem Tag',
         checked: false,
       },
       // The gone cron is counted by no scope.
@@ -327,7 +328,7 @@ describe('ExceptionDialog', () => {
       },
       {
         label: 'Ein Tag des Servers',
-        desc: 'Alle Server mit diesem Tag · betrifft … Objekte',
+        desc: 'Alle Server mit diesem Tag',
         checked: false,
       },
     ]);
@@ -335,6 +336,10 @@ describe('ExceptionDialog', () => {
     expect(labels('Dauer')).toEqual(['dauerhaft', 'bis', 'wiederkehrend']);
     expect(preview()).toBe('betrifft 1 Objekt, gilt sofort');
 
+    // Choosing a scope across servers reads the objects of every server, once.
+    await pick('Geltung', 'Alle Checks disk');
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session, 's1'], [h.session]]);
+    expect(takesIn('Alle Checks disk')).toContain('betrifft … Objekte');
     load.resolve(ALL);
     await waitFor(() =>
       expect(takesIn('Alle Checks disk')).toBe(
@@ -342,24 +347,48 @@ describe('ExceptionDialog', () => {
       ),
     );
     expect(takesIn('Ein Tag des Servers')).toBe('Alle Server mit diesem Tag · betrifft 3 Objekte');
+    await pick('Geltung', 'Ein Tag des Servers');
+    expect(h.fetchObjects).toHaveBeenCalledTimes(2);
   });
 
-  it('counts nothing for an object of another server until all objects are here', async () => {
+  it('reads only the server of an object the page does not show, and counts once it is here', async () => {
     const load = pending<MonitorObject[]>();
     h.fetchObjects.mockReturnValue(load.promise);
     h.stores.objects?.set({ objects: [obj({ checkId: 'c-page', serverId: 's9' })] });
     open();
+    expect(h.fetchObjects.mock.calls).toEqual([[h.session, 's1']]);
     expect(preview()).toBe('betrifft … Objekte, gilt sofort');
-    load.resolve(ALL);
+    load.resolve(PAGE);
+    await waitFor(() => expect(preview()).toBe('betrifft 1 Objekt, gilt sofort'));
+  });
+
+  it('does not keep the objects of a page that shows an old state', async () => {
+    // The page keeps the objects of its last server after its tab closed; this one came since.
+    const load = pending<MonitorObject[]>();
+    h.fetchObjects.mockReturnValue(load.promise);
+    h.stores.objects?.set({ objects: PAGE.filter((o) => o.key !== VAR.key) });
+    open(VAR);
+    expect(preview()).toBe('betrifft 0 Objekte, gilt sofort');
+    load.resolve(PAGE);
     await waitFor(() => expect(preview()).toBe('betrifft 1 Objekt, gilt sofort'));
   });
 
   it('says it cannot count the other servers when they do not load', async () => {
     h.fetchObjects.mockRejectedValue(new Error('HTTP 502'));
     open();
-    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft ? Objekte'));
     await pick('Geltung', 'Ein Tag des Servers');
-    expect(preview()).toBe('betrifft ? Objekte, gilt sofort');
+    await waitFor(() => expect(preview()).toBe('betrifft ? Objekte, gilt sofort'));
+    // Choosing such a scope again asks again.
+    h.fetchObjects.mockResolvedValue(ALL);
+    await pick('Geltung', 'Alle Checks disk');
+    await waitFor(() => expect(preview()).toBe('betrifft 3 Objekte, gilt sofort'));
+  });
+
+  it('says it cannot count the server of the object when it does not load', async () => {
+    h.fetchObjects.mockRejectedValue(new Error('HTTP 502'));
+    h.stores.objects?.set({ objects: [] });
+    open();
+    await waitFor(() => expect(preview()).toBe('betrifft ? Objekte, gilt sofort'));
   });
 
   it('offers no object, rule or server scope where there is none, and never all', () => {
@@ -677,8 +706,8 @@ describe('ExceptionDialog', () => {
 
   it('takes a check type on every server, or with a tag only where the tag is', async () => {
     const { onClose } = open();
-    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft 3 Objekte'));
     await pick('Geltung', 'Alle Checks disk');
+    await waitFor(() => expect(takesIn('Alle Checks disk')).toContain('betrifft 3 Objekte'));
     expect((screen.getByLabelText('Nur auf Servern mit Tag') as HTMLSelectElement).value).toBe(
       '\u0000',
     );
@@ -751,7 +780,7 @@ describe('ExceptionDialog', () => {
 
   it("hangs a condition on an object of the anchor's server when the page shows another", async () => {
     // The list of hidden things opens the dialog with no object of the anchor's server on the
-    // page: those come only with the objects of every server, after the form started.
+    // page: those come only with the objects of that server, after the form started.
     const anchor = obj({ checkId: 'c-mount-2', serverId: 's2', key: 'var', name: '/var' });
     const ntp = obj({
       checkId: 'c-svc',
@@ -762,7 +791,7 @@ describe('ExceptionDialog', () => {
       name: 'ntp',
       status: 'warning',
     });
-    h.fetchObjects.mockResolvedValue([...PAGE, anchor, ntp]);
+    h.fetchObjects.mockResolvedValue([anchor, ntp]);
     open(anchor);
     await waitFor(() => expect(screen.getByLabelText(CONDITION)).toBeTruthy());
     await fireEvent.click(screen.getByLabelText(CONDITION));
