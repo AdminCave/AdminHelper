@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-gateway-6 — Der Stack-Test belegt, dass das Gateway neues TLS-Material selbst lädt — Task-Ledger
-Status: geplant · Branch: feature/kern-gateway-6 · Review: am Ende
+Status: aktiv · Branch: feature/kern-gateway-6 · Review: am Ende
 Spec: docs/features/kern-gateway-6.md (Roadmap R-2374)
 Heavy: none — der geänderte Stack-Test läuft als Pflicht-Check auf dem PR; Gegenprobe auf einer VM der Lane
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
