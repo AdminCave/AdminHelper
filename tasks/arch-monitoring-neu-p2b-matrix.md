@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2b-matrix — Task-Ledger
-Status: geplant · Branch: feature/arch-monitoring-neu-p2b-matrix · Review: pro Task
+Status: aktiv · Branch: feature/arch-monitoring-neu-p2b-matrix · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2b-matrix.md (Roadmap R-1903)
 Heavy: linux-full — Monitoring-Migration (`monitor_checks`, `monitor_states`), geänderter Push-, Scheduler- und Alarm-Pfad und eine erweiterte Desktop-Journey; dazu vor dem Merge die Live-Spec der Ausnahmen auf der warmen Desktop-VM mit Screenshots (T8); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
