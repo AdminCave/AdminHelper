@@ -1016,6 +1016,14 @@ describe('RDP in a tab (R-1098)', () => {
       remember,
     });
 
+  it('says in the language of the app that the password store failed', async () => {
+    withClient('embedded');
+    vi.mocked(passwordState).mockRejectedValueOnce(new Error('keyring locked'));
+    vi.mocked(requestPassword).mockResolvedValueOnce({ cancelled: true });
+    await initiateConnect(rdpConn);
+    expect(reportError).toHaveBeenCalledWith('error.passwordStore');
+  });
+
   it('opens a tab with the stored password when the settings ask, and asks for none', async () => {
     withClient('embedded');
     vi.mocked(passwordState).mockResolvedValueOnce({ canStore: true, stored: true });

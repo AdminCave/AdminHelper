@@ -1,5 +1,5 @@
 # Nachlese 50 — Task-Ledger
-Status: aktiv · Branch: feature/klein-nachlese-50 · Review: pro Task
+Status: bereit · Branch: feature/klein-nachlese-50 · Review: pro Task
 Spec: docs/features/klein-nachlese-50.md (Roadmap R-2645, R-2664, R-2660, R-0719)
 Heavy: linux-full — Desktop-UI (Dialog-Fokus, Texte), Journeys im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -38,8 +38,10 @@ Review: approve (.ah-out/review/klein-nachlese-50/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: keine (Fehler aus kern-desktopui-8, noch in keinem Release)
 
-### T5 — Desktop-UI: Texte und Datumsformate folgen der Sprache (R-0719)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connectFlow.ts, apps/desktop/ui/src/components/monitoring/MonChart.svelte, apps/desktop/ui/src/components/monitoring/CheckConfigFields.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/ConnectionEditorForm.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/klein-nachlese-50.md
+### T5 — Desktop-UI: Texte und Datumsformate folgen der Sprache (R-0719)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/stores/connectFlow.ts, apps/desktop/ui/src/components/monitoring/MonChart.svelte, apps/desktop/ui/src/components/monitoring/CheckConfigFields.svelte, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.svelte, apps/desktop/ui/src/components/ConnectionEditorForm.svelte, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/klein-nachlese-50.md, apps/desktop/ui/src/lib/stores/connectFlow.test.ts, apps/desktop/ui/src/components/monitoring/MonChart.test.ts, apps/desktop/ui/src/components/monitoring/CheckConfigFields.test.ts, apps/desktop/ui/src/components/infra/tabs/MonitoringTab.test.ts, apps/desktop/ui/src/components/ConnectionEditor.lastused.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @ca53efa96 2026-12-30T00:22:07+01:00
+Review: approve (.ah-out/review/klein-nachlese-50/T5.verdict.json)
 Änderung: Feste Strings bekommen Schluessel (bzw. den vorhandenen `error.passwordStore`), `toLocaleString()` bekommt `currentLocale()`; Test dazu, wo eine Testdatei die Stelle traegt.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: changelog.d/klein-nachlese-50.md

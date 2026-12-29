@@ -29,7 +29,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { initiateConnect } from '$lib/stores/connectFlow';
   import * as bridge from '$lib/bridge';
-  import { t } from '$lib/i18n';
+  import { currentLocale, t } from '$lib/i18n';
   import { confirmDialog } from './ui/ConfirmDialog.svelte';
   import FormField from './ui/FormField.svelte';
   import Input from './ui/Input.svelte';
@@ -386,7 +386,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
           data-testid="editor-last-used"
           style="color: var(--text-muted); text-transform: none; letter-spacing: normal;"
         >
-          {form.lastUsed ? new Date(form.lastUsed).toLocaleString() : '-'}
+          {form.lastUsed ? new Date(form.lastUsed).toLocaleString(currentLocale()) : '-'}
         </div>
       </div>
     </div>

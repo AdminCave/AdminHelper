@@ -81,7 +81,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       const unit = metricUnit(series[i].metric?.__name__ || '');
       if (!units.includes(unit)) units.push(unit);
       uplotSeries.push({
-        label: metricSeriesLabel(series[i].metric) || `Series ${i + 1}`,
+        label: metricSeriesLabel(series[i].metric) || tNow('monitoring.chart.series', { n: i + 1 }),
         scale: unit || 'y',
         stroke: COLORS[i % COLORS.length],
         width: 2,

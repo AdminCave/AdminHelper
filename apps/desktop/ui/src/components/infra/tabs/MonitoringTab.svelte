@@ -31,7 +31,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import Panel from '../../ui/Panel.svelte';
   import TabLoadError from './TabLoadError.svelte';
   import Pill from '../../ui/Pill.svelte';
-  import { t } from '$lib/i18n';
+  import { currentLocale, t } from '$lib/i18n';
 
   interface Props {
     server: Server;
@@ -261,7 +261,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   function maintSummary(w: MaintenanceWindow): string {
     if (w.kind === 'once') {
       const fmt = (iso: string | null | undefined) =>
-        iso ? parseServerTime(iso).toLocaleString() : '?';
+        iso ? parseServerTime(iso).toLocaleString(currentLocale()) : '?';
       return `${fmt(w.startsAt)} – ${fmt(w.endsAt)}`;
     }
     const days = (w.weekdays ?? []).map((d) => $t(`monitoring.maint.day.${d}`)).join(', ');

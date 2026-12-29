@@ -288,7 +288,7 @@ async function handleRdpAuth(
       }
       return true;
     } catch (err) {
-      reportError(`Password-Store: ${errMsg(err)}`);
+      reportError(tNow('error.passwordStore', { message: errMsg(err) }));
     }
   }
 
@@ -449,7 +449,7 @@ async function tabPassword(
       if (useStored && pwState.canStore && pwState.stored) return { listed: connection };
       canStore = pwState.canStore;
     } catch (err) {
-      reportError(`Password-Store: ${errMsg(err)}`);
+      reportError(tNow('error.passwordStore', { message: errMsg(err) }));
     }
   }
   const allowRemember = canStore && rememberAllowed(connection);

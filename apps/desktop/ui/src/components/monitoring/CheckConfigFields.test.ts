@@ -46,6 +46,15 @@ describe('CheckConfigFields guardrails (T20)', () => {
     expect(container.querySelectorAll('.cfg-hint').length).toBe(1);
   });
 
+  it('names the inverted pair in the language of the app', async () => {
+    const bad = { disk_warn: 95, disk_crit: 90 } as MonitorCheckConfig;
+    const { getByRole } = render(CheckConfigFields, {
+      props: { checkType: 'agent_resources', config: bad },
+    });
+    await tick();
+    expect(getByRole('note').textContent).toContain('Festplatte');
+  });
+
   it('nvme_spare warn>crit is NOT flagged (lower is worse there)', async () => {
     const spare = { nvme_spare_warn: 20, nvme_spare_crit: 10 } as MonitorCheckConfig;
     const { queryByRole } = render(CheckConfigFields, {
@@ -277,7 +286,7 @@ describe('CheckConfigFields agent_resources v2 (R-0423)', () => {
     const { getByRole } = renderResources(bad);
     await tick();
     const note = getByRole('note').textContent ?? '';
-    for (const label of ['Swap', 'Inodes', 'Load']) expect(note).toContain(label);
+    for (const label of ['Swap', 'Inodes', 'Last je CPU']) expect(note).toContain(label);
   });
 
   it('shows no hint for the new pairs at sane values', async () => {
