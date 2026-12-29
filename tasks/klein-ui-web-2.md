@@ -1,0 +1,18 @@
+# Web: unuebersetzte Meldungen und Feldnamen — Task-Ledger
+Status: geplant · Branch: feature/klein-ui-web-2 · Review: am Ende
+Spec: docs/features/klein-ui-web-2.md (Roadmap R-0720)
+Heavy: none — kein Stack-, Gateway-, PKI- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+### T1 — Texte ueber die Woerterbuecher, dritte Sprachen auf Englisch  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/api/client.test.ts, apps/web/src/lib/i18n/index.ts, apps/web/src/lib/i18n/dictionaries.ts, apps/web/src/lib/i18n/i18n.test.ts, apps/web/src/modals/FrpStatusModal.svelte, apps/web/src/modals/FrpStatusModal.test.ts, changelog.d/klein-ui-web-2.md
+Änderung: „Session expired“, „Invalid response body“, „Traffic In/Out“ und „Online/Offline“ kommen aus den Woerterbuechern (DE+EN); ohne gespeicherte Wahl gilt Deutsch nur fuer einen deutschen Browser (R-0720).
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: changelog.d/klein-ui-web-2.md
+
+### T2 — 422 nennt das Feld  [ ]
+Komponente: web · Dateien: apps/web/src/lib/api/client.ts, apps/web/src/lib/api/client.test.ts, changelog.d/klein-ui-web-2.md
+Änderung: `errorDetail` stellt jeder `msg` den Feldnamen aus `loc` voran (ohne das erste Segment `body`/`query`/`path`), ohne Feld bleibt die `msg` allein (R-0720).
+Verify: bash scripts/dev/verify.sh web --strict
+Doku: changelog.d/klein-ui-web-2.md
