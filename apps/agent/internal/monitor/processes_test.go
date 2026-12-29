@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/sensors"
 )
 
 // stubProcesses swaps the process readings for readings, one map per call in turn (the last again
@@ -126,7 +128,7 @@ func TestUnderLoadFromEightyPercentCPUOrMemory(t *testing.T) {
 }
 
 // The resources block carries the list exactly when it is under load; the CPU share is driven, the
-// memory share is this host's.
+// memory share is this host's. Disks and temperatures play no part and are stubbed.
 func TestResourcesNameTheTopProcessesUnderLoad(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	prev := &cpuSample{Unix: now.Add(-time.Minute).Unix(), Total: 1000, Busy: 200}
@@ -142,6 +144,10 @@ func TestResourcesNameTheTopProcessesUnderLoad(t *testing.T) {
 			s := stubCPU(t)
 			s.times = cpuTimes(c.busy, 1400-c.busy)
 			calls := stubProcesses(t, time.Second, reading)
+			oldDisks, oldTemps := diskCollector, readTemperatures
+			t.Cleanup(func() { diskCollector, readTemperatures = oldDisks, oldTemps })
+			diskCollector = func() []DiskInfo { return nil }
+			readTemperatures = func() ([]sensors.TemperatureStat, error) { return nil, nil }
 			resources, _ := collectResources(context.Background(), prev, now)
 			has := resources.TopProcesses != nil
 			if load := underLoad(resources); has != load || (*calls > 0) != load {

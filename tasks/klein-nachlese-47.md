@@ -5,10 +5,12 @@ Heavy: none — nur Tests, Kommentare und ein ADR
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Agent-Tests: Platten/Sensoren stubben, Kommentare umbrechen (R-2646, R-2647)  [ ]
-Komponente: go-agent · Dateien: apps/agent/internal/monitor/processes_test.go, apps/agent/internal/monitor/report_test.go, apps/agent/internal/monitor/report_golden_linux_test.go, apps/agent/internal/frpc/sync_windows_test.go
+### T1 — Agent-Tests: Platten/Sensoren stubben, Kommentare umbrechen (R-2646, R-2647)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/processes_test.go, apps/agent/internal/monitor/report_test.go, apps/agent/internal/monitor/report_golden_linux_test.go, apps/agent/internal/frpc/sync_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @1058e36a9 2026-12-29T21:33:41+01:00
+Review: am Ende (Branch-Review)
 Änderung: Der Top-Prozess-Test stubbt Platten und Temperaturen; die drei Kommentare werden umbrochen.
-Verify: bash scripts/dev/verify.sh go-agent --strict
+Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests)
 
 ### T2 — diagnostics_test liest auch `environment:` der Compose-Secrets (R-2657)  [ ]

@@ -69,8 +69,8 @@ func TestReportGoldenServiceLogs(t *testing.T) {
 
 // TestReportGoldenShape holds the report's keys and their JSON types with the collectors stubbed;
 // memory, load and uptime are this host's, so only the shape is the contract. Disks and temperatures
-// are stubbed empty, top_processes comes and goes with the host and is left out; the watched services have their
-// own golden file, since systemctl would answer for this host.
+// are stubbed empty, top_processes comes and goes with the host and is left out; the watched
+// services have their own golden file, since systemctl would answer for this host.
 func TestReportGoldenShape(t *testing.T) {
 	stubReportHost(t)
 	stubResources(t, "linux")
