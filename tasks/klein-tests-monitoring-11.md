@@ -5,8 +5,10 @@ Heavy: none — nur Testcode des Monitoring-Dienstes
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Glocken-Test ohne verdeckten Cooldown (R-2239)  [ ]
+### T1 — Glocken-Test ohne verdeckten Cooldown (R-2239)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_alerter_hub.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_alerter_hub.py) @01e8b69eb 2026-12-29T11:11:07+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-11/T1.verdict.json)
 Änderung: Die Regel in `TestBellThroughProcessAlert` bekommt `cooldown_minutes=0`; ein Kommentar nennt, wo der Cooldown mit echten Zeilen geprüft wird (`test_alerter_cooldown.py`).
 Beweis: test_alerter_hub.py:640-662, _CapturingDb ist nie im Cooldown · Dedup-Key: bug:monitoring:test_alerter_hub.py:r-2239
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_hub.py
