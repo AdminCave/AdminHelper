@@ -22,6 +22,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -988,6 +989,33 @@ func TestRunEnablesTheTimerOnce(t *testing.T) {
 			t.Errorf("timer enabled %d times by a provisioning that stopped before the token, want 0", *calls)
 		}
 	})
+}
+
+// R-0597: a provisioning without a monitor key writes no monitor.conf, which would have secured
+// the data directory on its own; Run still closes a directory that others may read.
+func TestRunClosesTheDataDirectoryWithoutAMonitor(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows secures the directory with an ACL, not with mode bits")
+	}
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ADMINHELPER_MONITOR_DIR", root)
+	t.Setenv("ADMINHELPER_FRP_DIR", t.TempDir())
+	srv := activateWithoutBundle(t)
+	stubEnableTimer(t, nil)
+
+	if err := Run(srv.URL, "tok", "srv-1", "", true, ""); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Errorf("data directory mode = %o, want 700", got)
+	}
 }
 
 // A timer that cannot be enabled does not fail a provisioning that has spent its token: Run

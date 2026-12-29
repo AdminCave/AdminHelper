@@ -5,8 +5,10 @@ Heavy: none — Unit-Tests und Test-Nähte, kein Stack-, PKI- oder Install-Pfad;
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — provision 0700, Log-Rückfall, lumberjack-Kommentar, Dienstname (R-0597)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/provision/provision_test.go, apps/agent/internal/logging/logging_test.go, apps/agent/internal/frpc/sync_windows_test.go, apps/agent/internal/service/service_windows.go, apps/agent/cmd/adminhelper-agent/run_windows.go
+### T1 — provision 0700, Log-Rückfall, lumberjack-Kommentar, Dienstname (R-0597)  [x]
+Komponente: agent · Dateien: apps/agent/internal/provision/provision_test.go, apps/agent/internal/logging/logging_test.go, apps/agent/internal/frpc/sync_windows_test.go, apps/agent/internal/service/service_windows.go, apps/agent/cmd/adminhelper-agent/run_windows.go, apps/agent/internal/service/selfupdate_windows.go, apps/agent/internal/selfupdate/chain_windows_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @ce28d0772 2026-12-29T11:43:35+01:00
+Review: approve (.ah-out/review/klein-tests-agent-9/T1.verdict.json)
 Änderung: Test, dass provision ohne Monitor-Key ein 0755-Datenverzeichnis auf 0700 setzt; Test, dass `Init` bei scheiterndem Service-Reporter weiter nach stdout loggt und kein agent.log anlegt; Kommentar zu den Open-Flags berichtigt; der Dienstname ist eine exportierte Konstante in `service`, `run_windows.go` nutzt sie.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine interne Konstante)

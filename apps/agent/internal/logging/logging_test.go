@@ -169,3 +169,41 @@ func TestInitReportsAnUnsecuredLogDirOnlyAsAService(t *testing.T) {
 		})
 	}
 }
+
+// R-0597: the event log may refuse the report too. Init still installs a logger that writes to
+// stdout and creates no agent.log below the directory it could not secure.
+func TestInitSurvivesAFailingReport(t *testing.T) {
+	logDir := filepath.Join(t.TempDir(), "logs")
+	t.Setenv("ADMINHELPER_LOG_DIR", logDir)
+	stubInitSeams(t, errors.New("a child of another account is held open"), true)
+	reports := 0
+	serviceReporter = func() reportFunc {
+		return func(string) error { reports++; return errors.New("the event log is not available") }
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	t.Cleanup(func() { os.Stdout = stdout })
+
+	Init("info")
+	slog.Info("a line after Init")
+	os.Stdout = stdout
+	w.Close()
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if reports != 1 {
+		t.Errorf("reports = %d, want 1", reports)
+	}
+	if !strings.Contains(string(out), "a line after Init") {
+		t.Errorf("stdout = %q, want the line logged after Init", out)
+	}
+	if _, err := os.Lstat(filepath.Join(logDir, "agent.log")); !os.IsNotExist(err) {
+		t.Errorf("agent.log exists although the log directory could not be secured (Lstat: %v)", err)
+	}
+}
