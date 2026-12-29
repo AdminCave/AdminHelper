@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy.orm import sessionmaker
 
 from app import alerter
+from app.check_engine import apply_result
 from app.models import MonitorAlertLog, MonitorAlertRule, MonitorCheck, MonitorState
 
 _NOW = datetime(2026, 11, 27, 12, 0)
@@ -186,3 +187,37 @@ def test_a_cooldown_ending_between_claim_and_send_sends_nothing_twice(db, sends,
     assert _run(db, monkeypatch, _NOW + timedelta(minutes=12)) == "critical"
     assert _run(db, monkeypatch, _NOW + timedelta(minutes=50)) == "critical"
     assert sends == [("ok", "critical")]
+
+
+def test_the_default_damping_and_cooldown_in_one_flow(db, sends, monkeypatch):
+    # The check keeps the defaults (3 failures, 2 successes), the rule its 30 minutes.
+    def run(minute, result):
+        at = _NOW + timedelta(minutes=minute)
+        monkeypatch.setattr(alerter, "utcnow_naive", lambda: at)
+        check = db.get(MonitorCheck, "chk")
+        old, new, _ = apply_result(db, check, db.get(MonitorState, "chk"), result, result, None, at)
+        db.commit()
+        alerter.process_alert(db, check, old, new)
+        db.commit()
+        return db.get(MonitorState, "chk").status
+
+    assert db.get(MonitorCheck, "chk").consecutive_fails == 3
+    assert [run(0, "critical"), run(1, "critical")] == ["ok", "ok"]
+    assert sends == []
+    assert run(2, "critical") == "critical"
+    assert [new for _, new in sends] == ["critical"]
+
+    assert run(3, "ok") == "critical"
+    assert run(4, "ok") == "ok"
+    assert [new for _, new in sends] == ["critical", "ok"]
+
+    # The relapse is damped like the first time, and then held by the cooldown.
+    for minute in (5, 6, 7):
+        run(minute, "critical")
+    assert db.get(MonitorState, "chk").status == "critical"
+    assert [new for _, new in sends] == ["critical", "ok"]
+    # It waits until 30 minutes after the first mail have passed.
+    run(31, "critical")
+    assert [new for _, new in sends] == ["critical", "ok"]
+    run(33, "critical")
+    assert [new for _, new in sends] == ["critical", "ok", "critical"]

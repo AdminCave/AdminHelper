@@ -32,8 +32,10 @@ Beweis: Testcode-Audit 2026-12-09 TMB-01; kein Test entfernt eine Alarmdefinitio
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_rule_overrides.py
 Doku: keine (nur Testcode)
 
-### T4 — Ein Ablauf mit den Defaults 3 und 30 (R-2293)  [ ]
+### T4 — Ein Ablauf mit den Defaults 3 und 30 (R-2293)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_alerter_cooldown.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_alerter_cooldown.py) @4af4b559f 2026-12-29T11:21:43+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-11/T4.verdict.json)
 Änderung: Ein Test fährt mit `consecutive_fails=3` und Cooldown 30 über `apply_result` und den Alarmweg: erst die dritte Fehlmessung meldet, ein Rückfall im Cooldown wird gehalten und danach gemeldet.
 Beweis: Testcode-Audit 2026-12-09 TMA-05 · Dedup-Key: ref:monitoring:test_alerter_sent_state.py:testaudit-2026-12-09-tma-05
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_cooldown.py
