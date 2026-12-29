@@ -527,7 +527,7 @@ Dev-Box: `vm.py sync` schliesst sie aus, damit auf einer Box `AH_REQUIRED` unges
 und die Box-Regel aus `run.sh` greift (alle Schritte eines schweren Layers Pflicht).
 
 ```bash
-export AH_REQUIRED="ruff ruff-vm shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest web-vitest scripts vm-pytest dev-pytest"
+export AH_REQUIRED="ruff ruff-vm gofmt shellcheck server-pytest monitoring-pytest ca-issuer-pytest go-agent desktop-ui-vitest desktop-e2e-lint web-vitest scripts vm-pytest dev-pytest"
 ```
 
 Auf dieser Box deckt sich die Menge mit dem Default; ohne die Zeile gilt er. Die wirksame Menge druckt `run.sh` unter
@@ -582,7 +582,10 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `ledger.sh set-files`). Der Index wird mit `git write-tree` festgehalten.
 4. **Geloeschte Testdatei** (unter `tests/` oder `test/`, oder `*_test.*`, `test_*`, `*.test.*`, `*.spec.*`,
    `*.e2e.*`, `*.live.*`; eine Umbenennung zaehlt als Loeschung): nur mit einer committeten
-   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`).
+   `Test-Löschung:`-Zeile dieser Task (sonst Exit 3; Format in `tasks/README.md`). Liegt sie unter einem
+   Risikopfad (`scripts/dev/review-risk.txt`), braucht es dazu einen committeten Punkt
+   `Kevin JJJJ-MM-TT:` unter `## Entscheidungen`, der genau diese Datei nennt; auch `ledger.sh mark-done`
+   setzt den Haken sonst nicht.
 5. **`review.sh sec --staged`:** was nie in dieses oeffentliche Repo darf (Exit 4).
 6. **Verify:** das erste Kommando der `Verify:`-Zeile (`verify.sh <komp> --strict [-- <args>]` oder
    `run.sh quick --strict --only <komp>`; eine andere Ebene als `quick` ist Exit 2, eine schwerere
@@ -592,9 +595,9 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
    `run.sh[quick] <komp>: N passed, M failed, K skipped, T test-skips (-- <args>)`, die Argumente nur
    bei einem eingegrenzten Lauf.
 7. **Urteil:** `.ah-out/review/<slug>/<id>.verdict.json` des `reviewer`, juenger als jede gestagte
-   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum, den `review-snap.sh` ueber
-   die gestagten Pfade ohne das Ledger zieht: das Urteil gilt nur fuer den Stand, den der Pruefer
-   gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
+   Datei, mit `verdict` = `approve` und einem Feld `tree` gleich dem Baum des Index mit dem Ledger
+   aus `HEAD` (so, wie `review-snap.sh` ihn aus dem Arbeitsbaum zieht): das Urteil gilt nur fuer den
+   Stand, den der Pruefer gesehen hat (sonst Exit 3). Entfaellt bei `Review: am Ende` im Ledger-Kopf.
 8. **Index unveraendert** seit Schritt 3 (sonst Exit 2).
 9. **Haken:** `ledger.sh mark-done` mit der Summary-Zeile als `Evidenz:`; war es die letzte offene Task,
    geht der Kopf von `aktiv` auf `bereit`.
@@ -602,8 +605,8 @@ bash scripts/dev/task-close.sh tasks/<slug>.md T7 --stage -m "feat(...): ..."
     `Test-Löschung:`-Zeile, nimmt `task-close.sh` ihn zurueck (`git reset --soft HEAD^`, Exit 4).
 
 Exit-Codes: `0` committet · `2` Eingabe, Staging oder Index · `3` Suite rot, Urteil fehlt, Testdatei
-ohne Ankuendigung · `4` private Datei oder Token im Diff, geaenderte Ankuendigung · `74` Suite nicht
-lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
+ohne Ankuendigung oder unter einem Risikopfad ohne Kevins Punkt · `4` private Datei oder Token im
+Diff, geaenderte Ankuendigung · `74` Suite nicht lauffaehig oder Handarbeits-Task. Nach einem Fehler in Schritt 9 oder 10 setzt ein zweiter Lauf
 dieselbe Zeile neu.
 
 `ledger.sh` ist die einzige Stelle, die Task-Status, Haken und Kopf eines Ledgers schreibt (`start`,
@@ -1500,8 +1503,8 @@ SKIP und fehlen im Artefakt, die Summary nennt sie, eine unbekannte Id ist Exit 
   VMID und den Namen aus `clone` (`.vm/warm.env`); `gui` ist eine zweite volle Box derselben
   Lane mit eigenem Slot fuer den GUI-Teil des Sammellaufs. Wieder genommen wird der Slot
   nur, solange `vm.py list` auf der VMID eine laufende Box der eigenen Lane mit seiner
-  Rolle, ohne Szenario und unter diesem Namen zeigt; einen Slot ohne Namen uebernimmt
-  `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
+  Rolle, ohne Szenario, unter diesem Namen und mit laufender Frist zeigt; einen Slot ohne
+  Namen uebernimmt `warm.sh` einmal. Danach ist jede Iteration inkrementell (`target/` +
   `node_modules/` bleiben vom Sync ausgenommen) und dauert Minuten statt ~40:
   `bash scripts/vm/iter.sh <layer>` bzw. `iter.sh --desktop`; `iter.sh
   --cmd '<befehl>'` faehrt einen beliebigen Einzel-Befehl (z. B. ein Task-`Verify:`)
@@ -1694,8 +1697,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base <sha>] [--no-second-vm] 
   (Quarantaene in `tasks/private/seen.md`); dreimal identisch rot ⇒ eine frische zweite VM
   (Worktree `.ah-worktrees/w2`, Lane `w2`): dort gruen ⇒ `unbestaetigt`,
   dort rot ⇒ Gegenprobe auf dem letzten PASS-Commit — Basis gruen ⇒ `reg` (Roadmap-Zeile
-  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`; `seen.md`
-  sperrt denselben Fund 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
+  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`, ueber 40
+  Zeichen gekuerzt mit einer Pruefsumme des Schritts am Ende; `seen.md` sperrt denselben Fund gegen
+  dieselbe Basis 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
   rot ⇒ `extern`.
   Dreimal rot mit **unterschiedlichen** Markern ⇒ `fail` (reproduzierbar kaputt, aber ohne die
   stabile Signatur, die eine Regressions-Behauptung braucht — keine Zweit-VM).

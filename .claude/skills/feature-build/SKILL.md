@@ -90,8 +90,9 @@ WT/scripts/dev/ledger.sh mark-skip WT/tasks/<slug>.md <id> "verschoben in <näch
    - Turn-Limit oder Hänger → CLAUDE.md §6.
 5. **Schließen.** `bash WT/scripts/dev/task-close.sh WT/tasks/<slug>.md <id> --stage -m "<msg>"` (Conventional
    Commit, englisch, Body mit `Task: <slug> <id> (R-nnnn)`). Exit 0 → nächste Task; 2 → stagen bzw. Eingabe
-   reparieren, erneut; 3 → Suite rot: wie 3; Urteil fehlt oder ist älter als eine Datei: 4 erneut; dann erneut
-   schließen; 4 → STOPP, Kevin; 74 → STOPP, berichten. Wiederholbar.
+   reparieren, erneut; 3 → Suite rot: wie 3; Urteil fehlt, ist älter als eine Datei oder nennt einen
+   anderen Baum (`tree`): 4 erneut, dann erneut schließen; Test-Löschung unter einem Risikopfad ohne Kevins
+   committeten Punkt: `[?]` und Frage an ihn; 4 → STOPP, Kevin; 74 → STOPP, berichten. Wiederholbar.
 
 Neue Funde außerhalb der Task werden Roadmap-Zeilen, keine Tasks in diesem Ledger (CLAUDE.md §4). Deckt der
 Dauerauftrag (`/roadmap`, Abschnitt „Dauerauftrag“) einen Fund, plant die Session ihn gleich in einen `klein-`-Zug,
@@ -137,7 +138,8 @@ sobald CLAUDE.md §4 den Dauerauftrag nennt (vorher `neu`); Prüfer-Nits ordnet 
    Auto-Merge nicht auf ihn. Rote PR-CI reiht so nie ein. Dann `bash
    WT/scripts/dev/queue-wait.sh <n>` aus `WT` als Hintergrund-Wächter; die Session baut solange ein anderes Vorhaben
    (CLAUDE.md §2). Exit 0 → die Zeile `merged <sha>` gibt den Merge-Commit für 8, den
-   Remote-Branch danach mit `git push origin --delete feature/<slug>` löschen. Exit 1 (aus der Queue gefallen) → den
+   Remote-Branch danach mit `git push origin --delete feature/<slug>` löschen; steht dabei, dass GitHub den PR noch als
+   `OPEN` zeigt, erst wenn `gh pr view <n> --json state` `MERGED` sagt (sonst schließt das Löschen ihn). Exit 1 (aus der Queue gefallen) → den
    roten `merge_group`-Lauf lesen (`gh run list --workflow ci.yml --event merge_group -L 5`): Konflikt → 6, dann
    erneut 7; flaky → einmal neu einreihen plus Roadmap-Zeile; echt rot → Task ins Ledger wie 4.4 oder Übergabe.
    Exit 1 mit `checks red` (Auto-Merge wartet auf rote Checks) → `gh pr merge <n> --disable-auto`, dann wie rote CI.

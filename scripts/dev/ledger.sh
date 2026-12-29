@@ -119,6 +119,86 @@ BEGIN { id = ENVIRON["L_ID"]; ev = ENVIRON["L_EV"]; rv = ENVIRON["L_RV"] }
 }
 END { if (pending) emit() }'
 
+# ── a test deleted under a risk path (R-0578) ────────────────────────────────
+# The list as the worktree, HEAD and the branch point have it, all together: a
+# branch that strikes a line must not escape by it (review.sh risk, R-1810).
+# Without a list (a fixture tree) there is nothing to match.
+risk_patterns() {
+  local f=scripts/dev/review-risk.txt b
+  cat "$f" 2>/dev/null
+  git show "HEAD:$f" 2>/dev/null
+  for b in origin/main main; do
+    b="$(git merge-base "$b" HEAD 2>/dev/null)" || continue
+    git show "$b:$f" 2>/dev/null; break
+  done
+}
+
+# risk_undecided <file> [<id>] -> "<id>\t<deleted file>" per Test-Löschung: under
+# a risk path without Kevin's word on that very file. With an <id> only this
+# task, and [?] is no excuse: it lets a plan pass, not a tick (R-1809).
+# A declaration under a ## section belongs to no task and has the id "-".
+risk_undecided() {
+  local file="$1" only="${2-}" patterns decided id asked f pat
+  patterns="$(risk_patterns | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' | sort -u)"
+  [ -n "$patterns" ] || return 0
+  decided="$(awk '
+    /^## / { on = ($0 ~ /^## Entscheidungen/); if (item != "") print item; item = ""; next }
+    /^###/ { if (item != "") print item; item = ""; on = 0; next }
+    on && /^- / { if (item != "") print item; item = $0; next }
+    on && /^[ \t]+[^ \t]/ && item != "" { item = item " " $0 }
+    END { if (item != "") print item }' "$file" \
+    | grep -E '^- Kevin [0123456789]{4}-[0123456789]{2}-[0123456789]{2}:' || true)"
+  while IFS=$'\t' read -r id asked f; do
+    [ -n "$f" ] || continue
+    if [ -n "$only" ]; then
+      [ "$id" = "$only" ] || continue
+    elif [ "$id" = - ]; then
+      printf '%s\t%s\n' "$id" "$f"; continue
+    elif [ "$asked" = 1 ]; then
+      continue
+    fi
+    while IFS= read -r pat; do
+      case "$pat" in */) pat="$pat*" ;; esac
+      # shellcheck disable=SC2254  # the list IS patterns
+      case "$f" in
+        $pat) names_file "$f" <<<"$decided" || printf '%s\t%s\n' "$id" "$f"; break ;;
+      esac
+    done <<<"$patterns"
+  done < <(awk '
+    BEGIN { id = "-" }
+    # The state is the last box of the heading: a title may quote one (R-1808).
+    /^###[ \t]/ {
+      id = $2; asked = 0; t = $0
+      while (match(t, /\[[ x~?]\]/)) { asked = (substr(t, RSTART, 3) == "[?]"); t = substr(t, RSTART + 3) }
+      next
+    }
+    /^## / { id = "-"; asked = 0 }
+    sub(/^Test-Löschung:[[:space:]]*/, "") {
+      n = split($0, part, /;[ \t]*/)
+      for (i = 1; i <= n; i++) if ((j = index(part[i], "::")) > 1) {
+        f = substr(part[i], 1, j - 1); sub(/^[[:space:]]+/, "", f); print id "\t" asked "\t" f
+      }
+    }' "$file")
+}
+
+# names_file <path> < text -> 0 if the text names exactly this path: a word on
+# `x_test.go.orig` or `old/x_test.go` is none on `x_test.go` (R-1808). A full
+# stop may follow, as at the end of a sentence.
+names_file() {
+  L_PATH="$1" awk '
+    BEGIN { path = ENVIRON["L_PATH"]; hit = 0 }
+    {
+      line = $0
+      while ((i = index(line, path)) > 0) {
+        before = (i > 1) ? substr(line, i - 1, 1) : " "
+        after = substr(line, i + length(path))
+        if (before !~ /[A-Za-z0-9_.~\/-]/ && after !~ /^\.?[A-Za-z0-9_~\/-]/) hit = 1
+        line = substr(line, i + 1)
+      }
+    }
+    END { exit !hit }'
+}
+
 # ── verbs ────────────────────────────────────────────────────────────────────
 CMD="${1-}"; [ $# -gt 0 ] && shift
 
@@ -159,10 +239,20 @@ case "$CMD" in
     # green is the failure mode this stage exists to end.
     [ -n "$EVIDENCE" ] || die "mark-done needs --evidence \"<summary line of the run>\""
     have_task "$LEDGER" "$ID" || die "no task $ID in $LEDGER"
+    UNDECIDED="$(risk_undecided "$LEDGER" "$ID" | cut -f2 | paste -sd' ' -)"
+    [ -z "$UNDECIDED" ] \
+      || die "$ID deletes a test under a risk path without Kevin's word on it: $UNDECIDED (a Kevin JJJJ-MM-TT: item under ## Entscheidungen naming the file)"
     mark "$LEDGER" "$ID" "[x]" "$NOTE"
     L_ID="$ID" L_EV="$EVIDENCE" L_RV="$REVIEW" apply "$LEDGER" "$EVIDENCE_PROG" \
       || die "could not write the evidence lines"
     echo "$ID: [x] in $LEDGER"
+    ;;
+
+  # For task-close.sh, which hands in the committed ledger: what mark-done refuses.
+  risk-undecided)
+    [ -f "${1-}" ] || die "risk-undecided needs a file"
+    ID="${2-}"; [ -n "$ID" ] || die "risk-undecided needs a task id"; check_id "$ID"
+    risk_undecided "$1" "$ID" | cut -f2
     ;;
 
   mark-skip|mark-question)
@@ -293,47 +383,16 @@ case "$CMD" in
     # A test deleted under a risk path (scripts/dev/review-risk.txt) is Kevin's
     # to decide, not a line in the gate report (R-0578): the task waits on [?],
     # or a `Kevin JJJJ-MM-TT:` item under ## Entscheidungen names the file.
-    # Without the list (a fixture tree) there is nothing to match.
     # A ledger that is erledigt is history, decided under the rule of its day.
-    # task-close reads a task up to the next ###, so a declaration under a ##
-    # section after the last task would count for it: outside a task it is an error.
-    if [ -f "$ROOT/scripts/dev/review-risk.txt" ] \
-      && [ "$(sed -n '/^Status:/{s/^Status:[ \t]*//;s/[ \t·].*//;p;q}' "$LEDGER")" != erledigt ]; then
-      DECIDED="$(awk '
-        /^## / { on = ($0 ~ /^## Entscheidungen/); if (item != "") print item; item = ""; next }
-        /^###/ { if (item != "") print item; item = ""; on = 0; next }
-        on && /^- / { if (item != "") print item; item = $0; next }
-        on && /^[ \t]+[^ \t]/ && item != "" { item = item " " $0 }
-        END { if (item != "") print item }' "$LEDGER" \
-        | grep -E '^- Kevin [0123456789]{4}-[0123456789]{2}-[0123456789]{2}:' || true)"
-      while IFS=$'\t' read -r id asked file; do
+    if [ "$(sed -n '/^Status:/{s/^Status:[ \t]*//;s/[ \t·].*//;p;q}' "$LEDGER")" != erledigt ]; then
+      while IFS=$'\t' read -r id file; do
         if [ "$id" = - ]; then
           echo "ERROR  Test-Löschung outside a task (under a ## section): $file" >&2
-          RC=1; continue
+        else
+          echo "ERROR  $id: Test-Löschung under a risk path ($file): [?] on the task, or a Kevin JJJJ-MM-TT: item under ## Entscheidungen naming it" >&2
         fi
-        [ -n "$file" ] && [ "$asked" = 0 ] || continue
-        while IFS= read -r pat; do
-          case "$pat" in ''|'#'*) continue ;; */) pat="$pat*" ;; esac
-          # shellcheck disable=SC2254  # the list IS patterns
-          case "$file" in
-            $pat)
-              grep -qF -- "$file" <<<"$DECIDED" || {
-                echo "ERROR  $id: Test-Löschung under a risk path ($file): [?] on the task, or a Kevin JJJJ-MM-TT: item under ## Entscheidungen naming it" >&2
-                RC=1
-              }
-              break ;;
-          esac
-        done < "$ROOT/scripts/dev/review-risk.txt"
-      done < <(awk '
-        BEGIN { id = "-" }
-        /^###[ \t]/ { id = $2; asked = ($0 ~ /\[\?\]/) ? 1 : 0; next }
-        /^## / { id = "-"; asked = 0 }
-        sub(/^Test-Löschung:[ \t]*/, "") {
-          n = split($0, part, /;[ \t]*/)
-          for (i = 1; i <= n; i++) if ((j = index(part[i], "::")) > 1) {
-            f = substr(part[i], 1, j - 1); sub(/^[ \t]+/, "", f); print id "\t" asked "\t" f
-          }
-        }' "$LEDGER")
+        RC=1
+      done < <(risk_undecided "$LEDGER")
     fi
 
     # One line per task: the gate reads only the first (review.sh
