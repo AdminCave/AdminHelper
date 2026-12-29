@@ -13,8 +13,10 @@ Review: approve (.ah-out/review/klein-tests-agent-9/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine interne Konstante)
 
-### T2 — Monitor-Init: Fehlerart, Pin-Fälle, Kommentar (R-0789)  [ ]
-Komponente: agent · Dateien: apps/agent/internal/monitor/push_test.go, apps/agent/internal/monitor/push/init.go, apps/agent/internal/frpc/servertoml_test.go
+### T2 — Monitor-Init: Fehlerart, Pin-Fälle, Kommentar (R-0789)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/push_test.go, apps/agent/internal/monitor/push/init.go, apps/agent/internal/frpc/servertoml_test.go, apps/agent/internal/monitor/push/init_test.go
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @6e19a2796 2026-12-29T11:55:26+01:00
+Review: approve (.ah-out/review/klein-tests-agent-9/T2.verdict.json)
 Änderung: Der Insecure-Fehlertest prüft die Meldung; neue Tests für leere Kette (Naht um den Zertifikatsabruf) und Pin-Schreibfehler; der Kommentar zum Test-Push sagt nur, was die Assertion belegt; der bloße `err == nil` in servertoml_test prüft die Meldung.
 Verify: bash scripts/dev/verify.sh agent --strict
 Doku: keine (nur Tests und eine Test-Naht)

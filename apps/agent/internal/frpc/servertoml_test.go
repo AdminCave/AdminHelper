@@ -302,8 +302,9 @@ func TestServerConfigBoundsTheKeys(t *testing.T) {
 	}
 	// m.k<i> adds the key and, once, the table m.
 	dotted := strings.ReplaceAll(table(maxTableKeys, "m.k"), "m.k0 = 1\n", "")
-	if err := checkServerConfig([]byte(head + dotted + "m.k0 = 1\n")); err == nil {
-		t.Errorf("a table of %d keys and the table m: nil, want it refused", maxTableKeys)
+	err = checkServerConfig([]byte(head + dotted + "m.k0 = 1\n"))
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("a table with more than %d keys", maxTableKeys)) {
+		t.Errorf("a table of %d keys and the table m: %v, want it refused", maxTableKeys, err)
 	}
 
 	var all strings.Builder
@@ -380,8 +381,8 @@ func TestServerConfigRefusedBySync(t *testing.T) {
 			delete(want, ".config-hash")
 			want["frpc.lock"] = ""
 
-			if err := Sync(context.Background()); err == nil {
-				t.Fatal("Sync must refuse the server's text")
+			if err := Sync(context.Background()); err == nil || !strings.Contains(err.Error(), "not in the form the server writes") {
+				t.Fatalf("Sync = %v, want the server's text refused", err)
 			}
 			if got := frpFiles(t); !maps.Equal(got, want) {
 				t.Errorf("the FRP directory holds %q, want %q (frpc.toml and hash removed)", got, want)
@@ -390,8 +391,8 @@ func TestServerConfigRefusedBySync(t *testing.T) {
 				t.Errorf("frpc service state %+v, want it stopped and disabled once, nothing started", *calls)
 			}
 
-			if err := Sync(context.Background()); err == nil {
-				t.Fatal("the second Sync must refuse the server's text again")
+			if err := Sync(context.Background()); err == nil || !strings.Contains(err.Error(), "not in the form the server writes") {
+				t.Fatalf("the second Sync = %v, want the server's text refused again", err)
 			}
 			if calls.disables != 1 || *fetches != 2 {
 				t.Errorf("after the second run disables = %d, config fetches = %d, want 1 and 2", calls.disables, *fetches)

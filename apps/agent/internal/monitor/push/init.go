@@ -93,7 +93,7 @@ func Init(p InitParams) error {
 	// which would run every 5-minute push with TLS verification off, leaking the
 	// long-lived API key each cycle.
 	if insecure {
-		pemBytes, err := fetchServerCertPEM(url)
+		pemBytes, err := fetchPin(url)
 		if err != nil {
 			return fmt.Errorf("--insecure: cannot fetch the server certificate to pin: %w; run monitor init with --cacert instead", err)
 		}
@@ -147,6 +147,9 @@ func Init(p InitParams) error {
 
 	return nil
 }
+
+// fetchPin is a seam: a TLS handshake without a server certificate does not happen for real.
+var fetchPin = fetchServerCertPEM
 
 // fetchServerCertPEM opens a bare TLS connection to url's host (verification off)
 // solely to capture the presented certificate chain as PEM, so a blind --insecure
