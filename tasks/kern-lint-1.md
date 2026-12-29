@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-lint-1 — Größe und Komplexität wachsen nicht weiter — Task-Ledger
-Status: bereit · Branch: feature/kern-lint-1 · Review: am Ende
+Status: erledigt · Branch: feature/kern-lint-1 · Review: am Ende
 Spec: docs/features/kern-lint-1.md (Roadmap R-0726)
 Heavy: none — nur Lint-Konfiguration, die PR-CI fährt jeden Linter
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
