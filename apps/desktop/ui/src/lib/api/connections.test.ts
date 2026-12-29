@@ -22,9 +22,9 @@ const data: Partial<Connection> = { name: 'box', kind: 'ssh', host: 'box.lan', p
 describe('connectionsApi', () => {
   beforeEach(() => proxy.mockClear());
 
-  it('list → GET /api/connections', async () => {
-    await connectionsApi.list(session);
-    expect(proxy).toHaveBeenCalledWith('GET', '/api/connections', undefined);
+  it('listOfServer → GET /api/connections with the server', async () => {
+    await connectionsApi.listOfServer(session, 'a b');
+    expect(proxy).toHaveBeenCalledWith('GET', '/api/connections?server_id=a%20b', undefined);
   });
 
   it('create → POST /api/connections with serialized body', async () => {

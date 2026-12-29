@@ -18,15 +18,17 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_iso
 Beweis: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte:41 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:connectiontable.svelte:audit-2026-12-09-uic-21
 Doku: docs/developer/api-reference.html (DE+EN); Changelog in T2
 
-### T2 — Tabs laden je Server, fit je Bild einmal (R-2206)  [ ]
+### T2 — Tabs laden je Server, fit je Bild einmal (R-2206)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/connections.ts, apps/desktop/ui/src/lib/api/connections.test.ts, apps/desktop/ui/src/lib/api/frp.ts, apps/desktop/ui/src/lib/api/frp.test.ts, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.test.ts, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/terminal/SshTerminal.svelte, apps/desktop/ui/src/components/terminal/SshTerminal.test.ts, changelog.d/kern-desktopui-9.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @9ad794ea3 2026-12-29T13:30:35+01:00
+Review: approve (.ah-out/review/kern-desktopui-9/T2.verdict.json)
 Änderung: Beide Tabs fragen nur ihren Server ab, und das Terminal passt sich höchstens einmal je Bild an.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte:41 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:connectiontable.svelte:audit-2026-12-09-uic-21
 Doku: changelog.d/kern-desktopui-9.md
 
 ### T3 — Ausnahme-Dialog lädt nur die gewählte Geltung (R-2083)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, changelog.d/kern-desktopui-9.md
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, changelog.d/kern-desktopui-9.md
 Änderung: Enge Geltungen kommen mit den Objekten des Servers aus; alle Objekte lädt der Dialog erst, wenn eine weite Geltung gewählt ist.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte:105 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:exceptiondialog.svelte:audit-2026-12-09-uim-13

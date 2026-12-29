@@ -331,8 +331,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
       ];
       terminal.attachCustomKeyEventHandler(onKey);
       const detach = attachTerminal(key, (data, parsed) => terminal.write(data, parsed));
+      let frame = 0;
       const observer =
-        typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => refit());
+        typeof ResizeObserver === 'undefined'
+          ? null
+          : new ResizeObserver(() => {
+              // A drag reports many sizes per frame; fit reads the layout, so once a frame (R-2206).
+              frame ||= requestAnimationFrame(() => {
+                frame = 0;
+                refit();
+              });
+            });
       observer?.observe(host);
       refit();
       apply($terminalPrefs);
@@ -342,6 +351,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
       teardown = () => {
         observer?.disconnect();
+        cancelAnimationFrame(frame);
         detach();
         for (const s of subscriptions) s.dispose();
         terminal.dispose();

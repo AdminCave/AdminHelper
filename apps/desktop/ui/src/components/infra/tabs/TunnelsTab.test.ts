@@ -139,5 +139,6 @@ describe('TunnelsTab load error (R-2071)', () => {
     await waitFor(() => expect(view.getByText('web-tunnel')).not.toBeNull());
     expect(view.queryByTestId('tab-load-error')).toBeNull();
     expect(h.listTunnels).toHaveBeenCalledTimes(2);
+    expect(h.listTunnels).toHaveBeenLastCalledWith(expect.anything(), 'srv-1');
   });
 });

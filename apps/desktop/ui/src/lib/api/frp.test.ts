@@ -37,9 +37,9 @@ describe('frpApi', () => {
     expect(proxy).toHaveBeenCalledWith('GET', '/api/frp/server-config', undefined);
   });
 
-  it('listTunnels → GET /api/frp/tunnels', async () => {
-    await frpApi.listTunnels(session);
-    expect(proxy).toHaveBeenCalledWith('GET', '/api/frp/tunnels', undefined);
+  it('listTunnels → GET /api/frp/tunnels with the server', async () => {
+    await frpApi.listTunnels(session, 'a b');
+    expect(proxy).toHaveBeenCalledWith('GET', '/api/frp/tunnels?server_id=a%20b', undefined);
   });
 
   it('createTunnel → POST /api/frp/tunnels with serialized body', async () => {

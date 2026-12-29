@@ -40,10 +40,11 @@ SPDX-License-Identifier: GPL-3.0-or-later
     loading = true;
     loadError = null;
     try {
-      const [tun, cfg] = await Promise.all([frpApi.listTunnels(s), frpApi.listConfigs(s)]);
-      tunnels = (Array.isArray(tun) ? tun : [])
-        .filter((x) => x.serverId === server.id)
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const [tun, cfg] = await Promise.all([
+        frpApi.listTunnels(s, server.id),
+        frpApi.listConfigs(s),
+      ]);
+      tunnels = (Array.isArray(tun) ? tun : []).sort((a, b) => a.name.localeCompare(b.name));
       configs = Array.isArray(cfg) ? cfg : [];
     } catch (err) {
       loadError = errMsg(err);
