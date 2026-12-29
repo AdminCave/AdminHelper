@@ -1,5 +1,5 @@
 # Nachlese 50 — Task-Ledger
-Status: geplant · Branch: feature/klein-nachlese-50 · Review: pro Task
+Status: aktiv · Branch: feature/klein-nachlese-50 · Review: pro Task
 Spec: docs/features/klein-nachlese-50.md (Roadmap R-2645, R-2664, R-2660, R-0719)
 Heavy: linux-full — Desktop-UI (Dialog-Fokus, Texte), Journeys im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
