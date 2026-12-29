@@ -1,5 +1,5 @@
 # Desktop-UI-Test-Luecken — Task-Ledger
-Status: geplant · Branch: feature/klein-tests-desktopui-4 · Review: am Ende
+Status: aktiv · Branch: feature/klein-tests-desktopui-4 · Review: am Ende
 Spec: docs/features/klein-tests-desktopui-4.md (Roadmap R-0784, R-2268, R-2359)
 Heavy: none — nur vitest-Dateien
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
