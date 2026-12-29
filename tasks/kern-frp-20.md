@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-frp-20 — frps-Supervisor und seine Tests in Teile zerlegt — Task-Ledger
-Status: aktiv · Branch: feature/kern-frp-20 · Review: pro Task
+Status: bereit · Branch: feature/kern-frp-20 · Review: pro Task
 Spec: docs/features/kern-frp-20.md (Roadmap R-0730)
 Heavy: linux-full — frps-Image, Tunnel-Weg
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -36,8 +36,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_extra_confi
 Beweis: verify.sh server -- tests/test_frp_extra_config.py @f5b4722c9: 34 failed, 86 passed (Abschlussprüfung)
 Doku: keine — nur Kommentare und Tests
 
-### T4 — Leser des Supervisors im Web (R-0730)  [ ]
+### T4 — Leser des Supervisors im Web (R-0730)  [x]
 Komponente: web · Dateien: apps/web/src/pages/Frp.test.ts
+Evidenz: run.sh[quick] web: 1 passed, 0 failed, 17 skipped, 0 test-skips @1d5540ca4 2026-12-29T14:05:51+01:00
+Review: approve (.ah-out/review/kern-frp-20/T4.verdict.json)
 Änderung: Der Test der Status-Codes liest das Hauptskript samt Teilen.
 Verify: bash scripts/dev/verify.sh web --strict
 Beweis: apps/web/src/pages/Frp.test.ts:72 @f5b4722c9 (Abschlussprüfung, security: 9 statt 23 Codes)
