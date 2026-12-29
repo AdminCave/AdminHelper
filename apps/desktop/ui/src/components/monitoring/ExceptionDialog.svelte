@@ -71,7 +71,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     leadMetric,
   } from '$lib/models/monitorObjects';
   import { monitorObjects, reloadObjects } from '$lib/stores/monitorObjects';
-  import { monitoring, monitoringServers } from '$lib/stores/monitoring';
+  import { loadMonitoring, monitoring, monitoringServers } from '$lib/stores/monitoring';
   import { muteServer } from '$lib/stores/notifications';
   import { currentSession } from '$lib/stores/session';
   import { showStatus } from '$lib/stores/statusBar';
@@ -630,7 +630,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
               : 'monitoring.exceptions.saved.created',
           ),
         );
-        void reloadObjects();
+        reloadAll();
       }
       onClose();
     } catch (err) {
@@ -639,6 +639,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
     } finally {
       busy = false;
     }
+  }
+
+  /** The checks too: an exception can stop or start them, and their switch flips what the
+   *  service has, so with an old state it would do the opposite of what it says. */
+  function reloadAll(): void {
+    void reloadObjects();
+    void loadMonitoring();
   }
 
   async function end(): Promise<void> {
@@ -653,7 +660,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     try {
       await monitoringApi.endException(session, existing.id);
       showStatus($t('monitoring.exceptions.saved.ended'));
-      void reloadObjects();
+      reloadAll();
       onClose();
     } catch (err) {
       if (isSessionExpired(err)) onClose();

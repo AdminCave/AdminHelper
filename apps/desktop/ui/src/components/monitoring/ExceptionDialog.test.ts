@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   endException: vi.fn(),
   muteServer: vi.fn(),
   reloadObjects: vi.fn(),
+  loadMonitoring: vi.fn(),
   showStatus: vi.fn(),
   confirmDialog: vi.fn(),
   session: { serverUrl: 'https://monitor.example.org', username: 'admin', isAdmin: true },
@@ -50,7 +51,11 @@ vi.mock('$lib/stores/monitoring', async () => {
     servers: [],
   });
   h.stores.monitoring = monitoring;
-  return { monitoring, monitoringServers: derived(monitoring, (s) => s.servers) };
+  return {
+    monitoring,
+    monitoringServers: derived(monitoring, (s) => s.servers),
+    loadMonitoring: h.loadMonitoring,
+  };
 });
 vi.mock('$lib/stores/monitorObjects', async () => {
   const { writable } = await import('svelte/store');
@@ -491,6 +496,8 @@ describe('ExceptionDialog', () => {
     });
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme angelegt.');
     expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+    // The switch flips a check: with an old state it would do the opposite of what it says.
+    expect(h.loadMonitoring).toHaveBeenCalledTimes(1);
   });
 
   it('binds no kind the service does not bind, and no scope but the object', async () => {
@@ -578,6 +585,7 @@ describe('ExceptionDialog', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(h.showStatus).not.toHaveBeenCalled();
     expect(h.reloadObjects).not.toHaveBeenCalled();
+    expect(h.loadMonitoring).not.toHaveBeenCalled();
     // Back to the form, the error stays until the next try.
     await fireEvent.click(button('Zurück'));
     expect(document.querySelector('.error')).not.toBeNull();
@@ -711,6 +719,7 @@ describe('ExceptionDialog', () => {
     expect(h.endException).toHaveBeenCalledWith(h.session, 'e1');
     expect(h.showStatus).toHaveBeenCalledWith('Ausnahme aufgehoben.');
     expect(h.reloadObjects).toHaveBeenCalledTimes(1);
+    expect(h.loadMonitoring).toHaveBeenCalledTimes(1);
   });
 
   it('offers no end for a new exception', () => {

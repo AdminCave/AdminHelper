@@ -151,8 +151,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: → T9
 Abhängt von: T6
 
-### T10 — Desktop: Nach einer Ausnahme auch die Checks neu laden (R-1903)  [ ]
+### T10 — Desktop: Nach einer Ausnahme auch die Checks neu laden (R-1903)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.svelte, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/components/monitoring) @383e5ee72 2026-12-29T15:55:13+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T10.verdict.json)
 Änderung:
 - Fund auf den Bildern des Live-Laufs: Nach dem Anlegen, Ändern oder Aufheben laden nur die Objekte neu, die Checks erst
   mit der Abfrage alle 30 Sekunden. So lange steht der Schalter falsch herum, und weil er umkehrt, hält ein Klick auf

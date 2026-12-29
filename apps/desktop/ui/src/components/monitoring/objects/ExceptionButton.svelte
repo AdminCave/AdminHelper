@@ -15,7 +15,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '$lib/i18n';
   import { scopeText } from '$lib/models/monitorExceptions';
   import { reloadObjects } from '$lib/stores/monitorObjects';
-  import { monitoring, openCheckEditor, setTab } from '$lib/stores/monitoring';
+  import { loadMonitoring, monitoring, openCheckEditor, setTab } from '$lib/stores/monitoring';
   import { currentSession } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { errMsg, isSessionExpired } from '$lib/utils/errors';
@@ -65,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     }
     // After an error too: someone else may have ended it, and the row must not offer it again.
     void reloadObjects();
+    void loadMonitoring();
   }
 
   function openSetting(of: MonitorCheck): void {
