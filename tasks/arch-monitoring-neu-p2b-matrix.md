@@ -135,8 +135,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_reporting_s
 Doku: → T9
 Abhängt von: T5
 
-### T7 — Desktop: Dialog, Marken und Schalter für die volle Matrix (R-1903)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+### T7 — Desktop: Dialog, Marken und Schalter für die volle Matrix (R-1903)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/components/monitoring/objects/detail/RulesDetail.svelte, apps/desktop/ui/src/components/monitoring/objects/detail/detail.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerObjectsPage.test.ts
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips (-- src/lib/models/monitorExceptions.test.ts src/lib/models/monitorObjects.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/components/monitoring/objects/CheckActions.test.ts src/components/monitoring/objects/detail/detail.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts) @20c8476cb 2026-12-29T15:31:47+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T7.verdict.json)
 Änderung:
 - `SCOPE_EFFECTS` trägt die neue Matrix, die mildere Wirkung zuerst; „nicht prüfen“ bekommt alle Dauern und keine
   Bedingung; die Vorauswahl je Geltung bleibt die heutige.
@@ -145,7 +147,7 @@ Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorExcepti
   zeitliche oder breite Ausnahme den Check anhält; stattdessen steht dort, welche.
 - Tests je Kombination der Matrix, dazu die Schublade und der Schalter.
 - Mehr als acht Dateien, die Hälfte davon Tests.
-Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorExceptions.test.ts src/lib/models/monitorObjects.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/components/monitoring/objects/CheckActions.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorExceptions.test.ts src/lib/models/monitorObjects.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/components/monitoring/objects/CheckActions.test.ts src/components/monitoring/objects/detail/detail.test.ts src/components/monitoring/objects/ServerObjectsPage.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
 Doku: → T9
 Abhängt von: T6
 
@@ -210,5 +212,12 @@ Abhängt von: T8
 - 2026-12-29 (T6): Die Alerter-Tests nutzen `MonitorState` statt eines Stellvertreters, weil der Alerter jetzt
   `to_report()` fragt; ihre Erwartungen sind dieselben. Die 422-Fälle „Regel/Objekt nicht melden“ sind mit der Matrix
   erlaubt; an ihrer Stelle stehen die Regel ohne Schlüssel und die Bindung.
+- 2026-12-29 (T7): Beim Ändern bietet der Dialog nur an, was `PUT` annimmt: „Nicht prüfen“ und „nicht bewerten“ bleiben
+  in ihrem Check (Objekt, Regel, Check) oder auf ihrem Check-Typ, Server, Tag oder Cluster. Beim Anlegen nimmt eine
+  gewählte Wirkung den Wechsel der Geltung mit; ohne Wahl beginnt jede Geltung mit ihrer eigenen.
+- 2026-12-29 (T7, Prüfrunde 1): Auch die Serverseite hatte einen Knopf „Einschalten“, den der Dienst unter einer Ausnahme
+  für Server, Art, Tag oder mit Zeitraum mit 409 ablehnt. Wer den Check anhält, entscheidet jetzt eine Funktion für
+  Schublade und Serverseite (`holderOf`). Die Serverseite liest dafür `GET /exceptions`, einmal je Satz angehaltener
+  Checks. Ein solcher Check steht nur dann unter „Ausgeschaltet“, wenn er keine Objekte hat, und nennt dort die Ausnahme.
 - 2026-12-29 (T3, Fund beider Prüfer): Ein Template-Sync, der den Check noch als angehalten las, nimmt den Job nach dem
   Fensterende wieder weg. Der Job `system:exceptions` gibt deshalb jedem laufenden Check ohne Job einen zurück.

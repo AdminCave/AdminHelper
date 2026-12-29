@@ -1038,6 +1038,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.noException': 'Keine Ausnahme.',
     'monitoring.objects.drawer.ruleExceptions':
       '{count} Regel(n) dieses Checks sind per Ausnahme aus der Bewertung genommen (siehe Regeln).',
+    'monitoring.objects.drawer.ruleMutes':
+      '{count} Regel(n) dieses Checks werden per Ausnahme bewertet, aber nicht gemeldet (siehe Regeln).',
     'monitoring.objects.drawer.raw': 'Rohdaten',
     'monitoring.objects.drawer.key': 'Schlüssel',
     'monitoring.objects.drawer.check': 'Check',
@@ -1239,6 +1241,7 @@ export const translations: Translations = {
     'monitoring.objects.rule.origin.off': 'abgeschaltet',
     'monitoring.objects.rule.origin.own': 'eigene',
     'monitoring.objects.rule.excepted': 'ausgenommen',
+    'monitoring.objects.rule.muted': 'wird nicht gemeldet',
     'monitoring.objects.rule.state.ok': 'in Ordnung',
     'monitoring.objects.rule.state.firing': 'schlägt an',
     'monitoring.objects.rule.state.resting': 'ruht',
@@ -1790,6 +1793,8 @@ export const translations: Translations = {
     'monitoring.check.runPushOnly':
       'Wird nur per Agent-Push aktualisiert und lässt sich nicht manuell auslösen',
     'monitoring.check.runDisabled': 'Check ist deaktiviert',
+    'monitoring.check.stoppedBy': 'Eine Ausnahme für {scope} hält den Check an.',
+    'monitoring.check.stoppedReason': 'Grund: {reason}',
     'monitoring.check.overriddenHint': 'Weicht vom Template ab: {fields}',
     'monitoring.check.resetToTemplate': 'Auf Template zurücksetzen',
     'monitoring.check.resetConfirm':
@@ -3100,6 +3105,8 @@ export const translations: Translations = {
     'monitoring.objects.drawer.noException': 'No exception.',
     'monitoring.objects.drawer.ruleExceptions':
       '{count} rule(s) of this check are kept out of the rating by an exception (see Rules).',
+    'monitoring.objects.drawer.ruleMutes':
+      '{count} rule(s) of this check are rated but not reported by an exception (see Rules).',
     'monitoring.objects.drawer.raw': 'Raw data',
     'monitoring.objects.drawer.key': 'Key',
     'monitoring.objects.drawer.check': 'Check',
@@ -3295,6 +3302,7 @@ export const translations: Translations = {
     'monitoring.objects.rule.origin.off': 'switched off',
     'monitoring.objects.rule.origin.own': 'own',
     'monitoring.objects.rule.excepted': 'excepted',
+    'monitoring.objects.rule.muted': 'not reported',
     'monitoring.objects.rule.state.ok': 'fine',
     'monitoring.objects.rule.state.firing': 'firing',
     'monitoring.objects.rule.state.resting': 'resting',
@@ -3843,6 +3851,8 @@ export const translations: Translations = {
     'monitoring.check.runNow': 'Run now',
     'monitoring.check.runPushOnly': 'Updated only by the agent push — cannot be triggered manually',
     'monitoring.check.runDisabled': 'Check is disabled',
+    'monitoring.check.stoppedBy': 'An exception for {scope} keeps the check from running.',
+    'monitoring.check.stoppedReason': 'Reason: {reason}',
     'monitoring.check.overriddenHint': 'Differs from the template: {fields}',
     'monitoring.check.resetToTemplate': 'Reset to template',
     'monitoring.check.resetConfirm':
