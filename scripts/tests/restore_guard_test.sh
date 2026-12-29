@@ -91,6 +91,10 @@
 # go until N are left, the new one always stays, other files stay and names not in
 # backup.sh's form neither count nor go; an N below 1, above 999999 or not a number stops
 # it before the backup; without --keep nothing goes.
+# 33: backup.sh --age/--gpg (R-0630): the archive is encrypted for that key, 0600, no plain
+# one beside it, and --keep counts it; a missing tool, a key it cannot use, a short key id
+# or both switches stop it before the dumps; a failing tar or encryption leaves nothing;
+# restore.sh names the command that decrypts. gpg is the real one, age a stub.
 #
 # Run: bash scripts/tests/restore_guard_test.sh   (needs bash, tar, coreutils, the
 #      locale C.UTF-8: without it tests 12 and 19 cannot run, and the test ends with 75)
@@ -406,7 +410,7 @@ AH_TEST_REAL_TAR=$(command -v tar); export AH_TEST_REAL_TAR
 cat > "$WORK/bk/bin/tar" <<'STUB'
 #!/usr/bin/env bash
 if [ "$#" -eq 5 ] && [ "$1" = czf ] && [ "$3" = -C ] && [ "$5" = . ] \
-    && { [ "$2" != - ] || [ -f "/proc/$$/fd/1" ]; }; then
+    && { [ "$2" != - ] || [ -f "/proc/$$/fd/1" ] || [ -p "/proc/$$/fd/1" ]; }; then
   "$AH_TEST_REAL_TAR" "$@" || exit
   # An archive written to stdout (a file descriptor of backup.sh) is logged by the
   # file behind it, the name included.
@@ -808,7 +812,7 @@ calls=$(cat "$WORK/bk/j/sync.log" 2>/dev/null)
 # --- 18. backup.sh --help: the comment header, no code ──────────────────────
 out=$(bash "$BACKUP" --help 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -qF '# backup.sh — full AdminHelper backup' <<<"$out" \
-    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N]' ] \
+    && [ "$(tail -n1 <<<"$out")" = '#   ./scripts/backup.sh [--with-victoria] [--output DIR] [--keep N] [--age RECIPIENT | --gpg FINGERPRINT]' ] \
     && ! grep -qv '^#' <<<"$out"; } \
   && ok "backup.sh --help prints the comment header up to the usage line" \
   || bad "--help: rc=$rc out=[$out]"
@@ -1918,6 +1922,102 @@ keep_dir "$KO"
 out=$(bk_run "$WORK/bk/kp" "$KO"); rc=$?
 { [ $rc -eq 0 ] && [ "$(ls -A "$KO" | wc -l)" -eq 9 ]; } \
   && ok "without --keep nothing is deleted" || bad "no --keep: rc=$rc left=[$(ls -A "$KO")] out=[$out]"
+
+# --- 33. backup.sh --age / --gpg (R-0630) ─────────────────────────────────────
+# bk_enc <dir> <arg>… — backup.sh with these arguments into <dir>/out.
+bk_enc() {
+  local d="$1"; shift; mkdir -p "$d"
+  ( cd "$WORK/bk/run" && umask 022 \
+      && env STUB_DIR="$d" PATH="$ENC_BIN$WORK/bk/bin:$PATH" bash "$BACKUP" --output "$d/out" "$@" </dev/null 2>&1 )
+}
+ENC_BIN=""
+E="$WORK/bk/enc"; mkdir -p "$E/age"
+# The age stub marks its output with the recipient, refuses age1bad and fails on the
+# archive (not on the probe) for age1late.
+cat > "$E/age/age" <<'STUB'
+#!/usr/bin/env bash
+[ "$#" -eq 3 ] && [ "$1" = --encrypt ] && [ "$2" = --recipient ] || { echo "unexpected age call: $*" >&2; exit 1; }
+[ "$3" != age1bad ] || { echo "age: malformed recipient" >&2; exit 1; }
+printf 'AGE-STUB %s\n' "$3"
+if [ "$3" = age1late ]; then head -c 6 >/dev/null; [ -z "$(head -c 1 | od -An -tx1)" ]; exit; fi
+exec cat
+STUB
+chmod +x "$E/age/age"
+AGE_BIN="$E/age:"
+
+ENC_BIN="$AGE_BIN"
+out=$(bk_enc "$E/a" --age age1good); rc=$?
+left=$(ls -A "$E/a/out" 2>/dev/null)
+{ [ $rc -eq 0 ] && [ "$left" = "$FIXED_NAME.age" ] && [ "$(stat -c '%a' "$E/a/out/$left")" = 600 ] \
+    && [ "$(head -n1 "$E/a/out/$left")" = 'AGE-STUB age1good' ] \
+    && tail -n +2 "$E/a/out/$left" | tar tzf - 2>/dev/null | grep -x './ca-pki.tar.gz' >/dev/null; } \
+  && ok "--age writes one 0600 .age archive for the recipient" || bad "--age: rc=$rc left=[$left] out=[$out]"
+out=$(bk_enc "$E/late" --age age1late); rc=$?
+{ [ $rc -ne 0 ] && [ -s "$E/late/dump.log" ] && [ -d "$E/late/out" ] && [ -z "$(ls -A "$E/late/out")" ]; } \
+  && ok "an encryption that fails on the archive leaves the output dir empty" \
+  || bad "--age late: rc=$rc left=[$(ls -A "$E/late/out" 2>/dev/null)] out=[$out]"
+out=$(AH_TEST_TAR_FAIL=1 bk_enc "$E/tar" --age age1good); rc=$?
+{ [ $rc -ne 0 ] && [ -s "$E/tar/dump.log" ] && [ -d "$E/tar/out" ] && [ -z "$(ls -A "$E/tar/out")" ]; } \
+  && ok "a failing tar in front of the encryption leaves the output dir empty" \
+  || bad "--age, tar fails: rc=$rc left=[$(ls -A "$E/tar/out" 2>/dev/null)] out=[$out]"
+# enc_refused <label> <pattern> <arg>… — stops before the dumps, no output dir.
+enc_refused() {
+  local label="$1" pat="$2"; shift 2; rm -rf -- "$E/no"
+  out=$(bk_enc "$E/no" "$@"); rc=$?
+  { [ $rc -ne 0 ] && grep -q -- "$pat" <<<"$out" && [ ! -e "$E/no/out" ] && [ ! -e "$E/no/dump.log" ]; } \
+    && ok "$label stops before the backup" || bad "$label: rc=$rc out=[$out]"
+}
+FPR0=0000000000000000000000000000000000000000
+enc_refused "--age with a recipient age refuses" 'cannot encrypt for this recipient' --age age1bad
+enc_refused "--age and --gpg together" 'exclude each other' --age age1good --gpg "$FPR0"
+enc_refused "--gpg with a short key id" 'full fingerprint' --gpg 0123456789ABCDEF
+enc_refused "--gpg with a name" 'full fingerprint' --gpg backup@example.invalid
+# Without age in PATH: only what backup.sh needs up to there.
+mkdir -p "$E/min"
+for t in bash env awk; do ln -sf "$(command -v "$t")" "$E/min/$t"; done
+rm -rf -- "$E/no"; mkdir -p "$E/no"
+out=$(cd "$WORK/bk/run" && PATH="$E/min" bash "$BACKUP" --output "$E/no/out" --age age1good </dev/null 2>&1); rc=$?
+{ [ $rc -ne 0 ] && grep -q 'age is not installed' <<<"$out" && [ ! -e "$E/no/out" ]; } \
+  && ok "--age without age stops before the backup" || bad "no age: rc=$rc out=[$out]"
+# --keep counts encrypted and plain archives alike.
+KO="$E/k/out"; keep_dir "$KO"
+mv "$KO/adminhelper-backup-2026-10-20_10-00-00.tar.gz" "$KO/adminhelper-backup-2026-10-20_10-00-00.tar.gz.gpg"
+mv "$KO/adminhelper-backup-2026-10-21_10-00-00.tar.gz" "$KO/adminhelper-backup-2026-10-21_10-00-00.tar.gz.age"
+: > "$KO/adminhelper-backup-2026-10-01_10-00-00.tar.gz.sha256"
+out=$(bk_enc "$E/k" --age age1good --keep 3); rc=$?
+left=$(LC_ALL=C ls -A "$KO" | paste -sd ' ' -)
+{ [ $rc -eq 0 ] && [ "$left" = "adminhelper-backup-2026-10-01_10-00-00.tar.gz.sha256 adminhelper-backup-2026-10-21_10-00-00.tar.gz.age $FIXED_NAME.age adminhelper-backup-2026-10-23_10-00-00.tar.gz $KEEP_FOREIGN notes.txt" ]; } \
+  && ok "--keep counts .age, .gpg and plain archives alike" || bad "--keep, encrypted: rc=$rc left=[$left] out=[$out]"
+ENC_BIN=""
+
+# gpg: a throwaway key without passphrase, the backup sees the public half only.
+if command -v gpg >/dev/null 2>&1; then
+  mkdir -m 700 "$E/sec" "$E/pub"
+  GNUPGHOME="$E/sec" gpg --batch --quiet --passphrase '' --quick-gen-key backup@example.invalid default default never >"$E/gpg.log" 2>&1
+  FPR=$(GNUPGHOME="$E/sec" gpg --batch --with-colons --list-keys 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+  GNUPGHOME="$E/sec" gpg --batch --export "$FPR" 2>/dev/null | GNUPGHOME="$E/pub" gpg --batch --quiet --import 2>>"$E/gpg.log"
+  out=$(GNUPGHOME="$E/pub" bk_enc "$E/g" --gpg "$FPR"); rc=$?
+  left=$(ls -A "$E/g/out" 2>/dev/null)
+  members=$(GNUPGHOME="$E/sec" gpg --batch --quiet --decrypt "$E/g/out/$left" 2>/dev/null | tar tzf - 2>/dev/null)
+  { [ $rc -eq 0 ] && [ -n "$FPR" ] && [ "$left" = "$FIXED_NAME.gpg" ] && [ "$(stat -c '%a' "$E/g/out/$left")" = 600 ] \
+      && ! tar tzf "$E/g/out/$left" >/dev/null 2>&1 \
+      && ! GNUPGHOME="$E/pub" gpg --batch --quiet --decrypt "$E/g/out/$left" >/dev/null 2>&1 \
+      && grep -qx './adminhelper.dump' <<<"$members" && grep -qx './MANIFEST.txt' <<<"$members"; } \
+    && ok "--gpg writes an archive only the private key opens" \
+    || bad "--gpg: rc=$rc fpr=[$FPR] left=[$left] members=[$members] out=[$out] log=[$(cat "$E/gpg.log")]"
+  GNUPGHOME="$E/pub" enc_refused "--gpg with a key not in the keyring" 'cannot encrypt for this recipient' --gpg "$FPR0"
+  for d in sec pub; do GNUPGHOME="$E/$d" gpgconf --kill all >/dev/null 2>&1; done
+else
+  bad "gpg is missing: the encrypted roundtrip cannot run"
+fi
+
+# restore.sh names the command instead of failing on the format.
+for ext in age gpg; do
+  : > "$WORK/enc.tar.gz.$ext"
+  out=$(run_restore "$WORK/enc.tar.gz.$ext"); rc=$?
+  { [ $rc -eq 1 ] && grep -q "is encrypted; nothing changed.*$ext .*--decrypt.*enc.tar.gz.$ext" <<<"$out"; } \
+    && ok "restore.sh names the $ext command for an encrypted backup" || bad "restore .$ext: rc=$rc out=[$out]"
+done
 
 echo
 echo "──────────────────────────────────────────"

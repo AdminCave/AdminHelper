@@ -836,9 +836,9 @@ pg18_undo() {
 # Counts what backup.sh --keep would: its own names, regular files of this user, no link.
 backup_count() {
     local n=0 f D='[0123456789]'
-    for f in backups/adminhelper-backup-*.tar.gz; do
+    for f in backups/adminhelper-backup-*.tar.gz*; do
         # shellcheck disable=SC2254  # $D is meant as a pattern
-        case "${f##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz) ;; *) continue ;; esac
+        case "${f##*/}" in adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.age | adminhelper-backup-$D$D$D$D-$D$D-${D}${D}_$D$D-$D$D-$D$D.tar.gz.gpg) ;; *) continue ;; esac
         [ ! -f "$f" ] || [ -L "$f" ] || [ ! -O "$f" ] || n=$((n + 1))
     done
     log "Full backups in backups/: ${n}."

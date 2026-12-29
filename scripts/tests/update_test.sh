@@ -2506,17 +2506,18 @@ out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 INST="$WORK/inst-count4"; make_install 0.34.0 "$SRC_NEW" "$INST"
 sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 mkdir -p "$INST/backups"
-for d in 2026-12-01 2026-12-02 2026-12-03; do : > "$INST/backups/adminhelper-backup-${d}_10-00-00.tar.gz"; done
+# One of them encrypted (backup.sh --age, R-0630): it counts, a checksum beside it does not.
+for d in 01_10-00-00.tar.gz 02_10-00-00.tar.gz.age 03_10-00-00.tar.gz 03_10-00-00.tar.gz.sha256; do : > "$INST/backups/adminhelper-backup-2026-12-$d"; done
 out=$(run_update "$INST" --ref v0.33.0 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" \
     && grep -qF './scripts/backup.sh --keep N' <<<"$out" \
-    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz* | wc -l)" -eq 5 ]; } \
   && ok "backups: from four on update.sh names --keep N and deletes none" || bad "four backups: rc=$rc $out"
 # The update brought the release's own backup.sh stub back.
 sed -i 's/adminhelper-backup-test/adminhelper-backup-2026-12-04_10-00-00/g' "$INST/scripts/backup.sh"
 out=$(run_update "$INST" --redeploy 2>&1); rc=$?
 { [ $rc -eq 0 ] && grep -q 'Full backups in backups/: 4\.' <<<"$out" && grep -qF -- '--keep N' <<<"$out" \
-    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz | wc -l)" -eq 4 ]; } \
+    && [ "$(ls "$INST"/backups/adminhelper-backup-*.tar.gz* | wc -l)" -eq 5 ]; } \
   && ok "backups: --redeploy names them too" || bad "redeploy count: rc=$rc $out"
 
 echo
