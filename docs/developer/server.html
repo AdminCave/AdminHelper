@@ -89,7 +89,7 @@
 
           <div class="callout callout-tip" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-7 7c0 3 2 5 3 7h8c1-2 3-4 3-7a7 7 0 0 0-7-7z"/></svg>
-            <div><div class="callout-title">Rate-Limit &amp; IP-Filter</div><p>Login-Limit (5 pro 60s/IP) und Webhook-Limit (20 pro 60s/IP) sind Redis-basiert mit In-Memory-Fallback. IP-Filter via <code>ALLOWED_IPS</code> (CIDR-Liste); Proxy-Trust &uuml;ber <code>TRUSTED_PROXIES</code> (sicher) statt <code>TRUST_PROXY_HEADERS</code> (legacy).</p></div>
+            <div><div class="callout-title">Rate-Limit &amp; IP-Filter</div><p>Login-Limit (5 pro 60s/IP, dazu je Benutzername: 5 pro 60s mit derselben IP, aus unbekannten Adressen verz&ouml;gerte Antworten bis 7,5&nbsp;s) und Webhook-Limit (20 pro 60s/IP) sind Redis-basiert mit In-Memory-Fallback. IP-Filter via <code>ALLOWED_IPS</code> (CIDR-Liste); Proxy-Trust &uuml;ber <code>TRUSTED_PROXIES</code> (sicher) statt <code>TRUST_PROXY_HEADERS</code> (legacy).</p></div>
           </div>
 
           <h2>Server-Provisioning</h2>

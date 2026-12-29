@@ -58,7 +58,7 @@
           <h2>Auth</h2>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/login</code>
-            <p>Body: <code>{ "username", "password" }</code>. Antwort: <code>{ "access_token", "refresh_token", "token_type" }</code>; bei Browser-Anfragen (Header <code>Sec-Fetch-Site</code>) ist <code>refresh_token</code> <code>""</code>, der Token steht nur im HttpOnly-Cookie. Login-Rate-Limit: 5 Fehlversuche / 60&nbsp;s / IP. Unter <code>MTLS_ENFORCE=true</code> (Standard) nur mit einem vom Gateway geprüften Client-Zertifikat, sonst <code>403</code> vor der Passwortprüfung (im Audit-Log als <code>auth.login_failed</code>); das gilt ebenso für Refresh und Bootstrap. Ein so abgewiesener Refresh steht im Audit-Log als <code>auth.refresh_failed</code>.</p>
+            <p>Body: <code>{ "username", "password" }</code>. Antwort: <code>{ "access_token", "refresh_token", "token_type" }</code>; bei Browser-Anfragen (Header <code>Sec-Fetch-Site</code>) ist <code>refresh_token</code> <code>""</code>, der Token steht nur im HttpOnly-Cookie. Login-Rate-Limit: 5 Fehlversuche / 60&nbsp;s / IP, ebenso je Benutzername und IP; darüber <code>429</code>. Aus Adressen, von denen sich der Name in den letzten 30 Tagen nicht angemeldet hat, wartet die Antwort ab dem sechsten Versuch je 60&nbsp;s auf denselben Namen 1,5 bis 7,5&nbsp;s; das Konto wird nicht gesperrt. Unter <code>MTLS_ENFORCE=true</code> (Standard) nur mit einem vom Gateway geprüften Client-Zertifikat, sonst <code>403</code> vor der Passwortprüfung (im Audit-Log als <code>auth.login_failed</code>); das gilt ebenso für Refresh und Bootstrap. Ein so abgewiesener Refresh steht im Audit-Log als <code>auth.refresh_failed</code>.</p>
           </div>
           <div class="endpoint">
             <span class="method-post">POST</span><code>/api/auth/refresh</code>
@@ -345,7 +345,7 @@ Content-Type: application/json
 
           <h2>Rate-Limits</h2>
           <ul>
-            <li>Login: 5 Fehlversuche / 60&nbsp;s / IP (Redis, In-Memory-Fallback).</li>
+            <li>Login: 5 Fehlversuche / 60&nbsp;s / IP und je Benutzername und IP; je Benutzername aus unbekannten Adressen verzögerte Antworten (Redis, In-Memory-Fallback).</li>
             <li>Webhook-Trigger: 20 Anfragen / 60&nbsp;s / IP.</li>
             <li>Agent-Push: nicht limitiert; jede Anfrage muss aber per <code>X-API-Key</code> auf die <em>eigene</em> <code>server_id</code> matchen.</li>
           </ul>

@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import asyncio
+import hashlib
 import logging
 import secrets
 import time
@@ -81,6 +83,13 @@ def _rate_limit_key(ip: str) -> str:
     return f"auth:fail:{ip}"
 
 
+def _too_many_attempts() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+        detail=f"Zu viele Login-Versuche. Bitte {_WINDOW_SECONDS} Sekunden warten.",
+    )
+
+
 def _check_rate_limit(ip: str) -> None:
     # Increment atomically and check the result. Reading the count here and incrementing only after
     # a failed verify let N parallel requests all see count=0, all pass, and all run bcrypt —
@@ -88,14 +97,49 @@ def _check_rate_limit(ip: str) -> None:
     # attempt counts up front; a successful login resets the counter via _reset_rate_limit (4.141).
     count = get_rate_limit_backend().increment(_rate_limit_key(ip), _WINDOW_SECONDS)
     if count > _MAX_ATTEMPTS:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=f"Zu viele Login-Versuche. Bitte {_WINDOW_SECONDS} Sekunden warten.",
-        )
+        raise _too_many_attempts()
 
 
 def _reset_rate_limit(ip: str) -> None:
     get_rate_limit_backend().reset(_rate_limit_key(ip))
+
+
+# Per user name (R-0902). Name and address together get the limit of the IP, but only a sign-in
+# under that name resets it. The name over all addresses it did not sign in from lately only
+# delays: a refusal there would let anyone lock the account.
+_NAME_FREE_ATTEMPTS = 5
+_NAME_DELAY_STEP = 1.5
+_NAME_DELAY_MAX = 7.5  # below the web client's timeout of 15 s
+_KNOWN_ADDRESS_SECONDS = 30 * 24 * 60 * 60
+
+
+def _name_key(kind: str, username: str, ip: str | None = None) -> str:
+    # Hashed: the backend logs its keys, and a login name may hold any character.
+    digest = hashlib.sha256(username.encode("utf-8", "surrogatepass")).hexdigest()
+    key = f"auth:{kind}:{digest}"
+    return key if ip is None else f"{key}:{ip}"
+
+
+def _count_name(username: str, ip: str) -> float:
+    """Counts an attempt for the name and returns the seconds its answer has to wait."""
+    backend = get_rate_limit_backend()
+    if backend.increment(_name_key("name", username, ip), _WINDOW_SECONDS) > _MAX_ATTEMPTS:
+        raise _too_many_attempts()
+    if backend.get_count(_name_key("known", username, ip)):
+        return 0
+    count = backend.increment(_name_key("name", username), _WINDOW_SECONDS)
+    return min(max(count - _NAME_FREE_ATTEMPTS, 0) * _NAME_DELAY_STEP, _NAME_DELAY_MAX)
+
+
+def _name_signed_in(username: str, ip: str) -> None:
+    # The count over all addresses stays: a sign-in must not hand a guesser new free attempts.
+    backend = get_rate_limit_backend()
+    backend.reset(_name_key("name", username, ip))
+    # increment() sets the expiry only on a new key: without the reset the 30 days would run from
+    # the first sign-in, not the last.
+    known = _name_key("known", username, ip)
+    backend.reset(known)
+    backend.increment(known, _KNOWN_ADDRESS_SECONDS)
 
 
 # ── Refresh-token cookie ──────────────────────────────────────────────
@@ -209,13 +253,13 @@ def _refuse_reused_refresh(token: str, request: Request, db: Session) -> NoRetur
     )
 
 
-@router.post("/login", response_model=TokenResponse)
-def login(
-    data: LoginRequest,
-    request: Request,
-    response: Response,
-    db: Session = Depends(get_db),
-):
+def _login_gate(
+    data: LoginRequest, request: Request, db: Session = Depends(get_db)
+) -> tuple[LoginRequest, float]:
+    """Everything that can refuse a sign-in before the password; returns the seconds to wait.
+
+    The only place that declares the body: declared again in the route, FastAPI would validate
+    it twice and list every error of a 422 twice."""
     ip = resolve_client_ip(request)
     _check_rate_limit(ip)
 
@@ -235,6 +279,38 @@ def login(
         )
         raise
 
+    # After the certificate check, so a certificate counts only for its own name, and before the
+    # look at the user, so an unknown name waits like a known one
+    # (from an address that is unknown to it).
+    delay = _count_name(data.username, ip)
+    if delay:
+        # The certificate check read the database: hand the connection back before the wait.
+        db.rollback()
+    return data, delay
+
+
+async def _pause(seconds: float) -> None:
+    await asyncio.sleep(seconds)
+
+
+async def _login_wait(
+    gate: tuple[LoginRequest, float] = Depends(_login_gate),
+) -> LoginRequest:
+    # Async, unlike the gate and the route: a wait there would hold a thread of the pool.
+    data, delay = gate
+    if delay:
+        await _pause(delay)
+    return data
+
+
+@router.post("/login", response_model=TokenResponse)
+def login(
+    request: Request,
+    response: Response,
+    data: LoginRequest = Depends(_login_wait),
+    db: Session = Depends(get_db),
+):
+    ip = resolve_client_ip(request)
     user = db.query(User).filter(User.username == data.username).first()
     # Always run one bcrypt verify — against a dummy hash when the user is missing — so
     # the response time doesn't reveal whether the username exists (3.94).
@@ -257,8 +333,9 @@ def login(
             detail="Ungültige Zugangsdaten",
         )
 
-    # On successful login: reset the counter
+    # On successful login: reset the counters of the address
     _reset_rate_limit(ip)
+    _name_signed_in(data.username, ip)
     audit.record(
         db,
         "auth.login",

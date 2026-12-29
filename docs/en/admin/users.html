@@ -65,7 +65,7 @@
 
           <div class="callout callout-note" data-reveal>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></svg>
-            <div><div class="callout-title">Login rate limit</div><p>5 failed login attempts per IP within 60 seconds → further attempts are rejected with <code>429</code>. Under <code>MTLS_ENFORCE=true</code> a token refresh without a client certificate counts as a failed attempt as well. A successful login resets the counter. Implemented via Redis (fixed-window), with an in-memory fallback for single-worker setups.</p></div>
+            <div><div class="callout-title">Login rate limit</div><p>5 failed login attempts per IP within 60 seconds → further attempts are rejected with <code>429</code>. Under <code>MTLS_ENFORCE=true</code> a token refresh without a client certificate counts as a failed attempt as well. The same limit applies per user name and IP. A successful login resets both counters. Attempts on a user name from addresses it did not sign in from in the last 30 days also count together: from the sixth within 60 seconds, the answer waits 1.5 to 7.5 seconds. No login resets this counter; the account is never locked. Implemented via Redis (fixed-window), with an in-memory fallback for single-worker setups.</p></div>
           </div>
 
           <h2>Browser access (client certificate)</h2>
