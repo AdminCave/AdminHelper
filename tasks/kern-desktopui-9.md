@@ -9,12 +9,14 @@ Heavy: linux-full — Server-Tabs und Ausnahme-Dialog haben Live-Specs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — `GET /api/connections` nimmt `server_id` (R-2206)  [ ]
-Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/tests/openapi.snapshot.json, apps/server/tests/test_connections_isolation.py
+### T1 — `GET /api/connections` nimmt `server_id` (R-2206)  [x]
+Komponente: server · Dateien: apps/server/app/modules/connections/router.py, apps/server/tests/openapi.snapshot.json, apps/server/tests/test_connections_isolation.py, docs/developer/api-reference.html, docs/en/developer/api-reference.html
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_connections_isolation.py tests/test_connections_authz.py tests/test_openapi_snapshot.py) @e5336192c 2026-12-29T13:09:44+01:00
+Review: approve (.ah-out/review/kern-desktopui-9/T1.verdict.json)
 Änderung: Die Route verengt die Liste und `X-Total-Count` auf den genannten Server, nach der Rechteprüfung.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_connections_isolation.py tests/test_connections_authz.py tests/test_openapi_snapshot.py
 Beweis: apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte:41 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:connectiontable.svelte:audit-2026-12-09-uic-21
-Doku: changelog.d/kern-desktopui-9.md (T2)
+Doku: docs/developer/api-reference.html (DE+EN); Changelog in T2
 
 ### T2 — Tabs laden je Server, fit je Bild einmal (R-2206)  [ ]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/api/connections.ts, apps/desktop/ui/src/lib/api/connections.test.ts, apps/desktop/ui/src/lib/api/frp.ts, apps/desktop/ui/src/lib/api/frp.test.ts, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.test.ts, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.test.ts, apps/desktop/ui/src/components/terminal/SshTerminal.svelte, apps/desktop/ui/src/components/terminal/SshTerminal.test.ts, changelog.d/kern-desktopui-9.md
