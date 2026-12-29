@@ -5,8 +5,10 @@ Heavy: linux-full — desktop_e2e_connect.sh laeuft nur im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Container vor dem Start zum Aufraeumen vormerken  [ ]
+### T1 — Container vor dem Start zum Aufraeumen vormerken  [x]
 Komponente: scripts · Dateien: scripts/tests/desktop_e2e_connect.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @7b606bdc5 2026-12-29T14:28:35+01:00
+Review: am Ende (Branch-Review)
 Änderung: Die vier `TARGETS+=` stehen vor ihrem `docker run`, wie in desktop_e2e_connect_tunnel.sh (R-0596).
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (Test-Infrastruktur)
