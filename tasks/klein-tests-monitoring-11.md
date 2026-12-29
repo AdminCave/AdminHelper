@@ -23,8 +23,10 @@ Beweis: Testcode-Audit 2026-12-09 TMA-03 · Dedup-Key: bug:monitoring:test_probe
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py
 Doku: keine (nur Testcode)
 
-### T3 — Sync löscht eine aus der Vorlage entfernte Alarmregel (R-2253)  [ ]
+### T3 — Sync löscht eine aus der Vorlage entfernte Alarmregel (R-2253)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_alert_rule_overrides.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_alert_rule_overrides.py) @1b013d7ed 2026-12-29T11:21:11+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-11/T3.verdict.json)
 Änderung: Ein Test entfernt die Definition aus der Vorlage und synct: die Regel des Servers ist weg, auch eine vom Nutzer geänderte.
 Beweis: Testcode-Audit 2026-12-09 TMB-01; kein Test entfernt eine Alarmdefinition und synct · Dedup-Key: bug:monitoring:test_template_sync.py:testaudit-2026-12-09-tmb-01
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alert_rule_overrides.py
