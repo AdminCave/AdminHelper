@@ -1,5 +1,5 @@
 # Server-Tests: Restlücken — Task-Ledger
-Status: aktiv · Branch: feature/klein-tests-server-18 · Review: pro Task
+Status: bereit · Branch: feature/klein-tests-server-18 · Review: pro Task
 Spec: docs/features/klein-tests-server-18.md (Roadmap R-0807, R-2247, R-2248, R-2289, R-2244)
 Heavy: none — nur Server-Tests.
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -37,8 +37,10 @@ Review: approve (.ah-out/review/klein-tests-server-18/T4.verdict.json)
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_scheduler_reconcile.py
 Doku: keine (nur Tests)
 
-### T5 — `null` je Feld gegen eine bestehende Ressource (R-2244)  [ ]
+### T5 — `null` je Feld gegen eine bestehende Ressource (R-2244)  [x]
 Komponente: server · Dateien: apps/server/tests/test_update_null_matrix.py
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_update_null_matrix.py) @0917be87b 2026-12-29T13:30:54+01:00
+Review: approve (.ah-out/review/klein-tests-server-18/T5.verdict.json)
 Änderung: neuer parametrisierter Test über die Felder der Update-Modelle: PUT `{feld: null}` auf eine angelegte Ressource antwortet unter 500, und Liste und Detail danach auch. SPDX-Header.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_update_null_matrix.py
 Doku: keine (nur Tests)
