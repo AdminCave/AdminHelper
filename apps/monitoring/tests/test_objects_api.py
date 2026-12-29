@@ -512,6 +512,41 @@ def test_an_object_a_no_rating_exception_excludes_comes_last_and_names_it(client
     ]
 
 
+def test_an_object_a_skip_takes_out_shows_no_values(client_db):
+    # R-1903: not checked, as an object of a check that does not run; a no_rating keeps them.
+    client, factory = client_db
+    values = {
+        f"srv-1/disk/{name}": {
+            "metrics": [{"key": "temp", "value": 40}],
+            "attributes": [{"key": "model", "value": "X"}],
+        }
+        for name in ("sda", "sdb")
+    }
+    with factory() as db:
+        _check(db, "c1", check_type="smart_health")
+        db.flush()
+        db.add(MonitorState(check_id="c1", status="ok", object_values=json.dumps(values)))
+        for name, effect in (("sda", "skip"), ("sdb", "no_rating")):
+            _object(db, "c1", name, NOT_COLLECTED, excluded=f"exc-{effect}")
+            _exception(
+                db,
+                f"exc-{effect}",
+                "object",
+                effect=effect,
+                check_id="c1",
+                object_kind="disk",
+                object_pattern=name,
+            )
+        db.commit()
+
+    sda, sdb = client.get("/objects").json()
+    assert (sda["status"], sda["reason"]) == (NOT_COLLECTED, "Not checked by exception")
+    assert (sda["metrics"], sda["attributes"]) == ([], [])
+    assert (sda["exception"]["effect"], sda["exception"]["scopeKind"]) == ("skip", "object")
+    assert [m["value"] for m in sdb["metrics"]] == [40]
+    assert sdb["exception"]["effect"] == "no_rating"
+
+
 def test_a_guest_a_cluster_exception_excludes_names_that_scope(client_db):
     client, factory = client_db
     with factory() as db:

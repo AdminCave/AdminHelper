@@ -42,8 +42,8 @@ from app.schemas import MonitorObjectOut, ObjectHistoryOut
 
 router = APIRouter()
 
-# The settings that exclude objects (R-1636). Any other mark is the id of the no_rating
-# exception that excluded the object (R-1637).
+# The settings that exclude objects (R-1636). Any other mark is the id of the exception that
+# excluded the object, a no_rating (R-1637) or a skip (R-1903).
 _SETTINGS = frozenset(kind.list_key for kind in OBJECT_KINDS.values())
 _NOT_CHECKED = "Not checked by exception"
 # The status changes of one object the history answers with, newest first.
@@ -121,8 +121,8 @@ def _exception(
     """What keeps the object out: the skip in force on its check (R-1637), else what its
     check excluded it by at its last run (the mark), else the narrowest active no_notify
     exception over its check (load_muting). A setting counts as an object scope
-    (R-1636); a no_rating exception names the object until the check runs again, ended
-    or not. An exception over the check does not change the object's status or place."""
+    (R-1636); an exception that excluded the object names it until the check runs again,
+    ended or not. An exception over the check does not change the object's status or place."""
     if skip is not None:
         return _mark(skip)
     if obj.excluded in _SETTINGS:
@@ -253,6 +253,8 @@ def list_objects(
                 metrics=[],
                 attributes=[],
             )
+        elif obj.excluded in marked and marked[obj.excluded].effect == "skip":
+            entry.update(reason=_NOT_CHECKED, metrics=[], attributes=[])
         entries.append(entry)
     return entries
 

@@ -3217,7 +3217,7 @@
         "type": "object"
       },
       "ObjectExceptionOut": {
-        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636) or a no_rating exception (scope kind\nobject, R-1637, or cluster, R-1535); else the narrowest exception in force over its\ncheck (source exception, its id, scope kind, effect and reason). The fields of the other\nsource are null. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
+        "description": "What keeps an object out: a skip in force on its check, which then does not run\n(R-1637); else what its check excluded it by at its last run, a setting (source\nsetting, effect skip, the setting's name, R-1636), a no_rating exception (scope kind\nobject, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the narrowest exception in force over its\ncheck (source exception, its id, scope kind, effect and reason). The fields of the other\nsource are null. unstable only for an object exception: its pattern names disks or containers by\na name another one can take (ADR 0004 §4).",
         "properties": {
           "effect": {
             "title": "Effect",

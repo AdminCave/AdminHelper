@@ -16,6 +16,7 @@ from itertools import islice
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
 from app import web_proxy
@@ -60,10 +61,11 @@ from app.models import (
     MonitorCheck,
     MonitorException,
     MonitorHostFacts,
+    MonitorObjectState,
     MonitorState,
 )
 from app.module_plan import build_plan
-from app.objects import cut_value, read_objects
+from app.objects import NOT_COLLECTED, cut_value, read_objects
 from app.schemas import AgentPlanOut, AgentStateOut
 from app.service_inventory import store_service_report
 from app.template_suggestions import store_host_facts
@@ -687,6 +689,9 @@ def _evaluate_push_check(
         # Extract structured details and objects (not sent to VictoriaMetrics)
         details = metrics.pop("_details", None) if metrics else None
         objects = metrics.pop("_objects", None) if metrics else None
+        excluding = unmeasured is None and _newly_excluded(
+            db, state, excepted, details, objects, server_id
+        )
 
         result_lines = _result_lines(check, server_id, result_status, metrics)
 
@@ -708,6 +713,7 @@ def _evaluate_push_check(
             keep_previous_details_when_absent=True,
             objects=objects,
             quiet=quiet,
+            excluding=excluding,
         )
 
     transition = None
@@ -766,6 +772,43 @@ def _end_broken_bindings(
             db.refresh(exc)
             ended = True
     return ended
+
+
+def _newly_excluded(
+    db: Session,
+    state: MonitorState | None,
+    excepted: list[MonitorException],
+    details: dict | None,
+    objects: dict | None,
+    server_id: str,
+) -> bool:
+    """Whether an exception takes out an object or a rule with this result that the result
+    before still rated as a problem, told by the marks that one left. One that was healthy
+    ends no problem: what gets better with it is a real recovery. Only asked while a problem
+    is reported: without one there is no recovery to keep quiet."""
+    if not excepted or state is None or state.notified_status not in ("warning", "critical"):
+        return False
+    before = _prev_details(state) or {}
+    began = _excepted_rules(details) - _excepted_rules(before)
+    if began.intersection(before.get("firing") or ()):
+        return True
+    ids = {e.id for e in excepted}
+    _, items = read_objects(objects, server_id)
+    keys = [key for key, item in items.items() if item.get("excluded") in ids]
+    if not keys:
+        return False
+    row = MonitorObjectState
+    bad = row.status.not_in(("ok", NOT_COLLECTED))
+    return db.query(
+        exists().where(
+            row.check_id == state.check_id, row.object_key.in_(keys), row.excluded.is_(None), bad
+        )
+    ).scalar()
+
+
+def _excepted_rules(details: dict | None) -> set[str]:
+    """The rules the details of a probe name as taken out."""
+    return {e["key"] for e in (details or {}).get("excepted", [])}
 
 
 def _result_lines(

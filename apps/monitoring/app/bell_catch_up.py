@@ -16,18 +16,19 @@ CATCH_UP_MAX checks per run, oldest first, those the hub refused last; the outbo
 
 from __future__ import annotations
 
+import json
 import logging
 from types import SimpleNamespace
 from typing import NamedTuple
 
-from sqlalchemy import or_
+from sqlalchemy import exists, or_
 from sqlalchemy.orm import Session
 
 from app import alerter
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import check_runs
-from app.models import MonitorCheck, MonitorState
+from app.exception_scope import OBJECT_KINDS, check_runs
+from app.models import MonitorCheck, MonitorObjectState, MonitorState
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +139,28 @@ def _candidates(db: Session) -> list[str]:
     return [row.check_id for row in rows]
 
 
+def _an_exception_closed(db: Session, state: MonitorState) -> bool:
+    """Whether the check stands ok because an exception took out what was wrong, not because
+    it is ok again: an object it excludes changed with the check, in the same result
+    (apply_result, apply_objects). A probe has no such objects and keeps no time with the
+    rules an exception takes out (`excepted`): with one its all-clear says exception."""
+    try:
+        details = json.loads(state.details) if state.details else None
+    except (TypeError, ValueError):
+        details = None
+    if isinstance(details, dict) and details.get("excepted"):
+        return True
+    row = MonitorObjectState
+    return db.query(
+        exists().where(
+            row.check_id == state.check_id,
+            row.since == state.since,
+            row.excluded.is_not(None),
+            row.excluded.not_in([kind.list_key for kind in OBJECT_KINDS.values()]),
+        )
+    ).scalar()
+
+
 def _catch_up_one(db: Session, check_id: str) -> bool | None:
     """Send what the bell lags behind of one check: whether the hub took it, None
     when nothing was sent (another session holds the row, nothing lags, the check
@@ -162,7 +185,11 @@ def _catch_up_one(db: Session, check_id: str) -> bool | None:
 
     old = alerter.alert_status(alerter.reported_status(state.hub_status))
     severity = alerter.bell_severity(state.hub_status, old, target, check.severity)
-    if not running and check.enabled and check.skipped_by is not None:
+    if running:
+        excepted = target == "ok" and _an_exception_closed(db, state)
+    else:
+        excepted = check.enabled and check.skipped_by is not None
+    if excepted:
         msg = excepted_message(check)
     elif not running:
         msg = closed_message(check, "disabled")

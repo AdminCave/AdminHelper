@@ -82,8 +82,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T9
 Abhängt von: T2
 
-### T4 — „Nicht prüfen“ auf einem Objekt und stiller Beginn (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/test_checker_forecast.py, apps/monitoring/tests/openapi.snapshot.json
+### T4 — „Nicht prüfen“ auf einem Objekt und stiller Beginn (R-1903)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 1 test-skips (-- tests/test_agent_report.py tests/test_objects_api.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_checks_crud.py tests/test_smart_checker.py tests/test_checker_forecast.py tests/test_check_engine_context.py tests/test_damping_per_stage.py tests/test_bell_catch_up.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py) @42e4a21c7 2026-12-29T11:10:17+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T4.verdict.json)
 Beweis: origin/main@91e4c38b3, `_evaluate_push_check` mit `/data` auf 97 % und einer Ausnahme „nicht bewerten“, deren `starts_at` drei Minuten später liegt: vierter und fünfter Bericht „OK (recovery 1/2)“, dann `RECOVERY` an die Glocke
 Änderung:
 - Zuerst rot: der Beweis oben als Test. Nimmt ein Bericht ein Objekt oder eine Regel neu aus, gilt eine Besserung als
@@ -94,7 +96,7 @@ Beweis: origin/main@91e4c38b3, `_evaluate_push_check` mit `/data` auf 97 % und e
   der alten Desktops nehmen sie nicht auf (`_PLAIN_NO_RATING` bleibt).
 - Tests: Platte und Mount mit Skip, der Check bewertet die übrigen; Ende bewertet neu; Listen-Rundreise; Regel-Ausnahme
   mit Fenster.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_objects_api.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_checks_crud.py tests/test_smart_checker.py tests/test_checker_forecast.py tests/test_bell_catch_up.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_objects_api.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_checks_crud.py tests/test_smart_checker.py tests/test_checker_forecast.py tests/test_check_engine_context.py tests/test_damping_per_stage.py tests/test_bell_catch_up.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T3
 
@@ -176,5 +178,9 @@ Abhängt von: T8
 - 2026-12-29 (T3): Der Nachhol-Job schließt den Alarm eines angehaltenen Checks auch dann, wenn er zugleich stumm ist,
   wie es der Schalter tut; sonst bliebe er in der Glocke, solange die Stummschaltung gilt. Ein `PUT` hält für „nicht
   prüfen“ fest, worauf es wirkt (Check, Check-Typ, Server, Tag), wie bisher für Check und Cluster.
+- 2026-12-29 (T4): Still beginnt eine Ausnahme nur, wenn das Objekt oder die Regel im Lauf davor ein Problem war; sonst
+  verschluckte sie eine echte Erholung im selben Lauf. Den Glockentext wählt der Nachhol-Job am Zeitpunkt: Wechselte ein
+  ausgenommenes Objekt im selben Lauf wie der Check, hat die Ausnahme den Alarm geschlossen. Eine Probe führt für ihre
+  Regeln keinen Zeitpunkt; mit einer ausgenommenen Regel nennt ihre Entwarnung immer die Ausnahme.
 - 2026-12-29 (T3, Fund beider Prüfer): Ein Template-Sync, der den Check noch als angehalten las, nimmt den Job nach dem
   Fensterende wieder weg. Der Job `system:exceptions` gibt deshalb jedem laufenden Check ohne Job einen zurück.

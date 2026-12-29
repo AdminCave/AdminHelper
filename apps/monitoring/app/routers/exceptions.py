@@ -11,9 +11,9 @@ rows (routers/maintenance.py).
 A permanent skip of a check made, changed or ended here switches it as the check's own
 switch does (app.check_switch, R-1637): the scheduler, the all-clear and the fresh start
 follow. The checks a skip with a duration, or of a check type, a server or a tag, takes in
-follow it through their mark (app.exception_sync, R-1903). A no_rating one rates its check
-again at once (R-1917, _rerate), one of a cluster every check with guests of that cluster
-(R-1535).
+follow it through their mark (app.exception_sync, R-1903). A no_rating one, and a skip of
+an object, rates its check again at once (R-1917, _rerate), one of a cluster every check
+with guests of that cluster (R-1535).
 
 Each exception goes out with its state, the number of present objects it takes in and why
 it is up for review (docs/features/arch-monitoring-neu-p2b.md): computed, not stored."""
@@ -292,14 +292,15 @@ def _after_commit(
 
 
 def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTasks) -> None:
-    """Rates the check of a no_rating exception that came, changed or ended again at once
+    """Rates the check of an exception that takes objects or rules out of its rating (a
+    no_rating, a skip of an object) and that came, changed or ended again at once
     and quietly (check_engine.apply_result), so the objects it takes in or gives back and
     the check's status follow now, not with its next run (R-1917): from its server's last
     report, before the answer. Only push checks have objects and rules an exception names
     (OBJECT_KINDS, probe); without a report the agent's next one rates the check. One of a
     cluster rates every check with guests of it, each on its own: one that fails leaves the
     others rated."""
-    if row.effect != "no_rating":
+    if row.effect != "no_rating" and (row.effect, row.scope_kind) != ("skip", "object"):
         return
     if row.scope_kind == "cluster":
         check_ids = cluster_checks(db, row.cluster)

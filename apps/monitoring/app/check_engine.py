@@ -243,6 +243,7 @@ def apply_result(
     keep_previous_details_when_absent: bool = False,
     objects: dict | None = None,
     quiet: bool = False,
+    excluding: bool = False,
 ) -> tuple[str, str, str]:
     """Write one check result into its MonitorState and decide on notification.
 
@@ -273,6 +274,11 @@ def apply_result(
     stops a check; the bell's catch-up clears its alarm (bell_catch_up). It rates a report
     already counted, so the damping counts it as the same run (R-1930).
 
+    `excluding`: an exception takes an object or a rule out with this result, one that began
+    without a request (its window opened, its condition came true). As with `quiet` no
+    recovery is held or notified, or the window would report the disk it takes out as OK
+    again; the run itself counts as any other (R-1903).
+
     Returns (old_status, effective status, notification decision).
     """
     # app.objects imports the damping from here.
@@ -289,7 +295,13 @@ def apply_result(
     details = storable(details)
     old_status = state.status if state else "pending"
     eff_status, message, new_fail_count, new_ok_count, new_stage_count = _damp(
-        check, state, old_status, result_status, message, hold=not quiet, same_run=same_run or quiet
+        check,
+        state,
+        old_status,
+        result_status,
+        message,
+        hold=not (quiet or excluding),
+        same_run=same_run or quiet,
     )
     state = _write_state(
         db,
@@ -325,7 +337,7 @@ def apply_result(
     # recorded inline — no BG task. process_alert re-checks the decision
     # under FOR UPDATE, so a stale read here only costs a no-op task.
     decision = resolve_notification(state.notified_status, eff_status)
-    if quiet and decision == "notify" and alert_status(eff_status) == "ok":
+    if (quiet or excluding) and decision == "notify" and alert_status(eff_status) == "ok":
         decision = "silent_ack"
     if decision == "silent_ack":
         state.notified_status = alert_status(eff_status)

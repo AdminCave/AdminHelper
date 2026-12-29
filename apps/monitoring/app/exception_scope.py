@@ -886,11 +886,12 @@ def load_no_rating(db: Session, check_id: str) -> list[MonitorException]:
 def load_rating_exceptions(
     db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
 ) -> list[MonitorException]:
-    """The no_rating exceptions of a check's objects and rules, and of ``cluster``, the one
-    its report names, whose state at ``now_utc`` is active: timed, bound and conditional
-    ones too, unlike load_no_rating. Those of the cluster come last, else by id: the first
-    whose pattern matches excludes an object, and a bound one of the object must (see
-    broken_binding)."""
+    """The exceptions that keep a check's objects and rules, and the guests of ``cluster``,
+    the one its report names, out of its rating: the no_rating ones and the skips of an
+    object whose state at ``now_utc`` is active, timed, bound and conditional ones too,
+    unlike load_no_rating. The first whose pattern matches excludes an object: a skip before
+    a no_rating (R-1903), those of the cluster last, else by id, and a bound one of the
+    object must (see broken_binding)."""
     scope = and_(
         MonitorException.check_id == check_id,
         MonitorException.scope_kind.in_(("object", "rule")),
@@ -904,11 +905,15 @@ def load_rating_exceptions(
         db.query(MonitorException)
         .filter(
             scope,
-            MonitorException.effect == "no_rating",
+            MonitorException.effect.in_(("no_rating", "skip")),
             MonitorException.enabled.is_(True),
             MonitorException.ended_at.is_(None),
         )
-        .order_by(MonitorException.scope_kind == "cluster", MonitorException.id)
+        .order_by(
+            MonitorException.effect != "skip",
+            MonitorException.scope_kind == "cluster",
+            MonitorException.id,
+        )
         .all()
     )
     observed = load_observed(db, rows, now_utc)

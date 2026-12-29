@@ -2104,6 +2104,188 @@ def test_a_rule_exception_takes_its_rule_out_of_the_probes_rating(client_db, val
     assert "errors.critical" not in details["firing"]
 
 
+# --- an exception that begins between two reports (R-1903) ------------------------------
+# Its window opens or its condition comes true without a request: the problem it takes out
+# is not OK again, so no recovery goes out and the bell says what closed the alarm.
+
+
+@pytest.fixture
+def bell(client_db, monkeypatch):
+    """What the reports of client_db's server send: bell.alerts the dispatches, bell.posts
+    the (status, title) the bell's catch-up posts."""
+    from types import SimpleNamespace
+
+    from app import alerter
+    from app.routers import agent as agent_router
+
+    out = SimpleNamespace(alerts=[], posts=[])
+    monkeypatch.setattr(agent_router, "dispatch_alert_bg", lambda *a: out.alerts.append(a))
+    monkeypatch.setattr(alerter, "SERVER_HUB_URL", "http://hub:8080")
+    monkeypatch.setattr(alerter, "INTERNAL_API_KEY", "secret")
+
+    def post(payload, label):
+        out.posts.append((payload["new_status"], payload["title"]))
+        return True
+
+    monkeypatch.setattr(alerter, "post_hub_event", post)
+    return out
+
+
+def _reported(factory, bell, check_id) -> None:
+    """The alarm the check just raised, as the alerter leaves it; a recovery is held for a
+    second healthy run."""
+    assert [a[0] for a in bell.alerts] == [check_id]
+    bell.alerts.clear()
+    with factory() as db:
+        state = db.get(MonitorState, check_id)
+        state.notified_status = state.hub_status = "critical"
+        db.get(MonitorCheck, check_id).consecutive_oks = 2
+        db.commit()
+
+
+def _state_of(factory, check_id) -> tuple[str, str]:
+    with factory() as db:
+        state = db.get(MonitorState, check_id)
+        return state.status, state.notified_status
+
+
+def _caught_up(bell) -> list[tuple[str, str]]:
+    from app.bell_catch_up import catch_up_bell
+
+    catch_up_bell()
+    catch_up_bell()
+    return bell.posts
+
+
+@pytest.mark.parametrize("effect", ["no_rating", "skip"])
+def test_a_window_that_opens_over_a_reported_problem_sends_no_recovery(client_db, bell, effect):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    _push_mount(client)
+    _reported(factory, bell, "chk-res")
+
+    now = utcnow_naive()
+    with factory() as db:
+        window = {"starts_at": now, "ends_at": now + timedelta(hours=1)}
+        db.add(_exception(effect=effect, duration_kind="once", **window))
+        db.commit()
+    for _ in range(3):
+        _push_mount(client)
+
+    assert _data_mount(factory) == ("ok", NOT_COLLECTED, "exc-1")
+    assert _state_of(factory, "chk-res") == ("ok", "ok")
+    assert bell.alerts == []
+    assert _caught_up(bell) == [("ok", "[AdminHelper Monitor] Resources: closed by an exception")]
+
+    # Its end rates the object again, and what is still wrong is a new problem.
+    with factory() as db:
+        db.get(MonitorException, "exc-1").ends_at = utcnow_naive()
+        db.commit()
+    _push_mount(client)
+    assert _data_mount(factory) == ("critical", "critical", None)
+    assert [a[0] for a in bell.alerts] == ["chk-res"]
+
+
+def test_a_window_over_one_of_two_problems_leaves_the_other_reported(client_db, bell):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    full = [{"mount": m, "fstype": "ext4", "percent": 97} for m in ("/data", "/srv")]
+    report = {"resources": {"cpu_percent": 10, "disks": full}}
+    client.post("/agent/srv-1/report", json=report)
+    _reported(factory, bell, "chk-res")
+    with factory() as db:
+        db.add(_exception())
+        db.commit()
+
+    client.post("/agent/srv-1/report", json=report)
+    assert _state_of(factory, "chk-res") == ("critical", "critical")
+
+    # The other one gets better on its own: held, then a recovery like any other.
+    full[1]["percent"] = 10
+    client.post("/agent/srv-1/report", json=report)
+    assert (_state_of(factory, "chk-res"), bell.alerts) == (("critical", "critical"), [])
+    client.post("/agent/srv-1/report", json=report)
+    assert _state_of(factory, "chk-res") == ("ok", "critical")
+    assert [a[0] for a in bell.alerts] == ["chk-res"]
+    assert _exception_closed(factory, "chk-res") is False
+
+
+def test_a_window_over_a_healthy_object_leaves_a_real_recovery_alone(client_db, bell):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    _push_mount(client)
+    _reported(factory, bell, "chk-res")
+    disks = [{"mount": m, "fstype": "ext4", "percent": 10} for m in ("/data", "/srv")]
+    with factory() as db:
+        db.add(_exception(object_pattern="/srv"))
+        db.add(
+            MonitorObjectState(
+                check_id="chk-res",
+                object_key="srv-1/mount//srv",
+                kind="mount",
+                name="/srv",
+                status="ok",
+                reason="",
+                since=utcnow_naive(),
+                fail_count=0,
+                stable=True,
+            )
+        )
+        db.commit()
+
+    for held in (True, False):
+        client.post("/agent/srv-1/report", json={"resources": {"cpu_percent": 10, "disks": disks}})
+        assert _state_of(factory, "chk-res") == ("critical" if held else "ok", "critical")
+    assert [a[0] for a in bell.alerts] == ["chk-res"]
+
+
+def _exception_closed(factory, check_id) -> bool:
+    from app.bell_catch_up import _an_exception_closed
+
+    with factory() as db:
+        return _an_exception_closed(db, db.get(MonitorState, check_id))
+
+
+def test_a_rule_exception_that_begins_over_a_reported_problem_sends_no_recovery(client_db, bell):
+    client, factory = client_db
+    _add_probe_check(factory)
+    with factory() as db:
+        db.get(MonitorException, "exc-r").enabled = False
+        db.commit()
+
+    def push(seconds: int) -> None:
+        result = {
+            "ts": int(time.time()) - 60 + seconds,
+            "duration_ms": 12,
+            "status": "ok",
+            "values": {"queue": 1, "errors": 5},
+            "error": "",
+        }
+        r = client.post("/agent/srv-1/report", json={"probes": {"chk-p": result}})
+        assert r.status_code == 200, r.text
+
+    push(0)
+    _reported(factory, bell, "chk-p")
+    with factory() as db:
+        db.get(MonitorException, "exc-r").enabled = True
+        db.commit()
+    push(10)
+    push(20)
+
+    assert (_state_of(factory, "chk-p"), bell.alerts) == (("ok", "ok"), [])
+    assert _caught_up(bell) == [("ok", "[AdminHelper Monitor] Probe: closed by an exception")]
+
+
+def test_a_skip_of_an_object_goes_before_a_no_rating_of_it(client_db):
+    client, factory = client_db
+    _add_mounts_check(factory)
+    with factory() as db:
+        db.add_all([_exception(id="a-rating"), _exception(id="b-skip", effect="skip")])
+        db.commit()
+    _push_mount(client)
+    assert _data_mount(factory) == ("ok", NOT_COLLECTED, "b-skip")
+
+
 def test_a_check_whose_evaluation_raises_is_rated_unknown(client_db, monkeypatch, caplog):
     # R-1958: the state kept claiming its last result; the others are rated as before.
     from app.routers import agent as agent_router

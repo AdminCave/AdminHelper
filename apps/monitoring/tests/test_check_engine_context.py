@@ -554,7 +554,8 @@ def test_disk_forecast_without_an_enabled_resources_check_of_its_host_has_no_rul
 
 
 def test_disk_forecast_rules_take_the_exceptions_of_the_resources_check(monkeypatch, db_engine):
-    # Its ignore_mounts masked, its no_rating exceptions in force as they are (R-1637).
+    # Its ignore_mounts masked, its exceptions in force as they are: no_rating (R-1637), skip
+    # (R-1903).
     factory = _factory(db_engine)
     _seed_forecast(factory)
     with factory() as db:
@@ -563,6 +564,9 @@ def test_disk_forecast_rules_take_the_exceptions_of_the_resources_check(monkeypa
         resources.config = json.dumps(config)
         db.add(no_rating("r1", "/srv/*", kind="mount", id="exc-1"))
         db.add(no_rating("r1", "/old", kind="mount", id="exc-2", ended=True))
+        skip = no_rating("r1", "/scratch", kind="mount", id="exc-3")
+        skip.effect = "skip"
+        db.add(skip)
         db.commit()
     checker = _ContextChecker()
     _wire(monkeypatch, factory, checker)
@@ -570,7 +574,7 @@ def test_disk_forecast_rules_take_the_exceptions_of_the_resources_check(monkeypa
     ce.execute_check("f1")
 
     rules = checker.contexts[0].disk_rules
-    assert rules.ignore_mounts == frozenset({"/boot/efi", "/mnt/[[]x]", "/srv/*"})
+    assert rules.ignore_mounts == frozenset({"/boot/efi", "/mnt/[[]x]", "/srv/*", "/scratch"})
     mounts = ("/boot/efi", "/mnt/[x]", "/mnt/x", "/srv/a", "/old", "/")
     assert [m for m in mounts if rules.ignores(m)] == ["/boot/efi", "/mnt/[x]", "/srv/a"]
 

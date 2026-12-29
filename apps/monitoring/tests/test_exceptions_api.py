@@ -575,7 +575,8 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         _payload(scope_kind="rule", scope_value="m1", rule_key="x", effect="no_notify"),
         _payload(scope_kind="rule", scope_value="m1", effect="no_rating"),
         _no_rating(effect="no_notify"),
-        _no_rating(effect="skip"),
+        _no_rating(effect="skip", condition=_COND),
+        _no_rating(pattern="/data", effect="skip", bound_metric="size"),
         _no_rating(kind=None),
         _no_rating(pattern=None),
         _no_rating(pattern=""),
@@ -614,7 +615,8 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         "rule_no_notify",
         "rule_without_key",
         "object_no_notify",
-        "object_skip",
+        "object_skip_with_a_condition",
+        "object_skip_bound",
         "object_without_kind",
         "object_without_pattern",
         "object_pattern_empty",
@@ -1529,6 +1531,33 @@ def _service_states(factory):
         return state.status, state.notified_status, objects
 
 
+def test_a_skip_of_an_object_takes_it_out_at_once_and_gives_it_back(client_db, monkeypatch):
+    # R-1903: as a no_rating of it, and the check goes on with the others. The list older
+    # desktops read and send back does not know it: a round trip leaves it standing.
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+
+    body = _no_rating("svc", "service", "nginx.service", effect="skip")
+    r = client.post("/exceptions", json=body)
+    assert r.status_code == 201, r.text
+    assert (r.json()["affected"], r.json()["state"]) == (1, "active")
+    eid = r.json()["id"]
+    status, notified, objects = _service_states(factory)
+    assert (status, notified, objects["nginx.service"]) == ("ok", "ok", ("not_collected", eid))
+    assert _runs(factory, "svc")
+
+    config = client.get("/checks/svc").json()["config"]
+    assert "nginx.service" not in config.get("ignore", [])
+    assert client.put("/checks/svc", json={"config": config}).status_code == 200
+    assert _row(factory, eid).ended_at is None
+
+    assert client.delete(f"/exceptions/{eid}").status_code == 204
+    status, _, objects = _service_states(factory)
+    assert (status, objects["nginx.service"]) == ("critical", ("critical", None))
+    assert [a[0] for a in sent] == ["svc"]
+
+
 def _alerts(monkeypatch):
     from app.routers import exceptions as exceptions_router
 
@@ -1632,16 +1661,19 @@ def test_without_a_report_the_next_one_rates(client_db, monkeypatch):
     _reported_problem(client, factory)
     from app.routers import agent as agent_router
 
+    sent = []
+    monkeypatch.setattr(agent_router, "dispatch_alert_bg", lambda *a: sent.append(a))
     monkeypatch.setattr(agent_router, "_last_reports", {})
 
     client.post("/exceptions", json=_no_rating("svc", "service", "nginx.service"))
     assert _service_states(factory)[0] == "critical"
 
     client.post("/agent/srv-1/report", json=_failed_services())
-    # The agent's next report rates with the exception, held as any recovery.
-    status, _, objects = _service_states(factory)
+    # The agent's next report rates with the exception, as quietly as the request would have:
+    # no recovery hold and no recovery notification (R-1903).
+    status, notified, objects = _service_states(factory)
     assert objects["nginx.service"][0] == "not_collected"
-    assert status == "critical"
+    assert (status, notified, sent) == ("ok", "ok", [])
 
 
 def test_a_stale_report_is_not_rated_again(client_db, monkeypatch):
