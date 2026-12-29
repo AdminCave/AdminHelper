@@ -976,6 +976,20 @@ history_of | grep -q ',all,web vitest,reg,' \
   || bad "reg not in history"
 ls "$FIX"/tasks/reg-*.md >/dev/null 2>&1 && bad "dedup: a second ledger was written"   || ok "dedup: no second ledger"
 
+# ── 4i-a: a PASS since then makes the same red a new regression (R-1934) ──────
+# The marker names no cause: with a newer base than the one seen.md recorded, the
+# step was green in between, and only an open row may hold the finding back.
+candidate_case
+seed_pass_history
+sed "s/ · ${BASE_SHA:0:12} · / · 0123456789ab · /" "$PREV_PRIVATE/seen.md" > "$AH_PRIVATE_DIR/seen.md"
+grep -q '^reg · web vitest · .* · 0123456789ab · ' "$AH_PRIVATE_DIR/seen.md" \
+  && ok "seen.md records the base a reg was confirmed against" || bad "seen.md: $(cat "$PREV_PRIVATE/seen.md")"
+export SHIM_W2_HEAD_RC=1 SHIM_W2_BASE_RC=0
+out=$(bash "$HEAVY" all 2>&1); rc=$?
+[ "$(roadmap_of | grep -c '^| R-')" = 2 ] \
+  && ok "the same marker against another base is a new finding" \
+  || bad "$(roadmap_of | grep -c '^| R-') R rows (expected 2)"
+
 # ── 4i-b: without seen.md, the open row's Dedup-Key still holds a second back ──
 candidate_case
 seed_pass_history
@@ -1056,29 +1070,52 @@ REG_LINT=$(ls "$FIX"/tasks/reg-*-web-lint.md 2>/dev/null | head -1)
 # ── 4i-f: the REG name is a valid worktree slug (R-1123) ──────────────────────
 # worktree-setup.sh takes only lowercase [a-z0-9-], at most 40 characters, with
 # no dash at either end; a step name with capitals and a long name broke that.
-candidate_case
-seed_pass_history
-long_step="backup_restore (crown-jewel DR)"
-export SHIM_ITER_OUT="  FAIL  $long_step"
-export SHIM_ITER_OUT1="  FAIL  $long_step
+reg_name_for() {  # reg_name_for <step> -> $REG_LEDGER, $reg_name, $name_ok
+  candidate_case
+  seed_pass_history
+  export SHIM_ITER_OUT="  FAIL  $1"
+  export SHIM_ITER_OUT1="  FAIL  $1
   run.sh[all]: 40 passed, 1 failed, 3 skipped, 0 test-skips, 0 reruns"
-artifact "$long_step:fail:19"
-export SHIM_W2_HEAD_RC=1 SHIM_W2_BASE_RC=0
-out=$(bash "$HEAVY" all 2>&1); rc=$?
-REG_LEDGER=$(ls "$FIX"/tasks/reg-*.md 2>/dev/null | head -1)
-reg_name="$(basename "${REG_LEDGER:-none}" .md)"
-case "$reg_name" in
-  -*|*-|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) name_ok=0 ;;
-  *) name_ok=1 ;;
-esac
+  artifact "$1:fail:19"
+  export SHIM_W2_HEAD_RC=1 SHIM_W2_BASE_RC=0
+  out=$(bash "$HEAVY" all 2>&1); rc=$?
+  REG_LEDGER=$(ls "$FIX"/tasks/reg-*.md 2>/dev/null | head -1)
+  reg_name="$(basename "${REG_LEDGER:-none}" .md)"
+  case "$reg_name" in
+    -*|*-|*--*|*[!abcdefghijklmnopqrstuvwxyz0123456789-]*) name_ok=0 ;;
+    *) name_ok=1 ;;
+  esac
+}
+# A cut that ends on a dash (the 33rd character here) leaves no double dash.
+reg_name_for "backup_restore ab (another long name)"
+[ "$name_ok" = 1 ] && [[ "$reg_name" =~ ^reg-[0123456789-]{10}-backup-restore-ab-[0123456789abcdef]{6}$ ]] \
+  && ok "a cut at a dash -> '$reg_name'" || bad "dash at the cut: '$reg_name' (rc=$rc)"
+# Two steps with the same first characters keep two names (R-1805).
+reg_name_for "backup_restore (crown-jewel XX)"
+other_name="$reg_name"
+reg_name_for "backup_restore (crown-jewel DR)"
+[ "$other_name" != none ] && [ "$other_name" != "$reg_name" ] && [ "${other_name%-*}" = "${reg_name%-*}" ] \
+  && ok "two long steps with the same start get two names" || bad "names: '$other_name' / '$reg_name'"
 [ -n "$REG_LEDGER" ] && [ "$name_ok" = 1 ] && [ "${#reg_name}" -le 40 ] \
-  && [ "$reg_name" = "reg-${reg_name:4:10}-backup-restore-crown-jewe" ] \
+  && [[ "$reg_name" =~ ^reg-[0123456789-]{10}-backup-restore-cro-[0123456789abcdef]{6}$ ]] \
   && ok "a long step name with capitals -> REG name '$reg_name' passes worktree-setup.sh's check" \
   || bad "REG name '$reg_name' (${#reg_name} chars), rows: $(roadmap_of | grep '^| R-0018')"
 roadmap_of | grep -q "^| R-0018 | .* | tasks/$reg_name.md | " \
   && ok "the Ledger column names that bounded ledger file" || bad "ledger cell: $(roadmap_of | grep '^| R-0018')"
 grep -q '^Status: geplant · Branch: feature/'"$reg_name"' · ' "$REG_LEDGER" 2>/dev/null \
   && ok "the branch of the REG ledger is feature/<bounded name>" || bad "branch: $(grep '^Status:' "$REG_LEDGER" 2>/dev/null)"
+
+# A ledger that is there already may be someone's work: never replaced.
+candidate_case
+seed_pass_history
+mkdir -p "$FIX/tasks"
+KEPT="$FIX/tasks/reg-$(date +%F)-web-vitest.md"
+echo "in Arbeit" > "$KEPT"
+export SHIM_W2_HEAD_RC=1 SHIM_W2_BASE_RC=0
+out=$(bash "$HEAVY" all 2>&1); rc=$?
+[ "$(cat "$KEPT")" = "in Arbeit" ] && report_of | grep -qF "exists — left as it is" \
+  && ok "an existing reg ledger is left as it is" || bad "existing ledger: $(head -3 "$KEPT")"
+rm -f "$KEPT"
 
 # ── 4j: audit.yml ────────────────────────────────────────────────────────────
 mk_case

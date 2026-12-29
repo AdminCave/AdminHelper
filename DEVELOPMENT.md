@@ -1694,8 +1694,9 @@ bash scripts/tests/heavy.sh all|capstone|weekly [--base <sha>] [--no-second-vm] 
   (Quarantaene in `tasks/private/seen.md`); dreimal identisch rot ⇒ eine frische zweite VM
   (Worktree `.ah-worktrees/w2`, Lane `w2`): dort gruen ⇒ `unbestaetigt`,
   dort rot ⇒ Gegenprobe auf dem letzten PASS-Commit — Basis gruen ⇒ `reg` (Roadmap-Zeile
-  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`; `seen.md`
-  sperrt denselben Fund 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
+  Klasse REG mit Dedup-Key `reg:<schritt>` plus `tasks/reg-<datum>-<schritt>.md`, ueber 40
+  Zeichen gekuerzt mit einer Pruefsumme des Schritts am Ende; `seen.md` sperrt denselben Fund gegen
+  dieselbe Basis 30 Tage, der Dedup-Key, solange seine Zeile offen ist), Basis ebenfalls
   rot ⇒ `extern`.
   Dreimal rot mit **unterschiedlichen** Markern ⇒ `fail` (reproduzierbar kaputt, aber ohne die
   stabile Signatur, die eine Regressions-Behauptung braucht — keine Zweit-VM).

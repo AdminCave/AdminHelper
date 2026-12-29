@@ -9,8 +9,10 @@ Heavy: none — hermetische Tests decken die Skripte; der nächste Sammellauf f�
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — REG-Name eindeutig, Dedup nach Basis (R-1805, R-1934)  [ ]
+### T1 — REG-Name eindeutig, Dedup nach Basis (R-1805, R-1934)  [x]
 Komponente: scripts · Dateien: scripts/tests/heavy.sh, scripts/tests/heavy_test.sh, DEVELOPMENT.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- heavy_test) @3a166d908 2026-12-29T11:43:37+01:00
+Review: approve (.ah-out/review/kern-harness-24/T1.verdict.json)
 Änderung: Ein gekürzter Name endet auf sechs Zeichen Prüfsumme des Schritts; `write_reg_ledger` überschreibt kein vorhandenes Ledger. `seen_record`/`seen_recently` führen für `reg` die Basis mit.
 Verify: bash scripts/dev/verify.sh scripts --strict -- heavy_test
 Beweis: scripts/tests/heavy.sh:1060, scripts/tests/heavy.sh:1129 @91e4c38b3 (Code-Lesung) · Dedup-Key: REF:harness:scripts/tests/heavy.sh:reg_finding_collision
