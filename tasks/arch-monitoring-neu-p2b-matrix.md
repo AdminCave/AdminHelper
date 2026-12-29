@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # arch-monitoring-neu-p2b-matrix — Task-Ledger
-Status: aktiv · Branch: feature/arch-monitoring-neu-p2b-matrix · Review: pro Task
+Status: bereit · Branch: feature/arch-monitoring-neu-p2b-matrix · Review: pro Task
 Spec: docs/features/arch-monitoring-neu-p2b-matrix.md (Roadmap R-1903)
 Heavy: linux-full — Monitoring-Migration (`monitor_checks`, `monitor_states`), geänderter Push-, Scheduler- und Alarm-Pfad und eine erweiterte Desktop-Journey; dazu vor dem Merge die Live-Spec der Ausnahmen auf der warmen Desktop-VM mit Screenshots (T8); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -176,8 +176,10 @@ Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T9
 Abhängt von: T10
 
-### T9 — Doku DE+EN, ADR-Nachtrag und CHANGELOG-Fragment (R-1903)  [ ]
+### T9 — Doku DE+EN, ADR-Nachtrag und CHANGELOG-Fragment (R-1903)  [x]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2b-matrix.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips @7f00e27ca 2026-12-29T16:19:59+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Task-Review: am Ende
 Änderung:
 - Admin-Doku: Matrix, Wirkungen auf den neuen Geltungen, Vorrang, Schalter unter einer fremden Ausnahme.
