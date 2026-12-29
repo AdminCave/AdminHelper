@@ -108,7 +108,7 @@ bauen ihn mit echten (§13).
   Überstehen, breite Tabellen scrollen in ihrem Kasten, ein Reiterwechsel beginnt oben.
 - **Kennzahl-Balken** tragen die Warn- und die Kritisch-Marke; Animationen schalten sich mit `prefers-reduced-motion`
   ab.
-- **Menge:** Der Datenumschalter „Groß“ des Mockups erzeugt 292 Server mit 10 510 Objekten; an ihnen sind die Grenzen
+- **Menge:** Der Datenumschalter „Groß“ des Mockups erzeugte 292 Server mit 10 510 Objekten; an ihnen sind die Grenzen
   oben geprüft.
 
 ## 4. Objekte und stabile Schlüssel

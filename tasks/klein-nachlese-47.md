@@ -28,3 +28,11 @@ Review: am Ende (Branch-Review)
 Änderung: Docstring nennt `exceptions.ts` nicht mehr als vorhanden; zwei ADR-Sätze ins Präteritum.
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_rule_model_prototype.py
 Doku: docs/adr/0004-monitoring-neuordnung.md
+
+### T4 — Zwei Nits der Abschlussprüfung (R-2646, R-2658)  [x]
+Komponente: agent · Dateien: apps/agent/internal/monitor/report_test.go, docs/adr/0004-monitoring-neuordnung.md
+Evidenz: run.sh[quick] agent: 2 passed, 0 failed, 16 skipped, 0 test-skips @bd064a5c8 2026-12-29T21:48:03+01:00
+Review: am Ende (Branch-Review)
+Änderung: Die noch zu lange Kommentarzeile umbrechen; der dritte Mockup-Satz im ADR ins Präteritum.
+Verify: bash scripts/dev/verify.sh agent --strict
+Doku: docs/adr/0004-monitoring-neuordnung.md
