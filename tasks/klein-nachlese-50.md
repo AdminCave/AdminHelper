@@ -22,8 +22,10 @@ Review: approve (.ah-out/review/klein-nachlese-50/T2.verdict.json)
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
 
-### T3 — Desktop-UI: Reste, Zoom-Tests, benannte Ausnahme (R-2660)  [ ]
+### T3 — Desktop-UI: Reste, Zoom-Tests, benannte Ausnahme (R-2660)  [x]
 Komponente: desktop-ui · Dateien: apps/desktop/ui/src/styles/app.css, apps/desktop/ui/src/components/ui/discard.ts, apps/desktop/ui/src/components/monitoring/HistoryPanel.test.ts, docs/features/kern-desktopui-8.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @c29b65e70 2026-12-29T23:45:36+01:00
+Review: approve (.ah-out/review/klein-nachlese-50/T3.verdict.json)
 Änderung: `.panel-actions` und `DiscardGuard.busy` samt veraltetem Kommentar entfallen; je ein Test fuer die beiden Zoom-Zweige des Verlaufs; die Spec benennt den Workspace-Editor als Ausnahme.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Doku: docs/features/kern-desktopui-8.md

@@ -241,6 +241,66 @@ describe('HistoryPanel', () => {
     }
   });
 
+  it('keeps a zoomed history over a refresh, also an answer that was already on its way', async () => {
+    const end = Math.floor(Date.now() / 1000) + STEP / 2;
+    mocks.fetchServerHistory.mockResolvedValueOnce(history({ start: end - 4 * STEP, end }));
+    const polls = writable(1);
+    const poll = fromStore(polls);
+    const props = {
+      serverId: 'srv1',
+      serverName: 'web-1',
+      latencyChecks: [],
+      get refresh() {
+        return poll.current;
+      },
+    };
+    const { container } = render(HistoryPanel, { props });
+    await waitFor(() => expect(lines(container)).toHaveLength(2));
+    const max = () =>
+      screen.getByRole('rowheader', { name: 'CPU' }).closest('tr')?.querySelectorAll('td')[2]
+        .textContent;
+
+    vi.useFakeTimers({ toFake: ['Date'], now: (end + 1) * 1000 });
+    try {
+      let answer: (h: ServerHistory) => void = () => {};
+      mocks.fetchServerHistory.mockReturnValueOnce(
+        new Promise<ServerHistory>((resolve) => (answer = resolve)),
+      );
+      polls.set(2);
+      await tick();
+      expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(2);
+
+      // A drag over the chart: jsdom has no layout, so its two ends are far apart enough.
+      const chart = screen.getByRole('application');
+      await fireEvent.mouseDown(chart, { clientX: 0 });
+      await fireEvent.mouseMove(chart, { clientX: 10_000 });
+      await fireEvent.mouseUp(chart);
+      const reset = screen.getByRole('button', { name: tNow('monitoring.history.resetZoom') });
+      const before = max();
+
+      const next = history({ start: end - 3 * STEP, end: end + STEP });
+      next.series.cpu = grid([20, 30, 40, 50, 99]);
+      answer(next);
+      await tick();
+      await tick();
+      expect(max()).toBe(before);
+
+      polls.set(3);
+      await tick();
+      expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(2);
+
+      // Without the zoom the next refresh loads again.
+      await fireEvent.click(reset);
+      mocks.fetchServerHistory.mockResolvedValueOnce(next);
+      polls.set(4);
+      await tick();
+      expect(mocks.fetchServerHistory).toHaveBeenCalledTimes(3);
+      await waitFor(() => expect(max()).toBe('99 %'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says that the latency loads, and only then that there is none (R-2208)', async () => {
     mocks.fetchServerHistory.mockResolvedValue(history());
     let answer: (v: unknown) => void = () => {};
