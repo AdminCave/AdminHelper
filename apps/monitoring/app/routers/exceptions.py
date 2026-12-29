@@ -38,6 +38,7 @@ from app.core.bounds import Offset
 from app.core.database import get_db
 from app.core.time import utcnow_naive
 from app.exception_scope import (
+    CHECK_SCOPES,
     OBJECT_KINDS,
     check_runs,
     check_skips,
@@ -287,7 +288,7 @@ def _after_commit(
             remove_check(check.id)
         if switch.clear is not None:
             background_tasks.add_task(send_all_clear, switch.clear)
-    if row.effect == "skip":
+    if row.effect == "skip" or (row.effect == "no_rating" and row.scope_kind in CHECK_SCOPES):
         settle_after_change(db)
 
 
@@ -300,7 +301,7 @@ def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTask
     (OBJECT_KINDS, probe); without a report the agent's next one rates the check. One of a
     cluster rates every check with guests of it, each on its own: one that fails leaves the
     others rated."""
-    if row.effect != "no_rating" and (row.effect, row.scope_kind) != ("skip", "object"):
+    if row.effect not in ("skip", "no_rating") or row.scope_kind in CHECK_SCOPES:
         return
     if row.scope_kind == "cluster":
         check_ids = cluster_checks(db, row.cluster)

@@ -407,9 +407,11 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
     Ping included.
     "exception" — the narrowest one is any other no_notify exception: of the
     check, of its check type, of a tag of its server, or a server or all exception
-    without a window (exception_scope.narrowest, ADR 0004 §7). Active means in its
-    window and, with a condition, while the condition holds (exception_state): one
-    that rests or ended mutes nothing, so the next evaluation reports.
+    without a window (exception_scope.narrowest, ADR 0004 §7); or a no_rating one of
+    the check, its check type, its server or a tag, which goes first (R-1903). Active
+    means in its window and, with a condition, while the condition holds
+    (exception_state): one that rests or ended mutes nothing, so the next evaluation
+    reports.
     "host down" — the server's heartbeat or Host Ping stands critical
     (_host_is_down): one incident, one notification.
     "silent check" — a module check a catalog update added and the admin has not
@@ -425,7 +427,7 @@ def muted_reason(db: Session, check: MonitorCheck, now: datetime) -> str | None:
 
 
 def _exception_reason(muting: Muting, check: MonitorCheck, now: datetime) -> str | None:
-    """The muted reason of the narrowest no_notify exception over the check, or None."""
+    """The muted reason of the exception over the check (Muting.over), or None."""
     hit = muting.over(check.id, check.check_type, check.server_id, now)
     if hit is None:
         return None

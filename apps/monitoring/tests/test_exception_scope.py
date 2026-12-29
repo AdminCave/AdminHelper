@@ -280,6 +280,16 @@ class TestNarrowest:
             rows = [r for r in rows if r.id != expected]
         assert narrowest(rows, "c1", "ping", "srv-1", NOW, obj, tags) is None
 
+    def test_a_no_rating_goes_before_a_narrower_no_notify(self):
+        # R-1903: of what is not rated nothing is left to report.
+        rows = [
+            exc("c", "check", check_id="c1", effect="no_notify"),
+            exc("a", "server", server_id="srv-1", effect="no_rating"),
+            exc("t", "check_type", check_type="ping", effect="no_rating"),
+        ]
+        assert narrowest(rows, "c1", "ping", "srv-1", NOW).id == "t"
+        assert narrowest(rows[:2], "c1", "ping", "srv-1", NOW).id == "a"
+
     def test_rank_check_type_server_all(self):
         rows = [
             exc("a", "all"),
@@ -1093,6 +1103,61 @@ def test_load_muting_keeps_the_active_ones_and_reads_the_tags(db_engine):
         assert muting.over("c4", "ping", None, NOW) is None
     finally:
         db.close()
+
+
+@pytest.fixture()
+def db(db_engine):
+    db = sessionmaker(bind=db_engine)()
+    yield db
+    db.close()
+
+
+def test_unrated_names_in_sql_the_checks_a_no_rating_covers(db):
+    # R-1903: the counts and the order of a page read it, Muting.over each entry of the page.
+    _check(db, "a1")
+    _check(db, "a2", check_type="dns")
+    _check(db, "b1", server_id="srv-2")
+    _check(db, "b2", server_id="srv-2", check_type="dns")
+    _check(db, "z", server_id=None, check_type="dns")
+    db.add(MonitorServerTag(server_id="srv-2", tag="lab"))
+    db.commit()
+
+    def rows(*exceptions):
+        for e in exceptions:
+            db.add(e)
+        db.commit()
+        muting = load_muting(db, NOW)
+        named = {i for (i,) in db.query(MonitorCheck.id).filter(muting.unrated())}
+        # The rest is the rest, the check without a server included.
+        rest = {i for (i,) in db.query(MonitorCheck.id).filter(~muting.unrated())}
+        assert (named | rest, named & rest) == ({"a1", "a2", "b1", "b2", "z"}, set())
+        covered = set()
+        for c in db.query(MonitorCheck):
+            over = muting.over(c.id, c.check_type, c.server_id, NOW)
+            if over is not None and over.effect == "no_rating":
+                covered.add(c.id)
+        assert named == covered
+        for e in exceptions:
+            db.delete(e)
+        db.commit()
+        return named
+
+    def calm(scope_kind, id="e", **kw):
+        return exc(id, scope_kind, effect="no_rating", **kw)
+
+    assert rows() == set()
+    assert rows(calm("check", check_id="a1", server_id="srv-1")) == {"a1"}
+    assert rows(calm("check_type", check_type="dns")) == {"a2", "b2", "z"}
+    assert rows(calm("check_type", check_type="dns", tag="lab")) == {"b2"}
+    assert rows(calm("server", server_id="srv-1")) == {"a1", "a2"}
+    assert rows(calm("tag", tag="lab")) == {"b1", "b2"}
+    assert rows(calm("check", check_id="a1"), calm("tag", "f", tag="lab")) == {"a1", "b1", "b2"}
+    # Neither a no_notify nor a no_rating that takes part in the rating itself.
+    assert rows(exc("n", "server", server_id="srv-1", effect="no_notify")) == set()
+    assert rows(calm("rule", check_id="a1", rule_key="cpu")) == set()
+    # One that rests.
+    once_over = {"duration_kind": "once", "starts_at": NOW - timedelta(days=2)}
+    assert rows(calm("server", server_id="srv-1", **once_over, ends_at=NOW - timedelta(1))) == set()
 
 
 def test_load_rating_exceptions_takes_the_active_ones_of_objects_and_rules(db_engine):

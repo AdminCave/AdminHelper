@@ -330,6 +330,50 @@ def test_an_exception_keeps_the_status_and_the_place_of_its_object(client_db):
     ]
 
 
+def test_the_objects_of_a_check_not_rated_come_last_with_their_values(client_db):
+    # R-1903: shown is no rating of any kind; the rows keep it for conditions and the end.
+    client, factory = client_db
+    since = utcnow_naive() - timedelta(hours=3)
+    with factory() as db:
+        _check(db, "c1")
+        _check(db, "c2", server_id="srv-2")
+        db.flush()
+        _object(db, "c1", "a-critical", "critical", reason="97 %", since=since, bad_since=since)
+        _object(db, "c1", "b-setting", NOT_COLLECTED, excluded="ignore_devices")
+        _object(db, "c2", "y-critical", "critical", server="srv-2")
+        _object(db, "c2", "z-ok", server="srv-2")
+        _check(db, "c3", server_id=None)
+        db.flush()
+        _object(db, "c3", "x-central", "critical", server=None)
+        rated = {"key": "used", "value": 97, "unit": "%", "warn": 80, "crit": 90, "below": False}
+        shared = {"key": "size", "value": 500, "unit": "B"}
+        values = [{**rated, "status": "critical"}, shared]
+        _values(db, "c1", {"srv-1/disk/a-critical": {"metrics": values}})
+        begun = since + timedelta(hours=1)
+        _exception(db, "calm", "server", server_id="srv-1", effect="no_rating", created_at=begun)
+        db.commit()
+
+    entries = client.get("/objects").json()
+    mark = {**_from_exception("calm", "server"), "effect": "no_rating"}
+    assert [(e["key"], e["status"], e["exception"]) for e in entries] == [
+        ("disk/x-central", "critical", None),
+        ("srv-2/disk/y-critical", "critical", None),
+        ("srv-2/disk/z-ok", "ok", None),
+        ("srv-1/disk/a-critical", NOT_COLLECTED, mark),
+        ("srv-1/disk/b-setting", NOT_COLLECTED, _SETTING),
+    ]
+    shown = entries[3]
+    assert (shown["reason"], shown["badSince"]) == ("Not rated by exception", None)
+    assert shown["since"] == iso_utc(begun)
+    used, size = shown["metrics"]
+    assert (used["value"], used["unit"], size["value"]) == (97, "%", 500)
+    assert [used[k] for k in ("warn", "crit", "below", "status")] == [None] * 4
+
+    # The order is the same over the pages.
+    pages = [client.get("/objects", params={"limit": 2, "offset": at}).json() for at in (0, 2, 4)]
+    assert [e["key"] for page in pages for e in page] == [e["key"] for e in entries]
+
+
 def test_paging_counts_excluded_objects_and_marks_the_page(client_db):
     client, factory = client_db
     with factory() as db:

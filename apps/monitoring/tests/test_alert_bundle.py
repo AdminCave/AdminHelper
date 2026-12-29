@@ -97,6 +97,18 @@ def channels(monkeypatch):
     return out
 
 
+def unrated(server_id, **duration):
+    """A no_rating of every check of one server (R-1903), permanent unless told."""
+    return MonitorException(
+        id="calm",
+        scope_kind="server",
+        server_id=server_id,
+        effect="no_rating",
+        origin="api",
+        **{"duration_kind": "permanent", **duration},
+    )
+
+
 def seed(db, count, kind=SILENT, *, severity="critical", named=True):
     """count agent heartbeats chk-01.. on servers srv-01.., claimed as kind, with
     the record of a bell that showed nothing (SILENT) or the alarm an hour ago
@@ -1100,7 +1112,7 @@ class TestFlush:
         assert (state.status, state.notified_status) == ("critical", "critical")
         assert state.message == f"{_UP} (recovery 1/2)"
 
-    @pytest.mark.parametrize("mute", ["maintenance window", "host ping"])
+    @pytest.mark.parametrize("mute", ["maintenance window", "not rated", "host ping"])
     def test_a_muted_heartbeat_does_not_count_and_stays_open(self, db, channels, run_job, mute):
         add_rule(db)
         for i in (1, 2, 3):
@@ -1111,6 +1123,8 @@ class TestFlush:
                     id="mw", server_id="srv-03", kind="once", starts_at=at(-60), ends_at=at(60)
                 )
             )
+        elif mute == "not rated":
+            db.add(unrated("srv-03"))
         else:
             db.add_all(
                 [
@@ -1198,6 +1212,20 @@ class TestFlush:
         assert set(notified(db).values()) == {"critical"}
         # The bell's record of each member is committed with the run.
         assert bell_records(db) == [("critical", at(10.5))] * 4
+
+    def test_a_heartbeat_waits_for_a_run_after_a_no_rating(self, db, channels, run_job, evaluate):
+        # As after a window (TestAfterMuting): what it shows was checked under the exception.
+        add_rule(db)
+        open_heartbeat(db, 1, at(-60))
+        db.add(unrated("srv-01", duration_kind="once", starts_at=at(-90), ends_at=at(10)))
+        db.commit()
+
+        run_job(at(10))
+        assert mails(channels) == []
+
+        evaluate("chk-01", at(10.5), ("critical", _DOWN, None))
+        run_job(at(10.5))
+        assert mails(channels) == [("chk-01", _SINGLE_DOWN)]
 
     def test_a_heartbeat_back_before_the_claim_drops_out(self, db, channels, run_job, monkeypatch):
         add_rule(db)

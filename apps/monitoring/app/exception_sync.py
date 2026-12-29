@@ -9,8 +9,11 @@ request: with the clock, with a tag, with a new check. settle compares the skip 
 each check now with the mark the check carries (MonitorCheck.skipped_by) and settles what
 differs, so a missed run is made up by the next one and a restart loses nothing.
 
-It sends nothing: the bell's catch-up clears the alarm of a check it stopped, so a hub that
-does not answer cannot keep a window from closing."""
+A no_rating of whole checks comes and goes the same way. It leaves their state alone
+(exception_scope.CHECK_SCOPES); settle counts a problem reported before it as closed.
+
+It sends nothing: the bell's catch-up clears the alarm of a check it stopped or took out of
+the rating, so a hub that does not answer cannot keep a window from closing."""
 
 from __future__ import annotations
 
@@ -24,7 +27,7 @@ from app.check_engine import lock_state
 from app.check_types import PUSH_ONLY_TYPES
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import check_runs, load_wide_skips, runs
+from app.exception_scope import check_runs, is_rated, load_muting, load_wide_skips, runs
 from app.models import MonitorCheck, MonitorState
 from app.scheduler import (
     add_check,
@@ -38,6 +41,8 @@ logger = logging.getLogger("monitor.exception_sync")
 
 # Checks a request settles before it answers; the job takes the rest at once.
 REQUEST_MAX = 200
+
+_PROBLEMS = ("warning", "critical")
 
 # One sync at a time: from the exceptions it read before, the job would put back a mark a
 # request has just cleared. One process (main.py), so a lock in memory is enough.
@@ -73,19 +78,21 @@ def settle_after_change(db: Session) -> None:
 
 
 def settle(db: Session, limit: int | None = None) -> bool:
-    """Settles the checks whose mark differs from the skip that holds them now, at most
-    ``limit``, each in a transaction of its own: one that fails keeps no other from
-    following. Whether none is left. Commits."""
+    """Settles the checks whose mark differs from the skip that holds them now and those with
+    a reported problem that are no longer rated, at most ``limit``, each in a transaction of
+    its own: one that fails keeps no other from following. Whether none is left. Commits."""
     with _lock:
-        ids = _differing(db, utcnow_naive())
+        now = utcnow_naive()
+        steps = [(_settle_check, check_id) for check_id in _differing(db, now)]
+        steps += [(_acknowledge, check_id) for check_id in _reported_unrated(db, now)]
         db.rollback()
-        for check_id in ids[:limit]:
+        for step, check_id in steps[:limit]:
             try:
-                _settle_check(db, check_id)
+                step(db, check_id)
             except Exception:
                 db.rollback()
                 logger.exception("Check %s could not follow its exceptions", check_id)
-    return limit is None or len(ids) <= limit
+    return limit is None or len(steps) <= limit
 
 
 def _differing(db: Session, now: datetime) -> list[str]:
@@ -101,6 +108,30 @@ def _differing(db: Session, now: datetime) -> list[str]:
         if (skip.id if skip is not None else None) != row.skipped_by:
             differing.append(row.id)
     return differing
+
+
+def _reported_unrated(db: Session, now: datetime) -> list[str]:
+    """The checks a no_rating takes in now whose last report was a problem."""
+    muting = load_muting(db, now)
+    if all(e.effect != "no_rating" for e in muting.exceptions):
+        return []
+    rows = (
+        db.query(MonitorCheck.id)
+        .join(MonitorState, MonitorState.check_id == MonitorCheck.id)
+        .filter(MonitorState.notified_status.in_(_PROBLEMS), muting.unrated())
+        .order_by(MonitorCheck.id)
+    )
+    return [row.id for row in rows]
+
+
+def _acknowledge(db: Session, check_id: str) -> None:
+    """The report of a check that is no longer rated counts as closed, unless the exception
+    ended since the check was picked: its problem would go out a second time."""
+    state = lock_state(db, check_id)
+    check = db.get(MonitorCheck, check_id)
+    if check is not None and not is_rated(db, check, utcnow_naive()):
+        _stopped(state)
+    db.commit()
 
 
 def _settle_check(db: Session, check_id: str) -> None:
@@ -163,9 +194,10 @@ def _restore_jobs(db: Session) -> None:
 
 
 def _stopped(state: MonitorState | None) -> None:
-    """A problem reported before counts as closed, so the state after the skip is reported
-    anew; the bell's catch-up clears its alarm (lag_target of a check that does not run)."""
-    if state is not None and state.notified_status in ("warning", "critical"):
+    """A problem reported before counts as closed, so what is there after the exception is
+    reported anew; the bell's catch-up clears its alarm (lag_target of a check that does not
+    run or is not rated)."""
+    if state is not None and state.notified_status in _PROBLEMS:
         state.notified_status = "ok"
 
 

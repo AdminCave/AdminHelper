@@ -71,11 +71,11 @@ def _window(server_id):
 
 
 def _exception(id, scope_kind, **kw):
-    """A permanent no_notify exception, not a maintenance window (R-1636)."""
+    """A permanent exception, no_notify unless told, not a maintenance window (R-1636)."""
     return MonitorException(
         id=id,
         scope_kind=scope_kind,
-        effect="no_notify",
+        effect=kw.pop("effect", "no_notify"),
         duration_kind="permanent",
         origin="api",
         **kw,
@@ -138,6 +138,12 @@ def _scenario(db):
     db.add(_exception("e-dns", "check_type", check_type="dns"))
     db.add(_exception("e-ended", "check", check_id="ex-ended", server_id="srv-ex", ended_at=_NOW))
     db.add(_exception("e-perm", "server", server_id="srv-perm"))
+    # R-1903: a no_rating of whole checks mutes too, and goes before the window of its server.
+    _add(db, "calm-res", "agent_resources", "critical", server="srv-calm")
+    _add(db, "calm-type", "snmp", "critical", server="srv-far")
+    db.add(_window("srv-calm"))
+    db.add(_exception("e-calm", "server", server_id="srv-calm", effect="no_rating"))
+    db.add(_exception("e-calm-type", "check_type", check_type="snmp", effect="no_rating"))
     db.commit()
 
 
@@ -170,6 +176,8 @@ _EXPECTED_AT_NOW = {
     "ex-res": None,
     "ex-ended": None,
     "perm-res": "exception",
+    "calm-res": "exception",
+    "calm-type": "exception",
 }
 
 

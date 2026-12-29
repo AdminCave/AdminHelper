@@ -391,11 +391,10 @@ EXCEPTION_EFFECTS = ("no_notify", "skip", "no_rating")
 EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
 # The scopes each effect takes (docs/features/arch-monitoring-neu-p2b-matrix.md, matrix): a
 # skip keeps the checks its scope takes in from running, or objects of a check out of it, a
-# no_rating keeps objects or a rule of a check, or a guest of a cluster, from being rated, a
-# no_notify mutes what its scope takes in.
+# no_rating keeps what its scope takes in from being rated, a no_notify from being reported.
 EFFECT_SCOPES = {
     "skip": ("object", "check", "check_type", "server", "tag"),
-    "no_rating": ("object", "rule", "cluster"),
+    "no_rating": ("object", "rule", "check", "check_type", "server", "tag", "cluster"),
     "no_notify": ("check", "check_type", "server", "tag", "all"),
 }
 # The effects that keep what their scope names on a full update: the check, the check type,
@@ -584,10 +583,11 @@ class ObjectExceptionOut(BaseModel):
     """What keeps an object out: a skip in force on its check, which then does not run
     (R-1637); else what its check excluded it by at its last run, a setting (source
     setting, effect skip, the setting's name, R-1636), a no_rating exception (scope kind
-    object, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the narrowest exception in force over its
-    check (source exception, its id, scope kind, effect and reason). The fields of the other
-    source are null. unstable only for an object exception: its pattern names disks or containers by
-    a name another one can take (ADR 0004 §4)."""
+    object, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the exception
+    in force over its check, a no_rating before the narrowest no_notify (source exception,
+    its id, scope kind, effect and reason). The fields of the other source are null.
+    unstable only for an object exception: its pattern names disks or containers by a name
+    another one can take (ADR 0004 §4)."""
 
     source: str
     effect: str

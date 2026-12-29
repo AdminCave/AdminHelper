@@ -18,8 +18,14 @@ from app import bell_catch_up, exception_sync
 from app import scheduler as sched
 from app.check_engine import apply_result
 from app.core import database
-from app.exception_scope import check_runs
-from app.models import MonitorCheck, MonitorException, MonitorServerTag, MonitorState
+from app.exception_scope import check_runs, load_muting
+from app.models import (
+    MonitorCheck,
+    MonitorException,
+    MonitorObjectState,
+    MonitorServerTag,
+    MonitorState,
+)
 from app.template_sync import apply_scheduler_actions
 
 from ._helpers import server_skip, standing_skip
@@ -401,7 +407,9 @@ def test_the_job_is_brought_forward(jobs, clock):
     sched.hurry_exception_sync()  # not scheduled yet: nothing to bring forward
 
 
-def test_the_bell_closes_the_alarm_of_a_check_a_window_stopped_once(db, clock, jobs, monkeypatch):
+@pytest.fixture()
+def posts(monkeypatch):
+    """What the bell gets: (status, title) of each event."""
     from app import alerter
 
     posts = []
@@ -412,6 +420,10 @@ def test_the_bell_closes_the_alarm_of_a_check_a_window_stopped_once(db, clock, j
         "post_hub_event",
         lambda payload, label: posts.append((payload["new_status"], payload["title"])) or True,
     )
+    return posts
+
+
+def test_the_bell_closes_the_alarm_of_a_check_a_window_stopped_once(db, clock, jobs, posts):
     problem = {"status": "critical", "notified_status": "critical", "hub_status": "critical"}
     _check(db, state=problem)
     db.add(server_skip("srv-1"))
@@ -424,7 +436,107 @@ def test_the_bell_closes_the_alarm_of_a_check_a_window_stopped_once(db, clock, j
     assert posts == [("ok", "[AdminHelper Monitor] c1: closed by an exception")]
 
 
-def test_without_a_skip_the_sync_costs_two_small_queries(db, clock, jobs, db_engine):
+def _unrated(scope_kind="server", **kw):
+    """A no_rating of whole checks (R-1903), permanent unless a duration is given."""
+    scope = {} if scope_kind == "tag" else {"server_id": "srv-1"}
+    scope = {"check_type": "http"} if scope_kind == "check_type" else scope
+    values = {"id": "calm", "effect": "no_rating", "origin": "api", "duration_kind": "permanent"}
+    return MonitorException(scope_kind=scope_kind, **{**values, **scope, **kw})
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"scope_kind": "check", "check_id": "c1"},
+        {"scope_kind": "check_type"},
+        {"scope_kind": "check_type", "tag": "lab"},
+        {"scope_kind": "server"},
+        {"scope_kind": "tag", "tag": "lab"},
+    ],
+    ids=["check", "check_type", "check_type_with_a_tag", "server", "tag"],
+)
+def test_a_no_rating_closes_the_report_and_leaves_the_state(db, clock, jobs, scope):
+    reported = {"status": "critical", "notified_status": "critical", "fail_count": 5}
+    _check(db, state=reported)
+    _check(db, "far", server_id="srv-2", check_type="dns", state=reported)
+    db.add(MonitorServerTag(server_id="srv-1", tag="lab"))
+    db.add(_unrated(**scope, **NIGHTLY))
+    db.commit()
+
+    _at(clock, db, EVENING)
+    assert _state(db).notified_status == "critical"
+
+    _at(clock, db, EVENING + timedelta(minutes=31))
+    state = _state(db)
+    assert (state.status, state.notified_status, state.fail_count) == ("critical", "ok", 5)
+    # It goes on running: rated as ever, only not shown and not reported.
+    assert (_mark(db), jobs("c1") is not None) == (None, True)
+    assert _state(db, "far").notified_status == "critical"
+
+
+def test_a_no_rating_that_ends_meanwhile_closes_no_report(db, clock, jobs, monkeypatch):
+    """Ended between the pick and the lock: the problem stands reported, once."""
+    _check(db, state={"status": "critical", "notified_status": "critical"})
+    monkeypatch.setattr(exception_sync, "_reported_unrated", lambda *a: ["c1"])
+    exception_sync.settle(db)
+    assert _state(db).notified_status == "critical"
+
+
+def test_after_a_no_rating_the_next_run_reports_what_is_there(db, clock, jobs):
+    _check(db, state={"status": "critical", "notified_status": "critical", "fail_count": 5})
+    db.add(_unrated(**NIGHTLY))
+    db.commit()
+    _at(clock, db, EVENING + timedelta(minutes=31))
+
+    check = db.get(MonitorCheck, "c1")
+    decision = apply_result(db, check, _state(db), "critical", "down", None, EVENING + DAY)[2]
+    # Already bad for as many runs as it takes: nothing is damped again.
+    assert decision == "notify"
+
+
+def test_the_bell_closes_the_alarm_of_a_check_no_longer_rated_once(db, clock, jobs, posts):
+    problem = {"status": "critical", "notified_status": "critical", "hub_status": "critical"}
+    _check(db, state=problem)
+    db.add(_unrated())
+    db.commit()
+
+    exception_sync.settle(db)
+    assert posts == []
+    # Muted as well as not rated: the alarm must not wait for the end of the exception.
+    bell_catch_up.catch_up_bell()
+    bell_catch_up.catch_up_bell()
+    assert posts == [("ok", "[AdminHelper Monitor] c1: closed by an exception")]
+
+
+def test_a_no_rating_while_its_own_check_is_down_does_not_swing(db, clock, jobs):
+    """Its condition reads the state as rated, not as shown: else the exception would switch
+    itself off and on again with every run."""
+    _check(db, state={"status": "critical", "notified_status": "critical", "last_check": EVENING})
+    db.add(
+        MonitorObjectState(
+            check_id="c1",
+            object_key="srv-1/host/c1",
+            kind="host",
+            name="c1",
+            status="critical",
+            reason="",
+            since=EVENING,
+            fail_count=3,
+            stable=True,
+        )
+    )
+    condition = {"cond_check_id": "c1", "cond_object_key": "srv-1/host/c1"}
+    db.add(_unrated(**condition, cond_field="status", cond_value="critical"))
+    db.commit()
+
+    for minutes in range(3):
+        _at(clock, db, EVENING + timedelta(minutes=minutes))
+        muting = load_muting(db, clock.now)
+        assert [e.id for e in muting.exceptions] == ["calm"]
+        assert (_state(db).status, _state(db).notified_status) == ("critical", "ok")
+
+
+def test_without_an_exception_the_sync_costs_three_small_queries(db, clock, jobs, db_engine):
     for i in range(20):
         _check(db, f"c{i}")
     statements = []
@@ -437,7 +549,7 @@ def test_without_a_skip_the_sync_costs_two_small_queries(db, clock, jobs, db_eng
         exception_sync.settle(db)
     finally:
         event.remove(db_engine, "before_cursor_execute", record)
-    assert len(statements) == 2
+    assert len(statements) == 3
 
 
 def test_syncs_run_one_at_a_time(db, clock, jobs, monkeypatch):

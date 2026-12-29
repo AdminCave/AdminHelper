@@ -100,8 +100,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_repor
 Doku: → T9
 Abhängt von: T3
 
-### T5 — „Nicht bewerten“ auf Check, Check-Typ, Server, Tag: Anzeige und Meldung (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_alert_bundle.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+### T5 — „Nicht bewerten“ auf Check, Check-Typ, Server, Tag: Anzeige und Meldung (R-1903)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/alerter.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_status_page_api.py, apps/monitoring/tests/test_alert_bundle.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 2 test-skips (-- tests/test_exception_sync.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_status_info.py tests/test_status_page_api.py tests/test_response_shapes.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py) @c0a85dbb6 2026-12-29T12:15:31+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T5.verdict.json)
 Änderung:
 - Der Zustand bleibt echt. `GET /checks`, `/checks/{id}`, `/status/summary` und `/objects` (samt Sortierung über Seiten)
   zeigen `ok` bzw. `not_collected` mit Marke und Werten.
@@ -110,7 +112,7 @@ Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/
 - Tests: Beginn ohne Lauf, Ende meldet mit echten Zählern beim nächsten Lauf, Bedingung auf `status` bei Geltung Server
   schwingt nicht, Heartbeat in der Sammelmeldung, Host-down bleibt, Zählung und Seitenfolge.
 - Mehr als acht Dateien, weil Anzeige und Meldung denselben Leser im selben Stand brauchen.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_status_info.py tests/test_status_page_api.py tests/test_response_shapes.py tests/test_exceptions_api.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_status_info.py tests/test_status_page_api.py tests/test_response_shapes.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T4
 
@@ -182,5 +184,10 @@ Abhängt von: T8
   verschluckte sie eine echte Erholung im selben Lauf. Den Glockentext wählt der Nachhol-Job am Zeitpunkt: Wechselte ein
   ausgenommenes Objekt im selben Lauf wie der Check, hat die Ausnahme den Alarm geschlossen. Eine Probe führt für ihre
   Regeln keinen Zeitpunkt; mit einer ausgenommenen Regel nennt ihre Entwarnung immer die Ausnahme.
+- 2026-12-29 (T4, Nit des Prüfers): Die Quittung gilt für genau den Lauf, der das Objekt neu ausnimmt. Ist der Check in
+  diesem Lauf aus einem anderen Grund nicht ok, kommt später eine Entwarnung. Selten, und die Glocke stimmt; T9
+  beschreibt die Grenze.
+- 2026-12-29 (T5): „Nicht bewerten“ auf ganzen Checks ändert nur, was gezeigt und gemeldet wird. Ein ausgeschalteter
+  oder angehaltener Check zeigt weiter den Stand, mit dem er anhielt. Host-down und Bedingungen lesen den echten Stand.
 - 2026-12-29 (T3, Fund beider Prüfer): Ein Template-Sync, der den Check noch als angehalten las, nimmt den Job nach dem
   Fensterende wieder weg. Der Job `system:exceptions` gibt deshalb jedem laufenden Check ohne Job einen zurück.

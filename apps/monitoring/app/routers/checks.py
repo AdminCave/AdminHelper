@@ -11,6 +11,7 @@ import logging
 import math
 import time
 import uuid
+from datetime import datetime
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -40,10 +41,13 @@ from app.core.time import iso_utc, utcnow_naive
 from app.core.victoria import escape_label_value, victoria
 from app.exception_scope import (
     KIND_OF_TYPE,
+    NOT_RATED,
     OBJECT_KINDS,
+    Muting,
     check_runs,
     composed_config,
     load_list_exceptions,
+    load_muting,
     load_no_rating,
     load_skips,
     reads_list,
@@ -119,19 +123,36 @@ def _serialize_with_states(db: Session, checks: list[MonitorCheck]) -> list[dict
     )
     skips = load_skips(db)
     lists = load_list_exceptions(db, check_ids)
+    now = utcnow_naive()
+    muting = load_muting(db, now)
     rows = []
     for c in checks:
         row = c.to_dict(state=states.get(c.id), running=c.enabled is True and c.id not in skips)
         row["config"] = composed_config(c.check_type, row["config"], lists.get(c.id, []))
-        rows.append(row)
+        rows.append(_shown(row, c, states.get(c.id), muting, now))
     return rows
+
+
+def _shown(row: dict, check: MonitorCheck, state, muting: Muting, now: datetime) -> dict:
+    """The check as it is shown: ok with its values, not its rating, while an exception keeps
+    it from being rated (R-1903). The stored state goes on being rated: conditions, the
+    host-down signal and the first report after the exception read it. One that does not run
+    shows the state it stopped with."""
+    if state is None or not row["enabled"]:
+        return row
+    exc = muting.over(check.id, check.check_type, check.server_id, now)
+    if exc is not None and exc.effect == "no_rating":
+        since = max(state.since, exc.created_at) if exc.created_at else state.since
+        row["state"].update(status="ok", since=iso_utc(since), failCount=0, message=NOT_RATED)
+    return row
 
 
 def _check_out(db: Session, check: MonitorCheck, state, *, running: bool) -> dict:
     """One check as the API answers it: its lists composed with the exceptions (R-1637)."""
     row = check.to_dict(state=state, running=running)
     row["config"] = composed_config(check.check_type, row["config"], load_no_rating(db, check.id))
-    return row
+    now = utcnow_naive()
+    return _shown(row, check, state, load_muting(db, now), now)
 
 
 def _end(rows: list[MonitorException], actor: Actor) -> None:
@@ -1108,15 +1129,18 @@ def get_status_summary(db: Session = Depends(get_db)):
     # message/details JSON blobs) just to tally per status — thousands of rows with large text
     # columns per dashboard poll at scale (5.21).
     enabled = runs
+    unrated = load_muting(db, utcnow_naive()).unrated()
     # Only running checks: one switched off or skipped keeps its last state frozen, and
     # a critical one would stay on the dashboard for good.
-    rows = (
+    states = (
         db.query(MonitorState.status, func.count())
         .join(MonitorCheck, MonitorCheck.id == MonitorState.check_id)
         .filter(enabled)
         .group_by(MonitorState.status)
-        .all()
     )
+    rows = states.filter(~unrated).all()
+    # One an exception keeps from being rated counts as it is shown (_shown).
+    rows += [("ok", count) for _, count in states.filter(unrated)]
     summary = {
         "total": 0,
         "ok": 0,
@@ -1128,7 +1152,7 @@ def get_status_summary(db: Session = Depends(get_db)):
     }
     for status_, count in rows:
         if status_ in summary:
-            summary[status_] = count
+            summary[status_] += count
         summary["total"] += count
     last_result = (
         db.query(func.max(MonitorState.last_check))

@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app import alerter
 from app.core import database
 from app.core.time import utcnow_naive
-from app.exception_scope import OBJECT_KINDS, check_runs
+from app.exception_scope import OBJECT_KINDS, check_runs, is_rated
 from app.models import MonitorCheck, MonitorObjectState, MonitorState
 
 logger = logging.getLogger(__name__)
@@ -175,18 +175,20 @@ def _catch_up_one(db: Session, check_id: str) -> bool | None:
     if state is None or check is None:
         db.rollback()
         return None
-    running = check_runs(db, check)
-    target = lag_target(check, state, running)
     now = utcnow_naive()
-    # A check that does not run is cleared muted or not, as its switch clears it.
-    if target is None or (running and alerter.muted_reason(db, check, now) is not None):
+    running = check_runs(db, check)
+    # A check an exception keeps from being rated is shown as ok whatever its state says.
+    rated = running and is_rated(db, check, now)
+    target = lag_target(check, state, rated)
+    # One that does not run or is not rated is cleared muted or not, as its switch clears it.
+    if target is None or (rated and alerter.muted_reason(db, check, now) is not None):
         db.rollback()
         return None
 
     old = alerter.alert_status(alerter.reported_status(state.hub_status))
     severity = alerter.bell_severity(state.hub_status, old, target, check.severity)
     if running:
-        excepted = target == "ok" and _an_exception_closed(db, state)
+        excepted = not rated or (target == "ok" and _an_exception_closed(db, state))
     else:
         excepted = check.enabled and check.skipped_by is not None
     if excepted:

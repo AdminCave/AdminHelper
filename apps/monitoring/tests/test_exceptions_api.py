@@ -206,7 +206,7 @@ def test_filters_and_order(client_db):
 @pytest.mark.parametrize(
     "over",
     [
-        {"effect": "no_rating"},
+        {"effect": "no_rating", "scope_kind": "all", "scope_value": None},
         {"effect": "mute_me"},
         {"scope_kind": "object"},
         {"scope_kind": "rule"},
@@ -247,7 +247,7 @@ def test_filters_and_order(client_db):
         {"timezone": "Mars/Olympus"},
     ],
     ids=[
-        "effect_no_rating",
+        "no_rating_on_all",
         "effect_mute_me",
         "scope_object",
         "scope_rule",
@@ -570,8 +570,8 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         _skip("c-unknown"),
         _skip(object_kind="mount", object_pattern="/data"),
         _skip(condition=_COND),
-        _payload(scope_kind="check", scope_value="m1", effect="no_rating"),
-        _payload(scope_kind="server", scope_value="srv-1", effect="no_rating"),
+        _payload(scope_kind="check", scope_value="m1", effect="no_rating", bound_metric="size"),
+        _payload(scope_kind="check", scope_value="m1", effect="no_rating", object_kind="mount"),
         _payload(scope_kind="rule", scope_value="m1", rule_key="x", effect="no_notify"),
         _payload(scope_kind="rule", scope_value="m1", effect="no_rating"),
         _no_rating(effect="no_notify"),
@@ -610,8 +610,8 @@ def _present(factory, check_id, kind, name, *, key=None, metrics=None, attribute
         "skip_of_an_unknown_check",
         "skip_with_object_fields",
         "skip_with_a_condition",
-        "no_rating_on_a_check",
-        "no_rating_on_a_server",
+        "no_rating_on_a_check_bound",
+        "no_rating_on_a_check_with_an_object_kind",
         "rule_no_notify",
         "rule_without_key",
         "object_no_notify",
@@ -1556,6 +1556,67 @@ def test_a_skip_of_an_object_takes_it_out_at_once_and_gives_it_back(client_db, m
     status, _, objects = _service_states(factory)
     assert (status, objects["nginx.service"]) == ("critical", ("critical", None))
     assert [a[0] for a in sent] == ["svc"]
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"scope_kind": "check", "scope_value": "svc"},
+        {"scope_kind": "check_type", "scope_value": "service_process"},
+        {"scope_kind": "server", "scope_value": "srv-1"},
+        {"scope_kind": "tag", "scope_value": "lab"},
+    ],
+    ids=lambda s: s["scope_kind"],
+)
+def test_a_no_rating_of_whole_checks_changes_what_is_shown_and_reported(
+    client_db, monkeypatch, scope
+):
+    # R-1903: at once, and only that: the state stays rated, so its end shows it at once.
+    client, factory = client_db
+    sent = _alerts(monkeypatch)
+    _reported_problem(client, factory)
+    with factory() as db:
+        db.add(MonitorServerTag(server_id="srv-1", tag="lab"))
+        db.commit()
+
+    def shown():
+        rows = [client.get("/checks/svc").json(), client.get("/checks").json()[0]]
+        rows += [client.get("/status").json()[0], client.get("/status/server/srv-1").json()[0]]
+        states = {(r["state"]["status"], r["state"]["message"], r["enabled"]) for r in rows}
+        assert len(states) == 1
+        summary = client.get("/status/summary").json()
+        assert summary["total"] == 1
+        return *states.pop(), (summary["ok"], summary["critical"])
+
+    before = shown()
+    assert (before[0], before[3]) == ("critical", (0, 1))
+
+    r = client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    assert r.status_code == 201, r.text
+    assert (r.json()["affected"], r.json()["state"]) == (1, "active")
+    assert shown() == ("ok", "Not rated by exception", True, (1, 0))
+    assert client.get("/status").json()[0]["mutedReason"] == "exception"
+    status, notified, objects = _service_states(factory)
+    assert (status, notified, objects["nginx.service"]) == ("critical", "ok", ("critical", None))
+
+    assert client.delete(f"/exceptions/{r.json()['id']}").status_code == 204
+    assert shown() == before
+    assert sent == []
+
+    # A check without a server is none of its own: it counts as ever.
+    with factory() as db:
+        db.add(MonitorCheck(id="far", name="far", check_type="http", config="{}", interval="5m"))
+        db.flush()
+        db.add(MonitorState(check_id="far", status="critical"))
+        db.commit()
+    r = client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    summary = client.get("/status/summary").json()
+    assert (summary["total"], summary["ok"], summary["critical"]) == (2, 1, 1)
+    assert client.delete(f"/exceptions/{r.json()['id']}").status_code == 204
+
+    # One that is switched off as well shows the state it stopped with, as without one.
+    client.post("/exceptions", json=_payload(**scope, effect="no_rating"))
+    assert client.post("/checks/svc/toggle").json()["state"]["status"] == "critical"
 
 
 def _alerts(monkeypatch):

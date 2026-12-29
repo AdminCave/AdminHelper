@@ -23,7 +23,7 @@ from decimal import Decimal
 from fnmatch import fnmatchcase
 from typing import NamedTuple
 
-from sqlalchemy import and_, exists, func, or_
+from sqlalchemy import ColumnElement, and_, exists, false, func, or_
 from sqlalchemy.orm import Session
 
 from app.check_types import PUSH_ONLY_TYPES
@@ -50,6 +50,14 @@ SCOPE_RANK = {
     "cluster": 6,
     "all": 7,
 }
+
+
+# The scopes that take in whole checks (covers), all aside. A no_rating of one leaves the
+# state rated as ever and changes what is shown and reported of it (R-1903); of an object, a
+# rule or a cluster it takes part in the rating itself (load_rating_exceptions).
+CHECK_SCOPES = ("check", "check_type", "server", "tag")
+# What a check and its objects say while such a no_rating is active.
+NOT_RATED = "Not rated by exception"
 
 
 class ObjectKind(NamedTuple):
@@ -689,9 +697,10 @@ def narrowest(
     """The narrowest exception in force that covers the check, or with ``obj`` (kind,
     name) this object of it, or None; ``tags`` are those of the check's server.
 
-    On the same scope a maintenance window wins over another exception, so the muted
-    reason of a server in its window stays "maintenance window"; the id settles the
-    rest, so the answer never depends on row order."""
+    A no_rating goes before a no_notify whatever their scopes (R-1903): of what is not
+    rated nothing is left to report. On the same scope a maintenance window wins over
+    another exception, so the muted reason of a server in its window stays "maintenance
+    window"; the id settles the rest, so the answer never depends on row order."""
     applying = [
         e
         for e in exceptions
@@ -703,28 +712,43 @@ def narrowest(
         return None
     return min(
         applying,
-        key=lambda e: (SCOPE_RANK[e.scope_kind], not is_maintenance_shaped(e), e.id),
+        key=lambda e: (
+            e.effect != "no_rating",
+            SCOPE_RANK[e.scope_kind],
+            not is_maintenance_shaped(e),
+            e.id,
+        ),
     )
 
 
 def load_no_notify(db: Session) -> list[MonitorException]:
     """The no_notify exceptions that can be in force: enabled and not ended. Whether
-    they apply is the caller's question: load_muting reads their state now, the
-    history draws the windows over time."""
+    they apply is the caller's question: the history draws the windows over time."""
+    return _load_open(db, MonitorException.effect == "no_notify")
+
+
+def _load_muting_rows(db: Session) -> list[MonitorException]:
+    """load_no_notify and the no_rating exceptions of whole checks, which are not reported
+    either (R-1903)."""
+    unrated = and_(
+        MonitorException.effect == "no_rating", MonitorException.scope_kind.in_(CHECK_SCOPES)
+    )
+    return _load_open(db, or_(MonitorException.effect == "no_notify", unrated))
+
+
+def _load_open(db: Session, *conditions: ColumnElement[bool]) -> list[MonitorException]:
     return (
         db.query(MonitorException)
         .filter(
-            MonitorException.effect == "no_notify",
-            MonitorException.enabled.is_(True),
-            MonitorException.ended_at.is_(None),
+            *conditions, MonitorException.enabled.is_(True), MonitorException.ended_at.is_(None)
         )
         .all()
     )
 
 
 class Muting(NamedTuple):
-    """The exceptions of one effect active at one time, no_notify unless its loader says
-    otherwise, and, by server, the tags they name."""
+    """The exceptions over whole checks active at one time and, by server, the tags they
+    name: those that mute a check (load_muting) or keep it from running (load_wide_skips)."""
 
     exceptions: list[MonitorException]
     tags: dict[str, frozenset[str]]
@@ -736,20 +760,49 @@ class Muting(NamedTuple):
         server_id: str | None,
         now_utc: datetime,
     ) -> MonitorException | None:
-        """The narrowest of them that covers the check."""
+        """The narrowest of them that covers the check, a no_rating before a no_notify: with
+        one the check is not rated, its state only holds what it would be rated as."""
         tags = self.tags.get(server_id, frozenset()) if server_id else frozenset()
         return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, tags=tags)
 
+    def unrated(self) -> ColumnElement[bool]:
+        """The checks one of the no_rating ones covers, in SQL (covers, scope for scope).
+        Never NULL: a check without a server is in the rest a reader takes by negating it."""
+        covered = [_covered(e) for e in self.exceptions if e.effect == "no_rating"]
+        return func.coalesce(or_(false(), *covered), false())
+
+
+def _covered(exc: MonitorException) -> ColumnElement[bool]:
+    """covers for a scope of whole checks, as a condition on MonitorCheck."""
+    tagged = exists().where(
+        MonitorServerTag.server_id == MonitorCheck.server_id, MonitorServerTag.tag == exc.tag
+    )
+    if exc.scope_kind == "check":
+        return MonitorCheck.id == exc.check_id
+    if exc.scope_kind == "check_type":
+        of_type = MonitorCheck.check_type == exc.check_type
+        return of_type if exc.tag is None else and_(of_type, tagged)
+    if exc.scope_kind == "server":
+        return MonitorCheck.server_id == exc.server_id
+    return tagged
+
 
 def load_muting(db: Session, now_utc: datetime) -> Muting:
-    """The no_notify exceptions whose state at ``now_utc`` is active (exception_state),
-    for the alerter and the readers that name what mutes a check. A condition reads its
-    object as it is now, also for an earlier ``now_utc``: what the object reported then
-    is not kept. Whether that is fresh counts from ``now_utc``."""
-    rows = load_no_notify(db)
+    """The exceptions that keep a check from being reported, no_notify and no_rating of whole
+    checks, whose state at ``now_utc`` is active (exception_state), for the alerter and the
+    readers that name what mutes a check. A condition reads its object as it is now, also
+    for an earlier ``now_utc``: what the object reported then is not kept. Whether that is
+    fresh counts from ``now_utc``."""
+    rows = _load_muting_rows(db)
     observed = load_observed(db, rows, now_utc)
     active = [e for e in rows if exception_state(e, now_utc, observed)[0] == "active"]
     return Muting(active, load_tags(db, active))
+
+
+def is_rated(db: Session, check: MonitorCheck, now_utc: datetime) -> bool:
+    """Whether no no_rating of whole checks takes in the loaded check at ``now_utc``."""
+    over = load_muting(db, now_utc).over(check.id, check.check_type, check.server_id, now_utc)
+    return over is None or over.effect != "no_rating"
 
 
 def load_mutings(db: Session, times: Iterable[datetime]) -> dict[datetime, Muting]:
@@ -759,7 +812,7 @@ def load_mutings(db: Session, times: Iterable[datetime]) -> dict[datetime, Mutin
     times = set(times)
     if not times:
         return {}
-    rows = load_no_notify(db)
+    rows = _load_muting_rows(db)
     candidates = _observed_rows(db, rows)
     fresh = {now_utc: _fresh_rows(candidates, now_utc) for now_utc in times}
     read = {row.check_id for at in fresh.values() for row in at}
