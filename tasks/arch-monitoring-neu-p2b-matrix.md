@@ -1,0 +1,163 @@
+<!--
+SPDX-FileCopyrightText: Kevin Stenzel
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
+# arch-monitoring-neu-p2b-matrix — Task-Ledger
+Status: geplant · Branch: feature/arch-monitoring-neu-p2b-matrix · Review: pro Task
+Spec: docs/features/arch-monitoring-neu-p2b-matrix.md (Roadmap R-1903)
+Heavy: linux-full — Monitoring-Migration (`monitor_checks`, `monitor_states`), geänderter Push-, Scheduler- und Alarm-Pfad und eine erweiterte Desktop-Journey; dazu vor dem Merge die Live-Spec der Ausnahmen auf der warmen Desktop-VM mit Screenshots (T8); kein Gateway-, PKI-, Agent-, FRP- oder Install-Pfad
+DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
+Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
+
+Stand `origin/main@91e4c38b3`, Alembic-Kopf `e7a9c1d3f5b8`. Vervollständigt die Wirkungs-Matrix der Ausnahmen
+(ADR 0004 §7; Kevin 2026-11-30: eigene Zeile hinter P2b).
+
+Invarianten über alle Tasks:
+- Jede bestehende Ausnahme wirkt wie heute (Geltung, Rang, Dauer, Schalter, Listen-Rundreise alter Desktops), bis auf
+  die zwei Korrekturen der Spec (stiller Beginn, Text der Glocke). Ohne eine neue Kombination bleiben beide neuen Spalten
+  leer.
+- Im Zweifel wird gemeldet: Fehlt eine Angabe (Tag, Bedingung, Bericht), gilt die Ausnahme nicht.
+- Der Beginn einer Ausnahme meldet nie „wieder OK“; ihr Ende meldet den aktuellen Stand nach.
+
+Regeln für den Bau:
+- Neue Quelldateien bekommen den SPDX-Header (`reuse annotate --copyright "Kevin Stenzel" --license
+  GPL-3.0-or-later <datei>`).
+- Risikopfade (`alembic/versions/*`, `app/schemas.py`, `app/routers/agent.py`, `app/alerter.py`, `app/check_engine.py`):
+  `security` je Task dazu, nach `review.sh risk`.
+- `tests/test_migrations_smoke.py` läuft ohne Postgres als test-skip: T1 fährt es zusätzlich gegen die Test-DB des
+  Worktrees und nennt die Summary-Zeile im Commit-Body.
+- Jedes `Verify:` im Monitoring nimmt `tests/test_module_boundaries.py` und bei API-Änderungen den OpenAPI-Snapshot mit.
+- Alembic-Kopf: vor jedem Push `origin/main` hereinmergen; wer als Zweiter auf `e7a9c1d3f5b8` aufsetzt, hängt um.
+- Belegte Fehler außerhalb des Auftrags werden Roadmap-Zeilen (`roadmap.py add`).
+
+### T1 — Migration und Marke `skipped_by`: `runs` kennt zeitliche und breite Skips (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/alembic/versions/a9c1e3d5f7b0_exception_matrix.py, apps/monitoring/app/models.py, apps/monitoring/app/exception_scope.py, apps/monitoring/app/discovery.py, apps/monitoring/app/module_sync.py, apps/monitoring/tests/test_migrations_smoke.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_discovery_match.py, apps/monitoring/tests/test_module_sync.py
+Änderung:
+- Migration mit `monitor_checks.skipped_by` und `monitor_states.reporting`, beide `nullable`. Der Downgrade löscht erst
+  die Ausnahmen, die die Fassung davor nicht kennt, dann die Spalten.
+- `runs` und `skipped` nehmen die Marke neben dem dauerhaften Skip am Check; `check_runs` wertet zeitliche und breite
+  Skips live aus. Die Matrix lässt solche Ausnahmen noch nicht zu: Verhalten unverändert.
+- `load_skips` zerfällt in „hält gerade an“ und „eigener dauerhafter Skip“; Modul-Erkennung und `sync_catalog` nehmen
+  den zweiten.
+- Tests: Upgrade leer, Downgrade löscht genau die neuen Formen; ein Check mit Marke läuft in keinem SQL-Leser; ein
+  Modul-Check mit Marke bleibt beobachtet, ein Katalog-Update im Fenster wird ein Fund.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_exception_scope.py tests/test_discovery_match.py tests/test_scheduler.py tests/test_module_sync.py tests/test_template_sync.py tests/test_objects_api.py tests/test_module_boundaries.py
+Doku: → T9
+
+### T2 — Kein Ergebnis und keine Meldung eines Checks, der nicht mehr läuft (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_alert_bundle.py
+Änderung:
+- Zuerst rot: Ein Lauf ist unterwegs, der Check wird ausgeschaltet, das Ergebnis `critical` kommt danach. Heute wird es
+  geschrieben und die Glocke zeigt den Alarm.
+- `_load_run`, `_apply_locked` (unter der Sperre), `_evaluate_push_check` (nach `_locked_state`), `_claim_transition` und
+  die Auswahl der Sammelmeldung fragen `check_runs` und verwerfen sonst.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_context.py tests/test_agent_report.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alerter_dispatch.py tests/test_alert_bundle.py tests/test_checks_crud.py tests/test_module_boundaries.py
+Doku: → T9
+Abhängt von: T1
+
+### T3 — „Nicht prüfen“ mit Dauer und auf Check-Typ, Server, Tag: `settle` und System-Job (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_sync.py, apps/monitoring/app/scheduler.py, apps/monitoring/app/main.py, apps/monitoring/app/schemas.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_scheduler.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/openapi.snapshot.json
+Änderung:
+- `exception_sync.settle` nach der Spec: Beginn (Marke, quittiert, Job raus), Ende (Marke leer, `unknown`, Zähler
+  bleiben, Job mit letztem Lauf rein, `agent_ping` nach voller Periode), je Check eine Transaktion. Aufruf: Job
+  `system:exceptions` alle 60 s, beim Start vor `load_all_checks`, nach `POST`/`PUT`/`DELETE /exceptions`.
+- Matrix: `skip` auf `check` mit jeder Dauer, auf `check_type` (mit Tag), `server` und `tag`; mit Bedingung, auf
+  `rule`, `cluster` und `all` weiter 422.
+- Schalter unter einer fremden Ausnahme: 409 mit ihrem Namen; ein zurückgeschicktes `enabled: false` ändert nichts.
+- Glocke: eigener Text, wenn eine Ausnahme den Alarm schließt.
+- Tests, die ersten zwei zuerst rot: 24-h-Check mit drei Fehlversuchen und nächtlichem Fenster über mehrere Tage läuft
+  und meldet; Neustart mitten im Fenster; verpasster Lauf; Tag kommt und geht; neuer Check auf einem ausgenommenen
+  Server; Entwarnung genau einmal; eigener Skip und Fenster zugleich; ein Check wirft, die übrigen folgen; Push gegen
+  `settle` in zwei Threads auf der Test-DB.
+- Mehr als acht Dateien, weil Matrix, Schalter und Scheduler dieselbe Marke im selben Stand brauchen.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_checks_crud.py tests/test_scheduler.py tests/test_tag_sync.py tests/test_bell_catch_up.py tests/test_bell_removed_checks.py tests/test_health.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Doku: → T9
+Abhängt von: T2
+
+### T4 — „Nicht prüfen“ auf einem Objekt und stiller Beginn (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/test_checker_forecast.py, apps/monitoring/tests/openapi.snapshot.json
+Beweis: origin/main@91e4c38b3, `_evaluate_push_check` mit `/data` auf 97 % und einer Ausnahme „nicht bewerten“, deren `starts_at` drei Minuten später liegt: vierter und fünfter Bericht „OK (recovery 1/2)“, dann `RECOVERY` an die Glocke
+Änderung:
+- Zuerst rot: der Beweis oben als Test. Nimmt ein Bericht ein Objekt oder eine Regel neu aus, gilt eine Besserung als
+  quittiert (keine Haltezeit, keine Entwarnung); die Glocke schließt mit dem Text aus T3.
+- Der Push-Pfad nimmt Objekte mit aktivem Skip aus wie „nicht bewerten“, vor diesen in der Reihenfolge; die
+  Platten-Prognose liest denselben Leser.
+- `GET /objects` zeigt sie als `not_collected` mit „Not checked by exception“, ohne Kennzahlen und Attribute. Die Listen
+  der alten Desktops nehmen sie nicht auf (`_PLAIN_NO_RATING` bleibt).
+- Tests: Platte und Mount mit Skip, der Check bewertet die übrigen; Ende bewertet neu; Listen-Rundreise; Regel-Ausnahme
+  mit Fenster.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_agent_report.py tests/test_objects_api.py tests/test_exceptions_api.py tests/test_exception_scope.py tests/test_checks_crud.py tests/test_smart_checker.py tests/test_checker_forecast.py tests/test_bell_catch_up.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Doku: → T9
+Abhängt von: T3
+
+### T5 — „Nicht bewerten“ auf Check, Check-Typ, Server, Tag: Anzeige und Meldung (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/routers/checks.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_alert_bundle.py, apps/monitoring/tests/test_objects_api.py, apps/monitoring/tests/test_checks_crud.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+Änderung:
+- Der Zustand bleibt echt. `GET /checks`, `/checks/{id}`, `/status/summary` und `/objects` (samt Sortierung über Seiten)
+  zeigen `ok` bzw. `not_collected` mit Marke und Werten.
+- Alerter und Sammelmeldung behandeln die Ausnahme wie „nicht melden“; `settle` quittiert beim Beginn ein gemeldetes
+  Problem, die Glocke schließt den Alarm auch dann, wenn der Check stumm ist.
+- Tests: Beginn ohne Lauf, Ende meldet mit echten Zählern beim nächsten Lauf, Bedingung auf `status` bei Geltung Server
+  schwingt nicht, Heartbeat in der Sammelmeldung, Host-down bleibt, Zählung und Seitenfolge.
+- Mehr als acht Dateien, weil Anzeige und Meldung denselben Leser im selben Stand brauchen.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_sync.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_objects_api.py tests/test_checks_crud.py tests/test_status_info.py tests/test_status_page_api.py tests/test_response_shapes.py tests/test_exceptions_api.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Doku: → T9
+Abhängt von: T4
+
+### T6 — „Nicht melden“ auf Objekt und Regel: eigener Meldestand (R-1903)  [ ]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/checkers/probe.py, apps/monitoring/app/alerter.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_reporting_state.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_bell_catch_up.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json
+Änderung:
+- Der Push-Pfad bewertet bei aktiver Ausnahme ein zweites Mal ohne die stummen Objekte und Regeln, nach
+  `_end_broken_bindings`, und dämpft das Ergebnis mit eigenen Zählern in `reporting` (Start: die des Checks). Auch ein
+  nicht gemessener Lauf schreibt `reporting` fort; Schalter und Skip leeren es.
+- `apply_result`, `_claim_transition`, `build_message` und `lag_target` lesen den Meldestand; Farbe, Verlauf und
+  Objektzustand bleiben die des Checks.
+- `GET /objects` nennt die Ausnahme am Objekt, die Details einer Probe nennen stumme Regeln in `muted`.
+- Tests: stumme Platte kritisch und zweite Platte fällt aus → Meldung; zweite Platte war beim Beginn schon kritisch →
+  weder Entwarnung noch neue Meldung; Beginn über einem gemeldeten Alarm → keine Entwarnung, die Glocke schließt; Ende →
+  Nachmeldung; Wechsel der Menge; Regel einer Probe; Bedingung ruht.
+- Mehr als acht Dateien, weil Schreiber und alle Leser des Meldestands zusammen wechseln müssen.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_reporting_state.py tests/test_alerter_sent_state.py tests/test_alerter.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_check_engine_context.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py
+Doku: → T9
+Abhängt von: T5
+
+### T7 — Desktop: Dialog, Marken und Schalter für die volle Matrix (R-1903)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/lib/models/monitorExceptions.ts, apps/desktop/ui/src/lib/models/monitorExceptions.test.ts, apps/desktop/ui/src/lib/models/monitorObjects.ts, apps/desktop/ui/src/lib/models/monitorObjects.test.ts, apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.svelte, apps/desktop/ui/src/components/monitoring/objects/ObjectDrawer.test.ts, apps/desktop/ui/src/components/monitoring/objects/CheckActions.svelte, apps/desktop/ui/src/components/monitoring/objects/CheckActions.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts
+Änderung:
+- `SCOPE_EFFECTS` trägt die neue Matrix, die mildere Wirkung zuerst; „nicht prüfen“ bekommt alle Dauern und keine
+  Bedingung; die Vorauswahl je Geltung bleibt die heutige.
+- `isSkipped` meint weiter den angehaltenen Check, nicht ein einzelnes Objekt mit Skip.
+- Die Schublade markiert stumme Regeln („wird nicht gemeldet“) neben ausgenommenen. „Aktivieren“ entfällt, wenn eine
+  zeitliche oder breite Ausnahme den Check anhält; stattdessen steht dort, welche.
+- Tests je Kombination der Matrix, dazu die Schublade und der Schalter.
+- Mehr als acht Dateien, die Hälfte davon Tests.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitorExceptions.test.ts src/lib/models/monitorObjects.test.ts src/lib/models/monitorCross.test.ts src/lib/models/monitorBackups.test.ts src/components/monitoring/ExceptionDialog.test.ts src/components/monitoring/MonitoringHidden.test.ts src/components/monitoring/objects/ObjectDrawer.test.ts src/components/monitoring/objects/CheckActions.test.ts src/lib/i18n/i18n.test.ts src/styles/tokens.test.ts
+Doku: → T9
+Abhängt von: T6
+
+### T8 — Desktop-E2E: Live-Spec der neuen Kombinationen mit Screenshots (R-1903)  [ ]
+Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js
+Änderung:
+- Drei Wege aus der Schublade: Server „nicht prüfen“ bis morgen (alle Objekte nicht erhoben, danach aufgehoben), Check
+  „nicht bewerten“ (Objekte grau, Werte sichtbar), Objekt „nicht melden“ (Farbe bleibt, Marke steht).
+- Lauf auf der warmen Desktop-VM vor dem Merge, Screenshots hell und dunkel.
+Verify: bash scripts/dev/verify.sh desktop-e2e --strict
+Doku: → T9
+Abhängt von: T7
+
+### T9 — Doku DE+EN, ADR-Nachtrag und CHANGELOG-Fragment (R-1903)  [ ]
+Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2b-matrix.md
+Task-Review: am Ende
+Änderung:
+- Admin-Doku: Matrix, Wirkungen auf den neuen Geltungen, Vorrang, Schalter unter einer fremden Ausnahme.
+- Entwickler-Doku: Marke und `settle`, Anzeige „nicht bewerten“, Meldestand, Migration und Downgrade.
+- API-Referenz: Matrix und 409; ADR §7: Nachtrag R-1903 zum Vorrang; Fragment umlautfrei; `doc-smoke` lokal fahren.
+Verify: bash scripts/dev/verify.sh scripts --strict
+Doku: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2b-matrix.md
+Abhängt von: T8
+
+## Entscheidungen
+- 2026-12-29 (Plan): Entwurf vom `advisor` geprüft und umgebaut. Check-weites „nicht bewerten“ ist Anzeige statt
+  umgeschriebener Zustand; zeitliche und breite Skips behalten Fehlerzähler und letzten Lauf; Lauf, Ergebnis und Meldung
+  prüfen live, ob der Check noch läuft.
