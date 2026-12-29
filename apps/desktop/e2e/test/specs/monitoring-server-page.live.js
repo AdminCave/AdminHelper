@@ -143,10 +143,11 @@ describe("Monitoring server page against a real agent (arch-monitoring-ui T11)",
     expect(await chart.getAttribute("aria-expanded")).toBe("false");
     await click(chart);
     expect(await $(`${DRAWER} section.chart > button`).getAttribute("aria-expanded")).toBe("true");
-    // A chart is drawn only for values: those of the result the agent just pushed.
+    // A probe check stores no series (CHECK_TYPE_METRICS in routers/checks.py), so no curve is
+    // drawn: its chart is the status bar, with a measured section for the result just pushed.
     await waitForAny(
-      `${DRAWER} section.chart .mon-chart-container .uplot`,
-      "the chart of the module has no values",
+      `${DRAWER} section.chart .mon-timeline-seg:not(.mon-timeline-gap)`,
+      "the status bar of the module has no measured section",
       REFRESH_WAIT,
     );
     await shot("module-result");
