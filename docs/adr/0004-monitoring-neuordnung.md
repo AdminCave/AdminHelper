@@ -11,7 +11,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 - **Betrifft:** `apps/monitoring` (Checker, Regeln, Zustand, Alerter), `apps/server` (Benachrichtigungs-Hub),
   `apps/desktop` (Monitoring-Ansicht), `apps/agent` (Datenlücken, §11), Doku.
 - **Basis:** Spec [`docs/features/arch-monitoring-neu-p0.md`](../features/arch-monitoring-neu-p0.md) (R-1558 mit
-  R-1515); Mockups unter `apps/desktop/ui/src/mockups/monitoring-neu/`; Regel-Prototyp
+  R-1515); Mockups bis 2026-12 unter `apps/desktop/ui/src/mockups/monitoring-neu/` (seither gelöscht, git-Historie); Regel-Prototyp
   `apps/monitoring/tests/rule_model_prototype.py` mit `test_rule_model_prototype.py` und
   `test_rule_model_differential.py`. Zeilenangaben gelten für `origin/main@3aa2499f1`; Monitoring und Hub sind bis
   `db7eeb363` unverändert.
@@ -82,8 +82,9 @@ alt sind, der andere, dass sie gewollt nicht erhoben werden (Ausnahme „nicht p
 
 ### 3.1 Abgenommene Oberfläche
 
-Kevin hat den Entwurf am 2026-11-19 abgenommen, die Mengen-Grenzen „wie im Mockup“ (§14, Frage 12). Die Mockups unter
-`apps/desktop/ui/src/mockups/monitoring-neu/` zeigen ihn mit fiktiven Daten; P2 und P3 bauen ihn mit echten (§13).
+Kevin hat den Entwurf am 2026-11-19 abgenommen, die Mengen-Grenzen „wie im Mockup“ (§14, Frage 12). Die Mockups
+(`apps/desktop/ui/src/mockups/monitoring-neu/`, seit 2026-12 gelöscht) zeigten ihn mit fiktiven Daten; P2 und P3
+bauen ihn mit echten (§13).
 
 - **Serverliste links**, wie im heutigen Monitoring: „Mit Problemen“ und „Ohne Probleme“, schlechteste zuerst, Suche
   mit „/“, Pfeiltasten. Ab 25 ruhigen Servern klappen diese in eine Zeile ein.
