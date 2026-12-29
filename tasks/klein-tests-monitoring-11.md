@@ -14,8 +14,10 @@ Beweis: test_alerter_hub.py:640-662, _CapturingDb ist nie im Cooldown · Dedup-K
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_alerter_hub.py
 Doku: keine (nur Testcode)
 
-### T2 — delta_gt mit Standard-Dämpfung durch apply_result (R-2251)  [ ]
+### T2 — delta_gt mit Standard-Dämpfung durch apply_result (R-2251)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/tests/test_probe_checker.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_probe_checker.py) @c7b04c73b 2026-12-29T11:19:17+01:00
+Review: approve (.ah-out/review/klein-tests-monitoring-11/T2.verdict.json)
 Änderung: Ein Test führt eine `delta_gt`-Regel über `ProbeChecker` und `apply_result` mit `consecutive_fails=3`: ein einzelner Anstieg bleibt ok, drei Anstiege in Folge werden warning.
 Beweis: Testcode-Audit 2026-12-09 TMA-03 · Dedup-Key: bug:monitoring:test_probe_checker.py:testaudit-2026-12-09-tma-03
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_probe_checker.py
