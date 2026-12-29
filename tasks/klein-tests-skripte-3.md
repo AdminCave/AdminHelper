@@ -13,8 +13,10 @@ Review: am Ende (Branch-Review)
 Verify: bash scripts/dev/verify.sh scripts --strict
 Doku: keine (Test-Infrastruktur)
 
-### T2 — Geheimnis-Namen aus docker-compose.yml abgleichen  [ ]
+### T2 — Geheimnis-Namen aus docker-compose.yml abgleichen  [x]
 Komponente: scripts · Dateien: scripts/tests/diagnostics_test.sh
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- diagnostics_test) @a7a89728f 2026-12-29T14:32:19+01:00
+Review: am Ende (Branch-Review)
 Änderung: Jeder geheimnisfoermige `${NAME}` aus docker-compose.yml steht in `SECRET_KEYS`; eine leere Liste ist rot (R-2367).
 Verify: bash scripts/dev/verify.sh scripts --strict -- diagnostics_test
 Doku: keine (nur Test)
