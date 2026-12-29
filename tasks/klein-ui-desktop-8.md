@@ -1,5 +1,5 @@
 # Desktop-UI: Aufraeumen, Zug 8 — Task-Ledger
-Status: bereit · Branch: feature/klein-ui-desktop-8 · Review: am Ende
+Status: erledigt · Branch: feature/klein-ui-desktop-8 · Review: am Ende
 Spec: docs/features/klein-ui-desktop-8.md (Roadmap R-2203, R-0734)
 Heavy: none — kein Stack-, Gateway-, PKI- oder Journey-Pfad
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
