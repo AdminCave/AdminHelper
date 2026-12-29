@@ -164,8 +164,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitor
 Doku: keine (die Anzeige folgt nur schneller)
 Abhängt von: T7
 
-### T8 — Desktop-E2E: Live-Spec der neuen Kombinationen mit Screenshots (R-1903)  [ ]
+### T8 — Desktop-E2E: Live-Spec der neuen Kombinationen mit Screenshots (R-1903)  [x]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js
+Evidenz: run.sh[quick] desktop-e2e: 1 passed, 0 failed, 17 skipped, 0 test-skips @df6099dd6 2026-12-29T15:56:33+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T8.verdict.json)
 Änderung:
 - Drei Wege aus der Schublade: Server „nicht prüfen“ bis morgen (alle Objekte nicht erhoben, danach aufgehoben), Check
   „nicht bewerten“ (Objekte grau, Werte sichtbar), Objekt „nicht melden“ (Farbe bleibt, Marke steht).

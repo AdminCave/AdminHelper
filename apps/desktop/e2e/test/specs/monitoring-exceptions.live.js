@@ -15,6 +15,10 @@
 //   the drawer marks that rule "ausgenommen".
 // - The fixture server gets a tag, and "do not notify" for the tag in a weekly window three
 //   days ahead rests now.
+// - The full matrix (R-1903), each from the drawer: the fixture server is not checked until
+//   tomorrow (every object hidden at once, the check without its switch) and checked again once
+//   ended; its check of the volumes is not rated (hidden, the values stay); one volume is not
+//   notified (its colour stays, next to the mark).
 //
 // The box may be reused: what an earlier run left (exceptions with the reason's prefix, the
 // tag) goes before and after.
@@ -80,6 +84,18 @@ async function chooseDuration(index) {
   });
 }
 
+// Once, until tomorrow at this time, in the app's own zone, as the picker writes it.
+async function untilTomorrow() {
+  await chooseDuration(1);
+  await browser.execute((sel) => {
+    const d = new Date(Date.now() + 24 * 3600 * 1000);
+    const p = (n) => String(n).padStart(2, "0");
+    const input = document.querySelector(sel);
+    input.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }, `${DIALOG} input[type="datetime-local"]`);
+}
+
 // Ends what a run of this spec made and takes the tag off the fixture server.
 async function cleanUp() {
   await endExceptions(PREFIX);
@@ -128,15 +144,7 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     // The dialog starts at the narrowest scope: this object, kept out of the rating.
     expect(await chosen("scope", "object")).toBe(true);
     expect(await chosen("effect", "no_rating")).toBe(true);
-    await chooseDuration(1);
-    // Tomorrow at this time, in the app's own zone, as the picker writes it.
-    await browser.execute((sel) => {
-      const d = new Date(Date.now() + 24 * 3600 * 1000);
-      const p = (n) => String(n).padStart(2, "0");
-      const input = document.querySelector(sel);
-      input.value = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    }, `${DIALOG} input[type="datetime-local"]`);
+    await untilTomorrow();
     await createException(REASON, shot, "object");
     await closeDrawer();
 
@@ -250,5 +258,130 @@ describe("Monitoring: exceptions from the drawer and the tab Ausgeblendet (arch-
     expect(exception).toMatchObject({ state: "resting", reviewReason: null });
     expect(await hiddenGroupOf(exception.id)).toBe("resting");
     await shot("tab-resting");
+  });
+
+  it("does not check a server until tomorrow, and checks it again once ended", async () => {
+    const id = await serverId(FIXTURE_SERVER);
+    await pushFixtureReport(FIXTURE_AGENT);
+    const volume = await objectOf(id, "mount", FULL_VOLUME);
+    await openListView();
+    await openServer(FIXTURE_SERVER);
+    const before = await rowState(volume);
+    expect(before.status).not.toBe("hidden");
+    await openDrawer(volume);
+    await openDialog();
+    await choose("scope", "server");
+    await choose("effect", "skip");
+    await untilTomorrow();
+    await createException(REASON, shot, "server-skip");
+    await closeDrawer();
+
+    const exception = await ownException(REASON, "server");
+    expect(exception).toMatchObject({ scopeValue: id, effect: "skip", state: "active" });
+    // No report: the service marks what it stopped itself.
+    const objects = await objectsOf(id);
+    expect(objects.length).toBeGreaterThan(0);
+    expect(objects.filter((o) => o.status !== "not_collected")).toEqual([]);
+    expect(objects.filter((o) => o.exception?.id !== exception.id)).toEqual([]);
+    await waitForObjectRow(
+      FIXTURE_SERVER,
+      volume,
+      (s) => s.status === "hidden" && s.mark,
+      "the volume of a server that is not checked did not turn hidden",
+    );
+    await shot("server-skipped");
+    await openDrawer(volume);
+    // The check of a server skip has no switch: the drawer names what stopped it.
+    const stopped = await $(`${DRAWER} section.check p.note`);
+    await stopped.waitForExist({ timeout: WAIT, timeoutMsg: "the drawer does not say what stopped the check" });
+    expect(await stopped.getText()).toContain(REASON);
+    await stopped.scrollIntoView({ block: "center" });
+    await shot("server-skipped-drawer");
+    await closeDrawer();
+    // The page knows by now that the checks do not run: they stand with their objects, not among
+    // the switched-off ones, whose switch the service would refuse.
+    expect(await $("#objects-off").isExisting()).toBe(false);
+
+    expect(await hiddenGroupOf(exception.id)).toBe("active");
+    await endInHiddenTab(exception.id);
+    await pushFixtureReport(FIXTURE_AGENT);
+    const rated = await waitForObjectRow(
+      FIXTURE_SERVER,
+      volume,
+      (s) => s.status === before.status,
+      "the volume was not rated again after the server skip ended",
+    );
+    expect(rated.mark).toBe(false);
+  });
+
+  it("does not rate a whole check, and its values stay", async () => {
+    const id = await serverId(FIXTURE_SERVER);
+    const volume = await objectOf(id, "mount", FULL_VOLUME);
+    await openListView();
+    await openServer(FIXTURE_SERVER);
+    const before = await rowState(volume);
+    await openDrawer(volume);
+    await openDialog();
+    await choose("scope", "check");
+    await choose("effect", "no_rating");
+    await createException(REASON, shot, "check-unrated");
+    await closeDrawer();
+
+    const exception = await ownException(REASON, "check");
+    expect(exception).toMatchObject({ scopeValue: volume.checkId, effect: "no_rating" });
+    await waitForObjectRow(
+      FIXTURE_SERVER,
+      volume,
+      (s) => s.status === "hidden" && s.mark,
+      "the volume of a check that is not rated did not turn hidden",
+    );
+    // What it measures stays, without a threshold or a rating.
+    const now = (await objectsOf(id)).find((o) => o.key === volume.key);
+    const values = (o) => o.metrics.map((m) => [m.key, m.value]);
+    expect(volume.metrics.length).toBeGreaterThan(0);
+    expect(values(now)).toEqual(values(volume));
+    expect(now.metrics.filter((m) => m.warn !== null || m.status !== null)).toEqual([]);
+    await openDrawer(volume);
+    await shot("check-unrated-drawer");
+    await closeDrawer();
+
+    expect(await hiddenGroupOf(exception.id)).toBe("active");
+    await endInHiddenTab(exception.id);
+    await waitForObjectRow(
+      FIXTURE_SERVER,
+      volume,
+      (s) => s.status === before.status && !s.mark,
+      "the volume was not rated again after the check exception ended",
+    );
+  });
+
+  it("does not notify for one volume, whose colour stays", async () => {
+    const volume = await objectOf(await serverId(FIXTURE_SERVER), "mount", FULL_VOLUME);
+    await openListView();
+    await openServer(FIXTURE_SERVER);
+    const before = await rowState(volume);
+    await openDrawer(volume);
+    await openDialog();
+    expect(await chosen("scope", "object")).toBe(true);
+    await choose("effect", "no_notify");
+    await createException(REASON, shot, "object-muted");
+    await closeDrawer();
+
+    // The first test left an ended exception of the same scope: the list names the running ones.
+    const exception = await ownException(REASON, "object");
+    expect(exception).toMatchObject({ effect: "no_notify", state: "active" });
+    const muted = await waitForObjectRow(
+      FIXTURE_SERVER,
+      volume,
+      (s) => s.mark,
+      "the muted volume got no mark",
+    );
+    expect(muted.status).toBe(before.status);
+    await (await findRow(volume)).scrollIntoView({ block: "center" });
+    await shot("object-muted");
+    await openDrawer(volume);
+    await shot("object-muted-drawer");
+    await closeDrawer();
+    expect(await hiddenGroupOf(exception.id)).toBe("active");
   });
 });
