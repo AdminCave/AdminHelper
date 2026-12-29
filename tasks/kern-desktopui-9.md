@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-9 — Der Desktop lädt nur, was die Ansicht zeigt — Task-Ledger
-Status: geplant · Branch: feature/kern-desktopui-9 · Review: pro Task
+Status: aktiv · Branch: feature/kern-desktopui-9 · Review: pro Task
 Spec: docs/features/kern-desktopui-9.md (Roadmap R-2206, R-2083)
 Heavy: linux-full — Server-Tabs und Ausnahme-Dialog haben Live-Specs
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
