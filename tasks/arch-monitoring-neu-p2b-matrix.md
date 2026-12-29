@@ -151,6 +151,17 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/lib/models/monitor
 Doku: → T9
 Abhängt von: T6
 
+### T10 — Desktop: Nach einer Ausnahme auch die Checks neu laden (R-1903)  [ ]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/monitoring/ExceptionDialog.svelte, apps/desktop/ui/src/components/monitoring/ExceptionDialog.test.ts, apps/desktop/ui/src/components/monitoring/MonitoringHidden.svelte, apps/desktop/ui/src/components/monitoring/MonitoringHidden.test.ts, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.svelte, apps/desktop/ui/src/components/monitoring/objects/ExceptionButton.test.ts
+Änderung:
+- Fund auf den Bildern des Live-Laufs: Nach dem Anlegen, Ändern oder Aufheben laden nur die Objekte neu, die Checks erst
+  mit der Abfrage alle 30 Sekunden. So lange steht der Schalter falsch herum, und weil er umkehrt, hält ein Klick auf
+  „Aktivieren“ den laufenden Check dauerhaft an.
+- Dialog, Knopf in den Listen und Tab „Ausgeblendet“ laden die Checks gleich mit.
+Verify: bash scripts/dev/verify.sh desktop-ui --strict -- src/components/monitoring
+Doku: keine (die Anzeige folgt nur schneller)
+Abhängt von: T7
+
 ### T8 — Desktop-E2E: Live-Spec der neuen Kombinationen mit Screenshots (R-1903)  [ ]
 Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-exceptions.live.js
 Änderung:
@@ -159,7 +170,7 @@ Komponente: desktop-e2e · Dateien: apps/desktop/e2e/test/specs/monitoring-excep
 - Lauf auf der warmen Desktop-VM vor dem Merge, Screenshots hell und dunkel.
 Verify: bash scripts/dev/verify.sh desktop-e2e --strict
 Doku: → T9
-Abhängt von: T7
+Abhängt von: T10
 
 ### T9 — Doku DE+EN, ADR-Nachtrag und CHANGELOG-Fragment (R-1903)  [ ]
 Komponente: scripts · Dateien: docs/admin/monitoring.html, docs/en/admin/monitoring.html, docs/developer/monitoring.html, docs/en/developer/monitoring.html, docs/developer/api-reference.html, docs/en/developer/api-reference.html, docs/adr/0004-monitoring-neuordnung.md, changelog.d/arch-monitoring-neu-p2b-matrix.md
