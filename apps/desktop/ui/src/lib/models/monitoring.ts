@@ -102,31 +102,6 @@ export function groupChecksByServer(checks: MonitorCheck[], servers: Server[] = 
   return groups;
 }
 
-export interface MonitoringFilters {
-  server: string;
-  type: string;
-  status: string;
-  search: string;
-}
-
-export function filterChecks(checks: MonitorCheck[], filters: MonitoringFilters): MonitorCheck[] {
-  const query = (filters.search || '').toLowerCase();
-  return checks.filter((c) => {
-    if (filters.server && c.serverId !== filters.server) return false;
-    if (filters.type && c.checkType !== filters.type) return false;
-    if (filters.status) {
-      const s = (c.state?.status ?? 'pending') as string;
-      if (s !== filters.status) return false;
-    }
-    if (query) {
-      const hay =
-        `${c.name} ${c.description || ''} ${c.checkType} ${c.state?.message || ''}`.toLowerCase();
-      if (!hay.includes(query)) return false;
-    }
-    return true;
-  });
-}
-
 export function formatCheckTime(isoStr: string | null | undefined): string {
   if (!isoStr) return '-';
   // Monitoring values are UTC; services before R-0202 send them without a zone,

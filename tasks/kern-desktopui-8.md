@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-8 — Dialoge und Formulare des Desktops auf einen Stand — Task-Ledger
-Status: aktiv · Branch: feature/kern-desktopui-8 · Review: pro Task
+Status: bereit · Branch: feature/kern-desktopui-8 · Review: pro Task
 Spec: docs/features/kern-desktopui-8.md (Roadmap R-0714, R-0715, R-0716, R-0717, R-2208, R-2210, R-2212)
 Heavy: linux-full — Dialoge des Desktops samt ihrer Live-Specs, zwei Commands entfallen
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
@@ -54,12 +54,14 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/monitoring/HistoryPanel.svelte:122 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop-ui:historypanel.svelte:audit-2026-12-09-uim-16
 Doku: changelog.d/kern-desktopui-8.md
 
-### T6 — Tote Commands und toter UI-Code (R-0717)  [ ]
-Komponente: desktop · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/proxy.rs, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/ipc.inventory.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/session.ts, apps/desktop/ui/package.json, apps/desktop/ui/package-lock.json
+### T6 — Tote Commands und toter UI-Code (R-0717)  [x]
+Komponente: desktop · Dateien: apps/desktop/src-tauri/src/commands.rs, apps/desktop/src-tauri/src/proxy.rs, apps/desktop/ui/src/lib/bridge/index.ts, apps/desktop/ui/src/lib/bridge/ipc.inventory.test.ts, apps/desktop/ui/src/lib/stores/monitoring.ts, apps/desktop/ui/src/lib/stores/session.ts, apps/desktop/ui/package.json, apps/desktop/ui/package-lock.json, apps/desktop/e2e/test/specs/tunnel-start.live.js, apps/desktop/src-tauri/build.rs, apps/desktop/src-tauri/capabilities/default.json, apps/desktop/src-tauri/src/main.rs, apps/desktop/ui/src/components/monitoring/MonSummaryCards.svelte, apps/desktop/ui/src/components/monitoring/MonSummaryCards.test.ts, apps/desktop/ui/src/lib/models/monitoring.test.ts, apps/desktop/ui/src/lib/models/monitoring.ts, apps/desktop/ui/src/lib/stores/session.test.ts, docs/developer/desktop.html, docs/en/developer/desktop.html, THIRD_PARTY_LICENSES.md
+Evidenz: run.sh[quick] desktop: 3 passed, 0 failed, 15 skipped, 0 test-skips @00f89e93b 2026-12-29T15:45:08+01:00
+Review: approve (.ah-out/review/kern-desktopui-8/T6.verdict.json)
 Änderung: `check_server_cert`, `start_tunnel`, die Monitoring-Filter, `isAuthenticated` und `@tauri-apps/plugin-shell` (JS) entfallen; der Inventartest zählt nur Aufrufer außerhalb von `bridge/`.
 Verify: bash scripts/dev/verify.sh desktop --strict
 Beweis: apps/desktop/ui/src/lib/bridge/index.ts:160 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:bridge:dead-ipc-commands
-Doku: keine — kein sichtbares Verhalten
+Doku: docs/developer/desktop.html (DE und EN), Kommandotabelle; THIRD_PARTY_LICENSES.md
 
 ## Entscheidungen
 - Kevin 2026-12-29: alle Zeilen angenommen.

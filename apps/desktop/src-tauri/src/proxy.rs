@@ -2,12 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! HTTP transport for the generic API proxy and the server-cert probe. This
-//! logic used to live inline in the Tauri command layer (`commands.rs`), which
-//! made `api_proxy`/`check_server_cert` the only commands carrying their own
-//! HTTP/TLS handling instead of delegating one-liner-style like every other
-//! command. Keeping it here puts the token-destination pin, method dispatch and
-//! status/body mapping beside the rest of the network code.
+//! HTTP transport for the generic API proxy: the token-destination pin, method
+//! dispatch and status/body mapping, beside the rest of the network code. The
+//! Tauri command layer (`commands.rs`) only delegates here.
 
 use crate::error::AppError;
 use crate::session::SessionState;
@@ -85,31 +82,6 @@ pub async fn forward(
     }
     let value: serde_json::Value = serde_json::from_slice(&body)?;
     Ok(value)
-}
-
-/// Probe whether the server certificate validates against the public trust
-/// store. Returns true on success; a connect/TLS failure (untrusted/self-signed
-/// cert) returns false → the caller's self-signed path; a timeout or any other
-/// error propagates so a network problem isn't mistaken for a bad cert (4.27).
-pub async fn check_server_cert(server_url: &str) -> Result<bool, AppError> {
-    // Never probe a cleartext network URL (https, or http only for loopback).
-    crate::validation::validate_server_url_secure(server_url)?;
-    let client = crate::http_client::with_timeouts(reqwest::Client::builder())
-        .tls_danger_accept_invalid_certs(false)
-        .build()
-        .map_err(AppError::from)?;
-
-    let url = format!("{}/api/auth/me", server_url.trim_end_matches('/'));
-    match client.get(&url).send().await {
-        Ok(_) => Ok(true),
-        // Only a genuine connect/TLS failure means the cert isn't publicly trusted → false,
-        // which routes the UI to the self-signed/TOFU path. A timeout (even a connect timeout)
-        // is a reachability problem, not a cert problem: reporting it as "invalid cert" would
-        // push the user to lower TLS strictness in response to a slow/unreachable server or a
-        // typo'd host (4.27).
-        Err(e) if e.is_connect() && !e.is_timeout() => Ok(false),
-        Err(e) => Err(AppError::from(e)),
-    }
 }
 
 #[cfg(test)]
