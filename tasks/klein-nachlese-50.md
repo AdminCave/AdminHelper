@@ -5,8 +5,10 @@ Heavy: linux-full — Desktop-UI (Dialog-Fokus, Texte), Journeys im Sammellauf
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
 Task-Status: [ ] offen · [x] fertig · [~] übersprungen (Grund) · [?] braucht Entscheidung
 
-### T1 — Changelog: Widerruf eingeloester Provision-Token in den Added-Eintrag (R-2645)  [ ]
+### T1 — Changelog: Widerruf eingeloester Provision-Token in den Added-Eintrag (R-2645)  [x]
 Komponente: scripts · Dateien: changelog.d/kern-frp-15.md, changelog.d/kern-provision-3.md
+Evidenz: run.sh[quick] scripts: 6 passed, 0 failed, 12 skipped, 0 test-skips (-- doc_smoke_test) @a4beb6a9f 2026-12-29T23:31:53+01:00
+Review: am Ende (nur Doku, Branch-Review)
 Änderung: Der 409-Fall wird ein Satz des Added-Eintrags in kern-frp-15.md; das Fragment kern-provision-3.md entfällt.
 Verify: bash scripts/dev/verify.sh scripts --strict -- doc_smoke_test
 Doku: changelog.d/kern-frp-15.md

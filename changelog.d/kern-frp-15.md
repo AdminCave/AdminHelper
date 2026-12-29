@@ -2,7 +2,9 @@
 
 - **Provisionierung: offene Tokens widerrufen:** `DELETE /api/servers/{id}/provision/tokens/{token_id}` und der Knopf
   *Widerrufen* im Provisionierungs-Tab entwerten ein Provision-Token. Je Server gilt nur noch das zuletzt erzeugte
-  offene Token; ein neues entwertet die noch nicht eingeloesten desselben Servers.
+  offene Token; ein neues entwertet die noch nicht eingeloesten desselben Servers. Hat der Agent das Token schon
+  eingeloest, auch bei gleichzeitiger Aktivierung, antwortet die Route mit 409; der Desktop meldet das und laedt die
+  Liste neu.
 
 ### Changed
 
