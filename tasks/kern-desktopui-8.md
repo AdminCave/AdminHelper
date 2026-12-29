@@ -18,8 +18,10 @@ Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/ConnectionEditor.svelte:237 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:dialogs:custom-overlays
 Doku: changelog.d/kern-desktopui-8.md
 
-### T2 — Server-, Verbindungs-, Tunnel- und Playbook-Dialog auf Modal (R-0714, R-0715)  [ ]
-Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte
+### T2 — Server-, Verbindungs-, Tunnel- und Playbook-Dialog auf Modal (R-0714, R-0715)  [x]
+Komponente: desktop-ui · Dateien: apps/desktop/ui/src/components/infra/ServerModal.svelte, apps/desktop/ui/src/components/infra/ServerConnectionModal.svelte, apps/desktop/ui/src/components/infra/TunnelModal.svelte, apps/desktop/ui/src/components/ansible/PlaybookModal.svelte, apps/desktop/e2e/test/lib/live.js, apps/desktop/e2e/test/specs/connection-crud.live.js, apps/desktop/e2e/test/specs/server-crud.live.js, apps/desktop/e2e/test/specs/tunnel-create.live.js, apps/desktop/e2e/test/specs/tunnel-crud.live.js, apps/desktop/e2e/test/specs/tunnel-start.live.js, apps/desktop/ui/src/components/infra/delete.test.ts, apps/desktop/ui/src/components/infra/modals.regression.test.ts, apps/desktop/ui/src/components/infra/ServerConnectionModal.test.ts, apps/desktop/ui/src/components/infra/tabs/ConnectionsTab.svelte, apps/desktop/ui/src/components/infra/tabs/TunnelsTab.svelte, apps/desktop/ui/src/components/infra/TunnelModal.test.ts, apps/desktop/ui/src/components/modal-effect.regression.test.ts, apps/desktop/ui/src/components/monitoring/objects/ServerConnect.svelte, apps/desktop/ui/src/components/monitoring/objects/ServerConnect.test.ts, apps/desktop/ui/src/lib/i18n/dictionaries.ts, apps/desktop/ui/src/pages/Ansible.svelte, apps/desktop/ui/src/pages/Infrastructure.svelte, apps/desktop/ui/src/styles/app.css, changelog.d/kern-desktopui-8.md, docs/features/kern-desktopui-8.md
+Evidenz: run.sh[quick] desktop-ui: 1 passed, 0 failed, 17 skipped, 0 test-skips @0e37d00ca 2026-12-29T13:23:45+01:00
+Review: approve (.ah-out/review/kern-desktopui-8/T2.verdict.json)
 Änderung: Wie T1; Löschen fragt über `confirmDialog` statt über einen zweiten Klick.
 Verify: bash scripts/dev/verify.sh desktop-ui --strict
 Beweis: apps/desktop/ui/src/components/infra/ServerModal.svelte:130 @91e4c38b3 (Code-Lesung) · Dedup-Key: ref:desktop:dialogs:custom-overlays

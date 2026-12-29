@@ -57,7 +57,7 @@ describe('monitoring/ansible modals open without an effect loop (6.39)', () => {
   it('PlaybookModal: mounts and Cancel fires onClose', async () => {
     const onClose = vi.fn();
     const { getByText, getByRole } = render(PlaybookModal, {
-      props: { open: true, target: null, onClose, onSaved: vi.fn() },
+      props: { target: null, onClose, onSaved: vi.fn() },
     });
     await tick();
     expect(getByRole('dialog')).toBeTruthy();

@@ -5,8 +5,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 <script lang="ts">
-  import { backdropDismiss } from '$lib/utils/backdrop';
+  import { confirmDialog } from '../ui/ConfirmDialog.svelte';
   import { discardGuard } from '../ui/discard';
+  import Modal from '../ui/Modal.svelte';
   import { errMsg } from '$lib/utils/errors';
   import type { Playbook } from '$lib/api/types';
   import {
@@ -23,58 +24,43 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { t } from '$lib/i18n';
 
   interface Props {
-    open: boolean;
     target: Playbook | null;
     onClose: () => void;
     onSaved: () => void;
   }
-  let { open, target, onClose, onSaved }: Props = $props();
+  let { target, onClose, onSaved }: Props = $props();
 
-  let form = $state<PlaybookForm>(emptyPlaybookForm());
-  let tagsInput = $state('');
-  let confirmDelete = $state(false);
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  const playbook = target;
+  let form = $state<PlaybookForm>(playbook ? playbookToForm(playbook, '') : emptyPlaybookForm());
+  let tagsInput = $state((playbook?.tags ?? []).join(', '));
   let saving = $state(false);
 
   // What the form held on opening: a dismiss by backdrop or Escape with anything else asks
   // first (R-2066). Cancel and × stay a plain close.
-  let pristine = '';
+  const fields = (f: PlaybookForm): string => JSON.stringify([f, tagsInput]);
+  // svelte-ignore state_referenced_locally
+  let pristine = fields(form);
   const discard = discardGuard();
-  const snapshot = (f: PlaybookForm, tags: string): string => JSON.stringify([f, tags]);
-  async function dismiss(): Promise<void> {
-    if (discard.busy) return;
-    if (await discard.confirm(snapshot(form, tagsInput) !== pristine)) onClose();
-  }
 
   let isNew = $derived(target === null);
 
-  $effect(() => {
-    if (!open) return;
-    const pb = target;
-    confirmDelete = false;
-    if (pb) {
-      const next = playbookToForm(pb, '');
-      const tags = (pb.tags ?? []).join(', ');
-      form = next;
-      tagsInput = tags;
-      pristine = snapshot(next, tags);
-      const s = $session;
-      if (s) {
-        ansibleApi
-          .fetchContent(s, pb.id)
-          .then((data) => {
-            form = { ...form, content: data.content };
-            // The content arrives later; what was typed meanwhile still counts as a change.
-            pristine = snapshot({ ...next, content: data.content }, tags);
-          })
-          .catch((err) => reportError(errMsg(err)));
-      }
-    } else {
-      const next = emptyPlaybookForm();
-      form = next;
-      tagsInput = '';
-      pristine = snapshot(next, '');
-    }
-  });
+  if (playbook && $session) {
+    // svelte-ignore state_referenced_locally
+    const opened = { ...form };
+    ansibleApi
+      .fetchContent($session, playbook.id)
+      .then((data) => {
+        form = { ...form, content: data.content };
+        // The content arrives later; what was typed meanwhile still counts as a change.
+        pristine = JSON.stringify([
+          { ...opened, content: data.content },
+          (playbook.tags ?? []).join(', '),
+        ]);
+      })
+      .catch((err) => reportError(errMsg(err)));
+  }
 
   async function onSave(): Promise<void> {
     const s = $session;
@@ -106,14 +92,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
   async function onDelete(): Promise<void> {
     const s = $session;
-    if (!s || !form.id) return;
-    if (!confirmDelete) {
-      confirmDelete = true;
-      return;
-    }
+    if (!s || !playbook) return;
+    const confirmed = await confirmDialog(
+      $t('ansible.edit.deleteConfirm', { name: playbook.name }),
+      {
+        confirmLabel: $t('action.delete'),
+      },
+    );
+    if (!confirmed) return;
     saving = true;
     try {
-      await ansibleApi.removePlaybook(s, form.id);
+      await ansibleApi.removePlaybook(s, playbook.id);
       showStatus($t('ansible.edit.deleted'));
       onSaved();
       onClose();
@@ -125,104 +114,54 @@ SPDX-License-Identifier: GPL-3.0-or-later
   }
 </script>
 
-{#if open}
-  <div
-    class="editor-overlay"
-    role="dialog"
-    aria-modal="true"
-    use:backdropDismiss={() => void dismiss()}
-    onkeydown={(e) => e.key === 'Escape' && void dismiss()}
-    tabindex="-1"
-  >
-    <div class="editor-panel">
-      <div class="panel-header">
-        <h2 class="panel-title">
-          {isNew ? $t('ansible.edit.new') : form.name || $t('ansible.edit.edit')}
-        </h2>
-        <button class="btn ghost small" onclick={onClose} aria-label={$t('editor.close')}>×</button>
-      </div>
+<Modal
+  open
+  title={isNew ? $t('ansible.edit.new') : form.name || $t('ansible.edit.edit')}
+  width="720px"
+  {onClose}
+  canDismiss={() => discard.confirm(fields(form) !== pristine)}
+>
+  <div class="form-grid">
+    <label class="field">
+      <span class="field-label">{$t('ansible.edit.name')}</span>
+      <input type="text" bind:value={form.name} required />
+    </label>
 
-      <div class="form-grid">
-        <label class="field">
-          <span class="field-label">{$t('ansible.edit.name')}</span>
-          <input type="text" bind:value={form.name} required />
-        </label>
+    <label class="field">
+      <span class="field-label">{$t('ansible.edit.filename')}</span>
+      <input type="text" bind:value={form.filename} placeholder="deploy.yml" required />
+    </label>
 
-        <label class="field">
-          <span class="field-label">{$t('ansible.edit.filename')}</span>
-          <input type="text" bind:value={form.filename} placeholder="deploy.yml" required />
-        </label>
+    <label class="field" style="grid-column: span 2;">
+      <span class="field-label">{$t('ansible.edit.description')}</span>
+      <input type="text" bind:value={form.description} />
+    </label>
 
-        <label class="field" style="grid-column: span 2;">
-          <span class="field-label">{$t('ansible.edit.description')}</span>
-          <input type="text" bind:value={form.description} />
-        </label>
+    <label class="field" style="grid-column: span 2;">
+      <span class="field-label">{$t('infra.field.tags')}</span>
+      <input type="text" bind:value={tagsInput} placeholder={$t('infra.field.tags.placeholder')} />
+    </label>
 
-        <label class="field" style="grid-column: span 2;">
-          <span class="field-label">{$t('infra.field.tags')}</span>
-          <input
-            type="text"
-            bind:value={tagsInput}
-            placeholder={$t('infra.field.tags.placeholder')}
-          />
-        </label>
-
-        <label class="field" style="grid-column: span 2;">
-          <span class="field-label">{$t('ansible.edit.content')}</span>
-          <textarea class="yaml" rows="14" spellcheck="false" bind:value={form.content}></textarea>
-        </label>
-      </div>
-
-      <div class="panel-actions">
-        {#if !isNew}
-          <button class="btn danger" onclick={onDelete} disabled={saving}>
-            {confirmDelete ? $t('infra.server.confirmDelete') : $t('action.delete')}
-          </button>
-        {/if}
-        <div style="flex: 1;"></div>
-        <button class="btn" onclick={onClose} disabled={saving}>{$t('action.cancel')}</button>
-        <button class="btn primary" onclick={onSave} disabled={saving}>{$t('action.save')}</button>
-      </div>
-    </div>
+    <label class="field" style="grid-column: span 2;">
+      <span class="field-label">{$t('ansible.edit.content')}</span>
+      <textarea class="yaml" rows="14" spellcheck="false" bind:value={form.content}></textarea>
+    </label>
   </div>
-{/if}
+
+  {#snippet footer()}
+    {#if !isNew}
+      <button class="btn danger" onclick={onDelete} disabled={saving}>
+        {$t('action.delete')}
+      </button>
+    {/if}
+    <div style="flex: 1;"></div>
+    <button class="btn" onclick={onClose} disabled={saving}>{$t('action.cancel')}</button>
+    <button class="btn primary" onclick={onSave} disabled={saving}>{$t('action.save')}</button>
+  {/snippet}
+</Modal>
 
 <style>
-  .editor-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.55);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    z-index: var(--z-dialog);
-    padding: var(--sp-4);
-  }
-  .editor-panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    width: 100%;
-    max-width: 760px;
-    max-height: 90vh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-  }
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: var(--sp-4) var(--sp-5);
-    border-bottom: 1px solid var(--border);
-  }
-  .panel-title {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-  }
   .form-grid {
-    padding: var(--sp-5);
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: var(--sp-4);
@@ -253,12 +192,5 @@ SPDX-License-Identifier: GPL-3.0-or-later
   .field input:focus,
   .field textarea:focus {
     outline: 1px solid var(--accent);
-  }
-  .panel-actions {
-    display: flex;
-    gap: var(--sp-2);
-    padding: var(--sp-4) var(--sp-5);
-    border-top: 1px solid var(--border);
-    align-items: center;
   }
 </style>

@@ -269,12 +269,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {/if}
 </div>
 
-<PlaybookModal
-  open={modalOpen}
-  target={modalTarget}
-  onClose={() => (modalOpen = false)}
-  onSaved={() => void reloadPlaybooks()}
-/>
+{#if modalOpen}
+  <PlaybookModal
+    target={modalTarget}
+    onClose={() => (modalOpen = false)}
+    onSaved={() => void reloadPlaybooks()}
+  />
+{/if}
 
 <style>
   .ansible-page {

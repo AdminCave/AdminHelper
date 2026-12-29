@@ -5,7 +5,15 @@
 // Live create + delete of a server through the GUI, verified by the reloaded
 // server list. Orchestrated by scripts/tests/desktop_e2e_crud.sh.
 
-import { login, gotoInfrastructure, clickInModal, waitForRow, clickItemByName } from '../lib/live.js';
+import {
+  login,
+  gotoInfrastructure,
+  clickInModal,
+  deleteInModal,
+  MODAL_PANEL,
+  waitForRow,
+  clickItemByName,
+} from '../lib/live.js';
 
 describe('Server CRUD via the GUI', () => {
   it('creates and deletes a server', async () => {
@@ -14,19 +22,18 @@ describe('Server CRUD via the GUI', () => {
 
     // create via "+ Add Server" with its name alone: the address follows it (R-1210)
     await $('[data-action="server-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
     // Fill by field name, not input index — a reordered/added field would otherwise
     // silently populate the wrong column (4.33). The inputs carry name="…" attrs.
-    await $('.editor-overlay input[name="name"]').setValue('crud-server.example');
+    await $(`${MODAL_PANEL} input[name="name"]`).setValue('crud-server.example');
     await clickInModal('.btn.primary');
     await waitForRow('.srv-item .srv-item-name', 'crud-server.example');
 
-    // select it, open its editor (detail header "Edit"), delete (two-step)
+    // select it, open its editor (detail header "Edit"), delete
     await clickItemByName('.srv-item', '.srv-item-name', 'crud-server.example');
     await $('[data-action="server-edit"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    await clickInModal('.btn.danger');
-    await clickInModal('.btn.danger');
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
+    await deleteInModal();
     await waitForRow('.srv-item .srv-item-name', 'crud-server.example', false);
   });
 });

@@ -29,8 +29,8 @@ eines Checks und die Zeit-Helfer stehen doppelt da, Zahlfelder springen beim Lee
 ## Lösung
 
 `Modal` bekommt `top` (Ebene über einem Dialog: Einstellungen, Passwort) und `panelClass`. Die Escape-Wächter der Dialoge
-entfallen, weil nur das oberste Modal reagiert. Die Formular-Komponente mountet unter `{#if open}`; der äußere Name und
-seine Props bleiben, damit Aufrufer gleich bleiben.
+entfallen, weil nur das oberste Modal reagiert. Der Aufrufer mountet den Dialog
+unter `{#if}`, darum beginnt jedes Öffnen mit einem frischen Formular; das Prop `open` entfällt.
 
 ## Risiken und Rollback
 

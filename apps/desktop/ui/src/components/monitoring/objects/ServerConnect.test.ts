@@ -72,7 +72,6 @@ const arrow = () => screen.getByRole('button', { name: 'Verbindung wählen' });
 const entries = () => screen.getAllByRole('menuitem').map((i) => i.textContent?.trim());
 const modalProps = () =>
   mocks.modal.mock.calls.at(-1)![1] as {
-    open: boolean;
     target: unknown;
     server: unknown;
     onSaved: () => void;
@@ -157,9 +156,9 @@ describe('ServerConnect', () => {
     have(OTHER);
     render(ServerConnect, { server: SERVER });
     expect(screen.queryByRole('button', { name: 'Verbinden' })).toBeNull();
-    expect(modalProps().open).toBe(false);
+    expect(mocks.modal).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('button', { name: 'Verbindung anlegen' }));
-    expect(modalProps()).toMatchObject({ open: true, target: null, server: SERVER });
+    expect(modalProps()).toMatchObject({ target: null, server: SERVER });
     modalProps().onSaved();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
