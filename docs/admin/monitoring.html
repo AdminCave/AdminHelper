@@ -418,7 +418,8 @@
             <li><strong>Vorperiode</strong> gestrichelt zum Vergleich (abschaltbar), die Warn- und Kritisch-Schwellen der Checks als Linien, Statuswechsel der Checks als Marken (jeder Wechsel, auch ohne Alert-Regel, im Wartungsfenster und von oder nach <code>info</code>; das erste Ergebnis eines neuen Checks nur, wenn es ein Problem ist) und Wartungsfenster als Bänder.</li>
             <li><strong>Zoom</strong>: im Chart einen Bereich ziehen; „Zoom zurücksetzen“ zeigt wieder den ganzen Zeitraum. Ein Klick auf einen Legendeneintrag blendet die Serie aus Chart und Tabelle aus.</li>
             <li>Die <strong>Tabelle</strong> nennt je Serie Ø, P95, Max und den aktuellen Wert im gezeigten Ausschnitt.</li>
-            <li><strong>Speicher-Prognose</strong>: wächst ein Mount, führt eine Linie seinen Trend ein Viertel des Zeitraums weiter, und ein Hinweis nennt „voll in ~N Tagen“.</li>
+            <li><strong>Speicher-Prognose</strong>: wächst ein Mount, führt eine Linie seinen Trend ein Viertel des Zeitraums weiter, und ein Hinweis nennt „voll in ~N Tagen“. Beides erscheint erst, wenn der gezeigte Zeitraum etwa 24&nbsp;Stunden Messwerte des Mounts enthält, bei 1&nbsp;Std. also nie.</li>
+            <li>Der Verlauf <strong>lädt mit der Seite nach</strong>, sobald ein neuer Punkt fällig ist; ein gezoomter Ausschnitt bleibt stehen.</li>
             <li><strong>CSV exportieren</strong> speichert den gezeigten Reiter (Zeit und je Serie eine Spalte) in eine <code>.csv</code>-Datei nach Wahl.</li>
           </ul>
 

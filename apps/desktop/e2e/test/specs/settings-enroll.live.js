@@ -179,7 +179,7 @@ describe('AdminHelper desktop — enroll from the settings, then the tunnel conn
     });
     expect(await confirmButton.getText()).toBe(resetLabel);
     // The question has to lie above the settings that ask it (.confirm-layer over
-    // .sm-overlay, App.svelte).
+    // the settings' backdrop, App.svelte).
     await expectOnTop(confirmButton, 'the confirm button');
     await click(confirmButton);
     // A message after the confirmation is the done one: the missing-URL message comes

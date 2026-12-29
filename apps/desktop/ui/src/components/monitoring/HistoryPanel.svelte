@@ -37,8 +37,10 @@ SPDX-License-Identifier: GPL-3.0-or-later
     serverName: string;
     /** The server's ping, TCP and HTTP checks: one latency line each. */
     latencyChecks: MonitorCheck[];
+    /** Another value with each refresh of the page. */
+    refresh?: unknown;
   }
-  let { serverId, serverName, latencyChecks }: Props = $props();
+  let { serverId, serverName, latencyChecks, refresh }: Props = $props();
 
   const PERIODS = ['1h', '24h', '7d', '30d'] as const;
   type Period = (typeof PERIODS)[number];
@@ -51,6 +53,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     'monitor_http_response_ms_value',
   ];
   const FULL_PILL_DAYS = 60;
+  // A shorter stretch than a day says how the disk was used just now, not how it fills. Less
+  // two steps of the 24 h grid, which may lack its first and its last point.
+  const FORECAST_MIN_SECONDS = 86_400 - 2 * 900;
 
   let period = $state<Period>('24h');
   let tab = $state<Tab>('cpu');
@@ -60,6 +65,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let history = $state<ServerHistory | null>(null);
   let latency = $state<Record<string, Value[]>>({});
   let loading = $state(false);
+  let latencyLoading = $state(false);
   let error = $state<string | null>(null);
   let exportMsg = $state('');
 
@@ -67,21 +73,26 @@ SPDX-License-Identifier: GPL-3.0-or-later
   let loadGen = 0;
   let latencyGen = 0;
 
-  async function load(server: string, p: Period): Promise<void> {
+  /** `quiet`: the same view again; what is drawn stays until the answer, also after an error
+   * or once the user has zoomed into it. */
+  async function load(server: string, p: Period, quiet = false): Promise<void> {
     const { session } = $sessionStore;
     if (!session) return;
     const gen = ++loadGen;
-    // The old server's or period's data must not stand under the new name, nor go into a CSV.
-    history = null;
-    latency = {};
+    if (!quiet) {
+      // The old server's or period's data must not stand under the new name, nor go into a CSV.
+      history = null;
+      latency = {};
+      error = null;
+    }
     loading = true;
-    error = null;
     try {
       const res = await monitoringApi.fetchServerHistory(session, server, p);
-      if (gen !== loadGen) return;
+      if (gen !== loadGen || (quiet && zoom)) return;
       history = res;
     } catch (err) {
       if (gen !== loadGen) return;
+      if (quiet) return;
       history = null;
       error = errMsg(err);
     } finally {
@@ -107,6 +118,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const { session } = $sessionStore;
     if (!session) return;
     const gen = ++latencyGen;
+    latencyLoading = true;
     const results = await Promise.allSettled(
       checks.map((c) => monitoringApi.fetchMetrics(session, c.id, p)),
     );
@@ -116,6 +128,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
       if (r.status === 'fulfilled') next[checks[i].id] = onGrid(r.value, h);
     });
     latency = next;
+    latencyLoading = false;
   }
 
   $effect(() => {
@@ -123,6 +136,17 @@ SPDX-License-Identifier: GPL-3.0-or-later
     const p = period;
     zoom = null;
     void load(server, p);
+  });
+
+  // With a refresh of the page the history follows, once it has a new point: the server ends
+  // the grid at the first point from now on. A zoomed one stays, its frame counts points of
+  // this grid.
+  $effect(() => {
+    void refresh;
+    untrack(() => {
+      if (!history || loading || zoom) return;
+      if (Date.now() / 1000 > history.end) void load(serverId, period, true);
+    });
   });
 
   // The dashboard rebuilds the check list on every poll; only other checks mean a new load.
@@ -226,7 +250,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   const fits = $derived.by(() => {
     if (tab !== 'disk' || !history) return [];
     return measured.map((s) => {
-      const slope = linearSlope(s.data);
+      const points = s.data.flatMap((v, i) => (v == null ? [] : [i]));
+      const measuredFor = ((points.at(-1) ?? 0) - (points[0] ?? 0)) * (history?.step ?? 0);
+      const slope = measuredFor >= FORECAST_MIN_SECONDS ? linearSlope(s.data) : null;
       const cur = [...s.data].reverse().find((v): v is number => v != null) ?? null;
       const days = cur == null ? null : daysUntilFull(cur, slope, history?.step ?? 0);
       return { series: s, slope, days };
@@ -470,7 +496,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
       </table>
     {:else}
       <div class="history-message">
-        {loading ? $t('monitoring.chart.loading') : $t('monitoring.chart.noData')}
+        {loading || (tab === 'latency' && latencyLoading)
+          ? $t('monitoring.chart.loading')
+          : $t('monitoring.chart.noData')}
       </div>
     {/if}
     {#if exportMsg}

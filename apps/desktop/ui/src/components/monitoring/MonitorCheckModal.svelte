@@ -6,22 +6,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 <script lang="ts">
   import { errMsg } from '$lib/utils/errors';
-  import type {
-    MonitorCheck,
-    MonitorCheckType,
-    MonitorInterval,
-    MonitorSeverity,
-  } from '$lib/api/types';
+  import type { MonitorCheck } from '$lib/api/types';
   import {
-    CENTRAL_SENSORS,
     SERVER_CHECK_TYPES,
-    SEVERITIES,
-    centralConfigFor,
     emptyCheckForm,
     checkToForm,
-    failsAfterTypeChange,
     formToInput,
-    intervalsFor,
+    lacksHost,
     learnsBaseline,
     validateCheckForm,
     type CheckForm,
@@ -30,67 +21,50 @@ SPDX-License-Identifier: GPL-3.0-or-later
   import { session } from '$lib/stores/session';
   import { reportError, showStatus } from '$lib/stores/statusBar';
   import { t } from '$lib/i18n';
-  import CheckConfigFields from '../monitoring/CheckConfigFields.svelte';
-  import { untrack } from 'svelte';
+  import CheckDefFields from './CheckDefFields.svelte';
   import Modal from '../ui/Modal.svelte';
   import { discardGuard } from '../ui/discard';
   import { confirmDialog } from '../ui/ConfirmDialog.svelte';
 
   interface Props {
-    open: boolean;
     target: MonitorCheck | null;
     serverId: string;
     onClose: () => void;
     onSaved: () => void;
   }
-  let { open, target, serverId, onClose, onSaved }: Props = $props();
+  let { target, serverId, onClose, onSaved }: Props = $props();
 
-  // Seeded for real by the $effect below whenever the modal opens; the initial
-  // value must not capture the reactive `serverId` prop (svelte warning).
-  let form = $state<CheckForm>(emptyCheckForm(''));
+  // Read once: the caller mounts this dialog on each opening (R-0715).
+  // svelte-ignore state_referenced_locally
+  let form = $state<CheckForm>(target ? checkToForm(target) : emptyCheckForm(serverId));
   let saving = $state(false);
-  // Fails in a row from before system_state was picked in this form; leaving the
-  // type with its suggested 1 gives it back (failsAfterTypeChange).
-  let failsBefore: number | undefined;
+  // Saving was tried: an empty field that must not be shows its error from then on.
+  let tried = $state(false);
 
   // The server's checks, for a central check's partner (R-1224); loaded once per
   // opening and only once the form is a central check, the other types never need them.
   let serverChecks = $state<MonitorCheck[]>([]);
   let checksLoaded = false;
-  // Counts the openings and closings: an answer that arrives after the modal closed or
-  // opened again belongs to the earlier opening and must not set its partner list.
-  let openings = 0;
 
   let isNew = $derived(target === null);
   // A central dns check compares each answer with the one it learned first.
   let canRebaseline = $derived(learnsBaseline(target));
 
   // What the form held on opening: backdrop and Escape with anything else ask first (R-2066).
-  let pristine = '';
-  const discard = discardGuard();
   const snapshot = (): string => JSON.stringify(form);
+  const pristine = snapshot();
+  const discard = discardGuard();
 
   $effect(() => {
-    openings += 1;
-    if (!open) return;
-    form = target ? checkToForm(target) : emptyCheckForm(serverId);
-    failsBefore = undefined;
-    checksLoaded = false;
-    serverChecks = [];
-    pristine = untrack(snapshot);
-  });
-
-  $effect(() => {
-    if (!open || form.checkType !== 'central' || checksLoaded) return;
+    if (form.checkType !== 'central' || checksLoaded) return;
     const s = $session;
     if (!s) return;
     checksLoaded = true;
     const sid = form.serverId;
-    const opening = openings;
     monitoringApi
       .fetchStatus(s)
       .then((all) => {
-        if (opening === openings) serverChecks = all.filter((c) => c.serverId === sid);
+        serverChecks = all.filter((c) => c.serverId === sid);
       })
       .catch((err: unknown) => reportError(errMsg(err)));
   });
@@ -124,6 +98,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
   async function onSave(): Promise<void> {
     const s = $session;
     if (!s) return;
+    tried = true;
     const result = validateCheckForm(form);
     if (!result.ok) {
       reportError(result.message ?? $t('monitoring.checkEdit.nameRequired'));
@@ -170,103 +145,31 @@ SPDX-License-Identifier: GPL-3.0-or-later
 </script>
 
 <Modal
-  {open}
+  open
   title={isNew ? $t('monitoring.checkEdit.new') : form.name || $t('monitoring.checkEdit.edit')}
   width="640px"
   {onClose}
   canDismiss={() => discard.confirm(snapshot() !== pristine)}
 >
   <div class="form-grid">
-    <label class="field">
-      <span class="field-label">{$t('infra.field.name')}</span>
-      <input type="text" data-field="check-name" bind:value={form.name} required />
-    </label>
-
-    <label class="field">
-      <span class="field-label">{$t('monitoring.checkEdit.type')}</span>
-      <select
-        data-field="check-type"
-        value={form.checkType}
-        onchange={(e) => {
-          const next = e.currentTarget.value as MonitorCheckType;
-          if (next === 'system_state') failsBefore = form.consecutiveFails;
-          form.consecutiveFails = failsAfterTypeChange(
-            form.checkType,
-            next,
-            form.consecutiveFails,
-            failsBefore,
-          );
-          form.checkType = next;
-          if (next === 'central') {
-            form.config = centralConfigFor('tls', {});
-            form.interval = CENTRAL_SENSORS.tls.defaultInterval;
-          } else {
-            form.config = {};
-          }
-        }}
-      >
-        {#each SERVER_CHECK_TYPES as ct (ct)}
-          <option value={ct}>{ct}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="field">
-      <span class="field-label">{$t('monitoring.checkEdit.interval')}</span>
-      <select
-        value={form.interval}
-        onchange={(e) => (form.interval = e.currentTarget.value as MonitorInterval)}
-      >
-        {#each intervalsFor(form.checkType, form.config) as iv (iv)}
-          <option value={iv}>{iv}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="field">
-      <span class="field-label">{$t('monitoring.checkEdit.severity')}</span>
-      <select
-        value={form.severity}
-        onchange={(e) => (form.severity = e.currentTarget.value as MonitorSeverity)}
-      >
-        {#each SEVERITIES as sv (sv)}
-          <option value={sv}>{sv}</option>
-        {/each}
-      </select>
-    </label>
-
-    <label class="field">
-      <span class="field-label">{$t('monitoring.checkEdit.consecutiveFails')}</span>
-      <input
-        type="number"
-        min="1"
-        value={form.consecutiveFails}
-        oninput={(e) => (form.consecutiveFails = Number(e.currentTarget.value) || 1)}
-      />
-    </label>
-
-    <label class="field">
-      <span class="field-label">{$t('monitoring.checkEdit.consecutiveOks')}</span>
-      <input
-        type="number"
-        min="1"
-        max="100"
-        value={form.consecutiveOks}
-        oninput={(e) => (form.consecutiveOks = Number(e.currentTarget.value) || 1)}
-      />
-    </label>
-
-    <label class="field" style="grid-column: span 2;">
-      <span class="field-label">{$t('monitoring.checkEdit.description')}</span>
-      <textarea rows="2" bind:value={form.description}></textarea>
-    </label>
-
-    <CheckConfigFields
-      checkType={form.checkType}
-      config={form.config}
+    <CheckDefFields
+      types={SERVER_CHECK_TYPES}
+      bind:name={form.name}
+      bind:checkType={form.checkType}
+      bind:interval={form.interval}
+      bind:severity={form.severity}
+      bind:fails={form.consecutiveFails}
+      bind:oks={form.consecutiveOks}
+      bind:config={form.config}
+      nameError={tried && !form.name.trim() ? $t('validation.name.empty') : undefined}
+      hostError={tried && lacksHost(form) ? $t('validation.host.empty') : undefined}
       {serverChecks}
-      onSensorChange={(sensor) => (form.interval = CENTRAL_SENSORS[sensor].defaultInterval)}
-    />
+    >
+      <label class="field" style="grid-column: span 2;">
+        <span class="field-label">{$t('monitoring.checkEdit.description')}</span>
+        <textarea rows="2" bind:value={form.description}></textarea>
+      </label>
+    </CheckDefFields>
   </div>
 
   {#snippet footer()}
@@ -299,8 +202,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 12px;
     color: var(--text-muted);
   }
-  .field input,
-  .field select,
   .field textarea {
     background: var(--bg-input, var(--bg-panel));
     border: 1px solid var(--border);
@@ -310,8 +211,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
     font-size: 13px;
     font-family: inherit;
   }
-  .field input:focus,
-  .field select:focus,
   .field textarea:focus {
     outline: 1px solid var(--accent);
   }

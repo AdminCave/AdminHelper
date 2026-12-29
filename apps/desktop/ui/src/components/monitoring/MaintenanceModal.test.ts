@@ -45,7 +45,7 @@ afterEach(() => {
 
 function mount(editing: MaintenanceWindow | null = null) {
   return render(MaintenanceModal, {
-    props: { open: true, editing, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
+    props: { editing, serverId: 'srv-1', onClose: vi.fn(), onSaved: vi.fn() },
   });
 }
 
@@ -109,6 +109,42 @@ describe('MaintenanceModal (T26)', () => {
         }),
       ),
     );
+  });
+
+  it('names at the fields what a one-off window lacks (R-2212)', async () => {
+    const { container, getByText } = mount();
+    await tick();
+    const [starts, ends] = Array.from(
+      container.querySelectorAll('input[type="datetime-local"]'),
+    ) as HTMLInputElement[];
+    expect(container.querySelectorAll('.error')).toHaveLength(0);
+    await fireEvent.click(getByText('Speichern'));
+    expect(container.querySelectorAll('.error')).toHaveLength(2);
+    await fireEvent.input(starts, { target: { value: '2026-07-19T14:00' } });
+    await fireEvent.input(ends, { target: { value: '2026-07-19T14:00' } });
+    getByText('Das Ende muss nach dem Beginn liegen');
+    expect(ends.getAttribute('aria-invalid')).toBe('true');
+    await fireEvent.click(getByText('Speichern'));
+    expect(mocks.createMaintenance).not.toHaveBeenCalled();
+    await fireEvent.input(ends, { target: { value: '2026-07-19T14:01' } });
+    expect(container.querySelectorAll('.error')).toHaveLength(0);
+  });
+
+  it('does not save a weekly window with an empty or too long duration (R-2212)', async () => {
+    const { container, getByText } = mount();
+    await tick();
+    await fireEvent.change(container.querySelector('select')!, { target: { value: 'weekly' } });
+    await fireEvent.click(container.querySelector('.day-choice input')!);
+    const duration = container.querySelector('input[type="number"]') as HTMLInputElement;
+    for (const value of ['', '1441']) {
+      await fireEvent.input(duration, { target: { value } });
+      getByText('Ganze Zahl von 1 bis 1440');
+      await fireEvent.click(getByText('Speichern'));
+    }
+    expect(mocks.createMaintenance).not.toHaveBeenCalled();
+    await fireEvent.input(duration, { target: { value: '1440' } });
+    await fireEvent.click(getByText('Speichern'));
+    await waitFor(() => expect(mocks.createMaintenance).toHaveBeenCalledTimes(1));
   });
 
   it('timezone defaults to the client zone when untouched', async () => {

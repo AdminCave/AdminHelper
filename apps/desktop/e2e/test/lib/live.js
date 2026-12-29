@@ -5,19 +5,12 @@
 // Shared helpers for the live (real-stack) desktop specs: login + Infrastructure
 // navigation + a few robust click/read primitives. Selectors are by structure
 // (not i18n text) so they stay language-independent.
-//
-// Two modal markups coexist: the legacy editors (server / server-connection /
-// tunnel / connection / playbook) use `.editor-overlay > .editor-panel`, while
-// the migrated ones (monitoring) use the shared Modal primitive's
-// `.modal-backdrop > .modal-panel`. MODAL/MODAL_PANEL match either, so a spec
-// keeps working when its dialog is migrated (a stale `.editor-overlay` selector
-// silently timed the monitoring specs out after that migration).
 
 import { execFileSync } from "node:child_process";
 
-// Container of any open dialog, legacy or migrated (see the header note).
-export const MODAL = ":is(.editor-overlay, .modal-backdrop)";
-export const MODAL_PANEL = ":is(.editor-panel, .modal-panel)";
+// Container and panel of an open dialog.
+export const MODAL = ".modal-backdrop";
+export const MODAL_PANEL = ".modal-panel";
 
 export const SERVER_URL = process.env.AH_SERVER_URL;
 export const USER = process.env.AH_ADMIN_USER;
@@ -303,6 +296,14 @@ export async function jsClick(el) {
 
 export async function clickInModal(selector) {
   await click(await $(`${MODAL} ${selector}`));
+}
+
+// Deletes from the open editor: its button asks in a dialog of its own, on top of the editor.
+export async function deleteInModal() {
+  await clickInModal(".btn.danger");
+  const yes = await $(".confirm-layer .modal-panel .btn.danger");
+  await yes.waitForExist({ timeout: 30000 });
+  await click(yes);
 }
 
 // The text of `el` as the DOM holds it, for a name the UI cuts off with `overflow: hidden;

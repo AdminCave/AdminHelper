@@ -7,7 +7,7 @@
 // api_proxy → nginx gateway → server → Postgres. The orchestrator then re-checks
 // the tunnel via the server API.
 
-import { login, gotoInfrastructure, openServerTab, texts, click } from '../lib/live.js';
+import { login, gotoInfrastructure, openServerTab, texts, click, MODAL_PANEL } from '../lib/live.js';
 
 const TUNNEL_NAME = 'e2e-ssh';
 // The list shows the display name the server derives from its server (R-1210); the orchestrator
@@ -25,15 +25,15 @@ describe('AdminHelper desktop — create a tunnel against a live server', () => 
 
   it('creates a tunnel via the modal and sees it in the list', async () => {
     await $('[data-action="tun-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
 
     // The lone seeded FRP config is preselected; fill name + local port. Select the
     // name field by its stable name= attr, not the placeholder example text (4.35).
-    await $('.editor-panel input[name="name"]').setValue(TUNNEL_NAME);
-    await $('.editor-panel input[name="localPort"]').setValue('22');
+    await $(`${MODAL_PANEL} input[name="name"]`).setValue(TUNNEL_NAME);
+    await $(`${MODAL_PANEL} input[name="localPort"]`).setValue('22');
 
     // Save → real POST /api/frp/tunnels.
-    await click(await $('.editor-panel .btn.primary'));
+    await click(await $(`${MODAL_PANEL} .btn.primary`));
 
     // The modal closes and TunnelsTab reloads from the server.
     await browser.waitUntil(

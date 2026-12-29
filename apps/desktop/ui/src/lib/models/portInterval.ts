@@ -7,7 +7,7 @@ export const PORT_MAX = 65535;
 export const INTERVAL_MIN = 1;
 export const INTERVAL_MAX = 1440;
 
-function integerIn(value: unknown, min: number, max: number): value is number {
+export function integerIn(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
 }
 

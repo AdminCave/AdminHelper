@@ -11,6 +11,8 @@ import {
   gotoInfrastructure,
   openServerTab,
   clickInModal,
+  deleteInModal,
+  MODAL_PANEL,
   waitForRow,
   openRowByName,
 } from '../lib/live.js';
@@ -28,24 +30,23 @@ describe('Tunnel CRUD via the GUI', () => {
     // create (the lone seeded FRP config is preselected)
     await $('[data-action="tun-new"]').waitForEnabled({ timeout: 30000 });
     await $('[data-action="tun-new"]').click();
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    await $('.editor-overlay input[name="name"]').setValue('crud-tun');
-    await $('.editor-overlay input[name="localPort"]').setValue('22');
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
+    await $(`${MODAL_PANEL} input[name="name"]`).setValue('crud-tun');
+    await $(`${MODAL_PANEL} input[name="localPort"]`).setValue('22');
     await clickInModal('.btn.primary');
     await waitForRow('.tun-row .tun-name', shown('crud-tun'));
 
     // rename
     await openRowByName('.tun-row', '.tun-name', shown('crud-tun'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    await $('.editor-overlay input[name="name"]').setValue('crud-tun-renamed');
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
+    await $(`${MODAL_PANEL} input[name="name"]`).setValue('crud-tun-renamed');
     await clickInModal('.btn.primary');
     await waitForRow('.tun-row .tun-name', shown('crud-tun-renamed'));
 
     // delete
     await openRowByName('.tun-row', '.tun-name', shown('crud-tun-renamed'));
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
-    await clickInModal('.btn.danger');
-    await clickInModal('.btn.danger');
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
+    await deleteInModal();
     await waitForRow('.tun-row .tun-name', shown('crud-tun-renamed'), false);
   });
 });

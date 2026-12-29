@@ -146,14 +146,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
   {/if}
 </Panel>
 
-<TunnelModal
-  open={modalOpen}
-  {editing}
-  {server}
-  {configs}
-  onClose={() => (modalOpen = false)}
-  onSaved={load}
-/>
+{#if modalOpen}
+  <TunnelModal {editing} {server} {configs} onClose={() => (modalOpen = false)} onSaved={load} />
+{/if}
 
 <style>
   .tun-toolbar {

@@ -7,18 +7,18 @@
 // that connection-crud drives). The new row appearing in the list is the GUI →
 // gateway → server → DB round-trip. Orchestrated by scripts/tests/desktop_e2e_*.sh.
 
-import { login, clickInModal, textContentOf, CONN_ROW } from '../lib/live.js';
+import { login, clickInModal, textContentOf, CONN_ROW, MODAL, MODAL_PANEL } from '../lib/live.js';
 
 describe('Connection editor via the Connections page', () => {
   it('creates a connection through the top-level editor', async () => {
     await login();
     await $('.sidebar-nav [data-nav="connections"]').click();
     await $('[data-action="connection-new"]').click(); // "New connection"
-    await $('.editor-overlay[role="dialog"]').waitForExist({ timeout: 30000 });
+    await $(MODAL_PANEL).waitForExist({ timeout: 30000 });
 
     // ssh kind by default → name + host, selected by field name (not index).
-    await $('.editor-overlay input[name="name"]').setValue('editor-conn');
-    await $('.editor-overlay input[name="host"]').setValue('10.0.0.42');
+    await $(`${MODAL} input[name="name"]`).setValue('editor-conn');
+    await $(`${MODAL} input[name="host"]`).setValue('10.0.0.42');
     // This editor's primary button is "Connect"; the save action is the .btn.save.
     await clickInModal('.btn.save');
 
