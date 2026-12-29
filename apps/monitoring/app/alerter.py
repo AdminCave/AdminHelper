@@ -44,7 +44,7 @@ from app.core.config import (
     SMTP_USER,
 )
 from app.core.time import utcnow_naive
-from app.exception_scope import Muting, is_maintenance_shaped, load_muting, runs
+from app.exception_scope import Muting, is_maintenance_shaped, load_muting, running_now, runs
 from app.models import (
     MonitorAlertLog,
     MonitorAlertRule,
@@ -297,9 +297,14 @@ def _claim_transition(
     # (muted_reason): the state transition has already been persisted by the caller —
     # only notifications are muted, and notified_status stays untouched for the
     # catch-up. No alert-log entry either: the log records SENT notifications.
-    reason = muted_reason(db, check, utcnow_naive())
+    now = utcnow_naive()
+    reason = muted_reason(db, check, now)
     if reason is not None:
         logger.debug("Alert for check %s suppressed (%s)", check.id, reason)
+        return None
+    # Stopped since its result was written: what the bell shows of it is cleared by the stop.
+    if not running_now(db, [check], now):
+        logger.debug("Alert for check %s dropped, it no longer runs", check.id)
         return None
 
     rules = enabled_rules(db)

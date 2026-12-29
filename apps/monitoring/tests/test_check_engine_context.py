@@ -19,7 +19,7 @@ from app.checkers import CheckContext, PartnerState
 from app.checkers.context import DiskRules
 from app.models import MonitorCheck, MonitorState
 
-from ._helpers import no_rating, standing_skip
+from ._helpers import no_rating, server_skip, standing_skip
 
 SEEN = datetime.datetime(2026, 11, 12, 6, 0, 0)
 
@@ -126,14 +126,22 @@ def test_previous_details_and_partner_arrive(monkeypatch, db_engine):
         assert json.loads(st.details) == {"diagnosis": "x"}
 
 
-def test_a_skipped_check_does_not_run(monkeypatch, db_engine):
+# The two ways a check stops: its own switch, and a window that has just opened and that
+# no mark on the check tells yet (R-1903).
+_STOPS = pytest.mark.parametrize(
+    "skip", [lambda: standing_skip("c1"), lambda: server_skip("s1")], ids=["switch", "window"]
+)
+
+
+@_STOPS
+def test_a_skipped_check_does_not_run(monkeypatch, db_engine, skip):
     # R-1637: a skip in force keeps the scheduler's job from running the check, the
     # column stays on; its state stays as it was.
     factory = _factory(db_engine)
     with factory() as db:
         _add_check(db, "c1")
         _add_state(db, "c1", status="critical")
-        db.add(standing_skip("c1"))
+        db.add(skip())
         db.commit()
     checker = _ContextChecker()
     _wire(monkeypatch, factory, checker)
@@ -146,6 +154,37 @@ def test_a_skipped_check_does_not_run(monkeypatch, db_engine):
             "critical",
             SEEN,
         )
+
+
+@_STOPS
+def test_the_result_of_a_run_the_stop_overtook_is_dropped(monkeypatch, db_engine, skip):
+    # A server goes down as its window opens: the run under way then fails, and its result
+    # would raise the alarm the stop has just cleared.
+    factory = _factory(db_engine)
+    with factory() as db:
+        _add_check(db, "c1")
+        _add_state(db, "c1")
+        db.commit()
+
+    class _Overtaken(_ContextChecker):
+        def run_with_context(self, config, context):
+            with factory() as db:
+                db.add(skip())
+                db.commit()
+            return super().run_with_context(config, context)
+
+    checker = _Overtaken(("critical", "timeout", None))
+    _wire(monkeypatch, factory, checker)
+    sent = []
+    monkeypatch.setattr(ce, "_alert_pool", SimpleNamespace(submit=lambda *a: sent.append(a)))
+
+    ce.execute_check("c1")
+
+    assert len(checker.contexts) == 1
+    assert sent == []
+    with factory() as db:
+        state = db.get(MonitorState, "c1")
+        assert (state.status, state.last_check) == ("ok", SEEN)
 
 
 def test_a_partner_without_a_state_is_pending(monkeypatch, db_engine):

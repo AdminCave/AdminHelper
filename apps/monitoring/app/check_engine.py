@@ -31,7 +31,7 @@ from app.core import database
 from app.core.bounds import storable
 from app.core.time import utcnow_naive
 from app.core.victoria import victoria
-from app.exception_scope import load_rating_exceptions, runs
+from app.exception_scope import load_rating_exceptions, running_now, runs
 from app.models import MonitorCheck, MonitorState, MonitorStatusChange
 
 logger = logging.getLogger("monitor.engine")
@@ -635,7 +635,7 @@ def _load_run(db: Session, check_id: str) -> _Run | None:
     """The running check with its config, checker and context; None when the scheduler
     has nothing to run (the check is gone, switched off, skipped or push-only)."""
     check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id, runs).first()
-    if not check:
+    if not check or not running_now(db, [check], utcnow_naive()):
         return None
 
     try:
@@ -723,7 +723,8 @@ def _apply_locked(
     objects: dict | None = None,
 ) -> tuple[str, str, str] | None:
     """Applies one result to the locked state row and commits; apply_result's (old status,
-    effective status, decision), or None when the check was deleted during its run."""
+    effective status, decision), or None when the check was deleted or stopped during its
+    run."""
     # Lock the row for the read-modify-write (fail_count, status): the scheduler's
     # max_instances=1 isn't the only writer — POST /checks/{id}/run runs the same check
     # synchronously on the request thread, and the agent push path can fire two
@@ -735,6 +736,9 @@ def _apply_locked(
     check = db.query(MonitorCheck).filter(MonitorCheck.id == check_id).first()
     if check is None:
         logger.debug("Check %s was deleted during its run, result dropped", check_id)
+        return None
+    if not running_now(db, [check], now):
+        logger.debug("Check %s was stopped during its run, result dropped", check_id)
         return None
     had_state = state is not None
     check_name = check.name

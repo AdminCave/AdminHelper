@@ -52,6 +52,7 @@ from app.exception_scope import (
     broken_binding,
     from_unread_list,
     load_rating_exceptions,
+    running_now,
     runs,
 )
 from app.models import (
@@ -181,7 +182,7 @@ def agent_report(
     # roundtrips (each with a 10s timeout) on the report path (5.20).
     check_lines: list[str] = []
     now = utcnow_naive()
-    for check in _in_rating_order(_push_checks(db, server_id)):
+    for check in _in_rating_order(_push_checks(db, server_id, now)):
         # Before the throttle: a collector the load gate held back is throttled too.
         unmeasured = _unmeasured(check, shed, shed_since, now)
         if shed_since is None or now - shed_since < _LOAD_SHED_KEEPS_AT_MOST:
@@ -572,8 +573,8 @@ def rerate_push_check(db: Session, check: MonitorCheck) -> tuple[bool, tuple[str
     return True, alert
 
 
-def _push_checks(db: Session, server_id: str) -> list[MonitorCheck]:
-    return (
+def _push_checks(db: Session, server_id: str, now: datetime) -> list[MonitorCheck]:
+    checks = (
         db.query(MonitorCheck)
         .filter(
             MonitorCheck.server_id == server_id,
@@ -589,6 +590,8 @@ def _push_checks(db: Session, server_id: str) -> list[MonitorCheck]:
         .order_by(MonitorCheck.id)
         .all()
     )
+    running = running_now(db, checks, now)
+    return [check for check in checks if check.id in running]
 
 
 # The check types whose objects a no_rating exception excludes (R-1637).

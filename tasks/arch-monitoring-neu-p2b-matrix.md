@@ -47,15 +47,17 @@ Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T1.verdict.json)
 Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_migrations_smoke.py tests/test_alembic_builtin.py tests/test_exception_scope.py tests/test_discovery_match.py tests/test_scheduler.py tests/test_module_sync.py tests/test_template_sync.py tests/test_objects_api.py tests/test_module_boundaries.py
 Doku: → T9
 
-### T2 — Kein Ergebnis und keine Meldung eines Checks, der nicht mehr läuft (R-1903)  [ ]
-Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_alert_bundle.py
+### T2 — Kein Ergebnis und keine Meldung eines Checks, der nicht mehr läuft (R-1903)  [x]
+Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/alert_bundle.py, apps/monitoring/tests/_helpers.py, apps/monitoring/tests/test_exception_scope.py, apps/monitoring/tests/test_check_engine_context.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/tests/test_alerter_sent_state.py, apps/monitoring/tests/test_alert_bundle.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 10 test-skips (-- tests/test_exception_scope.py tests/test_check_engine_context.py tests/test_check_engine_concurrency.py tests/test_agent_report.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alerter_dispatch.py tests/test_alerter_hub.py tests/test_alerter_cooldown.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_checks_crud.py tests/test_module_boundaries.py) @5bac234fa 2026-12-29T10:31:58+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T2.verdict.json)
 Änderung:
 - Zuerst rot: Ein Lauf ist unterwegs, der Check wird ausgeschaltet, das Ergebnis `critical` kommt danach. Heute wird es
   geschrieben und die Glocke zeigt den Alarm.
-- `runs_now` wertet dazu die aktiven zeitlichen und breiten Skips live aus.
-- `_load_run`, `_apply_locked` (unter der Sperre), `_evaluate_push_check` (nach `_locked_state`), `_claim_transition` und
-  die Auswahl der Sammelmeldung fragen `runs_now` und verwerfen sonst.
-Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_check_engine_context.py tests/test_agent_report.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alerter_dispatch.py tests/test_alert_bundle.py tests/test_checks_crud.py tests/test_module_boundaries.py
+- `running_now` wertet dazu die aktiven zeitlichen und breiten Skips live aus.
+- `_load_run`, `_apply_locked` (unter der Sperre), `_push_checks` (einmal je Bericht), `_claim_transition` und die
+  Auswahl der Sammelmeldung fragen `running_now` und verwerfen sonst.
+Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_scope.py tests/test_check_engine_context.py tests/test_check_engine_concurrency.py tests/test_agent_report.py tests/test_alerter.py tests/test_alerter_sent_state.py tests/test_alerter_dispatch.py tests/test_alerter_hub.py tests/test_alerter_cooldown.py tests/test_alert_bundle.py tests/test_bell_catch_up.py tests/test_checks_crud.py tests/test_module_boundaries.py
 Doku: → T9
 Abhängt von: T1
 
@@ -164,6 +166,8 @@ Abhängt von: T8
 - 2026-12-29 (Plan): Entwurf vom `advisor` geprüft und umgebaut. Check-weites „nicht bewerten“ ist Anzeige statt
   umgeschriebener Zustand; zeitliche und breite Skips behalten Fehlerzähler und letzten Lauf; Lauf, Ergebnis und Meldung
   prüfen live, ob der Check noch läuft.
-- 2026-12-29 (T1): `check_runs` folgt der Marke wie `runs`, die Live-Prüfung ist eine eigene Funktion (`runs_now`, T2).
+- 2026-12-29 (T1): `check_runs` folgt der Marke wie `runs`, die Live-Prüfung ist eine eigene Funktion (`running_now`, T2).
   Entschiede `check_runs` live, bekäme ein im Fenster angelegter Check keinen Job, und endete das Fenster vor dem ersten
   Abgleich, liefe er bis zum Neustart nicht.
+- 2026-12-29 (T2): Der Push-Pfad prüft einmal je Bericht statt je Check unter der Sperre (zwei Abfragen statt rund
+  vierzig). Die Lücke danach ist Millisekunden groß, und was sie durchlässt, hält `_claim_transition` auf.

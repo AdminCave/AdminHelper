@@ -31,7 +31,7 @@ from app.models import (
     MonitorState,
 )
 
-from ._helpers import standing_skip
+from ._helpers import server_skip, standing_skip
 
 
 @pytest.fixture()
@@ -343,6 +343,25 @@ def test_a_skipped_push_check_is_not_evaluated(client_db, monkeypatch):
     with factory() as db:
         assert db.get(MonitorState, "chk-skip") is None
         assert db.get(MonitorState, "chk-run").status == "warning"
+
+
+def test_a_window_keeps_the_checks_of_its_server_out_from_its_first_moment(client_db):
+    # R-1903: the marks follow within a minute; a report before that must not rate a server
+    # that is shutting down.
+    client, factory = client_db
+    _add_push_check(factory, "chk-run", "system_state")
+    now = utcnow_naive()
+    window = {"duration_kind": "once", "ends_at": now + timedelta(hours=1)}
+    with factory() as db:
+        db.add(server_skip("srv-1", id="later", starts_at=now + timedelta(minutes=5), **window))
+        db.commit()
+    body = {"uptime_seconds": 3600, "system_state": {"reboot_required": True}}
+
+    assert client.post("/agent/srv-1/report", json=body).json()["checksUpdated"] == 1
+    with factory() as db:
+        db.get(MonitorException, "later").starts_at = now - timedelta(seconds=1)
+        db.commit()
+    assert client.post("/agent/srv-1/report", json=body).json()["checksUpdated"] == 0
 
 
 def _lines_of(writes: list[list[str]], check_id: str) -> list[str]:

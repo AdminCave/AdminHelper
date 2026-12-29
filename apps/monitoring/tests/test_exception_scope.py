@@ -46,6 +46,7 @@ from app.exception_scope import (
     narrowest,
     object_pattern,
     review_reason,
+    running_now,
     runs,
     split_list,
     unmask,
@@ -699,6 +700,95 @@ def test_runs(db_engine):
         own = {"skipped": "s1", "held-and-skipped": "s6"}
         assert {k: v.id for k, v in load_own_skips(db).items()} == own
         assert {k: v.id for k, v in load_skips(db).items()} == own | {"held": "s5"}
+    finally:
+        db.close()
+
+
+def test_running_now_weighs_the_skips_themselves(db_engine):
+    # R-1903: no check carries a mark here, as in the minute before the sync.
+    week = {"weekdays": json.dumps([NOW.weekday()]), "start_time": "13:00", "timezone": "UTC"}
+    db = sessionmaker(bind=db_engine)()
+    try:
+        for id, server_id, check_type in (
+            ("plain", "srv-1", "ping"),
+            ("switched-off", "srv-1", "ping"),
+            ("column-off", "srv-1", "ping"),
+            ("timed", "srv-1", "ping"),
+            ("timed-over", "srv-1", "ping"),
+            ("weekly", "srv-1", "ping"),
+            ("typed", "srv-1", "http"),
+            ("typed-tagged", "srv-tag", "tcp"),
+            ("typed-untagged", "srv-1", "tcp"),
+            ("on-server", "srv-2", "ping"),
+            ("on-resting-server", "srv-3", "ping"),
+            ("on-tag", "srv-lab", "ping"),
+            ("without-server", None, "ping"),
+        ):
+            _check(db, id, server_id=server_id, check_type=check_type)
+        db.flush()
+        db.get(MonitorCheck, "column-off").enabled = False
+        db.add_all(
+            [
+                MonitorServerTag(server_id="srv-tag", tag="web"),
+                MonitorServerTag(server_id="srv-lab", tag="lab"),
+                exc("s1", "check", check_id="switched-off", effect="skip"),
+                once(
+                    NOW,
+                    NOW + timedelta(hours=1),
+                    id="s2",
+                    scope_kind="check",
+                    check_id="timed",
+                    effect="skip",
+                ),
+                once(
+                    NOW - timedelta(hours=1),
+                    NOW,
+                    id="s3",
+                    scope_kind="check",
+                    check_id="timed-over",
+                    effect="skip",
+                ),
+                exc(
+                    "s4",
+                    "check",
+                    check_id="weekly",
+                    effect="skip",
+                    duration_kind="weekly",
+                    duration_minutes=60,
+                    **week,
+                ),
+                exc("s5", "check_type", check_type="http", effect="skip"),
+                exc("s6", "check_type", check_type="tcp", tag="web", effect="skip"),
+                exc("s7", "server", server_id="srv-2", effect="skip"),
+                exc("s8", "server", server_id="srv-3", effect="skip", enabled=False),
+                exc("s9", "tag", tag="lab", effect="skip"),
+                # Neither stops a check: one skips an object, the other only mutes.
+                exc(
+                    "s10",
+                    "object",
+                    check_id="plain",
+                    object_kind="mount",
+                    object_pattern="*",
+                    effect="skip",
+                ),
+                exc("n1", "server", server_id="srv-1"),
+            ]
+        )
+        db.commit()
+        checks = db.query(MonitorCheck).all()
+        assert running_now(db, checks, NOW) == {
+            "plain",
+            "timed-over",
+            "typed-untagged",
+            "on-resting-server",
+            "without-server",
+        }
+        assert running_now(db, [], NOW) == set()
+        # The switch counts as it stands in the database, not as the session loaded it.
+        db.query(MonitorCheck).filter(MonitorCheck.id == "plain").update(
+            {MonitorCheck.enabled: False}, synchronize_session=False
+        )
+        assert running_now(db, [c for c in checks if c.id == "plain"], NOW) == set()
     finally:
         db.close()
 

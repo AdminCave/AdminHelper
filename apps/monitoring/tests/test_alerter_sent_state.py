@@ -22,7 +22,7 @@ from app.models import (
     MonitorState,
 )
 
-from ._helpers import maintenance_window
+from ._helpers import maintenance_window, server_skip, standing_skip
 
 # --- T2: full decision matrix ------------------------------------------------
 
@@ -388,3 +388,25 @@ def test_f7_recovery_after_reported_problem_survives_unknown_phase(scenario):
     _push(client)  # unknown: silent
     _push(client, cpu=5)  # ok: exactly one recovery
     assert dispatched == [("chk-1", "ok", "critical"), ("chk-1", "critical", "ok")]
+
+
+@pytest.mark.parametrize(
+    "skip",
+    [lambda: standing_skip("chk-1"), lambda: server_skip("srv-1")],
+    ids=["switch", "window"],
+)
+def test_a_dispatch_the_stop_overtook_reports_nothing(scenario, skip):
+    # R-1903: the result was written before the check stopped, its report comes after.
+    from app.check_engine import dispatch_alert_bg
+
+    _, factory, dispatched = scenario
+    with factory() as db:
+        db.add(MonitorState(check_id="chk-1", status="critical", notified_status="ok"))
+        db.add(skip())
+        db.commit()
+
+    dispatch_alert_bg("chk-1", "ok", "critical")
+
+    assert dispatched == []
+    with factory() as db:
+        assert db.get(MonitorState, "chk-1").notified_status == "ok"

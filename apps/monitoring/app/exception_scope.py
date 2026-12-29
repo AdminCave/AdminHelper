@@ -99,10 +99,8 @@ _PLAIN_NO_RATING = (
 
 # The SQL condition of a check a skip in force keeps from running, and the filter of the
 # checks that run; check_runs answers the latter for one loaded row.
-skipped = or_(
-    MonitorCheck.skipped_by.is_not(None),
-    exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP),
-)
+_switched_off = exists().where(MonitorException.check_id == MonitorCheck.id, *_SKIP)
+skipped = or_(MonitorCheck.skipped_by.is_not(None), _switched_off)
 runs = and_(MonitorCheck.enabled.is_(True), ~skipped)
 
 # Each character fnmatch reads as a wildcard, in the bracket that matches it alone.
@@ -725,7 +723,8 @@ def load_no_notify(db: Session) -> list[MonitorException]:
 
 
 class Muting(NamedTuple):
-    """The no_notify exceptions active at one time and, by server, the tags they name."""
+    """The exceptions of one effect active at one time, no_notify unless its loader says
+    otherwise, and, by server, the tags they name."""
 
     exceptions: list[MonitorException]
     tags: dict[str, frozenset[str]]
@@ -780,6 +779,55 @@ def check_runs(db: Session, check: MonitorCheck) -> bool:
     if check.enabled is not True:
         return False
     return not db.query(exists().where(MonitorCheck.id == check.id, skipped)).scalar()
+
+
+def load_wide_skips(db: Session, now_utc: datetime) -> Muting:
+    """The skips active at ``now_utc`` that hold a check through its mark (skipped_by):
+    those of a check with a duration and those of a check type, a server or a tag."""
+    rows = (
+        db.query(MonitorException)
+        .filter(
+            MonitorException.effect == "skip",
+            MonitorException.enabled.is_(True),
+            MonitorException.ended_at.is_(None),
+            or_(
+                MonitorException.scope_kind.in_(("check_type", "server", "tag")),
+                and_(
+                    MonitorException.scope_kind == "check",
+                    MonitorException.duration_kind != "permanent",
+                ),
+            ),
+        )
+        .all()
+    )
+    active = [e for e in rows if exception_state(e, now_utc)[0] == "active"]
+    return Muting(active, load_tags(db, active))
+
+
+def running_now(db: Session, checks: Iterable[MonitorCheck], now_utc: datetime) -> set[str]:
+    """The ids of ``checks`` that run at ``now_utc`` by the exceptions themselves. The mark
+    runs and check_runs read follows them within a minute (exception_sync); what starts a
+    run, writes its result or reports it must not wait for it: a server goes down as its
+    window opens, and a run under way then would raise an alarm (R-1903). Reads the switch
+    from the database, not from the loaded checks."""
+    checks = list(checks)
+    if not checks:
+        return set()
+    off = {
+        row.id
+        for row in db.query(MonitorCheck.id)
+        .filter(
+            MonitorCheck.id.in_([c.id for c in checks]),
+            or_(MonitorCheck.enabled.is_not(True), _switched_off),
+        )
+        .all()
+    }
+    skips = load_wide_skips(db, now_utc)
+    return {
+        c.id
+        for c in checks
+        if c.id not in off and skips.over(c.id, c.check_type, c.server_id, now_utc) is None
+    }
 
 
 def check_skips(db: Session, check_id: str) -> list[MonitorException]:

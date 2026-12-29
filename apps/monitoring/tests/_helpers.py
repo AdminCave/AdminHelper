@@ -206,7 +206,8 @@ class _CapturingDb:
     and flush()/commit() calls. process_alert commits the sent-state claim
     itself (claim-then-dispatch) and flushes the alert-log rows for the
     caller's commit. Exception queries (maintenance windows) are
-    answered model-aware (default: none active)."""
+    answered model-aware (default: none active), and so is the query for the
+    checks that no longer run (none)."""
 
     def __init__(self, rules, maintenance=None, state=None):
         self._rules = rules
@@ -222,10 +223,12 @@ class _CapturingDb:
         self.committed = False
 
     def query(self, *args, **kwargs):
-        from app.models import MonitorException, MonitorState
+        from app.models import MonitorCheck, MonitorException, MonitorState
 
         if args and args[0] is MonitorException:
             return _ListQuery(self._maintenance)
+        if args and args[0] is MonitorCheck.id:
+            return _ListQuery([])
         if args and args[0] is MonitorState:
             return _FirstQuery(self._state)
         return self

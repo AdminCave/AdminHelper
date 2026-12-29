@@ -41,7 +41,7 @@ from app.models import (
     MonitorTemplateAssignment,
 )
 
-from ._helpers import maintenance_window, no_env_proxy, standing_skip
+from ._helpers import maintenance_window, no_env_proxy, server_skip, standing_skip
 
 _NOW = datetime(2026, 10, 20, 12, 0)
 _SHOWN = _NOW - timedelta(hours=1)
@@ -1137,13 +1137,15 @@ class TestFlush:
         assert bell(channels) == ["srv-01", "srv-02"]
         assert notified(db)["chk-03"] == "ok"
 
-    @pytest.mark.parametrize("off", ["switched off", "skipped"])
+    @pytest.mark.parametrize("off", ["switched off", "skipped", "in a window"])
     def test_only_enabled_heartbeats_count(self, db, channels, run_job, off):
         add_rule(db)
         for i in (1, 2, 3):
             open_heartbeat(db, i, at(0))
         if off == "skipped":
             db.add(standing_skip("chk-03"))
+        elif off == "in a window":
+            db.add(server_skip("srv-03"))
         else:
             db.query(MonitorCheck).filter_by(id="chk-03").update({"enabled": False})
         # An open alarm of another check type is not the job's. On a server
