@@ -25,6 +25,7 @@ from app.exception_scope import (
     Muting,
     load_muting,
     load_skips,
+    match_name,
     object_pattern,
     skipped,
 )
@@ -119,8 +120,8 @@ def _exception(
     over: MonitorException | None,
 ) -> dict | None:
     """What keeps the object out: the skip in force on its check (R-1637), else what its
-    check excluded it by at its last run (the mark), else the active exception over its
-    check (Muting.over): a no_rating, else the narrowest no_notify. A setting counts as an
+    check excluded it by at its last run (the mark), else the active exception over it or
+    its check (Muting.over): a no_rating, else the narrowest no_notify. A setting counts as an
     object scope (R-1636); an exception that excluded the object names it until the check
     runs again, ended or not. A no_notify does not change the object's status or place."""
     if skip is not None:
@@ -219,8 +220,9 @@ def list_objects(
     entries = []
     for obj, check_name, check_server, check_type, last_check in rows:
         skip = skips.get(obj.check_id)
-        over = muting.over(obj.check_id, check_type, check_server, now)
         metrics, attributes = _object_values(stored[obj.check_id], obj.object_key)
+        name = match_name(obj.kind, obj.name, {a["key"]: a["value"] for a in attributes})
+        over = muting.over(obj.check_id, check_type, check_server, now, name and (obj.kind, name))
         entry = {
             "checkId": obj.check_id,
             "checkName": check_name,

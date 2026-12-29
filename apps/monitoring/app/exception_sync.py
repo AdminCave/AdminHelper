@@ -207,7 +207,7 @@ def _started(check: MonitorCheck, state: MonitorState | None, now: datetime) -> 
     # Its change counts as a run for the scheduler's lag (main.py), like a new check's.
     check.updated_at = now
     if state is not None:
-        state.status, state.since = "unknown", now
+        state.status, state.since, state.reporting = "unknown", now, None
 
 
 def _last_run(

@@ -395,7 +395,7 @@ EXCEPTION_DURATIONS = ("permanent", "once", "weekly")
 EFFECT_SCOPES = {
     "skip": ("object", "check", "check_type", "server", "tag"),
     "no_rating": ("object", "rule", "check", "check_type", "server", "tag", "cluster"),
-    "no_notify": ("check", "check_type", "server", "tag", "all"),
+    "no_notify": ("object", "rule", "check", "check_type", "server", "tag", "all"),
 }
 # The effects that keep what their scope names on a full update: the check, the check type,
 # the server, the tag or the cluster.
@@ -584,10 +584,10 @@ class ObjectExceptionOut(BaseModel):
     (R-1637); else what its check excluded it by at its last run, a setting (source
     setting, effect skip, the setting's name, R-1636), a no_rating exception (scope kind
     object, R-1637, or cluster, R-1535) or a skip of the object (R-1903); else the exception
-    in force over its check, a no_rating before the narrowest no_notify (source exception,
-    its id, scope kind, effect and reason). The fields of the other source are null.
-    unstable only for an object exception: its pattern names disks or containers by a name
-    another one can take (ADR 0004 §4)."""
+    in force over it or its check, a no_rating before the narrowest no_notify (source
+    exception, its id, scope kind, effect and reason). The fields of the other source are
+    null. unstable only for an object exception: its pattern names disks or containers by a
+    name another one can take (ADR 0004 §4)."""
 
     source: str
     effect: str

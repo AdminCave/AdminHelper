@@ -278,7 +278,7 @@ def _claim_transition(
     # Re-read the CURRENT status under the lock: the caller's new_status may be
     # stale when dispatches run out of submission order — dispatching the
     # snapshot would report a phantom transition and move notified backwards.
-    current = alert_status(state.status if state is not None else new_status)
+    current = alert_status(state.to_report()[0] if state is not None else new_status)
     notified = state.notified_status if state is not None else old_status
     decision = resolve_notification(notified, current)
     if decision == "skip":
@@ -790,8 +790,9 @@ def build_message(db: Session, check: MonitorCheck, old_status: str, new_status:
     # Append check-state message (e.g. "Port 22: Connection refused")
     try:
         state = db.query(MonitorState).filter(MonitorState.check_id == check.id).first()
-        if state and state.message:
-            text += f"\nDetails: {state.message}"
+        message = state.to_report()[1] if state else None
+        if message:
+            text += f"\nDetails: {message}"
     except Exception:
         logger.warning(
             "State-Message fuer Check '%s' konnte nicht geladen werden", check.name, exc_info=True

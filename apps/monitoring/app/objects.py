@@ -114,11 +114,11 @@ def _rank(status: str) -> int:
 
 
 def read_objects(raw: object, server_id: str | None) -> tuple[bool, dict[str, dict]]:
-    """(complete, the items by object key) of one object result, its texts capped. An
-    item this module does not take is left out and makes the result incomplete, so the
-    object it stood for is not marked gone."""
+    """(told, the items by object key) of one object result, its texts capped: told when it
+    tells of every object, naming them all or calling the others ok. An item this module
+    does not take is left out, and nothing is told of the object it stood for."""
     whole, by_key = _read(raw, server_id)
-    return whole and raw.get("complete") is True, by_key
+    return whole and (raw.get("complete") is True or bool(raw.get("others_ok"))), by_key
 
 
 def _read(raw: object, server_id: str | None) -> tuple[bool, dict[str, dict]]:

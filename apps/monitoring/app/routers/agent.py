@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app import web_proxy
 from app.check_engine import (
+    Reporting,
     apply_result,
     dispatch_alert_bg,
     lock_state,
@@ -52,7 +53,7 @@ from app.exception_scope import (
     OBJECT_KINDS,
     broken_binding,
     from_unread_list,
-    load_rating_exceptions,
+    load_part_exceptions,
     running_now,
     runs,
 )
@@ -646,6 +647,13 @@ def _evaluate_push_check(
         # so get_checker always resolves; each push checker implements evaluate().
         checker = get_checker(check.check_type)
         state = _locked_state(db, check.id)
+        excepted: list[MonitorException] = []
+        muted: list[MonitorException] = []
+        if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
+            parts = load_part_exceptions(db, check.id, now, _cluster(check, report))
+            excepted = [e for e in parts if e.effect != "no_notify"]
+            muted = [e for e in parts if e.effect == "no_notify"]
+        reporting = None
         if unmeasured is None:
             # Only a rating reads the config: an unknown in its place must not fail on
             # what failed the rating (R-1958).
@@ -660,17 +668,10 @@ def _evaluate_push_check(
                 # Set for every run, as EXCEPTED_RULES: a key of that name in the stored config
                 # counts for nothing.
                 config[FINGERPRINTS] = web_proxy.fingerprints(db, check, report)
-            # Set for every run, so a key of that name in the stored config counts for nothing.
-            excepted: list[MonitorException] = []
-            if check.check_type in _OBJECT_CHECK_TYPES or check.check_type == "probe":
-                excepted = load_rating_exceptions(db, check.id, now, _cluster(check, report))
-            if check.check_type == "probe":
-                config[EXCEPTED_RULES] = {
-                    e.rule_key: e.id for e in excepted if e.scope_kind == "rule"
-                }
             if check.check_type in _OBJECT_CHECK_TYPES:
                 excepted = [e for e in excepted if not from_unread_list(e, config)]
-                config[NO_RATING] = _no_rating(excepted)
+            # Set for every run, so a key of that name in the stored config counts for nothing.
+            config.update(_excluding(check, excepted))
 
             if quiet and prevs is not None and check.id in prevs:
                 prev = prevs[check.id]
@@ -681,10 +682,23 @@ def _evaluate_push_check(
             result_status, message, metrics = checker.evaluate(config, report, prev)
             if _end_broken_bindings(db, excepted, metrics, server_id, now):
                 # The objects the ended ones took out are rated again in this run (ADR 0004 §6.5).
-                config[NO_RATING] = _no_rating(e for e in excepted if e.ended_at is None)
+                excepted = [e for e in excepted if e.ended_at is None]
+                config.update(_excluding(check, excepted))
                 result_status, message, metrics = checker.evaluate(config, report, prev)
+            if muted:
+                # The same report once more without what they mute (R-1903). Of its objects
+                # and details only the marks count.
+                config.update(_excluding(check, [*excepted, *muted]))
+                reporting, muted_rules = _reporting(
+                    db, check, state, muted, checker.evaluate(config, report, prev), server_id
+                )
+                if muted_rules and metrics and "_details" in metrics:
+                    metrics["_details"]["muted"] = muted_rules
         else:
             result_status, message, metrics = "unknown", unmeasured, {}
+            reporting, _ = _reporting(
+                db, check, state, muted, (result_status, message, metrics), server_id
+            )
 
         # Extract structured details and objects (not sent to VictoriaMetrics)
         details = metrics.pop("_details", None) if metrics else None
@@ -714,6 +728,7 @@ def _evaluate_push_check(
             objects=objects,
             quiet=quiet,
             excluding=excluding,
+            reporting=reporting,
         )
 
     transition = None
@@ -733,10 +748,79 @@ def _cluster(check: MonitorCheck, report: dict) -> str | None:
     return cut_value(name) if name else None
 
 
-def _no_rating(excepted) -> list[tuple[str, str]]:
-    """NO_RATING of the object and cluster exceptions among `excepted`, in their order:
-    (pattern, exception id)."""
-    return [(e.object_pattern, e.id) for e in excepted if e.scope_kind in ("object", "cluster")]
+def _excluding(check: MonitorCheck, excepted: list[MonitorException]) -> dict:
+    """The config entries that keep what `excepted` names out of the rating: the rules of a
+    probe by key, the patterns of objects and guests in their order, each with the id of its
+    exception."""
+    if check.check_type == "probe":
+        # The first of a rule counts, as of an object.
+        rules = [e for e in excepted if e.scope_kind == "rule"]
+        return {EXCEPTED_RULES: {e.rule_key: e.id for e in reversed(rules)}}
+    if check.check_type not in _OBJECT_CHECK_TYPES:
+        return {}
+    patterns = [e for e in excepted if e.scope_kind in ("object", "cluster")]
+    return {NO_RATING: [(e.object_pattern, e.id) for e in patterns]}
+
+
+def _reporting(
+    db: Session,
+    check: MonitorCheck,
+    state: MonitorState | None,
+    muted: list[MonitorException],
+    result: tuple[str, str, dict | None],
+    server_id: str,
+) -> tuple[Reporting | None, list[dict]]:
+    """What a result rated without what `muted` names is to report, None as long as that is
+    nothing of the check, and the rules of a probe among it, as its details name the excepted
+    ones. What the result does not tell stays muted as it was. Once it mutes something the
+    report stands on its own until the exceptions end, also while all of it is well: the
+    check may still be held at what the muted ones made of it."""
+    if not muted:
+        return None, []
+    status, message, metrics = result
+    metrics = metrics or {}
+    details = metrics.get("_details")
+    ids = {e.id for e in muted}
+    before = _muted_before(state)
+    rules = [e for e in (details or {}).get("excepted", []) if e["exception"] in ids]
+    if check.check_type != "probe":
+        told, items = read_objects(metrics.get("_objects"), server_id)
+        taken = {key for key, item in items.items() if item.get("excluded") in ids}
+        well = ("ok", NOT_COLLECTED)
+        bad = {k for k, i in items.items() if not i.get("excluded") and i["status"] not in well}
+        if not told:
+            taken |= _still_there(db, check, before - items.keys())
+    elif details is None:
+        taken, bad = before, set()
+    else:
+        # A run that rated nothing keeps the firing rules of the one before: one excepted
+        # since then is only taken out by the next that rates.
+        bad = set(details["firing"])
+        taken = {e["key"] for e in rules} - (bad - before)
+    if not taken and (state is None or state.reporting is None):
+        return None, rules
+    began = _took_a_problem(db, state, taken - before)
+    gives_back = bool(before & bad - taken)
+    return Reporting(status, message, sorted(taken), began, gives_back), rules
+
+
+def _still_there(db: Session, check: MonitorCheck, keys: set[str]) -> set[str]:
+    """Those of `keys` the check has an object for that is not gone. An agent may name others
+    with every report: what is kept of them ends with their rows (objects.MAX_ROWS)."""
+    if not keys:
+        return set()
+    row = MonitorObjectState
+    found = db.query(row.object_key).filter(
+        row.check_id == check.id, row.gone_at.is_(None), row.object_key.in_(keys)
+    )
+    return {key for (key,) in found}
+
+
+def _muted_before(state: MonitorState | None) -> set[str]:
+    """The objects and rules an exception muted at the check's last result."""
+    if state is None or state.reporting is None:
+        return set()
+    return set(json.loads(state.reporting)["muted"])
 
 
 def _end_broken_bindings(
@@ -786,29 +870,30 @@ def _newly_excluded(
     before still rated as a problem, told by the marks that one left. One that was healthy
     ends no problem: what gets better with it is a real recovery. Only asked while a problem
     is reported: without one there is no recovery to keep quiet."""
-    if not excepted or state is None or state.notified_status not in ("warning", "critical"):
+    if not excepted:
         return False
-    before = _prev_details(state) or {}
-    began = _excepted_rules(details) - _excepted_rules(before)
-    if began.intersection(before.get("firing") or ()):
-        return True
     ids = {e.id for e in excepted}
     _, items = read_objects(objects, server_id)
-    keys = [key for key, item in items.items() if item.get("excluded") in ids]
-    if not keys:
+    taken = {key for key, item in items.items() if item.get("excluded") in ids}
+    # A rule in every run: one that rates no longer names an excepted one as firing.
+    taken.update(e["key"] for e in (details or {}).get("excepted", []))
+    return _took_a_problem(db, state, taken)
+
+
+def _took_a_problem(db: Session, state: MonitorState | None, taken: set[str]) -> bool:
+    """Whether the result before rated one of the rules or objects `taken` out by this one,
+    all by their keys, as a problem, while one is reported."""
+    if not taken or state is None or state.notified_status not in ("warning", "critical"):
         return False
+    if taken.intersection((_prev_details(state) or {}).get("firing") or ()):
+        return True
     row = MonitorObjectState
     bad = row.status.not_in(("ok", NOT_COLLECTED))
     return db.query(
         exists().where(
-            row.check_id == state.check_id, row.object_key.in_(keys), row.excluded.is_(None), bad
+            row.check_id == state.check_id, row.object_key.in_(taken), row.excluded.is_(None), bad
         )
     ).scalar()
-
-
-def _excepted_rules(details: dict | None) -> set[str]:
-    """The rules the details of a probe name as taken out."""
-    return {e["key"] for e in (details or {}).get("excepted", [])}
 
 
 def _result_lines(

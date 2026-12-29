@@ -233,6 +233,14 @@ class MonitorState(Base):
     # JSON; NULL: what the state says.
     reporting = Column(Text, nullable=True)
 
+    def to_report(self) -> tuple[str, str | None]:
+        """The status and the message the alerter and the bell report: the check's own, or,
+        while an exception mutes some of its objects or rules, those of the rest."""
+        if self.reporting is None:
+            return self.status, self.message
+        rest = json.loads(self.reporting)
+        return rest["status"], rest["message"]
+
     def to_dict(self) -> dict:
         # Unreadable details must not take the whole answer down; the stored text stays.
         try:

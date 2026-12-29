@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from types import SimpleNamespace
 from typing import NamedTuple
 
 from sqlalchemy.orm import Session
@@ -231,6 +232,20 @@ def log_transition(name: str, old_status: str, new_status: str, message: str) ->
     logger.info("Check '%s': %s -> %s (%s)", name, old_status, new_status, message)
 
 
+class Reporting(NamedTuple):
+    """What a result says without the objects and rules an exception mutes (no_notify,
+    R-1903)."""
+
+    status: str
+    message: str
+    # The keys of the objects or rules it leaves out, sorted.
+    muted: list[str]
+    # One of them is new and was a problem in the result before.
+    began: bool = False
+    # One the result before left out is rated again, and a problem.
+    gives_back: bool = False
+
+
 def apply_result(
     db: Session,
     check: MonitorCheck,
@@ -244,6 +259,7 @@ def apply_result(
     objects: dict | None = None,
     quiet: bool = False,
     excluding: bool = False,
+    reporting: Reporting | None = None,
 ) -> tuple[str, str, str]:
     """Write one check result into its MonitorState and decide on notification.
 
@@ -279,6 +295,10 @@ def apply_result(
     recovery is held or notified, or the window would report the disk it takes out as OK
     again; the run itself counts as any other (R-1903).
 
+    `reporting`: what the result says without what an exception mutes, None without one. It
+    is damped on its own and decides what is reported; the state, its changes and the
+    objects stay those of the whole result (R-1903).
+
     Returns (old_status, effective status, notification decision).
     """
     # app.objects imports the damping from here.
@@ -303,6 +323,15 @@ def apply_result(
         hold=not (quiet or excluding),
         same_run=same_run or quiet,
     )
+    rest = None
+    if reporting is not None:
+        rest = _damp_reporting(
+            check,
+            state,
+            reporting,
+            hold=not (quiet or excluding or reporting.began),
+            same_run=same_run or quiet,
+        )
     state = _write_state(
         db,
         check,
@@ -317,6 +346,7 @@ def apply_result(
     )
     state.last_raw_status = result_status
     state.stage_count = new_stage_count
+    state.reporting = None if rest is None else json.dumps(rest)
     if eff_status != old_status:
         db.add(
             MonitorStatusChange(
@@ -336,12 +366,52 @@ def apply_result(
     # (an ok that never had a reported problem) is pure bookkeeping and is
     # recorded inline — no BG task. process_alert re-checks the decision
     # under FOR UPDATE, so a stale read here only costs a no-op task.
-    decision = resolve_notification(state.notified_status, eff_status)
-    if (quiet or excluding) and decision == "notify" and alert_status(eff_status) == "ok":
+    reported = eff_status if rest is None else rest["status"]
+    decision = resolve_notification(state.notified_status, reported)
+    begins = excluding or (reporting is not None and reporting.began)
+    if (quiet or begins) and decision == "notify" and alert_status(reported) == "ok":
         decision = "silent_ack"
     if decision == "silent_ack":
-        state.notified_status = alert_status(eff_status)
+        state.notified_status = alert_status(reported)
     return old_status, eff_status, decision
+
+
+def _damp_reporting(
+    check: MonitorCheck,
+    state: MonitorState | None,
+    reporting: Reporting,
+    *,
+    hold: bool,
+    same_run: bool,
+) -> dict:
+    """MonitorState.reporting after this result, damped as the check with counters of its
+    own. They start from the check's, or a second disk that has been critical for days would
+    count as back for its first runs. So they do when a problem is no longer muted: it may
+    have failed as long as the check has."""
+    before = json.loads(state.reporting) if state is not None and state.reporting else None
+    if before is not None and not reporting.gives_back:
+        counts = SimpleNamespace(notified_status=state.notified_status, **before)
+    else:
+        counts = state
+    result_status = "ok" if reporting.status == NOT_COLLECTED else reporting.status
+    eff_status, message, fail_count, ok_count, stage_count = _damp(
+        check,
+        counts,
+        counts.status if counts is not None else "pending",
+        result_status,
+        storable(reporting.message),
+        hold=hold,
+        same_run=same_run,
+    )
+    return {
+        "status": eff_status,
+        "message": message,
+        "fail_count": fail_count,
+        "ok_count": ok_count,
+        "stage_count": stage_count,
+        "last_raw_status": result_status,
+        "muted": reporting.muted,
+    }
 
 
 def _damp(

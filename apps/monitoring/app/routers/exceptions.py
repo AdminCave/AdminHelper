@@ -292,21 +292,23 @@ def _after_commit(
         settle_after_change(db)
 
 
-def _rerate(db: Session, row: MonitorException, background_tasks: BackgroundTasks) -> None:
-    """Rates the check of an exception that takes objects or rules out of its rating (a
-    no_rating, a skip of an object) and that came, changed or ended again at once
-    and quietly (check_engine.apply_result), so the objects it takes in or gives back and
-    the check's status follow now, not with its next run (R-1917): from its server's last
-    report, before the answer. Only push checks have objects and rules an exception names
-    (OBJECT_KINDS, probe); without a report the agent's next one rates the check. One of a
-    cluster rates every check with guests of it, each on its own: one that fails leaves the
-    others rated."""
-    if row.effect not in ("skip", "no_rating") or row.scope_kind in CHECK_SCOPES:
-        return
+def _part_checks(db: Session, row: MonitorException) -> list[str]:
+    """The checks an exception takes some objects or rules of, whatever its effect: one of a
+    cluster every check with guests of it."""
     if row.scope_kind == "cluster":
-        check_ids = cluster_checks(db, row.cluster)
-    else:
-        check_ids = [row.check_id] if row.check_id is not None else []
+        return cluster_checks(db, row.cluster)
+    if row.scope_kind in ("object", "rule") and row.check_id is not None:
+        return [row.check_id]
+    return []
+
+
+def _rerate(db: Session, check_ids: list[str], background_tasks: BackgroundTasks) -> None:
+    """Rates the checks of an exception (_part_checks) that came, changed or ended again at
+    once and quietly (check_engine.apply_result), so the objects it takes in or gives back,
+    the check's status and what is reported of it follow now, not with its next run
+    (R-1917): from its server's last report, before the answer. Only push checks have
+    objects and rules an exception names (OBJECT_KINDS, probe); without a report the agent's
+    next one rates the check. Each on its own: one that fails leaves the others rated."""
     for check_id in check_ids:
         check = db.get(MonitorCheck, check_id)
         if check is None or not check_runs(db, check):
@@ -373,7 +375,7 @@ def create_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, row, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _rerate(db, _part_checks(db, row), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -401,6 +403,8 @@ def update_exception(
             422, "An exception keeps its effect, a skip or no_rating what its scope names"
         )
     check, ran = _before(db, row)
+    # A no_notify may move to another check: the one it leaves reports again.
+    left = _part_checks(db, row)
     _apply(db, row, data)
     row.updated_at = utcnow_naive()
     row.updated_by = actor.name
@@ -409,7 +413,7 @@ def update_exception(
     db.commit()
     db.refresh(row)
     _after_commit(db, row, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _rerate(db, list(dict.fromkeys([*left, *_part_checks(db, row)])), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -434,7 +438,7 @@ def review_exception(
     db.refresh(row)
     if row.origin == "migration":
         # The review can be what puts it into effect (from_unread_list).
-        _rerate(db, row, background_tasks)
+        _rerate(db, _part_checks(db, row), background_tasks)
     return _described(db, [row])[0]
 
 
@@ -472,4 +476,4 @@ def end_exception(
     switch = _follow(db, check, ran)
     db.commit()
     _after_commit(db, row, switch, background_tasks)
-    _rerate(db, row, background_tasks)
+    _rerate(db, _part_checks(db, row), background_tasks)

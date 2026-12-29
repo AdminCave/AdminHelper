@@ -759,11 +759,13 @@ class Muting(NamedTuple):
         check_type: str | None,
         server_id: str | None,
         now_utc: datetime,
+        obj: tuple[str, str] | None = None,
     ) -> MonitorException | None:
-        """The narrowest of them that covers the check, a no_rating before a no_notify: with
-        one the check is not rated, its state only holds what it would be rated as."""
+        """The narrowest of them that covers the check, or with ``obj`` this object of it, a
+        no_rating before a no_notify: with one the check is not rated, its state only holds
+        what it would be rated as."""
         tags = self.tags.get(server_id, frozenset()) if server_id else frozenset()
-        return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, tags=tags)
+        return narrowest(self.exceptions, check_id, check_type, server_id, now_utc, obj, tags)
 
     def unrated(self) -> ColumnElement[bool]:
         """The checks one of the no_rating ones covers, in SQL (covers, scope for scope).
@@ -940,11 +942,20 @@ def load_rating_exceptions(
     db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
 ) -> list[MonitorException]:
     """The exceptions that keep a check's objects and rules, and the guests of ``cluster``,
-    the one its report names, out of its rating: the no_rating ones and the skips of an
-    object whose state at ``now_utc`` is active, timed, bound and conditional ones too,
-    unlike load_no_rating. The first whose pattern matches excludes an object: a skip before
-    a no_rating (R-1903), those of the cluster last, else by id, and a bound one of the
-    object must (see broken_binding)."""
+    the one its report names, out of its rating: those of load_part_exceptions but the
+    no_notify ones. The first whose pattern matches excludes an object: a skip before a
+    no_rating (R-1903), those of the cluster last, else by id, and a bound one of the object
+    must (see broken_binding)."""
+    parts = load_part_exceptions(db, check_id, now_utc, cluster)
+    return [e for e in parts if e.effect != "no_notify"]
+
+
+def load_part_exceptions(
+    db: Session, check_id: str, now_utc: datetime, cluster: str | None = None
+) -> list[MonitorException]:
+    """The exceptions over objects or rules of a check, and over the guests of ``cluster``,
+    the one its report names, whose state at ``now_utc`` is active: timed, bound and
+    conditional ones too, unlike load_no_rating."""
     scope = and_(
         MonitorException.check_id == check_id,
         MonitorException.scope_kind.in_(("object", "rule")),
@@ -958,7 +969,6 @@ def load_rating_exceptions(
         db.query(MonitorException)
         .filter(
             scope,
-            MonitorException.effect.in_(("no_rating", "skip")),
             MonitorException.enabled.is_(True),
             MonitorException.ended_at.is_(None),
         )

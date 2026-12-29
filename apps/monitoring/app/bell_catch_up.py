@@ -101,14 +101,14 @@ def send_all_clears(clears: list[AllClear]) -> None:
 def lag_target(check: MonitorCheck, state: MonitorState, running: bool) -> str | None:
     """The status the bell still has to get of the check, None when it shows what
     it should. A running check (``running``: check_runs): the status last reported,
-    when the normal dispatch has nothing open (``status`` reports as
+    when the normal dispatch has nothing open (what is to be reported, to_report, is
     ``notified_status``), the bell would show it and shows a problem where none was
     reported or none where one was, or critical where warning was. One switched off
     or skipped: ok while the bell shows a problem."""
     if not running:
         return "ok" if state.hub_status in _PROBLEMS else None
     notified = state.notified_status
-    if notified not in ("ok", *_PROBLEMS) or alerter.alert_status(state.status) != notified:
+    if notified not in ("ok", *_PROBLEMS) or alerter.alert_status(state.to_report()[0]) != notified:
         return None
     if alerter.hub_decision(state.hub_status, notified, check.severity) != "emit":
         return None
@@ -143,7 +143,10 @@ def _an_exception_closed(db: Session, state: MonitorState) -> bool:
     """Whether the check stands ok because an exception took out what was wrong, not because
     it is ok again: an object it excludes changed with the check, in the same result
     (apply_result, apply_objects). A probe has no such objects and keeps no time with the
-    rules an exception takes out (`excepted`): with one its all-clear says exception."""
+    rules an exception takes out (`excepted`): with one its all-clear says exception. So
+    does that of a check still bad by what an exception mutes."""
+    if state.reporting is not None and alerter.alert_status(state.status) in _PROBLEMS:
+        return True
     try:
         details = json.loads(state.details) if state.details else None
     except (TypeError, ValueError):

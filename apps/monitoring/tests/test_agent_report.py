@@ -2025,7 +2025,7 @@ def test_a_binding_the_report_breaks_keeps_an_end_set_after_it_loaded(client_db,
     with factory() as db:
         db.add(_exception(bound_metric="used", bound_value="90"))
         db.commit()
-    loaded = agent_mod.load_rating_exceptions
+    loaded = agent_mod.load_part_exceptions
 
     def load_then_end_by_a_user(db, check_id, now, cluster):
         rows = loaded(db, check_id, now, cluster)
@@ -2035,7 +2035,7 @@ def test_a_binding_the_report_breaks_keeps_an_end_set_after_it_loaded(client_db,
             other.commit()
         return rows
 
-    monkeypatch.setattr(agent_mod, "load_rating_exceptions", load_then_end_by_a_user)
+    monkeypatch.setattr(agent_mod, "load_part_exceptions", load_then_end_by_a_user)
 
     _push_mount(client)
 

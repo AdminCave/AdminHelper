@@ -623,6 +623,8 @@ class TestBellThroughProcessAlert:
     The state stub carries the bell's record like the row."""
 
     def _setup(self, monkeypatch, status_code=202):
+        from app.models import MonitorState
+
         monkeypatch.setattr(alerter, "SERVER_HUB_URL", "http://hub:8080")
         monkeypatch.setattr(alerter, "INTERNAL_API_KEY", "secret")
         clock = _Clock(_NOW)
@@ -639,7 +641,7 @@ class TestBellThroughProcessAlert:
 
         monkeypatch.setattr(alerter, "_dispatch", fake_dispatch)
         monkeypatch.setattr(alerter.httpx, "post", fake_post)
-        state = SimpleNamespace(
+        state = MonitorState(
             status="ok", notified_status="ok", message=None, hub_status=None, hub_sent_at=None
         )
         return clock, state, sent, posted

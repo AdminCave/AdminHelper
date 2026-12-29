@@ -153,6 +153,20 @@ def test_a_window_stops_a_check_and_starts_it_again(db, clock, jobs):
     assert db.get(MonitorCheck, "c1").updated_at == morning
 
 
+def test_after_a_window_nothing_is_left_of_what_a_muted_disk_left_to_report(db, clock, jobs):
+    """A "do not report" of one disk rates the others apart (MonitorState.reporting): what it
+    last said is as old as the state, and no problem is reported from it."""
+    rest = {"status": "critical", "message": "", "muted": ["srv-1/mount//data"]}
+    _check(db, state={"status": "critical", "notified_status": "critical"})
+    _state(db).reporting = json.dumps(rest)
+    db.add(server_skip("srv-1", **NIGHTLY))
+    db.commit()
+    _at(clock, db, EVENING + timedelta(hours=1))
+    assert _state(db).notified_status == "ok"
+    _at(clock, db, EVENING + timedelta(hours=9))
+    assert _state(db).to_report()[0] == "unknown"
+
+
 def test_a_daily_check_with_a_nightly_window_runs_and_reports(db, clock, jobs):
     # Its period begun anew each morning, it would never run; its failures forgotten each
     # night, it would never reach three.

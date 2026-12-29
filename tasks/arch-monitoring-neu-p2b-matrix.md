@@ -116,8 +116,10 @@ Verify: bash scripts/dev/verify.sh monitoring --strict -- tests/test_exception_s
 Doku: → T9
 Abhängt von: T4
 
-### T6 — „Nicht melden“ auf Objekt und Regel: eigener Meldestand (R-1903)  [?] (Dritte Pruefrunde erlaubt? Runde 2 fand einen Fehler in der Korrektur aus Runde 1; behoben, Verify und ganze Suite gruen, Empfehlung: ja)
+### T6 — „Nicht melden“ auf Objekt und Regel: eigener Meldestand (R-1903)  [x]
 Komponente: monitoring · Dateien: apps/monitoring/app/exception_scope.py, apps/monitoring/app/check_engine.py, apps/monitoring/app/routers/agent.py, apps/monitoring/app/alerter.py, apps/monitoring/app/bell_catch_up.py, apps/monitoring/app/exception_sync.py, apps/monitoring/app/check_switch.py, apps/monitoring/app/routers/objects.py, apps/monitoring/app/routers/exceptions.py, apps/monitoring/app/schemas.py, apps/monitoring/tests/test_reporting_state.py, apps/monitoring/tests/test_exception_sync.py, apps/monitoring/tests/test_exceptions_api.py, apps/monitoring/tests/openapi.snapshot.json, apps/monitoring/app/models.py, apps/monitoring/tests/test_alerter.py, apps/monitoring/tests/test_alerter_hub.py, apps/monitoring/tests/test_agent_report.py, apps/monitoring/app/objects.py
+Evidenz: run.sh[quick] monitoring: 3 passed, 0 failed, 15 skipped, 2 test-skips (-- tests/test_reporting_state.py tests/test_alerter_sent_state.py tests/test_alerter.py tests/test_alerter_hub.py tests/test_alert_bundle.py tests/test_exception_scope.py tests/test_bell_catch_up.py tests/test_exception_sync.py tests/test_exceptions_api.py tests/test_objects_api.py tests/test_agent_report.py tests/test_check_engine_context.py tests/test_openapi_snapshot.py tests/test_module_boundaries.py) @6b18b6a39 2026-12-29T14:49:24+01:00
+Review: approve (.ah-out/review/arch-monitoring-neu-p2b-matrix/T6.verdict.json)
 Änderung:
 - Der Push-Pfad bewertet bei aktiver Ausnahme ein zweites Mal ohne die stummen Objekte und Regeln, nach
   `_end_broken_bindings`, und dämpft das Ergebnis mit eigenen Zählern in `reporting` (Start: die des Checks). Auch ein
@@ -203,6 +205,8 @@ Abhängt von: T8
   Verlässt eine Ausnahme per `PUT` ihren Check, wird auch der alte sofort neu bewertet.
 - 2026-12-29 (T6, Nit): Fiel der Hub bei einer echten Entwarnung aus und ist daneben ein stummes Objekt noch kritisch,
   sagt die nachgeholte Meldung „closed by an exception“. Selten, und die Glocke stimmt; T9 nennt die Grenze.
+- Kevin 2026-12-29: T6 bekommt eine dritte Prüfrunde. Runde 2 fand einen Fehler in der Korrektur aus Runde 1; er ist
+  behoben, Verify und ganze Suite sind grün.
 - 2026-12-29 (T6): Die Alerter-Tests nutzen `MonitorState` statt eines Stellvertreters, weil der Alerter jetzt
   `to_report()` fragt; ihre Erwartungen sind dieselben. Die 422-Fälle „Regel/Objekt nicht melden“ sind mit der Matrix
   erlaubt; an ihrer Stelle stehen die Regel ohne Schlüssel und die Bindung.
