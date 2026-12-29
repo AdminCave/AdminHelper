@@ -27,8 +27,10 @@ Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frps_supervisor
 Beweis: wc -l apps/server/tests/test_frps_supervisor.py = 2848 @91e4c38b3 · Dedup-Key: ref:frps:frps-supervisor.sh:large-bash-supervisor
 Doku: keine — nur Tests
 
-### T3 — Leser des Supervisors im Server (R-0730)  [ ]
+### T3 — Leser des Supervisors im Server (R-0730)  [x]
 Komponente: server · Dateien: apps/server/tests/test_frp_extra_config.py, apps/server/app/modules/frp/startup_checks.py, apps/server/app/modules/frp/proxy_status.py, apps/server/app/modules/frp/schemas.py, docker-compose.yml, docs/features/kern-frp-20.md
+Evidenz: run.sh[quick] server: 3 passed, 0 failed, 15 skipped, 0 test-skips (-- tests/test_frp_extra_config.py tests/test_compose_frps.py) @dd48916f1 2026-12-29T14:01:29+01:00
+Review: approve (.ah-out/review/kern-frp-20/T3.verdict.json)
 Änderung: Der Test der erlaubten Schlüssel liest das Hauptskript samt Teilen; Kommentare nennen den Teil, in dem die Funktion steht.
 Verify: bash scripts/dev/verify.sh server --strict -- tests/test_frp_extra_config.py tests/test_compose_frps.py
 Beweis: verify.sh server -- tests/test_frp_extra_config.py @f5b4722c9: 34 failed, 86 passed (Abschlussprüfung)

@@ -243,7 +243,7 @@ def dashboard_port_refused(
     dashboard_port: int, bind_port: int | None, vhost_https_port: int | None, published: int
 ) -> bool:
     """Whether frps is not started with this webServer.port: check_config of
-    apps/frps/frps-supervisor.sh refuses 443, the bindPort, the vhostHTTPSPort and
+    apps/frps/frps-supervisor/copy.sh refuses 443, the bindPort, the vhostHTTPSPort and
     FRP_BIND_PORT (published), the host port compose publishes for frps. A port of None
     matches nothing."""
     return dashboard_port in (443, bind_port, vhost_https_port, published)

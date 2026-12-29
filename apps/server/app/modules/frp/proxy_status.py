@@ -5,12 +5,12 @@
 """Reads the proxy lists of the frps dashboard that the frps supervisor puts into
 FRPS_STATE_DIR, one file a proxy type (proxy-<type>.json).
 
-The server cannot reach the dashboard: frps sits in a network of its own. So the supervisor
-fetches /api/proxy/<type> over loopback at every poll (5 s) while frps runs, and writes each
-answer as frps gave it (apps/frps/frps-supervisor.sh, fetch_proxies). Neither the supervisor's
-container nor frps is trusted here: the file is read strictly against the format below, any
-deviation makes it invalid, and the reader never raises. The proxy type comes from the file
-name, the age from its mtime, both the supervisor's.
+The server cannot reach the dashboard: frps sits in a network of its own. So the supervisor fetches
+/api/proxy/<type> over loopback at every poll (5 s) while frps runs, and writes each answer as frps
+gave it (fetch_proxies, apps/frps/frps-supervisor/dashboard.sh). Neither the supervisor's container
+nor frps is trusted here: the file is read strictly against the format below, any deviation makes it
+invalid, and the reader never raises. The proxy type comes from the file name, the age from its
+mtime, both the supervisor's.
 
 Format, as frps 0.72.0 answers:
 

@@ -20,7 +20,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 
 ## Lösung
 
-Das Hauptskript sourct die Teile aus dem Ordner neben sich (`${0%/*}/frps-supervisor/`); so stimmt der Pfad im Baum und
+Das Hauptskript sourct die Teile aus dem Ordner neben sich (`$(dirname "$0")/frps-supervisor/`); so stimmt der Pfad im Baum und
 im Image. Fehlt ein Teil, endet es sofort mit Fehler. Funktionen wandern unverändert; ein Vergleich der sortierten Zeilen
 vorher und nachher belegt es, ebenso Zahl und Namen der Tests.
 

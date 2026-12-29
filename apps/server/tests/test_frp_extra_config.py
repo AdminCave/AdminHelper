@@ -39,7 +39,7 @@ from app.modules.frp.models import FrpServerConfig
 from app.modules.frp.schemas import FrpServerConfigCreate, FrpServerConfigUpdate
 from app.modules.notifications.models import Notification
 
-SCRIPT = Path(__file__).resolve().parents[2] / "frps" / "frps-supervisor.sh"
+FRPS_DIR = Path(__file__).resolve().parents[2] / "frps"
 TABLE = "[transport.tls]"
 
 # Every field the generator writes a top-level line for.
@@ -79,7 +79,10 @@ BRACED = "a" * 16 + "{x}"
 
 
 def _script() -> str:
-    return SCRIPT.read_text()
+    """The supervisor with the parts it sources."""
+    parts = sorted((FRPS_DIR / "frps-supervisor").glob("*.sh"))
+    assert parts
+    return "\n".join(p.read_text() for p in [FRPS_DIR / "frps-supervisor.sh", *parts])
 
 
 def _top_keys() -> set[str]:
