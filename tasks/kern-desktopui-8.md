@@ -3,7 +3,7 @@ SPDX-FileCopyrightText: Kevin Stenzel
 SPDX-License-Identifier: GPL-3.0-or-later
 -->
 # kern-desktopui-8 — Dialoge und Formulare des Desktops auf einen Stand — Task-Ledger
-Status: bereit · Branch: feature/kern-desktopui-8 · Review: pro Task
+Status: erledigt · Branch: feature/kern-desktopui-8 · Review: pro Task
 Spec: docs/features/kern-desktopui-8.md (Roadmap R-0714, R-0715, R-0716, R-0717, R-2208, R-2210, R-2212)
 Heavy: linux-full — Dialoge des Desktops samt ihrer Live-Specs, zwei Commands entfallen
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
