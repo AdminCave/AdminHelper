@@ -62,7 +62,14 @@ def _expected_context() -> set[str]:
         for source in (_AGENT / directory).glob("*.go")
         if not source.name.endswith("_test.go")
     }
-    return sources | {"apps/frps/frps-supervisor.sh", "apps/agent/go.mod", "apps/agent/go.sum"}
+    parts = {
+        part.relative_to(_ROOT).as_posix()
+        for part in (_ROOT / "apps/frps/frps-supervisor").glob("*.sh")
+    }
+    assert parts
+    return (
+        sources | parts | {"apps/frps/frps-supervisor.sh", "apps/agent/go.mod", "apps/agent/go.sum"}
+    )
 
 
 def test_the_build_context_holds_the_supervisor_and_the_plugin_sources_alone(tmp_path):
@@ -165,7 +172,7 @@ def test_in_the_frps_image_the_plugin_runs_as_its_user_and_serves_on_loopback_on
     assert '\\"0.0.0.0:7480\\" is no loopback IP' in refused.stderr, refused.stderr
 
 
-# Every program apps/frps/frps-supervisor.sh calls but the shell's builtins.
+# Every program apps/frps/frps-supervisor.sh and its parts call but the shell's builtins.
 _SUPERVISOR_PROGRAMS = [
     "awk",
     "cat",
@@ -175,6 +182,7 @@ _SUPERVISOR_PROGRAMS = [
     "curl",
     "cut",
     "date",
+    "dirname",
     "frps",
     "frps-policy",
     "grep",
