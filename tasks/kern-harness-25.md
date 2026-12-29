@@ -4,7 +4,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 -->
 
 # kern-harness-25 — Freigabe nur mit Kevins Annahme — Task-Ledger
-Status: bereit · Branch: feature/kern-harness-25 · Review: pro Task
+Status: erledigt · Branch: feature/kern-harness-25 · Review: pro Task
 Spec: docs/features/kern-harness-25.md (Roadmap R-1807, R-1814)
 Heavy: none — ein Skript für die Roadmap, hermetisch getestet
 DoD je Task: CLAUDE.md (Tests grün, Lint sauber, SPDX bei neuen Dateien; Doku in der Task oder ihrer Doku-Task).
